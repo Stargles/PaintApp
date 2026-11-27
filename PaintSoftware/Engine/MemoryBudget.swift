@@ -220,12 +220,14 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
 
     /// **The R1 reserve** (design §3, "Reservation"): bytes only an answer may be granted, so the
     /// result of what the artist just did is never refused because background work filled the
-    /// budget first. Sized from the open canvas — one picture and a half, the most an answer holds
-    /// beside what is on screen — and capped at a fifth of the budget, so a huge canvas cannot hand
-    /// R2 and R3 nothing. Set when a document opens or its canvas changes size.
+    /// budget first. Sized from the open canvas — one picture, a layer's render — and capped at a fifth
+    /// of the budget, so a huge canvas cannot hand R2 and R3 nothing. Not the design's one and a half
+    /// (§3): MEASURED on the playcheck, 1.5 pictures (143 MiB at 5000²) beside five shown layers left
+    /// the bake's two-frame wait 149 MiB of the 190 it needs, and the scene never baked. S6's bands
+    /// (≤ 96 MiB a bake) make room for the half. Set when a document opens or its canvas changes size.
     func reserveForAnswers(pictureBytes: Int) {
         lockState()
-        reserve = min(max(0, pictureBytes) * 3 / 2, total / 5)
+        reserve = min(max(0, pictureBytes), total / 5)
         condition.unlock()
     }
 

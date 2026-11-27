@@ -24,7 +24,7 @@ final class CanvasManager: ObservableObject {
     }
 
     /// What the memory manager holds back for this canvas (SCHEDULER_DESIGN.md §3): the answers' reserve
-    /// — one picture and a half, the most an R1 job holds beside what is on screen — and the ring's
+    /// — one picture, a layer's render — and the ring's
     /// floor, one half-level frame, so a bake can never take the last frame a step would show.
     private static func sizeTheMemoryManager(for size: CGSize?) {
         let picture = size.map { CompositorBudget.textureBytes(for: $0) } ?? 0

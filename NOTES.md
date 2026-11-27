@@ -37,8 +37,14 @@ Playcheck on a63e9882 → evidence pc-s4a/, summary pc-s4a.out.
 - BakedFrameWindow.draw: when shrinking, asks `shrinkFilter(scratchBytes:)` (admitFromFree of the visible source
   region ×2 with a clip); refused → `.low`. Tests: MemoryBudgetLogicTests new S4 section.
 
+## pc-s4a (a63e9882): RED — "PREMISE: all 6 frames baked" timed out. At entry held 596 (5 layers 476 + ~120),
+reserve 143 (1.5 pictures): R3 free = 888−143−596 = 149 < the bake's waitForRoom(2×95=190) → never bakes.
+Gap at entry fell to 59 MiB (was 136 on base) — the shrink copies are counted/avoided as intended.
+Fix applied after (commit below): reserve = 1 picture (95) → R3 free ≈ 197. Marginal; if still RED, options:
+reserve only against R2/R3 *grants* not the bake's wait, or wait for S6 bands (96 MiB). Re-measure.
+
 ## Next
-1. Read pc-s4a: gap should fall to ~100–130; held may rise. If RED, look at refusals/evictions in `budget:`.
+1. Re-run playcheck; record gap per phase, app peak, undo-phase peak, held vs footprint.
 2. Remove `-uiTestAllocationLedger` from PlaycheckGateUITests launch (diagnostic only); keep `gap=` print.
 3. Fast tier Debug + Release (CLAUDE.md command, own sim), reconcile counts; fix tests broken by the API change
    (VectorDuplicate/LassoMove/MoveToNewLayer/FillObject/RasterResidency were ported blind).

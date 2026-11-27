@@ -125,7 +125,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
     func testTheReserveAndTheFloorsHoldAgainstBackgroundWorkOnly() throws {
         let budget = MemoryBudget(totalBytes: 1_000)
         budget.reserveForAnswers(pictureBytes: 100)
-        XCTAssertEqual(budget.answerReserveBytes, 150, "one picture and a half")
+        XCTAssertEqual(budget.answerReserveBytes, 100, "one picture")
         budget.reserveForAnswers(pictureBytes: 1_000)
         XCTAssertEqual(budget.answerReserveBytes, 200, "at most a fifth of the budget")
         XCTAssertNil(budget.admit(801, as: .soon), "R2 stops short of the reserve")
