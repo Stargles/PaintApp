@@ -55,11 +55,16 @@ final class LayerContentsCensus {
     /// A picture this size or larger is counted as canvas-sized: a quarter of a 4096² RGBA image.
     static let largeBytes = 16 << 20
 
-    static let shared: LayerContentsCensus? = {
-        guard ProjectBackupManager.isSimulator,
-              ProcessInfo.processInfo.arguments.contains("-uiTestContentsCensus") else { return nil }
-        return LayerContentsCensus()
+    /// Whether this launch counts: `-uiTestContentsCensus`, on a simulator.
+    nonisolated static let isArmed: Bool = {
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.arguments.contains("-uiTestContentsCensus")
+        #else
+        return false
+        #endif
     }()
+
+    static let shared: LayerContentsCensus? = isArmed ? LayerContentsCensus() : nil
 
     private(set) var peakBytes = 0
     /// Distinct contents bytes referenced by the tree at the last look.
@@ -85,6 +90,8 @@ final class LayerContentsCensus {
     /// Contents smaller than this are chrome (icons, glyphs) and not counted in `handedBytes`.
     static let pictureBytes = 1 << 20
     private weak var window: UIWindow?
+    /// `FootprintGapSampler`'s figures at the last look.
+    private var lastGap: [Int] = []
     private var link: CADisplayLink?
     /// Called when a figure changes, so the canvas label can be republished.
     var onChange: (() -> Void)?
@@ -93,6 +100,7 @@ final class LayerContentsCensus {
     var field: String {
         "census:\(peakBytes >> 20),\(peakLarge),\(handed),\(busiest) handedMiB:\(handedBytes >> 20)"
             + " holding:\(heldBytes >> 20) handedBy:\(producers) " + MemoryBudget.shared.censusField
+            + (FootprintGapSampler.shared.map { " " + $0.field } ?? "")
     }
 
     /// `handedByOwner`'s three largest, `View=MiB` joined by `;` — one space-free field.
@@ -133,13 +141,17 @@ final class LayerContentsCensus {
         recent.removeAll { now - $0 > 1 }
         recent.append(contentsOf: repeatElement(now, count: new))
         let figures = (peakBytes, peakLarge, handed, busiest, handedBytes >> 20, heldBytes >> 20)
+        let gap = FootprintGapSampler.shared?.figures ?? []
         handedBytes += newBytes
         heldBytes = reading.bytes
         peakBytes = max(peakBytes, reading.bytes)
         peakLarge = max(peakLarge, reading.large.count)
         handed += new
         busiest = max(busiest, recent.count)
-        if figures != (peakBytes, peakLarge, handed, busiest, handedBytes >> 20, heldBytes >> 20) { onChange?() }
+        if figures != (peakBytes, peakLarge, handed, busiest, handedBytes >> 20, heldBytes >> 20) || gap != lastGap {
+            onChange?()
+        }
+        lastGap = gap
     }
 
     /// The distinct contents a tree references, its masks included. Pure apart from the read.
