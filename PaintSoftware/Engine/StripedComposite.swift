@@ -170,7 +170,7 @@ enum StripedCompositor {
                 while start < visible.count, !declined {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
                     // leaves. An answer composited through this path is never held.
-                    if MemoryBudget.currentLane == .later { Scheduler.shared.parkWhileTouchHeld() }
+                    if JobClass.current == .later { Scheduler.shared.parkWhileTouchHeld() }
                     let batchSize = min(3, max(1, MemoryBudget.shared.freeBytes / leafBytes))
                     let batch = Array(visible[start..<min(start + batchSize, visible.count)])
                     start += batchSize
@@ -345,7 +345,7 @@ enum StripedCompositor {
                 for strip in strips where !declined {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
                     // strips. An answer composited through this path is never held.
-                    if MemoryBudget.currentLane == .later { Scheduler.shared.parkWhileTouchHeld() }
+                    if JobClass.current == .later { Scheduler.shared.parkWhileTouchHeld() }
                     autoreleasepool {
                         guard let composited = ChunkedCompositor.composite(recipe.windowed(to: strip.buffer),
                                                                            budgetBytes: budgetBytes) else {

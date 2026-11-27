@@ -339,13 +339,13 @@ final class VectorRenderLockLogicTests: XCTestCase {
         let laterDone = DispatchSemaphore(value: 0)
         var laterImage: UIImage?
         DispatchQueue.global(qos: .utility).async {
-            laterImage = MemoryBudget.withLane(.later) { canvas.render(quality: .full, ifStillAtVersion: version) }
+            laterImage = JobClass.$outsideAJob.withValue(.later) { canvas.render(quality: .full, ifStillAtVersion: version) }
             laterDone.signal()
         }
         let deadline = Date().addingTimeInterval(10)
         while !canvas.hasWalkInFlight, Date() < deadline { Thread.sleep(forTimeInterval: 0.0002) }
         XCTAssertTrue(canvas.hasWalkInFlight, "PREMISE: the later walk must be running when the answer arrives")
-        let answer = MemoryBudget.withLane(.answer) { canvas.render(quality: .full, ifStillAtVersion: version) }
+        let answer = JobClass.$outsideAJob.withValue(.answer) { canvas.render(quality: .full, ifStillAtVersion: version) }
         XCTAssertEqual(laterDone.wait(timeout: .now() + 30), .success, "the later caller must come back")
         XCTAssertEqual(canvas.walksPreempted, 1,
                        "the answer did not cancel the later walk it found in flight — it waited behind it")

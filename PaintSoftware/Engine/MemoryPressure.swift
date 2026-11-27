@@ -25,9 +25,8 @@ import UIKit
 ///   at ~5× that), while halving it keeps the current frame's own entries — they are the most
 ///   recently stored, and every cache here evicts oldest-first — and costs nothing visible.
 /// - **`.background`** — the app is off screen. Nothing is about to be asked for, so a responder
-///   gives back everything. `UndoHistory` is the deliberate exception and does not register at all:
-///   what it holds is work the artist cannot get back, which is the distinction
-///   `UndoBudget.pressuredMaxCostBytes` already carries.
+///   gives back everything. Undo steps are the deliberate exception (`MemoryBudget.trim(for:)`): what
+///   they hold is work the artist cannot get back.
 ///
 /// **Why the two levels rather than one.** The warning is the event that *should* arrive and, on the
 /// owner's iPad, provably does not (PERFORMANCE.md §3 item 12); backgrounding is the event that
@@ -164,12 +163,10 @@ enum MemoryPressurePolicy {
 
     /// The budget a cache should trim itself to for `level`, given the budget it normally runs at.
     ///
-    /// **Half on a warning and nothing on a background**, which is `UndoBudget.pressuredMaxCostBytes`
-    /// generalised: that type already halves on a warning and already argues why halving rather than
-    /// clearing is the right answer for something whose entries cost real work to rebuild. A flatten
-    /// costs one re-render and an undo step costs the artist their drawing, so undo halves *and*
-    /// survives backgrounding while a cache halves and does not — the two rules differ in exactly one
-    /// place and that place is here.
+    /// **Half on a warning and nothing on a background.** Halving rather than clearing, because what is
+    /// kept costs real work to rebuild; a flatten costs one re-render and an undo step costs the artist
+    /// their drawing, so the memory manager trims undo steps last on a warning and keeps them on a
+    /// background (`MemoryBudget.trim(for:)`).
     static func budget(_ level: MemoryPressure.Level, normalBytes: Int) -> Int {
         switch level.trims {
         case .warning, .allocationRefused, .workRefused: return max(0, normalBytes / 2)

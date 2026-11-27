@@ -6,8 +6,17 @@ extension MemoryBudget {
     /// Narrows this budget to `bytes` beyond what cannot be evicted, emptying its caches first: room
     /// measured over another suite's leftover pictures grows by theirs the moment they are evicted.
     func leaveRoom(for bytes: Int) {
-        trimCaches(toBytes: 0)
+        trim(for: .background)
         totalBytes = heldBytes + bytes
+    }
+
+    /// Lets go of everything an answer may take, as a budget with no room left would: every cache,
+    /// and every undo step but the newest.
+    func evictEverythingAnAnswerMay() {
+        let total = totalBytes
+        totalBytes = 0
+        settle()
+        totalBytes = total
     }
 }
 

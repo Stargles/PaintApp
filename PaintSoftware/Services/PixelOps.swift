@@ -113,10 +113,11 @@ enum PixelOps {
         // of these produces a canvas-sized `UIImage` (8 MiB at 2048×1024), and without a pool per
         // worker thread they accumulate until the enclosing pool drains — which for a 32-cel document
         // is a quarter of a gigabyte of temporaries that the serial version never held at once.
-        // The caller's memory lane goes with the work to every thread (`MemoryBudget.currentLane`).
-        let lane = MemoryBudget.currentLane
+        // The caller's class goes with the work to every thread (`JobClass.current`): a task-local
+        // does not cross `concurrentPerform`.
+        let jobClass = JobClass.current
         DispatchQueue.concurrentPerform(iterations: count) { index in
-            autoreleasepool { MemoryBudget.withLane(lane) { (buffer + index).initialize(to: transform(index)) } }
+            autoreleasepool { JobClass.$outsideAJob.withValue(jobClass) { (buffer + index).initialize(to: transform(index)) } }
         }
         let results = Array(UnsafeBufferPointer(start: buffer, count: count))
         buffer.deinitialize(count: count)
@@ -437,7 +438,8 @@ enum PixelOps {
             let bytes = (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0)
             let owner = MemoryBudget.EntryRef()
             // Uncharged: every stored flatten is a `drawImage` picture, whose pixels hold their own grant.
-            let charge = MemoryBudget.shared.entry("PixelOps.rasterizeCache", priority: .cache, charged: false) { [weak self] in
+            let charge = MemoryBudget.shared.entry("PixelOps.rasterizeCache", nextUse: .unlikely,
+                                                     comesBack: .rebuild(ms: VectorRenderCache.rebuildMs), charged: false) { [weak self] in
                 self?.remove(key, charge: owner.entry)
             }
             owner.entry = charge

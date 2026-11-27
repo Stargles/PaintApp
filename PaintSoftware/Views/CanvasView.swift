@@ -4520,7 +4520,7 @@ struct CanvasView: UIViewRepresentable {
                 return {
                     // R2 (SCHEDULER.md): the ghost's pictures ask the one budget in the `.soon` lane, which
                     // evicts only what is kept in case — a refusal draws nothing and the next pass asks again.
-                    let (composite, clip) = MemoryBudget.withLane(.soon) { () -> (UIImage?, CGImage?) in
+                    let (composite, clip) = JobClass.$outsideAJob.withValue(.soon) { () -> (UIImage?, CGImage?) in
                         let inkImage = ink?.render()
                         let composite = ink == nil || inkImage != nil ? OnionSkinFrame.composite(frames, size: size) : nil
                         let clip = composite.flatMap { _ in

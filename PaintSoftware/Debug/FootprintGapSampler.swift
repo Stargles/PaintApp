@@ -40,13 +40,13 @@ nonisolated final class FootprintGapSampler: @unchecked Sendable {
             }
         }
         thread.name = "FootprintGapSampler"
-        thread.qualityOfService = .utility
+        thread.qualityOfService = .userInitiated
         thread.start()
     }
 
     private func sample(device: MTLDevice?) {
         let footprint = MemoryBudget.residentFootprintBytes()
-        let held = MemoryBudget.shared.heldBytes
+        let held = MemoryBudget.shared.heldBytesUnlocked
         lock.lock()
         let isPeak = footprint > atPeak.footprint
         let isWidest = footprint - held > widest.gap

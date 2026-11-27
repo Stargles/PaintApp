@@ -4,6 +4,7 @@ import SwiftUI
 struct PaintApp: App {
     @StateObject private var startup = ProjectBackupManager.Startup()
     init() {
+        LargeAllocationLedger.start()
         // Scribble is refused for every text input the app ever shows, by the hook that has to be in
         // place before the first one is created. See `ScribbleRefusal`.
         ScribbleRefusal.install()

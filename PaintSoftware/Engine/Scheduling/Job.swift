@@ -90,3 +90,14 @@ struct JobContext: Sendable {
         if token.isCancelled { throw JobCancelled() }
     }
 }
+
+extension JobClass {
+    /// The class of work bound by a caller that is not yet a scheduler job — the bake's own worker
+    /// (S6 moves it onto the scheduler) and the onion skin's queue (S7).
+    @TaskLocal static var outsideAJob: JobClass?
+
+    /// **The class of the work running on this thread** — the job's (`JobContext.current`), else what
+    /// a worker bound with `outsideAJob`, else an answer (main, and a caller of its own). Read by the
+    /// memory manager for allocations deep in shared code that cannot be told whose they are.
+    static var current: JobClass { JobContext.current?.jobClass ?? outsideAJob ?? .answer }
+}

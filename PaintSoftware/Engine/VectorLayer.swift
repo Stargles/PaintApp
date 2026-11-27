@@ -285,11 +285,11 @@ extension VectorMendSupport {
         /// memo, source, footprint dictionary and suppression set are not packet owners.
         var retainedBytes: Int {
             func array<T>(_ values: [T]) -> Int {
-                values.capacity == 0 ? 0 : UndoBudget.addingCost(32,
-                    UndoBudget.payloadBytes(count: values.capacity, stride: MemoryLayout<T>.stride))
+                values.capacity == 0 ? 0 : UndoCost.addingCost(32,
+                    UndoCost.payloadBytes(count: values.capacity, stride: MemoryLayout<T>.stride))
             }
             switch geometryValue {
-            case .recipe(let inputs, let unknown, _): return UndoBudget.addingCost(array(inputs), array(unknown))
+            case .recipe(let inputs, let unknown, _): return UndoCost.addingCost(array(inputs), array(unknown))
             case .packet(let packet): return packet.retainedBytes
             }
         }
@@ -1553,8 +1553,8 @@ enum RasterUndoCost {
                        elements: cels.compactMap { $0.vector?.elements })
     }
     static func bytes(from: Sources, to: Sources) -> Int {
-        let old = from.reduce(0) { UndoBudget.addingCost($0, to[$1.key] == nil ? $1.value : 0) }
-        return to.reduce(old) { UndoBudget.addingCost($0, from[$1.key] == nil ? $1.value : 0) }
+        let old = from.reduce(0) { UndoCost.addingCost($0, to[$1.key] == nil ? $1.value : 0) }
+        return to.reduce(old) { UndoCost.addingCost($0, from[$1.key] == nil ? $1.value : 0) }
     }
 }
 
@@ -1566,7 +1566,7 @@ enum VectorUndoCost {
     /// Several canvases changed by one action may share a retained ancestor. Price that payload
     /// once across the action while preserving the measured per-canvas array-slot amortization.
     static func bytes(fromLists from: [[VectorElement]], toLists to: [[VectorElement]]) -> Int {
-        UndoBudget.addingCost(geometryBytes(fromLists: from, toLists: to),
+        UndoCost.addingCost(geometryBytes(fromLists: from, toLists: to),
             RasterUndoCost.bytes(from: RasterUndoCost.sources(elements: from), to: RasterUndoCost.sources(elements: to)))
     }
 
@@ -1577,12 +1577,12 @@ enum VectorUndoCost {
         return withExtendedLifetime((from, to)) {
             let before = Payloads(from), after = Payloads(to)
             let slots = zip(from, to).reduce(0) {
-                UndoBudget.addingCost($0, UndoBudget.payloadBytes(count: max($1.0.count, $1.1.count),
+                UndoCost.addingCost($0, UndoCost.payloadBytes(count: max($1.0.count, $1.1.count),
                                                                 stride: MemoryLayout<VectorElement>.stride))
             }
-            let removed = before.owned.reduce(0) { UndoBudget.addingCost($0, after.owned[$1.key] == nil ? $1.value : 0) }
-            let added = after.owned.reduce(0) { UndoBudget.addingCost($0, before.owned[$1.key] == nil ? $1.value : 0) }
-            return [slots, removed, added, before.unshared, after.unshared].reduce(0, UndoBudget.addingCost)
+            let removed = before.owned.reduce(0) { UndoCost.addingCost($0, after.owned[$1.key] == nil ? $1.value : 0) }
+            let added = after.owned.reduce(0) { UndoCost.addingCost($0, before.owned[$1.key] == nil ? $1.value : 0) }
+            return [slots, removed, added, before.unshared, after.unshared].reduce(0, UndoCost.addingCost)
         }
     }
 
@@ -1612,7 +1612,7 @@ enum VectorUndoCost {
                             include(lattice)
                         }
                         if let thresholds = stroke.sampleVisibilityThresholds {
-                            unshared = UndoBudget.addingCost(unshared, UndoBudget.payloadBytes(count: thresholds.count, stride: MemoryLayout<(Int, CGFloat)>.stride))
+                            unshared = UndoCost.addingCost(unshared, UndoCost.payloadBytes(count: thresholds.count, stride: MemoryLayout<(Int, CGFloat)>.stride))
                         }
                     case .fill(let fill): include(fill.pathData)
                     case .text(let text): include(text.recipe.string)
@@ -1636,25 +1636,25 @@ enum VectorUndoCost {
         private mutating func include<T>(_ array: [T]) {
             guard !array.isEmpty else { return }
             let visited: Void? = array.withContiguousStorageIfAvailable { buffer in
-                include(buffer.baseAddress.map { UnsafeRawPointer($0) }, bytes: UndoBudget.payloadBytes(count: buffer.count, stride: MemoryLayout<T>.stride))
+                include(buffer.baseAddress.map { UnsafeRawPointer($0) }, bytes: UndoCost.payloadBytes(count: buffer.count, stride: MemoryLayout<T>.stride))
             }
-            if visited == nil { unshared = UndoBudget.addingCost(unshared, UndoBudget.payloadBytes(count: array.count, stride: MemoryLayout<T>.stride)) }
+            if visited == nil { unshared = UndoCost.addingCost(unshared, UndoCost.payloadBytes(count: array.count, stride: MemoryLayout<T>.stride)) }
         }
 
         private mutating func include(_ data: Data) {
             // Any inline representation must fit inside the value itself. Its borrow may point at
             // reused stack scratch, so even byte-identical small values never get an address key.
-            guard data.count > MemoryLayout<Data>.size else { unshared = UndoBudget.addingCost(unshared, data.count); return }
+            guard data.count > MemoryLayout<Data>.size else { unshared = UndoCost.addingCost(unshared, data.count); return }
             data.withUnsafeBytes { buffer in include(buffer.baseAddress, bytes: buffer.count) }
         }
 
         private mutating func include(_ string: String) {
             let count = string.utf8.count
-            guard count > MemoryLayout<String>.size else { unshared = UndoBudget.addingCost(unshared, count); return }
+            guard count > MemoryLayout<String>.size else { unshared = UndoCost.addingCost(unshared, count); return }
             let visited: Void? = string.utf8.withContiguousStorageIfAvailable { buffer in
                 include(buffer.baseAddress.map { UnsafeRawPointer($0) }, bytes: buffer.count)
             }
-            if visited == nil { unshared = UndoBudget.addingCost(unshared, count) }
+            if visited == nil { unshared = UndoCost.addingCost(unshared, count) }
         }
 
         private mutating func include(_ address: UnsafeRawPointer?, bytes: Int) {
@@ -2311,24 +2311,24 @@ nonisolated final class VectorCanvas {
     /// holding rectangles no undo step can ever ask for.**
     ///
     /// The prune keeps the table sized by what is *out* of the display list, which is what an artist
-    /// can still redo — but not quite: `UndoHistory.trim()` evicts old steps, and an entry whose step
+    /// can still redo — but not quite: the memory manager lets old steps go, and an entry whose step
     /// has been evicted is unreachable and stays. This is where that leak is cut.
     ///
     /// **The bound is arithmetic over what a step costs.** `VectorUndoCost.bytes(from:to:)` charges a
     /// step at least `max(from.count, to.count) × MemoryLayout<VectorElement>.stride`, and a step can
-    /// name at most `from.count + to.count ≤ 2 × max(…)` ids — so a history sitting at
-    /// `UndoBudget.maxCostBytes` can name at most `2 × budget / stride` element ids at once, and past
-    /// that the surplus is dead by arithmetic.
+    /// name at most `from.count + to.count ≤ 2 × max(…)` ids — so a history, which is charged in the
+    /// one memory budget and can never hold more than all of it, can name at most `2 × budget /
+    /// stride` element ids at once, and past that the surplus is dead by arithmetic.
     ///
     /// **A stride rather than a literal, which is the correction.** This read `budget / 512` while the
     /// two undo registrars charged a flat 512 bytes an element: one guess in two places. RENDER.md §5
     /// stage 7 measured the real per-element figure at **576** — the stride today — so the guess was
     /// wrong in both. Reading the stride is what stops that recurring the next time an element kind
-    /// gains a field. On the 64 MiB floor it is ~233k entries, which at 48 bytes each (a `UUID` and a
+    /// gains a field. On the iPad 9's 888 MiB it is ~3.2M entries, which at 48 bytes each (a `UUID` and a
     /// `CGRect`) is a fraction of the bytes the history is holding for the same ids. Dropping the
     /// table is free by construction anyway: an entry is a hint, and the walk re-measures what it
     /// bounds.
-    private static var vacatedInkLimit: Int { 2 * UndoBudget.maxCostBytes / MemoryLayout<VectorElement>.stride }
+    private static var vacatedInkLimit: Int { 2 * MemoryBudget.deviceTotalBytes / MemoryLayout<VectorElement>.stride }
 
     /// The `.preview` render, memoized separately from `cachedImage` — releasing the slider renders
     /// `.full` and must not discard `.preview`, and starting a drag must not discard `.full`.
@@ -6842,7 +6842,8 @@ nonisolated final class VectorCanvas {
         lock.lock()
         defer { lock.unlock() }
         if let keptEntry { return keptEntry }
-        let entry = MemoryBudget.shared.entry("vector undo pixels", priority: .cache, charged: false) { [weak self] in
+        let entry = MemoryBudget.shared.entry("vector undo pixels", nextUse: .unlikely,
+                                                comesBack: .rebuild(ms: VectorRenderCache.rebuildMs), charged: false) { [weak self] in
             self?.dropKeptPixels()
         }
         keptEntry = entry
@@ -6935,7 +6936,7 @@ nonisolated final class VectorCanvas {
                 return image
             }
         }
-        let jobClass = job?.jobClass ?? JobClass(rawValue: MemoryBudget.currentLane.rawValue) ?? .answer
+        let jobClass = JobClass.current
         while true {
             guard let turn = enterWalk(as: jobClass, stopped: stopped) else { return nil }
             lock.lock()

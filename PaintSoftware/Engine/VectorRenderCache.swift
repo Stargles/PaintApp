@@ -43,6 +43,10 @@ enum VectorRenderCache {
 
     /// The name every canvas's entry carries in `MemoryBudget`.
     static let budgetName = "VectorRenderCache"
+    /// What a layer's picture costs to make again: one whole-cel walk, 350–640 ms on the iPad 9 at
+    /// 5000² (MEASURED, SCHEDULER_DESIGN.md §3) — the dearest thing the manager can rebuild, so it
+    /// goes after decoded frames and before nothing that cannot come back.
+    static let rebuildMs = 500.0
 
     /// **A layer host has started showing `canvas`'s committed picture**, and its image view now
     /// holds whatever that canvas memoizes. Paired with `unpin`.
@@ -59,7 +63,7 @@ enum VectorRenderCache {
         let entry = recordLocked(canvas)
         records[ObjectIdentifier(canvas)]?.pins += 1
         lock.unlock()
-        entry.setPriority(.shown)
+        entry.setNextUse(.now)
     }
 
     /// The host has stopped showing `canvas`. Its memo is an ordinary cache entry again — the first to
@@ -72,7 +76,7 @@ enum VectorRenderCache {
         records[key] = record
         let entry = record.pins > 0 ? nil : record.entry
         lock.unlock()
-        entry?.setPriority(.cache)
+        entry?.setNextUse(.unlikely)
     }
 
     /// `pin` for as long as this lives — what a host holds while it shows a canvas, so letting go of
@@ -146,7 +150,7 @@ enum VectorRenderCache {
         pruneLocked()
         let live = records.values.map(\.entry)
         lock.unlock()
-        return live.filter { $0.priority == .cache }.reduce(0) { $0 + $1.bytes }
+        return live.filter { $0.nextUse == .unlikely }.reduce(0) { $0 + $1.bytes }
     }
 
     /// How many live canvases are holding a memoized render, shown or not.
@@ -186,7 +190,8 @@ enum VectorRenderCache {
         if let record = records[key], record.canvas === canvas { return record.entry }
         if records.count >= pruneThreshold { pruneLocked() }
         // Uncharged: a memo is a `PixelOps.drawImage` picture, whose pixels hold their own grant.
-        let entry = MemoryBudget.shared.entry(budgetName, priority: .cache, charged: false) { [weak canvas] in
+        let entry = MemoryBudget.shared.entry(budgetName, nextUse: .unlikely,
+                                                 comesBack: .rebuild(ms: Self.rebuildMs), charged: false) { [weak canvas] in
             canvas?.dropCachedImage()
         }
         records[key] = Record(canvas: canvas, entry: entry)

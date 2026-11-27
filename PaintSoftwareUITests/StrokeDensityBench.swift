@@ -442,15 +442,14 @@ final class StrokeDensityBench: XCTestCase {
     /// array as it was at touch-down and as it is at lift — and charges the history
     /// `(from.count + to.count) * 512` bytes. So both the retained bytes and the *charged* cost grow
     /// linearly with the strokes already on the layer, and the number of undo steps that fit inside
-    /// `UndoBudget.maxCostBytes` therefore falls as 1/n.
+    /// the one memory budget therefore falls as 1/n.
     ///
     /// Retained bytes and charged cost are different quantities and both are reported: consecutive
     /// snapshots share every stroke's `samples` array by copy-on-write, so what an entry really holds
     /// is the element array, not the geometry.
     func testWhatUndoRetainsAndChargesAtDensity() {
-        // The iPad 9's rule, asked on whatever machine this runs on — the seam `UndoBudget` exposes
-        // for exactly this.
-        let iPad9Budget = UndoBudget.maxCostBytes(physicalMemory: 3 * 1024 * 1024 * 1024)
+        // The iPad 9's one budget, which undo steps share with every picture.
+        let iPad9Budget = MemoryBudget.totalBytes(appLimitBytes: MemoryBudget.referenceAppLimitBytes)
         let depth = 30
         for n in [190, 500, 1000, 2000, 4000] {
             autoreleasepool {

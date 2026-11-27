@@ -441,13 +441,13 @@ final class PerfBaselineTests: XCTestCase {
         let totalCost = strokeSteps.reduce(0) { $0 + $1.cost }
         let perStroke = totalCost / max(strokeSteps.count, 1)
         let wholeCanvasCost = 2 * Int(Self.canvasSize.width) * Int(Self.canvasSize.height) * 4
-        let stepsAtOldCost = manager.history.maxCost / wholeCanvasCost
+        let stepsAtOldCost = manager.history.largestStepBytes / wholeCanvasCost
 
         report("undo budget", [
             ("strokesRecorded", "\(strokeCount)"),
             ("strokeStepsStillUndoable", "\(strokeSteps.count)"),
             ("totalStepsIncludingAddLayer", "\(manager.history.undoStack.count)"),
-            ("budget", megabytes(UInt64(manager.history.maxCost))),
+            ("budget", megabytes(UInt64(manager.history.largestStepBytes))),
             ("totalRetained", megabytes(UInt64(totalCost))),
             ("perStrokeBytes", "\(perStroke)"),
             ("wholeCanvasCostPerStroke", megabytes(UInt64(wholeCanvasCost))),
@@ -615,7 +615,7 @@ final class PerfBaselineTests: XCTestCase {
         guard let patchBytes = RasterSurface.byteCount(width: Int(rect.width), height: Int(rect.height)) else {
             return XCTFail("The fixture's RGBA patch must have a representable byte count")
         }
-        let cost = UndoBudget.addingCost(patchBytes, patchBytes)
+        let cost = UndoCost.addingCost(patchBytes, patchBytes)
         manager.recordUndo(label: .brushStroke, cost: cost, undo: {
             do {
                 try raster.restore(patch: beforePatch, at: origin).get()

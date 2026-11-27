@@ -28,7 +28,7 @@ final class InPlaceRepairBench: XCTestCase {
     }
 
     func testRepairAgainstWholeCelWalk() throws {
-        MemoryBudget.shared.trimCaches(toBytes: 0)
+        MemoryBudget.shared.trim(for: .background)
         let canvas = VectorCanvas(size: Self.size, elements: (0..<40).map { .stroke(Self.stroke($0)) })
         let whole = ms { _ = canvas.render() }
         let before = canvas.elements

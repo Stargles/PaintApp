@@ -121,7 +121,7 @@ final class VectorMoveStallBench: XCTestCase {
             ("vectorStroke", mb(strokeCost)), ("vectorErase(3 removed)", mb(eraseCost)),
             ("lassoMoveFirstNudge", mb(movePrice)),
             ("wholeCelRasterStep(before+after)", mb(2 * 5000 * 5000 * 4)),
-            ("budgetIPad9", mb(UndoBudget.maxCostBytes(physicalMemory: 3 << 30))),
+            ("budgetIPad9", mb(MemoryBudget.totalBytes(appLimitBytes: MemoryBudget.referenceAppLimitBytes))),
             ("emptyRasterCost", mb(fullRaster.approximateCost))])
     }
 }

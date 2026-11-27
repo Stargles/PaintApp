@@ -19,7 +19,18 @@ final class CanvasManager: ObservableObject {
     /// The full working canvas size, *including* any padding margin — everything downstream
     /// (buffers, container bounds, fill, thumbnails, fit-to-screen, persistence) keys off this. The
     /// artwork rect is derived as this inset by `canvasPadding` on every side.
-    @Published var canvasSize: CGSize?
+    @Published var canvasSize: CGSize? {
+        didSet { if canvasSize != oldValue { Self.sizeTheMemoryManager(for: canvasSize) } }
+    }
+
+    /// What the memory manager holds back for this canvas (SCHEDULER_DESIGN.md §3): the answers' reserve
+    /// — one picture and a half, the most an R1 job holds beside what is on screen — and the ring's
+    /// floor, one half-level frame, so a bake can never take the last frame a step would show.
+    private static func sizeTheMemoryManager(for size: CGSize?) {
+        let picture = size.map { CompositorBudget.textureBytes(for: $0) } ?? 0
+        MemoryBudget.shared.reserveForAnswers(pictureBytes: picture)
+        MemoryBudget.shared.setFloor(picture / 4, for: DecodedFrameRing.defaultBudgetName)
+    }
 
     /// Light-grey drawable margin (in canvas pixels) around the artwork, adjustable from the Actions
     /// menu (default 0). Folded into `canvasSize` — real drawable canvas, not a visual-only border —
@@ -2362,56 +2373,25 @@ final class CanvasManager: ObservableObject {
             }
             .store(in: &cancellables)
 
-        // **Undo gives bytes back under memory pressure, by trimming rather than clearing.**
-        // PERFORMANCE.md item 13: undo was the only one of the app's five memory budgets with no
-        // response to a memory warning at all — `PixelOps.rasterizeCache`, `CompositorMetalEngine`'s
-        // upload cache and `MaskResolver.cache` each drop wholesale, and this one sat at its
-        // high-water mark. See `UndoBudget.pressuredMaxCostBytes` for why a trim and not a clear.
+        // **The history's steps are the memory manager's to let go** (`UndoHistory`, `MemoryBudget`):
+        // a warning trims them after every picture that can be made again, a background keeps them.
+        // What this document owes the artist when that happens: the toolbar's `canUndo`/`canRedo`
+        // mirrors refreshed, and one notice.
         //
-        // **Registered here rather than in `UndoHistory` itself**, unlike the three caches, which
-        // each subscribe from their own initialiser. Two reasons, and both are about this class
-        // rather than about style: `canUndo`/`canRedo` are `@Published` mirrors that `UndoHistory`
-        // cannot reach, so a trim that empties the stack has to be followed by
-        // `refreshUndoRedoState()` or the toolbar offers an Undo that does nothing; and
-        // `UndoHistory` imports Foundation alone and stays headless — the UIKit dependency belongs
-        // on the side that already has one.
-        //
-        // **A Combine subscription rather than the caches' `addObserver` block, and that is not
-        // cosmetic.** Those three caches are process-lifetime singletons, so a subscription they
-        // never remove is exactly as long-lived as they are. A `CanvasManager` is per-document and
-        // the test target builds dozens, and `addObserver(forName:…)` hands back a token that stays
-        // registered until it is passed to `removeObserver` — `[weak self]` stops the *object*
-        // leaking while leaving a dead closure behind for every document ever opened. `cancellables`
-        // already exists two lines up and unsubscribes on deinit, which is the whole fix.
-        //
-        // `receive(on: DispatchQueue.main)` because `UndoHistory` has no lock of its own (the caches
-        // do): every other caller reaches it from the main actor, and a notification is the one entry
-        // point that could arrive from anywhere. The main *queue* rather than the main run loop
-        // because that also makes the hop observable in order — a test that posts the warning and
-        // then enqueues its own block on the same serial queue is guaranteed to see the trim first,
-        // where a run-loop source and a queue block have no defined ordering between them.
-        //
-        // **`MemoryPressure` rather than the notification, and `.warning` only** — RENDER.md §2.6.
-        // Undo is the one responder in the app that does not answer `.background`, and that exception
-        // is the whole of `UndoBudget.pressuredMaxCostBytes`'s argument: dropping a cache costs one
-        // recomputation and dropping history costs the artist work they cannot get back, so a
-        // backgrounded app keeps every step it has room for while every cache gives everything back.
-        // Registered on this object rather than statically, because a history belongs to a document.
-        //
-        // **A refused allocation trims like a warning and, unlike one, is told to the artist**: it
-        // means a canvas-sized picture was not drawn (`VectorCanvas.renderLocalContent`), and a
-        // frame silently skipped is CLAUDE.md's refusal with no notice.
+        // **A refused allocation is told to the artist**: it means a canvas-sized picture was not drawn
+        // (`VectorCanvas.renderLocalContent`), and a frame silently skipped is CLAUDE.md's refusal with
+        // no notice. Registered on this object rather than statically, because a notice belongs to a
+        // document; a Combine-free token, removed on deinit.
+        history.onStacksChanged = { [weak self] in self?.refreshUndoRedoState() }
         history.onStepsDropped = { [weak self] _ in
             DispatchQueue.main.async { self?.raise(.undoHistoryTrimmed) }
         }
         MemoryPressure.startObservingSystemEvents()
-        memoryPressureToken = MemoryPressure.register("UndoHistory") { [weak self] level in
+        memoryPressureToken = MemoryPressure.register("CanvasNotices") { [weak self] level in
             guard level.trims == .warning else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
-                // A declined action is told, not paid for in history.
-                if level == .workRefused { self.raise(.workNeedsMoreMemory); return }
-                if self.history.trimUnderMemoryPressure() > 0 { self.refreshUndoRedoState() }
+                if level == .workRefused { self.raise(.workNeedsMoreMemory) }
                 if level == .allocationRefused { self.raise(.outOfMemoryToDraw) }
             }
         }
@@ -3554,7 +3534,7 @@ final class CanvasManager: ObservableObject {
                                store: FrameBakeStore(root: FrameBakeStore.defaultRoot(projectID: projectID,
                                                                                       renderResolution: renderResolution)),
                                ring: DecodedFrameRing(byteBudget: Self.frameRingByteBudget(),
-                                                      priority: .cache, charged: false))
+                                                      nextUse: .unlikely, charged: false))
         // The first baker of a session may adopt the frames kept for the package the document was
         // opened from; taken whether or not it does, so no later baker can.
         if let token = packageBakeToken {
@@ -3668,9 +3648,9 @@ final class CanvasManager: ObservableObject {
         }
         lastBakePlayhead = currentFrame
 
-        // The decoded frames are the next ones on screen only while playing (`DecodedFrameRing.priority`).
-        let ringPriority: MemoryBudget.Priority = isPlaying ? .current : .cache
-        if baker.ring.priority != ringPriority { baker.ring.priority = ringPriority }
+        // The decoded frames are the next ones on screen only while playing (`DecodedFrameRing.nextUse`).
+        let ringNextUse: MemoryBudget.NextUse = isPlaying ? .soon(rank: 0) : .unlikely
+        if baker.ring.nextUse != ringNextUse { baker.ring.nextUse = ringNextUse }
 
         baker.isSuspended = suspended || liveTransformEdit != nil
         // `noteDocumentChanged` rather than `syncDirty()` + `kick()`: they are the same two lines,

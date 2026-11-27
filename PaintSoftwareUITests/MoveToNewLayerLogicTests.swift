@@ -502,8 +502,8 @@ final class MoveToNewLayerLogicTests: XCTestCase {
                 let redone = try XCTUnwrap(manager.layers[sourceIndex + 1].cels[0].vector)
                 XCTAssertTrue(try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(redone.render()?.cgImage)))
                     .elementsEqual(destinationBytes), "redo retains the transferred picture")
-                manager.history.maxCost = expected
                 manager.recordUndo(label: .opacity, cost: 1, undo: {}, redo: {})
+                MemoryBudget.shared.evictEverythingAnAnswerMay()
                 XCTAssertEqual(manager.history.undoStack.count, 1,
                                "ordinary cost trimming must evict the retained transfer, not leave a cheap zombie step")
                 XCTAssertEqual(manager.history.currentCost, 1)

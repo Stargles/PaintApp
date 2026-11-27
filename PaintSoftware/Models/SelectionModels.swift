@@ -2691,7 +2691,7 @@ extension CanvasManager {
                                                   elements: vector.map { [$0.after] } ?? [])
         let cost = [RasterUndoCost.bytes(from: beforeSources, to: afterSources),
                     vector.map { VectorUndoCost.geometryBytes(fromLists: [$0.before], toLists: [$0.after]) } ?? 0,
-                    recipe?.retainedBytes ?? 0].reduce(0, UndoBudget.addingCost)
+                    recipe?.retainedBytes ?? 0].reduce(0, UndoCost.addingCost)
         // Whole-cel undo can target an evicted version. Prepare both tiers before history moves,
         // then retain their provider images through the immediate metadata/geometry installation.
         // [] is a prepared blank; nil is an unavailable version and must never reach apply.

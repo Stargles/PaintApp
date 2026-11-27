@@ -520,12 +520,14 @@ final class FillFootprintBench: XCTestCase {
                 ("physFootprintPeakDelta", mb(Int(measurement.peak &- measurement.baseline))),
                 ("peakSampleInterval", "2ms; task_vm_info.phys_footprint"),
                 ("transientBudget", mb(MetalFillEngine.fillBudgetBytes / 2)),
-                ("undoBudget", mb(fixture.manager.history.maxCost)),
+                ("largestUndoStep", mb(fixture.manager.history.largestStepBytes)),
                 ("fixture", "one 72x72 vector line-art cel; \(count) light cels with the same bucket contour")
             ])
 
             let refused = try batchMendFixture(celCount: count)
-            refused.manager.history.maxCost = 1
+            let wholeBudget = MemoryBudget.shared.totalBytes
+            MemoryBudget.shared.totalBytes = 1
+            defer { MemoryBudget.shared.totalBytes = wholeBudget }
             let originalSteps = refused.manager.history.undoStack.count
             let refusal = await refused.manager.mendAllFills(layerIndex: refused.layerIndex)
             guard refusal == .exceedsBudget else {

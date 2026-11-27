@@ -3,9 +3,9 @@ import UIKit
 
 /// **The app's memory budgets, asserted as one table rather than recited in five doc comments.**
 ///
-/// PERFORMANCE.md item 13 asked for two things: derive `UndoHistory.maxCost` from the device the way
-/// `CompositorBudget` already does, and reconcile it against the other static budgets so they stop
-/// contradicting one another. The derivation is `UndoBudget`; **this file is the reconciliation**,
+/// PERFORMANCE.md item 13 asked for the static budgets to be reconciled so they stop contradicting one
+/// another; since S4 undo keeps no budget of its own (its steps are entries in the one manager), and
+/// **this file is the reconciliation**,
 /// because a reconciliation that lives only in prose is a claim that drifts the first time somebody
 /// edits one of the five constants. `PerfBaselineTests.testTheOwnersCrashSceneCostsMoreTextureThanA3GBDeviceCanHold`
 /// is the precedent — a table in a comment, asserted rather than recited.
@@ -33,246 +33,138 @@ final class MemoryBudgetLogicTests: XCTestCase {
 
     private static let mib = 1024 * 1024
 
-    /// The devices worth naming. The iPad 9 is the one every measured figure in this project is
-    /// about; the rest bracket it so a rule can be checked for monotonicity rather than at one point.
-    private static let devices: [(name: String, physical: UInt64, gib: Int)] = [
-        ("1 GB (below anything shipping)", 1 << 30, 1),
-        ("3 GB — the owner's iPad 9", 3 << 30, 3),
-        ("4 GB", 4 << 30, 4),
-        ("8 GB iPad Pro", 8 << 30, 8),
-        ("16 GB iPad Pro", 16 << 30, 16),
-    ]
-
-    // MARK: - The rule
-
-    /// **The three budgets big enough to matter run on one rule, and this is what stops them drifting.**
-    ///
-    /// `UndoBudget` deliberately does *not* call `CompositorBudget.textureBudgetBytes` — that type
-    /// carries `budgetOverrideBytes`, a test seam for the compositor, and an undo budget that moved
-    /// whenever a compositor test set it would be a genuinely nasty coupling. So the rule is written
-    /// twice and pinned equal here instead: same divisor, same clamps, every device.
-    ///
-    /// The flatten memo is the third. It has no function of its own to compare — `PixelOps`'s cache
-    /// reads `CompositorBudget.textureBudgetBytes` directly at eviction time, which is the strongest
-    /// possible form of "borrows the same number".
-    func testTheThreeLargeBudgetsRunOnOneRule() {
-        for device in Self.devices {
-            XCTAssertEqual(UndoBudget.maxCostBytes(physicalMemory: device.physical),
-                           CompositorBudget.textureBudgetBytes(physicalMemory: device.physical),
-                           "undo and texture budgets must be the same rule on \(device.name)")
-        }
-        // Degenerate input: a device reporting nothing must land on the floor, not on zero.
-        XCTAssertEqual(UndoBudget.maxCostBytes(physicalMemory: 0), 64 * Self.mib)
-    }
-
-    /// The rule is a sixteenth of the device, clamped at both ends, and monotonic in between — the
-    /// three properties that make "device-scale" mean something rather than being a new literal with
-    /// a `ProcessInfo` call in front of it.
-    func testTheUndoBudgetScalesWithTheDeviceAndClampsAtBothEnds() {
-        XCTAssertEqual(UndoBudget.maxCostBytes(physicalMemory: 3 << 30), 192 * Self.mib,
-                       "the owner's iPad 9 must land on 192 MiB — the number every other figure here is against")
-        XCTAssertEqual(UndoBudget.maxCostBytes(physicalMemory: 8 << 30), 512 * Self.mib)
-
-        // The floor: a sixteenth of 512 MB is 32 MiB, which would hold two whole-cel operations.
-        XCTAssertEqual(UndoBudget.maxCostBytes(physicalMemory: 512 * UInt64(Self.mib)), 64 * Self.mib)
-        // The cap: a sixteenth of 64 GB is 4 GiB, which is not a thing a paint program should retain.
-        XCTAssertEqual(UndoBudget.maxCostBytes(physicalMemory: 64 << 30), 768 * Self.mib)
-
-        let budgets = Self.devices.map { UndoBudget.maxCostBytes(physicalMemory: $0.physical) }
-        XCTAssertEqual(budgets, budgets.sorted(), "a bigger device must never get a smaller budget")
-    }
-
-    /// A default-constructed `UndoHistory` takes the device's budget, not a literal. This is the
-    /// whole of item 13's first half at the point it actually reaches the app.
-    func testAFreshHistoryTakesTheDevicesBudgetRatherThanAHardcodedThreeHundredMiB() {
-        let history = UndoHistory()
-        XCTAssertEqual(history.maxCost,
-                       UndoBudget.maxCostBytes(physicalMemory: ProcessInfo.processInfo.physicalMemory))
-        // The literal it replaced, named so this test fails loudly if anybody puts it back.
-        XCTAssertNotEqual(history.maxCost, 300 * Self.mib,
-                          "300 MiB was the un-derived literal; a device that happens to land there exactly means the rule was reverted")
-    }
-
-    // MARK: - The reconciliation
-
-    /// The two small budgets are sized by something other than the device, and that is the deliberate
-    /// half of "one story" — a mask cache is bounded by how many distinct masks one frame can carry
-    /// and an onion budget by how soft a ghost may be, neither of which changes on a bigger iPad. This
-    /// pins that they are genuinely an order of magnitude below the three that do scale, because that
-    /// is the fact which makes leaving them flat a reconciliation rather than an omission.
-    func testTheTwoSmallBudgetsAreAnOrderOfMagnitudeBelowTheThreeThatScale() {
-        let owners = CGSize(width: 2048, height: 1024)
-        let scaled = UndoBudget.maxCostBytes(physicalMemory: 3 << 30)
-        let mask = MaskResolver.cacheEntryLimit * Int(owners.width) * Int(owners.height)
-
-        XCTAssertLessThan(mask * 4, scaled, "the mask cache must stay far below a scaled budget at the owner's canvas")
-        XCTAssertLessThan(OnionSkinBudget.residentBudgetBytes * 2, scaled)
-        // And the flat ones really are flat — the point of stating they are sized by something else.
-        XCTAssertEqual(OnionSkinBudget.residentBudgetBytes, 64 * Self.mib)
-        XCTAssertEqual(MaskResolver.cacheEntryLimit, 8)
-    }
-
-    // MARK: - The pressure valve
-
     private func step(_ cost: Int, label: HistoryActionLabel = .brushStroke) -> UndoHistory.Action {
         UndoHistory.Action(label: label, cost: cost, undo: {}, redo: {})
     }
 
-    /// **A memory warning trims the oldest steps and keeps the newest — it never clears.** That
-    /// distinction is the whole of item 13's second half: the app's three caches drop wholesale on a
-    /// warning because each entry costs one recomputation, and undo cannot, because what it holds is
-    /// work the artist cannot get back.
-    ///
-    /// Asserted as a pair, the way `CompositorParityLogicTests` asserts the cache purges: the control
-    /// is a history comfortably inside the pressured budget, which must lose **nothing**. Without it a
-    /// method that dropped everything unconditionally would pass the interesting half for free.
-    func testAMemoryWarningTrimsTheOldestStepsAndKeepsTheNewest() {
-        let budget = 64 * Self.mib
-        let pressured = UndoBudget.pressuredMaxCostBytes(budget)
-        let each = budget / 16
+    // MARK: - Undo steps are entries in the one manager (TODO (6), S4)
 
-        // Control: eight steps is half the budget and a quarter under the pressured one. Nothing goes.
-        let quiet = UndoHistory(maxCost: budget)
-        for _ in 0..<4 { quiet.record(step(each)) }
-        XCTAssertEqual(quiet.trimUnderMemoryPressure(), 0,
-                       "a history already inside the pressured budget must lose nothing")
-        XCTAssertEqual(quiet.undoStack.count, 4)
-
-        // The case: sixteen steps exactly fills the budget; the pressured budget holds eight.
-        let full = UndoHistory(maxCost: budget)
-        for index in 0..<16 { full.record(step(each, label: index == 15 ? .fill : .brushStroke)) }
-        XCTAssertEqual(full.undoStack.count, 16, "the fixture must start at the budget, or nothing is being tested")
-
-        let dropped = full.trimUnderMemoryPressure()
-        XCTAssertEqual(dropped, 8, "half the budget must come back")
-        XCTAssertLessThanOrEqual(full.currentCost, pressured)
-        XCTAssertFalse(full.undoStack.isEmpty, "pressure trims; it does not clear")
-        // The newest step is the one the artist is about to reach for, so it is the one that must
-        // survive — identity checked through the label rather than by counting.
-        XCTAssertEqual(full.undoStack.last?.label, .fill)
-
-        // And the budget is *temporarily* lowered: a warning must not permanently shallow the history.
-        XCTAssertEqual(full.maxCost, budget, "the budget must be restored, or one warning shallows undo forever")
-        for _ in 0..<8 { full.record(step(each)) }
-        XCTAssertEqual(full.undoStack.count, 16,
-                       "after the warning the history must grow back to the full budget as the artist works")
+    /// **Undo has no cap of its own any more: its steps are entries, and the manager lets the oldest go
+    /// when it needs the room** — the newest undo step is in use and never taken, however large; a
+    /// step let go takes the older ones on its stack with it; the artist is told once, and what
+    /// mirrors `canUndo` is told every time.
+    func testUndoStepsAreLetGoOldestFirstAndTheNewestNever() {
+        let budget = MemoryBudget(totalBytes: 100)
+        let history = UndoHistory(budget: budget)
+        var notices: [Int] = [], changes = 0
+        history.onStepsDropped = { notices.append($0) }
+        history.onStacksChanged = { changes += 1 }
+        for _ in 0..<4 { history.record(step(30)) }
+        XCTAssertEqual(budget.heldBytes, 120, "every step is charged in the one budget")
+        budget.settle()
+        XCTAssertEqual(history.undoStack.count, 3, "the oldest step is let go to bring the budget back inside")
+        XCTAssertEqual(budget.heldBytes, 90)
+        history.record(step(500))
+        budget.settle()
+        XCTAssertEqual(history.undoStack.count, 1, "an oversized newest step stays undoable; everything older goes")
+        XCTAssertEqual(history.currentCost, 500)
+        XCTAssertEqual(notices, [1], "said once per history")
+        XCTAssertEqual(changes, 2, "and the undo affordance refreshed each time")
     }
 
-    /// **Audit 2026-11-16 finding 3, at the owner's canvas and the iPad 9 budget, through real
-    /// whole-cel commits.** At 5000² one commit retains 200,000,000 bytes against a 192 MiB
-    /// (201,326,592) budget: it fits once, so the history is exactly one step deep — and the
-    /// memory-pressure budget (96 MiB) is smaller than that one step, so the old `trim()` evicted the
-    /// artist's newest step too and Undo went dead with no word said.
-    @MainActor
-    func testAnOversizedStepAtTheOwnersCanvasIsNeverEvictedByItsOwnTrimOrByPressure() throws {
-        let owners = CGSize(width: 5000, height: 5000)
-        let whole = CGRect(origin: .zero, size: owners)
-        let manager = CanvasManager()
-        manager.canvasSize = owners
-        manager.addLayer()
-        let layerID = manager.layers[0].id
-        let celID = manager.layers[0].cels[0].id
-        manager.history.maxCost = UndoBudget.maxCostBytes(physicalMemory: 3 << 30)
-        manager.notice = nil
-        let a = try CanvasFixture.rasterTexture(CanvasFixture.solidImage(.red, rect: whole, size: owners), size: owners)
-        let b = try CanvasFixture.rasterTexture(CanvasFixture.solidImage(.blue, rect: whole, size: owners), size: owners)
-        let c = try CanvasFixture.rasterTexture(CanvasFixture.solidImage(.green, rect: whole, size: owners), size: owners)
-        manager.layers[0].cels[0].raster = a
-        manager.history.removeAll()
+    /// **R2 and R3 can never take an undo step** — it is the artist's work and comes back from nowhere;
+    /// an answer can, and only after every picture that can be made again.
+    func testOnlyAnAnswerTakesAnUndoStepAndOnlyAfterWhatCanBeRebuilt() throws {
+        let budget = MemoryBudget(totalBytes: 100)
+        let history = UndoHistory(budget: budget)
+        history.record(step(40))
+        history.record(step(20))
+        var memoEvicted = false
+        let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) { memoEvicted = true }
+        memo.update(bytes: 30)
+        XCTAssertNil(budget.admit(30, as: .later), "background work takes no undo step")
+        XCTAssertTrue(memoEvicted, "it took the memo, which can be made again")
+        XCTAssertEqual(history.undoStack.count, 2)
+        let answer = try XCTUnwrap(budget.admit(70, as: .answer))
+        XCTAssertEqual(history.undoStack.count, 1, "an answer lets the older step go")
+        answer.release()
+    }
 
-        for (old, new) in [(a, b), (b, c), (c, a)] {
-            manager.registerUndoableCelChange(layerID: layerID, celID: celID,
-                                              oldRaster: old, oldBaked: nil, newRaster: new, newBaked: nil,
-                                              label: .fill)
-            XCTAssertTrue(manager.canUndo, "a commit must never leave Undo dead because of its own size")
+    /// **A memory warning trims undo after the caches; leaving the foreground keeps it.**
+    func testAWarningTrimsUndoLastAndABackgroundKeepsIt() {
+        let budget = MemoryBudget(totalBytes: 1_000)
+        let history = UndoHistory(budget: budget)
+        for _ in 0..<3 { history.record(step(100)) }
+        var evicted: [String] = []
+        let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) { evicted.append("memo") }
+        memo.update(bytes: 400)
+        budget.trim(for: .background)
+        XCTAssertEqual(evicted, ["memo"])
+        XCTAssertEqual(history.undoStack.count, 3, "a background keeps every undo step")
+        memo.update(bytes: 400)
+        budget.trim(for: .warning)
+        XCTAssertEqual(evicted, ["memo", "memo"], "a warning takes what can be rebuilt first")
+        XCTAssertEqual(history.undoStack.count, 3, "and half of the rest was the memo alone")
+        budget.trim(for: .warning)
+        XCTAssertEqual(history.undoStack.count, 2, "a second warning reaches the oldest undo step, never the newest")
+    }
+
+    // MARK: - The eviction order and the reserve (S4)
+
+    /// **One order across every feature**: least needed first, then cheapest to get back per byte,
+    /// then least recently used.
+    func testVictimsGoByNextUseThenCostToGetBackThenRecency() throws {
+        let budget = MemoryBudget(totalBytes: 100)
+        var evicted: [String] = []
+        func entry(_ name: String, _ nextUse: MemoryBudget.NextUse, _ comesBack: MemoryBudget.ComesBack) -> MemoryBudget.Entry {
+            let made = budget.entry(name, nextUse: nextUse, comesBack: comesBack) { evicted.append(name) }
+            made.update(bytes: 20)
+            return made
         }
-        XCTAssertGreaterThanOrEqual(manager.history.undoStack.count, 1)
-        XCTAssertGreaterThan(manager.history.currentCost, manager.history.maxCost / 2,
-                             "Control: the step is bigger than the pressured budget, which is the case")
-
-        manager.history.trimUnderMemoryPressure()
-        XCTAssertEqual(manager.history.undoStack.count, UndoHistory.minimumKeptUndoSteps,
-                       "a memory warning must leave the newest step, not empty the history")
-        let said = expectation(description: "notice hops to main")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { said.fulfill() }
-        wait(for: [said], timeout: 5)
-        XCTAssertEqual(manager.notice?.code, "undoHistoryTrimmed", "dropped steps are said: \(manager.notice?.code ?? "nothing")")
+        let kept = [entry("walk", .unlikely, .rebuild(ms: 500)), entry("decode", .unlikely, .disk(ms: 10)),
+                    entry("next frame", .soon(rank: 0)  , .disk(ms: 10)), entry("far frame", .soon(rank: 3), .disk(ms: 10)),
+                    entry("shown", .now, .rebuild(ms: 500))]
+        let grant = try XCTUnwrap(budget.admit(80, as: .answer))
+        XCTAssertEqual(evicted, ["decode", "walk", "far frame", "next frame"])
+        XCTAssertNil(budget.admit(1, as: .answer), "what is on screen is never taken")
+        withExtendedLifetime((kept, grant)) {}
     }
 
-    /// The policy alone: the newest step survives its own push, trim drops oldest-first, redo is
-    /// bounded too, and the drop is announced once.
-    func testTrimKeepsTheNewestStepBoundsRedoAndSpeaksOnce() {
-        let budget = 100
-        let history = UndoHistory(maxCost: budget)
-        var announcements = 0
-        history.onStepsDropped = { _ in announcements += 1 }
-        history.record(step(60, label: .brushStroke))
-        history.record(step(500, label: .fill))   // alone exceeds the budget
-        XCTAssertEqual(history.undoStack.map(\.label), [.fill], "oldest goes; the oversized newest stays")
-        history.record(step(500, label: .fill))
-        history.record(step(500, label: .fill))
-        XCTAssertEqual(announcements, 1, "once, not on every record")
-        XCTAssertEqual(history.undoStack.count, 1)
+    /// **The answers' reserve**: R2 and R3 cannot be granted the last bytes an answer may need, and a
+    /// floor keeps a feature's last frame against them.
+    func testTheReserveAndTheFloorsHoldAgainstBackgroundWorkOnly() throws {
+        let budget = MemoryBudget(totalBytes: 1_000)
+        budget.reserveForAnswers(pictureBytes: 100)
+        XCTAssertEqual(budget.answerReserveBytes, 150, "one picture and a half")
+        budget.reserveForAnswers(pictureBytes: 1_000)
+        XCTAssertEqual(budget.answerReserveBytes, 200, "at most a fifth of the budget")
+        XCTAssertNil(budget.admit(801, as: .soon), "R2 stops short of the reserve")
+        let background = try XCTUnwrap(budget.admit(800, as: .later))
+        let answer = try XCTUnwrap(budget.admit(200, as: .answer), "an answer takes the reserve")
+        withExtendedLifetime((background, answer)) {}
 
-        // Redo is bounded too: pressure on 1 undo + 3 redo steps of 200 (budget 1000 -> 500)
-        // leaves the newest undo step and the one redo step nearest to being redone.
-        let h2 = UndoHistory(maxCost: 1_000)
-        for _ in 0..<4 { h2.record(step(200)) }
-        h2.undo(); h2.undo(); h2.undo()
-        XCTAssertEqual(h2.redoStack.count, 3)
-        h2.trimUnderMemoryPressure()
-        XCTAssertEqual(h2.undoStack.count, 1)
-        XCTAssertEqual(h2.redoStack.count, 1, "redo is evicted from its far end once undo is at its floor")
+        let floored = MemoryBudget(totalBytes: 100)
+        floored.setFloor(30, for: "ring")
+        var frames: [MemoryBudget.Entry] = []
+        for _ in 0..<2 {
+            let frame = floored.entry("ring", nextUse: .unlikely, comesBack: .disk(ms: 10)) {}
+            frame.update(bytes: 30)
+            frames.append(frame)
+        }
+        XCTAssertNotNil(floored.admit(70, as: .later), "R3 takes one frame — the other is the ring's floor")
+        XCTAssertNil(floored.admit(30, as: .later))
+        XCTAssertNotNil(floored.admit(30, as: .answer), "an answer goes below a floor")
     }
 
-    /// Redo is user data too, and `trim()` charges it against the budget while only ever evicting
-    /// undo. Pressure must not change that: the step the artist just undid is the single most likely
-    /// thing they are about to redo.
-    func testMemoryPressureLeavesTheRedoStackAlone() {
-        let budget = 64 * Self.mib
-        let history = UndoHistory(maxCost: budget)
-        for _ in 0..<16 { history.record(step(budget / 16)) }
-        history.undo()
-        history.undo()
-        XCTAssertEqual(history.redoStack.count, 2)
-
-        history.trimUnderMemoryPressure()
-        XCTAssertEqual(history.redoStack.count, 2, "pressure must not take back what undo just moved to redo")
-        XCTAssertTrue(history.canRedo)
+    /// **A window draw's filtered shrink asks for its working copy from free room** (TODO (9)(g)) and
+    /// filters without one when there is none — never evicting a kept picture for a transient.
+    func testAShrinkingWindowDrawCountsItsWorkingCopyOrDoesWithoutIt() throws {
+        let budget = MemoryBudget(totalBytes: 100)
+        var evicted = false
+        let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) { evicted = true }
+        memo.update(bytes: 60)
+        let roomy = BakedFrameWindow.shrinkFilter(scratchBytes: 40, budget: budget)
+        XCTAssertEqual(roomy.quality, .medium)
+        XCTAssertEqual(budget.heldBytes, 100, "the copy is held while the draw runs")
+        let tight = BakedFrameWindow.shrinkFilter(scratchBytes: 40, budget: budget)
+        XCTAssertEqual(tight.quality, .low, "no room: the draw filters without a copy")
+        XCTAssertNil(tight.grant)
+        XCTAssertFalse(evicted, "and evicts nothing for it")
+        roomy.grant?.release()
+        XCTAssertEqual(budget.heldBytes, 60)
+        withExtendedLifetime(memo) {}
     }
 
-    /// The wiring, which is the half a doc comment cannot prove: a real `CanvasManager` subscribes to
-    /// the memory warning, and the `@Published` mirror the toolbar binds to is refreshed after the
-    /// trim. Without the refresh the Undo button stays lit over an empty stack.
-    ///
-    /// A pair again — the control is that the history is populated and `canUndo` is true *before* the
-    /// notification, so a manager that had never recorded anything could not pass by accident.
-    @MainActor
-    func testAMemoryWarningReachesTheDocumentsHistoryAndRefreshesTheUndoAffordance() {
-        let manager = CanvasManager()
-        manager.canvasSize = CGSize(width: 2048, height: 1024)
-        // A small budget, so a handful of cheap steps is genuinely over it — this is about the wiring,
-        // not about the size of the device's own budget.
-        manager.history.maxCost = 4 * Self.mib
-        for _ in 0..<8 { manager.history.record(step(Self.mib / 2)) }
-        manager.refreshUndoRedoState()
-
-        XCTAssertTrue(manager.canUndo, "control: the affordance must be live before the warning")
-        XCTAssertEqual(manager.history.undoStack.count, 8)
-
-        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
-        // The subscription hops through the main queue on purpose (see `CanvasManager.init`), so this
-        // block — enqueued after the post on the same serial queue — runs after the trim.
-        let delivered = expectation(description: "the warning has been delivered")
-        DispatchQueue.main.async { delivered.fulfill() }
-        wait(for: [delivered], timeout: 5)
-
-        XCTAssertLessThan(manager.history.undoStack.count, 8,
-                          "the document's history must actually be reached by a memory warning")
-        XCTAssertFalse(manager.history.undoStack.isEmpty, "and trimmed rather than cleared")
-        XCTAssertLessThanOrEqual(manager.history.currentCost, UndoBudget.pressuredMaxCostBytes(4 * Self.mib))
-        XCTAssertTrue(manager.canUndo, "the affordance must still be live — steps remain")
-    }
 
     /// What the budget is *worth*, in the two units an artist would recognise — **driven through the
     /// production path, because computing it by hand is how it stayed wrong for so long.**
@@ -294,7 +186,6 @@ final class MemoryBudgetLogicTests: XCTestCase {
         // A whole-cel operation (a fill, a clear, a move commit, a text bake) retains a before *and*
         // an after buffer at canvas size.
         let wholeCelStep = 2 * Int(owners.width) * Int(owners.height) * 4
-        let budget = UndoBudget.maxCostBytes(physicalMemory: 3 << 30)
 
         let manager = CanvasManager()
         manager.canvasSize = owners
@@ -324,16 +215,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(manager.history.currentCost, wholeCelStep,
                        "One whole-cel commit must be charged both canvas buffers it retains")
         XCTAssertEqual(wholeCelStep, 16 * Self.mib)
-        XCTAssertEqual(budget / wholeCelStep, 12, "192 MiB holds twelve whole-cel operations at the owner's canvas")
-        XCTAssertEqual((300 * Self.mib) / wholeCelStep, 18, "the literal it replaced held eighteen")
-        XCTAssertEqual(UndoBudget.pressuredMaxCostBytes(budget) / wholeCelStep, 6,
-                       "and a memory warning leaves six rather than none")
-
-        // At 4096² the same step is 128 MiB — eight times the pixels — so the device budget holds one.
-        // Recorded because PERFORMANCE.md §1's whole point is that a figure taken at 4K is a figure
-        // about a different document, and this is the one place where the 4K case is genuinely dire.
-        let stress = 2 * 4096 * 4096 * 4
-        XCTAssertEqual(budget / stress, 1, "at 4096² the same budget holds a single whole-cel operation")
+        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName, nextUse: .now), wholeCelStep,
+                       "and the one budget is charged it, as the newest step, which nothing takes")
     }
 
     /// **The charge is for a bitmap, not for a canvas size**, which is what keeps the fix above from
@@ -655,7 +538,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
 
         _ = successor.render()
         XCTAssertTrue(successor.hasCachedImage, "PREMISE: the successor holds a memoized render")
-        MemoryBudget.shared.trimCaches(toBytes: 0)
+        MemoryBudget.shared.trim(for: .background)
         XCTAssertFalse(successor.hasCachedImage,
                        "a live canvas that registered under a dead canvas's key must still be a victim of the budget")
     }
@@ -921,19 +804,20 @@ final class MemoryBudgetLogicTests: XCTestCase {
     }
 
     func testSaturatedPayloadCostsTrimRealHistoryAndExtensionsWithoutWrappingOrRunningClosures() {
-        XCTAssertEqual(UndoBudget.payloadBytes(count: Int.max / 2 + 1, stride: 2), Int.max)
-        XCTAssertEqual(UndoBudget.addingCost(Int.max - 1, 2), Int.max)
-        XCTAssertEqual(UndoBudget.payloadBytes(count: 3, stride: 8), 24)
-        XCTAssertEqual(UndoBudget.addingCost(3, 8), 11)
-        XCTAssertEqual(UndoBudget.addingCost(-1, 1), Int.max, "Invalid negative byte prices also refuse conservatively.")
-        let history = UndoHistory(maxCost: 64)
+        XCTAssertEqual(UndoCost.payloadBytes(count: Int.max / 2 + 1, stride: 2), Int.max)
+        XCTAssertEqual(UndoCost.addingCost(Int.max - 1, 2), Int.max)
+        XCTAssertEqual(UndoCost.payloadBytes(count: 3, stride: 8), 24)
+        XCTAssertEqual(UndoCost.addingCost(3, 8), 11)
+        XCTAssertEqual(UndoCost.addingCost(-1, 1), Int.max, "Invalid negative byte prices also refuse conservatively.")
+        let budget = MemoryBudget(totalBytes: 64)
+        let history = UndoHistory(budget: budget)
         var runs = 0
         history.record(.init(label: .move, cost: 32, undo: { runs -= 1 }, redo: { runs += 1 }))
         XCTAssertEqual(history.currentCost, 32)
-        history.record(.init(label: .move, cost: UndoBudget.payloadBytes(count: Int.max, stride: 2),
+        history.record(.init(label: .move, cost: UndoCost.payloadBytes(count: Int.max, stride: 2),
                              undo: { runs -= 10 }, redo: { runs += 10 }))
         XCTAssertEqual(history.currentCost, 0)
-        XCTAssertFalse(history.canUndo, "A saturated new price trims both actions through the ordinary budget policy.")
+        XCTAssertFalse(history.canUndo, "A saturated new price cannot be charged: it takes the history it sits on.")
         XCTAssertEqual(runs, 0, "Trimming never executes discarded history closures.")
         history.record(.init(label: .move, cost: 32, undo: { runs -= 1 }, redo: { runs += 1 }))
         XCTAssertEqual(history.undo(), .move)
@@ -944,16 +828,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(history.currentCost, 0)
         XCTAssertFalse(history.canUndo)
         XCTAssertEqual(runs, 0)
-        // Three scalar prices, no large geometry: subtracting from a saturated running sum would
-        // stop after the second removal and leave an oversized third action admitted.
-        history.maxCost = Int.max
-        for cost in [2, Int.max, Int.max] {
-            history.record(.init(label: .move, cost: cost, undo: {}, redo: {}))
-        }
-        XCTAssertEqual(history.undoStack.count, 3)
-        history.maxCost = 64
-        XCTAssertEqual(history.trimUnderMemoryPressure(), 3)
-        XCTAssertEqual(history.currentCost, 0)
+        XCTAssertEqual(budget.heldBytes, 0, "and nothing saturated is ever charged to the budget")
     }
 
     private func payloadStroke(_ count: Int, y: CGFloat = 12) -> VectorStroke {
@@ -1076,7 +951,6 @@ final class MemoryBudgetLogicTests: XCTestCase {
         let slots = MemoryLayout<VectorElement>.stride
         let metadataCost = 4096 + slots
         let rewriteCost = 4096 + slots + 2 * 12 * MemoryLayout<CGPoint>.stride
-        manager.history.maxCost = metadataCost + rewriteCost - 1
         manager.withInterpolationUndo(label: .move, touching: [vector]) {
             var changed = stroke
             changed.opacity = 0.75
@@ -1093,6 +967,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
         }
         let newImage = try XCTUnwrap(vector.render()?.cgImage)
         XCTAssertNotEqual(CanvasFixture.rgbaBytes(oldImage), CanvasFixture.rgbaBytes(newImage))
+        XCTAssertEqual(manager.history.currentCost, metadataCost + rewriteCost)
+        MemoryBudget.shared.evictEverythingAnAnswerMay()
         XCTAssertEqual(manager.history.currentCost, rewriteCost)
         XCTAssertEqual(manager.history.undoStack.count, 1, "The older metadata step is trimmed; the charged geometry step remains.")
         manager.undo()
@@ -1352,12 +1228,12 @@ final class MemoryBudgetLogicTests: XCTestCase {
     /// makes the room again.
     func testAnAnswerIsGrantedWithinTheBudgetRefusedBeyondItAndAdmittedAfterARelease() {
         let budget = MemoryBudget(totalBytes: 100)
-        let first = budget.admit(60, lane: .answer)
+        let first = budget.admit(60, as: .answer)
         XCTAssertNotNil(first)
-        XCTAssertNil(budget.admit(50, lane: .answer), "60 + 50 is over 100 and nothing can be evicted")
+        XCTAssertNil(budget.admit(50, as: .answer), "60 + 50 is over 100 and nothing can be evicted")
         XCTAssertEqual(budget.refusals, 1)
         first?.release()
-        let second = budget.admit(50, lane: .answer)
+        let second = budget.admit(50, as: .answer)
         XCTAssertNotNil(second, "the release made the room")
         XCTAssertEqual(budget.heldBytes, 50, "a grant let go of is given back, one held is counted")
         withExtendedLifetime(second) {}
@@ -1368,25 +1244,25 @@ final class MemoryBudgetLogicTests: XCTestCase {
     func testAdmissionEvictsCacheBeforeCurrentLeastRecentlyUsedFirstAndNeverWhatIsShown() {
         let budget = MemoryBudget(totalBytes: 100)
         var evicted: [String] = []
-        func entry(_ name: String, _ priority: MemoryBudget.Priority, _ bytes: Int) -> MemoryBudget.Entry {
-            let made = budget.entry(name, priority: priority) { evicted.append(name) }
+        func entry(_ name: String, _ nextUse: MemoryBudget.NextUse, _ bytes: Int) -> MemoryBudget.Entry {
+            let made = budget.entry(name, nextUse: nextUse, comesBack: .rebuild(ms: 100)) { evicted.append(name) }
             made.update(bytes: bytes)
             return made
         }
-        let shown = entry("shown", .shown, 40)
-        let current = entry("current", .current, 20)
-        let older = entry("older", .cache, 15)
-        let newer = entry("newer", .cache, 15)
+        let shown = entry("shown", .now, 40)
+        let current = entry("current", .soon(rank: 0), 20)
+        let older = entry("older", .unlikely, 15)
+        let newer = entry("newer", .unlikely, 15)
         older.touch()   // read after `newer` was made: `newer` is now the least recently used
         XCTAssertEqual(budget.heldBytes, 90)
 
-        let first = budget.admit(20, lane: .answer)
+        let first = budget.admit(20, as: .answer)
         XCTAssertNotNil(first)
         XCTAssertEqual(evicted, ["newer"], "the least recently used cache entry, and only as much as needed")
-        let second = budget.admit(25, lane: .answer)
+        let second = budget.admit(25, as: .answer)
         XCTAssertNotNil(second)
         XCTAssertEqual(evicted, ["newer", "older", "current"], "the rest of the cache, then what is current")
-        XCTAssertNil(budget.admit(16, lane: .answer), "40 shown and 45 granted leave 15: what is shown is never evicted")
+        XCTAssertNil(budget.admit(16, as: .answer), "40 shown and 45 granted leave 15: what is shown is never evicted")
         XCTAssertEqual(shown.bytes, 40)
         withExtendedLifetime((shown, current, older, newer, first, second)) {}
     }
@@ -1394,13 +1270,13 @@ final class MemoryBudgetLogicTests: XCTestCase {
     /// R2/R3 never take the frame about to be played, and main never waits.
     func testBackgroundWorkEvictsOnlyTheCacheAndMainNeverWaits() {
         let budget = MemoryBudget(totalBytes: 100)
-        let current = budget.entry("current", priority: .current) {}
+        let current = budget.entry("current", nextUse: .soon(rank: 0), comesBack: .disk(ms: 10)) {}
         current.update(bytes: 80)
         let started = Date()
-        XCTAssertNil(budget.admit(30, lane: .later), "on main, R3 is refused rather than waiting")
+        XCTAssertNil(budget.admit(30, as: .later), "on main, R3 is refused rather than waiting")
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "and refused at once")
         XCTAssertEqual(current.bytes, 80, "R3 must not evict what is current")
-        let answer = budget.admit(30, lane: .answer)
+        let answer = budget.admit(30, as: .answer)
         XCTAssertNotNil(answer, "an R1 answer may")
         XCTAssertEqual(current.bytes, 0)
         withExtendedLifetime(answer) {}
@@ -1410,9 +1286,9 @@ final class MemoryBudgetLogicTests: XCTestCase {
     /// An allocation itself is never waited on, so a job cannot wait on memory it holds itself.
     func testBackgroundWorkWaitsForRoomBeforeItStartsAndStopsWhenCancelled() {
         let budget = MemoryBudget(totalBytes: 100)
-        let holder = budget.admit(90, lane: .answer)
+        let holder = budget.admit(90, as: .answer)
         XCTAssertFalse(budget.waitForRoom(50), "main never waits")
-        XCTAssertNil(budget.admit(50, lane: .later), "and an allocation is answered at once")
+        XCTAssertNil(budget.admit(50, as: .later), "and an allocation is answered at once")
         let roomed = expectation(description: "R3 finds room after the release")
         DispatchQueue.global().async {
             if budget.waitForRoom(50), budget.heldBytes == 0 { roomed.fulfill() }
@@ -1421,7 +1297,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
         wait(for: [roomed], timeout: 5)
         XCTAssertEqual(budget.heldBytes, 0, "waiting for room holds none of it")
 
-        let full = budget.admit(90, lane: .answer)
+        let full = budget.admit(90, as: .answer)
         let cancelledAnswer = expectation(description: "a cancelled wait answers false")
         DispatchQueue.global().async {
             if !budget.waitForRoom(50, cancelled: { true }) { cancelledAnswer.fulfill() }
@@ -1434,8 +1310,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
     func testTheDeviceValveRefusesWhatTheBudgetWouldAllow() {
         let budget = MemoryBudget(totalBytes: 1000)
         budget.availableOverrideBytes = 150
-        XCTAssertNil(budget.admit(100, lane: .answer), "150 left on the device is less than twice 100")
-        XCTAssertNotNil(budget.admit(70, lane: .answer), "and more than twice 70")
+        XCTAssertNil(budget.admit(100, as: .answer), "150 left on the device is less than twice 100")
+        XCTAssertNotNil(budget.admit(70, as: .answer), "and more than twice 70")
         budget.availableOverrideBytes = 0
         XCTAssertTrue(budget.makeRoom(for: 900), "0 available is no information, not no memory")
     }

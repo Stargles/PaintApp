@@ -144,9 +144,14 @@ nonisolated final class DecodedFrameRing {
     /// Each resident frame's charge in the one budget (`MemoryBudget`), which may evict it.
     private var charges: [String: MemoryBudget.Entry] = [:]
 
-    /// The name and priority this ring's frames carry in the one budget.
+    /// The name and next use this ring's frames carry in the one budget.
+    /// What a frame let go costs to get back: one decode of its level off disk — 5.9 ms for a 4096²
+    /// half level in a Debug build, MEASURED in S2; the order of magnitude is what the order reads.
+    static let reloadMs = 10.0
+    static let defaultBudgetName = "DecodedFrameRing"
+
     private let budgetName: String
-    private var budgetPriority: MemoryBudget.Priority
+    private var budgetNextUse: MemoryBudget.NextUse
 
     /// Digests least-recently-used first. An array rather than a heap or a linked list because the
     /// ring holds `byteBudget / frameBytes` entries — single digits to low tens at any realistic
@@ -163,11 +168,11 @@ nonisolated final class DecodedFrameRing {
     ///   ask for without the caller needing a second code path.
     /// `charged: false` when the frames' pixels hold their own grant (`FrameBakeStore`'s decoder
     /// admits each one for its lifetime), so the ring's entries only name what an eviction frees.
-    init(byteBudget: Int, budgetName: String = "DecodedFrameRing", priority: MemoryBudget.Priority = .current,
+    init(byteBudget: Int, budgetName: String = DecodedFrameRing.defaultBudgetName, nextUse: MemoryBudget.NextUse = .soon(rank: 0),
          charged: Bool = true) {
         budget = max(byteBudget, 0)
         self.budgetName = budgetName
-        budgetPriority = priority
+        budgetNextUse = nextUse
         self.charged = charged
     }
 
@@ -195,14 +200,14 @@ nonisolated final class DecodedFrameRing {
     /// the next frames on screen (`.current`, which only an R1 answer may evict); stopped, they are
     /// kept in case (`.cache`), so a bake of a frame nobody has seen yet can take their room — the
     /// ring refills ahead of the playhead when play starts (`FrameBaker.topUpRing`).
-    var priority: MemoryBudget.Priority {
-        get { lock.lock(); defer { lock.unlock() }; return budgetPriority }
+    var nextUse: MemoryBudget.NextUse {
+        get { lock.lock(); defer { lock.unlock() }; return budgetNextUse }
         set {
             lock.lock()
-            budgetPriority = newValue
+            budgetNextUse = newValue
             let held = Array(charges.values)
             lock.unlock()
-            held.forEach { $0.setPriority(newValue) }
+            held.forEach { $0.setNextUse(newValue) }
         }
     }
 
@@ -250,7 +255,8 @@ nonisolated final class DecodedFrameRing {
         recency.append(digest)
         residentBytes += frame.byteCount
         let owner = MemoryBudget.EntryRef()
-        let charge = MemoryBudget.shared.entry(budgetName, priority: budgetPriority, charged: charged) { [weak self] in
+        let charge = MemoryBudget.shared.entry(budgetName, nextUse: budgetNextUse,
+                                               comesBack: .disk(ms: Self.reloadMs), charged: charged) { [weak self] in
             self?.evicted(digest, charge: owner.entry)
         }
         owner.entry = charge

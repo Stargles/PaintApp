@@ -791,7 +791,9 @@ final class FillObjectLogicTests: XCTestCase {
     func testMendAllFillsRefusesAnUndoStepOverBudgetBeforeChangingAnyCel() async throws {
         let fixture = try mendFixture()
         let manager = fixture.manager
-        manager.history.maxCost = 1
+        let wholeBudget = MemoryBudget.shared.totalBytes
+        MemoryBudget.shared.totalBytes = 1
+        defer { MemoryBudget.shared.totalBytes = wholeBudget }
         let baseline = steps(manager)
         let outcome = await manager.mendAllFills(layerIndex: fixture.layer)
         XCTAssertEqual(outcome, .exceedsBudget)

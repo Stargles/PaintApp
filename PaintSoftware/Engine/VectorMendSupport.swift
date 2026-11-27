@@ -50,10 +50,10 @@ enum VectorMendSupport {
         /// offsets address these rows. The final consumer must also require actual reference INK.
         let canonicalCoverage: [Span]
         var retainedBytes: Int {
-            [UndoBudget.payloadBytes(count: patches.capacity, stride: MemoryLayout<Patch>.stride),
-             UndoBudget.payloadBytes(count: contacts.capacity, stride: MemoryLayout<Contact>.stride),
-             UndoBudget.payloadBytes(count: canonicalCoverage.capacity, stride: MemoryLayout<Span>.stride),
-             96].reduce(0, UndoBudget.addingCost)
+            [UndoCost.payloadBytes(count: patches.capacity, stride: MemoryLayout<Patch>.stride),
+             UndoCost.payloadBytes(count: contacts.capacity, stride: MemoryLayout<Contact>.stride),
+             UndoCost.payloadBytes(count: canonicalCoverage.capacity, stride: MemoryLayout<Span>.stride),
+             96].reduce(0, UndoCost.addingCost)
         }
     }
 
@@ -131,7 +131,7 @@ enum VectorMendSupport {
         try meter.visit(preparation.unknown.count, times: 2)
         for rect in preparation.unknown {
             let mapped = try sampling.influencedOutput(by: rect) { () throws(Failure) in try meter.visit(1) }
-            if !mapped.isNull { rows = UndoBudget.addingCost(rows, Int(mapped.height)) }
+            if !mapped.isNull { rows = UndoCost.addingCost(rows, Int(mapped.height)) }
         }
         guard rows < Int(UInt32.max) else { throw .exceedsBudget }
         try meter.retainArray(Span.self, count: rows)

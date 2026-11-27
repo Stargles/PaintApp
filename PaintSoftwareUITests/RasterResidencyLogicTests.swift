@@ -824,7 +824,7 @@ final class RasterResidencyLogicTests: XCTestCase {
         let before = RasterSource.snapshot(of: try surface(owner), size: CGSize(width: width, height: height))
         let after = RasterSource.snapshot(of: try surface(owner, color: .blue), size: CGSize(width: width, height: height))
         let raster = RasterLayerTexture(size: before.size, source: after, strokeCount: 4)
-        let history = UndoHistory(maxCost: pictureBytes * 12)
+        let history = UndoHistory(budget: MemoryBudget(totalBytes: pictureBytes * 12))
         var preparedUndo: RasterSource?
         var preparedRedo: RasterSource?
         var bodies: [String] = []
@@ -1978,8 +1978,9 @@ extension RasterResidencyLogicTests {
         }
         var current: RasterSource? = try autoreleasepool { try version(.red) }
         let bytes = try XCTUnwrap(current).logicalPayloadBytes
-        let stepCost = UndoBudget.addingCost(MemoryLayout<VectorElement>.stride, bytes * 2)
-        let history = UndoHistory(maxCost: stepCost * 2)
+        let stepCost = UndoCost.addingCost(MemoryLayout<VectorElement>.stride, bytes * 2)
+        let budget = MemoryBudget(totalBytes: stepCost * 2)
+        let history = UndoHistory(budget: budget)
         for colour in [UIColor.green, .blue, .yellow] {
             try autoreleasepool {
                 let before = try XCTUnwrap(current), after = try version(colour)
@@ -1990,6 +1991,7 @@ extension RasterResidencyLogicTests {
                 history.record(.init(label: .insertImage, cost: cost,
                     undo: { current = before }, redo: { current = after }))
                 current = after
+                budget.settle()
             }
         }
         XCTAssertEqual(history.undoStack.count, 2)
@@ -2001,7 +2003,8 @@ extension RasterResidencyLogicTests {
         XCTAssertEqual(history.currentCost, stepCost * 2, "Redo retains the same logical source versions")
         XCTAssertEqual(history.redo(), .insertImage)
         XCTAssertEqual(current?.residencyID, finalID, "Redo shares the immutable source handle")
-        XCTAssertEqual(history.trimUnderMemoryPressure(), 1)
+        budget.trim(for: .warning)
+        XCTAssertEqual(history.undoStack.count, 1, "a warning lets half the history go, the oldest step")
         XCTAssertFalse(FileManager.default.fileExists(atPath: urls[1].path))
         history.removeAll()
         XCTAssertFalse(FileManager.default.fileExists(atPath: urls[2].path))

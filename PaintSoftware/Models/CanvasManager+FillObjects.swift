@@ -76,11 +76,11 @@ extension CanvasManager {
                 guard let fill = before[index].fill, let path = fill.cgPath, !path.isEmpty else { continue }
                 // The current archive is shared until replacement. Reserve its old payload now,
                 // then give the future replacement only the remaining allowance.
-                let reservedUndo = UndoBudget.addingCost(UndoBudget.addingCost(retainedCost,
+                let reservedUndo = UndoCost.addingCost(UndoCost.addingCost(retainedCost,
                     VectorUndoCost.bytes(from: before, to: after)), fill.pathData.count)
-                let remainingUndo = history.maxCost > reservedUndo ? history.maxCost - reservedUndo : 0
+                let remainingUndo = history.largestStepBytes > reservedUndo ? history.largestStepBytes - reservedUndo : 0
                 let transientBudget = max(0, MetalFillEngine.fillBudgetBytes / 2)
-                let archives = UndoBudget.payloadBytes(count: fill.pathData.count, stride: 4)
+                let archives = UndoCost.payloadBytes(count: fill.pathData.count, stride: 4)
                 let geometryBytes = transientBudget > archives ? transientBudget - archives : 0
                 let undoPoints = remainingUndo / Self.fillMendBytesPerPoint
                 let geometryPoints = geometryBytes / Self.fillMendBytesPerPoint
@@ -103,12 +103,12 @@ extension CanvasManager {
                 case .fill(let mended):
                     after[index] = .fill(mended)
                     rewritten.insert(fill.id)
-                    guard UndoBudget.addingCost(retainedCost, VectorUndoCost.bytes(from: before, to: after))
-                            <= history.maxCost else { return .exceedsBudget }
+                    guard UndoCost.addingCost(retainedCost, VectorUndoCost.bytes(from: before, to: after))
+                            <= history.largestStepBytes else { return .exceedsBudget }
                 }
             }
             guard !rewritten.isEmpty else { continue }
-            retainedCost = UndoBudget.addingCost(retainedCost, VectorUndoCost.bytes(from: before, to: after))
+            retainedCost = UndoCost.addingCost(retainedCost, VectorUndoCost.bytes(from: before, to: after))
             let originalFills = Dictionary(uniqueKeysWithValues: before.compactMap { element -> (UUID, VectorFillElement)? in
                 guard rewritten.contains(element.id), let fill = element.fill else { return nil }
                 return (element.id, fill)
@@ -127,7 +127,7 @@ extension CanvasManager {
               layers.filter(\.isFillReference).map(\.id) == referenceIDs,
               (targets + reads).allSatisfy({ $0.matches(self) }) else { return .superseded }
         guard !edits.isEmpty else { return .unchanged }
-        guard retainedCost <= history.maxCost else { return .exceedsBudget }
+        guard retainedCost <= history.largestStepBytes else { return .exceedsBudget }
 
         // No await after preflight: every prepared revision lands in one main-thread turn.
         restoreFillMends(edits, layerID: layerID, elements: \.after)
@@ -215,8 +215,8 @@ extension CanvasManager {
         guard work.reach * window.scale >= 1 else { return .unchanged }
         guard let source = LassoFillMask.rasterize(path: shown, width: width, height: height,
                                                   transform: window.transform) else { return .needsMoreMemory }
-        let held = [UndoBudget.addingCost(32, prepared.rgba.capacity), prepared.support.retainedBytes,
-                    UndoBudget.addingCost(32, source.capacity)].reduce(0, UndoBudget.addingCost)
+        let held = [UndoCost.addingCost(32, prepared.rgba.capacity), prepared.support.retainedBytes,
+                    UndoCost.addingCost(32, source.capacity)].reduce(0, UndoCost.addingCost)
         guard var neighbours = neighbourMask(of: work.neighbours, in: window,
                                              reserving: window.scale < 1 ? held : 0) else { return .needsMoreMemory }
         for index in source.indices where source[index] != 0 { neighbours[index] = 0 }

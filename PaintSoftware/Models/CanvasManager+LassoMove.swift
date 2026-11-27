@@ -634,7 +634,7 @@ extension CanvasManager {
                                                elementsBeforeLift: prepared, selectionBeforeLift: nil)
         else { return false }
         let before = sourceEdit?.before ?? unchangedSource
-        let cost = UndoBudget.addingCost(4096, VectorUndoCost.bytes(
+        let cost = UndoCost.addingCost(4096, VectorUndoCost.bytes(
             fromLists: [before, []], toLists: [sourceEdit?.after ?? before, prepared]))
         layers.insert(layer, at: insertAt)
         if let sourceEdit {

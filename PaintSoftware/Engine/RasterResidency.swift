@@ -14,7 +14,7 @@ final class RasterResidency {
     /// the *Mac's* memory on the simulator — 1.5 GiB — which is the only reason three 5000² rasters
     /// ever fitted in a test.)
     static let shared = RasterResidency(budgetBytes: MemoryBudget.deviceTotalBytes,
-                                        charge: MemoryBudget.shared.entry("RasterResidency", priority: .shown) {})
+                                        charge: MemoryBudget.shared.entry("RasterResidency", nextUse: .now, comesBack: .never) {})
 
     enum Failure: Error, Equatable {
         case invalidSize

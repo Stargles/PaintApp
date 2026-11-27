@@ -173,7 +173,7 @@ final class MetalFillEngine {
                                                      isLasso: lassoMask != nil)
         // Admitted by the one budget (SCHEDULER.md rule 5) and held for the session's life — a fill is
         // an R1 answer, so a refusal is said at once, never waited out.
-        guard let grant = MemoryBudget.shared.admit(needed, lane: .answer) else {
+        guard let grant = MemoryBudget.shared.admit(needed, as: .answer) else {
             return .noHeadroom(needed: needed, available: MemoryBudget.shared.deviceAvailableBytes)
         }
         guard width > 0, height > 0, width <= 16_383, height <= 16_383,
@@ -361,13 +361,13 @@ nonisolated final class MetalFillSession {
             if let prepared = reference.preparedPacket { packet = prepared }
             else { packet = try VectorMendSupport.produce(reference, admission: .init(bytes: budget, work: 64_000_000)) }
             guard !packet.patches.isEmpty else { return }
-            let uploadBytes = [max(4, UndoBudget.payloadBytes(count: packet.patches.count,
+            let uploadBytes = [max(4, UndoCost.payloadBytes(count: packet.patches.count,
                                                             stride: MemoryLayout<VectorMendSupport.Patch>.stride)),
-                               max(4, UndoBudget.payloadBytes(count: packet.contacts.count,
+                               max(4, UndoCost.payloadBytes(count: packet.contacts.count,
                                                             stride: MemoryLayout<VectorMendSupport.Contact>.stride)),
-                               max(4, UndoBudget.payloadBytes(count: packet.canonicalCoverage.count,
+                               max(4, UndoCost.payloadBytes(count: packet.canonicalCoverage.count,
                                                             stride: MemoryLayout<VectorMendSupport.Span>.stride))]
-                .reduce(0, UndoBudget.addingCost)
+                .reduce(0, UndoCost.addingCost)
             guard uploadBytes <= available, MemoryBudget.shared.makeRoom(for: uploadBytes) else { return }
             func upload<T>(_ rows: [T]) -> MTLBuffer? {
                 let (length, overflow) = rows.count.multipliedReportingOverflow(by: MemoryLayout<T>.stride)

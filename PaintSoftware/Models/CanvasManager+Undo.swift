@@ -146,7 +146,7 @@ extension CanvasManager {
     /// Registers one undo step for a discrete (non-gesture) structural edit — call after the
     /// mutation has already happened, passing a `before` snapshot taken right before it.
     private func recordStructureChange(label: HistoryActionLabel, from: StructureSnapshot, to: StructureSnapshot) {
-        let cost = UndoBudget.addingCost(4096, RasterUndoCost.bytes(from: from.sourceCosts, to: to.sourceCosts))
+        let cost = UndoCost.addingCost(4096, RasterUndoCost.bytes(from: from.sourceCosts, to: to.sourceCosts))
         recordUndo(label: label, cost: cost, undo: { [weak self] in
             self?.restoreStructure(from)
         }, redo: { [weak self] in

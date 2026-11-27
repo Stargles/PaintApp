@@ -448,7 +448,7 @@ extension CanvasManager {
         let references = fillGestureReferences
         var admittedWindow = window
         var outcome: MetalFillEngine.SessionOutcome?
-        let maskBytes = lassoMask.map { UndoBudget.addingCost(32, $0.capacity) } ?? 0
+        let maskBytes = lassoMask.map { UndoCost.addingCost(32, $0.capacity) } ?? 0
         if let prepared = Self.prepareFillReference(references: references, window: window,
             isLasso: lassoMask != nil, reserving: maskBytes, certifiesMend: lassoMask != nil,
             isCurrent: { self.isCurrentFillGeneration(context.generation) }) {
@@ -465,10 +465,10 @@ extension CanvasManager {
             guard isCurrentFillGeneration(context.generation) else { return false }
             let neighbours: [UInt8]?
             if admittedWindow.scale < 1 {
-                let held = [UndoBudget.addingCost(32, prepared.rgba.capacity), prepared.support.retainedBytes,
+                let held = [UndoCost.addingCost(32, prepared.rgba.capacity), prepared.support.retainedBytes,
                             maskBytes, admittedWindow != window
-                                ? (admittedMask.map { UndoBudget.addingCost(32, $0.capacity) } ?? 0) : 0]
-                    .reduce(0, UndoBudget.addingCost)
+                                ? (admittedMask.map { UndoCost.addingCost(32, $0.capacity) } ?? 0) : 0]
+                    .reduce(0, UndoCost.addingCost)
                 guard let mask = Self.neighbourMask(of: fillGestureNeighbours, in: admittedWindow,
                                                     reserving: held) else {
                     reportFillRefusal(context); fillSession = nil; fillWindow = nil; return false
@@ -1394,7 +1394,7 @@ extension CanvasManager {
     }
 
     private static func fillReferenceListBytes(_ count: Int) -> Int {
-        UndoBudget.addingCost(96, UndoBudget.payloadBytes(count: count,
+        UndoCost.addingCost(96, UndoCost.payloadBytes(count: count,
             stride: 2 * (MemoryLayout<FillReferenceSnapshot>.stride + MemoryLayout<VectorCanvas.Frozen>.stride)))
     }
 
@@ -1460,12 +1460,12 @@ extension CanvasManager {
         let size = original.canvasSize
         guard size.width > 0, size.height > 0, size.width <= 16_383, size.height <= 16_383,
               size.width.rounded() == size.width, size.height.rounded() == size.height else { return nil }
-        let sourceCapacity = UndoBudget.payloadBytes(count: snapshots.capacity, stride: MemoryLayout<FillReferenceSnapshot>.stride)
-        guard sourceCapacity <= UndoBudget.addingCost(16,
-            UndoBudget.payloadBytes(count: references.count, stride: 2 * MemoryLayout<FillReferenceSnapshot>.stride)) else { return nil }
+        let sourceCapacity = UndoCost.payloadBytes(count: snapshots.capacity, stride: MemoryLayout<FillReferenceSnapshot>.stride)
+        guard sourceCapacity <= UndoCost.addingCost(16,
+            UndoCost.payloadBytes(count: references.count, stride: 2 * MemoryLayout<FillReferenceSnapshot>.stride)) else { return nil }
         var maximumRecords = snapshots.count
         for source in snapshots {
-            maximumRecords = UndoBudget.addingCost(maximumRecords, source.vector?.fillReferenceRecordCount ?? 0)
+            maximumRecords = UndoCost.addingCost(maximumRecords, source.vector?.fillReferenceRecordCount ?? 0)
         }
         var request = VectorMendSupport.Meter(admission: .init(bytes: budget - listBytes, work: 64_000_000))
         var proposed = original
@@ -1515,15 +1515,15 @@ extension CanvasManager {
                 } // The result has no surviving packet alias when retry storage is retired.
                 guard packet != nil else { throw .exceedsBudget }
                 let rows = packet!.retainedBytes
-                let upload = [UndoBudget.payloadBytes(count: packet!.patches.count, stride: MemoryLayout<VectorMendSupport.Patch>.stride),
-                    UndoBudget.payloadBytes(count: packet!.contacts.count, stride: MemoryLayout<VectorMendSupport.Contact>.stride),
-                    UndoBudget.payloadBytes(count: packet!.canonicalCoverage.count, stride: MemoryLayout<VectorMendSupport.Span>.stride),
-                    12].reduce(0, UndoBudget.addingCost)
-                let required = UndoBudget.addingCost(rows, upload)
+                let upload = [UndoCost.payloadBytes(count: packet!.patches.count, stride: MemoryLayout<VectorMendSupport.Patch>.stride),
+                    UndoCost.payloadBytes(count: packet!.contacts.count, stride: MemoryLayout<VectorMendSupport.Contact>.stride),
+                    UndoCost.payloadBytes(count: packet!.canonicalCoverage.count, stride: MemoryLayout<VectorMendSupport.Span>.stride),
+                    12].reduce(0, UndoCost.addingCost)
+                let required = UndoCost.addingCost(rows, upload)
                 if required > reservation {
-                    reservation = max(required, UndoBudget.addingCost(reservation, reservation))
+                    reservation = max(required, UndoCost.addingCost(reservation, reservation))
                 }
-                let fixed = [listBytes, reservation, 512].reduce(0, UndoBudget.addingCost)
+                let fixed = [listBytes, reservation, 512].reduce(0, UndoCost.addingCost)
                 let perPixel = MetalFillSession.bytesPerPixel(isLasso: isLasso, twoReferenceColours: true)
                     + 14 + (isLasso ? 4 : 2)
                 guard fixed < budget, (budget - fixed) / perPixel > 0 else { throw .exceedsBudget }
@@ -1537,7 +1537,7 @@ extension CanvasManager {
                 }
                 let pixels = proposed.workingWidth * proposed.workingHeight
                 let nativeBytes = snapshots.reduce(0) { max($0, $1.nativeImageBytes(in: size)) }
-                let renderFixed = [listBytes, rows, nativeBytes, pixels * 14].reduce(0, UndoBudget.addingCost)
+                let renderFixed = [listBytes, rows, nativeBytes, pixels * 14].reduce(0, UndoCost.addingCost)
                 guard renderFixed < budget, isCurrent(),
                       let sampling = ImageWarp.RasterScaleSupport(sourceSize: size,
                         destination: CGRect(x: 0, y: 0, width: proposed.workingWidth, height: proposed.workingHeight),
@@ -1614,21 +1614,21 @@ extension CanvasManager {
               supportOverride.map({ $0.width == width && $0.height == height }) ?? true else { return nil }
         // Reserve the impending session and old/new SOURCE cuts before support metadata. The
         // frozen draw list and path-wall list coexist with that one output pair during preparation.
-        let cutReserve = UndoBudget.addingCost(512,
-            UndoBudget.payloadBytes(count: count, stride: isLasso ? 4 : 2))
+        let cutReserve = UndoCost.addingCost(512,
+            UndoCost.payloadBytes(count: count, stride: isLasso ? 4 : 2))
         let listReserve = fillReferenceListBytes(snapshots.count)
         let reserved = [MetalFillSession.predictedBytes(width: width, height: height, isLasso: isLasso),
-                        cutReserve, listReserve, reservedBytes].reduce(0, UndoBudget.addingCost)
+                        cutReserve, listReserve, reservedBytes].reduce(0, UndoCost.addingCost)
         let allowance = max(0, MetalFillEngine.fillBudgetBytes - reserved)
         var maximumRecords = snapshots.count
         for snapshot in snapshots {
-            maximumRecords = UndoBudget.addingCost(maximumRecords, snapshot.vector?.fillReferenceRecordCount ?? 0)
+            maximumRecords = UndoCost.addingCost(maximumRecords, snapshot.vector?.fillReferenceRecordCount ?? 0)
         }
         var support: VectorMendSupport.Reference.Builder?
         var acceptedOverride = supportOverride
         do throws(VectorMendSupport.Failure) {
-            guard UndoBudget.payloadBytes(count: snapshots.capacity, stride: MemoryLayout<FillReferenceSnapshot>.stride)
-                <= UndoBudget.addingCost(16, UndoBudget.payloadBytes(count: snapshots.count,
+            guard UndoCost.payloadBytes(count: snapshots.capacity, stride: MemoryLayout<FillReferenceSnapshot>.stride)
+                <= UndoCost.addingCost(16, UndoCost.payloadBytes(count: snapshots.count,
                     stride: 2 * MemoryLayout<FillReferenceSnapshot>.stride)) else { throw .exceedsBudget }
             if supportOverride == nil {
                 support = try .init(width: width, height: height, maximumRecords: maximumRecords,
@@ -1642,7 +1642,7 @@ extension CanvasManager {
         if window.scale < 1 {
             let nativeBytes = snapshots.reduce(0) { max($0, $1.nativeImageBytes(in: window.canvasSize)) }
             let fixed = [reservedBytes, nativeBytes, count * 8, listReserve,
-                         acceptedOverride?.retainedBytes ?? 0].reduce(0, UndoBudget.addingCost)
+                         acceptedOverride?.retainedBytes ?? 0].reduce(0, UndoCost.addingCost)
             guard fixed < MetalFillEngine.fillBudgetBytes else { return nil }
             tileAllowance = min(tileAllowance, MetalFillEngine.fillBudgetBytes - fixed)
             guard tileAllowance > 0, MemoryBudget.shared.makeRoom(for: fixed) else { return nil }
@@ -1732,8 +1732,8 @@ extension CanvasManager {
             return true
         }
         guard ok, isCurrent() else { return nil }
-        if UndoBudget.payloadBytes(count: walls.capacity, stride: MemoryLayout<VectorCanvas.Frozen>.stride)
-            > UndoBudget.addingCost(16, UndoBudget.payloadBytes(count: snapshots.count,
+        if UndoCost.payloadBytes(count: walls.capacity, stride: MemoryLayout<VectorCanvas.Frozen>.stride)
+            > UndoCost.addingCost(16, UndoCost.payloadBytes(count: snapshots.count,
                 stride: 2 * MemoryLayout<VectorCanvas.Frozen>.stride)) {
             support = nil
             if acceptedOverride != nil { acceptedOverride = .unavailable(width: width, height: height) }

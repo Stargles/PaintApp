@@ -294,11 +294,11 @@ final class VectorDuplicateLogicTests: XCTestCase {
         destination.redo()
         XCTAssertEqual(try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(destination.layers.last?.cels.first?.vector?.render()?.cgImage))), expected,
                        "Redo restores the complete ordered native drawing")
-        destination.history.maxCost = minimumRetainedBytes - 1
         XCTAssertNil(destination.pasteSelectionFromPasteboard())
         destination.commitVectorFloatIfNeeded()
-        XCTAssertEqual(destination.history.undoStack.count, UndoHistory.minimumKeptUndoSteps,
-                       "the retained-byte budget trims older actions but never the newest, oversized one")
+        MemoryBudget.shared.evictEverythingAnAnswerMay()
+        XCTAssertEqual(destination.history.undoStack.count, 1,
+                       "the memory manager lets older actions go but never the newest, oversized one")
         XCTAssertLessThan(destination.history.currentCost, minimumRetainedBytes * 2,
                           "the trimmed older action retains no Undo payload charge")
     }

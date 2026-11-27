@@ -161,7 +161,7 @@ final class InPlaceRepairLogicTests: XCTestCase {
         let kept = canvas.keptPixelBytes
         XCTAssertGreaterThan(kept, 0, "the landing kept nothing for its Undo")
         XCTAssertGreaterThanOrEqual(MemoryBudget.shared.heldBytes - held, kept, "the kept pixels are not counted by the budget")
-        MemoryBudget.shared.trimCaches(toBytes: 0)
+        MemoryBudget.shared.trim(for: .background)
         XCTAssertEqual(canvas.keptPixelBytes, 0, "an eviction left the kept pixels in place")
         canvas.restoreElements(before, changedInk: nil)
         _ = canvas.render()

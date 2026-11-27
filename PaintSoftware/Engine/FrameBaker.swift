@@ -400,7 +400,7 @@ final class FrameBaker {
         let store = store
         Scheduler.shared.submit(Job(key: readKey, jobClass: .answer, name: "frame read", visible: true, work: { context in
             try context.checkpoint()
-            return MemoryBudget.withLane(.answer) { store.read(key, level: level) }
+            return store.read(key, level: level)
         }, land: { [weak self] (result: FrameBakeStore.ReadResult) in
             self?.finishRead(key, level: level, atFrame: frame, result: result)
         }))
@@ -590,7 +590,7 @@ final class FrameBaker {
           // Step 2 runs as R3 (SCHEDULER.md): every canvas-sized allocation in it — the leaves'
           // renders, the composite's pictures, the decode for the ring — asks the one budget in the
           // `.later` lane, which evicts only what is kept in case and otherwise waits for room.
-          MemoryBudget.withLane(.later) { () -> (() -> Void) in
+          JobClass.$outsideAJob.withValue(.later) { () -> (() -> Void) in
             // Step 2, off the main actor. Every value read here was frozen at mint time.
             let key = FrameBakeKey(recipe: recipe, renderResolution: resolution)
             // Two frames is the step's peak: the picture and one leaf, then the picture and its BGRA
@@ -717,7 +717,7 @@ final class FrameBaker {
             Scheduler.shared.submit(Job(key: ringKey, jobClass: .soon,
                                         name: "ring top-up", work: { context in
                 try context.checkpoint()
-                return MemoryBudget.withLane(.soon) { store.read(key, level: level) }
+                return store.read(key, level: level)
             }, land: { [weak self] (result: FrameBakeStore.ReadResult) in
                 PlaybackTrace.span(.renderLanded) {
                     self?.finishRingFill(key: key, level: level, result: result, keeping: kept, playhead: playhead, direction: direction)
