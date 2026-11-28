@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// **The one place work is admitted to the machine** — SCHEDULER.md, built as SCHEDULER_DESIGN.md §2.
 ///
@@ -45,6 +46,8 @@ final class Scheduler: @unchecked Sendable {
                 && a.lastAnswer?.waitedMs == b.lastAnswer?.waitedMs && a.lastAnswer?.ranMs == b.lastAnswer?.ranMs
         }
     }
+
+    static let probeLog = Logger(subsystem: "Starg.PaintSoftware", category: "S4Probe")
 
     /// How often a parked later job looks at the touch flag again.
     static let parkInterval = 0.02
@@ -234,6 +237,7 @@ final class Scheduler: @unchecked Sendable {
             self.counters.landed += 1
             if pending.jobClass == .answer {
                 let total = self.executor.now - pending.submittedAt
+                Self.probeLog.notice("PROBE answer \(pending.name, privacy: .public) waitedMs=\(Int((startedAt - pending.submittedAt) * 1000), privacy: .public) ranMs=\(Int(ranFor * 1000), privacy: .public) totalMs=\(Int(total * 1000), privacy: .public)")
                 if total > JobClass.answerDeadline {
                     self.counters.lateAnswers += 1
                     self.counters.lateByName[pending.name, default: 0] += 1

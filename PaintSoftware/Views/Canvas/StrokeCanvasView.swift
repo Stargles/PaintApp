@@ -1,4 +1,5 @@
 import UIKit
+import os
 
 /// Drawing surface replacing PencilKit's `PKCanvasView`: captures raw touches via
 /// `StrokeGestureRecognizer`, smooths them through a `StrokeStabilizer`, and stamps the active
@@ -1240,6 +1241,10 @@ final class StrokeCanvasView: CanvasPlaneView {
         let coverage = contentRevisions.committed(canvas)
         let requirement = revision.requirement(streamHasWindow: streamHasWindow)
         if scratch != nil { gestureBaseRenders += 1 }
+        let probeEvicted = S4Probe.takeEvicted(canvas)
+        let probeAsked = Date().timeIntervalSinceReferenceDate
+        let probeCanvas = S4Probe.id(canvas)
+        S4Probe.log.notice("PROBE renderAsk c=\(probeCanvas, privacy: .public) v=\(revision.display, privacy: .public) evictedAgo=\(probeEvicted.map { String(format: "%.2f", $0) } ?? "no", privacy: .public) blanked=\(self.hostIsBlanked, privacy: .public) layer=\(self.layerID?.uuidString.prefix(4) ?? "-", privacy: .public)")
         vectorRenders.request { [weak self] in
             guard let self, self.vectorCanvas === canvas else { return nil }
             return { [weak self] in
@@ -1252,9 +1257,12 @@ final class StrokeCanvasView: CanvasPlaneView {
                 // The flat row's per-layer, per-flip cost, and the one the composite path exists to stop
                 // paying — so it is a named row in a `PlaybackTrace` report rather than something a
                 // reader has to infer from `VectorCanvas.totalRasterizations` moving.
+                let probeStart = Date().timeIntervalSinceReferenceDate
                 let image = PlaybackTrace.span(.vectorRasterize) {
                     canvas.render(quality: .full, requiring: requirement)
                 }
+                let probeEnd = Date().timeIntervalSinceReferenceDate
+                S4Probe.log.notice("PROBE renderRan c=\(probeCanvas, privacy: .public) waitedMs=\(Int((probeStart - probeAsked) * 1000), privacy: .public) ranMs=\(Int((probeEnd - probeStart) * 1000), privacy: .public) image=\(image != nil, privacy: .public)")
                 return { [weak self] in
                     PlaybackTrace.span(.renderLanded) {
                         self?.finishVectorRender(image, of: canvas, at: revision, covering: coverage,

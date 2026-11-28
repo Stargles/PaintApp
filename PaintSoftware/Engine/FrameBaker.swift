@@ -1,4 +1,5 @@
 import UIKit
+import os
 import SwiftUI
 
 // MARK: - The serial baker (RENDER.md §3.6)
@@ -612,6 +613,9 @@ final class FrameBaker {
                 outcome = .deferred
             } else if let converted = PlaybackTrace.span(.bakeComposite, {
                 () -> (pixels: (bytes: [UInt8], width: Int, height: Int), grant: MemoryBudget.Grant)? in
+                let probeStart = Date()
+                S4Probe.log.notice("PROBE bakeStart frame=\(frame, privacy: .public)")
+                defer { S4Probe.log.notice("PROBE bakeEnd frame=\(frame, privacy: .public) ms=\(Int(Date().timeIntervalSince(probeStart) * 1000), privacy: .public)") }
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
                 let refusedBefore = MemoryBudget.shared.refusals
                 // The composite is converted and let go here, before the encode allocates.

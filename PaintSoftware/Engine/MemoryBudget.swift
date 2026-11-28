@@ -526,7 +526,12 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 continue
             }
             refusalCount += 1
+            let live = entries.values.compactMap(\.entry)
+            let mayTake = live.filter { $0.storedNextUse != .now && (asker == .answer || ($0.storedNextUse == .unlikely && !$0.isNever)) }
             let state = "held \(residentBytes >> 20)+\(grantedBytes >> 20) of \(total >> 20) MiB, reserve \(reserve >> 20)"
+                + " free=\(freeLocked(asker) >> 20) reach=\(reachableByAnAnswerLocked() >> 20) within=\(withinTheReserveLocked(bytes, asker: asker))"
+                + " mayTake=\(mayTake.reduce(0) { $0 + $1.storedBytes } >> 20) site=\(site)"
+                + " grants=" + grantsBySite.filter { $0.value >= 1 << 20 }.map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")
             condition.unlock()
             Self.log.notice("refused \(bytes >> 20, privacy: .public) MiB to R\(asker.rawValue + 1, privacy: .public): \(state, privacy: .public)")
             return false
@@ -640,12 +645,17 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             victims.append(entry)
         }
         if wholeOrNothing && freed < need { return [] }
+        var freedBytes: [ObjectIdentifier: Int] = [:]
         for entry in victims {
+            freedBytes[ObjectIdentifier(entry)] = entry.storedBytes >> 20
             if entry.charged { residentBytes -= entry.storedBytes }
             entry.storedBytes = 0
             entries.removeValue(forKey: ObjectIdentifier(entry))
         }
         evictionCount += victims.count
+        if !victims.isEmpty {
+            Self.log.notice("PROBE evict asker=R\(asker.rawValue + 1, privacy: .public) need=\(need >> 20, privacy: .public) \(victims.map { "\($0.name)/\($0.storedNextUse)/\(freedBytes[ObjectIdentifier($0)] ?? 0 >> 20)/\($0.charged ? "c" : "u")" }.joined(separator: ","), privacy: .public)")
+        }
         return victims
     }
 }

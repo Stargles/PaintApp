@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import os
 
 /// **The byte budget on memoized vector-cel renders** — BUGS.md's census item 5, and the largest
 /// un-budgeted claim on memory the audit found at the owner's own canvas.
@@ -192,6 +193,7 @@ enum VectorRenderCache {
         // Uncharged: a memo is a `PixelOps.drawImage` picture, whose pixels hold their own grant.
         let entry = MemoryBudget.shared.entry(budgetName, nextUse: .unlikely,
                                                  comesBack: .rebuild(ms: Self.rebuildMs), charged: false) { [weak canvas] in
+            if let canvas { S4Probe.noteEvicted(canvas) }
             canvas?.dropCachedImage()
         }
         records[key] = Record(canvas: canvas, entry: entry)
@@ -211,4 +213,22 @@ enum VectorRenderCache {
     }
 
     private static var pruneThreshold = 64
+}
+
+/// PROBE (S4 late-answer diagnosis): which canvases the budget evicted, read once by the next render.
+enum S4Probe {
+    static let log = Logger(subsystem: "Starg.PaintSoftware", category: "S4Probe")
+    private static let lock = NSLock()
+    private static var evicted: [ObjectIdentifier: Double] = [:]
+    static func noteEvicted(_ canvas: VectorCanvas) {
+        lock.lock(); evicted[ObjectIdentifier(canvas)] = Date().timeIntervalSinceReferenceDate; lock.unlock()
+        log.notice("PROBE evictCanvas c=\(UInt(bitPattern: ObjectIdentifier(canvas).hashValue) & 0xffffff, privacy: .public) pinned=\(VectorRenderCache.isPinned(canvas), privacy: .public)")
+    }
+    /// Seconds since the budget evicted `canvas`'s memo, or nil when it did not since the last ask.
+    static func takeEvicted(_ canvas: VectorCanvas) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        guard let at = evicted.removeValue(forKey: ObjectIdentifier(canvas)) else { return nil }
+        return Date().timeIntervalSinceReferenceDate - at
+    }
+    static func id(_ canvas: VectorCanvas) -> UInt { UInt(bitPattern: ObjectIdentifier(canvas).hashValue) & 0xffffff }
 }
