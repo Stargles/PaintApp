@@ -298,7 +298,8 @@ final class VectorDuplicateLogicTests: XCTestCase {
         destination.commitVectorFloatIfNeeded()
         MemoryBudget.shared.evictEverythingAnAnswerMay()
         XCTAssertEqual(destination.history.undoStack.count, 1,
-                       "the memory manager lets older actions go but never the newest, oversized one")
+                       "the memory manager lets older actions go but never the newest, oversized one — "
+                       + "\(destination.history.undoStack.map { "\($0.label):\($0.cost)" })")
         XCTAssertLessThan(destination.history.currentCost, minimumRetainedBytes * 2,
                           "the trimmed older action retains no Undo payload charge")
     }

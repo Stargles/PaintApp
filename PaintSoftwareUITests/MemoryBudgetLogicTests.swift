@@ -46,9 +46,9 @@ final class MemoryBudgetLogicTests: XCTestCase {
     func testUndoStepsAreLetGoOldestFirstAndTheNewestNever() {
         let budget = MemoryBudget(totalBytes: 100)
         let history = UndoHistory(budget: budget)
-        var notices: [Int] = [], changes = 0
+        var notices: [Int] = [], seen: [Int] = []
         history.onStepsDropped = { notices.append($0) }
-        history.onStacksChanged = { changes += 1 }
+        history.onStacksChanged = { seen.append(history.undoStack.count) }
         for _ in 0..<4 { history.record(step(30)) }
         XCTAssertEqual(budget.heldBytes, 120, "every step is charged in the one budget")
         budget.settle()
@@ -59,7 +59,10 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(history.undoStack.count, 1, "an oversized newest step stays undoable; everything older goes")
         XCTAssertEqual(history.currentCost, 500)
         XCTAssertEqual(notices, [1], "said once per history")
-        XCTAssertEqual(changes, 2, "and the undo affordance refreshed each time")
+        // One call per step let go — the manager hands the steps over one at a time — and what matters
+        // is that the mirror of `canUndo` was told after the last of them, so it cannot read stale.
+        XCTAssertEqual(seen.first, 3, "the affordance is refreshed when the first step goes")
+        XCTAssertEqual(seen.last, 1, "and again after the last, so it ends on what the history holds")
     }
 
     /// **R2 and R3 can never take an undo step** — it is the artist's work and comes back from nowhere;
@@ -72,11 +75,13 @@ final class MemoryBudgetLogicTests: XCTestCase {
         var memoEvicted = false
         let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) { memoEvicted = true }
         memo.update(bytes: 30)
-        XCTAssertNil(budget.admit(30, as: .later), "background work takes no undo step")
-        XCTAssertTrue(memoEvicted, "it took the memo, which can be made again")
+        // 10 free and a 30-byte memo: 50 would need the older undo step too.
+        XCTAssertNil(budget.admit(50, as: .later), "background work takes no undo step")
+        XCTAssertFalse(memoEvicted, "and a request it cannot meet costs nothing on the way to its refusal")
         XCTAssertEqual(history.undoStack.count, 2)
         let answer = try XCTUnwrap(budget.admit(70, as: .answer))
-        XCTAssertEqual(history.undoStack.count, 1, "an answer lets the older step go")
+        XCTAssertTrue(memoEvicted, "an answer takes the memo, which can be made again, first")
+        XCTAssertEqual(history.undoStack.count, 1, "and then lets the older step go")
         answer.release()
     }
 
@@ -97,6 +102,10 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(history.undoStack.count, 3, "and half of the rest was the memo alone")
         budget.trim(for: .warning)
         XCTAssertEqual(history.undoStack.count, 2, "a second warning reaches the oldest undo step, never the newest")
+        budget.trim(for: .allocationRefused)
+        budget.trim(for: .workRefused)
+        XCTAssertEqual(history.undoStack.count, 2,
+                       "a refusal keeps undo: the budget already took what the asker may, and undo is not R2/R3's")
     }
 
     // MARK: - The eviction order and the reserve (S4)
@@ -133,6 +142,25 @@ final class MemoryBudgetLogicTests: XCTestCase {
         let answer = try XCTUnwrap(budget.admit(200, as: .answer), "an answer takes the reserve")
         withExtendedLifetime((background, answer)) {}
 
+        // The reserve is room an answer can *reach*: a picture it may evict counts toward it, an undo
+        // step (taken last) and what is on screen do not.
+        let reachable = MemoryBudget(totalBytes: 1_000)
+        reachable.reserveForAnswers(pictureBytes: 200)
+        let memo = reachable.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) {}
+        memo.update(bytes: 150)
+        let shown = reachable.entry("shown", nextUse: .now, comesBack: .rebuild(ms: 500)) {}
+        shown.update(bytes: 300)
+        let history = UndoHistory(budget: reachable)
+        history.record(step(100))
+        history.record(step(1))
+        // Held 551; free 449; an answer reaches 449 + the memo's 150, so R3 is held back by 50, not 200.
+        XCTAssertNil(reachable.admit(400, as: .later), "R3 stops where the reserve would fall short")
+        let bake = try XCTUnwrap(reachable.admit(399, as: .later),
+                                 "and is not held back by the part of the reserve an answer can evict")
+        let late = try XCTUnwrap(reachable.admit(200, as: .answer), "the answer still gets its reserve")
+        XCTAssertEqual(history.undoStack.count, 2, "from the memo, not from the artist's history")
+        withExtendedLifetime((memo, shown, bake, late)) {}
+
         let floored = MemoryBudget(totalBytes: 100)
         floored.setFloor(30, for: "ring")
         var frames: [MemoryBudget.Entry] = []
@@ -141,9 +169,10 @@ final class MemoryBudgetLogicTests: XCTestCase {
             frame.update(bytes: 30)
             frames.append(frame)
         }
-        XCTAssertNotNil(floored.admit(70, as: .later), "R3 takes one frame — the other is the ring's floor")
-        XCTAssertNil(floored.admit(30, as: .later))
+        let later = try XCTUnwrap(floored.admit(70, as: .later), "R3 takes one frame — the other is the ring's floor")
+        XCTAssertNil(floored.admit(30, as: .later), "and not the floor, while the first grant is held")
         XCTAssertNotNil(floored.admit(30, as: .answer), "an answer goes below a floor")
+        withExtendedLifetime((later, frames)) {}
     }
 
     /// **A window draw's filtered shrink asks for its working copy from free room** (TODO (9)(g)) and
@@ -206,6 +235,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
         // own cost and not a difference that would still read right if both halves moved.
         manager.history.removeAll()
         XCTAssertEqual(manager.history.currentCost, 0, "Control: the commit below is the only step recorded")
+        // The one budget is the process's: another live manager's newest step is charged there too.
+        let othersNewest = MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName, nextUse: .now)
 
         manager.registerUndoableCelChange(layerID: layerID, celID: celID,
                                           oldRaster: before, oldBaked: nil,
@@ -215,7 +246,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(manager.history.currentCost, wholeCelStep,
                        "One whole-cel commit must be charged both canvas buffers it retains")
         XCTAssertEqual(wholeCelStep, 16 * Self.mib)
-        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName, nextUse: .now), wholeCelStep,
+        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName, nextUse: .now) - othersNewest, wholeCelStep,
                        "and the one budget is charged it, as the newest step, which nothing takes")
     }
 
@@ -654,11 +685,17 @@ final class MemoryBudgetLogicTests: XCTestCase {
                                        at: CGSize(width: 16, height: 16))
 
         let names = Set(MemoryPressure.registeredNames)
-        for expected in ["MemoryBudget", "MaskResolver.cache", "BrushPreviewCache",
-                         "OnionSkinRasterCache", "UndoHistory"] {
+        for expected in ["MemoryBudget", "MaskResolver.cache", "BrushPreviewCache", "OnionSkinRasterCache"] {
             XCTAssertTrue(names.contains(expected),
                           "\(expected) must answer MemoryPressure — \(names.sorted()) did")
         }
+        // Undo answers through the one budget since S4: its steps are entries `MemoryBudget.trim`
+        // reaches, not a cache with a registration of its own.
+        XCTAssertFalse(names.contains("UndoHistory"), "undo must not answer a warning a second time, beside the budget")
+        let undoBefore = MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName)
+        manager.history.record(.init(label: .brushStroke, cost: 4096, undo: {}, redo: {}))
+        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName) - undoBefore, 4096,
+                       "an undo step is an entry the budget's pressure answer can reach")
         withExtendedLifetime(manager) {}
     }
 

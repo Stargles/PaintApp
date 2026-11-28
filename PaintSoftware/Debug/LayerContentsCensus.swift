@@ -92,6 +92,9 @@ final class LayerContentsCensus {
     private weak var window: UIWindow?
     /// `FootprintGapSampler`'s figures at the last look.
     private var lastGap: [Int] = []
+    /// The budget's field at the last look, read once a second, so a stalled bake's state is current.
+    private var lastBudget = ""
+    private var lastBudgetLook: CFTimeInterval = 0
     private var link: CADisplayLink?
     /// Called when a figure changes, so the canvas label can be republished.
     var onChange: (() -> Void)?
@@ -148,7 +151,15 @@ final class LayerContentsCensus {
         peakLarge = max(peakLarge, reading.large.count)
         handed += new
         busiest = max(busiest, recent.count)
-        if figures != (peakBytes, peakLarge, handed, busiest, handedBytes >> 20, heldBytes >> 20) || gap != lastGap {
+        var budgetMoved = false
+        if now - lastBudgetLook >= 1 {
+            lastBudgetLook = now
+            let budget = MemoryBudget.shared.censusField
+            budgetMoved = budget != lastBudget
+            lastBudget = budget
+        }
+        if figures != (peakBytes, peakLarge, handed, busiest, handedBytes >> 20, heldBytes >> 20) || gap != lastGap
+            || budgetMoved {
             onChange?()
         }
         lastGap = gap

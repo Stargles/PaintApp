@@ -677,9 +677,10 @@ final class FillObjectLogicTests: XCTestCase {
 
     /// Two independently drawn cels with different line art, plus a linked generated cel which must
     /// remain derived. The saved paths contain an attached stroke gap and an intentional paper hole.
-    private func mendFixture() throws -> (manager: CanvasManager, layer: Int, vectors: [VectorCanvas], fills: [VectorFillElement]) {
+    private func mendFixture(historyBudget: MemoryBudget = .shared) throws
+        -> (manager: CanvasManager, layer: Int, vectors: [VectorCanvas], fills: [VectorFillElement]) {
         _ = try XCTUnwrap(MetalFillEngine.shared, "the shared Metal fill engine is required")
-        let manager = CanvasFixture.manager(layerCount: 1)
+        let manager = CanvasFixture.manager(layerCount: 1, historyBudget: historyBudget)
         CanvasFixture.setCelLayout(manager, layerIndex: 0, [(0, 6), (6, 6), (12, 6)])
         let field = CGRect(x: 10, y: 10, width: 44, height: 44)
         let hole = CGRect(x: 16, y: 16, width: 12, height: 12)
@@ -788,12 +789,15 @@ final class FillObjectLogicTests: XCTestCase {
         XCTAssertEqual(steps(manager), repeatedBaseline, "no empty undo step on a repeat")
     }
 
+    /// **A mend whose undo step the history could never hold is refused before any cel changes.**
+    /// Undo has no cap of its own since S4: the largest step is the whole of the budget its steps are
+    /// charged to. That budget is the one the rendering draws from too, so the history is given one of
+    /// its own here — the only way to make the step too large while the mend's renders still fit.
     func testMendAllFillsRefusesAnUndoStepOverBudgetBeforeChangingAnyCel() async throws {
-        let fixture = try mendFixture()
+        let historyBudget = MemoryBudget(totalBytes: Int.max / 2)
+        let fixture = try mendFixture(historyBudget: historyBudget)
         let manager = fixture.manager
-        let wholeBudget = MemoryBudget.shared.totalBytes
-        MemoryBudget.shared.totalBytes = 1
-        defer { MemoryBudget.shared.totalBytes = wholeBudget }
+        historyBudget.totalBytes = 1
         let baseline = steps(manager)
         let outcome = await manager.mendAllFills(layerIndex: fixture.layer)
         XCTAssertEqual(outcome, .exceedsBudget)

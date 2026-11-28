@@ -698,7 +698,7 @@ final class LassoMoveLogicTests: XCTestCase {
         // commit; a later history step must not retain the whole original part.
         manager.nudgeVectorFloat(to: movedBy(manager, dx: 4, dy: 0))
         MemoryBudget.shared.evictEverythingAnAnswerMay()
-        XCTAssertEqual(manager.history.undoStack.count, 1)
+        XCTAssertEqual(manager.history.undoStack.count, 1, "\(manager.history.undoStack.map { "\($0.label):\($0.cost)" })")
         XCTAssertFalse(lifetime.isReleased)
         autoreleasepool { XCTAssertTrue(manager.commitVectorFloatIfNeeded()) }
         XCTAssertTrue(lifetime.isReleased,

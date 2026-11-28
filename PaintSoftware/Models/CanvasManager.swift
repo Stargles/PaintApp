@@ -1806,7 +1806,7 @@ final class CanvasManager: ObservableObject {
     @Published var canRedo: Bool = false
     /// The single global undo/redo stack for every mutating action in the document — strokes,
     /// fills, layer/folder structure, and animation-timeline edits alike. See `UndoHistory`.
-    let history = UndoHistory()
+    let history: UndoHistory
 
     /// Records one undoable action against the global `history` and refreshes `canUndo`/`canRedo`.
     /// The shared entry point every call site (content edits and structural edits alike) funnels
@@ -2359,7 +2359,10 @@ final class CanvasManager: ObservableObject {
     /// along.
     private var memoryPressureToken: MemoryPressure.Token?
 
-    init() {
+    /// `historyBudget` is the manager the undo steps are charged to: the one budget, or a test's own
+    /// when it must hold undo to a size the rendering it also does would not fit in.
+    init(historyBudget: MemoryBudget = .shared) {
+        history = UndoHistory(budget: historyBudget)
         thumbnailRegenSubject
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
             .sink { [weak self] in

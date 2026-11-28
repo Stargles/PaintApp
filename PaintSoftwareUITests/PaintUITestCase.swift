@@ -2390,7 +2390,8 @@ extension PaintUITestCase {
     func waitForEveryFrameBaked(_ app: XCUIApplication, timeout: TimeInterval = 300) {
         let baked = NSPredicate { _, _ in self.bakeBarValue(app) == "" }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: baked, object: nil)], timeout: timeout),
-                       .completed, "PREMISE: all \(OwnersScene.frames) frames baked; bar reads \(bakeBarValue(app))")
+                       .completed, "PREMISE: all \(OwnersScene.frames) frames baked; bar reads \(bakeBarValue(app)); "
+                       + "budget \(readField(app, "budget:")) grantsBy \(readField(app, "grantsBy:"))")
     }
 
     /// `handedMiB:` — every picture's bytes the render server has been handed so far

@@ -153,6 +153,13 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         let soon = sum { if case .soon = $0 { true } else { false } }
         return "budget:\(residentBytes >> 20),\(grantedBytes >> 20),\(sum { $0 == .now }),\(soon),"
             + "\(sum { $0 == .unlikely }),\(refusalCount),\(peakHeld >> 20),\(reserve >> 20),\(evictionCount)"
+            + " grantsBy:" + (grantsBySite.filter { $0.value >= 1 << 20 }.sorted { $0.value > $1.value }
+                .map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")) + ",waitsFailed=\(failedRoomWaits)"
+    }
+    private var grantsBySite: [String: Int] = [:]
+    private var failedRoomWaits = 0
+    private static func siteName(_ file: StaticString, _ line: UInt) -> String {
+        "\(("\(file)" as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")):\(line)"
     }
 
     /// The most this budget has held at once since launch.
@@ -161,16 +168,22 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
 
     /// **The answer to memory pressure** (`MemoryPressurePolicy`): a warning or a refusal lets go of
     /// half of everything not on screen, in the eviction order — so pictures that can be made again go
-    /// first and undo steps only after them; leaving the foreground lets go of everything that can be
-    /// got back and keeps what cannot (the artist's undo history survives a trip to another app).
+    /// first; leaving the foreground lets go of everything that can be got back.
+    ///
+    /// **Only the system's own warning reaches an undo step** (undo last). A refusal — one allocation
+    /// the host or this budget would not make — keeps them: the budget has already evicted what the
+    /// asker may, so trimming undo for it would let R2/R3 take the artist's work at one remove, and
+    /// MEASURED in the fast tier, one impossible fill render (a 2³¹-pixel row) cost the artist an undo
+    /// step with 12 KiB held of 888 MiB. A background keeps them too: the history survives a trip to
+    /// another app. `workRefused` says so in its own contract.
     func trim(for level: MemoryPressure.Level) {
         lockState()
-        let keepsNever = level.trims == .background
+        let keepsNever = level != .warning
         let held = entries.values.compactMap(\.entry)
             .filter { $0.storedNextUse != .now && !(keepsNever && $0.isNever) }.reduce(0) { $0 + $1.storedBytes }
         let target = MemoryPressurePolicy.budget(level, normalBytes: held)
-        let victims = victimsLocked(need: held - target, asker: keepsNever ? .later : .answer,
-                                    ignoringFloors: true, keeping: nil)
+        let victims = victimsLocked(need: held - target, asker: .answer, ignoringFloors: true, keeping: nil,
+                                    sparingNever: keepsNever)
         condition.unlock()
         victims.forEach { $0.evict() }
     }
@@ -221,10 +234,12 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// **The R1 reserve** (design §3, "Reservation"): bytes only an answer may be granted, so the
     /// result of what the artist just did is never refused because background work filled the
     /// budget first. Sized from the open canvas — one picture, a layer's render — and capped at a fifth
-    /// of the budget, so a huge canvas cannot hand R2 and R3 nothing. Not the design's one and a half
-    /// (§3): MEASURED on the playcheck, 1.5 pictures (143 MiB at 5000²) beside five shown layers left
-    /// the bake's two-frame wait 149 MiB of the 190 it needs, and the scene never baked. S6's bands
-    /// (≤ 96 MiB a bake) make room for the half. Set when a document opens or its canvas changes size.
+    /// of the budget, so a huge canvas cannot hand R2 and R3 nothing. Room an answer can reach by
+    /// evicting counts toward it (`freeLocked`). Not the design's one and a half (§3): MEASURED on the
+    /// playcheck, five shown layers and the frame's other pictures hold 619 MiB, so R3's ceiling is
+    /// 888 − 619 + 23 reachable − reserve, and the bake's two-frame peak (190) needs reserve ≤ 102 —
+    /// one picture (95) fits, a picture and a half (143) does not. S6's bands (≤ 96 MiB a bake) make
+    /// room for the half. Set when a document opens or its canvas changes size.
     func reserveForAnswers(pictureBytes: Int) {
         lockState()
         reserve = min(max(0, pictureBytes), total / 5)
@@ -337,12 +352,18 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// Evicts until what is held fits the budget again, as an answer would — what a feature calls
     /// after charging an entry it could not ask for in advance (the picture was made by someone else).
     /// Must be called with no lock held that an eviction could take.
+    ///
+    /// Repeats until it fits or nothing is left to take: a picture whose pixels a job still draws from
+    /// stays counted after its eviction (`charged: false`), so one pass can free less than it named.
     func settle(keeping kept: Entry? = nil) {
-        lockState()
-        let victims = victimsLocked(need: residentBytes + grantedBytes - total, asker: .answer,
-                                    ignoringFloors: false, keeping: kept)
-        condition.unlock()
-        victims.forEach { $0.evict() }
+        while true {
+            lockState()
+            let victims = victimsLocked(need: residentBytes + grantedBytes - total, asker: .answer,
+                                        ignoringFloors: false, keeping: kept)
+            condition.unlock()
+            guard !victims.isEmpty else { return }
+            victims.forEach { $0.evict() }
+        }
     }
 
     // MARK: - Grants
@@ -350,12 +371,14 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// Memory a job is about to allocate. Give it back with `release()`, or by letting it go.
     nonisolated final class Grant: @unchecked Sendable {
         let bytes: Int
+        fileprivate let site: String
         private weak var budget: MemoryBudget?
         private var released = false
         private let lock = NSLock()
 
-        fileprivate init(bytes: Int, budget: MemoryBudget?) {
+        fileprivate init(bytes: Int, budget: MemoryBudget?, site: String = "") {
             self.bytes = bytes
+            self.site = site
             self.budget = budget
         }
 
@@ -365,7 +388,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             released = true
             lock.unlock()
             guard !wasReleased else { return }
-            budget?.returnGrant(bytes)
+            budget?.returnGrant(bytes, site: site)
         }
 
         deinit { release() }
@@ -377,22 +400,25 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// **Asks once for `bytes` — a job's peak** — in the class of the asking job: evicts what that
     /// class may, then grants all of it or nothing, at once. Nil is a refusal; the caller keeps what
     /// it had. Every sub-allocation the job makes is drawn from the grant it holds.
-    func admit(_ bytes: Int, as asker: JobClass = .current) -> Grant? {
+    func admit(_ bytes: Int, as asker: JobClass = .current, file: StaticString = #fileID, line: UInt = #line) -> Grant? {
         guard bytes > 0 else { return Grant(bytes: 0, budget: nil) }
-        return reserve(bytes, asker: asker, waiting: false, cancelled: { false }) ? Grant(bytes: bytes, budget: self) : nil
+        let site = Self.siteName(file, line)
+        return reserve(bytes, asker: asker, site: site) ? Grant(bytes: bytes, budget: self, site: site) : nil
     }
 
     /// **Asks for `bytes` of the room nobody holds**, outside the answers' reserve and evicting nothing
     /// — for work that has a cheaper way to go on when refused (a window draw filters without its
     /// working copy, `BakedFrameWindow.shrinkFilter`), so a transient never pushes a kept picture out.
-    func admitFromFree(_ bytes: Int) -> Grant? {
+    func admitFromFree(_ bytes: Int, file: StaticString = #fileID, line: UInt = #line) -> Grant? {
         guard bytes > 0 else { return Grant(bytes: 0, budget: nil) }
+        let site = Self.siteName(file, line)
         lockState()
         guard roomLocked(for: bytes, asker: .soon) else { condition.unlock(); return nil }
         grantedBytes += bytes
+        grantsBySite[site, default: 0] += bytes
         peakHeld = max(peakHeld, residentBytes + grantedBytes)
         condition.unlock()
-        return Grant(bytes: bytes, budget: self)
+        return Grant(bytes: bytes, budget: self, site: site)
     }
 
     /// **The bake worker's wait before it starts** — the one R3 producer still on a thread of its own
@@ -406,7 +432,10 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         let deadline = Date().addingTimeInterval(Self.longestWait)
         while true {
             if fits(bytes, asker: .later) { return true }
-            if cancelled() || Date() >= deadline { return false }
+            if cancelled() || Date() >= deadline {
+                lockState(); failedRoomWaits += 1; condition.unlock()
+                return false
+            }
             condition.lock()
             condition.wait(until: min(deadline, Date().addingTimeInterval(1)))
             condition.unlock()
@@ -426,7 +455,9 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         lockState()
         while true {
             if roomLocked(for: bytes, asker: asker) { condition.unlock(); return true }
-            let victims = victimsLocked(need: max(bytes - freeLocked(asker), 1), asker: asker, ignoringFloors: false, keeping: nil)
+            guard withinTheReserveLocked(bytes, asker: asker) else { condition.unlock(); return false }
+            let victims = victimsLocked(need: max(bytes - freeLocked(asker), 1), asker: asker, ignoringFloors: false,
+                                        keeping: nil, wholeOrNothing: true)
             guard !victims.isEmpty else { condition.unlock(); return false }
             condition.unlock()
             victims.forEach { $0.evict() }
@@ -435,19 +466,49 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     }
 
     /// Free bytes as `asker` sees them: R2 and R3 cannot reach into the answer reserve.
+    ///
+    /// **The reserve is room an answer can reach, not room nobody holds.** An answer may evict every
+    /// picture not on screen, so the bytes it can always get are the free ones plus those pictures;
+    /// R2 and R3 are held back only by what that falls short of the reserve. Undo steps are not counted
+    /// as reachable: an answer takes them last, and counting them would let background work push an
+    /// answer into the artist's history. MEASURED on the playcheck (2026-11-27): five shown layers and
+    /// the frame's other pictures held 619 MiB of 888, so keeping a 95 MiB reserve *free* left the bake
+    /// 174 MiB for its 190 MiB two-frame peak and the scene never baked — while 23 MiB of what was held
+    /// was a picture any answer could have let go. Counted as reachable, the bake gets 197 and the
+    /// reserve still holds: an answer during the bake finds 79 free and 23 it may evict.
     private func freeLocked(_ asker: JobClass) -> Int {
-        total - (asker == .answer ? 0 : reserve) - residentBytes - grantedBytes
+        let free = total - residentBytes - grantedBytes
+        guard asker != .answer, reserve > 0 else { return free }
+        return free - max(0, reserve - reachableByAnAnswerLocked())
+    }
+
+    /// Whether `bytes` could ever be granted to `asker` without the reserve falling short, whatever it
+    /// evicts — evicting a picture an answer could reach moves it from reachable to free, which gives
+    /// R2 and R3 nothing, so a request past this bound is refused before anything is let go.
+    private func withinTheReserveLocked(_ bytes: Int, asker: JobClass) -> Bool {
+        guard asker != .answer, reserve > 0 else { return true }
+        return bytes <= total - residentBytes - grantedBytes + reachableByAnAnswerLocked() - reserve
+    }
+
+    /// Bytes an answer could evict without reaching an undo step: every entry not on screen that can
+    /// be got back. Caller holds the lock.
+    private func reachableByAnAnswerLocked() -> Int {
+        entries.values.reduce(0) { sum, weak in
+            guard let entry = weak.entry, entry.storedNextUse != .now, !entry.isNever else { return sum }
+            return sum + entry.storedBytes
+        }
     }
 
     private func roomLocked(for bytes: Int, asker: JobClass) -> Bool {
         bytes <= freeLocked(asker) && Self.valveAllows(bytes, available: available ?? Int(os_proc_available_memory()))
     }
 
-    private func reserve(_ bytes: Int, asker: JobClass, waiting: Bool, cancelled: () -> Bool) -> Bool {
+    private func reserve(_ bytes: Int, asker: JobClass, site: String) -> Bool {
         lockState()
         while true {
             if roomLocked(for: bytes, asker: asker) {
                 grantedBytes += bytes
+                grantsBySite[site, default: 0] += bytes
                 peakHeld = max(peakHeld, residentBytes + grantedBytes)
                 condition.unlock()
                 return true
@@ -455,8 +516,9 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             // A picture evicted while a job still draws from it stays counted (its pixels hold their
             // grant), so this can take more than `need` before the room appears — which is right: the
             // room is needed, and a cache is what gives it.
-            let victims = victimsLocked(need: max(bytes - freeLocked(asker), 1), asker: asker,
-                                        ignoringFloors: false, keeping: nil)
+            let victims = !withinTheReserveLocked(bytes, asker: asker) ? []
+                : victimsLocked(need: max(bytes - freeLocked(asker), 1), asker: asker,
+                                ignoringFloors: false, keeping: nil, wholeOrNothing: true)
             if !victims.isEmpty {
                 condition.unlock()
                 victims.forEach { $0.evict() }
@@ -478,9 +540,10 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         return body()
     }
 
-    private func returnGrant(_ bytes: Int) {
+    private func returnGrant(_ bytes: Int, site: String) {
         lockState()
         grantedBytes -= bytes
+        grantsBySite[site, default: 0] -= bytes
         condition.unlock()
         roomReturned()
     }
@@ -542,11 +605,15 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// **The one eviction order** (design §3, arbitration): of what `asker` may take, least needed
     /// first, then cheapest to get back per byte, then least recently used — until `need` bytes are
     /// freed. Takes their charge off and returns them for their owners to free with no lock held.
-    /// Caller holds the lock.
-    private func victimsLocked(need: Int, asker: JobClass, ignoringFloors: Bool, keeping kept: Entry?) -> [Entry] {
+    /// `wholeOrNothing` (an admission): when everything `asker` may take would not free `need`, takes
+    /// nothing — a request that will be refused anyway must not cost the artist an undo step or a
+    /// picture on the way (MEASURED in the fast tier: a fill render the size of 2³¹ pixels emptied the
+    /// history before it was refused). Caller holds the lock.
+    private func victimsLocked(need: Int, asker: JobClass, ignoringFloors: Bool, keeping kept: Entry?,
+                               wholeOrNothing: Bool = false, sparingNever: Bool = false) -> [Entry] {
         guard need > 0 else { return [] }
         let candidates = entries.values.compactMap(\.entry).filter { entry in
-            guard entry !== kept, entry.storedNextUse != .now else { return false }
+            guard entry !== kept, entry.storedNextUse != .now, !(sparingNever && entry.isNever) else { return false }
             if asker == .answer { return true }
             // R2 and R3: only what nobody expects to use, and only what can be got back.
             return entry.storedNextUse == .unlikely && !entry.isNever
@@ -570,10 +637,13 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 kept[entry.name] = left - entry.storedBytes
             }
             freed += entry.storedBytes
+            victims.append(entry)
+        }
+        if wholeOrNothing && freed < need { return [] }
+        for entry in victims {
             if entry.charged { residentBytes -= entry.storedBytes }
             entry.storedBytes = 0
             entries.removeValue(forKey: ObjectIdentifier(entry))
-            victims.append(entry)
         }
         evictionCount += victims.count
         return victims

@@ -58,8 +58,8 @@ enum CanvasFixture {
 
     /// A manager with a canvas and `layerCount` raster layers, each holding one cel spanning the
     /// whole default 12-frame scene. `addLayer` leaves the topmost layer active.
-    static func manager(layerCount: Int = 1) -> CanvasManager {
-        let manager = CanvasManager()
+    static func manager(layerCount: Int = 1, historyBudget: MemoryBudget = .shared) -> CanvasManager {
+        let manager = CanvasManager(historyBudget: historyBudget)
         manager.brushLibraryOverride = isolatedBrushLibrary()
         manager.canvasSize = canvasSize
         // No sockets from a logic test: a stream element inserted here must not leave a client

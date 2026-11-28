@@ -34,12 +34,13 @@ enum PixelOps {
     /// had. The grant is held by the image's pixels and given back when they are freed, so a cache
     /// that keeps the picture registers an uncharged entry — the handle that frees it — not a second
     /// charge. `draw` returns false to abandon the picture.
-    static func drawImage(size: CGSize, scale: CGFloat = 1, _ draw: (CGContext) -> Bool) -> UIImage? {
+    static func drawImage(size: CGSize, scale: CGFloat = 1, file: StaticString = #fileID, line: UInt = #line,
+                          _ draw: (CGContext) -> Bool) -> UIImage? {
         let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
         guard width > 0, height > 0 else { return nil }
         let bytesPerRow = width * 4, count = bytesPerRow * height
         // A refusal is the caller's to name (`MemoryPressure.signal`): what was refused differs.
-        guard let grant = MemoryBudget.shared.admit(count), let buffer = calloc(count, 1) else { return nil }
+        guard let grant = MemoryBudget.shared.admit(count, file: file, line: line), let buffer = calloc(count, 1) else { return nil }
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         guard let cg = CGContext(data: buffer, width: width, height: height, bitsPerComponent: 8,
                                  bytesPerRow: bytesPerRow, space: sRGBColorSpace, bitmapInfo: info) else {
