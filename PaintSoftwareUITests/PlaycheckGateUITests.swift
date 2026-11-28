@@ -67,7 +67,7 @@ final class PlaycheckGateUITests: PaintUITestCase {
     }
 
     func testTheOwnersPlaycheckStaysInsideTheiPad9sMemory() throws {
-        let (app, canvas) = launchOwnersScene(["-uiTestAllocationLedger"])
+        let (app, canvas) = launchOwnersScene()
         phase(app, "enter the scene")
         let bakeStarted = Date()
         waitForEveryFrameBaked(app)
