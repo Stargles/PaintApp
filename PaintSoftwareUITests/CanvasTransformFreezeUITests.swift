@@ -406,7 +406,7 @@ final class CanvasTransformFreezeUITests: PaintUITestCase {
     ///
     /// Both halves are asserted here, because fixing either alone ships a bug: delete the bake
     /// without seeding the anchor and the canvas refuses to move at all while a shape is pending
-    /// (`updateLiveOffset` bails on a nil anchor), which looks nothing like the change that caused it.
+    /// (`CanvasViewNavigation.move` bails on a nil hold), which looks nothing like the change that caused it.
     ///
     /// The offset half of `xform:` is what carries the anchoring: a pinch about the canvas centre
     /// changes only the scale, while an anchored pinch also translates so the content under the
