@@ -21,6 +21,16 @@ Numbers are stable; a gap is a finished item.
    with more 5000² layers than fit (≈ 6 with a bake) refuses the extra pictures rather than being killed;
    serving the unedited layers from one composite is the next step if a real scene needs it — owner to say
    whether Test1 grows past five layers.
+2. **HIGH — a Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** *"when i move
+   something and adjust its size, it disappears for a few hundred milliseconds to even seconds before turning back on.
+   This counts as user feedback so it should be pretty high on the priority list … and i should have the same mechanism
+   in stroke preview render if it cannot update instantly. Remember to follow proper architecture protocol, so the
+   preview rendering ideally shouldn't be written twice, and if flexible because other systems may use it."* Recording
+   `recording-20261129-031726-…jsonl` in `~/PaintWork/nov29-move-resize/`. Rule (= SCHEDULER.md / the flicker rule in
+   (7)): **the screen always shows the last complete picture until the new one is ready** — a Move/resize preview
+   keeps showing the previous transform's picture (or the live transform applied to it) until the re-render lands; the
+   stroke preview does the same. **One preview-presentation mechanism** shared by Move, stroke preview and any other
+   live preview — find the existing one and extend it, never a second copy. Builds on S5 (which touched the Move float).
 4. **Open lasso acts as closed for every action** (Nov 17 ruling) — merged and installed; owner to check:
    draw an open C, then Copy, To New Layer, Clear.
 5. **Scheduler build, S1–S9 (docs/SCHEDULER_DESIGN.md, merged Nov 25; owner rulings §7 pending).**
