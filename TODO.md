@@ -40,6 +40,14 @@ Numbers are stable; a gap is a finished item.
    in `~/PaintWork/nov29-fill-bleed/`: a light-grey fill crosses the red lines into the white region beside it.
    Owner, same message: *"im tired. I dont want to keep endlessly catching bugs and wasting tokens, i want to get to
    adding new features."*
+   **Owner, Nov 29 — the mend should never cross the walls:** *"when mending a gap between a fill and another fill, what i
+   often see is it disobeying its fill border strokes … Imagine a V shape with nothing in the middle, fill 1 on one side,
+   and fill 2 on the other. When fill 2 is placed, the bottom middle of the V gets filled over the walls because fill 1
+   and fill 2 are below mending distance. Ill let you figure out how to fix this. remember fill must be near instant as a
+   requirement. One possible way is to bound the mend extra fill only under strokes, as we never want the fill to go
+   outside of the strokes that wall it, but instead mend under the strokes. Dont hyperfixate on my suggestion though."*
+   Rule: Mend Gaps closes gaps **under** the walling strokes, never past them into another region; fill stays near
+   instant. Likely the same defect as the bleed above — verify. LASSO_FILL.md holds the fill algorithm.
 4. **Open lasso acts as closed for every action** (Nov 17 ruling) — merged and installed; owner to check:
    draw an open C, then Copy, To New Layer, Clear.
 5. **Scheduler build, S1–S9 (docs/SCHEDULER_DESIGN.md, merged Nov 25; owner rulings §7 pending).**
