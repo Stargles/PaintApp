@@ -48,6 +48,9 @@ Numbers are stable; a gap is a finished item.
    outside of the strokes that wall it, but instead mend under the strokes. Dont hyperfixate on my suggestion though."*
    Rule: Mend Gaps closes gaps **under** the walling strokes, never past them into another region; fill stays near
    instant. Likely the same defect as the bleed above — verify. LASSO_FILL.md holds the fill algorithm.
+3b. **Raster layer, 5000²: an adjustable fill is followed by `saveFailed` and the next strokes are lost** — found by the
+   memory worker on main (`~/PaintWork/nov29-mem-evidence/base-raster.log`; `settleInteractiveState` false; R1
+   refusals at `VectorLayer:7524` and `PixelOps:621` in the same run). Not reported by the owner yet; data loss.
 3a. **Recolour does not change the hair (owner, Nov 29, build `295db7e7`, Test1 frame 4/5).** *"recolor does not appear to
    be working. Im trying to get the hair to be another color. Should have been as simple as pick hair color, pick new
    color, and boom, but for some reason the hair never changes color even if i put the tolerance all the way up and
@@ -114,10 +117,6 @@ Numbers are stable; a gap is a finished item.
    reappearing briefly) and frame changes: the screen never shows a mix of old and new pictures — hold the last
    complete picture until every part of the new one is ready. Owner, Nov 25: check on the next build whether
    *"brief flickering when i lay down multiple brushstrokes"* still happens before any more work.
-   **Pan jitters sideways (owner, Nov 29, build `295db7e7`, Test1):** *"Sometimes when i am panning my canvas it jitters
-   and snaps. Not the roll snap (although i suspect its related), but it jitters sideways. Its near the end of the 90s
-   recording."* `flight-20261129-031429-…jsonl` (manual, 89.8 s) in `~/PaintWork/nov29-pan-jitter/`. Owner's theory
-   (test it first): related to the rotation snap.
 8. **Canvas freezes** — merged Nov 25 (`71f4fd6e`): one touch recognizer of our own replaces UIKit's pan /
    pinch / rotation / tap web (BUGS.md "The canvas stops answering two fingers"). On the iPad since
    `c15ad799`; owner to confirm with fast three-finger redos and palm-down pans in `Ships` and Test1 (a
@@ -163,6 +162,9 @@ Numbers are stable; a gap is a finished item.
    drawing a canvas this large — some of the picture was skipped"*) over a fill with stair-stepped, gapped edges.
    `~/PaintWork/nov29-fill-borders/` (recording-20261129-033227-…jsonl, owner-photo.jpg). Prove the link; if the fill
    is wrong without a refusal, it is its own bug.
+   **Found (memory worker, Nov 29): not a refusal** — the stair-steps come from `FillWindow.fitting` working at scale < 1
+   once the fill's window exceeds `MetalFillEngine.workingPixelBudget` (fixed by `CompositorBudget`, not free memory);
+   the notice was coincident. Belongs with item 3.
    **Owner rulings, Nov 29 (memory):** (1) *"the memory popup errors arent a single error. Theres like maybe 2 or 3 that
    constantly keep popping up"* — identify each. (2) If a fill was refused for memory, the memory manager failed: a
    direct canvas action (stroke, erase, fill, Move) outranks everything; *"The undo steps at the bottom of the stack …
@@ -178,8 +180,23 @@ Numbers are stable; a gap is a finished item.
    constantly. Thats quite a significant regression from before the memory management was implemented … i would even
    consider the possibility of a memory leak or many … the fact that a build like this passed every test and shipped
    onto my ipad is by itself a significant failure of both delivery and the gates."* A/B against `eb58e751` (pre-S4),
-   leak check, and a gate that FAILS on any memory notice, refused direct action, or growth across cycles. In flight:
-   `tmp/nov29-mem`.
+   leak check, and a gate that FAILS on any memory notice, refused direct action, or growth across cycles.
+   **Built and merged Nov 29 (`tmp/nov29-mem`):** the popups were `workNeedsMoreMemory` (×7 in a 60-edit 5000² session
+   on main, from a refused R2 flatten, `PixelOps` rasterizeUncached) and `outOfMemoryToDraw` (×3, refused R2/R3
+   renders, `VectorLayer` renderLocalContent); the device's third is probably `undoHistoryTrimmed` (not reproduced).
+   Each background refusal raised a notice AND trimmed every cache by half — the degraded tools. Now `MemoryPressure.signal`
+   delivers only R1 refusals; R2/R3 wait and retry silently. Undo: owner's theory refuted for vector (≤1 MiB) but true
+   for raster (each step double-charged its pictures as a `.never` entry); now 5 steps per stack `.soon`, older spill to
+   disk through `RasterSource`'s existing store via `MemoryBudget.entry(spill:)`, disk cap min(4 GiB, free/10,
+   free−2 GiB) then oldest dropped. MEASURED: Undo of a whole 5000² picture from disk 133–135 ms on the sim (iPad 9
+   ESTIMATE 200–800 ms). `LongEditSessionMemoryUITests`: 0 notices, 0 R1 refusals, fills whole, 56 undos right — red
+   on main. Fast tiers 5,805 Debug + Release; playcheck GREEN (app peak 1,009 MiB).
+   **Left:** (1) A/B the long session on `eb58e751` vs main (refusals per class, footprint every N edits); (2) leak
+   check (back to baseline after idle / cleared history?); (3) the long session in the install gate, failing on any
+   notice, refused R1 or growth; (4) still unbounded: vector undo steps (no element codec short of the save JSON;
+   O(steps × elements)), `RasterResidency` (a never-evicted entry that can hold the whole budget), kept-pixel patches
+   (up to one picture per vector cel); (5) the bake cannot finish while he edits (R3 refusals climb ~4 per box of
+   edits; evicted memos still held by a host free nothing — S4's note).
    (6) **Regression sweep approved** (*"Do the sweep whenever. Getting the app in a working state is priority, although
    the recolor is lower priority"*): after the memory fix, drive every tool on a Test1-sized scene against a
    pre-scheduler build and fix what broke as one batch (~500k–800k tokens to find, ESTIMATE). Owner doubts a repo-wide
