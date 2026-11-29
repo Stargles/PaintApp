@@ -1635,32 +1635,75 @@ final class FillMendLogicTests: XCTestCase {
 
     // MARK: - Ink the fill is enclosed around (November 17)
 
-    /// `FillEnclosedInk` on hand-made masks, one picture a rule. `#` is ink, `.` paper the flood reached and `o`
-    /// paper it did not; the answer uses `F` for the region afterwards and keeps `#` and `o` where nothing was added.
+    /// `FillEnclosedInk` on hand-made masks, one picture a rule. `#` is ink, `.` paper the flood reached, `o`
+    /// paper it did not, and `n` another fill already on the cel — in the reference like ink (it differs from the
+    /// tapped colour) and in the neighbour set. The answer uses `F` for the region afterwards and keeps `#`, `n`
+    /// and `o` where nothing was added.
     private func absorbed(_ rows: [String], reach: Float = 0) -> [String] {
         let height = rows.count, width = rows[0].count
         var reference = [UInt8](repeating: 0, count: width * height * 4)
         var region = [UInt8](repeating: 0, count: width * height)
+        var neighbour = [UInt8](repeating: 0, count: width * height)
         for (y, row) in rows.enumerated() {
             for (x, c) in row.enumerated() {
                 if c == "#" { reference[(y * width + x) * 4 + 3] = 255 }
+                if c == "n" { reference[(y * width + x) * 4] = 255; reference[(y * width + x) * 4 + 3] = 255
+                              neighbour[y * width + x] = 255 }
                 if c == "." { region[y * width + x] = 1 }
             }
         }
         let seedPixel = region.firstIndex { $0 != 0 } ?? 0
         reference.withUnsafeBytes { ref in
-            region.withUnsafeMutableBufferPointer {
-                FillEnclosedInk.absorb(region: $0.baseAddress!, reference: ref.baseAddress!, pathWall: nil,
-                                       seedPixel: seedPixel, reach: reach, width: width, height: height)
+            neighbour.withUnsafeBufferPointer { taken in
+                region.withUnsafeMutableBufferPointer {
+                    FillEnclosedInk.absorb(region: $0.baseAddress!, reference: ref.baseAddress!, pathWall: nil,
+                                           neighbour: taken.baseAddress!, seedPixel: seedPixel, reach: reach,
+                                           width: width, height: height)
+                }
             }
         }
         return (0..<height).map { y in
             String((0..<width).map { x -> Character in
                 let i = y * width + x
                 if region[i] != 0 { return "F" }
+                if neighbour[i] != 0 { return "n" }
                 return reference[i * 4 + 3] != 0 ? "#" : "o"
             })
         }
+    }
+
+    /// The owner's November 29 V: fill 1 in the V, this fill all round it. The tip of fill 1, between the two
+    /// strokes, lies within reach of this fill on both sides — and is another region, never ink to mend across.
+    func testTheTipOfAFillWedgedInAVIsNotPaintedOver() {
+        let rows = [
+            "...........",
+            ".#nnnnnnn#.",
+            "..#nnnnn#..",
+            "...#nnn#...",
+            "....#n#....",
+            ".....#.....",
+            "..........."]
+        let out = absorbed(rows, reach: 12)
+        for (y, row) in out.enumerated() {
+            XCTAssertEqual(row.filter { $0 == "n" }.count, rows[y].filter { $0 == "n" }.count,
+                           "row \(y): every pixel of the other fill is left as it was: \(out)")
+        }
+        XCTAssertEqual(out[5], "FFFFFFFFFFF", "the vertex, ink with this fill on both sides, is mended under")
+    }
+
+    /// The eye in the owner's Nov 29 photo: a fill ringed by an outline, the whole of it inside this fill. The ring
+    /// and the fill inside it are not one island of ink to be filled over.
+    func testAFillRingedByThisOneIsNotAnIslandOfInk() {
+        let rows = [
+            "..........",
+            ".########.",
+            ".#nnnnnn#.",
+            ".#nnnnnn#.",
+            ".########.",
+            ".........."]
+        let out = absorbed(rows)
+        XCTAssertEqual(out[2], ".#nnnnnn#.".replacingOccurrences(of: ".", with: "F"), "the other fill is untouched")
+        XCTAssertEqual(out[3], "F#nnnnnn#F")
     }
 
     func testAnIslandOfInkInsideTheRegionIsFilledAndTheOutlineIsNot() {
@@ -1808,6 +1851,59 @@ final class FillMendLogicTests: XCTestCase {
             XCTAssertTrue(with.at(x, y) == without.at(x, y), "(\(x),\(y)) outside the island is as the stub alone leaves it")
         } }
         XCTAssertTrue(with.isRed(40, 36), "the island itself is filled")
+    }
+
+    // MARK: - The owner's November 29 V, through the tool
+
+    /// The frame with a V whose arms run from the frame's top down to a vertex near its bottom, 3 px hard-edged
+    /// lines on layer 0; fills on a vector layer above, Edge Overlap 0 and no Gap Closing so fill 1 runs right down
+    /// into the V's tip. Fill 1 (red) inside the V, then fill 2 (blue) outside it, with Mend Gaps on.
+    private func vScene() throws -> (afterFirst: Pixels, afterSecond: Pixels) {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        let art = UIGraphicsImageRenderer(size: CanvasFixture.canvasSize, format: PixelOps.transparentFormat()).image { ctx in
+            let cg = ctx.cgContext
+            cg.setShouldAntialias(false)
+            UIColor.black.setFill()
+            cg.addRect(Self.frame)
+            cg.addRect(Self.frame.insetBy(dx: 2, dy: 2))
+            cg.fillPath(using: .evenOdd)
+            UIColor.black.setStroke()
+            cg.setLineWidth(3)
+            cg.move(to: CGPoint(x: 14, y: 4)); cg.addLine(to: CGPoint(x: 32, y: 50)); cg.addLine(to: CGPoint(x: 50, y: 4))
+            cg.strokePath()
+        }
+        CanvasFixture.setBakedContent(manager, layerIndex: 0, art)
+        manager.addVectorLayer()
+        manager.fillSettings.bucketEdgeOverlap = 0
+        manager.fillSettings.gapClosing = 0
+        manager.setFillMendsGaps(true)
+        bucket(manager, at: CGPoint(x: 32, y: 14), colour: Self.red)
+        let first = try fillLayerPixels(manager)
+        bucket(manager, at: CGPoint(x: 10, y: 40), colour: Self.blue)
+        return (first, try fillLayerPixels(manager))
+    }
+
+    /// **Mend Gaps closes gaps under the walling strokes, never past them into another region** (owner, Nov 29).
+    func testTheSecondFillInTheOwnersVLeavesTheFirstAloneAndMendsUnderTheArms() throws {
+        let (first, second) = try vScene()
+        var redBefore = 0, overpainted: [String] = []
+        for y in 0..<Self.side { for x in 0..<Self.side where first.isRed(x, y) {
+            redBefore += 1
+            if !second.isRed(x, y) { overpainted.append("(\(x),\(y))") }
+        } }
+        XCTAssertGreaterThan(redBefore, 300, "PREMISE: fill 1 fills the V")
+        XCTAssertTrue(first.isRed(32, 44), "PREMISE: fill 1 runs down into the V's narrow tip, where the two fills are within Mend Reach")
+        XCTAssertTrue(overpainted.isEmpty, "fill 2 painted over \(overpainted.count) pixels of fill 1: \(overpainted.prefix(8))")
+        // Under the arms: along each row through the arms, no bare pixel between fill 2 and fill 1.
+        for y in 10...40 {
+            let row = (6..<58).map { second.isBare($0, y) }
+            guard let firstRed = (6..<58).first(where: { second.isRed($0, y) }),
+                  let lastRed = (6..<58).last(where: { second.isRed($0, y) }) else {
+                XCTFail("row \(y) has no fill 1"); continue
+            }
+            XCTAssertFalse(row[0..<(firstRed - 6)].contains(true) || row[(lastRed - 6 + 1)...].contains(true),
+                           "row \(y): the arms between the two fills are mended under, no bare seam")
+        }
     }
 
     // MARK: - The owner's November 16 case: Rough Ink at 0.1% on a 5000² canvas, on an iPad 9's budget

@@ -982,8 +982,11 @@ nonisolated final class MetalFillSession {
                 if case .ready = vectorSupport { certifiedMend = true }
                 referenceRGBA.withUnsafeBytes { reference in
                     let wall = hasPathWall ? UnsafeRawPointer(pathWallBuf.contents()) : nil
+                    let taken = hasNeighbours
+                        ? UnsafePointer(neighbourBuf.contents().bindMemory(to: UInt8.self, capacity: count)) : nil
                     FillEnclosedInk.absorb(region: regionTmpBuf.contents().bindMemory(to: UInt8.self, capacity: count),
-                                           reference: reference.baseAddress!, pathWall: wall, seedPixel: seedY * width + seedX,
+                                           reference: reference.baseAddress!, pathWall: wall, neighbour: taken,
+                                           seedPixel: seedY * width + seedX,
                                            reach: certifiedMend ? 0 : mendReach, width: width, height: height)
                 }
                 guard let paintBuffer = engine.makeCommandBuffer(),
@@ -1226,6 +1229,14 @@ nonisolated final class MetalFillSession {
 /// some axis, region is within `reach` on both sides with only ink between. That is the internal-gap mend's
 /// run rule without its vector certificate, which cost the bucket most of its time at 5000².
 ///
+/// **Paint already on the cel is never ink here** (the owner's November 29 V: *"we never want the fill to go outside
+/// of the strokes that wall it, but instead mend under the strokes"*). Another fill differs from the tapped colour
+/// exactly as a line does, so without the neighbour set the tip of a fill wedged between two strokes was a run with
+/// this region at both ends and was painted over, and a fill ringed by this one was an island and was painted over
+/// whole. A neighbour pixel is neither ink nor region: it is never added, it ends a run as something that is not
+/// the region, and an ink piece touching it is not enclosed — the ink between this fill and that paint is the
+/// seam, which `mendGap` alone closes, under the line and no farther.
+///
 /// The cost is bounded by the ink, not the window: a pass over the window classifies it, open paper is walked
 /// once each, and only ink the region does not hold is ever looked at again.
 enum FillEnclosedInk {
@@ -1242,6 +1253,7 @@ enum FillEnclosedInk {
         static let queued: UInt8 = 4     // in the pocket walk being made
         static let visited: UInt8 = 5    // a solid pixel already assigned to a piece
         static let near: UInt8 = 6       // such a pixel within reach of the region, a candidate for the run rule
+        static let taken: UInt8 = 7      // paint already on the cel being filled — another region, never ink
     }
 
     /// - Parameters:
@@ -1249,6 +1261,8 @@ enum FillEnclosedInk {
     ///   - reference: the working window's RGBA reference (premultiplied), `width * height * 4` bytes.
     ///   - pathWall: the vector layers' stroke centre lines, in the reference's layout, or nil — a pixel with
     ///     alpha there is ink whatever the reference shows, so a segmented brush's dots join up.
+    ///   - neighbour: one byte a pixel, non-zero where the cel being filled already has paint (the session's
+    ///     neighbour set), or nil when there is none.
     ///   - seedPixel: the tapped pixel's index. Its reference colour is the paper colour — read from the reference
     ///     and not from the fill's seed colour, which on a fill over a stream is the picture's and not a layer's.
     ///   - reach: the widest ink, in working pixels, that the region is carried across when it lies on both sides;
@@ -1256,7 +1270,7 @@ enum FillEnclosedInk {
     /// - Returns: how many pixels were added.
     @discardableResult
     static func absorb(region: UnsafeMutablePointer<UInt8>, reference: UnsafeRawPointer,
-                       pathWall: UnsafeRawPointer?, seedPixel: Int, reach: Float,
+                       pathWall: UnsafeRawPointer?, neighbour: UnsafePointer<UInt8>?, seedPixel: Int, reach: Float,
                        width: Int, height: Int) -> Int {
         let count = width * height
         guard count > 0 else { return 0 }
@@ -1286,6 +1300,7 @@ enum FillEnclosedInk {
                     i += 8; continue
                 }
                 if region[i] != 0 { kind[i] = Kind.filled; i += 1; continue }
+                if let neighbour, neighbour[i] != 0 { kind[i] = Kind.taken; i += 1; continue }
                 kind[i] = Kind.open
                 if let pathWall, pathWall.load(fromByteOffset: i * 4 + 3, as: UInt8.self) != 0 {
                     kind[i] = Kind.solid; i += 1; continue
@@ -1357,7 +1372,7 @@ enum FillEnclosedInk {
                         let q = ny * width + nx
                         let state = kind[q]
                         if state == Kind.solid { kind[q] = Kind.visited; members.append(Int32(q)) }
-                        else if state == Kind.open || state == Kind.wide { enclosed = false }
+                        else if state == Kind.open || state == Kind.wide || state == Kind.taken { enclosed = false }
                         else if state == Kind.filled { touchesRegion = true }
                     }
                     if touchesRegion { pieceFrontier.append(Int32(p)) }
