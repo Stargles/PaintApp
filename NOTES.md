@@ -48,6 +48,11 @@ fecffdea..HEAD). Bug 3 NOT fixed — cause confirmed only. Own simulator `nov29-
   pipelines): `testALineInsideTheFrame…` crashed this way when run first; `fillLayerPixels` now fails
   instead of crashing.
 
+- Fill UI classes alone on an iPad 9 sim: 16/18 pass. `FillContainmentUITests.testBucketKeepsASelection…`
+  ("preview paints inside the ants") and `FillLiveAdjustUITests.testAdjustingThreshold…` ("fill must stay inside
+  the square") fail alone **and fail identically with this branch's engine fix reverted** — not this change;
+  not checked on a main build. Fast tier Debug 5809/5809 (5805 passed, 4 skipped).
+
 ## 6. Gotchas
 - `FillEnclosedInk` runs only on the bucket path with Mend Gaps on; the lasso never calls it.
 - Run a bench with `TEST_RUNNER_PAINTAPP_FILLBENCH=4` (TEST_RUNNER_ prefix reaches the runner).
