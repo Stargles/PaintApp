@@ -7,23 +7,37 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 > Resume PaintSoftware from HANDOFF.md. Read AGENTS.md, CLAUDE.md and the top of TODO.md; verify
 > `main` equals `origin/main`; follow "Resume here".
 
-## Resume here — November 28, 2026 (evening, Toronto)
+## Resume here — November 29, 2026 (morning, Toronto)
 
-1. **On the iPad: `295db7e7` (S3b + S4)**, installed by the resigner Nov 28 20:20 EST after the owner signed Xcode
-   back in (the account had been removed ~Nov 21–24; TODO "Auto-resigner"). Profile expires Dec 6 01:17 UTC. The
-   resigner now checks Xcode's account every tick and notifies him while a build still has days left.
-2. **Merged on `main`:** scheduler S1, S2, S3a, S3b, **S4** (`61b511bb`: one eviction order, undo steps in the one
-   budget, R1 reserve; fast tiers 5,795 Debug + Release, playcheck GREEN app peak 1,015 MiB — design §6 "S4 as
-   built"), the resigner's account check (`4ade1561`).
-3. **In flight — S5** (`tmp/nov28-s5`, worktree `~/PaintWork/PaintApp-nov28-s5`, its `NOTES.md` is the state; base
-   worktree `~/PaintWork/PaintApp-nov28-s5-base`, evidence `~/PaintWork/nov28-s5-evidence/`): r1late 0 and 3 pictures
-   at 5 and 8 layers, but playcheck RED on `backboardd` (halves handed as canvas-sized UIImages) — second worker
-   making them window-drawn. **Then, in order:** S6 (bake throughput; S4's findings for it are in "S4 as built"), S7–S9, Liquify (TODO 11), Puppet Warp
-   as a Move mode (TODO 12), triage of the pre-existing UI reds (TODO 7).
-4. **Release** (a merged item after `295db7e7`):
-   `git worktree add ~/PaintWork/PaintApp-rel -b tmp/rel origin/main`, then `bash ~/PaintWork/rel.sh`.
-5. **Owner checks pending:** frame steps, the open lasso, freezes, stroke flicker, Play on Test1; optionally untick
-   "Lock after 60 minutes of inactivity" on the login keychain (our scripts had set it; no longer).
+**The owner's state of mind matters here:** he is tired of finding regressions one by one (*"nearly every thing i try
+has a bug in it"*) and wants features. He called the memory manager broken and the gates a failure (TODO 9(h) (5)). Get
+the app working, prove it by driving it, then features. Weekly usage was ~91% at sign-off — check before spawning.
+
+1. **On the iPad:** `e323a1b3` installed (memory popups fix + pan-jitter fix); **`a56856d3` (fill bleed / V fix) staged**,
+   gated GREEN — the resigner installs it once the app has been in the background 120 s. Profile to Dec 6.
+2. **Merged today:** pan jitter (`b06ac9e7`, snap decided per gesture), memory (`e323a1b3`: only R1 refusals notify, undo 5
+   in memory + spill to disk, raster double charge gone), fill (`a56856d3`: Mend Gaps never paints other fills). Fast tiers
+   Debug + Release green on each; each gated by `rel.sh`'s playcheck.
+3. **Next, in this order (owner: working state first; Recolour lower):**
+   a. **Memory follow-through, TODO 9(h) "Left" (1)–(5):** A/B vs `eb58e751`, leak check, and the long session
+      (`LongEditSessionMemoryUITests`) made part of the install gate — fails on any notice, refused R1, or growth.
+   b. **S5** (`tmp/nov28-s5`, worktree `~/PaintWork/PaintApp-nov28-s5`, head `c50ceabd`, evidence
+      `~/PaintWork/nov28-s5-evidence/`; base worktree `~/PaintWork/PaintApp-nov28-s5-base`; simulator
+      `486487B3-D21B-4061-A96E-3A1A9DE164AD`): playcheck GREEN at `2b34552a`, but at `c50ceabd` the Debug fast tier **hung
+      for hours in `SelectionEditLogicTests.testFailedRequiredCopyPreservesClipboardSourceAndHistoryForCopyAndCut`**
+      (deadlock suspected — S5 added a parked-picture wait in `WindowSurfaceView`; see `f2-Debug.log`), and
+      `BlendModesAndCompositorUITests.testFadingAndMergingANearTie…` is red alone (green at `2b34552a`). The Distort
+      fourth-corner fix (`CanvasPictureView.projectiveCover`) has no driving test. Rebase onto main first (memory touched
+      `MemoryBudget`). Then TODO 2 builds on it.
+   c. **TODO 2** Move/resize content vanishes — R1 class, one shared preview hold.
+   d. **TODO 3b** raster adjustable fill → `saveFailed`, strokes lost (data loss; found by a worker on main).
+   e. **TODO 3** left: full-resolution tiled fill (stair steps) and fill speed (4.8–13.5 s on big regions).
+   f. **The regression sweep** (9(h) (6), approved; ~500k–800k tokens to find): drive every tool vs a pre-scheduler build.
+   g. Then S6–S9, Liquify (11), Puppet Warp (12); Recolour (3a) and the low-priority memory overview (9(i)).
+4. **Release** a merged item: `git worktree add ~/PaintWork/PaintApp-rel -b tmp/rel origin/main`, then
+   `bash ~/PaintWork/rel.sh` (gates, signs, stages, cleans up).
+5. **Owner checks pending:** pan near square, memory popups gone, fill in the V; earlier: frame steps, open lasso,
+   freezes, stroke flicker, Play on Test1.
 
 ## How to work (owner rulings, 2026-11-27)
 
