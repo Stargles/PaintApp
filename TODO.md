@@ -48,6 +48,22 @@ Numbers are stable; a gap is a finished item.
    outside of the strokes that wall it, but instead mend under the strokes. Dont hyperfixate on my suggestion though."*
    Rule: Mend Gaps closes gaps **under** the walling strokes, never past them into another region; fill stays near
    instant. Likely the same defect as the bleed above — verify. LASSO_FILL.md holds the fill algorithm.
+   **Fixed Nov 29 (`tmp/nov29-fill`):** bleed and the V had one cause — `FillEnclosedInk.absorb` (the CPU pass after a
+   bucket fill with Mend Gaps) counted other fills as ink; its run rule painted a neighbouring fill's narrow tip, its
+   island rule painted over a ringed fill. It now takes the cel's painted pixels (`neighbour:`) as `Kind.taken`: never
+   added, end a crossing; the seam between fills is closed by the GPU rule under the line only. Tests: 3 logic + cold-start
+   `FillContainmentUITests.testMendGapsInTheOwnersVClosesUnderTheArmsAndNeverCrossesThem`, each red without the fix.
+   Not covered: a fill on a *different referenced layer* still counts as ink to the mend.
+   **Left — stair-stepped edges (9(h)'s photo):** deliberate in code — `FillWindow.fitting` drops below full scale past
+   `MetalFillEngine.workingPixelBudget` (183.7 MB / 39 B ≈ 4.7 M px ≈ 2,170² on the iPad 9);
+   `FillWindowLogicTests.testAFillPastTheBudgetLandsAtCanvasScaleThroughTheWindow` pins scale < 0.5. Needs a
+   full-resolution tiled fill carrying flood/gap-closing/mend connectivity across tiles (e.g. coarse pass for topology,
+   then full-res strips seeded from the coarse interior), keeping `MetalFillSession` as the per-tile engine; then flip
+   that test to scale 1. **Left — fill is NOT near instant on big regions (MEASURED, sim Debug, CPU 93 % idle):** a
+   2,500×4,900 region on 5000² takes 4.8–13.5 s, before and after the fix (bimodal: the ~13 s runs end with the window
+   grown to the whole canvas at scale 0.44 — look at the window's repeated growth and re-runs first). Two fill UI tests
+   red alone, identically with the fix reverted (not checked on main): `FillContainmentUITests.testBucketKeepsASelection
+   ClippedThroughCommitUndoAndRedo`, `FillLiveAdjustUITests.testAdjustingThresholdAfterFillReappliesToUncommittedFill`.
 3b. **Raster layer, 5000²: an adjustable fill is followed by `saveFailed` and the next strokes are lost** — found by the
    memory worker on main (`~/PaintWork/nov29-mem-evidence/base-raster.log`; `settleInteractiveState` false; R1
    refusals at `VectorLayer:7524` and `PixelOps:621` in the same run). Not reported by the owner yet; data loss.
