@@ -123,6 +123,12 @@ Numbers are stable; a gap is a finished item.
    bound in memory and spills to disk, managed by the memory manager — not by each feature (= (b), (d)). Also asked:
    *"what is the current memory the app takes made up of approximately? Like 20% undo steps, 60% gpu canvas rendering,
    etc."* — a breakdown by category (counted by the budget and the uncounted gap) to plan what to cut.
+   **(i) Owner, Nov 29 — render only through the viewport?** *"does the layers full size pictures bit rise with canvas
+   size? … if we render via viewport, the resolution would be fixed … is rendering only through viewport possible,
+   without downside, and will decrease memory consumption?"* Answered: yes they scale with canvas area (95 MiB per
+   picture at 5000²); viewport-sized tiles + a small whole-canvas stand-in would make it scale with the screen instead,
+   at the cost of redraws on pan/zoom. Low priority; design conversation before any work. (Baked frames: already on
+   disk; memory holds only a fixed read-ahead ring, `frameRingByteBudget`, not one per frame.)
 10. Audit follow-through, streaming on the real link, smaller asks below.
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
