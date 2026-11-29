@@ -109,6 +109,19 @@ Numbers are stable; a gap is a finished item.
    0.48 fraction.
    **S4 built (merged Nov 28): (a), (c) and (b)'s reserve** (design §6 "S4 as built"). Not yet: spill/load to disk
    ((b), (d)), the trace proof (e), (g) re-measured on S4.
+   **(h) Owner, Nov 29 — out of memory on the iPad, and no unbounded memory anywhere.** *"saved a recording of the
+   ipad running out of memory and throwing an error. I dont see anything else wrong other than that error."* Build
+   `295db7e7` (S4), Test1, 5000²: `recording-20261129-023425-…jsonl` pulled to `~/PaintWork/nov29-oom/` (Jetsam /
+   crash logs not yet pulled — the iPad went to sleep; `tools/pull-ipad-crashes.sh` when it is available). And:
+   *"Do certain things scale memory wise with non constant memory O(n) complexity? … if anything that takes memory
+   without a defined upper bound exists, it may run out of memory. For example, does the move tool take more memory
+   the more objects it selects? or does undo do that too? like for example it can cache part of the undo stack to disk
+   if memory gets too high, thus achieving O(k) memory complexity assuming infinite disk. These are things the
+   scheduler/memory manager should automatically manage."* Ruling: **every consumer has a defined upper bound**; what
+   grows with the document or the history (undo steps, a Move's selection, clipboard, caches, recordings) is held to a
+   bound in memory and spills to disk, managed by the memory manager — not by each feature (= (b), (d)). Also asked:
+   *"what is the current memory the app takes made up of approximately? Like 20% undo steps, 60% gpu canvas rendering,
+   etc."* — a breakdown by category (counted by the budget and the uncounted gap) to plan what to cut.
 10. Audit follow-through, streaming on the real link, smaller asks below.
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
