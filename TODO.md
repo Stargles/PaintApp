@@ -78,6 +78,10 @@ Numbers are stable; a gap is a finished item.
    reappearing briefly) and frame changes: the screen never shows a mix of old and new pictures — hold the last
    complete picture until every part of the new one is ready. Owner, Nov 25: check on the next build whether
    *"brief flickering when i lay down multiple brushstrokes"* still happens before any more work.
+   **Pan jitters sideways (owner, Nov 29, build `295db7e7`, Test1):** *"Sometimes when i am panning my canvas it jitters
+   and snaps. Not the roll snap (although i suspect its related), but it jitters sideways. Its near the end of the 90s
+   recording."* `flight-20261129-031429-…jsonl` (manual, 89.8 s) in `~/PaintWork/nov29-pan-jitter/`. Owner's theory
+   (test it first): related to the rotation snap.
 8. **Canvas freezes** — merged Nov 25 (`71f4fd6e`): one touch recognizer of our own replaces UIKit's pan /
    pinch / rotation / tap web (BUGS.md "The canvas stops answering two fingers"). On the iPad since
    `c15ad799`; owner to confirm with fast three-finger redos and palm-down pans in `Ships` and Test1 (a
