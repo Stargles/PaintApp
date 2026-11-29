@@ -9,7 +9,8 @@
 #             promote STAGED_* to LAST_* and delete the superseded build.
 #
 # Run every 5 min by the user LaunchAgent and hourly by the root LaunchDaemon; only the root run can
-# arm pmset wakes around expiry. A run with nothing to do reads two small files and exits.
+# arm pmset wakes around expiry. A run with nothing to do reads two small files and Xcode's account
+# list (a local preference; a signed-out Xcode is reported days ahead, not at expiry) and exits.
 #
 #   resign.sh            one tick
 #   resign.sh --dry-run  print what a tick would do; no build, install, device query or wake
@@ -115,7 +116,7 @@ notify() {
 
 STATE_KEYS=(LAST_APP_PATH LAST_SOURCE_SHA LAST_PROFILE_EXPIRATION LAST_PROFILE_CREATION
             STAGED_APP_PATH STAGED_SOURCE_SHA STAGED_PROFILE_EXPIRATION STAGED_PROFILE_CREATION)
-RUNTIME_KEYS=(NEXT_SIGN_AFTER LAST_NOTIFY INSTALL_FAILS QUIET_NOTE QUIET_NOTE_AT)
+RUNTIME_KEYS=(NEXT_SIGN_AFTER LAST_NOTIFY INSTALL_FAILS QUIET_NOTE QUIET_NOTE_AT ACCOUNT_MISSING_SINCE ACCOUNT_NOTE_AT)
 
 load_keys() {   # load_keys <file> <key...>
     local file=$1 key
@@ -208,6 +209,48 @@ schedule_wakes() {
     done
 }
 
+# ---------------------------------------------------------------- Xcode's Apple ID (every tick)
+
+# Nothing else notices a signed-out Xcode until the profile expires: while the cached profile is
+# valid, `xcodebuild -allowProvisioningUpdates` reuses it with no account at all, and "No Accounts"
+# appears only once it has expired (MEASURED 2026-11-27: the list was empty by Nov 25 00:10, the
+# 21:33 build succeeded on the cached profile, the 22:38 one failed). So every tick reads Xcode's
+# account list — a local preference, no portal call — and says so the moment it is empty.
+# Prints present, missing (domain readable, no Apple ID in it) or unknown (could not read).
+xcode_account_state() {
+    local prefs lists
+    prefs=$(run_as_user defaults export com.apple.dt.Xcode - 2>/dev/null) && [[ -n "$prefs" ]] || { echo unknown; return 0; }
+    lists=$(plutil -extract DVTDeveloperAccountManagerAppleIDLists json -o - - <<< "$prefs" 2>/dev/null) || { echo missing; return 0; }
+    # {"IDE.Identifiers.Prod":[]} when signed out; a non-empty array when an Apple ID is in the list.
+    if grep -Eq '\[[[:space:]]*[^][:space:]]' <<< "$lists"; then echo present; else echo missing; fi
+}
+
+# check_account — sets ACCOUNT; logs and notifies (each rate-limited) while it is missing.
+check_account() {
+    local exp_text
+    ACCOUNT=$(xcode_account_state)
+    if [[ $DRY_RUN == 1 ]]; then log "Xcode Apple ID: $ACCOUNT"; return 0; fi
+    case $ACCOUNT in
+        present)
+            if [[ -n "$ACCOUNT_MISSING_SINCE" ]]; then
+                log "Xcode has an Apple ID again (missing since $(date -r "$ACCOUNT_MISSING_SINCE" '+%m/%d %H:%M')); signing may proceed"
+                ACCOUNT_MISSING_SINCE=""; ACCOUNT_NOTE_AT=""
+                NEXT_SIGN_AFTER=""   # the backoff was for the missing account; retry at once
+                save_runtime
+            fi ;;
+        missing)
+            exp_text=${STAGED_PROFILE_EXPIRATION:-${LAST_PROFILE_EXPIRATION:-unknown}}
+            [[ -n "$ACCOUNT_MISSING_SINCE" ]] || ACCOUNT_MISSING_SINCE=$NOW
+            if (( NOW - ${ACCOUNT_NOTE_AT:-0} >= 3600 )); then
+                log "VERDICT: FAIL — Xcode is signed out (no Apple ID in Xcode > Settings > Accounts) since $(date -r "$ACCOUNT_MISSING_SINCE" '+%m/%d %H:%M'); the next profile cannot be made; current one expires $exp_text"
+                ACCOUNT_NOTE_AT=$NOW
+            fi
+            save_runtime
+            notify "Xcode is signed out. Sign in at Xcode > Settings > Accounts before the iPad build expires ($exp_text UTC)." ;;
+        *) : ;;   # could not read the preference: say nothing, let the build decide
+    esac
+}
+
 # ---------------------------------------------------------------- sign
 
 # Advance only to a descendant of the installed source; keep the installed source while main is
@@ -237,7 +280,8 @@ unlock_keychain() {
     local keychain="/Users/$RUN_USER/Library/Keychains/login.keychain-db" probe out rc=0
     run_as_user security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$keychain" >/dev/null 2>&1 \
         || { sign_failed "could not unlock the login keychain — check KEYCHAIN_PASSWORD in $ENV_FILE" 1; return 1; }
-    run_as_user security set-keychain-settings -t 3600 "$keychain" >/dev/null 2>&1 || true
+    # No set-keychain-settings: `-t 3600` gave the owner's login keychain a one-hour auto-lock it never
+    # had (removed 2026-11-28). Unlocking here is all a sign needs; the lock policy is the owner's.
     run_as_user security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$keychain" >/dev/null 2>&1 || true
     [[ "$(run_as_user security find-identity -v -p codesigning 2>&1)" == *"$SIGNING_IDENTITY"* ]] \
         || { sign_failed "signing identity '$SIGNING_IDENTITY' is not in the keychain" 1; return 1; }
@@ -333,7 +377,8 @@ sign() {
         if (( recorded_exp > NOW - RENEW_DELAY )); then
             NEXT_SIGN_AFTER=$((recorded_exp + RENEW_DELAY))
             save_runtime
-            quiet "the portal returned the current profile (expires $exp_iso); it mints a new one only after expiry — next try $(date -r "$NEXT_SIGN_AFTER" '+%m/%d %H:%M')"
+            # Not proof the Apple ID works: a still-valid cached profile is reused with no account at all.
+            quiet "the build reused the current profile (expires $exp_iso); the portal mints a new one only after expiry — next try $(date -r "$NEXT_SIGN_AFTER" '+%m/%d %H:%M')"
             return 0
         fi
         sign_failed "the build reused an expired profile ($exp_iso) — check Xcode > Settings > Accounts" 1
@@ -457,10 +502,13 @@ tick() {
         fi
     fi
 
+    check_account
     expiry=$(newest_expiry)
     if [[ -z "$expiry" ]] || (( expiry - NOW <= DUE_WINDOW )); then
         (( NOW >= ${NEXT_SIGN_AFTER:-0} )) && sign_due=1
     fi
+    # Signed out, a build cannot mint a profile; check_account has said so. Retry once it is back.
+    [[ $ACCOUNT == missing ]] && sign_due=0
     schedule_wakes
 
     if [[ $DRY_RUN == 1 ]]; then

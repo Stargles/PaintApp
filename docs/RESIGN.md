@@ -36,7 +36,8 @@ commit, which is always local. A manual install from a branch must import that c
 
 **Triggers.**
 - User LaunchAgent `com.paintapp.resign-agent` — every 300 s and at login. A tick with nothing due and
-  nothing staged reads two small files and exits: no device query, no log line.
+  nothing staged reads two small files and Xcode's account list and exits: no device query, no build,
+  no log line (unless Xcode is signed out, below).
 - Root LaunchDaemon `com.paintapp.resign` — hourly and at boot. Same tick, plus the one thing only root
   can do: `pmset` wakes an hour before expiry, two minutes after it (when the portal will mint) and an
   hour after that, or hourly while expired.
@@ -48,7 +49,23 @@ past expiry; the same answer after expiry is a failure. The generic destination 
 registered with the team; on *"no devices from which to generate a provisioning profile"* the sign
 retries with the iPad named and `-allowProvisioningDeviceRegistration`, which needs it unlocked.
 
-**Notifications** go to the owner only when he must act: no Apple ID session, keychain or codesign
+**Xcode's Apple ID is checked every tick, not at expiry (2026-11-28).** While the cached profile is
+valid, `xcodebuild -allowProvisioningUpdates` reuses it **with no account at all**; *"No Accounts"*
+appears only once it has expired and Xcode has deleted it. So a sign-out went unseen for days and was
+found in the hour the app died (MEASURED Nov 27: Xcode's preferences, last written Nov 25 00:10,
+held an empty account list; the 21:33 build succeeded on the cached profile and was logged as a
+portal answer; the 22:38 one, six minutes past expiry, failed). Each tick now reads
+`DVTDeveloperAccountManagerAppleIDLists` from `com.apple.dt.Xcode` (`defaults export`, as the
+user; a local read, never the portal). Empty or absent: a `VERDICT: FAIL — Xcode is signed out` line
+once an hour, a notification every three hours, and no build until it is back; the tick that sees it
+back logs so and signs at once, ignoring the failure backoff. Unreadable preferences say nothing (no
+false alarm). A non-empty list is not proof the session works — only a mint after expiry is.
+
+**The login keychain's lock policy is the owner's.** The resigner unlocks the login keychain for a
+sign and no longer runs `set-keychain-settings -t 3600`, which (like `~/PaintApp/deploy/deploy.sh`
+since July) had given it a one-hour auto-lock it does not have by default.
+
+**Notifications** go to the owner only when he must act: Xcode signed out (days ahead), no Apple ID session, keychain or codesign
 key unusable, dirty or unrelated source, a stale profile after expiry, any sign failure once the
 installed profile is dead, or twelve install failures in a row while the iPad was reachable. Never for
 an asleep, locked or absent iPad. At most one every three hours.
@@ -66,7 +83,7 @@ so after a reboot nothing signs until he logs in; a locked screen is fine.
 
 ```bash
 tools/resign/install.sh                 # pin the script, point the daemon's shim at it, load the agent
-bash tools/resign/test-resign.sh        # 14 behavioural cases with fake xcodebuild/devicectl/security
+bash tools/resign/test-resign.sh        # 18 behavioural cases with fake xcodebuild/devicectl/security
 ~/.config/paintapp/bin/resign.sh --dry-run   # what a tick would do now
 ```
 
@@ -84,3 +101,14 @@ clean` against the named iPad timed out waiting for it to unlock (8), install fa
 returned (7). Earlier fixes that the current shape keeps: clean and build share identical arguments or
 the profile is copied in without a new CodeSign seal (2026-10-22); renewal never downgrades the
 installed source (2026-10-28).
+
+**Xcode signed out (2026-09-13, 2026-11-25–27; the owner counts four).** Both recorded times
+Xcode's account list was empty while the team cache (`IDEProvisioningTeamByIdentifier`) remained, and
+on Nov 28 its `Xcode-Token` login-keychain item was gone too — the account was removed, not merely
+expired (an expired session stays listed and asks to sign in again). What
+removed it is not proven: no agent transcript since Nov 18 ran `defaults`/keychain deletions, the
+resigner never writes Xcode's preferences or keychain items (and runs Xcode's tools as the user), the
+Xcode app logged nothing in the window (Nov 20 22:31 – Nov 25 00:10), the resigner called no
+`xcodebuild` in it, and the unified log keeps no record of preference writes. The 2026-10-07 report
+was a misdiagnosis (the portal not yet minting). Whatever removes it, the per-tick check above turns
+the next one into a notification days before the profile dies.

@@ -52,11 +52,20 @@ EOF
 cat > "$BIN/security" <<'EOF'
 #!/bin/bash
 echo "security $1" >> "$FAKE_DIR/calls"
+[[ "$1" == set-keychain-settings ]] && echo "security $*" >> "$FAKE_DIR/keychain_settings"
 case "$1" in
   find-identity) echo '1) ABC "Apple Development: Fixture"' ;;
   cms) cat "${@: -1}" ;;
 esac
 EOF
+# Xcode's preferences: one Apple ID unless signed_out (empty list) or prefs_fail (unreadable).
+cat > "$BIN/defaults" <<'EOF2'
+#!/bin/bash
+echo "defaults $*" >> "$FAKE_DIR/defaults_calls"
+[[ -e "$FAKE_DIR/prefs_fail" ]] && exit 1
+ids='<string>owner@example.invalid</string>'; [[ -e "$FAKE_DIR/signed_out" ]] && ids=''
+printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>DVTDeveloperAccountManagerAppleIDLists</key><dict><key>IDE.Identifiers.Prod</key><array>%s</array></dict></dict></plist>' "$ids"
+EOF2
 printf '#!/bin/bash\necho "codesign $*" >> "$FAKE_DIR/calls"\n' > "$BIN/codesign"
 printf '#!/bin/bash\necho "osascript $*" >> "$FAKE_DIR/notify"\n' > "$BIN/osascript"
 printf '#!/bin/bash\necho "pmset $*" >> "$FAKE_DIR/calls"\n' > "$BIN/pmset"
@@ -121,6 +130,7 @@ grep -q 'xcodebuild build .*-destination generic/platform=iOS' "$FAKE/calls" || 
 ! grep -q 'platform=iOS,id=' "$FAKE/calls" || die "named the iPad while signing"
 ! grep -q 'device install' "$FAKE/calls" || die "installed on an unavailable iPad"
 [[ ! -e "$FAKE/notify" ]] || die "notified for an unreachable iPad"
+[[ ! -e "$FAKE/keychain_settings" ]] || die "changed the login keychain's lock settings: $(cat "$FAKE/keychain_settings")"
 STAGED=$(get STAGED_APP_PATH)
 [[ -d "$STAGED" && "$(get STAGED_SOURCE_SHA)" == "$NEXT" && "$(get LAST_SOURCE_SHA)" == "$INSTALLED" ]] || die "staging"
 [[ "$(cat "$STAGED/source")" == "$NEXT" ]] || die "staged build is not of origin/main"
@@ -186,7 +196,7 @@ ok "unrelated origin/main: fails closed and notifies"
 # 7. Inside the last hour the portal returns the same profile: quiet, then no rebuild until expiry.
 reset 1800; get LAST_PROFILE_EXPIRATION > "$FAKE/profile_exp"; run
 [[ -z "$(get STAGED_APP_PATH)" && ! -e "$FAKE/notify" ]] || die "same profile before expiry staged or notified"
-grep -q 'VERDICT: WAIT — the portal returned the current profile' "$CFG/resign.log" || die "same-profile verdict"
+grep -q 'VERDICT: WAIT — the build reused the current profile' "$CFG/resign.log" || die "same-profile verdict"
 : > "$FAKE/calls"; run
 [[ ! -s "$FAKE/calls" ]] || die "rebuilt before expiry after a same-profile answer"
 ok "same profile before expiry: quiet skip, no rebuild until expiry"
@@ -243,5 +253,32 @@ reset 7200; out=$(run --dry-run)
 [[ ! -s "$FAKE/calls" ]] || die "dry run called a tool"
 [[ "$(grep -c 'would wake at' <<< "$out")" == 3 ]] || die "dry run wake plan: $out"
 ok "dry run: three wakes planned, no tool called"
+
+# 15. Xcode signed out with days of profile left: the idle tick says so at once (no build, no portal),
+# once an hour in the log and once per notify interval to the owner.
+reset 259200; touch "$FAKE/signed_out"; run
+grep -q 'VERDICT: FAIL — Xcode is signed out' "$CFG/resign.log" || die "signed-out Xcode not logged days ahead"
+grep -q 'Xcode is signed out' "$FAKE/notify" 2>/dev/null || die "signed-out Xcode not notified days ahead"
+! grep -q xcodebuild "$FAKE/calls" || die "built to discover a signed-out Xcode"
+run
+[[ "$(grep -c 'Xcode is signed out' "$CFG/resign.log")" == 1 ]] || die "signed-out line repeated within the hour"
+[[ "$(grep -c osascript "$FAKE/notify")" == 1 ]] || die "signed-out notification not rate-limited"
+ok "signed out days before expiry: logged and notified on the idle tick, no build"
+
+# 16. Signed out at expiry: no pointless builds; signing back in signs on the next tick, backoff or not.
+reset -600; touch "$FAKE/signed_out"; run; run
+! grep -q xcodebuild "$FAKE/calls" || die "built while Xcode was signed out"
+sed -i '' '/^NEXT_SIGN_AFTER=/d' "$CFG/resign_runtime"; echo "NEXT_SIGN_AFTER=$(( $(date +%s) + 900 ))" >> "$CFG/resign_runtime"
+rm -f "$FAKE/signed_out"; run
+grep -q 'Xcode has an Apple ID again' "$CFG/resign.log" || die "return of the Apple ID not logged"
+grep -q 'xcodebuild build' "$FAKE/calls" || die "did not sign as soon as the Apple ID came back"
+[[ "$(get LAST_SOURCE_SHA)" == "$NEXT" ]] || die "sign after sign-in did not install"
+valid_state "signed back in"
+ok "signed out at expiry: no builds; signing in signs and installs on the next tick"
+
+# 17. Preferences unreadable: not reported as signed out; the idle tick stays silent.
+reset 259200; touch "$FAKE/prefs_fail"; run
+[[ ! -s "$FAKE/calls" && ! -s "$CFG/resign.log" && ! -e "$FAKE/notify" ]] || die "unreadable prefs treated as signed out"
+ok "unreadable Xcode preferences: no false alarm"
 
 echo "All $PASS passed."
