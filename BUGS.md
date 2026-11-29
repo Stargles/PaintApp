@@ -714,6 +714,25 @@ right to a function or two, but the frame addresses are not exact. What would se
 the layer panel's `reload()` on the iPad 9 with a document the size of the owner's, and whether it
 reloads on SwiftUI passes that change nothing about the layers.
 
+## The canvas slides sideways after a pan near square (2026-11-29) — fixed in code, awaiting the owner's confirmation on the iPad
+
+Owner, build `295db7e7`, iPad 9, Test1: *"Sometimes when i am panning my canvas it jitters and snaps. Not the
+roll snap (although i suspect its related), but it jitters sideways."* His theory held: it was the
+right-angle snap. `effectiveRotation()` in the canvas coordinator re-decided the snap on **every** pass from
+a `Date()` clock it started whenever the view sat within 5° of square — at rest included. Flight
+`flight-20261129-031429` (89.8 s): every one of the first 42 gestures committed exactly square or outside the
+zone; the gesture at 80.98 s began 4.7 s after a square lift, the snap's second had run out at rest, and it
+committed −0.26°; the next three committed +2.6° (0.0460 rad). From then on each lift drew the view square
+again for up to a second — a 2.6° swing about the canvas's centre, ~790 pt below the fingers, so ~36 pt
+across under the hand — and each following pan (begun 0.81 s and 0.95 s after the lift) let the snap go
+mid-pan, swinging back. The flight's `xform:` carries committed + live, not the drawn turn, which is why it
+never showed square. Fixed by `CanvasViewNavigation`: the snap is decided once per movement and belongs to
+the gesture (its clock starts when that gesture's turn enters the zone), a pan that has not turned never
+snaps, and the view at rest is exactly what was committed. Witnesses: `CanvasViewNavigationLogicTests`
+(the flight's last four gestures replayed through `CanvasTouchCore`), and
+`CanvasTouchUITests.testAPanJustOffSquareMovesThePictureWithTheFingersAndNotAcrossThem`, which on the old
+coordinator drew the ring 17 pt from where the canvas's transform put it.
+
 ## The canvas stops answering two fingers, or answers them in part (2026-09-16 … 2026-11-24) — fixed in code, awaiting the owner's confirmation on the iPad
 
 **Cause.** The canvas's pan, pinch and rotation, its two- and three-finger taps and the layer's stroke
