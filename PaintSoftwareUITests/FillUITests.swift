@@ -328,16 +328,35 @@ final class FillContainmentUITests: PaintUITestCase {
                              "PREMISE: fill 1 reaches down into the V's tip, within Mend Reach of fill 2")
         XCTAssertTrue(lost.isEmpty, "fill 2 crossed the arms over \(lost.count) pixels of fill 1, e.g. \(lost.prefix(5))")
 
-        // Under the walls: across each arm, from fill 2 to fill 1, no paper is left between them.
-        for t in stride(from: 0.2, through: 0.6, by: 0.1) {
-            let y = top + (vertex.y - top) * t
-            let armLeft = 0.3 + (vertex.x - 0.3) * t, armRight = 0.7 + (vertex.x - 0.7) * t
-            for (from, to) in [(at(armLeft - 0.05, y), at(armLeft + 0.03, y)), (at(armRight + 0.05, y), at(armRight - 0.03, y))] {
-                let ray = afterSecond.ray(from: from, to: to)
-                XCTAssertTrue(isBlue(ray.first) && isRed(ray.last), "PREMISE: the ray at t \(t) runs from fill 2 to fill 1")
-                XCTAssertFalse(ray.contains { isWhitish($0) }, "paper is left under the arm at t \(t): \(ray)")
+        // Under the walls: along each row through the V, between fill 2's last blue and fill 1's first red (and
+        // the other arm the same), there is no paper — only the line.
+        var rows = 0
+        for y in stride(from: box.y0 + 60, to: lowestRed - 4, by: 12) {
+            let xs = Array(box.x0...box.x1)
+            guard let firstRed = xs.first(where: { isRed(afterSecond.pixel(x: $0, y: y)) }),
+                  let lastRed = xs.last(where: { isRed(afterSecond.pixel(x: $0, y: y)) }),
+                  let blueBefore = xs.last(where: { $0 < firstRed && isBlue(afterSecond.pixel(x: $0, y: y)) }),
+                  let blueAfter = xs.first(where: { $0 > lastRed && isBlue(afterSecond.pixel(x: $0, y: y)) })
+            else {
+                var runs: [String] = []
+                var lastKind = "", start = box.x0
+                for x in xs {
+                    let p = afterSecond.pixel(x: x, y: y)
+                    let kind = isRed(p) ? "R" : isBlue(p) ? "B" : isWhitish(p) ? "W" : "\(p.r),\(p.g),\(p.b)"
+                    if kind != lastKind { if !lastKind.isEmpty { runs.append("\(lastKind)@\(start)") }; lastKind = kind; start = x }
+                }
+                runs.append("\(lastKind)@\(start)")
+                XCTFail("PREMISE: row \(y) of \(afterSecond.width)×\(afterSecond.height) runs fill 2, an arm, fill 1, an arm, fill 2: \(runs.prefix(20))")
+                continue
+            }
+            rows += 1
+            for (from, to) in [(blueBefore, firstRed), (lastRed, blueAfter)] {
+                XCTAssertLessThan(to - from, 24, "PREMISE: row \(y): between the fills is one arm, \(from)…\(to)")
+                let paper = (from...to).filter { isWhitish(afterSecond.pixel(x: $0, y: y)) }
+                XCTAssertTrue(paper.isEmpty, "row \(y): paper is left under the arm at x \(paper)")
             }
         }
+        XCTAssertGreaterThan(rows, 10, "PREMISE: the arms were examined down the V")
     }
 
     /// The canvas as one screenshot, read only once two in a row agree — the fill lands off the main
@@ -353,30 +372,24 @@ final class FillContainmentUITests: PaintUITestCase {
         return try XCTUnwrap(last)
     }
 
-    /// `canvas.host`'s pixels, top-left origin, addressed by host fraction like every other probe.
+    /// `canvas.host`'s pixels, top-left origin in the displayed orientation (a landscape screenshot's raster is
+    /// stored portrait; `ScreenshotPixels` reads it the way it is shown), addressed by host fraction like every
+    /// other probe.
     private struct Screen {
-        let bytes: [UInt8]
-        let width: Int, height: Int
+        /// The encoded capture, for `settledScreen`'s "two in a row agree".
+        let bytes: Data
+        private let pixels: ScreenshotPixels
+        var width: Int { pixels.width }
+        var height: Int { pixels.height }
 
         init(_ element: XCUIElement) throws {
-            let cg = try XCTUnwrap(element.screenshot().image.cgImage)
-            width = cg.width; height = cg.height
-            var buffer = [UInt8](repeating: 0, count: width * height * 4)
-            let drew: Bool = buffer.withUnsafeMutableBytes { raw in
-                guard let context = CGContext(data: raw.baseAddress, width: cg.width, height: cg.height,
-                                              bitsPerComponent: 8, bytesPerRow: cg.width * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-                context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-                return true
-            }
-            XCTAssertTrue(drew, "the screenshot could not be read")
-            bytes = buffer
+            let shot = element.screenshot()
+            bytes = shot.pngRepresentation
+            pixels = try XCTUnwrap(ScreenshotPixels(shot.image), "the screenshot could not be read")
         }
 
         func pixel(x: Int, y: Int) -> RGBA {
-            let o = (min(max(y, 0), height - 1) * width + min(max(x, 0), width - 1)) * 4
-            return (bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3])
+            pixels.read(column: min(max(x, 0), width - 1), row: min(max(y, 0), height - 1))
         }
 
         func pixel(at point: CGVector) -> RGBA? {
