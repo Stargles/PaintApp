@@ -19,8 +19,11 @@ notice, any refused R1, or footprint growth across repeated cycles. Fix the caus
 - A second worktree `~/PaintWork/PaintApp-nov29-mem-base` on `tmp/nov29-mem-base` = b06ac9e7 + the three
   test/census commits only (for A/B against main). Delete both when done.
 - Evidence: `~/PaintWork/nov29-mem-evidence/` (base-*.log = main, fix-*.log = this branch, logic*.log, mut*.log,
-  fast-debug.log). A fast tier Debug run was started at the end of the session — read its xcresult.
-- Not run yet: playcheck, Release (orchestrator), A/B on eb58e751, leak check, gate.
+  fast-debug.log, playcheck/).
+- Fast tier Debug: Passed, 5805 total / 5801 passed / 0 failed / 4 skipped; static `func test` count 5805.
+- Playcheck GREEN at 87f3068d: app peak 1,009 MiB (main at S4 merge: 1,015), backboardd peak 185, bake 1.1 s,
+  step 33 ms. Mutations: all new UndoSpillLogicTests assertions went red under 5 mutations (mutA/mutB logs).
+- Not run yet: Release (orchestrator), A/B on eb58e751, leak check, gate.
 
 ## 3. Findings and decisions (why)
 - **Popups identified (MEASURED, base = main, LongEditSessionMemoryUITests, 60 edits on OwnersScene):**
@@ -76,8 +79,5 @@ notice, any refused R1, or footprint growth across repeated cycles. Fix the caus
 - Census fields added: `notices:` (canvas.host), `heldBy:`, `refusedBy:`, `signalledBy:` (budget field).
 
 ## 7. Next step
-Read the fast tier xcresult (`xcrun xcresulttool get test-results summary --path "$(ls -dt
-build/DerivedData/Logs/Test/*.xcresult | head -1)"`; static count: `grep -h "func test" ` over the 269
-selected suites). Then `tools/playcheck.sh 3C041690-F756-493D-AAE6-BF0123AA4CCA`, then the coordinator's
-(1)–(3): `git worktree add --detach ~/PaintWork/PaintApp-s3b eb58e751` and cherry-pick the census + test
+The coordinator's (1)–(3): `git worktree add --detach ~/PaintWork/PaintApp-s3b eb58e751` and cherry-pick the census + test
 commits (ea6c3c63, ddebaa95 on tmp/nov29-mem-base are the clean ones; drop the raster variant).
