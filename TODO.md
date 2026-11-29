@@ -133,12 +133,22 @@ Numbers are stable; a gap is a finished item.
    (S4 made undo steps `.never` budget entries that only a memory warning trims — a budget full of undo refuses every
    grant). The fix is the bound, not a quieter notice: undo held to a bound in memory and spilled to disk, so a refusal
    (and its notice) is rare. Earlier (low priority, overview only): no unbounded memory anywhere.
-   **Same cause, likely — fill with broken borders (owner, Nov 29, photo + recording):** *"When a fill is placed and the
+   **Fill with broken borders — possibly related, NOT assumed (owner: *"I would not be so confident as to blindly assume
+   they are the same error … There could be a decent chance though"*). Diagnose it on its own evidence (owner, Nov 29, photo + recording):** *"When a fill is placed and the
    settings are being adjusted and the user is panning the canvas sometimes it fails to fill properly and has weird
    borders. Recording is on ipad, last bit."* The photo shows the `.outOfMemoryToDraw` notice (*"ran out of memory
    drawing a canvas this large — some of the picture was skipped"*) over a fill with stair-stepped, gapped edges.
    `~/PaintWork/nov29-fill-borders/` (recording-20261129-033227-…jsonl, owner-photo.jpg). Prove the link; if the fill
-   is wrong without a refusal, it is its own bug. *"saved a recording of the
+   is wrong without a refusal, it is its own bug.
+   **Owner rulings, Nov 29 (memory):** (1) *"the memory popup errors arent a single error. Theres like maybe 2 or 3 that
+   constantly keep popping up"* — identify each. (2) If a fill was refused for memory, the memory manager failed: a
+   direct canvas action (stroke, erase, fill, Move) outranks everything; *"The undo steps at the bottom of the stack …
+   would be the one of the lowest prioritys because the user will likely never undo that far."* (3) **Undo: about 5
+   steps in memory, the rest offloaded to disk; if disk gets dangerously high, delete the oldest.** *"if the bitrate on
+   the disk allows them to do instant undos from disk then i dont see why we ever need to keep undo steps in memory"* —
+   measure disk undo latency and keep in memory only what disk cannot serve instantly. (4) **Nothing may grow beyond
+   O(k) memory without spilling to disk** — *"We have very limited memory on this machine, so anything that has over
+   O(k) memory complexity and also does not cache to disk should ideally not exist, or else we risk a crash."* *"saved a recording of the
    ipad running out of memory and throwing an error. I dont see anything else wrong other than that error."* Build
    `295db7e7` (S4), Test1, 5000²: `recording-20261129-023425-…jsonl` pulled to `~/PaintWork/nov29-oom/` (Jetsam /
    crash logs not yet pulled — the iPad went to sleep; `tools/pull-ipad-crashes.sh` when it is available). And:
