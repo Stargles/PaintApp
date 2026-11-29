@@ -171,7 +171,19 @@ Numbers are stable; a gap is a finished item.
    the disk allows them to do instant undos from disk then i dont see why we ever need to keep undo steps in memory"* —
    measure disk undo latency and keep in memory only what disk cannot serve instantly. (4) **Nothing may grow beyond
    O(k) memory without spilling to disk** — *"We have very limited memory on this machine, so anything that has over
-   O(k) memory complexity and also does not cache to disk should ideally not exist, or else we risk a crash."* *"saved a recording of the
+   O(k) memory complexity and also does not cache to disk should ideally not exist, or else we risk a crash."*
+   (5) **The memory manager is broken (owner, Nov 29):** *"it may not just be an error, the apps functions are actually
+   likely degraded because of it … Ideally the app would have functioned just fine even with all this overloading, but
+   it does not … you promised much lower memory after the scheduler, yet now i get errors that it is overloading
+   constantly. Thats quite a significant regression from before the memory management was implemented … i would even
+   consider the possibility of a memory leak or many … the fact that a build like this passed every test and shipped
+   onto my ipad is by itself a significant failure of both delivery and the gates."* A/B against `eb58e751` (pre-S4),
+   leak check, and a gate that FAILS on any memory notice, refused direct action, or growth across cycles. In flight:
+   `tmp/nov29-mem`.
+   (6) **Regression sweep approved** (*"Do the sweep whenever. Getting the app in a working state is priority, although
+   the recolor is lower priority"*): after the memory fix, drive every tool on a Test1-sized scene against a
+   pre-scheduler build and fix what broke as one batch (~500k–800k tokens to find, ESTIMATE). Owner doubts a repo-wide
+   AI sweep finds much — drive tools and compare pictures, don't read the repo. *"saved a recording of the
    ipad running out of memory and throwing an error. I dont see anything else wrong other than that error."* Build
    `295db7e7` (S4), Test1, 5000²: `recording-20261129-023425-…jsonl` pulled to `~/PaintWork/nov29-oom/` (Jetsam /
    crash logs not yet pulled — the iPad went to sleep; `tools/pull-ipad-crashes.sh` when it is available). And:
