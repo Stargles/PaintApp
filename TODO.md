@@ -44,7 +44,7 @@ Numbers are stable; a gap is a finished item.
    is counted now; bake encode streams to disk. Window draws are not a regression: playback ~24 flips/s (main ~11/s).
    **Owner ruling Nov 26, built: kept bakes live INSIDE the scene package** (`<package>/bakes/`; shares, backups and
    duplicates grow by them — accepted); `.bakes.nosync` is gone.
-   Then S4 memory manager (= (9)),
+   **S4 merged (Nov 28), the memory manager (= (9)):** design §6 "S4 as built". Then
    S5 three layer pictures, S6 bake throughput, S7 rest, S8 stream, S9 device gate.
    **Owner rulings Nov 25 (design §7):** Q1 — stepping onto a never-drawn frame keeps the previous frame
    until the new one is whole (no soft-first). Q2 — a **Settings option "keep baked frames between launches",
@@ -63,7 +63,7 @@ Numbers are stable; a gap is a finished item.
    longer the playcheck's peak phase** — a vector Undo/Redo copies back the pixels its edit replaced (no walk, no second
    picture), and those kept pixels are asked of `MemoryBudget` and evicted like any cache. MEASURED: Undo copied back 1.2 ms at 5000²; undo-phase peak 1,004–1,020 MiB over
    three gate runs (main 1,126). Left: raster
-   Undo still holds whole rasters per step, and `UndoHistory`'s own 192 MiB cap is not yet an entry in the one budget (S4).
+   Undo still holds whole rasters per step. S4 (merged): every undo step is an entry of the one budget; the 192 MiB cap is gone.
 7. **Re-check against `main`, then fix what remains:** stroke latency and pan hitches (open: live stamping
    `DabImageCache.stamp` on main, Core Animation converting every landed picture on main because
    `RasterSurface`'s byte order is not CA-native, the lift's `settleCelContent()` rendering one
@@ -107,6 +107,8 @@ Numbers are stable; a gap is a finished item.
    what `MemoryBudget` holds, **on main too**; the gate's 277 MiB margin over the 888 budget only passes on
    slack. S4 makes that memory asked-for (an R1 reserve, R2 pictures R1 can evict) instead of re-ruling the
    0.48 fraction.
+   **S4 built (merged Nov 28): (a), (c) and (b)'s reserve** (design §6 "S4 as built"). Not yet: spill/load to disk
+   ((b), (d)), the trace proof (e), (g) re-measured on S4.
 10. Audit follow-through, streaming on the real link, smaller asks below.
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
@@ -142,8 +144,8 @@ Numbers are stable; a gap is a finished item.
   canvas-size ceiling measures the app, not backboardd's 1,850 MiB; three bitmaps per vector cel; unbounded
   static caches; commit/un-suppress still invalidates `.everything`; `renderIsolated` on the main thread. Add
   a gated 5000²×5-layer fixture for every budget consumer (`DeviceStressUITests` is the device half).
-- [ ] **Raster Undo at 5000² is one whole-cel step (190.7 MB) against the iPad 9's 192 MB budget**, so raster
-  layers keep only the protected minimum of history. Price raster steps by dirty tiles, as vector steps
+- [ ] **Raster Undo at 5000² is one whole-cel step (190.7 MB)**, now charged to the one budget (S4) as a `.never`
+  entry, so a few raster steps crowd out everything else. Price raster steps by dirty tiles, as vector steps
   already are (0.11 MB a stroke).
 - [ ] **Fix severe Undo latency.** Owner: drawing is responsive on the latest Release, but Undo still has
   *"enormous latency"*. No new broad audit or testing/storage framework. Leads: settled Undo's clipped repair

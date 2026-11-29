@@ -1,6 +1,6 @@
 # SCHEDULER_DESIGN — the scheduler and the memory manager, one page
 
-Status: **S1, S2, S3a and S3b built (2026-11-25/27) — see "as built" under §6; S4–S9 designed, not built.** [SCHEDULER.md](SCHEDULER.md) is the rules;
+Status: **S1, S2, S3a, S3b and S4 built (2026-11-25/28) — see "as built" under §6; S5–S9 designed, not built.** [SCHEDULER.md](SCHEDULER.md) is the rules;
 this page is what gets built, in what order, and how each step is proved. It answers TODO.md queue items
 5, 6 and 9 (a)–(f). Figures are labelled MEASURED (with where), CODE (read off the source) or ESTIMATE.
 The iPad 9 is the **minimum machine** (A13: 2 fast + 4 efficient cores, 3 GB, app limit 1,850 MiB); its
@@ -521,6 +521,47 @@ mid-cel), which is the reduction; what remains is §4 row 6's *cut* — the host
 classes R2, not R1, and S5/S6 make cheap (three pictures, tiled walks).
 
 **Not built here:** the Move lift's `renderIsolated` still runs on main (§6 S3b row) — see TODO (5).
+
+### S4 as built (2026-11-28)
+
+**One eviction order, stated as facts.** Every entry `MemoryBudget` holds — a layer picture, a memoized flatten, a
+decoded frame, a kept-pixel patch, an undo step — states how soon it is next used (`NextUse`: `.unlikely`,
+`.soon(rank:)`, `.now`) and what it costs to get back (`ComesBack`: a rebuild of about *n* ms, a reload, or never).
+The manager alone picks victims: `NextUse` first, then cost to get back per byte freed, then least recently used.
+No feature frees on its own. **Deleted:** `Priority`, `currentLane`/`withLane` (the class is the job's), the
+per-cache shares.
+
+**Undo steps are entries.** `UndoBudget` and its 192 MiB `physical / 16` cap are gone; each step is a `.never`
+entry of the one budget (`UndoHistory(budget:)`, `CanvasManager.init(historyBudget:)`). Only a memory warning trims
+undo steps; a refusal or going to the background keeps them.
+
+**Who may take what.** R1 alone may take the **reserve** — one picture at the open canvas, at most a fifth of the
+budget (a picture and a half left the bake no room to start) — and go below a feature's floor (`setFloor`). R2/R3
+are held back only by what free memory plus answer-evictable pictures fall short of the reserve (a free-only reserve
+refused the bake's 190 MiB peak at 174). Admissions are whole or nothing (`victimsLocked(wholeOrNothing:)`); a request
+past the reserve bound evicts nothing; `settle()` repeats until it fits, since evicting a picture a job still holds
+frees nothing. The window draw's Core Graphics shrink copy is counted (`BakedFrameWindow.shrinkFilter`). The census
+names grants by site (`grantsBy`).
+
+**Diagnostics added:** `FootprintGapSampler` (footprint vs what the budget holds, one instant) and
+`LargeAllocationLedger` (who holds the gap, by call stack; simulator only, `-uiTestAllocationLedger`). **The ledger
+is never armed for a timing run:** its malloc hook runs on every allocation and made late answers 4× worse
+(MEASURED below) — it is what looked like S4's regression.
+
+**Gate (iPad 9 sim, 5000² × 5 layers), MEASURED interleaved A/B on one simulator, CPU idle 54–73 % before each run:**
+R1 `late` after the quick steps / at the end — base 20/37, 22/58, 18/33; S4 19/31, 17/34. App peak base 1,024–1,042 MiB,
+S4 1,011–1,018. Step to a whole frame (app clock) base 36–102 ms, S4 34–38. Playcheck GREEN on every S4 run without
+the ledger.
+
+**Not built from the §6 row:** spill and load through a `PictureStore` (so `r1DiskWaits` and spill spans have nothing
+to count), predictions beyond `NextUse`, per-feature hit rates in the trace, `LayerSwitchUITests`; `waitForRoom`
+stays in the bake for S6 to delete; §9 (g)'s uncounted memory was measured at base (206 MiB at one instant) but not
+re-measured on S4.
+
+**Found for S6, not a regression at base load:** S4 refuses more grants than base (51–52 vs 30 at the end): R1 picture
+asks are refused with nothing reachable while 7 pictures are granted and 5 shown — the evicted memos are still held by
+a host's base slot until its new render lands, so evicting them frees nothing. The bake evicts a 95 MiB layer memo
+per leaf it renders. Bake time read 5.1–8.1 s on S4 vs 1.1–4.1 s base — noisy, not established.
 
 ## 7. Owner rulings (Nov 25)
 
