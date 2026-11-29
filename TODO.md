@@ -23,7 +23,8 @@ Numbers are stable; a gap is a finished item.
    whether Test1 grows past five layers.
 2. **A Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** Owner clarified:
    *"by high priority i meant on the real time priority"* — the preview's render is **R1 in the scheduler** (the
-   answer to what the artist just did: never waits behind a bake or other R2/R3 work). *"when i move
+   answer to what the artist just did: never waits behind a bake or other R2/R3 work) — *"the same priority as direct
+   user canvas actions like brushstroke, erase, fill tool, move"*. *"when i move
    something and adjust its size, it disappears for a few hundred milliseconds to even seconds before turning back on.
    This counts as user feedback so it should be pretty high on the priority list … and i should have the same mechanism
    in stroke preview render if it cannot update instantly. Remember to follow proper architecture protocol, so the
@@ -125,8 +126,13 @@ Numbers are stable; a gap is a finished item.
    0.48 fraction.
    **S4 built (merged Nov 28): (a), (c) and (b)'s reserve** (design §6 "S4 as built"). Not yet: spill/load to disk
    ((b), (d)), the trace proof (e), (g) re-measured on S4.
-   **(h) Owner, Nov 29 — LOW PRIORITY, overview only for now (*"dont spend resources on doing stuff yet"*). An
-   out-of-memory error message on the iPad (not a crash), and no unbounded memory anywhere.** *"saved a recording of the
+   **(h) Owner, Nov 29 — out-of-memory error messages, now HIGH: *"I'm also repeadidly getting the out of memory errors
+   and its getting very annoying. I suspect it is because the undo cache triggers it, then it discards, then it fills up
+   again and triggers it. Maybe its something else. Regardless, errors that keep popping up is infuriating when you are
+   just trying to work. Those pop up error types should be very rare and ideally non existent."*** Test his theory first
+   (S4 made undo steps `.never` budget entries that only a memory warning trims — a budget full of undo refuses every
+   grant). The fix is the bound, not a quieter notice: undo held to a bound in memory and spilled to disk, so a refusal
+   (and its notice) is rare. Earlier (low priority, overview only): no unbounded memory anywhere. *"saved a recording of the
    ipad running out of memory and throwing an error. I dont see anything else wrong other than that error."* Build
    `295db7e7` (S4), Test1, 5000²: `recording-20261129-023425-…jsonl` pulled to `~/PaintWork/nov29-oom/` (Jetsam /
    crash logs not yet pulled — the iPad went to sleep; `tools/pull-ipad-crashes.sh` when it is available). And:
