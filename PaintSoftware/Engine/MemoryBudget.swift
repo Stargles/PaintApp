@@ -19,7 +19,7 @@ import Synchronization
 ///
 /// **Who may take what** (item 9 (b), (c)):
 /// - R1 (`JobClass.answer`, the answer to what the artist just did) may evict anything not on screen,
-///   and is the only class that may take the **reserve** (`answerReserveBytes`: one picture and a half
+///   and is the only class that may take the **reserve** (`answerReserveBytes`: one picture
 ///   at the open canvas, at most a fifth of the budget) or go below a feature's **floor**.
 /// - R2 and R3 evict only what is `.unlikely` to be used and can be rebuilt or reloaded — never a
 ///   `.never` entry (user data: an undo step), never below a floor, never into the reserve. What does
