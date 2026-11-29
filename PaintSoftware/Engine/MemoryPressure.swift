@@ -92,15 +92,29 @@ enum MemoryPressure {
     /// Callable from any thread: the responder list is taken under the lock and the responders are
     /// then called outside it, so a cache that registers or unregisters from inside its own response
     /// cannot deadlock.
+    ///
+    /// **A refusal reaches the responders only when the refused work was an answer** (R1, the result of
+    /// what the artist just did — SCHEDULER_DESIGN.md §3: "An R1 that cannot fit even after eviction
+    /// says so through the existing notices"). Background work (R2 prefetch, R3 bakes) that does not fit
+    /// is the manager working as designed: it has already evicted what that class may, the work holds
+    /// nothing and asks again later, and nothing the artist did went undone. Delivering it made every
+    /// cache give back half of what it held *for* background work — pictures the next answer needs —
+    /// and put a banner up for each retry: MEASURED on a 5000² five-layer scene, sixty edits raised
+    /// `workNeedsMoreMemory` 7 times and `outOfMemoryToDraw` 3 times, every one from an R2 or R3 refusal
+    /// (`signalledBy:`), with no answer refused and the undo history holding 1 MiB (TODO (9)(h)).
     static func signal(_ level: Level, file: StaticString = #fileID, line: UInt = #line) {
+        let refusal = level == .allocationRefused || level == .workRefused
+        let asker = JobClass.current
         lock.lock()
         let snapshot = responders
-        signalCount += 1
-        if level == .allocationRefused || level == .workRefused {
+        if refusal {
             let name = ("\(file)" as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")
-            refusalSites["\(level == .workRefused ? "work" : "alloc")@\(name):\(line)", default: 0] += 1
+            refusalSites["\(level == .workRefused ? "work" : "alloc")@\(name):\(line)/R\(asker.rawValue + 1)", default: 0] += 1
         }
+        let delivered = !refusal || asker == .answer
+        if delivered { signalCount += 1 }
         lock.unlock()
+        guard delivered else { return }
         for responder in snapshot { responder.respond(level) }
     }
 
