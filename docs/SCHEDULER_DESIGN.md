@@ -551,7 +551,7 @@ is never armed for a timing run:** its malloc hook runs on every allocation and 
 **Gate (iPad 9 sim, 5000² × 5 layers), MEASURED interleaved A/B on one simulator, CPU idle 54–73 % before each run:**
 R1 `late` after the quick steps / at the end — base 20/37, 22/58, 18/33; S4 19/31, 17/34. App peak base 1,024–1,042 MiB,
 S4 1,011–1,018. Step to a whole frame (app clock) base 36–102 ms, S4 34–38. Playcheck GREEN on every S4 run without
-the ledger.
+the ledger; at merge (CPU 89 % idle): app peak 1,015 MiB, `backboardd` peak 203, late 22/36, step 36 ms.
 
 **Not built from the §6 row:** spill and load through a `PictureStore` (so `r1DiskWaits` and spill spans have nothing
 to count), predictions beyond `NextUse`, per-feature hit rates in the trace, `LayerSwitchUITests`; `waitForRoom`
