@@ -682,32 +682,8 @@ struct CanvasView: UIViewRepresentable {
         private var fitScale: CGFloat = 1
         private var baseCenter: CGPoint?
 
-        private var committedScale: CGFloat = 1
-        private var committedRotation: CGFloat = 0
-        private var committedOffset: CGSize = .zero
-
-        private var liveScale: CGFloat = 1
-        private var liveRotation: CGFloat = 0
-        private var liveOffset: CGSize = .zero
-
-        /// **Where the fingers hold the content**: the point under their centroid as the view began to
-        /// follow them, or as the fingers changed, and the live transform it was held at — so whatever
-        /// content point is under the fingers stays under them as scale and rotation change, rather than
-        /// always zooming and turning about the canvas's own centre, and a finger that joins mid-gesture
-        /// moves nothing.
-        private struct ViewHold {
-            let anchor: ViewportAnchor
-            let center: CGPoint
-            let scale: CGFloat
-            let rotation: CGFloat
-            let offset: CGSize
-        }
-        private var viewHold: ViewHold?
-
-        // Rotation snaps to the nearest right angle when close to one, like Procreate, but releases
-        // the snap if the user holds within the snap zone for more than a second.
-        private let rotationSnapThreshold: CGFloat = 5 * .pi / 180
-        private var snapEngagedAt: Date?
+        /// The view of the canvas the artist has set, and what fingers are adding to it.
+        private var navigation = CanvasViewNavigation()
 
         private var lastAppliedTransform: (scale: CGFloat, rotation: CGFloat, offset: CGSize)?
 
@@ -1350,7 +1326,7 @@ struct CanvasView: UIViewRepresentable {
         /// handles live) rather than collapsing to a bool, because a shape left in `following` with
         /// no pen on the glass is a stranded state, and telling the two apart is the whole diagnosis.
         fileprivate func publishCanvasState() {
-            let scale = fitScale * committedScale * liveScale
+            let scale = fitScale * navigation.scale
             // The one place the canvas's screen scale leaves this coordinator. Every transform pass
             // already lands here — including the ones `applyTransform`'s identity guard skips, which
             // is the reason this method is called above it — so the stamp preview tracks a pinch made
@@ -1358,9 +1334,9 @@ struct CanvasView: UIViewRepresentable {
             // actually up; see `CanvasDisplayScale` for why that matters on a path that runs inside
             // `updateUIView`.
             canvasManager.canvasDisplayScale.record(scale)
-            let rotation = committedRotation + liveRotation
-            let dx = committedOffset.width + liveOffset.width
-            let dy = committedOffset.height + liveOffset.height
+            let rotation = navigation.rotation
+            let dx = navigation.offset.width
+            let dy = navigation.offset.height
             let shapeState: String
             if canvasManager.isShapeFollowingFinger { shapeState = "following" }
             else if canvasManager.isShapeInAdjustableState { shapeState = "adjustable" }
@@ -3928,7 +3904,7 @@ struct CanvasView: UIViewRepresentable {
         /// drag is measured through the canvas's transform, and a canvas that moved under it would chase
         /// its own finger.
         func followTextBox() {
-            guard let host = hostView, let container = containerView, viewHold == nil else { return }
+            guard let host = hostView, let container = containerView, !navigation.isFollowingFingers else { return }
             let pan: CGFloat
             if canvasManager.textGestureActive {
                 guard !canvasManager.textFingerDown else { return }
@@ -3940,7 +3916,7 @@ struct CanvasView: UIViewRepresentable {
                 pan = textFollow.end()
             }
             guard pan != 0 else { return }
-            committedOffset.height += pan
+            navigation.pan(by: CGSize(width: 0, height: pan))
             UIView.animate(withDuration: 0.25, delay: 0,
                            options: [.beginFromCurrentState, .curveEaseInOut, .allowUserInteraction]) {
                 self.applyTransform()
@@ -4745,9 +4721,7 @@ struct CanvasView: UIViewRepresentable {
                 // TODO (77). After it, the committed transform is the artist's and the record
                 // follows it (`commitNavigation`), never the other way round.
                 if let saved = canvasManager.viewTransform {
-                    committedScale = max(CGFloat(saved.scale), 0.01)
-                    committedRotation = CGFloat(saved.rotation)
-                    committedOffset = CGSize(width: saved.offsetX, height: saved.offsetY)
+                    navigation = CanvasViewNavigation(saved)
                 }
             }
             applyTransform()
@@ -4755,28 +4729,9 @@ struct CanvasView: UIViewRepresentable {
             followTextBox()
         }
 
-        /// Snaps to the nearest right angle when close to one, unless held within the snap zone for
-        /// over a second (which releases it so the user can keep rotating past it).
-        private func effectiveRotation() -> CGFloat {
-            let raw = committedRotation + liveRotation
-            let quarterTurn = CGFloat.pi / 2
-            let nearest = (raw / quarterTurn).rounded() * quarterTurn
-            guard abs(raw - nearest) < rotationSnapThreshold else {
-                snapEngagedAt = nil
-                return raw
-            }
-            if snapEngagedAt == nil {
-                snapEngagedAt = Date()
-            }
-            if let engaged = snapEngagedAt, Date().timeIntervalSince(engaged) > 1.0 {
-                return raw
-            }
-            return nearest
-        }
-
         /// What one canvas point measures on screen. The shape overlay divides its chrome by this so
         /// handles stay a fixed size in screen points however far the artist has zoomed.
-        private var canvasContentScale: CGFloat { fitScale * committedScale * liveScale }
+        private var canvasContentScale: CGFloat { fitScale * navigation.scale }
 
         private func applyTransform() {
             // On every exit, including the no-op early return: the label has to track the transform
@@ -4801,9 +4756,9 @@ struct CanvasView: UIViewRepresentable {
             // And the Freehand lasso's start node, whose size and reach are screen points too.
             selectionOverlay?.canvasScale = canvasContentScale
             guard let container = containerView, let baseCenter else { return }
-            let scale = fitScale * committedScale * liveScale
-            let rotation = effectiveRotation()
-            let offset = CGSize(width: committedOffset.width + liveOffset.width, height: committedOffset.height + liveOffset.height)
+            let scale = fitScale * navigation.scale
+            let rotation = navigation.rotation
+            let offset = navigation.offset
 
             // Reassigning .transform/.center to identical values still forces a Core Animation
             // update pass; guard it so unrelated renders (e.g. every point of a stroke) don't
@@ -4821,9 +4776,11 @@ struct CanvasView: UIViewRepresentable {
             // recording only: one per frame of a pan is the rate `ifRecordingInFull` exists to keep out
             // of the flight ring.
             ActionRecorder.ifRecordingInFull {
-                $0.transform(committedScale: committedScale, committedRotation: committedRotation,
-                             committedOffset: committedOffset,
-                             liveScale: liveScale, liveRotation: liveRotation, liveOffset: liveOffset,
+                $0.transform(committedScale: navigation.committedScale,
+                             committedRotation: navigation.committedRotation,
+                             committedOffset: navigation.committedOffset,
+                             liveScale: navigation.liveScale, liveRotation: navigation.liveRotation,
+                             liveOffset: navigation.liveOffset,
                              appliedScale: scale, appliedRotation: rotation,
                              appliedOffset: CGSize(width: offset.width, height: offset.height))
             }
@@ -4831,7 +4788,7 @@ struct CanvasView: UIViewRepresentable {
             container.transform = CGAffineTransform.identity.rotated(by: rotation).scaledBy(x: scale, y: scale)
             container.center = CGPoint(x: baseCenter.x + offset.width, y: baseCenter.y + offset.height)
             redrawWindowPicturesForTheView()
-            if viewHold != nil { navigationWrites += 1 }
+            if navigation.isFollowingFingers { navigationWrites += 1 }
         }
 
         // MARK: - Gestures
@@ -5244,14 +5201,16 @@ struct CanvasView: UIViewRepresentable {
                 canvasManager.cancelInteractiveFillDrag()
                 // The artist took the view: a text session's follow leaves it where they put it.
                 textFollow.artistNavigated()
-                holdView(at: centroid)
+                // Holds the content where the fingers are. **Always, a pending shape included**: moving
+                // the view is not editing the canvas, so a pending smart shape survives it — only an edit
+                // that changes content goes through `beginCanvasEdit` and bakes it.
+                guard let container = containerView else { return }
+                navigation.begin(fingersAt: centroid, contentOrigin: container.center)
             case .navigationRebased(let centroid):
-                holdView(at: centroid)
+                guard let container = containerView else { return }
+                navigation.rebase(fingersAt: centroid, contentOrigin: container.center)
             case .navigationMoved(let centroid, let scale, let turn):
-                liveScale = scale
-                liveRotation = turn
-                // After the scale it places the content by, or the content slips by one event.
-                updateLiveOffset(centroid: centroid)
+                navigation.move(fingersAt: centroid, scale: scale, turn: turn, at: CACurrentMediaTime())
                 applyTransform()
             case .navigationEnded:
                 commitNavigation()
@@ -5287,43 +5246,13 @@ struct CanvasView: UIViewRepresentable {
             return !held
         }
 
-        /// Holds the content where the fingers are. **Always, a pending shape included**: moving the view
-        /// is not editing the canvas, so a pending smart shape survives it — only an edit that changes
-        /// content goes through `beginCanvasEdit` and bakes it.
-        private func holdView(at centroid: CGPoint) {
-            guard let container = containerView else { return }
-            viewHold = ViewHold(anchor: ViewportAnchor(fingers: centroid, contentOrigin: container.center),
-                                center: container.center, scale: liveScale,
-                                rotation: lastAppliedTransform?.rotation ?? effectiveRotation(),
-                                offset: liveOffset)
-        }
-
-        private func updateLiveOffset(centroid: CGPoint) {
-            guard let hold = viewHold else { return }
-            let origin = hold.anchor.contentOrigin(fingersAt: centroid, scale: liveScale / hold.scale,
-                                                   rotation: effectiveRotation() - hold.rotation)
-            liveOffset = CGSize(width: hold.offset.width + origin.x - hold.center.x,
-                                height: hold.offset.height + origin.y - hold.center.y)
-        }
-
-        /// Folds the live scale, rotation and offset into the committed baseline as the last finger lifts.
+        /// Folds the gesture into the committed baseline as the last finger lifts.
         private func commitNavigation() {
-            // No upper bound on zoom; the tiny floor only guards against a pinch's fingers crossing.
-            committedScale = max(committedScale * liveScale, 0.01)
-            committedRotation = effectiveRotation()
-            committedOffset.width += liveOffset.width
-            committedOffset.height += liveOffset.height
+            navigation.end()
             // The document's record of where the artist left the canvas — TODO (77). Written here,
             // on commit, rather than per frame of the gesture, because a save reads it and a
             // gesture's intermediate positions are nothing a reopened document should land on.
-            canvasManager.viewTransform = CanvasViewTransform(scale: committedScale, rotation: committedRotation,
-                                                              offsetX: committedOffset.width,
-                                                              offsetY: committedOffset.height)
-            liveScale = 1
-            liveRotation = 0
-            liveOffset = .zero
-            viewHold = nil
-            snapEngagedAt = nil
+            canvasManager.viewTransform = navigation.record
             // The shape snap isn't released here: it follows the touches themselves, letting the pen lift
             // out of a snapped shape while the snapping finger is still down.
         }
