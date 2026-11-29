@@ -233,7 +233,7 @@ check_account() {
     case $ACCOUNT in
         present)
             if [[ -n "$ACCOUNT_MISSING_SINCE" ]]; then
-                log "Xcode has an Apple ID again (missing since $(date -r "$ACCOUNT_MISSING_SINCE" '+%m/%d %H:%M')); signing may proceed"
+                log "Xcode has an Apple ID again (missing, first seen $(date -r "$ACCOUNT_MISSING_SINCE" '+%m/%d %H:%M')); signing may proceed"
                 ACCOUNT_MISSING_SINCE=""; ACCOUNT_NOTE_AT=""
                 NEXT_SIGN_AFTER=""   # the backoff was for the missing account; retry at once
                 save_runtime
@@ -242,7 +242,7 @@ check_account() {
             exp_text=${STAGED_PROFILE_EXPIRATION:-${LAST_PROFILE_EXPIRATION:-unknown}}
             [[ -n "$ACCOUNT_MISSING_SINCE" ]] || ACCOUNT_MISSING_SINCE=$NOW
             if (( NOW - ${ACCOUNT_NOTE_AT:-0} >= 3600 )); then
-                log "VERDICT: FAIL — Xcode is signed out (no Apple ID in Xcode > Settings > Accounts) since $(date -r "$ACCOUNT_MISSING_SINCE" '+%m/%d %H:%M'); the next profile cannot be made; current one expires $exp_text"
+                log "VERDICT: FAIL — Xcode is signed out (no Apple ID in Xcode > Settings > Accounts), first seen $(date -r "$ACCOUNT_MISSING_SINCE" '+%m/%d %H:%M'); the next profile cannot be made; current one expires $exp_text"
                 ACCOUNT_NOTE_AT=$NOW
             fi
             save_runtime
