@@ -119,6 +119,9 @@ final class FillMendLogicTests: XCTestCase {
             image = try cel.raster.renderToUIImage().get()
         }
         let cg = try XCTUnwrap(image?.cgImage)
+        // An empty layer renders smaller than the canvas; fail here rather than index past it.
+        _ = try XCTUnwrap(cg.width == Self.side && cg.height == Self.side ? cg : nil,
+                          "the fill layer renders \(cg.width)×\(cg.height), not the canvas — the fill never landed")
         return Pixels(bytes: try XCTUnwrap(CanvasFixture.rgbaBytes(cg)), width: cg.width)
     }
 
@@ -1877,7 +1880,8 @@ final class FillMendLogicTests: XCTestCase {
         manager.fillSettings.bucketEdgeOverlap = 0
         manager.fillSettings.gapClosing = 0
         manager.setFillMendsGaps(true)
-        bucket(manager, at: CGPoint(x: 32, y: 14), colour: Self.red)
+        // The first fill in a process builds the engine's pipelines; give it the time a cold start takes.
+        bucket(manager, at: CGPoint(x: 32, y: 14), colour: Self.red, settle: 2)
         let first = try fillLayerPixels(manager)
         bucket(manager, at: CGPoint(x: 10, y: 40), colour: Self.blue)
         return (first, try fillLayerPixels(manager))
