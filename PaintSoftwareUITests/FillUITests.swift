@@ -252,6 +252,92 @@ final class FillContainmentUITests: PaintUITestCase {
                         "with Gap Closing at 0 the same tap floods out through the gap")
     }
 
+    /// **The owner's November 29 V, from a new document, landscape at his size.** Line art on a layer
+    /// above, the fills on the blank layer beneath it, Mend Gaps on (the default) and Gap Closing at 0 so the
+    /// first fill runs down into the V's narrow tip, where it lies within Mend Reach of the second on both
+    /// sides. Rule: *Mend Gaps closes gaps under the walling strokes, never past them into another region*.
+    /// Asserted at the screen's pixels: every pixel fill 1 showed red still shows red after fill 2, and
+    /// across each arm there is no paper left between the two colours.
+    func testMendGapsInTheOwnersVClosesUnderTheArmsAndNeverCrossesThem() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
+        let layersButton = app.buttons["toolbar.layersButton"]
+        XCTAssertTrue(layersButton.waitForExistence(timeout: 5))
+        layersButton.tap()
+        addVectorLayerFromOpenPanel(app)
+        layersButton.tap()
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let visible = visiblePaperRect(app, in: canvas)
+        func at(_ x: Double, _ y: Double) -> CGVector { onHost(visible, x, y) }
+
+        // A frame, each side overshooting its corners, and a V hanging from the frame's top.
+        let (left, right, top, bottom) = (0.12, 0.88, 0.1, 0.9)
+        drawLine(on: canvas, from: at(left - 0.03, top), to: at(right + 0.03, top))
+        drawLine(on: canvas, from: at(right, top - 0.03), to: at(right, bottom + 0.03))
+        drawLine(on: canvas, from: at(right + 0.03, bottom), to: at(left - 0.03, bottom))
+        drawLine(on: canvas, from: at(left, bottom + 0.03), to: at(left, top - 0.03))
+        let vertex = (x: 0.5, y: 0.78)
+        drawLine(on: canvas, from: at(0.3, top - 0.03), to: at(vertex.x, vertex.y))
+        drawLine(on: canvas, from: at(0.7, top - 0.03), to: at(vertex.x, vertex.y))
+
+        // Fill on the blank layer underneath; both layers are references by default.
+        layersButton.tap()
+        let bottomRow = app.staticTexts["layerPanel.row.0"]
+        XCTAssertTrue(bottomRow.waitForExistence(timeout: 5))
+        bottomRow.tap()
+        layersButton.tap()
+        let fillButton = app.buttons["toolbar.fillButton"]
+        XCTAssertTrue(fillButton.waitForExistence(timeout: 5))
+        fillButton.tap()
+        fillButton.tap()
+        let gapSlider = app.sliders["fillPanel.gapClosingSlider"]
+        XCTAssertTrue(gapSlider.waitForExistence(timeout: 5), "the fill menu's Gap Closing slider")
+        gapSlider.adjust(toNormalizedSliderPosition: 0)
+        fillButton.tap()
+
+        setBrushColor(app, hex: "FF0000")
+        let inside = at(0.5, 0.25)
+        canvas.coordinate(withNormalizedOffset: inside).tap()
+        XCTAssertNotNil(waitForPixel(canvas, at: inside, matches: { isRed($0) }), "fill 1 lands inside the V")
+        let afterFirst = try settledScreen(canvas)
+        // A tool switch sets fill 1 down, so the colour change cannot recolour it while it is adjustable.
+        app.buttons["toolbar.brushButton"].tap()
+        setBrushColor(app, hex: "0000FF")
+        fillButton.tap()
+        let outside = at(0.2, 0.5)
+        canvas.coordinate(withNormalizedOffset: outside).tap()
+        XCTAssertNotNil(waitForPixel(canvas, at: outside, matches: { isBlue($0) }), "fill 2 lands outside the V")
+        XCTAssertNotNil(waitForPixel(canvas, at: at(0.8, 0.5), matches: { isBlue($0) }),
+                        "PREMISE: fill 2 runs round under the vertex to the V's other side")
+        let afterSecond = try settledScreen(canvas)
+        attachScreenshot(app, "owners-V-two-fills-landscape")
+
+        // Nothing past the walls: every red pixel of fill 1, tip included, is still red.
+        let box = (x0: Int(at(0.28, 0).dx * Double(afterFirst.width)), x1: Int(at(0.72, 0).dx * Double(afterFirst.width)),
+                   y0: Int(at(0, top).dy * Double(afterFirst.height)), y1: Int(at(0, vertex.y + 0.02).dy * Double(afterFirst.height)))
+        var red = 0, lost: [String] = [], lowestRed = 0
+        for y in box.y0...box.y1 { for x in box.x0...box.x1 where isRed(afterFirst.pixel(x: x, y: y)) {
+            red += 1; lowestRed = max(lowestRed, y)
+            if !isRed(afterSecond.pixel(x: x, y: y)) { lost.append("(\(x),\(y)) \(afterSecond.pixel(x: x, y: y))") }
+        } }
+        XCTAssertGreaterThan(red, 1000, "PREMISE: fill 1 fills the V")
+        XCTAssertGreaterThan(lowestRed, Int(at(0, vertex.y - 0.06).dy * Double(afterFirst.height)),
+                             "PREMISE: fill 1 reaches down into the V's tip, within Mend Reach of fill 2")
+        XCTAssertTrue(lost.isEmpty, "fill 2 crossed the arms over \(lost.count) pixels of fill 1, e.g. \(lost.prefix(5))")
+
+        // Under the walls: across each arm, from fill 2 to fill 1, no paper is left between them.
+        for t in stride(from: 0.2, through: 0.6, by: 0.1) {
+            let y = top + (vertex.y - top) * t
+            let armLeft = 0.3 + (vertex.x - 0.3) * t, armRight = 0.7 + (vertex.x - 0.7) * t
+            for (from, to) in [(at(armLeft - 0.05, y), at(armLeft + 0.03, y)), (at(armRight + 0.05, y), at(armRight - 0.03, y))] {
+                let ray = afterSecond.ray(from: from, to: to)
+                XCTAssertTrue(isBlue(ray.first) && isRed(ray.last), "PREMISE: the ray at t \(t) runs from fill 2 to fill 1")
+                XCTAssertFalse(ray.contains { isWhitish($0) }, "paper is left under the arm at t \(t): \(ray)")
+            }
+        }
+    }
+
     /// The canvas as one screenshot, read only once two in a row agree — the fill lands off the main
     /// thread, and a picture taken mid-render is not the one the rays should reason about.
     private func settledScreen(_ canvas: XCUIElement) throws -> Screen {
