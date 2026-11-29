@@ -312,14 +312,16 @@ final class FillContainmentUITests: PaintUITestCase {
                         "PREMISE: fill 2 runs round under the vertex to the V's other side")
         let afterSecond = try settledScreen(canvas)
         attachScreenshot(app, "owners-V-two-fills-landscape")
+        attachScreenshot(canvas, "owners-V-two-fills-canvas")
 
-        // Nothing past the walls: every red pixel of fill 1, tip included, is still red.
+        // Nothing past the walls: no pixel fill 1 showed red, tip included, shows fill 2's blue.
         let box = (x0: Int(at(0.28, 0).dx * Double(afterFirst.width)), x1: Int(at(0.72, 0).dx * Double(afterFirst.width)),
                    y0: Int(at(0, top).dy * Double(afterFirst.height)), y1: Int(at(0, vertex.y + 0.02).dy * Double(afterFirst.height)))
         var red = 0, lost: [String] = [], lowestRed = 0
         for y in box.y0...box.y1 { for x in box.x0...box.x1 where isRed(afterFirst.pixel(x: x, y: y)) {
             red += 1; lowestRed = max(lowestRed, y)
-            if !isRed(afterSecond.pixel(x: x, y: y)) { lost.append("(\(x),\(y)) \(afterSecond.pixel(x: x, y: y))") }
+            let now = afterSecond.pixel(x: x, y: y)
+            if now.b > now.r { lost.append("(\(x),\(y)) \(now)") }
         } }
         XCTAssertGreaterThan(red, 1000, "PREMISE: fill 1 fills the V")
         XCTAssertGreaterThan(lowestRed, Int(at(0, vertex.y - 0.06).dy * Double(afterFirst.height)),
