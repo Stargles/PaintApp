@@ -21,7 +21,9 @@ Numbers are stable; a gap is a finished item.
    with more 5000² layers than fit (≈ 6 with a bake) refuses the extra pictures rather than being killed;
    serving the unedited layers from one composite is the next step if a real scene needs it — owner to say
    whether Test1 grows past five layers.
-2. **HIGH — a Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** *"when i move
+2. **A Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** Owner clarified:
+   *"by high priority i meant on the real time priority"* — the preview's render is **R1 in the scheduler** (the
+   answer to what the artist just did: never waits behind a bake or other R2/R3 work). *"when i move
    something and adjust its size, it disappears for a few hundred milliseconds to even seconds before turning back on.
    This counts as user feedback so it should be pretty high on the priority list … and i should have the same mechanism
    in stroke preview render if it cannot update instantly. Remember to follow proper architecture protocol, so the
