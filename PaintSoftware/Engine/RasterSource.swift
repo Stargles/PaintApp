@@ -319,3 +319,24 @@ final class RasterSource: RasterResidencyCandidate {
         return true
     }
 }
+
+/// **An undo step's picture versions go to disk through the raster store they already have** — the
+/// checkpoint `RasterResidency` writes before it evicts (`releaseResidentPixels`), read back on the next
+/// `resolveImage`. No second store: the step names what to write, the manager says when.
+extension RasterSource: UndoSpillable {
+    var spillableBytes: Int { logicalPayloadBytes }
+
+    /// Written and let go, or already on disk — or its write queued on the package queue, which lets the
+    /// pixels go when it lands (outside that queue a checkpoint is asynchronous). False when busy.
+    func spill() -> Bool {
+        if releaseResidentPixels() || !isResident { return true }
+        lock.lock(); defer { lock.unlock() }
+        return isCheckpointing
+    }
+
+    /// Whether this version's pixels are in memory now.
+    var isResident: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return image != nil || lease != nil
+    }
+}

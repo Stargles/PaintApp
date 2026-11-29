@@ -1959,59 +1959,10 @@ extension RasterResidencyLogicTests {
         XCTAssertEqual(VectorUndoCost.bytes(from: [.image(a)], to: [.image(translated)]), MemoryLayout<VectorElement>.stride)
         let shared = RasterUndoCost.sources(baked: [versions[0]], elements: [[.image(a)], [.image(a)]])
         XCTAssertEqual(shared.count, 1)
-        XCTAssertEqual(RasterUndoCost.bytes(from: [:], to: shared), extent,
-                       "One source shared by placed/baked tiers is one action-local retention price")
+        XCTAssertEqual(RasterUndoCost.kept(from: [:], to: shared).map(\.residencyID), [versions[0].residencyID],
+                       "One source shared by placed/baked tiers is one version the action keeps")
         versions.removeAll()
         XCTAssertLessThanOrEqual(owner.usage.highWaterBytes, owner.budgetBytes)
-    }
-
-    func testPlacedSourceHistoryTrimsLogicalVersionsAndDeletesOnlyTheirLastBackingReferences() throws {
-        let owner = RasterResidency(budgetBytes: pictureBytes * 5, makeRoom: { _ in true })
-        var urls: [URL] = []
-        func version(_ colour: UIColor) throws -> RasterSource {
-            let pixels = try surface(owner, color: colour)
-            let source = RasterSource.snapshot(of: pixels, size: CGSize(width: width, height: height))
-            let backing = try ProjectStore.serializingPackageMutation { try source.checkpointForEviction().get() }
-            urls.append(backing.url)
-            XCTAssertTrue(source.releaseResidentPixels())
-            return source
-        }
-        var current: RasterSource? = try autoreleasepool { try version(.red) }
-        let bytes = try XCTUnwrap(current).logicalPayloadBytes
-        let stepCost = UndoCost.addingCost(MemoryLayout<VectorElement>.stride, bytes * 2)
-        let budget = MemoryBudget(totalBytes: stepCost * 2)
-        let history = UndoHistory(budget: budget)
-        for colour in [UIColor.green, .blue, .yellow] {
-            try autoreleasepool {
-                let before = try XCTUnwrap(current), after = try version(colour)
-                let old = VectorImageElement(source: before, transform: .identity)
-                let new = VectorImageElement(source: after, transform: .identity)
-                let cost = VectorUndoCost.bytes(from: [.image(old)], to: [.image(new)])
-                XCTAssertEqual(cost, stepCost)
-                history.record(.init(label: .insertImage, cost: cost,
-                    undo: { current = before }, redo: { current = after }))
-                current = after
-                budget.settle()
-            }
-        }
-        XCTAssertEqual(history.undoStack.count, 2)
-        XCTAssertEqual(history.currentCost, stepCost * 2)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: urls[0].path), "Trimming releases the oldest history-only source")
-        let finalID = current?.residencyID
-        XCTAssertEqual(history.undo(), .insertImage)
-        XCTAssertNotEqual(current?.residencyID, finalID)
-        XCTAssertEqual(history.currentCost, stepCost * 2, "Redo retains the same logical source versions")
-        XCTAssertEqual(history.redo(), .insertImage)
-        XCTAssertEqual(current?.residencyID, finalID, "Redo shares the immutable source handle")
-        budget.trim(for: .warning)
-        XCTAssertEqual(history.undoStack.count, 1, "a warning lets half the history go, the oldest step")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: urls[1].path))
-        history.removeAll()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: urls[2].path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: urls[3].path), "The live source still owns its backing")
-        current = nil
-        XCTAssertFalse(FileManager.default.fileExists(atPath: urls[3].path))
-        XCTAssertEqual(owner.usage.chargedBytes, 0)
     }
 
     func testNativeCheckpointWriteFailureAndCorruptionNeverReplacePixelsWithBlank() throws {

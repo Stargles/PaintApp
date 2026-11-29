@@ -1525,20 +1525,18 @@ enum VectorElement: Identifiable {
     }
 }
 
-/// Conservative retained-payload delta for one vector undo action, not process RSS. The measured
-/// snapshot-chain model keeps one max-sized element array per action; common payload buffers need
-/// no additional retention, while distinct old/new geometry must both survive undo and redo.
-/// Adjacent actions may charge a rewritten payload again. No global identity registry is retained.
-/// Logical version retention is independent of decoded residency and compressed/export files.
-/// One action deduplicates source identities across every changed tier and canvas.
+/// **The picture versions one undo step keeps alive** — the sources in one of its two states and not the
+/// other. They are `RasterResidency`'s: counted there while in memory, written to the raster store when
+/// it lets them go, so a step does not price them (`UndoHistory.Action.spillables`). Deduplicated by
+/// source across every changed tier and canvas of the action.
 enum RasterUndoCost {
-    typealias Sources = [UUID: Int]
+    typealias Sources = [UUID: RasterSource]
     static func sources(rasters: [RasterLayerTexture] = [], baked: [RasterSource?] = [],
                         elements: [[VectorElement]] = []) -> Sources {
         var result: Sources = [:]
         func include(_ source: RasterSource?) {
             guard let source else { return }
-            result[source.residencyID] = source.logicalPayloadBytes
+            result[source.residencyID] = source
         }
         for raster in rasters { include(raster.snapshot()) }
         for source in baked { include(source) }
@@ -1552,9 +1550,9 @@ enum RasterUndoCost {
         return sources(rasters: cels.map(\.raster), baked: cels.map(\.bakedImage),
                        elements: cels.compactMap { $0.vector?.elements })
     }
-    static func bytes(from: Sources, to: Sources) -> Int {
-        let old = from.reduce(0) { UndoCost.addingCost($0, to[$1.key] == nil ? $1.value : 0) }
-        return to.reduce(old) { UndoCost.addingCost($0, from[$1.key] == nil ? $1.value : 0) }
+    /// The versions in `from` or `to` but not both — what the step alone keeps alive.
+    static func kept(from: Sources, to: Sources) -> [RasterSource] {
+        from.filter { to[$0.key] == nil }.map(\.value) + to.filter { from[$0.key] == nil }.map(\.value)
     }
 }
 
@@ -1566,8 +1564,12 @@ enum VectorUndoCost {
     /// Several canvases changed by one action may share a retained ancestor. Price that payload
     /// once across the action while preserving the measured per-canvas array-slot amortization.
     static func bytes(fromLists from: [[VectorElement]], toLists to: [[VectorElement]]) -> Int {
-        UndoCost.addingCost(geometryBytes(fromLists: from, toLists: to),
-            RasterUndoCost.bytes(from: RasterUndoCost.sources(elements: from), to: RasterUndoCost.sources(elements: to)))
+        geometryBytes(fromLists: from, toLists: to)
+    }
+
+    /// The placed pictures one side holds and the other does not — the step's `spillables`.
+    static func kept(fromLists from: [[VectorElement]], toLists to: [[VectorElement]]) -> [RasterSource] {
+        RasterUndoCost.kept(from: RasterUndoCost.sources(elements: from), to: RasterUndoCost.sources(elements: to))
     }
 
     static func geometryBytes(fromLists from: [[VectorElement]], toLists to: [[VectorElement]]) -> Int {

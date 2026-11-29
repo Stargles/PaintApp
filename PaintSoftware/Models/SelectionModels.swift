@@ -1630,10 +1630,10 @@ extension CanvasManager {
         currentLayerIndex = insertAt
         self.selection = nil
 
-        let cost = RasterUndoCost.bytes(
+        let kept = RasterUndoCost.kept(
             from: RasterUndoCost.sources(rasters: [oldRaster], baked: [oldBaked]),
             to: RasterUndoCost.sources(rasters: [newRaster, pieceRaster]))
-        recordUndo(label: .moveToNewLayer, cost: cost, undo: { [weak self] in
+        recordUndo(label: .moveToNewLayer, spillables: kept, undo: { [weak self] in
             guard let self else { return }
             if let index = self.layers.firstIndex(where: { $0.id == newLayerID }) {
                 self.layers.remove(at: index)
@@ -2689,8 +2689,8 @@ extension CanvasManager {
                                                    elements: vector.map { [$0.before] } ?? [])
         let afterSources = RasterUndoCost.sources(rasters: [newRaster], baked: [newBaked],
                                                   elements: vector.map { [$0.after] } ?? [])
-        let cost = [RasterUndoCost.bytes(from: beforeSources, to: afterSources),
-                    vector.map { VectorUndoCost.geometryBytes(fromLists: [$0.before], toLists: [$0.after]) } ?? 0,
+        let kept = RasterUndoCost.kept(from: beforeSources, to: afterSources)
+        let cost = [vector.map { VectorUndoCost.geometryBytes(fromLists: [$0.before], toLists: [$0.after]) } ?? 0,
                     recipe?.retainedBytes ?? 0].reduce(0, UndoCost.addingCost)
         // Whole-cel undo can target an evicted version. Prepare both tiers before history moves,
         // then retain their provider images through the immediate metadata/geometry installation.
@@ -2709,7 +2709,7 @@ extension CanvasManager {
                 return false
             }
         }
-        recordUndo(label: label, cost: cost,
+        recordUndo(label: label, cost: cost, spillables: kept,
             prepareUndo: { prepare(oldRaster, oldBaked) }, prepareRedo: { prepare(newRaster, newBaked) },
             undo: { [weak self] in
             guard let pictures = preparedPictures else { preconditionFailure("Cel undo requires successful source admission") }

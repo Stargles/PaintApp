@@ -243,11 +243,11 @@ final class MemoryBudgetLogicTests: XCTestCase {
                                           newRaster: after, newBaked: nil,
                                           label: .fill)
 
-        XCTAssertEqual(manager.history.currentCost, wholeCelStep,
-                       "One whole-cel commit must be charged both canvas buffers it retains")
+        XCTAssertEqual(manager.history.currentPictureBytes, wholeCelStep,
+                       "One whole-cel commit keeps both canvas buffers alive")
         XCTAssertEqual(wholeCelStep, 16 * Self.mib)
-        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName, nextUse: .now) - othersNewest, wholeCelStep,
-                       "and the one budget is charged it, as the newest step, which nothing takes")
+        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: UndoHistory.budgetName, nextUse: .now) - othersNewest, 0,
+                       "and charges the budget none of them: they are RasterResidency's, which can write them out")
     }
 
     /// **The charge is for a bitmap, not for a canvas size**, which is what keeps the fix above from
@@ -277,8 +277,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
                                           oldRaster: blank, oldBaked: nil,
                                           newRaster: drawn, newBaked: nil,
                                           label: .fill)
-        XCTAssertEqual(manager.history.currentCost, drawn.approximateCost,
-                       "The first commit on a blank cel is charged one buffer, not two")
+        XCTAssertEqual(manager.history.currentPictureBytes, drawn.approximateCost,
+                       "The first commit on a blank cel keeps one buffer, not two")
     }
 
     // MARK: - The audit (BUGS.md "Memory allocation audit", RENDER.md §5 stage 0)
@@ -973,8 +973,11 @@ final class MemoryBudgetLogicTests: XCTestCase {
         var alias = image
         alias.id = UUID()
         let bytes = before.bytesPerRow * before.height
-        XCTAssertEqual(VectorUndoCost.bytes(from: [], to: [.image(image), .image(alias)]), 2 * slots + bytes)
-        XCTAssertEqual(VectorUndoCost.bytes(from: [.image(image)], to: [.image(alias)]), slots,
+        XCTAssertEqual(VectorUndoCost.bytes(from: [], to: [.image(image), .image(alias)]), 2 * slots,
+                       "a placed picture is not priced as the step's own bytes")
+        let kept = VectorUndoCost.kept(fromLists: [[]], toLists: [[.image(image), .image(alias)]])
+        XCTAssertEqual(kept.map(\.spillableBytes), [bytes], "two aliases keep one picture version alive")
+        XCTAssertEqual(VectorUndoCost.kept(fromLists: [[.image(image)]], toLists: [[.image(alias)]]).count, 0,
                        "Element IDs differ, but both snapshots retain the same immutable source handle.")
     }
 

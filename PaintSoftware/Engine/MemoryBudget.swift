@@ -312,14 +312,20 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         fileprivate var storedComesBack: ComesBack
         fileprivate var lastUsed: UInt64 = 0
         fileprivate var isNever: Bool { if case .never = storedComesBack { true } else { false } }
+        /// How the entry's bytes go to disk, nil when they cannot (design §3, `encode`). Run by the
+        /// manager, never the feature, once the entry is `.unlikely`.
+        fileprivate let spill: (() -> Bool)?
+        /// A spill is queued or running — guarded by `budget.condition`.
+        fileprivate var spilling = false
 
         fileprivate init(name: String, budget: MemoryBudget, nextUse: NextUse, comesBack: ComesBack,
-                         charged: Bool, evict: @escaping () -> Void) {
+                         charged: Bool, spill: (() -> Bool)?, evict: @escaping () -> Void) {
             self.name = name
             self.charged = charged
             self.budget = budget
             self.storedNextUse = nextUse
             self.storedComesBack = comesBack
+            self.spill = spill
             self.evict = evict
         }
 
@@ -351,9 +357,52 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// `charged: false` for memory a buffer grant already counts (`PixelOps.drawImage`): the entry then
     /// adds nothing to what is held and only names what an eviction would free — so a picture
     /// evicted from a cache while a job still draws from it stays counted until it is really gone.
+    ///
+    /// **`spill`: how the bytes go to disk** (design §3 (a), "how it spills"). A feature that can write
+    /// its bytes out says how; **when** is the manager's: an entry with a spill that is stated
+    /// `.unlikely` is written out as R3 work (`spiller`) and, written, leaves the manager — its bytes
+    /// are no longer memory. Stated wanted again, a feature charges it again (`update(bytes:)`), and
+    /// it is spilled again the next time it is `.unlikely`. A spill that answers false (busy, or the
+    /// write failed) keeps the bytes, and the entry is tried again the next time it is stated.
     func entry(_ name: String, nextUse: NextUse, comesBack: ComesBack, charged: Bool = true,
-               evict: @escaping () -> Void) -> Entry {
-        Entry(name: name, budget: self, nextUse: nextUse, comesBack: comesBack, charged: charged, evict: evict)
+               spill: (() -> Bool)? = nil, evict: @escaping () -> Void) -> Entry {
+        Entry(name: name, budget: self, nextUse: nextUse, comesBack: comesBack, charged: charged, spill: spill,
+              evict: evict)
+    }
+
+    /// **Where spills run**: R3 on the scheduler — off main, parked while a touch is down (rule 3:
+    /// writes stop under a touch). A test hands its own (synchronous) runner.
+    var spiller: (@escaping () -> Void) -> Void = { write in
+        Scheduler.shared.submit(Job(key: JobKey("MemoryBudget.spill", UUID()), jobClass: .later, name: "spill",
+                                    work: { context in try context.checkpoint(); write() }, land: { _ in }))
+    }
+
+    /// Entries written to disk since launch.
+    var spills: Int { lockState(); defer { condition.unlock() }; return spillCount }
+    private var spillCount = 0
+
+    /// Starts `entry`'s spill if it has one, is `.unlikely`, holds bytes and is not already spilling.
+    /// Caller holds the lock; the spill is handed to `spiller` after it is released.
+    private func spillDueLocked(_ entry: Entry) -> Bool {
+        guard entry.spill != nil, !entry.spilling, entry.storedNextUse == .unlikely, entry.storedBytes > 0,
+              entries[ObjectIdentifier(entry)]?.entry === entry else { return false }
+        entry.spilling = true
+        return true
+    }
+
+    private func startSpill(_ entry: Entry) {
+        spiller { [weak entry] in
+            guard let entry, let spill = entry.spill else { return }
+            let written = spill()
+            self.lockState()
+            entry.spilling = false
+            // Written while still unwanted: its bytes are on disk, so the manager lets go of the entry.
+            // Wanted again meanwhile, the feature has restated it and it stays.
+            let release = written && entry.storedNextUse == .unlikely
+            if release { self.spillCount += 1 }
+            self.condition.unlock()
+            if release { entry.update(bytes: 0) }
+        }
     }
 
     /// Evicts until what is held fits the budget again, as an answer would — what a feature calls
@@ -568,6 +617,8 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         let key = ObjectIdentifier(entry)
         let tracked = entries[key]?.entry === entry
         if let nextUse { entry.storedNextUse = nextUse }
+        var spillNow = false
+        defer { if spillNow { startSpill(entry) } }
         if let comesBack { entry.storedComesBack = comesBack }
         if touching { clock += 1; entry.lastUsed = clock }
         var shrank = false
@@ -580,6 +631,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             shrank = newBytes < oldBytes
             if entry.charged { peakHeld = max(peakHeld, residentBytes + grantedBytes) }
         }
+        spillNow = spillDueLocked(entry)
         condition.unlock()
         if shrank { roomReturned() }
     }

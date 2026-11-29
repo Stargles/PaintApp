@@ -44,11 +44,10 @@ extension CanvasManager {
         let layersAfter = layers
         let elementsAfter = canvases.map { $0.elements }
 
-        let cost = [4096, VectorUndoCost.geometryBytes(fromLists: elementsBefore, toLists: elementsAfter),
-                    RasterUndoCost.bytes(from: sourcesBefore, to: RasterUndoCost.sources(in: layers).merging(
-                        RasterUndoCost.sources(elements: elementsAfter), uniquingKeysWith: { first, _ in first }))]
-            .reduce(0, UndoCost.addingCost)
-        recordUndo(label: label, cost: cost, undo: { [weak self] in
+        let cost = UndoCost.addingCost(4096, VectorUndoCost.geometryBytes(fromLists: elementsBefore, toLists: elementsAfter))
+        let kept = RasterUndoCost.kept(from: sourcesBefore, to: RasterUndoCost.sources(in: layers).merging(
+            RasterUndoCost.sources(elements: elementsAfter), uniquingKeysWith: { first, _ in first }))
+        recordUndo(label: label, cost: cost, spillables: kept, undo: { [weak self] in
             self?.applyInterpolationState(groups: groupsBefore, guides: guidesBefore,
                                           layers: layersBefore, canvases: canvases,
                                           elements: elementsBefore)

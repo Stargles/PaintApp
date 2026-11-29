@@ -53,7 +53,7 @@ extension CanvasManager {
         ///
         /// Keyed by element id, so it survives a cel being reordered or the array being rebuilt.
         var videoCrops: [UUID: VideoCrop]
-        let sourceCosts: RasterUndoCost.Sources
+        let sources: RasterUndoCost.Sources
     }
 
     private func captureStructure() -> StructureSnapshot {
@@ -62,7 +62,7 @@ extension CanvasManager {
                           currentLayerIndex: currentLayerIndex,
                           motionGroups: motionGroups, guideStrokes: guideStrokes,
                           animationGroups: animationGroups, videoCrops: captureVideoCrops(),
-                          sourceCosts: RasterUndoCost.sources(in: layers))
+                          sources: RasterUndoCost.sources(in: layers))
     }
 
     /// Every video element's crop, by id — see `StructureSnapshot.videoCrops`.
@@ -146,8 +146,8 @@ extension CanvasManager {
     /// Registers one undo step for a discrete (non-gesture) structural edit — call after the
     /// mutation has already happened, passing a `before` snapshot taken right before it.
     private func recordStructureChange(label: HistoryActionLabel, from: StructureSnapshot, to: StructureSnapshot) {
-        let cost = UndoCost.addingCost(4096, RasterUndoCost.bytes(from: from.sourceCosts, to: to.sourceCosts))
-        recordUndo(label: label, cost: cost, undo: { [weak self] in
+        recordUndo(label: label, cost: 4096, spillables: RasterUndoCost.kept(from: from.sources, to: to.sources),
+                   undo: { [weak self] in
             self?.restoreStructure(from)
         }, redo: { [weak self] in
             self?.restoreStructure(to)
@@ -391,6 +391,7 @@ extension CanvasManager {
         // `MemoryLayout<VectorElement>.stride`, which is 576 today, and it charged the two lists
         // where a run of steps holds one array apiece.
         let cost = VectorUndoCost.bytes(from: oldElements, to: newElements)
+        let kept = VectorUndoCost.kept(fromLists: [oldElements], toLists: [newElements])
         let ink: CGRect?
         let rewritten: Set<UUID>
         switch swap {
@@ -399,7 +400,7 @@ extension CanvasManager {
         }
         // One rectangle bounds every pixel where the two lists differ in either direction.
         // The rewritten set reads the same way too — the ids are the same ids.
-        recordUndo(label: label, cost: cost, undo: { [weak self] in
+        recordUndo(label: label, cost: cost, spillables: kept, undo: { [weak self] in
             vectorCanvas.restoreElements(oldElements, changedInk: ink, rewriting: rewritten)
             if PlaybackTrace.isOn, label == .brushStroke {
                 MainActor.assumeIsolated {

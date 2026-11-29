@@ -2181,10 +2181,9 @@ final class StrokeCanvasView: CanvasPlaneView {
                                     before: RasterSource, after: RasterSource,
                                     fromCount: Int, toCount: Int) {
         let origin = rect.origin
-        let cost = CanvasManager.approximateSourceCost(before) + CanvasManager.approximateSourceCost(after)
         var preparedUndo: Result<RasterSource?, RasterResidency.Failure>?
         var preparedRedo: Result<RasterSource?, RasterResidency.Failure>?
-        canvasManager?.recordUndo(label: strokeTool == .eraser ? .erase : .brushStroke, cost: cost,
+        canvasManager?.recordUndo(label: strokeTool == .eraser ? .erase : .brushStroke, spillables: [before, after],
             prepareUndo: { [weak self] in
                 let result = raster.replacingPatch(with: before, at: origin)
                 preparedUndo = result

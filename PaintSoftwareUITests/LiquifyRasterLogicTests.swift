@@ -102,7 +102,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
             XCTAssertGreaterThan(manager.history.currentCost, 0, "a linked-only field is retained history, even without pixels")
             if let backing {
                 XCTAssertNotEqual(try bytes(try XCTUnwrap(after.bakedImage?.resolveImage().get())), try bytes(backing), "empty evaluated lists must not skip the last field's backing work")
-                XCTAssertGreaterThan(manager.history.currentCost, Int(size.width * size.height * 4), "mixed history includes retained pixel buffers too")
+                XCTAssertGreaterThan(manager.history.currentPictureBytes, Int(size.width * size.height * 4), "mixed history keeps retained pixel buffers too")
             }
             XCTAssertEqual(manager.history.undo(), .liquify)
             XCTAssertEqual(manager.layers[2].cels[0].interpolation?.contentFingerprint, recipe.contentFingerprint)

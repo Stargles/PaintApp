@@ -1,0 +1,186 @@
+import UIKit
+import XCTest
+
+/// **About five undo steps are memory, the rest are disk** (owner, Nov 29, TODO (9)(h)), and the memory
+/// manager — not the history — decides when a step's pictures are written (`MemoryBudget.entry(spill:)`).
+/// Each test reads the pixels a step brings back, not only what the history says it holds.
+final class UndoSpillLogicTests: XCTestCase {
+
+    private let side = 64
+
+    /// A picture version of one flat colour, made through `owner` as every raster version is.
+    private func version(_ owner: RasterResidency, _ colour: UIColor, side: Int? = nil) throws -> RasterSource {
+        let side = side ?? self.side
+        return try RasterSource.render(size: CGSize(width: side, height: side), using: owner) { context in
+            context.setFillColor(colour.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }.get()
+    }
+
+    /// The red channel of `source`'s centre pixel, read from the pixels it resolves to now.
+    private func red(of source: RasterSource) throws -> UInt8 {
+        let image = try XCTUnwrap(try source.resolveImage().get().cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height))
+        return pixel[0]
+    }
+
+    /// A budget whose spills run at once, on the package queue as the app's R3 job's checkpoint does.
+    private func budget(_ bytes: Int = 1 << 30) -> MemoryBudget {
+        let budget = MemoryBudget(totalBytes: bytes)
+        budget.spiller = { write in ProjectStore.serializingPackageMutation { write() } }
+        return budget
+    }
+
+    /// Eight steps, each keeping its own picture version: the five newest stay in memory, the three
+    /// older are written out, and Undo back through all eight shows each step's own colour.
+    func testStepsPastTheNewestFiveAreWrittenOutAndUndoReadsTheRightPixelsBack() throws {
+        let owner = RasterResidency(budgetBytes: 1 << 30, makeRoom: { _ in true })
+        let budget = budget()
+        let history = UndoHistory(budget: budget, spillLimit: { .max })
+        let reds: [UInt8] = [10, 40, 70, 100, 130, 160, 190, 220]
+        var sources: [RasterSource] = []
+        var shown: UInt8 = 0
+        for (index, value) in reds.enumerated() {
+            let source = try version(owner, UIColor(red: CGFloat(value) / 255, green: 0, blue: 0, alpha: 1))
+            sources.append(source)
+            let previous = shown
+            history.record(.init(label: .brushStroke, cost: 0, spillables: [source],
+                                 undo: { shown = previous }, redo: { shown = value }))
+            shown = value
+            XCTAssertEqual(history.undoStack.count, index + 1)
+        }
+        XCTAssertEqual(UndoHistory.residentSteps, 5)
+        for (index, source) in sources.enumerated() {
+            XCTAssertEqual(source.isResident, index >= reds.count - UndoHistory.residentSteps,
+                           "step \(index): in memory only among the newest five")
+        }
+        XCTAssertEqual(budget.spills, reds.count - UndoHistory.residentSteps, "the manager wrote each older step once")
+        XCTAssertEqual(budget.entryBytes(named: UndoHistory.picturesName), side * side * 4 * UndoHistory.residentSteps,
+                       "a written step leaves the manager; the newest five are still named")
+        XCTAssertEqual(history.spilledBytes, side * side * 4 * 3)
+        // Undo the whole way down: each press's own picture comes back from wherever it is.
+        for index in stride(from: reds.count - 1, through: 0, by: -1) {
+            XCTAssertEqual(try red(of: sources[index]), reds[index], "step \(index)'s picture, read back")
+            XCTAssertEqual(history.undo(), .brushStroke)
+            XCTAssertEqual(shown, index == 0 ? 0 : reds[index - 1])
+        }
+        XCTAssertFalse(history.canUndo)
+        XCTAssertEqual(history.redo(), .brushStroke)
+        XCTAssertEqual(shown, reds[0])
+    }
+
+    /// **The history charges the manager nothing for pictures**: they are `RasterResidency`'s. Priced a
+    /// second time here, as before, a 5000² raster stroke charged both its patches to an entry the
+    /// manager could not take, and a few strokes refused every other grant.
+    func testPicturesAreNotChargedTwiceSoUndoLeavesRoomForEveryoneElse() throws {
+        let owner = RasterResidency(budgetBytes: 1 << 30, makeRoom: { _ in true })
+        let picture = side * side * 4
+        let budget = budget(picture * 4)
+        let history = UndoHistory(budget: budget, spillLimit: { .max })
+        for value in [CGFloat(0.2), 0.4, 0.6, 0.8] {
+            let before = try version(owner, UIColor(red: value, green: 0, blue: 0, alpha: 1))
+            let after = try version(owner, UIColor(red: value, green: 0.5, blue: 0, alpha: 1))
+            history.record(.init(label: .brushStroke, cost: 64, spillables: [before, after], undo: {}, redo: {}))
+        }
+        XCTAssertEqual(history.currentPictureBytes, picture * 8)
+        XCTAssertEqual(budget.heldBytes, 64 * 4, "only what the closures hold outright is charged here")
+        XCTAssertNotNil(budget.admit(picture * 3, as: .later), "the history leaves background work its room")
+        XCTAssertEqual(history.undoStack.count, 4, "and nothing was taken from the history for it")
+    }
+
+    /// **"If disk gets dangerously high, delete the oldest"**: past the disk limit the oldest steps go,
+    /// and the raster store's files go with their last reference.
+    func testPastTheDiskLimitTheOldestStepsGoAndTheirFilesWithThem() throws {
+        let owner = RasterResidency(budgetBytes: 1 << 30, makeRoom: { _ in true })
+        let picture = side * side * 4
+        let history = UndoHistory(budget: budget(), spillLimit: { picture * 2 })
+        var dropped = 0
+        history.onStepsDropped = { dropped += $0 }
+        var oldest: URL?
+        for index in 0..<9 {
+            try autoreleasepool {
+                let source = try version(owner, UIColor(red: CGFloat(index) / 10, green: 0, blue: 1, alpha: 1))
+                history.record(.init(label: .brushStroke, cost: 0, spillables: [source], undo: {}, redo: {}))
+                if index == 0 {
+                    oldest = try ProjectStore.serializingPackageMutation { try source.checkpointForEviction().get().url }
+                }
+            }
+        }
+        XCTAssertEqual(history.undoStack.count, UndoHistory.residentSteps + 2, "two steps' pictures fit the limit")
+        XCTAssertLessThanOrEqual(history.spilledBytes, picture * 2)
+        XCTAssertEqual(dropped, 1, "the artist is told once")
+        let url = try XCTUnwrap(oldest)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "the oldest step's file went with it")
+        XCTAssertEqual(UndoHistory.spillLimit(freeBytes: 100 << 30), 4 << 30, "at most 4 GiB")
+        XCTAssertEqual(UndoHistory.spillLimit(freeBytes: 10 << 30), 1 << 30, "a tenth of what is free")
+        XCTAssertEqual(UndoHistory.spillLimit(freeBytes: 2 << 30), 0, "and never below 2 GiB free")
+    }
+
+    /// **The manager spills, the feature states facts**: an entry with a spill is written once it is
+    /// stated `.unlikely`, leaves the manager, and is spilled again after it is wanted and charged again.
+    func testAnEntryIsSpilledWhenItIsStatedUnlikelyAndAgainAfterItIsWanted() {
+        let budget = budget()
+        var writes = 0
+        let entry = budget.entry("spillable", nextUse: .soon(rank: 0), comesBack: .never, charged: false,
+                                 spill: { writes += 1; return true }, evict: {})
+        entry.update(bytes: 1000)
+        XCTAssertEqual(writes, 0, "wanted soon: kept")
+        entry.setNextUse(.unlikely)
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(budget.entryBytes(named: "spillable"), 0, "written, it leaves the manager")
+        entry.setNextUse(.soon(rank: 1))
+        entry.update(bytes: 1000)
+        XCTAssertEqual(writes, 1, "wanted again and charged again: kept")
+        entry.setNextUse(.unlikely)
+        XCTAssertEqual(writes, 2)
+        let busy = budget.entry("busy", nextUse: .unlikely, comesBack: .never, charged: false,
+                                spill: { false }, evict: {})
+        busy.update(bytes: 1000)
+        XCTAssertEqual(budget.entryBytes(named: "busy"), 1000, "a spill that could not write keeps the bytes")
+    }
+
+    /// **A refusal reaches the caches and the artist only when it refused an answer** (R1). Background
+    /// work that does not fit waits for room; it neither trims what an answer needs nor raises a notice.
+    func testOnlyAnAnswersRefusalIsDelivered() {
+        var heard: [MemoryPressure.Level] = []
+        let token = MemoryPressure.register("UndoSpillLogicTests") { heard.append($0) }
+        defer { withExtendedLifetime(token) {} }
+        JobClass.$outsideAJob.withValue(.soon) { MemoryPressure.signal(.workRefused) }
+        JobClass.$outsideAJob.withValue(.later) { MemoryPressure.signal(.allocationRefused) }
+        XCTAssertEqual(heard, [], "R2 and R3 refusals are the manager's to retry, not the artist's to hear")
+        MemoryPressure.signal(.allocationRefused)
+        JobClass.$outsideAJob.withValue(.later) { MemoryPressure.signal(.warning) }
+        XCTAssertEqual(heard, [.allocationRefused, .warning], "an answer's refusal, and any warning, are delivered")
+    }
+
+    /// **Undo from disk against Undo from memory, at the owner's canvas** — a 5000² picture version read
+    /// back after it was written out, against the same version still in memory. Printed, not asserted
+    /// (no wall-clock assertions in the fast tier); four samples each.
+    func testUndoFromDiskLatencyAt5000() throws {
+        let owner = RasterResidency(budgetBytes: 1 << 30, makeRoom: { _ in true })
+        var memory: [Double] = [], disk: [Double] = []
+        for sample in 0..<4 {
+            try autoreleasepool {
+                let source = try version(owner, UIColor(red: 0.3, green: CGFloat(sample) / 4, blue: 0.1, alpha: 1), side: 5000)
+                var start = CACurrentMediaTime()
+                _ = try source.resolveImage().get()
+                memory.append((CACurrentMediaTime() - start) * 1000)
+                XCTAssertTrue(ProjectStore.serializingPackageMutation { source.spill() })
+                XCTAssertFalse(source.isResident)
+                start = CACurrentMediaTime()
+                let image = try source.resolveImage().get()
+                disk.append((CACurrentMediaTime() - start) * 1000)
+                XCTAssertEqual(image.cgImage?.width, 5000)
+                XCTAssertEqual(Int(try red(of: source)), 77, accuracy: 1, "the version read back is the one written")
+            }
+        }
+        print(String(format: "UNDO-SPILL 5000² resolve: memory %@ ms; disk %@ ms",
+                     memory.map { String(format: "%.1f", $0) }.joined(separator: ","),
+                     disk.map { String(format: "%.1f", $0) }.joined(separator: ",")))
+    }
+}

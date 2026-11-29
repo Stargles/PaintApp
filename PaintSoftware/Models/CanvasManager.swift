@@ -1811,11 +1811,14 @@ final class CanvasManager: ObservableObject {
     /// Records one undoable action against the global `history` and refreshes `canUndo`/`canRedo`.
     /// The shared entry point every call site (content edits and structural edits alike) funnels
     /// through, so undo/redo bookkeeping lives in exactly one place.
-    func recordUndo(label: HistoryActionLabel, cost: Int = 0,
+    ///
+    /// `cost` is what the closures hold outright; `spillables` are the picture versions they keep alive,
+    /// which the history lets the memory manager write to disk (`UndoHistory`).
+    func recordUndo(label: HistoryActionLabel, cost: Int = 0, spillables: [any UndoSpillable] = [],
                     prepareUndo: @escaping () -> Bool = { true }, prepareRedo: @escaping () -> Bool = { true },
                     undo: @escaping () -> Void, redo: @escaping () -> Void) {
-        history.record(.init(label: label, cost: cost, prepareUndo: prepareUndo, prepareRedo: prepareRedo,
-                             undo: undo, redo: redo))
+        history.record(.init(label: label, cost: cost, spillables: spillables, prepareUndo: prepareUndo,
+                             prepareRedo: prepareRedo, undo: undo, redo: redo))
         noteStructureWrite()
         refreshUndoRedoState()
         documentEdited.send()
@@ -1834,11 +1837,6 @@ final class CanvasManager: ObservableObject {
     /// copy-on-write and hand the next dab a canvas-sized copy to pay for. Not `@Published`, for the
     /// reason a dab publishes nothing (RENDER.md §5.2).
     var strokeIsLive = false
-
-    static func approximateSourceCost(_ source: RasterSource?) -> Int {
-        guard let source else { return 0 }
-        return source.logicalPayloadBytes
-    }
 
     /// Fires whenever a real drawing/fill interaction begins on the canvas — `DrawingView` uses this
     /// to auto-dismiss whatever top-bar dropdown is open, so the first touch both closes the menu
@@ -2998,8 +2996,7 @@ final class CanvasManager: ObservableObject {
     /// array's own slack rounded up, and the 64 is the dictionary entry plus the id string. The number
     /// matters only in that it is *small*: a 40-key curve is under 4 KiB, so a session that keyframes
     /// heavily costs the history what a couple of structural edits do, rather than what one 16 MiB
-    /// whole-cel snapshot does. `CanvasManager.approximateSourceCost` is the same kind of estimate for
-    /// the other extreme, and says the same thing about precision.
+    /// whole-cel snapshot does.
     private static func trackUndoCost(_ curve: AnimationCurve?) -> Int {
         guard let curve else { return 0 }
         return 64 + 96 * curve.keys.count
