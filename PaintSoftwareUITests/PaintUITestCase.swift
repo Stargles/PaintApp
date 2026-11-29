@@ -1903,6 +1903,29 @@ class PaintUITestCase: XCTestCase {
         try SynthesizedTouch.synthesize(paths, named: "\(fingers.count)-finger gesture")
     }
 
+    /// One sample of a `fingersAlong` track: where the finger is, `at` seconds into the gesture.
+    struct FingerSample {
+        let at: TimeInterval
+        let point: CGPoint
+    }
+
+    /// **Fingers that each follow a path of their own**, in app points — the first sample is where the
+    /// finger lands, the last where it lifts: the turn-then-hold that a `GestureFinger`'s one straight
+    /// segment cannot make. The synthesiser and its ordering rule are `fingersGesture`'s.
+    func fingersAlong(_ tracks: [[FingerSample]]) throws {
+        let screenToPortrait = SynthesizedTouch.screenToPortrait()
+        let paths: [AnyObject] = try tracks.map { track in
+            let first = try XCTUnwrap(track.first, "a finger track needs at least the sample it lands at")
+            let path = try SynthesizedTouch.path(at: first.point.applying(screenToPortrait), offset: first.at)
+            for sample in track.dropFirst() {
+                try SynthesizedTouch.move(path, to: sample.point.applying(screenToPortrait), at: sample.at)
+            }
+            try SynthesizedTouch.lift(path, at: (track.last?.at ?? first.at) + 0.01)
+            return path
+        }
+        try SynthesizedTouch.synthesize(paths, named: "\(tracks.count)-finger track")
+    }
+
     /// **A pinch in the upper-left of `element`, where no docked panel and no rail's menu reaches.**
     /// `XCUIElement.pinch` straddles the element's middle, and the canvas element is the whole window:
     /// with a tall panel docked above the timeline (Text, the colour wheels, an effect's settings) or the

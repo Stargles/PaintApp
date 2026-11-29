@@ -80,6 +80,94 @@ final class CanvasTouchUITests: PaintUITestCase {
         }
     }
 
+    /// **A pan just off square moves the picture with the fingers and not across them** — BUGS.md "The
+    /// canvas slides sideways", the owner's flight of Nov 29. From a new document: a ring of ink on the
+    /// paper; two fingers turn the canvas into the right-angle snap's zone and hold it there past the
+    /// snap's second, so it lets go just off square; then at once two fingers pan without turning. Read
+    /// off the pixels, the ring is where the canvas's own transform says it is drawn, the pan kept the
+    /// turn, and the pan carried the picture along the fingers' path only.
+    func testAPanJustOffSquareMovesThePictureWithTheFingersAndNotAcrossThem() throws {
+        let app = XCUIApplication()
+        let canvas = try openEditor(app)
+        let centre = middle(app, canvas)
+        let degree = CGFloat.pi / 180
+        let mark = CGPoint(x: centre.x - 220, y: centre.y - 140)
+        try fingerStroke(through: (0...24).map { step in
+            let angle = CGFloat(step) / 24 * 2 * .pi
+            return CGPoint(x: mark.x + 10 * cos(angle), y: mark.y + 10 * sin(angle))
+        })
+        let start = try settledTransform(app)
+        let content = contentPoint(try inkCentre(canvas, near: mark), on: canvas, start)
+
+        // The turn: arms of 120 pt turned 7.6° in 0.3 s (the first 5° are the gesture's turn slop),
+        // then held for 1.4 s, breathing ±1 pt along the arms so movements keep arriving.
+        func arm(_ side: CGFloat, turned: CGFloat, reach: CGFloat) -> CGPoint {
+            CGPoint(x: centre.x + side * reach * cos(turned), y: centre.y + side * reach * sin(turned))
+        }
+        let turnTo = 7.6 * degree
+        let tracks: [[FingerSample]] = [-1, 1].map { side in
+            (0...10).map { FingerSample(at: 0.03 * Double($0), point: arm(side, turned: turnTo * CGFloat($0) / 10, reach: 120)) }
+                + (1...28).map { FingerSample(at: 0.3 + 0.05 * Double($0),
+                                              point: arm(side, turned: turnTo, reach: $0 % 2 == 0 ? 121 : 119)) }
+        }
+        try fingersAlong(tracks)
+        let turned = try transform(app)
+        XCTAssertGreaterThan(abs(turned.turn), Double(1 * degree),
+                             "PREMISE: the turn was held past the snap's second, so it lets go off square (\(turned))")
+        XCTAssertLessThan(abs(turned.turn), Double(5 * degree), "PREMISE: and it is still in the snap's zone (\(turned))")
+
+        // The pan, at once: 140 pt to the right, not turning.
+        try twoFingerGesture(from: (CGPoint(x: centre.x - 70, y: centre.y), CGPoint(x: centre.x + 70, y: centre.y)),
+                             to: (CGPoint(x: centre.x + 70, y: centre.y), CGPoint(x: centre.x + 210, y: centre.y)),
+                             stagger: 0, duration: 0.6, steps: 24)
+        let panned = try settledTransform(app)
+        attachScreenshot(app, "after-the-pan-just-off-square")
+        XCTAssertEqual(panned.turn, turned.turn, accuracy: 1e-4, "a pan that did not turn turned the canvas (\(turned) -> \(panned))")
+        XCTAssertEqual(panned.scale, turned.scale, accuracy: 1e-4, "a pan that did not spread zoomed the canvas")
+        XCTAssertGreaterThan(panned.dx - turned.dx, 100, "PREMISE: the pan moved the canvas (\(turned) -> \(panned))")
+        XCTAssertLessThan(abs(panned.dy - turned.dy), 2, "the pan carried the picture across the fingers' path (\(turned) -> \(panned))")
+        let expected = drawnPoint(content, on: canvas, panned)
+        let drawn = try inkCentre(canvas, near: expected)
+        XCTAssertLessThan(hypot(drawn.x - expected.x, drawn.y - expected.y), 4,
+                          "the ring is drawn at \(drawn), not where the canvas's transform puts it, \(expected) (\(panned))")
+    }
+
+    /// Where a point of the content (the container's own space, about its centre) is drawn under `view`,
+    /// in app points — the container is centred on the host's middle plus the view's offset.
+    private func drawnPoint(_ content: CGPoint, on canvas: XCUIElement,
+                            _ view: (scale: Double, turn: Double, dx: Double, dy: Double)) -> CGPoint {
+        let c = cos(view.turn), s = sin(view.turn)
+        let x = Double(content.x) * view.scale, y = Double(content.y) * view.scale
+        return CGPoint(x: canvas.frame.midX + view.dx + x * c - y * s, y: canvas.frame.midY + view.dy + x * s + y * c)
+    }
+
+    /// The point of the content drawn at `point` under `view` — `drawnPoint`'s inverse.
+    private func contentPoint(_ point: CGPoint, on canvas: XCUIElement,
+                              _ view: (scale: Double, turn: Double, dx: Double, dy: Double)) -> CGPoint {
+        let c = cos(view.turn), s = sin(view.turn)
+        let x = Double(point.x - canvas.frame.midX) - view.dx, y = Double(point.y - canvas.frame.midY) - view.dy
+        return CGPoint(x: (x * c + y * s) / view.scale, y: (-x * s + y * c) / view.scale)
+    }
+
+    /// The middle of the ink within 60 pt of `point`, in app points, off a settled screenshot.
+    private func inkCentre(_ canvas: XCUIElement, near point: CGPoint) throws -> CGPoint {
+        let frame = canvas.frame
+        let window = canvasWindow(CGRect(x: point.x - 60, y: point.y - 60, width: 120, height: 120), in: canvas)
+        let probe = try settledProbe(canvas, window: window)
+        var sum = CGPoint.zero, count = 0.0
+        for xi in 0..<240 {
+            for yi in 0..<240 {
+                let x = point.x - 60 + CGFloat(xi) * 0.5, y = point.y - 60 + CGFloat(yi) * 0.5
+                guard probe(Double((x - frame.minX) / frame.width), Double((y - frame.minY) / frame.height)) else { continue }
+                sum.x += x
+                sum.y += y
+                count += 1
+            }
+        }
+        XCTAssertGreaterThan(count, 20, "no ink within 60 pt of \(point)")
+        return CGPoint(x: sum.x / max(count, 1), y: sum.y / max(count, 1))
+    }
+
     /// The same two fingers from the grey beside the paper.
     func testTwoFingersFromTheGreyMoveTheCanvas() throws {
         let app = XCUIApplication()
