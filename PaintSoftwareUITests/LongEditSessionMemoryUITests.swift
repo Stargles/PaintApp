@@ -88,7 +88,8 @@ final class LongEditSessionMemoryUITests: PaintUITestCase {
             canvas.coordinate(withNormalizedOffset: at(box.centre)).tap()
             XCTAssertTrue(waitUntil(canvas, at(box.centre), isInk, timeout: 20), "box \(index)'s fill is drawn")
             print("LONGEDIT box \(index): notices=\(readField(app, "notices:")) budget=\(readField(app, "budget:"))"
-                  + " heldBy=\(readField(app, "heldBy:")) grants=\(readField(app, "grantsBy:"))")
+                  + " heldBy=\(readField(app, "heldBy:")) grants=\(readField(app, "grantsBy:"))"
+                  + " refusedBy=\(readField(app, "refusedBy:")) signalledBy=\(readField(app, "signalledBy:"))")
         }
         // Setting the fill down: a tool switch commits the adjustable fill.
         choose(app, "toolbar.brushButton", panel: brushPanel)

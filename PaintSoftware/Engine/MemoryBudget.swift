@@ -155,11 +155,15 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             + "\(sum { $0 == .unlikely }),\(refusalCount),\(peakHeld >> 20),\(reserve >> 20),\(evictionCount)"
             + " grantsBy:" + (grantsBySite.filter { $0.value >= 1 << 20 }.sorted { $0.value > $1.value }
                 .map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")) + ",waitsFailed=\(failedRoomWaits)"
-            + " heldBy:" + Dictionary(grouping: live.filter(\.charged), by: \.name)
+            + " heldBy:" + Dictionary(grouping: live, by: \.name)
                 .mapValues { $0.reduce(0) { $0 + $1.storedBytes } }.filter { $0.value >= 1 << 20 }
                 .sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")
+            + " refusedBy:" + refusalsBySite.sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value)" }
+                .joined(separator: ";") + " signalledBy:" + MemoryPressure.refusalSitesField
     }
     private var grantsBySite: [String: Int] = [:]
+    /// Refusals by asking site and class, since launch — `refusedBy:` in the census.
+    private var refusalsBySite: [String: Int] = [:]
     private var failedRoomWaits = 0
     private static func siteName(_ file: StaticString, _ line: UInt) -> String {
         "\(("\(file)" as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")):\(line)"
@@ -529,6 +533,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 continue
             }
             refusalCount += 1
+            refusalsBySite["\(site)/R\(asker.rawValue + 1)", default: 0] += 1
             let state = "held \(residentBytes >> 20)+\(grantedBytes >> 20) of \(total >> 20) MiB, reserve \(reserve >> 20)"
             condition.unlock()
             Self.log.notice("refused \(bytes >> 20, privacy: .public) MiB to R\(asker.rawValue + 1, privacy: .public): \(state, privacy: .public)")

@@ -92,10 +92,14 @@ enum MemoryPressure {
     /// Callable from any thread: the responder list is taken under the lock and the responders are
     /// then called outside it, so a cache that registers or unregisters from inside its own response
     /// cannot deadlock.
-    static func signal(_ level: Level) {
+    static func signal(_ level: Level, file: StaticString = #fileID, line: UInt = #line) {
         lock.lock()
         let snapshot = responders
         signalCount += 1
+        if level == .allocationRefused || level == .workRefused {
+            let name = ("\(file)" as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")
+            refusalSites["\(level == .workRefused ? "work" : "alloc")@\(name):\(line)", default: 0] += 1
+        }
         lock.unlock()
         for responder in snapshot { responder.respond(level) }
     }
@@ -120,6 +124,14 @@ enum MemoryPressure {
     private static var responders: [(id: Int, name: String, respond: (Level) -> Void)] = []
     private static var nextID = 0
     private static var signalCount = 0
+    private static var refusalSites: [String: Int] = [:]
+
+    /// Every refusal signalled since launch, by the line that signalled it — the census's
+    /// `signalledBy:`, so a notice the artist saw is traced to the work that was refused.
+    static var refusalSitesField: String {
+        lock.lock(); defer { lock.unlock() }
+        return refusalSites.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";")
+    }
 
     private static func unregister(_ id: Int) {
         lock.lock()
