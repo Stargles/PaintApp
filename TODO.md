@@ -109,7 +109,8 @@ Numbers are stable; a gap is a finished item.
    0.48 fraction.
    **S4 built (merged Nov 28): (a), (c) and (b)'s reserve** (design §6 "S4 as built"). Not yet: spill/load to disk
    ((b), (d)), the trace proof (e), (g) re-measured on S4.
-   **(h) Owner, Nov 29 — out of memory on the iPad, and no unbounded memory anywhere.** *"saved a recording of the
+   **(h) Owner, Nov 29 — LOW PRIORITY, overview only for now (*"dont spend resources on doing stuff yet"*). An
+   out-of-memory error message on the iPad (not a crash), and no unbounded memory anywhere.** *"saved a recording of the
    ipad running out of memory and throwing an error. I dont see anything else wrong other than that error."* Build
    `295db7e7` (S4), Test1, 5000²: `recording-20261129-023425-…jsonl` pulled to `~/PaintWork/nov29-oom/` (Jetsam /
    crash logs not yet pulled — the iPad went to sleep; `tools/pull-ipad-crashes.sh` when it is available). And:
