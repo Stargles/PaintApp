@@ -34,6 +34,12 @@ Numbers are stable; a gap is a finished item.
    keeps showing the previous transform's picture (or the live transform applied to it) until the re-render lands; the
    stroke preview does the same. **One preview-presentation mechanism** shared by Move, stroke preview and any other
    live preview — find the existing one and extend it, never a second copy. Builds on S5 (which touched the Move float).
+3. **Fill bleeds over other fills with Mend Gaps (owner, Nov 29, build `295db7e7`, Test1 frame 4/5).** *"when i fill a
+   section, the fill does not respect the boundaries and bleeds over other fills. Mend gaps seems to be the cause."*
+   Suspected, not assumed, related to 9(h)'s broken-border fill. Before/after photos + `recording-20261129-040542-…jsonl`
+   in `~/PaintWork/nov29-fill-bleed/`: a light-grey fill crosses the red lines into the white region beside it.
+   Owner, same message: *"im tired. I dont want to keep endlessly catching bugs and wasting tokens, i want to get to
+   adding new features."*
 4. **Open lasso acts as closed for every action** (Nov 17 ruling) — merged and installed; owner to check:
    draw an open C, then Copy, To New Layer, Clear.
 5. **Scheduler build, S1–S9 (docs/SCHEDULER_DESIGN.md, merged Nov 25; owner rulings §7 pending).**
