@@ -157,7 +157,18 @@ Numbers are stable; a gap is a finished item.
 
 - [ ] **Auto-resigner ("PaintApp is no longer available", ~10th time; owner Nov 20: *"Fix it well and fix it
   once"*).** Merged and live ([docs/RESIGN.md](docs/RESIGN.md)); the install stage now defers while the app
-  runs. Open: confirm the first real expiry (Nov 28 03:31 UTC) renews unattended.
+  runs. **The first real expiry (Nov 28 03:31 UTC) did NOT renew: Xcode had no Apple ID account.** Owner, Nov 28:
+  *"this is like the 4th time it failed because Xcode signed me out. Why does Xcode randomly keep signing me out,
+  and fix it so this error never happens again if possible."* Found: the account was **removed** (empty account
+  list, `Xcode-Token` keychain item gone; Xcode's plist last written Nov 25 00:10) between Nov 20 22:31 and
+  Nov 25 00:10 — days before expiry, invisible because an unexpired cached profile builds with no account. Same
+  shape as Sep 13. What removed it is not proven: our tools ruled out (no writes to Xcode's prefs or keychain),
+  portal-call revocation ruled out; plausible: our scripts set a 1-hour auto-lock on the login keychain
+  (`set-keychain-settings -t 3600`). **Fixed (`tmp/nov28-signout`):** the resigner checks the account every tick
+  (local read, no portal call), notifies within 5 min while the build still has days left, signs on the first
+  tick after sign-in, and no longer sets the keychain lock. **Owner to do:** sign in at Xcode → Settings →
+  Accounts; optionally untick "Lock after 60 minutes of inactivity" on the login keychain (Keychain Access).
+  `~/PaintApp/deploy/deploy.sh` (not in git) line 25 still sets the lock. Open: confirm the renewal installs.
 - [ ] **Crash catcher (owner, Nov 19).** Merged and installed: `UncleanExitWatch`, MetricKit diagnostics, the
   fading reopen notice, `tools/pull-ipad-crashes.sh` (pull only when the owner asks). Owner to confirm on the
   iPad (a force-quit is a background end and rightly reports nothing; a real backboardd Jetsam or Xcode's Stop
