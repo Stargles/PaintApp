@@ -170,7 +170,8 @@ Numbers are stable; a gap is a finished item.
   (local read, no portal call), notifies within 5 min while the build still has days left, signs on the first
   tick after sign-in, and no longer sets the keychain lock. **Owner to do:** sign in at Xcode → Settings →
   Accounts; optionally untick "Lock after 60 minutes of inactivity" on the login keychain (Keychain Access).
-  `~/PaintApp/deploy/deploy.sh` (not in git) line 25 still sets the lock. Open: confirm the renewal installs.
+  `deploy.sh` no longer sets the lock either. **Renewed Nov 28 20:20 EST after the owner signed in: `295db7e7` (S4)
+  installed, profile to Dec 6.** Open: the next expiry renews unattended, and no further sign-out goes unnoticed.
 - [ ] **Crash catcher (owner, Nov 19).** Merged and installed: `UncleanExitWatch`, MetricKit diagnostics, the
   fading reopen notice, `tools/pull-ipad-crashes.sh` (pull only when the owner asks). Owner to confirm on the
   iPad (a force-quit is a background end and rightly reports nothing; a real backboardd Jetsam or Xcode's Stop
