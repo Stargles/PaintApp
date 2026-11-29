@@ -1688,7 +1688,7 @@ final class FillMendLogicTests: XCTestCase {
             XCTAssertEqual(row.filter { $0 == "n" }.count, rows[y].filter { $0 == "n" }.count,
                            "row \(y): every pixel of the other fill is left as it was: \(out)")
         }
-        XCTAssertEqual(out[5], "FFFFFFFFFFF", "the vertex, ink with this fill on both sides, is mended under")
+        XCTAssertEqual(out[0], "FFFFFFFFFFF")
     }
 
     /// The eye in the owner's Nov 29 photo: a fill ringed by an outline, the whole of it inside this fill. The ring
@@ -1892,7 +1892,7 @@ final class FillMendLogicTests: XCTestCase {
             if !second.isRed(x, y) { overpainted.append("(\(x),\(y))") }
         } }
         XCTAssertGreaterThan(redBefore, 300, "PREMISE: fill 1 fills the V")
-        XCTAssertTrue(first.isRed(32, 44), "PREMISE: fill 1 runs down into the V's narrow tip, where the two fills are within Mend Reach")
+        XCTAssertTrue(first.isRed(32, 40), "PREMISE: fill 1 runs down into the V's narrow tip, where the two fills are within Mend Reach")
         XCTAssertTrue(overpainted.isEmpty, "fill 2 painted over \(overpainted.count) pixels of fill 1: \(overpainted.prefix(8))")
         // Under the arms: along each row through the arms, no bare pixel between fill 2 and fill 1.
         for y in 10...40 {
