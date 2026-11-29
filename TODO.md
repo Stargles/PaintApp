@@ -132,7 +132,13 @@ Numbers are stable; a gap is a finished item.
    just trying to work. Those pop up error types should be very rare and ideally non existent."*** Test his theory first
    (S4 made undo steps `.never` budget entries that only a memory warning trims — a budget full of undo refuses every
    grant). The fix is the bound, not a quieter notice: undo held to a bound in memory and spilled to disk, so a refusal
-   (and its notice) is rare. Earlier (low priority, overview only): no unbounded memory anywhere. *"saved a recording of the
+   (and its notice) is rare. Earlier (low priority, overview only): no unbounded memory anywhere.
+   **Same cause, likely — fill with broken borders (owner, Nov 29, photo + recording):** *"When a fill is placed and the
+   settings are being adjusted and the user is panning the canvas sometimes it fails to fill properly and has weird
+   borders. Recording is on ipad, last bit."* The photo shows the `.outOfMemoryToDraw` notice (*"ran out of memory
+   drawing a canvas this large — some of the picture was skipped"*) over a fill with stair-stepped, gapped edges.
+   `~/PaintWork/nov29-fill-borders/` (recording-20261129-033227-…jsonl, owner-photo.jpg). Prove the link; if the fill
+   is wrong without a refusal, it is its own bug. *"saved a recording of the
    ipad running out of memory and throwing an error. I dont see anything else wrong other than that error."* Build
    `295db7e7` (S4), Test1, 5000²: `recording-20261129-023425-…jsonl` pulled to `~/PaintWork/nov29-oom/` (Jetsam /
    crash logs not yet pulled — the iPad went to sleep; `tools/pull-ipad-crashes.sh` when it is available). And:
