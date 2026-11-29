@@ -105,11 +105,19 @@ final class CanvasTouchUITests: PaintUITestCase {
             CGPoint(x: centre.x + side * reach * cos(turned), y: centre.y + side * reach * sin(turned))
         }
         let turnTo = 7.6 * degree
-        let tracks: [[FingerSample]] = [-1, 1].map { side in
-            (0...10).map { FingerSample(at: 0.03 * Double($0), point: arm(side, turned: turnTo * CGFloat($0) / 10, reach: 120)) }
-                + (1...28).map { FingerSample(at: 0.3 + 0.05 * Double($0),
-                                              point: arm(side, turned: turnTo, reach: $0 % 2 == 0 ? 121 : 119)) }
+        func track(_ side: CGFloat) -> [FingerSample] {
+            var samples: [FingerSample] = []
+            for step in 0...10 {
+                let turned: CGFloat = turnTo * CGFloat(step) / 10
+                samples.append(FingerSample(at: 0.03 * Double(step), point: arm(side, turned: turned, reach: 120)))
+            }
+            for step in 1...28 {
+                let reach: CGFloat = step % 2 == 0 ? 121 : 119
+                samples.append(FingerSample(at: 0.3 + 0.05 * Double(step), point: arm(side, turned: turnTo, reach: reach)))
+            }
+            return samples
         }
+        let tracks = [track(-1), track(1)]
         try fingersAlong(tracks)
         let turned = try transform(app)
         XCTAssertGreaterThan(abs(turned.turn), Double(1 * degree),
