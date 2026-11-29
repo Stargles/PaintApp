@@ -1974,6 +1974,49 @@ final class FillMendLogicTests: XCTestCase {
 
     /// Circle + line on layer 0, a different (empty) vector layer on top and active, the fill tapped inside
     /// the circle with the **default** settings — the owner's gesture end to end through `CanvasManager`.
+    /// **Tap to fill beside another fill, on a 5000² canvas at the iPad 9's budget** — the Nov 29 V's
+    /// cost, printed and never asserted (CLAUDE.md: no wall-clock assertions in the fast tier). A frame
+    /// near the canvas edge split by one divider, both rough ink; fill 1 the left half, then fill 2 the
+    /// right half (a 2,500 × 4,900 region) with Mend Gaps on, so the mend runs with a neighbour set. One
+    /// sample by default; `TEST_RUNNER_PAINTAPP_FILLBENCH=<n>` takes n.
+    func testTapToFillBesideAnotherFillOnA5000CanvasIsPrinted() throws {
+        let scene = OwnerRoughInkScene.self
+        let prior = CompositorBudget.budgetOverrideBytes
+        defer { CompositorBudget.budgetOverrideBytes = prior }
+        CompositorBudget.budgetOverrideBytes = 192_663_552 // the owner's iPad 9, read off the device
+        let samples = Int(ProcessInfo.processInfo.environment["PAINTAPP_FILLBENCH"] ?? "") ?? 1
+        for sample in 0..<max(1, samples) {
+            let manager = CanvasManager()
+            manager.canvasSize = scene.canvasSize
+            manager.addVectorLayer()
+            let ink = try XCTUnwrap(manager.layers[0].cels[0].vector)
+            let frame: [(CGFloat, CGFloat, CGFloat)] = [(12, 12, 0.5), (798, 12, 0.5), (798, 798, 0.5), (12, 798, 0.5), (12, 12, 0.5)]
+            let divider: [(CGFloat, CGFloat, CGFloat)] = [(405, 4, 0.5), (405, 806, 0.5)]
+            ink.restoreElements([.stroke(scene.stroke(frame, brush: BrushLibrary.roughInk, size: 5, seed: 0x7354)),
+                                 .stroke(scene.stroke(divider, brush: BrushLibrary.roughInk, size: 5, seed: 0x7355))],
+                                changedInk: nil)
+            manager.addVectorLayer()
+            manager.setFillMendsGaps(true)
+            bucket(manager, at: scene.canvasPoint(200, 405), colour: Self.red, settle: 3)
+            manager.brushColor = Self.blue
+            let tapped = ProcessInfo.processInfo.systemUptime
+            manager.beginInteractiveFill(at: scene.canvasPoint(600, 405))
+            manager.endInteractiveFill()
+            var latency = -1.0
+            while ProcessInfo.processInfo.systemUptime - tapped < 60 {
+                manager.fillLock.lock()
+                let produced = manager.fillRenderedRegion != nil
+                manager.fillLock.unlock()
+                if produced { latency = ProcessInfo.processInfo.systemUptime - tapped; break }
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.005))
+            }
+            settle(1)
+            print("FILLBENCH sample \(sample): tap to first render \(latency) s, window scale \(manager.fillWindow?.scale ?? 0)")
+            XCTAssertGreaterThan(latency, 0, "PREMISE: fill 2 rendered")
+            manager.commitInteractiveFill()
+        }
+    }
+
     private func ownerRoughInkFill(brush: Brush = BrushLibrary.roughInk, size: CGFloat = 5,
                                    mend: Bool = true, seeds: (UInt64, UInt64) = (0x7354, 0x7355)) throws -> OwnerFillReport {
         let scene = OwnerRoughInkScene.self
