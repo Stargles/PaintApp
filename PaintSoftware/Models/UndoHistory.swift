@@ -87,8 +87,9 @@ final class UndoHistory {
     var redoStack: [Action] { redoSteps.map(\.action) }
 
     /// **How many steps of each stack keep their pictures in memory** — the owner's "about 5".
-    /// Undo from disk was MEASURED at <figure in `UndoSpillLogicTests`> for a 5000² patch; past these,
-    /// a press reads its pictures back first.
+    /// Past these, a press reads its pictures back first: MEASURED 133–135 ms for a whole 5000² version
+    /// on the Mac's iPad 9 simulator (`UndoSpillLogicTests.testUndoFromDiskLatencyAt5000`), against 0 from
+    /// memory — not instant, so the newest five stay in memory. A stroke's patch is its own rectangle.
     static let residentSteps = 5
 
     init(budget: MemoryBudget = .shared, spillLimit: @escaping () -> Int = UndoHistory.spillLimitBytes) {

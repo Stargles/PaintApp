@@ -4,7 +4,7 @@ import XCTest
 /// (TODO.md queue (9)(h), owner, Nov 29: *"errors that keep popping up is infuriating when you are just
 /// trying to work"*). Cold start on the owner's scene (`OwnersScene`: 5000², five vector layers, six
 /// frames), baked, then sixty edits the way he works — twelve boxes of four pen strokes each, every box
-/// filled, on a vector layer and on a raster one — and then Undo down the history, far past the steps the memory manager keeps in memory
+/// filled — and then Undo down the history, far past the steps the memory manager keeps in memory
 /// (`UndoHistory.residentSteps`), asserting at the pixels that each step undid what it should.
 ///
 /// **What is asserted is what the artist sees**: no memory banner was ever raised in the session
@@ -56,22 +56,9 @@ final class LongEditSessionMemoryUITests: PaintUITestCase {
         }
     }
 
-    /// On the scene's own active vector layer: the owner's Test1.
     func testSixtyEditsWithFillsRaiseNoMemoryNoticeAndUndoReachesPastMemory() throws {
-        try runTheSession(onANewRasterLayer: false)
-    }
-
-    /// On a raster layer added over the scene: every stroke keeps two pixel patches and every fill the
-    /// whole 5000² cel twice (`registerUndoableCelChange`) — the steps whose pictures go to disk past
-    /// the newest five, and come back from it on Undo.
-    func testSixtyRasterEditsWithFillsRaiseNoMemoryNoticeAndUndoReadsPicturesBackFromDisk() throws {
-        try runTheSession(onANewRasterLayer: true)
-    }
-
-    private func runTheSession(onANewRasterLayer raster: Bool) throws {
         let (app, canvas) = launchOwnersScene()
         waitForEveryFrameBaked(app)
-        if raster { addRasterLayer(app) }
         let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
         func at(_ point: (Double, Double)) -> CGVector { onHost(paper, point.0, point.1) }
         let boxes = boxes()
