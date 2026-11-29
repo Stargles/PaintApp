@@ -723,7 +723,7 @@ a `Date()` clock it started whenever the view sat within 5° of square — at re
 `flight-20261129-031429` (89.8 s): every one of the first 42 gestures committed exactly square or outside the
 zone; the gesture at 80.98 s began 4.7 s after a square lift, the snap's second had run out at rest, and it
 committed −0.26°; the next three committed +2.6° (0.0460 rad). From then on each lift drew the view square
-again for up to a second — a 2.6° swing about the canvas's centre, ~790 pt below the fingers, so ~36 pt
+again for up to a second — a 2.6° swing about the canvas's centre, ~790 pt below the fingers, so ~36 pt (INFERRED, host centre assumed)
 across under the hand — and each following pan (begun 0.81 s and 0.95 s after the lift) let the snap go
 mid-pan, swinging back. The flight's `xform:` carries committed + live, not the drawn turn, which is why it
 never showed square. Fixed by `CanvasViewNavigation`: the snap is decided once per movement and belongs to
