@@ -2210,7 +2210,18 @@ final class CanvasManager: ObservableObject {
     /// Re-raising while one is already up is therefore a restart rather than a no-op, which is the
     /// behaviour that matches what the artist did: they asked again.
     func raise(_ kind: CanvasNotice.Kind) {
-        notice = CanvasNotice(kind)
+        let raised = CanvasNotice(kind)
+        noticesRaised[raised.code, default: 0] += 1
+        notice = raised
+    }
+
+    /// **Every notice raised in this session, by code** — `notices:` on `canvas.host`, so a test asks
+    /// whether a banner was ever put up rather than whether one happens to be up when it looks (a banner
+    /// dismisses itself).
+    private(set) var noticesRaised: [String: Int] = [:]
+    var noticesField: String {
+        noticesRaised.isEmpty ? "none"
+            : noticesRaised.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";")
     }
 
     /// A pinch-to-merge the layer panel is holding for confirmation rather than applying — set when

@@ -155,6 +155,9 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             + "\(sum { $0 == .unlikely }),\(refusalCount),\(peakHeld >> 20),\(reserve >> 20),\(evictionCount)"
             + " grantsBy:" + (grantsBySite.filter { $0.value >= 1 << 20 }.sorted { $0.value > $1.value }
                 .map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")) + ",waitsFailed=\(failedRoomWaits)"
+            + " heldBy:" + Dictionary(grouping: live.filter(\.charged), by: \.name)
+                .mapValues { $0.reduce(0) { $0 + $1.storedBytes } }.filter { $0.value >= 1 << 20 }
+                .sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")
     }
     private var grantsBySite: [String: Int] = [:]
     private var failedRoomWaits = 0
