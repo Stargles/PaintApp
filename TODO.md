@@ -19,6 +19,9 @@ Numbers are stable; a gap is a finished item.
    (wrong path, wrong brush, wrong canvas size, sim vs device timing, memory-refused renders?), make it fail on the
    owner's conditions (5000² Test1-sized scene, translucent brush, several quick strokes), fix the cause, and put the
    check in the install gate.
+   **Owner, Dec 2 on `3be42ffc` (TODO 13's build): flicker appears gone** — *"I will let you know if it is ever back."*
+   Likely cause: refused R1 renders (removed by 13). Left: why the old test missed it, a test red before 3be42ffc and
+   green on main, and the check in the playcheck gate.
 15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
    switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
    the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every
