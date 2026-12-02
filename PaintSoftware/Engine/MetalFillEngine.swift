@@ -173,7 +173,8 @@ final class MetalFillEngine {
                                                      isLasso: lassoMask != nil)
         // Admitted by the one budget (SCHEDULER.md rule 5) and held for the session's life — a fill is
         // an R1 answer, which the budget never refuses: it makes room (`MemoryBudget.makeRoomLocked`).
-        let grant = MemoryBudget.shared.admit(needed, as: .answer)
+        // Nil only for an ask past the whole app's limit, which no room can be made for.
+        guard let grant = MemoryBudget.shared.admit(needed, as: .answer) else { return .unavailable(needed: needed) }
         guard width > 0, height > 0, width <= 16_383, height <= 16_383,
               referenceRGBA.count >= width * height * 4,
               lassoMask.map({ $0.count >= width * height }) ?? true,
