@@ -24,9 +24,20 @@
 #      exists at all. So when graphify is installed but the graph is missing, emit our own nudge
 #      to generate it. That is a one-command fix, and once generated hook-guard takes over.
 #
+#   4. ONCE PER AGENT (owner, 2026-12-02: spend tokens on the work, not the start). The nudge is the
+#      same sentence every time; repeated on every Bash call it cost a worker ~20k tokens a session.
+#      A marker keyed by the hook input's session_id (+ agent_id for a subagent) silences repeats.
+#
 # Usage: graphify-guard.sh <search|read>
 
 MODE="${1:-search}"
+
+INPUT="$(cat 2>/dev/null)"
+KEY="$(printf '%s' "$INPUT" | sed -n 's/.*"session_id" *: *"\([^"]*\)".*/\1/p' | head -1)$(printf '%s' "$INPUT" | sed -n 's/.*"agent_id" *: *"\([^"]*\)".*/-\1/p' | head -1)"
+if [ -n "$KEY" ]; then
+    MARK="${TMPDIR:-/tmp}/graphify-guard-$KEY"
+    [ -e "$MARK" ] && exit 0
+fi
 
 ROOT="${CLAUDE_PROJECT_DIR:-$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)}"
 
@@ -54,5 +65,8 @@ if [ ! -f "$ROOT/graphify-out/graph.json" ]; then
 fi
 
 # 3. Normal path — let graphify speak for itself. Never let its failure block the tool call.
-"$GRAPHIFY" hook-guard "$MODE" 2>/dev/null || true
+OUT="$(printf '%s' "$INPUT" | "$GRAPHIFY" hook-guard "$MODE" 2>/dev/null)"
+[ -n "$OUT" ] || exit 0
+printf '%s\n' "$OUT"
+[ -n "$KEY" ] && : > "$MARK" 2>/dev/null
 exit 0
