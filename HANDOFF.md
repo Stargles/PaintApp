@@ -14,8 +14,8 @@ stroke flicker still there, plus a new select feature. Queue now: **TODO 13** (n
 memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; find why the gate missed it) → **TODO 15**
 (select menu "This layer / All visible layers"), then the Nov 29 order below. Recordings: `~/PaintWork/dec2-ipad-recordings/`.
 **TODO 13 merged Dec 2** (no memory refusals or partial work; recording on every failure notice; undo spills, never
-trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). Release via `rel.sh` started from main —
-check `~/.config/paintapp/resign_state` LAST_SOURCE_SHA / the rel log for whether it staged. Next: TODO 14 (flicker),
+trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
+(resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. Next: TODO 14 (flicker),
 15 (select all visible layers), 16 (vector undo deltas).
 
 ## Resume here — November 29, 2026 (morning, Toronto)
