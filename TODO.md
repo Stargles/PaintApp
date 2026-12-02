@@ -11,12 +11,6 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
-16. **Vector undo steps grow without bound (found Dec 2 by the TODO 13 worker; engineering follow-up).** Since `d?` merge of
-   TODO 13 (no undo step is dropped for memory, owner rulings 9(h) (3)/(13)), vector-only undo steps are never dropped and
-   cannot spill: each holds a whole copy of the cel's element list (~1.15 MB per edit on a 2000-stroke cel INFERRED, ~1 GB
-   after 1000 edits). Fix: a step stores only the elements it changed (a delta), spillable through `MemoryBudget.entry(spill:)`
-   — the save codec does not fit (cannot round-trip placed pictures/video/stream elements; points are shared with the live
-   canvas). Rule 9(h) (4): nothing grows past O(k) without spilling. Before long real sessions.
 14. **Stroke flicker after lifting is STILL on the iPad (owner, Dec 2, build `a56856d3`).** *"Stroke flickering after i set
    it is STILL here. I believe you said you fixed this last time. It is not. The fact that this broken version was able
    to get onto my ipad in the first place after passing the gate is a failiure. Whatever regression test was set up to
@@ -29,6 +23,12 @@ Numbers are stable; a gap is a finished item.
    switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
    the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every
    visible layer; Move, transform and the selection's other edits then act on all of them (one undo step).
+16. **Vector undo steps grow without bound (found Dec 2 by the TODO 13 worker; engineering follow-up).** Since the merge of
+   TODO 13 (`99fda52a`) (no undo step is dropped for memory, owner rulings 9(h) (3)/(13)), vector-only undo steps are never dropped and
+   cannot spill: each holds a whole copy of the cel's element list (~1.15 MB per edit on a 2000-stroke cel INFERRED, ~1 GB
+   after 1000 edits). Fix: a step stores only the elements it changed (a delta), spillable through `MemoryBudget.entry(spill:)`
+   — the save codec does not fit (cannot round-trip placed pictures/video/stream elements; points are shared with the live
+   canvas). Rule 9(h) (4): nothing grows past O(k) without spilling. Before long real sessions.
 1. **Play crash** — the cause was the **app's own memory** (1.9–2.5 GB on the simulator against the iPad
    9's 1,850 MiB app limit), not the render server. Fixed and installed (`adc8e327`, Nov 25), owner to
    check on the iPad; `tools/playcheck.sh` GREEN, app peak 1,138–1,142 MiB against the 1,165 gate.
