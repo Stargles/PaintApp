@@ -25,6 +25,38 @@ final class InkContinuityUITests: PaintUITestCase {
         try strokesFromRest(composited: false, extraArguments: ["-uiTestSlowVectorRenderMillis", "150"])
     }
 
+    /// **The owner's conditions (TODO 14)**: Test1's shape (5000², five layers, six frames), baked, at
+    /// his 1080×810 landscape window, and six quick translucent strokes one after another.
+    func testQuickTranslucentStrokesOnTheOwnersSceneStayOnScreen() throws {
+        try quickStrokesOnTheOwnersScene([])
+    }
+
+    /// The same with the iPad nearly full (`LongEditSessionMemoryUITests`' seam): the device's limit,
+    /// and ballast for what the simulator does not count in the app.
+    func testQuickTranslucentStrokesOnTheOwnersSceneStayOnScreenWithTheiPadNearlyFull() throws {
+        let ballast = ProcessInfo.processInfo.environment["PAINTAPP_BALLAST_MIB"] ?? "850"
+        try quickStrokesOnTheOwnersScene(["-uiTestAppLimitMiB", "1850", "-uiTestBallastMiB", ballast])
+    }
+
+    /// The same at the iPad's pace: a 300 ms pen-up render and a 40 ms window draw.
+    func testQuickTranslucentStrokesOnTheOwnersSceneStayOnScreenAtTheIPadsPace() throws {
+        try quickStrokesOnTheOwnersScene(["-uiTestSlowVectorRenderMillis", "300", "-uiTestSlowWindowDrawMillis", "40"])
+    }
+
+    private func quickStrokesOnTheOwnersScene(_ extra: [String]) throws {
+        let (app, canvas) = launchOwnersScene(["-uiTestInkProbe"] + extra)
+        let shown = NSPredicate { _, _ in
+            let frames = self.framesShown(app, canvas, x: 0.8)
+            return frames.count >= 3 && frames.allSatisfy { $0 == "0" }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 120),
+                       .completed, "PREMISE: frame 1 is drawn: \(framesShown(app, canvas, x: 0.8))")
+        let (watched, dips, state) = layQuickTranslucentStrokes(app, canvas)
+        print("INKCHECK watched=\(watched) dips=\(dips) \(readField(app, "ink:")) sandwich=\(readField(app, "sandwich:"))")
+        XCTAssertGreaterThanOrEqual(watched, 5, "the probe watched too few strokes: \(state)")
+        XCTAssertEqual(dips, 0, "a committed frame lacked a lifted stroke, drew it twice, or spilled it: \(state)")
+    }
+
     /// A vector layer and a half-opaque thin brush, on the baked frame when `composited`.
     private func launchWithTranslucentBrush(composited: Bool, extraArguments: [String]) -> (XCUIApplication, XCUIElement) {
         let app = XCUIApplication()

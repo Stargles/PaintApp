@@ -38,14 +38,19 @@ enum InkContinuityProbe {
         var point: CGPoint?
         /// What the middle of the stroke read at the lift.
         var baseline = 0
-        /// A point of bare paper well clear of the stroke, white at the lift: it must stay white.
+        /// A point of bare paper just past the stroke's end, white at the lift: it must stay white.
         var paper: CGPoint?
         var lifted: CFTimeInterval = 0
         var dipped = false
         var series: [(ms: Int, gray: Int)] = []
     }
 
-    private static var run: Run?
+    /// The stroke under the pen, until its lift.
+    private static var drawing: Run?
+    /// **Every lifted stroke still inside its settle time** — a quick next stroke does not end the
+    /// watch on the one before: the owner lays strokes down one after another, and the picture that
+    /// lands for the first one lands while the next is under the pen.
+    private static var lifted: [Run] = []
     private static var observer: CFRunLoopObserver?
     private static var watched = 0
     private static var dips = 0
@@ -54,30 +59,34 @@ enum InkContinuityProbe {
     /// A stroke's first touch, in `window`'s coordinates.
     static func strokeBegan(at point: CGPoint, in window: UIWindow?) {
         guard isOn, let window else { return }
-        settle()
-        run = Run(path: [point], window: window)
+        drawing = Run(path: [point], window: window)
     }
 
     static func strokeMoved(to point: CGPoint) {
-        guard isOn, run?.point == nil else { return }
-        run?.path.append(point)
+        guard isOn else { return }
+        drawing?.path.append(point)
     }
 
     /// The lift, before anything is done about it: what the screen shows now is the stroke.
     static func strokeLifting() {
-        guard isOn, var current = run, current.point == nil, let window = current.window else { return }
+        guard isOn, var current = drawing, let window = current.window else { return }
+        drawing = nil
         let point = current.path[current.path.count / 2]
         let baseline = pixel(at: point, in: window)
-        guard baseline < 200 else { run = nil; return }
+        guard baseline < 200 else { return }
         current.baseline = baseline
         current.point = point
-        let clear = CGPoint(x: point.x, y: point.y + 140)
-        if pixel(at: clear, in: window) > 240 { current.paper = clear }
+        // Past the end, along the stroke's own direction: clear of it and of a neighbour drawn beside it.
+        if let first = current.path.first, let last = current.path.last {
+            let dx = last.x - first.x, dy = last.y - first.y, length = max(1, hypot(dx, dy))
+            let clear = CGPoint(x: last.x + dx / length * 40, y: last.y + dy / length * 40)
+            if pixel(at: clear, in: window) > 240 { current.paper = clear }
+        }
         current.lifted = CACurrentMediaTime()
-        run = current
+        lifted.append(current)
         watched += 1
         // Idle after the settle there is no turn to end the run, so one is made.
-        DispatchQueue.main.asyncAfter(deadline: .now() + settleSeconds + 0.1) { settleIfDue() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + settleSeconds + 0.1) { settleDue() }
         guard observer == nil else { return }
         // After Core Animation's commit observer (order 2,000,000), so what is read is what was committed.
         let created = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 2_100_000) { _, _ in
@@ -93,31 +102,29 @@ enum InkContinuityProbe {
     }
 
     private static func sample() {
-        guard var current = run, let point = current.point, let window = current.window else { return }
-        let gray = pixel(at: point, in: window)
-        current.series.append((Int((CACurrentMediaTime() - current.lifted) * 1000), gray))
-        if abs(gray - current.baseline) > Self.tolerance { current.dipped = true }
-        if let paper = current.paper, pixel(at: paper, in: window) < 200 { current.dipped = true }
-        run = current
-        settleIfDue()
-    }
-
-    private static func settleIfDue() {
-        guard let current = run, current.point != nil,
-              CACurrentMediaTime() - current.lifted > settleSeconds else { return }
-        settle()
-    }
-
-    private static func settle() {
-        guard let current = run else { return }
-        run = nil
-        guard current.point != nil else { return }
-        defer { DispatchQueue.main.async { onChange?() } }
-        guard current.dipped else { return }
-        dips += 1
-        if firstDip.isEmpty {
-            firstDip = current.series.map { "\($0.ms):\($0.gray)" }.joined(separator: ",")
+        guard !lifted.isEmpty else { return }
+        let now = CACurrentMediaTime()
+        for index in lifted.indices {
+            guard let point = lifted[index].point, let window = lifted[index].window else { continue }
+            let gray = pixel(at: point, in: window)
+            lifted[index].series.append((Int((now - lifted[index].lifted) * 1000), gray))
+            if abs(gray - lifted[index].baseline) > Self.tolerance { lifted[index].dipped = true }
+            if let paper = lifted[index].paper, pixel(at: paper, in: window) < 200 { lifted[index].dipped = true }
         }
+        settleDue()
+    }
+
+    /// Ends the watch on every stroke past its settle time.
+    private static func settleDue() {
+        let now = CACurrentMediaTime()
+        let due = lifted.filter { now - $0.lifted > settleSeconds }
+        guard !due.isEmpty else { return }
+        lifted.removeAll { now - $0.lifted > settleSeconds }
+        for run in due where run.dipped {
+            dips += 1
+            if firstDip.isEmpty { firstDip = run.series.map { "\($0.ms):\($0.gray)" }.joined(separator: ",") }
+        }
+        DispatchQueue.main.async { onChange?() }
     }
 
     /// The window's layer tree, drawn at `point`: a grey value, white where nothing is drawn — the

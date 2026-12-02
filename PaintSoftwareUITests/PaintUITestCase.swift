@@ -2409,6 +2409,35 @@ extension PaintUITestCase {
         return (app, canvas)
     }
 
+    /// **Quick translucent strokes on the owner's scene, and what the ink probe saw** (TODO 14): the
+    /// brush half-opaque and thin, `count` vertical strokes laid one straight after another in the
+    /// paper's side margins (clear of the scene's rows, 0.15–0.85 across), with no wait between them —
+    /// the owner's *"brief flickering when i lay down multiple brushstrokes"*. The app must have been
+    /// launched with `-uiTestInkProbe`. Returns the probe's strokes watched and dips (a committed frame
+    /// in which a lifted stroke's ink was gone, drawn twice, or spilled onto the paper past its end)
+    /// after every stroke has settled, and the canvas's state for a message.
+    func layQuickTranslucentStrokes(_ app: XCUIApplication, _ canvas: XCUIElement,
+                                    count: Int = 6) -> (watched: Int, dips: Int, state: String) {
+        openBrushEditor(app)
+        let size = app.sliders["brushPanel.sizeSlider"], opacity = app.sliders["brushPanel.opacitySlider"]
+        XCTAssertTrue(size.waitForExistence(timeout: 5), "setup: the brush editor's size slider")
+        size.adjust(toNormalizedSliderPosition: 0.1)
+        opacity.adjust(toNormalizedSliderPosition: 0.5)
+        closeBrushEditor(app)
+        app.buttons["toolbar.brushButton"].tap()
+        let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
+        let columns = [0.02, 0.06, 0.10, 0.90, 0.94, 0.98]
+        for index in 0..<count {
+            let x = columns[index % columns.count]
+            drawLine(on: canvas, from: onHost(paper, x, 0.3), to: onHost(paper, x, 0.6))
+        }
+        // The probe watches each stroke for `InkContinuityProbe.settleSeconds` (3 s) after its lift.
+        Thread.sleep(forTimeInterval: 5)
+        let counts = readField(app, "ink:").split(separator: ",").compactMap { Int($0) }
+        attachScreenshot(XCUIScreen.main, "quick-translucent-strokes")
+        return (counts.first ?? 0, counts.count == 2 ? counts[1] : -1, canvas.label)
+    }
+
     /// Waits for every frame's bake: the owner's report is a baked scene.
     func waitForEveryFrameBaked(_ app: XCUIApplication, timeout: TimeInterval = 300) {
         let baked = NSPredicate { _, _ in self.bakeBarValue(app) == "" }
