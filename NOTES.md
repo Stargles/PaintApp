@@ -18,12 +18,12 @@ Playcheck (previous worker) RED only on `undoHistoryTrimmed=1`; app peak 1121 Mi
 This pass: fix committed efedaf61 + test fallout 7ac6bb45. Targeted classes (MemoryBudget, UndoSpill, NearlyFull,
 VectorDuplicate, LassoMove, MoveToNewLayer) 223 pass (w2-unit2.log). Mutations M1 (`canBeTakenByAnAnswer`=true),
 M2 (=`!isNever`), M3 (no onStacksChanged on disk drop) all red, restored (w2-mut1.log, w2-mut2.log).
-Own sim: iPad 9th gen `cat ~/PaintWork/dec2-mem-evidence/w2.udid` (delete when done).
-PLAYCHECK GREEN (Release, w2-playcheck.log / w2-playcheck/): app peak 1122 MiB (≤1165), backboardd peak 335 (≤450);
-no notice. Overdraft count is not printed by the playcheck; budget peak held 1097 MiB vs 888 total (4 undos phase).
-LongEditSessionMemoryUITests: 2/2 pass (w2-long.log). Cheap checks clean; pbxproj dup [].
-Fast tier Debug at HEAD GREEN: 5810 = 5806 pass + 4 skip, 0 fail (= static 5810). Running: ~/PaintWork/dec2-mem-evidence/w2-chain.sh (Debug fast tier → w2-fastD.log, then Release → w2-fastR.log;
-done marker w2-chain.done; xcresult paths in w2-fastD.xcresult / w2-fastR.xcresult).
+Own sim deleted. PLAYCHECK GREEN (Release, w2-playcheck.log): app peak 1122 MiB (≤1165), backboardd peak 335 (≤450);
+no notice. Overdraft count not printed by the playcheck; budget peak held 1097 MiB vs 888 total (4-undos phase).
+LongEditSessionMemoryUITests 2/2 pass (w2-long.log; nearly-full test: 31 overdrafts, 0 notices). Cheap checks clean;
+pbxproj dup []. Fast tier at HEAD GREEN: Debug 5810 = 5806 + 4 skip, Release 5810 = 5806 + 4 skip, 0 fail
+(= static 5810: +1 new test). xcresults deleted; logs kept in ~/PaintWork/dec2-mem-evidence. Branch is done-bar
+complete for this pass; NOT merged, NOT installed. Branch base is behind origin/main (needs rebase before merge).
 
 ## 3. Decisions and why
 - Root cause: `MemoryBudget.settle()` (after a cache memo is charged) and `trim(for: .warning)` passed
@@ -48,7 +48,6 @@ done marker w2-chain.done; xcresult paths in w2-fastD.xcresult / w2-fastR.xcresu
 - Don't edit/build in this worktree while an xcodebuild of it runs. Weekly usage 97%.
 
 ## 7. Next step
-Read the fast-tier results
-(xcresulttool summary), reconcile vs 5809 (CLAUDE.md command, own sim, under tools/simlock.sh).
-Tests that used `evictEverythingAnAnswerMay` to trim history were rewritten (VectorDuplicate, LassoMove — now
-`history.removeAll()` before the second nudge —, MoveToNewLayer, MemoryBudget interpolation test).
+Orchestrator: rebase onto origin/main, delete NOTES.md, merge. Follow-up item (open problem in 5): vector undo steps
+are now never dropped and never spilled — memory grows O(steps × elements) in a long session until diff steps or a
+geometry spill exist.
