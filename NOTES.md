@@ -19,7 +19,12 @@ RED ON MAIN: red4.log — testMoveAndFillWithTheiPadNearlyFull... on main code: 
 corner (0.03,0.15) (fill cut short, no notice). GREEN ON FIX: fix1.log — same test passes, census overdrafts
 133–191 MiB on the fill (R1 asks the valve used to refuse). Logic suites NearlyFullDevice/MemoryBudget/UndoSpill
 green (fix2.log, 56 tests).
-NOT yet run: fast tier Debug/Release, playcheck, check-ui scripts, pbxproj check, mutation tests.
+check-ui-identifiers/helpers clean; pbxproj dup check []. Mutations all red then restored (mut1.log M1 answers
+refused + M2 no flight on notice; mut3.log M3 answers take undo records; mut1b.log M1 vs the fill-engine test).
+Fast tier Debug running (fastD.log, ~/PaintWork/dec2-mem-evidence/fast.sh Debug|Release <log>, DerivedData-<cfg>,
+xcresult fast-<cfg>.xcresult); it was built before the MetalFillEngine guard commit.
+Second sim for mutation runs: udid2 file (delete both sims when done).
+NOT yet run: fast tier Release, playcheck (tools/playcheck.sh <ipad9 udid> — it erases the sim).
 
 ## 3. Decisions and why
 - MemoryBudget.makeRoomLocked: an answer (R1) is never refused — evicts in the one order (budget AND valve
