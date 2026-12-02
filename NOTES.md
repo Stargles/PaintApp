@@ -22,7 +22,7 @@ Own sim: iPad 9th gen `cat ~/PaintWork/dec2-mem-evidence/w2.udid` (delete when d
 PLAYCHECK GREEN (Release, w2-playcheck.log / w2-playcheck/): app peak 1122 MiB (≤1165), backboardd peak 335 (≤450);
 no notice. Overdraft count is not printed by the playcheck; budget peak held 1097 MiB vs 888 total (4 undos phase).
 LongEditSessionMemoryUITests: 2/2 pass (w2-long.log). Cheap checks clean; pbxproj dup [].
-Running: ~/PaintWork/dec2-mem-evidence/w2-chain.sh (Debug fast tier → w2-fastD.log, then Release → w2-fastR.log;
+Fast tier Debug at HEAD GREEN: 5810 = 5806 pass + 4 skip, 0 fail (= static 5810). Running: ~/PaintWork/dec2-mem-evidence/w2-chain.sh (Debug fast tier → w2-fastD.log, then Release → w2-fastR.log;
 done marker w2-chain.done; xcresult paths in w2-fastD.xcresult / w2-fastR.xcresult).
 
 ## 3. Decisions and why
