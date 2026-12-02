@@ -19,7 +19,9 @@ This pass: fix committed efedaf61 + test fallout 7ac6bb45. Targeted classes (Mem
 VectorDuplicate, LassoMove, MoveToNewLayer) 223 pass (w2-unit2.log). Mutations M1 (`canBeTakenByAnAnswer`=true),
 M2 (=`!isNever`), M3 (no onStacksChanged on disk drop) all red, restored (w2-mut1.log, w2-mut2.log).
 Own sim: iPad 9th gen `cat ~/PaintWork/dec2-mem-evidence/w2.udid` (delete when done).
-Remaining: playcheck, LongEditSessionMemoryUITests, fast tier Debug + Release, cheap checks.
+PLAYCHECK GREEN (Release, w2-playcheck.log / w2-playcheck/): app peak 1122 MiB (≤1165), backboardd peak 335 (≤450);
+no notice. Overdraft count is not printed by the playcheck; budget peak held 1097 MiB vs 888 total (4 undos phase).
+Remaining: LongEditSessionMemoryUITests, fast tier Debug + Release, cheap checks.
 
 ## 3. Decisions and why
 - Root cause: `MemoryBudget.settle()` (after a cache memo is charged) and `trim(for: .warning)` passed
@@ -44,7 +46,7 @@ Remaining: playcheck, LongEditSessionMemoryUITests, fast tier Debug + Release, c
 - Don't edit/build in this worktree while an xcodebuild of it runs. Weekly usage 97%.
 
 ## 7. Next step
-`tools/playcheck.sh <own iPad 9 udid>` (docs/DEVICE.md on main: "The install gate"), then LongEditSessionMemoryUITests
+LongEditSessionMemoryUITests
 by -only-testing, then fast tier Debug + Release (CLAUDE.md command, own sim, under tools/simlock.sh).
 Tests that used `evictEverythingAnAnswerMay` to trim history were rewritten (VectorDuplicate, LassoMove — now
 `history.removeAll()` before the second nudge —, MoveToNewLayer, MemoryBudget interpolation test).
