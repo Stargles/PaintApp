@@ -15,7 +15,11 @@ record flights) committed — `git log origin/main..HEAD`.
 Fast tier at 23dda577 (before this pass): Debug 5809 = 5805 pass + 4 skip, 0 fail (debug-tier-final.log; its sim
 deleted). Release 5809 = 5805 + 4 skip at 96b958c2 (fastR2.log). 5809 = the fast-tier files' static count.
 Playcheck (previous worker) RED only on `undoHistoryTrimmed=1`; app peak 1121 MiB, backboardd 333.
-This pass: editing MemoryBudget/UndoHistory (see 3) — not yet committed/tested.
+This pass: fix committed efedaf61 + test fallout 7ac6bb45. Targeted classes (MemoryBudget, UndoSpill, NearlyFull,
+VectorDuplicate, LassoMove, MoveToNewLayer) 223 pass (w2-unit2.log). Mutations M1 (`canBeTakenByAnAnswer`=true),
+M2 (=`!isNever`), M3 (no onStacksChanged on disk drop) all red, restored (w2-mut1.log, w2-mut2.log).
+Own sim: iPad 9th gen `cat ~/PaintWork/dec2-mem-evidence/w2.udid` (delete when done).
+Remaining: playcheck, LongEditSessionMemoryUITests, fast tier Debug + Release, cheap checks.
 
 ## 3. Decisions and why
 - Root cause: `MemoryBudget.settle()` (after a cache memo is charged) and `trim(for: .warning)` passed
@@ -40,5 +44,7 @@ This pass: editing MemoryBudget/UndoHistory (see 3) — not yet committed/tested
 - Don't edit/build in this worktree while an xcodebuild of it runs. Weekly usage 97%.
 
 ## 7. Next step
-Finish the edits listed in 3; tests: MemoryBudgetLogicTests (testUndoStepsAreLetGo…, testAWarningTrimsUndo…),
-UndoSpillLogicTests (disk-limit test's onStepsDropped; add settle/trim spill-not-drop). Then mutate, fast tiers.
+`tools/playcheck.sh <own iPad 9 udid>` (docs/DEVICE.md on main: "The install gate"), then LongEditSessionMemoryUITests
+by -only-testing, then fast tier Debug + Release (CLAUDE.md command, own sim, under tools/simlock.sh).
+Tests that used `evictEverythingAnAnswerMay` to trim history were rewritten (VectorDuplicate, LassoMove — now
+`history.removeAll()` before the second nudge —, MoveToNewLayer, MemoryBudget interpolation test).
