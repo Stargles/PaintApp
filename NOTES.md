@@ -18,10 +18,11 @@ background work via `JobClass.$outsideAJob.withValue(.later)`; Liquify preview t
 fix7.log: those 6 classes + NearlyFullDevice/MemoryBudget/UndoSpill = 317 pass, 0 fail (Debug).
 Release #11 = PerfBaselineTests.testTheLayeredLiveStrokePreviewCostsWhatTheRasterPathCosts (0.0289 vs 0.0210 s),
 run while 2 other xcodebuild runs were live; passed in Debug. Unconfirmed — triage warm, isolated.
-Running: fast tier Release on 96b958c2 (fastR2.log, fast-Release2.xcresult, second sim from udid2).
+Fast tier Release on 96b958c2 (fastR2.log): 5805 pass, 0 fail, 4 skip = 5809 — GREEN, incl. the Perf test (so the
+earlier miss was load). Debug full tier not re-run after 96b958c2; fix7 covered every Debug failure.
 PLAYCHECK RED (playcheck.log, playcheck/test.log): all memory budgets inside (app peak 1121 MiB ≤ 1165,
 backboardd peak 333 ≤ 450); fill landed; Move landed; FAILED only on the new no-notice assert: undoHistoryTrimmed=1.
-Sims: D5BAE8A2-BEEE-4A2F-A728-9FC01BCF1570 and udid2 (delete when done). Worktree ~/PaintWork/PaintApp-dec2-mem-red (remove).
+Both sims deleted; red worktree removed; xcresults deleted (logs kept in ~/PaintWork/dec2-mem-evidence).
 
 ## 3. Decisions and why
 - MemoryBudget.makeRoomLocked: an answer (R1) is never refused — evicts in the one order (budget AND valve
@@ -67,5 +68,4 @@ Sims: D5BAE8A2-BEEE-4A2F-A728-9FC01BCF1570 and udid2 (delete when done). Worktre
 
 ## 7. Next step
 Await owner ruling on undo trimming. Then: `grep -E "error: -\[|EXIT" ~/PaintWork/dec2-mem-evidence/fastR2.log`;
-isolated warm re-run of PerfBaselineTests/testTheLayeredLiveStrokePreviewCostsWhatTheRasterPathCosts in Release;
 LongEditSessionMemoryUITests/testSixtyEdits… not yet run on the fix; playcheck again after the undo decision.
