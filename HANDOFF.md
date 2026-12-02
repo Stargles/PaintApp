@@ -15,7 +15,8 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 (select menu "This layer / All visible layers"), then the Nov 29 order below. Recordings: `~/PaintWork/dec2-ipad-recordings/`.
 **TODO 13 merged Dec 2** (no memory refusals or partial work; recording on every failure notice; undo spills, never
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
-(resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. Next: TODO 14 (flicker),
+(resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **In flight: TODO 14** (flicker), one Opus worker on `tmp/dec2-flicker`
+(worktree `~/PaintWork/PaintApp-dec2-flicker`; if cut off, read its NOTES.md). Then
 15 (select all visible layers), 16 (vector undo deltas).
 
 ## Resume here — November 29, 2026 (morning, Toronto)
