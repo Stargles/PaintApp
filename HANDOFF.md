@@ -4,8 +4,8 @@
 
 From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 
-> Resume PaintSoftware from HANDOFF.md. Read AGENTS.md, CLAUDE.md and the top of TODO.md; verify
-> `main` equals `origin/main`; follow "Resume here".
+> Resume PaintSoftware from HANDOFF.md. Read AGENTS.md and the top of TODO.md (CLAUDE.md is already
+> loaded); verify `main` equals `origin/main`; follow "Resume here".
 
 ## Resume here — December 2, 2026 (Toronto)
 

@@ -7,9 +7,10 @@ paint and animation app (SwiftUI + Metal) with a Windows screen streamer beside 
 
 1. [HANDOFF.md](HANDOFF.md) — the state of the repo and what to do next. Its first section is the
    prompt that starts a session.
-2. [CLAUDE.md](CLAUDE.md) — the build, test, merge and deploy rules. **It is named for Claude Code but
-   binds every agent**: worktrees outside `~/Desktop`, the shared simulator, the fast tier, the
-   triage rules, the deploy steps. Where it names a Claude-only tool (subagents, the interactive
+2. [CLAUDE.md](CLAUDE.md) — the merge and build rules. **It is named for Claude Code but binds every
+   agent**: worktrees outside `~/Desktop`, storage, the docs map. Before any build or test read
+   [docs/TESTING.md](docs/TESTING.md) (the shared simulator, the fast tier, triage); before any install
+   or iPad pull, [docs/DEVICE.md](docs/DEVICE.md). Claude Code loads CLAUDE.md itself — do not re-read it. Where it names a Claude-only tool (subagents, the interactive
    simulator control, workflows), an agent without it drives gestures through XCUITest and works
    serially; everything else applies as written.
 3. [TODO.md](TODO.md) — the owner's asks, in queue order. [BUGS.md](BUGS.md) — what we find.
@@ -45,6 +46,13 @@ own branch, so `main`'s HANDOFF.md can be behind.
   git, reading a result line, and running a finished script. Unless he sets another cap: at most one Opus
   worker *or* two Sonnet workers at once, Opus only for heavy work. Be smart with tokens; give a status
   report of the queue now and then; do not stop until everything is done or his input is genuinely needed.
+- **Run until the usage limit, then resume (owner, 2026-12-02).** Work continues until the plan's limit cuts the
+  session off; the owner restarts it after the reset. So every long-running agent checks usage after each major step
+  (`get_usage` in Claude Code) and keeps its hand-off current *as it goes* — commit, then rewrite NOTES.md (worker) or
+  HANDOFF.md "Resume here" (orchestrator) — so a cut-off at any moment loses nothing. Above ~97% start no new long run.
+- **Spend tokens on the work, not the start (owner, 2026-12-02).** Always-loaded files stay short (CLAUDE.md is
+  pointers; detail lives in docs/ and is read when needed); briefs name the files to read; nobody re-reads what is
+  already loaded.
 - **His usage budget is set per session** (how many agents, which models). Ask if it was not stated;
   put cheap models on mechanical work.
   Set model and effort explicitly for routine delegation. Use a low-cost model at low
@@ -66,7 +74,7 @@ own branch, so `main`'s HANDOFF.md can be behind.
   something only he can do is.
 - **The install gate runs without the iPad (owner, 2026-11-18).** The owner's 5-minute playcheck —
   play, step frames, erase in all three modes, undo, pan, fill on a 5000² five-layer scene — is a
-  simulator test (`tools/playcheck.sh`, CLAUDE.md "The install gate"); no install without it green.
+  simulator test (`tools/playcheck.sh`, docs/DEVICE.md "The install gate"); no install without it green.
   Unlocking the iPad can cost him a drive, so a device run happens only when it is already connected and
   unlocked — never wait or ask for it.
   Every fix gets a test on the path the artist uses, not only on the code it changed: the play crash
@@ -102,7 +110,7 @@ own branch, so `main`'s HANDOFF.md can be behind.
    red, restore) — commit first, mutate second.
 2. **Drive it**: a cold-start XCUITest that reaches the feature the way the artist would and asserts
    what is **drawn or exposed**, not only a stored value; plus a screenshot you actually look at.
-3. The fast tier (CLAUDE.md's command verbatim, your own simulator) green in **Debug and Release**,
+3. The fast tier (docs/TESTING.md's command verbatim, your own simulator) green in **Debug and Release**,
    its `totalTestCount` reconciled against a static `func test` count; `tools/check-ui-identifiers.py`
    and `tools/check-ui-helpers.py` clean; the UI classes you touched run by `-only-testing:` (resolve
    the **class**, not the file name). A new test file is added to `project.pbxproj` by hand — check for
@@ -122,7 +130,7 @@ own branch, so `main`'s HANDOFF.md can be behind.
 - `.git/hooks/post-checkout` rebuilds the graph and dirties the tracked `graphify-out/GRAPH_REPORT.md`
   on every branch switch, which blocks an `--ff-only` merge in that tree.
 - Shared-resource rules (no `git stash`, no reset to `origin/main`, your own simulator wrapped in
-  `tools/simlock.sh`, never kill by process name, block on one wait): CLAUDE.md, "Persistent statics,
+  `tools/simlock.sh`, never kill by process name, block on one wait): docs/TESTING.md, "Persistent statics,
   shared resources and the simulator host".
 - A device test needs the iPad unlocked ("Timed out while enabling automation mode" is the lock
   screen, reported as a test failure).

@@ -1,0 +1,233 @@
+# Testing — build, run, read and triage
+
+Moved verbatim from CLAUDE.md (Dec 2, 2026) so a session that does not run tests does not load it. **It binds every
+agent that builds or runs a test**: read it whole before your first `xcodebuild`.
+
+# Tiers
+
+- **Fast tier (~14 min Debug, ~8 min Release, ~4800 tests)** — the headless `*LogicTests`. Use constantly.
+- **Full run (~76 min, 5438 tests, 363 classes)** — XCUITests are 99% of it. Phase boundaries only;
+  `simctl shutdown all` + `erase` immediately before (leftover clones cause nearly every mystery failure),
+  then `tools/stage-photo-tip.sh <udid>` (the BrushMenu photo-tip test needs its bar as the newest Photos
+  item). Run the UI suite on an iPad (9th generation) simulator — the owner's 1080×810 premises fail on the
+  13" one.
+- Parallel work is distributed per test *class*; the constraint is ideal work per clone (class-seconds ÷ 4),
+  not the longest class, and over-splitting costs setup per class. Balance splits on measured seconds,
+  never below one test; verify a split by xcresult test count; **pull the per-class table right after a
+  full run** (later runs on that `-derivedDataPath` evict the xcresult).
+- **Before reading a full run's wall clock**, check `System Failures` in the xcresult and count distinct
+  `Clone N of …` in the log: a clone can fail to bootstrap and the banner will not say. A busy machine
+  inflates wall clock too.
+- **No wall-clock assertions in a four-clone run or the fast tier.** The full suite runs bench files, so
+  gate a bench's assertion on an env-var opt-in (`BrushContactSheetBench`, `DabCostBench`'s
+  `PAINTAPP_PADCAP`) and print the measurement unconditionally; take four samples before adding headroom or
+  naming a cause. Triage a timing failure **warm**, never straight after an erase (4.7× worse).
+- **`tearDown` runs even when `setUpWithError` throws `XCTSkip`**: gate an opt-in suite's teardown on a flag
+  set past the guard.
+- **Some class names differ from their file names** (silently breaking `-only-testing`):
+  `SandwichCompositingUITests` and `BlendModesAndCompositorUITests` are in `LayerUITests.swift`,
+  `InterpolationWorkflowUITests` in `TimelineAndUndoUITests.swift`, `GalleryRecoveryUITests` in
+  `VectorShapeAndRecoveryUITests.swift`, `FillLiveAdjustUITests` in `FillUITests.swift`. Resolve the class
+  from the source (snippet below). `InterpolationWorkflowUITests.testInterpolateModeEndToEndFromGestureToScrub`
+  (~150 s) goes red under clones and passes alone: environmental until an isolated run says otherwise.
+
+# Simulators, runs and reading results
+
+- Dedicated simulator by UDID: `eraser-mutex-test`, `75C8B97E-47AF-484B-B7D2-CA7EB1B51B03`.
+  `-destination name=...` for a device this Mac lacks does **not** error — xcodebuild silently falls back
+  (there is no "iPad Pro 13-inch (M4)"; it is an M5).
+- `Engine/Deform` compiles standalone with `swiftc` (~5 s a loop) — test engine hypotheses there instead of
+  a 90 s `xcodebuild test`.
+- **`** TEST SUCCEEDED **` and exit 0 do not mean any test ran, and the log is not the count.** Read the
+  count from the xcresult, and reconcile it against a static `func test` count:
+
+  ```bash
+  xcrun xcresulttool get test-results summary --path "$(ls -dt build/DerivedData/Logs/Test/*.xcresult | head -1)"
+  ```
+  `totalTestCount: 0` with `result: "unknown"` is what a malformed `-only-testing` produces. **zsh does not
+  word-split unquoted `$VAR`** — build selector lists as an array and pass `"${SUITES[@]}"`. The log's
+  per-test line differs serial (`Test Case '-[Suite testName]' passed`) from parallel
+  (`Test case 'Suite.testName()' passed on 'Clone 1 of …'`), and parallel lines interleave, so a grep
+  count is wrong either way. The whole fast tier, verbatim:
+
+  ```bash
+  SUITES=(); for s in $(ls PaintSoftwareUITests/*.swift | xargs -n1 basename | sed 's/\.swift$//' | grep -E "LogicTests$|CharacterizationTests$|^PerfBaselineTests$"); do SUITES+=(-only-testing:PaintSoftwareUITests/$s); done
+  xcodebuild test -project PaintSoftware.xcodeproj -scheme PaintSoftware \
+    -destination 'platform=iOS Simulator,id=75C8B97E-47AF-484B-B7D2-CA7EB1B51B03' \
+    "${SUITES[@]}" -parallel-testing-enabled NO -derivedDataPath build/DerivedData
+  ```
+  Selectors come from *filenames*: a hand-rebuilt filter that drops `PerfBaselineTests` (the timing
+  suite, 53 tests) is blind to performance regressions, and a class in a file of another name never runs.
+  Keep one `XCTestCase` per file named after the file.
+- **The fast tier runs no XCUITest**, so a branch can be green in Debug *and* Release and still broken
+  (persistence tests, `RecordingUITests`). Say in the summary that the UI tier was not run. Cheap checks:
+
+  ```bash
+  tools/check-ui-identifiers.py     # no UI test may reach a control by its SF Symbol glyph name
+  tools/check-ui-helpers.py         # no UI test may define a helper whose name PaintUITestCase already defines
+  ```
+  An explicit `accessibilityIdentifier` **replaces** SwiftUI's implicit glyph-derived one, so a glyph name
+  is not an identifier the app promises. Give every `XCTAssertTrue` in a shared helper a message (a bare
+  `XCTAssertTrue failed` names neither element nor reason).
+- **Never write `@testable import PaintSoftware` in `PaintSoftwareUITests`.** It resolves nothing (every
+  app source a logic test touches is compiled into that target a second time) and **breaks
+  `-configuration Release`** (`ENABLE_TESTABILITY` is Debug-only). **Take a Release fast tier before
+  merging anything that adds a test file.**
+- **`-parallel-testing-enabled NO` on every run that is not the full suite.** The scheme carries
+  `parallelizable = "YES"` (PaintSoftware.xcscheme:48), which is correct for the full run — do not change
+  the scheme; clone boots are pure cost for a few classes.
+- **A red xcresult is evidence about a binary, not your tree**: `test-without-building` reuses the last
+  bundle. Use plain `test` unless you have a reason, and diff the constant a failing test names against the
+  value it reports. **The simulator you drive is a binary too** — `simctl install` ships whatever
+  `build/DerivedData/.../*.app` last holds (including a mutation run): rebuild between a mutation run and a
+  drive, and when a drive contradicts a green test suspect the bundle first.
+
+# A green assertion is only as good as its two operands
+
+- Mutate one fixture cumulatively; a fresh fixture per table row compares allocation addresses
+  (`LayerContentVersion` names tiers by `ObjectIdentifier`).
+- `Layer.layerEffect` is `kind.carriesEffect ? effect : nil` (value and vector layers only) and
+  `Layer.valueFill` is `kind == .value && effect == nil ? fill : nil`; render reads the accessor, so setting
+  the field on another kind measures nothing.
+- An assertion true by mathematics (noise differs between positions) cannot go red — assert at the pixels.
+  Ask: **if this went red, would the code be wrong?** (the hold lives in `AnimationCurve`/`TransformTrack`,
+  not `PoseInterpolation.blend`.)
+- A cel spanning frames is one bake key — give each frame its own picture. `CompositeProbe` counts
+  chunks, not frames. An `XCTNSPredicateExpectation` cannot fire during XCUITest's synchronous drag, so its
+  inverted twin passes unconditionally.
+- **A harness can take a different path from the artist**: a stroke's ink lands in place, `@Published
+  layers` never moves, and `reconcileLayers` (sole caller of `syncFrameBake`, `updateSandwich`,
+  `updateOnionSkin`, `updateInterpolationPreviews`) must be triggered by the stroke lift;
+  `PlaybackProbe.commitStroke` sends its own `objectWillChange` and hid a lost publish. Check that a probe
+  enters the changed path (PERFORMANCE.md §17.1).
+
+# A feature is not finished because its model is correct — drive it
+
+Features have shipped unusable with a green fast tier because every test asserted a stored value
+(a correct value drawn in the wrong place; a feature whose only entry needs state only it creates; a
+refusal with no notice). For any change with a visible surface:
+
+1. **Drive it in the simulator and look at it**: build, install, launch, perform the gesture, screenshot.
+   If you cannot, say so loudly.
+2. **Write a cold-start reachability test**: from a new document with no prior state, can the feature be
+   reached? Constructing the post-state in a fixture is what let these ship.
+3. **Assert what is drawn or exposed**, not only what is stored — at least one assertion must fail if the
+   affordance disappears while the model stays correct.
+4. **Answer "what does the artist do next?"** at each step in the report. "Read the source" means unfinished.
+5. **Drive the app, not the feature**: before a device install, play a scene, pan from the grey, drag and
+   release a Move node, draw a stroke — on the device — and say you did. A green full suite says nothing
+   about feel. Put these four in the brief, not in the reviewer's head.
+
+# Persistent statics, shared resources and the simulator host
+
+- **The model writes no store (TODO 176):** `AppSettings` is the one `UserDefaults` store (an instance over
+  the defaults it is handed; logic tests hand it a suite of their own); only `AppSettingsKeeper`, held by
+  `ContentView`, carries a value to a `CanvasManager`. A new app-wide value goes there, never in a model
+  `didSet`. `-resetEditorPreferences` and `launchIntoEditor`'s `-resetBrushLibrary` reset it for UI tests.
+  **A failure that repeats in a serial batch but not alone is a leak between tests** — ask what the test
+  before it persisted.
+- **Everything that looks per-session and is not:**
+  - **Simulator UDID**: every worktree inherits the UDID above; `simctl shutdown all` + `erase` kills
+    another session's run (`Mach error -308 - (ipc/mig) server died` / `Invalid device state`). Check
+    `pgrep -x xcodebuild` first; if one is live, wait or use a device of your own, deleted afterwards:
+
+    ```bash
+    UDID=$(xcrun simctl create "<slug>" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB \
+      com.apple.CoreSimulator.SimRuntime.iOS-26-5) && xcrun simctl boot "$UDID"
+    # ... run with -destination "platform=iOS Simulator,id=$UDID" ...
+    xcrun simctl delete "$UDID"
+    ```
+  - **`git stash`** is one stack for every worktree — never use it; commit on your own `tmp/<id>` branch.
+  - **`origin/main`** is a shared ref any `git fetch` moves — reset only to a sha you recorded.
+  - **Never kill by process name** (`pgrep -f xcodebuild | xargs kill` is machine-wide). Kill only recorded
+    PIDs or `pkill -f "$PWD"`. `pgrep -f` counts substrings including its own caller (~3× the runs): use
+    `pgrep -x xcodebuild` and a fresh `lsof -a -p <pid> -d cwd`. In cleanup, protect the live run's ancestor
+    **chain** plus its own **subtree**, not every ancestor's descendants.
+  - **A worker's tree is a workbench** (half-finished edits, deliberate mutations): act on it only after
+    its completion notification and harvest *commits*. As the worker, **commit first, mutate second**
+    (or mutate a throwaway copy outside any worktree); verify and commit the same bytes.
+- **Wrap every run in [tools/simlock.sh](tools/simlock.sh)** — your own device stops you erasing someone
+  else's, not starving the machine (5 concurrent runs left 1–3% idle and returned wrong answers):
+
+  ```bash
+  tools/simlock.sh xcodebuild test -project PaintSoftware.xcodeproj -scheme PaintSoftware \
+    -destination "platform=iOS Simulator,id=$UDID" ... -parallel-testing-enabled NO
+  ```
+  It holds one of `SIMLOCK_SLOTS` (default 2) for the command's life and reclaims a dead owner's slot.
+  Machine load: `top -l 2 -n 0 -s 2 | grep "CPU usage" | tail -1` (`uptime` is not usable here).
+- **Waiting: block on one condition inside one command; never poll or queue timers** (polling costs a
+  request per check; queued timers left 78 sleeping shells and stale notifications). Background it if you
+  want to work meanwhile — the harness re-invokes you:
+
+  ```bash
+  until grep -qE "TEST SUCCEEDED|TEST FAILED|BUILD FAILED" /tmp/run.log; do sleep 20; done
+  ```
+  **Put "block on one wait; do not queue timers; do not spawn subagents" in every brief.**
+- **A cluster of failures with no assertion messages is a sick host** (`backboardd`/`testmanagerd`/
+  `SimRenderServer` crashes, a runner that won't bootstrap, `Restarting after unexpected exit` in the log):
+  re-run whole on a **newly created** device. **A regression fails the same tests twice** — two runs of
+  the same bytes failing *disjoint* sets means the run is the variable. Parallel clones also contend with
+  each other on a fresh device: failures that pass in a serial re-run are timing, not stale state.
+- **A harness that measures growth is measuring its autorelease pool** until proven otherwise: wrap
+  measurement loops in `autoreleasepool { }` and prefer counting your own allocations (cache bytes,
+  `MTLBuffer.length`) over `phys_footprint`; say so if you use the proxy.
+
+# Triaging a failed XCUITest — do this before suspecting your change
+
+A one-off XCUITest failure is environmental far more often than real; the isolated re-run (30 s, against
+22 min) is the confirmation — do not re-run the suite to decide.
+
+```bash
+xcrun simctl shutdown all; xcrun simctl erase 75C8B97E-47AF-484B-B7D2-CA7EB1B51B03   # only if no other session is on it
+xcodebuild test -project PaintSoftware.xcodeproj -scheme PaintSoftware \
+  -destination 'platform=iOS Simulator,id=75C8B97E-47AF-484B-B7D2-CA7EB1B51B03' \
+  -only-testing:PaintSoftwareUITests/<Suite>/<test> \
+  -parallel-testing-enabled NO -derivedDataPath build/DerivedData
+```
+
+`<Suite>` is the **class**, not the file; a wrong selector reports `Executed 0 tests` +
+`** TEST SUCCEEDED **`. Resolve it from the source:
+
+```bash
+python3 -c "
+import re,glob,sys
+t=sys.argv[1]
+for f in glob.glob('PaintSoftwareUITests/*.swift'):
+    cls=None
+    for line in open(f):
+        m=re.match(r'\s*(?:final\s+)?class\s+(\w+)', line)
+        if m: cls=m.group(1)
+        if 'func '+t+'(' in line: print(cls, f)" <testName>
+```
+
+Without `-parallel-testing-enabled NO` xcodebuild clones the device even for one test. After a killed
+run, sweep strays — clones live in their own device set, so plain `simctl list` never shows them:
+
+```bash
+xcrun simctl --set ~/Library/Developer/XCTestDevices list devices
+xcrun simctl --set ~/Library/Developer/XCTestDevices delete <udid>     # --set is needed on delete too
+```
+A duplicated `Clone N of <device>` number is debris from a dead run; sweep after runs finish, never during.
+
+Passes clean → environmental: say so, name the test, move on. Fails clean → it is yours. **Erase is right
+for a state flake and the worst case for a timing one** — run a duration assertion warm first. A failure
+that also repeats in a serial batch is a leak between tests.
+
+# pbxproj: two branches can mint the same object id
+
+The app target auto-includes sources, but **the UI-test target has an explicit `PBXSourcesBuildPhase`**: a
+new *test* file is added to `project.pbxproj` by hand, and so is any app source a logic test touches
+(compiled into the test target a second time under its full path: `Effect.swift`,
+`InterpolationRecipe.swift`, `ShapeHoldClock.swift`, `AnimationCurve.swift`) — a new type plus its logic
+test is four object ids, and a bare-filename lookup finds nothing. Do not take the next sequential id off a
+neighbour: two branches minted the same pair and git merged it cleanly while Xcode silently dropped a file
+(`cannot find 'X' in scope` in a file nobody touched). After any rebase touching `project.pbxproj`:
+
+```bash
+python3 -c "
+import re,collections
+src=open('PaintSoftware.xcodeproj/project.pbxproj').read()
+defs=re.findall(r'^\t\t([0-9A-F]{24}) /\* (.*?) \*/ = \{isa = (\w+)', src, re.M)
+c=collections.Counter(d[0] for d in defs)
+print([k for k,v in c.items() if v>1])"      # must print []
+```
