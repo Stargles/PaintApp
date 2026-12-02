@@ -9,22 +9,19 @@ pictures); fast tier Debug AND Release green with totalTestCount reconciled; che
 touched UI classes run by -only-testing; tools/playcheck.sh GREEN; pbxproj dup-id check; do NOT merge/install.
 
 ## 2. State
-Branch tmp/dec2-mem in ~/PaintWork/PaintApp-dec2-mem. Commit 1 (38e4adc0) = sim seam + first test. The commit
-after it = the fix (see git log). Builds (Debug build-for-testing EXIT 0 before the last test edit).
-Simulator: own iPad 9 sim D5BAE8A2-BEEE-4A2F-A728-9FC01BCF1570 (delete when done). Evidence ~/PaintWork/dec2-mem-evidence/.
-Throwaway worktree ~/PaintWork/PaintApp-dec2-mem-red (detached at 38e4adc0 + copied LongEdit test) used ONLY to
-show red on main; red4.log = run of testMoveAndFillWithTheiPadNearlyFull... on main code (check result). Remove
-that worktree when done (`git worktree remove --force ~/PaintWork/PaintApp-dec2-mem-red`).
-RED ON MAIN: red4.log — testMoveAndFillWithTheiPadNearlyFull... on main code: the fill did not reach the paper's
-corner (0.03,0.15) (fill cut short, no notice). GREEN ON FIX: fix1.log — same test passes, census overdrafts
-133–191 MiB on the fill (R1 asks the valve used to refuse). Logic suites NearlyFullDevice/MemoryBudget/UndoSpill
-green (fix2.log, 56 tests).
-check-ui-identifiers/helpers clean; pbxproj dup check []. Mutations all red then restored (mut1.log M1 answers
-refused + M2 no flight on notice; mut3.log M3 answers take undo records; mut1b.log M1 vs the fill-engine test).
-Fast tier Debug running (fastD.log, ~/PaintWork/dec2-mem-evidence/fast.sh Debug|Release <log>, DerivedData-<cfg>,
-xcresult fast-<cfg>.xcresult); it was built before the MetalFillEngine guard commit.
-Second sim for mutation runs: udid2 file (delete both sims when done).
-NOT yet run: fast tier Release, playcheck (tools/playcheck.sh <ipad9 udid> — it erases the sim).
+Branch tmp/dec2-mem in ~/PaintWork/PaintApp-dec2-mem; head = `git log -1` (96b958c2 + this NOTES commit).
+Own iPad 9 sim D5BAE8A2-BEEE-4A2F-A728-9FC01BCF1570; second sim UDID in ~/PaintWork/dec2-mem-evidence/udid2 (delete both
+when done). Throwaway worktree ~/PaintWork/PaintApp-dec2-mem-red (remove --force when done).
+RED ON MAIN red4.log (fill cut short at paper corner, no notice); GREEN ON FIX fix1.log (overdrafts 133–191 MiB).
+Mutations M1/M2/M3 all red then restored (mut1.log, mut1b.log, mut3.log). Cheap checks clean, pbxproj dup [].
+Fast tier Debug (fastD.log, fast-Debug.xcresult, built at the MetalFillEngine-guard commit): 5809 = 5795 pass,
+10 fail, 4 skip. All 10 asserted an ANSWER refused under headroom (CompositorParity first-blur, RasterSampling
+headroom, LiveTransformEdit split fallback, Liquify preview cap, 5 LiquifyRaster landing refusals, OnionSkin
+ghost). Fixed in 96b958c2: refusal path reached as background work (`JobClass.$outsideAJob.withValue(.later)`);
+Liquify preview test renamed testExpandedNormalStrokePreviewIsMadePastTheTextureBudget (asserts made).
+Running: fix7.sh (those 6 classes + NearlyFullDevice/MemoryBudget/UndoSpill, Debug) -> fix7.log / fix7.xcresult.
+Fast tier Release (fastR.log, fast-Release.xcresult, second sim) running on the PRE-96b958c2 tree — expect same 10.
+NOT yet run: full fast tier after 96b958c2, playcheck (tools/playcheck.sh <ipad9 udid>, erases the sim).
 
 ## 3. Decisions and why
 - MemoryBudget.makeRoomLocked: an answer (R1) is never refused — evicts in the one order (budget AND valve
@@ -61,9 +58,9 @@ NOT yet run: fast tier Release, playcheck (tools/playcheck.sh <ipad9 udid> — i
 
 ## 6. Gotchas
 - Don't edit sources while an xcodebuild of this tree is compiling. test-without-building reuses old binary.
-- Weekly usage at 95% on Dec 2 — stop new long runs at 97%.
+- Weekly usage at 96% on Dec 2 ~07:30Z — stop new long runs at 97%.
 
 ## 7. Next step
-Read red4 result: `grep -E "PRESSURE|Test Case|EXIT" ~/PaintWork/dec2-mem-evidence/red4.log | cut -c1-600`.
-Then on the fix: run logic suites MemoryBudgetLogicTests, NearlyFullDeviceLogicTests, UndoSpillLogicTests + the UI
-test with -only-testing (simlock, -parallel-testing-enabled NO, own sim), then fast tier Debug+Release, playcheck.
+`grep -E "error: -\[|EXIT" ~/PaintWork/dec2-mem-evidence/fix7.log`; then if weekly usage <= 97%:
+`~/PaintWork/dec2-mem-evidence/fast.sh Debug ~/PaintWork/dec2-mem-evidence/fastD2.log` and the Release twin, then
+`tools/simlock.sh tools/playcheck.sh D5BAE8A2-BEEE-4A2F-A728-9FC01BCF1570` (sandbox off).
