@@ -981,7 +981,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
                        "Element IDs differ, but both snapshots retain the same immutable source handle.")
     }
 
-    func testInterpolationHistoryTrimsByRewrittenGeometryAndUndoRedoStillDrawTheChargedSnapshots() throws {
+    func testInterpolationHistoryKeepsEveryStepUnderEvictionAndUndoRedoDrawTheChargedSnapshots() throws {
         let manager = CanvasFixture.manager(layerCount: 0)
         manager.addVectorLayer()
         let vector = try XCTUnwrap(manager.layers[0].cels[0].vector)
@@ -1009,12 +1009,12 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertNotEqual(CanvasFixture.rgbaBytes(oldImage), CanvasFixture.rgbaBytes(newImage))
         XCTAssertEqual(manager.history.currentCost, metadataCost + rewriteCost)
         MemoryBudget.shared.evictEverythingAnAnswerMay()
-        XCTAssertEqual(manager.history.currentCost, rewriteCost)
-        XCTAssertEqual(manager.history.undoStack.count, 1, "The older metadata step is trimmed; the charged geometry step remains.")
+        XCTAssertEqual(manager.history.currentCost, metadataCost + rewriteCost)
+        XCTAssertEqual(manager.history.undoStack.count, 2, "Memory takes no undo step (TODO.md (13)).")
         manager.undo()
         XCTAssertEqual(vector.strokes[0].samples, before[0].stroke?.samples)
         XCTAssertEqual(CanvasFixture.rgbaBytes(try XCTUnwrap(vector.render()?.cgImage)), CanvasFixture.rgbaBytes(oldImage))
-        XCTAssertEqual(manager.history.currentCost, rewriteCost, "Redo retains the same charged snapshots.")
+        XCTAssertEqual(manager.history.currentCost, metadataCost + rewriteCost, "Redo retains the same charged snapshots.")
         manager.redo()
         XCTAssertEqual(CanvasFixture.rgbaBytes(try XCTUnwrap(vector.render()?.cgImage)), CanvasFixture.rgbaBytes(newImage))
     }

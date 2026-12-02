@@ -693,11 +693,10 @@ final class LassoMoveLogicTests: XCTestCase {
         XCTAssertFalse(lifetime.isReleased, "Premise: the vector owns the custom-backed real path archive.")
         XCTAssertTrue(manager.beginVectorWholeCelMove())
         manager.nudgeVectorFloat(to: movedBy(manager, dx: 4, dy: 0))
-        // Drop the first step, whose before-list legitimately owns the original archive: a budget with
-        // no room lets the oldest go (the newest is always kept). The float still owns it until
-        // commit; a later history step must not retain the whole original part.
+        // Clear the first step, whose before-list legitimately owns the original archive. The float
+        // still owns it until commit; a later history step must not retain the whole original part.
+        manager.history.removeAll()
         manager.nudgeVectorFloat(to: movedBy(manager, dx: 4, dy: 0))
-        MemoryBudget.shared.evictEverythingAnAnswerMay()
         XCTAssertEqual(manager.history.undoStack.count, 1, "\(manager.history.undoStack.map { "\($0.label):\($0.cost)" })")
         XCTAssertFalse(lifetime.isReleased)
         autoreleasepool { XCTAssertTrue(manager.commitVectorFloatIfNeeded()) }

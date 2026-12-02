@@ -10,8 +10,8 @@ extension MemoryBudget {
         totalBytes = heldBytes + bytes
     }
 
-    /// Lets go of everything an answer may take, as a budget with no room left would: every cache,
-    /// and every undo step but the newest.
+    /// Lets go of everything an answer may take, as a budget with no room left would: every cache, and
+    /// every undo picture written out — never an undo step.
     func evictEverythingAnAnswerMay() {
         let total = totalBytes
         totalBytes = 0
