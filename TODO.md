@@ -11,6 +11,37 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
+13. **No action is ever refused or half-done for memory — spill to disk instead (owner, Dec 2, build `a56856d3`; TOP).**
+   *"ipad out of memory, cant perform action": these types of errors should never appear at all. Happens when I fill or
+   move things … Why would I ever want to be denied an action i made? The scheduler and memory allocator should have
+   automatically made my actions a priority, and if memory was full, cached to disk and used that as virtual memory …
+   The memory allocator should have always cached things to disk if memory is not available regardless of the
+   action."* His example: a fill that needs too much memory is looked at with high priority; lower-priority things are
+   offloaded to disk to make room; the fill is loaded (and part of it spilled to disk if it still does not fit), runs,
+   is dropped, and the offloaded things come back — *"The memory manager should automatically manage ALL of this. The
+   fact that its giving errors at all is a failure."* And: *"the fact that the error can say some of the stuff was
+   skipped is beyond critical. Why even contain a mode for partial failure partial completion at all. It should be ONLY
+   complete, with errors being failiures that never were meant to happen, most importantly never a partial failiure."*
+   **Rulings:** (1) a direct action (stroke, erase, fill, Move, and their previews) is never refused for memory — the
+   manager evicts/spills lower-priority holdings to disk and, if the work itself is too big, works it through disk in
+   pieces; (2) **no partial completion anywhere** — every "some of it was skipped" path is removed whole (code, notice
+   strings, tests); work either completes or is a bug; (3) **save a recording automatically every time any error notice
+   appears** (the flight recorder's last 90 s, trigger naming the notice). Supersedes 9(h)'s "R1 refusals still notify".
+   Evidence: `~/PaintWork/dec2-ipad-recordings/` — three `flight-20261201-*` (Save Last 90 Seconds; 194 / 212 / 180
+   `outOfMemoryToDraw` mentions) and `recording-20261201-013913` (11 `outOfMemoryToDraw`, 9 "skipped").
+   The gate: the long session and the playcheck fail on **any** notice or any skipped/partial result.
+14. **Stroke flicker after lifting is STILL on the iPad (owner, Dec 2, build `a56856d3`).** *"Stroke flickering after i set
+   it is STILL here. I believe you said you fixed this last time. It is not. The fact that this broken version was able
+   to get onto my ipad in the first place after passing the gate is a failiure. Whatever regression test was set up to
+   catch stroke flicker either was not made or is broken."* (Item 7's Nov 27 fix: `retireUnlandedInk`,
+   `maskUnderPicture`, `InkContinuityProbe`/`InkContinuityUITests`.) Find why the test passes while the iPad flickers
+   (wrong path, wrong brush, wrong canvas size, sim vs device timing, memory-refused renders?), make it fail on the
+   owner's conditions (5000² Test1-sized scene, translucent brush, several quick strokes), fix the cause, and put the
+   check in the install gate.
+15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
+   switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
+   the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every
+   visible layer; Move, transform and the selection's other edits then act on all of them (one undo step).
 1. **Play crash** — the cause was the **app's own memory** (1.9–2.5 GB on the simulator against the iPad
    9's 1,850 MiB app limit), not the render server. Fixed and installed (`adc8e327`, Nov 25), owner to
    check on the iPad; `tools/playcheck.sh` GREEN, app peak 1,138–1,142 MiB against the 1,165 gate.
@@ -164,6 +195,7 @@ Numbers are stable; a gap is a finished item.
    0.48 fraction.
    **S4 built (merged Nov 28): (a), (c) and (b)'s reserve** (design §6 "S4 as built"). Not yet: spill/load to disk
    ((b), (d)), the trace proof (e), (g) re-measured on S4.
+   **(h) — see (13) (Dec 2): no refusal, no partial completion, record on every error.**
    **(h) Owner, Nov 29 — out-of-memory error messages, now HIGH: *"I'm also repeadidly getting the out of memory errors
    and its getting very annoying. I suspect it is because the undo cache triggers it, then it discards, then it fills up
    again and triggers it. Maybe its something else. Regardless, errors that keep popping up is infuriating when you are
