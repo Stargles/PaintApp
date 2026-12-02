@@ -1186,8 +1186,11 @@ final class OnionSkinLogicTests: XCTestCase {
         XCTAssertEqual(MemoryBudget.shared.heldBytes, before, "and given back when they go")
 
         MemoryBudget.shared.leaveRoom(for: bytes - 1)
-        XCTAssertNil(OnionSkinFrame.composite(frames, size: size), "no room is no ghost, not an uncounted one")
-        XCTAssertNil(OnionSkinClip.mask(layerMask: nil, subtracting: ink, size: size), "nor an uncounted cut")
+        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+        JobClass.$outsideAJob.withValue(.later) {
+            XCTAssertNil(OnionSkinFrame.composite(frames, size: size), "no room is no ghost, not an uncounted one")
+            XCTAssertNil(OnionSkinClip.mask(layerMask: nil, subtracting: ink, size: size), "nor an uncounted cut")
+        }
     }
 
     // MARK: - Placement: the clip that IS "Behind" (TODO (40))

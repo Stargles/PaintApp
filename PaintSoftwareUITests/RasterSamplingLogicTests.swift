@@ -171,9 +171,12 @@ final class RasterSamplingLogicTests: XCTestCase {
         defer { MemoryBudget.shared.availableOverrideBytes = nil }
         for lowHeadroom in [false, true] {
             MemoryBudget.shared.availableOverrideBytes = lowHeadroom ? 1 : nil
-            let result = ImageWarp.drawRaster(sourceSize: size, destination: CGRect(x: 0, y: 0, width: 1, height: 1),
-                inverseTexelMap: .scale(x: 96, y: 96), maximumWorkingBytes: lowHeadroom ? 1_000_000 : 12,
-                source: { _ in reads += 1; return nil }, consume: { _, _ in pictures += 1 })
+            // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+            let result = JobClass.$outsideAJob.withValue(.later) {
+                ImageWarp.drawRaster(sourceSize: size, destination: CGRect(x: 0, y: 0, width: 1, height: 1),
+                    inverseTexelMap: .scale(x: 96, y: 96), maximumWorkingBytes: lowHeadroom ? 1_000_000 : 12,
+                    source: { _ in reads += 1; return nil }, consume: { _, _ in pictures += 1 })
+            }
             XCTAssertFalse(result)
         }
         XCTAssertEqual(reads, 0)

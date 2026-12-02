@@ -1975,7 +1975,10 @@ final class CompositorParityLogicTests: XCTestCase {
 
         MemoryBudget.shared.availableOverrideBytes = picture * 5
         let underPressure: Bool
-        if case .underPressure = MetalCompositor.attempt(blurred) { underPressure = true }
+        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+        if case .underPressure = JobClass.$outsideAJob.withValue(.later, operation: { MetalCompositor.attempt(blurred) }) {
+            underPressure = true
+        }
         else { underPressure = false }
         XCTAssertTrue(underPressure, "First blur needs one walk texture, one intermediate and readback")
         XCTAssertEqual(engine.lastAdmission, .noHeadroom(wantedBytes: picture * 4))

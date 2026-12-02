@@ -644,7 +644,8 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertNil(piece.landingPose, "PREMISE: this checks the final texture allocation after unposed rendering")
         let original = manager.layers[0].cels[0]
         MemoryBudget.shared.availableOverrideBytes = 1
-        XCTAssertFalse(manager.commitFloatingPieceIfNeeded())
+        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+        XCTAssertFalse(JobClass.$outsideAJob.withValue(.later) { manager.commitFloatingPieceIfNeeded() })
         XCTAssertTrue(manager.floatingPiece?.pieceImage === piece.pieceImage)
         XCTAssertTrue(manager.layers[0].cels[0].raster === original.raster)
         XCTAssertTrue(manager.layers[0].cels[0].bakedImage === original.bakedImage)
@@ -681,11 +682,14 @@ final class LiquifyRasterLogicTests: XCTestCase {
             let ids = manager.layers.map(\.id), selected = manager.selection?.path
             manager.history.removeAll()
             MemoryBudget.shared.availableOverrideBytes = 1
-            switch action {
-            case "move": manager.beginMove()
-            case "duplicate": manager.beginDuplicate()
-            default:
-                if case .baked = manager.bakeLayer(id: baker) { XCTFail("Bake must wait for the held pixels to land") }
+            // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+            JobClass.$outsideAJob.withValue(.later) {
+                switch action {
+                case "move": manager.beginMove()
+                case "duplicate": manager.beginDuplicate()
+                default:
+                    if case .baked = manager.bakeLayer(id: baker) { XCTFail("Bake must wait for the held pixels to land") }
+                }
             }
             XCTAssertTrue(manager.floatingPiece?.pieceImage === piece.pieceImage, "\(action) keeps the refused held picture")
             XCTAssertEqual(manager.floatingPiece?.transform, piece.transform, "\(action) preserves its displacement")
@@ -713,12 +717,15 @@ final class LiquifyRasterLogicTests: XCTestCase {
                 "PREMISE: the frame action leaves the held cel rather than ticking inside it")
             manager.history.removeAll()
             MemoryBudget.shared.availableOverrideBytes = 1
-            switch action {
-            case "resize": XCTAssertFalse(manager.resizeCanvas(to: CGSize(width: 96, height: 96)))
-            case "frame": manager.currentFrame = original.endFrame
-            case "layer": manager.currentLayerIndex = 1
-            case "delete": manager.deleteLayer(at: 0)
-            default: manager.selectEyedropper()
+            // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+            JobClass.$outsideAJob.withValue(.later) {
+                switch action {
+                case "resize": XCTAssertFalse(manager.resizeCanvas(to: CGSize(width: 96, height: 96)))
+                case "frame": manager.currentFrame = original.endFrame
+                case "layer": manager.currentLayerIndex = 1
+                case "delete": manager.deleteLayer(at: 0)
+                default: manager.selectEyedropper()
+                }
             }
             XCTAssertEqual(manager.canvasSize, canvasSize, "\(action) must wait for the held landing")
             XCTAssertEqual(manager.currentLayerIndex, 0)
@@ -748,9 +755,12 @@ final class LiquifyRasterLogicTests: XCTestCase {
         var completionCalls = 0
         var landed: URL?
         MemoryBudget.shared.availableOverrideBytes = 1
-        let decision = ProjectStore.save(manager, to: url) { destination in
-            completionCalls += 1
-            landed = destination
+        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+        let decision = JobClass.$outsideAJob.withValue(.later) {
+            ProjectStore.save(manager, to: url) { destination in
+                completionCalls += 1
+                landed = destination
+            }
         }
         XCTAssertEqual(decision, .refused, "the actual save entry refuses its snapshot while pixels cannot land")
         XCTAssertEqual(completionCalls, 1, "Refusal terminates exactly one attempt synchronously")
@@ -770,7 +780,8 @@ final class LiquifyRasterLogicTests: XCTestCase {
         let session = try held(manager, layer: 0)
         XCTAssertNil(session.placement.backing, "PREMISE: the final allocation follows an unposed pixel picture")
         MemoryBudget.shared.availableOverrideBytes = 1
-        manager.commitLiquify(session)
+        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+        JobClass.$outsideAJob.withValue(.later) { manager.commitLiquify(session) }
         XCTAssertTrue(manager.layers[0].cels[0].raster === source.raster)
         XCTAssertTrue(manager.layers[0].cels[0].bakedImage === source.bakedImage)
         XCTAssertEqual(manager.history.currentCost, 0)

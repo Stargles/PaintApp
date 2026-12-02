@@ -301,15 +301,17 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(try rendered(restored), try rendered(moved))
     }
 
-    func testExpandedNormalStrokePreviewRefusesBeforeAllocatingBeyondItsBudget() throws {
+    /// A live preview is an answer (TODO 13): a full-stroke rewalk window larger than the compositor's
+    /// texture budget is still made — charged to `MemoryBudget`, never refused by a side cap.
+    func testExpandedNormalStrokePreviewIsMadePastTheTextureBudget() throws {
         let ink = stroke([CGPoint(x: 20, y: 64), CGPoint(x: 900, y: 64)])
         let definition = gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)])
         let procedure = LiquifyProcedure(deformation: definition, selectedIDs: nil, poses: [:],
             window: CGRect(x: 40, y: 40, width: 60, height: 60), canvasSize: CGSize(width: 1024, height: 256))
         CompositorBudget.budgetOverrideBytes = 1
         defer { CompositorBudget.budgetOverrideBytes = nil }
-        XCTAssertNil(procedure.presentation([.stroke(ink)], placement: .identity))
-        XCTAssertTrue(procedure.hasFailed, "a full-stroke rewalk window must not evade the shared picture budget")
+        XCTAssertNotNil(procedure.presentation([.stroke(ink)], placement: .identity), "the preview is made")
+        XCTAssertFalse(procedure.hasFailed, "and the procedure has not failed")
     }
 
     func testNonlinearMappingCarriesEverySensorAndParentDabWalk() {

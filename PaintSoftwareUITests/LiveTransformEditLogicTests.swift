@@ -548,7 +548,10 @@ final class LiveTransformEditLogicTests: XCTestCase {
         defer { MemoryBudget.shared.availableOverrideBytes = previousHeadroom }
         let bytes = CompositorBudget.textureBytes(for: recipe.canvasSize)
         MemoryBudget.shared.availableOverrideBytes = bytes * 6
-        let fallback = try XCTUnwrap(recipe.compositeMovingBands(for: edit, budgetBytes: bytes * 32))
+        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
+        let fallback = try XCTUnwrap(JobClass.$outsideAJob.withValue(.later) {
+            recipe.compositeMovingBands(for: edit, budgetBytes: bytes * 32)
+        })
         XCTAssertNil(fallback.cel, "the budget can fit the split, but current headroom refuses it")
         let expected = try XCTUnwrap(recipe.compositeBands(budgetBytes: bytes * 32))
         XCTAssertEqual(maxChannelDelta(try XCTUnwrap(fallback.images[1]), try XCTUnwrap(expected[1])), 0)
