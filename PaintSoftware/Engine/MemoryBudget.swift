@@ -18,9 +18,11 @@ import Synchronization
 ///   waits for more.
 ///
 /// **Who may take what** (item 9 (b), (c)):
-/// - R1 (`JobClass.answer`, the answer to what the artist just did) may evict anything not on screen,
-///   and is the only class that may take the **reserve** (`answerReserveBytes`: one picture
-///   at the open canvas, at most a fifth of the budget) or go below a feature's **floor**.
+/// - R1 (`JobClass.answer`, the answer to what the artist just did) may evict anything not on screen
+///   that can be made again, read back or written out first, and is the only class that may take the
+///   **reserve** (`answerReserveBytes`: one picture at the open canvas, at most a fifth of the budget) or
+///   go below a feature's **floor**. **An answer is never refused** (`makeRoomLocked`): what eviction
+///   cannot free is granted past the budget, and background work waits until it is handed back.
 /// - R2 and R3 evict only what is `.unlikely` to be used and can be rebuilt or reloaded — never a
 ///   `.never` entry (user data: an undo step), never below a floor, never into the reserve. What does
 ///   not fit is refused at once; the job keeps what it had and asks again later, holding nothing.
@@ -143,8 +145,8 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     static let deviceTotalBytes = totalBytes(appLimitBytes: appLimitBytes)
 
     /// The one budget the app runs under. A memory warning lets go of half of what can be got back
-    /// (`MemoryPressurePolicy`) and leaving the foreground all of it; a refused allocation trims like
-    /// a warning. What is on screen stays, and so does what cannot be got back.
+    /// (`MemoryPressurePolicy`) and leaving the foreground all of it. What is on screen stays, and so
+    /// does what cannot be got back.
     static let shared: MemoryBudget = {
         let budget = MemoryBudget(totalBytes: deviceTotalBytes)
         MemoryPressure.startObservingSystemEvents()
@@ -174,7 +176,8 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 .mapValues { $0.reduce(0) { $0 + $1.storedBytes } }.filter { $0.value >= 1 << 20 }
                 .sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")
             + " refusedBy:" + refusalsBySite.sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value)" }
-                .joined(separator: ";") + " signalledBy:" + MemoryPressure.refusalSitesField
+                .joined(separator: ";") + " overdrafts:" + (overdraftsBySize.isEmpty ? "none"
+                : overdraftsBySize.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";"))
     }
     private var grantsBySite: [String: Int] = [:]
     /// Refusals by asking site and class, since launch — `refusedBy:` in the census.
@@ -188,16 +191,12 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     var peakHeldBytes: Int { lockState(); defer { condition.unlock() }; return peakHeld }
     private var peakHeld = 0
 
-    /// **The answer to memory pressure** (`MemoryPressurePolicy`): a warning or a refusal lets go of
-    /// half of everything not on screen, in the eviction order — so pictures that can be made again go
+    /// **The answer to memory pressure** (`MemoryPressurePolicy`): the system's warning lets go of half
+    /// of everything not on screen, in the eviction order — so pictures that can be made again go
     /// first; leaving the foreground lets go of everything that can be got back.
     ///
-    /// **Only the system's own warning reaches an undo step** (undo last). A refusal — one allocation
-    /// the host or this budget would not make — keeps them: the budget has already evicted what the
-    /// asker may, so trimming undo for it would let R2/R3 take the artist's work at one remove, and
-    /// MEASURED in the fast tier, one impossible fill render (a 2³¹-pixel row) cost the artist an undo
-    /// step with 12 KiB held of 888 MiB. A background keeps them too: the history survives a trip to
-    /// another app. `workRefused` says so in its own contract.
+    /// **Only the system's own warning reaches an undo step** (undo last). A background keeps them: the
+    /// history survives a trip to another app.
     func trim(for level: MemoryPressure.Level) {
         lockState()
         let keepsNever = level != .warning
@@ -205,7 +204,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             .filter { $0.storedNextUse != .now && !(keepsNever && $0.isNever) }.reduce(0) { $0 + $1.storedBytes }
         let target = MemoryPressurePolicy.budget(level, normalBytes: held)
         let victims = victimsLocked(need: held - target, asker: .answer, ignoringFloors: true, keeping: nil,
-                                    sparingNever: keepsNever)
+                                    sparingNever: keepsNever, takingNever: !keepsNever)
         condition.unlock()
         victims.forEach { $0.evict() }
     }
@@ -513,19 +512,22 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         }
     }
 
-    /// Whether `bytes` can be allocated now as an answer — evicting what an answer may — without
-    /// holding them: for work that measures as it goes (the mend meter, a fill's list) and checks each
-    /// step against what is left. A job that knows its size up front holds a `Grant` instead.
-    func makeRoom(for bytes: Int) -> Bool {
+    /// Whether `bytes` can be allocated now in the asking job's class — evicting what that class may —
+    /// without holding them: for work that measures as it goes (the mend meter, a fill's list) and
+    /// checks each step against what is left. A job that knows its size up front holds a `Grant`
+    /// instead. **Always true for an answer** (`makeRoomLocked`).
+    func makeRoom(for bytes: Int, as asker: JobClass = .current) -> Bool {
         guard bytes > 0 else { return true }
-        return fits(bytes, asker: .answer)
+        return fits(bytes, asker: asker)
     }
 
     /// Whether `bytes` fit as `asker` now, evicting what it may, without holding them.
     private func fits(_ bytes: Int, asker: JobClass) -> Bool {
         lockState()
         while true {
-            if roomLocked(for: bytes, asker: asker) { condition.unlock(); return true }
+            if roomLocked(for: bytes, asker: asker) || makeRoomLocked(bytes, asker: asker) {
+                condition.unlock(); return true
+            }
             guard withinTheReserveLocked(bytes, asker: asker) else { condition.unlock(); return false }
             let victims = victimsLocked(need: max(bytes - freeLocked(asker), 1), asker: asker, ignoringFloors: false,
                                         keeping: nil, wholeOrNothing: true)
@@ -577,7 +579,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     private func reserve(_ bytes: Int, asker: JobClass, site: String) -> Bool {
         lockState()
         while true {
-            if roomLocked(for: bytes, asker: asker) {
+            if roomLocked(for: bytes, asker: asker) || makeRoomLocked(bytes, asker: asker) {
                 grantedBytes += bytes
                 grantsBySite[site, default: 0] += bytes
                 peakHeld = max(peakHeld, residentBytes + grantedBytes)
@@ -604,6 +606,43 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             return false
         }
     }
+
+    /// **An answer is never refused for memory** (TODO.md queue (13), owner, Dec 2: *"Why would I ever
+    /// want to be denied an action i made?"*). When `bytes` do not fit, everything an answer may take
+    /// goes first, in the one order (`victimsLocked`) — pictures that can be made again, memos, kept
+    /// pixels, undo pictures written to disk on the way out (`UndoHistory.pictures`) — until both the
+    /// budget and the device's valve have room, or nothing is left to take. Then the bytes are granted
+    /// anyway: the budget is the share of the app's limit planned for (`canvasFraction`), not the limit,
+    /// and an answer is one bounded piece of work — a picture, a fill's window, a patch — that hands its
+    /// bytes back when it lands. R2 and R3 see the overdraft as a full budget and wait, holding nothing,
+    /// until it is returned (`roomReturned`). False, with nothing changed, for R2 and R3. Caller holds the
+    /// lock; it is released while victims are evicted.
+    private func makeRoomLocked(_ bytes: Int, asker: JobClass) -> Bool {
+        guard asker == .answer else { return false }
+        // More than the whole app may hold: no eviction can make that room, so none is made for it — the
+        // allocation itself fails, and costs nobody a picture on the way (a 2³¹-pixel row, the fast tier).
+        let couldEverFit = Double(bytes) <= Double(total) / Self.canvasFraction
+        while couldEverFit, !roomLocked(for: bytes, asker: .answer) {
+            let available = available ?? Self.deviceAvailableNow()
+            let valveShort = available > 0 ? bytes * 2 - available + 1 : 0
+            let victims = victimsLocked(need: max(bytes - freeLocked(.answer), valveShort, 1), asker: .answer,
+                                        ignoringFloors: false, keeping: nil)
+            guard !victims.isEmpty else { break }
+            condition.unlock()
+            victims.forEach { $0.evict() }
+            lockState()
+        }
+        if !roomLocked(for: bytes, asker: .answer) {
+            overdraftCount += 1
+            overdraftsBySize["\(bytes >> 20)MiB", default: 0] += 1
+        }
+        return true
+    }
+
+    /// Answers granted past what eviction could free since launch — `overdrafts:` in the census.
+    var overdrafts: Int { lockState(); defer { condition.unlock() }; return overdraftCount }
+    private var overdraftCount = 0
+    private var overdraftsBySize: [String: Int] = [:]
 
     // MARK: - Internals
 
@@ -685,11 +724,14 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// picture on the way (MEASURED in the fast tier: a fill render the size of 2³¹ pixels emptied the
     /// history before it was refused). Caller holds the lock.
     private func victimsLocked(need: Int, asker: JobClass, ignoringFloors: Bool, keeping kept: Entry?,
-                               wholeOrNothing: Bool = false, sparingNever: Bool = false) -> [Entry] {
+                               wholeOrNothing: Bool = false, sparingNever: Bool = false,
+                               takingNever: Bool = false) -> [Entry] {
         guard need > 0 else { return [] }
         let candidates = entries.values.compactMap(\.entry).filter { entry in
             guard entry !== kept, entry.storedNextUse != .now, !(sparingNever && entry.isNever) else { return false }
-            if asker == .answer { return true }
+            // An answer takes the artist's data only by writing it out (an entry with a `spill`); only the
+            // system's own warning may drop it (`trim(for:)`).
+            if asker == .answer { return !entry.isNever || entry.spill != nil || takingNever }
             // R2 and R3: only what nobody expects to use, and only what can be got back.
             return entry.storedNextUse == .unlikely && !entry.isNever
         }.sorted { a, b in

@@ -119,6 +119,9 @@ final class ActionRecorder: ObservableObject {
     private var persistedRevision = -1
     private var ringPersistTimer: Timer?
     private var pendingCanvasFlight: DispatchWorkItem?
+    /// A flight save owed to an error notice, and every notice raised while it waits.
+    private var pendingNoticeFlight: DispatchWorkItem?
+    private var pendingNoticeCodes: [String] = []
     /// The editor the flight ring is watching, for a dump's header. Updated on every `startFlight`,
     /// which each editor appearance calls.
     private var flightContext: (canvasSize: CGSize?, projectName: String) = (nil, "")
@@ -235,7 +238,8 @@ final class ActionRecorder: ObservableObject {
 
     /// Puts the ring on disk as a recording of its own, `flight-<date>.jsonl`, beside the others in
     /// the Actions menu's list. `trigger` goes into the header: `"canvas"` when `CanvasTouchAudit` found
-    /// the canvas not answering a hand, `"manual"` for the menu row.
+    /// the canvas not answering a hand, `"notice:<code>"` when an error notice appeared (`noticeRaised`),
+    /// `"manual"` for the menu row.
     ///
     /// The lines are built and written off the main thread — five thousand of them is milliseconds of
     /// string building. The list and the badge catch up when the file is on disk.
@@ -260,8 +264,9 @@ final class ActionRecorder: ObservableObject {
                                      tap: tapReport, url: url,
                                      flight: [("trigger", .str(trigger)), ("events", .int(entries.count)),
                                               ("seconds", .num(now - base))])
-        // A finding is a diagnosis for us and nothing the artist can act on.
-        let notice = trigger == "canvas" ? nil : "Saved the last 90 s"
+        // A finding or a notice's recording is a diagnosis for us and nothing the artist can act on: only
+        // the menu row's own save says so on screen.
+        let notice = trigger == "manual" ? "Saved the last 90 s" : nil
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let text = Self.flightText(header: header, tool: tool, entries: entries, base: base)
             let written = FileManager.default.createFile(atPath: url.path, contents: Data(text.utf8))
@@ -302,6 +307,26 @@ final class ActionRecorder: ObservableObject {
         let work = DispatchWorkItem { [weak self] in self?.saveFlight(trigger: "canvas") }
         pendingCanvasFlight = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+    }
+
+    /// **An error notice appeared** (`CanvasNotice.isFailure`; TODO.md queue (13), owner, Dec 2: save a
+    /// recording every time one does). Writes the notice into the ring and saves the ring a second
+    /// later — once what followed is in it — as `flight-…` with trigger `notice:<code>`: one file per
+    /// burst, every notice raised while it waits named in the same trigger. Says nothing on screen;
+    /// the notice already has.
+    func noticeRaised(_ code: String) {
+        emit("notice", [("code", .str(code))])
+        pendingNoticeCodes.append(code)
+        guard pendingNoticeFlight == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let codes = self.pendingNoticeCodes
+            self.pendingNoticeFlight = nil
+            self.pendingNoticeCodes = []
+            self.saveFlight(trigger: "notice:" + codes.joined(separator: ","))
+        }
+        pendingNoticeFlight = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
     // MARK: - Start / stop

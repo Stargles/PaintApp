@@ -47,22 +47,6 @@ enum MemoryPressure {
         case warning
         /// Off screen — give back everything.
         case background
-        /// **The host has just refused an allocation outright** — a canvas-sized bitmap CoreGraphics
-        /// would not make (`VectorCanvas.renderLocalContent`, TODO (86)). Every cache answers it as a
-        /// `.warning`, since nothing says "short of memory" more plainly; `CanvasManager` answers it
-        /// by telling the artist, which is the one thing a warning does not do. The picture that was
-        /// being made was not made, so a message is owed.
-        case allocationRefused
-        /// **A piece of work the artist asked for was declined for want of memory** — a warp, a
-        /// pose bake or any other pass that stopped at `CompositorBudget`'s limits and returned nothing
-        /// (`ImageWarp.rasterImage`). Caches give back as for a warning, but undo history is left
-        /// alone: nothing was drawn badly, one action was refused, and the artist's earlier steps are
-        /// exactly what they need to keep. `CanvasManager` answers it with
-        /// `CanvasNotice.Kind.workNeedsMoreMemory`.
-        case workRefused
-
-        /// How much to give back: a refusal is as short as a warning.
-        var trims: Level { self == .background ? .background : .warning }
     }
 
     /// A registration's handle. Dropping it unregisters, so a responder's lifetime is its owner's and
@@ -93,28 +77,15 @@ enum MemoryPressure {
     /// then called outside it, so a cache that registers or unregisters from inside its own response
     /// cannot deadlock.
     ///
-    /// **A refusal reaches the responders only when the refused work was an answer** (R1, the result of
-    /// what the artist just did — SCHEDULER_DESIGN.md §3: "An R1 that cannot fit even after eviction
-    /// says so through the existing notices"). Background work (R2 prefetch, R3 bakes) that does not fit
-    /// is the manager working as designed: it has already evicted what that class may, the work holds
-    /// nothing and asks again later, and nothing the artist did went undone. Delivering it made every
-    /// cache give back half of what it held *for* background work — pictures the next answer needs —
-    /// and put a banner up for each retry: MEASURED on a 5000² five-layer scene, sixty edits raised
-    /// `workNeedsMoreMemory` 7 times and `outOfMemoryToDraw` 3 times, every one from an R2 or R3 refusal
-    /// (`signalledBy:`), with no answer refused and the undo history holding 1 MiB (TODO (9)(h)).
-    static func signal(_ level: Level, file: StaticString = #fileID, line: UInt = #line) {
-        let refusal = level == .allocationRefused || level == .workRefused
-        let asker = JobClass.current
+    /// **Only the host says it is short.** A refusal of the app's own is not a level: an answer is never
+    /// refused (`MemoryBudget.makeRoomLocked`, TODO.md queue (13)), and background work that does not fit
+    /// waits, holding nothing — so nothing the app does tells every cache to give back, and nothing the
+    /// app does puts up a banner about memory.
+    static func signal(_ level: Level) {
         lock.lock()
         let snapshot = responders
-        if refusal {
-            let name = ("\(file)" as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")
-            refusalSites["\(level == .workRefused ? "work" : "alloc")@\(name):\(line)/R\(asker.rawValue + 1)", default: 0] += 1
-        }
-        let delivered = !refusal || asker == .answer
-        if delivered { signalCount += 1 }
+        signalCount += 1
         lock.unlock()
-        guard delivered else { return }
         for responder in snapshot { responder.respond(level) }
     }
 
@@ -138,14 +109,6 @@ enum MemoryPressure {
     private static var responders: [(id: Int, name: String, respond: (Level) -> Void)] = []
     private static var nextID = 0
     private static var signalCount = 0
-    private static var refusalSites: [String: Int] = [:]
-
-    /// Every refusal signalled since launch, by the line that signalled it — the census's
-    /// `signalledBy:`, so a notice the artist saw is traced to the work that was refused.
-    static var refusalSitesField: String {
-        lock.lock(); defer { lock.unlock() }
-        return refusalSites.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";")
-    }
 
     private static func unregister(_ id: Int) {
         lock.lock()
@@ -194,8 +157,8 @@ enum MemoryPressurePolicy {
     /// their drawing, so the memory manager trims undo steps last on a warning and keeps them on a
     /// background (`MemoryBudget.trim(for:)`).
     static func budget(_ level: MemoryPressure.Level, normalBytes: Int) -> Int {
-        switch level.trims {
-        case .warning, .allocationRefused, .workRefused: return max(0, normalBytes / 2)
+        switch level {
+        case .warning: return max(0, normalBytes / 2)
         case .background: return 0
         }
     }

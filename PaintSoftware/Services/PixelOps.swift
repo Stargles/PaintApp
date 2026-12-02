@@ -39,7 +39,7 @@ enum PixelOps {
         let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
         guard width > 0, height > 0 else { return nil }
         let bytesPerRow = width * 4, count = bytesPerRow * height
-        // A refusal is the caller's to name (`MemoryPressure.signal`): what was refused differs.
+        // Admitted in the asking job's class: an answer is never refused, background work may be.
         guard let grant = MemoryBudget.shared.admit(count, file: file, line: line), let buffer = calloc(count, 1) else { return nil }
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         guard let cg = CGContext(data: buffer, width: width, height: height, bitsPerComponent: 8,
@@ -651,11 +651,9 @@ enum PixelOps {
             return true
         }
         guard completed else { return nil }
-        guard let image else {
-            // The one budget refused the picture: the work, not a draw, needed more memory.
-            MemoryPressure.signal(.workRefused)
-            return nil
-        }
+        // The one budget refused the picture (background work only — an answer is never refused):
+        // nothing is made, and the work is asked again later.
+        guard let image else { return nil }
         return (image, kept: true)
     }
 

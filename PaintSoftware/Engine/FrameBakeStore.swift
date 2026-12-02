@@ -496,8 +496,8 @@ nonisolated final class FrameBakeStore {
     /// traps when the host refuses the bytes — Foundation's initialiser is a `fatalError` on a nil
     /// `malloc`, and that is the trap the owner's iPad logged on the bake queue (`Data.init(count:)`
     /// under `loadDecoded`, 2026-09-08) while a canvas-sized frame was being decoded with no memory
-    /// left. The caller treats a refusal as a miss, and `MemoryPressure` is told (`.allocationRefused`)
-    /// so the caches trim and the artist hears why. Admitted by the one budget, and charged for as
+    /// left. The caller treats a refusal as a miss and the frame already shown stays. Admitted by the
+    /// one budget (in the reader's class: an answer is never refused there), and charged for as
     /// long as the pixels live — the ring, the screen or a playback tick may hold them after the ring
     /// lets go. `DecodedFrame` rather than `CGImage`: `makeImage()` wraps the same `Data` in a
     /// `CGDataProvider` and copies nothing.
@@ -506,13 +506,9 @@ nonisolated final class FrameBakeStore {
         guard let count = pixelByteCount(width: size.width, height: size.height, bytesPerRow: size.width * 4) else {
             throw ReadFailure.invalid
         }
-        guard let grant = MemoryBudget.shared.admit(count) else {
-            MemoryPressure.signal(.allocationRefused)
-            throw ReadFailure.allocationRefused
-        }
+        guard let grant = MemoryBudget.shared.admit(count) else { throw ReadFailure.allocationRefused }
         guard let bytes = malloc(count) else {
             grant.release()
-            MemoryPressure.signal(.allocationRefused)
             throw ReadFailure.allocationRefused
         }
         var out = Data(bytesNoCopy: bytes, count: count, deallocator: .custom { pointer, _ in

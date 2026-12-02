@@ -137,8 +137,9 @@ final class PlaycheckGateUITests: PaintUITestCase {
 
         XCTAssertTrue(openFillPanel(app))
         app.buttons["toolbar.fillButton"].tap()
-        canvas.coordinate(withNormalizedOffset: onHost(paper, 0.5, OwnersScene.row(layer: 0, frame: 3) + OwnersScene.rowStep / 2)).tap()
-        Thread.sleep(forTimeInterval: 2)
+        let fillPoint = onHost(paper, 0.5, OwnersScene.row(layer: 0, frame: 3) + OwnersScene.rowStep / 2)
+        canvas.coordinate(withNormalizedOffset: fillPoint).tap()
+        XCTAssertTrue(waitUntil(canvas, fillPoint, isInk, timeout: 20), "the fill landed where it was tapped")
         phase(app, "fill")
 
         let undo = app.buttons["sideToolbar.undoButton"]
@@ -150,6 +151,29 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertEqual(readFrameLabel(app)?.total, OwnersScene.frames, "the undos stayed inside this session's edits")
         phase(app, "4 undos")
 
+        // Move: frame 5's stroke of layer 1, lassoed with the rectangle, lifted, dragged right and set down.
+        let row = OwnersScene.row(layer: 0, frame: 4)
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangle = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
+        rectangle.tap()
+        dragOnCanvas(app, from: onHost(paper, 0.05, row - 0.03), to: onHost(paper, 0.5, row + 0.03))
+        app.buttons["toolbar.moveButton"].tap()
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the loop into a box")
+        let grab = canvas.coordinate(withNormalizedOffset: at(0.3, layer: 0, frame: 4))
+        grab.press(forDuration: 0.5, thenDragTo: grab.withOffset(CGVector(dx: canvas.frame.width * paper.width * 0.1, dy: 0)),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        app.buttons["moveBar.doneButton"].tap()
+        // The stroke runs 0.15–0.85 of the paper; the loop took 0.15–0.5 of it, now 0.25–0.6.
+        XCTAssertTrue(waitUntil(canvas, at(0.19, layer: 0, frame: 4), { !self.isInk($0) }, timeout: 20),
+                      "the moved piece left where it was")
+        XCTAssertTrue(waitUntil(canvas, at(0.3, layer: 0, frame: 4), isInk, timeout: 20),
+                      "and is set down a tenth of the paper right")
+        XCTAssertTrue(waitUntil(canvas, at(0.85, layer: 0, frame: 4), isInk, timeout: 20),
+                      "and the stroke outside the loop stayed")
+        attachScreenshot(XCUIScreen.main, "playcheck-moved")
+        phase(app, "move")
+
         try panAboveTheDock(app, canvas, stagger: 0)
         Thread.sleep(forTimeInterval: 1)
         phase(app, "pan")
@@ -159,6 +183,11 @@ final class PlaycheckGateUITests: PaintUITestCase {
         Thread.sleep(forTimeInterval: 2)
         attachScreenshot(XCUIScreen.main, "playcheck-zoomed")
         phase(app, "zoom in and out")
+
+        // TODO.md queue (13): nothing in the routine may raise a notice but an undo's own report.
+        let notices = readField(app, "notices:").split(separator: ";").map(String.init)
+            .filter { $0 != "none" && !$0.hasPrefix("historyUndo=") && !$0.hasPrefix("historyRedo=") }
+        XCTAssertEqual(notices, [], "no notice in the routine — notices: \(readField(app, "notices:"))")
 
         let attachment = XCTAttachment(string: phases.joined(separator: "\n"))
         attachment.name = "Measured footprints by phase"

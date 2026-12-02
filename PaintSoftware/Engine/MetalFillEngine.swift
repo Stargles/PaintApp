@@ -172,10 +172,8 @@ final class MetalFillEngine {
         let needed = MetalFillSession.predictedBytes(width: width, height: height,
                                                      isLasso: lassoMask != nil)
         // Admitted by the one budget (SCHEDULER.md rule 5) and held for the session's life — a fill is
-        // an R1 answer, so a refusal is said at once, never waited out.
-        guard let grant = MemoryBudget.shared.admit(needed, as: .answer) else {
-            return .noHeadroom(needed: needed, available: MemoryBudget.shared.deviceAvailableBytes)
-        }
+        // an R1 answer, which the budget never refuses: it makes room (`MemoryBudget.makeRoomLocked`).
+        let grant = MemoryBudget.shared.admit(needed, as: .answer)
         guard width > 0, height > 0, width <= 16_383, height <= 16_383,
               referenceRGBA.count >= width * height * 4,
               lassoMask.map({ $0.count >= width * height }) ?? true,
@@ -234,8 +232,6 @@ final class MetalFillEngine {
     /// had checked.
     enum SessionOutcome {
         case ready(MetalFillSession)
-        /// The window is within budget but the process cannot afford the allocation at this moment.
-        case noHeadroom(needed: Int, available: Int)
         /// Metal declined, or the arguments do not describe a canvas.
         case unavailable(needed: Int)
 

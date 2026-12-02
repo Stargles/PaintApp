@@ -194,39 +194,17 @@ struct CanvasNotice: Identifiable, Equatable {
         /// would be a banner on every ordinary merge in the app.
         case mergedAsPixels
 
-        /// **The fill tool could not get the memory it needs, and used to say nothing at all.**
-        ///
-        /// `MetalFillSession` allocates 38 bytes per working pixel for a bucket fill and up to 46 for
-        /// a lasso one (MEASURED, RENDER.md §5 stage 7). `MetalFillEngine.makeSession` refuses when
-        /// `CompositorBudget.hasHeadroom` declines, and used to return a bare nil when `makeBuffer`
-        /// came back nil — so the artist tapped the bucket and *nothing happened*, with no error and
-        /// no mark. This is that refusal given a voice.
-        ///
-        /// Since TODO (86) the working set is a window of the canvas sized to fit `fillBudgetBytes`
-        /// (`FillWindow`), so no canvas is too large to fill and the only refusal left is the
-        /// moment's: the process cannot afford the window right now. The artist's next act is to
-        /// close something else, and the message says so. `MetalFillEngine.SessionOutcome` still
-        /// tells a debugger whether it was the valve or Metal itself.
+        /// **The system itself would not make the fill's buffers** — `MetalFillSession` came back nil
+        /// from Metal (`MetalFillEngine.SessionOutcome.unavailable`), which used to be a tap that did
+        /// nothing at all. The memory manager never refuses a fill (`MemoryBudget.makeRoomLocked`,
+        /// TODO.md queue (13)), so this is the device failing after the manager made room — a bug to
+        /// find, which is why raising it saves a recording (`CanvasManager.raise`).
         case fillNeedsMoreMemory
 
         /// Results of the vector layer's single, undoable Mend All Fills edit.
         case fillsMended(Int)
         case noFillGapsToMend
         case fillMendingExceedsBudget
-
-        /// **A canvas-sized picture could not be drawn because the host refused the memory for it** —
-        /// `MemoryPressure.Level.allocationRefused`, raised by `VectorCanvas.renderLocalContent` when
-        /// CoreGraphics will not make a bitmap the size of the canvas. Before TODO (86) this trapped
-        /// (`EXC_BREAKPOINT` under `VectorCanvas.rasterize`, four times in the owner's iPad logs at
-        /// 6000²); now the frame is skipped and this says so. The artist's next act is to work
-        /// smaller or close something else, which the message names.
-        case outOfMemoryToDraw
-
-        /// **An action was declined because this canvas is too big for the memory left** — a move,
-        /// warp or transform whose working set did not fit `CompositorBudget`, which used to return
-        /// nothing and leave the artist with a tap that did nothing (AUDIT-2026-11-16 §2). Raised
-        /// through `MemoryPressure.Level.workRefused`; nothing is changed.
-        case workNeedsMoreMemory
 
         /// **The undo history dropped its oldest steps to stay inside the memory budget.** Said once
         /// per document (`UndoHistory.onStepsDropped`); at a very large canvas a single step is most of
@@ -436,9 +414,7 @@ struct CanvasNotice: Identifiable, Equatable {
         case .fillsMended(let count): return "Mended \(count) \(count == 1 ? "fill" : "fills")."
         case .noFillGapsToMend: return "No fill gaps could be mended with the current settings and reference layers."
         case .fillMendingExceedsBudget: return "Couldn't mend all fills — this layer is too large for one edit. Nothing was changed."
-        case .workNeedsMoreMemory: return "Not enough memory to do that at this size — nothing was changed. Try a smaller canvas or fewer layers, or close other apps."
         case .undoHistoryTrimmed:  return "Undo history is short on a canvas this large — the oldest steps were dropped to save memory."
-        case .outOfMemoryToDraw:   return "This iPad ran out of memory drawing a canvas this large — some of the picture was skipped. Work at a smaller size, or close other apps."
         case .drawingSourceUnavailable: return "This picture couldn't be prepared right now. Your drawing was kept — try again."
         case .videoBakeRefused(let refusal): return "Couldn't bake — \(refusal.phrase)."
         case .videoTimingRefused: return "Couldn't change the video timing — try a shorter crop or a different speed. Nothing was changed."
@@ -567,7 +543,7 @@ struct CanvasNotice: Identifiable, Equatable {
         // other apps" is not this app's to do.
         case .fillNeedsMoreMemory: return nil
         case .fillsMended, .noFillGapsToMend, .fillMendingExceedsBudget: return nil
-        case .outOfMemoryToDraw, .undoHistoryTrimmed, .workNeedsMoreMemory: return nil
+        case .undoHistoryTrimmed: return nil
         case .drawingSourceUnavailable, .nodeInputLimit: return nil
         // Nor this one. An unreadable file has no fix this app can offer, and a crop with nothing
         // decodable in it is undone from the block's own edge handles or Adjust Speed row, neither
@@ -609,6 +585,28 @@ struct CanvasNotice: Identifiable, Equatable {
         }
     }
 
+    /// **Something went wrong** — the notices `CanvasNoticeBanner` marks with the warning triangle, as
+    /// against guidance about what the artist's own gesture caught or reports of what an action did.
+    /// Every one raised saves the flight recorder's last 90 seconds (`CanvasManager.raise`; TODO.md
+    /// queue (13), owner, Dec 2: a recording every time an error notice appears), so the report is on
+    /// the iPad before anyone asks for it.
+    var isFailure: Bool {
+        switch kind {
+        case .saveFailed, .resizeRefused, .flipRefused, .fillNeedsMoreMemory, .fillMendingExceedsBudget,
+             .undoHistoryTrimmed, .drawingSourceUnavailable, .videoBakeRefused, .videoTimingRefused,
+             .repeatPeriodRefused, .poseBakeRefused, .bakeRefused, .mergeNeedsADrawingBelow:
+            return true
+        case .noLayers, .hiddenLayer, .noDrawingSurface, .historyUndo, .historyRedo, .nothingToPick,
+             .nothingPaintedThere, .nothingEnclosed, .nothingWhollyInside, .nothingToSubtractFrom,
+             .nothingTappedToSubtractFrom, .cannotEditDerivedSelection, .cannotMoveDerivedFrame,
+             .editShownOnRelease, .onlyPartOfAnAnimationGroup, .animationGroupNotAlone, .resizeResampled,
+             .mergedAsPixels, .fillsMended, .noFillGapsToMend, .nodeInputLimit, .streamBakeRefused,
+             .bakedWithLeftovers, .recordingRefused, .recordingArmed, .animationGroupMembershipChanged,
+             .animationGroupEditRefused, .keyframesCropped, .moveOutsideTransformBlock, .effectBoxOutsideBlock:
+            return false
+        }
+    }
+
     /// The banner's `accessibilityValue` — what `CanvasNoticeBanner` puts on the identifier instead
     /// of the sentence, so a test can assert on the case rather than the wording (see `Kind`'s doc).
     /// Matches the three blocker cases' old `String`-enum `rawValue` verbatim, so the existing
@@ -640,8 +638,6 @@ struct CanvasNotice: Identifiable, Equatable {
         case .fillsMended: return "fillsMended"
         case .noFillGapsToMend: return "noFillGapsToMend"
         case .fillMendingExceedsBudget: return "fillMendingExceedsBudget"
-        case .outOfMemoryToDraw: return "outOfMemoryToDraw"
-        case .workNeedsMoreMemory: return "workNeedsMoreMemory"
         case .undoHistoryTrimmed: return "undoHistoryTrimmed"
         case .drawingSourceUnavailable: return "drawingSourceUnavailable"
         case .nodeInputLimit: return "nodeInputLimit"

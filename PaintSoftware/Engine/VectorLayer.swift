@@ -6187,7 +6187,6 @@ nonisolated final class VectorCanvas {
             }
             guard drawn, let pixels = image.cgImage, image.scale == 1, image.imageOrientation == .up,
                   CGFloat(pixels.width) == window.width, CGFloat(pixels.height) == window.height else {
-                MemoryPressure.signal(.allocationRefused)
                 return false
             }
             image.draw(in: window)
@@ -6586,10 +6585,7 @@ nonisolated final class VectorCanvas {
         for attempt in 0..<2 {
             guard let rect = picture.pixelRect(of: clip), rect.byteCount * inPlaceShare <= picture.byteCount
             else { return .declined }
-            guard let patch = PixelPatch(rect: rect, scale: picture.scale) else {
-                MemoryPressure.signal(.allocationRefused)
-                return .stopped
-            }
+            guard let patch = PixelPatch(rect: rect, scale: picture.scale) else { return .stopped }
             picture.copy(into: patch)
             var walked: Walk?
             _ = patch.draw { cg in
@@ -6619,10 +6615,7 @@ nonisolated final class VectorCanvas {
         for attempt in 0..<2 {
             guard let rect = picture.pixelRect(of: clip), rect.byteCount * inPlaceShare <= picture.byteCount
             else { return .declined }
-            guard let patch = PixelPatch(rect: rect, scale: picture.scale) else {
-                MemoryPressure.signal(.allocationRefused)
-                return .stopped
-            }
+            guard let patch = PixelPatch(rect: rect, scale: picture.scale) else { return .stopped }
             var walked: Walk?
             _ = patch.draw { cg in
                 cg.clip(to: clip)
@@ -6746,10 +6739,7 @@ nonisolated final class VectorCanvas {
     /// for pointer swaps only; the copies are made with the picture held, never the canvas.
     private func commitInPlace(_ result: RenderResult, plan: RenderPlan, picture: LayerPicture,
                                patch: PixelPatch) -> UIImage? {
-        guard let replaced = PixelPatch(rect: patch.rect, scale: picture.scale) else {
-            MemoryPressure.signal(.allocationRefused)
-            return nil
-        }
+        guard let replaced = PixelPatch(rect: patch.rect, scale: picture.scale) else { return nil }
         var answer: UIImage?
         var keptBytes: Int?
         let wrote = picture.exclusively(timeout: Self.writeWait) {
@@ -6779,10 +6769,7 @@ nonisolated final class VectorCanvas {
             UIImage(cgImage: patch.cgImage, scale: picture.scale, orientation: .up)
                 .draw(in: patch.canvasRect, blendMode: .copy, alpha: 1)
             return true
-        }) else {
-            MemoryPressure.signal(.allocationRefused)
-            return nil
-        }
+        }) else { return nil }
         let image = copy.image
         lock.lock()
         install(result, image: image, from: plan)
@@ -7482,8 +7469,9 @@ nonisolated final class VectorCanvas {
     /// `ran=false`, an empty image, `cgImage == nil`); `walked` stayed an implicitly unwrapped nil
     /// and this function trapped in `walk`, which is the `EXC_BREAKPOINT` the owner's iPad logged
     /// four times at 6000² under `VectorCanvas.rasterize`. A refused bitmap is now a refused render:
-    /// nothing is installed, the caller draws nothing this once, and `MemoryPressure` is told so the
-    /// caches trim and the artist is shown why (`CanvasNotice.Kind.outOfMemoryToDraw`).
+    /// nothing is installed and the picture already shown stays. The budget never refuses an answer
+    /// (`MemoryBudget.makeRoomLocked`), so for the render of what the artist just did this is the host
+    /// itself failing, not the memory manager; background work is asked again later.
     private static func renderLocalContent(size: CGSize, resolution: CGFloat = 1,
                                            elements: [VectorElement], quality: RenderQuality = .full,
                                            over base: UIImage? = nil,
@@ -7524,11 +7512,7 @@ nonisolated final class VectorCanvas {
         }
         let image = asPicture ? LayerPicture.draw(size: size, scale: resolution, draw)?.image
             : PixelOps.drawImage(size: size, scale: resolution, draw)
-        guard let walked, let image, image.cgImage != nil else {
-            // A cancelled walk is not a refused bitmap: nothing to tell the caches.
-            if !cancelled() { MemoryPressure.signal(.allocationRefused) }
-            return nil
-        }
+        guard let walked, let image, image.cgImage != nil else { return nil }
         return LocalContent(image: image, escaped: walked.escaped, measured: walked.measured,
                             dabCount: walked.dabCount)
     }

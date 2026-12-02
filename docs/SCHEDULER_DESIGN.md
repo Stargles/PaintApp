@@ -163,7 +163,8 @@ stays and the load runs as a promoted R2 job (counted: `r1DiskWaits` must be 0).
 **A job asks once.** `Need.bytes` is the peak; admission grants it whole or not at all; sub-allocations draw from
 that grant (`workspace`), so nothing is refused half-way and **no job holding memory ever waits for more**.
 R2/R3 that do not fit stay queued holding nothing and are re-tried when bytes are returned (an event, not a
-0.05 s poll). An R1 that cannot fit even after eviction says so through the existing notices.
+0.05 s poll). **An R1 is never refused** (owner, Dec 2, TODO (13)): it evicts what it may and is granted the
+rest past the budget — see "S4 as built".
 
 **Tiers**: memory → **disk** (one `PictureStore`: tiled LZ4, 512×512 tiles, SHA-256 content key) → **rebuild**.
 - *Evict* drops the bytes if a file or rebuild exists; *spill* (R3) writes first. Spill only when
@@ -538,10 +539,28 @@ undo steps; a refusal or going to the background keeps them.
 **Who may take what.** R1 alone may take the **reserve** — one picture at the open canvas, at most a fifth of the
 budget (a picture and a half left the bake no room to start) — and go below a feature's floor (`setFloor`). R2/R3
 are held back only by what free memory plus answer-evictable pictures fall short of the reserve (a free-only reserve
-refused the bake's 190 MiB peak at 174). Admissions are whole or nothing (`victimsLocked(wholeOrNothing:)`); a request
-past the reserve bound evicts nothing; `settle()` repeats until it fits, since evicting a picture a job still holds
-frees nothing. The window draw's Core Graphics shrink copy is counted (`BakedFrameWindow.shrinkFilter`). The census
-names grants by site (`grantsBy`).
+refused the bake's 190 MiB peak at 174). R2/R3 admissions are whole or nothing (`victimsLocked(wholeOrNothing:)`); a
+request past the reserve bound evicts nothing; `settle()` repeats until it fits, since evicting a picture a job still
+holds frees nothing. The window draw's Core Graphics shrink copy is counted (`BakedFrameWindow.shrinkFilter`). The
+census names grants by site (`grantsBy`).
+
+**An answer is never refused for memory (owner, Dec 2, TODO (13)); nothing is ever half done.** An R1 ask — `admit`,
+`makeRoom`, a fill's session, a picture, a patch, a Move's piece — that does not fit the budget *or the device valve*
+(`os_proc_available_memory() > 2 × ask`) evicts in the one order everything an answer may take: whatever can be
+rebuilt or read back, and the undo pictures written to disk on the way out (`UndoHistory.pictures`, `spill`). An
+answer never takes a `.never` entry it cannot write out (an undo step's record); only the system's own warning may.
+What eviction cannot free is then **granted past the budget** (`makeRoomLocked`, `overdrafts:` in the census): the
+budget is the planned share of the limit, an answer is one bounded job that hands its bytes back, and R2/R3 see the
+overdraft as a full budget and wait, holding nothing. An ask larger than the whole app limit evicts nothing. `makeRoom`
+asks in the calling job's class (it was always R1). R2/R3 that do not fit wait and retry; they never deliver a part.
+**Deleted:** `MemoryPressure.Level.allocationRefused` / `.workRefused` and every `signal` of them (a refusal of the
+app's own tells no cache to give back), the `outOfMemoryToDraw` and `workNeedsMoreMemory` notices, the fill's
+`noHeadroom` outcome, `CelContentPicture.rendered`'s texture-budget cap, the census's `signalledBy:`. **Every error
+notice** (`CanvasNotice.isFailure`, the warning-triangle ones) saves the flight recorder's last 90 s, trigger
+`notice:<codes>`, one file per burst (`ActionRecorder.noticeRaised`). **The gate**: the simulator runs as the device
+(`-uiTestAppLimitMiB`: budget and a live valve, limit less footprint; `-uiTestBallastMiB` stands in for what the
+simulator does not count in the app); `LongEditSessionMemoryUITests` fills and Moves on the 5000² scene that full,
+and it and the playcheck (which now fills, Moves and checks both landed) fail on any notice but an undo's report.
 
 **Diagnostics added:** `FootprintGapSampler` (footprint vs what the budget holds, one instant) and
 `LargeAllocationLedger` (who holds the gap, by call stack; simulator only, `-uiTestAllocationLedger`). **The ledger

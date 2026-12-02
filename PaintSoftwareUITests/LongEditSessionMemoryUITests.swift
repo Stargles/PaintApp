@@ -13,9 +13,8 @@ import XCTest
 /// stood that many edits ago.
 final class LongEditSessionMemoryUITests: PaintUITestCase {
 
-    /// Notices that say memory ran short — none may be raised by ordinary work.
-    private static let memoryNotices = ["outOfMemoryToDraw", "workNeedsMoreMemory", "undoHistoryTrimmed",
-                                        "fillNeedsMoreMemory", "fillMendingExceedsBudget"]
+    /// What the session's own undos and redos report — the only notices ordinary work may raise.
+    private static let reports = ["historyUndo", "historyRedo"]
 
     /// Twelve boxes in the two bands of open paper between frame 1's rows of layers 1–3, each `side` wide.
     private struct Box {
@@ -48,11 +47,14 @@ final class LongEditSessionMemoryUITests: PaintUITestCase {
         }
     }
 
-    private func memoryNoticesRaised(_ app: XCUIApplication) -> [String] {
+    /// Every notice raised this session other than an undo's or a redo's report (TODO.md queue (13): the
+    /// gate fails on any notice).
+    private func noticesRaised(_ app: XCUIApplication) -> [String] {
         let field = readField(app, "notices:")
         XCTAssertFalse(field.hasPrefix("?("), "PREMISE: canvas.host publishes notices:")
+        guard field != "none" else { return [] }
         return field.split(separator: ";").map(String.init).filter { entry in
-            Self.memoryNotices.contains { entry.hasPrefix($0 + "=") }
+            !Self.reports.contains { entry.hasPrefix($0 + "=") }
         }
     }
 
@@ -89,7 +91,7 @@ final class LongEditSessionMemoryUITests: PaintUITestCase {
             XCTAssertTrue(waitUntil(canvas, at(box.centre), isInk, timeout: 20), "box \(index)'s fill is drawn")
             print("LONGEDIT box \(index): notices=\(readField(app, "notices:")) budget=\(readField(app, "budget:"))"
                   + " heldBy=\(readField(app, "heldBy:")) grants=\(readField(app, "grantsBy:"))"
-                  + " refusedBy=\(readField(app, "refusedBy:")) signalledBy=\(readField(app, "signalledBy:"))")
+                  + " refusedBy=\(readField(app, "refusedBy:")) overdrafts=\(readField(app, "overdrafts:"))")
         }
         // Setting the fill down: a tool switch commits the adjustable fill.
         choose(app, "toolbar.brushButton", panel: brushPanel)
@@ -101,7 +103,7 @@ final class LongEditSessionMemoryUITests: PaintUITestCase {
                               "box \(index)'s fill landed whole: \(point) inside it is ink")
             }
         }
-        XCTAssertEqual(memoryNoticesRaised(app), [], "no memory notice in sixty edits — notices: \(readField(app, "notices:"))")
+        XCTAssertEqual(noticesRaised(app), [], "no notice in sixty edits — notices: \(readField(app, "notices:"))")
 
         // Undo all but the first box's five edits: fifty-five presses, nearly all of them past the
         // steps the manager keeps in memory. After each box's five, that box is gone and the one
@@ -127,78 +129,74 @@ final class LongEditSessionMemoryUITests: PaintUITestCase {
         XCTAssertTrue(redo.waitForExistence(timeout: 5))
         redo.tap()
         XCTAssertTrue(waitUntil(canvas, at(boxes[0].centre), isInk, timeout: 20), "redo puts the oldest fill back")
-        XCTAssertEqual(memoryNoticesRaised(app), [], "no memory notice through the undos — notices: \(readField(app, "notices:"))")
+        XCTAssertEqual(noticesRaised(app), [], "no notice through the undos — notices: \(readField(app, "notices:"))")
         print("LONGEDIT end: notices=\(readField(app, "notices:")) budget=\(readField(app, "budget:"))"
               + " heldBy=\(readField(app, "heldBy:"))")
     }
 
-    /// **Fill and Move on the owner's scene with the iPad nearly full complete whole, and say nothing**
+    /// **Move and fill on the owner's scene with the iPad nearly full complete whole, and say nothing**
     /// (TODO.md queue (13), owner, Dec 2: *"ipad out of memory, cant perform action … Happens when I fill
     /// or move things"*). The simulator runs as an iPad 9 (`-uiTestAppLimitMiB 1850`: the budget sized
     /// from it and the device valve live, the limit less the app's own footprint), with ballast standing
     /// in for what the device spends that the simulator does not count in the app (GPU textures, the
-    /// screen's surfaces) — so the app sits as near its limit as the owner's does. Cold start: a box is
-    /// drawn and filled, then lassoed with the Select tool's rectangle, lifted with Move, dragged and set
-    /// down. Asserted at the pixels: the fill is whole, the box is where it was dragged and gone from
-    /// where it was; and no notice of any kind was raised.
-    func testFillAndMoveWithTheiPadNearlyFullCompleteWholeAndRaiseNoNotice() throws {
-        let ballast = ProcessInfo.processInfo.environment["PAINTAPP_BALLAST_MIB"] ?? "700"
+    /// screen's surfaces) — so the app sits as near its limit as the owner's does. Cold start: frame 1's
+    /// stroke on layer 1 is lassoed with the Select tool's rectangle, lifted with Move, dragged right and
+    /// set down; then the open paper is filled, which redraws the whole layer. Asserted at the pixels: the
+    /// stroke left where it was and arrived where it was dragged, the fill reaches every corner of the
+    /// paper; and no notice of any kind was raised.
+    func testMoveAndFillWithTheiPadNearlyFullCompleteWholeAndRaiseNoNotice() throws {
+        let ballast = ProcessInfo.processInfo.environment["PAINTAPP_BALLAST_MIB"] ?? "850"
         let (app, canvas) = launchOwnersScene(["-uiTestAppLimitMiB", "1850", "-uiTestBallastMiB", ballast])
-        waitForEveryFrameBaked(app)
+        // Not the whole bake: with the device this full the bake waits for room (R3 work may wait), and
+        // the artist works on the frame in front of him meanwhile.
+        let shown = NSPredicate { _, _ in
+            let frames = self.framesShown(app, canvas, x: 0.8)
+            return frames.count >= 3 && frames.allSatisfy { $0 == "0" }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 60),
+                       .completed, "PREMISE: frame 1 is drawn: \(framesShown(app, canvas, x: 0.8))")
         let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
-        func at(_ point: (Double, Double)) -> CGVector { onHost(paper, point.0, point.1) }
+        func at(_ x: Double, _ y: Double) -> CGVector { onHost(paper, x, y) }
         func census(_ what: String) {
             print("PRESSURE \(what): notices=\(readField(app, "notices:")) budget=\(readField(app, "budget:"))"
                   + " gap=\(readField(app, "gap:")) heldBy=\(readField(app, "heldBy:"))"
-                  + " refusedBy=\(readField(app, "refusedBy:")) signalledBy=\(readField(app, "signalledBy:"))")
+                  + " refusedBy=\(readField(app, "refusedBy:")) overdrafts=\(readField(app, "overdrafts:"))")
         }
-        census("baked")
-        let box = boxes()[1]
-        setBrushSize(app, tool: "brush", normalized: 0.3)
-        app.buttons["toolbar.brushButton"].tap()
-        let brushPanel = app.scrollViews["brushPanel.groupList"]
-        XCTAssertTrue(brushPanel.waitForNonExistence(timeout: 5), "PREMISE: the brushes menu closes")
-        let overshoot = 0.012
-        for side in [((box.minX, box.minY - overshoot), (box.minX, box.maxY + overshoot)),
-                     ((box.minX - overshoot, box.maxY), (box.maxX + overshoot, box.maxY)),
-                     ((box.maxX, box.maxY + overshoot), (box.maxX, box.minY - overshoot)),
-                     ((box.maxX + overshoot, box.minY), (box.minX - overshoot, box.minY))] {
-            drawLine(on: canvas, from: at(side.0), to: at(side.1))
-        }
-        XCTAssertTrue(waitUntil(canvas, at(box.leftSide), isInk, timeout: 20), "the box's strokes are drawn")
-        choose(app, "toolbar.fillButton", panel: app.sliders["fillPanel.edgeOverlapSlider"])
-        canvas.coordinate(withNormalizedOffset: at(box.centre)).tap()
-        for point in box.inside {
-            XCTAssertTrue(waitUntil(canvas, at(point), isInk, timeout: 20), "the fill landed whole: \(point) is ink")
-        }
-        census("filled")
-        choose(app, "toolbar.brushButton", panel: brushPanel)
+        census("frame 1 shown")
 
-        // Select → Rectangle around the box, Move, drag it a third of a box-gap right, Done.
+        // Move: the stroke runs 0.15–0.85 of the paper; the rectangle takes all of it, and it goes a
+        // twentieth of the paper right.
+        let row = OwnersScene.row(layer: 0, frame: 0)
+        XCTAssertTrue(waitUntil(canvas, at(0.17, row), isInk, timeout: 20), "PREMISE: the stroke starts at 0.15")
+        XCTAssertTrue(waitUntil(canvas, at(0.88, row), { !self.isInk($0) }, timeout: 20), "PREMISE: and ends at 0.85")
         app.buttons["toolbar.selectButton"].tap()
         let rectangle = app.buttons["selectPanel.mode.rectangle"]
         XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
         rectangle.tap()
-        let margin = 0.025
-        dragOnCanvas(app, from: at((box.minX - margin, box.minY - margin)), to: at((box.maxX + margin, box.maxY + margin)))
+        dragOnCanvas(app, from: at(0.1, row - OwnersScene.rowStep / 2), to: at(0.9, row + OwnersScene.rowStep / 2))
         app.buttons["toolbar.moveButton"].tap()
         XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the loop into a box")
         census("lifted")
-        let shift = 0.045
-        let start = canvas.coordinate(withNormalizedOffset: at(box.centre))
-        start.press(forDuration: 0.5, thenDragTo: start.withOffset(CGVector(dx: canvas.frame.width * paper.width * shift, dy: 0)),
-                    withVelocity: .slow, thenHoldForDuration: 0.5)
-        census("dragged")
+        let grab = canvas.coordinate(withNormalizedOffset: at(0.5, row))
+        grab.press(forDuration: 0.5, thenDragTo: grab.withOffset(CGVector(dx: canvas.frame.width * paper.width * 0.05, dy: 0)),
+                   withVelocity: .slow, thenHoldForDuration: 0.5)
         app.buttons["moveBar.doneButton"].tap()
-        XCTAssertTrue(waitUntil(canvas, at((box.maxX + shift, (box.minY + box.maxY) / 2)), isInk, timeout: 20),
-                      "the box's right side is set down where it was dragged")
-        XCTAssertTrue(waitUntil(canvas, at(box.leftSide), { !self.isInk($0) }, timeout: 20),
-                      "the box's left side is gone from where it was")
-        for point in box.inside.map({ ($0.0 + shift, $0.1) }) {
-            XCTAssertTrue(waitUntil(canvas, at(point), isInk, timeout: 20), "the moved fill is whole: \(point) is ink")
-        }
-        attachScreenshot(XCUIScreen.main, "fill-and-move-nearly-full")
+        XCTAssertTrue(waitUntil(canvas, at(0.17, row), { !self.isInk($0) }, timeout: 20), "the stroke left where it was")
+        XCTAssertTrue(waitUntil(canvas, at(0.88, row), isInk, timeout: 20), "and is set down where it was dragged")
+        attachScreenshot(XCUIScreen.main, "moved-nearly-full")
         census("set down")
-        XCTAssertEqual(readField(app, "notices:"), "none", "no notice of any kind through the fill and the Move")
+
+        // Fill: the open paper above the rows, which runs round every stroke to every edge.
+        choose(app, "toolbar.fillButton", panel: app.sliders["fillPanel.edgeOverlapSlider"])
+        canvas.coordinate(withNormalizedOffset: at(0.5, 0.08)).tap()
+        let between = (row + OwnersScene.row(layer: 1, frame: 0)) / 2
+        assertAboveTheDock(app, canvas, dy: at(0.5, between).dy, "the fill's lowest probe")
+        for point in [(0.5, 0.08), (0.03, 0.15), (0.97, 0.15), (0.03, between), (0.5, between), (0.97, between)] {
+            XCTAssertTrue(waitUntil(canvas, at(point.0, point.1), isInk, timeout: 20),
+                          "the fill reached \(point) — the whole of the open paper")
+        }
+        attachScreenshot(XCUIScreen.main, "filled-nearly-full")
+        census("filled")
+        XCTAssertEqual(noticesRaised(app), [], "no notice of any kind through the Move and the fill")
     }
 }

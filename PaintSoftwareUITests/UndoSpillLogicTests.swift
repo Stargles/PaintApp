@@ -144,18 +144,28 @@ final class UndoSpillLogicTests: XCTestCase {
         XCTAssertEqual(budget.entryBytes(named: "busy"), 1000, "a spill that could not write keeps the bytes")
     }
 
-    /// **A refusal reaches the caches and the artist only when it refused an answer** (R1). Background
-    /// work that does not fit waits for room; it neither trims what an answer needs nor raises a notice.
-    func testOnlyAnAnswersRefusalIsDelivered() {
-        var heard: [MemoryPressure.Level] = []
-        let token = MemoryPressure.register("UndoSpillLogicTests") { heard.append($0) }
-        defer { withExtendedLifetime(token) {} }
-        JobClass.$outsideAJob.withValue(.soon) { MemoryPressure.signal(.workRefused) }
-        JobClass.$outsideAJob.withValue(.later) { MemoryPressure.signal(.allocationRefused) }
-        XCTAssertEqual(heard, [], "R2 and R3 refusals are the manager's to retry, not the artist's to hear")
-        MemoryPressure.signal(.allocationRefused)
-        JobClass.$outsideAJob.withValue(.later) { MemoryPressure.signal(.warning) }
-        XCTAssertEqual(heard, [.allocationRefused, .warning], "an answer's refusal, and any warning, are delivered")
+    /// **An answer short of room writes the artist's work out; it never drops it** (TODO.md queue (13)).
+    /// Of two `.never` entries — undo pictures that can be written to disk, and an undo step's own record
+    /// that cannot — the answer takes the first by writing it out and leaves the second, then is granted
+    /// what is still short past the budget. Background work takes neither.
+    func testAnAnswerWritesUndoOutAndNeverDropsWhatCannotBeWritten() {
+        let budget = MemoryBudget(totalBytes: 100)
+        budget.spiller = { $0() }
+        var written = 0, dropped = false
+        let pictures = budget.entry("pictures", nextUse: .soon(rank: 1), comesBack: .never,
+                                    spill: { written += 1; return true },
+                                    evict: { budget.spiller { written += 1 } })
+        pictures.update(bytes: 40)
+        let record = budget.entry("record", nextUse: .unlikely, comesBack: .never) { dropped = true }
+        record.update(bytes: 40)
+        XCTAssertNil(budget.admit(60, as: .later), "background work takes no undo")
+        XCTAssertEqual(written, 0)
+        let grant = budget.admit(60, as: .answer)
+        XCTAssertNotNil(grant, "an answer is granted")
+        XCTAssertEqual(written, 1, "the pictures were written out to make its room")
+        XCTAssertFalse(dropped, "and the record that cannot be written was kept")
+        XCTAssertEqual(budget.overdrafts, 1, "the 40 still short is granted past the budget")
+        withExtendedLifetime((pictures, record, grant)) {}
     }
 
     /// **Undo from disk against Undo from memory, at the owner's canvas** — a 5000² picture version read

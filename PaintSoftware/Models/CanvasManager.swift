@@ -2211,6 +2211,7 @@ final class CanvasManager: ObservableObject {
         let raised = CanvasNotice(kind)
         noticesRaised[raised.code, default: 0] += 1
         notice = raised
+        if raised.isFailure { ActionRecorder.shared.noticeRaised(raised.code) }
     }
 
     /// **Every notice raised in this session, by code** — `notices:` on `canvas.host`, so a test asks
@@ -2362,12 +2363,6 @@ final class CanvasManager: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
 
-    /// Holds this document's registration with `MemoryPressure`; releasing it unregisters, so a
-    /// closed document stops answering warnings the moment it is deallocated. A `NotificationCenter`
-    /// subscription needed the same lifetime and got it from `cancellables`; this is that, one seam
-    /// along.
-    private var memoryPressureToken: MemoryPressure.Token?
-
     /// `historyBudget` is the manager the undo steps are charged to: the one budget, or a test's own
     /// when it must hold undo to a size the rendering it also does would not fit in.
     init(historyBudget: MemoryBudget = .shared) {
@@ -2389,23 +2384,9 @@ final class CanvasManager: ObservableObject {
         // a warning trims them after every picture that can be made again, a background keeps them.
         // What this document owes the artist when that happens: the toolbar's `canUndo`/`canRedo`
         // mirrors refreshed, and one notice.
-        //
-        // **A refused allocation is told to the artist**: it means a canvas-sized picture was not drawn
-        // (`VectorCanvas.renderLocalContent`), and a frame silently skipped is CLAUDE.md's refusal with
-        // no notice. Registered on this object rather than statically, because a notice belongs to a
-        // document; a Combine-free token, removed on deinit.
         history.onStacksChanged = { [weak self] in self?.refreshUndoRedoState() }
         history.onStepsDropped = { [weak self] _ in
             DispatchQueue.main.async { self?.raise(.undoHistoryTrimmed) }
-        }
-        MemoryPressure.startObservingSystemEvents()
-        memoryPressureToken = MemoryPressure.register("CanvasNotices") { [weak self] level in
-            guard level.trims == .warning else { return }
-            DispatchQueue.main.async {
-                guard let self else { return }
-                if level == .workRefused { self.raise(.workNeedsMoreMemory) }
-                if level == .allocationRefused { self.raise(.outOfMemoryToDraw) }
-            }
         }
     }
 

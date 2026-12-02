@@ -88,11 +88,7 @@ nonisolated final class CelContentPicture {
         // The image/provider and the presenter's two surfaces share this window's lifetime.
         let workingBytes = CompositorBudget.textureBytes(
             for: CGSize(width: output.width * scale, height: output.height * scale)) * 4
-        guard workingBytes <= CompositorBudget.textureBudgetBytes,
-              MemoryBudget.shared.makeRoom(for: workingBytes) else {
-            MemoryPressure.signal(.allocationRefused)
-            return nil
-        }
+        guard MemoryBudget.shared.makeRoom(for: workingBytes) else { return nil }
         var completed = true
         let image = UIGraphicsImageRenderer(size: output.size, format: PixelOps.transparentFormat(scale: scale)).image { context in
             completed = draw(into: context.cgContext,

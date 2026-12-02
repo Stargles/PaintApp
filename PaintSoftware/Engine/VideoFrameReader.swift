@@ -466,7 +466,7 @@ final class VideoFrameSource {
     /// closes pipes; background releases both. The ring's normal admission ceiling stays unchanged.
     private func respond(to level: MemoryPressure.Level) {
         ownership.lock()
-        let retired = retireLocked(keepingRing: level.trims != .background)
+        let retired = retireLocked(keepingRing: level != .background)
         ownership.unlock()
         withExtendedLifetime(retired) {}
     }

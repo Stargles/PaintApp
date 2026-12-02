@@ -65,9 +65,11 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(seen.last, 1, "and again after the last, so it ends on what the history holds")
     }
 
-    /// **R2 and R3 can never take an undo step** — it is the artist's work and comes back from nowhere;
-    /// an answer can, and only after every picture that can be made again.
-    func testOnlyAnAnswerTakesAnUndoStepAndOnlyAfterWhatCanBeRebuilt() throws {
+    /// **Nothing that asks for room takes an undo step** — it is the artist's work and comes back from
+    /// nowhere. R2 and R3 are refused; an answer takes every picture that can be made again and is then
+    /// granted the rest past the budget (TODO.md queue (13): a direct action is never refused for memory),
+    /// with the history whole.
+    func testNoAskerTakesAnUndoStepAndAnAnswerIsGrantedPastTheBudgetInstead() throws {
         let budget = MemoryBudget(totalBytes: 100)
         let history = UndoHistory(budget: budget)
         history.record(step(40))
@@ -79,10 +81,14 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertNil(budget.admit(50, as: .later), "background work takes no undo step")
         XCTAssertFalse(memoEvicted, "and a request it cannot meet costs nothing on the way to its refusal")
         XCTAssertEqual(history.undoStack.count, 2)
-        let answer = try XCTUnwrap(budget.admit(70, as: .answer))
+        let answer = try XCTUnwrap(budget.admit(70, as: .answer), "an answer is never refused")
         XCTAssertTrue(memoEvicted, "an answer takes the memo, which can be made again, first")
-        XCTAssertEqual(history.undoStack.count, 1, "and then lets the older step go")
+        XCTAssertEqual(history.undoStack.count, 2, "and no undo step: the rest is granted past the budget")
+        XCTAssertEqual(budget.overdrafts, 1, "which the census counts")
+        XCTAssertEqual(budget.heldBytes, 130, "60 of undo and the 70 granted")
+        XCTAssertNil(budget.admit(1, as: .later), "background work waits while an answer holds the overdraft")
         answer.release()
+        XCTAssertNotNil(budget.admit(1, as: .later), "and is admitted once it is handed back")
     }
 
     /// **A memory warning trims undo after the caches; leaving the foreground keeps it.**
@@ -102,10 +108,6 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(history.undoStack.count, 3, "and half of the rest was the memo alone")
         budget.trim(for: .warning)
         XCTAssertEqual(history.undoStack.count, 2, "a second warning reaches the oldest undo step, never the newest")
-        budget.trim(for: .allocationRefused)
-        budget.trim(for: .workRefused)
-        XCTAssertEqual(history.undoStack.count, 2,
-                       "a refusal keeps undo: the budget already took what the asker may, and undo is not R2/R3's")
     }
 
     // MARK: - The eviction order and the reserve (S4)
@@ -125,7 +127,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
                     entry("shown", .now, .rebuild(ms: 500))]
         let grant = try XCTUnwrap(budget.admit(80, as: .answer))
         XCTAssertEqual(evicted, ["decode", "walk", "far frame", "next frame"])
-        XCTAssertNil(budget.admit(1, as: .answer), "what is on screen is never taken")
+        XCTAssertNotNil(budget.admit(1, as: .answer), "an answer past everything it may take is still granted")
+        XCTAssertEqual(evicted, ["decode", "walk", "far frame", "next frame"], "and what is on screen is never taken")
         withExtendedLifetime((kept, grant)) {}
     }
 
@@ -739,10 +742,11 @@ final class MemoryBudgetLogicTests: XCTestCase {
     /// at all, and the walk's findings stayed an implicitly unwrapped nil. A row CoreGraphics refuses
     /// on any host — 2³¹ pixels wide — reproduces the refusal without needing the memory to run out.
     ///
-    /// Three things have to be true of the refusal: the render refuses (nil, and installs no memo),
-    /// the seam is signalled as a refusal so every cache trims, and the artist is told.
+    /// Two things have to be true of the refusal: the render refuses (nil, and installs no memo), and
+    /// nothing else happens — no cache is told to give back and no banner goes up, since a bitmap the
+    /// host itself will not make is not the memory manager's to answer (TODO.md queue (13)).
     @MainActor
-    func testARefusedBitmapIsARefusedRenderThatTrimsAndTellsTheArtist() {
+    func testABitmapTheHostRefusesIsARefusedRenderAndNothingElse() {
         defer { VectorRenderCache.removeAll() }
         let manager = CanvasFixture.manager(layerCount: 1)   // registers the notice's responder
         let refusedSize = CGSize(width: 2_147_483_648, height: 1)
@@ -759,15 +763,14 @@ final class MemoryBudgetLogicTests: XCTestCase {
 
         XCTAssertNil(picture, "a refused render must not become a successful blank picture")
         XCTAssertFalse(canvas.hasCachedImage, "…and nothing is memoized under it")
-        XCTAssertEqual(MemoryPressure.signalsDelivered, signalsBefore + 1, "the seam was told")
         XCTAssertNil(canvas.render(quality: .full, ifStillAtVersion: canvas.version),
                      "the version-checked entry answers nil for the refusal, as it does for a moved version")
 
-        let settled = expectation(description: "the responder's hop to main")
+        let settled = expectation(description: "a hop to main, where a notice would land")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { settled.fulfill() }
         wait(for: [settled], timeout: 5)
-        XCTAssertEqual(manager.notice?.code, "outOfMemoryToDraw",
-                       "a picture that was not drawn is said — got \(manager.notice?.code ?? "nothing")")
+        XCTAssertEqual(MemoryPressure.signalsDelivered, signalsBefore, "no cache was told to give back")
+        XCTAssertNil(manager.notice, "and no banner — got \(manager.notice?.code ?? "nothing")")
         withExtendedLifetime(manager) {}
     }
 
@@ -782,17 +785,13 @@ final class MemoryBudgetLogicTests: XCTestCase {
         let directory = BakeFile.Directory(header: header, entries: [])
         XCTAssertThrowsError(try FrameBakeStore.decodeLevel(directory, level: .full, payload: Data()),
                              "a refused allocation is a miss, not a frame")
-        XCTAssertEqual(MemoryPressure.signalsDelivered, signalsBefore + 1, "…and the seam was told")
+        XCTAssertEqual(MemoryPressure.signalsDelivered, signalsBefore, "…and tells no cache to give back")
     }
 
-    /// The refusal trims exactly as a warning does, and is the one level a cache must not mistake
-    /// for a background.
-    func testARefusedAllocationTrimsLikeAWarning() {
-        XCTAssertEqual(MemoryPressurePolicy.budget(.allocationRefused, normalBytes: 100), 50)
+    /// A warning halves what a cache keeps; a background empties it.
+    func testAWarningHalvesACacheAndABackgroundEmptiesIt() {
         XCTAssertEqual(MemoryPressurePolicy.budget(.warning, normalBytes: 100), 50)
         XCTAssertEqual(MemoryPressurePolicy.budget(.background, normalBytes: 100), 0)
-        XCTAssertEqual(MemoryPressure.Level.allocationRefused.trims, .warning)
-        XCTAssertEqual(MemoryPressure.Level.background.trims, .background)
     }
 
     /// **Undo is charged what a step retains, and the old constant was wrong in both directions.**
@@ -1047,35 +1046,20 @@ final class MemoryBudgetLogicTests: XCTestCase {
                              "control: a lasso session really is the bigger of the two")
     }
 
-    /// **A fill the process cannot afford right now is refused with a reason, where it used to be a
-    /// silent nil.**
-    ///
-    /// BUGS.md's census item 3: `MetalFillSession` allocated ~38 bytes per canvas pixel with no
-    /// budget and no headroom check, and at 16383² `makeBuffer` returned nil and the whole gesture
-    /// became a `return nil` nobody told the artist about. CLAUDE.md's "a refusal with no notice",
-    /// reached by another door. Since TODO (86) the static budget shapes the window rather than
-    /// refusing (`FillWindowLogicTests`), so the valve is the one refusal left, and it says why.
-    func testAFillTheProcessCannotAffordIsRefusedWithAReason() throws {
+    /// **A fill on a nearly full iPad is made** (TODO.md queue (13), owner, Dec 2: *"Why would I ever want
+    /// to be denied an action i made?"*). The valve reads exactly twice what the fill's window needs — shut
+    /// — and the session is made all the same: a fill is an answer, and the budget makes room for an
+    /// answer rather than refusing it.
+    func testAFillOnANearlyFullDeviceIsMadeNotRefused() throws {
         let engine = try XCTUnwrap(MetalFillEngine.shared, "no Metal device")
         let side = 256, count = side * side
         let reference = [UInt8](repeating: 0, count: count * 4)
         defer { MemoryBudget.shared.availableOverrideBytes = nil }
-
         let needed = MetalFillSession.predictedBytes(width: side, height: side, isLasso: false)
         MemoryBudget.shared.availableOverrideBytes = needed * 2
-        let refused = engine.makeSession(referenceRGBA: reference, width: side, height: side)
-        XCTAssertTrue(refused.isRefusal, "a session the valve declines must not be made")
-        guard case .noHeadroom(let asked, let available) = refused else {
-            return XCTFail("and the refusal must say why — got \(refused)")
-        }
-        XCTAssertEqual(asked, needed, "the reason must carry what was asked for")
-        XCTAssertEqual(available, needed * 2, "and what the process had")
-
-        // The control, and it is the half that matters: one byte more of room and the same fill is
-        // made. Without it this would pass against an engine that refused every fill.
-        MemoryBudget.shared.availableOverrideBytes = needed * 2 + 1
+        XCTAssertFalse(MemoryBudget.valveAllows(needed, available: needed * 2), "PREMISE: the valve is shut")
         XCTAssertNotNil(engine.makeSession(referenceRGBA: reference, width: side, height: side).session,
-                        "a fill the process can afford must still be made")
+                        "a fill the valve would have declined is made")
     }
 
     /// **A memo *read* keeps a cel alive ahead of one rendered more recently** — the half of the
@@ -1198,35 +1182,29 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime(canvases) {}
     }
 
-    /// **A refused fill tells the artist, where it used to do nothing at all.**
-    ///
-    /// The whole point of `MetalFillEngine.SessionOutcome`: at 16383² `makeBuffer` returned nil, the
-    /// `guard` turned that into `return nil`, and the artist tapped the bucket and got no mark, no
-    /// error and no explanation. Driven through `beginInteractiveFill` rather than through the engine,
-    /// because the thing under test is what reaches the artist and not what the engine returns.
+    /// **A fill tapped on a nearly full iPad lands and says nothing**, end to end through
+    /// `beginInteractiveFill` — what reaches the artist, not what the engine returns. The valve reads one
+    /// byte to spare.
     @MainActor
-    func testARefusedFillRaisesANoticeInsteadOfDoingNothing() throws {
+    func testAFillTappedOnANearlyFullDeviceLandsAndSaysNothing() throws {
         try XCTSkipIf(MetalFillEngine.shared == nil, "no Metal device")
         defer { MemoryBudget.shared.availableOverrideBytes = nil }
         let manager = CanvasFixture.manager(layerCount: 1)
         CanvasFixture.setBakedContent(manager, layerIndex: 0,
                                       CanvasFixture.solidImage(.white,
                                                                rect: CGRect(origin: .zero, size: CanvasFixture.canvasSize)))
-        // A process with one byte to spare: the valve declines whatever the window is.
         MemoryBudget.shared.availableOverrideBytes = 1
 
         manager.notice = nil
         manager.beginInteractiveFill(at: CGPoint(x: 8, y: 8))
         manager.endInteractiveFill()
         manager.waitForFillWork()
-        let settled = expectation(description: "the refusal reaches main")
+        let settled = expectation(description: "anything owed to main has landed")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settled.fulfill() }
         wait(for: [settled], timeout: 5)
 
-        XCTAssertEqual(manager.notice?.code, "fillNeedsMoreMemory",
-                       "a fill that cannot be made must say so — got \(manager.notice?.code ?? "nothing")")
-        XCTAssertFalse(manager.fillGestureActive,
-                       "and the gesture must end, or the sliders stay live over a fill that does not exist")
+        XCTAssertNil(manager.notice, "no notice — got \(manager.notice?.code ?? "nothing")")
+        XCTAssertTrue(manager.fillGestureActive, "the fill is up and adjustable, as with room to spare")
     }
 
     /// **The headroom valve declines a fill the budget allows.** `CompositorBudget.hasHeadroom` is
@@ -1264,17 +1242,21 @@ final class MemoryBudgetLogicTests: XCTestCase {
                           "canvas-sized memory must leave the rest of the app room inside what the gate allows it")
     }
 
-    /// Admission: within the budget a grant, beyond it an R1 answer is refused at once, and a release
-    /// makes the room again.
-    func testAnAnswerIsGrantedWithinTheBudgetRefusedBeyondItAndAdmittedAfterARelease() {
+    /// Admission: within the budget a grant; beyond it, with nothing left to evict, an R1 answer is
+    /// granted past the budget (counted as an overdraft, never refused) while R3 is refused; a release
+    /// gives the bytes back.
+    func testAnAnswerBeyondTheBudgetIsGrantedPastItAndBackgroundWorkIsRefused() {
         let budget = MemoryBudget(totalBytes: 100)
         let first = budget.admit(60, as: .answer)
         XCTAssertNotNil(first)
-        XCTAssertNil(budget.admit(50, as: .answer), "60 + 50 is over 100 and nothing can be evicted")
+        XCTAssertNil(budget.admit(50, as: .later), "60 + 50 is over 100: background work is refused")
         XCTAssertEqual(budget.refusals, 1)
-        first?.release()
         let second = budget.admit(50, as: .answer)
-        XCTAssertNotNil(second, "the release made the room")
+        XCTAssertNotNil(second, "an answer is not: nothing can be evicted, so it is granted past the budget")
+        XCTAssertEqual(budget.refusals, 1)
+        XCTAssertEqual(budget.overdrafts, 1)
+        XCTAssertEqual(budget.heldBytes, 110)
+        first?.release()
         XCTAssertEqual(budget.heldBytes, 50, "a grant let go of is given back, one held is counted")
         withExtendedLifetime(second) {}
     }
@@ -1302,9 +1284,11 @@ final class MemoryBudgetLogicTests: XCTestCase {
         let second = budget.admit(25, as: .answer)
         XCTAssertNotNil(second)
         XCTAssertEqual(evicted, ["newer", "older", "current"], "the rest of the cache, then what is current")
-        XCTAssertNil(budget.admit(16, as: .answer), "40 shown and 45 granted leave 15: what is shown is never evicted")
-        XCTAssertEqual(shown.bytes, 40)
-        withExtendedLifetime((shown, current, older, newer, first, second)) {}
+        let third = budget.admit(16, as: .answer)
+        XCTAssertNotNil(third, "40 shown and 45 granted leave 15: an answer is granted past the budget")
+        XCTAssertEqual(shown.bytes, 40, "and what is shown is never evicted for it")
+        XCTAssertEqual(budget.overdrafts, 1)
+        withExtendedLifetime((shown, current, older, newer, first, second, third)) {}
     }
 
     /// R2/R3 never take the frame about to be played, and main never waits.
@@ -1346,14 +1330,25 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime(full) {}
     }
 
-    /// The device's valve is inside the one budget: a nearly-full iPad refuses what the budget allows.
-    func testTheDeviceValveRefusesWhatTheBudgetWouldAllow() {
+    /// **The device's valve is inside the one budget**: on a nearly full iPad, background work is
+    /// refused what the budget allows; an answer makes room first — everything it may take goes, so the
+    /// device has it back — and is granted.
+    func testTheDeviceValveRefusesBackgroundWorkAndMakesRoomForAnAnswer() {
         let budget = MemoryBudget(totalBytes: 1000)
+        var evicted = false
+        let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 100)) { evicted = true }
+        memo.update(bytes: 10)
         budget.availableOverrideBytes = 150
-        XCTAssertNil(budget.admit(100, as: .answer), "150 left on the device is less than twice 100")
-        XCTAssertNotNil(budget.admit(70, as: .answer), "and more than twice 70")
+        XCTAssertNil(budget.admit(100, as: .later), "150 left on the device is less than twice 100")
+        XCTAssertNotNil(budget.admit(70, as: .later), "and more than twice 70")
+        XCTAssertFalse(evicted, "R3 asking within the valve takes nothing")
+        XCTAssertNotNil(budget.admit(100, as: .answer), "an answer is granted")
+        XCTAssertTrue(evicted, "after what it may take was let go")
+        XCTAssertFalse(budget.makeRoom(for: 100, as: .later))
+        XCTAssertTrue(budget.makeRoom(for: 100, as: .answer))
         budget.availableOverrideBytes = 0
-        XCTAssertTrue(budget.makeRoom(for: 900), "0 available is no information, not no memory")
+        XCTAssertTrue(budget.makeRoom(for: 900, as: .later), "0 available is no information, not no memory")
+        withExtendedLifetime(memo) {}
     }
 
     /// **A picture is counted for as long as its pixels live**, not for as long as a cache names it:
