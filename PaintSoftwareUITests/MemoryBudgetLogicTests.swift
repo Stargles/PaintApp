@@ -1336,12 +1336,12 @@ final class MemoryBudgetLogicTests: XCTestCase {
     func testTheDeviceValveRefusesBackgroundWorkAndMakesRoomForAnAnswer() {
         let budget = MemoryBudget(totalBytes: 1000)
         var evicted = false
-        let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 100)) { evicted = true }
+        let memo = budget.entry("memo", nextUse: .soon(rank: 0), comesBack: .rebuild(ms: 100)) { evicted = true }
         memo.update(bytes: 10)
         budget.availableOverrideBytes = 150
         XCTAssertNil(budget.admit(100, as: .later), "150 left on the device is less than twice 100")
         XCTAssertNotNil(budget.admit(70, as: .later), "and more than twice 70")
-        XCTAssertFalse(evicted, "R3 asking within the valve takes nothing")
+        XCTAssertFalse(evicted, "R3 takes nothing that is wanted soon")
         XCTAssertNotNil(budget.admit(100, as: .answer), "an answer is granted")
         XCTAssertTrue(evicted, "after what it may take was let go")
         XCTAssertFalse(budget.makeRoom(for: 100, as: .later))

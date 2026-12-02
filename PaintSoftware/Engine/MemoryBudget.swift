@@ -428,8 +428,9 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     func settle(keeping kept: Entry? = nil) {
         while true {
             lockState()
+            // The history's own bound (`UndoHistory`): settling may let the oldest undo steps go.
             let victims = victimsLocked(need: residentBytes + grantedBytes - total, asker: .answer,
-                                        ignoringFloors: false, keeping: kept)
+                                        ignoringFloors: false, keeping: kept, takingNever: true)
             condition.unlock()
             guard !victims.isEmpty else { return }
             victims.forEach { $0.evict() }
@@ -618,11 +619,10 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// until it is returned (`roomReturned`). False, with nothing changed, for R2 and R3. Caller holds the
     /// lock; it is released while victims are evicted.
     private func makeRoomLocked(_ bytes: Int, asker: JobClass) -> Bool {
-        guard asker == .answer else { return false }
-        // More than the whole app may hold: no eviction can make that room, so none is made for it — the
-        // allocation itself fails, and costs nobody a picture on the way (a 2³¹-pixel row, the fast tier).
-        let couldEverFit = Double(bytes) <= Double(total) / Self.canvasFraction
-        while couldEverFit, !roomLocked(for: bytes, asker: .answer) {
+        // More than the whole app may hold is not memory pressure but an impossible ask (a corrupt header,
+        // a 2³¹-pixel row): refused as before, and it costs nobody a picture on the way.
+        guard asker == .answer, Double(bytes) <= Double(total) / Self.canvasFraction else { return false }
+        while !roomLocked(for: bytes, asker: .answer) {
             let available = available ?? Self.deviceAvailableNow()
             let valveShort = available > 0 ? bytes * 2 - available + 1 : 0
             let victims = victimsLocked(need: max(bytes - freeLocked(.answer), valveShort, 1), asker: .answer,

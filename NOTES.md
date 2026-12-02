@@ -15,12 +15,19 @@ Simulator: own iPad 9 sim D5BAE8A2-BEEE-4A2F-A728-9FC01BCF1570 (delete when done
 Throwaway worktree ~/PaintWork/PaintApp-dec2-mem-red (detached at 38e4adc0 + copied LongEdit test) used ONLY to
 show red on main; red4.log = run of testMoveAndFillWithTheiPadNearlyFull... on main code (check result). Remove
 that worktree when done (`git worktree remove --force ~/PaintWork/PaintApp-dec2-mem-red`).
-NOT yet run on the fix: fast tier Debug/Release, the new UI test, playcheck, check-ui scripts, pbxproj check, mutation tests.
+RED ON MAIN: red4.log — testMoveAndFillWithTheiPadNearlyFull... on main code: the fill did not reach the paper's
+corner (0.03,0.15) (fill cut short, no notice). GREEN ON FIX: fix1.log — same test passes, census overdrafts
+133–191 MiB on the fill (R1 asks the valve used to refuse). Logic suites NearlyFullDevice/MemoryBudget/UndoSpill
+green (fix2.log, 56 tests).
+NOT yet run: fast tier Debug/Release, playcheck, check-ui scripts, pbxproj check, mutation tests.
 
 ## 3. Decisions and why
 - MemoryBudget.makeRoomLocked: an answer (R1) is never refused — evicts in the one order (budget AND valve
   shortfall), then grants past the budget (overdraft, counted `overdrafts:` census). Ask > whole app limit evicts nothing.
-- Answers never take a `.never` entry without a spill (undo step records); only system warning trim may (`takingNever`).
+- Answers asking never take a `.never` entry without a spill (undo step records); system warning trim and
+  `settle()` (the history's own bound, UndoHistory relies on it) may (`takingNever`).
+- An answer larger than the whole app limit (total/0.48) is still refused (impossible ask, e.g. 60000² bake header;
+  granting it let malloc(14 GB) succeed on the sim and the decoder crashed).
 - makeRoom(for:) now asks in JobClass.current (was always .answer) — else background would overdraft too.
 - Deleted MemoryPressure.Level.allocationRefused/.workRefused + all signal sites, refusalSitesField/signalledBy,
   notices outOfMemoryToDraw + workNeedsMoreMemory, MetalFillEngine `.noHeadroom`, CelContentPicture texture cap,

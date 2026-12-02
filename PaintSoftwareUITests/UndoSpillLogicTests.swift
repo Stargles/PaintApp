@@ -158,13 +158,13 @@ final class UndoSpillLogicTests: XCTestCase {
         pictures.update(bytes: 40)
         let record = budget.entry("record", nextUse: .unlikely, comesBack: .never) { dropped = true }
         record.update(bytes: 40)
-        XCTAssertNil(budget.admit(60, as: .later), "background work takes no undo")
+        XCTAssertNil(budget.admit(70, as: .later), "background work takes no undo")
         XCTAssertEqual(written, 0)
-        let grant = budget.admit(60, as: .answer)
+        let grant = budget.admit(70, as: .answer)
         XCTAssertNotNil(grant, "an answer is granted")
         XCTAssertEqual(written, 1, "the pictures were written out to make its room")
         XCTAssertFalse(dropped, "and the record that cannot be written was kept")
-        XCTAssertEqual(budget.overdrafts, 1, "the 40 still short is granted past the budget")
+        XCTAssertEqual(budget.overdrafts, 1, "the 10 still short is granted past the budget")
         withExtendedLifetime((pictures, record, grant)) {}
     }
 
