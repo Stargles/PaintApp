@@ -30,6 +30,17 @@ Numbers are stable; a gap is a finished item.
    Evidence: `~/PaintWork/dec2-ipad-recordings/` — three `flight-20261201-*` (Save Last 90 Seconds; 194 / 212 / 180
    `outOfMemoryToDraw` mentions) and `recording-20261201-013913` (11 `outOfMemoryToDraw`, 9 "skipped").
    The gate: the long session and the playcheck fail on **any** notice or any skipped/partial result.
+   **Built, NOT merged (Dec 2, `tmp/dec2-mem` head `23dda577`, worktree `~/PaintWork/PaintApp-dec2-mem`, its NOTES.md):**
+   R1 is never refused (evicts in priority order, then grants past the budget, counted as `overdrafts:`); refusal notices
+   `outOfMemoryToDraw`/`workNeedsMoreMemory` and every signal site deleted; flight recording saved on every failure
+   notice; gate (LongEdit + playcheck) fails on any notice. Cause found: `MemoryBudget`'s device check refused when
+   `os_proc_available_memory` < 2× the ask — 0 on the simulator, so the gate never saw it. Release fast tier 5805/0;
+   Debug not re-run after the last test fix; `LongEditSessionMemoryUITests.testSixtyEdits…` not run.
+   **Playcheck RED on one thing: `undoHistoryTrimmed`** — `MemoryBudget.settle(keeping:)` drops the oldest undo steps
+   to get under budget after a cache charges. **Decided from the owner's standing rulings (9(h) (3), (13)):** undo is
+   never dropped for memory — steps past the in-memory few spill to disk (vector steps too, through the save codec),
+   and an R1 shortfall spills undo/caches to disk before any overdraft; only the disk cap drops the oldest. That is the
+   next build on this branch. Risk to watch: an overdraft on a truly full iPad could get the app killed.
 14. **Stroke flicker after lifting is STILL on the iPad (owner, Dec 2, build `a56856d3`).** *"Stroke flickering after i set
    it is STILL here. I believe you said you fixed this last time. It is not. The fact that this broken version was able
    to get onto my ipad in the first place after passing the gate is a failiure. Whatever regression test was set up to

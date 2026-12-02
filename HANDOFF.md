@@ -13,8 +13,9 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 stroke flicker still there, plus a new select feature. Queue now: **TODO 13** (no action ever refused or half-done for
 memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; find why the gate missed it) → **TODO 15**
 (select menu "This layer / All visible layers"), then the Nov 29 order below. Recordings: `~/PaintWork/dec2-ipad-recordings/`.
-**In flight:** TODO 13, one Opus worker on `tmp/dec2-mem` (worktree `~/PaintWork/PaintApp-dec2-mem`, evidence
-`~/PaintWork/dec2-mem-evidence/`); if cut off, read its NOTES.md. Not merged, not installed.
+**TODO 13 built, not merged** on `tmp/dec2-mem` (`23dda577`, worktree `~/PaintWork/PaintApp-dec2-mem`, read its NOTES.md
+and TODO 13): playcheck red only on `undoHistoryTrimmed`; next is undo spill-to-disk instead of trim (decided, see TODO 13),
+then the Debug fast tier, `LongEditSessionMemoryUITests`, playcheck, merge, install. Then 14, 15.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 
