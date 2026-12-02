@@ -7,6 +7,15 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 > Resume PaintSoftware from HANDOFF.md. Read AGENTS.md, CLAUDE.md and the top of TODO.md; verify
 > `main` equals `origin/main`; follow "Resume here".
 
+## Resume here — December 2, 2026 (Toronto)
+
+**Supersedes the order below.** Owner, Dec 2 on `a56856d3` (installed): memory refusals still fire on fill and Move,
+stroke flicker still there, plus a new select feature. Queue now: **TODO 13** (no action ever refused or half-done for
+memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; find why the gate missed it) → **TODO 15**
+(select menu "This layer / All visible layers"), then the Nov 29 order below. Recordings: `~/PaintWork/dec2-ipad-recordings/`.
+**In flight:** TODO 13, one Opus worker on `tmp/dec2-mem` (worktree `~/PaintWork/PaintApp-dec2-mem`, evidence
+`~/PaintWork/dec2-mem-evidence/`); if cut off, read its NOTES.md. Not merged, not installed.
+
 ## Resume here — November 29, 2026 (morning, Toronto)
 
 **The owner's state of mind matters here:** he is tired of finding regressions one by one (*"nearly every thing i try
