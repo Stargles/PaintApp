@@ -8,13 +8,20 @@ new one is whole, reuse existing mechanism); flicker phase in PlaycheckGateUITes
 "bar for done" + playcheck GREEN incl. flicker phase; fast tier Debug+Release; no merge, no install.
 
 ## State
-Branch tmp/dec2-flicker from origin/main 5a1bef17. Nothing committed yet. Evidence: ~/PaintWork/dec2-flicker-evidence/.
+Branch tmp/dec2-flicker from origin/main 5a1bef17. 70c60bd6: probe watches every lifted stroke (not truncated by the
+next strokeBegan); 3 owner-scene quick-stroke tests in InkContinuityUITests + helper layQuickTranslucentStrokes in
+PaintUITestCase. Sim: dec2-flicker-ipad9 (udid in evidence/udid). Evidence: ~/PaintWork/dec2-flicker-evidence/
+(recordrun.sh = simctl recordVideo around a test; strips.py/scan.py = per-frame greys from the video).
+RESULT on main (Release): all 3 owner-scene tests GREEN (6 watched, 0 dips), and the simulator's own screen
+recording (render-server output, ~60 fps) shows NO transient along any stroke, no pressure / nearly full / iPad pace.
 
 ## Decisions and why
 (none yet)
 
 ## Dead ends
-(none yet)
+- lines.py (crop with -ss before -i + 3-row crop) gave garbage transients; use strips.py/scan.py (no -ss).
+- Owner's iPad flight-20261201-014231 (a56856d3, Test1): every lift held->retired in 20-50 ms via
+  committedRender memo; no notHeld/dropped; strokes interleaved with 2-finger nav touches (tiny pans).
 
 ## Live hypotheses
 - Step 1 (from reading): InkContinuityUITests is in NO gate — playcheck runs only PlaycheckGateUITests (draws no
