@@ -40,6 +40,35 @@ enum UITestSeeds {
         CompositorBudget.budgetOverrideBytes = bytes
     }
 
+    /// **Runs the simulator as an iPad with `<n>` MiB for the app, valve and all** —
+    /// `-uiTestAppLimitMiB <n>`, armed first in `PaintApp.init` (before `MemoryBudget.shared` is read).
+    /// The budget is sized from it as on the device, and the device valve reads it less the app's own
+    /// footprint, live (`MemoryBudget.emulatedAppLimitBytes`) — on the simulator that call answers 0,
+    /// so without this no test sees what a nearly full iPad does.
+    ///
+    /// `-uiTestBallastMiB <m>` holds `m` MiB of written memory for the app's life: what the device
+    /// spends that the simulator does not count in the app (GPU textures, the screen's surfaces), so
+    /// a test can put the app as near its limit as the owner's iPad is. Both simulator-only, on
+    /// `applyTextureBudgetOverrideIfRequested`'s rule: a device build reads its own limit.
+    static func applyDeviceLimitIfRequested() {
+        guard ProjectBackupManager.isSimulator
+        else { return }
+        let args = ProcessInfo.processInfo.arguments
+        func mib(_ flag: String) -> Int? {
+            guard let index = args.firstIndex(of: flag), args.index(after: index) < args.endIndex,
+                  let value = Int(args[args.index(after: index)]), value > 0 else { return nil }
+            return value << 20
+        }
+        if let limit = mib("-uiTestAppLimitMiB") { MemoryBudget.emulatedAppLimitBytes = limit }
+        if let ballast = mib("-uiTestBallastMiB"), let bytes = malloc(ballast) {
+            memset(bytes, 1, ballast)
+            ballastBytes = bytes
+        }
+    }
+
+    /// The ballast, held for the process's life.
+    nonisolated(unsafe) private static var ballastBytes: UnsafeMutableRawPointer?
+
     /// **Makes the pen-up render take long enough for a person to draw again inside it** —
     /// `-uiTestSlowVectorRenderMillis <n>`, read by `StrokeCanvasView.startVectorRender` and, for a
     /// layer the compositor is drawing, by the live pair's middle (`CanvasView.Coordinator

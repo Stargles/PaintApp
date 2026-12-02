@@ -105,9 +105,24 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// The limit this process runs under: on a device, what is left before jetsam plus what the
     /// process already holds, read once; elsewhere (the simulator answers 0) the reference iPad's.
     static var appLimitBytes: Int {
+        if let emulatedAppLimitBytes { return emulatedAppLimitBytes }
         let available = Int(os_proc_available_memory())
         guard available > 0 else { return referenceAppLimitBytes }
         return available + residentFootprintBytes()
+    }
+
+    /// **A device limit the simulator runs under as if it were the device** (`-uiTestAppLimitMiB`,
+    /// `UITestSeeds.applyDeviceLimitIfRequested`): the simulator's `os_proc_available_memory()` answers
+    /// 0, so the valve never closes there and every consequence of a nearly full iPad is invisible off
+    /// the device. Set, the valve reads this limit less the process's own `phys_footprint`, live —
+    /// what the device's call answers. Set before `shared` is first read; nil on every ordinary launch.
+    nonisolated(unsafe) static var emulatedAppLimitBytes: Int?
+
+    /// What the device has left before jetsam: `os_proc_available_memory()`, or the emulated limit
+    /// less the footprint. 0 is "no information".
+    static func deviceAvailableNow() -> Int {
+        if let emulatedAppLimitBytes { return max(1, emulatedAppLimitBytes - residentFootprintBytes()) }
+        return Int(os_proc_available_memory())
     }
 
     /// The process's `phys_footprint` — what jetsam counts.
@@ -270,13 +285,13 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     var freeBytes: Int {
         lockState(); defer { condition.unlock() }
         let free = total - residentBytes - grantedBytes
-        let device = available ?? Int(os_proc_available_memory())
+        let device = available ?? Self.deviceAvailableNow()
         return device > 0 ? min(free, device / 2) : free
     }
     /// What the device valve reads: the bytes left before jetsam, or 0 where that is not known.
     var deviceAvailableBytes: Int {
         lockState(); defer { condition.unlock() }
-        return available ?? Int(os_proc_available_memory())
+        return available ?? Self.deviceAvailableNow()
     }
     /// Entries alone.
     var entryBytes: Int { lockState(); defer { condition.unlock() }; return residentBytes }
@@ -556,7 +571,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     }
 
     private func roomLocked(for bytes: Int, asker: JobClass) -> Bool {
-        bytes <= freeLocked(asker) && Self.valveAllows(bytes, available: available ?? Int(os_proc_available_memory()))
+        bytes <= freeLocked(asker) && Self.valveAllows(bytes, available: available ?? Self.deviceAvailableNow())
     }
 
     private func reserve(_ bytes: Int, asker: JobClass, site: String) -> Bool {

@@ -131,4 +131,74 @@ final class LongEditSessionMemoryUITests: PaintUITestCase {
         print("LONGEDIT end: notices=\(readField(app, "notices:")) budget=\(readField(app, "budget:"))"
               + " heldBy=\(readField(app, "heldBy:"))")
     }
+
+    /// **Fill and Move on the owner's scene with the iPad nearly full complete whole, and say nothing**
+    /// (TODO.md queue (13), owner, Dec 2: *"ipad out of memory, cant perform action … Happens when I fill
+    /// or move things"*). The simulator runs as an iPad 9 (`-uiTestAppLimitMiB 1850`: the budget sized
+    /// from it and the device valve live, the limit less the app's own footprint), with ballast standing
+    /// in for what the device spends that the simulator does not count in the app (GPU textures, the
+    /// screen's surfaces) — so the app sits as near its limit as the owner's does. Cold start: a box is
+    /// drawn and filled, then lassoed with the Select tool's rectangle, lifted with Move, dragged and set
+    /// down. Asserted at the pixels: the fill is whole, the box is where it was dragged and gone from
+    /// where it was; and no notice of any kind was raised.
+    func testFillAndMoveWithTheiPadNearlyFullCompleteWholeAndRaiseNoNotice() throws {
+        let ballast = ProcessInfo.processInfo.environment["PAINTAPP_BALLAST_MIB"] ?? "700"
+        let (app, canvas) = launchOwnersScene(["-uiTestAppLimitMiB", "1850", "-uiTestBallastMiB", ballast])
+        waitForEveryFrameBaked(app)
+        let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
+        func at(_ point: (Double, Double)) -> CGVector { onHost(paper, point.0, point.1) }
+        func census(_ what: String) {
+            print("PRESSURE \(what): notices=\(readField(app, "notices:")) budget=\(readField(app, "budget:"))"
+                  + " gap=\(readField(app, "gap:")) heldBy=\(readField(app, "heldBy:"))"
+                  + " refusedBy=\(readField(app, "refusedBy:")) signalledBy=\(readField(app, "signalledBy:"))")
+        }
+        census("baked")
+        let box = boxes()[1]
+        setBrushSize(app, tool: "brush", normalized: 0.3)
+        app.buttons["toolbar.brushButton"].tap()
+        let brushPanel = app.scrollViews["brushPanel.groupList"]
+        XCTAssertTrue(brushPanel.waitForNonExistence(timeout: 5), "PREMISE: the brushes menu closes")
+        let overshoot = 0.012
+        for side in [((box.minX, box.minY - overshoot), (box.minX, box.maxY + overshoot)),
+                     ((box.minX - overshoot, box.maxY), (box.maxX + overshoot, box.maxY)),
+                     ((box.maxX, box.maxY + overshoot), (box.maxX, box.minY - overshoot)),
+                     ((box.maxX + overshoot, box.minY), (box.minX - overshoot, box.minY))] {
+            drawLine(on: canvas, from: at(side.0), to: at(side.1))
+        }
+        XCTAssertTrue(waitUntil(canvas, at(box.leftSide), isInk, timeout: 20), "the box's strokes are drawn")
+        choose(app, "toolbar.fillButton", panel: app.sliders["fillPanel.edgeOverlapSlider"])
+        canvas.coordinate(withNormalizedOffset: at(box.centre)).tap()
+        for point in box.inside {
+            XCTAssertTrue(waitUntil(canvas, at(point), isInk, timeout: 20), "the fill landed whole: \(point) is ink")
+        }
+        census("filled")
+        choose(app, "toolbar.brushButton", panel: brushPanel)
+
+        // Select → Rectangle around the box, Move, drag it a third of a box-gap right, Done.
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangle = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
+        rectangle.tap()
+        let margin = 0.025
+        dragOnCanvas(app, from: at((box.minX - margin, box.minY - margin)), to: at((box.maxX + margin, box.maxY + margin)))
+        app.buttons["toolbar.moveButton"].tap()
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the loop into a box")
+        census("lifted")
+        let shift = 0.045
+        let start = canvas.coordinate(withNormalizedOffset: at(box.centre))
+        start.press(forDuration: 0.5, thenDragTo: start.withOffset(CGVector(dx: canvas.frame.width * paper.width * shift, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0.5)
+        census("dragged")
+        app.buttons["moveBar.doneButton"].tap()
+        XCTAssertTrue(waitUntil(canvas, at((box.maxX + shift, (box.minY + box.maxY) / 2)), isInk, timeout: 20),
+                      "the box's right side is set down where it was dragged")
+        XCTAssertTrue(waitUntil(canvas, at(box.leftSide), { !self.isInk($0) }, timeout: 20),
+                      "the box's left side is gone from where it was")
+        for point in box.inside.map({ ($0.0 + shift, $0.1) }) {
+            XCTAssertTrue(waitUntil(canvas, at(point), isInk, timeout: 20), "the moved fill is whole: \(point) is ink")
+        }
+        attachScreenshot(XCUIScreen.main, "fill-and-move-nearly-full")
+        census("set down")
+        XCTAssertEqual(readField(app, "notices:"), "none", "no notice of any kind through the fill and the Move")
+    }
 }

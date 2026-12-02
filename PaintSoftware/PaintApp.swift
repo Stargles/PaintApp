@@ -4,6 +4,9 @@ import SwiftUI
 struct PaintApp: App {
     @StateObject private var startup = ProjectBackupManager.Startup()
     init() {
+        // Inert unless an XCUITest passed `-uiTestAppLimitMiB` / `-uiTestBallastMiB`, simulator-only;
+        // first, because the one budget is sized from the limit the first time anything reads it.
+        UITestSeeds.applyDeviceLimitIfRequested()
         LargeAllocationLedger.start()
         // Scribble is refused for every text input the app ever shows, by the hook that has to be in
         // place before the first one is created. See `ScribbleRefusal`.
