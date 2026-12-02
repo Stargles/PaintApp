@@ -37,13 +37,10 @@ protocol UndoSpillable: AnyObject {
 ///
 /// **Every step is an entry in the one memory manager** (`MemoryBudget`, SCHEDULER_DESIGN.md §3), not
 /// a share of a cap of its own: the 192 MiB `physical / 16` cap it used to keep beside the budget was
-/// memory the budget could not see (TODO (6), (9)(g)). A step states its facts and the manager decides:
-/// it **never comes back** once let go (it is the artist's work), so R2 and R3 can never take it and it
-/// goes after every picture that can be made again; and **the newest undo step is in use now**, so
-/// nothing takes it — one oversized step at a 5000² canvas stays undoable whatever it costs
-/// (docs/AUDIT-2026-11-16.md finding 3). When the manager lets a step go, that step and every step
-/// older on its stack go with it (a history cannot skip one), on the main actor, and the artist is
-/// told once (`onStepsDropped`).
+/// memory the budget could not see (TODO (6), (9)(g)). A step states its facts and the manager decides.
+/// **No step is ever let go for memory** (owner, TODO (9)(h), (13)): what its closures hold is charged as
+/// an entry that **never comes back** and has no way to disk, so nothing takes it; its pictures are
+/// written to disk when the manager wants their room. Only the disk limit below drops the oldest steps.
 ///
 /// **About five steps are memory, the rest are disk** (owner, Nov 29, TODO (9)(h): *"Undo: about 5
 /// steps in memory, the rest offloaded to disk; if disk gets dangerously high, delete the oldest"*).
@@ -56,7 +53,7 @@ protocol UndoSpillable: AnyObject {
 ///   (a 5000² raster stroke priced its two patches into a `.never` entry the manager could not take).
 ///   A step past the `residentSteps` newest of its stack states its spillables `.unlikely`, and the
 ///   manager writes them out (`MemoryBudget.entry(spill:)`); Undo back to it reads them in.
-/// Past `spillLimitBytes` on disk the oldest steps go, as a memory warning's trim does.
+/// Past `spillLimitBytes` on disk the oldest steps go, silently.
 final class UndoHistory {
     struct Action {
         let label: HistoryActionLabel
@@ -146,8 +143,8 @@ final class UndoHistory {
             // A saturated (`Int.max`) or negative price is an overflowed or invalid one — not a large
             // real step. It cannot be charged, so it is not kept, and it takes the history it would
             // sit on with it rather than leave a step the manager cannot price.
-            dropped(undoSteps.count + 1)
             undoSteps.removeAll()
+            onStacksChanged?()
             return
         }
         undoSteps.last?.charge?.setNextUse(.unlikely)
@@ -218,32 +215,19 @@ final class UndoHistory {
     func removeAll() {
         undoSteps.removeAll()
         redoSteps.removeAll()
-        dropNoticeArmed = true
     }
 
-    /// Called (once per history, until `removeAll`) the first time the manager lets steps go, with
-    /// how many went. Dropping on every later record would raise a notice on every stroke at a canvas
-    /// where each step is most of the budget, so the history says it once and stays quiet.
-    var onStepsDropped: ((Int) -> Void)?
-    /// Called whenever the manager has let steps go, so what mirrors `canUndo` can be refreshed.
+    /// Called whenever steps went without a press — the disk limit — so what mirrors `canUndo` can be
+    /// refreshed. Nothing is said to the artist (owner, TODO (13)).
     var onStacksChanged: (() -> Void)?
-    private var dropNoticeArmed = true
 
     private static func isTrustedCost(_ action: Action) -> Bool { action.cost >= 0 && action.cost < Int.max }
 
-    /// The step's charge: never comes back, in use now while it is the newest undo step.
+    /// The step's charge: never comes back and cannot be written out, so the manager counts it and never
+    /// takes it — eviction has nothing to free.
     private func charge(_ bytes: Int, newest: Bool) -> MemoryBudget.Entry? {
         guard bytes > 0 else { return nil }
-        let owner = MemoryBudget.EntryRef()
-        let entry = budget.entry(Self.budgetName, nextUse: newest ? .now : .unlikely, comesBack: .never) { [weak self] in
-            // The manager evicts on whichever thread asked for room; the stacks are the main actor's.
-            guard Thread.isMainThread else {
-                DispatchQueue.main.async { [weak self] in self?.letGo(owner.entry) }
-                return
-            }
-            MainActor.assumeIsolated { self?.letGo(owner.entry) }
-        }
-        owner.entry = entry
+        let entry = budget.entry(Self.budgetName, nextUse: newest ? .now : .unlikely, comesBack: .never, evict: {})
         entry.update(bytes: bytes)
         return entry
     }
@@ -298,27 +282,6 @@ final class UndoHistory {
         }
         guard drop > 0 else { return }
         undoSteps.removeFirst(drop)
-        dropped(drop)
-    }
-
-    /// The manager let `entry` go: its step and every older step on the same stack go with it.
-    private func letGo(_ entry: MemoryBudget.Entry?) {
-        guard let entry else { return }
-        if let index = undoSteps.firstIndex(where: { $0.charge === entry }) {
-            undoSteps.removeFirst(index + 1)
-            dropped(index + 1)
-        } else if let index = redoSteps.firstIndex(where: { $0.charge === entry }) {
-            redoSteps.removeFirst(index + 1)
-            dropped(index + 1)
-        }
-    }
-
-    private func dropped(_ count: Int) {
-        guard count > 0 else { return }
         onStacksChanged?()
-        if dropNoticeArmed {
-            dropNoticeArmed = false
-            onStepsDropped?(count)
-        }
     }
 }

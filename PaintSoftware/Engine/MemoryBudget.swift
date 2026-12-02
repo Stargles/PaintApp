@@ -63,7 +63,8 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         case rebuild(ms: Double)
         /// Read back from a file that exists, taking about `ms`.
         case disk(ms: Double)
-        /// Gone for good: the artist's data. R2 and R3 may never take it.
+        /// Gone for good: the artist's data. Nothing takes it unless it can be written out first
+        /// (`entry(spill:)`), and then only an answer or the system's pressure — never R2 or R3.
         case never
 
         /// Milliseconds per MiB, `infinity` for `.never`.
@@ -192,19 +193,17 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     private var peakHeld = 0
 
     /// **The answer to memory pressure** (`MemoryPressurePolicy`): the system's warning lets go of half
-    /// of everything not on screen, in the eviction order — so pictures that can be made again go
-    /// first; leaving the foreground lets go of everything that can be got back.
+    /// of everything not on screen that can be got back, in the eviction order — so pictures that can be
+    /// made again go first; leaving the foreground lets go of all of it.
     ///
-    /// **Only the system's own warning reaches an undo step** (undo last). A background keeps them: the
-    /// history survives a trip to another app.
+    /// **No pressure drops an undo step** (owner, TODO.md (9)(h), (13)): its pictures are written to disk
+    /// on the way out, and what its closures hold stays.
     func trim(for level: MemoryPressure.Level) {
         lockState()
-        let keepsNever = level != .warning
         let held = entries.values.compactMap(\.entry)
-            .filter { $0.storedNextUse != .now && !(keepsNever && $0.isNever) }.reduce(0) { $0 + $1.storedBytes }
+            .filter { $0.storedNextUse != .now && $0.canBeTakenByAnAnswer }.reduce(0) { $0 + $1.storedBytes }
         let target = MemoryPressurePolicy.budget(level, normalBytes: held)
-        let victims = victimsLocked(need: held - target, asker: .answer, ignoringFloors: true, keeping: nil,
-                                    sparingNever: keepsNever, takingNever: !keepsNever)
+        let victims = victimsLocked(need: held - target, asker: .answer, ignoringFloors: true, keeping: nil)
         condition.unlock()
         victims.forEach { $0.evict() }
     }
@@ -326,6 +325,9 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         fileprivate var storedComesBack: ComesBack
         fileprivate var lastUsed: UInt64 = 0
         fileprivate var isNever: Bool { if case .never = storedComesBack { true } else { false } }
+        /// The artist's data is taken only by writing it out: an answer (or pressure) may take anything
+        /// that comes back, and a `.never` entry only if it has a `spill`. Nothing ever drops undo.
+        fileprivate var canBeTakenByAnAnswer: Bool { !isNever || spill != nil }
         /// How the entry's bytes go to disk, nil when they cannot (design §3, `encode`). Run by the
         /// manager, never the feature, once the entry is `.unlikely`.
         fileprivate let spill: (() -> Bool)?
@@ -425,12 +427,12 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     ///
     /// Repeats until it fits or nothing is left to take: a picture whose pixels a job still draws from
     /// stays counted after its eviction (`charged: false`), so one pass can free less than it named.
+    /// Undo pictures are written out, never dropped; what nothing can take stays held past the budget.
     func settle(keeping kept: Entry? = nil) {
         while true {
             lockState()
-            // The history's own bound (`UndoHistory`): settling may let the oldest undo steps go.
             let victims = victimsLocked(need: residentBytes + grantedBytes - total, asker: .answer,
-                                        ignoringFloors: false, keeping: kept, takingNever: true)
+                                        ignoringFloors: false, keeping: kept)
             condition.unlock()
             guard !victims.isEmpty else { return }
             victims.forEach { $0.evict() }
@@ -724,14 +726,12 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// picture on the way (MEASURED in the fast tier: a fill render the size of 2³¹ pixels emptied the
     /// history before it was refused). Caller holds the lock.
     private func victimsLocked(need: Int, asker: JobClass, ignoringFloors: Bool, keeping kept: Entry?,
-                               wholeOrNothing: Bool = false, sparingNever: Bool = false,
-                               takingNever: Bool = false) -> [Entry] {
+                               wholeOrNothing: Bool = false) -> [Entry] {
         guard need > 0 else { return [] }
         let candidates = entries.values.compactMap(\.entry).filter { entry in
-            guard entry !== kept, entry.storedNextUse != .now, !(sparingNever && entry.isNever) else { return false }
-            // An answer takes the artist's data only by writing it out (an entry with a `spill`); only the
-            // system's own warning may drop it (`trim(for:)`).
-            if asker == .answer { return !entry.isNever || entry.spill != nil || takingNever }
+            guard entry !== kept, entry.storedNextUse != .now else { return false }
+            // An answer takes the artist's data only by writing it out (an entry with a `spill`).
+            if asker == .answer { return entry.canBeTakenByAnAnswer }
             // R2 and R3: only what nobody expects to use, and only what can be got back.
             return entry.storedNextUse == .unlikely && !entry.isNever
         }.sorted { a, b in

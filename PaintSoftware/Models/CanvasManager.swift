@@ -2380,14 +2380,9 @@ final class CanvasManager: ObservableObject {
             }
             .store(in: &cancellables)
 
-        // **The history's steps are the memory manager's to let go** (`UndoHistory`, `MemoryBudget`):
-        // a warning trims them after every picture that can be made again, a background keeps them.
-        // What this document owes the artist when that happens: the toolbar's `canUndo`/`canRedo`
-        // mirrors refreshed, and one notice.
+        // The history drops its oldest steps only past its disk limit (`UndoHistory`), and silently:
+        // what this document owes then is the toolbar's `canUndo`/`canRedo` mirrors refreshed.
         history.onStacksChanged = { [weak self] in self?.refreshUndoRedoState() }
-        history.onStepsDropped = { [weak self] _ in
-            DispatchQueue.main.async { self?.raise(.undoHistoryTrimmed) }
-        }
     }
 
     // MARK: - Layers

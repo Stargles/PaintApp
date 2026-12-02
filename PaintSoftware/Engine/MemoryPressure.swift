@@ -153,9 +153,8 @@ enum MemoryPressurePolicy {
     /// The budget a cache should trim itself to for `level`, given the budget it normally runs at.
     ///
     /// **Half on a warning and nothing on a background.** Halving rather than clearing, because what is
-    /// kept costs real work to rebuild; a flatten costs one re-render and an undo step costs the artist
-    /// their drawing, so the memory manager trims undo steps last on a warning and keeps them on a
-    /// background (`MemoryBudget.trim(for:)`).
+    /// kept costs real work to rebuild; a flatten costs one re-render. An undo step is never let go for
+    /// memory: its pictures are written to disk instead (`MemoryBudget.trim(for:)`).
     static func budget(_ level: MemoryPressure.Level, normalBytes: Int) -> Int {
         switch level {
         case .warning: return max(0, normalBytes / 2)

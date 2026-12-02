@@ -39,30 +39,28 @@ final class MemoryBudgetLogicTests: XCTestCase {
 
     // MARK: - Undo steps are entries in the one manager (TODO (6), S4)
 
-    /// **Undo has no cap of its own any more: its steps are entries, and the manager lets the oldest go
-    /// when it needs the room** — the newest undo step is in use and never taken, however large; a
-    /// step let go takes the older ones on its stack with it; the artist is told once, and what
-    /// mirrors `canUndo` is told every time.
-    func testUndoStepsAreLetGoOldestFirstAndTheNewestNever() {
+    /// **Undo has no cap of its own, and memory never takes a step** (owner, TODO.md (9)(h), (13)): its
+    /// steps are entries charged in the one budget, and settling past the budget — what a cache does after
+    /// charging a memo — takes what can be made again and leaves every undo step, however far over.
+    func testSettlingPastTheBudgetTakesTheMemoAndNoUndoStep() {
         let budget = MemoryBudget(totalBytes: 100)
         let history = UndoHistory(budget: budget)
-        var notices: [Int] = [], seen: [Int] = []
-        history.onStepsDropped = { notices.append($0) }
-        history.onStacksChanged = { seen.append(history.undoStack.count) }
+        var stacksChanged = 0
+        history.onStacksChanged = { stacksChanged += 1 }
         for _ in 0..<4 { history.record(step(30)) }
         XCTAssertEqual(budget.heldBytes, 120, "every step is charged in the one budget")
+        var memoEvicted = false
+        let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) { memoEvicted = true }
+        memo.update(bytes: 30)
         budget.settle()
-        XCTAssertEqual(history.undoStack.count, 3, "the oldest step is let go to bring the budget back inside")
-        XCTAssertEqual(budget.heldBytes, 90)
+        XCTAssertTrue(memoEvicted, "settling takes what can be made again")
+        XCTAssertEqual(history.undoStack.count, 4, "and no undo step, though the history alone is past the budget")
         history.record(step(500))
         budget.settle()
-        XCTAssertEqual(history.undoStack.count, 1, "an oversized newest step stays undoable; everything older goes")
-        XCTAssertEqual(history.currentCost, 500)
-        XCTAssertEqual(notices, [1], "said once per history")
-        // One call per step let go — the manager hands the steps over one at a time — and what matters
-        // is that the mirror of `canUndo` was told after the last of them, so it cannot read stale.
-        XCTAssertEqual(seen.first, 3, "the affordance is refreshed when the first step goes")
-        XCTAssertEqual(seen.last, 1, "and again after the last, so it ends on what the history holds")
+        XCTAssertEqual(history.undoStack.count, 5, "an oversized step costs the history nothing either")
+        XCTAssertEqual(budget.heldBytes, 620)
+        XCTAssertEqual(stacksChanged, 0, "nothing went, so nothing was refreshed")
+        withExtendedLifetime(memo) {}
     }
 
     /// **Nothing that asks for room takes an undo step** — it is the artist's work and comes back from
@@ -91,8 +89,9 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertNotNil(budget.admit(1, as: .later), "and is admitted once it is handed back")
     }
 
-    /// **A memory warning trims undo after the caches; leaving the foreground keeps it.**
-    func testAWarningTrimsUndoLastAndABackgroundKeepsIt() {
+    /// **The system's pressure takes the caches and never an undo step** — a warning or leaving the
+    /// foreground, however often.
+    func testPressureTakesTheCachesAndNeverAnUndoStep() {
         let budget = MemoryBudget(totalBytes: 1_000)
         let history = UndoHistory(budget: budget)
         for _ in 0..<3 { history.record(step(100)) }
@@ -105,9 +104,11 @@ final class MemoryBudgetLogicTests: XCTestCase {
         memo.update(bytes: 400)
         budget.trim(for: .warning)
         XCTAssertEqual(evicted, ["memo", "memo"], "a warning takes what can be rebuilt first")
-        XCTAssertEqual(history.undoStack.count, 3, "and half of the rest was the memo alone")
+        XCTAssertEqual(history.undoStack.count, 3, "and keeps every undo step")
         budget.trim(for: .warning)
-        XCTAssertEqual(history.undoStack.count, 2, "a second warning reaches the oldest undo step, never the newest")
+        budget.trim(for: .background)
+        XCTAssertEqual(history.undoStack.count, 3, "however often it comes")
+        XCTAssertEqual(budget.heldBytes, 300)
     }
 
     // MARK: - The eviction order and the reserve (S4)

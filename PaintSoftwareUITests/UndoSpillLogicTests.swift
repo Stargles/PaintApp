@@ -94,13 +94,13 @@ final class UndoSpillLogicTests: XCTestCase {
     }
 
     /// **"If disk gets dangerously high, delete the oldest"**: past the disk limit the oldest steps go,
-    /// and the raster store's files go with their last reference.
+    /// silently (the `canUndo` mirror is refreshed), and the raster store's files go with their last reference.
     func testPastTheDiskLimitTheOldestStepsGoAndTheirFilesWithThem() throws {
         let owner = RasterResidency(budgetBytes: 1 << 30, makeRoom: { _ in true })
         let picture = side * side * 4
         let history = UndoHistory(budget: budget(), spillLimit: { picture * 2 })
-        var dropped = 0
-        history.onStepsDropped = { dropped += $0 }
+        var refreshed = 0
+        history.onStacksChanged = { refreshed += 1 }
         var oldest: URL?
         for index in 0..<9 {
             try autoreleasepool {
@@ -113,7 +113,7 @@ final class UndoSpillLogicTests: XCTestCase {
         }
         XCTAssertEqual(history.undoStack.count, UndoHistory.residentSteps + 2, "two steps' pictures fit the limit")
         XCTAssertLessThanOrEqual(history.spilledBytes, picture * 2)
-        XCTAssertEqual(dropped, 1, "the artist is told once")
+        XCTAssertEqual(refreshed, 2, "the canUndo mirror is refreshed each time steps go")
         let url = try XCTUnwrap(oldest)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "the oldest step's file went with it")
         XCTAssertEqual(UndoHistory.spillLimit(freeBytes: 100 << 30), 4 << 30, "at most 4 GiB")
@@ -166,6 +166,32 @@ final class UndoSpillLogicTests: XCTestCase {
         XCTAssertFalse(dropped, "and the record that cannot be written was kept")
         XCTAssertEqual(budget.overdrafts, 1, "the 10 still short is granted past the budget")
         withExtendedLifetime((pictures, record, grant)) {}
+    }
+
+    /// **Settling past the budget and the system's pressure write undo out the same way** — the pictures
+    /// go to disk, the record that cannot be written stays — so no path in the manager drops undo
+    /// (TODO.md (13): the playcheck's `undoHistoryTrimmed` came from `settle` after a cache memo).
+    func testSettleAndPressureWriteUndoOutAndNeverDropWhatCannotBeWritten() {
+        for path in ["settle", "warning", "background"] {
+            let budget = MemoryBudget(totalBytes: 50)
+            budget.spiller = { $0() }
+            var written = 0, dropped = false
+            let pictures = budget.entry("pictures", nextUse: .soon(rank: 1), comesBack: .never,
+                                        spill: { written += 1; return true },
+                                        evict: { budget.spiller { written += 1 } })
+            pictures.update(bytes: 40)
+            let record = budget.entry("record", nextUse: .unlikely, comesBack: .never) { dropped = true }
+            record.update(bytes: 40)
+            switch path {
+            case "settle": budget.settle()
+            case "warning": budget.trim(for: .warning)
+            default: budget.trim(for: .background)
+            }
+            XCTAssertEqual(written, 1, "\(path): the pictures were written out")
+            XCTAssertFalse(dropped, "\(path): the record that cannot be written was kept")
+            XCTAssertEqual(budget.entryBytes(named: "record"), 40, "\(path): and is still counted")
+            withExtendedLifetime((pictures, record)) {}
+        }
     }
 
     /// **Undo from disk against Undo from memory, at the owner's canvas** — a 5000² picture version read
