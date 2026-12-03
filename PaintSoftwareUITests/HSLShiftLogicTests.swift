@@ -107,6 +107,13 @@ final class HSLShiftLogicTests: XCTestCase {
         XCTAssertEqual(down[0], 0, accuracy: 1); XCTAssertEqual(down[1], 128, accuracy: 1); XCTAssertEqual(down[2], 0, accuracy: 1)
     }
 
+    /// Off the l 0.5 axis, where "scale" and "lift" coincide at 1.5: a dark grey (l 0.2) lifts by
+    /// half the way to white (l 0.6), a light one (l 0.8) scales to half (l 0.4).
+    func testLightnessLiftsFromBelowHalfAndScalesFromAboveHalf() {
+        for channel in grade(hsl(lightness: 1.5), 51, 51, 51) { XCTAssertEqual(channel, 153, accuracy: 1) }
+        for channel in grade(hsl(lightness: 0.5), 204, 204, 204) { XCTAssertEqual(channel, 102, accuracy: 1) }
+    }
+
     /// **The test that makes HSL not HSV**: lifting a pure primary. HSV's Value is already at its
     /// ceiling there and cannot lift it; HSL's lightness carries it toward white.
     func testLightnessLiftsAPurePrimaryWhereHSVValueCannot() {
