@@ -17,11 +17,12 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
 (resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
 Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
-**In flight (two Opus workers):** TODO 15 stage 2 (Move across layers) on `tmp/dec2-selall` — must not merge until Move
-spans layers or refuses; and TODO 17 + 18 on `tmp/dec3-sched` (worktree `~/PaintWork/PaintApp-dec3-sched`, evidence
-`~/PaintWork/dec3-sched-evidence/`): effect-layer masking first, then the switch-back stall, the pre-scheduler A/B on
-sim + iPad, and the repair-or-rewrite decision (owner's Dec 3 programme in TODO 18). Each keeps its NOTES.md. Then 19, 16.
-`79685933` staged (flicker gate) — installs when the app is backgrounded.
+**In flight:** (1) TODO 17 finishing on `tmp/dec3-sched` (`~/PaintWork/PaintApp-dec3-sched`, NOTES.md; owner's Dec 3
+ruling in TODO 17). (2) TODO 18 on `tmp/dec3-s18` (`~/PaintWork/PaintApp-dec3-s18`, NOTES.md): stall red test, pre-S1
+A/B table, repair-or-rewrite. (3) TODO 15 stages 1–2 (`tmp/dec2-selall`, NOTES removed for merge, copy at
+`~/PaintWork/dec2-selall-evidence/NOTES-stage2.md`): Debug fast tier running (`debug-tier.sh` there) — if green, merge,
+then a stage-3 worker (Copy merged, Duplicate/To New Layer per source; risk: a stroke during a raster landing drops it).
+Then 19, 16. `79685933` staged.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 
