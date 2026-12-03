@@ -46,6 +46,7 @@ final class PlaycheckGateUITests: PaintUITestCase {
             + " census=\(readField(app, "census:")) by=\(readField(app, "handedBy:")) budget=\(readField(app, "budget:"))"
             + " draws=\(readField(app, "draws:")) r1late=\(readField(app, "r1late:")) r1lateBy=\(readField(app, "r1lateBy:"))"
             + " gap=\(readField(app, "gap:")) grants=\(readField(app, "grantsBy:"))"
+            + " undo=\(readField(app, "undo:"))"
         phases.append(line)
         print("PLAYCHECK " + line)
         XCTAssertEqual(app.state, .runningForeground, "the app left the foreground during \(name)")

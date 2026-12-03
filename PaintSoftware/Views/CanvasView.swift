@@ -1415,6 +1415,8 @@ struct CanvasView: UIViewRepresentable {
                 + " lasso:\(canvasManager.openLasso.map { String($0.points.count) } ?? "none")"
                 // **What the render server holds for this window** — `-uiTestContentsCensus` only.
                 + (LayerContentsCensus.shared.map { " " + $0.field } ?? "")
+                // **What the undo stack retains** — bytes its steps hold and how many steps, with the census.
+                + (LayerContentsCensus.shared == nil ? "" : " undo:\(canvasManager.history.currentCost),\(canvasManager.history.undoStack.count)")
                 + (InkContinuityProbe.isOn ? " ink:" + InkContinuityProbe.field : "")
             // **Compared before it is written, because this now runs on every pass.** Building the
             // string is a handful of interpolations against a `renderTree` derivation and a

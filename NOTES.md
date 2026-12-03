@@ -18,9 +18,8 @@ NOTES.md, rebase on origin/main, delete sim + evidence, DO NOT merge. Report sho
   (both in pbxproj), pricing tests in MemoryBudget/RasterResidency/LassoMove updated for delta pricing.
 
 ## 3. Decisions and why
-- Delta = hunks (anchor survivor id, removed run, inserted run). Survivors = bit-identical elements (memcmp of the enum;
-  `VectorElement.isIdentical`) in the LIS of new positions. Chosen over id/declared-rewrite sets because it cannot
-  under-declare; it errs only toward larger deltas (padding).
+- Delta = hunks (anchor survivor id, removed run, inserted run). Survivors = elements equal by value (`VectorElement: Equatable`) in the LIS of new positions. Chosen over id/declared-rewrite sets because it cannot
+  under-declare; it errs only toward larger deltas.
 - Delta applies to the *live* list (`applied(.undo/.redo, to:)`), so it needs stack discipline; a hunk with a missing
   anchor goes to the end (never loses ink).
 - VectorCanvas kept-pixels (`sameStorage`) became `sameList` (identical values): a delta rebuilds a new array so storage
@@ -32,7 +31,8 @@ NOTES.md, rebase on origin/main, delete sim + evidence, DO NOT merge. Report sho
   images/video/streams and points are shared with the live canvas) — report this honestly.
 
 ## 4. Dead ends
-(none yet)
+- memcmp/bitwise identity of VectorElement: REFUTED (MEASURED probe: copies differ in padding, 0 of 50 matched). Replaced by Equatable.
+- UI test: Move drag via dragOnCanvas (0.15s hold) fails; use settledMoveBox + dragAcross. Cut edge of lasso is ~0.62 paper, probe the gap at 0.665.
 
 ## 5. Live hypotheses / open problems
 - Undo of an in-place-repaired edit must still hit kept pixels (UndoRepairLogicTests/benches pin walks per Undo).
@@ -43,5 +43,6 @@ NOTES.md, rebase on origin/main, delete sim + evidence, DO NOT merge. Report sho
 - pbxproj: new app source + test file need explicit ids in the UI-test target (done; rerun dup-id check after rebase).
 
 ## 7. Next step
-`tools/simlock.sh xcodebuild build-for-testing ... -derivedDataPath build/DerivedData` (Debug) on the sim, fix compile
+DONE so far: logic tests, UI test VectorUndoDeltaUITests green (Debug). TODO: mutation tests, fast tier Debug+Release, check scripts, playcheck Release (compare undo= field vs playcheck-base2.out), cleanup per brief.
+Old: `tools/simlock.sh xcodebuild build-for-testing ... -derivedDataPath build/DerivedData` (Debug) on the sim, fix compile
 errors, then run VectorElementsDeltaLogicTests + VectorUndoRoundTripLogicTests, then the fast tier.
