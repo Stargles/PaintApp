@@ -385,7 +385,9 @@ final class EffectParameterCharacterizationTests: XCTestCase {
         case .levels(let p):              return Mirror(reflecting: p).children.count
         case .curves(let p):              return Mirror(reflecting: p).children.count
         case .brightnessContrast(let p):  return Mirror(reflecting: p).children.count
-        case .hsvShift(let p):            return Mirror(reflecting: p).children.count
+        // TODO 19: `colorModel` is which effect this is (HSV Shift or HSL Shift, a menu row each), not a
+        // knob — a keyframe cannot turn one effect into the other — so it has no address.
+        case .hsvShift(let p):            return Mirror(reflecting: p).children.count - 1
         case .gradientMap(let p):         return Mirror(reflecting: p).children.count
         case .chromaticAberration(let p): return Mirror(reflecting: p).children.count
         case .posterize(let p):           return Mirror(reflecting: p).children.count
