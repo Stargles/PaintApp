@@ -55,7 +55,7 @@ the app working, prove it by driving it, then features. Weekly usage was ~91% at
    d. **TODO 3b** raster adjustable fill → `saveFailed`, strokes lost (data loss; found by a worker on main).
    e. **TODO 3** left: full-resolution tiled fill (stair steps) and fill speed (4.8–13.5 s on big regions).
    f. **The regression sweep** (9(h) (6), approved; ~500k–800k tokens to find): drive every tool vs a pre-scheduler build.
-   g. Then S6–S9, Liquify (11), Puppet Warp (12); Recolour (3a) and the low-priority memory overview (9(i)).
+   g. Then S6–S9, Liquify (11), Puppet Warp (12); the low-priority memory overview (9(i)).
 4. **Release** a merged item: `git worktree add ~/PaintWork/PaintApp-rel -b tmp/rel origin/main`, then
    `bash ~/PaintWork/rel.sh` (gates, signs, stages, cleans up).
 5. **Owner checks pending:** pan near square, memory popups gone, fill in the V; earlier: frame steps, open lasso,

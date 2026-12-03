@@ -114,15 +114,6 @@ Numbers are stable; a gap is a finished item.
 3b. **Raster layer, 5000²: an adjustable fill is followed by `saveFailed` and the next strokes are lost** — found by the
    memory worker on main (`~/PaintWork/nov29-mem-evidence/base-raster.log`; `settleInteractiveState` false; R1
    refusals at `VectorLayer:7524` and `PixelOps:621` in the same run). Not reported by the owner yet; data loss.
-3a. **Recolour does not change the hair (owner, Nov 29, build `295db7e7`, Test1 frame 4/5).** *"recolor does not appear to
-   be working. Im trying to get the hair to be another color. Should have been as simple as pick hair color, pick new
-   color, and boom, but for some reason the hair never changes color even if i put the tolerance all the way up and
-   even the other colors start to change color. Im constantly getting memory errors but i cant be sure if thats the
-   cause and i doubt it."* Screenshot `~/PaintWork/nov29-recolour/owner-screenshot.jpg` (Recolour panel: source swatch
-   a mid grey, target red, tolerance 0.07, softness 0.50, Preserve Shading on; the out-of-memory toast showing). Note
-   the source swatch does not look like the hair's light lavender — check what the picker sampled. Not assumed to be memory.
-   Owner, same message: *"did your refactors just completely annihilate the state of this app? I swear, nearly every
-   thing i try has a bug in it."*
 4. **Open lasso acts as closed for every action** (Nov 17 ruling) — merged and installed; owner to check:
    draw an open C, then Copy, To New Layer, Clear.
 5. **Scheduler build, S1–S9 (docs/SCHEDULER_DESIGN.md, merged Nov 25; owner rulings §7 pending).**

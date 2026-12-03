@@ -1,5 +1,12 @@
 # Known Issues
 
+## Recolour's from pick on the owner's own scene was reproduced only by inference — December3
+The owner's Nov 29 screenshot (build `295db7e7`) shows the from swatch still at the blank pair's mid grey, so the pick that
+fills it never landed, with the out-of-memory notice on screen; the to end (layer mode, a one-row band) did land. A pick now
+composites only the band around its pixel (`FrameRecipe.windowed(aroundRow:)`). The failure itself was not reproduced: his
+Test1 package is not on this Mac, the refusal notices were deleted in `8fa139ef`, and a 5000² cold drive of Recolour has not
+been run. If the hair still does not change on his next build, get Test1 and drive the from pick on it.
+
 ## All Layers selection: risks left open when TODO 15 closed — December3
 A stroke on a raster cel during its ~100 ms Move landing drops the landing (undo out of step); raster parts under a
 transformation layer; Freeform/Distort on raster parts; floating raster pieces not clipped by the layer's alpha mask (as
