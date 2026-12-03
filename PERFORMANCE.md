@@ -6668,3 +6668,27 @@ are ruled out: only non-normal brushes isolate). Next lead for TODO (6).
 the screen and reads to ~0.3 s).** One step back to a whole, settled frame: **2.23–2.38 s**. The six
 frames bake in 1.1–9.1 s (0.19–1.52 s a frame) — first frames are the ones on screen, whose leaves are
 the shown memos and cost no walk; the spread is the bake waiting for room behind the entering renders.
+
+## 38. Vector undo steps hold a delta, and a big one spills — TODO 16 (2026-12-03)
+
+A vector undo step used to hold the whole `[VectorElement]` on each side of its edit (~1.15 MB a step on a
+2,000-stroke cel, INFERRED). It now holds `VectorElementsDelta`: the elements the edit removed and inserted, so a step
+costs the edit however long the cel is (`testAStepOnALongCelCostsTheEditNotTheCel`: the same bytes on 10, 400 and 4,000).
+
+- **Playcheck, Release, own iPad 9 simulator (MEASURED).** Undo stack after the undo phase: **48,672 B -> 31,176 B**
+  over the same 13 steps. App peak 1,120 -> 1,128 MiB and backboardd peak 336 -> 333 MiB (inside run-to-run noise;
+  the gate is 1,165). The playcheck cel is small, so the figure shows the delta is smaller, not the O(N) -> O(k) change;
+  that is the cost test.
+- **Largest single delta (MEASURED, 4,000 strokes of 60 samples, `VectorUndoCost.bytes`).** An erase that splits one
+  stroke: **4,896 B**. A Clear: **8,448,000 B (~8.1 MiB)**, over the ~1 MiB line, so the owner's rule (memory never
+  refuses, it spills) applies: `ElementStorage` writes a step's strokes and text to a binary plist once the step is
+  past the five newest and costs 256 KiB or more (`UndoHistory.spillFloor`), the manager releases its bytes, and
+  Undo/Redo read it back in `prepare` before the press (synchronous, like the raster steps' prepare hooks).
+- **Lossless, not the save codec.** A saved project quantises (pressure one byte, coordinates a quarter pixel), so
+  samples and lattices go as full-precision doubles beside the stroke; a stroke with a posed `restWalk` (not
+  `Codable`) and every fill stay in memory. Pictures spill on their own through `RasterSource`.
+- **Known overcharge.** A Copy leaves its source list out of the step, so the inserted elements' buffers shared with
+  the source are priced as the step's own; the figure errs larger, never smaller.
+- **Not counted.** The two id sets a delta keeps (about 40 B an element, so ~160 KB for a 4,000-stroke Clear) stay in
+  memory and are not in the step's cost.
+

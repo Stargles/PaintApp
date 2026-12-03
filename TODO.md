@@ -51,12 +51,6 @@ Numbers are stable; a gap is a finished item.
    1122 MiB. Nothing after `2ab32878` is staged until it is green. The S5 worker owns it (evidence
    `~/PaintWork/dec3-s18-evidence/main-gate-f08c86b0/`). Orchestrator: S5 is built on `tmp/dec3-s18`; the branch merges
    only when the playcheck is green including the new effect phase.
-16. **Vector undo steps grow without bound (found Dec 2 by the TODO 13 worker; engineering follow-up).** Since the merge of
-   TODO 13 (`99fda52a`) (no undo step is dropped for memory, owner rulings 9(h) (3)/(13)), vector-only undo steps are never dropped and
-   cannot spill: each holds a whole copy of the cel's element list (~1.15 MB per edit on a 2000-stroke cel INFERRED, ~1 GB
-   after 1000 edits). Fix: a step stores only the elements it changed (a delta), spillable through `MemoryBudget.entry(spill:)`
-   — the save codec does not fit (cannot round-trip placed pictures/video/stream elements; points are shared with the live
-   canvas). Rule 9(h) (4): nothing grows past O(k) without spilling. Before long real sessions.
 1. **Play crash** — the cause was the **app's own memory** (1.9–2.5 GB on the simulator against the iPad
    9's 1,850 MiB app limit), not the render server. Fixed and installed (`adc8e327`, Nov 25), owner to
    check on the iPad; `tools/playcheck.sh` GREEN, app peak 1,138–1,142 MiB against the 1,165 gate.
@@ -210,7 +204,7 @@ Numbers are stable; a gap is a finished item.
    0.48 fraction.
    **S4 built (merged Nov 28): (a), (c) and (b)'s reserve** (design §6 "S4 as built"). Not yet: spill/load to disk
    ((b), (d)), the trace proof (e), (g) re-measured on S4.
-   **(h) — Dec 2 (merged, TODO 13 done): no refusal, no partial completion, a flight recording on every failure notice, undo never dropped for memory; follow-up (16).**
+   **(h) — Dec 2 (merged, TODO 13 done): no refusal, no partial completion, a flight recording on every failure notice, undo never dropped for memory (its vector-step growth, TODO 16, is fixed: PERFORMANCE.md §38).**
    **(h) Owner, Nov 29 — out-of-memory error messages, now HIGH: *"I'm also repeadidly getting the out of memory errors
    and its getting very annoying. I suspect it is because the undo cache triggers it, then it discards, then it fills up
    again and triggers it. Maybe its something else. Regardless, errors that keep popping up is infuriating when you are
