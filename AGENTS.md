@@ -43,8 +43,10 @@ own branch, so `main`'s HANDOFF.md can be behind.
   short briefs, judges reports, decides merges and installs, and reports the queue. It does **not** read
   large source files, analyse recordings, debug test failures or write fixes itself — those go to a worker,
   even when the piece looks small, because they fill the root's context. Its own shell use is limited to
-  git, reading a result line, and running a finished script. Unless he sets another cap: at most one Opus
-  worker *or* two Sonnet workers at once, Opus only for heavy work. Be smart with tokens; give a status
+  git, reading a result line, and running a finished script. **Pacing is the orchestrator's call, never a
+  question for him (owner, 2026-12-03: *"this shouldnt be a question for me. You are in charge of pacing."*)** — how
+  many workers, which models, parallel or serial, decided from the usage windows and the machine's load; Opus only for
+  heavy work. Be smart with tokens; give a status
   report of the queue now and then; do not stop until everything is done or his input is genuinely needed.
 - **Run until the usage limit, then resume (owner, 2026-12-02).** Work continues until the plan's limit cuts the
   session off; the owner restarts it after the reset. So every long-running agent checks usage after each major step
@@ -53,8 +55,7 @@ own branch, so `main`'s HANDOFF.md can be behind.
 - **Spend tokens on the work, not the start (owner, 2026-12-02).** Always-loaded files stay short (CLAUDE.md is
   pointers; detail lives in docs/ and is read when needed); briefs name the files to read; nobody re-reads what is
   already loaded.
-- **His usage budget is set per session** (how many agents, which models). Ask if it was not stated;
-  put cheap models on mechanical work.
+- **Never ask him how many agents to run** (see pacing above); put cheap models on mechanical work.
   Set model and effort explicitly for routine delegation. Use a low-cost model at low
   effort for known test commands, log checks and simple record reconciliation. Use Sol
   low/medium for scoped implementation and review. Raise effort only for the specific
