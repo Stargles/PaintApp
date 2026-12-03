@@ -195,12 +195,10 @@ struct SelectPanel: View {
                     .accessibilityIdentifier("selectPanel.duplicateButton")
                 actionTab(icon: "square.on.square.dashed", title: "To New Layer") { canvasManager.moveSelectionToNewLayer() }
                     .accessibilityIdentifier("selectPanel.moveToNewLayerButton")
-                // **All visible layers (TODO 15): only the verbs that act on every taken layer are
-                // shown** — a control that silently acted on the active layer alone would be a lie.
-                if !canvasManager.selectionSpansLayers {
-                    actionTab(icon: "paintbrush.fill", title: "Fill") { canvasManager.fillSelection() }
-                        .accessibilityIdentifier("selectPanel.fillButton")
-                }
+                // Fill fills the active layer only, with All Layers on as with it off (owner, 2026-12-03:
+                // *"one fill on the selected layer, same as before"*).
+                actionTab(icon: "paintbrush.fill", title: "Fill") { canvasManager.fillSelection() }
+                    .accessibilityIdentifier("selectPanel.fillButton")
                 editDisclosure
                 // Edit Text and Edit Gradient open one object's editor on the active layer: which layer
                 // is not plain across several, so they stay single-layer.

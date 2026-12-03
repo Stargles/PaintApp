@@ -223,6 +223,44 @@ final class SelectionLayerScopeUITests: PaintUITestCase {
         if let redAt, let blueAt { XCTAssertLessThan(redAt, blueAt, "as seen: the red line above the blue one") }
     }
 
+    /// **Fill with All Layers on fills the active layer only** (owner, Dec 3: *"one fill on the selected
+    /// layer, same as before"*). Both lines looped, Fill offered; the raster layer (blue) is active. The
+    /// paper in the loop beside the lines turns blue; hide the raster layer and that paper is bare (the
+    /// vector layer was not filled); show it and hide the vector layer and the paper is still blue.
+    /// One Undo takes the fill away.
+    func testAllLayersFillFillsTheActiveLayerOnly() throws {
+        let setup = try startWithTwoLayersLooped()
+        let (app, canvas) = (setup.app, setup.canvas)
+        let spot = setup.at(0.40, 0.15)   // inside the loop, clear of both lines
+        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: spot)), "PREMISE: bare paper at the spot")
+        let fill = app.buttons["selectPanel.fillButton"]
+        XCTAssertTrue(fill.waitForExistence(timeout: 5), "Fill is offered with All Layers on")
+        fill.tap()
+        XCTAssertTrue(waitUntil(canvas, spot, isBlue), "Fill painted the loop in the brush colour")
+        attachScreenshot(app, "landscape-1080x810-filled-all-layers-on")
+
+        // The raster layer (row 1, active) holds the fill; the vector layer (row 0) does not.
+        openLayerPanel(app)
+        app.buttons["layerPanel.row.1.visibility"].tap()
+        closeLayerRail(app)
+        XCTAssertTrue(waitUntil(canvas, spot, isWhitish), "with the raster layer hidden the spot is bare: the vector layer was not filled")
+        XCTAssertTrue(waitUntil(canvas, setup.red, isRed), "the vector layer's red line is still drawn")
+        attachScreenshot(app, "landscape-1080x810-raster-layer-hidden")
+        openLayerPanel(app)
+        app.buttons["layerPanel.row.1.visibility"].tap()
+        app.buttons["layerPanel.row.0.visibility"].tap()
+        closeLayerRail(app)
+        XCTAssertTrue(waitUntil(canvas, spot, isBlue), "with only the raster layer showing the fill is there")
+        attachScreenshot(app, "landscape-1080x810-vector-layer-hidden")
+        openLayerPanel(app)
+        app.buttons["layerPanel.row.0.visibility"].tap()
+        closeLayerRail(app)
+
+        // One Undo takes the whole fill away.
+        app.buttons["sideToolbar.undoButton"].tap()
+        XCTAssertTrue(waitUntil(canvas, spot, isWhitish), "one Undo draws the paper bare again")
+    }
+
     /// **Stage 4, the Edit band across layers**, from a new document in landscape: a red line on the vector
     /// layer the document is born with, a blue line on a second vector layer, All Layers on, one loop
     /// round both. Colour picked green turns **both** lines green; Size dragged up and held widens both
@@ -270,7 +308,7 @@ final class SelectionLayerScopeUITests: PaintUITestCase {
         openSelectionEditBand(app)
         XCTAssertTrue(app.buttons["selectPanel.applyBrushButton"].waitForExistence(timeout: 5),
                       "the Edit band is offered with All Layers on")
-        XCTAssertFalse(app.buttons["selectPanel.fillButton"].exists, "Fill stays hidden while spanning")
+        XCTAssertTrue(app.buttons["selectPanel.fillButton"].exists, "Fill is offered while spanning")
         XCTAssertFalse(app.buttons["selectPanel.editTextButton"].exists, "Edit Text stays hidden while spanning")
         XCTAssertFalse(app.buttons["selectPanel.editGradientButton"].exists, "Edit Gradient stays hidden while spanning")
         let swatch = app.buttons["selectPanel.colourSwatch"]

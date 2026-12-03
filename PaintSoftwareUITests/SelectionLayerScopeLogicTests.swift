@@ -141,6 +141,60 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
                              "This layer is unchanged: the raster layer below keeps its paint")
     }
 
+    // MARK: - Fill (owner ruling, Dec 3: one fill on the selected layer, same as before)
+
+    /// Every byte of the layer's shown cel, read through the flatten the compositor uses.
+    private func bytes(_ manager: CanvasManager, layer: Int) throws -> [UInt8] {
+        let image = try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[layer].cels[0], canvasSize: Self.size))
+        return try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(image.cgImage)))
+    }
+
+    func testFillWithAllLayersOnFillsTheActiveVectorLayerOnlyAsOneUndoStep() throws {
+        let (manager, raster, vector) = fixture()
+        manager.brushColor = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+        select(manager, CGRect(x: 8, y: 8, width: 48, height: 48))
+        manager.selectionLayerScope = .allVisibleLayers
+        XCTAssertEqual(try targetIndices(manager), [raster, vector], "precondition: the loop spans both layers")
+        let rasterBefore = try bytes(manager, layer: raster)
+        let vectorBefore = try bytes(manager, layer: vector)
+        let elements = manager.layers[vector].cels[0].vector?.elements.count ?? 0
+        let steps = manager.history.undoStack.count
+
+        manager.fillSelection()
+
+        XCTAssertEqual(manager.layers[vector].cels[0].vector?.elements.count, elements + 1,
+                       "one fill element on the active layer")
+        XCTAssertNotEqual(try bytes(manager, layer: vector), vectorBefore, "the active layer is filled")
+        XCTAssertEqual(try bytes(manager, layer: raster), rasterBefore, "the other layer is not touched")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one undo step")
+
+        manager.undo()
+        XCTAssertEqual(manager.layers[vector].cels[0].vector?.elements.count, elements, "one Undo takes the fill away")
+        XCTAssertEqual(try bytes(manager, layer: vector), vectorBefore)
+        XCTAssertEqual(try bytes(manager, layer: raster), rasterBefore)
+    }
+
+    func testFillWithAllLayersOnFillsTheActiveRasterLayerOnlyAsOneUndoStep() throws {
+        let (manager, raster, vector) = fixture()
+        manager.currentLayerIndex = raster
+        manager.brushColor = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+        select(manager, CGRect(x: 8, y: 8, width: 48, height: 48))
+        manager.selectionLayerScope = .allVisibleLayers
+        XCTAssertEqual(try targetIndices(manager), [raster, vector], "precondition: the loop spans both layers")
+        let rasterBefore = try bytes(manager, layer: raster)
+        let elements = manager.layers[vector].cels[0].vector?.elements.count ?? 0
+        let steps = manager.history.undoStack.count
+
+        manager.fillSelection()
+
+        XCTAssertNotEqual(try bytes(manager, layer: raster), rasterBefore, "the active raster layer is filled")
+        XCTAssertEqual(manager.layers[vector].cels[0].vector?.elements.count, elements,
+                       "the vector layer gains nothing")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one undo step")
+        manager.undo()
+        XCTAssertEqual(try bytes(manager, layer: raster), rasterBefore, "one Undo restores it")
+    }
+
     // MARK: - Move across layers (stage 2)
 
     /// Runs the main run loop until `condition` holds — the spanning Move's raster cut and landings are
