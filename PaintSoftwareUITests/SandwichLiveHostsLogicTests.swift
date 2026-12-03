@@ -259,6 +259,7 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         XCTAssertEqual(s.manager.currentLayerIndex, 3, "PREMISE: the grade lands on top, selected")
         XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree), "PREMISE: a grade engages the compositor")
         XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [])
+        XCTAssertEqual(s.manager.liveMaskHosts(tree: s.tree), [], "a value layer's grade has no ink to preview")
     }
 
     /// **A selected transformation layer stays the middle**: its leaf draws nothing, and the pose it
@@ -286,7 +287,27 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
             XCTAssertTrue(s.manager.layers[s.drawing].isAnEffectLayer, "\(effect)")
             XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree), "an identity grade still engages: \(effect)")
             XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [], "\(effect)")
+            // …but it does draw over the picture: the stroke in flight and a lifted one until its grade
+            // bakes are the live-stroke preview, in their own colour (owner, Dec 3) — with its leaf, and
+            // so its committed grade, left in the composite.
+            XCTAssertEqual(s.manager.liveMaskHosts(tree: s.tree), [s.drawing], "\(effect)")
         }
+    }
+
+    /// **The picture under a graded vector layer's preview is the whole frame** — its own leaf in it,
+    /// grading with the committed mask — and a plain layer names no mask host. Watched failing with
+    /// `makeSandwichRecipe(over:)` refusing an empty run (no pair, so no preview at all).
+    func testAGradedVectorLayersPreviewIsOverTheWholeFrame() throws {
+        let s = guideStack()
+        XCTAssertEqual(s.manager.liveMaskHosts(tree: s.tree), [], "a plain vector layer")
+        s.manager.setLayerEffect(layerIndex: s.drawing, to: .hsvShift(Effect.HSVShift(hueDegrees: 120)))
+        let recipe = try XCTUnwrap(s.manager.makeSandwichRecipe(atFrame: 0, over: []),
+                                   "an empty run over the hosts is the whole frame")
+        XCTAssertEqual(recipe.bands.count, 1)
+        XCTAssertEqual(recipe.bands[0], recipe.tree,
+                       "no leaf is hidden: the graded layer's grade stays in the picture")
+        let hidden = try XCTUnwrap(s.manager.makeSandwichRecipe(atFrame: 0, over: [s.drawing]))
+        XCTAssertNotEqual(hidden.bands[0], hidden.tree, "PREMISE: hiding a leaf changes the band")
     }
 
     /// **Every other layer is its own host**: a drawing layer's host shows its ink and a flat colour's
