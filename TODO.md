@@ -51,24 +51,6 @@ Numbers are stable; a gap is a finished item.
    1122 MiB. Nothing after `2ab32878` is staged until it is green. The S5 worker owns it (evidence
    `~/PaintWork/dec3-s18-evidence/main-gate-f08c86b0/`). Orchestrator: S5 is built on `tmp/dec3-s18`; the branch merges
    only when the playcheck is green including the new effect phase.
-15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
-   switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
-   the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every
-   visible layer; Move, transform and the selection's other edits then act on all of them (one undo step).
-   **Owner rulings, Dec 2:** (1) Undo: one step per drag across all taken layers (as vector Move today); (2) Duplicate /
-   To New Layer: one new layer per source layer; (3) Copy: the picture as seen, all taken layers merged; (4) the switch
-   resets to "This layer" at each launch (like the other Select switches, TODO 176). Worker's choices (not rulings): raster
-   + vector layers visible through their folders, with a cel at the playhead; value/transform/effect layers skipped; masks
-   stay; a tapped selection stays on its one layer; a generated in-between at the playhead refuses as the folder Move does.
-   **Built (Dec 3), nothing of it left to do:** the switch, Clear, Move, Copy, Cut, Duplicate, To New Layer and the
-   Edit band (Colour, Brush, Size, Opacity across every taken vector layer, live, one Undo). Edit Text and Edit
-   Gradient stay hidden while the switch is on (final: they open one object's editor on the active layer).
-   **What remains: Fill. Owner ruling, Dec 3:** *"one fill on the selected layer, same as before"* — with the switch on,
-   Fill is shown and fills the active layer only, exactly as with the switch off.
-   **Risks to close:** a stroke on a raster cel during its
-   ~100 ms Move landing drops the landing (undo out of step); raster parts under a transformation layer; Freeform/Distort
-   on raster parts; floating raster pieces not clipped by the layer's alpha mask (as single-layer Move today); Clear's
-   raster part does canvas-sized work on main once per layer. Hand-off: `~/PaintWork/dec2-selall-evidence/NOTES-stage2.md`.
 16. **Vector undo steps grow without bound (found Dec 2 by the TODO 13 worker; engineering follow-up).** Since the merge of
    TODO 13 (`99fda52a`) (no undo step is dropped for memory, owner rulings 9(h) (3)/(13)), vector-only undo steps are never dropped and
    cannot spill: each holds a whole copy of the cel's element list (~1.15 MB per edit on a 2000-stroke cel INFERRED, ~1 GB

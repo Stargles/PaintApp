@@ -1,5 +1,10 @@
 # Known Issues
 
+## All Layers selection: risks left open when TODO 15 closed — December3
+A stroke on a raster cel during its ~100 ms Move landing drops the landing (undo out of step); raster parts under a
+transformation layer; Freeform/Distort on raster parts; floating raster pieces not clipped by the layer's alpha mask (as
+single-layer Move today); Clear's raster part does canvas-sized work on main once per layer.
+
 ## SandwichCompositing: "every stroke enters the mid-stroke presentation" is red on main — December3
 `SandwichCompositingUITests.testEveryStrokeEntersTheMidStrokePresentationNotJustTheFirst` fails on `bb085009` too
 (plain Multiply, no effect layer), so it predates TODO 17's fix and is not caused by it. Unexplained; triage in TODO 18's
