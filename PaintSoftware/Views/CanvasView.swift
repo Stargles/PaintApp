@@ -936,7 +936,10 @@ struct CanvasView: UIViewRepresentable {
                     }
                 }
                 host.strokeView.presenter = presenter
-                host.onWindowShown = { [weak self] in self?.refreshDisengagedUnderPicture() }
+                host.onWindowShown = { [weak self] in
+                    self?.refreshDisengagedUnderPicture()
+                    self?.takeDownTheBakeOnceTheLiveHostsDraw()
+                }
                 host.strokeView.onRenderSettled = { [weak self] in self?.settlePresentation() }
                 host.strokeView.onBaseHoleChanged = { [weak host] hole in
                     host?.setBackingReplacementHole(hole)
@@ -2044,7 +2047,8 @@ struct CanvasView: UIViewRepresentable {
                 if belowView.image !== below { belowView.image = below }
                 if aboveView.image !== picture.above { aboveView.image = picture.above }
                 dropUnderPicture()
-                showBakedFrame(nil)
+                // The bake stays over them until the hosts that now draw themselves are up
+                // (`takeDownTheBakeOnceTheLiveHostsDraw`, asked as this pass settles).
             case .rest, .disengaged:
                 guard let full = sandwichFull else { return paperIsNowPaintedBy(false) }
                 // The bake reaches the screen through the window-sized surfaces, never as a
@@ -3178,6 +3182,7 @@ struct CanvasView: UIViewRepresentable {
         ///
         /// Asked after every pass, every host render and every park.
         private func settlePresentation() {
+            takeDownTheBakeOnceTheLiveHostsDraw()
             guard presenter.isHolding else { return }
             if isSandwichStrokeLive || canvasManager.strokeIsLive { return presentSet(takingDownTheWhole: false) }
             switch sandwichPresentation {
@@ -3190,6 +3195,21 @@ struct CanvasView: UIViewRepresentable {
             case .live, .midStroke, .moving:
                 presentSet(takingDownTheWhole: false)
             }
+        }
+
+        /// **The bake comes off a live pair only once every host that now draws itself is up** (rule 10:
+        /// the last whole picture stays until the new one is whole). Entering a stroke or an edit from
+        /// rest un-blanks the active host, whose picture is drawn into its window surface off the main
+        /// thread; taking the bake down in that same turn showed the canvas without the layer for the
+        /// frames that draw took — every stroke's touch-down on a composited scene blinked the whole
+        /// layer out (TODO.md queue (14), `InkContinuityUITests`). The stroke's first frames wait under
+        /// the bake instead. Asked after every pass, every host render (`settlePresentation`) and every
+        /// host draw that reaches the screen (`onWindowShown`).
+        private func takeDownTheBakeOnceTheLiveHostsDraw() {
+            guard sandwichPresentation.activeHostDrawsItself, bakedFrameView != nil else { return }
+            let drawing = layerHosts.values.filter { !$0.isBlanked && !$0.isHidden }
+            guard drawing.allSatisfy({ $0.strokeView.hasItsPictureReady }) else { return }
+            showBakedFrame(nil)
         }
 
         /// The held set goes up in one Core Animation transaction.
