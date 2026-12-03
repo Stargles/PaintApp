@@ -7,17 +7,21 @@ in the playcheck gate. Done-bar: fast tier Debug+Release reconciled, check-ui-* 
 playcheck GREEN incl. the new phase, pbxproj dup check [], mutation of the new assertions, NOTES deleted. No merge/install.
 
 ## State
-Branch tmp/dec2-flicker. c7a2301a = gate change (PlaycheckGateUITests phase "6 quick strokes"; nearly-full test at
-1300 MiB ballast; watched==6). Earlier: 70c60bd6 probe watches every lifted stroke. Sims: udid (playcheck),
-udid2 (mutation) in ~/PaintWork/dec2-flicker-evidence/. Mutation worktree ~/PaintWork/PaintApp-dec2-flicker-mut
-(detached c7a2301a + "never retire held ink" under -uiTestInkProbe) — delete when done.
-Running: Release playcheck (evidence/playcheck.out), mutation run (evidence/mut1.log).
+Branch tmp/dec2-flicker head 72cff576. Commits: probe watches every lifted stroke (paper point only until the next
+stroke begins); owner-scene tests (nearly full at 1300 MiB); playcheck phases "6 quick strokes" (after Move) and
+"3 strokes from rest, composited"; FIX ee5110f3 CanvasView.takeDownTheBakeOnceTheLiveHostsDraw.
+Running: Release playcheck (evidence/playcheck.out) and mutation playcheck with ee5110f3 reverted in
+~/PaintWork/PaintApp-dec2-flicker-mut (evidence/playcheck-mut.out). Fast tier Debug green before the fix (app-only change after).
 
 ## Decisions and why
-- No app fix: main shows no flicker (probe + simctl screen recording) under no pressure, iPad pace, nearly full.
-- Ballast 1300: old a56856d3 (+ cherry-picked 9e3c7141 seam) -> 3400 R1 refusals, strokes faint, watched 0 = RED;
-  main at 1300 -> no R1 refusal, watched 6 dips 0 = GREEN. At 850/1100 old is green (no R1 refusal).
-- Playcheck phase sits right after "bake" (canvas still at fit, so paper-relative stroke positions hold).
+- Owner case (flat row, a56856d3): not reproducible as a visible flicker in the sim; 1300 MiB ballast on a56856d3 =
+  3,400 R1 refusals, strokes faint and unwatched -> RED; main GREEN. 3be42ffc's work is what fixed his case.
+- REMAINING CASE on main, fixed: composited scene (a blend layer -> canvas on the bake at rest). At every stroke's
+  touch-down updateSandwich took the bake down in the same turn it un-blanked the active host, whose first window
+  draw is async -> whole layer gone 1-3 frames (screen recording comp1.mov; EVIDENCE-composited-stroke-start-vanish.png).
+  Old probe hid it: it stopped watching a stroke when the next began. Fix reuses hasItsPictureReady (rule 10).
+- Playcheck strokes phase after Move: before the fill it made the fill half-opaque? (fill failed when strokes came
+  first; moved, green — cause not proven).
 
 ## Dead ends
 - Screen-recording scan (scan.py) produced false "transients" in some movies (misaligned frames near app
