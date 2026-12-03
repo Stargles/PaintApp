@@ -272,15 +272,30 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [pose])
     }
 
-    /// **Every other layer is its own host**: a drawing layer's host shows its ink, a flat colour's its
-    /// background, and a vector layer that carries a grade is drawn by its host too — its ink, plain,
-    /// which is the live picture's ruling for a layer a grade belongs to — so none of them may lose the
-    /// middle to the rule above.
+    /// **A selected vector layer that carries a grade names no host either** — TODO (17): its ink is
+    /// only the mask of where the grade applies (EFFECT_BACKDROP.md §2.4), so a host drawing it would
+    /// put the ink on the canvas plain over the picture, which is what the owner saw while an edit's
+    /// bake was on its way. Asked at an identity setting too (HSV at hue 0, nothing graded): there is
+    /// no setting at which the ink becomes a picture. Watched failing with the vector layer put back in
+    /// the run (`isAnEffectLayer` read as `!kind.holdsPixels && …`).
+    func testASelectedVectorLayerWithAGradeIsNotAHost() {
+        for effect in [grade, Effect.hsvShift(Effect.HSVShift()), .hsvShift(Effect.HSVShift(hueDegrees: 2))] {
+            let s = guideStack()
+            s.manager.setLayerEffect(layerIndex: s.drawing, to: effect)
+            XCTAssertNotNil(s.manager.layers[s.drawing].layerEffect, "PREMISE: the vector layer carries \(effect)")
+            XCTAssertTrue(s.manager.layers[s.drawing].isAnEffectLayer, "\(effect)")
+            XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree), "an identity grade still engages: \(effect)")
+            XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [], "\(effect)")
+        }
+    }
+
+    /// **Every other layer is its own host**: a drawing layer's host shows its ink and a flat colour's
+    /// its background, so neither may lose the middle to the rules above.
     func testEveryLayerButAnEffectLayerIsItsOwnHost() {
         let s = guideStack()
-        s.manager.setLayerEffect(layerIndex: s.drawing, to: grade)
-        XCTAssertNotNil(s.manager.layers[s.drawing].layerEffect, "PREMISE: the vector layer carries the grade")
-        XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [s.drawing], "a vector layer with a grade")
+        XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [], "PREMISE: plain ink engages nothing")
+        s.manager.setLayerEffect(layerIndex: s.above, to: grade)
+        XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [s.drawing], "a plain vector layer under a graded one")
 
         s.manager.addValueLayer()
         let flat = s.manager.currentLayerIndex

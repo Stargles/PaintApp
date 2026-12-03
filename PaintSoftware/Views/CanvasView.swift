@@ -1984,7 +1984,11 @@ struct CanvasView: UIViewRepresentable {
             // host still draws it, and it sits between two halves that never contained it. `.live`
             // is the same wait reached by an edit that is not a stroke (TODO 145), and `.moving`'s
             // hold after the finger lifts is the same wait reached by a move (TODO 125).
+            // The active layer's host draws itself — unless the layer's whole contribution is a grade
+            // (`Layer.isAnEffectLayer`, `liveHostRun`'s same rule): a vector layer's ink is then only
+            // the grade's mask and no host ever draws it (TODO (17)).
             let activeID = canvasManager.layers.indices.contains(canvasManager.currentLayerIndex)
+                && !canvasManager.layers[canvasManager.currentLayerIndex].isAnEffectLayer
                 ? canvasManager.layers[canvasManager.currentLayerIndex].id : nil
             let presentation = SandwichPresentation.next(
                 from: sandwichPresentation,
@@ -2290,7 +2294,12 @@ struct CanvasView: UIViewRepresentable {
         /// One host's alpha and flat colour — `effectiveOpacity` (with group opacity folded in, and the
         /// mask-edit dim) and `valueFillAsShown`, both as the finger holds them where it holds them.
         private func showAlphaAndFill(on host: LayerHostView, ofLayerAt index: Int, celIndex: Int?) {
-            let targetAlpha = CGFloat(canvasManager.effectiveOpacity(ofLayer: index))
+            // **An effect layer's host shows nothing, on every path** (TODO (17), EFFECT_BACKDROP.md
+            // §2.4): a vector layer's ink is only the mask of where its grade applies, which the
+            // composite alone can draw — so not on the flat row, not before the composite is up, not
+            // under a live edit or stroke.
+            let targetAlpha = canvasManager.layers[index].isAnEffectLayer ? 0
+                : CGFloat(canvasManager.effectiveOpacity(ofLayer: index))
                 * canvasManager.maskEditCanvasDim(forLayerAt: index)
             if host.alpha != targetAlpha { host.alpha = targetAlpha }
             // §4.5's value layer on the live canvas: **a host with a background colour**, and

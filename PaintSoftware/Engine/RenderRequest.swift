@@ -1135,8 +1135,9 @@ extension CanvasManager {
     /// - the active layer, so a stroke lands on a host that is already drawing — **unless it is an
     ///   effect layer** (`Layer.isAnEffectLayer`): a Guide's lines exist only in the composite, so a
     ///   middle cut around its leaf leaves them out — the grid blinking for as long as one of its
-    ///   sliders is held — and no host can draw them. Its edits are shown by the bake, from the
-    ///   previous picture, like any frame no pair is cut for;
+    ///   sliders is held — and no host can draw them; a graded vector layer's ink is only its grade's
+    ///   mask, and a host drawing it would lay the ink over the picture plain (TODO (17)). Its edits
+    ///   are shown by the bake, from the previous picture, like any frame no pair is cut for;
     /// - every other layer `liveHostsBesidesTheActive` names — streams, floating pieces and an
     ///   adjustable fill, which are in no composite.
     ///

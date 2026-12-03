@@ -103,11 +103,11 @@ final class LayerKindLogicTests: XCTestCase {
         }
     }
 
-    /// **An effect layer is a grade and nothing else** — a value layer in effect mode. A vector layer
-    /// that carries a grade is not one (its ink is a picture its host draws), a flat colour is not, and
-    /// neither is a transformation layer, whatever else it carries (`Layer.isAnEffectLayer`). Asked of
-    /// every kind in every mode it has.
-    func testOnlyAValueLayerInEffectModeIsAnEffectLayer() {
+    /// **An effect layer is one whose contribution is a grade** — a value layer in effect mode, and a
+    /// vector layer carrying a grade, whose ink is only the grade's mask (TODO (17)). A flat colour is
+    /// not, and neither is a transformation layer, whatever else it carries (`Layer.isAnEffectLayer`).
+    /// Asked of every kind in every mode it has.
+    func testEveryLayerCarryingAGradeIsAnEffectLayer() {
         let grade = Effect.posterize(Effect.Posterize())
         for kind in LayerKind.allCases {
             let m = manager(with: kind)
@@ -116,7 +116,7 @@ final class LayerKindLogicTests: XCTestCase {
             guard kind.carriesEffect else { continue }
             m.setLayerEffect(layerIndex: index, to: grade)
             XCTAssertNotNil(m.layers[index].layerEffect, "PREMISE: \(kind) carries the grade")
-            XCTAssertEqual(m.layers[index].isAnEffectLayer, kind == .value, "\(kind) with a grade")
+            XCTAssertTrue(m.layers[index].isAnEffectLayer, "\(kind) with a grade")
         }
         let poser = manager(with: .transform)
         var transform = poser.layers[poser.currentLayerIndex]
