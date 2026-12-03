@@ -54,6 +54,16 @@ Numbers are stable; a gap is a finished item.
    (d) the regression sweep (9(h) (6)) as part of it: drive every tool A/B against the pre-scheduler build and fix what
    broke as one batch. **"Good state" confirmation** (what the owner gets at the end): the full UI suite green, the A/B table
    better everywhere, every tool driven on the iPad with nothing found, the playcheck green.
+   **Found (Dec 3, `tmp/dec3-s18` `e75de2ca`, docs/SCHEDULER_DESIGN.md §10):** after HSV→Normal 727 of the 888 MiB budget
+   is held (476 five `.now` layer pictures, 119 playback ring `.soon`, 46 onion); the R3 bake asks 190 MiB, may evict only
+   `.unlikely`, every wait fails, the frame defers forever. Pre-scheduler (`5e5bf15a`) re-baked all frames in 8.1 s; main
+   never. Also: picking an effect resolves the layer's own-ink mask at canvas size **on main** (`updateOnionSkin` →
+   `resolveLiveMask` → `MaskResolver.coverage`; `prepareStroke` too). **Decision: repair, not rewrite** (provisional until
+   the A/B table is full). Repairs: (1) stale ring frames `.unlikely`; (2) effect-mask work off main; (3) S5 three merged
+   pictures — **revive `tmp/nov28-s5`** (25 commits, held on a Debug-tier hang, see item 5/HANDOFF), do not rebuild;
+   (4) the streaming bake encoder parked on `tmp/dec3-s18-stream-wip` `f9f22060` (needs S5 first).
+   `EffectSwitchSettleUITests` (red on main) is the stall's test. Base worktree `~/PaintWork/PaintApp-dec3-s18-base`
+   (`5e5bf15a`) and simulator `4140E1E9-…` kept for the A/B.
 19. **Add HSL beside HSV (owner, Dec 3, new feature).** *"theres an hsv but no hsl so add that"* — an HSL adjustment with
    the same masking rule as (17), reusing the HSV effect's path (one effect family, not a copy).
 15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
