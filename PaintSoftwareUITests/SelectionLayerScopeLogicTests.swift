@@ -140,4 +140,94 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
         XCTAssertGreaterThan(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 32)), 200,
                              "This layer is unchanged: the raster layer below keeps its paint")
     }
+
+    // MARK: - Move across layers (stage 2)
+
+    /// Runs the main run loop until `condition` holds — the spanning Move's raster cut and landings are
+    /// R1 jobs off main whose results land on main.
+    private func spin(until condition: () -> Bool, _ message: String) {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(condition(), message)
+    }
+
+    /// The fixture lassoed round the stroke's band (y 24…40, which cuts the red raster too), the
+    /// switch on, Move tapped, and the float waited for.
+    private func spanningFloat() -> (manager: CanvasManager, raster: Int, vector: Int) {
+        let (manager, raster, vector) = fixture()
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        manager.selectionLayerScope = .allVisibleLayers
+        manager.toggleMove()
+        spin(until: { manager.vectorFloat != nil }, "the spanning lift lands a float")
+        return (manager, raster, vector)
+    }
+
+    private func nudge(_ manager: CanvasManager, dy: CGFloat) {
+        guard var t = manager.vectorFloat?.frame.transform else { return XCTFail("no float to nudge") }
+        t.position.y += dy
+        manager.nudgeVectorFloat(to: t)
+    }
+
+    private func spinLandings(_ manager: CanvasManager) {
+        spin(until: { manager.rasterMoveLandingsPending.isEmpty }, "every raster landing is written")
+    }
+
+    func testMoveWithAllLayersLiftsTheVectorAndTheRasterLayerIntoOneFloat() throws {
+        let (manager, raster, vector) = spanningFloat()
+        let float = try XCTUnwrap(manager.vectorFloat)
+        XCTAssertEqual(float.parts.map(\.layerID), [manager.layers[vector].id], "the vector layer is a part")
+        XCTAssertEqual(float.rasterParts.map(\.layerID), [manager.layers[raster].id],
+                       "the raster layer is a part of the same float, not left behind")
+        let rect = try XCTUnwrap(float.rasterParts.first?.pieceRect)
+        XCTAssertEqual(rect, CGRect(x: 8, y: 24, width: 48, height: 16), "the piece is the loop's red")
+    }
+
+    func testOneNudgeMovesBothLayersAndOneUndoRestoresBoth() throws {
+        let (manager, raster, vector) = spanningFloat()
+        nudge(manager, dy: 20)
+        spinLandings(manager)
+        manager.toggleMove()   // set down
+        XCTAssertNil(manager.vectorFloat)
+        XCTAssertGreaterThan(try alpha(manager, layer: vector, at: CGPoint(x: 32, y: 52)), 0, "ink moved down")
+        XCTAssertEqual(try alpha(manager, layer: vector, at: CGPoint(x: 32, y: 32)), 0, "ink left its place")
+        XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 30)), 0,
+                       "the raster layer's red left the loop: a hole where the piece was")
+        XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 50)), 255, "the red piece landed")
+
+        manager.undo()
+        XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 30)), 255,
+                       "one Undo puts the raster layer back")
+        XCTAssertGreaterThan(try alpha(manager, layer: vector, at: CGPoint(x: 32, y: 32)), 0,
+                             "the same Undo puts the ink back")
+        XCTAssertEqual(try alpha(manager, layer: vector, at: CGPoint(x: 32, y: 52)), 0)
+    }
+
+    func testASetDownBeforeTheLandingStillLandsTheRasterPiece() throws {
+        let (manager, raster, _) = spanningFloat()
+        nudge(manager, dy: 20)
+        manager.toggleMove()   // set down while the landing may still be in flight
+        XCTAssertNil(manager.vectorFloat)
+        spinLandings(manager)
+        XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 30)), 0,
+                       "the landing asked for before the set-down is written after it")
+    }
+
+    func testUndoOfTheSecondNudgePutsTheRasterPieceAtTheFirstNudgesPlace() throws {
+        let (manager, raster, vector) = spanningFloat()
+        nudge(manager, dy: 10)
+        nudge(manager, dy: 10)
+        spinLandings(manager)
+        XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 37)), 0,
+                       "after two nudges (piece at y 44…60) the hole shows at y 37")
+        manager.undo()
+        spinLandings(manager)
+        XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 37)), 255,
+                       "one Undo: the piece is back at the first nudge's place (y 34…50) on the raster layer")
+        XCTAssertNotNil(manager.vectorFloat, "an Undo of a later nudge keeps the float up")
+        manager.toggleMove()   // set down, so the ink is drawn rather than suppressed under the float
+        XCTAssertGreaterThan(try alpha(manager, layer: vector, at: CGPoint(x: 32, y: 42)), 0,
+                             "and the ink is at the first nudge's place too")
+        XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 37)), 255,
+                       "setting down after the Undo leaves the raster layer where the Undo put it")
+    }
 }
