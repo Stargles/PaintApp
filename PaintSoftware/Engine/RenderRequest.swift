@@ -1138,7 +1138,8 @@ extension CanvasManager {
     ///   middle cut around its leaf leaves them out — the grid blinking for as long as one of its
     ///   sliders is held — and no host can draw them; a graded vector layer's ink is only its grade's
     ///   mask, and a host drawing it would lay the ink over the picture plain (TODO (17)). Its edits
-    ///   are shown by the bake, from the previous picture, like any frame no pair is cut for;
+    ///   are shown by the bake, from the previous picture; a graded vector layer's stroke preview is
+    ///   drawn over the whole frame by its host (`liveMaskHosts`), never cut around its leaf;
     /// - every other layer `liveHostsBesidesTheActive` names — streams, floating pieces and an
     ///   adjustable fill, which are in no composite.
     ///
