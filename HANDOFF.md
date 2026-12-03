@@ -20,9 +20,11 @@ Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.
 **State, Dec 3 night:** owner asleep until ~11am — **iPad locked, no device runs**; no owner input needed overnight.
 `2ab32878` is the last installed build. **TODO 17 merged `f08c86b0`, but main is RED on the gate** (TODO 18 note):
 nothing staged. Repairs (1)+(2) done on `tmp/dec3-s18` (switch back to Normal settles in 1.1 s; mask work off main; A/B
-in SCHEDULER_DESIGN §10 — main still loses on bake per frame ×2.3 and steady memory). **In flight:** (a) S5 worker,
-porting `tmp/nov28-s5` onto `tmp/dec3-s18` and owning main's gate red; merge when the playcheck is green incl. the
-effect phase and the A/B wins every axis; (b) TODO 15 stages 3–4 worker on `tmp/dec3-selall3`. Then: rel.sh (worktree
+in SCHEDULER_DESIGN §10 — main still loses on bake per frame ×2.3 and steady memory). **In flight:** TODO 18 successor on `tmp/dec3-s18` (from fd1bc2a5: HSV bake lands in 12–15 s, plain bake at base
+speed; left: effect phase peak 1,321 MiB — ~435 MiB of GPU strip/upload memory outside MemoryBudget; edit peak +50;
+decide/delete `tmp/nov28-s5`). Main's "4 undos" red = variance at the limit, not TODO 17 (branch passes it).
+**TODO 15 stage 3 merged `8bb189ab`**; stage 4 = Edit band multi-cel (Fill is an owner question for 11am).
+**After the 14:00Z reset:** start TODO 19 HSL (sonnet). Then: rel.sh (worktree
 `PaintApp-rel` exists — recreate it from origin/main if gone), 19 HSL, 16, the regression sweep, the good-state
 confirmation. Brief every worker: get_usage's `context` is the orchestrator's, read only the plan windows.
 
