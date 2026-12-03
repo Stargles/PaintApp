@@ -15,11 +15,10 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 (select menu "This layer / All visible layers"), then the Nov 29 order below. Recordings: `~/PaintWork/dec2-ipad-recordings/`.
 **TODO 13 merged Dec 2** (no memory refusals or partial work; recording on every failure notice; undo spills, never
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
-(resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14:** owner says flicker gone on 3be42ffc; worker stopped. `tmp/dec2-flicker` (worktree
-`~/PaintWork/PaintApp-dec2-flicker`, head `fb5ca7dd`) holds the probe fix, the playcheck "6 quick strokes" phase and a real
-blend-mode touch-down blink fix (`CanvasView.takeDownTheBakeOnceTheLiveHostsDraw`); Release fast tier + playcheck were
-running from `~/PaintWork/dec2-flicker-evidence/final-checks.sh` — if green, merge and release; if red, drop `ee5110f3` +
-`72cff576`. **In flight: TODO 15**, one Opus worker on `tmp/dec2-selall` (its NOTES.md). Then 16.
+(resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
+Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
+**In flight: TODO 15** stage 2 (Move across layers), one Opus worker on `tmp/dec2-selall` (stage 1 done: switch + Clear;
+its NOTES.md). Branch must not merge until Move works across layers or refuses. Then 16.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 
