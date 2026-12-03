@@ -17,8 +17,11 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
 (resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
 Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
-**In flight: TODO 15** stage 2 (Move across layers), one Opus worker on `tmp/dec2-selall` (stage 1 done: switch + Clear;
-its NOTES.md). Branch must not merge until Move works across layers or refuses. Then 16.
+**In flight (two Opus workers):** TODO 15 stage 2 (Move across layers) on `tmp/dec2-selall` — must not merge until Move
+spans layers or refuses; and TODO 17 + 18 on `tmp/dec3-sched` (worktree `~/PaintWork/PaintApp-dec3-sched`, evidence
+`~/PaintWork/dec3-sched-evidence/`): effect-layer masking first, then the switch-back stall, the pre-scheduler A/B on
+sim + iPad, and the repair-or-rewrite decision (owner's Dec 3 programme in TODO 18). Each keeps its NOTES.md. Then 19, 16.
+`79685933` staged (flicker gate) — installs when the app is backgrounded.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 
