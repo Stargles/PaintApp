@@ -1,5 +1,15 @@
 # Known Issues
 
+## SandwichCompositing: "every stroke enters the mid-stroke presentation" is red on main — December3
+`SandwichCompositingUITests.testEveryStrokeEntersTheMidStrokePresentationNotJustTheFirst` fails on `bb085009` too
+(plain Multiply, no effect layer), so it predates TODO 17's fix and is not caused by it. Unexplained; triage in TODO 18's
+regression sweep.
+
+## Playcheck's To Cross eraser assertion failed once under a load average near 290 — December3
+`PlaycheckGateUITests` line 130 (*"the To Cross eraser took the ink it crossed off frame 5"*) failed on `6937fa92` while a
+scheduler run shared the Mac, then passed on the same binary alone. A timing assumption in the test or the eraser under
+CPU starvation; check in TODO 18's sweep whether the eraser can lose a crossing when main is late.
+
 ## Bake to Images keeps the entire block’s decoded pictures resident — October29
 
 Whole-body source audit3ccd67be (same bodies atd7984858): `CanvasManager+VideoBake.swift:157–200` turns every successful block-frame decode into `VectorImageElement.image: UIImage` (`VectorLayer.swift:1017–1040`). `DecodedFrame.makeImage` retains the decoded Data through its CGDataProvider (`DecodedFrameRing.swift:70–93`), so decoder-ring eviction, pressure trimming or client close cannot reclaim the document’s output images. No output byte admission/durable backing is present; the menu only confirms count/save cost, and import clips initial length to the existing scene. Conditional arithmetic:300 distinct2048×1024 BGRA pictures retain2.34GiB before other owners,1000 retain7.81GiB. This is a narrowed mechanism behind the already excluded placed-image/video ownership boundary, not measured RSS or the cause of the artist’s erasing crash. Root must first record a finite small ownership/pixel reproduction; reuse existing RasterSource/checkpoint/serializer ownership rather than another cache. No product source/test change made.

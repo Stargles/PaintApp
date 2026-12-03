@@ -11,24 +11,6 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
-17. **An effect vector layer (HSV) sometimes overlays its ink instead of masking with it (owner, Dec 3, build `3be42ffc`).**
-   *"im trying to add an hsv vector layer on top of another layer. The intended behavior is that the stuff on the hsv
-   layer acts as a mask for where the effect gets applied. This behaviour is being janky right now. Sometimes it works
-   sometimes it does not, instead it just plainly overlays what is on the layer on top. I think it happens when the hue
-   is close to 0 degrees. Maybe its some intentional thing a previous worker added that i never asked for. If this
-   applies to hue shift, i think several other things would probably be like this too. Make them follow the proper
-   masking behavior."* Rule: on an effect-carrying vector layer the ink is **only** the mask of where the effect applies —
-   never drawn as ink, for every effect and every setting (an identity setting such as hue 0 grades nothing, it does not
-   fall back to showing the ink). Remove any such fallback whole. Recording on the iPad (pulled to
-   `~/PaintWork/dec3-hsv/`). EFFECT_BACKDROP.md is the spec.
-   **Cause found (Dec 3, `tmp/dec3-sched` `4511c287`):** not a hue-0 fallback — `Layer.isAnEffectLayer` was
-   `!kind.holdsPixels && layerEffect != nil`, so a graded *vector* layer counted as an ink layer: while it was selected and
-   being edited it became the sandwich's live host and drew its ink plain until the bake landed (seconds on the iPad).
-   **Owner ruling, Dec 3 — what shows while drawing on an effect layer:** *"reuse the code that the normal stroke has where
-   it renders live before it bakes, so when you draw the stroke it appears in its original color, then when it bakes it
-   bakes to the hsv. There is the same prebaked behaviour for fill tool and a bunch of other things"* — the stroke in
-   flight shows as ink through the existing live-stroke preview (no new mechanism); once its graded result lands it is
-   only the grade; committed strokes never show as ink. Same for fill and the other pre-bake previews on an effect layer.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
