@@ -87,6 +87,8 @@ final class LayerHostView: CanvasPlaneView {
         if rasterFloatView.superview == nil {
             rasterFloatView.isUserInteractionEnabled = false
             rasterFloatView.accessibilityIdentifier = "canvas.rasterMovePiece"
+            rasterFloatPiece.layer.magnificationFilter = .nearest
+            rasterFloatPiece.layer.minificationFilter = .trilinear
             if rasterFloatPiece.superview == nil { rasterFloatView.addSubview(rasterFloatPiece) }
             insertSubview(rasterFloatView, aboveSubview: strokeView)
         }
