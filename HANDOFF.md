@@ -17,18 +17,16 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
 (resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
 Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
-**State, Dec 3 night:** owner asleep until ~11am — **iPad locked, no device runs**; no owner input needed overnight.
-`2ab32878` is the last installed build. **`9959559a` STAGED Dec 3 ~10:50 Toronto** (gate GREEN, app peak 1122 MiB):
-TODO 17 (HSV ink only a mask), TODO 15 stage 3 (Copy/Cut merged, Duplicate/To New Layer per layer), **TODO 19 HSL
-merged**. The HSV→Normal stall fix is NOT in it (still on `tmp/dec3-s18`). Main's earlier gate reds were variance at the
-limit under load (TODO 18 worker). Repairs (1)+(2) done on `tmp/dec3-s18` (switch back to Normal settles in 1.1 s; mask work off main; A/B
-in SCHEDULER_DESIGN §10 — main still loses on bake per frame ×2.3 and steady memory). **In flight:** TODO 18 successor on `tmp/dec3-s18` (from fd1bc2a5: HSV bake lands in 12–15 s, plain bake at base
-speed; left: effect phase peak 1,321 MiB — ~435 MiB of GPU strip/upload memory outside MemoryBudget; edit peak +50;
-decide/delete `tmp/nov28-s5`). Main's "4 undos" red = variance at the limit, not TODO 17 (branch passes it).
-**TODO 15 stage 3 merged `8bb189ab`**; stage 4 = Edit band multi-cel (Fill is an owner question for 11am).
-**Next:** TODO 15 stage 4 Edit band (sonnet) when the 5-hour window allows. Then: rel.sh (worktree
-`PaintApp-rel` exists — recreate it from origin/main if gone), 19 HSL, 16, the regression sweep, the good-state
-confirmation. Brief every worker: get_usage's `context` is the orchestrator's, read only the plan windows.
+**State, Dec 3 afternoon:** iPad device runs only if it is already connected and unlocked — never wait or ask.
+**Installed:** `bfa4ca41` (Edit band). **STAGED Dec 3 ~16:00 Toronto: `98cccd31`** (gate GREEN): TODO 15 is **done and
+deleted** — Fill shows with All Layers on and fills the selected layer only (owner ruling). Its risks are in BUGS.md.
+**In flight:** TODO 18 successor on `tmp/dec3-s18` (HSV→Normal settles in 1.1 s; HSV bake 12–15 s; left: effect phase
+peak 1,321 MiB — ~435 MiB GPU strip/upload memory outside MemoryBudget; edit peak +50; decide/delete `tmp/nov28-s5`;
+merge only on a green playcheck twice and an A/B win on every axis). TODO 16 successor on `tmp/dec3-undo` (vector undo
+stores deltas; left: mutations, tiers, playcheck, spill decision).
+**Next:** judge and merge 16 and 18 → rel.sh (recreate `~/PaintWork/PaintApp-rel` on `tmp/rel` from origin/main) → the
+regression sweep and the good-state confirmation (TODO 18). Then TODO 2, 3b, 3. Brief every worker: get_usage's
+`context` is the orchestrator's, read only the plan windows.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 
