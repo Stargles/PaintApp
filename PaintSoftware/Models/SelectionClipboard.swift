@@ -19,7 +19,7 @@ struct SelectionClipboard: Codable {
 
     static func encode(_ elements: [VectorElement], canvasSize: CGSize, frameCount: Int) throws -> Data {
         guard frameCount > 0, !elements.isEmpty,
-              VectorUndoCost.bytes(fromLists: [[]], toLists: [elements]) <= maximumBytes else { throw Failure.tooLarge }
+              VectorUndoCost.bytes(from: [], to: elements) <= maximumBytes else { throw Failure.tooLarge }
         var decodedBytes = 0
         var names: [UUID: String] = [:]
         var images: [String: Data] = [:]
@@ -148,7 +148,7 @@ struct SelectionClipboard: Codable {
               elements.allSatisfy(VectorCanvas.canBeMapped),
               let bounds = MoveBoxInk(of: elements).bounds(),
               [bounds.minX, bounds.minY, bounds.width, bounds.height].allSatisfy(\.isFinite),
-              VectorUndoCost.bytes(fromLists: [[]], toLists: [elements]) <= maximumBytes
+              VectorUndoCost.bytes(from: [], to: elements) <= maximumBytes
         else { throw Failure.invalid }
         return Prepared(elements: elements, frameCount: envelope.frameCount, textureWrites: writes)
     }

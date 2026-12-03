@@ -1892,7 +1892,9 @@ extension RasterResidencyLogicTests {
                         XCTAssertEqual(element.naturalSize, pointSize)
                         XCTAssertEqual(element.pixelSize, CGSize(width: pointSize.width * scale, height: pointSize.height * scale))
                         _ = element.corners
-                        XCTAssertEqual(VectorUndoCost.bytes(from: [.image(element)], to: [.image(element)]), MemoryLayout<VectorElement>.stride)
+                        var moved = element
+                        moved.transform.position.x = 4
+                        XCTAssertEqual(VectorUndoCost.bytes(from: [.image(element)], to: [.image(moved)]), 2 * MemoryLayout<VectorElement>.stride)
                         XCTAssertEqual(owner.usage.allocations, beforeMetadata, "Bounds/geometry/history metadata never decode")
                         let reloaded = try value.resolveImage().get()
                         escaped = try XCTUnwrap(reloaded.cgImage)
@@ -1956,7 +1958,7 @@ extension RasterResidencyLogicTests {
         }
         let a = VectorImageElement(source: versions[0], transform: .identity)
         var translated = a; translated.transform.position.x = 4
-        XCTAssertEqual(VectorUndoCost.bytes(from: [.image(a)], to: [.image(translated)]), MemoryLayout<VectorElement>.stride)
+        XCTAssertEqual(VectorUndoCost.bytes(from: [.image(a)], to: [.image(translated)]), 2 * MemoryLayout<VectorElement>.stride)
         let shared = RasterUndoCost.sources(baked: [versions[0]], elements: [[.image(a)], [.image(a)]])
         XCTAssertEqual(shared.count, 1)
         XCTAssertEqual(RasterUndoCost.kept(from: [:], to: shared).map(\.residencyID), [versions[0].residencyID],

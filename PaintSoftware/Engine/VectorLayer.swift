@@ -26,7 +26,7 @@ enum StrokeComposite: String, Codable {
 /// A brush stroke stored as geometry (input samples + brush/color/size), not baked pixels. Pixels
 /// are produced on demand by re-stamping the brush along these samples (`VectorCanvas.render` →
 /// `BrushStamper`), so a stroke can be moved/scaled and re-rasterized with no quality loss.
-struct VectorStroke: Identifiable, Codable {
+struct VectorStroke: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     /// **The brush this stroke was drawn with, by reference** — BRUSH.md §2.9 and §5.4. Four bytes
     /// where a `Brush` by value was 333–386 on the wire and ~150–160 resident, and §6 grows the gap.
@@ -242,7 +242,7 @@ struct DabLattice: Codable, Equatable {
 /// list"* on. So the display list is posed and the rest walk rides beside it. The duplication is a
 /// retain, not a copy — `StrokeSamples`' arrays are copy-on-write and these are the same arrays the
 /// unposed element already holds.
-struct StrokeRestWalk {
+struct StrokeRestWalk: Equatable {
     /// The stroke's own samples, unposed.
     var samples: StrokeSamples
     /// The stroke's own lattice, unposed — a cut piece still replays its parent's whole walk, and
@@ -811,7 +811,7 @@ struct LinearGradientPaint: Codable, Equatable {
 /// layer (a closed, possibly multi-loop contour with holes, archived as `UIBezierPath` data), and what
 /// Add → Rectangle, Ellipse and Linear Gradient lay down. Painted with one flat colour or a gradient
 /// (`FillPaint`).
-struct VectorFillElement: Identifiable, Codable {
+struct VectorFillElement: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     /// Archiver data for the fill path (supports multi-subpath via UIBezierPath's NSSecureCoding).
     var pathData: Data
@@ -1014,7 +1014,7 @@ extension PlacedRectangle {
 /// is; `ObjectTransformFrame` already holds `aspect` and `stretchAxis` beside a `LayerTransform` for
 /// that reason, and this is the same split applied to the document rather than to the box. Widening
 /// `LayerTransform` itself would give the box two homes for one number.
-struct VectorImageElement: Identifiable, PlacedRectangle {
+struct VectorImageElement: Identifiable, PlacedRectangle, Equatable {
     var id: UUID = UUID()
     var source: RasterSource
     var transform: LayerTransform
@@ -1125,7 +1125,7 @@ struct SourceTime: Codable, Equatable {
 /// **No decoded frame and no frame map here.** VIDEO.md stage 2 is the model; §4.3's
 /// `documentFrame → sourceTime` map and the `AVAssetReader` behind it are stage 3, and they read
 /// these fields rather than adding any.
-struct VectorVideoElement: Identifiable, PlacedRectangle {
+struct VectorVideoElement: Identifiable, PlacedRectangle, Equatable {
     var id: UUID = UUID()
 
     /// **Where the bytes are right now.** Runtime-only and never persisted — `assetFileName` is what
@@ -1233,7 +1233,7 @@ struct VectorVideoElement: Identifiable, PlacedRectangle {
 /// which `displayFrame` is loaded on the next open so the layer looks as it last did before the
 /// laptop answers. Both were carried by stage 1 unused, so a document it wrote reads back without a
 /// migration.
-struct VectorStreamElement: Identifiable, PlacedRectangle {
+struct VectorStreamElement: Identifiable, PlacedRectangle, Equatable {
     var id: UUID = UUID()
 
     /// **The laptop's reported picture size**, updated on every STATUS. `placement` maps a rect of
@@ -1327,13 +1327,19 @@ nonisolated final class StreamPicture {
     }
 }
 
+/// A stream's picture is the one shared box: two elements show the same picture only when they hold the same
+/// one, and a freeze detaches it — so identity is what equality means here, and a frame arriving is not an edit.
+extension StreamPicture: Equatable {
+    static func == (lhs: StreamPicture, rhs: StreamPicture) -> Bool { lhs === rhs }
+}
+
 /// One entry in a `VectorCanvas`'s display list, drawn back to front. Not three parallel arrays,
 /// because z-position is what an eraser needs: an `.erase` stroke lowers the alpha of everything
 /// beneath it in this list.
 ///
 /// Not `Codable`: `.image`'s payload holds a runtime `UIImage`. Persistence has its own ordered
 /// representation that stores images by file name — see `VectorCanvasData.ElementData`.
-enum VectorElement: Identifiable {
+enum VectorElement: Identifiable, Equatable {
     case stroke(VectorStroke)
     case fill(VectorFillElement)
     case image(VectorImageElement)
@@ -1556,36 +1562,37 @@ enum RasterUndoCost {
     }
 }
 
+/// **What an undo step's element edit retains, priced in bytes** — the step holds a
+/// `VectorElementsDelta`, so what it costs is the elements the edit removed and the ones it inserted:
+/// their slots in the two arrays, plus the geometry buffers one side owns and the other does not.
+/// Never the cel's other elements, which the step does not hold.
 enum VectorUndoCost {
+    /// One edit, priced without recording it — the pre-flight a fill mend and the clipboard make.
     static func bytes(from: [VectorElement], to: [VectorElement]) -> Int {
-        bytes(fromLists: [from], toLists: [to])
+        bytes(of: [VectorElementsDelta(from: from, to: to)])
     }
 
     /// Several canvases changed by one action may share a retained ancestor. Price that payload
-    /// once across the action while preserving the measured per-canvas array-slot amortization.
-    static func bytes(fromLists from: [[VectorElement]], toLists to: [[VectorElement]]) -> Int {
-        geometryBytes(fromLists: from, toLists: to)
+    /// once across the action while preserving the measured per-array slot cost.
+    static func bytes(of deltas: [VectorElementsDelta]) -> Int {
+        let removed = deltas.map(\.removed), inserted = deltas.map(\.inserted)
+        // The snapshots keep every backing owner alive while operation-local borrow keys are used.
+        // These keys never leave this call, enter an undo closure, or dereference a borrowed address.
+        return withExtendedLifetime((removed, inserted)) {
+            let before = Payloads(removed), after = Payloads(inserted)
+            let slots = (removed + inserted).reduce(0) {
+                UndoCost.addingCost($0, UndoCost.payloadBytes(count: $1.count, stride: MemoryLayout<VectorElement>.stride))
+            }
+            let gone = before.owned.reduce(0) { UndoCost.addingCost($0, after.owned[$1.key] == nil ? $1.value : 0) }
+            let arrived = after.owned.reduce(0) { UndoCost.addingCost($0, before.owned[$1.key] == nil ? $1.value : 0) }
+            return [slots, gone, arrived, before.unshared, after.unshared].reduce(0, UndoCost.addingCost)
+        }
     }
 
     /// The placed pictures one side holds and the other does not — the step's `spillables`.
-    static func kept(fromLists from: [[VectorElement]], toLists to: [[VectorElement]]) -> [RasterSource] {
-        RasterUndoCost.kept(from: RasterUndoCost.sources(elements: from), to: RasterUndoCost.sources(elements: to))
-    }
-
-    static func geometryBytes(fromLists from: [[VectorElement]], toLists to: [[VectorElement]]) -> Int {
-        precondition(from.count == to.count, "one before/after list per changed canvas")
-        // The snapshots keep every backing owner alive while operation-local borrow keys are used.
-        // These keys never leave this call, enter an undo closure, or dereference a borrowed address.
-        return withExtendedLifetime((from, to)) {
-            let before = Payloads(from), after = Payloads(to)
-            let slots = zip(from, to).reduce(0) {
-                UndoCost.addingCost($0, UndoCost.payloadBytes(count: max($1.0.count, $1.1.count),
-                                                                stride: MemoryLayout<VectorElement>.stride))
-            }
-            let removed = before.owned.reduce(0) { UndoCost.addingCost($0, after.owned[$1.key] == nil ? $1.value : 0) }
-            let added = after.owned.reduce(0) { UndoCost.addingCost($0, before.owned[$1.key] == nil ? $1.value : 0) }
-            return [slots, removed, added, before.unshared, after.unshared].reduce(0, UndoCost.addingCost)
-        }
+    static func kept(of deltas: [VectorElementsDelta]) -> [RasterSource] {
+        RasterUndoCost.kept(from: RasterUndoCost.sources(elements: deltas.map(\.removed)),
+                            to: RasterUndoCost.sources(elements: deltas.map(\.inserted)))
     }
 
     private enum Identity: Hashable {
@@ -2142,7 +2149,7 @@ nonisolated final class VectorCanvas {
     /// the picture was last drawn or repaired in place, with nothing suppressed — nil when it was drawn
     /// with something hidden. A picture is a function of its list, so this is what makes the pixels an
     /// in-place repair replaces mean something afterwards: they are the picture of *this* list
-    /// (`KeptPixels.restores`). Compared by storage identity (`sameStorage`), never by content.
+    /// (`KeptPixels.restores`). Compared by `sameList`: identical values, never merely equal ones.
     private var pictureList: [VectorElement]?
     /// **The measured footprints of `pictureList`'s elements** — `paintedBounds` as it stood for that
     /// list. A kept patch carries the ones of the list it restores, so a copy-back puts the promises back
@@ -2175,10 +2182,10 @@ nonisolated final class VectorCanvas {
         let footprints: [UUID: CGRect]
     }
 
-    /// Whether two lists are one storage — the same list, not merely equal ones.
-    private static func sameStorage(_ a: [VectorElement], _ b: [VectorElement]) -> Bool {
-        a.count == b.count && a.withUnsafeBufferPointer { x in b.withUnsafeBufferPointer { y in x.baseAddress == y.baseAddress } }
-    }
+    /// Whether two lists are the same list: one storage, or element for element the same values. An undo
+    /// step holds a delta, not the list it restores, so the list it rebuilds is a new storage that is
+    /// nevertheless the one a kept patch was cut against. One storage check when they are one storage.
+    private static func sameList(_ a: [VectorElement], _ b: [VectorElement]) -> Bool { a == b }
 
     /// Whether `image` is a wrapper of `picture`.
     private static func wraps(_ image: UIImage?, _ picture: LayerPicture) -> Bool {
@@ -3037,8 +3044,8 @@ nonisolated final class VectorCanvas {
     /// was kept over exactly that list for exactly this one. Caller must hold `lock`.
     private func keptPatchLocked(restoring newValue: [VectorElement]) -> (patch: KeptPixels, memo: UIImage)? {
         guard let memo = cachedImage, LayerPicture.of(memo) != nil, _suppressedElementIDs.isEmpty,
-              let shown = pictureList, Self.sameStorage(shown, _elements),
-              let patch = keptPixels.last(where: { Self.sameStorage($0.over, _elements) && Self.sameStorage($0.restores, newValue) })
+              let shown = pictureList, Self.sameList(shown, _elements),
+              let patch = keptPixels.last(where: { Self.sameList($0.over, _elements) && Self.sameList($0.restores, newValue) })
         else { return nil }
         return (patch, memo)
     }
@@ -6404,7 +6411,7 @@ nonisolated final class VectorCanvas {
         let work: RenderPlan.Work
         if native, quality == .full, let kept = pendingKept, let base = regionBase,
            base.region == kept.patch.canvasRect, _suppressedElementIDs.isEmpty,
-           let shown = pictureList, Self.sameStorage(shown, kept.over) {
+           let shown = pictureList, Self.sameList(shown, kept.over) {
             work = .patch(base: base.image, kept: kept)
         } else if let base = appendableBase(quality: quality, in: slot, native: native) {
             work = .append(base: base.image, tail: Array(_elements[base.prefixCount...]))

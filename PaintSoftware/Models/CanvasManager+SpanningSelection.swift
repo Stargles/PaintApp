@@ -271,7 +271,7 @@ extension CanvasManager {
                         ? VectorSelectionSourceEdit(vector: canvas, layerID: layerID, celID: celID,
                                                     before: before, after: remaining) : nil
                     recordVectorTransferInsertion(layer, at: source + 1, previousLayerID: layerID,
-                                                  unchangedSource: edit == nil ? before : [], sourceEdit: edit,
+                                                  sourceEdit: edit,
                                                   label: kind.label, clearsSelection: false)
                 }
                 if let inserted = layers.indices.contains(currentLayerIndex) ? layers[currentLayerIndex].id : nil {

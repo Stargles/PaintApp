@@ -823,8 +823,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
         let oldListCharge = (many.count + manyPlusOne.count) * 512
         XCTAssertLessThan(listCost, oldListCharge,
                           "a long list of short strokes was over-charged, so the new cost must be lower")
-        XCTAssertEqual(listCost, 1001 * MemoryLayout<VectorElement>.stride + 40 * (16 + 8),
-                       "one array of slots plus the one stroke's own samples, and nothing else")
+        XCTAssertEqual(listCost, MemoryLayout<VectorElement>.stride + 40 * (16 + 8),
+                       "the one added stroke's slot and its own samples, and none of the thousand it sits among (TODO 16)")
 
         // One long stroke: the old charge was a flat 512 for a payload two orders of magnitude bigger.
         let long = [stroke(samples: 5631)]
@@ -833,11 +833,9 @@ final class MemoryBudgetLogicTests: XCTestCase {
                              "a 5,631-sample stroke retains two orders of magnitude more than 512 bytes")
         XCTAssertEqual(strokeCost, MemoryLayout<VectorElement>.stride + 5631 * (16 + 8))
 
-        // These identical lists retain the same actual geometry buffers, so the delta costs slots
-        // alone. Matching IDs by themselves would not prove that for a geometry rewrite.
+        // These identical lists hold the same elements bit for bit, so there is no delta to retain.
         let unchanged = VectorUndoCost.bytes(from: many, to: many)
-        XCTAssertEqual(unchanged, 1000 * MemoryLayout<VectorElement>.stride,
-                       "two identical lists retain slots and no geometry at all")
+        XCTAssertEqual(unchanged, 0, "two identical lists change nothing and retain nothing")
     }
 
     func testSaturatedPayloadCostsTrimRealHistoryAndExtensionsWithoutWrappingOrRunningClosures() {
@@ -884,19 +882,19 @@ final class MemoryBudgetLogicTests: XCTestCase {
         var recoloured = original
         recoloured.color = CodableColor(red: 1, green: 0, blue: 0, alpha: 1)
         let slots = MemoryLayout<VectorElement>.stride
-        XCTAssertEqual(VectorUndoCost.bytes(from: [.stroke(original)], to: [.stroke(recoloured)]), slots,
-                       "A metadata-only recolour shares the actual position and sensor buffers.")
+        XCTAssertEqual(VectorUndoCost.bytes(from: [.stroke(original)], to: [.stroke(recoloured)]), 2 * slots,
+                       "A metadata-only recolour holds the old and the new element, sharing the position and sensor buffers.")
         var translated = recoloured
         translated.samples = translated.samples.transformed(by: CGAffineTransform(translationX: 16, y: 0))
         XCTAssertEqual(translated.id, original.id)
         XCTAssertEqual(translated.samples[0].x - original.samples[0].x, 16)
         XCTAssertEqual(VectorUndoCost.bytes(from: [.stroke(original)], to: [.stroke(translated)]),
-                       slots + 2 * 12 * MemoryLayout<CGPoint>.stride,
+                       2 * slots + 2 * 12 * MemoryLayout<CGPoint>.stride,
                        "Only distinct old/new positions are retained; all four sensor arrays still share.")
         var rotated = original
         rotated.samples = rotated.samples.transformed(by: CGAffineTransform(rotationAngle: .pi / 2))
         XCTAssertEqual(VectorUndoCost.bytes(from: [.stroke(original)], to: [.stroke(rotated)]),
-                       slots + 2 * 12 * (MemoryLayout<CGPoint>.stride + MemoryLayout<CGFloat>.stride),
+                       2 * slots + 2 * 12 * (MemoryLayout<CGPoint>.stride + MemoryLayout<CGFloat>.stride),
                        "Rotation also replaces azimuth, while pressure/time/altitude share their buffers.")
     }
 
@@ -923,7 +921,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
         var rewritten = own
         rewritten.restWalk?.samples = rest.transformed(by: CGAffineTransform(translationX: 3, y: 0))
         XCTAssertEqual(VectorUndoCost.bytes(from: [.stroke(own)], to: [.stroke(rewritten)]),
-                       slots + 2 * 2 * MemoryLayout<CGPoint>.stride,
+                       2 * slots + 2 * 2 * MemoryLayout<CGPoint>.stride,
                        "A rest-only rewrite retains its own changed positions without recharging shared ancestors.")
     }
 
@@ -936,9 +934,10 @@ final class MemoryBudgetLogicTests: XCTestCase {
         // temporary inline stack address as evidence that two values share a heap allocation.
         before.pathData = Data([1, 2, 3])
         after.pathData = Data([4, 5, 6])
-        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), slots + 6)
+        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), 2 * slots + 6)
         after.pathData = before.pathData
-        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), slots + 6,
+        after.opacity = 0.5
+        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), 2 * slots + 6,
                        "Small inline Data uses a conservative logical allowance, never address deduplication.")
         before.pathData = Data(repeating: 7, count: 128)
         after.pathData = Data(repeating: 7, count: 128)
@@ -946,11 +945,11 @@ final class MemoryBudgetLogicTests: XCTestCase {
             XCTAssertNotEqual(a.baseAddress, b.baseAddress, "Fixture: byte-identical archives have separate real backing buffers.")
         } }
         XCTAssertEqual(before.pathData, after.pathData)
-        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), slots + 256,
+        after.opacity = 0.5
+        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), 2 * slots + 256,
                        "Content equality is not storage sharing, even under the same element ID.")
         after.pathData = before.pathData
-        after.opacity = 0.5
-        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), slots,
+        XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(before)], to: [.fill(after)]), 2 * slots,
                        "A true large archive alias survives a metadata edit without a second payload charge.")
     }
 
@@ -961,7 +960,7 @@ final class MemoryBudgetLogicTests: XCTestCase {
         let moved = fill.reshaped(to: CGPath(rect: CGRect(x: 24, y: 4, width: 8, height: 8), transform: nil))
         let slots = MemoryLayout<VectorElement>.stride
         XCTAssertEqual(VectorUndoCost.bytes(from: [.fill(fill)], to: [.fill(moved)]),
-                       slots + fill.pathData.count + moved.pathData.count)
+                       2 * slots + fill.pathData.count + moved.pathData.count)
         let before = try XCTUnwrap(VectorCanvas(size: CanvasFixture.canvasSize, elements: [.fill(fill)]).render()?.cgImage)
         let after = try XCTUnwrap(VectorCanvas(size: CanvasFixture.canvasSize, elements: [.fill(moved)]).render()?.cgImage)
         let a = try XCTUnwrap(CanvasFixture.rgbaBytes(before)), b = try XCTUnwrap(CanvasFixture.rgbaBytes(after))
@@ -975,9 +974,9 @@ final class MemoryBudgetLogicTests: XCTestCase {
         let bytes = before.bytesPerRow * before.height
         XCTAssertEqual(VectorUndoCost.bytes(from: [], to: [.image(image), .image(alias)]), 2 * slots,
                        "a placed picture is not priced as the step's own bytes")
-        let kept = VectorUndoCost.kept(fromLists: [[]], toLists: [[.image(image), .image(alias)]])
+        let kept = VectorUndoCost.kept(of: [VectorElementsDelta(from: [], to: [.image(image), .image(alias)])])
         XCTAssertEqual(kept.map(\.spillableBytes), [bytes], "two aliases keep one picture version alive")
-        XCTAssertEqual(VectorUndoCost.kept(fromLists: [[.image(image)]], toLists: [[.image(alias)]]).count, 0,
+        XCTAssertEqual(VectorUndoCost.kept(of: [VectorElementsDelta(from: [.image(image)], to: [.image(alias)])]).count, 0,
                        "Element IDs differ, but both snapshots retain the same immutable source handle.")
     }
 
@@ -989,8 +988,8 @@ final class MemoryBudgetLogicTests: XCTestCase {
         vector.addStroke(stroke)
         manager.history.removeAll()
         let slots = MemoryLayout<VectorElement>.stride
-        let metadataCost = 4096 + slots
-        let rewriteCost = 4096 + slots + 2 * 12 * MemoryLayout<CGPoint>.stride
+        let metadataCost = 4096 + 2 * slots
+        let rewriteCost = 4096 + 2 * slots + 2 * 12 * MemoryLayout<CGPoint>.stride
         manager.withInterpolationUndo(label: .move, touching: [vector]) {
             var changed = stroke
             changed.opacity = 0.75

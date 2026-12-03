@@ -2696,8 +2696,8 @@ final class LassoMoveLogicTests: XCTestCase {
         XCTAssertEqual(manager.bakePreciseStrokes(), 2)
         let geometryBytes = 3 * (3 + 2) * (MemoryLayout<CGPoint>.stride + MemoryLayout<CGFloat>.stride)
         XCTAssertEqual(manager.history.currentCost - costBefore,
-                       3 * MemoryLayout<VectorElement>.stride + geometryBytes,
-                       "One shared old precise run and two new own/ancestor runs survive; ordinary geometry and parameters still share.")
+                       4 * MemoryLayout<VectorElement>.stride + geometryBytes,
+                       "The two rewritten strokes' old and new slots; one shared old precise run and two new own/ancestor runs survive; the ordinary stroke is not held at all.")
 
         XCTAssertEqual(manager.preciseStrokeCount, 0, "nothing is stored at full precision afterwards")
         XCTAssertTrue((vector.strokes + second.strokes).allSatisfy { $0.lattice?.precise != true },

@@ -340,3 +340,9 @@ extension RasterSource: UndoSpillable {
         return image != nil || lease != nil
     }
 }
+
+/// A picture version is its own identity: two elements show the same picture only when they hold the
+/// same version, which is what a vector element's equality needs.
+extension RasterSource: Equatable {
+    static func == (lhs: RasterSource, rhs: RasterSource) -> Bool { lhs === rhs }
+}

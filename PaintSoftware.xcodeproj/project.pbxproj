@@ -166,6 +166,9 @@
 		B2C3D4E5F6001122334455E2 /* ShapeDetectorLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6001122334455E1 /* ShapeDetectorLogicTests.swift */; };
 		DA5949AEBAD46BC8740F7585 /* ShapeInkLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D2E2150B9124973E27F675F /* ShapeInkLogicTests.swift */; };
 		647F212DC9D8B0ED57DDC5F6 /* DraftTickLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E6D8F778FCA84F569D89E74 /* DraftTickLogicTests.swift */; };
+		A89DCD4BF18781F89E314AD8 /* PaintSoftware/Engine/VectorElementsDelta.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D86EBA859A02C552890DD83 /* PaintSoftware/Engine/VectorElementsDelta.swift */; };
+		5F8FD6EA5FE1F6DB160FF646 /* VectorUndoRoundTripLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EAB2819310D5795BF5E274D /* VectorUndoRoundTripLogicTests.swift */; };
+		4D231B1D3E028345C0937AF1 /* VectorElementsDeltaLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7FBEFC5BDFE98BD82226E /* VectorElementsDeltaLogicTests.swift */; };
 		B2C3D4E5F600112233445602 /* PaintSoftware/Engine/ShapeHoldClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F600112233445601 /* PaintSoftware/Engine/ShapeHoldClock.swift */; };
 		E2FD2BA7D05AD14F3CB1094D /* PaintSoftware/Engine/PlaybackClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC9AF3B2A180DCF5733729B /* PaintSoftware/Engine/PlaybackClock.swift */; };
 		F87038A716A7B10437327F08 /* PaintSoftware/Models/CanvasManager+Eraser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FD4CF75ACB8BD2252912D26 /* PaintSoftware/Models/CanvasManager+Eraser.swift */; };
@@ -895,6 +898,9 @@
 		B2C3D4E5F6001122334455E1 /* ShapeDetectorLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShapeDetectorLogicTests.swift; sourceTree = "<group>"; };
 		2D2E2150B9124973E27F675F /* ShapeInkLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "ShapeInkLogicTests.swift"; sourceTree = "<group>"; };
 		1E6D8F778FCA84F569D89E74 /* DraftTickLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "DraftTickLogicTests.swift"; sourceTree = "<group>"; };
+		0D86EBA859A02C552890DD83 /* PaintSoftware/Engine/VectorElementsDelta.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/VectorElementsDelta.swift; sourceTree = "<group>"; };
+		2EAB2819310D5795BF5E274D /* VectorUndoRoundTripLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VectorUndoRoundTripLogicTests.swift; sourceTree = "<group>"; };
+		7CE7FBEFC5BDFE98BD82226E /* VectorElementsDeltaLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VectorElementsDeltaLogicTests.swift; sourceTree = "<group>"; };
 		B2C3D4E5F600112233445601 /* PaintSoftware/Engine/ShapeHoldClock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/ShapeHoldClock.swift; sourceTree = "<group>"; };
 		8AC9AF3B2A180DCF5733729B /* PaintSoftware/Engine/PlaybackClock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/PlaybackClock.swift; sourceTree = "<group>"; };
 		5FD4CF75ACB8BD2252912D26 /* PaintSoftware/Models/CanvasManager+Eraser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Eraser.swift"; sourceTree = "<group>"; };
@@ -1713,6 +1719,8 @@
 				1E6D8F778FCA84F569D89E74 /* DraftTickLogicTests.swift */,
 				A7C3E0D1B2F44A6C9E5D2001 /* EraserOffMainLogicTests.swift */,
 				B2C3D4E5F600112233445501 /* ShapeHoldClockLogicTests.swift */,
+				7CE7FBEFC5BDFE98BD82226E /* VectorElementsDeltaLogicTests.swift */,
+				2EAB2819310D5795BF5E274D /* VectorUndoRoundTripLogicTests.swift */,
 				A11CE0DE0000000000000001 /* AnimationCurveLogicTests.swift */,
 				95F6D4E2F5D8A1C3A1DE2751 /* CelContentProviderLogicTests.swift */,
 				5A0BC0D17597D128DC90F633 /* InterpolatedCelCopyLogicTests.swift */,
@@ -2028,6 +2036,7 @@
 				B2C3D4E5F6001122334455C1 /* PaintSoftware/Engine/ShapeGeometry.swift */,
 				B2C3D4E5F6001122334455D1 /* PaintSoftware/Engine/ShapeDetector.swift */,
 				B2C3D4E5F600112233445601 /* PaintSoftware/Engine/ShapeHoldClock.swift */,
+				0D86EBA859A02C552890DD83 /* PaintSoftware/Engine/VectorElementsDelta.swift */,
 				8AC9AF3B2A180DCF5733729B /* PaintSoftware/Engine/PlaybackClock.swift */,
 				5FD4CF75ACB8BD2252912D26 /* PaintSoftware/Models/CanvasManager+Eraser.swift */,
 				C7DFD37AB80BD28D239573B8 /* PaintSoftware/Views/Canvas/WindowSurfaceView.swift */,
@@ -2582,6 +2591,7 @@
 				DA5949AEBAD46BC8740F7585 /* ShapeInkLogicTests.swift in Sources */,
 				647F212DC9D8B0ED57DDC5F6 /* DraftTickLogicTests.swift in Sources */,
 				B2C3D4E5F600112233445602 /* PaintSoftware/Engine/ShapeHoldClock.swift in Sources */,
+				A89DCD4BF18781F89E314AD8 /* PaintSoftware/Engine/VectorElementsDelta.swift in Sources */,
 				E2FD2BA7D05AD14F3CB1094D /* PaintSoftware/Engine/PlaybackClock.swift in Sources */,
 				F87038A716A7B10437327F08 /* PaintSoftware/Models/CanvasManager+Eraser.swift in Sources */,
 				02F9079C7F465179B1804C45 /* PaintSoftware/Views/Canvas/WindowSurfaceView.swift in Sources */,
@@ -2594,6 +2604,8 @@
 				E46A0A274F5BF6678BA968F4 /* MoveBoxRecordingLogicTests.swift in Sources */,
 				A7C3E0D1B2F44A6C9E5D2002 /* EraserOffMainLogicTests.swift in Sources */,
 				B2C3D4E5F600112233445502 /* ShapeHoldClockLogicTests.swift in Sources */,
+				4D231B1D3E028345C0937AF1 /* VectorElementsDeltaLogicTests.swift in Sources */,
+				5F8FD6EA5FE1F6DB160FF646 /* VectorUndoRoundTripLogicTests.swift in Sources */,
 				A11CE0DE0000000000000004 /* PaintSoftware/Models/AnimationCurve.swift in Sources */,
 				1989A975A4272ED4D7FF9935 /* PaintSoftware/Models/CelContentProvider.swift in Sources */,
 				13B7864D0D2FF536BB86130E /* CelContentProviderLogicTests.swift in Sources */,

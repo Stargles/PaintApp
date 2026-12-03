@@ -347,15 +347,16 @@ extension CanvasManager {
         celContentChangedOutsideStroke(layerID: layerID, celID: celID)
 
         guard structureUndoDepth == 0, gestureSnapshot == nil else { return }
+        let delta = VectorElementsDelta(from: movedElements, to: restElements)
         recordUndo(label: .effectKeys,
-                   cost: VectorUndoCost.bytes(from: movedElements, to: restElements),
+                   cost: VectorUndoCost.bytes(of: [delta]), spillables: VectorUndoCost.kept(of: [delta]),
                    undo: { [weak self] in
-                       vector.restoreElements(movedElements, changedInk: nil, rewriting: movedIDs)
+                       vector.restoreElements(.undo, of: delta, changedInk: nil, rewriting: movedIDs)
                        self?.applyCelPoseState(before, layerID: layerID, celID: celID)
                        self?.writeKeyframeMarks(marks.before, layerID: layerID)
                        self?.celContentChangedOutsideStroke(layerID: layerID, celID: celID)
                    }, redo: { [weak self] in
-                       vector.restoreElements(restElements, changedInk: nil, rewriting: movedIDs)
+                       vector.restoreElements(.redo, of: delta, changedInk: nil, rewriting: movedIDs)
                        self?.applyCelPoseState(state, layerID: layerID, celID: celID)
                        self?.writeKeyframeMarks(marks.after, layerID: layerID)
                        self?.celContentChangedOutsideStroke(layerID: layerID, celID: celID)

@@ -324,8 +324,9 @@ final class TimingRecorderLogicTests: XCTestCase {
             let before = canvas.elements
             canvas.addStroke(stroke(manager, line(4)))
             let celID = manager.layers[0].cels.first { $0.vector === canvas }?.id ?? UUID()
-            edits.append(CanvasManager.TimingStrokeEdit(celID: celID, canvas: canvas, before: before,
-                                                        after: canvas.elements, changedInk: nil))
+            edits.append(CanvasManager.TimingStrokeEdit(celID: celID, canvas: canvas,
+                                                        delta: VectorElementsDelta(from: before, to: canvas.elements),
+                                                        changedInk: nil))
         }
         let celsAfter = manager.layers[0].cels
         manager.history.removeAll()

@@ -659,22 +659,28 @@ extension CanvasManager {
         return insertPreparedVectorSelectionLayer(layer, at: at.layer + 1,
             shownFrame: shown.frame, inheriting: shown.inheritedPose,
             previousLayerID: sourceLayerID,
-            unchangedSource: sourceEdit == nil ? elementsBefore : [],
             sourceEdit: sourceEdit, label: label)
     }
 
+    /// What a transfer did to the cel it took from: the canvas, and the elements it removed — not the
+    /// source's list either side (TODO 16).
     struct VectorSelectionSourceEdit {
         let vector: VectorCanvas
         let layerID: UUID, celID: UUID
-        let before: [VectorElement], after: [VectorElement]
+        let delta: VectorElementsDelta
+
+        init(vector: VectorCanvas, layerID: UUID, celID: UUID, before: [VectorElement], after: [VectorElement]) {
+            self.vector = vector
+            self.layerID = layerID
+            self.celID = celID
+            delta = VectorElementsDelta(from: before, to: after)
+        }
     }
 
     /// Duplicate, To New Layer and clipboard Paste publish the same prepared geometry and Move box.
-    /// Pricing includes Duplicate's unchanged source list to recognize shared payloads. Clipboard
-    /// Paste has no source list. Only To New Layer supplies an edit for the undo and redo writes.
+    /// Only To New Layer supplies a source edit for the undo and redo writes.
     private func insertPreparedVectorSelectionLayer(_ layer: Layer, at insertAt: Int,
         shownFrame: Int, inheriting inherited: PoseMap?, previousLayerID: UUID?,
-        unchangedSource: [VectorElement] = [],
         sourceEdit: VectorSelectionSourceEdit? = nil, label: HistoryActionLabel) -> Bool {
         guard let cel = layer.cels.first, let canvas = cel.vector,
               admitChildChange(inContainer: layer.parentFolderID) else { return false }
@@ -687,7 +693,7 @@ extension CanvasManager {
                                                elementsBeforeLift: prepared, selectionBeforeLift: nil)
         else { return false }
         recordVectorTransferInsertion(layer, at: insertAt, previousLayerID: previousLayerID,
-                                      unchangedSource: unchangedSource, sourceEdit: sourceEdit,
+                                      sourceEdit: sourceEdit,
                                       label: label, clearsSelection: true)
         publishVectorFloat(float, in: canvas)
         return true
@@ -697,15 +703,15 @@ extension CanvasManager {
     /// floated** — what Duplicate, To New Layer and clipboard Paste share, and what the spanning
     /// transfers (TODO 15) call once per source layer inside one `withCompoundUndo`.
     func recordVectorTransferInsertion(_ layer: Layer, at insertAt: Int, previousLayerID: UUID?,
-        unchangedSource: [VectorElement], sourceEdit: VectorSelectionSourceEdit?,
+        sourceEdit: VectorSelectionSourceEdit?,
         label: HistoryActionLabel, clearsSelection: Bool) {
-        let prepared = layer.cels.first?.vector?.elements ?? []
-        let before = sourceEdit?.before ?? unchangedSource
-        let cost = UndoCost.addingCost(4096, VectorUndoCost.bytes(
-            fromLists: [before, []], toLists: [sourceEdit?.after ?? before, prepared]))
+        // The step keeps the new layer's own elements and the source's removed ones.
+        let deltas = [VectorElementsDelta(from: [], to: layer.cels.first?.vector?.elements ?? [])]
+            + (sourceEdit.map { [$0.delta] } ?? [])
+        let cost = UndoCost.addingCost(4096, VectorUndoCost.bytes(of: deltas))
         layers.insert(layer, at: insertAt)
         if let sourceEdit {
-            sourceEdit.vector.restoreElements(sourceEdit.after, changedInk: nil)
+            sourceEdit.vector.restoreElements(.redo, of: sourceEdit.delta, changedInk: nil)
             celContentChangedOutsideStroke(layerID: sourceEdit.layerID, celID: sourceEdit.celID)
         }
         currentLayerIndex = insertAt
@@ -717,7 +723,7 @@ extension CanvasManager {
                            self.layers.remove(at: index)
                        }
                        if let sourceEdit {
-                           sourceEdit.vector.restoreElements(sourceEdit.before, changedInk: nil)
+                           sourceEdit.vector.restoreElements(.undo, of: sourceEdit.delta, changedInk: nil)
                            self.celContentChangedOutsideStroke(layerID: sourceEdit.layerID, celID: sourceEdit.celID)
                        }
                        self.currentLayerIndex = previousLayerID.flatMap { self.layerIndex(ofID: $0) }
@@ -728,7 +734,7 @@ extension CanvasManager {
                        let at = min(insertAt, self.layers.count)
                        self.layers.insert(layer, at: at)
                        if let sourceEdit {
-                           sourceEdit.vector.restoreElements(sourceEdit.after, changedInk: nil)
+                           sourceEdit.vector.restoreElements(.redo, of: sourceEdit.delta, changedInk: nil)
                            self.celContentChangedOutsideStroke(layerID: sourceEdit.layerID, celID: sourceEdit.celID)
                        }
                        self.currentLayerIndex = at
@@ -2161,21 +2167,24 @@ extension CanvasManager {
                                               newMirror: CGAffineTransform,
                                               endsFloat: Bool) {
         let undoSelection = endsFloat ? vectorFloat?.selectionBeforeLift : oldSelection
-        // Freeze only the geometry each closure restores. Keeping the whole part would also retain
-        // liftedInside and every pre-lift list on later nudges, despite neither closure using them.
+        // Freeze only the geometry each closure restores, as a delta. Keeping the whole part would also
+        // retain liftedInside and every pre-lift list on later nudges, despite neither closure using them.
         let edits = swaps.map { swap in
             (canvas: swap.vector, layerID: swap.part.layerID, celID: swap.part.celID,
              insideIDs: swap.part.insideIDs,
-             before: endsFloat ? swap.part.elementsBeforeLift : swap.oldElements, after: swap.newElements)
+             delta: VectorElementsDelta(from: endsFloat ? swap.part.elementsBeforeLift : swap.oldElements,
+                                        to: swap.newElements))
         }
-        let cost = VectorUndoCost.bytes(fromLists: edits.map(\.before), toLists: edits.map(\.after))
+        let deltas = edits.map(\.delta)
+        let cost = VectorUndoCost.bytes(of: deltas)
         // The raster parts' piece and hole are held by every step of this float; charged once, on
         // the step that outlives the others (the first nudge's).
         let canvasBytes = canvasSize.map { Int($0.width) * Int($0.height) * 4 } ?? 0
         let rasterBytes = endsFloat ? rasterParts.reduce(0) {
             $0 + Int($1.pieceRect.width) * Int($1.pieceRect.height) * 4 + canvasBytes
         } : 0
-        recordUndo(label: .move, cost: UndoCost.addingCost(cost, rasterBytes), undo: { [weak self] in
+        recordUndo(label: .move, cost: UndoCost.addingCost(cost, rasterBytes), spillables: VectorUndoCost.kept(of: deltas),
+                   undo: { [weak self] in
             guard let self else { return }
             for edit in edits {
                 // Undoing the first nudge undoes the split as well: the artist gets one stroke back,
@@ -2187,8 +2196,7 @@ extension CanvasManager {
                 // no pixel here, and once they are not it is bounded by where each was and where it
                 // goes.
                 if endsFloat { edit.canvas.suppressedElementIDs = [] }
-                edit.canvas.restoreElements(edit.before,
-                                            changedInk: nil, rewriting: edit.insideIDs)
+                edit.canvas.restoreElements(.undo, of: edit.delta, changedInk: nil, rewriting: edit.insideIDs)
             }
             self.selection = undoSelection
             if endsFloat {
@@ -2214,7 +2222,7 @@ extension CanvasManager {
         }, redo: { [weak self] in
             guard let self else { return }
             for edit in edits {
-                edit.canvas.restoreElements(edit.after, changedInk: nil, rewriting: edit.insideIDs)
+                edit.canvas.restoreElements(.redo, of: edit.delta, changedInk: nil, rewriting: edit.insideIDs)
             }
             for part in rasterParts { self.requestRasterMoveLanding(part, at: newRasterMap) }
             self.selection = newSelection

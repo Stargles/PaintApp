@@ -45,8 +45,8 @@ extension CanvasManager {
     /// What one universal gesture did to one cel: `TimingStrokeEdit`'s shape, one layer per edit.
     struct UniversalEraseEdit {
         let target: UniversalEraseTarget
-        let before: [VectorElement]
-        let after: [VectorElement]
+        /// What the gesture changed on the cel's display list — not the lists (TODO 16).
+        let delta: VectorElementsDelta
         /// `VectorCanvas.lastDamage` folded across the gesture's runs, or nil once any run declared
         /// something a rectangle cannot bound — `foldGestureDamage`'s rule, per canvas.
         let changedInk: CGRect?
@@ -92,8 +92,9 @@ extension CanvasManager {
                 changedInk = Self.folded(changedInk, with: target.canvas.lastDamage)
             }
             guard changed else { continue }
-            edits.append(UniversalEraseEdit(target: target, before: before,
-                                            after: target.canvas.elements, changedInk: changedInk))
+            edits.append(UniversalEraseEdit(target: target,
+                                            delta: VectorElementsDelta(from: before, to: target.canvas.elements),
+                                            changedInk: changedInk))
         }
         recordUniversalEraseUndo(edits)
         return edits.map(\.target.canvas)
@@ -145,8 +146,9 @@ extension CanvasManager {
     @discardableResult
     func endUniversalIntersectionCut(_ sessions: [UniversalCutSession]) -> [VectorCanvas] {
         let edits = sessions.filter(\.driver.didCut).map {
-            UniversalEraseEdit(target: $0.target, before: $0.before,
-                               after: $0.target.canvas.elements, changedInk: $0.changedInk)
+            UniversalEraseEdit(target: $0.target,
+                               delta: VectorElementsDelta(from: $0.before, to: $0.target.canvas.elements),
+                               changedInk: $0.changedInk)
         }
         recordUniversalEraseUndo(edits)
         return edits.map(\.target.canvas)
@@ -173,18 +175,18 @@ extension CanvasManager {
         for edit in edits {
             celContentChangedOutsideStroke(layerID: edit.target.layerID, celID: edit.target.celID)
         }
-        let cost = VectorUndoCost.bytes(fromLists: edits.map(\.before), toLists: edits.map(\.after))
-        recordUndo(label: .erase, cost: cost, undo: { [weak self] in
-            self?.restoreUniversalErase(edits, elements: \.before)
+        let deltas = edits.map(\.delta)
+        recordUndo(label: .erase, cost: VectorUndoCost.bytes(of: deltas), spillables: VectorUndoCost.kept(of: deltas),
+                   undo: { [weak self] in
+            self?.restoreUniversalErase(edits, .undo)
         }, redo: { [weak self] in
-            self?.restoreUniversalErase(edits, elements: \.after)
+            self?.restoreUniversalErase(edits, .redo)
         })
     }
 
-    private func restoreUniversalErase(_ edits: [UniversalEraseEdit],
-                                       elements: KeyPath<UniversalEraseEdit, [VectorElement]>) {
+    private func restoreUniversalErase(_ edits: [UniversalEraseEdit], _ direction: VectorElementsDelta.Direction) {
         for edit in edits {
-            edit.target.canvas.restoreElements(edit[keyPath: elements], changedInk: edit.changedInk)
+            edit.target.canvas.restoreElements(direction, of: edit.delta, changedInk: edit.changedInk)
             celContentChangedOutsideStroke(layerID: edit.target.layerID, celID: edit.target.celID)
         }
         refreshUndoRedoState()

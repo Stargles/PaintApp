@@ -343,7 +343,8 @@ extension CanvasManager {
 
 extension CanvasManager {
 
-    /// One undo step that swaps a vector canvas's **whole `elements` array** between two snapshots.
+    /// One undo step that swaps a vector canvas's **`elements` array** between two states, holding only the
+    /// elements the edit changed (`VectorElementsDelta`) — not the whole array on each side.
     ///
     /// **The kind-filtered setters cannot express what these callers do.** Text is interleaved with
     /// strokes by construction (`upsertText` appends a new object above whatever is already there) and
@@ -419,11 +420,11 @@ extension CanvasManager {
                                     oldElements: [VectorElement], newElements: [VectorElement],
                                     layerID: UUID, celID: UUID, label: HistoryActionLabel,
                                     swap: ElementSwap) {
-        // See `VectorUndoCost`: the flat 512 an element it replaces was a proxy for
-        // `MemoryLayout<VectorElement>.stride`, which is 576 today, and it charged the two lists
-        // where a run of steps holds one array apiece.
-        let cost = VectorUndoCost.bytes(from: oldElements, to: newElements)
-        let kept = VectorUndoCost.kept(fromLists: [oldElements], toLists: [newElements])
+        // The step holds what the edit changed and not the lists (`VectorElementsDelta`, TODO 16), so it
+        // costs the edit however long the cel is; see `VectorUndoCost`.
+        let delta = VectorElementsDelta(from: oldElements, to: newElements)
+        let cost = VectorUndoCost.bytes(of: [delta])
+        let kept = VectorUndoCost.kept(of: [delta])
         let ink: CGRect?
         let rewritten: Set<UUID>
         switch swap {
@@ -433,7 +434,7 @@ extension CanvasManager {
         // One rectangle bounds every pixel where the two lists differ in either direction.
         // The rewritten set reads the same way too — the ids are the same ids.
         recordUndo(label: label, cost: cost, spillables: kept, undo: { [weak self] in
-            vectorCanvas.restoreElements(oldElements, changedInk: ink, rewriting: rewritten)
+            vectorCanvas.restoreElements(.undo, of: delta, changedInk: ink, rewriting: rewritten)
             if PlaybackTrace.isOn, label == .brushStroke {
                 MainActor.assumeIsolated {
                     PlaybackTrace.shared.vectorStrokeRestored(layerID: layerID, celID: celID,
@@ -442,7 +443,7 @@ extension CanvasManager {
             }
             self?.celContentChangedOutsideStroke(layerID: layerID, celID: celID)
         }, redo: { [weak self] in
-            vectorCanvas.restoreElements(newElements, changedInk: ink, rewriting: rewritten)
+            vectorCanvas.restoreElements(.redo, of: delta, changedInk: ink, rewriting: rewritten)
             self?.celContentChangedOutsideStroke(layerID: layerID, celID: celID)
         })
     }

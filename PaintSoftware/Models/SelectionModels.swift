@@ -2718,9 +2718,15 @@ extension CanvasManager {
     /// tier" (Move's lift, undo snapshots) silently disagrees with what's on screen.
     struct CelVectorChange {
         let canvas: VectorCanvas
-        let before: [VectorElement]
-        let after: [VectorElement]
+        /// What the change did to the display list, not the lists either side of it (TODO 16).
+        let delta: VectorElementsDelta
         let rewriting: Set<UUID>
+
+        init(canvas: VectorCanvas, before: [VectorElement], after: [VectorElement], rewriting: Set<UUID>) {
+            self.canvas = canvas
+            delta = VectorElementsDelta(from: before, to: after)
+            self.rewriting = rewriting
+        }
     }
     struct CelRecipeChange {
         let before: InterpolationRecipe
@@ -2749,13 +2755,13 @@ extension CanvasManager {
                                     vector: CelVectorChange? = nil, recipe: CelRecipeChange? = nil,
                                     label: HistoryActionLabel) {
         applyCelChange(layerID: layerID, celID: celID, raster: newRaster, baked: newBaked,
-                       vector: vector.map { ($0.canvas, $0.after, $0.rewriting) }, recipe: recipe?.after)
+                       vector: vector.map { ($0.canvas, $0.delta, .redo, $0.rewriting) }, recipe: recipe?.after)
         let beforeSources = RasterUndoCost.sources(rasters: [oldRaster], baked: [oldBaked],
-                                                   elements: vector.map { [$0.before] } ?? [])
+                                                   elements: vector.map { [$0.delta.removed] } ?? [])
         let afterSources = RasterUndoCost.sources(rasters: [newRaster], baked: [newBaked],
-                                                  elements: vector.map { [$0.after] } ?? [])
+                                                  elements: vector.map { [$0.delta.inserted] } ?? [])
         let kept = RasterUndoCost.kept(from: beforeSources, to: afterSources)
-        let cost = [vector.map { VectorUndoCost.geometryBytes(fromLists: [$0.before], toLists: [$0.after]) } ?? 0,
+        let cost = [vector.map { VectorUndoCost.bytes(of: [$0.delta]) } ?? 0,
                     recipe?.retainedBytes ?? 0].reduce(0, UndoCost.addingCost)
         // Whole-cel undo can target an evicted version. Prepare both tiers before history moves,
         // then retain their provider images through the immediate metadata/geometry installation.
@@ -2780,12 +2786,12 @@ extension CanvasManager {
             guard let pictures = preparedPictures else { preconditionFailure("Cel undo requires successful source admission") }
             defer { preparedPictures = nil; withExtendedLifetime(pictures) {} }
             self?.applyCelChange(layerID: layerID, celID: celID, raster: oldRaster, baked: oldBaked,
-                                 vector: vector.map { ($0.canvas, $0.before, $0.rewriting) }, recipe: recipe?.before)
+                                 vector: vector.map { ($0.canvas, $0.delta, .undo, $0.rewriting) }, recipe: recipe?.before)
         }, redo: { [weak self] in
             guard let pictures = preparedPictures else { preconditionFailure("Cel redo requires successful source admission") }
             defer { preparedPictures = nil; withExtendedLifetime(pictures) {} }
             self?.applyCelChange(layerID: layerID, celID: celID, raster: newRaster, baked: newBaked,
-                                 vector: vector.map { ($0.canvas, $0.after, $0.rewriting) }, recipe: recipe?.after)
+                                 vector: vector.map { ($0.canvas, $0.delta, .redo, $0.rewriting) }, recipe: recipe?.after)
         })
     }
 
@@ -2804,11 +2810,11 @@ extension CanvasManager {
     }
 
     private func applyCelChange(layerID: UUID, celID: UUID, raster: RasterLayerTexture, baked: RasterSource?,
-                                vector: (VectorCanvas, [VectorElement], Set<UUID>)? = nil,
+                                vector: (VectorCanvas, VectorElementsDelta, VectorElementsDelta.Direction, Set<UUID>)? = nil,
                                 recipe: InterpolationRecipe? = nil) {
         guard let layerIndex = layers.firstIndex(where: { $0.id == layerID }),
               let celIndex = layers[layerIndex].cels.firstIndex(where: { $0.id == celID }) else { return }
-        if let vector { vector.0.restoreElements(vector.1, changedInk: nil, rewriting: vector.2) }
+        if let vector { vector.0.restoreElements(vector.2, of: vector.1, changedInk: nil, rewriting: vector.3) }
         if let recipe { layers[layerIndex].cels[celIndex].interpolation = recipe }
         layers[layerIndex].cels[celIndex].raster = raster
         layers[layerIndex].cels[celIndex].bakedImage = baked

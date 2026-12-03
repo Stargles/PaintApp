@@ -212,7 +212,8 @@ extension CanvasManager {
             cel.bakedImage = baked
             if let vector {
                 let prepared = vector.canvas.makeCopy()
-                prepared.restoreElements(vector.after, changedInk: nil, rewriting: vector.rewriting)
+                prepared.restoreElements(vector.delta.applied(.redo, to: session.elementsBefore),
+                                         changedInk: nil, rewriting: vector.rewriting)
                 cel.vector = prepared
             }
             if let recipe { cel.interpolation = recipe.after }

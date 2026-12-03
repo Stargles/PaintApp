@@ -2464,8 +2464,8 @@ final class StrokeCanvasView: CanvasPlaneView {
             guard changed else { continue }
             edits.append(CanvasManager.TimingStrokeEdit(celID: timing.celIDs[run.slot],
                                                         canvas: canvas,
-                                                        before: timing.befores[run.slot],
-                                                        after: canvas.elements,
+                                                        delta: VectorElementsDelta(from: timing.befores[run.slot],
+                                                                                   to: canvas.elements),
                                                         changedInk: damage))
             if canvas === vectorCanvas {
                 // The cel on screen: `refreshDisplay` and the coordinator's own `strokeEnded` keep

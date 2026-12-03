@@ -463,8 +463,8 @@ extension CanvasManager {
         /// of blocks with none of the ink they had just drawn into them.
         let celID: UUID
         let canvas: VectorCanvas
-        let before: [VectorElement]
-        let after: [VectorElement]
+        /// What the commit changed on the display list — not the lists either side of it (TODO 16).
+        let delta: VectorElementsDelta
         let changedInk: CGRect?
     }
 
@@ -516,25 +516,24 @@ extension CanvasManager {
     func recordTimingStrokeUndo(layerID: UUID, celsBefore: [Cel], celsAfter: [Cel],
                                 edits: [TimingStrokeEdit]) {
         guard !edits.isEmpty || celsBefore.count != celsAfter.count else { return }
-        let cost = VectorUndoCost.bytes(fromLists: edits.map(\.before), toLists: edits.map(\.after))
-        recordUndo(label: .brushStroke, cost: cost, undo: { [weak self] in
-            self?.restoreTimingStroke(layerID: layerID, cels: celsBefore, edits: edits,
-                                      elements: \.before)
+        let deltas = edits.map(\.delta)
+        recordUndo(label: .brushStroke, cost: VectorUndoCost.bytes(of: deltas), spillables: VectorUndoCost.kept(of: deltas),
+                   undo: { [weak self] in
+            self?.restoreTimingStroke(layerID: layerID, cels: celsBefore, edits: edits, .undo)
         }, redo: { [weak self] in
-            self?.restoreTimingStroke(layerID: layerID, cels: celsAfter, edits: edits,
-                                      elements: \.after)
+            self?.restoreTimingStroke(layerID: layerID, cels: celsAfter, edits: edits, .redo)
         })
     }
 
     private func restoreTimingStroke(layerID: UUID, cels: [Cel], edits: [TimingStrokeEdit],
-                                     elements: KeyPath<TimingStrokeEdit, [VectorElement]>) {
+                                     _ direction: VectorElementsDelta.Direction) {
         // Written unconditionally rather than compared first — `Cel` is `Identifiable` and not
         // `Equatable`, and the comparison that could be written by hand (ids and frame ranges) is
         // exactly the one that would miss a field somebody adds later. A write of an identical array
         // costs a copy of a few structs and publishes one change nothing renders differently.
         if let index = layerIndex(ofID: layerID) { layers[index].cels = cels }
         for edit in edits {
-            edit.canvas.restoreElements(edit[keyPath: elements], changedInk: edit.changedInk)
+            edit.canvas.restoreElements(direction, of: edit.delta, changedInk: edit.changedInk)
             // The timeline's own picture of each cel. `reconcileLayers` repaints the cel under the
             // playhead off the canvas's version; every other block this step touched has nothing
             // else that would ask.

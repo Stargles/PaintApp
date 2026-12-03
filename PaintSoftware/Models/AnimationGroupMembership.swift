@@ -389,14 +389,15 @@ extension CanvasManager {
         // back and left the tag — or the other way round — would leave a document whose drawing and
         // whose animation disagree. `StructureSnapshot` cannot be that record: it copies `layers` by
         // value and `Cel.vector` is a **class**, so it shares the live canvas and restores no element.
+        let delta = VectorElementsDelta(from: elementsBefore, to: rewritten)
         recordUndo(label: .animationGroupMembership,
-                   cost: VectorUndoCost.bytes(from: elementsBefore, to: rewritten),
+                   cost: VectorUndoCost.bytes(of: [delta]), spillables: VectorUndoCost.kept(of: [delta]),
                    undo: { [weak self] in
-                       vector.restoreElements(elementsBefore, changedInk: nil, rewriting: caught)
+                       vector.restoreElements(.undo, of: delta, changedInk: nil, rewriting: caught)
                        self?.animationGroups = groupsBefore
                        self?.celContentChangedOutsideStroke(layerID: layerID, celID: celID)
                    }, redo: { [weak self] in
-                       vector.restoreElements(rewritten, changedInk: nil, rewriting: caught)
+                       vector.restoreElements(.redo, of: delta, changedInk: nil, rewriting: caught)
                        self?.animationGroups = groupsAfter
                        self?.celContentChangedOutsideStroke(layerID: layerID, celID: celID)
                    })

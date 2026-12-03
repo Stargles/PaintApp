@@ -44,17 +44,17 @@ extension CanvasManager {
         let layersAfter = layers
         let elementsAfter = canvases.map { $0.elements }
 
-        let cost = UndoCost.addingCost(4096, VectorUndoCost.geometryBytes(fromLists: elementsBefore, toLists: elementsAfter))
+        // What the body changed on each canvas, not the lists (TODO 16).
+        let deltas = zip(elementsBefore, elementsAfter).map { VectorElementsDelta(from: $0, to: $1) }
+        let cost = UndoCost.addingCost(4096, VectorUndoCost.bytes(of: deltas))
         let kept = RasterUndoCost.kept(from: sourcesBefore, to: RasterUndoCost.sources(in: layers).merging(
             RasterUndoCost.sources(elements: elementsAfter), uniquingKeysWith: { first, _ in first }))
         recordUndo(label: label, cost: cost, spillables: kept, undo: { [weak self] in
             self?.applyInterpolationState(groups: groupsBefore, guides: guidesBefore,
-                                          layers: layersBefore, canvases: canvases,
-                                          elements: elementsBefore)
+                                          layers: layersBefore, canvases: canvases, deltas: deltas, .undo)
         }, redo: { [weak self] in
             self?.applyInterpolationState(groups: groupsAfter, guides: guidesAfter,
-                                          layers: layersAfter, canvases: canvases,
-                                          elements: elementsAfter)
+                                          layers: layersAfter, canvases: canvases, deltas: deltas, .redo)
         })
         // This bracket raises `structureUndoDepth`, so a span change inside it (a video bake splits
         // the block under it) parks its crop here — and a bracket that parks must raise, or the next
@@ -64,14 +64,14 @@ extension CanvasManager {
 
     private func applyInterpolationState(groups: [MotionGroup], guides: [GuideStroke],
                                          layers restoredLayers: [Layer], canvases: [VectorCanvas],
-                                         elements: [[VectorElement]]) {
+                                         deltas: [VectorElementsDelta], _ direction: VectorElementsDelta.Direction) {
         structureUndoDepth += 1
         defer { structureUndoDepth -= 1 }
         motionGroups = groups
         guideStrokes = guides
         layers = restoredLayers
-        for (canvas, list) in zip(canvases, elements) {
-            canvas.elements = list
+        for (canvas, delta) in zip(canvases, deltas) {
+            canvas.elements = delta.applied(direction, to: canvas.elements)
             // Setters don't invalidate, so a wholesale assignment bumps the version itself.
             canvas.bumpVersion()
         }

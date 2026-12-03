@@ -1214,8 +1214,8 @@ extension CanvasManager {
             let canvas: VectorCanvas
             let layerID: UUID
             let celID: UUID
-            let before: [VectorElement]
-            let after: [VectorElement]
+            /// What the bake changed, not the lists either side of it (TODO 16).
+            let delta: VectorElementsDelta
         }
 
         var edits: [Edit] = []
@@ -1255,30 +1255,28 @@ extension CanvasManager {
                 guard touched > 0 else { continue }
                 baked += touched
                 edits.append(Edit(canvas: vector, layerID: layer.id, celID: cel.id,
-                                  before: before, after: after))
+                                  delta: VectorElementsDelta(from: before, to: after)))
+                vector.elements = after
+                vector.bumpVersion()
+                celContentChangedOutsideStroke(layerID: layer.id, celID: cel.id)
             }
         }
         guard !edits.isEmpty else { return 0 }
 
-        for edit in edits {
-            edit.canvas.elements = edit.after
-            edit.canvas.bumpVersion()
-            celContentChangedOutsideStroke(layerID: edit.layerID, celID: edit.celID)
-        }
-
         // One `recordUndo` over every cel it touched — the whole point of collecting `edits` first
         // rather than registering per cel, which would cost the artist one press per cel to take back
         // a single menu tap.
-        let cost = VectorUndoCost.bytes(fromLists: edits.map(\.before), toLists: edits.map(\.after))
-        recordUndo(label: .bakePrecision, cost: cost, undo: { [weak self] in
+        let deltas = edits.map(\.delta)
+        recordUndo(label: .bakePrecision, cost: VectorUndoCost.bytes(of: deltas), spillables: VectorUndoCost.kept(of: deltas),
+                   undo: { [weak self] in
             for edit in edits {
-                edit.canvas.elements = edit.before
+                edit.canvas.elements = edit.delta.applied(.undo, to: edit.canvas.elements)
                 edit.canvas.bumpVersion()
                 self?.celContentChangedOutsideStroke(layerID: edit.layerID, celID: edit.celID)
             }
         }, redo: { [weak self] in
             for edit in edits {
-                edit.canvas.elements = edit.after
+                edit.canvas.elements = edit.delta.applied(.redo, to: edit.canvas.elements)
                 edit.canvas.bumpVersion()
                 self?.celContentChangedOutsideStroke(layerID: edit.layerID, celID: edit.celID)
             }
