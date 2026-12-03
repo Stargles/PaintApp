@@ -38,7 +38,7 @@ enum InkContinuityProbe {
         var point: CGPoint?
         /// What the middle of the stroke read at the lift.
         var baseline = 0
-        /// A point of bare paper just past the stroke's end, white at the lift: it must stay white.
+        /// A point of bare paper well clear of the stroke, white at the lift: it must stay white.
         var paper: CGPoint?
         var lifted: CFTimeInterval = 0
         var dipped = false
@@ -59,6 +59,8 @@ enum InkContinuityProbe {
     /// A stroke's first touch, in `window`'s coordinates.
     static func strokeBegan(at point: CGPoint, in window: UIWindow?) {
         guard isOn, let window else { return }
+        // A new stroke may be drawn across another's bare-paper point; from here only its ink is watched.
+        for index in lifted.indices { lifted[index].paper = nil }
         drawing = Run(path: [point], window: window)
     }
 
@@ -76,12 +78,8 @@ enum InkContinuityProbe {
         guard baseline < 200 else { return }
         current.baseline = baseline
         current.point = point
-        // Past the end, along the stroke's own direction: clear of it and of a neighbour drawn beside it.
-        if let first = current.path.first, let last = current.path.last {
-            let dx = last.x - first.x, dy = last.y - first.y, length = max(1, hypot(dx, dy))
-            let clear = CGPoint(x: last.x + dx / length * 40, y: last.y + dy / length * 40)
-            if pixel(at: clear, in: window) > 240 { current.paper = clear }
-        }
+        let clear = CGPoint(x: point.x, y: point.y + 140)
+        if pixel(at: clear, in: window) > 240 { current.paper = clear }
         current.lifted = CACurrentMediaTime()
         lifted.append(current)
         watched += 1
