@@ -171,29 +171,36 @@ extension CanvasManager {
                          atCanvasPoint point: CGPoint) -> EyedropperProbe? {
         guard let full = makeFrameRecipe(atFrame: currentFrame, quality: .full, includeBackground: true)
         else { return nil }
+        // **One pixel is read, so one band is composited.** Every branch below names the picture it
+        // reads and `FrameRecipe.windowed(aroundRow:)` cuts it to the rows that decide that pixel —
+        // not the frame, which on a canvas the budget already strips is the costliest thing a one-pixel
+        // answer could ask for. Off the canvas there is no row and no recipe: "nothing to pick".
+        guard let pixel = Eyedropper.pixel(at: point, canvasSize: full.canvasSize) else {
+            return EyedropperProbe(recipes: [])
+        }
+        func banded(_ recipes: [FrameRecipe]) -> EyedropperProbe {
+            EyedropperProbe(recipes: recipes.map { $0.windowed(aroundRow: pixel.y) })
+        }
         if case .maskColour(let target, _) = destination {
             let mask = alphaMask(for: target) ?? AlphaMask()
-            guard let pixel = Eyedropper.pixel(at: point, canvasSize: full.canvasSize) else { return nil }
-            let row = CGRect(x: 0, y: CGFloat(pixel.y), width: full.canvasSize.width, height: 1)
             // Exactly the source subtrees used by the resolver, including hidden sources. Read one
             // source at a time, so overlap does not invent a mixed colour no source contains.
-            return EyedropperProbe(recipes: mask.sources.reversed().compactMap { source in
+            return banded(mask.sources.reversed().compactMap { source in
                 guard let stack = full.maskStacks[source] else { return nil }
                 return FrameRecipe(tree: stack, leaves: full.leaves, maskStacks: full.maskStacks,
                                    frame: full.frame, canvasSize: full.canvasSize,
-                                   background: nil, quality: full.quality).windowed(to: row)
+                                   background: nil, quality: full.quality)
             })
         }
         guard case .recolorEntry(let target, _, .from) = destination else {
-            return EyedropperProbe(recipes: eyedropperMode == .layer
-                                   ? Self.objectRecipes(under: point, in: full) : [full])
+            return banded(eyedropperMode == .layer ? Self.objectRecipes(under: point, in: full) : [full])
         }
 
         switch target {
         case .layer(let id):
             guard let index = layers.firstIndex(where: { $0.id == id }),
                   let below = full.tree.split(atLeaf: index)?.below else { return nil }
-            return EyedropperProbe(recipes: [FrameRecipe(
+            return banded([FrameRecipe(
                 tree: below, leaves: full.leaves, maskStacks: full.maskStacks,
                 frame: full.frame, canvasSize: full.canvasSize,
                 background: full.background, quality: full.quality)])
@@ -203,7 +210,7 @@ extension CanvasManager {
             let ungraded = RenderNode(id: node.id, content: .node(op: op, inputs: inputs),
                                       opacity: 1, isVisible: true, blendMode: .normal,
                                       isIsolated: node.isIsolated, masks: [], effect: nil)
-            return EyedropperProbe(recipes: [FrameRecipe(
+            return banded([FrameRecipe(
                 tree: [ungraded], leaves: full.leaves, maskStacks: full.maskStacks,
                 frame: full.frame, canvasSize: full.canvasSize,
                 background: nil, quality: full.quality)])
@@ -240,12 +247,11 @@ extension CanvasManager {
     /// - **Where it is shown.** The leaf snapshots carry a layer's pose, so an object a transformation
     ///   layer above it has moved is found where the artist sees it, not where it is stored.
     ///
-    /// **A one-row band of the frame, not the frame** (`FrameRecipe.windowed(to:)`, RENDER.md §3.8's
-    /// strip): the pick is one pixel, and a probe per candidate layer over a whole canvas would be a
-    /// full composite for every layer the point misses. Empty when the point is off the canvas.
+    /// **Whole-frame recipes**: `eyedropperProbe(for:atCanvasPoint:)` cuts every pick to its band
+    /// (`FrameRecipe.windowed(aroundRow:)`), and a probe per candidate layer over a whole canvas would
+    /// be a full composite for every layer the point misses. Empty when the point is off the canvas.
     static func objectRecipes(under point: CGPoint, in full: FrameRecipe) -> [FrameRecipe] {
-        guard let pixel = Eyedropper.pixel(at: point, canvasSize: full.canvasSize) else { return [] }
-        let row = CGRect(x: 0, y: CGFloat(pixel.y), width: full.canvasSize.width, height: 1)
+        guard Eyedropper.pixel(at: point, canvasSize: full.canvasSize) != nil else { return [] }
         return full.tree.visibleLeavesTopmostFirst.compactMap { node in
             guard node.effect == nil, case .leaf(let index) = node.content,
                   full.leaves.indices.contains(index), case .cel? = full.leaves[index]?.content
@@ -253,7 +259,6 @@ extension CanvasManager {
             return FrameRecipe(tree: [node.asInkLeaf(forOwnMask: true)], leaves: full.leaves,
                                maskStacks: full.maskStacks, frame: full.frame,
                                canvasSize: full.canvasSize, background: nil, quality: full.quality)
-                .windowed(to: row)
         }
     }
 

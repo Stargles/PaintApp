@@ -615,4 +615,134 @@ final class EyedropperLogicTests: XCTestCase {
         XCTAssertLessThan(screen?.red ?? 1, 0.2, "the screen's colour, with the grade over it")
         XCTAssertGreaterThan(screen?.green ?? 0, 0.3)
     }
+
+    // MARK: - One pixel, one band (TODO 3a)
+
+    /// Red over the top half, blue under it, an effect layer that blurs 6 px over both and a recolour
+    /// over that — **a picture whose pixel at the seam depends on the rows around it**, which is the
+    /// only kind a band can get wrong.
+    private func blurredSeam() -> (manager: CanvasManager, target: KeyframeTarget) {
+        let manager = CanvasFixture.manager()
+        manager.isCanvasBackgroundVisible = false
+        let size = CanvasFixture.canvasSize
+        CanvasFixture.setBakedContent(manager, layerIndex: 0,
+                                      CanvasFixture.solidImage(.red, rect: CGRect(x: 0, y: 0, width: size.width, height: size.height / 2)))
+        manager.addLayer()
+        CanvasFixture.setBakedContent(manager, layerIndex: 1,
+                                      CanvasFixture.solidImage(.blue, rect: CGRect(x: 0, y: size.height / 2, width: size.width, height: size.height / 2)))
+        manager.addValueLayer(effect: .blur(Effect.Blur(radius: 6)))
+        manager.addValueLayer(effect: .recolor(Effect.Recolor(entries: [RecolorEntry.blank], preserveShading: false)))
+        return (manager, .layer(id: manager.layers[manager.currentLayerIndex].id))
+    }
+
+    /// The colour the whole frame holds at `y`, composited in full — the control a band is held to.
+    private func wholeFrameColour(_ recipe: FrameRecipe, x: Int, y: Int) throws -> Eyedropper.Sample {
+        let image = try XCTUnwrap(recipe.composite())
+        let bytes = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(image, width: image.width, height: image.height))
+        return try XCTUnwrap(Eyedropper.color(inPremultipliedRGBA: bytes, width: image.width, height: image.height, x: x, y: y))
+    }
+
+    /// **A pick composites the rows that decide its pixel and nothing else** — the whole-frame
+    /// composite a one-pixel read used to cost (recolour's *from* end and the composite mode both took
+    /// it; only the layer mode took a band). Read off `CompositeProbe`: no buffer the pick composites
+    /// is the frame, and every one is the pixel's row plus the effects' apron.
+    func testAPickCompositesOnlyTheBandAroundItsPixelInEveryMode() throws {
+        let (manager, target) = blurredSeam()
+        let frameRows = Int(CanvasFixture.canvasSize.height)
+        let probe = try XCTUnwrap(manager.eyedropperProbe(for: .recolorEntry(target: target, index: 0, end: .from),
+                                                          atCanvasPoint: CGPoint(x: 20, y: 31.5)))
+        let recipe = try XCTUnwrap(probe.recipes.first)
+        let apron = StripedCompositor.apron(of: recipe.tree, maskStacks: recipe.maskStacks,
+                                            frameSize: (64, 64))
+        XCTAssertGreaterThanOrEqual(apron, 6, "PREMISE: the blur below the recolour widens the band")
+
+        var heights: [String: [Int]] = [:]
+        func record(_ name: String, _ destination: CanvasManager.EyedropperDestination, mode: Eyedropper.Mode) {
+            manager.eyedropperMode = mode
+            manager.selectEyedropper(for: destination)
+            CompositeProbe.begin()
+            XCTAssertTrue(manager.pickColor(atCanvasPoint: CGPoint(x: 20, y: 31.5)), name)
+            heights[name] = CompositeProbe.end().map { Int($0.height) }
+        }
+        record("from", .recolorEntry(target: target, index: 0, end: .from), mode: .layer)
+        record("brush composite", .brushColor, mode: .composite)
+        record("to composite", .recolorEntry(target: target, index: 0, end: .to), mode: .composite)
+        for (name, rows) in heights {
+            XCTAssertFalse(rows.isEmpty, "\(name): the pick composites something")
+            XCTAssertTrue(rows.allSatisfy { $0 < frameRows },
+                          "\(name) composited a buffer of \(rows) rows of a \(frameRows)-row frame, not a band")
+        }
+        XCTAssertEqual(heights["from"]?.max() ?? 0, 2 * 6 + 1,
+                       "The from end's band is its row and the blur's reach each way (the recolour is not under itself)")
+    }
+
+    /// **The band reads exactly the pixel the whole frame holds**, at the seam where a blur makes the
+    /// pixel depend on the rows around it, in the first and last rows where the apron is clipped by
+    /// the frame, and in the middle: the whole picture on screen (composite mode) and the picture
+    /// under the recolour (its from end).
+    func testAPickUnderABlurReadsTheSamePixelAsTheWholeFrame() throws {
+        let (manager, target) = blurredSeam()
+        var sawBlurMix = false
+        for y in [0, 1, 27, 31, 32, 36, 62, 63] {
+            let full = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, quality: .full, includeBackground: true))
+            let below = FrameRecipe(tree: try XCTUnwrap(full.tree.split(atLeaf: manager.currentLayerIndex)?.below),
+                                    leaves: full.leaves, maskStacks: full.maskStacks, frame: full.frame,
+                                    canvasSize: full.canvasSize, background: full.background, quality: full.quality)
+            let point = CGPoint(x: 20.5, y: Double(y) + 0.5)
+            let expected = try wholeFrameColour(below, x: 20, y: y)
+            sawBlurMix = sawBlurMix || (expected.r > 0.1 && expected.b > 0.1)
+
+            manager.eyedropperMode = .layer
+            manager.selectEyedropper(for: .recolorEntry(target: target, index: 0, end: .from))
+            XCTAssertTrue(manager.pickColor(atCanvasPoint: point), "from end, row \(y)")
+            let from = try XCTUnwrap(recolour(manager, target)?.entries[0].from)
+            XCTAssertEqual(from.red, expected.r, accuracy: 1.0 / 255, "from end, red at row \(y)")
+            XCTAssertEqual(from.blue, expected.b, accuracy: 1.0 / 255, "from end, blue at row \(y)")
+
+            // Minted after the from pick: it wrote the recolour's pair, and what is on screen follows.
+            let shown = try wholeFrameColour(
+                try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, quality: .full, includeBackground: true)), x: 20, y: y)
+            manager.eyedropperMode = .composite
+            manager.brushColor = .black
+            manager.selectEyedropper()
+            XCTAssertTrue(manager.pickColor(atCanvasPoint: point), "composite, row \(y)")
+            let brush = manager.brushColor.rgbaComponents
+            XCTAssertEqual(brush.r, shown.r, accuracy: 1.0 / 255, "composite, red at row \(y)")
+            XCTAssertEqual(brush.b, shown.b, accuracy: 1.0 / 255, "composite, blue at row \(y)")
+        }
+        XCTAssertTrue(sawBlurMix, "PREMISE: a seam row holds a mixture of red and blue, so the apron is exercised")
+    }
+
+    private func recolour(_ manager: CanvasManager, _ target: KeyframeTarget) -> Effect.Recolor? {
+        guard case .recolor(let recolor)? = manager.storedEffect(of: target) else { return nil }
+        return recolor
+    }
+
+    /// The band's rows, as arithmetic: the pixel's row grown by the apron, clipped to the frame at both
+    /// ends, full width.
+    func testTheBandIsTheRowGrownByTheApronAndClippedToTheFrame() throws {
+        let (manager, _) = blurredSeam()
+        let full = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, quality: .full, includeBackground: true))
+        let apron = StripedCompositor.apron(of: full.tree, maskStacks: full.maskStacks, frameSize: (64, 64))
+        XCTAssertGreaterThan(apron, 0)
+        let middle = full.windowed(aroundRow: 32)
+        XCTAssertEqual(middle.window?.origin, CGPoint(x: 0, y: CGFloat(32 - apron)))
+        XCTAssertEqual(middle.canvasSize, CGSize(width: 64, height: CGFloat(2 * apron + 1)))
+        let top = full.windowed(aroundRow: 0)
+        XCTAssertEqual(top.window?.origin, .zero)
+        XCTAssertEqual(top.canvasSize.height, CGFloat(apron + 1))
+        let bottom = full.windowed(aroundRow: 63)
+        XCTAssertEqual(bottom.window?.origin.y, CGFloat(63 - apron))
+        XCTAssertEqual(bottom.canvasSize.height, CGFloat(apron + 1))
+    }
+
+    /// A tap off the canvas has no row, so nothing is composited and nothing is picked.
+    func testAPickOffTheCanvasCompositesNothing() throws {
+        let (manager, target) = blurredSeam()
+        manager.selectEyedropper(for: .recolorEntry(target: target, index: 0, end: .from))
+        CompositeProbe.begin()
+        XCTAssertFalse(manager.pickColor(atCanvasPoint: CGPoint(x: 20, y: -3)))
+        XCTAssertTrue(CompositeProbe.end().isEmpty, "no composite for a point with no pixel")
+    }
+
 }

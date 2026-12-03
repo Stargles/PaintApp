@@ -126,6 +126,27 @@ struct FrameRecipe {
                                                 y: (window?.origin.y ?? 0) + rect.minY)))
     }
 
+    /// **This recipe restricted to the rows that decide one pixel** — the band a single-pixel read
+    /// (the eyedropper) composites instead of the frame.
+    ///
+    /// A pick wants one colour. Compositing the whole frame to read it costs a frame-sized
+    /// destination plus a strip, which on a canvas the budget already cuts into strips is the most
+    /// expensive thing the app does for the least answer. The band is the pixel's row grown by
+    /// `StripedCompositor.apron` — the summed vertical kernel reach of every effect in the tree and its
+    /// masks — and clipped to the frame, so a pixel under a blur reads the same neighbours it would in
+    /// the whole frame. Full width, because §3.8's cut is horizontal. A row outside the frame is a
+    /// caller's mistake and is clamped to the nearest, like `StripedCompositor.plan` clamps its strips.
+    func windowed(aroundRow row: Int) -> FrameRecipe {
+        let frame = window?.frameSize ?? canvasSize
+        let apron = StripedCompositor.apron(of: tree, maskStacks: maskStacks,
+                                            frameSize: (Int(frame.width.rounded()), Int(frame.height.rounded())))
+        let rows = Int(canvasSize.height.rounded())
+        let top = max(0, min(row, rows - 1) - apron)
+        let bottom = min(rows, min(row, rows - 1) + apron + 1)
+        return windowed(to: CGRect(x: 0, y: CGFloat(top), width: canvasSize.width,
+                                   height: CGFloat(bottom - top)))
+    }
+
     /// **This frame as an image, under a memory ceiling** — RENDER.md §3.4, and the way a whole frame
     /// becomes pixels. `resolve()` + `Compositor.composite` is the unchunked spelling and holds every
     /// leaf at once; this holds a chunk's worth.
