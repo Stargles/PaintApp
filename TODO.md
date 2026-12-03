@@ -28,6 +28,24 @@ Numbers are stable; a gap is a finished item.
    good this time. I hate having to keep on pointing out bugs in the scheduler. You can test on the ipad if you want."*
    Second recording (bars never change) in `~/PaintWork/dec3-hsv/`. Root-cause it in the scheduler/bake invalidation
    and add a gate check: change a layer's kind/effect, the screen and the bake bars settle within a bound.
+   **Owner, Dec 3 — fix the root cause: make the scheduler and memory manager work properly, whatever it takes:** *"number
+   18 is likely due to bad scheduler and memory allocation, that agent or agents after it should fix the root cause:
+   basically make the scheduler and memory allocator work properly. Who knows, it may need a complete recoding. Remember
+   to do tests on the ipad. It should be much better than the previous version before the scheduler, quantitatively.
+   Less memory use, better performance. There was anothe todo task on basically scanning and fixing all the regressions
+   introduced by the broken scheduler. My reccomendation is to do it right after or as part of this agents job."* And:
+   *"because you at the very start of this app did not implement a scheduler when i mentioned real time as one of the
+   requirements, there was a massive amount of code debt and now that we changed the base of the program, everything on
+   top that was built for something else has bugs. At some point, I need your complete confident conformation that the
+   app is in a completely good state."*
+   **Programme (owner ruling):** (a) baseline A/B — the last build before S1 (`fe69a7c0`'s parent) vs main, on the iPad
+   (unlocked only; own fixtures, never resetting his settings — docs/DEVICE.md) and the iPad 9 simulator, on the owner's
+   routine: app memory (peak and steady), stroke latency, frame step, play, pan, fill, undo, bake time per frame, kind/effect
+   switch settle; (b) root-cause (18) and redesign or rewrite the scheduler/memory manager as far as needed — a rewrite is
+   allowed; (c) main must beat the pre-scheduler build on **every** measured axis (less memory, faster), shown in a table;
+   (d) the regression sweep (9(h) (6)) as part of it: drive every tool A/B against the pre-scheduler build and fix what
+   broke as one batch. **"Good state" confirmation** (what the owner gets at the end): the full UI suite green, the A/B table
+   better everywhere, every tool driven on the iPad with nothing found, the playcheck green.
 19. **Add HSL beside HSV (owner, Dec 3, new feature).** *"theres an hsv but no hsl so add that"* — an HSL adjustment with
    the same masking rule as (17), reusing the HSV effect's path (one effect family, not a copy).
 15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
