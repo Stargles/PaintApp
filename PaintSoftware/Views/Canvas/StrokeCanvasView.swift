@@ -385,6 +385,28 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// `DeferredVectorRender.step`.
     private(set) var hostIsBlanked = false
 
+    /// **This layer's committed ink is only the mask of its grade** — TODO (17): an effect vector layer,
+    /// whose ink the composite alone draws, as the grade. The base slot then shows nothing (and nothing
+    /// is rasterized for it); the live stroke (`scratchView`) and the ink held past the lift
+    /// (`unlandedInk`) still show, in their own colour, as on any layer — the owner's Dec 3 ruling:
+    /// *"when you draw the stroke it appears in its original color, then when it bakes it bakes to the
+    /// hsv"*. No base lands to retire the held ink, so it stays until the composite that grades with
+    /// it takes the host over (`hostBlankingChanged`), the same edge a normal host drops it on.
+    var inkIsOnlyAMask = false {
+        didSet {
+            guard inkIsOnlyAMask != oldValue else { return }
+            if inkIsOnlyAMask {
+                imageView.show(nil)
+                pendingVectorRender = nil
+                displayedVectorVersion = Self.nothingDisplayed
+                shownVectorVersion = Self.nothingDisplayed
+                baseDocumentVersion = Self.nothingDisplayed
+            } else {
+                refreshDisplayIfStale()
+            }
+        }
+    }
+
     /// Called by `LayerHostView` on every change of "does anything this view draws reach the
     /// screen?".
     ///
@@ -413,6 +435,12 @@ final class StrokeCanvasView: CanvasPlaneView {
             removeStreamSurfaces()
             takeDownHeldEdit(landing: false)
             showHeldDerivation(nil)
+            // A mask's held ink has no base to retire it: the composite taking the host over is the
+            // picture that grades with it (`inkIsOnlyAMask`).
+            if inkIsOnlyAMask {
+                dropUnlandedInk("graded by the composite")
+                showOverlays(scratch)
+            }
         } else {
             refreshDisplayIfStale()
         }
@@ -1110,6 +1138,14 @@ final class StrokeCanvasView: CanvasPlaneView {
         let plan = VectorPreviewPlan.forVectorLayer(role: vectorScratchRole,
                                                     hasScratch: scratch != nil,
                                                     hasInterpolationImage: interpolationImage != nil)
+        // A mask's base slot stays empty: its committed ink is drawn by the composite alone, as the
+        // grade (`inkIsOnlyAMask`, TODO (17)); only the previews show, and nothing is rasterized.
+        if inkIsOnlyAMask {
+            pendingVectorRender = nil
+            if hostIsBlanked { dropUnlandedInk("graded by the composite") }
+            showOverlays(plan.showsScratchLayer ? scratch : nil)
+            return true
+        }
         // Source installation, stroke refreshes and async retries all enter here. The stream's
         // window owns new reference pixels while the committed base stays current.
         if plan.base == .committedRender, !waitingForTheRender, streamHasDisplayOwner,

@@ -935,13 +935,14 @@ extension CanvasManager {
     /// **The recipe for hosts drawn over the rest of the frame** (`LivePairCut.overHost`, TODO (160)):
     /// one band, the whole tree with `run`'s leaves hidden (`[RenderNode].hidingLeaves`), carrying the
     /// paper as the lowest band always does. Nil when there is no canvas or a leaf of `run` is not in
-    /// this frame's tree — never a picture with a host's ink in it as well as over it.
+    /// this frame's tree — never a picture with a host's ink in it as well as over it. An empty `run`
+    /// is the whole frame: only effect hosts draw over it (`liveMaskHosts`), and their leaves stay in.
     @MainActor
     func makeSandwichRecipe(atFrame frame: Int,
                             over run: [Int],
                             quality: RenderQuality = .full) -> SandwichRecipe? {
         makeSandwichRecipe(atFrame: frame, quality: quality) { tree in
-            guard !run.isEmpty, Set(tree.leafLayerIndices).isSuperset(of: run) else { return nil }
+            guard Set(tree.leafLayerIndices).isSuperset(of: run) else { return nil }
             return [tree.hidingLeaves(Set(run))]
         }
     }
@@ -1148,7 +1149,7 @@ extension CanvasManager {
     /// layer. Empty when none of them is a leaf.
     @MainActor
     func liveHostRun(tree: [RenderNode]) -> [Int] {
-        var hosts = Set(liveHostsBesidesTheActive())
+        var hosts = Set(liveHostsBesidesTheActive().filter { !layers[$0].isAnEffectLayer })
         if layers.indices.contains(currentLayerIndex), !layers[currentLayerIndex].isAnEffectLayer {
             hosts.insert(currentLayerIndex)
         }
@@ -1156,6 +1157,22 @@ extension CanvasManager {
         let positions = order.indices.filter { hosts.contains(order[$0]) }
         guard let first = positions.first, let last = positions.last else { return [] }
         return Array(order[first ... last])
+    }
+
+    /// **The effect layers whose hosts draw ink that is not in the picture yet** — TODO (17), the owner's
+    /// Dec 3 ruling: *"when you draw the stroke it appears in its original color, then when it bakes it
+    /// bakes to the hsv"*. A graded vector layer that is active, or that a live fill or floating piece
+    /// is on, draws through its host only what the live-stroke and pre-bake previews hold (the stroke
+    /// in flight, a lifted stroke or a committed fill whose bake has not landed —
+    /// `StrokeCanvasView.inkIsOnlyAMask`), never its committed ink. Its leaf stays in the composite,
+    /// grading with the committed mask, and the host draws over that one picture
+    /// (`LivePairCut.overHost` with nothing of these hidden). Leaves of this frame's tree only.
+    @MainActor
+    func liveMaskHosts(tree: [RenderNode]) -> [Int] {
+        var hosts = Set(liveHostsBesidesTheActive())
+        if layers.indices.contains(currentLayerIndex) { hosts.insert(currentLayerIndex) }
+        return tree.leafLayerIndices.filter { hosts.contains($0) && layers[$0].isAnEffectLayer
+            && layers[$0].kind.holdsPixels }
     }
 
     /// **The layers whose hosts draw themselves whichever layer is active**, ascending: every stream

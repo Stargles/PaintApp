@@ -110,7 +110,18 @@ final class LayerHostView: CanvasPlaneView {
     func installBaked(source: RasterSource?, image: UIImage?) {
         displayedBakedSource = source
         bakedImageView.show(image)
-        bakedImageView.isHidden = image == nil
+        bakedImageView.isHidden = image == nil || inkIsOnlyAMask
+    }
+
+    /// **Whether this layer's committed ink is only the mask of its grade** (`Layer.isAnEffectLayer`,
+    /// TODO (17)): the composite alone draws it, as the grade, so neither committed picture reaches the
+    /// screen from here — only the live-stroke and pre-bake previews over them (owner, Dec 3).
+    var inkIsOnlyAMask = false {
+        didSet {
+            guard inkIsOnlyAMask != oldValue else { return }
+            bakedImageView.isHidden = bakedImageView.image == nil || inkIsOnlyAMask
+            strokeView.inkIsOnlyAMask = inkIsOnlyAMask
+        }
     }
 
     /// A pan, zoom or turn of the canvas: both of the host's whole-canvas pictures draw what the
