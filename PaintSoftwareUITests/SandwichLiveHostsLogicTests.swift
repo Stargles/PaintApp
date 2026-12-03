@@ -239,8 +239,9 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         let s = guideStack()
         s.manager.layers[s.drawing].isVisible = false
         XCTAssertNotNil(s.manager.makeSandwichRecipe(atFrame: 0, over: [s.drawing]), "hidden is still a leaf")
-        XCTAssertNil(s.manager.makeSandwichRecipe(atFrame: 0, over: []))
         XCTAssertNil(s.manager.makeSandwichRecipe(atFrame: 0, over: [99]))
+        // An empty run is not this case: it is the whole frame under an effect layer's preview
+        // (`testAGradedVectorLayersPreviewIsOverTheWholeFrame`).
     }
 
     // MARK: - (c) An effect layer is never the middle

@@ -2724,8 +2724,13 @@ struct CanvasView: UIViewRepresentable {
             // The same frame the request below is built at, and it has to be: the two are compared
             // against each other by `MaskResolver`'s cache, so a tree derived at one frame and a
             // request at another would be a cache key describing a document that never existed.
+            // **A grade's own-ink mask clips the grade, not the stroke** (`MaskSource.ink`, TODO (17)):
+            // the stroke on an effect layer is its live preview in its own colour (owner, Dec 3), and
+            // clipped by the ink already on the layer it would show nowhere new — the first stroke
+            // nowhere at all. Every other mask still clips it.
             guard let masks = RenderNode.masksClipping(leafAt: index,
-                                                       in: canvasManager.renderTree(atFrame: frame)),
+                                                       in: canvasManager.renderTree(atFrame: frame))?
+                    .filter({ $0.sources.isEmpty || !$0.sources.allSatisfy { if case .ink = $0 { return true } else { return false } } }),
                   !masks.isEmpty else { return .success(nil) }
             guard let recipe = canvasManager.liveMaskRecipe(atFrame: frame, preparing: cels)
             else { return .failure(.sourceUnavailable) }

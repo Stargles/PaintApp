@@ -72,9 +72,10 @@ final class EffectInkIsOnlyAMaskUITests: PaintUITestCase {
                                          committed: [Double], _ what: String, line: UInt = #line) throws {
         drawLine(on: canvas, from: CGVector(dx: dx, dy: cy - 0.12), to: CGVector(dx: dx, dy: cy + 0.12))
         let read = try columns(canvas, [dx] + committed, about: cy)
+        let state = canvas.label.components(separatedBy: " ").filter { $0.hasPrefix("sandwich") || $0.hasPrefix("picture") }.joined(separator: " ")
         attachScreenshot(app, "\(what)-just-drawn")
         XCTAssertTrue(read[0].contains(where: \.isInkRed),
-                      "\(what): the stroke just drawn shows in its own colour until its grade bakes: \(read[0])",
+                      "\(what): the stroke just drawn shows in its own colour until its grade bakes (\(state)): \(read[0])",
                       line: line)
         for (x, column) in zip(committed, read.dropFirst()) {
             XCTAssertFalse(column.contains(where: \.isInkRed),
@@ -131,7 +132,13 @@ final class EffectInkIsOnlyAMaskUITests: PaintUITestCase {
         closeLayerRail(app)
         XCTAssertEqual(title.label, "HSV Shift")
         assertAboveTheDock(app, canvas, dy: cy + 0.12, "The probe columns")
-        let beside = try column(canvas, dx: 0.6, about: cy)
+        // The rail's close animates over the canvas: read once it has gone.
+        var beside = try column(canvas, dx: 0.6, about: cy)
+        let besideDeadline = Date().addingTimeInterval(5)
+        while Date() < besideDeadline && !beside.contains(where: \.isBandGreen) {
+            usleep(200_000)
+            beside = try column(canvas, dx: 0.6, about: cy)
+        }
         XCTAssertTrue(beside.contains(where: \.isBandGreen) && beside.contains { $0.sum > 700 },
                       "PREMISE: the column crosses the band and the paper: \(beside)")
 
