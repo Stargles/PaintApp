@@ -210,4 +210,87 @@ final class RecolorUITests: PaintUITestCase {
 
         XCTAssertEqual(fromSwatch.value as? String, "3366CC", "the pick reached the model")
     }
+
+    /// **The owner's hair (TODO 3a), at his size, cold**: landscape, a thick light-lavender stroke for
+    /// the hair and a blue one for the coat, the **fill tool** selected as it was in his screenshot,
+    /// then Recolour — pick the hair with the from-eyedropper, choose red for the target — and *the
+    /// hair on the canvas changes colour while the coat does not*. His from swatch stayed the grey a new
+    /// pair starts with: the pick that fills it never landed. Asserts the swatch left grey for the
+    /// hair's own colour, the tool handed back to fill, and the pixels drawn.
+    func testAnArtistRecoloursLavenderHairRedInLandscapeWithTheFillToolSelected() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app), "setup: a brand-new document")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(window.width, window.height, "PREMISE: the app is in landscape (\(window))")
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let paper = paperRect(in: canvas)
+        func at(_ dx: Double, _ dy: Double) -> CGVector { onHost(paper, dx, dy) }
+
+        // The picture: hair (light lavender) over the top, a coat (blue) under it, thick strokes.
+        setBrushSize(app, normalized: 0.12)
+        setBrushColor(app, hex: "D2C9CC")
+        let hair = at(0.50, 0.15)
+        drawLine(on: canvas, from: at(0.30, 0.15), to: at(0.70, 0.15))
+        setBrushColor(app, hex: "4F78A0")
+        let coat = at(0.50, 0.32)
+        drawLine(on: canvas, from: at(0.30, 0.32), to: at(0.70, 0.32))
+        XCTAssertNotNil(waitForPixel(canvas, at: hair) { abs(Int($0.r) - 0xD2) < 12 && abs(Int($0.b) - 0xCC) < 12 },
+                        "PREMISE: the hair is lavender on the canvas, got \(probe(canvas, at: hair))")
+        XCTAssertNotNil(waitForPixel(canvas, at: coat) { Int($0.b) > Int($0.r) + 40 },
+                        "PREMISE: the coat is blue on the canvas, got \(probe(canvas, at: coat))")
+
+        // The owner had the fill tool selected when he opened Recolour.
+        app.buttons["toolbar.fillButton"].tap()
+        XCTAssertTrue(app.buttons["toolbar.fillButton"].isSelected, "PREMISE: the fill tool is selected")
+
+        openLayerPanel(app)
+        addValueLayerFromAddMenu(app)
+        let row = app.staticTexts["layerPanel.row.1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "The add menu created a second layer")
+        row.tap()
+        app.buttons["layerOptions.blendModeButton"].tap()
+        let recolourItem = app.buttons["layerOptions.blendMode.recolour"]
+        XCTAssertTrue(recolourItem.waitForExistence(timeout: 5))
+        recolourItem.tap()
+        XCTAssertTrue(app.staticTexts["layerOptions.subMenuTitle"].waitForExistence(timeout: 5))
+        closeLayerRail(app)
+
+        app.buttons["effectSettings.recolorAddEntry"].tap()
+        let fromSwatch = app.buttons["effectSettings.recolorEntry.0.from"]
+        let toSwatch = app.buttons["effectSettings.recolorEntry.0.to"]
+        XCTAssertTrue(fromSwatch.waitForExistence(timeout: 5))
+
+        // Pick the hair.
+        let fromEyedropper = app.buttons["effectSettings.recolorEntry.0.fromEyedropper"]
+        fromEyedropper.tap()
+        canvas.coordinate(withNormalizedOffset: hair).tap()
+        expectation(for: NSPredicate(format: "value != %@", "808080"), evaluatedWith: fromSwatch)
+        waitForExpectations(timeout: 10)
+        guard let from = channels(fromSwatch.value as? String) else {
+            return XCTFail("Expected a hex on the from swatch, got \(String(describing: fromSwatch.value))")
+        }
+        XCTAssertEqual(from.r, 0xD2, accuracy: 6, "The from swatch is the hair's lavender, got \(from)")
+        XCTAssertEqual(from.g, 0xC9, accuracy: 6, "…got \(from)")
+        XCTAssertEqual(from.b, 0xCC, accuracy: 6, "…got \(from)")
+        XCTAssertTrue(app.buttons["toolbar.fillButton"].isSelected,
+                      "The pick hands back to the fill tool the artist had")
+
+        // Choose red as the target.
+        toSwatch.tap()
+        let hex = app.textFields["colorPanel.hexField"]
+        XCTAssertTrue(hex.waitForExistence(timeout: 5))
+        setHexField(app, hex, to: "FF0000")
+        tapAway(app)
+        XCTAssertEqual(toSwatch.value as? String, "FF0000")
+
+        XCTAssertNotNil(waitForPixel(canvas, at: hair) { Int($0.r) > Int($0.g) + 60 && Int($0.r) > Int($0.b) + 60 }, """
+            The hair did not turn red on the canvas: \(probe(canvas, at: hair)). The pair holds the hair's \
+            colour and a red target, so the compositor must have recoloured it.
+            """)
+        XCTAssertNotNil(waitForPixel(canvas, at: coat) { Int($0.b) > Int($0.r) + 40 },
+                        "The coat is still blue — only the hair's colour was claimed, got \(probe(canvas, at: coat))")
+        attachScreenshot(app, "recolour-lavender-hair-red-landscape")
+    }
 }
