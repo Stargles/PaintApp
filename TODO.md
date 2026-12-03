@@ -11,6 +11,25 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
+17. **An effect vector layer (HSV) sometimes overlays its ink instead of masking with it (owner, Dec 3, build `3be42ffc`).**
+   *"im trying to add an hsv vector layer on top of another layer. The intended behavior is that the stuff on the hsv
+   layer acts as a mask for where the effect gets applied. This behaviour is being janky right now. Sometimes it works
+   sometimes it does not, instead it just plainly overlays what is on the layer on top. I think it happens when the hue
+   is close to 0 degrees. Maybe its some intentional thing a previous worker added that i never asked for. If this
+   applies to hue shift, i think several other things would probably be like this too. Make them follow the proper
+   masking behavior."* Rule: on an effect-carrying vector layer the ink is **only** the mask of where the effect applies —
+   never drawn as ink, for every effect and every setting (an identity setting such as hue 0 grades nothing, it does not
+   fall back to showing the ink). Remove any such fallback whole. Recording on the iPad (pulled to
+   `~/PaintWork/dec3-hsv/`). EFFECT_BACKDROP.md is the spec.
+18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
+   Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
+   yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
+   performance regressions were only introduced after the scheduler which promised to do the opposite, so please fix it
+   good this time. I hate having to keep on pointing out bugs in the scheduler. You can test on the ipad if you want."*
+   Second recording (bars never change) in `~/PaintWork/dec3-hsv/`. Root-cause it in the scheduler/bake invalidation
+   and add a gate check: change a layer's kind/effect, the screen and the bake bars settle within a bound.
+19. **Add HSL beside HSV (owner, Dec 3, new feature).** *"theres an hsv but no hsl so add that"* — an HSL adjustment with
+   the same masking rule as (17), reusing the HSV effect's path (one effect family, not a copy).
 15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
    switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
    the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every
