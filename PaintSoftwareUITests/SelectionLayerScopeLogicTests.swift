@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import SwiftUI
 
 /// **TODO (15) — the Select panel's "This layer / All visible layers" switch.** Which layers a selection
 /// takes (`CanvasManager.selectionTargets`), the one-step undo every action across layers records
