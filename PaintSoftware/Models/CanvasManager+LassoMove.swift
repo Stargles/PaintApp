@@ -426,6 +426,9 @@ struct VectorFloat {
     /// The raster layers a spanning Move carries (TODO 15) — empty for every other float.
     var rasterParts: [RasterFloatPart] = []
 
+    /// Made by `beginSpanningMove` ("All Layers" on): the float belongs to no one layer.
+    var spansLayers = false
+
     /// Where a raster piece is shown for a box at `transform`: the canvas map since the lift, the
     /// same one `applyToVectorFloat` writes vector geometry through (mirror, then placement, then
     /// any keystone). Identity at the lift.
@@ -1219,7 +1222,7 @@ extension CanvasManager {
     /// A held drawing keeps its box through a scrub. Finish the accepted edit, then measure these
     /// same IDs at the incoming source time; re-running lasso membership would select different ink.
     func retargetVectorFloat(to shown: DisplayedCel) {
-        guard let float = vectorFloat, float.folder == nil, float.parts.count == 1 else { return }
+        guard let float = vectorFloat, float.folder == nil, !float.spansLayers, float.parts.count == 1 else { return }
         let part = float.parts[0]
         guard let vector = vectorCanvas(of: part), vector.contentVersion == part.sourceVersion
         else { return cancelVectorFloat() }
@@ -1738,6 +1741,9 @@ extension CanvasManager {
         onLivePictureWillLand?(.vectorFloat(float))
         vectorFloat = nil
         selection = nil
+        // Each raster cel shows its own picture again (or keeps hole + piece while its landing is
+        // pending): the host has to be told, since the cel itself may not change at this moment.
+        for part in float.rasterParts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
         refreshUndoRedoState()
         return true
     }
@@ -1834,8 +1840,10 @@ extension CanvasManager {
         guard let float = vectorFloat else { return }
         vectorFloat = nil
         selection = float.selectionBeforeLift
-        for part in float.rasterParts where float.nudges > 0
-            || rasterMoveLandingsPending[part.celID] != nil { restoreRasterBeforeLift(part) }
+        for part in float.rasterParts {
+            if float.nudges > 0 || rasterMoveLandingsPending[part.celID] != nil { restoreRasterBeforeLift(part) }
+            else { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
+        }
         for part in float.parts {
             guard let vector = vectorCanvas(of: part) else { continue }
             vector.suppressedElementIDs = []
@@ -2165,12 +2173,6 @@ extension CanvasManager {
                 edit.canvas.restoreElements(edit.before,
                                             changedInk: nil, rewriting: edit.insideIDs)
             }
-            // The raster parts go back with the vector ones, in this same step (owner ruling 1):
-            // before the lift exactly, or their picture at the place the box is restored to.
-            for part in rasterParts {
-                if endsFloat { self.restoreRasterBeforeLift(part) }
-                else { self.requestRasterMoveLanding(part, at: oldRasterMap) }
-            }
             self.selection = undoSelection
             if endsFloat {
                 self.vectorFloat = nil
@@ -2181,6 +2183,13 @@ extension CanvasManager {
                 self.vectorFloat?.distort = oldDistort
                 self.vectorFloat?.mirror = oldMirror
                 self.refreshVectorFloatSourceVersions()
+            }
+            // The raster parts go back with the vector ones, in this same step (owner ruling 1):
+            // before the lift exactly, or their picture at the place the box is restored to. After
+            // the float is gone, so the canvas reads the restored cel rather than the hole.
+            for part in rasterParts {
+                if endsFloat { self.restoreRasterBeforeLift(part) }
+                else { self.requestRasterMoveLanding(part, at: oldRasterMap) }
             }
             for edit in edits {
                 self.celContentChangedOutsideStroke(layerID: edit.layerID, celID: edit.celID)
@@ -2272,13 +2281,12 @@ extension CanvasManager {
         }
         let path = selection.path
         let bounds = selection.bounds.intersection(CGRect(origin: .zero, size: canvasSize))
-        let selectionID = ObjectIdentifier(selection.path)
         MainActor.assumeIsolated {
             spanningLifts.request {
                 return {
                     let cut = inputs.map { Self.cutRasterPiece($0, path: path, bounds: bounds, canvasSize: canvasSize) }
                     return { [weak self] in
-                        self?.finishSpanningLift(inputs: inputs, cut: cut, selectionID: selectionID)
+                        self?.finishSpanningLift(inputs: inputs, cut: cut, requestedPath: path)
                     }
                 }
             }
@@ -2323,9 +2331,12 @@ extension CanvasManager {
     /// Main. Builds the float from the raster cuts plus a vector split made now — unless the document
     /// moved on while the cut was being made, in which case the stale cut is dropped.
     private func finishSpanningLift(inputs: [RasterLiftInput], cut: [Result<RasterLiftOutput?, Error>],
-                                    selectionID: ObjectIdentifier) {
+                                    requestedPath: CGPath) {
         guard vectorFloat == nil, floatingPiece == nil, let selection,
-              ObjectIdentifier(selection.path) == selectionID, selectionSpansLayers else { return }
+              selection.path == requestedPath, selectionSpansLayers else {
+            ActionRecorder.ifRecording { $0.model("spanningMove", "stale lift dropped") }
+            return
+        }
         for input in inputs {
             guard let at = celIndices(forCel: input.celID, inLayer: input.layerID),
                   layers[at.layer].cels[at.cel].raster === input.raster,
@@ -2383,6 +2394,7 @@ extension CanvasManager {
         }
         var float = Self.float(parts: vectorParts, ink: ink, bounds: bounds, selectionBeforeLift: selection)
         float.rasterParts = rasterParts
+        float.spansLayers = true
         vectorFloat = float
         for part in vectorParts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
         for part in rasterParts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }

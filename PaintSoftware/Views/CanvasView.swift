@@ -1105,7 +1105,11 @@ struct CanvasView: UIViewRepresentable {
                     } else if let installed = host?.strokeView.retainedRasterPicture(ifCurrent: cel?.raster) {
                         rasterImage = installed.image
                     } else { rasterImage = try cel?.raster.renderIfNonEmpty().get() }
-                    pictures[layer.id] = HostSourcePictures(celID: cel?.id, raster: cel?.raster,
+                    // A spanning Move's raster cel (TODO 15) is rewritten by each landing while its host
+                    // shows hole + piece: bind no raster meanwhile, so the landed one is drawn fresh
+                    // when the host shows it — never a blank picture recorded as that raster's.
+                    let spanned = cel.map { canvasManager.rasterMoveShown(celID: $0.id) != nil } ?? false
+                    pictures[layer.id] = HostSourcePictures(celID: cel?.id, raster: spanned ? nil : cel?.raster,
                         baked: baked, bakedImage: bakedImage, rasterImage: rasterImage)
                 }
                 return .success(pictures)
@@ -3396,7 +3400,8 @@ struct CanvasView: UIViewRepresentable {
         func updateTransformOverlay() {
             guard let overlay = transformOverlay, let container = containerView else { return }
             if let float = canvasManager.vectorFloat,
-               canvasManager.layerIndex(ofID: float.parts[0].layerID) != nil {
+               let anchor = float.parts.first?.layerID ?? float.rasterParts.first?.layerID,
+               canvasManager.layerIndex(ofID: anchor) != nil {
                 let pose = liveVectorFloatPose ?? Self.pose(of: float)
                 // **The box is fitted, not the lift's** — `CanvasManager.fittedFrame(of:at:)` hugs
                 // the ink in the box's own turned frame (LASSO_MOVE.md §5.22). It returns a frame

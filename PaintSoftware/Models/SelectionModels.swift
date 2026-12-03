@@ -888,7 +888,10 @@ extension CanvasManager {
         // here would keep its ids suppressed on a cel the artist has walked away from — artwork in
         // the document that renders nowhere.
         if let float = vectorFloat {
-            if let folder = float.folder {
+            if float.spansLayers {
+                // A spanning Move (TODO 15) belongs to no one layer: only leaving the frame sets it down.
+                if incomingFrame != currentFrame { guard commitVectorFloatIfNeeded() else { return false } }
+            } else if let folder = float.folder {
                 if incomingFrame != currentFrame {
                     // A folder owns its ID/scope, not the brush layer or one child's cel. Finish
                     // an owed pointer nudge at its accepted frame before allowing navigation.
