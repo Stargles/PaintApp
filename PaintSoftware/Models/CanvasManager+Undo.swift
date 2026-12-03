@@ -172,6 +172,38 @@ extension CanvasManager {
         _ = withStructureTransaction(label: label) { body(); return true }
     }
 
+    /// **Several recorded steps as one** — TODO (15): an action across layers writes each layer through
+    /// its own undo registration, and the artist gets one Undo for all of them. While a scope is open
+    /// `recordUndo` holds each step; the outermost scope records them as one step under `label` —
+    /// undone in reverse, redone in order, costs and spillable pictures summed. Nest-safe: an inner
+    /// scope adds to the outer one. A scope that recorded nothing records nothing; one that recorded a
+    /// single step records it unchanged.
+    func withCompoundUndo(label: HistoryActionLabel, _ body: () -> Void) {
+        compoundUndoDepth += 1
+        body()
+        compoundUndoDepth -= 1
+        guard compoundUndoDepth == 0 else { return }
+        let actions = compoundUndoActions
+        compoundUndoActions = []
+        guard let first = actions.first else { return }
+        let step: UndoHistory.Action
+        if actions.count == 1 {
+            step = first
+        } else {
+            step = UndoHistory.Action(
+                label: label,
+                cost: actions.reduce(0) { UndoCost.addingCost($0, $1.cost) },
+                spillables: actions.flatMap(\.spillables),
+                prepareUndo: { actions.reversed().allSatisfy { $0.prepareUndo() } },
+                prepareRedo: { actions.allSatisfy { $0.prepareRedo() } },
+                undo: { for action in actions.reversed() { action.undo() } },
+                redo: { for action in actions { action.redo() } })
+        }
+        recordUndo(label: step.label, cost: step.cost, spillables: step.spillables,
+                   prepareUndo: step.prepareUndo, prepareRedo: step.prepareRedo,
+                   undo: step.undo, redo: step.redo)
+    }
+
     /// Fresh-tier edits can decline without consuming the old structure or recording history.
     @discardableResult
     func withStructureTransaction(label: HistoryActionLabel, _ body: () -> Bool) -> Bool {

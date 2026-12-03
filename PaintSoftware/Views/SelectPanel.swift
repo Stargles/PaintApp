@@ -145,6 +145,10 @@ struct SelectPanel: View {
                     Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 48)
 
                     subtractToggle
+
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 48)
+
+                    layerScopeToggle
                 }
 
                 Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 48)
@@ -185,16 +189,20 @@ struct SelectPanel: View {
             // consecutive group, rather than Edit sitting alone at the far end of the row past
             // Clear and Deselect (which act on the *selection*, not its content).
             HStack(spacing: 0) {
-                actionTab(icon: "doc.on.doc", title: "Copy") { canvasManager.copySelectionToPasteboard() }
-                    .accessibilityIdentifier("selectPanel.copyButton")
-                actionTab(icon: "plus.square.on.square", title: "Duplicate") { canvasManager.beginDuplicate() }
-                    .accessibilityIdentifier("selectPanel.duplicateButton")
-                actionTab(icon: "square.on.square.dashed", title: "To New Layer") { canvasManager.moveSelectionToNewLayer() }
-                    .accessibilityIdentifier("selectPanel.moveToNewLayerButton")
-                actionTab(icon: "paintbrush.fill", title: "Fill") { canvasManager.fillSelection() }
-                    .accessibilityIdentifier("selectPanel.fillButton")
-                editDisclosure
-                editObjectTabs
+                // **All visible layers (TODO 15): only the verbs that act on every taken layer are
+                // shown** — a control that silently acted on the active layer alone would be a lie.
+                if !canvasManager.selectionSpansLayers {
+                    actionTab(icon: "doc.on.doc", title: "Copy") { canvasManager.copySelectionToPasteboard() }
+                        .accessibilityIdentifier("selectPanel.copyButton")
+                    actionTab(icon: "plus.square.on.square", title: "Duplicate") { canvasManager.beginDuplicate() }
+                        .accessibilityIdentifier("selectPanel.duplicateButton")
+                    actionTab(icon: "square.on.square.dashed", title: "To New Layer") { canvasManager.moveSelectionToNewLayer() }
+                        .accessibilityIdentifier("selectPanel.moveToNewLayerButton")
+                    actionTab(icon: "paintbrush.fill", title: "Fill") { canvasManager.fillSelection() }
+                        .accessibilityIdentifier("selectPanel.fillButton")
+                    editDisclosure
+                    editObjectTabs
+                }
                 actionTab(icon: "xmark.square", title: "Clear") { canvasManager.clearSelectionPixels() }
                     .accessibilityIdentifier("selectPanel.clearButton")
                 actionTab(icon: "rectangle.badge.xmark", title: "Deselect") { canvasManager.deselect() }
@@ -489,6 +497,29 @@ struct SelectPanel: View {
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier("selectPanel.subtractToggle")
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+
+    /// **TODO (15) — This layer / All visible layers.** Off, the loop acts on the active layer, as it
+    /// always has; on, on every visible drawing layer under it (`CanvasManager.selectionTargets`). A
+    /// column of the rule row in `subtractToggle`'s shape — the row is full (TODO 59), and a second row
+    /// would make the panel taller. Loop modes only: a tapped object belongs to its own layer.
+    private var layerScopeToggle: some View {
+        let isOn = canvasManager.selectionLayerScope == .allVisibleLayers
+        return Button {
+            canvasManager.selectionLayerScope = isOn ? .thisLayer : .allVisibleLayers
+        } label: {
+            VStack(spacing: 6) {
+                Text("All Layers")
+                    .font(.caption)
+                    .foregroundColor(.white)
+                    .fixedSize()
+                switchIndicator(isOn: isOn)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("selectPanel.allLayersToggle")
+        .accessibilityLabel("All visible layers")
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 

@@ -1014,6 +1014,22 @@ final class CanvasManager: ObservableObject {
         subtractsSelection ? .subtract : .add
     }
 
+    /// **TODO (15) — "This layer / All visible layers", in the Select panel's rule row.** Which layers a
+    /// selection acts on: the active one (as always), or every visible drawing layer under it —
+    /// `selectionTargets(actedOnBy:in:)` is the one answer every action asks. Plain model state that
+    /// resets to This layer at each launch, like the panel's other switches (owner, Dec 2; TODO 176).
+    @Published var selectionLayerScope: SelectionLayerScope = .thisLayer {
+        didSet {
+            recordSwitch("selectionTakesAllVisibleLayers", from: oldValue == .allVisibleLayers,
+                         to: selectionLayerScope == .allVisibleLayers)
+        }
+    }
+
+    /// The actions an open `withCompoundUndo` scope has collected, recorded as one step when it closes.
+    var compoundUndoActions: [UndoHistory.Action] = []
+    /// How many `withCompoundUndo` scopes are open; only the outermost records.
+    var compoundUndoDepth = 0
+
     /// **TODO item (14) — "Keep full precision" on the Move bar.** While this is on, every stroke a
     /// committed vector Move writes is marked `VectorStroke.precise`, so its samples are *stored* as
     /// float32 instead of on the quarter-pixel grid.
@@ -1817,8 +1833,15 @@ final class CanvasManager: ObservableObject {
     func recordUndo(label: HistoryActionLabel, cost: Int = 0, spillables: [any UndoSpillable] = [],
                     prepareUndo: @escaping () -> Bool = { true }, prepareRedo: @escaping () -> Bool = { true },
                     undo: @escaping () -> Void, redo: @escaping () -> Void) {
-        history.record(.init(label: label, cost: cost, spillables: spillables, prepareUndo: prepareUndo,
-                             prepareRedo: prepareRedo, undo: undo, redo: redo))
+        let action = UndoHistory.Action(label: label, cost: cost, spillables: spillables,
+                                        prepareUndo: prepareUndo, prepareRedo: prepareRedo,
+                                        undo: undo, redo: redo)
+        // Inside `withCompoundUndo` the step is held and recorded with its siblings as one.
+        if compoundUndoDepth > 0 {
+            compoundUndoActions.append(action)
+            return
+        }
+        history.record(action)
         noteStructureWrite()
         refreshUndoRedoState()
         documentEdited.send()

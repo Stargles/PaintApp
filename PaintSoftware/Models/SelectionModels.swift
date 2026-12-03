@@ -153,6 +153,17 @@ enum FixedAngleRotation {
     }
 }
 
+/// **Which layers a selection acts on** — TODO (15), the owner: *"in the select menu make a switch
+/// between this layer and all visible layers. In all layers it selects everything in the visible
+/// layers."* `CanvasManager.selectionTargets(actedOnBy:in:)` is the one place it is read.
+enum SelectionLayerScope: Equatable {
+    /// The active layer only — what a selection has always meant.
+    case thisLayer
+    /// Every drawing layer (raster and vector) that reaches the canvas, through its folders, with a
+    /// cel at the playhead.
+    case allVisibleLayers
+}
+
 /// **How the next loop meets the one already on screen** — TODO (95), the owner: *"When the select
 /// tool is used again while a selection already exists, then the new selection should be the boolean
 /// union of the two. A toggle to make a boolean subtract would also be nice."*
@@ -940,6 +951,37 @@ extension CanvasManager {
                              cel: layers[currentLayerIndex].cels[shown.index].id) else { return nil }
         return shown
     }
+
+    /// One layer a selection acts on, and the cel it shows there.
+    struct SelectionTarget {
+        let layerIndex: Int
+        let shown: DisplayedCel
+    }
+
+    /// **Every layer the selection acts on, bottom to top** — TODO (15). This layer: the active layer's
+    /// shown cel, exactly `displayedCel(actedOnBy:in:)`. All visible layers: every drawing layer
+    /// (`holdsPixels` — raster and vector; value, transform and effect layers hold no ink) that reaches
+    /// the canvas (its own switch and every folder above it), showing a cel at the playhead, that the
+    /// selection acts on — so a tapped set stays on its own layer and cel (§5.30).
+    func selectionTargets(actedOnBy selection: Selection, in walk: RenderWalk) -> [SelectionTarget] {
+        switch selectionLayerScope {
+        case .thisLayer:
+            return displayedCel(actedOnBy: selection, in: walk)
+                .map { [SelectionTarget(layerIndex: currentLayerIndex, shown: $0)] } ?? []
+        case .allVisibleLayers:
+            return layers.indices.compactMap { index in
+                guard layers[index].kind.holdsPixels, isLayerEffectivelyVisible(index),
+                      let shown = displayedCel(inLayer: index, atFrame: currentFrame, in: walk),
+                      selection.acts(onLayer: layers[index].id, cel: layers[index].cels[shown.index].id)
+                else { return nil }
+                return SelectionTarget(layerIndex: index, shown: shown)
+            }
+        }
+    }
+
+    /// Whether the switch is on *and* would take more than the active layer — the question a control
+    /// that does not yet act across layers asks before it hides itself.
+    var selectionSpansLayers: Bool { selectionLayerScope == .allVisibleLayers }
 
     /// **Whether a live take is recording the Move box that is up** — KEYFRAMES.md §5's second surface,
     /// and the predicate two separate "a touch or a tick would ordinarily settle the float" rules are
@@ -2267,7 +2309,7 @@ extension CanvasManager {
               layers[currentLayerIndex].id == copied.layerID,
               layers[currentLayerIndex].cels.indices.contains(copied.shown.index),
               layers[currentLayerIndex].cels[copied.shown.index].id == copied.celID else { return false }
-        guard clearSelectionPixels(selection, at: copied.shown) else { return false }
+        guard clearSelectionPixels(selection, at: copied.shown, inLayer: currentLayerIndex) else { return false }
         publishSelectionCopy(copied)
         return true
     }
@@ -2306,10 +2348,10 @@ extension CanvasManager {
 
     /// The shared write admission for Fill, Clear and Cut's Clear half. A generated picture keeps
     /// its recipe; Copy is a read and deliberately does not pass through this gate.
-    private func admitSelectionContentWrite(at shown: DisplayedCel) -> Bool {
-        guard layers.indices.contains(currentLayerIndex),
-              layers[currentLayerIndex].cels.indices.contains(shown.index) else { return false }
-        guard layers[currentLayerIndex].cels[shown.index].interpolation == nil else {
+    private func admitSelectionContentWrite(at shown: DisplayedCel, inLayer layerIndex: Int) -> Bool {
+        guard layers.indices.contains(layerIndex),
+              layers[layerIndex].cels.indices.contains(shown.index) else { return false }
+        guard layers[layerIndex].cels[shown.index].interpolation == nil else {
             raise(.cannotEditDerivedSelection)
             return false
         }
@@ -2325,7 +2367,7 @@ extension CanvasManager {
         let walk = renderTreeAndPoses(atFrame: currentFrame)
         guard let selection = requested,
               let shown = displayedCel(actedOnBy: selection, in: walk),
-              admitSelectionContentWrite(at: shown) else { return }
+              admitSelectionContentWrite(at: shown, inLayer: currentLayerIndex) else { return }
         // The same add path the fill tool and Add → Rectangle take, so "Fill" means one thing
         // whichever door it arrives from: a vector layer gets an element on top of everything
         // (LASSO_FILL.md §2a's *"cover everything"*), a raster layer gets pixels.
@@ -2408,19 +2450,31 @@ extension CanvasManager {
         // is currently showing a hole, and the piece would then bake over the top of it.
         guard commitAllInteractiveState() else { return }
         let walk = renderTreeAndPoses(atFrame: currentFrame)
-        guard let selection = requested,
-              let shown = displayedCel(actedOnBy: selection, in: walk) else { return }
-        clearSelectionPixels(selection, at: shown)
+        guard let selection = requested else { return }
+        let targets = selectionTargets(actedOnBy: selection, in: walk)
+        // **All visible layers (TODO 15): a generated in-between under the loop refuses the whole
+        // Clear**, as the folder Move does — never a Clear that empties some layers and not others.
+        guard targets.allSatisfy({ layers[$0.layerIndex].cels[$0.shown.index].interpolation == nil }) else {
+            raise(.cannotEditDerivedSelection)
+            return
+        }
+        // One undo step however many layers it reached.
+        withCompoundUndo(label: .clearSelection) {
+            for target in targets {
+                clearSelectionPixels(selection, at: target.shown, inLayer: target.layerIndex)
+            }
+        }
     }
 
     /// The settled Clear body. A Cut publishes its prepared clipboard image only after this write
     /// succeeds; a refused linked target or failed raster read leaves the clipboard untouched.
     @discardableResult
-    private func clearSelectionPixels(_ selection: Selection, at shown: DisplayedCel) -> Bool {
-        guard admitSelectionContentWrite(at: shown), let canvasSize else { return false }
+    private func clearSelectionPixels(_ selection: Selection, at shown: DisplayedCel,
+                                      inLayer layerIndex: Int) -> Bool {
+        guard admitSelectionContentWrite(at: shown, inLayer: layerIndex), let canvasSize else { return false }
         let celIndex = shown.index
-        let cel = layers[currentLayerIndex].cels[celIndex]
-        let isVector = layers[currentLayerIndex].kind == .vector
+        let cel = layers[layerIndex].cels[celIndex]
+        let isVector = layers[layerIndex].kind == .vector
         if isVector, let vectorCanvas = cel.vector {
             // The loop in the space the ink is stored in — local, normalized, and **pulled back per
             // element**, for the reason `beginVectorLassoMove` gives: on a cel a pose channel is
@@ -2459,7 +2513,7 @@ extension CanvasManager {
             vectorCanvas.restoreElements(newElements, changedInk: nil)
             registerVectorElementsUndo(vectorCanvas: vectorCanvas, oldElements: elementsBefore,
                                        newElements: newElements,
-                                       layerID: layers[currentLayerIndex].id, celID: cel.id, label: .clearSelection,
+                                       layerID: layers[layerIndex].id, celID: cel.id, label: .clearSelection,
                                        // Elements leave and, under Cut, their outside halves arrive
                                        // with fresh ids — nothing is rewritten. No rectangle: what
                                        // arrives on the *undo* is what the forward edit above just
@@ -2469,7 +2523,7 @@ extension CanvasManager {
             // `registerVectorElementsUndo` refreshes them on the undo and redo sides but **not** on
             // the initial apply, so it is asked for explicitly, as the recolour and
             // `bakePreciseStrokes` both do.
-            celContentChangedOutsideStroke(layerID: layers[currentLayerIndex].id, celID: cel.id)
+            celContentChangedOutsideStroke(layerID: layers[layerIndex].id, celID: cel.id)
             // Tapped objects are their own selection (`Selection.objects`), and Clear has just
             // deleted them; a loop is a region and outlives what it cleared.
             if !selection.isRegion { self.selection = nil }
@@ -2477,10 +2531,10 @@ extension CanvasManager {
             guard let base = PixelOps.rasterize(cel: cel, canvasSize: canvasSize) else { return false }
             guard case .success(let source) = PixelOps.clear(base: base,
                 path: Self.layerSpacePath(selection.path, shownThrough:
-                    inkPose(ofLayerAt: currentLayerIndex, showing: shown.frame, inheriting: shown.inheritedPose)),
+                    inkPose(ofLayerAt: layerIndex, showing: shown.frame, inheriting: shown.inheritedPose)),
                 using: cel.raster.residency) else { raise(.drawingSourceUnavailable); return false }
             let raster = preparedRasterTexture(source: source, likeExisting: cel.raster)
-            registerUndoableCelChange(layerID: layers[currentLayerIndex].id, celID: cel.id,
+            registerUndoableCelChange(layerID: layers[layerIndex].id, celID: cel.id,
                                        oldRaster: cel.raster, oldBaked: cel.bakedImage,
                                        newRaster: raster,
                                        newBaked: nil, label: .clearSelection)
