@@ -51,8 +51,6 @@ Numbers are stable; a gap is a finished item.
    1122 MiB. Nothing after `2ab32878` is staged until it is green. The S5 worker owns it (evidence
    `~/PaintWork/dec3-s18-evidence/main-gate-f08c86b0/`). Orchestrator: S5 is built on `tmp/dec3-s18`; the branch merges
    only when the playcheck is green including the new effect phase.
-19. **Add HSL beside HSV (owner, Dec 3, new feature).** *"theres an hsv but no hsl so add that"* — an HSL adjustment with
-   the same masking rule as (17), reusing the HSV effect's path (one effect family, not a copy).
 15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
    switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
    the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every
