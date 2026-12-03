@@ -40,6 +40,8 @@ final class HSLShiftUITests: PaintUITestCase {
                       "setup: a 1080×810 document in landscape")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The canvas host")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(window.width, window.height, "PREMISE: the app is up in landscape: \(window)")
         let cy = rowAboveTheDock(canvas)
 
         setBrushColor(app, hex: "00FF00")
@@ -47,6 +49,7 @@ final class HSLShiftUITests: PaintUITestCase {
         drawLine(on: canvas, from: CGVector(dx: 0.15, dy: cy), to: CGVector(dx: 0.85, dy: cy))
         XCTAssertTrue(waitUntilFilled(canvas, dx: 0.5, dy: cy), "The band landed")
 
+        openLayerPanel(app)
         addEffectLayerFromAddMenu(app, slug: "hslshift")
         let title = app.staticTexts["layerOptions.subMenuTitle"]
         XCTAssertTrue(title.waitForExistence(timeout: 5), "The effect bar is up")
@@ -74,6 +77,8 @@ final class HSLShiftUITests: PaintUITestCase {
                       "setup: a 1080×810 document in landscape")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The canvas host")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(window.width, window.height, "PREMISE: the app is up in landscape: \(window)")
         let cy = rowAboveTheDock(canvas)
 
         addRasterLayer(app)
