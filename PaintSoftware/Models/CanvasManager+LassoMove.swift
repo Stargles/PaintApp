@@ -72,6 +72,16 @@ struct MoveBoxInk {
         clusters = elements.compactMap(Self.cluster(of:))
     }
 
+    /// Vector ink plus raster pieces: each piece's canvas rect is a cluster of its four corners with
+    /// no reach, so one box measures a spanning Move (TODO 15).
+    init(of elements: [VectorElement], rects: [CGRect]) {
+        clusters = elements.compactMap(Self.cluster(of:)) + rects.map { rect in
+            Cluster(hull: [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+                           CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)],
+                    reach: 0)
+        }
+    }
+
     /// **Ink, and the half-width that wraps it** — the four kinds, each reduced to whichever of the
     /// two it actually has.
     ///
@@ -240,6 +250,26 @@ struct VectorFloatPart {
 /// The scope lives on the float and not only on `CanvasManager.folderMoveScope` so that the bake is
 /// read against what was *lifted* (`commitPoseFromFloat`), whatever the picker says by then, and so
 /// the Move bar knows the float it sits under is a folder's at all.
+/// **A raster layer's share of a spanning Move** (TODO 15) — the bitmap counterpart of
+/// `VectorFloatPart`. Cut once at the lift, off main (`beginSpanningMove`); the box's map since the
+/// lift places `piece` over `remainder`, and every nudge's picture of the cel is that composite
+/// (`requestRasterMoveLanding`), so the cel is a function of the box: Undo restores the box and asks
+/// for the picture at the place it restored.
+struct RasterFloatPart {
+    let layerID: UUID
+    let celID: UUID
+    /// What the loop cut, cropped to its opaque pixels, in canvas points at `pieceRect`.
+    let piece: UIImage
+    let pieceRect: CGRect
+    /// The cel's own picture with the piece cut out — what the layer shows while the piece floats.
+    let remainder: RasterSource
+    /// The cel as it was before the lift: undoing the first nudge puts it back exactly.
+    let rasterBeforeLift: RasterLayerTexture
+    let bakedBeforeLift: RasterSource?
+    /// The pose the layer is shown through (a transformation layer above it), nil when none.
+    let landingPose: PoseMap?
+}
+
 struct FolderLift: Equatable {
     let folderID: UUID
     let scope: FolderMoveScope
@@ -392,6 +422,22 @@ struct VectorFloat {
     /// Gesture ends so far. Zero means the split happened and nothing else did, which is the one
     /// state an undo has to *un-happen* rather than step back from.
     var nudges: Int = 0
+
+    /// The raster layers a spanning Move carries (TODO 15) — empty for every other float.
+    var rasterParts: [RasterFloatPart] = []
+
+    /// Where a raster piece is shown for a box at `transform`: the canvas map since the lift, the
+    /// same one `applyToVectorFloat` writes vector geometry through (mirror, then placement, then
+    /// any keystone). Identity at the lift.
+    static func rasterPieceMap(of float: VectorFloat, transform: LayerTransform, aspect: CGFloat,
+                               stretchAxis: CGFloat, distort: BoxDistort?,
+                               mirror: CGAffineTransform) -> Homography {
+        let placement = VectorCanvas.affine(from: transform, aspect: aspect,
+                                            stretchAxis: stretchAxis, pivot: float.pivot)
+        return CanvasManager.distortMap(distort, transform: transform, aspect: aspect,
+                                        stretchAxis: stretchAxis, placement: placement, mirror: mirror)
+            ?? Homography(mirror.concatenating(placement))
+    }
 }
 
 extension CanvasManager {
@@ -838,6 +884,13 @@ extension CanvasManager {
         }
         guard float.nudges == 0 else { return }
 
+        if selectionSpansLayers {
+            // A spanning float re-lifts every layer, through the same off-main cut (TODO 15).
+            cancelVectorFloat()
+            selectionMembership = membership
+            beginSpanningMove()
+            return
+        }
         let previous = selectionMembership
         cancelVectorFloat()
         selectionMembership = membership
@@ -1524,7 +1577,16 @@ extension CanvasManager {
         vectorFloat = float
         selection = newSelection
 
+        // Each raster part's cel becomes its picture at the box's new place, off main (TODO 15).
+        let rasterOldMap = VectorFloat.rasterPieceMap(of: float, transform: oldFrameTransform, aspect: oldAspect,
+                                               stretchAxis: oldStretchAxis, distort: oldDistort, mirror: oldMirror)
+        let rasterNewMap = VectorFloat.rasterPieceMap(of: float, transform: transform, aspect: aspect,
+                                               stretchAxis: stretchAxis, distort: distort, mirror: mirror)
+        for part in float.rasterParts { requestRasterMoveLanding(part, at: rasterNewMap) }
+
         registerVectorFloatNudgeUndo(swaps: swaps,
+                                     rasterParts: float.rasterParts,
+                                     oldRasterMap: rasterOldMap, newRasterMap: rasterNewMap,
                                      oldSelection: oldSelection, newSelection: newSelection,
                                      oldFrameTransform: oldFrameTransform, newFrameTransform: transform,
                                      oldAspect: oldAspect, newAspect: aspect,
@@ -1772,6 +1834,8 @@ extension CanvasManager {
         guard let float = vectorFloat else { return }
         vectorFloat = nil
         selection = float.selectionBeforeLift
+        for part in float.rasterParts where float.nudges > 0
+            || rasterMoveLandingsPending[part.celID] != nil { restoreRasterBeforeLift(part) }
         for part in float.parts {
             guard let vector = vectorCanvas(of: part) else { continue }
             vector.suppressedElementIDs = []
@@ -1870,19 +1934,20 @@ extension CanvasManager {
     }
 
     /// One displayed source and one write-admission rule for every ordinary vector Move/transfer.
-    private func vectorMoveTarget(displayed shown: DisplayedCel)
+    private func vectorMoveTarget(displayed shown: DisplayedCel, inLayer layerIndex: Int? = nil)
         -> (layerID: UUID, celID: UUID, vector: VectorCanvas, poses: [UUID: PoseMap], displayed: DisplayedCel)? {
         let celIndex = shown.index
-        guard layers.indices.contains(currentLayerIndex),
-              layers[currentLayerIndex].kind == .vector,
-              layers[currentLayerIndex].cels.indices.contains(celIndex) else { return nil }
-        let cel = layers[currentLayerIndex].cels[celIndex]
+        let layerIndex = layerIndex ?? currentLayerIndex
+        guard layers.indices.contains(layerIndex),
+              layers[layerIndex].kind == .vector,
+              layers[layerIndex].cels.indices.contains(celIndex) else { return nil }
+        let cel = layers[layerIndex].cels[celIndex]
         guard cel.interpolation == nil else {
             raise(.cannotMoveDerivedFrame)
             return nil
         }
         guard let vector = cel.vector else { return nil }
-        return (layers[currentLayerIndex].id, cel.id, vector,
+        return (layers[layerIndex].id, cel.id, vector,
                 Self.poseMaps(vector.elements, of: cel, showing: shown.frame, inheriting: shown.inheritedPose), shown)
     }
 
@@ -2058,6 +2123,9 @@ extension CanvasManager {
     /// Cost is geometry, not bitmaps — the second advantage over a preview design, whose steps would
     /// have to capture canvas-sized images.
     private func registerVectorFloatNudgeUndo(swaps: [VectorFloatSwap],
+                                              rasterParts: [RasterFloatPart] = [],
+                                              oldRasterMap: Homography = .identity,
+                                              newRasterMap: Homography = .identity,
                                               oldSelection: Selection?, newSelection: Selection?,
                                               oldFrameTransform: LayerTransform,
                                               newFrameTransform: LayerTransform,
@@ -2076,7 +2144,13 @@ extension CanvasManager {
              before: endsFloat ? swap.part.elementsBeforeLift : swap.oldElements, after: swap.newElements)
         }
         let cost = VectorUndoCost.bytes(fromLists: edits.map(\.before), toLists: edits.map(\.after))
-        recordUndo(label: .move, cost: cost, undo: { [weak self] in
+        // The raster parts' piece and hole are held by every step of this float; charged once, on
+        // the step that outlives the others (the first nudge's).
+        let canvasBytes = canvasSize.map { Int($0.width) * Int($0.height) * 4 } ?? 0
+        let rasterBytes = endsFloat ? rasterParts.reduce(0) {
+            $0 + Int($1.pieceRect.width) * Int($1.pieceRect.height) * 4 + canvasBytes
+        } : 0
+        recordUndo(label: .move, cost: UndoCost.addingCost(cost, rasterBytes), undo: { [weak self] in
             guard let self else { return }
             for edit in edits {
                 // Undoing the first nudge undoes the split as well: the artist gets one stroke back,
@@ -2090,6 +2164,12 @@ extension CanvasManager {
                 if endsFloat { edit.canvas.suppressedElementIDs = [] }
                 edit.canvas.restoreElements(edit.before,
                                             changedInk: nil, rewriting: edit.insideIDs)
+            }
+            // The raster parts go back with the vector ones, in this same step (owner ruling 1):
+            // before the lift exactly, or their picture at the place the box is restored to.
+            for part in rasterParts {
+                if endsFloat { self.restoreRasterBeforeLift(part) }
+                else { self.requestRasterMoveLanding(part, at: oldRasterMap) }
             }
             self.selection = undoSelection
             if endsFloat {
@@ -2110,6 +2190,7 @@ extension CanvasManager {
             for edit in edits {
                 edit.canvas.restoreElements(edit.after, changedInk: nil, rewriting: edit.insideIDs)
             }
+            for part in rasterParts { self.requestRasterMoveLanding(part, at: newRasterMap) }
             self.selection = newSelection
             self.vectorFloat?.frame.transform = newFrameTransform
             self.vectorFloat?.frame.aspect = newAspect
@@ -2133,5 +2214,279 @@ extension CanvasManager {
             float.parts[index].sourceVersion = vector.contentVersion
         }
         vectorFloat = float
+    }
+}
+
+// MARK: - Spanning Move (TODO 15)
+//
+// With "All Layers" on, one lasso lifts the selected content of every visible drawing layer into ONE
+// float. Vector layers are ordinary `VectorFloatPart`s (the folder Move's multi-part float); a raster
+// layer is a `RasterFloatPart`. Every bit of raster pixel work — the cut at the lift, each nudge's
+// landing — is an R1 job off main (SCHEDULER.md §2/§3.2); main swaps pointers. A nudge records ONE
+// undo step for every part (owner ruling 1): `registerVectorFloatNudgeUndo` holds the vector edits and
+// the raster parts' before/after places together.
+
+extension CanvasManager {
+
+    /// What the off-main raster cut needs from one raster target — values frozen on main.
+    private struct RasterLiftInput {
+        let layerID: UUID
+        let celID: UUID
+        let stored: PixelOps.FrozenCel
+        let shown: PixelOps.FrozenCel?
+        let pose: PoseMap?
+        let raster: RasterLayerTexture
+        let baked: RasterSource?
+    }
+
+    /// The cut of one raster target, made off main; nil when the loop caught none of its pixels.
+    private struct RasterLiftOutput {
+        let layerID: UUID
+        let piece: UIImage
+        let pieceRect: CGRect
+        let remainder: RasterSource
+    }
+
+    /// **The toolbar's Move with "All Layers" on.** Refuses whole (with the folder Move's notice)
+    /// when any target is a generated in-between; otherwise cuts the raster targets off main and,
+    /// when that lands, splits the vector targets and raises the one float.
+    func beginSpanningMove() {
+        guard !MainActor.assumeIsolated({ spanningLifts.isBusy }), commitAllInteractiveState(),
+              let selection, let canvasSize else { return }
+        let walk = renderTreeAndPoses(atFrame: currentFrame)
+        let targets = selectionTargets(actedOnBy: selection, in: walk)
+        guard !targets.isEmpty else { return }
+        if targets.contains(where: { layers[$0.layerIndex].cels[$0.shown.index].interpolation != nil }) {
+            raise(.cannotMoveDerivedFrame)
+            return
+        }
+        let inputs: [RasterLiftInput] = targets.compactMap { target in
+            let layer = layers[target.layerIndex]
+            guard layer.kind != .vector else { return nil }
+            let cel = layer.cels[target.shown.index]
+            let pose = target.shown.inheritedPose
+            return RasterLiftInput(layerID: layer.id, celID: cel.id,
+                stored: PixelOps.FrozenCel(cel: cel, derived: nil, quality: .full),
+                shown: pose.map { PixelOps.FrozenCel(cel: cel, derived: nil, pose: $0, quality: .full) },
+                pose: pose, raster: cel.raster, baked: cel.bakedImage)
+        }
+        let path = selection.path
+        let bounds = selection.bounds.intersection(CGRect(origin: .zero, size: canvasSize))
+        let selectionID = ObjectIdentifier(selection.path)
+        MainActor.assumeIsolated {
+            spanningLifts.request {
+                return {
+                    let cut = inputs.map { Self.cutRasterPiece($0, path: path, bounds: bounds, canvasSize: canvasSize) }
+                    return { [weak self] in
+                        self?.finishSpanningLift(inputs: inputs, cut: cut, selectionID: selectionID)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Off main. `.failure` is a source that could not be read or memory that was not granted;
+    /// `.success(nil)` is a layer the loop caught nothing on.
+    private static func cutRasterPiece(_ input: RasterLiftInput, path: CGPath, bounds: CGRect,
+                                           canvasSize: CGSize) -> Result<RasterLiftOutput?, Error> {
+        let canvasBytes = Int(canvasSize.width) * Int(canvasSize.height) * 4
+        // The stored picture, the shown one, the split's piece and hole: four canvases at the peak.
+        guard let grant = MemoryBudget.shared.admit(canvasBytes * 4) else {
+            return .failure(RasterResidency.Failure.unreadableBacking)
+        }
+        defer { withExtendedLifetime(grant) {} }
+        do {
+            guard let stored = PixelOps.rasterize(input.stored, canvasSize: canvasSize, quality: .full) else {
+                return .failure(RasterResidency.Failure.unreadableBacking)
+            }
+            let shown = try input.shown.map { frozen -> UIImage in
+                guard let image = PixelOps.rasterize(frozen, canvasSize: canvasSize, quality: .full) else {
+                    throw RasterResidency.Failure.unreadableBacking
+                }
+                return image
+            } ?? stored
+            let residency = input.raster.residency
+            let split = try PixelOps.maskedPiece(image: shown, path: path, using: residency).get()
+            let whole = try split.piece.resolveImage().get()
+            guard let opaque = PixelOps.opaqueContentBounds(whole) else { return .success(nil) }
+            let rect = opaque.intersection(bounds).integral.intersection(CGRect(origin: .zero, size: canvasSize))
+            guard rect.width > 0, rect.height > 0 else { return .success(nil) }
+            let piece = try split.piece.cropped(to: rect).get().resolveImage().get()
+            let remainder = try input.pose == nil ? split.remainder
+                : PixelOps.clear(base: stored, path: Self.layerSpacePath(path, shownThrough: input.pose),
+                                 using: residency).get()
+            return .success(RasterLiftOutput(layerID: input.layerID, piece: piece, pieceRect: rect,
+                                             remainder: remainder))
+        } catch { return .failure(error) }
+    }
+
+    /// Main. Builds the float from the raster cuts plus a vector split made now — unless the document
+    /// moved on while the cut was being made, in which case the stale cut is dropped.
+    private func finishSpanningLift(inputs: [RasterLiftInput], cut: [Result<RasterLiftOutput?, Error>],
+                                    selectionID: ObjectIdentifier) {
+        guard vectorFloat == nil, floatingPiece == nil, let selection,
+              ObjectIdentifier(selection.path) == selectionID, selectionSpansLayers else { return }
+        for input in inputs {
+            guard let at = celIndices(forCel: input.celID, inLayer: input.layerID),
+                  layers[at.layer].cels[at.cel].raster === input.raster,
+                  layers[at.layer].cels[at.cel].bakedImage === input.baked else { return }
+        }
+        var rasterParts: [RasterFloatPart] = []
+        for (input, result) in zip(inputs, cut) {
+            switch result {
+            case .failure: raise(.drawingSourceUnavailable); return
+            case .success(nil): continue
+            case .success(let output?):
+                rasterParts.append(RasterFloatPart(layerID: input.layerID, celID: input.celID,
+                    piece: output.piece, pieceRect: output.pieceRect, remainder: output.remainder,
+                    rasterBeforeLift: input.raster, bakedBeforeLift: input.baked, landingPose: input.pose))
+            }
+        }
+
+        let walk = renderTreeAndPoses(atFrame: currentFrame)
+        var vectorParts: [VectorFloatPart] = []
+        var measured: [VectorElement] = []
+        var caughtNothing: [(VectorCanvas, LassoLoops)] = []
+        var lifts: [(VectorCanvas, [VectorElement])] = []
+        for target in selectionTargets(actedOnBy: selection, in: walk)
+        where layers[target.layerIndex].kind == .vector {
+            guard let found = vectorMoveTarget(displayed: target.shown, inLayer: target.layerIndex) else { continue }
+            let vector = found.vector
+            let loops = Self.lassoLoops(of: selection, posedBy: found.poses)
+            guard let split = vector.splitForLassoMove(insideLoops: loops, membership: selectionMembership) else {
+                caughtNothing.append((vector, loops))
+                continue
+            }
+            guard !refusesToDamageAnAnimation(split.elements, movedIDs: split.insideIDs) else {
+                for (canvas, before) in lifts { Self.undoLift(canvas, to: before) }
+                return
+            }
+            let before = vector.elements
+            vector.installLift(elements: split.elements, suppressing: split.insideIDs)
+            lifts.append((vector, before))
+            let lifted = Dictionary(uniqueKeysWithValues:
+                split.elements.filter { split.insideIDs.contains($0.id) }.map { ($0.id, $0) })
+            guard let at = celIndices(forCel: found.celID, inLayer: found.layerID) else { continue }
+            let poses = Self.poseMaps(split.elements, of: layers[at.layer].cels[at.cel],
+                                      showing: found.displayed.frame, inheriting: found.displayed.inheritedPose)
+                .filter { split.insideIDs.contains($0.key) }
+            measured += Self.posed(Array(lifted.values), by: poses)
+            vectorParts.append(VectorFloatPart(layerID: found.layerID, celID: found.celID,
+                insideIDs: split.insideIDs, liftedInside: lifted, poses: poses, elementsBeforeLift: before,
+                sourceVersion: vector.contentVersion, mayDiverge: split.mayDiverge, displayed: found.displayed))
+        }
+        let ink = MoveBoxInk(of: measured, rects: rasterParts.map(\.pieceRect))
+        guard !(vectorParts.isEmpty && rasterParts.isEmpty), let bounds = ink.bounds() else {
+            for (canvas, before) in lifts { Self.undoLift(canvas, to: before) }
+            for (vector, loops) in caughtNothing { noteALassoThatCaughtNothing(vector: vector, loops: loops) }
+            return
+        }
+        var float = Self.float(parts: vectorParts, ink: ink, bounds: bounds, selectionBeforeLift: selection)
+        float.rasterParts = rasterParts
+        vectorFloat = float
+        for part in vectorParts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
+        for part in rasterParts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
+        refreshUndoRedoState()
+    }
+
+    private static func undoLift(_ vector: VectorCanvas, to elements: [VectorElement]) {
+        vector.suppressedElementIDs = []
+        vector.elements = elements
+        vector.bumpVersion()
+    }
+
+    // MARK: Raster landings
+
+    /// Asks for `part`'s cel to become its hole with the piece at `map` — an R1 job off main, latest
+    /// wins per cel. Until it lands the canvas keeps showing hole + piece (`rasterMoveShows`).
+    func requestRasterMoveLanding(_ part: RasterFloatPart, at map: Homography) {
+        rasterMoveLandingsPending[part.celID] = (part, map)
+        let celID = part.celID
+        MainActor.assumeIsolated {
+            let lane: LatestWins
+            if let existing = rasterMoveLanes[celID] { lane = existing } else {
+                lane = LatestWins(scheduler: .shared, key: JobKey("spanningMove.land", celID),
+                                  name: "spanning move landing")
+                rasterMoveLanes[celID] = lane
+            }
+            lane.request { [weak self] in
+                guard let self, let canvasSize = self.canvasSize,
+                      let pending = self.rasterMoveLandingsPending[celID],
+                      let at = self.celIndices(forCel: celID, inLayer: pending.part.layerID) else { return nil }
+                let over = self.layers[at.layer].cels[at.cel].raster
+                let wanted = pending
+                return {
+                    let landed = Self.landRasterPiece(wanted.part, at: wanted.map, canvasSize: canvasSize,
+                                                      residency: over.residency)
+                    return { [weak self] in
+                        self?.finishRasterMoveLanding(wanted.part, map: wanted.map, landed: landed, over: over)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Off main: the hole with the piece drawn through `map` (and back through the layer's pose).
+    static func landRasterPiece(_ part: RasterFloatPart, at map: Homography, canvasSize: CGSize,
+                                residency: RasterResidency) -> RasterSource? {
+        let canvasBytes = Int(canvasSize.width) * Int(canvasSize.height) * 4
+        // The piece on a canvas, it moved, it posed back, the composite: four canvases at the peak.
+        guard let grant = MemoryBudget.shared.admit(canvasBytes * 4) else { return nil }
+        defer { withExtendedLifetime(grant) {} }
+        let placed = UIGraphicsImageRenderer(size: canvasSize, format: PixelOps.transparentFormat()).image { _ in
+            part.piece.draw(in: part.pieceRect)
+        }
+        guard var moved = PixelOps.posed(placed, through: PoseMap(map)) else { return nil }
+        if let pose = part.landingPose {
+            guard let inverse = pose.inverse, let back = PixelOps.posed(moved, through: inverse) else { return nil }
+            moved = back
+        }
+        guard let base = try? part.remainder.resolveImage().get() else { return nil }
+        return try? PixelOps.compositeOver(base: base, overlay: moved, using: residency).get()
+    }
+
+    private func finishRasterMoveLanding(_ part: RasterFloatPart, map: Homography, landed: RasterSource?,
+                                         over: RasterLayerTexture) {
+        // A newer place was asked for meanwhile: its job is next, and this picture is already stale.
+        guard let pending = rasterMoveLandingsPending[part.celID], pending.map == map else { return }
+        rasterMoveLandingsPending[part.celID] = nil
+        guard let at = celIndices(forCel: part.celID, inLayer: part.layerID) else { return }
+        // Something else wrote the cel since the job was minted: its write stands.
+        guard layers[at.layer].cels[at.cel].raster === over else { return }
+        guard let landed else {
+            raise(.drawingSourceUnavailable)
+            celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID)
+            return
+        }
+        layers[at.layer].cels[at.cel].raster = preparedRasterTexture(source: landed, likeExisting: over)
+        layers[at.layer].cels[at.cel].bakedImage = nil
+        celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID)
+    }
+
+    /// Puts `part`'s cel back exactly as it was before the lift — the first nudge's Undo, and a
+    /// cancelled float. Pointer swaps only.
+    func restoreRasterBeforeLift(_ part: RasterFloatPart) {
+        if let lane = rasterMoveLanes[part.celID] { MainActor.assumeIsolated { lane.cancel() } }
+        rasterMoveLandingsPending[part.celID] = nil
+        guard let at = celIndices(forCel: part.celID, inLayer: part.layerID) else { return }
+        layers[at.layer].cels[at.cel].raster = part.rasterBeforeLift
+        layers[at.layer].cels[at.cel].bakedImage = part.bakedBeforeLift
+        celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID)
+    }
+
+    /// The raster parts the canvas shows as hole + floating piece, and where the piece is: the float's
+    /// own (live pose applied by the view) while it is up, else the place a pending landing goes to.
+    var rasterMoveShows: [UUID: (part: RasterFloatPart, map: Homography?)] {
+        var shows: [UUID: (part: RasterFloatPart, map: Homography?)] = [:]
+        for (celID, pending) in rasterMoveLandingsPending { shows[celID] = (pending.part, pending.map) }
+        for part in vectorFloat?.rasterParts ?? [] { shows[part.celID] = (part, nil) }
+        return shows
+    }
+}
+
+extension CanvasManager {
+    /// The raster part whose hole + piece the canvas shows in place of `celID`'s own picture, if any.
+    func rasterMoveShown(celID: UUID) -> RasterFloatPart? {
+        vectorFloat?.rasterParts.first { $0.celID == celID } ?? rasterMoveLandingsPending[celID]?.part
     }
 }

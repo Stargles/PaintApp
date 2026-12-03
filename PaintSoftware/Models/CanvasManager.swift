@@ -1030,6 +1030,19 @@ final class CanvasManager: ObservableObject {
     /// How many `withCompoundUndo` scopes are open; only the outermost records.
     var compoundUndoDepth = 0
 
+    /// **A spanning Move's raster lift, off main** (TODO 15). One R1 job per Move tap: it cuts every
+    /// raster target's piece and hole, and its landing builds the one float (`beginSpanningMove`).
+    lazy var spanningLifts: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("spanningMove.lift", ObjectIdentifier(self)),
+                   name: "spanning move lift")
+    }
+    /// One latest-wins lane per raster cel a spanning Move carries: the cel's picture at the box's
+    /// newest place, composited off main (`requestRasterMoveLanding`).
+    var rasterMoveLanes: [UUID: LatestWins] = [:]
+    /// Raster cels whose landing has been asked for and not yet written, with the place it lands at.
+    /// The canvas keeps showing hole + piece for these until the landing is whole (SCHEDULER.md §3.10).
+    var rasterMoveLandingsPending: [UUID: (part: RasterFloatPart, map: Homography)] = [:]
+
     /// **TODO item (14) — "Keep full precision" on the Move bar.** While this is on, every stroke a
     /// committed vector Move writes is marked `VectorStroke.precise`, so its samples are *stored* as
     /// float32 instead of on the quarter-pixel grid.

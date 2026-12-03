@@ -3464,6 +3464,7 @@ struct CanvasView: UIViewRepresentable {
         func updateVectorFloat() {
             guard let float = canvasManager.vectorFloat, float.wantsLatch else {
                 for host in layerHosts.values { host.strokeView.endVectorFloat() }
+                updateRasterFloats()
                 selectionOverlay?.setLiveSelectionTransform(rasterFloatAntsTransform())
                 return
             }
@@ -3503,6 +3504,28 @@ struct CanvasView: UIViewRepresentable {
         /// The raster Move's version of travelling ants: the one transform on the outline, read off the
         /// piece as its box shows it — the drag's travel, which the piece learns at the lift
         /// (`CanvasManager.boxNudge`), moved on each tick by `heldPictureMoved`.
+        /// **A spanning Move's raster pieces** (TODO 15): each raster cel it carries shows its hole
+        /// (`bakedSourceToDisplay`) under its piece — placed by the float's pose while the float is up,
+        /// else where its pending landing goes — until the landed picture replaces both at once.
+        private func updateRasterFloats(livePose: ObjectTransformDrag.Pose? = nil) {
+            let shows = canvasManager.rasterMoveShows
+            let shownLayers = Set(shows.values.map(\.part.layerID))
+            for (id, host) in layerHosts where !shownLayers.contains(id) { host.endRasterFloat() }
+            for show in shows.values {
+                guard let host = layerHosts[show.part.layerID] else { continue }
+                let map: Homography
+                if let fixed = show.map {
+                    map = fixed
+                } else if let float = canvasManager.vectorFloat {
+                    let pose = livePose ?? liveVectorFloatPose ?? Self.pose(of: float)
+                    map = VectorFloat.rasterPieceMap(of: float, transform: pose.transform, aspect: pose.aspect,
+                                                     stretchAxis: pose.stretchAxis, distort: pose.distort,
+                                                     mirror: float.mirror)
+                } else { continue }
+                host.showRasterFloat(piece: show.part.piece, rect: show.part.pieceRect, map: map)
+            }
+        }
+
         private func rasterFloatAntsTransform() -> FloatingAntsMap {
             guard let piece = canvasManager.shownFloatingPiece, piece.kind == .move else {
                 return .affine(.identity)
@@ -3518,6 +3541,7 @@ struct CanvasView: UIViewRepresentable {
         /// no model write.
         private func showVectorFloat(_ float: VectorFloat, at pose: ObjectTransformDrag.Pose) {
             defer { requestStreamDisplay() }
+            updateRasterFloats(livePose: pose)
             // **The projective arm, taken whenever either end of the delta carries a keystone.** Both
             // ends matter: a distorted float that is merely being *moved* has an affine delta and a
             // projective picture, and measuring that with the affine arm would show the piece
@@ -3694,6 +3718,9 @@ struct CanvasView: UIViewRepresentable {
         /// content is lifted into a Move piece — the transient "hole" preview computed at lift time.
         private func bakedSourceToDisplay(layerIndex: Int, celIndex: Int?) -> RasterSource? {
             guard let celIndex else { return nil }
+            if let part = canvasManager.rasterMoveShown(celID: canvasManager.layers[layerIndex].cels[celIndex].id) {
+                return part.remainder
+            }
             if let piece = canvasManager.floatingPiece, piece.kind == .move,
                canvasManager.layers[layerIndex].id == piece.sourceLayerID,
                canvasManager.layers[layerIndex].cels[celIndex].id == piece.sourceCelID {
@@ -3703,7 +3730,11 @@ struct CanvasView: UIViewRepresentable {
         }
 
         private func isFloatingMoveSource(layerIndex: Int, celIndex: Int?) -> Bool {
-            guard let celIndex, let piece = canvasManager.floatingPiece, piece.kind == .move else { return false }
+            guard let celIndex else { return false }
+            if canvasManager.rasterMoveShown(celID: canvasManager.layers[layerIndex].cels[celIndex].id) != nil {
+                return true
+            }
+            guard let piece = canvasManager.floatingPiece, piece.kind == .move else { return false }
             return canvasManager.layers[layerIndex].id == piece.sourceLayerID
                 && canvasManager.layers[layerIndex].cels[celIndex].id == piece.sourceCelID
         }

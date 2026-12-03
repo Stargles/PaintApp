@@ -73,6 +73,38 @@ final class LayerHostView: CanvasPlaneView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    // MARK: A raster piece riding a spanning Move (TODO 15)
+
+    /// Canvas-sized and transparent but for `rasterFloatPiece` at the piece's rect, so one canvas map
+    /// places it — the same Core Animation map the vector float's bitmap is shown through. It sits
+    /// over this layer's hole (`bakedImageView` shows the remainder meanwhile).
+    private let rasterFloatView = UIView()
+    private let rasterFloatPiece = UIImageView()
+
+    var hasRasterFloat: Bool { rasterFloatView.superview != nil }
+
+    func showRasterFloat(piece: UIImage, rect: CGRect, map: Homography) {
+        if rasterFloatView.superview == nil {
+            rasterFloatView.isUserInteractionEnabled = false
+            rasterFloatView.accessibilityIdentifier = "canvas.rasterMovePiece"
+            if rasterFloatPiece.superview == nil { rasterFloatView.addSubview(rasterFloatPiece) }
+            insertSubview(rasterFloatView, aboveSubview: strokeView)
+        }
+        if rasterFloatPiece.image !== piece { rasterFloatPiece.image = piece }
+        rasterFloatView.layer.transform = CATransform3DIdentity
+        rasterFloatView.bounds = CGRect(origin: .zero, size: bounds.size)
+        rasterFloatView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        rasterFloatPiece.frame = rect
+        rasterFloatView.layer.transform = LiveLayerTransform.viewMap(from: .identity, to: map,
+            inBoundsOfSize: bounds.size)?.catransform3D ?? CATransform3DIdentity
+    }
+
+    func endRasterFloat() {
+        guard rasterFloatView.superview != nil else { return }
+        rasterFloatView.removeFromSuperview()
+        rasterFloatPiece.image = nil
+    }
+
     func installBaked(source: RasterSource?, image: UIImage?) {
         displayedBakedSource = source
         bakedImageView.show(image)

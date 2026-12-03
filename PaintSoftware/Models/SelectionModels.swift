@@ -1216,6 +1216,11 @@ extension CanvasManager {
             guard selection != nil else { return }
         }
 
+        // "All Layers" on: one float over every visible drawing layer's share of the loop (TODO 15).
+        if selectionSpansLayers, selection != nil {
+            beginSpanningMove()
+            return
+        }
         if activeLayerIsVector {
             if selection != nil {
                 beginVectorLassoMove()
