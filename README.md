@@ -44,7 +44,7 @@ toolset, and a frame-by-frame animation timeline.
   they are read from a background bake on disk. See [LAYER_COMPOSITING.md](docs/LAYER_COMPOSITING.md) and
   [RENDER.md](docs/RENDER.md)
 - **Effects**: 20, all configurable from the layer panel — levels, curves, brightness/contrast, HSV/HSL
-  shift (or HSL), gradient map, recolour, colour wheels, posterize (with dither and halftone screens), noise,
+  shift, gradient map, recolour, colour wheels, posterize (with dither and halftone screens), noise,
   gaussian/directional blur, lens blur (a disc or blade-polygon defocus with a highlight boost for
   bokeh), sharpen, bloom, sobel, outline, duplicate offset, chromatic aberration, computer screen,
   glare and a drawing guide (grid, isometric or perspective lines drawn over the picture) — with a
