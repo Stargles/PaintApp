@@ -17,16 +17,17 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
 (resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
 Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
-**State, Dec 3 afternoon:** iPad device runs only if it is already connected and unlocked — never wait or ask.
-**Installed:** `bfa4ca41` (Edit band). **STAGED Dec 3 ~16:00 Toronto: `98cccd31`** (gate GREEN): TODO 15 is **done and
-deleted** — Fill shows with All Layers on and fills the selected layer only (owner ruling). Its risks are in BUGS.md.
-**In flight:** TODO 18 successor on `tmp/dec3-s18` (HSV→Normal settles in 1.1 s; HSV bake 12–15 s; left: effect phase
-peak 1,321 MiB — ~435 MiB GPU strip/upload memory outside MemoryBudget; edit peak +50; decide/delete `tmp/nov28-s5`;
-merge only on a green playcheck twice and an A/B win on every axis). TODO 16 successor on `tmp/dec3-undo` (vector undo
-stores deltas; left: mutations, tiers, playcheck, spill decision).
-**Next:** judge and merge 16 and 18 → rel.sh (recreate `~/PaintWork/PaintApp-rel` on `tmp/rel` from origin/main) → the
-regression sweep and the good-state confirmation (TODO 18). Then TODO 2, 3b, 3. Brief every worker: get_usage's
-`context` is the orchestrator's, read only the plan windows.
+**State, Dec 3 evening:** iPad device runs only if it is already connected and unlocked — never wait or ask.
+**Installed:** `98cccd31` (TODO 15 Fill). **STAGED Dec 3 ~17:55 Toronto: `5870bc68`** (gate GREEN on the second run; the
+first failed the fill check at load ~150, BUGS.md): TODO 16 done — vector undo steps hold deltas, big ones spill to disk
+(PERFORMANCE.md §38). TODO 15 and 16 are deleted. Later items (31) 3D model layers and (32) viewport rendering recorded.
+**In flight:** TODO 18 successor on `tmp/dec3-s18` (left: effect phase peak 1,321 MiB — ~435 MiB GPU strip/upload memory
+outside MemoryBudget; edit peak +50; decide/delete `tmp/nov28-s5`; merge only on a green playcheck twice and an A/B win
+on every axis). TODO 3a Recolour (sonnet) on `tmp/dec3-recolour`.
+**Next:** judge and merge 3a and 18 → rel.sh (recreate `~/PaintWork/PaintApp-rel` on `tmp/rel` from origin/main; rerun
+once at low load if the gate is red under load) → TODO 18's regression sweep and good-state confirmation. Then TODO 3
+(full-res tiled fill, fill speed), 3b, 2 (builds on S5). Brief every worker: get_usage's `context` is the
+orchestrator's, read only the plan windows.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 

@@ -14,6 +14,9 @@ regression sweep.
 `PlaycheckGateUITests` line 130 (*"the To Cross eraser took the ink it crossed off frame 5"*) failed on `6937fa92` while a
 scheduler run shared the Mac, then passed on the same binary alone. A timing assumption in the test or the eraser under
 CPU starvation; check in TODO 18's sweep whether the eraser can lose a crossing when main is late.
+**Second case, Dec 3:** line 143 (*"the fill landed where it was tapped"*) failed on `5870bc68` at load ~140–180 (memory
+fine, app peak 971 MiB), then passed on the same commit at load ~35. Same question for the fill: a tap's fill must not
+be lost or misplaced when main is late.
 
 ## Bake to Images keeps the entire block’s decoded pictures resident — October29
 
