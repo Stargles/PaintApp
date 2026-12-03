@@ -155,7 +155,7 @@ final class LiveElementEditLogicTests: XCTestCase {
     }
 
     /// **The commit is the one write, and the window goes with it.** One version step, one undo step,
-    /// the document holds the list the last tick held, and `liveCelContentEdit` is nil with the canvas
+    /// the document holds the list the last tick held, and `liveCelContentEdits` is empty with the canvas
     /// told.
     ///
     /// Mutation caught: `recordElementEdit` not writing (a held list that only ever lived in the
