@@ -26,6 +26,12 @@ Numbers are stable; a gap is a finished item.
    switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
    the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every
    visible layer; Move, transform and the selection's other edits then act on all of them (one undo step).
+   **Owner rulings, Dec 2:** (1) Undo: one step per drag across all taken layers (as vector Move today); (2) Duplicate /
+   To New Layer: one new layer per source layer; (3) Copy: the picture as seen, all taken layers merged; (4) the switch
+   resets to "This layer" at each launch (like the other Select switches, TODO 176). Worker's choices (not rulings): raster
+   + vector layers visible through their folders, with a cel at the playhead; value/transform/effect layers skipped; masks
+   stay; a tapped selection stays on its one layer; a generated in-between at the playhead refuses as the folder Move does.
+   Plan + code map: `~/PaintWork/PaintApp-dec2-selall/NOTES.md` (`tmp/dec2-selall`).
 16. **Vector undo steps grow without bound (found Dec 2 by the TODO 13 worker; engineering follow-up).** Since the merge of
    TODO 13 (`99fda52a`) (no undo step is dropped for memory, owner rulings 9(h) (3)/(13)), vector-only undo steps are never dropped and
    cannot spill: each holds a whole copy of the cel's element list (~1.15 MB per edit on a 2000-stroke cel INFERRED, ~1 GB
