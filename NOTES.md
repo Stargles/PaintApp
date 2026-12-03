@@ -10,8 +10,10 @@ playcheck GREEN incl. the new phase, pbxproj dup check [], mutation of the new a
 Branch tmp/dec2-flicker head 72cff576. Commits: probe watches every lifted stroke (paper point only until the next
 stroke begins); owner-scene tests (nearly full at 1300 MiB); playcheck phases "6 quick strokes" (after Move) and
 "3 strokes from rest, composited"; FIX ee5110f3 CanvasView.takeDownTheBakeOnceTheLiveHostsDraw.
-Running: Release playcheck (evidence/playcheck.out) and mutation playcheck with ee5110f3 reverted in
-~/PaintWork/PaintApp-dec2-flicker-mut (evidence/playcheck-mut.out). Fast tier Debug green before the fix (app-only change after).
+STOPPED by the owner (Dec 2): nothing running; simulators and the mutation worktree deleted. The last playcheck with
+both new phases (72cff576) and its reverted-fix mutation were killed unfinished. Last GREEN playcheck: aaeb154b
+(quick-strokes phase only, Release, app peak 1123 MiB). Fast tier Debug green at 70c60bd6-era tree only; Release
+fast tier never run. Evidence kept: ~/PaintWork/dec2-flicker-evidence/comp1.mov + EVIDENCE-composited-stroke-start-vanish.png.
 
 ## Decisions and why
 - Owner case (flat row, a56856d3): not reproducible as a visible flicker in the sim; 1300 MiB ballast on a56856d3 =
@@ -36,5 +38,5 @@ Running: Release playcheck (evidence/playcheck.out) and mutation playcheck with 
 - simctl recordVideo is portrait 1620x2160 for the landscape app: video (vx,vy) = (1620-Y, X).
 
 ## Next step
-Read playcheck.out and mut1.log; then fast tier Debug and Release (docs/TESTING.md command, own sim), run
-InkContinuityUITests whole, pbxproj check, delete NOTES.md, delete sims/mut worktree/evidence not cited.
+Owner stopped the item. If resumed: Release playcheck at head (both phases) + the reverted-ee5110f3 mutation playcheck,
+fast tier Debug and Release, pbxproj check (no test file was added), then delete NOTES.md.
