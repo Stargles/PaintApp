@@ -21,6 +21,14 @@ Numbers are stable; a gap is a finished item.
    never drawn as ink, for every effect and every setting (an identity setting such as hue 0 grades nothing, it does not
    fall back to showing the ink). Remove any such fallback whole. Recording on the iPad (pulled to
    `~/PaintWork/dec3-hsv/`). EFFECT_BACKDROP.md is the spec.
+   **Cause found (Dec 3, `tmp/dec3-sched` `4511c287`):** not a hue-0 fallback — `Layer.isAnEffectLayer` was
+   `!kind.holdsPixels && layerEffect != nil`, so a graded *vector* layer counted as an ink layer: while it was selected and
+   being edited it became the sandwich's live host and drew its ink plain until the bake landed (seconds on the iPad).
+   **Owner ruling, Dec 3 — what shows while drawing on an effect layer:** *"reuse the code that the normal stroke has where
+   it renders live before it bakes, so when you draw the stroke it appears in its original color, then when it bakes it
+   bakes to the hsv. There is the same prebaked behaviour for fill tool and a bunch of other things"* — the stroke in
+   flight shows as ink through the existing live-stroke preview (no new mechanism); once its graded result lands it is
+   only the grade; committed strokes never show as ink. Same for fill and the other pre-bake previews on an effect layer.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
