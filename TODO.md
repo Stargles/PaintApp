@@ -63,8 +63,8 @@ Numbers are stable; a gap is a finished item.
    **Built (Dec 3), nothing of it left to do:** the switch, Clear, Move, Copy, Cut, Duplicate, To New Layer and the
    Edit band (Colour, Brush, Size, Opacity across every taken vector layer, live, one Undo). Edit Text and Edit
    Gradient stay hidden while the switch is on (final: they open one object's editor on the active layer).
-   **What remains: Fill across layers, which is a question for the owner** (hidden while the switch is on) —
-   one fill on the top layer, or one per layer?
+   **What remains: Fill. Owner ruling, Dec 3:** *"one fill on the selected layer, same as before"* — with the switch on,
+   Fill is shown and fills the active layer only, exactly as with the switch off.
    **Risks to close:** a stroke on a raster cel during its
    ~100 ms Move landing drops the landing (undo out of step); raster parts under a transformation layer; Freeform/Distort
    on raster parts; floating raster pieces not clipped by the layer's alpha mask (as single-layer Move today); Clear's
