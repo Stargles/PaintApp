@@ -965,8 +965,10 @@ extension CanvasManager {
     /// shown cel, exactly `displayedCel(actedOnBy:in:)`. All visible layers: every drawing layer
     /// (`holdsPixels` — raster and vector; value, transform and effect layers hold no ink) that reaches
     /// the canvas (its own switch and every folder above it), showing a cel at the playhead, that the
-    /// selection acts on — so a tapped set stays on its own layer and cel (§5.30).
-    func selectionTargets(actedOnBy selection: Selection, in walk: RenderWalk) -> [SelectionTarget] {
+    /// selection acts on — so a tapped set stays on its own layer and cel (§5.30). `onlyLayers` narrows
+    /// that to named layers: a spanning Duplicate lifts its copies and not the originals beneath them.
+    func selectionTargets(actedOnBy selection: Selection, in walk: RenderWalk,
+                          onlyLayers: Set<UUID>? = nil) -> [SelectionTarget] {
         switch selectionLayerScope {
         case .thisLayer:
             return displayedCel(actedOnBy: selection, in: walk)
@@ -974,6 +976,7 @@ extension CanvasManager {
         case .allVisibleLayers:
             return layers.indices.compactMap { index in
                 guard layers[index].kind.holdsPixels, isLayerEffectivelyVisible(index),
+                      onlyLayers?.contains(layers[index].id) ?? true,
                       let shown = displayedCel(inLayer: index, atFrame: currentFrame, in: walk),
                       selection.acts(onLayer: layers[index].id, cel: layers[index].cels[shown.index].id)
                 else { return nil }
@@ -1544,6 +1547,11 @@ extension CanvasManager {
     /// nothing, which is `beginVectorLassoMove`'s own rule for the same loop.
     @MainActor
     func beginDuplicate() {
+        // All visible layers (TODO 15, owner ruling 2): one new layer per source layer, one Undo.
+        if selectionSpansLayers {
+            beginSpanningTransfer(.duplicate)
+            return
+        }
         if activeLayerKind == .vector {
             beginVectorLassoDuplicate()
             return
@@ -1632,6 +1640,11 @@ extension CanvasManager {
     /// record until then — both halves are on hand at once, so the step is recorded here and nothing
     /// floats. The artist who wants it elsewhere taps Move on the new layer, which is now current.
     func moveSelectionToNewLayer() {
+        // All visible layers (TODO 15, owner ruling 2): one new layer per source layer, one Undo.
+        if selectionSpansLayers {
+            beginSpanningTransfer(.moveToNewLayer)
+            return
+        }
         if activeLayerKind == .vector {
             moveVectorSelectionToNewLayer()
             return
@@ -1663,40 +1676,55 @@ extension CanvasManager {
 
         // TODO (108): span exactly the source cel, not the whole scene — see the same note on
         // `beginDuplicate` above, which had the identical defect.
+        commitRasterTransfer(sourceLayerID: sourceLayerID, celID: cel.id, insertAt: sourceIndex + 1,
+                             piece: piece, remainder: remainder, label: .moveToNewLayer, clearsSelection: true)
+    }
+
+    /// **One raster layer's share of To New Layer or of a spanning Duplicate** — the piece becomes a new
+    /// raster layer at `insertAt` in the source's own container, and, when `remainder` is given, the
+    /// source cel becomes it, all as one recorded step. Pointer swaps only: `piece` and `remainder` come
+    /// from `PixelOps.maskedPiece`, made here (single layer) or off main (`CanvasManager+SpanningSelection`).
+    /// Unlike the raster Duplicate, which defers its layer insertion to the commit because it has no pixels
+    /// to record until then, both halves are on hand at once, so the step is recorded here and nothing floats.
+    ///
+    /// Flattened into `raster` with the baked tier nil — `registerUndoableCelChange`'s rule for every
+    /// commit path, or the remainder lands somewhere the eraser cannot reach.
+    func commitRasterTransfer(sourceLayerID: UUID, celID: UUID, insertAt: Int, piece: RasterSource,
+                              remainder: RasterSource?, label: HistoryActionLabel, clearsSelection: Bool) {
+        guard let at = celIndices(forCel: celID, inLayer: sourceLayerID) else { return }
+        let cel = layers[at.layer].cels[at.cel]
         let pieceRaster = preparedRasterTexture(source: piece, likeExisting: cel.raster)
-        let newRaster = preparedRasterTexture(source: remainder, likeExisting: cel.raster)
+        let newRaster = remainder.map { preparedRasterTexture(source: $0, likeExisting: cel.raster) }
         let newCel = Cel(id: UUID(), startFrame: cel.startFrame, frameCount: cel.frameCount, raster: pieceRaster)
         let newLayer = Layer(id: UUID(), name: defaultLayerName(for: .raster), opacity: 1.0,
-                             isVisible: true, parentFolderID: layers[sourceIndex].parentFolderID,
+                             isVisible: true, parentFolderID: layers[at.layer].parentFolderID,
                              cels: [newCel])
         let newLayerID = newLayer.id
-        let insertAt = sourceIndex + 1
         let oldRaster = cel.raster, oldBaked = cel.bakedImage
-        // Flattened into `raster` with the baked tier nil — `registerUndoableCelChange`'s rule for
-        // every commit path, or the remainder lands somewhere the eraser cannot reach.
 
         layers.insert(newLayer, at: insertAt)
-        applyCelChange(layerID: sourceLayerID, celID: cel.id, raster: newRaster, baked: nil)
+        if let newRaster { applyCelChange(layerID: sourceLayerID, celID: celID, raster: newRaster, baked: nil) }
         currentLayerIndex = insertAt
-        self.selection = nil
+        if clearsSelection { self.selection = nil }
 
         let kept = RasterUndoCost.kept(
             from: RasterUndoCost.sources(rasters: [oldRaster], baked: [oldBaked]),
-            to: RasterUndoCost.sources(rasters: [newRaster, pieceRaster]))
-        recordUndo(label: .moveToNewLayer, spillables: kept, undo: { [weak self] in
+            to: RasterUndoCost.sources(rasters: [newRaster ?? oldRaster, pieceRaster]))
+        recordUndo(label: label, spillables: kept, undo: { [weak self] in
             guard let self else { return }
             if let index = self.layers.firstIndex(where: { $0.id == newLayerID }) {
                 self.layers.remove(at: index)
             }
-            self.applyCelChange(layerID: sourceLayerID, celID: cel.id,
-                                raster: oldRaster, baked: oldBaked)
+            if newRaster != nil {
+                self.applyCelChange(layerID: sourceLayerID, celID: celID, raster: oldRaster, baked: oldBaked)
+            }
             self.currentLayerIndex = self.layerIndex(ofID: sourceLayerID)
                 ?? min(self.currentLayerIndex, max(0, self.layers.count - 1))
         }, redo: { [weak self] in
             guard let self else { return }
             let at = min(insertAt, self.layers.count)
             self.layers.insert(newLayer, at: at)
-            self.applyCelChange(layerID: sourceLayerID, celID: cel.id, raster: newRaster, baked: nil)
+            if let newRaster { self.applyCelChange(layerID: sourceLayerID, celID: celID, raster: newRaster, baked: nil) }
             self.currentLayerIndex = at
         })
     }
@@ -2298,6 +2326,8 @@ extension CanvasManager {
     @MainActor
     @discardableResult
     func copySelectionToPasteboard() -> Bool {
+        // All visible layers (TODO 15, owner ruling 3): the picture as seen, every taken layer merged.
+        if selectionSpansLayers { return copySpanningSelection() }
         let requested = selection
         guard commitAllInteractiveState(), let selection = requested else { return false }
         guard let copied = preparedSelectionCopy(selection) else { return false }
@@ -2308,6 +2338,8 @@ extension CanvasManager {
     @MainActor
     @discardableResult
     func cutSelectionToPasteboard() -> Bool {
+        // All visible layers (TODO 15): the merged copy, then Clear across layers as one Undo.
+        if selectionSpansLayers { return copySpanningSelection(thenClear: true) }
         let requested = selection
         guard commitAllInteractiveState(), let selection = requested,
               let copied = preparedSelectionCopy(selection) else { return false }

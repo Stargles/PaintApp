@@ -230,4 +230,151 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
         XCTAssertEqual(try alpha(manager, layer: raster, at: CGPoint(x: 32, y: 37)), 255,
                        "setting down after the Undo leaves the raster layer where the Undo put it")
     }
+
+    // MARK: - Copy, Cut, Duplicate and To New Layer across layers (stage 3)
+
+    /// The RGBA of `image` at a point of its own picture, read through the flatten the compositor uses.
+    private func pixel(_ image: UIImage, at point: CGPoint) throws -> (r: UInt8, g: UInt8, b: UInt8, a: UInt8) {
+        let cg = try XCTUnwrap(image.cgImage)
+        let bytes = try XCTUnwrap(CanvasFixture.rgbaBytes(cg))
+        let x = Int(point.x * CGFloat(cg.width) / image.size.width)
+        let y = Int(point.y * CGFloat(cg.height) / image.size.height)
+        let i = (y * cg.width + x) * 4
+        return (bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3])
+    }
+
+    private func copiedPicture(_ manager: CanvasManager, cut: Bool = false) throws -> UIImage {
+        UIPasteboard.general.items = []
+        let started = MainActor.assumeIsolated { cut ? manager.cutSelectionToPasteboard() : manager.copySelectionToPasteboard() }
+        XCTAssertTrue(started, "the copy is started")
+        spin(until: { UIPasteboard.general.hasImages }, "the merged picture reaches the pasteboard")
+        return try XCTUnwrap(UIPasteboard.general.image)
+    }
+
+    func testCopyWithAllLayersPutsTheMergedPictureOnThePasteboard() throws {
+        let (manager, _, _) = fixture()
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        manager.selectionLayerScope = .allVisibleLayers
+        let picture = try copiedPicture(manager)
+        XCTAssertEqual(picture.size, CGSize(width: 48, height: 16), "the loop's box is what is copied")
+        let ink = try pixel(picture, at: CGPoint(x: 24, y: 8))      // canvas (32, 32): the stroke over the red
+        XCTAssertEqual([ink.r, ink.g, ink.b, ink.a], [0, 0, 0, 255], "the vector layer's stroke is in the picture")
+        let paper = try pixel(picture, at: CGPoint(x: 24, y: 1))    // canvas (32, 25): red only
+        XCTAssertEqual([paper.r, paper.g, paper.b, paper.a], [255, 0, 0, 255],
+                       "and the raster layer's red under it: both layers merged")
+    }
+
+    func testCopyWithAllLayersLeavesOutALayerTheArtistHid() throws {
+        let (manager, raster, _) = fixture()
+        manager.layers[raster].isVisible = false
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        manager.selectionLayerScope = .allVisibleLayers
+        let picture = try copiedPicture(manager)
+        XCTAssertEqual(try pixel(picture, at: CGPoint(x: 24, y: 1)).a, 0, "a hidden layer is not in the picture as seen")
+        XCTAssertEqual(try pixel(picture, at: CGPoint(x: 24, y: 8)).a, 255, "the visible one is")
+    }
+
+    func testCopyOnThisLayerStillCopiesOnlyTheActiveLayer() throws {
+        let (manager, _, _) = fixture()
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        let picture = try copiedPicture(manager)
+        XCTAssertEqual(try pixel(picture, at: CGPoint(x: 24, y: 1)).a, 0, "This layer: the raster layer's red is not copied")
+    }
+
+    func testCutWithAllLayersCopiesTheMergedPictureThenClearsBothLayersInOneStep() throws {
+        let (manager, raster, vector) = fixture()
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        manager.selectionLayerScope = .allVisibleLayers
+        let steps = manager.history.undoStack.count
+        let picture = try copiedPicture(manager, cut: true)
+        XCTAssertEqual(try pixel(picture, at: CGPoint(x: 24, y: 1)).r, 255, "the red was copied")
+        spin(until: { (try? self.alpha(manager, layer: raster, at: CGPoint(x: 32, y: 30))) == 0 }, "the raster layer is cleared")
+        XCTAssertEqual(try alpha(manager, layer: vector, at: CGPoint(x: 32, y: 32)), 0, "and the vector layer")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one undo step")
+    }
+
+    func testToNewLayerWithAllLayersMakesOneNewLayerPerSourceAndOneUndoStepTakesThemBack() throws {
+        let (manager, raster, vector) = fixture()
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        manager.selectionLayerScope = .allVisibleLayers
+        let steps = manager.history.undoStack.count
+        let before = manager.layers.map(\.id)
+
+        manager.moveSelectionToNewLayer()
+        spin(until: { manager.layers.count == 4 }, "one new layer per source layer: 2 become 4")
+        XCTAssertEqual(manager.layers.map(\.kind), [.raster, .raster, .vector, .vector],
+                       "each copy sits directly above its own source, and is the same kind")
+        XCTAssertEqual([manager.layers[0].id, manager.layers[2].id], before, "the sources are where they were")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one undo step for both layers")
+        XCTAssertEqual(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 30)), 0, "the raster source lost the loop")
+        XCTAssertEqual(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 4)), 255, "and only the loop")
+        XCTAssertEqual(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 30)), 255, "the new raster layer holds it")
+        XCTAssertEqual(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 4)), 0, "and nothing else")
+        XCTAssertEqual(try alpha(manager, layer: 2, at: CGPoint(x: 32, y: 32)), 0, "the vector source lost the stroke")
+        XCTAssertGreaterThan(try alpha(manager, layer: 3, at: CGPoint(x: 32, y: 32)), 200, "the new vector layer holds it")
+        XCTAssertNil(manager.selection, "the selection goes with what it held, as the single-layer To New Layer")
+        _ = (raster, vector)
+
+        manager.undo()
+        XCTAssertEqual(manager.layers.map(\.id), before, "one Undo takes both new layers away")
+        XCTAssertGreaterThan(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 30)), 200, "and gives the raster ink back")
+        XCTAssertGreaterThan(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 32)), 200, "and the vector ink")
+        manager.redo()
+        XCTAssertEqual(manager.layers.count, 4, "Redo makes both again")
+        XCTAssertEqual(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 30)), 255)
+        XCTAssertEqual(try alpha(manager, layer: 2, at: CGPoint(x: 32, y: 32)), 0)
+    }
+
+    func testToNewLayerAcrossLayersMakesNoLayerForASourceTheLoopCaughtNothingOn() throws {
+        let (manager, _, _) = fixture()
+        select(manager, CGRect(x: 8, y: 0, width: 48, height: 10))    // the red paper only; the stroke is at y 29…35
+        manager.selectionLayerScope = .allVisibleLayers
+        manager.moveSelectionToNewLayer()
+        spin(until: { manager.layers.count == 3 }, "only the raster layer got a copy")
+        XCTAssertEqual(manager.layers.map(\.kind), [.raster, .raster, .vector])
+    }
+
+    func testASecondTapWhileTheFirstIsInFlightIsRefusedNotQueued() throws {
+        let (manager, _, _) = fixture()
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        manager.selectionLayerScope = .allVisibleLayers
+        manager.moveSelectionToNewLayer()
+        MainActor.assumeIsolated { manager.beginDuplicate() }   // the lift is still being cut off main
+        spin(until: { manager.layers.count == 4 }, "the first tap lands")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(manager.layers.count, 4, "the second tap made nothing")
+    }
+
+    func testDuplicateWithAllLayersCopiesEachLayerKeepsTheSourcesAndLiftsOnlyTheCopies() throws {
+        let (manager, _, _) = fixture()
+        select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
+        manager.selectionLayerScope = .allVisibleLayers
+        let steps = manager.history.undoStack.count
+        let before = manager.layers.map(\.id)
+
+        MainActor.assumeIsolated { manager.beginDuplicate() }
+        spin(until: { manager.vectorFloat != nil }, "the copies are lifted into a Move box")
+        XCTAssertEqual(manager.layers.map(\.kind), [.raster, .raster, .vector, .vector], "one copy per source layer")
+        XCTAssertEqual([manager.layers[0].id, manager.layers[2].id], before, "the sources are where they were")
+        XCTAssertGreaterThan(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 30)), 200, "the raster source keeps its ink")
+        XCTAssertGreaterThan(try alpha(manager, layer: 2, at: CGPoint(x: 32, y: 32)), 200, "the vector source keeps its ink")
+        let float = try XCTUnwrap(manager.vectorFloat)
+        XCTAssertTrue(float.spansLayers)
+        XCTAssertEqual(float.rasterParts.map(\.layerID), [manager.layers[1].id], "the box holds the raster copy, not its source")
+        XCTAssertEqual(float.parts.map(\.layerID), [manager.layers[3].id], "and the vector copy, not its source")
+
+        nudge(manager, dy: 20)
+        spinLandings(manager)
+        manager.toggleMove()   // set down
+        XCTAssertGreaterThan(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 30)), 200, "the source did not move")
+        XCTAssertEqual(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 30)), 0, "the copy moved off the loop")
+        XCTAssertEqual(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 50)), 255, "to where it was dragged")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 2, "one step for the copies, one for the drag")
+
+        manager.undo()   // the drag
+        manager.undo()   // the copies
+        XCTAssertEqual(manager.layers.map(\.id), before, "two Undos take the copies away and nothing else")
+        XCTAssertGreaterThan(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 30)), 200)
+        XCTAssertGreaterThan(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 32)), 200)
+    }
 }

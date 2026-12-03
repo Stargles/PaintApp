@@ -89,6 +89,7 @@
 		D43CEE1D835E0F6D3240B73F /* PaintSoftware/Models/BrushColorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344AB6EF738BCF9D5FD1580E /* PaintSoftware/Models/BrushColorState.swift */; };
 		DE652AFFB5833CF39555FA70 /* PaintSoftware/Engine/FillWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0571EF8FDE440FCB2D862719 /* PaintSoftware/Engine/FillWindow.swift */; };
 		7661664D5824C94FC6BACAF4 /* PaintSoftware/Models/CanvasManager+LassoMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0C3F39377E467E499B8BEE /* PaintSoftware/Models/CanvasManager+LassoMove.swift */; };
+		E4D63CCC58E0229898E40B9F /* PaintSoftware/Models/CanvasManager+SpanningSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E0B57B645DD978891CE34C2 /* PaintSoftware/Models/CanvasManager+SpanningSelection.swift */; };
 		978E910F2F3396AF51F4DDBA /* PaintSoftware/Models/CanvasManager+MediaPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BCBA711DB5014F921C0407E /* PaintSoftware/Models/CanvasManager+MediaPlacement.swift */; };
 		C1CD1F052FA075DAED11D29E /* LassoMoveLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7130AC5DE1A80DC1E0BAE062 /* LassoMoveLogicTests.swift */; };
 		81411DA2496C0975BB0F176D /* SelectionLayerScopeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B1541010E0E86B814922C30 /* SelectionLayerScopeUITests.swift */; };
@@ -812,6 +813,7 @@
 		344AB6EF738BCF9D5FD1580E /* PaintSoftware/Models/BrushColorState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/BrushColorState.swift"; sourceTree = "<group>"; };
 		0571EF8FDE440FCB2D862719 /* PaintSoftware/Engine/FillWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Engine/FillWindow.swift"; sourceTree = "<group>"; };
 		0C0C3F39377E467E499B8BEE /* PaintSoftware/Models/CanvasManager+LassoMove.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+LassoMove.swift"; sourceTree = "<group>"; };
+		2E0B57B645DD978891CE34C2 /* PaintSoftware/Models/CanvasManager+SpanningSelection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+SpanningSelection.swift"; sourceTree = "<group>"; };
 		8BCBA711DB5014F921C0407E /* PaintSoftware/Models/CanvasManager+MediaPlacement.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+MediaPlacement.swift"; sourceTree = "<group>"; };
 		7130AC5DE1A80DC1E0BAE062 /* LassoMoveLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LassoMoveLogicTests.swift; sourceTree = "<group>"; };
 		3B1541010E0E86B814922C30 /* SelectionLayerScopeUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SelectionLayerScopeUITests.swift; sourceTree = "<group>"; };
@@ -1964,6 +1966,7 @@
 				F03C51FB65A9C8ADF2316842 /* PaintSoftware/Models/CanvasManager+FillObjects.swift */,
 				E7706DFF2E57D65DDEC94400 /* PaintSoftware/Models/CanvasManager+Placement.swift */,
 				0C0C3F39377E467E499B8BEE /* PaintSoftware/Models/CanvasManager+LassoMove.swift */,
+				2E0B57B645DD978891CE34C2 /* PaintSoftware/Models/CanvasManager+SpanningSelection.swift */,
 				8BCBA711DB5014F921C0407E /* PaintSoftware/Models/CanvasManager+MediaPlacement.swift */,
 				879E6387CE056BAC61AC0651 /* PaintSoftware/Models/CanvasManager+VideoBake.swift */,
 				8BB4F5C6CB036B302253A604 /* PaintSoftware/Models/CanvasManager+PoseBake.swift */,
@@ -2532,6 +2535,7 @@
 				FA5E22753C4B7D504B335D8F /* TwoAnimationGroupMoveLogicTests.swift in Sources */,
 				4D07E4B9D88B5C3F796EEC70 /* PlacedImageShapeLogicTests.swift in Sources */,
 				7661664D5824C94FC6BACAF4 /* PaintSoftware/Models/CanvasManager+LassoMove.swift in Sources */,
+				E4D63CCC58E0229898E40B9F /* PaintSoftware/Models/CanvasManager+SpanningSelection.swift in Sources */,
 				978E910F2F3396AF51F4DDBA /* PaintSoftware/Models/CanvasManager+MediaPlacement.swift in Sources */,
 				CC2FC241770A84675CE4475A /* FillGestureRestartLogicTests.swift in Sources */,
 				D25059E0F4C56C3889AC162E /* LargeCanvasFillUITests.swift in Sources */,

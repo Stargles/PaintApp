@@ -429,6 +429,10 @@ struct VectorFloat {
     /// Made by `beginSpanningMove` ("All Layers" on): the float belongs to no one layer.
     var spansLayers = false
 
+    /// The layers a spanning float was limited to — a spanning Duplicate lifts only its new copies,
+    /// never the originals under them. Nil: every layer the selection takes.
+    var onlyLayerIDs: Set<UUID>?
+
     /// Where a raster piece is shown for a box at `transform`: the canvas map since the lift, the
     /// same one `applyToVectorFloat` writes vector geometry through (mirror, then placement, then
     /// any keystone). Identity at the lift.
@@ -659,7 +663,7 @@ extension CanvasManager {
             sourceEdit: sourceEdit, label: label)
     }
 
-    private struct VectorSelectionSourceEdit {
+    struct VectorSelectionSourceEdit {
         let vector: VectorCanvas
         let layerID: UUID, celID: UUID
         let before: [VectorElement], after: [VectorElement]
@@ -682,6 +686,20 @@ extension CanvasManager {
               let float = preparedVectorFloat(target: (layer.id, cel.id, canvas, poses, displayed), lift: lift,
                                                elementsBeforeLift: prepared, selectionBeforeLift: nil)
         else { return false }
+        recordVectorTransferInsertion(layer, at: insertAt, previousLayerID: previousLayerID,
+                                      unchangedSource: unchangedSource, sourceEdit: sourceEdit,
+                                      label: label, clearsSelection: true)
+        publishVectorFloat(float, in: canvas)
+        return true
+    }
+
+    /// **The layer and the source edit of one vector transfer, as one recorded step, with nothing
+    /// floated** — what Duplicate, To New Layer and clipboard Paste share, and what the spanning
+    /// transfers (TODO 15) call once per source layer inside one `withCompoundUndo`.
+    func recordVectorTransferInsertion(_ layer: Layer, at insertAt: Int, previousLayerID: UUID?,
+        unchangedSource: [VectorElement], sourceEdit: VectorSelectionSourceEdit?,
+        label: HistoryActionLabel, clearsSelection: Bool) {
+        let prepared = layer.cels.first?.vector?.elements ?? []
         let before = sourceEdit?.before ?? unchangedSource
         let cost = UndoCost.addingCost(4096, VectorUndoCost.bytes(
             fromLists: [before, []], toLists: [sourceEdit?.after ?? before, prepared]))
@@ -691,7 +709,7 @@ extension CanvasManager {
             celContentChangedOutsideStroke(layerID: sourceEdit.layerID, celID: sourceEdit.celID)
         }
         currentLayerIndex = insertAt
-        selection = nil
+        if clearsSelection { selection = nil }
         recordUndo(label: label, cost: cost,
                    undo: { [weak self] in
                        guard let self else { return }
@@ -716,8 +734,6 @@ extension CanvasManager {
                        self.currentLayerIndex = at
                        self.clampPlayheadToContent()
                    })
-        publishVectorFloat(float, in: canvas)
-        return true
     }
 
     /// A native clipboard snapshot is already in shown canvas coordinates. A root layer above the
@@ -833,7 +849,7 @@ extension CanvasManager {
     ///
     /// - Returns: whether the lift must abandon. The notice is raised here so neither caller can
     ///   forget it, which is the defect `cannotMoveDerivedFrame` was written to retire.
-    private func refusesToDamageAnAnimation(_ elements: [VectorElement],
+    func refusesToDamageAnAnimation(_ elements: [VectorElement],
                                             movedIDs moved: Set<UUID>) -> Bool {
         switch animationGroupHarmedByMove(elements, movedIDs: moved) {
         case .none: return false
@@ -888,10 +904,11 @@ extension CanvasManager {
         guard float.nudges == 0 else { return }
 
         if selectionSpansLayers {
-            // A spanning float re-lifts every layer, through the same off-main cut (TODO 15).
+            // A spanning float re-lifts the layers it took, through the same off-main cut (TODO 15).
+            let only = float.onlyLayerIDs
             cancelVectorFloat()
             selectionMembership = membership
-            beginSpanningMove()
+            beginSpanningMove(only: only)
             return
         }
         let previous = selectionMembership
@@ -1942,7 +1959,7 @@ extension CanvasManager {
     }
 
     /// One displayed source and one write-admission rule for every ordinary vector Move/transfer.
-    private func vectorMoveTarget(displayed shown: DisplayedCel, inLayer layerIndex: Int? = nil)
+    func vectorMoveTarget(displayed shown: DisplayedCel, inLayer layerIndex: Int? = nil)
         -> (layerID: UUID, celID: UUID, vector: VectorCanvas, poses: [UUID: PoseMap], displayed: DisplayedCel)? {
         let celIndex = shown.index
         let layerIndex = layerIndex ?? currentLayerIndex
@@ -2259,11 +2276,11 @@ extension CanvasManager {
     /// **The toolbar's Move with "All Layers" on.** Refuses whole (with the folder Move's notice)
     /// when any target is a generated in-between; otherwise cuts the raster targets off main and,
     /// when that lands, splits the vector targets and raises the one float.
-    func beginSpanningMove() {
+    func beginSpanningMove(only layerIDs: Set<UUID>? = nil) {
         guard !MainActor.assumeIsolated({ spanningLifts.isBusy }), commitAllInteractiveState(),
               let selection, let canvasSize else { return }
         let walk = renderTreeAndPoses(atFrame: currentFrame)
-        let targets = selectionTargets(actedOnBy: selection, in: walk)
+        let targets = selectionTargets(actedOnBy: selection, in: walk, onlyLayers: layerIDs)
         guard !targets.isEmpty else { return }
         if targets.contains(where: { layers[$0.layerIndex].cels[$0.shown.index].interpolation != nil }) {
             raise(.cannotMoveDerivedFrame)
@@ -2286,7 +2303,7 @@ extension CanvasManager {
                 return {
                     let cut = inputs.map { Self.cutRasterPiece($0, path: path, bounds: bounds, canvasSize: canvasSize) }
                     return { [weak self] in
-                        self?.finishSpanningLift(inputs: inputs, cut: cut, requestedPath: path)
+                        self?.finishSpanningLift(inputs: inputs, cut: cut, requestedPath: path, only: layerIDs)
                     }
                 }
             }
@@ -2331,7 +2348,7 @@ extension CanvasManager {
     /// Main. Builds the float from the raster cuts plus a vector split made now — unless the document
     /// moved on while the cut was being made, in which case the stale cut is dropped.
     private func finishSpanningLift(inputs: [RasterLiftInput], cut: [Result<RasterLiftOutput?, Error>],
-                                    requestedPath: CGPath) {
+                                    requestedPath: CGPath, only layerIDs: Set<UUID>?) {
         guard vectorFloat == nil, floatingPiece == nil, let selection,
               selection.path == requestedPath, selectionSpansLayers else {
             ActionRecorder.ifRecording { $0.model("spanningMove", "stale lift dropped") }
@@ -2359,7 +2376,7 @@ extension CanvasManager {
         var measured: [VectorElement] = []
         var caughtNothing: [(VectorCanvas, LassoLoops)] = []
         var lifts: [(VectorCanvas, [VectorElement])] = []
-        for target in selectionTargets(actedOnBy: selection, in: walk)
+        for target in selectionTargets(actedOnBy: selection, in: walk, onlyLayers: layerIDs)
         where layers[target.layerIndex].kind == .vector {
             guard let found = vectorMoveTarget(displayed: target.shown, inLayer: target.layerIndex) else { continue }
             let vector = found.vector
@@ -2395,6 +2412,7 @@ extension CanvasManager {
         var float = Self.float(parts: vectorParts, ink: ink, bounds: bounds, selectionBeforeLift: selection)
         float.rasterParts = rasterParts
         float.spansLayers = true
+        float.onlyLayerIDs = layerIDs
         vectorFloat = float
         for part in vectorParts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
         for part in rasterParts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }

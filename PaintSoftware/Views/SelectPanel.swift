@@ -189,15 +189,15 @@ struct SelectPanel: View {
             // consecutive group, rather than Edit sitting alone at the far end of the row past
             // Clear and Deselect (which act on the *selection*, not its content).
             HStack(spacing: 0) {
+                actionTab(icon: "doc.on.doc", title: "Copy") { canvasManager.copySelectionToPasteboard() }
+                    .accessibilityIdentifier("selectPanel.copyButton")
+                actionTab(icon: "plus.square.on.square", title: "Duplicate") { canvasManager.beginDuplicate() }
+                    .accessibilityIdentifier("selectPanel.duplicateButton")
+                actionTab(icon: "square.on.square.dashed", title: "To New Layer") { canvasManager.moveSelectionToNewLayer() }
+                    .accessibilityIdentifier("selectPanel.moveToNewLayerButton")
                 // **All visible layers (TODO 15): only the verbs that act on every taken layer are
                 // shown** — a control that silently acted on the active layer alone would be a lie.
                 if !canvasManager.selectionSpansLayers {
-                    actionTab(icon: "doc.on.doc", title: "Copy") { canvasManager.copySelectionToPasteboard() }
-                        .accessibilityIdentifier("selectPanel.copyButton")
-                    actionTab(icon: "plus.square.on.square", title: "Duplicate") { canvasManager.beginDuplicate() }
-                        .accessibilityIdentifier("selectPanel.duplicateButton")
-                    actionTab(icon: "square.on.square.dashed", title: "To New Layer") { canvasManager.moveSelectionToNewLayer() }
-                        .accessibilityIdentifier("selectPanel.moveToNewLayerButton")
                     actionTab(icon: "paintbrush.fill", title: "Fill") { canvasManager.fillSelection() }
                         .accessibilityIdentifier("selectPanel.fillButton")
                     editDisclosure

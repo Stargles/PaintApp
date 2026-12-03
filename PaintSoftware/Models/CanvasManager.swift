@@ -1036,6 +1036,12 @@ final class CanvasManager: ObservableObject {
         LatestWins(scheduler: .shared, key: JobKey("spanningMove.lift", ObjectIdentifier(self)),
                    name: "spanning move lift")
     }
+    /// **A spanning Copy, Cut, Duplicate or To New Layer, off main** (TODO 15): one R1 job per tap
+    /// (`CanvasManager+SpanningSelection`), refused while another is in flight.
+    lazy var spanningActions: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("spanningSelection.action", ObjectIdentifier(self)),
+                   name: "spanning selection action")
+    }
     /// One latest-wins lane per raster cel a spanning Move carries: the cel's picture at the box's
     /// newest place, composited off main (`requestRasterMoveLanding`).
     var rasterMoveLanes: [UUID: LatestWins] = [:]
