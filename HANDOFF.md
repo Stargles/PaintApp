@@ -17,11 +17,15 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
 (resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
 Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
-**State, Dec 3 morning:** `2ab32878` STAGED (select stages 1–2). In flight: (1) TODO 17 worker finishing tests on
-`tmp/dec3-sched` (NOTES.md there). (2) TODO 18 repairs (1)+(2) + the A/B table, worker on `tmp/dec3-s18` (NOTES.md there;
-TODO 18 "Found" has the cause). **Next, in order:** revive `tmp/nov28-s5` as TODO 18 repair (3) (rebase, fix its hang);
-TODO 15 stage 3 (hand-off `~/PaintWork/dec2-selall-evidence/NOTES-stage2.md`); 19 HSL; 16. Brief every worker: get_usage's
-`context` is the orchestrator's, read only the plan windows.
+**State, Dec 3 morning:** `2ab32878` STAGED (select stages 1–2). **TODO 17 done, not merged:** `tmp/dec3-sched` head
+`6937fa92` (rebased on main; NOTES deleted); merge re-check running — `~/PaintWork/dec3-sched-evidence/merge/check.sh`
+(Release tier + EffectInkIsOnlyAMaskUITests + SelectionLayerScopeUITests + playcheck; logs in that folder). If green:
+merge, delete TODO 17 whole, add to BUGS.md the pre-existing red `SandwichCompositingUITests.testEveryStrokeEntersTheMid
+StrokePresentationNotJustTheFirst` (red on `bb085009` too, plain Multiply), `rel.sh`, delete the evidence folder.
+**In flight:** TODO 18 repairs (1) stale ring `.unlikely` + (2) effect mask off main + the A/B table, worker on
+`tmp/dec3-s18` (NOTES.md there). **Next, in order:** revive `tmp/nov28-s5` as TODO 18 repair (3) when the 5-hour window
+allows; TODO 15 stage 3 (hand-off `~/PaintWork/dec2-selall-evidence/NOTES-stage2.md`); 19 HSL; 16. Brief every worker:
+get_usage's `context` is the orchestrator's, read only the plan windows.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 
