@@ -53,29 +53,6 @@ enum ColorMath {
         }
     }
 
-    /// RGB (each component 0...1) -> HSL, hue in turns (the same hue `rgbToHSB` returns). Lightness
-    /// is the midpoint of the largest and smallest component, so 0 is black, 1 is white and a pure
-    /// primary sits at 0.5 — which is what separates it from HSV's `v`, where a pure primary is 1.
-    /// Achromatic input comes back as hue 0, saturation 0.
-    static func rgbToHSL(r: Double, g: Double, b: Double) -> (h: Double, s: Double, l: Double) {
-        let maxC = max(r, max(g, b))
-        let minC = min(r, min(g, b))
-        let l = (maxC + minC) / 2
-        let delta = maxC - minC
-        guard delta > 0 else { return (0, 0, l) }
-        let s = delta / (1 - abs(2 * l - 1))
-        return (rgbToHSB(r: r, g: g, b: b).h, s, l)
-    }
-
-    /// HSL (hue in turns, wrapping) -> RGB. Inverse of `rgbToHSL`: the HSL triple is re-expressed as
-    /// the HSV one with the same colour (`v = l + s·min(l, 1-l)`) and handed to `hsbToRGB`, so the two
-    /// models share one hue sector table rather than carrying two.
-    static func hslToRGB(h: Double, s: Double, l: Double) -> (r: Double, g: Double, b: Double) {
-        let v = l + s * min(l, 1 - l)
-        let sv = v > 0 ? 2 * (1 - l / v) : 0
-        return hsbToRGB(h: h, s: sv, v: v)
-    }
-
     // MARK: - sRGB transfer functions
 
     /// sRGB byte-domain value (0...1) -> linear light. IEC 61966-2-1's decoding function: the 12.92

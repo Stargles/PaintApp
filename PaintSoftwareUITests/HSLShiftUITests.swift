@@ -36,7 +36,8 @@ final class HSLShiftUITests: PaintUITestCase {
     /// pure green (what HSV would leave); the paper stays white.
     func testHSLShiftOnAnAdjustmentLayerLiftsPureGreenTowardWhite() throws {
         let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
+        XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 1080, height: 810), orientationBeforeCreatingCanvas: .landscapeLeft),
+                      "setup: a 1080×810 document in landscape")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The canvas host")
         let cy = rowAboveTheDock(canvas)
@@ -69,7 +70,8 @@ final class HSLShiftUITests: PaintUITestCase {
     /// it, pure green; and the stroke's own red ink is never drawn once its bake lands.
     func testHSLShiftOnAnEffectVectorLayerGradesOnlyUnderTheStroke() throws {
         let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
+        XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 1080, height: 810), orientationBeforeCreatingCanvas: .landscapeLeft),
+                      "setup: a 1080×810 document in landscape")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The canvas host")
         let cy = rowAboveTheDock(canvas)

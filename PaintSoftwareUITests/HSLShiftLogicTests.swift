@@ -134,7 +134,7 @@ final class HSLShiftLogicTests: XCTestCase {
         XCTAssertEqual(grade(hsl(hue: 200, saturation: 1, colorize: true), 255, 255, 255), [255, 255, 255])
     }
 
-    // MARK: - Parameters, names, menu, bake key
+    // MARK: - Parameters, names, bake key
 
     func testParamsCarryTheModel() {
         XCTAssertEqual(hsl().params.colorModel, 1)
@@ -146,22 +146,11 @@ final class HSLShiftLogicTests: XCTestCase {
         XCTAssertEqual(hsl().displayName, "HSL Shift")
         XCTAssertEqual(hsl(colorize: true).displayName, "HSL Colorize")
         XCTAssertEqual(hsv().displayName, "HSV Shift")
-        XCTAssertEqual(effectMenuSlug(hsl()), "hslshift")
         XCTAssertEqual(hsl().parameters.first { $0.id == "hsvShift.value" }?.name, "Lightness")
         XCTAssertEqual(hsv().parameters.first { $0.id == "hsvShift.value" }?.name, "Value")
     }
 
-    func testTheCatalogueListsBothAndEachTicksItsOwnRow() {
-        let names = EffectCatalog.all.map(\.displayName)
-        XCTAssertTrue(names.contains("HSV Shift") && names.contains("HSL Shift"))
-        let hslPrototype = Effect.hsvShift(Effect.HSVShift(colorModel: .hsl))
-        let hsvPrototype = Effect.hsvShift(Effect.HSVShift())
-        XCTAssertTrue(EffectCatalog.isCurrent(hslPrototype, given: hsl(colorize: true)), "a colorized HSL ticks the HSL row")
-        XCTAssertFalse(EffectCatalog.isCurrent(hsvPrototype, given: hsl()), "HSL does not tick HSV's row")
-        XCTAssertFalse(EffectCatalog.isCurrent(hslPrototype, given: hsv()), "HSV does not tick HSL's row")
-        XCTAssertEqual(EffectCatalog.resolve(hslPrototype, given: hsl(hue: 40)), hsl(hue: 40), "re-picking keeps the settings")
-        XCTAssertEqual(EffectCatalog.resolve(hslPrototype, given: hsv(hue: 40)), hslPrototype, "switching model starts at the identity")
-    }
+    // The menu itself (`EffectCatalog`, a view-file type) is driven by `HSLShiftUITests`.
 
     // MARK: - Saved format
 

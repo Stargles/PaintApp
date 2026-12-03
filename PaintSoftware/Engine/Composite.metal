@@ -593,8 +593,10 @@ static inline float3 hsbToRGB(float3 hsb) {
     }
 }
 
-// HSL, built on the HSV conversion above exactly as `ColorMath.rgbToHSL`/`hslToRGB` are: hue is the
-// HSB hue, lightness the midpoint of the largest and smallest component.
+// HSL, the same colours as `ColorMath.rgbToHSL`/`hslToRGB` (the Triangle picker's, which the CPU
+// reference calls) but written through the HSV conversion above, so the shader carries one hue sector
+// table: hue is the HSB hue, lightness the midpoint of the largest and smallest component. The CPU
+// side is the independent implementation, as it is for HSV.
 
 static inline float3 rgbToHSL(float3 c) {
     float maxC = max(c.r, max(c.g, c.b));
