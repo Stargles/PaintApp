@@ -70,6 +70,9 @@ Numbers are stable; a gap is a finished item.
    meaning is plain — restyle the ink in the loop on every vector layer — but its live preview, `liveCelContentEdit`, is
    one held window for one cel, so it needs a multi-cel session or a commit-on-release degrade), the object edit tabs
    (Edit Text / Gradient open one object's editor on the active layer: which layer is not plain).
+   **Orchestrator, Dec 3 — stage 4:** build the Edit band across layers as a real multi-cel live session (the owner's
+   "edit it"; no commit-on-release degrade); Edit Text / Gradient stay single-layer, hidden while spanning (final);
+   **Fill across layers is a question for the owner** (one fill on the top layer, or one per layer) — ask at 11am.
    **Risks to close:** a stroke on a raster cel during its
    ~100 ms Move landing drops the landing (undo out of step); raster parts under a transformation layer; Freeform/Distort
    on raster parts; floating raster pieces not clipped by the layer's alpha mask (as single-layer Move today); Clear's
