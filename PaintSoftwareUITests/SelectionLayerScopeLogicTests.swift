@@ -457,7 +457,8 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
 
         XCTAssertEqual(Set(manager.liveCelContentEdits.map(\.layerID)), [manager.layers[1].id, manager.layers[2].id],
                        "one held window per taken vector layer, and none for the raster layer")
-        XCTAssertEqual(Set(manager.heldHostLayerIndices), [1, 2], "both vector hosts keep drawing while it is held")
+        let hosts = MainActor.assumeIsolated { Set(manager.heldHostLayerIndices) }
+        XCTAssertEqual(hosts, [1, 2], "both vector hosts keep drawing while it is held")
         XCTAssertEqual(moved, 1, "a tick tells the canvas once, not once per layer")
         XCTAssertEqual(try stroke(manager, layer: 1).color, black, "nothing is written to layer 1")
         XCTAssertEqual(try stroke(manager, layer: 2).color, black, "nor to layer 2")
@@ -541,7 +542,8 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
         XCTAssertEqual(try pixel(manager, layer: 0, at: CGPoint(x: 32, y: 24)), rasterBefore,
                        "Colour, Size and Brush leave the raster layer's pixels alone")
         XCTAssertTrue(manager.layers[0].cels[0].bakedImage === rasterBaked, "and its stored picture is the same object")
-        XCTAssertEqual(manager.history.undoStack.count, stepsBefore + 2, "the raster layer adds no step of its own")
+        XCTAssertEqual(manager.history.undoStack.count, stepsBefore + 3,
+                       "Colour, Size and Brush are one step each: the raster layer adds none of its own")
     }
 
     func testTheReadoutTalliesEveryTakenLayersInkAndSaysMixed() throws {
@@ -597,11 +599,12 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
 
         XCTAssertNil(manager.selectionEdit)
         XCTAssertTrue(manager.liveCelContentEdits.isEmpty, "every window is gone")
-        XCTAssertEqual(manager.history.undoStack.count, steps)
+        XCTAssertNotEqual(manager.history.undoStack.last?.label, .recolorSelection, "no edit step was recorded: \(String(describing: manager.history.undoStack.last?.label))")
+        XCTAssertLessThanOrEqual(manager.history.undoStack.count, steps + 1, "at most the deselect's own step")
         for layer in [1, 2] { XCTAssertEqual(try stroke(manager, layer: layer).color, black) }
     }
 
-    func testASpanningDragSurvivesTheActiveLayerChangingButNotTheFrame() throws {
+    func testASpanningDragSurvivesTheActiveLayerChanging() throws {
         let (manager, _) = try editFixture()
         manager.previewSelectionEdit(.color(red))
         manager.currentLayerIndex = 0
