@@ -1,67 +1,67 @@
 # NOTES — TODO 15, Select panel "This layer / All visible layers" (tmp/dec2-selall)
 
 ## 1. Goal and done-bar
-Switch in the Select panel: All visible layers makes a selection act on every visible drawing layer (raster +
-vector). Owner rulings (TODO.md 15): (1) one Undo per drag across all taken layers, (2) Duplicate / To New Layer =
-one new layer per source layer, (3) Copy = the picture as seen, all taken layers merged, (4) switch resets to This
-layer each launch. Stages: 1 switch+targets+compound undo+Clear (DONE); 2 Move (vector+raster together, extend
-`VectorFloat`, raster pixel work off main, preview keeps last whole picture); 3 Copy merged, Duplicate/To New Layer
-per layer; 4 remaining actions, or hidden while spanning. Done-bar: logic tests mutation-tested; cold-start XCUITest
-(new doc, one vector + one raster layer with ink, switch on, lasso both, drag, pixels moved on BOTH, one Undo
-restores both); 1080×810 landscape screenshot looked at; fast tier Debug+Release with totalTestCount reconciled;
-check-ui-identifiers/helpers; pbxproj dup check []; tools/playcheck.sh GREEN on own iPad 9 sim. No merge/install.
+Switch in the Select panel ("All Layers", `selectPanel.allLayersToggle`): a loop acts on every visible drawing layer
+(raster + vector). Owner rulings (TODO.md 15): (1) one Undo per drag across all taken layers, (2) Duplicate / To New
+Layer = one new layer per source layer, (3) Copy = the picture as seen, all taken layers merged, (4) switch resets to
+This layer each launch. Stages: 1 switch+targets+compound undo+Clear (DONE); 2 Move across layers (DONE); 3 Copy
+merged, Duplicate/To New Layer per layer (NOT STARTED); 4 remaining actions, or hidden while spanning. Done-bar per
+stop: logic tests mutation-tested; cold-start XCUITest; landscape screenshot looked at; fast tier Debug+Release with
+totalTestCount reconciled (static 5820); check-ui-*; pbxproj dup []; tools/playcheck.sh GREEN on own iPad 9 sim.
+No merge/install.
 
 ## 2. State
-Branch tmp/dec2-selall, stage 1 committed at e378c4c7 (rebased on origin/main 3d625fe7). Nothing running. Own
-simulator deleted. Evidence ~/PaintWork/dec2-selall-evidence/ (logs only; delete at close).
-Stage 1 code:
-- `SelectionLayerScope` enum (SelectionModels.swift, above `SelectionComposition`);
-  `CanvasManager.selectionLayerScope` @Published (CanvasManager.swift, after `selectionComposition`), plain state.
-- `selectionTargets(actedOnBy:in:) -> [SelectionTarget]` + `selectionSpansLayers` (SelectionModels.swift, above
-  `recordingOwnsMoveBox`). All-visible = `kind.holdsPixels` && `isLayerEffectivelyVisible` && cel at playhead &&
-  `selection.acts(onLayer:cel:)`.
-- `withCompoundUndo(label:_:)` (CanvasManager+Undo.swift, above `withStructureTransaction`); `recordUndo` holds
-  actions while `compoundUndoDepth > 0` (stored props `compoundUndoActions`, `compoundUndoDepth` next to the switch).
-- Clear: `clearSelectionPixels()` loops targets inside `withCompoundUndo(.clearSelection)`, refuses whole with
-  `.cannotEditDerivedSelection` if any target is an in-between; private body takes `inLayer:`;
-  `admitSelectionContentWrite(at:inLayer:)`.
-- SelectPanel: `layerScopeToggle` column ("All Layers", id `selectPanel.allLayersToggle`) after `subtractToggle`
-  (loop modes only). Copy/Duplicate/To New Layer/Fill/Edit/editObjectTabs are HIDDEN while `selectionSpansLayers`.
-- Tests: PaintSoftwareUITests/SelectionLayerScopeLogicTests.swift (6 tests, green with LassoMoveLogicTests 141/141;
-  every assertion mutation-tested: visibility, clear span, undo order, compounding).
-  PaintSoftwareUITests/SelectionLayerScopeUITests.swift is an EMPTY stub class (already in pbxproj; both files added
-  by hand, dup check []): fill it with the cold-start test.
-- NOT run yet: fast tier (Debug/Release), UI tests, check-ui-*, playcheck, screenshot.
+Branch tmp/dec2-selall; stage 2 head 6eb924a0 (+ this NOTES commit). Own sim `dec2-selall-s2`
+(UDID in ~/PaintWork/dec2-selall-evidence/udid) — delete when done. Evidence ~/PaintWork/dec2-selall-evidence/
+(logs, gates.out, landscape-1080x810-after-redo.png; delete at close).
+Stage 2 code (all in existing files, no pbxproj change):
+- `RasterFloatPart`, `VectorFloat.rasterParts`, `.spansLayers`, `VectorFloat.rasterPieceMap(...)`,
+  `MoveBoxInk(of:rects:)` — CanvasManager+LassoMove.swift top.
+- "Spanning Move (TODO 15)" section at the end of CanvasManager+LassoMove.swift: `beginSpanningMove` (freezes raster
+  targets as `PixelOps.FrozenCel`, cuts piece+hole off main via `spanningLifts` LatestWins, R1), `finishSpanningLift`
+  (main: drops a stale cut, splits vector targets, raises ONE float), `requestRasterMoveLanding` (per-cel LatestWins:
+  hole + piece through the box map, off main, memory admitted), `finishRasterMoveLanding`, `restoreRasterBeforeLift`,
+  `rasterMoveShows`, `rasterMoveShown(celID:)`. Stored state in CanvasManager.swift after `compoundUndoDepth`.
+- `toggleMove` (SelectionModels.swift) branches to `beginSpanningMove` when the switch is on; membership change
+  re-lifts spanning; `handleActiveContextChanged` sets a spanning float down only on a frame change.
+- `applyToVectorFloat` requests each raster part's landing; `registerVectorFloatNudgeUndo` carries raster parts in
+  the SAME recordUndo (undo: first nudge → exact before-lift raster, later → landing at old map; redo → new map).
+- View: LayerHostView `showRasterFloat/endRasterFloat` (canvas-sized container + piece UIImageView, CA map);
+  CanvasView `updateRasterFloats`, `bakedSourceToDisplay`/`isFloatingMoveSource` honour raster parts; spanned hosts
+  bind no raster while hole + piece show; `updateTransformOverlay` anchors on any part.
+- Tests: SelectionLayerScopeLogicTests 10 (4 new Move tests; mutations m1–m4 each red), SelectionLayerScopeUITests 1
+  (landscape, cold start; passes; with LassoMoveLogicTests 141: 152/152).
 
 ## 3. Decisions and why
-- Switch is not in AppSettings: owner ruling 4 + TODO 176 (Select switches reset each launch).
-- A compound of ONE action records it unchanged (This layer behaves byte-for-byte as before).
-- Locked/reference layers do not exist in the model; nothing to exclude. Value/transform/effect layers skipped.
-- Hidden rather than disabled for not-yet-spanning verbs: a disabled tab with no reason reads as broken.
+- Raster cel is a function of the box: every nudge lands hole+piece at the box's map since the lift (off main),
+  so Undo/Redo just ask for the picture at the restored map — no per-step bitmaps; one step with the vector edits.
+- The vector nudge already records ONE step for all parts, so `withCompoundUndo` was not needed for Move.
+- Display keeps hole + piece until a landing is written (SCHEDULER §3.10); the landing then replaces both at once.
+- Lift is async: Move tap → float appears when the off-main cut lands.
+- Undo cost of raster parts charged once, on the first-nudge step (piece + canvas hole bytes).
 
 ## 4. Dead ends
 - `graphify query` fails in the worktree (graph.json gitignored): run it from the main worktree path.
+- XCUITest landscape screenshots carry an EXIF rotation; strip the `eXIf` chunk to see raw pixels.
+- Rotating mid-test for the screenshot gave a half-relaid-out picture; launch in landscape instead.
 
-## 5. Open problems
-- **Move is NOT yet spanning**: `TopToolbar.toggleMove` -> `CanvasManager.toggleMove` (SelectionModels.swift ~1200)
-  branches on `activeLayerIsVector`; with the switch on it still lifts the active layer only. Stage 2 must span (or
-  refuse with a notice meanwhile). Plan: all-vector = `liftVectorFolderMove` (LassoMove.swift ~970) shape with
-  `splitForLassoMove` per target instead of `liftWholeCel`; raster = a new part kind inside `VectorFloat` (piece +
-  remainder per layer, lifted/landed off main). Raster `beginMove` / `commitFloatingPieceIfNeeded` do PixelOps
-  canvas-sized work on main today — do not copy that.
-- Undo per drag: vector float records per nudge via `registerVectorFloatNudgeUndo` (LassoMove.swift ~2060) — wrap
-  a nudge's per-part registrations in `withCompoundUndo`.
-- Clear's raster arm (pre-existing code) rasterizes + clears on main, now once per raster target: SCHEDULER debt
-  multiplied by layer count; consider moving it off main.
-- Under Enclosed, Clear raises the "caught nothing" notice per vector target even if another layer was cleared.
+## 5. Live hypotheses and open problems
+- A stroke on a raster cel while its landing is in flight: the landing is dropped (`over` identity guard), leaving
+  that cel where the stroke found it; undo history then disagrees. Rare (~100 ms window); untested.
+- Clear's raster arm (stage 1) still rasterizes on main once per raster target (SCHEDULER debt).
+- Hidden while spanning (stage 1): Copy, Duplicate, To New Layer, Fill, Edit, editObjectTabs. Stage 3 is next.
+- Raster pieces are not masked by the layer's alpha mask while floating (same as the single-layer raster Move).
+- Not tested: spanning Move under a transformation layer (landingPose path), Freeform/Distort on raster parts.
 
 ## 6. Gotchas
-- Every new app source file must also join the TEST target's sources phase in pbxproj (logic tests compile app
-  sources twice); stage 1 kept new code inside existing files to avoid that.
-- Fixture: `CanvasFixture.manager(layerCount:1)` raster layer 0; `addVectorLayer()` makes it active;
-  `CanvasFixture.setBakedContent` paints raster; read pixels via `PixelOps.rasterize(cel:canvasSize:)`.
-- Another session's xcodebuild was live (PID 6489) — use your own sim + tools/simlock.sh.
+- App target defaults to MainActor; the test target does not: wrap LatestWins calls in `MainActor.assumeIsolated`.
+- A host given a nil raster picture records it as that raster's (installRasterImage) — fixed by binding no raster
+  on spanned hosts while hole + piece show; any new path that rewrites a hidden host's cel must do the same.
+- `handleActiveContextChanged` runs on every Move-box lift; anything keyed to "the active layer's part" commits.
+- Fixture: `CanvasFixture.manager(layerCount:1)` raster 0; `addVectorLayer()` makes it active; spin the main run
+  loop for R1 landings (`spin(until:)` in the logic tests). Paper outside a selection is hatched, not white.
 
 ## 7. Next step
-`git fetch origin && git rebase origin/main`, create an iPad 9 sim, then stage 2: read `toggleMove` and
-`liftVectorFolderMove`/`VectorFloatPart` (LassoMove.swift) and add the spanning lift.
+Read ~/PaintWork/dec2-selall-evidence/gates.out (fast tier + playcheck). Then stage 3: Copy merged
+(`preparedSelectionCopy` in SelectionModels.swift → flatten all `selectionTargets` off main), Duplicate/To New Layer
+per source layer, un-hide each in SelectPanel as it works.
