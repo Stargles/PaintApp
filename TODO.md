@@ -62,10 +62,15 @@ Numbers are stable; a gap is a finished item.
    resets to "This layer" at each launch (like the other Select switches, TODO 176). Worker's choices (not rulings): raster
    + vector layers visible through their folders, with a cel at the playhead; value/transform/effect layers skipped; masks
    stay; a tapped selection stays on its one layer; a generated in-between at the playhead refuses as the folder Move does.
-   **Stages 1–2 merged (Dec 3):** the "All Layers" switch (resets each launch), Clear across layers (one Undo), Move across
-   vector + raster layers (one box, one Undo per drag, raster work off main). Hidden while the switch is on: Copy,
-   Duplicate, To New Layer, Fill, Edit, the object edit tabs. **Left — stage 3:** Copy merged (ruling 3), Duplicate /
-   To New Layer per source (ruling 2); **stage 4:** the rest. **Risks to close:** a stroke on a raster cel during its
+   **Stages 1–3 built (Dec 3):** the "All Layers" switch (resets each launch), Clear across layers (one Undo), Move across
+   vector + raster layers (one box, one Undo per drag, raster work off main), Copy and Cut (the merged picture as seen,
+   off main; a tapped set stays on its layer; no native vector payload), Duplicate and To New Layer (one new layer per
+   source layer directly above it, one Undo; Duplicate then lifts only the copies into one Move box). Hidden while the
+   switch is on: Fill (ambiguous: one fill on the top layer or one per layer), Edit (Colour / Brush / Size / Opacity: the
+   meaning is plain — restyle the ink in the loop on every vector layer — but its live preview, `liveCelContentEdit`, is
+   one held window for one cel, so it needs a multi-cel session or a commit-on-release degrade), the object edit tabs
+   (Edit Text / Gradient open one object's editor on the active layer: which layer is not plain).
+   **Risks to close:** a stroke on a raster cel during its
    ~100 ms Move landing drops the landing (undo out of step); raster parts under a transformation layer; Freeform/Distort
    on raster parts; floating raster pieces not clipped by the layer's alpha mask (as single-layer Move today); Clear's
    raster part does canvas-sized work on main once per layer. Hand-off: `~/PaintWork/dec2-selall-evidence/NOTES-stage2.md`.
