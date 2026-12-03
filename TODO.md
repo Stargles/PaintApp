@@ -280,7 +280,7 @@ Numbers are stable; a gap is a finished item.
    size? … if we render via viewport, the resolution would be fixed … is rendering only through viewport possible,
    without downside, and will decrease memory consumption?"* Answered: yes they scale with canvas area (95 MiB per
    picture at 5000²); viewport-sized tiles + a small whole-canvas stand-in would make it scale with the screen instead,
-   at the cost of redraws on pan/zoom. Low priority; design conversation before any work. (Baked frames: already on
+   at the cost of redraws on pan/zoom. Now Later item (32); design conversation before any work. (Baked frames: already on
    disk; memory holds only a fixed read-ahead ring, `frameRingByteBudget`, not one per frame.)
 10. Audit follow-through, streaming on the real link, smaller asks below.
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
@@ -432,6 +432,25 @@ None is designed; each needs its own conversation with the owner before it start
 
 - **(28) Audio.** Its blocker is gone (`PlaybackClock` shipped); no audio playback code exists.
 - **(30) Video editor.** Its RENDER dependency is met.
+- **(31) 3D model layers (owner, Dec 3).** Like Clip Studio Paint's, with several kinds. Two he named:
+  - **A hand:** take a photo of your own hand and the model copies its pose.
+  - **Posable human figures.**
+
+  The gestures he has in mind:
+  - With a 3D object selected by the Select tool, a one-finger swipe orbits the camera and a two-finger swipe pans.
+  - Further behaviour, such as adjusting the rig, comes later.
+  - In the menu that opens on a selected 3D object, Blender-style buttons:
+    - snap the view back to the camera view;
+    - snap the camera to the current view.
+
+  Large. Starts after the current queue is done.
+- **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29, Queue 9's note (i)).** Render
+  only what the viewport shows, not the whole 5k canvas, so memory no longer grows with canvas size and canvases can
+  reach about 16k. It must stay real time. His idea, since compositing every layer live may be impossible:
+  - keep the whole render on disk;
+  - pull only the part in the viewport into memory, as the view moves.
+
+  Large. Starts after the current queue is done.
 - **Interpolation overhaul.** Owner, 2026-10-22: *"Interpolation will probably be overhauled sometime
   soon so it works better. I'll let you know in the future."* Do not research or implement it now.
 
