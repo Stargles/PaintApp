@@ -65,7 +65,13 @@ Numbers are stable; a gap is a finished item.
    resets to "This layer" at each launch (like the other Select switches, TODO 176). Worker's choices (not rulings): raster
    + vector layers visible through their folders, with a cel at the playhead; value/transform/effect layers skipped; masks
    stay; a tapped selection stays on its one layer; a generated in-between at the playhead refuses as the folder Move does.
-   Plan + code map: `~/PaintWork/PaintApp-dec2-selall/NOTES.md` (`tmp/dec2-selall`).
+   **Stages 1–2 merged (Dec 3):** the "All Layers" switch (resets each launch), Clear across layers (one Undo), Move across
+   vector + raster layers (one box, one Undo per drag, raster work off main). Hidden while the switch is on: Copy,
+   Duplicate, To New Layer, Fill, Edit, the object edit tabs. **Left — stage 3:** Copy merged (ruling 3), Duplicate /
+   To New Layer per source (ruling 2); **stage 4:** the rest. **Risks to close:** a stroke on a raster cel during its
+   ~100 ms Move landing drops the landing (undo out of step); raster parts under a transformation layer; Freeform/Distort
+   on raster parts; floating raster pieces not clipped by the layer's alpha mask (as single-layer Move today); Clear's
+   raster part does canvas-sized work on main once per layer. Hand-off: `~/PaintWork/dec2-selall-evidence/NOTES-stage2.md`.
 16. **Vector undo steps grow without bound (found Dec 2 by the TODO 13 worker; engineering follow-up).** Since the merge of
    TODO 13 (`99fda52a`) (no undo step is dropped for memory, owner rulings 9(h) (3)/(13)), vector-only undo steps are never dropped and
    cannot spill: each holds a whole copy of the cel's element list (~1.15 MB per edit on a 2000-stroke cel INFERRED, ~1 GB
