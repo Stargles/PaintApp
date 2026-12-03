@@ -11,8 +11,9 @@ totalTestCount reconciled (static 5820); check-ui-*; pbxproj dup []; tools/playc
 No merge/install.
 
 ## 2. State
-Branch tmp/dec2-selall; stage 2 head 6eb924a0 (+ this NOTES commit). Own sim `dec2-selall-s2`
-(UDID in ~/PaintWork/dec2-selall-evidence/udid) — delete when done. Evidence ~/PaintWork/dec2-selall-evidence/
+Branch tmp/dec2-selall; stage 2 code head 823f8ee1. Gates at 823f8ee1: fast tier Release 5820/5820 (4 skipped,
+static 5820); Debug 5819/5820 before the trilinear fix, fixed test + scope tests re-run green; playcheck GREEN (app
+peak 1122 MiB); check-ui-* clean; pbxproj dup []. Own sim deleted; nothing running. Evidence ~/PaintWork/dec2-selall-evidence/
 (logs, gates.out, landscape-1080x810-after-redo.png; delete at close).
 Stage 2 code (all in existing files, no pbxproj change):
 - `RasterFloatPart`, `VectorFloat.rasterParts`, `.spansLayers`, `VectorFloat.rasterPieceMap(...)`,
@@ -62,6 +63,6 @@ Stage 2 code (all in existing files, no pbxproj change):
   loop for R1 landings (`spin(until:)` in the logic tests). Paper outside a selection is hatched, not white.
 
 ## 7. Next step
-Read ~/PaintWork/dec2-selall-evidence/gates.out (fast tier + playcheck). Then stage 3: Copy merged
+Stage 3: Copy merged
 (`preparedSelectionCopy` in SelectionModels.swift → flatten all `selectionTargets` off main), Duplicate/To New Layer
 per source layer, un-hide each in SelectPanel as it works.
