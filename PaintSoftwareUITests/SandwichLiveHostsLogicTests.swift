@@ -293,7 +293,7 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
     /// its background, so neither may lose the middle to the rules above.
     func testEveryLayerButAnEffectLayerIsItsOwnHost() {
         let s = guideStack()
-        XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [], "PREMISE: plain ink engages nothing")
+        XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [s.drawing], "a plain vector layer")
         s.manager.setLayerEffect(layerIndex: s.above, to: grade)
         XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [s.drawing], "a plain vector layer under a graded one")
 

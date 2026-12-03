@@ -18,8 +18,13 @@ kind/effect-switch-settle phase. No merge, no install, no subagents.
 - Commit `4511c287` = TODO 17 fix + tests (see §3). Evidence `~/PaintWork/dec3-sched-evidence/`.
 - Own simulator: iPad (9th generation) `586AF193-9ED2-4BBC-AD9F-A7FD29D7FB1D` (udid also in evidence/udid);
   delete with `xcrun simctl delete` when done.
-- First run of the 17 tests: log `evidence/run17a.log` (Debug, SandwichLiveHosts/LayerKind/VectorLayerEffect
-  logic + EffectInkIsOnlyAMaskUITests + VectorLayerEffectUITests). See the report for its result.
+- First run of the 17 tests (`evidence/run17a.log`, Debug, 37 tests): 35 passed. LayerKindLogicTests,
+  VectorLayerEffectLogicTests, VectorLayerEffectUITests green; the new SandwichLiveHosts test green.
+  Two failures, both test-side: (i) a wrong premise line in `testEveryLayerButAnEffectLayerIsItsOwnHost`
+  (liveHostRun does not ask engagement) — fixed in the commit after 4511c287, not yet re-run;
+  (ii) `EffectInkIsOnlyAMaskUITests` line 77: `layerOptions.blendMode.hsvshift` not found after one tap on
+  row 2 + Blend Mode button — open the xcresult's failure screenshot: either the row tap selected instead
+  of opening options (use `setBlendMode`'s select-then-open), or the menu needs a scroll to reach HSV.
 - NOT yet done for 17: mutation run of the UI test (revert the two CanvasView/Layer lines in a throwaway
   copy, see it red), fast tier Debug + Release, check-ui-*.py, screenshot review. Nothing done on 18/A-B/4.
 
