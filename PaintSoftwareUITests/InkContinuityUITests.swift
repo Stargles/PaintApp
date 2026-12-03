@@ -32,9 +32,13 @@ final class InkContinuityUITests: PaintUITestCase {
     }
 
     /// The same with the iPad nearly full (`LongEditSessionMemoryUITests`' seam): the device's limit,
-    /// and ballast for what the simulator does not count in the app.
+    /// and ballast for what the simulator does not count in the app. **1,300 MiB is where the owner's
+    /// build `a56856d3` refused the pen-up renders** (MEASURED, 2026-12-02: 3,400 R1 refusals, every stroke
+    /// a faint line that was not on screen at its lift, `outOfMemoryToDraw` 3,438 times; at 1,250, 74
+    /// refusals and one stroke missed) — the owner's flicker, gone with TODO 13's "an answer is never
+    /// refused". Main at 1,300: no R1 refusal, every stroke whole.
     func testQuickTranslucentStrokesOnTheOwnersSceneStayOnScreenWithTheiPadNearlyFull() throws {
-        let ballast = ProcessInfo.processInfo.environment["PAINTAPP_BALLAST_MIB"] ?? "850"
+        let ballast = ProcessInfo.processInfo.environment["PAINTAPP_BALLAST_MIB"] ?? "1300"
         try quickStrokesOnTheOwnersScene(["-uiTestAppLimitMiB", "1850", "-uiTestBallastMiB", ballast])
     }
 
@@ -52,8 +56,8 @@ final class InkContinuityUITests: PaintUITestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 120),
                        .completed, "PREMISE: frame 1 is drawn: \(framesShown(app, canvas, x: 0.8))")
         let (watched, dips, state) = layQuickTranslucentStrokes(app, canvas)
-        print("INKCHECK watched=\(watched) dips=\(dips) \(readField(app, "ink:")) sandwich=\(readField(app, "sandwich:"))")
-        XCTAssertGreaterThanOrEqual(watched, 5, "the probe watched too few strokes: \(state)")
+        print("INKCHECK watched=\(watched) dips=\(dips) \(readField(app, "ink:")) sandwich=\(readField(app, "sandwich:")) budget=\(readField(app, "budget:")) refusedBy=\(readField(app, "refusedBy:")) notices=\(readField(app, "notices:"))")
+        XCTAssertEqual(watched, 6, "a stroke was not on screen at its lift: \(state)")
         XCTAssertEqual(dips, 0, "a committed frame lacked a lifted stroke, drew it twice, or spilled it: \(state)")
     }
 

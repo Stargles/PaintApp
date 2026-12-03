@@ -2,7 +2,7 @@ import XCTest
 
 /// **The owner's playcheck, run before every install without the iPad** (AGENTS.md, "The install gate
 /// runs without the iPad", 2026-11-18): his five-minute routine on Test1's shape — enter the scene,
-/// let it bake, play, step quickly and slowly, erase with To Cross, Cut and Normal, fill, undo, pan
+/// let it bake, lay six quick translucent strokes, play, step quickly and slowly, erase with To Cross, Cut and Normal, fill, undo, pan
 /// and zoom — on an iPad 9 simulator at his 1080×810 landscape window, **judged on the real memory of
 /// the two processes the iPad 9 kills**: the simulator's own `backboardd` and the app, as
 /// `phys_footprint` sampled from the Mac (`SimFootprint`). Run it through `tools/playcheck.sh`, which
@@ -67,7 +67,7 @@ final class PlaycheckGateUITests: PaintUITestCase {
     }
 
     func testTheOwnersPlaycheckStaysInsideTheiPad9sMemory() throws {
-        let (app, canvas) = launchOwnersScene()
+        let (app, canvas) = launchOwnersScene(["-uiTestInkProbe"])
         phase(app, "enter the scene")
         let bakeStarted = Date()
         waitForEveryFrameBaked(app)
@@ -85,6 +85,14 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertGreaterThanOrEqual(framesShown(app, canvas, x: 0.8).count, 3, "PREMISE: three layers' rows are above the dock")
         attachScreenshot(XCUIScreen.main, "playcheck-baked")
         phase(app, "bake")
+
+        // TODO.md queue (14): the owner's quick translucent strokes, one after another — every one on
+        // screen at its lift and on every committed frame after it (`InkContinuityProbe`), so a build
+        // whose strokes flicker as they are set down cannot pass the gate.
+        let strokes = layQuickTranslucentStrokes(app, canvas)
+        XCTAssertEqual(strokes.watched, 6, "a stroke was not on screen at its lift: \(strokes.state)")
+        XCTAssertEqual(strokes.dips, 0, "a committed frame lacked a lifted stroke, drew it twice, or spilled it: \(strokes.state)")
+        phase(app, "6 quick strokes")
 
         let play = app.buttons["timeline.playButton"]
         XCTAssertTrue(play.waitForExistence(timeout: 5))
