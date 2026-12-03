@@ -395,6 +395,9 @@ private extension BakeKeyEncoder {
             // in this flag would otherwise digest identically and collide in the disk-backed frame
             // store — `Bloom.color`'s own comment two cases below names the exact failure this guards.
             bool(p.colorize)
+            // TODO 19. The model changes what the same three numbers do (HSL's lightness is not HSV's
+            // value), so two frames differing only here must not share a key.
+            string(p.colorModel.rawValue)
         case .gradientMap(let p):
             tag(0x54)
             array(p.stops) { e, stop in

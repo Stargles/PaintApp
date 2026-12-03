@@ -158,7 +158,11 @@ enum Effect: Equatable {
         // toggle."*). `EffectCatalog.isCurrent` special-cases `.hsvShift` for exactly this — the one
         // case where two different `displayName`s must still tick the same row — rather than keying
         // on this string, which is the Blur/Posterize precedent it can no longer share.
-        case .hsvShift(let hsv):   return hsv.colorize ? "Hue Colorize" : "HSV Shift"
+        case .hsvShift(let hsv):
+            switch hsv.colorModel {
+            case .hsv: return hsv.colorize ? "Hue Colorize" : "HSV Shift"
+            case .hsl: return hsv.colorize ? "HSL Colorize" : "HSL Shift"
+            }
         case .gradientMap:         return "Gradient Map"
         case .chromaticAberration: return "Chromatic Aberration"
         // TODO (60). Dither and Halftone are `Posterize` with its `screen` set — §7 already grouped
@@ -439,7 +443,19 @@ extension Effect {
     /// *independently written* implementation rather than a transcription of the shader, so the
     /// measured GPU-vs-CPU delta for HSV is worth more than it would be if both sides came from one
     /// author's hand in one sitting.
+    ///
+    /// **One effect family over two colour models (TODO 19).** `colorModel` picks the model the three
+    /// knobs act in: `.hsv` is everything above; `.hsl` runs the same hue / saturation / third-knob
+    /// shift in HSL, where the third knob (`value`, labelled "Lightness") moves *toward white or
+    /// black* rather than scaling the brightest channel. The type keeps its HSV name and the
+    /// persisted `"hsvShift.*"` addresses stay, for the reason `EffectParameter.id` never changes.
     struct HSVShift: Equatable {
+        enum ColorModel: String, Codable, Equatable, CaseIterable {
+            case hsv, hsl
+        }
+        /// Which colour model the knobs act in. Absent in a document saved before HSL existed, which
+        /// decodes to `.hsv` — the only model there was.
+        var colorModel: ColorModel = .hsv
         /// Degrees, wrapping. Artist-facing units; the conversion helpers take turns.
         ///
         /// **Two meanings, chosen by `colorize` below.** Off, this rotates the pixel's own hue by
@@ -453,6 +469,11 @@ extension Effect {
         /// range still runs 0…2, which is harmless: a colorize saturation past 1 just holds at fully
         /// saturated rather than doing anything stranger.
         var saturation: Double = 1
+        /// **HSL reads it as a lightness move on the same 0…2 travel**, identity 1: below 1 the pixel's
+        /// own lightness is scaled toward black (0 is black), above 1 it is lifted toward white
+        /// (`l + (1-l)(value-1)`, 2 is white) — "±100%" with the identity in the middle. The slider
+        /// shows it that way.
+        ///
         /// Unchanged by `colorize` — see its own doc: a multiplier either way, just on a different
         /// base (the pixel's own `V` when off, a lightness-preserving `V` solved for the target hue
         /// and saturation when on).
@@ -1596,6 +1617,9 @@ struct EffectParams: Equatable {
     var guideVanishing2X: Float = 0
     var guideVanishing2Y: Float = 0
     var guideVanishingCount: UInt32 = 0
+    /// **Which colour model HSV/HSL Shift's three scalars act in** (TODO 19): 0 HSV, 1 HSL. Appended at
+    /// the end for the reason every field since the colour triple was.
+    var colorModel: UInt32 = 0
 }
 
 /// One dispatch of `applyEffect` — **the unit both backends iterate, and the whole of what "multi-pass"
@@ -1688,6 +1712,7 @@ extension Effect {
             p.saturation = Float(hsv.saturation)
             p.value = Float(hsv.value)
             p.isColorize = hsv.colorize ? 1 : 0
+            p.colorModel = hsv.colorModel == .hsl ? 1 : 0
         case .gradientMap(let map):
             p.mix = Float(map.mix)
         case .chromaticAberration(let ca):
@@ -2796,10 +2821,13 @@ extension Effect.BrightnessContrast: Codable {
 }
 
 extension Effect.HSVShift: Codable {
-    private enum CodingKeys: String, CodingKey { case hueDegrees, saturation, value, colorize }
+    private enum CodingKeys: String, CodingKey { case hueDegrees, saturation, value, colorize, colorModel }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        // TODO 19. Absent means "saved before HSL existed" — HSV, the only model there was. An
+        // unknown value throws (the enum's own decode) rather than reading as HSV.
+        colorModel = try c.decodeIfPresent(ColorModel.self, forKey: .colorModel) ?? .hsv
         hueDegrees = try c.decodeIfPresent(Double.self, forKey: .hueDegrees) ?? 0
         saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 1
         value = try c.decodeIfPresent(Double.self, forKey: .value) ?? 1
@@ -3425,7 +3453,8 @@ extension Effect {
                          ui: 0...2, model: EffectParameter.unbounded, format: "%.2f"),
             ]
 
-        case .hsvShift:
+        case .hsvShift(let current):
+            let lightnessLabel = current.colorModel == .hsl ? "Lightness" : "Value"
             let l = EffectCaseLens<HSVShift>(extract: { if case .hsvShift(let p) = $0 { return p }; return nil },
                                             embed: { .hsvShift($0) })
             return [
@@ -3434,7 +3463,7 @@ extension Effect {
                          ui: -180...180, model: EffectParameter.unbounded, format: "%.0f°"),
                 l.double("hsvShift.saturation", "Saturation", "saturation", \.saturation,
                          ui: 0...2, model: EffectParameter.unbounded, format: "%.2f"),
-                l.double("hsvShift.value", "Value", "value", \.value,
+                l.double("hsvShift.value", lightnessLabel, "value", \.value,
                          ui: 0...2, model: EffectParameter.unbounded, format: "%.2f"),
                 // TODO (60). Structural, `blur.directional`'s shape exactly: it swaps what Hue and
                 // Saturation above mean (a relative shift vs. an absolute target) and the effect's

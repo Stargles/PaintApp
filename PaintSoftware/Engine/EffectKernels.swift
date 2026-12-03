@@ -213,6 +213,22 @@ enum EffectReference {
             // through `V` so the picture keeps its own light and dark. See `Effect.HSVShift.colorize`
             // for the reason (a naive `hsb.v * value` cannot reach a mid pixel's `Lum` at every hue
             // once saturation is past about a half) and `Composite.metal`'s mirror of this branch.
+            if params.colorModel == 1 {
+                // TODO 19 — HSL. Hue and saturation read as for HSV; the third knob moves the pixel's
+                // own HSL lightness toward black (below 1) or white (above 1). Colorize takes the
+                // hue and saturation as absolutes and keeps that lightness.
+                let hsl = ColorMath.rgbToHSL(r: Double(c.x), g: Double(c.y), b: Double(c.z))
+                let amount = Double(params.value)
+                let l = min(max(amount <= 1 ? hsl.l * amount : hsl.l + (1 - hsl.l) * (amount - 1), 0), 1)
+                let rgb: (r: Double, g: Double, b: Double)
+                if params.isColorize != 0 {
+                    rgb = ColorMath.hslToRGB(h: Double(params.hueTurns), s: min(max(Double(params.saturation), 0), 1), l: l)
+                } else {
+                    rgb = ColorMath.hslToRGB(h: hsl.h + Double(params.hueTurns),
+                                             s: min(max(hsl.s * Double(params.saturation), 0), 1), l: l)
+                }
+                return SIMD3<Float>(Float(rgb.r), Float(rgb.g), Float(rgb.b))
+            }
             if params.isColorize != 0 {
                 let hue = Double(params.hueTurns)
                 let sat = min(max(Double(params.saturation), 0), 1)

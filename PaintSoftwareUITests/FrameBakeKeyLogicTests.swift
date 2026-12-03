@@ -450,6 +450,8 @@ final class FrameBakeKeyLogicTests: XCTestCase {
             ("hsvShift saturation", .hsvShift(Effect.HSVShift(saturation: 1.5))),
             ("hsvShift value", .hsvShift(Effect.HSVShift(value: 0.5))),
             ("hsvShift colorize", .hsvShift(Effect.HSVShift(colorize: true))),
+            // TODO 19. Same three numbers, a different model: must not share a key with "hsvShift default".
+            ("hsvShift hsl", .hsvShift(Effect.HSVShift(colorModel: .hsl))),
             ("gradientMap default", .gradientMap(Effect.GradientMap())),
             ("gradientMap stop position", .gradientMap(Effect.GradientMap(stops: [
                 GradientStop(position: 0, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1)),

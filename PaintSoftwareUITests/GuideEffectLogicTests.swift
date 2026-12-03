@@ -315,8 +315,8 @@ final class GuideEffectLogicTests: XCTestCase {
             XCTAssertTrue(divisor.isFinite && divisor >= 1, "Every accepted count yields a finite positive divisor")
             XCTAssertEqual(divisor, expected, "Count \(count): the divisor is rounded only by the Float payload")
         }
-        XCTAssertEqual(MemoryLayout<EffectParams>.size, 268, "The shared scalar block keeps its layout")
-        XCTAssertEqual(MemoryLayout<EffectParams>.stride, 268, "Changing a slot's scalar type must not move following fields")
+        XCTAssertEqual(MemoryLayout<EffectParams>.size, 272, "The shared scalar block keeps its layout")
+        XCTAssertEqual(MemoryLayout<EffectParams>.stride, 272, "Changing a slot's scalar type must not move following fields")
         XCTAssertEqual(MemoryLayout<EffectParams>.offset(of: \.guideSubdivisionDivisor), 228,
                        "The divisor occupies the former subdivision slot")
     }

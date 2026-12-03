@@ -116,6 +116,10 @@ final class EffectParityLogicTests: XCTestCase {
                                                   CurvePoint(x: 0.7, y: 0.85), CurvePoint(x: 1, y: 1)]))),
         ("brightnessContrast", .brightnessContrast(Effect.BrightnessContrast(brightness: 1.2, contrast: 1.5))),
         ("hsvShift", .hsvShift(Effect.HSVShift(hueDegrees: 37, saturation: 1.4, value: 0.8))),
+        // TODO 19 — HSL's two branches of kHSVShift, lightness both ways.
+        ("hslShiftDarker", .hsvShift(Effect.HSVShift(colorModel: .hsl, hueDegrees: 37, saturation: 1.4, value: 0.8))),
+        ("hslShiftLighter", .hsvShift(Effect.HSVShift(colorModel: .hsl, hueDegrees: -50, saturation: 0.7, value: 1.4))),
+        ("hslColorize", .hsvShift(Effect.HSVShift(colorModel: .hsl, hueDegrees: 210, saturation: 0.6, value: 1.1, colorize: true))),
         ("gradientMap", .gradientMap(Effect.GradientMap(
             stops: [GradientStop(position: 0, color: CodableColor(red: 0.1, green: 0, blue: 0.3, alpha: 1)),
                     GradientStop(position: 0.5, color: CodableColor(red: 0.9, green: 0.2, blue: 0.1, alpha: 1)),
@@ -545,9 +549,12 @@ final class EffectParityLogicTests: XCTestCase {
     /// subdivisions, the slant, the width, the ray pitch, the horizon, two vanishing points and
     /// how many of them draw — twelve at the end, named rather than aliased so the kernel reads as
     /// itself. Its colour and opacity ride the trailing triple and `mix`.
-    func testTheParameterBlockIsSixtySevenPackedScalars() {
-        XCTAssertEqual(MemoryLayout<EffectParams>.size, 268)
-        XCTAssertEqual(MemoryLayout<EffectParams>.stride, 268)
+    ///
+    /// **Sixty-eight since HSL Shift (TODO 19)**: `colorModel`, the one scalar HSV/HSL Shift's three
+    /// shared knobs needed to say which model they act in.
+    func testTheParameterBlockIsSixtyEightPackedScalars() {
+        XCTAssertEqual(MemoryLayout<EffectParams>.size, 272)
+        XCTAssertEqual(MemoryLayout<EffectParams>.stride, 272)
     }
 
     /// The recolour table's element is twelve packed floats — the Swift half of the layout contract

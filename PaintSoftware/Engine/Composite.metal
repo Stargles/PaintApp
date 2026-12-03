@@ -489,6 +489,8 @@ struct EffectParams {
     float guideVanishing2X;
     float guideVanishing2Y;
     uint  guideVanishingCount;
+    // Which colour model HSV/HSL Shift acts in (TODO 19): 0 HSV, 1 HSL.
+    uint  colorModel;
 };
 
 /// Mirrors `RecolorTableEntry` in Effect.swift field for field — twelve floats, all-scalar, under the
@@ -589,6 +591,31 @@ static inline float3 hsbToRGB(float3 hsb) {
         case 4:  return float3(t, p, v);
         default: return float3(v, p, q);
     }
+}
+
+// HSL, built on the HSV conversion above exactly as `ColorMath.rgbToHSL`/`hslToRGB` are: hue is the
+// HSB hue, lightness the midpoint of the largest and smallest component.
+
+static inline float3 rgbToHSL(float3 c) {
+    float maxC = max(c.r, max(c.g, c.b));
+    float minC = min(c.r, min(c.g, c.b));
+    float l = (maxC + minC) * 0.5f;
+    float delta = maxC - minC;
+    if (!(delta > 0.0f)) { return float3(0.0f, 0.0f, l); }
+    float s = delta / (1.0f - fabs(2.0f * l - 1.0f));
+    return float3(rgbToHSB(c).x, s, l);
+}
+
+static inline float3 hslToRGB(float3 hsl) {
+    float l = hsl.z;
+    float v = l + hsl.y * min(l, 1.0f - l);
+    float sv = v > 0.0f ? 2.0f * (1.0f - l / v) : 0.0f;
+    return hsbToRGB(float3(hsl.x, sv, v));
+}
+
+// HSL's third knob on the shared 0…2 travel, identity 1: toward black below, toward white above.
+static inline float lightnessShift(float l, float amount) {
+    return amount <= 1.0f ? l * amount : l + (1.0f - l) * (amount - 1.0f);
 }
 
 // MARK: Oklab
@@ -787,6 +814,14 @@ static inline float3 effectChannels(uint kind, constant EffectParams &params, co
         case kEffectHSVShift: {
             // TODO (60) — Hue Colorize. Mirrors `EffectReference`'s Swift branch line for line: see
             // that file's comment for what `k` is and why the solve clamps rather than overshoots.
+            if (params.colorModel == 1u) {
+                float3 hsl = rgbToHSL(c);
+                float l = saturate(lightnessShift(hsl.z, params.value));
+                if (params.isColorize != 0u) {
+                    return hslToRGB(float3(params.hueTurns, saturate(params.saturation), l));
+                }
+                return hslToRGB(float3(hsl.x + params.hueTurns, saturate(hsl.y * params.saturation), l));
+            }
             if (params.isColorize != 0u) {
                 float hue = params.hueTurns;
                 float s = saturate(params.saturation);

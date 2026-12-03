@@ -44,6 +44,7 @@ enum EffectCatalog {
             // TODO (65): one entry for both readings — colorize is the settings bar's own toggle,
             // not a second pick. See the header note above and `isCurrent` below.
             .hsvShift(Effect.HSVShift()),
+            .hsvShift(Effect.HSVShift(colorModel: .hsl)),
             .gradientMap(Effect.GradientMap()),
             // Its identity: no pairs yet. The first one arrives by tapping Add in the settings bar
             // and picking its two ends off the canvas, which is the workflow TODO (60) asks for.
@@ -117,8 +118,10 @@ enum EffectCatalog {
     /// catalogue entries the way `.blur` and `.posterize` still are; doing this generally would make
     /// Directional Blur tick Gaussian Blur's row too.
     static func isCurrent(_ prototype: Effect, given current: Effect?) -> Bool {
-        if case .hsvShift = prototype, case .hsvShift = current {
-            return true
+        // The HSV and HSL rows are two entries of the one case, told apart by their colour model —
+        // Colorize on either keeps its own row ticked.
+        if case .hsvShift(let wanted) = prototype, case .hsvShift(let have) = current {
+            return wanted.colorModel == have.colorModel
         }
         return current?.displayName == prototype.displayName
     }
@@ -395,6 +398,9 @@ struct EffectSettingsBar: View {
             // payload rendered as — see `Effect.displayName` and `Effect.HSVShift.colorize`.
             toggleRow("Colorize", isOn: params.colorize, identifier: "colorize") {
                 params.colorize = $0; onChange(.hsvShift(params))
+            }
+            if params.colorModel == .hsl {
+                note("Lightness moves the colour toward black (left) or white (right).")
             }
             if params.colorize {
                 note("Hue and Saturation are now the colour every pixel takes; lightness is kept.")

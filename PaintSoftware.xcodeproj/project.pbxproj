@@ -718,6 +718,8 @@
 		298D10B1B716D5A4AA91B7B6 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj in Resources */ = {isa = PBXBuildFile; fileRef = A4DA995B352E329F0A543649 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj */; };
 		35129C2C4F80792746D11C7F /* BakeStripWalkLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADD8EFEAD4ABC09467F9DDC /* BakeStripWalkLogicTests.swift */; };
 		A93AF5CD4C3A8495EF0901CC /* BakeStripWalkBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F320F38B8255478784A772 /* BakeStripWalkBench.swift */; };
+		A3466B14264BDC75612A9FB7 /* HSLShiftLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 286F702599DE28B2F98E3862 /* HSLShiftLogicTests.swift */; };
+		A6D7E15ED04D255D0C075F6F /* HSLShiftUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C197A4AC053612C20ACD7DAC /* HSLShiftUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1444,6 +1446,8 @@
 		A4DA995B352E329F0A543649 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj; sourceTree = "<group>"; };
 		3ADD8EFEAD4ABC09467F9DDC /* BakeStripWalkLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BakeStripWalkLogicTests.swift; sourceTree = "<group>"; };
 		91F320F38B8255478784A772 /* BakeStripWalkBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BakeStripWalkBench.swift; sourceTree = "<group>"; };
+		286F702599DE28B2F98E3862 /* HSLShiftLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HSLShiftLogicTests.swift; sourceTree = "<group>"; };
+		C197A4AC053612C20ACD7DAC /* HSLShiftUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HSLShiftUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -1800,6 +1804,8 @@
 				56718914B3E73B368BA7C95F /* CanvasResizeLogicTests.swift */,
 				81D0457F34733162202E05FF /* CanvasSizePickerUITests.swift */,
 				7FFC62A97115CE97BB27F1A5 /* ColorMathOklabLogicTests.swift */,
+				C197A4AC053612C20ACD7DAC /* HSLShiftUITests.swift */,
+				286F702599DE28B2F98E3862 /* HSLShiftLogicTests.swift */,
 				5230B311496C20C0BD62EE70 /* ColorPickerLogicTests.swift */,
 				1ED8F0919D4414CB74EC6C0E /* ScribbleRefusalLogicTests.swift */,
 				8995E207841DE8B58CC054AA /* InlineRenameUITests.swift */,
@@ -2671,6 +2677,8 @@
 				E82EF68FE2640F73C71F65B7 /* CanvasResizeLogicTests.swift in Sources */,
 				784DE625260FC51433D7100A /* CanvasSizePickerUITests.swift in Sources */,
 				7FA9E87CE7CF8FB9B6487BF5 /* ColorMathOklabLogicTests.swift in Sources */,
+				A6D7E15ED04D255D0C075F6F /* HSLShiftUITests.swift in Sources */,
+				A3466B14264BDC75612A9FB7 /* HSLShiftLogicTests.swift in Sources */,
 				02FE34D73AF061377D7A2881 /* ColorPickerLogicTests.swift in Sources */,
 				C6A71BA050DFF338B92638E5 /* ScribbleRefusalLogicTests.swift in Sources */,
 				1CCB6AED8F4FED7A19F67B8C /* InlineRenameUITests.swift in Sources */,
