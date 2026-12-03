@@ -274,6 +274,20 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
         XCTAssertEqual(try pixel(picture, at: CGPoint(x: 24, y: 8)).a, 255, "the visible one is")
     }
 
+    func testCopyOfATappedSetWithAllLayersCopiesOnlyTheLayerTheObjectsLiveOn() throws {
+        let (manager, _, vector) = fixture()
+        let path = CGPath(rect: CGRect(x: 8, y: 24, width: 48, height: 16), transform: nil)
+        let stroke = try XCTUnwrap(manager.layers[vector].cels[0].vector?.elements.first?.id)
+        manager.selection = Selection(path: path, bounds: path.boundingBoxOfPath,
+            objects: SelectedObjects(layerID: manager.layers[vector].id, celID: manager.layers[vector].cels[0].id,
+                                     elements: [stroke]))
+        manager.selectionLayerScope = .allVisibleLayers
+        let picture = try copiedPicture(manager)
+        XCTAssertEqual(try pixel(picture, at: CGPoint(x: 24, y: 8)).a, 255, "the tapped stroke is copied")
+        XCTAssertEqual(try pixel(picture, at: CGPoint(x: 24, y: 1)).a, 0,
+                       "a tapped set stays on its own layer: the raster layer's red is not in the picture")
+    }
+
     func testCopyOnThisLayerStillCopiesOnlyTheActiveLayer() throws {
         let (manager, _, _) = fixture()
         select(manager, CGRect(x: 8, y: 24, width: 48, height: 16))
@@ -343,6 +357,9 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
         spin(until: { manager.layers.count == 4 }, "the first tap lands")
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(manager.layers.count, 4, "the second tap made nothing")
+        XCTAssertNil(manager.vectorFloat, "no Duplicate box: the second tap did not replace the first")
+        XCTAssertEqual(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 30)), 0,
+                       "the first tap (To New Layer) is the one that ran: its source lost the loop")
     }
 
     func testDuplicateWithAllLayersCopiesEachLayerKeepsTheSourcesAndLiftsOnlyTheCopies() throws {
