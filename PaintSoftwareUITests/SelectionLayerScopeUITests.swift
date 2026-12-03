@@ -222,4 +222,115 @@ final class SelectionLayerScopeUITests: PaintUITestCase {
         XCTAssertNotNil(blueAt, "and the raster layer's blue, merged into the same picture")
         if let redAt, let blueAt { XCTAssertLessThan(redAt, blueAt, "as seen: the red line above the blue one") }
     }
+
+    /// **Stage 4, the Edit band across layers**, from a new document in landscape: a red line on the vector
+    /// layer the document is born with, a blue line on a second vector layer, All Layers on, one loop
+    /// round both. Colour picked green turns **both** lines green; Size dragged up and held widens both
+    /// **while the finger is still down** (sampled from another thread) and after lift; one Undo draws
+    /// both lines thin again, a second draws the red and the blue back.
+    func testAllLayersEditBandRecoloursAndWidensTheInkOnBothVectorLayersLiveAndOneUndoRestoresBoth() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app), "setup: a brand-new document")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(window.width, window.height, "PREMISE: the app is in landscape (\(window))")
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let paper = paperRect(in: canvas)
+        func at(_ dx: Double, _ dy: Double) -> CGVector { onHost(paper, dx, dy) }
+        func isGreen(_ pixel: RGBA?) -> Bool {
+            guard let pixel else { return false }
+            return pixel.g > 150 && pixel.r < 100 && pixel.b < 100
+        }
+
+        // 1. Thin ink on two vector layers: red on the first, blue on a second added over it.
+        setBrushSize(app, normalized: 0.05)
+        setBrushColor(app, hex: "FF0000")
+        let redMid = at(0.20, 0.14), blueMid = at(0.20, 0.24)
+        drawLine(on: canvas, from: at(0.10, 0.14), to: at(0.30, 0.14))
+        XCTAssertTrue(waitUntil(canvas, redMid, isRed), "PREMISE: the red line is on the first vector layer")
+        addVectorLayer(app)
+        setBrushColor(app, hex: "0000FF")
+        drawLine(on: canvas, from: at(0.10, 0.24), to: at(0.30, 0.24))
+        XCTAssertTrue(waitUntil(canvas, blueMid, isBlue), "PREMISE: the blue line is on the second vector layer")
+        let redAbove = at(0.20, 0.14 - 0.008), blueAbove = at(0.20, 0.24 - 0.008)
+        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: redAbove)), "PREMISE: paper just above the thin red line")
+        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: blueAbove)), "PREMISE: paper just above the thin blue line")
+
+        // 2. Select, Rectangle, All Layers on, one loop round both lines, the Edit band unfolded.
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangle = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangle.waitForExistence(timeout: 5), "the Select panel opens")
+        rectangle.tap()
+        let allLayers = app.buttons["selectPanel.allLayersToggle"]
+        XCTAssertTrue(allLayers.waitForExistence(timeout: 5), "the All Layers switch is in the Select panel")
+        allLayers.tap()
+        XCTAssertTrue(allLayers.isSelected, "the switch turns on")
+        dragOnCanvas(app, from: at(0.04, 0.08), to: at(0.46, 0.31))
+        openSelectionEditBand(app)
+        XCTAssertTrue(app.buttons["selectPanel.applyBrushButton"].waitForExistence(timeout: 5),
+                      "the Edit band is offered with All Layers on")
+        XCTAssertFalse(app.buttons["selectPanel.fillButton"].exists, "Fill stays hidden while spanning")
+        XCTAssertFalse(app.buttons["selectPanel.editTextButton"].exists, "Edit Text stays hidden while spanning")
+        XCTAssertFalse(app.buttons["selectPanel.editGradientButton"].exists, "Edit Gradient stays hidden while spanning")
+        let swatch = app.buttons["selectPanel.colourSwatch"]
+        XCTAssertTrue(swatch.waitForExistence(timeout: 5) && swatch.isEnabled, "the Colour swatch is live")
+        XCTAssertTrue((swatch.value as? String ?? "").hasSuffix("mixed"),
+                      "red on one layer and blue on the other read Mixed: \(swatch.value ?? "nil")")
+        attachScreenshot(app, "landscape-1080x810-1-both-lines-looped-edit-band")
+
+        // 3. Colour: pick green. What the artist does next: tap the swatch, type a colour, tap away.
+        swatch.tap()
+        let hexField = app.textFields["colorPanel.hexField"]
+        XCTAssertTrue(hexField.waitForExistence(timeout: 5), "the swatch opens the colour picker")
+        setHexField(app, hexField, to: "00FF00")
+        tapAway(app)
+        XCTAssertTrue(hexField.waitForNonExistence(timeout: 5), "tapping outside closes the picker")
+        XCTAssertTrue(waitUntil(canvas, redMid, isGreen), "the first layer's red line is drawn green")
+        XCTAssertTrue(waitUntil(canvas, blueMid, isGreen), "the second layer's blue line is drawn green")
+        attachScreenshot(app, "landscape-1080x810-2-both-lines-green")
+
+        // 4. Size: drag up and hold, sampling the screen while the finger is down.
+        let slider = app.sliders["selectPanel.sizeSlider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5) && slider.isEnabled, "the Size slider is live")
+        let readout = slider.value as? String ?? ""
+        let sizeBefore = Double(readout.replacingOccurrences(of: " pt", with: "").replacingOccurrences(of: "Mixed · ", with: "")) ?? 0
+        XCTAssertTrue(sizeBefore > 0 && sizeBefore < 25, "PREMISE: the lines are thin (\(readout))")
+        let fraction = max(0, min(1, (sizeBefore - 1) / 49))
+        let track = slider.frame
+        let thumbX = track.minX + 14 + CGFloat(fraction) * (track.width - 28)
+        let thumb = slider.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: thumbX - track.minX, dy: track.height / 2))
+        let target = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        let frame = canvas.frame
+        func screenPoint(_ v: CGVector) -> CGPoint {
+            CGPoint(x: frame.minX + frame.width * v.dx, y: frame.minY + frame.height * v.dy)
+        }
+        let sampler = MidGestureSampler(points: [screenPoint(redAbove), screenPoint(blueAbove)])
+        sampler.start()
+        thumb.press(forDuration: 0.4, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 5.0)
+        let returned = CFAbsoluteTimeGetCurrent()
+        let taken = sampler.stop()
+        let samples = taken.filter { $0.finished < returned - 2.0 }.map(\.pixels)
+        XCTAssertNotEqual(slider.value as? String ?? "", readout, "the drag moved the slider")
+        XCTAssertTrue(samples.count > 0, "the screen was sampled while the finger was down")
+        XCTAssertTrue(samples.contains { isGreen($0[0]) && isGreen($0[1]) },
+                      "while the finger was still down both lines had widened on screen (\(samples.count) samples)")
+        attachScreenshot(app, "landscape-1080x810-3-both-lines-fat")
+        XCTAssertTrue(waitUntil(canvas, redAbove, isGreen), "after lift the first layer's line is wider")
+        XCTAssertTrue(waitUntil(canvas, blueAbove, isGreen), "after lift the second layer's line is wider")
+
+        // 5. One Undo draws both lines thin again (still green); a second brings back red and blue.
+        let undo = app.buttons["sideToolbar.undoButton"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        XCTAssertTrue(waitUntil(canvas, redAbove, isWhitish), "one Undo drew the first layer's line thin again")
+        XCTAssertTrue(waitUntil(canvas, blueAbove, isWhitish), "the same Undo drew the second layer's line thin too")
+        XCTAssertTrue(isGreen(rgbaPixel(of: canvas, at: redMid)) && isGreen(rgbaPixel(of: canvas, at: blueMid)),
+                      "the colour is its own step: both lines are still green")
+        undo.tap()
+        XCTAssertTrue(waitUntil(canvas, redMid, isRed), "a second Undo draws the red line back")
+        XCTAssertTrue(waitUntil(canvas, blueMid, isBlue), "and the blue line with it")
+        attachScreenshot(app, "landscape-1080x810-4-undone")
+    }
 }
