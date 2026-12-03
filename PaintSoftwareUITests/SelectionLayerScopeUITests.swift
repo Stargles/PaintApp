@@ -227,7 +227,7 @@ final class SelectionLayerScopeUITests: PaintUITestCase {
     /// layer, same as before"*). Both lines looped, Fill offered; the raster layer (blue) is active. The
     /// paper in the loop beside the lines turns blue; hide the raster layer and that paper is bare (the
     /// vector layer was not filled); show it and hide the vector layer and the paper is still blue.
-    /// One Undo takes the fill away.
+    /// One Undo takes the fill away, and Redo brings it back.
     func testAllLayersFillFillsTheActiveLayerOnly() throws {
         let setup = try startWithTwoLayersLooped()
         let (app, canvas) = (setup.app, setup.canvas)
@@ -238,6 +238,12 @@ final class SelectionLayerScopeUITests: PaintUITestCase {
         fill.tap()
         XCTAssertTrue(waitUntil(canvas, spot, isBlue), "Fill painted the loop in the brush colour")
         attachScreenshot(app, "landscape-1080x810-filled-all-layers-on")
+
+        // One Undo takes the whole fill away (before any layer-visibility step joins the history); Redo brings it back.
+        app.buttons["sideToolbar.undoButton"].tap()
+        XCTAssertTrue(waitUntil(canvas, spot, isWhitish), "one Undo draws the paper bare again")
+        app.buttons["sideToolbar.redoButton"].tap()
+        XCTAssertTrue(waitUntil(canvas, spot, isBlue), "Redo paints the fill again")
 
         // The raster layer (row 1, active) holds the fill; the vector layer (row 0) does not.
         openLayerPanel(app)
@@ -255,10 +261,6 @@ final class SelectionLayerScopeUITests: PaintUITestCase {
         openLayerPanel(app)
         app.buttons["layerPanel.row.0.visibility"].tap()
         closeLayerRail(app)
-
-        // One Undo takes the whole fill away.
-        app.buttons["sideToolbar.undoButton"].tap()
-        XCTAssertTrue(waitUntil(canvas, spot, isWhitish), "one Undo draws the paper bare again")
     }
 
     /// **Stage 4, the Edit band across layers**, from a new document in landscape: a red line on the vector
