@@ -32,8 +32,9 @@ struct VectorElementsDelta {
     /// there in the new one. `anchor` is the survivor before them, nil at the head.
     struct Hunk {
         let anchor: UUID?
-        let removed: [VectorElement]
-        let inserted: [VectorElement]
+        /// Where this hunk's removed and inserted elements sit in `removed` and `inserted`.
+        let removed: Range<Int>
+        let inserted: Range<Int>
     }
 
     /// Which way a delta is applied.
@@ -45,10 +46,13 @@ struct VectorElementsDelta {
     }
 
     private(set) var hunks: [Hunk] = []
+    /// The elements themselves, in one object so an undo step can write them to disk and read them back
+    /// (`ElementStorage`) — the hunks only say where each run sits.
+    let storage: ElementStorage
     /// Every removed element, hunk by hunk — what the old list had that the new one does not.
-    let removed: [VectorElement]
+    var removed: [VectorElement] { storage.removed }
     /// Every inserted element, hunk by hunk.
-    let inserted: [VectorElement]
+    var inserted: [VectorElement] { storage.inserted }
     private let removedIDs: Set<UUID>
     private let insertedIDs: Set<UUID>
 
@@ -56,19 +60,25 @@ struct VectorElementsDelta {
 
     /// What changed turning `old` into `new`.
     init(from old: [VectorElement], to new: [VectorElement]) {
-        let hunks = Self.hunks(from: old, to: new)
-        self.hunks = hunks
-        removed = hunks.flatMap(\.removed)
-        inserted = hunks.flatMap(\.inserted)
+        var removed: [VectorElement] = [], inserted: [VectorElement] = []
+        hunks = Self.hunks(from: old, to: new, removed: &removed, inserted: &inserted)
         removedIDs = Set(removed.lazy.map(\.id))
         insertedIDs = Set(inserted.lazy.map(\.id))
+        storage = ElementStorage(removed: removed, inserted: inserted)
     }
+
+    /// Brings the elements back from disk if they were written out, ready for a press. False when they
+    /// could not be read, and the press must not happen.
+    func prepare() -> Bool { storage.load() }
 
     /// The list a press leaves: `list` with the elements the step did not leave there swapped for the
     /// ones it did. `list` is the list the step was recorded against, in the other state.
     func applied(_ direction: Direction, to list: [VectorElement]) -> [VectorElement] {
         let leaving = direction == .undo ? insertedIDs : removedIDs
-        func arriving(_ hunk: Hunk) -> [VectorElement] { direction == .undo ? hunk.removed : hunk.inserted }
+        let removed = storage.removed, inserted = storage.inserted
+        func arriving(_ hunk: Hunk) -> ArraySlice<VectorElement> {
+            direction == .undo ? removed[hunk.removed] : inserted[hunk.inserted]
+        }
         var byAnchor: [UUID: Hunk] = [:]
         var head: Hunk?
         for hunk in hunks {
@@ -91,7 +101,8 @@ struct VectorElementsDelta {
 
     // MARK: Building
 
-    private static func hunks(from old: [VectorElement], to new: [VectorElement]) -> [Hunk] {
+    private static func hunks(from old: [VectorElement], to new: [VectorElement],
+                              removed: inout [VectorElement], inserted: inout [VectorElement]) -> [Hunk] {
         // The common head and tail first: a stroke added, or a cut that touched one stretch, leaves the
         // rest of the cel in them, and this is all the work such an edit needs.
         let shortest = min(old.count, new.count)
@@ -119,9 +130,13 @@ struct VectorElementsDelta {
         var oldNext = 0, newNext = 0
         func close(oldEnd: Int, newEnd: Int) {
             guard oldEnd > oldNext || newEnd > newNext else { return }
+            let gone = oldMiddle[(oldMiddle.startIndex + oldNext)..<(oldMiddle.startIndex + oldEnd)]
+            let came = newMiddle[(newMiddle.startIndex + newNext)..<(newMiddle.startIndex + newEnd)]
             hunks.append(Hunk(anchor: anchor,
-                              removed: Array(oldMiddle[(oldMiddle.startIndex + oldNext)..<(oldMiddle.startIndex + oldEnd)]),
-                              inserted: Array(newMiddle[(newMiddle.startIndex + newNext)..<(newMiddle.startIndex + newEnd)])))
+                              removed: removed.count..<(removed.count + gone.count),
+                              inserted: inserted.count..<(inserted.count + came.count)))
+            removed.append(contentsOf: gone)
+            inserted.append(contentsOf: came)
         }
         for survivor in survivors {
             close(oldEnd: survivor.old, newEnd: survivor.new)
@@ -161,5 +176,179 @@ extension VectorCanvas {
     func restoreElements(_ direction: VectorElementsDelta.Direction, of delta: VectorElementsDelta,
                          changedInk: CGRect?, rewriting rewritten: Set<UUID> = []) {
         restoreElements(delta.applied(direction, to: elements), changedInk: changedInk, rewriting: rewritten)
+    }
+}
+
+/// **A delta's elements, in one object that can go to disk** — TODO 16's spill. Removing every stroke of a
+/// 4,000-stroke cel is one step of about 8 MiB (MEASURED), and the owner's rule is that memory never
+/// refuses: it spills. Its strokes and text are written as one binary property list and read back on the next press (see
+/// `spillsToDisk` for why nothing is written through the lossy project format); a placed picture, video or
+/// stream stays in memory, since its pixels spill on their own through `RasterSource`.
+///
+/// Reading is by `load()`, which a step's prepare hook calls before the press, so the press itself never
+/// finds the elements gone.
+final class ElementStorage: UndoSpillable {
+    private let lock = NSLock()
+    private var removedElements: [VectorElement]?
+    private var insertedElements: [VectorElement]?
+    private let removedCount: Int, insertedCount: Int
+    /// What stayed in memory while the rest was on disk, by position in `removed + inserted`.
+    private var stayed: [Int: VectorElement] = [:]
+    private var file: URL?
+    private var written = 0
+    /// Whether there is anything to write: strokes and text. The rest stays put.
+    let canSpill: Bool
+
+    init(removed: [VectorElement], inserted: [VectorElement]) {
+        removedElements = removed
+        insertedElements = inserted
+        canSpill = (removed + inserted).contains(where: Self.spillsToDisk)
+        removedCount = removed.count
+        insertedCount = inserted.count
+    }
+
+    deinit { if let file { try? FileManager.default.removeItem(at: file) } }
+
+    var removed: [VectorElement] { lock.lock(); defer { lock.unlock() }; _ = loadLocked(); return removedElements ?? [] }
+    var inserted: [VectorElement] { lock.lock(); defer { lock.unlock() }; _ = loadLocked(); return insertedElements ?? [] }
+
+    /// Whether the elements are in memory now.
+    var isResident: Bool { lock.lock(); defer { lock.unlock() }; return removedElements != nil }
+    /// Bytes this holds on disk, 0 while in memory.
+    var diskBytes: Int { lock.lock(); defer { lock.unlock() }; return removedElements == nil ? written : 0 }
+    var spillableBytes: Int { diskBytes }
+
+    /// **Only what comes back bit for bit goes to disk.** A saved project is lossy on purpose (a pressure is
+    /// one byte, a coordinate a quarter pixel), so a stroke is not written through its own `Codable`: its
+    /// samples, and its lattice's, go as full-precision numbers beside the rest of it. A stroke carrying a
+    /// posed rest walk (runtime-only, not `Codable`) stays in memory, and so do fills, whose archives are
+    /// the artist's few big objects and are not what a Clear of strokes is made of. Text is its own
+    /// persisted form and goes whole.
+    private static func spillsToDisk(_ element: VectorElement) -> Bool {
+        switch element {
+        case .stroke(let stroke): return stroke.restWalk == nil
+        case .text: return true
+        default: return false
+        }
+    }
+
+    private struct ExactSamples: Codable {
+        var channels: UInt8
+        /// x, y, pressure, delta time, tilt altitude, tilt azimuth, per sample.
+        var values: [Double]
+
+        init(_ samples: StrokeSamples) {
+            channels = samples.channels.rawValue
+            values = []
+            values.reserveCapacity(samples.count * 6)
+            for sample in samples {
+                values.append(contentsOf: [sample.x, sample.y, sample.pressure, sample.deltaTime,
+                                           sample.tiltAltitude, sample.tiltAzimuth].map(Double.init))
+            }
+        }
+
+        var samples: StrokeSamples {
+            var result = StrokeSamples(channels: SampleChannelSet(rawValue: channels))
+            result.reserveCapacity(values.count / 6)
+            for base in stride(from: 0, to: values.count - 5, by: 6) {
+                result.append(VectorSample(x: CGFloat(values[base]), y: CGFloat(values[base + 1]),
+                                           pressure: CGFloat(values[base + 2]), deltaTime: CGFloat(values[base + 3]),
+                                           tiltAltitude: CGFloat(values[base + 4]), tiltAzimuth: CGFloat(values[base + 5])))
+            }
+            return result
+        }
+    }
+
+    private struct SpilledStroke: Codable {
+        /// The stroke with its samples and lattice taken out, which ride beside it at full precision.
+        var shell: VectorStroke
+        var samples: ExactSamples
+        var latticeSamples: ExactSamples?
+        var latticeParameters: [Double]
+        var latticePrecise: Bool
+        var precise: Bool
+
+        init(_ stroke: VectorStroke) {
+            var shell = stroke
+            shell.samples = StrokeSamples(channels: stroke.samples.channels)
+            shell.lattice = nil
+            self.shell = shell
+            samples = ExactSamples(stroke.samples)
+            latticeSamples = stroke.lattice.map { ExactSamples($0.samples) }
+            latticeParameters = stroke.lattice?.parameters.map(Double.init) ?? []
+            latticePrecise = stroke.lattice?.precise ?? false
+            precise = stroke.precise
+        }
+
+        var stroke: VectorStroke {
+            var stroke = shell
+            stroke.samples = samples.samples
+            stroke.precise = precise
+            stroke.lattice = latticeSamples.map {
+                DabLattice(samples: $0.samples, parameters: latticeParameters.map { CGFloat($0) }, precise: latticePrecise)
+            }
+            return stroke
+        }
+    }
+
+    private enum Persisted: Codable {
+        case stroke(SpilledStroke), text(VectorTextElement)
+        var element: VectorElement {
+            switch self {
+            case .stroke(let value): return .stroke(value.stroke)
+            case .text(let value): return .text(value)
+            }
+        }
+    }
+
+    /// Writes the strokes and text out and lets their memory go. True when written (or when there
+    /// is nothing to write); false when the write failed, and the elements stay.
+    func spill() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let removedElements, let insertedElements else { return true }
+        var items: [Persisted] = [], stay: [Int: VectorElement] = [:]
+        for (position, element) in (removedElements + insertedElements).enumerated() {
+            switch element {
+            case .stroke(let value) where Self.spillsToDisk(element): items.append(.stroke(SpilledStroke(value)))
+            case .text(let value): items.append(.text(value))
+            default: stay[position] = element
+            }
+        }
+        guard !items.isEmpty else { return true }
+        do {
+            let encoder = PropertyListEncoder()
+            encoder.outputFormat = .binary
+            let data = try encoder.encode(items)
+            let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("UndoElementRuns")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let url = file ?? directory.appendingPathComponent(UUID().uuidString)
+            try data.write(to: url, options: .atomic)
+            file = url
+            written = data.count
+        } catch { return false }
+        stayed = stay
+        self.removedElements = nil
+        self.insertedElements = nil
+        return true
+    }
+
+    /// Reads the elements back if they are on disk. False if the file could not be read.
+    func load() -> Bool { lock.lock(); defer { lock.unlock() }; return loadLocked() }
+
+    private func loadLocked() -> Bool {
+        guard removedElements == nil, let file else { return removedElements != nil }
+        guard let data = try? Data(contentsOf: file),
+              let items = try? PropertyListDecoder().decode([Persisted].self, from: data) else { return false }
+        var all: [VectorElement] = []
+        all.reserveCapacity(removedCount + insertedCount)
+        var next = items.makeIterator()
+        for position in 0..<(removedCount + insertedCount) {
+            if let element = stayed[position] { all.append(element) } else if let item = next.next() { all.append(item.element) }
+        }
+        guard all.count == removedCount + insertedCount else { return false }
+        removedElements = Array(all[0..<removedCount])
+        insertedElements = Array(all[removedCount...])
+        stayed = [:]
+        return true
     }
 }

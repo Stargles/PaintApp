@@ -1589,10 +1589,12 @@ enum VectorUndoCost {
         }
     }
 
-    /// The placed pictures one side holds and the other does not — the step's `spillables`.
-    static func kept(of deltas: [VectorElementsDelta]) -> [RasterSource] {
-        RasterUndoCost.kept(from: RasterUndoCost.sources(elements: deltas.map(\.removed)),
-                            to: RasterUndoCost.sources(elements: deltas.map(\.inserted)))
+    /// The step's `spillables`: the placed pictures one side holds and the other does not, **and the
+    /// deltas' elements themselves**, which `UndoHistory` writes to disk past the newest steps.
+    static func kept(of deltas: [VectorElementsDelta]) -> [any UndoSpillable] {
+        let pictures: [RasterSource] = RasterUndoCost.kept(from: RasterUndoCost.sources(elements: deltas.map(\.removed)),
+                                                           to: RasterUndoCost.sources(elements: deltas.map(\.inserted)))
+        return pictures + deltas.map(\.storage).filter(\.canSpill)
     }
 
     private enum Identity: Hashable {

@@ -128,6 +128,77 @@ final class VectorElementsDeltaLogicTests: XCTestCase {
                        "one slot and the stroke's own samples and pressure, and nothing else")
     }
 
+    /// TODO 16's closing figure: the largest single delta, over a 4,000-stroke cel of 60-sample strokes.
+    /// MEASURED 2026-12-03: an erase that splits one stroke is 4,896 B; Clear is 8,448,000 B (~8 MiB), which is
+    /// why a delta's elements spill (`ElementStorage`) rather than stay `.never`.
+    func testTheLargestDeltaIsAClearAndItIsOverTheSpillFloor() {
+        let old = (0..<4000).map { VectorElement.stroke(stroke($0, samples: 60)) }
+        var erased = old
+        erased.remove(at: 2000)
+        erased.insert(contentsOf: [.stroke(stroke(5000, samples: 30)), .stroke(stroke(5001, samples: 30))], at: 2000)
+        let erase = VectorUndoCost.bytes(from: old, to: erased), clear = VectorUndoCost.bytes(from: old, to: [])
+        XCTAssertLessThan(erase, UndoHistory.spillFloor, "an erase stays in memory")
+        XCTAssertGreaterThan(clear, 1 << 20, "a Clear is the step that must spill")
+        XCTAssertGreaterThanOrEqual(clear, UndoHistory.spillFloor)
+    }
+
+    func testAnElementRunWrittenToDiskComesBackExactly() throws {
+        var old = list(30)
+        // Full-precision numbers a saved project would round, and every runtime-only field.
+        var rich = VectorStroke(brush: Brush(name: "Rich", tip: .round, size: 4),
+                                color: CodableColor(red: 0.123456789, green: 0.2, blue: 0.3, alpha: 0.77),
+                                size: 4.123456789, opacity: 0.8123456789,
+                                samples: StrokeSamples([VectorSample(x: 1.0000001, y: 2.3333333, pressure: 0.3712345, deltaTime: 0.0123, tiltAltitude: 0.77, tiltAzimuth: 3.1),
+                                                        VectorSample(x: 9.7654321, y: 8.1234567, pressure: 0.6123456, deltaTime: 0.0234, tiltAltitude: 0.55, tiltAzimuth: 1.9)],
+                                                       channels: [.pressure, .deltaTime, .tiltAltitude, .tiltAzimuth]))
+        rich.precise = true
+        rich.composite = .erase
+        rich.motionGroupID = UUID(); rich.animationGroupID = UUID()
+        rich.lattice = DabLattice(samples: StrokeSamples([VectorSample(x: 1.0000003, y: 2.2, pressure: 0.4123456)], channels: .pressureOnly),
+                                  parameters: [0, 1.2345678, 2], precise: true)
+        old.append(.stroke(rich))
+        old.append(.text(VectorTextElement(id: UUID(), recipe: TextRecipe(string: "spill", typography: Typography(pointSize: 14)),
+                                      frame: TextFrame(origin: CGPoint(x: 2, y: 3), size: CGSize(width: 24, height: 16), autoSize: false))))
+        let new = Array(old[0..<10])
+        let delta = VectorElementsDelta(from: old, to: new)
+        let storage = delta.storage
+        XCTAssertTrue(storage.spill())
+        XCTAssertFalse(storage.isResident, "the elements left memory")
+        XCTAssertGreaterThan(storage.diskBytes, 0)
+        XCTAssertTrue(storage.load())
+        let back = delta.applied(.undo, to: new)
+        assertSame(back, old, "undo after a round trip through disk")
+        XCTAssertEqual(storage.diskBytes, 0, "read back, it is memory again")
+    }
+
+    /// A step that costs more than the floor, written out past the newest steps and read back by Undo.
+    func testABigStepIsWrittenOutPastTheNewestStepsAndUndoReadsItBack() {
+        let budget = MemoryBudget(totalBytes: 1 << 30)
+        budget.spiller = { $0() }
+        let history = UndoHistory(budget: budget)
+        let canvas = VectorCanvas(size: CGSize(width: 64, height: 64), elements: (0..<1500).map { .stroke(stroke($0, samples: 60)) })
+        let old = canvas.elements
+        let delta = VectorElementsDelta(from: old, to: [])
+        let cost = VectorUndoCost.bytes(of: [delta])
+        XCTAssertGreaterThan(cost, UndoHistory.spillFloor, "PREMISE: a step big enough to spill")
+        canvas.restoreElements(.redo, of: delta, changedInk: nil)
+        history.record(.init(label: .erase, cost: cost, spillables: VectorUndoCost.kept(of: [delta]),
+                             undo: { canvas.restoreElements(.undo, of: delta, changedInk: nil) },
+                             redo: { canvas.restoreElements(.redo, of: delta, changedInk: nil) }))
+        let held = budget.heldBytes
+        for _ in 0..<(UndoHistory.residentSteps + 1) {
+            history.record(.init(label: .renameLayer, cost: 64, undo: {}, redo: {}))
+        }
+        XCTAssertFalse(delta.storage.isResident, "past the newest steps the elements went to disk")
+        XCTAssertGreaterThan(held - budget.heldBytes, cost / 2, "and their bytes left the manager")
+        XCTAssertGreaterThan(budget.spills, 0)
+        for _ in 0..<(UndoHistory.residentSteps + 1) { history.undo() }
+        history.undo()
+        XCTAssertTrue(canvas.elements.count == old.count && zip(canvas.elements, old).allSatisfy { $0 == $1 },
+                      "Undo read the strokes back from disk and put every one where it was")
+        XCTAssertTrue(delta.storage.isResident)
+    }
+
     func testARecolourSharesTheGeometryAndCostsTwoSlots() {
         let old = list(500)
         var new = old

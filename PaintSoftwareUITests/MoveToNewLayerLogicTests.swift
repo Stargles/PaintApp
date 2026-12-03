@@ -473,7 +473,10 @@ final class MoveToNewLayerLogicTests: XCTestCase {
                 manager.commitVectorFloatIfNeeded()
                 let destination = try XCTUnwrap(manager.layers[sourceIndex + 1].cels[0].vector)
                 let inside = try XCTUnwrap(destination.fills.first)
-                let slots = 2 * MemoryLayout<VectorElement>.stride
+                // The step holds what the transfer removed and inserted: a Copy leaves the source list
+                // alone (one inserted element); a Move removes the fill and inserts it (or its pieces).
+                let held = (copying ? 0 : 1) + (cutting ? (copying ? 1 : 2) : 1)
+                let slots = held * MemoryLayout<VectorElement>.stride
                 var expected = 4096 + slots
                 if cutting {
                     XCTAssertGreaterThan(inside.pathData.count, 4096, "PREMISE: the actual inside archive is heap-backed")
@@ -490,9 +493,13 @@ final class MoveToNewLayerLogicTests: XCTestCase {
                     fill.pathData.withUnsafeBytes { before in inside.pathData.withUnsafeBytes { after in
                         XCTAssertEqual(before.baseAddress, after.baseAddress, "PREMISE: the uncut archive really is shared")
                     } }
+                    // A Move hands the archive from one list to the other, both in the step, so it is one
+                    // owner. A Copy leaves the source list out of the step, which cannot see it shared and
+                    // prices the archive (it errs toward the larger figure).
+                    if copying { expected += fill.pathData.count }
                 }
                 XCTAssertEqual(manager.history.undoStack.last?.cost, expected,
-                               "price actual retained archives across both lists, without recharging shared owners")
+                               "price the actual archives the step holds, once each; a Copy cannot see the source list it leaves out")
                 let destinationBytes = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(destination.render()?.cgImage)))
                 manager.undo()
                 XCTAssertEqual(manager.layers.count, 2)

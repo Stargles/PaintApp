@@ -60,6 +60,10 @@ final class UndoHistory {
         let cost: Int
         /// Picture versions the step keeps alive, which can go to disk and come back.
         var spillables: [any UndoSpillable] = []
+        /// The picture versions among `spillables`; they spill on their own through `RasterResidency`.
+        var pictures: [any UndoSpillable] { spillables.filter { !($0 is ElementStorage) } }
+        /// The deltas' elements among `spillables`, which this history writes to disk itself.
+        var runs: [ElementStorage] { spillables.compactMap { $0 as? ElementStorage } }
         var prepareUndo: () -> Bool = { true }
         var prepareRedo: () -> Bool = { true }
         let undo: () -> Void
@@ -69,9 +73,14 @@ final class UndoHistory {
     /// One step and its charges in the memory manager: what its closures hold, and its pictures.
     private struct Step {
         let action: Action
+        var canSpillCharge: Bool { !action.runs.isEmpty && action.cost >= UndoHistory.spillFloor }
         let charge: MemoryBudget.Entry?
         let pictures: MemoryBudget.Entry?
-        var pictureBytes: Int { action.spillables.reduce(0) { UndoCost.addingCost($0, $1.spillableBytes) } }
+        /// The pictures only; a delta's elements are `runs`, charged in `charge` and spilled with it.
+        var pictureBytes: Int { action.pictures.reduce(0) { UndoCost.addingCost($0, $1.spillableBytes) } }
+        var runs: [ElementStorage] { action.runs }
+        /// What the step's elements keep on disk now.
+        var runBytes: Int { runs.reduce(0) { UndoCost.addingCost($0, $1.diskBytes) } }
     }
 
     private var undoSteps: [Step] = []
@@ -112,7 +121,7 @@ final class UndoHistory {
     /// them, and what `spillLimit` bounds.
     var spilledBytes: Int {
         [undoSteps, redoSteps].reduce(0) { sum, stack in
-            stack.dropLast(Self.residentSteps).reduce(sum) { UndoCost.addingCost($0, $1.pictureBytes) }
+            stack.dropLast(Self.residentSteps).reduce(sum) { UndoCost.addingCost($0, UndoCost.addingCost($1.pictureBytes, $1.runBytes)) }
         }
     }
 
@@ -147,10 +156,11 @@ final class UndoHistory {
             onStacksChanged?()
             return
         }
-        undoSteps.last?.charge?.setNextUse(.unlikely)
-        undoSteps.append(Step(action: action, charge: charge(action.cost, newest: true),
+        stateCharge(undoSteps.last, .unlikely)
+        undoSteps.append(Step(action: action, charge: charge(action, newest: true),
                               pictures: pictures(of: action)))
         restatePictures()
+        restateCharges()
         dropOldestPastTheDiskLimit()
     }
 
@@ -188,13 +198,14 @@ final class UndoHistory {
     /// stack is empty — the caller's signal for whether to raise an "Undid …" notice at all.
     @discardableResult
     func undo() -> HistoryActionLabel? {
-        guard let step = undoSteps.last, step.action.prepareUndo() else { return nil }
+        guard let step = undoSteps.last, step.runs.allSatisfy({ $0.load() }), step.action.prepareUndo() else { return nil }
         undoSteps.removeLast()
         step.action.undo()
-        step.charge?.setNextUse(.unlikely)
-        undoSteps.last?.charge?.setNextUse(.now)
+        stateCharge(step, .unlikely)
+        stateCharge(undoSteps.last, .now)
         redoSteps.append(step)
         restatePictures()
+        restateCharges()
         return step.action.label
     }
 
@@ -202,13 +213,14 @@ final class UndoHistory {
     /// if there is nothing to redo.
     @discardableResult
     func redo() -> HistoryActionLabel? {
-        guard let step = redoSteps.last, step.action.prepareRedo() else { return nil }
+        guard let step = redoSteps.last, step.runs.allSatisfy({ $0.load() }), step.action.prepareRedo() else { return nil }
         redoSteps.removeLast()
         step.action.redo()
-        undoSteps.last?.charge?.setNextUse(.unlikely)
-        step.charge?.setNextUse(.now)
+        stateCharge(undoSteps.last, .unlikely)
+        stateCharge(step, .now)
         undoSteps.append(step)
         restatePictures()
+        restateCharges()
         return step.action.label
     }
 
@@ -223,20 +235,53 @@ final class UndoHistory {
 
     private static func isTrustedCost(_ action: Action) -> Bool { action.cost >= 0 && action.cost < Int.max }
 
-    /// The step's charge: never comes back and cannot be written out, so the manager counts it and never
-    /// takes it — eviction has nothing to free.
-    private func charge(_ bytes: Int, newest: Bool) -> MemoryBudget.Entry? {
-        guard bytes > 0 else { return nil }
-        let entry = budget.entry(Self.budgetName, nextUse: newest ? .now : .unlikely, comesBack: .never, evict: {})
-        entry.update(bytes: bytes)
+    /// The step's charge. For most steps it never comes back and cannot be written out, so the manager
+    /// counts it and never takes it. **A step that holds a delta's elements and costs `spillFloor` or more**
+    /// says how it spills (`ElementStorage`), and is written out once it falls past the newest steps
+    /// (`restateCharges`) — memory never refuses, it spills (owner). Written, its bytes leave the manager.
+    private func charge(_ action: Action, newest: Bool) -> MemoryBudget.Entry? {
+        guard action.cost > 0 else { return nil }
+        let runs = action.runs
+        let spills = !runs.isEmpty && action.cost >= Self.spillFloor
+        let entry = budget.entry(Self.budgetName, nextUse: newest ? .now : .unlikely, comesBack: .never,
+                                 spill: spills ? { runs.allSatisfy { $0.spill() } } : nil, evict: {})
+        entry.update(bytes: action.cost)
         return entry
+    }
+
+    /// The least a step costs to be worth writing out: a stroke or a small erase stays in memory.
+    static let spillFloor = 256 << 10
+
+    /// States a step's charge. A step that can spill is stated by `restateCharges` (a window of the newest
+    /// steps), not by being the previous top, so it is left alone here.
+    private func stateCharge(_ step: Step?, _ nextUse: MemoryBudget.NextUse) {
+        guard let step, let charge = step.charge else { return }
+        if step.canSpillCharge { return }
+        charge.setNextUse(nextUse)
+    }
+
+    /// Like `restatePictures`, for the steps whose elements can go to disk: the `residentSteps` newest of
+    /// each stack are wanted (charged again if they were written out and have been read back), the rest
+    /// `.unlikely`, which is the manager's cue to write them.
+    private func restateCharges() {
+        for stack in [undoSteps, redoSteps] {
+            for (depth, step) in stack.reversed().prefix(Self.residentSteps + 2).enumerated() where step.canSpillCharge {
+                guard let charge = step.charge else { continue }
+                if depth < Self.residentSteps {
+                    charge.setNextUse(.soon(rank: depth))
+                    if charge.bytes == 0, step.runs.allSatisfy(\.isResident) { charge.update(bytes: step.action.cost) }
+                } else {
+                    charge.setNextUse(.unlikely)
+                }
+            }
+        }
     }
 
     /// A step's pictures, as one uncharged entry (`RasterResidency` counts their bytes): named so the
     /// manager knows what spilling them would free, and how — each `UndoSpillable` writes itself out.
     private func pictures(of action: Action) -> MemoryBudget.Entry? {
-        guard !action.spillables.isEmpty else { return nil }
-        let spillables = action.spillables
+        let spillables = action.pictures
+        guard !spillables.isEmpty else { return nil }
         let write = { spillables.allSatisfy { $0.spill() } }
         // Taken for room, it is written out (as R3, off the asker's thread) rather than lost: the pictures
         // are the artist's work, and disk is where they go when memory is wanted.
@@ -277,7 +322,8 @@ final class UndoHistory {
         var over = spilledBytes - limit
         let spilled = undoSteps.dropLast(Self.residentSteps)
         while over > 0, drop < spilled.count {
-            over -= spilled[spilled.startIndex + drop].pictureBytes
+            let step = spilled[spilled.startIndex + drop]
+            over -= UndoCost.addingCost(step.pictureBytes, step.runBytes)
             drop += 1
         }
         guard drop > 0 else { return }

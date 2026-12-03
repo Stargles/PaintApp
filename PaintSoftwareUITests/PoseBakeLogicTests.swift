@@ -571,9 +571,13 @@ final class PoseBakeLogicTests: XCTestCase {
             XCTAssertEqual(ink.elements.count, copying ? 1 : 0)
             if copying { XCTAssertEqual(ink.contentVersion, sourceVersion, "Duplicate never rewrites its source") }
             XCTAssertEqual(manager.history.undoStack.count, 1)
+            // A Move holds the source stroke and its translated copy, which share the rest/pressure owners
+            // (two slots). A Copy leaves the source list out of the step, so the step holds one slot and
+            // prices the owners it cannot see shared: rest points and pressures, one of each per sample.
+            let owners = copying ? 3 * (MemoryLayout<CGPoint>.stride + MemoryLayout<CGFloat>.stride) : 0
             XCTAssertEqual(manager.history.undoStack.last?.cost,
-                4096 + 2 * MemoryLayout<VectorElement>.stride + 3 * MemoryLayout<CGPoint>.stride,
-                "the translated spine is a new buffer; its retained rest/pressure owners are shared with the source")
+                4096 + (copying ? 1 : 2) * MemoryLayout<VectorElement>.stride + 3 * MemoryLayout<CGPoint>.stride + owners,
+                "the translated spine is a new buffer; a Move shares the rest/pressure owners with the source it removes")
             manager.currentFrame = 20
             manager.undo()
             XCTAssertEqual(manager.currentFrame, 11, "structural undo clamps a playhead beyond this twelve-frame scene")
