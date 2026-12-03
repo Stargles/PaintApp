@@ -11,17 +11,6 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
-14. **Stroke flicker after lifting is STILL on the iPad (owner, Dec 2, build `a56856d3`).** *"Stroke flickering after i set
-   it is STILL here. I believe you said you fixed this last time. It is not. The fact that this broken version was able
-   to get onto my ipad in the first place after passing the gate is a failiure. Whatever regression test was set up to
-   catch stroke flicker either was not made or is broken."* (Item 7's Nov 27 fix: `retireUnlandedInk`,
-   `maskUnderPicture`, `InkContinuityProbe`/`InkContinuityUITests`.) Find why the test passes while the iPad flickers
-   (wrong path, wrong brush, wrong canvas size, sim vs device timing, memory-refused renders?), make it fail on the
-   owner's conditions (5000² Test1-sized scene, translucent brush, several quick strokes), fix the cause, and put the
-   check in the install gate.
-   **Owner, Dec 2 on `3be42ffc` (TODO 13's build): flicker appears gone** — *"I will let you know if it is ever back."*
-   Likely cause: refused R1 renders (removed by 13). Left: why the old test missed it, a test red before 3be42ffc and
-   green on main, and the check in the playcheck gate.
 15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
    switch between this layer and all visible layers. In all layers it selects everything in the visible layers. Then
    the user can for example move it or edit it etc."* A selection in "All visible layers" covers the content of every

@@ -2941,3 +2941,10 @@ live fit/committed/pinch product before the final commit clamp. The sibling obje
 all equivalent derived dimensions. Correct the shared scale policy within the existing shape
 owner, with finite geometry/hit checks and the public shape workflow; no new gesture state and no
 attribution to the owner's drawing/erasing crash.
+
+## InkContinuityUITests.testNoCommittedFrameLacksTheStrokeAtTheIPadsPace — red once under load (Dec 2)
+
+Red in a Release class run (line 68, a bare `XCTAssertTrue` with no message) while another worker's build held the machine
+(CPU ~49 % idle); green twice alone in Release on the same bytes. Timing, not a regression, until it repeats warm. Give
+the assertion a message (what dipped, at which stroke) the next time the file is touched.
+
