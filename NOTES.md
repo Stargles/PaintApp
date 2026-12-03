@@ -1,39 +1,36 @@
 # NOTES — TODO 14, stroke flicker after lift (tmp/dec2-flicker)
 
 ## Goal and done-bar
-TODO 14: find why InkContinuityUITests passes while the iPad flickers; a test that fails on main under the
-owner's conditions (5000², translucent brush, quick strokes, multi-layer, Release; with and without
--uiTestAppLimitMiB/-uiTestBallastMiB); fix root cause (one rule: screen shows last complete picture until the
-new one is whole, reuse existing mechanism); flicker phase in PlaycheckGateUITests. Done-bar: AGENTS.md
-"bar for done" + playcheck GREEN incl. flicker phase; fast tier Debug+Release; no merge, no install.
+Coordinator update (owner: flicker gone on 3be42ffc): answer why InkContinuityUITests missed it; a test red on a
+pre-3be42ffc commit under the nearly-full seam and green on main; NO speculative fix if main is clean; flicker check
+in the playcheck gate. Done-bar: fast tier Debug+Release reconciled, check-ui-* clean, touched UI classes run,
+playcheck GREEN incl. the new phase, pbxproj dup check [], mutation of the new assertions, NOTES deleted. No merge/install.
 
 ## State
-Branch tmp/dec2-flicker from origin/main 5a1bef17. 70c60bd6: probe watches every lifted stroke (not truncated by the
-next strokeBegan); 3 owner-scene quick-stroke tests in InkContinuityUITests + helper layQuickTranslucentStrokes in
-PaintUITestCase. Sim: dec2-flicker-ipad9 (udid in evidence/udid). Evidence: ~/PaintWork/dec2-flicker-evidence/
-(recordrun.sh = simctl recordVideo around a test; strips.py/scan.py = per-frame greys from the video).
-RESULT on main (Release): all 3 owner-scene tests GREEN (6 watched, 0 dips), and the simulator's own screen
-recording (render-server output, ~60 fps) shows NO transient along any stroke, no pressure / nearly full / iPad pace.
+Branch tmp/dec2-flicker. c7a2301a = gate change (PlaycheckGateUITests phase "6 quick strokes"; nearly-full test at
+1300 MiB ballast; watched==6). Earlier: 70c60bd6 probe watches every lifted stroke. Sims: udid (playcheck),
+udid2 (mutation) in ~/PaintWork/dec2-flicker-evidence/. Mutation worktree ~/PaintWork/PaintApp-dec2-flicker-mut
+(detached c7a2301a + "never retire held ink" under -uiTestInkProbe) — delete when done.
+Running: Release playcheck (evidence/playcheck.out), mutation run (evidence/mut1.log).
 
 ## Decisions and why
-(none yet)
+- No app fix: main shows no flicker (probe + simctl screen recording) under no pressure, iPad pace, nearly full.
+- Ballast 1300: old a56856d3 (+ cherry-picked 9e3c7141 seam) -> 3400 R1 refusals, strokes faint, watched 0 = RED;
+  main at 1300 -> no R1 refusal, watched 6 dips 0 = GREEN. At 850/1100 old is green (no R1 refusal).
+- Playcheck phase sits right after "bake" (canvas still at fit, so paper-relative stroke positions hold).
 
 ## Dead ends
-- lines.py (crop with -ss before -i + 3-row crop) gave garbage transients; use strips.py/scan.py (no -ss).
-- Owner's iPad flight-20261201-014231 (a56856d3, Test1): every lift held->retired in 20-50 ms via
-  committedRender memo; no notHeld/dropped; strokes interleaved with 2-finger nav touches (tiny pans).
+- Screen-recording scan (scan.py) produced false "transients" in some movies (misaligned frames near app
+  launch/exit); always confirm by tiling frames with ffmpeg.
+- Old build at 850/1100/1200/1250 ballast: no visible flicker in the recording either.
 
 ## Live hypotheses
-- Step 1 (from reading): InkContinuityUITests is in NO gate — playcheck runs only PlaycheckGateUITests (draws no
-  stroke); fast tier runs no XCUITest. Test uses default small canvas, 1 vector layer, waits for sandwich rest
-  between strokes (never quick strokes), Debug. Probe settles the previous stroke's watch on the next
-  strokeBegan, watches only the current stroke's middle pixel + one paper point (not the layer's other ink),
-  and reads the model layer tree via layer.render(in:) after CA commit, not the server's frame.
-- Candidate causes: R1 render refused under memory (3be42ffc); sandwich rest<->hosts hand-off on multi-layer;
-  WindowSurfaceView back-surface isInUse 500 ms wait timing out.
+- None open on main. Probe reads the model layer tree (layer.render(in:)), not the render server.
 
 ## Gotchas
-- graphify-out/graph.json exists only in the main tree; run graphify from /Users/juliapark/Desktop/Kevin.P/PaintSoftware.
+- graphify-out/graph.json only in the main tree.
+- simctl recordVideo is portrait 1620x2160 for the landscape app: video (vx,vy) = (1620-Y, X).
 
 ## Next step
-Read 3be42ffc diff for R1 refusal path; build an owner-conditions variant of InkContinuityUITests.
+Read playcheck.out and mut1.log; then fast tier Debug and Release (docs/TESTING.md command, own sim), run
+InkContinuityUITests whole, pbxproj check, delete NOTES.md, delete sims/mut worktree/evidence not cited.
