@@ -76,7 +76,7 @@ it resolves `graphify` from PATH and fails open.
 its first section is the paste block. Keep it one file; rewrite the paste block when you close a pass, do
 not append. [TODO.md](TODO.md) is **the owner's asks, live** — record them when they arrive, delete them
 when done and merged; [BUGS.md](BUGS.md) is what *we* find. **At most three items in flight at once**,
-unless the extras need no simulator. TODO's **"Later"** items (28), (30) each need a design conversation
+unless the extras need no simulator. TODO's **"Later"** items (28), (30)–(32) each need a design conversation
 with the owner before they start.
 
 Specs under [docs/](docs/) — read a spec's rulings rather than re-deriving them, and prune docs rather than
