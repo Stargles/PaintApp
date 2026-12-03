@@ -18,15 +18,13 @@ trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `
 (resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
 Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
 **State, Dec 3 night:** owner asleep until ~11am — **iPad locked, no device runs**; no owner input needed overnight.
-`2ab32878` STAGED (select stages 1–2). **TODO 17 MERGED `f08c86b0`** (Release tier 5820 green incl. the two new UI
-tests). **Its gate is not green, so it is NOT staged:** playcheck on that code ran red (To Cross eraser, line 130),
-green, red (memory 1168.7 > 1165 MiB at the Erase step) — all with load average 170–290 from the TODO 18 worker's runs.
-Both reds are in BUGS.md / told to the TODO 18 worker. Next: rerun `~/PaintWork/rel.sh` (worktree `PaintApp-rel` on
-`tmp/rel` already exists at `f08c86b0`) once the machine is quiet; stage only on GREEN, never retry-until-green.
-**In flight:** TODO 18 repairs (1) stale ring `.unlikely` + (2) effect mask off main + the A/B table, worker on
-`tmp/dec3-s18` (NOTES.md there). **Next, in order:** revive `tmp/nov28-s5` as TODO 18 repair (3) when the 5-hour window
-allows; TODO 15 stage 3 (hand-off `~/PaintWork/dec2-selall-evidence/NOTES-stage2.md`); 19 HSL; 16. Brief every worker:
-get_usage's `context` is the orchestrator's, read only the plan windows.
+`2ab32878` is the last installed build. **TODO 17 merged `f08c86b0`, but main is RED on the gate** (TODO 18 note):
+nothing staged. Repairs (1)+(2) done on `tmp/dec3-s18` (switch back to Normal settles in 1.1 s; mask work off main; A/B
+in SCHEDULER_DESIGN §10 — main still loses on bake per frame ×2.3 and steady memory). **In flight:** (a) S5 worker,
+porting `tmp/nov28-s5` onto `tmp/dec3-s18` and owning main's gate red; merge when the playcheck is green incl. the
+effect phase and the A/B wins every axis; (b) TODO 15 stages 3–4 worker on `tmp/dec3-selall3`. Then: rel.sh (worktree
+`PaintApp-rel` exists — recreate it from origin/main if gone), 19 HSL, 16, the regression sweep, the good-state
+confirmation. Brief every worker: get_usage's `context` is the orchestrator's, read only the plan windows.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 

@@ -46,6 +46,11 @@ Numbers are stable; a gap is a finished item.
    (4) the streaming bake encoder parked on `tmp/dec3-s18-stream-wip` `f9f22060` (needs S5 first).
    `EffectSwitchSettleUITests` (red on main) is the stall's test. Base worktree `~/PaintWork/PaintApp-dec3-s18-base`
    (`5e5bf15a`) and simulator `4140E1E9-…` kept for the A/B.
+   **Dec 3, night — main is red on the install gate:** since TODO 17 merged (`f08c86b0`) the playcheck failed 3 of 4
+   runs (memory 1168.7 at Erase, 1203.6 at "4 undos" with load ~25; one To Cross eraser miss); `2ab32878` was green at
+   1122 MiB. Nothing after `2ab32878` is staged until it is green. The S5 worker owns it (evidence
+   `~/PaintWork/dec3-s18-evidence/main-gate-f08c86b0/`). Orchestrator: S5 is built on `tmp/dec3-s18`; the branch merges
+   only when the playcheck is green including the new effect phase.
 19. **Add HSL beside HSV (owner, Dec 3, new feature).** *"theres an hsv but no hsl so add that"* — an HSL adjustment with
    the same masking rule as (17), reusing the HSV effect's path (one effect family, not a copy).
 15. **Select menu: "This layer / All visible layers" switch (owner, Dec 2, new feature).** *"in the select menu make a
