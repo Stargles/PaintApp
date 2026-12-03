@@ -394,4 +394,221 @@ final class SelectionLayerScopeLogicTests: XCTestCase {
         XCTAssertGreaterThan(try alpha(manager, layer: 0, at: CGPoint(x: 32, y: 30)), 200)
         XCTAssertGreaterThan(try alpha(manager, layer: 1, at: CGPoint(x: 32, y: 32)), 200)
     }
+
+    // MARK: - Edit band across layers (TODO 15 stage 4)
+
+    private let black = CodableColor(red: 0, green: 0, blue: 0, alpha: 1)
+    private let red = CodableColor(red: 1, green: 0, blue: 0, alpha: 1)
+
+    /// A red raster layer at 0, then **two vector layers** (1 and 2), each with one black stroke inside
+    /// the loop — a 6 pt line at y 24 on layer 1 and a 10 pt line at y 44 on layer 2 — the switch on,
+    /// the membership Enclosed (so no stroke is split and every id stays), the loop round both lines.
+    private func editFixture() throws -> (manager: CanvasManager, strokes: [Int: UUID]) {
+        let (manager, _, first) = fixture()
+        // The fixture's stroke (y 32) becomes layer 1's line: replace it so the two lines are apart.
+        let one = try XCTUnwrap(manager.layers[first].cels[0].vector)
+        one.restoreElements([], changedInk: nil, rewriting: [])
+        func line(_ y: CGFloat, _ size: CGFloat) -> VectorStroke {
+            VectorStroke(id: UUID(), brush: TestBrushes.hardRound, color: black, size: size, opacity: 1,
+                         samples: [VectorSample(x: 16, y: y, pressure: 1), VectorSample(x: 32, y: y, pressure: 1),
+                                   VectorSample(x: 48, y: y, pressure: 1)], composite: .paint)
+        }
+        let a = line(24, 6), b = line(44, 10)
+        one.addStroke(a)
+        manager.addVectorLayer()
+        let second = manager.currentLayerIndex
+        try XCTUnwrap(manager.layers[second].cels[0].vector).addStroke(b)
+        manager.selectionMembership = .enclosed
+        select(manager, CGRect(x: 8, y: 12, width: 48, height: 44))
+        manager.selectionLayerScope = .allVisibleLayers
+        return (manager, [first: a.id, second: b.id])
+    }
+
+    /// A layer's shown cel flattened: the pixel at `point`, as RGBA.
+    private func pixel(_ manager: CanvasManager, layer: Int, at point: CGPoint) throws -> [UInt8] {
+        let image = try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[layer].cels[0], canvasSize: Self.size))
+        let cg = try XCTUnwrap(image.cgImage)
+        let bytes = try XCTUnwrap(CanvasFixture.rgbaBytes(cg))
+        let i = (Int(point.y) * cg.width + Int(point.x)) * 4
+        return Array(bytes[i..<i + 4])
+    }
+
+    private func stroke(_ manager: CanvasManager, layer: Int) throws -> VectorStroke {
+        try XCTUnwrap(manager.layers[layer].cels[0].vector?.elements.compactMap(\.stroke).first)
+    }
+
+    /// The live window's own picture at `point`, as RGBA — what the host draws while the finger is down.
+    private func heldPixel(_ edit: LiveCelContentEdit, at point: CGPoint) throws -> [UInt8] {
+        let shown = try XCTUnwrap(edit.presentation(placement: .identity), "the window has a picture")
+        let cg = try XCTUnwrap(shown.image.cgImage)
+        let bytes = try XCTUnwrap(CanvasFixture.rgbaBytes(cg))
+        let x = Int(point.x - shown.window.minX), y = Int(point.y - shown.window.minY)
+        let i = (y * cg.width + x) * 4
+        return Array(bytes[i..<i + 4])
+    }
+
+    func testAColourDragAcrossLayersHoldsOneWindowPerVectorCelAndWritesNothingUntilRelease() throws {
+        let (manager, _) = try editFixture()
+        let steps = manager.history.undoStack.count
+        var moved = 0
+        manager.onHeldPictureMoved = { moved += 1 }
+
+        manager.previewSelectionEdit(.color(red))
+
+        XCTAssertEqual(Set(manager.liveCelContentEdits.map(\.layerID)), [manager.layers[1].id, manager.layers[2].id],
+                       "one held window per taken vector layer, and none for the raster layer")
+        XCTAssertEqual(Set(manager.heldHostLayerIndices), [1, 2], "both vector hosts keep drawing while it is held")
+        XCTAssertEqual(moved, 1, "a tick tells the canvas once, not once per layer")
+        XCTAssertEqual(try stroke(manager, layer: 1).color, black, "nothing is written to layer 1")
+        XCTAssertEqual(try stroke(manager, layer: 2).color, black, "nor to layer 2")
+        XCTAssertEqual(manager.history.undoStack.count, steps, "no undo step during the drag")
+        let first = try XCTUnwrap(manager.liveCelContentEdit(onLayer: manager.layers[1].id))
+        let second = try XCTUnwrap(manager.liveCelContentEdit(onLayer: manager.layers[2].id))
+        XCTAssertEqual(try heldPixel(first, at: CGPoint(x: 32, y: 24)).prefix(3), [255, 0, 0], "layer 1's window draws red")
+        XCTAssertEqual(try heldPixel(second, at: CGPoint(x: 32, y: 44)).prefix(3), [255, 0, 0], "layer 2's window draws red")
+
+        manager.previewSelectionEdit(.color(CodableColor(red: 0, green: 0, blue: 1, alpha: 1)))
+        XCTAssertEqual(moved, 2)
+        XCTAssertEqual(manager.liveCelContentEdits.map(\.tick), [2, 2], "every window moved on the second tick")
+        XCTAssertEqual(try heldPixel(try XCTUnwrap(manager.liveCelContentEdit(onLayer: manager.layers[2].id)),
+                                     at: CGPoint(x: 32, y: 44)).prefix(3), [0, 0, 255], "the newest value, not the first")
+    }
+
+    func testReleaseWritesBothLayersAsOneStepAndOneUndoRestoresBoth() throws {
+        let (manager, ids) = try editFixture()
+        let steps = manager.history.undoStack.count
+        manager.previewSelectionEdit(.color(red))
+
+        XCTAssertTrue(manager.commitSelectionEdit(), "release commits")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one step for both layers, never one per layer")
+        XCTAssertEqual(manager.history.undoStack.last?.label, .recolorSelection)
+        XCTAssertTrue(manager.liveCelContentEdits.isEmpty, "the windows are gone")
+        for layer in [1, 2] {
+            XCTAssertEqual(try stroke(manager, layer: layer).color, red, "layer \(layer) is red")
+            XCTAssertEqual(try stroke(manager, layer: layer).id, ids[layer], "an edit in place: the id is kept")
+        }
+        XCTAssertGreaterThan(try pixel(manager, layer: 1, at: CGPoint(x: 32, y: 24))[0], 200, "layer 1 draws red")
+        XCTAssertEqual(try pixel(manager, layer: 1, at: CGPoint(x: 32, y: 24))[1], 0)
+        XCTAssertGreaterThan(try pixel(manager, layer: 2, at: CGPoint(x: 32, y: 44))[0], 200, "layer 2 draws red")
+
+        manager.undo()
+        XCTAssertEqual(manager.history.undoStack.count, steps, "one Undo takes the whole edit back")
+        for layer in [1, 2] { XCTAssertEqual(try stroke(manager, layer: layer).color, black, "layer \(layer) is black again") }
+        XCTAssertEqual(try pixel(manager, layer: 2, at: CGPoint(x: 32, y: 44))[0], 0, "and draws black")
+        manager.redo()
+        for layer in [1, 2] { XCTAssertEqual(try stroke(manager, layer: layer).color, red, "Redo: layer \(layer) red") }
+    }
+
+    func testSizeAndOpacityAcrossLayersEachCommitOneStepOnBothLayers() throws {
+        let (manager, _) = try editFixture()
+        let steps = manager.history.undoStack.count
+        XCTAssertEqual(try pixel(manager, layer: 1, at: CGPoint(x: 32, y: 32))[3], 0, "precondition: a 6 pt line misses y 32")
+
+        manager.previewSelectionEdit(.size(20))
+        XCTAssertTrue(manager.commitSelectionEdit())
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1)
+        XCTAssertEqual(try stroke(manager, layer: 1).size, 20)
+        XCTAssertEqual(try stroke(manager, layer: 2).size, 20)
+        XCTAssertGreaterThan(try pixel(manager, layer: 1, at: CGPoint(x: 32, y: 32))[3], 200, "the 20 pt line now covers y 32")
+
+        manager.previewSelectionEdit(.opacity(0.5))
+        XCTAssertTrue(manager.commitSelectionEdit())
+        XCTAssertEqual(manager.history.undoStack.count, steps + 2)
+        XCTAssertEqual(try stroke(manager, layer: 1).opacity, 0.5)
+        XCTAssertEqual(try stroke(manager, layer: 2).opacity, 0.5)
+
+        manager.undo()
+        XCTAssertEqual(try stroke(manager, layer: 1).opacity, 1, "one Undo: opacity back on layer 1")
+        XCTAssertEqual(try stroke(manager, layer: 2).opacity, 1, "and on layer 2")
+        XCTAssertEqual(try stroke(manager, layer: 2).size, 20, "Size is its own step")
+    }
+
+    func testTheRasterLayerInTheSelectionIsUntouchedByTheVectorStyles() throws {
+        let (manager, _) = try editFixture()
+        let rasterBefore = try pixel(manager, layer: 0, at: CGPoint(x: 32, y: 24))
+        let rasterBaked = manager.layers[0].cels[0].bakedImage
+        XCTAssertGreaterThan(rasterBefore[0], 200, "precondition: the raster layer is red paper in the loop")
+        let stepsBefore = manager.history.undoStack.count
+
+        manager.previewSelectionEdit(.color(CodableColor(red: 0, green: 1, blue: 0, alpha: 1)))
+        XCTAssertFalse(manager.liveCelContentEdits.contains { $0.layerID == manager.layers[0].id },
+                       "the raster layer gets no window")
+        XCTAssertTrue(manager.commitSelectionEdit())
+        manager.previewSelectionEdit(.size(30))
+        XCTAssertTrue(manager.commitSelectionEdit())
+        manager.applyBrushToSelection()
+
+        XCTAssertEqual(try pixel(manager, layer: 0, at: CGPoint(x: 32, y: 24)), rasterBefore,
+                       "Colour, Size and Brush leave the raster layer's pixels alone")
+        XCTAssertTrue(manager.layers[0].cels[0].bakedImage === rasterBaked, "and its stored picture is the same object")
+        XCTAssertEqual(manager.history.undoStack.count, stepsBefore + 2, "the raster layer adds no step of its own")
+    }
+
+    func testTheReadoutTalliesEveryTakenLayersInkAndSaysMixed() throws {
+        let (manager, _) = try editFixture()
+        let style = manager.selectionStyle
+        XCTAssertEqual(style.color, black)
+        XCTAssertFalse(style.colorIsMixed)
+        XCTAssertTrue(style.sizeIsMixed, "6 pt on one layer and 10 pt on the other: Mixed across layers")
+        XCTAssertNil(manager.selectionEditUnavailableReason, "a vector layer is taken, so the band is on")
+
+        manager.selectionLayerScope = .thisLayer
+        XCTAssertFalse(manager.selectionStyle.sizeIsMixed, "This layer reads only the active layer's line")
+    }
+
+    func testTheBandIsRefusedWhenNoTakenLayerIsVector() throws {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        CanvasFixture.setBakedContent(manager, layerIndex: 0,
+                                      CanvasFixture.solidImage(.red, rect: CGRect(origin: .zero, size: Self.size)))
+        select(manager, CGRect(x: 8, y: 8, width: 48, height: 48))
+        manager.selectionLayerScope = .allVisibleLayers
+        XCTAssertEqual(manager.selectionEditUnavailableReason, "Colour, Size and Opacity work on vector layers only.")
+        XCTAssertEqual(manager.applyBrushUnavailableReason, "Apply Brush works on vector layers only.")
+        manager.previewSelectionEdit(.color(red))
+        XCTAssertNil(manager.selectionEdit, "no session opens")
+        XCTAssertTrue(manager.liveCelContentEdits.isEmpty)
+    }
+
+    func testBrushAcrossLayersRepointsEveryLayersStrokesAsOneStep() throws {
+        let (manager, _) = try editFixture()
+        let picked = Brush(id: UUID(), name: "Soft sparse", tip: .round, size: 8,
+                           dab: BrushDabSettings(spacing: 0.7, hardness: 0.05))
+        manager.selectPreset(picked, for: .brush)
+        let steps = manager.history.undoStack.count
+
+        manager.applyBrushToSelection()
+
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one step for both layers")
+        XCTAssertEqual(manager.history.undoStack.last?.label, .applyBrushToSelection)
+        for layer in [1, 2] { XCTAssertEqual(try stroke(manager, layer: layer).brush, picked, "layer \(layer) re-pointed") }
+        manager.undo()
+        for layer in [1, 2] {
+            XCTAssertEqual(try stroke(manager, layer: layer).brush, TestBrushes.hardRound, "Undo: layer \(layer) back")
+        }
+    }
+
+    func testClearingTheSelectionMidDragThrowsEveryWindowAwayAndWritesNothing() throws {
+        let (manager, _) = try editFixture()
+        let steps = manager.history.undoStack.count
+        manager.previewSelectionEdit(.color(red))
+        XCTAssertEqual(manager.liveCelContentEdits.count, 2)
+
+        manager.deselect()
+
+        XCTAssertNil(manager.selectionEdit)
+        XCTAssertTrue(manager.liveCelContentEdits.isEmpty, "every window is gone")
+        XCTAssertEqual(manager.history.undoStack.count, steps)
+        for layer in [1, 2] { XCTAssertEqual(try stroke(manager, layer: layer).color, black) }
+    }
+
+    func testASpanningDragSurvivesTheActiveLayerChangingButNotTheFrame() throws {
+        let (manager, _) = try editFixture()
+        manager.previewSelectionEdit(.color(red))
+        manager.currentLayerIndex = 0
+        XCTAssertNotNil(manager.selectionEdit, "a spanning drag belongs to no one layer")
+        XCTAssertEqual(manager.liveCelContentEdits.count, 2)
+        XCTAssertTrue(manager.commitSelectionEdit())
+        XCTAssertEqual(try stroke(manager, layer: 1).color, red)
+        XCTAssertEqual(try stroke(manager, layer: 2).color, red)
+    }
 }

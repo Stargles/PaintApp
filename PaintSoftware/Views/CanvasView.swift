@@ -2225,8 +2225,7 @@ struct CanvasView: UIViewRepresentable {
             for (layerID, host) in layerHosts {
                 let celID = canvasManager.liveFill?.layerID == layerID ? canvasManager.liveFill?.celID : nil
                 moved = showLiveFill(on: host, layerID: layerID, celID: celID) || moved
-                let editedCelID = canvasManager.liveCelContentEdit?.layerID == layerID
-                    ? canvasManager.liveCelContentEdit?.celID : nil
+                let editedCelID = canvasManager.liveCelContentEdit(onLayer: layerID)?.celID
                 moved = showLiveCelContentEdit(on: host, layerID: layerID, celID: editedCelID) || moved
             }
             if moved {
@@ -2414,16 +2413,16 @@ struct CanvasView: UIViewRepresentable {
                     bounds = bounds.union(source.bounds)
                 }
             }
-            if let edit = canvasManager.liveCelContentEdit, edit.procedure?.isResolved != false,
-               let index = canvasManager.layers.firstIndex(where: { $0.id == edit.layerID }),
-               let celIndex = canvasManager.displayedCelIndex(inLayer: index, atFrame: canvasManager.currentFrame),
-               canvasManager.layers[index].cels[celIndex].id == edit.celID {
+            for edit in canvasManager.liveCelContentEdits where edit.procedure?.isResolved != false {
+                guard let index = canvasManager.layers.firstIndex(where: { $0.id == edit.layerID }),
+                      let celIndex = canvasManager.displayedCelIndex(inLayer: index, atFrame: canvasManager.currentFrame),
+                      canvasManager.layers[index].cels[celIndex].id == edit.celID else { continue }
                 var value = values[edit.layerID] ?? PixelOps.CelDisplay()
                 let placement = canvasManager.celContentPlacement(forLayerID: edit.layerID)
                 value.drawOverlays = edit.displaySource(placement: placement, canvasSize: size)
                 values[edit.layerID] = value
                 bounds = bounds.union(edit.displayedBounds(placement: placement))
-                liquify = edit.procedure.map { ($0, index, edit.layerID, edit.celID) }
+                if let procedure = edit.procedure { liquify = (procedure, index, edit.layerID, edit.celID) }
             }
             if let fill = canvasManager.liveFill, let render = fill.render {
                 var value = values[fill.layerID] ?? PixelOps.CelDisplay()
@@ -2649,13 +2648,13 @@ struct CanvasView: UIViewRepresentable {
         }
 
         /// Shows on `host` the live element edit's window when it is on `celID` of `layerID`, and
-        /// takes down whatever the host was showing otherwise (`CanvasManager.liveCelContentEdit`, TODO
+        /// takes down whatever the host was showing otherwise (`CanvasManager.liveCelContentEdits`, TODO
         /// (173)). Returns whether the host's picture changed.
         @discardableResult
         fileprivate func showLiveCelContentEdit(on host: LayerHostView, layerID: UUID, celID: UUID?,
                                             landing: LiveCelContentEdit? = nil) -> Bool {
-            let live = canvasManager.liveCelContentEdit.flatMap {
-                $0.layerID == layerID && $0.celID == celID ? $0 : nil
+            let live = canvasManager.liveCelContentEdit(onLayer: layerID).flatMap {
+                $0.celID == celID ? $0 : nil
             }
             // A lift's notification precedes SwiftUI reconciliation; observe the actual committed
             // cel before retiring its held window, including changed backing with unchanged ink.

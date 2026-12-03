@@ -61,6 +61,17 @@ struct ElementEditSession {
     var applied: Bool { held != nil }
 }
 
+/// **What one cel's live edit begins from** — `beginElementEdits`' operand, the arguments of
+/// `ElementEditSession` and `extreme`, the list at the control's furthest value that sizes the window.
+struct ElementEditSpec {
+    let layerID: UUID
+    let celID: UUID
+    let vectorCanvas: VectorCanvas
+    let elementsBefore: [VectorElement]
+    let rewriting: Set<UUID>
+    let extreme: [VectorElement]
+}
+
 /// **The picture of a live element edit, as the canvas shows it** — `HeldEdit.celContent`:
 /// the cel it is on, the rectangle it replaces and the list that rectangle is drawn from. The canvas's
 /// own picture of the cel is the base underneath, with a hole punched where this window is.
@@ -156,33 +167,65 @@ extension CanvasManager {
     func beginElementEdit(layerID: UUID, celID: UUID, vectorCanvas: VectorCanvas,
                           elementsBefore: [VectorElement], rewriting: Set<UUID>,
                           extreme: [VectorElement]) -> ElementEditSession {
-        let session = ElementEditSession(layerID: layerID, celID: celID, vectorCanvas: vectorCanvas,
-                                         elementsBefore: elementsBefore, rewriting: rewriting)
-        let window = vectorCanvas.editWindow(replacingWith: extreme, rewriting: rewriting)
-        guard !window.isEmpty, shownThroughOnePose(celID: celID, in: layerID, elements: elementsBefore) else {
+        beginElementEdits([ElementEditSpec(layerID: layerID, celID: celID, vectorCanvas: vectorCanvas,
+                                           elementsBefore: elementsBefore, rewriting: rewriting,
+                                           extreme: extreme)])[0]
+    }
+
+    /// **Opens one live edit across several cels** — a spanning Select's (TODO (15)): one session and one
+    /// held window per cel, all lifted into the single hold the canvas reads (`HeldEdit.celContent`), so
+    /// the first publish cuts the live picture around every host at once. A cel whose picture cannot be
+    /// shown (`beginElementEdit`'s last paragraph) gets a session and no window; the others still do.
+    func beginElementEdits(_ specs: [ElementEditSpec]) -> [ElementEditSession] {
+        var windows: [LiveCelContentEdit] = []
+        let sessions = specs.map { spec -> ElementEditSession in
+            let session = ElementEditSession(layerID: spec.layerID, celID: spec.celID,
+                                             vectorCanvas: spec.vectorCanvas,
+                                             elementsBefore: spec.elementsBefore, rewriting: spec.rewriting)
+            let window = spec.vectorCanvas.editWindow(replacingWith: spec.extreme, rewriting: spec.rewriting)
+            guard !window.isEmpty, shownThroughOnePose(celID: spec.celID, in: spec.layerID,
+                                                       elements: spec.elementsBefore) else { return session }
+            let backing = layers.first { $0.id == spec.layerID }?.cels.first { $0.id == spec.celID }
+                .flatMap(CelPixelSnapshot.init)
+            windows.append(LiveCelContentEdit(layerID: spec.layerID, celID: spec.celID,
+                                              vectorCanvas: spec.vectorCanvas, pixelSnapshot: backing,
+                                              window: window, rewriting: spec.rewriting,
+                                              elements: spec.elementsBefore))
             return session
         }
-        let backing = layers.first { $0.id == layerID }?.cels.first { $0.id == celID }.flatMap(CelPixelSnapshot.init)
-        beginLiveEdit(.celContent(LiveCelContentEdit(layerID: layerID, celID: celID, vectorCanvas: vectorCanvas,
-                                                pixelSnapshot: backing, window: window, rewriting: rewriting,
-                                                elements: elementsBefore)))
-        return session
+        if !windows.isEmpty { beginLiveEdit(.celContent(windows)) }
+        return sessions
     }
 
     /// **One tick: `elements` is what the edit's window shows now.** Nothing is written and nothing is
     /// recorded; the canvas is told (`onHeldPictureMoved`) and that is the whole of a tick's cost to
     /// the main thread — no SwiftUI pass, no bake key, no new picture handed to Core Animation.
     func holdElementEdit(_ elements: [VectorElement], in edit: inout ElementEditSession) {
-        let first = !edit.applied
-        edit.held = elements
-        guard var live = liveCelContentEdit, live.celID == edit.celID else {
-            // No window to put it in (`beginElementEdit`): the artist is told once, on the first tick.
-            if first { raise(.editShownOnRelease) }
-            return
+        var edits = [edit]
+        holdElementEdits([edit.celID: elements], in: &edits)
+        edit = edits[0]
+    }
+
+    /// **One tick across every cel of the edit** — `lists` is each cel's newest list, by cel id. All the
+    /// windows move and the canvas is told once, so a tick over N layers costs one notification and not N.
+    func holdElementEdits(_ lists: [UUID: [VectorElement]], in edits: inout [ElementEditSession]) {
+        var windows = liveCelContentEdits
+        var unshown = false
+        for index in edits.indices {
+            guard let elements = lists[edits[index].celID] else { continue }
+            let first = !edits[index].applied
+            edits[index].held = elements
+            guard let at = windows.firstIndex(where: { $0.celID == edits[index].celID }) else {
+                // No window to put it in (`beginElementEdits`): the artist is told once, on the first tick.
+                unshown = unshown || first
+                continue
+            }
+            windows[at].elements = elements
+            windows[at].tick += 1
         }
-        live.elements = elements
-        live.tick += 1
-        holdLiveEdit(.celContent(live))
+        if unshown { raise(.editShownOnRelease) }
+        guard !windows.isEmpty else { return }
+        holdLiveEdit(.celContent(windows))
     }
 
     /// Closes the edit as **one undo step** from the list the artist found to `finalElements`, the list
@@ -195,14 +238,25 @@ extension CanvasManager {
     /// old colours in it.
     func recordElementEdit(_ edit: ElementEditSession, finalElements: [VectorElement],
                            label: HistoryActionLabel) {
-        edit.vectorCanvas.restoreElements(finalElements, changedInk: nil, rewriting: edit.rewriting)
-        registerVectorElementsUndo(vectorCanvas: edit.vectorCanvas,
-                                   oldElements: edit.elementsBefore, newElements: finalElements,
-                                   layerID: edit.layerID, celID: edit.celID, label: label,
-                                   swap: .rewritesInPlace(edit.rewriting))
-        // The layer-panel thumbnail is a third thing, and `registerVectorElementsUndo` refreshes it
-        // on the undo and redo sides but not on the initial apply.
-        celContentChangedOutsideStroke(layerID: edit.layerID, celID: edit.celID)
+        recordElementEdits([(edit, finalElements)], label: label)
+    }
+
+    /// **Every cel's write, one undo step** — a spanning edit's lists land inside one compound step, so a
+    /// single Undo puts every layer back.
+    func recordElementEdits(_ edits: [(session: ElementEditSession, finalElements: [VectorElement])],
+                            label: HistoryActionLabel) {
+        withCompoundUndo(label: label) {
+            for (edit, finalElements) in edits {
+                edit.vectorCanvas.restoreElements(finalElements, changedInk: nil, rewriting: edit.rewriting)
+                registerVectorElementsUndo(vectorCanvas: edit.vectorCanvas,
+                                           oldElements: edit.elementsBefore, newElements: finalElements,
+                                           layerID: edit.layerID, celID: edit.celID, label: label,
+                                           swap: .rewritesInPlace(edit.rewriting))
+                // The layer-panel thumbnail is a third thing, and `registerVectorElementsUndo` refreshes
+                // it on the undo and redo sides but not on the initial apply.
+                celContentChangedOutsideStroke(layerID: edit.layerID, celID: edit.celID)
+            }
+        }
         endLiveCelContentEdit()
     }
 
@@ -213,7 +267,7 @@ extension CanvasManager {
     }
 
     private func endLiveCelContentEdit() {
-        guard liveCelContentEdit != nil else { return }
+        guard !liveCelContentEdits.isEmpty else { return }
         endLiveEdit()
     }
 

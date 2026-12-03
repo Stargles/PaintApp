@@ -967,7 +967,7 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(procedure.resolutionCount, 1, "repeated presentation reads reuse one resolved tick")
         XCTAssertNotEqual(procedure.resolve(session.elementsBefore).first?.id, nil)
         procedure.didPresent()
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
         XCTAssertEqual(manager.history.undoStack.count, 1)
         XCTAssertEqual(procedure.resolutionCount, 1, "landing and committing reuse the worker value")
         guard case .stroke(let changed) = canvas.elements[0], case .stroke(let shown) = picture.elements[0] else { return XCTFail("expected ink") }
@@ -1017,7 +1017,7 @@ final class LiquifyLogicTests: XCTestCase {
         let shown = expectation(description: "newest complete normal stroke picture")
         var presented: [Int] = []
         manager.onHeldPictureMoved = { [weak manager] in
-            guard let edit = manager?.liveCelContentEdit, let procedure = edit.procedure else { return }
+            guard let edit = manager?.liveCelContentEdits.first, let procedure = edit.procedure else { return }
             presented.append(edit.tick)
             procedure.didPresent()
             shown.fulfill()
@@ -1041,7 +1041,7 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(newest.resolutionCount, 1)
         XCTAssertEqual(presented, [2])
         XCTAssertEqual(manager.history.undoStack.count, 1)
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
     }
 
     @MainActor
@@ -1061,7 +1061,7 @@ final class LiquifyLogicTests: XCTestCase {
         let finalShown = expectation(description: "show the final tick before its single commit")
         var shownTicks: [Int] = []
         manager.onHeldPictureMoved = { [weak manager] in
-            guard let edit = manager?.liveCelContentEdit, let procedure = edit.procedure else { return }
+            guard let edit = manager?.liveCelContentEdits.first, let procedure = edit.procedure else { return }
             shownTicks.append(edit.tick)
             procedure.didPresent()
             if edit.tick == 1 { firstShown.fulfill() }
@@ -1080,11 +1080,11 @@ final class LiquifyLogicTests: XCTestCase {
         manager.holdLiquify(&session)
         let final = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
         XCTAssertFalse(first === final)
-        XCTAssertNil(manager.liveCelContentEdit, "an unresolved tick has no display picture")
+        XCTAssertNil(manager.liveCelContentEdits.first, "an unresolved tick has no display picture")
 
         firstGate.signal()
         wait(for: [firstShown], timeout: 10)
-        let visible = try XCTUnwrap(manager.liveCelContentEdit)
+        let visible = try XCTUnwrap(manager.liveCelContentEdits.first)
         XCTAssertTrue(visible.procedure === first)
         XCTAssertTrue(manager.requestedLiquifyEdit?.procedure === final)
         XCTAssertFalse(final.isResolved, "the newer input is still waiting while the older picture is visible")
@@ -1152,7 +1152,7 @@ final class LiquifyLogicTests: XCTestCase {
         procedure.didPresent()
         XCTAssertEqual(canvas.elements.map(\.id), [ink.id, fresh.id])
         XCTAssertTrue(manager.history.undoStack.isEmpty)
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
     }
 
     private func startInFlightResolve(_ procedure: LiquifyProcedure, original: [VectorElement]) throws -> DispatchSemaphore {
@@ -1174,7 +1174,7 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
         XCTAssertEqual(procedure.resolutionCount, 1, "the explicit boundary waits for the in-flight value instead of remapping it")
         XCTAssertEqual(manager.history.undoStack.count, 1)
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
     }
 
     @MainActor
@@ -1189,7 +1189,7 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
         XCTAssertEqual(procedure.resolutionCount, 1, "snapshot capture shares the already-running geometry producer")
         XCTAssertEqual(manager.history.undoStack.count, 1)
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
     }
 
     @MainActor
@@ -1200,7 +1200,7 @@ final class LiquifyLogicTests: XCTestCase {
         let saved = expectation(description: "pending gesture snapshot saved")
         ProjectStore.save(manager, to: url) { _ in saved.fulfill() }
         wait(for: [saved], timeout: 30)
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
         XCTAssertEqual(manager.history.undoStack.count, 1)
         let reopened = try XCTUnwrap(ProjectStore.load(from: url))
         let savedCanvas = try XCTUnwrap(reopened.layers.first { $0.id == session.layerID }?.cels.first { $0.id == session.celID }?.vector)

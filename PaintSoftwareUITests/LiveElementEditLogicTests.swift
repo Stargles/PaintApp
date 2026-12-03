@@ -99,7 +99,7 @@ final class LiveElementEditLogicTests: XCTestCase {
     private func assertWindowIsExact(_ manager: CanvasManager, _ vector: VectorCanvas,
                                      file: StaticString = #filePath, line: UInt = #line) throws {
         let standing = rgba((try XCTUnwrap(vector.render())))
-        let live = try XCTUnwrap(manager.liveCelContentEdit, "an edit is held", file: file, line: line)
+        let live = try XCTUnwrap(manager.liveCelContentEdits.first, "an edit is held", file: file, line: line)
         let held = windowPicture(live)
         XCTAssertTrue(manager.commitSelectionEdit(), "the edit changed something", file: file, line: line)
         let written = rgba((try XCTUnwrap(vector.render())))
@@ -148,8 +148,8 @@ final class LiveElementEditLogicTests: XCTestCase {
             XCTAssertEqual(manager.history.undoStack.count, steps, "tick \(tick) recorded a step")
         }
         XCTAssertEqual(announced - atBegin, 20, "every tick told the canvas")
-        XCTAssertEqual(manager.liveCelContentEdit?.tick, 20, "and the window counted them")
-        XCTAssertEqual(manager.liveCelContentEdit?.elements.first?.colours.first?.red ?? -1,
+        XCTAssertEqual(manager.liveCelContentEdits.first?.tick, 20, "and the window counted them")
+        XCTAssertEqual(manager.liveCelContentEdits.first?.elements.first?.colours.first?.red ?? -1,
                        1, accuracy: 1e-9, "the newest tick is what the window holds")
         manager.cancelSelectionEdit()
     }
@@ -167,7 +167,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         manager.onHeldPictureMoved = { announced += 1 }
         XCTAssertTrue(manager.beginSelectionEdit(.color))
         for tick in 1...5 { manager.previewSelectionEdit(.color(colour(Double(tick) / 5, 0, 0))) }
-        let heldList = signature(manager.liveCelContentEdit?.elements ?? [])
+        let heldList = signature(manager.liveCelContentEdits.first?.elements ?? [])
         XCTAssertFalse(heldList.isEmpty, "fixture: an edit is held")
         let before = announced
 
@@ -175,7 +175,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         XCTAssertEqual(signature(vector.elements), heldList, "the document holds the last tick's list")
         XCTAssertEqual(vector.version, version + 1, "one write")
         XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one step")
-        XCTAssertNil(manager.liveCelContentEdit, "the window is gone")
+        XCTAssertNil(manager.liveCelContentEdits.first, "the window is gone")
         XCTAssertGreaterThan(announced, before, "and the canvas was told, so the host takes it down")
         for id in caught {
             XCTAssertEqual(vector.elements.first { $0.id == id }?.colours.first?.red ?? -1, 1, accuracy: 1e-9)
@@ -191,9 +191,9 @@ final class LiveElementEditLogicTests: XCTestCase {
         let before = signature(vector.elements), version = vector.version
         XCTAssertTrue(manager.beginSelectionEdit(.color))
         manager.previewSelectionEdit(.color(colour(0, 1, 0)))
-        XCTAssertNotNil(manager.liveCelContentEdit)
+        XCTAssertNotNil(manager.liveCelContentEdits.first)
         manager.cancelSelectionEdit()
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
         XCTAssertEqual(signature(vector.elements), before)
         XCTAssertEqual(vector.version, version, "nothing was ever written, so nothing needed putting back")
     }
@@ -206,9 +206,9 @@ final class LiveElementEditLogicTests: XCTestCase {
         let (manager, _, vector, _) = scene()
         let version = vector.version, steps = manager.history.undoStack.count
         XCTAssertTrue(manager.beginSelectionEdit(.color))
-        XCTAssertNotNil(manager.liveCelContentEdit, "the window is up at the open")
+        XCTAssertNotNil(manager.liveCelContentEdits.first, "the window is up at the open")
         XCTAssertFalse(manager.commitSelectionEdit())
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
         XCTAssertEqual(vector.version, version)
         XCTAssertEqual(manager.history.undoStack.count, steps)
     }
@@ -237,7 +237,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         let (manager, _, vector, caught) = scene()
         _ = vector.render()
         XCTAssertTrue(manager.beginSelectionEdit(.color))
-        let live = try XCTUnwrap(manager.liveCelContentEdit)
+        let live = try XCTUnwrap(manager.liveCelContentEdits.first)
         XCTAssertLessThan(live.window.width * live.window.height, side * side / 2, "a window, not the canvas")
         XCTAssertEqual(live.window, live.window.integral, "whole pixels, so the clip is not antialiased")
         for id in caught {
@@ -275,9 +275,9 @@ final class LiveElementEditLogicTests: XCTestCase {
         let (manager, _, vector, _) = scene()
         _ = vector.render()
         XCTAssertTrue(manager.beginSelectionEdit(.size))
-        let opened = try XCTUnwrap(manager.liveCelContentEdit).window
+        let opened = try XCTUnwrap(manager.liveCelContentEdits.first).window
         manager.previewSelectionEdit(.size(CGFloat(SelectionEditKind.sizeRange.upperBound)))
-        XCTAssertEqual(try XCTUnwrap(manager.liveCelContentEdit).window, opened, "the window does not grow with the drag")
+        XCTAssertEqual(try XCTUnwrap(manager.liveCelContentEdits.first).window, opened, "the window does not grow with the drag")
         try assertWindowIsExact(manager, vector)
     }
 
@@ -301,7 +301,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         _ = vector.render()
         XCTAssertTrue(manager.beginSelectionEdit(.color))
         manager.previewSelectionEdit(.color(colour(0.9, 0.2, 0.2)))
-        XCTAssertEqual(manager.liveCelContentEdit?.elements.count, 2, "the held list is the split one")
+        XCTAssertEqual(manager.liveCelContentEdits.first?.elements.count, 2, "the held list is the split one")
         XCTAssertEqual(vector.elements.count, 1, "the document is not split yet")
         try assertWindowIsExact(manager, vector)
     }
@@ -337,7 +337,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         let steps = manager.history.undoStack.count
 
         XCTAssertTrue(manager.beginSelectionEdit(.color))
-        XCTAssertNil(manager.liveCelContentEdit, "no window: the pictures would not agree about where the ink is")
+        XCTAssertNil(manager.liveCelContentEdits.first, "no window: the pictures would not agree about where the ink is")
         XCTAssertNil(manager.notice, "and nothing is said before there is something to say")
         manager.previewSelectionEdit(.color(colour(0.9, 0.9, 0.1)))
         XCTAssertEqual(manager.notice?.kind, .editShownOnRelease, "the first tick says why nothing moves")
@@ -362,7 +362,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         manager.currentFrame = 6
         select(manager, layerIndex, CGRect(x: 0, y: 0, width: side, height: side))
         XCTAssertTrue(manager.beginSelectionEdit(.color))
-        XCTAssertNotNil(manager.liveCelContentEdit)
+        XCTAssertNotNil(manager.liveCelContentEdits.first)
         manager.cancelSelectionEdit()
     }
 
@@ -379,7 +379,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         vector.addFill(element)
         let before = signature(vector.elements), version = vector.version, steps = manager.history.undoStack.count
         XCTAssertTrue(manager.beginGradientEdit(elementID: element.id))
-        XCTAssertNotNil(manager.liveCelContentEdit, "the panel's window is up")
+        XCTAssertNotNil(manager.liveCelContentEdits.first, "the panel's window is up")
 
         manager.setGradientAngle(.pi / 2)
         manager.setGradientColour(.start, to: .red)
@@ -390,7 +390,7 @@ final class LiveElementEditLogicTests: XCTestCase {
         XCTAssertEqual(manager.history.undoStack.count, steps)
 
         XCTAssertTrue(manager.commitGradientEdit())
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
         XCTAssertEqual(vector.version, version + 1, "one write")
         XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one step")
         XCTAssertEqual(try XCTUnwrap(vector.elements.first?.fill?.gradient).angle, .pi / 2, accuracy: 1e-6)

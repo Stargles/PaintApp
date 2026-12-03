@@ -52,7 +52,7 @@ final class FillObjectLogicTests: XCTestCase {
     /// would draw it. A tick is held off the document (TODO (173)), so mid-session `flattened` still
     /// says what the cel says.
     private func heldFlattened(_ manager: CanvasManager) throws -> CGImage? {
-        guard let live = manager.liveCelContentEdit, let vector = live.vectorCanvas else { return nil }
+        guard let live = manager.liveCelContentEdits.first, let vector = live.vectorCanvas else { return nil }
         return (try XCTUnwrap(VectorCanvas(size: vector.size, elements: live.elements).render())).cgImage
     }
 

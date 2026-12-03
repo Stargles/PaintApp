@@ -1400,7 +1400,7 @@ final class RasterResidencyLogicTests: XCTestCase {
         XCTAssertTrue(procedure.isPending)
         XCTAssertTrue(prepared.commit())
         XCTAssertFalse(procedure.isPending)
-        XCTAssertNil(manager.liveCelContentEdit)
+        XCTAssertNil(manager.liveCelContentEdits.first)
         XCTAssertEqual(manager.history.undoStack.map(\.label), [.liquify])
         let after = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(
             XCTUnwrap(manager.layers[0].cels[0].raster.renderToUIImage().get().cgImage), width: 64, height: 64))

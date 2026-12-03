@@ -927,9 +927,12 @@ extension CanvasManager {
         // A drag on the selection is about one cel's drawing, and a region outlives the layer and the
         // frame it was made on: the session ends with the cel it was opened on, as it did when the move
         // put the selection down.
-        if let session = selectionEdit,
-           !(session.edit.layerID == activeLayerID && session.edit.celID == selectionCelID) {
-            cancelSelectionEdit()
+        // A spanning one (TODO (15)) belongs to no one layer: only leaving the frame ends it.
+        if let session = selectionEdit {
+            let leftTheCel = session.spansLayers
+                ? incomingFrame != currentFrame
+                : !(session.cels[0].edit.layerID == activeLayerID && session.cels[0].edit.celID == selectionCelID)
+            if leftTheCel { cancelSelectionEdit() }
         }
         // **Render-cache eviction used to happen here and deliberately does not any more.**
         // `currentFrame`'s setter calls this, so `evictDistantVectorRenderCaches` ran on every playback
@@ -2598,21 +2601,8 @@ extension CanvasManager {
     /// field on the elements a loop caught, so both want a vector cel that is not derived, and a
     /// refusal that names the wrong button is a refusal the artist has to translate.
     var applyBrushUnavailableReason: String? {
-        guard layers.indices.contains(currentLayerIndex) else { return nil }
-        let walk = renderTreeAndPoses(atFrame: currentFrame)
-        return applyBrushUnavailableReason(at: displayedCel(inLayer: currentLayerIndex,
-                                                            atFrame: currentFrame, in: walk)?.index)
-    }
-
-    private func applyBrushUnavailableReason(at celIndex: Int?) -> String? {
-        guard layers[currentLayerIndex].kind == .vector,
-              let celIndex, layers[currentLayerIndex].cels[celIndex].vector != nil else {
-            return "Apply Brush works on vector layers only."
-        }
-        if layers[currentLayerIndex].cels[celIndex].interpolation != nil {
-            return "Apply Brush can't edit an in-between frame."
-        }
-        return nil
+        editUnavailableReason(vectorOnly: "Apply Brush works on vector layers only.",
+                              inBetween: "Apply Brush can't edit an in-between frame.")
     }
 
     /// **BRUSH.md §2.10's apply-to-existing verb, at selection scope.** Every stroke the loop caught
@@ -2648,69 +2638,50 @@ extension CanvasManager {
         // float still up would bake its own strokes over the top carrying the brush this is replacing.
         guard commitAllInteractiveState() else { return }
         let walk = renderTreeAndPoses(atFrame: currentFrame)
-        guard let selection = requested,
-              let shown = displayedCel(actedOnBy: selection, in: walk),
-              applyBrushUnavailableReason(at: shown.index) == nil,
-              let vectorCanvas = layers[currentLayerIndex].cels[shown.index].vector else { return }
-        let celIndex = shown.index
-        let cel = layers[currentLayerIndex].cels[celIndex]
-        let loops = CanvasManager.lassoLoops(
-            of: selection,
-            posedBy: Self.poseMaps(vectorCanvas.elements, of: cel, showing: shown.frame,
-                                  inheriting: shown.inheritedPose))
-
-        let membership = selectionMembership
-        let elementsBefore = vectorCanvas.elements
-        let working: [VectorElement]
-        let caught: Set<UUID>
-        if membership.cutsAtTheBoundary {
-            guard let split = vectorCanvas.splitForLassoMove(insideLoops: loops,
-                                                             membership: membership) else { return }
-            working = split.elements
-            caught = split.insideIDs
-        } else {
-            working = elementsBefore
-            caught = vectorCanvas.elementIDs(insideLoops: loops, membership: membership)
-            guard !caught.isEmpty else {
-                // LASSO_MOVE.md §5.24 — a rule the artist has just picked, a loop full of ink and a
-                // button that does nothing and says nothing reads as broken.
-                noteALassoThatCaughtNothing(vector: vectorCanvas, loops: loops)
-                return
-            }
-        }
+        guard let selection = requested else { return }
+        // Every vector cel the selection acts on — with "All Layers" on, every taken layer's (TODO (15)),
+        // one undo step for the lot — through the same resolution Colour, Size and Opacity use.
+        let targets = selectionEditTargets(actedOnBy: selection, in: walk)
+        let catches = resolveSelectionCatches(selection, on: targets)
 
         // Interned once rather than per stroke: `BrushPool.intern` is a lock and a hash, and every
         // stroke here is being pointed at the same brush.
         let ref = BrushPool.intern(toolProfiles.brush.preset)
-        var newElements = working
-        var changed = 0
-        for (index, element) in working.enumerated() {
-            guard case .stroke(var stroke) = element,
-                  caught.contains(stroke.id), stroke.brushRef != ref else { continue }
-            stroke.brushRef = ref
-            newElements[index] = .stroke(stroke)
-            changed += 1
+        var rewrites: [(found: SelectionCatch, elements: [VectorElement])] = []
+        for found in catches {
+            var newElements = found.working
+            var changed = 0
+            for (index, element) in found.working.enumerated() {
+                guard case .stroke(var stroke) = element,
+                      found.caught.contains(stroke.id), stroke.brushRef != ref else { continue }
+                stroke.brushRef = ref
+                newElements[index] = .stroke(stroke)
+                changed += 1
+            }
+            if changed > 0 { rewrites.append((found, newElements)) }
         }
         // A loop that caught only fills, text and photos, or only strokes already drawn with this
         // brush, costs no undo press for an edit the artist cannot see — and under Cut it throws the
         // split away with it, because nothing has been assigned to the canvas yet.
-        guard changed > 0 else { return }
+        guard !rewrites.isEmpty else { return }
 
         // One seam for the edit and both its presses, told the ids — `ElementSwap.rewritesInPlace`
         // carries the argument. A re-pointed brush changes what the stroke paints, so the new half of each
         // rewritten stroke's rectangle is `strokeInkHint(of:)` at the *new* brush's reach rather
         // than the old measurement, and the render's escape check stands behind it.
-        vectorCanvas.restoreElements(newElements, changedInk: nil, rewriting: caught)
-        registerVectorElementsUndo(vectorCanvas: vectorCanvas, oldElements: elementsBefore,
-                                   newElements: vectorCanvas.elements,
-                                   layerID: layers[currentLayerIndex].id,
-                                   celID: layers[currentLayerIndex].cels[celIndex].id,
-                                   label: .applyBrushToSelection,
-                                   // `stroke.brushRef = ref` under the stroke's own id — these are
-                                   // the ids.
-                                   swap: .rewritesInPlace(caught))
-        celContentChangedOutsideStroke(layerID: layers[currentLayerIndex].id,
-                                       celID: layers[currentLayerIndex].cels[celIndex].id)
+        withCompoundUndo(label: .applyBrushToSelection) {
+            for (found, newElements) in rewrites {
+                found.vector.restoreElements(newElements, changedInk: nil, rewriting: found.caught)
+                registerVectorElementsUndo(vectorCanvas: found.vector, oldElements: found.elementsBefore,
+                                           newElements: found.vector.elements,
+                                           layerID: found.layerID, celID: found.celID,
+                                           label: .applyBrushToSelection,
+                                           // `stroke.brushRef = ref` under the stroke's own id — these
+                                           // are the ids.
+                                           swap: .rewritesInPlace(found.caught))
+                celContentChangedOutsideStroke(layerID: found.layerID, celID: found.celID)
+            }
+        }
     }
 
     // `clipPath(_:excluding:)` lived here until 2026-08-28 and is deliberately **gone** rather than

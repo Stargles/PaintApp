@@ -200,7 +200,11 @@ struct SelectPanel: View {
                 if !canvasManager.selectionSpansLayers {
                     actionTab(icon: "paintbrush.fill", title: "Fill") { canvasManager.fillSelection() }
                         .accessibilityIdentifier("selectPanel.fillButton")
-                    editDisclosure
+                }
+                editDisclosure
+                // Edit Text and Edit Gradient open one object's editor on the active layer: which layer
+                // is not plain across several, so they stay single-layer.
+                if !canvasManager.selectionSpansLayers {
                     editObjectTabs
                 }
                 actionTab(icon: "xmark.square", title: "Clear") { canvasManager.clearSelectionPixels() }

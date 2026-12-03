@@ -147,7 +147,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertEqual(view.presentedCount, 1)
         XCTAssertTrue(manager.layers[0].cels[0].bakedImage === beforeSource)
         XCTAssertFalse(manager.history.canUndo)
-        XCTAssertNil(manager.liveCelContentEdit, "a rejected lift completes without waiting for a picture that cannot land")
+        XCTAssertNil(manager.liveCelContentEdits.first, "a rejected lift completes without waiting for a picture that cannot land")
     }
 
     @MainActor
@@ -352,7 +352,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         var panel = manager.beginElementEdit(layerID: manager.layers[1].id, celID: manager.layers[1].cels[0].id,
             vectorCanvas: canvas, elementsBefore: beforePanel, rewriting: [ink.id], extreme: afterPanel)
         manager.holdElementEdit(afterPanel, in: &panel)
-        let newer = try XCTUnwrap(manager.liveCelContentEdit)
+        let newer = try XCTUnwrap(manager.liveCelContentEdits.first)
         let newRendered = try XCTUnwrap(newer.presentation(placement: .identity))
         manager.recordElementEdit(panel, finalElements: afterPanel, label: .liquify)
         let truth = try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[1].cels[0], canvasSize: size, memoize: false))
@@ -409,7 +409,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
             var panel = manager.beginElementEdit(layerID: manager.layers[1].id, celID: manager.layers[1].cels[0].id,
                 vectorCanvas: canvas, elementsBefore: original, rewriting: [target.id], extreme: final)
             manager.holdElementEdit(final, in: &panel)
-            let live = try XCTUnwrap(manager.liveCelContentEdit)
+            let live = try XCTUnwrap(manager.liveCelContentEdits.first)
             let placement = manager.celContentPlacement(forLayerID: manager.layers[1].id)
             let presented = try XCTUnwrap(live.presentation(placement: placement))
             let actual = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in

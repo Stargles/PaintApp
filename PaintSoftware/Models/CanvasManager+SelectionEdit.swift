@@ -218,18 +218,27 @@ struct SelectionStyle: Equatable {
     /// holds that value, so the tally would say the same thing at the cost of a walk.
     static func of(_ elements: [VectorElement], caught: Set<UUID>,
                    overriding live: SelectionEditValue? = nil) -> SelectionStyle {
+        of([(elements, caught)], overriding: live)
+    }
+
+    /// The same tally over several cels' lists — a spanning Select's readout (TODO (15)): "most common"
+    /// and "Mixed" are asked of everything the loop caught, on every taken layer.
+    static func of(_ cels: [(elements: [VectorElement], caught: Set<UUID>)],
+                   overriding live: SelectionEditValue? = nil) -> SelectionStyle {
         var colours: [CodableColor: Int] = [:], colourOrder: [CodableColor] = []
         var sizes: [CGFloat: Int] = [:], sizeOrder: [CGFloat] = []
         var opacities: [Double: Int] = [:], opacityOrder: [Double] = []
-        for element in elements where caught.contains(element.id) {
-            if case .color(let colour)? = SelectionEditKind.color.current(of: element) {
-                if colours.updateValue((colours[colour] ?? 0) + 1, forKey: colour) == nil { colourOrder.append(colour) }
-            }
-            if case .size(let size)? = SelectionEditKind.size.current(of: element) {
-                if sizes.updateValue((sizes[size] ?? 0) + 1, forKey: size) == nil { sizeOrder.append(size) }
-            }
-            if case .opacity(let opacity)? = SelectionEditKind.opacity.current(of: element) {
-                if opacities.updateValue((opacities[opacity] ?? 0) + 1, forKey: opacity) == nil { opacityOrder.append(opacity) }
+        for (elements, caught) in cels {
+            for element in elements where caught.contains(element.id) {
+                if case .color(let colour)? = SelectionEditKind.color.current(of: element) {
+                    if colours.updateValue((colours[colour] ?? 0) + 1, forKey: colour) == nil { colourOrder.append(colour) }
+                }
+                if case .size(let size)? = SelectionEditKind.size.current(of: element) {
+                    if sizes.updateValue((sizes[size] ?? 0) + 1, forKey: size) == nil { sizeOrder.append(size) }
+                }
+                if case .opacity(let opacity)? = SelectionEditKind.opacity.current(of: element) {
+                    if opacities.updateValue((opacities[opacity] ?? 0) + 1, forKey: opacity) == nil { opacityOrder.append(opacity) }
+                }
             }
         }
         /// The most common value, ties to the first in display order — `max(by:)` replaces its
@@ -242,8 +251,10 @@ struct SelectionStyle: Equatable {
         var style = SelectionStyle()
         // Display order runs bottom to top, so the last of a kind is the one on top — the one the
         // artist sees, and so the one they meant when a loop catches two text boxes or two gradients.
-        for element in elements where caught.contains(element.id) {
-            if let kind = EditableKind(element) { style.editableObjects[kind] = element.id }
+        for (elements, caught) in cels {
+            for element in elements where caught.contains(element.id) {
+                if let kind = EditableKind(element) { style.editableObjects[kind] = element.id }
+            }
         }
         (style.color, style.colorIsMixed) = mode(colours, colourOrder)
         (style.size, style.sizeIsMixed) = mode(sizes, sizeOrder)
@@ -326,30 +337,33 @@ extension CodableColor: Hashable {
 /// reason: the tally needs the loop pulled back and a containment test per element, which is fine
 /// once per edit and not once per SwiftUI body pass.
 struct SelectionStyleMemo: Equatable {
+    /// What one taken cel contributes to the answer: the cel, its list's version and the pose that
+    /// pulls the loop back onto it.
+    struct Part: Equatable {
+        var layerID: UUID
+        var celID: UUID
+        var vectorVersion: Int
+        /// The resolved channels and inherited pose used by the loop's pull-back, not stored ink.
+        var poseChannels: [String: [CGFloat]]
+        var inheritedPose: [CGFloat]?
+    }
+
     var pathObject: ObjectIdentifier
     var bounds: CGRect
-    var layerID: UUID
-    var celID: UUID
     var frame: Int
-    var vectorVersion: Int
-    /// The resolved channels and inherited pose used by the loop's pull-back, not stored ink.
-    var poseChannels: [String: [CGFloat]]
-    var inheritedPose: [CGFloat]?
+    var parts: [Part]
     var membership: LassoMembership
     var answer: SelectionStyle
 
     func matches(_ key: SelectionStyleMemo) -> Bool {
-        pathObject == key.pathObject && bounds == key.bounds && layerID == key.layerID
-            && celID == key.celID && frame == key.frame && vectorVersion == key.vectorVersion
-            && poseChannels == key.poseChannels && inheritedPose == key.inheritedPose
-            && membership == key.membership
+        pathObject == key.pathObject && bounds == key.bounds && frame == key.frame
+            && parts == key.parts && membership == key.membership
     }
 }
 
-/// **One drag, from the first tick to the commit.** Built by `beginSelectionEdit`, rewritten by every
-/// `previewSelectionEdit`, closed by `commitSelectionEdit` or `cancelSelectionEdit`.
-struct SelectionEditSession {
-    let kind: SelectionEditKind
+/// One taken cel's share of a drag: the cel's session, the list every tick rewrites *from* and the
+/// ids the loop caught on it.
+struct SelectionEditCel {
     /// The cel, the list as the artist found it and the ids a tick may rewrite — the part this drag
     /// shares with the gradient panel (`ElementEditSession`).
     var edit: ElementEditSession
@@ -358,13 +372,27 @@ struct SelectionEditSession {
     /// from the canvas's current list is what makes a tick idempotent — dragging back to the start
     /// value gives exactly this list back, field for field.
     let working: [VectorElement]
-    /// The last value previewed, laid over the readout while the drag is live.
-    var value: SelectionEditValue?
 
     /// The ids a tick may rewrite — over-declared on purpose: it includes the caught elements the
     /// control does not reach, which cost their own footprint of repair and can never draw a wrong
     /// picture.
     var caught: Set<UUID> { edit.rewriting }
+}
+
+/// **One drag, from the first tick to the commit.** Built by `beginSelectionEdit`, rewritten by every
+/// `previewSelectionEdit`, closed by `commitSelectionEdit` or `cancelSelectionEdit`. One cel in the
+/// ordinary case; with "All Layers" on (TODO (15)), one for every taken vector cel — ticked together and
+/// committed as one undo step.
+struct SelectionEditSession {
+    let kind: SelectionEditKind
+    var cels: [SelectionEditCel]
+    /// Whether the drag belongs to no one layer: it ends with the frame, not with the active cel.
+    let spansLayers: Bool
+    /// The last value previewed, laid over the readout while the drag is live.
+    var value: SelectionEditValue?
+
+    /// How many elements the loop caught, over every cel.
+    var caughtCount: Int { cels.reduce(0) { $0 + $1.caught.count } }
 }
 
 extension CanvasManager {
@@ -373,7 +401,7 @@ extension CanvasManager {
 
     /// Why Colour, Size and Opacity are off on the active cel, or nil when they are on. Shown in the
     /// Select panel in the artist's terms rather than the band going quietly grey — the rule and the
-    /// voice of `applyBrushUnavailableReason` beside it, which refuses on exactly the same two cels.
+    /// voice of `applyBrushUnavailableReason` beside it, which refuses on exactly the same cels.
     ///
     /// **Pixel layers are out of scope** (owner, 2026-08-28): every arm rewrites a stored *field* on
     /// an element, and a raster cel has pixels and no elements. **An in-between refuses** for
@@ -384,30 +412,126 @@ extension CanvasManager {
     /// (`SelectPanel.hasSelection`), so folding that in would put two captions on screen saying the
     /// same thing.
     var selectionEditUnavailableReason: String? {
-        guard layers.indices.contains(currentLayerIndex) else { return nil }
-        let walk = renderTreeAndPoses(atFrame: currentFrame)
-        return selectionEditUnavailableReason(at: displayedCel(inLayer: currentLayerIndex,
-                                                               atFrame: currentFrame, in: walk)?.index)
+        editUnavailableReason(vectorOnly: "Colour, Size and Opacity work on vector layers only.",
+                              inBetween: "Colour, Size and Opacity can't edit an in-between frame.")
     }
 
-    private func selectionEditUnavailableReason(at celIndex: Int?) -> String? {
-        guard layers[currentLayerIndex].kind == .vector,
-              let celIndex,
-              layers[currentLayerIndex].cels[celIndex].vector != nil else {
-            return "Colour, Size and Opacity work on vector layers only."
+    /// **The one rule both the Colour/Size/Opacity band and Apply Brush refuse by**, in each one's own
+    /// words: the cels they rewrite are vector, and none of them is a generated in-between. Without
+    /// "All Layers" that is the active layer's shown cel; with it (TODO (15)) it is every taken layer's
+    /// — raster layers in the set are simply not reached, so a loop over a raster and a vector layer
+    /// is still an edit of the vector one, and a loop that takes no vector layer refuses.
+    func editUnavailableReason(vectorOnly: String, inBetween: String) -> String? {
+        guard layers.indices.contains(currentLayerIndex) else { return nil }
+        let walk = renderTreeAndPoses(atFrame: currentFrame)
+        let shown: [SelectionTarget]
+        if selectionSpansLayers {
+            guard let selection else { return nil }
+            shown = selectionTargets(actedOnBy: selection, in: walk)
+        } else {
+            shown = displayedCel(inLayer: currentLayerIndex, atFrame: currentFrame, in: walk)
+                .map { [SelectionTarget(layerIndex: currentLayerIndex, shown: $0)] } ?? []
         }
-        if layers[currentLayerIndex].cels[celIndex].interpolation != nil {
-            return "Colour, Size and Opacity can't edit an in-between frame."
+        let vectors = shown.filter { vectorCel(of: $0) != nil }
+        if vectors.isEmpty { return vectorOnly }
+        if vectors.contains(where: { layers[$0.layerIndex].cels[$0.shown.index].interpolation != nil }) {
+            return inBetween
         }
         return nil
+    }
+
+    private func vectorCel(of target: SelectionTarget) -> Cel? {
+        let cel = layers[target.layerIndex].cels[target.shown.index]
+        return layers[target.layerIndex].kind == .vector && cel.vector != nil ? cel : nil
+    }
+
+    /// **The cels the Colour, Size, Opacity and Brush edits rewrite**, bottom to top: the vector cels
+    /// `selection` acts on (`selectionTargets`), or none at all when any of them is a generated
+    /// in-between — the edit refuses whole, as Clear and the folder Move do. Raster cels in a spanning
+    /// set are untouched by these vector styles.
+    func selectionEditTargets(actedOnBy selection: Selection, in walk: RenderWalk) -> [SelectionTarget] {
+        let targets = selectionTargets(actedOnBy: selection, in: walk).filter { vectorCel(of: $0) != nil }
+        guard targets.allSatisfy({ layers[$0.layerIndex].cels[$0.shown.index].interpolation == nil }) else { return [] }
+        return targets
+    }
+
+    // MARK: - What the loop caught on one cel
+
+    /// What the loop caught on one cel — the list found, the list a tick rewrites from and the ids.
+    struct SelectionCatch {
+        let layerID: UUID
+        let celID: UUID
+        let vector: VectorCanvas
+        let elementsBefore: [VectorElement]
+        let working: [VectorElement]
+        let caught: Set<UUID>
+    }
+
+    enum SelectionCatchResult {
+        case caught(SelectionCatch)
+        /// Enclosed catching nothing in a loop full of ink (§5.24): says so, once, if nothing else did.
+        case caughtNothing(VectorCanvas, LassoLoops)
+        /// Bare paper: silent, as a lift's is.
+        case barePaper
+    }
+
+    /// Resolves the loop on `target` under the rule the artist picked: the pull-back (LASSO_MOVE.md
+    /// §5.27 — a lasso means what it means on screen, including on a frame where a pose channel shows
+    /// the drawing somewhere other than where it is stored), the split under Cut, and the caught set.
+    /// Membership is the selection's with no exception (§5.26), read through the same two doors every
+    /// consumer reads it through: the splitter under Cut, whose `insideIDs` is the caught set, and the
+    /// classifier under Enclosed and Touching.
+    func resolveSelectionCatch(_ selection: Selection, on target: SelectionTarget) -> SelectionCatchResult {
+        let layer = layers[target.layerIndex]
+        let cel = layer.cels[target.shown.index]
+        guard let vector = cel.vector else { return .barePaper }
+        let elementsBefore = vector.elements
+        let loops = CanvasManager.lassoLoops(
+            of: selection,
+            posedBy: Self.poseMaps(elementsBefore, of: cel, showing: target.shown.frame,
+                                   inheriting: target.shown.inheritedPose))
+        let membership = selectionMembership
+        if membership.cutsAtTheBoundary {
+            // Nil is bare paper — Cut catches everything Touching does for strokes and fills, so it
+            // cannot reach §5.24's case.
+            guard let split = vector.splitForLassoMove(insideLoops: loops, membership: membership) else {
+                return .barePaper
+            }
+            return .caught(SelectionCatch(layerID: layer.id, celID: cel.id, vector: vector,
+                                          elementsBefore: elementsBefore, working: split.elements,
+                                          caught: split.insideIDs))
+        }
+        let caught = vector.elementIDs(insideLoops: loops, membership: membership)
+        guard !caught.isEmpty else { return .caughtNothing(vector, loops) }
+        return .caught(SelectionCatch(layerID: layer.id, celID: cel.id, vector: vector,
+                                      elementsBefore: elementsBefore, working: elementsBefore, caught: caught))
+    }
+
+    /// Every taken cel's catch, bottom to top. When no cel caught anything and one was a loop full of ink
+    /// the rule missed, the artist is told (§5.24), once — a button that does nothing and says nothing
+    /// reads as broken.
+    func resolveSelectionCatches(_ selection: Selection, on targets: [SelectionTarget]) -> [SelectionCatch] {
+        var catches: [SelectionCatch] = []
+        var missed: [(VectorCanvas, LassoLoops)] = []
+        for target in targets {
+            switch resolveSelectionCatch(selection, on: target) {
+            case .caught(let caught): catches.append(caught)
+            case .caughtNothing(let vector, let loops): missed.append((vector, loops))
+            case .barePaper: break
+            }
+        }
+        if catches.isEmpty, let (vector, loops) = missed.first {
+            noteALassoThatCaughtNothing(vector: vector, loops: loops)
+        }
+        return catches
     }
 
     // MARK: - The readout
 
     /// What the three controls show — the selection's own values, or the live one mid-drag.
     ///
-    /// **During a session the tally is over the session's own list and touches no geometry**: the
-    /// caught set is already resolved, and every tick bumps the canvas's version, so a memo keyed on
+    /// **During a session the tally is over the session's own lists and touches no geometry**: the
+    /// caught sets are already resolved, and every tick bumps the canvas's version, so a memo keyed on
     /// it would recompute the containment pass on every body pass of the drag. Outside a session the
     /// answer is memoized on everything it can depend on, exactly as `selectionAnimationGroup` is.
     ///
@@ -417,34 +541,37 @@ extension CanvasManager {
     /// geometry to draw a swatch would be a side effect in a getter.
     var selectionStyle: SelectionStyle {
         if let session = selectionEdit {
-            return SelectionStyle.of(session.working, caught: session.caught, overriding: session.value)
+            return SelectionStyle.of(session.cels.map { ($0.working, $0.caught) }, overriding: session.value)
         }
         guard layers.indices.contains(currentLayerIndex), let selection else { return .unavailable }
         let walk = renderTreeAndPoses(atFrame: currentFrame)
-        guard let shown = displayedCel(actedOnBy: selection, in: walk),
-              selectionEditUnavailableReason(at: shown.index) == nil,
-              let vector = layers[currentLayerIndex].cels[shown.index].vector
-        else { return .unavailable }
-        let layerID = layers[currentLayerIndex].id
-        let cel = layers[currentLayerIndex].cels[shown.index]
-        let celID = cel.id
-        let mappings = Self.poseMappings(cel.transformTracks, atCelLocalFrame: shown.frame - cel.startFrame)
-        let inherited = shown.inheritedPose
+        let targets = selectionEditTargets(actedOnBy: selection, in: walk)
+        guard !targets.isEmpty else { return .unavailable }
 
+        let parts = targets.map { target -> SelectionStyleMemo.Part in
+            let cel = layers[target.layerIndex].cels[target.shown.index]
+            let mappings = Self.poseMappings(cel.transformTracks, atCelLocalFrame: target.shown.frame - cel.startFrame)
+            return SelectionStyleMemo.Part(
+                layerID: layers[target.layerIndex].id, celID: cel.id, vectorVersion: cel.vector?.version ?? 0,
+                poseChannels: Dictionary(uniqueKeysWithValues: mappings.map { ($0.0.id, $0.1.encoded) }),
+                inheritedPose: target.shown.inheritedPose?.encoded)
+        }
         let key = SelectionStyleMemo(
             pathObject: ObjectIdentifier(selection.path), bounds: selection.bounds,
-            layerID: layerID, celID: celID, frame: currentFrame,
-            vectorVersion: vector.version,
-            poseChannels: Dictionary(uniqueKeysWithValues: mappings.map { ($0.0.id, $0.1.encoded) }),
-            inheritedPose: inherited?.encoded, membership: selectionMembership, answer: .unavailable)
+            frame: currentFrame, parts: parts, membership: selectionMembership, answer: .unavailable)
         if let memo = selectionStyleMemo, memo.matches(key) { return memo.answer }
 
-        let elements = vector.elements
-        let loops = CanvasManager.lassoLoops(
-            of: selection,
-            posedBy: Self.poseMaps(elements, through: mappings, inheriting: inherited))
-        let caught = vector.elementIDs(insideLoops: loops, membership: selectionMembership)
-        let answer = SelectionStyle.of(elements, caught: caught)
+        let cels = targets.compactMap { target -> (elements: [VectorElement], caught: Set<UUID>)? in
+            let cel = layers[target.layerIndex].cels[target.shown.index]
+            guard let vector = cel.vector else { return nil }
+            let mappings = Self.poseMappings(cel.transformTracks, atCelLocalFrame: target.shown.frame - cel.startFrame)
+            let elements = vector.elements
+            let loops = CanvasManager.lassoLoops(
+                of: selection,
+                posedBy: Self.poseMaps(elements, through: mappings, inheriting: target.shown.inheritedPose))
+            return (elements, vector.elementIDs(insideLoops: loops, membership: selectionMembership))
+        }
+        let answer = SelectionStyle.of(cels)
         var stored = key
         stored.answer = answer
         selectionStyleMemo = stored
@@ -453,16 +580,14 @@ extension CanvasManager {
 
     // MARK: - The session
 
-    /// Opens a drag on the selection: resolves the loop under the rule the artist picked, splits under
-    /// Cut, remembers the list as it stands and lifts the caught elements' picture into a held window
-    /// (`beginElementEdit`). **Writes nothing and records nothing** — a session that is opened and
-    /// closed untouched leaves no trace in the document, which is what a picker opened to *look* at
-    /// the current colour must cost.
+    /// Opens a drag on the selection: resolves the loop under the rule the artist picked on every cel it
+    /// edits (`resolveSelectionCatch`), remembers each list as it stands and lifts the caught elements'
+    /// picture into a held window per cel (`beginElementEdits`). **Writes nothing and records nothing** —
+    /// a session that is opened and closed untouched leaves no trace in the document, which is what a
+    /// picker opened to *look* at the current colour must cost.
     ///
-    /// Membership is the selection's with no exception (LASSO_MOVE.md §5.26), read through the same
-    /// two doors `applyBrushToSelection` and a lift read it through: the splitter under Cut, whose
-    /// `insideIDs` is the caught set, and the classifier under Enclosed and Touching. Enclosed catching
-    /// nothing in a loop full of ink says so (§5.24) and refuses; bare paper refuses silently.
+    /// Enclosed catching nothing in a loop full of ink says so (§5.24) and refuses; bare paper refuses
+    /// silently.
     ///
     /// - Returns: whether a session is open for `kind` when this returns. A session already open for
     ///   the same control is reused rather than restarted — `previewSelectionEdit` begins one on the
@@ -481,59 +606,30 @@ extension CanvasManager {
         guard commitAllInteractiveState() else { return false }
         guard layers.indices.contains(currentLayerIndex), let selection = requested else { return false }
         let walk = renderTreeAndPoses(atFrame: currentFrame)
-        guard let shown = displayedCel(actedOnBy: selection, in: walk),
-              selectionEditUnavailableReason(at: shown.index) == nil,
-              let vectorCanvas = layers[currentLayerIndex].cels[shown.index].vector else { return false }
-        let celIndex = shown.index
-        let layerID = layers[currentLayerIndex].id
-        let celID = layers[currentLayerIndex].cels[celIndex].id
-
-        // Both preconditions `splitForLassoMove` states — local space, normalized — and the
-        // per-element pull-back LASSO_MOVE.md §5.27 rules: a lasso means what it means on screen,
-        // including on a frame where a pose channel shows the drawing somewhere other than where it
-        // is stored.
-        let elementsBefore = vectorCanvas.elements
-        let loops = CanvasManager.lassoLoops(
-            of: selection,
-            posedBy: Self.poseMaps(elementsBefore, of: layers[currentLayerIndex].cels[celIndex],
-                                   showing: shown.frame, inheriting: shown.inheritedPose))
-        let membership = selectionMembership
-        let working: [VectorElement]
-        let caught: Set<UUID>
-        if membership.cutsAtTheBoundary {
-            // Nil is bare paper — Cut catches everything Touching does for strokes and fills, so it
-            // cannot reach §5.24's case — and stays silent, exactly as a lift's does.
-            guard let split = vectorCanvas.splitForLassoMove(insideLoops: loops,
-                                                             membership: membership) else { return false }
-            working = split.elements
-            caught = split.insideIDs
-        } else {
-            working = elementsBefore
-            caught = vectorCanvas.elementIDs(insideLoops: loops, membership: membership)
-            guard !caught.isEmpty else {
-                noteALassoThatCaughtNothing(vector: vectorCanvas, loops: loops)
-                return false
-            }
-        }
+        let catches = resolveSelectionCatches(selection, on: selectionEditTargets(actedOnBy: selection, in: walk))
+        guard !catches.isEmpty else { return false }
         // The list at the control's furthest value, which sizes the window the drag's picture is cut
         // to — the list found for a recolour or a fade, whose footprint no value moves.
-        var extreme = working
-        if let widest = kind.widest {
-            for (index, element) in working.enumerated() where caught.contains(element.id) {
-                if let rewritten = SelectionEditKind.rewritten(element, to: widest) { extreme[index] = rewritten }
+        let specs = catches.map { found -> ElementEditSpec in
+            var extreme = found.working
+            if let widest = kind.widest {
+                for (index, element) in found.working.enumerated() where found.caught.contains(element.id) {
+                    if let rewritten = SelectionEditKind.rewritten(element, to: widest) { extreme[index] = rewritten }
+                }
             }
+            return ElementEditSpec(layerID: found.layerID, celID: found.celID, vectorCanvas: found.vector,
+                                   elementsBefore: found.elementsBefore, rewriting: found.caught, extreme: extreme)
         }
         selectionEdit = SelectionEditSession(
             kind: kind,
-            edit: beginElementEdit(layerID: layerID, celID: celID, vectorCanvas: vectorCanvas,
-                                   elementsBefore: elementsBefore, rewriting: caught, extreme: extreme),
-            working: working)
+            cels: zip(beginElementEdits(specs), catches).map { SelectionEditCel(edit: $0, working: $1.working) },
+            spansLayers: selectionSpansLayers)
         return true
     }
 
-    /// One tick: every caught element the control reaches takes `value`, and the edit's window shows
-    /// the result. **The document is not written and no undo entry is made** — a tick is a held
-    /// picture (`holdElementEdit`), and the lift is the commit.
+    /// One tick: every caught element the control reaches, on every cel, takes `value`, and the edit's
+    /// windows show the result. **The document is not written and no undo entry is made** — a tick is a
+    /// held picture (`holdElementEdits`), and the lift is the commit.
     ///
     /// Begins a session when none is open — a slider's first value write can land before its
     /// `onEditingChanged(true)`, and a tick with nowhere to go would be a control that moved and drew
@@ -548,65 +644,72 @@ extension CanvasManager {
     /// as the one that took them away.
     func previewSelectionEdit(_ value: SelectionEditValue) {
         guard beginSelectionEdit(value.kind), var session = selectionEdit else { return }
-        var newElements = session.working
+        var lists: [UUID: [VectorElement]] = [:]
         var changed = 0
-        for (index, element) in session.working.enumerated() where session.caught.contains(element.id) {
-            guard let rewritten = SelectionEditKind.rewritten(element, to: value) else { continue }
-            if session.kind.current(of: element) != session.kind.current(of: rewritten) { changed += 1 }
-            newElements[index] = rewritten
+        for cel in session.cels {
+            var newElements = cel.working
+            for (index, element) in cel.working.enumerated() where cel.caught.contains(element.id) {
+                guard let rewritten = SelectionEditKind.rewritten(element, to: value) else { continue }
+                if session.kind.current(of: element) != session.kind.current(of: rewritten) { changed += 1 }
+                newElements[index] = rewritten
+            }
+            lists[cel.edit.celID] = newElements
         }
         session.value = value
-        guard changed > 0 || session.edit.applied else {
+        guard changed > 0 || session.cels.contains(where: { $0.edit.applied }) else {
             selectionEdit = session
             return
         }
-        holdElementEdit(newElements, in: &session.edit)
+        var edits = session.cels.map(\.edit)
+        holdElementEdits(lists, in: &edits)
+        for (index, edit) in edits.enumerated() { session.cels[index].edit = edit }
         selectionEdit = session
     }
 
-    /// Closes the drag as **one undo step** from the list the artist started with to the list they
-    /// let go of — or, when the drag ended where it began, lets the window go and records nothing,
-    /// which under Cut also throws the split away.
+    /// Closes the drag as **one undo step** — across every cel, one — from the lists the artist started
+    /// with to the lists they let go of; or, when the drag ended where it began, lets the windows go and
+    /// records nothing, which under Cut also throws the split away. A cel whose own fields did not change
+    /// (a loop's eraser strokes under Colour) is not written.
     ///
     /// - Returns: whether a step was recorded.
     @discardableResult
     func commitSelectionEdit() -> Bool {
         guard let session = selectionEdit else { return false }
         selectionEdit = nil
-        guard let final = session.edit.held else {
-            revertElementEdit(session.edit)
-            return false
-        }
         // "Changed" is asked of the fields, not of the lists: under Cut the lists differ by the split
         // alone, and a split nobody's tick coloured, widened or faded is not an edit the artist made.
-        var before: [UUID: SelectionEditValue] = [:]
-        for element in session.working where session.caught.contains(element.id) {
-            if let value = session.kind.current(of: element) { before[element.id] = value }
+        let finals = session.cels.compactMap { cel -> (session: ElementEditSession, finalElements: [VectorElement])? in
+            guard let final = cel.edit.held else { return nil }
+            var before: [UUID: SelectionEditValue] = [:]
+            for element in cel.working where cel.caught.contains(element.id) {
+                if let value = session.kind.current(of: element) { before[element.id] = value }
+            }
+            let changed = final.contains { element in
+                guard let was = before[element.id] else { return false }
+                return session.kind.current(of: element) != was
+            }
+            return changed ? (cel.edit, final) : nil
         }
-        let changed = final.contains { element in
-            guard let was = before[element.id] else { return false }
-            return session.kind.current(of: element) != was
-        }
-        guard changed else {
-            revertElementEdit(session.edit)
+        guard !finals.isEmpty else {
+            revertElementEdit(session.cels[0].edit)
             return false
         }
         // Every tick put each caught element back at its own index under its own id — these are the
         // ids. Under Cut the split's pieces arrive under fresh ids, which the same seam bounds by id
         // difference.
-        recordElementEdit(session.edit, finalElements: final, label: session.kind.label)
+        recordElementEdits(finals, label: session.kind.label)
         return true
     }
 
-    /// Throws the drag away: the window goes and **nothing is recorded** — the document was never
-    /// written, so the list the artist started with is still there.
+    /// Throws the drag away: the windows go and **nothing is recorded** — the document was never
+    /// written, so the lists the artist started with are still there.
     /// Reached when the selection is cleared mid-drag (`selection`'s `didSet`) and when undo is pressed
     /// mid-drag (`finalizePendingGesturesForHistoryAction`), which is the fill's and the shape's rule
     /// for a gesture still under the finger: it is discarded, not stepped back from.
     func cancelSelectionEdit() {
         guard let session = selectionEdit else { return }
         selectionEdit = nil
-        revertElementEdit(session.edit)
+        revertElementEdit(session.cels[0].edit)
     }
 
     // MARK: - One-shot

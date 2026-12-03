@@ -24,9 +24,10 @@ enum HeldEdit {
     /// A pose under the finger — a graph-node drag (TODO (154)) or a transformation layer's Move box
     /// (TODO (164)). The canvas re-poses its bands from it (`renderTreeAndPoses(holding:)`).
     case pose(LivePose)
-    /// A live element edit's window — the Select panel's drag and the gradient panel (TODO (173)).
-    /// The cel's host draws it over the base, punched out underneath.
-    case celContent(LiveCelContentEdit)
+    /// A live element edit's windows — the Select panel's drag and the gradient panel (TODO (173)), one
+    /// window per cel the edit is on: a spanning Select (TODO (15)) holds one for every taken vector
+    /// cel. Each cel's host draws its own over the base, punched out underneath.
+    case celContent([LiveCelContentEdit])
     /// A Liquify stroke prepares the next replacement while the host keeps its last ready picture.
     case liquify(HeldLiquify)
     /// The adjustable fill's picture (TODO (157)), drawn by the cel's host over its own.
@@ -65,11 +66,11 @@ enum HeldEdit {
         return nil
     }
 
-    var celContent: LiveCelContentEdit? {
+    var celContents: [LiveCelContentEdit] {
         switch self {
-        case .celContent(let edit): return edit
-        case .liquify(let held): return held.shown
-        default: return nil
+        case .celContent(let edits): return edits
+        case .liquify(let held): return held.shown.map { [$0] } ?? []
+        default: return []
         }
     }
 
@@ -149,18 +150,18 @@ enum HeldEdit {
         }
     }
 
-    /// **The layer whose host must keep drawing while this is held** — the one it draws on. A pose, a
+    /// **The layers whose hosts must keep drawing while this is held** — the ones it draws on. A pose, a
     /// grade, a channel and a flat colour name none: none is a picture a host draws — a box moves the
     /// composite under it, and the rest change the composite itself, or a host's alpha or colour on a
     /// canvas with no composite (`heldHostLayerIndices`).
-    var hostLayerID: UUID? {
+    var hostLayerIDs: [UUID] {
         switch self {
-        case .pose, .grade, .mask, .channel, .valueFill: return nil
-        case .celContent(let edit): return edit.layerID
-        case .liquify(let held): return held.requested.layerID
-        case .fill(let fill): return fill.layerID
-        case .interpolation(let held): return held.layerID
-        case .channelCurves, .groupPose: return nil
+        case .pose, .grade, .mask, .channel, .valueFill: return []
+        case .celContent(let edits): return edits.map(\.layerID)
+        case .liquify(let held): return [held.requested.layerID]
+        case .fill(let fill): return [fill.layerID]
+        case .interpolation(let held): return [held.layerID]
+        case .channelCurves, .groupPose: return []
         }
     }
 
@@ -347,8 +348,12 @@ extension CanvasManager {
     var livePose: LivePose? { liveEdit?.pose }
     /// The adjustable fill's picture, when that is what is held.
     var liveFill: LiveFill? { liveEdit?.fill }
-    /// The live element edit's window, when that is what is held.
-    var liveCelContentEdit: LiveCelContentEdit? { liveEdit?.celContent }
+    /// The live element edit's windows, one per cel, when that is what is held.
+    var liveCelContentEdits: [LiveCelContentEdit] { liveEdit?.celContents ?? [] }
+    /// The window on `layerID`, when a live element edit holds one there.
+    func liveCelContentEdit(onLayer layerID: UUID) -> LiveCelContentEdit? {
+        liveCelContentEdits.first { $0.layerID == layerID }
+    }
     /// The exact Liquify request to settle at lift or an explicit edit boundary.
     var requestedLiquifyEdit: LiveCelContentEdit? { liveEdit?.liquify?.requested }
 
