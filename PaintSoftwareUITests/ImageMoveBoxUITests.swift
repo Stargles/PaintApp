@@ -45,6 +45,11 @@ final class ImageMoveBoxUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
 
+        // The timeline down to its bar: on an upright iPad 9 the Move bar, riding the full timeline, covers
+        // the bottom of the picture and of its box.
+        let collapse = app.buttons["timeline.collapseButton"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "PREMISE: the timeline has a collapse chevron")
+        collapse.tap()
         let box = try XCTUnwrap(settledMoveBox(app), "the import lifts the picture into a Move box — "
                                 + "canvas.host says \(canvas.label)")
 
@@ -52,7 +57,7 @@ final class ImageMoveBoxUITests: PaintUITestCase {
         // band across the host's centre holds all of it and none of the toolbar above or the Move bar
         // and timeline below — and it does not move with the box, so a box that is wrong cannot take
         // the measurement of the picture with it. It stops just short of the Move bar, whose top is
-        // measured: its dark panel counts as ink, and on an upright iPad 9 it begins at 0.60.
+        // measured: its dark panel counts as ink.
         let bottom = dockTop(app, canvas) - 0.005
         let window = CGRect(x: 0.02, y: 0.25, width: 0.96, height: bottom - 0.25)
         XCTAssertGreaterThan(window.maxY, box.maxY + 0.01,

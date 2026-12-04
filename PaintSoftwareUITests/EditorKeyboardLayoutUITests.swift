@@ -296,7 +296,8 @@ final class EditorKeyboardLayoutUITests: PaintUITestCase {
         let followed = readTransform(app)
         XCTAssertNotEqual(followed, transformBefore, "PREMISE: the canvas followed the box")
 
-        canvas.pinch(withScale: 1.4, velocity: 1.5)
+        // Above the dock and the keyboard: the element's own middle is under the Text panel's side of them.
+        try pinchAboveTheDock(app, canvas, scale: 1.4)
         let pinched = readTransform(app)
         XCTAssertNotEqual(pinched, followed, "PREMISE: the artist's two fingers moved the canvas")
 

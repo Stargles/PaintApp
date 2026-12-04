@@ -2174,10 +2174,10 @@ class PaintUITestCase: XCTestCase {
     /// rest, or a tap can land, without pressing anything. `tapAway` taps it; a drag that wants a second
     /// finger held down somewhere harmless rests one there.
     ///
-    /// **The top bar's widest gap, and where that bar has none a finger can use, the side rail's.** Upright
-    /// on an 810 pt iPad the top bar is twelve 40 pt icons and the scene's name, 23 pt apart at the widest.
-    /// The rail has more than 200 pt of nothing between the performance switch and the Size slider. Only
-    /// the window's upper half of it counts: a keyboard covers the lower.
+    /// **The top bar's widest gap, and where that bar has none a finger can use, a gap of the side rail's.**
+    /// Upright on an 810 pt iPad the top bar is twelve 40 pt icons and the scene's name, 23 pt apart at the
+    /// widest; the rail has two stretches of more than 200 pt, above the Size slider and below the
+    /// eyedropper. A spot under an open menu or the keyboard is passed over — a touch there is theirs.
     func emptyToolbarPoint(_ app: XCUIApplication, file: StaticString = #filePath,
                            line: UInt = #line) -> CGPoint? {
         guard let tree = try? app.snapshot() else {
@@ -2192,35 +2192,39 @@ class PaintUITestCase: XCTestCase {
             XCTFail("emptyToolbarPoint: no `toolbar.galleryButton` on screen, so there is no top toolbar", file: file, line: line)
             return nil
         }
-        /// The widest stretch between neighbours of `frames`, which run along `axis`.
-        func widestGap(of frames: [CGRect], along axis: KeyPath<CGRect, CGFloat>,
-                       to end: KeyPath<CGRect, CGFloat>) -> (from: CGFloat, to: CGFloat)? {
+        /// The stretches between neighbours of `frames`, which run along `axis` — widest first, each as
+        /// its middle and how far that is from either neighbour.
+        func gaps(between frames: [CGRect], along axis: KeyPath<CGRect, CGFloat>,
+                  to end: KeyPath<CGRect, CGFloat>) -> [(middle: CGFloat, clearance: CGFloat)] {
             let sorted = frames.sorted { $0[keyPath: axis] < $1[keyPath: axis] }
-            return zip(sorted, sorted.dropFirst()).map { (from: $0[keyPath: end], to: $1[keyPath: axis]) }
-                .max { $0.to - $0.from < $1.to - $1.from }
+            return zip(sorted, sorted.dropFirst())
+                .map { (middle: ($0[keyPath: end] + $1[keyPath: axis]) / 2, clearance: ($1[keyPath: axis] - $0[keyPath: end]) / 2) }
+                .sorted { $0.clearance > $1.clearance }
         }
-        func clearance(_ gap: (from: CGFloat, to: CGFloat)?) -> CGFloat { gap.map { ($0.to - $0.from) / 2 } ?? 0 }
-
         // Buttons and the scene's name field: the name sits in the middle of the bar, so a gap measured
         // without it would be the one it stands in.
-        let bar = widestGap(of: nodes.filter { ($0.elementType == .button || $0.elementType == .textField)
-                                && $0.frame.midY > anchor.minY && $0.frame.midY < anchor.maxY }.map(\.frame),
-                            along: \.minX, to: \.maxX)
-        if let bar, clearance(bar) >= Self.tapAwayClearance {
-            return CGPoint(x: (bar.from + bar.to) / 2, y: anchor.midY)
-        }
+        let bar = gaps(between: nodes.filter { ($0.elementType == .button || $0.elementType == .textField)
+                           && $0.frame.midY > anchor.minY && $0.frame.midY < anchor.maxY }.map(\.frame),
+                       along: \.minX, to: \.maxX)
+            .map { (point: CGPoint(x: $0.middle, y: anchor.midY), clearance: $0.clearance) }
         // The rail is what stands left of the top bar.
         let railControls = nodes.filter { ($0.elementType == .button || $0.elementType == .slider)
-            && $0.frame.width > 0 && $0.frame.maxX <= anchor.minX && $0.frame.maxY <= tree.frame.midY }.map(\.frame)
-        let rail = widestGap(of: railControls, along: \.minY, to: \.maxY)
-        guard let rail, clearance(rail) >= Self.tapAwayClearance else {
-            XCTFail("""
-                emptyToolbarPoint: neither toolbar has a gap a finger can use — the top bar's widest leaves \
-                \(clearance(bar)) pt to the nearest icon and the side rail's \(clearance(rail)) pt; a touch there would press one
-                """, file: file, line: line)
-            return nil
-        }
-        return CGPoint(x: railControls[0].midX, y: (rail.from + rail.to) / 2)
+            && $0.frame.width > 0 && $0.frame.maxX <= anchor.minX }.map(\.frame)
+        let rail = gaps(between: railControls, along: \.minY, to: \.maxY)
+            .map { (point: CGPoint(x: anchor.minX / 2, y: $0.middle), clearance: $0.clearance) }
+
+        let covers = nodes.filter { $0.elementType == .keyboard || $0.identifier.hasPrefix("canvasPresentation.") }
+            .map(\.frame)
+        let candidates = bar.prefix(1) + rail
+        if let found = candidates.first(where: { spot in
+            spot.clearance >= Self.tapAwayClearance && !covers.contains { $0.contains(spot.point) }
+        }) { return found.point }
+        XCTFail("""
+            emptyToolbarPoint: neither toolbar has an uncovered gap a finger can use — (spot, clearance) \
+            \(candidates.map { "(\($0.point), \($0.clearance))" }.joined(separator: " ")), under \(covers); \
+            a touch on any of them would press something
+            """, file: file, line: line)
+        return nil
     }
 
     /// **A menu `CanvasPresentationHost` draws, by the case it carries** — `layerBlendMenu`,
