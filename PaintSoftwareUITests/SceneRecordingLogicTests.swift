@@ -684,6 +684,53 @@ final class SceneRecordingLogicTests: XCTestCase {
         XCTAssertLessThan(bytes("tools"), 60_000)
     }
 
+    /// **What one 2 s tick costs the main thread** (SCHEDULER.md), on a 5000² scene of five vector layers
+    /// with 300 frames, 200 undo steps and a loop up, at two stroke counts. Printed, never asserted: the
+    /// shape is what matters — the main thread's share must not grow with the strokes or samples.
+    @MainActor
+    func testWhatATickCostsTheMainThread() throws {
+        for strokes in [400, 1600] {
+            let manager = CanvasManager()
+            manager.canvasSize = CGSize(width: 5000, height: 5000)
+            for _ in 0..<5 { manager.addVectorLayer() }
+            for (index, layer) in manager.layers.enumerated() {
+                manager.layers[index].cels[0].frameCount = 300
+                guard let vector = layer.cels[0].vector else { continue }
+                vector.elements = (0..<strokes).map { n in
+                    let y = CGFloat(n % 500) * 10
+                    return .stroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
+                                                color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 4, opacity: 1,
+                                                samples: StrokeSamples((0..<100).map { VectorSample(x: CGFloat($0) * 50, y: y, pressure: 1) }, channels: .pressureOnly),
+                                                composite: .paint))
+                }
+                vector.bumpVersion()
+            }
+            for _ in 0..<200 { manager.history.record(.init(label: .brushStroke, cost: 2000, undo: {}, redo: {})) }
+            let box = CGRect(x: 500, y: 500, width: 3000, height: 3000)
+            manager.selection = Selection(path: CGPath(ellipseIn: box, transform: nil), bounds: box)
+            manager.syncFrameBake(suspended: true)
+            defer { manager.closeFrameBaker() }
+            func median(_ body: () -> Void) -> Double {
+                let times = (0..<21).map { _ -> Double in
+                    let start = CACurrentMediaTime()
+                    autoreleasepool { body() }
+                    return (CACurrentMediaTime() - start) * 1000
+                }.sorted()
+                return times[10]
+            }
+            for _ in 0..<(strokes - 200) { manager.history.record(.init(label: .brushStroke, cost: 2000, undo: {}, redo: {})) }
+            var capture = manager.sceneCapture()
+            let main = median { capture = manager.sceneCapture() }
+            var events: [SceneCapture.Event] = []
+            let walk = median { events = capture.events() }
+            // What a changed event still costs main: its line built once more to be written.
+            let write = median { for event in events where event.name == "undo" || event.name == "elements" || event.name == "bakeBar" {
+                _ = ActionRecorder.line(event.name, event.fields, at: 0)
+            } }
+            print("SCENE-TICK strokes/layer=\(strokes) undoSteps=\(strokes): main capture \(main) ms, main write of changed events \(write) ms; off-main events \(walk) ms")
+        }
+    }
+
     /// A flight dump holds the scene as it stands, so a stack that changed before its ninety seconds is
     /// not missing from it.
     func testAFlightDumpCarriesTheSceneAsItStands() throws {

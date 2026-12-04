@@ -49,7 +49,7 @@ struct BakeQueue {
     }
 
     /// The frames the queue believes want a bake. Never grows past `0..<frameCount`.
-    private var dirty: Set<Int> = []
+    private(set) var dirty: Set<Int> = []
 
     /// How many frames the document lays out — the queue's whole universe. No frame outside
     /// `0..<frameCount` is ever held or returned.

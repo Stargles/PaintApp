@@ -61,9 +61,9 @@ final class UndoHistory {
         /// Picture versions the step keeps alive, which can go to disk and come back.
         var spillables: [any UndoSpillable] = []
         /// The picture versions among `spillables`; they spill on their own through `RasterResidency`.
-        var pictures: [any UndoSpillable] { spillables.filter { !($0 is ElementStorage) } }
+        nonisolated var pictures: [any UndoSpillable] { spillables.filter { !($0 is ElementStorage) } }
         /// The deltas' elements among `spillables`, which this history writes to disk itself.
-        var runs: [ElementStorage] { spillables.compactMap { $0 as? ElementStorage } }
+        nonisolated var runs: [ElementStorage] { spillables.compactMap { $0 as? ElementStorage } }
         var prepareUndo: () -> Bool = { true }
         var prepareRedo: () -> Bool = { true }
         let undo: () -> Void
@@ -71,16 +71,16 @@ final class UndoHistory {
     }
 
     /// One step and its charges in the memory manager: what its closures hold, and its pictures.
-    private struct Step {
+    fileprivate struct Step {
         let action: Action
         var canSpillCharge: Bool { !action.runs.isEmpty && action.cost >= UndoHistory.spillFloor }
         let charge: MemoryBudget.Entry?
         let pictures: MemoryBudget.Entry?
         /// The pictures only; a delta's elements are `runs`, charged in `charge` and spilled with it.
-        var pictureBytes: Int { action.pictures.reduce(0) { UndoCost.addingCost($0, $1.spillableBytes) } }
-        var runs: [ElementStorage] { action.runs }
+        nonisolated var pictureBytes: Int { action.pictures.reduce(0) { UndoCost.addingCost($0, $1.spillableBytes) } }
+        nonisolated var runs: [ElementStorage] { action.runs }
         /// What the step's elements keep on disk now.
-        var runBytes: Int { runs.reduce(0) { UndoCost.addingCost($0, $1.diskBytes) } }
+        nonisolated var runBytes: Int { runs.reduce(0) { UndoCost.addingCost($0, $1.diskBytes) } }
     }
 
     private var undoSteps: [Step] = []
@@ -95,7 +95,7 @@ final class UndoHistory {
     /// A step as a recording holds it (TODO 21b): its kind and bytes, never its contents. `cost` is what
     /// the closures hold, `pictureBytes` the picture versions it keeps (in memory or on disk), `diskBytes`
     /// the deltas' elements written out.
-    struct RecordedStep {
+    nonisolated struct RecordedStep {
         var label: String
         var cost: Int
         var pictureBytes: Int
@@ -103,18 +103,28 @@ final class UndoHistory {
     }
 
     /// Both stacks, oldest first.
-    struct RecordedStacks {
+    nonisolated struct RecordedStacks {
         var undo: [RecordedStep]
         var redo: [RecordedStep]
     }
 
-    func recordedStacks() -> RecordedStacks {
-        func row(_ step: Step) -> RecordedStep {
-            RecordedStep(label: String(describing: step.action.label), cost: step.action.cost,
-                         pictureBytes: step.pictureBytes, diskBytes: step.runBytes)
+    /// Both stacks as they stand, taken without walking them (copy-on-write retains) so a recording's main
+    /// thread share does not grow with the history; `rows()` is the walk, made off main. `@unchecked`: the
+    /// walk reads only a step's label, cost and its pictures' own byte counts, each constant or locked.
+    nonisolated struct StackSnapshot: @unchecked Sendable {
+        fileprivate let undo: [Step]
+        fileprivate let redo: [Step]
+
+        func rows() -> RecordedStacks {
+            func row(_ step: Step) -> RecordedStep {
+                RecordedStep(label: String(describing: step.action.label), cost: step.action.cost,
+                             pictureBytes: step.pictureBytes, diskBytes: step.runBytes)
+            }
+            return RecordedStacks(undo: undo.map(row), redo: redo.map(row))
         }
-        return RecordedStacks(undo: undoSteps.map(row), redo: redoSteps.map(row))
     }
+
+    func stackSnapshot() -> StackSnapshot { StackSnapshot(undo: undoSteps, redo: redoSteps) }
 
     /// **How many steps of each stack keep their pictures in memory** — the owner's "about 5".
     /// Past these, a press reads its pictures back first: MEASURED 133–135 ms for a whole 5000² version

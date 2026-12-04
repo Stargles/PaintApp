@@ -432,14 +432,24 @@ final class FrameBaker {
     }
 
     /// Why the timeline's bar marks a frame (`isBaked` false), for a recording.
-    enum UnbakedReason: Equatable { case queued, noKey, noFile }
+    nonisolated enum UnbakedReason: Equatable { case queued, noKey, noFile }
 
-    /// Nil exactly when `isBaked(atFrame:)` is true.
-    func unbakedReason(atFrame frame: Int) -> UnbakedReason? {
-        if bakeQueue.isPending(frame) { return .queued }
-        guard let key = keyByFrame[frame] else { return .noKey }
-        return store.contains(key) ? nil : .noFile
+    /// What `isBaked(atFrame:)` reads, as values: taken on main without walking the scene (copy-on-write
+    /// retains), judged frame by frame wherever it is read.
+    nonisolated struct BarInputs {
+        let pending: Set<Int>
+        let keys: [Int: FrameBakeKey]
+        let store: FrameBakeStore
+
+        /// Nil exactly when `isBaked(atFrame:)` would be true.
+        func unbakedReason(atFrame frame: Int) -> UnbakedReason? {
+            if pending.contains(frame) { return .queued }
+            guard let key = keys[frame] else { return .noKey }
+            return store.contains(key) ? nil : .noFile
+        }
     }
+
+    var barInputs: BarInputs { BarInputs(pending: bakeQueue.dirty, keys: keyByFrame, store: store) }
 
     // MARK: - Kept frames (KeptBakes)
 

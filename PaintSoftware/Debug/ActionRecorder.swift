@@ -201,7 +201,7 @@ final class ActionRecorder: ObservableObject {
     /// A fingerprint (hash and length) of the last text written per scene event key, so an event that did
     /// not change writes nothing. A hash rather than the text: a cel table is 100 KB on a big scene.
     private var lastSceneFingerprints: [String: SceneFingerprint] = [:]
-    private struct SceneFingerprint: Equatable { let hash: Int; let length: Int }
+    nonisolated private struct SceneFingerprint: Equatable { let hash: Int; let length: Int }
     private var sceneWork: DispatchWorkItem?
     private var sceneCauses: [String] = []
     private var scenePartsDue: Set<SceneCapture.Part> = []
@@ -251,12 +251,14 @@ final class ActionRecorder: ObservableObject {
         let at = sceneFirstChange
         Self.sceneQueue.async {
             let events = capture.events(due)
+            // Fingerprinted here too: the lines are as long as the cel tables and the undo stack.
+            let fingerprints = events.map(Self.fingerprint)
             // The capture rides back to the main thread so the last reference to a layer the artist
             // just deleted is released there.
             DispatchQueue.main.async { [weak self] in
                 withExtendedLifetime(capture) {}
                 guard let self, generation == self.sceneGeneration else { return }
-                self.commitScene(events, cause: causes, at: at, replacing: due)
+                self.commitScene(events, fingerprints: fingerprints, cause: causes, at: at, replacing: due)
             }
         }
     }
@@ -269,16 +271,20 @@ final class ActionRecorder: ObservableObject {
         sceneWork = nil
         sceneCauses = []
         scenePartsDue = []
-        commitScene(capture.events(SceneCapture.Part.all), cause: cause, at: CACurrentMediaTime(),
+        let events = capture.events(SceneCapture.Part.all)
+        commitScene(events, fingerprints: events.map(Self.fingerprint), cause: cause, at: CACurrentMediaTime(),
                     replacing: SceneCapture.Part.all)
     }
 
-    private func commitScene(_ events: [SceneCapture.Event], cause: String, at time: CFTimeInterval,
-                             replacing parts: Set<SceneCapture.Part>) {
+    nonisolated private static func fingerprint(_ event: SceneCapture.Event) -> SceneFingerprint {
+        let text = line(event.name, event.fields, at: 0)
+        return SceneFingerprint(hash: text.hashValue, length: text.utf8.count)
+    }
+
+    private func commitScene(_ events: [SceneCapture.Event], fingerprints: [SceneFingerprint], cause: String,
+                             at time: CFTimeInterval, replacing parts: Set<SceneCapture.Part>) {
         guard Self.isCapturing else { return }
-        for event in events {
-            let text = Self.line(event.name, event.fields, at: 0)
-            let fingerprint = SceneFingerprint(hash: text.hashValue, length: text.utf8.count)
+        for (event, fingerprint) in zip(events, fingerprints) {
             guard lastSceneFingerprints[event.key] != fingerprint else { continue }
             lastSceneFingerprints[event.key] = fingerprint
             emit(event.name, [("cause", .str(cause))] + event.fields, at: time, inRing: false)
@@ -467,7 +473,10 @@ final class ActionRecorder: ObservableObject {
         // the menu row's own save says so on screen.
         let notice = trigger == "manual" ? "Saved the last 90 s" : nil
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let text = Self.flightText(header: header, tool: tool, entries: entries, base: base)
+            let text = Self.flightText(header: header, tool: tool, scene: capture?.events() ?? [], entries: entries,
+                                       base: base)
+            // Released on the main thread, as `persistRing`'s is.
+            DispatchQueue.main.async { withExtendedLifetime(capture) {} }
             let written = FileManager.default.createFile(atPath: url.path, contents: Data(text.utf8))
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -875,7 +884,7 @@ final class ActionRecorder: ObservableObject {
     // there is no per-event `Encodable` boxing or dictionary allocation on the drawing path, and
     // floats are emitted rounded rather than as 17 significant digits of noise.
 
-    enum JSONValue {
+    nonisolated enum JSONValue {
         case str(String)
         case num(CGFloat)
         case int(Int)
@@ -886,7 +895,7 @@ final class ActionRecorder: ObservableObject {
         case raw(String)
     }
 
-    static func line(_ event: String, _ fields: [(String, JSONValue)], at t: Double) -> String {
+    nonisolated static func line(_ event: String, _ fields: [(String, JSONValue)], at t: Double) -> String {
         var out = "{\"t\":"
         out += Self.number(CGFloat(t))
         out += ",\"event\":\""
@@ -913,7 +922,7 @@ final class ActionRecorder: ObservableObject {
     /// to see a scale settle; more turns every line into unreadable float dust. Non-finite values are
     /// coerced to 0 rather than emitted — `NaN` is not valid JSON and would break the parser on the
     /// far end, which is the one failure mode a debugging artefact must not have.
-    static func number(_ value: CGFloat) -> String {
+    nonisolated static func number(_ value: CGFloat) -> String {
         guard value.isFinite else { return "0" }
         let rounded = (Double(value) * 100).rounded() / 100
         return rounded == rounded.rounded() && abs(rounded) < 1e15
@@ -921,7 +930,7 @@ final class ActionRecorder: ObservableObject {
             : String(rounded)
     }
 
-    static func escape(_ s: String) -> String {
+    nonisolated static func escape(_ s: String) -> String {
         var out = ""
         out.reserveCapacity(s.count + 2)
         for scalar in s.unicodeScalars {

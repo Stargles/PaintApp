@@ -39,7 +39,7 @@ import Foundation
 /// playhead so play never decodes on the display thread, and residency in it changes constantly and
 /// self-manages. Drawing it would make the bar churn during playback while telling the artist
 /// nothing they can act on.
-enum TimelineBakeBar {
+nonisolated enum TimelineBakeBar {
 
     // MARK: - How big the bar is
 

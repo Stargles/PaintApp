@@ -243,7 +243,7 @@ extension CanvasManager {
     /// (124). Without it every one of the three consumers above was blind to a transformation layer:
     /// a loop drawn round ink a Move layer had carried selected what was *stored* there, and the box
     /// stood where the ink would have been with no Move layer at all.
-    static func poseMaps(_ elements: [VectorElement],
+    nonisolated static func poseMaps(_ elements: [VectorElement],
                          through mappings: [(TransformChannelID, PoseMap)],
                          inheriting inherited: PoseMap? = nil) -> [UUID: PoseMap] {
         guard !mappings.isEmpty || inherited != nil else { return [:] }
@@ -439,7 +439,7 @@ extension CanvasManager {
     /// One `CGPath` per *distinct* pose rather than one per element — a cel channel carries every
     /// element through the same map, so the common posed cel maps the loop once however much ink is
     /// on it, and `LassoLoops` memoizes its bounding boxes on the same object identity.
-    static func lassoLoops(_ loop: CGPath, posedBy poses: [UUID: PoseMap], only: Set<UUID>? = nil) -> LassoLoops {
+    nonisolated static func lassoLoops(_ loop: CGPath, posedBy poses: [UUID: PoseMap], only: Set<UUID>? = nil) -> LassoLoops {
         guard !poses.isEmpty else { return LassoLoops(loop, only: only) }
         var byMap: [[CGFloat]: CGPath] = [:]
         var perElement: [UUID: CGPath] = [:]
@@ -472,7 +472,7 @@ extension CanvasManager {
     /// **undefined** on the self-intersecting path a lasso becomes the moment the artist loops back
     /// over their own line — and then pulled back per element through the poses the cel is shown
     /// under, with a Tap selection's loops answering for its tapped elements (`Selection.elements`).
-    static func lassoLoops(of selection: Selection, posedBy poses: [UUID: PoseMap]) -> LassoLoops {
+    nonisolated static func lassoLoops(of selection: Selection, posedBy poses: [UUID: PoseMap]) -> LassoLoops {
         let drawn = selection.path.normalized(using: VectorCanvas.lassoFillRule)
         return lassoLoops(drawn, posedBy: poses, only: selection.objects?.elements)
     }

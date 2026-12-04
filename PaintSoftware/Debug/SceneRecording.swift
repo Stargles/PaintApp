@@ -30,10 +30,11 @@ import CoreGraphics
 ///   taken and element counts (TODO 21b).
 /// - `undo` — every undo and redo step's kind and bytes, never its contents (TODO 21b).
 ///
-/// **Cost.** The main thread copies value-type arrays (copy-on-write: retains, no walk), the document
-/// scalars, one metadata lookup per scene frame for the bar and one per undo step; `Mirror`, the element
-/// counting (under each canvas's own lock), the string building and the dedupe compare run on a utility
-/// queue, and the writer's own queue does the disk. Nothing here is canvas-sized.
+/// **Cost.** The main thread only copies values (copy-on-write: retains, no walk): the document, the
+/// layers, the undo stacks, what the bake bar is made of and the selection's inputs — nothing that grows
+/// with strokes, samples, undo steps or baked frames. `Mirror`, the element counting, the bar and undo
+/// walks, the string building and the dedupe fingerprint run on a utility queue, and the writer's own
+/// queue does the disk (`testWhatATickCostsTheMainThread` prints the main thread's share).
 nonisolated enum SceneReflection {
 
     /// A stored property the reflection reports as a count or a marker instead of walking, named
@@ -242,7 +243,7 @@ nonisolated struct SceneCapture: @unchecked Sendable {
     var pendingBake: CanvasManager.PendingBake?
     var bake: RecordedBakeBar
     var selection: RecordedSelection
-    var undo: UndoHistory.RecordedStacks
+    var undo: UndoHistory.StackSnapshot
 
     /// Which half of the scene a change concerns, so a tool change does not walk a thousand cels.
     nonisolated enum Part: Hashable {
@@ -276,7 +277,7 @@ nonisolated struct SceneCapture: @unchecked Sendable {
         if parts.contains(.editor) { events += editorEvents() }
         if parts.contains(.bake) { events.append(bake.event) }
         if parts.contains(.selection) { events.append(selection.event) }
-        if parts.contains(.undo) { events.append(undo.event) }
+        if parts.contains(.undo) { events.append(undo.rows().event) }
         return events
     }
 
@@ -371,15 +372,19 @@ nonisolated struct RecordedBakeBar {
     var baker: String
     var suspended = false
     var baking = false
-    var unbaked = ""
-    var queued = ""
-    var noKey = ""
-    var noFile = ""
+    /// Nil with no baker. The frame walk over these is `event`'s, off main.
+    var inputs: FrameBaker.BarInputs?
 
     var event: SceneCapture.Event {
-        .init(key: "bakeBar", name: "bakeBar", fields: [
+        var reasons: [FrameBaker.UnbakedReason?] = []
+        if let inputs { for frame in 0..<max(0, frames) { reasons.append(inputs.unbakedReason(atFrame: frame)) } }
+        func spans(_ marked: (FrameBaker.UnbakedReason?) -> Bool) -> String {
+            inputs == nil ? "" : TimelineBakeBar.encode(TimelineBakeBar.unbakedSpans(frameCount: frames) { !marked(reasons[$0]) })
+        }
+        return .init(key: "bakeBar", name: "bakeBar", fields: [
             ("frames", .int(frames)), ("baker", .str(baker)), ("suspended", .bool(suspended)), ("baking", .bool(baking)),
-            ("unbaked", .str(unbaked)), ("queued", .str(queued)), ("noKey", .str(noKey)), ("noFile", .str(noFile))])
+            ("unbaked", .str(spans { $0 != nil })), ("queued", .str(spans { $0 == .queued })),
+            ("noKey", .str(spans { $0 == .noKey })), ("noFile", .str(spans { $0 == .noFile }))])
     }
 }
 
@@ -388,12 +393,14 @@ nonisolated struct RecordedBakeBar {
 /// recorded with no edit here; the lists of lifted ink are counts (`SceneReflection.elided`).
 nonisolated struct RecordedSelection {
     /// A layer a loop that is not yet a Move would act on, and what is needed to count what it takes.
-    struct Target {
+    nonisolated struct Target {
         var layer: UUID
         var cel: UUID
         /// Nil for a raster cel, which has no elements to count.
         var vector: VectorCanvas?
-        var loops: LassoLoops?
+        /// How the cel's elements are posed on the frame the loop is on.
+        var mappings: [(TransformChannelID, PoseMap)] = []
+        var inheritedPose: PoseMap?
     }
 
     var switches: [(String, ActionRecorder.JSONValue)]
@@ -403,6 +410,9 @@ nonisolated struct RecordedSelection {
     var membership: LassoMembership
     var float: VectorFloat?
     var piece: FloatingPiece?
+    /// Taken on main with the rest: a few corners, and the loop's identity for `TakenCounts`.
+    var moveBounds: CGRect?
+    var pieceBounds: CGRect?
 
     var event: SceneCapture.Event {
         typealias J = ActionRecorder.JSONValue
@@ -414,36 +424,68 @@ nonisolated struct RecordedSelection {
         fields.append(("selection", .raw(selection.map { SceneReflection.json($0) } ?? "null")))
         var taken: [String] = []
         for target in targets {
+            // Counted on a canvas of its own over the same elements: the live canvas's lock is held only to
+            // retain the list, never across the geometry, which grows with the strokes.
             let count = target.vector.flatMap { vector in
-                target.loops.map { vector.elementIDs(insideLoops: $0, membership: membership).count }
+                selection.map { TakenCounts.shared.count(vector, target: target, selection: $0, membership: membership) }
             }
             taken.append("{\"layer\":\"\(target.layer.uuidString)\",\"cel\":\"\(target.cel.uuidString)\","
                 + "\"elements\":\(count.map(String.init) ?? "null")}")
         }
         fields.append(("takes", .raw("[" + taken.joined(separator: ",") + "]")))
         if let float {
-            let corners = float.frame.corners
-            let xs = corners.map(\.x), ys = corners.map(\.y)
-            let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0,
-                             width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
             var parts = float.parts.map {
                 "{\"layer\":\"\($0.layerID.uuidString)\",\"cel\":\"\($0.celID.uuidString)\",\"elements\":\($0.insideIDs.count)}"
             }
             parts += float.rasterParts.map {
                 "{\"layer\":\"\($0.layerID.uuidString)\",\"cel\":\"\($0.celID.uuidString)\",\"elements\":null}"
             }
-            fields.append(("moveBounds", .raw(rect(box))))
+            if let moveBounds { fields.append(("moveBounds", .raw(rect(moveBounds)))) }
             fields.append(("moveTakes", .raw("[" + parts.joined(separator: ",") + "]")))
             fields.append(("moveElements", .int(float.parts.reduce(0) { $0 + $1.insideIDs.count })))
         }
         fields.append(("move", .raw(float.map { SceneReflection.json($0) } ?? "null")))
-        if let piece { fields.append(("pieceBounds", .raw(rect(piece.transformedBounds)))) }
+        if let pieceBounds { fields.append(("pieceBounds", .raw(rect(pieceBounds)))) }
         fields.append(("piece", .raw(piece.map { SceneReflection.json($0) } ?? "null")))
         return .init(key: "selection", name: "selection", fields: fields)
     }
 }
 
-extension UndoHistory.RecordedStacks {
+/// **How many elements a loop takes of a cel**, remembered until the drawing, the loop or the rule
+/// changes: the 2 s tick asks again and the answer is a walk of every stroke. Counted on a canvas of its
+/// own over the same elements, so the live canvas's lock is held only to retain the list.
+nonisolated private final class TakenCounts: @unchecked Sendable {
+    static let shared = TakenCounts()
+    private struct Key: Hashable {
+        var canvas: UUID
+        var version: Int
+        var path: ObjectIdentifier
+        var membership: String
+        var poses: [String]
+    }
+    private let lock = NSLock()
+    /// The path is held so a new one cannot take its address and its answer.
+    private var held: [Key: (count: Int, path: CGPath)] = [:]
+
+    func count(_ vector: VectorCanvas, target: RecordedSelection.Target, selection: Selection,
+               membership: LassoMembership) -> Int {
+        let key = Key(canvas: vector.residencyID, version: vector.version, path: ObjectIdentifier(selection.path),
+                      membership: "\(membership)",
+                      poses: target.mappings.map { "\($0.0.id)\($0.1.encoded)" } + ["\(target.inheritedPose?.encoded ?? [])"])
+        lock.lock(); defer { lock.unlock() }
+        if let known = held[key] { return known.count }
+        let elements = vector.elements
+        let loops = CanvasManager.lassoLoops(of: selection, posedBy: CanvasManager.poseMaps(
+            elements, through: target.mappings, inheriting: target.inheritedPose))
+        let count = VectorCanvas(size: vector.size, elements: elements)
+            .elementIDs(insideLoops: loops, membership: membership).count
+        if held.count >= 16 { held.removeAll() }
+        held[key] = (count, selection.path)
+        return count
+    }
+}
+
+nonisolated extension UndoHistory.RecordedStacks {
     var event: SceneCapture.Event {
         func rows(_ steps: [UndoHistory.RecordedStep]) -> ActionRecorder.JSONValue {
             .raw("[" + steps.map {
@@ -457,21 +499,14 @@ extension UndoHistory.RecordedStacks {
 }
 
 extension CanvasManager {
-    /// The timeline's bar, computed as `TimelineTrackView.refreshBakeIndication` computes it, with each
-    /// marked frame's reason. Never makes a baker: a manager whose canvas was never shown has none.
+    /// The timeline's bar's inputs, for `RecordedBakeBar.event`. Never makes a baker: a manager whose canvas
+    /// was never shown has none.
     func recordedBakeBar() -> RecordedBakeBar {
         MainActor.assumeIsolated {
             let frames = contentEndFrame
             guard let baker = madeFrameBaker else { return RecordedBakeBar(frames: frames, baker: "none") }
-            var reasons: [FrameBaker.UnbakedReason?] = []
-            for frame in 0..<max(0, frames) { reasons.append(baker.unbakedReason(atFrame: frame)) }
-            func spans(_ marked: (FrameBaker.UnbakedReason?) -> Bool) -> String {
-                TimelineBakeBar.encode(TimelineBakeBar.unbakedSpans(frameCount: frames) { !marked(reasons[$0]) })
-            }
             return RecordedBakeBar(frames: frames, baker: baker.isClosed ? "closed" : "live",
-                                   suspended: baker.isSuspended, baking: baker.isBaking,
-                                   unbaked: spans { $0 != nil }, queued: spans { $0 == .queued },
-                                   noKey: spans { $0 == .noKey }, noFile: spans { $0 == .noFile })
+                                   suspended: baker.isSuspended, baking: baker.isBaking, inputs: baker.barInputs)
         }
     }
 
@@ -491,14 +526,10 @@ extension CanvasManager {
             let walk = renderTreeAndPoses(atFrame: currentFrame)
             for target in selectionTargets(actedOnBy: selection, in: walk) {
                 let cel = layers[target.layerIndex].cels[target.shown.index]
-                var loops: LassoLoops?
-                if let vector = cel.vector {
-                    let mappings = Self.poseMappings(cel.transformTracks, atCelLocalFrame: target.shown.frame - cel.startFrame)
-                    loops = Self.lassoLoops(of: selection, posedBy: Self.poseMaps(
-                        mappings.isEmpty && target.shown.inheritedPose == nil ? [] : vector.elements,
-                        through: mappings, inheriting: target.shown.inheritedPose))
-                }
-                targets.append(.init(layer: layers[target.layerIndex].id, cel: cel.id, vector: cel.vector, loops: loops))
+                targets.append(.init(layer: layers[target.layerIndex].id, cel: cel.id, vector: cel.vector,
+                                     mappings: Self.poseMappings(cel.transformTracks,
+                                                                 atCelLocalFrame: target.shown.frame - cel.startFrame),
+                                     inheritedPose: target.shown.inheritedPose))
             }
         }
         return RecordedSelection(
@@ -511,7 +542,13 @@ extension CanvasManager {
                 ("preserveMovePrecision", .bool(preserveMovePrecision)),
                 ("keepsStrokeWidthOnMove", .bool(keepsStrokeWidthOnMove))],
             selection: selection, openLassoPoints: openLasso?.points.count, targets: targets,
-            membership: selectionMembership, float: vectorFloat, piece: floatingPiece)
+            membership: selectionMembership, float: vectorFloat, piece: floatingPiece,
+            moveBounds: vectorFloat.map { float in
+                let corners = float.frame.corners
+                let xs = corners.map(\.x), ys = corners.map(\.y)
+                return CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0),
+                              height: (ys.max() ?? 0) - (ys.min() ?? 0))
+            }, pieceBounds: floatingPiece?.transformedBounds)
     }
 }
 
@@ -532,6 +569,6 @@ extension CanvasManager {
             motionGroups: motionGroups, guideStrokes: guideStrokes, animationGroups: animationGroups,
             editor: state, tools: state.tools,
             pendingMergeConfirmation: pendingMergeConfirmation, pendingBake: pendingBake,
-            bake: recordedBakeBar(), selection: recordedSelection(), undo: history.recordedStacks())
+            bake: recordedBakeBar(), selection: recordedSelection(), undo: history.stackSnapshot())
     }
 }
