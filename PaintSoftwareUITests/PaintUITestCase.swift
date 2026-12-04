@@ -2151,14 +2151,14 @@ class PaintUITestCase: XCTestCase {
         try fingerStroke(through: points)
     }
 
-    /// **Closes whatever presentation is open with a touch that does nothing else** — the middle of the
-    /// widest empty stretch of the top toolbar, measured from the bar as it is laid out.
+    /// **Closes whatever presentation is open with a touch that does nothing else** — the middle of an
+    /// empty stretch of the editor's chrome (`emptyToolbarPoint`), measured from it as it is laid out.
     ///
     /// Every presentation over the canvas is an `AnchoredMenu`, and the touch that closes one goes on
     /// to do what it was aimed at (`AnchoredMenuRouter`), so a tap on a tool button would close the
     /// menu *and* switch the tool, and a tap on the canvas would draw.
     ///
-    /// **Measured rather than a fixed point, because "empty" is a fact about the bar's layout and
+    /// **Measured rather than a fixed point, because "empty" is a fact about the layout and
     /// SwiftUI hit-tests a finger with a radius.** This tapped the window's top centre until TODO
     /// (102)-(104) widened the bar's leading group, which left the Move icon's edge 20 pt from that
     /// point — inside the radius. Every "tap away" became a Move: the lift stood the effect bar down
@@ -2170,13 +2170,18 @@ class PaintUITestCase: XCTestCase {
             .withOffset(CGVector(dx: gap.x, dy: gap.y)).tap()
     }
 
-    /// **The middle of the widest empty stretch of the top toolbar, in window points** — where a
-    /// finger can rest, or a tap can land, without pressing anything. `tapAway` taps it; a drag that
-    /// wants a second finger held down somewhere harmless rests one there.
+    /// **A point in an empty stretch of the editor's toolbars, in window points** — where a finger can
+    /// rest, or a tap can land, without pressing anything. `tapAway` taps it; a drag that wants a second
+    /// finger held down somewhere harmless rests one there.
+    ///
+    /// **The top bar's widest gap, and where that bar has none a finger can use, the side rail's.** Upright
+    /// on an 810 pt iPad the top bar is twelve 40 pt icons and the scene's name, 23 pt apart at the widest.
+    /// The rail has more than 200 pt of nothing between the performance switch and the Size slider. Only
+    /// the window's upper half of it counts: a keyboard covers the lower.
     func emptyToolbarPoint(_ app: XCUIApplication, file: StaticString = #filePath,
                            line: UInt = #line) -> CGPoint? {
         guard let tree = try? app.snapshot() else {
-            XCTFail("emptyToolbarPoint: could not snapshot the app to find the top toolbar", file: file, line: line)
+            XCTFail("emptyToolbarPoint: could not snapshot the app to find the toolbars", file: file, line: line)
             return nil
         }
         func flattened(_ node: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
@@ -2187,24 +2192,35 @@ class PaintUITestCase: XCTestCase {
             XCTFail("emptyToolbarPoint: no `toolbar.galleryButton` on screen, so there is no top toolbar", file: file, line: line)
             return nil
         }
+        /// The widest stretch between neighbours of `frames`, which run along `axis`.
+        func widestGap(of frames: [CGRect], along axis: KeyPath<CGRect, CGFloat>,
+                       to end: KeyPath<CGRect, CGFloat>) -> (from: CGFloat, to: CGFloat)? {
+            let sorted = frames.sorted { $0[keyPath: axis] < $1[keyPath: axis] }
+            return zip(sorted, sorted.dropFirst()).map { (from: $0[keyPath: end], to: $1[keyPath: axis]) }
+                .max { $0.to - $0.from < $1.to - $1.from }
+        }
+        func clearance(_ gap: (from: CGFloat, to: CGFloat)?) -> CGFloat { gap.map { ($0.to - $0.from) / 2 } ?? 0 }
+
         // Buttons and the scene's name field: the name sits in the middle of the bar, so a gap measured
         // without it would be the one it stands in.
-        let rowButtons = nodes
-            .filter { ($0.elementType == .button || $0.elementType == .textField)
-                && $0.frame.midY > anchor.minY && $0.frame.midY < anchor.maxY }
-            .map(\.frame)
-            .sorted { $0.minX < $1.minX }
-        let gaps = zip(rowButtons, rowButtons.dropFirst()).map { (from: $0.maxX, to: $1.minX) }
-        guard let widest = gaps.max(by: { $0.to - $0.from < $1.to - $1.from }) else {
-            XCTFail("emptyToolbarPoint: the top toolbar row holds fewer than two buttons", file: file, line: line)
+        let bar = widestGap(of: nodes.filter { ($0.elementType == .button || $0.elementType == .textField)
+                                && $0.frame.midY > anchor.minY && $0.frame.midY < anchor.maxY }.map(\.frame),
+                            along: \.minX, to: \.maxX)
+        if let bar, clearance(bar) >= Self.tapAwayClearance {
+            return CGPoint(x: (bar.from + bar.to) / 2, y: anchor.midY)
+        }
+        // The rail is what stands left of the top bar.
+        let railControls = nodes.filter { ($0.elementType == .button || $0.elementType == .slider)
+            && $0.frame.width > 0 && $0.frame.maxX <= anchor.minX && $0.frame.maxY <= tree.frame.midY }.map(\.frame)
+        let rail = widestGap(of: railControls, along: \.minY, to: \.maxY)
+        guard let rail, clearance(rail) >= Self.tapAwayClearance else {
+            XCTFail("""
+                emptyToolbarPoint: neither toolbar has a gap a finger can use — the top bar's widest leaves \
+                \(clearance(bar)) pt to the nearest icon and the side rail's \(clearance(rail)) pt; a touch there would press one
+                """, file: file, line: line)
             return nil
         }
-        let clearance = (widest.to - widest.from) / 2
-        XCTAssertGreaterThanOrEqual(clearance, Self.tapAwayClearance, """
-            emptyToolbarPoint: the top toolbar's widest gap (x \(widest.from)–\(widest.to)) leaves only \(clearance) pt \
-            to the nearest icon, inside SwiftUI's touch radius — a touch there would press that icon
-            """, file: file, line: line)
-        return CGPoint(x: (widest.from + widest.to) / 2, y: anchor.midY)
+        return CGPoint(x: railControls[0].midX, y: (rail.from + rail.to) / 2)
     }
 
     /// **A menu `CanvasPresentationHost` draws, by the case it carries** — `layerBlendMenu`,
