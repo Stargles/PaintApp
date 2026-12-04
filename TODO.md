@@ -53,6 +53,18 @@ medium ≈ a day of workers, large ≈ several):
 - Features: **11** Liquify real time and grab — medium; **12** Puppet warp — large.
 Not work for us: the list under "Waiting on the owner's check" (including Windows streaming, stage 5).
 
+40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
+   awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
+   problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
+   stroke individually, so you end up with a bunch of squiggles moving to different places. … We need to somehow generate an
+   in between frame using brush strokes between 2 frames. It needs to account for thick lines caused by many strokes overlayed
+   on each other … some things id like to remove right now are the color groups that get automatically assigned and all the
+   grouping code. The guide strokes implementation is also very below par. lets start from the bottom and decide how we are
+   going to do this. It must not use machine learning, scrubbing on a unbaked interpolation between must be near real time,
+   generation should ideally be fast and not scale much with stroke amount. I want to keep the interpolation as simple and
+   fast as possible to use. For testing, you can draw something like a cube rotating or other objects."* Step 1: an Opus
+   research pass (docs only, no build) proposes the engine and the removal of auto colour groups, grouping and guide strokes;
+   the owner decides before any code. Supersedes docs/VECTOR_INTERPOLATION.md's "do not research or rework it now".
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
@@ -467,8 +479,7 @@ None is designed; each needs its own conversation with the owner before it start
    picture at 5000²); viewport-sized tiles + a small whole-canvas stand-in would make it scale with the screen instead,
    at the cost of redraws on pan/zoom. Now Later item (32); design conversation before any work. (Baked frames: already on
    disk; memory holds only a fixed read-ahead ring, `frameRingByteBudget`, not one per frame.)
-- **Interpolation overhaul.** Owner, 2026-10-22: *"Interpolation will probably be overhauled sometime
-  soon so it works better. I'll let you know in the future."* Do not research or implement it now.
+- **Interpolation overhaul** — now item 40 (owner, Dec 4).
 
 ## Carried — deliberate, and not an ask
 
