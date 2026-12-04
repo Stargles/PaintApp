@@ -26,6 +26,13 @@ within the Dec 3 ruling (TODO 18 first; bug items wait). Status reports list thi
 he called out that the reports skipped it. Finished worker sessions are archived (the agent-sessions mod is being
 extended to do it automatically).
 
+**Owner, Dec 4 evening (Max 5x plan; weekly resets Dec 9/10): "if you can run things in parallel or make the worker faster
+somehow that would be ideal … burn through tokens (efficiently) and then reset and burn again."** So: work beside 18 that
+the scheduler cannot fix runs now — the red UI tests that are iPad-9 test premises (toolbar-gap helper, keyboard, geometry;
+they fail on main and are not app behaviour), docs-only specs for 11 and 12 (build still waits for the scheduler), and the
+A/B harness prep for 18. Bug items the scheduler might fix still wait. The Mac, not tokens, limits simulator work: timing
+runs (A/B, playcheck) get the machine to themselves.
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory (with its sweep and "good state" bar); **20** layer order paused per the ruling..
