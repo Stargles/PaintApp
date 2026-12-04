@@ -22,7 +22,7 @@ reproducing his failure. Never ask him what a recording holds — read it (TODO 
   baked again within 30 s" (33–37 s; was 16 s) — the bake's picture asks are refused because the HSV graded halves +
   live mask + host pictures fill the budget (item 5). PlaybackProbe now logs notices + census. iPad A/B (in §10's
   appendix): base still wins plain bake/frame (+24 %) and steady memory mid-play/scrub; first-scrub block 157 ms on iPad.
-  Simulator "dec3-s18-s5" is its. **Dec 4: fifth lead running** (subagent; head 48bec580: Move/eraser cel picture off main, pair-taken stroke UI test, gate at 20–60 % idle with base comparison); if cut off, read NOTES.md. Owner: run overnight until weekly usage runs out (TODO top).
+  Simulator "dec3-s18-s5" is its. **Dec 4 ~4 am: fifth lead done, head b0d9744e** — gate GREEN twice at 35–55 % idle (pc9/pc10, HSV 16–17 s; base never settled in band), Release fast tier 5,883 green, Mode 1 eraser picture off main, pair-taken stroke UI test. Full UI suite running (sonnet subagent, evidence dec3-s18-evidence/uisuite/). Next lead (after the 5-hour reset): first ink after a taken pair (~600 ms INFERRED on 5000²) vs base — a touch outranks everything; then sim A/B every axis, sweep, iPad A/B if connected. Owner: run overnight until weekly usage runs out (TODO top).
   Gate: pc3/pc4 RED under load (HSV settle 37/33 s), pc5 GREEN quiet (15.1 s). The ledger rarely applies (3–4 waits):
   the job asking for a 95 MiB layer picture already holds memory, so it cannot wait. **Next (NOTES §7): whole-peak
   admission per SCHEDULER.md rule 5** — a job asks for its whole peak once, before holding anything
