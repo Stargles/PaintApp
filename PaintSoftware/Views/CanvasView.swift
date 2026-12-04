@@ -1852,12 +1852,38 @@ struct CanvasView: UIViewRepresentable {
             }
         }
 
+        /// **Whether the picture `presentation` shows is the current frame's current picture** — the bake for
+        /// `rest`, the live pair's key for `live` and `stroke`, nothing for `moving`, always for `off`.
+        private func pictureIsCurrent(for presentation: SandwichPresentation, key: SandwichKey) -> Bool {
+            switch presentation {
+            case .rest: return sandwichFullKey == key
+            case .live, .midStroke: return livePicture?.key == key
+            case .moving: return false
+            case .disengaged: return true
+            }
+        }
+
+        /// Writes the canvas's presentation and whether its picture is current into a recording, when
+        /// either changed (`ActionRecorder.noteCanvasState`). Called as every pass of `updateSandwich`
+        /// ends; a comparison of four values when nothing moved.
+        private func noteRecordedCanvasState() {
+            ActionRecorder.ifRecordingInFull { recorder in
+                let frame = canvasManager.currentFrame
+                let current = sandwichKey.map { pictureIsCurrent(for: sandwichPresentation, key: $0) }
+                    ?? (sandwichPresentation == .disengaged)
+                recorder.noteCanvasState(.init(presentation: sandwichPresentation.rawValue, bakeCurrent: current,
+                                               frameBaked: canvasManager.frameBaker.isBaked(atFrame: frame),
+                                               playing: canvasManager.isPlaying), frame: frame)
+            }
+        }
+
         /// Picks the presentation, schedules a rebuild when the key has moved, and applies both.
         ///
         /// Called at the end of `reconcileLayers` — so every host exists and has had its own
         /// `isHidden`/`alpha`/interaction settled — and again from the far end of each rebuild.
         private func updateSandwich(tree: [RenderNode], engaged: Bool) {
             defer { reconcileStreamDisplay() }
+            defer { noteRecordedCanvasState() }
             defer { settlePresentation() }
             defer { frameOfTheLastPass = canvasManager.currentFrame }
             // The size the window needs is known from the first pass, not only once the canvas moves.
@@ -2025,13 +2051,7 @@ struct CanvasView: UIViewRepresentable {
                 }
             }
             // What the canvas shows of `key` under a held frame, once this presentation is applied.
-            let shownIsCurrent: Bool
-            switch presentation {
-            case .rest: shownIsCurrent = sandwichFullKey == key
-            case .live, .midStroke: shownIsCurrent = livePicture?.key == key
-            case .moving: shownIsCurrent = false
-            case .disengaged: shownIsCurrent = true
-            }
+            let shownIsCurrent = pictureIsCurrent(for: presentation, key: key)
             landHeldFrame(key: key, pictureIsCurrent: shownIsCurrent)
 
             // **Trap 1: do not blank the hosts until there is something to blank them in favour

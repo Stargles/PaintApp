@@ -164,8 +164,184 @@ final class ActionRecorder: ObservableObject {
             case .int(let i): return "\(key)=\(i)"
             case .bool(let b): return "\(key)=\(b ? "on" : "off")"
             case .null: return "\(key)=nil"
+            case .raw(let json): return "\(key)=\(json)"
             }
         }.joined(separator: " ")
+    }
+
+    // MARK: - The scene
+
+    /// What the editor says its scene is — **set by the editor and held weakly by the closure**, as
+    /// `toolSettingsProvider` is. Returns value copies only (`CanvasManager.sceneCapture`).
+    var sceneProvider: (() -> SceneCapture?)?
+    private func currentScene() -> SceneCapture? { sceneProvider?() ?? nil }
+    private var sceneSubscription: AnyCancellable?
+    /// Whether the last scene written had playback running — while it does, nothing is rebuilt: the frame
+    /// moves a hundred times a second and the stack does not.
+    private var sceneWasPlaying = false
+
+    /// **Watches the editor's whole model, not a list of its properties.** Every `@Published` write on
+    /// `CanvasManager` — the layers, the selection, a tool, the frame, anything added later — reaches
+    /// `objectWillChange`, so a new property is watched the day it is declared. The sink is a flag check
+    /// while no recording is running.
+    func watchScene(of manager: CanvasManager) {
+        sceneProvider = { [weak manager] in manager?.sceneCapture() }
+        sceneSubscription = manager.objectWillChange.sink { _ in
+            ActionRecorder.ifRecordingInFull { $0.sceneChanged("model") }
+        }
+    }
+    /// A fingerprint (hash and length) of the last text written per scene event key, so an event that did
+    /// not change writes nothing. A hash rather than the text: a cel table is 100 KB on a big scene.
+    private var lastSceneFingerprints: [String: SceneFingerprint] = [:]
+    private struct SceneFingerprint: Equatable { let hash: Int; let length: Int }
+    private var sceneWork: DispatchWorkItem?
+    private var sceneCauses: [String] = []
+    private var scenePartsDue: Set<SceneCapture.Part> = []
+    private var sceneFirstChange: CFTimeInterval = 0
+    /// Bumped by `start` and `stop`: an answer built for an earlier recording is dropped, not written
+    /// into the next one.
+    private var sceneGeneration = 0
+    private static let sceneQueue = DispatchQueue(label: "paintapp.actionrecorder.scene", qos: .utility)
+
+    /// A change landing at most this many seconds after the one before it shares its snapshot. A slider
+    /// drag is many changes a second; one snapshot per quarter second bounds the file and the work, and the
+    /// last value always lands (the snapshot is taken when the window closes).
+    static let sceneCoalesceInterval: TimeInterval = 0.25
+
+    /// **The model changed in a way the scene records.** Called from the `didSet`s of the layer stack, the
+    /// folders, the selection and the rest of the document, and from the edges of every touch (the tool in
+    /// hand). A flag and a timer: nothing is built until the window closes. Recording only — the flight
+    /// ring does not carry scene events; a dump writes the scene as it stands (`flightText`).
+    func sceneChanged(_ cause: String, parts: Set<SceneCapture.Part> = SceneCapture.Part.all) {
+        guard Self.isCapturing else { return }
+        if !sceneCauses.contains(cause) { sceneCauses.append(cause) }
+        scenePartsDue.formUnion(parts)
+        guard sceneWork == nil else { return }
+        sceneFirstChange = CACurrentMediaTime()
+        let work = DispatchWorkItem { [weak self] in self?.captureSceneAsync() }
+        sceneWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.sceneCoalesceInterval, execute: work)
+    }
+
+    /// Takes the scene on the main thread (value copies), builds its events on the utility queue, and
+    /// writes the ones whose text changed back on the main thread, stamped with the first change's time.
+    private func captureSceneAsync() {
+        sceneWork = nil
+        let causes = sceneCauses.joined(separator: ",")
+        let parts = scenePartsDue
+        sceneCauses = []
+        scenePartsDue = []
+        guard Self.isCapturing, let capture = currentScene() else { return }
+        if capture.document.isPlaying, sceneWasPlaying { return }
+        sceneWasPlaying = capture.document.isPlaying
+        let generation = sceneGeneration
+        let at = sceneFirstChange
+        Self.sceneQueue.async {
+            let events = capture.events(parts)
+            // The capture rides back to the main thread so the last reference to a layer the artist
+            // just deleted is released there.
+            DispatchQueue.main.async { [weak self] in
+                withExtendedLifetime(capture) {}
+                guard let self, generation == self.sceneGeneration else { return }
+                self.commitScene(events, cause: causes, at: at, replacing: parts)
+            }
+        }
+    }
+
+    /// Builds and writes the scene now, on the calling thread — the header's snapshot, the one `stop`
+    /// owes the last change, and the tests.
+    func recordSceneNow(cause: String) {
+        guard Self.isCapturing, let capture = currentScene() else { return }
+        sceneWork?.cancel()
+        sceneWork = nil
+        sceneCauses = []
+        scenePartsDue = []
+        commitScene(capture.events(SceneCapture.Part.all), cause: cause, at: CACurrentMediaTime(),
+                    replacing: SceneCapture.Part.all)
+    }
+
+    private func commitScene(_ events: [SceneCapture.Event], cause: String, at time: CFTimeInterval,
+                             replacing parts: Set<SceneCapture.Part>) {
+        guard Self.isCapturing else { return }
+        for event in events {
+            let text = Self.line(event.name, event.fields, at: 0)
+            let fingerprint = SceneFingerprint(hash: text.hashValue, length: text.utf8.count)
+            guard lastSceneFingerprints[event.key] != fingerprint else { continue }
+            lastSceneFingerprints[event.key] = fingerprint
+            emit(event.name, [("cause", .str(cause))] + event.fields, at: time, inRing: false)
+        }
+        // A layer that is gone has no cel table to compare against; if undo brings it back its table is
+        // written again.
+        if parts.contains(.stack) {
+            let live = Set(events.map(\.key))
+            for key in lastSceneFingerprints.keys where key.hasPrefix("celTable:") && !live.contains(key) {
+                lastSceneFingerprints[key] = nil
+            }
+        }
+    }
+
+    // MARK: - The canvas, the machine and what the artist was told
+
+    /// The canvas's own state as the compositor holds it — which picture is on screen, whether the frame
+    /// shown is the current one's bake or a stale or live picture, and playback. Written when it changes;
+    /// while playing, only the edges are (`playing` flips), because the frame moves a hundred times a
+    /// second and `bakeCurrent` with it.
+    struct CanvasState: Equatable {
+        /// `SandwichPresentation.rawValue`: `off` (Core Animation's flat row of hosts), `rest` (the
+        /// bake), `live` / `stroke` (the live pair), `moving` (a transform edit's bands).
+        var presentation: String
+        /// The picture on screen is the current frame's current picture (`shownIsCurrent`): the bake for
+        /// `rest`, the live pair's key for `live`, always for `off`.
+        var bakeCurrent: Bool
+        /// The baker holds a clean bake of the current frame.
+        var frameBaked: Bool
+        var playing: Bool
+    }
+    private var lastCanvasState: CanvasState?
+
+    func noteCanvasState(_ state: CanvasState, frame: Int) {
+        if state.playing, lastCanvasState?.playing == true { return }
+        guard state != lastCanvasState else { return }
+        lastCanvasState = state
+        emit("canvasState", [("presentation", .str(state.presentation)), ("bakeCurrent", .bool(state.bakeCurrent)),
+                             ("frameBaked", .bool(state.frameBaked)), ("playing", .bool(state.playing)),
+                             ("frame", .int(frame))])
+    }
+
+    private var lastMemory: (refusals: Int, evictions: Int)?
+    private var pressureToken: MemoryPressure.Token?
+
+    /// **A memory refusal or eviction since the last look** — sampled on the two-second tick, because a
+    /// refusal can happen on any thread and the budget keeps the counts. `bySite` names where
+    /// (`File:line/R1..R3`), cumulative since launch; the rest is the budget's state at that moment.
+    private func noteMemory(force: Bool = false) {
+        let budget = MemoryBudget.shared
+        let now = (refusals: budget.refusals, evictions: budget.evictions)
+        guard force || lastMemory.map({ $0 != now }) ?? true else { return }
+        lastMemory = now
+        emit("memory", [("refusals", .int(now.refusals)), ("evictions", .int(now.evictions)),
+                        ("bySite", .str(budget.refusalSitesField)),
+                        ("heldMiB", .int(budget.heldBytes >> 20)), ("budgetMiB", .int(budget.totalBytes >> 20)),
+                        ("deviceAvailableMiB", .int(budget.deviceAvailableBytes >> 20)),
+                        ("footprintMiB", .int(MemoryBudget.residentFootprintBytes() >> 20))], inRing: false)
+    }
+
+    /// **A banner the artist was shown**, with its words and whether it is a failure — every one, not
+    /// only the failures. A failure also saves the flight ring a second later (below).
+    func noticeShown(code: String, message: String, failure: Bool) {
+        emit("notice", [("code", .str(code)), ("message", .str(message)), ("failure", .bool(failure))])
+        guard failure else { return }
+        pendingNoticeCodes.append(code)
+        guard pendingNoticeFlight == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let codes = self.pendingNoticeCodes
+            self.pendingNoticeFlight = nil
+            self.pendingNoticeCodes = []
+            self.saveFlight(trigger: "notice:" + codes.joined(separator: ","))
+        }
+        pendingNoticeFlight = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
     // MARK: - The flight recorder
@@ -204,13 +380,17 @@ final class ActionRecorder: ObservableObject {
                                      tap: tapReport, url: url,
                                      flight: [("trigger", .str("crash-ring"))])
         let tool = toolSettingsProvider?() ?? []
+        let capture = currentScene()
         UncleanExitWatch.queue.async {
             let entries = snapshot.elements(asOf: now)
             let base = entries.first?.time ?? now
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? Data(Self.flightText(header: header, tool: tool, entries: entries, base: base).utf8)
+            try? Data(Self.flightText(header: header, tool: tool, scene: capture?.events() ?? [], entries: entries,
+                                      base: base).utf8)
                 .write(to: url, options: .atomic)
             completion?()
+            // Released on the main thread: the capture may hold the last reference to a deleted layer's texture.
+            DispatchQueue.main.async { withExtendedLifetime(capture) {} }
         }
     }
 
@@ -226,10 +406,14 @@ final class ActionRecorder: ObservableObject {
         }
     }
 
-    static func flightText(header: String, tool: ToolSettings, entries: [(time: Double, element: (event: String, fields: [(String, JSONValue)]))],
+    /// A dump's text: the header, the tool and the scene **as they stand at the dump** (the ring's ninety
+    /// seconds hold no scene events, and a stack that changed before them would otherwise be missing), then
+    /// the ring.
+    static func flightText(header: String, tool: ToolSettings, scene: [SceneCapture.Event] = [], entries: [(time: Double, element: (event: String, fields: [(String, JSONValue)]))],
                            base: Double) -> String {
         var text = header + "\n"
         if !tool.isEmpty { text += line("toolSettings", [("reason", .str("flight"))] + tool, at: 0) + "\n" }
+        for event in scene { text += line(event.name, [("cause", .str("flight"))] + event.fields, at: 0) + "\n" }
         for entry in entries {
             text += line(entry.element.event, entry.element.fields, at: entry.time - base) + "\n"
         }
@@ -238,7 +422,7 @@ final class ActionRecorder: ObservableObject {
 
     /// Puts the ring on disk as a recording of its own, `flight-<date>.jsonl`, beside the others in
     /// the Actions menu's list. `trigger` goes into the header: `"canvas"` when `CanvasTouchAudit` found
-    /// the canvas not answering a hand, `"notice:<code>"` when an error notice appeared (`noticeRaised`),
+    /// the canvas not answering a hand, `"notice:<code>"` when an error notice appeared (`noticeShown`),
     /// `"manual"` for the menu row.
     ///
     /// The lines are built and written off the main thread — five thousand of them is milliseconds of
@@ -260,6 +444,7 @@ final class ActionRecorder: ObservableObject {
         }
         let base = entries.first?.time ?? now
         let tool = toolSettingsProvider?() ?? []
+        let capture = currentScene()
         let header = Self.headerLine(canvasSize: flightContext.canvasSize, projectName: flightContext.projectName,
                                      tap: tapReport, url: url,
                                      flight: [("trigger", .str(trigger)), ("events", .int(entries.count)),
@@ -307,26 +492,6 @@ final class ActionRecorder: ObservableObject {
         let work = DispatchWorkItem { [weak self] in self?.saveFlight(trigger: "canvas") }
         pendingCanvasFlight = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
-    }
-
-    /// **An error notice appeared** (`CanvasNotice.isFailure`; TODO.md queue (13), owner, Dec 2: save a
-    /// recording every time one does). Writes the notice into the ring and saves the ring a second
-    /// later — once what followed is in it — as `flight-…` with trigger `notice:<code>`: one file per
-    /// burst, every notice raised while it waits named in the same trigger. Says nothing on screen;
-    /// the notice already has.
-    func noticeRaised(_ code: String) {
-        emit("notice", [("code", .str(code))])
-        pendingNoticeCodes.append(code)
-        guard pendingNoticeFlight == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            let codes = self.pendingNoticeCodes
-            self.pendingNoticeFlight = nil
-            self.pendingNoticeCodes = []
-            self.saveFlight(trigger: "notice:" + codes.joined(separator: ","))
-        }
-        pendingNoticeFlight = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
     // MARK: - Start / stop
@@ -383,6 +548,20 @@ final class ActionRecorder: ObservableObject {
         Self.isCapturing = true
         isRecording = true
         noteToolSettings(reason: "start", force: true)
+        // The scene at the header: every layer, the selection, the editor and tools, the memory the
+        // machine has, from the first line — a recording is read without asking the artist anything.
+        sceneGeneration &+= 1
+        sceneWasPlaying = false
+        lastSceneFingerprints = [:]
+        lastCanvasState = nil
+        lastMemory = nil
+        recordSceneNow(cause: "start")
+        noteMemory(force: true)
+        pressureToken = MemoryPressure.register("ActionRecorder") { level in
+            DispatchQueue.main.async {
+                ActionRecorder.ifRecordingInFull { $0.emit("memoryPressure", [("level", .str("\(level)"))], inRing: false) }
+            }
+        }
 
         // Runloop-mode `.common` so the timer keeps ticking while a scroll or a drag is tracking;
         // the default mode would stall exactly during the gestures being recorded.
@@ -398,6 +577,11 @@ final class ActionRecorder: ObservableObject {
         // The last window before the summary line, so nothing between the final flush and the stop
         // is lost — that is usually the moment the artist stopped recording *because* of.
         writeMainThreadWindow()
+        // The change nobody has written yet, so the last line of the stack is the stack at the stop.
+        recordSceneNow(cause: "stop")
+        noteMemory()
+        sceneGeneration &+= 1
+        pressureToken = nil
         MainActor.assumeIsolated { PlaybackTrace.shared.stop() }
         emit("recordingStopped", [("events", .int(writtenEvents + 1)), ("seconds", .num(CACurrentMediaTime() - startTime))],
              inRing: false)
@@ -447,6 +631,7 @@ final class ActionRecorder: ObservableObject {
     private func tick() {
         guard isRecording else { return }
         writeMainThreadWindow()
+        noteMemory()
         writer?.flush()
         eventCount = writtenEvents
         elapsed = CACurrentMediaTime() - startTime
@@ -583,6 +768,8 @@ final class ActionRecorder: ObservableObject {
         // only began on a slider has not changed it yet, and the one that lifts has.
         guard s.phase == "began" || s.phase == "ended" else { return }
         noteToolSettings(reason: s.phase == "began" ? "touch-began" : "touch-ended")
+        // The editor and tools, whose changes land at the edge of the touch that made them.
+        sceneChanged("touch", parts: [.editor])
         if s.phase == "began", s.target == "canvas.host", let fields = toolSettingsProvider?(), !fields.isEmpty {
             emit("toolAtTouch", [("touch", .int(s.touchID)), ("settings", .str(Self.compact(fields)))], at: s.time)
         }
@@ -672,6 +859,9 @@ final class ActionRecorder: ObservableObject {
         case int(Int)
         case bool(Bool)
         case null
+        /// JSON text written verbatim — a value already built as JSON (`SceneReflection`), so the scene's
+        /// arrays and objects need no second encoder here. Never user text: only the reflection's output.
+        case raw(String)
     }
 
     static func line(_ event: String, _ fields: [(String, JSONValue)], at t: Double) -> String {
@@ -690,6 +880,7 @@ final class ActionRecorder: ObservableObject {
             case .int(let i): out += String(i)
             case .bool(let b): out += b ? "true" : "false"
             case .null: out += "null"
+            case .raw(let json): out += json
             }
         }
         out += "}"
@@ -758,12 +949,10 @@ final class ActionRecorder: ObservableObject {
             ("schema", .int(1)),
             ("app", .str(AppVersion.versionString)),
             ("build", .str(buildDateString())),
-            // No git SHA: this project generates its Info.plist from build settings and has no run
-            // script phase, so there is nowhere to put one without adding a build phase to
-            // `project.pbxproj` — a change that would run on every build and would collide with the
-            // other sessions working this repo. `app` + `build` pin the binary well enough to find
-            // the commit from `git log`, which is what the SHA was wanted for.
-            ("git", .str("unavailable — see ActionRecorder.headerLine")),
+            // The commit this binary was built from, stamped into the built Info.plist by
+            // `tools/stamp-build.sh` (a trailing `+` is uncommitted changes). The header said
+            // "unavailable" for months while `app` carried the same sha.
+            ("git", .str(AppVersion.commit)),
             ("device", .str(deviceModelIdentifier())),
             ("os", .str(UIDevice.current.systemVersion)),
             ("project", .str(projectName)),
@@ -771,6 +960,12 @@ final class ActionRecorder: ObservableObject {
             ("startedAt", .str(ISO8601DateFormatter().string(from: Date()))),
             ("mode", .str(flight.isEmpty ? "recording" : "flight"))
         ] + flight
+        // What the machine is, so a memory refusal or a slow frame can be read against it: physical memory,
+        // the limit the app runs under (jetsam), the budget derived from it, and the cores.
+        fields.append(("physicalMemoryMiB", .int(Int(ProcessInfo.processInfo.physicalMemory >> 20))))
+        fields.append(("appLimitMiB", .int(MemoryBudget.appLimitBytes >> 20)))
+        fields.append(("memoryBudgetMiB", .int(MemoryBudget.deviceTotalBytes >> 20)))
+        fields.append(("cores", .int(ProcessInfo.processInfo.activeProcessorCount)))
         if let canvasSize {
             fields.append(("canvasW", .num(canvasSize.width)))
             fields.append(("canvasH", .num(canvasSize.height)))

@@ -2253,7 +2253,7 @@ final class CanvasManager: ObservableObject {
         let raised = CanvasNotice(kind)
         noticesRaised[raised.code, default: 0] += 1
         notice = raised
-        if raised.isFailure { ActionRecorder.shared.noticeRaised(raised.code) }
+        ActionRecorder.shared.noticeShown(code: raised.code, message: raised.message, failure: raised.isFailure)
     }
 
     /// **Every notice raised in this session, by code** — `notices:` on `canvas.host`, so a test asks

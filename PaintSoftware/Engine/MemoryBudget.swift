@@ -180,6 +180,11 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 .joined(separator: ";") + " overdrafts:" + (overdraftsBySize.isEmpty ? "none"
                 : overdraftsBySize.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";"))
     }
+    /// Refusals by asking site and class since launch, `File:line/R1..R3=n;…` — what a recording writes.
+    var refusalSitesField: String {
+        lockState(); defer { condition.unlock() }
+        return refusalsBySite.sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value)" }.joined(separator: ";")
+    }
     private var grantsBySite: [String: Int] = [:]
     /// Refusals by asking site and class, since launch — `refusedBy:` in the census.
     private var refusalsBySite: [String: Int] = [:]

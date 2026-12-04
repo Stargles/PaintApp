@@ -724,6 +724,9 @@
 		A93AF5CD4C3A8495EF0901CC /* BakeStripWalkBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F320F38B8255478784A772 /* BakeStripWalkBench.swift */; };
 		A3466B14264BDC75612A9FB7 /* HSLShiftLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 286F702599DE28B2F98E3862 /* HSLShiftLogicTests.swift */; };
 		A6D7E15ED04D255D0C075F6F /* HSLShiftUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C197A4AC053612C20ACD7DAC /* HSLShiftUITests.swift */; };
+		637A809C7439860201CC3E93 /* PaintSoftware/Debug/SceneRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CC5B913EFBE12E4FFA32469 /* PaintSoftware/Debug/SceneRecording.swift */; };
+		FAEB1460697C22C9A7877C84 /* PaintSoftwareUITests/SceneRecordingLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF76033790391EAF8E4F868B /* PaintSoftwareUITests/SceneRecordingLogicTests.swift */; };
+		FCAE99D2ED237E136BA18CB5 /* PaintSoftwareUITests/SceneRecordingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977AA4663B796EC6E94FCEB4 /* PaintSoftwareUITests/SceneRecordingUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1456,6 +1459,9 @@
 		91F320F38B8255478784A772 /* BakeStripWalkBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BakeStripWalkBench.swift; sourceTree = "<group>"; };
 		286F702599DE28B2F98E3862 /* HSLShiftLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HSLShiftLogicTests.swift; sourceTree = "<group>"; };
 		C197A4AC053612C20ACD7DAC /* HSLShiftUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HSLShiftUITests.swift; sourceTree = "<group>"; };
+		7CC5B913EFBE12E4FFA32469 /* PaintSoftware/Debug/SceneRecording.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Debug/SceneRecording.swift; sourceTree = "<group>"; };
+		EF76033790391EAF8E4F868B /* PaintSoftwareUITests/SceneRecordingLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftwareUITests/SceneRecordingLogicTests.swift; sourceTree = "<group>"; };
+		977AA4663B796EC6E94FCEB4 /* PaintSoftwareUITests/SceneRecordingUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftwareUITests/SceneRecordingUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -2023,6 +2029,8 @@
 				4A2F8A1D6919C139DB89EBE6 /* PaintSoftware/Debug/MainThreadStallSampler.swift */,
 				D8C19BFB7D1738C256175953 /* PaintSoftwareUITests/FlightRecorderUITests.swift */,
 				C545E79ABFBE13BE7006F17B /* PaintSoftwareUITests/FlightRecorderLogicTests.swift */,
+				977AA4663B796EC6E94FCEB4 /* PaintSoftwareUITests/SceneRecordingUITests.swift */,
+				EF76033790391EAF8E4F868B /* PaintSoftwareUITests/SceneRecordingLogicTests.swift */,
 				2F320308DB08FAA6B869C70F /* PaintSoftware/Debug/FlightRecorder.swift */,
 				07ED959E318A9FD088AD3AF6 /* PaintSoftwareUITests/CrashCatcherUITests.swift */,
 				E7D3D93619F2FEF97161CC2F /* PaintSoftwareUITests/UncleanExitLogicTests.swift */,
@@ -2107,6 +2115,7 @@
 				DEC0DECA0000000000000001 /* PaintSoftware/Models/CanvasNotice.swift */,
 				EA7DE14C7938681941884757 /* PaintSoftware/Models/HistoryActionLabel.swift */,
 				DEC0DEAC0000000000000001 /* PaintSoftware/Debug/ActionRecorder.swift */,
+				7CC5B913EFBE12E4FFA32469 /* PaintSoftware/Debug/SceneRecording.swift */,
 				DEC0DEAC0000000000000003 /* PaintSoftware/Debug/WindowEventTap.swift */,
 				DEC0DE00000000000000005C /* PaintSoftware/Models/CanvasManager+Fill.swift */,
 				DEC0DE00000000000000005A /* PaintSoftware/Models/CanvasManager+Shape.swift */,
@@ -2757,6 +2766,8 @@
 				6919C139DB89EBE626CA266F /* PaintSoftware/Debug/MainThreadStallSampler.swift in Sources */,
 				9F3524FADD635E4C6590A1C3 /* PaintSoftwareUITests/FlightRecorderUITests.swift in Sources */,
 				11E1D249BCFC438A51CEAEC3 /* PaintSoftwareUITests/FlightRecorderLogicTests.swift in Sources */,
+				FCAE99D2ED237E136BA18CB5 /* PaintSoftwareUITests/SceneRecordingUITests.swift in Sources */,
+				FAEB1460697C22C9A7877C84 /* PaintSoftwareUITests/SceneRecordingLogicTests.swift in Sources */,
 				159091AE940B388FEAA2D077 /* PaintSoftware/Debug/FlightRecorder.swift in Sources */,
 				CEE7E39B90FB91CAD3F59454 /* PaintSoftwareUITests/CrashCatcherUITests.swift in Sources */,
 				71C9AE8F790F8FFBD92C4FA5 /* PaintSoftware/Debug/UncleanExit.swift in Sources */,
@@ -2871,6 +2882,7 @@
 				DEC0DECA0000000000000002 /* PaintSoftware/Models/CanvasNotice.swift in Sources */,
 				523C74C125B8B2A8EAC5EEA6 /* PaintSoftware/Models/HistoryActionLabel.swift in Sources */,
 				DEC0DEAC0000000000000002 /* PaintSoftware/Debug/ActionRecorder.swift in Sources */,
+				637A809C7439860201CC3E93 /* PaintSoftware/Debug/SceneRecording.swift in Sources */,
 				DEC0DEAC0000000000000004 /* PaintSoftware/Debug/WindowEventTap.swift in Sources */,
 				DEC0DE00000000000000005D /* PaintSoftware/Models/CanvasManager+Fill.swift in Sources */,
 				DEC0DE00000000000000005B /* PaintSoftware/Models/CanvasManager+Shape.swift in Sources */,
