@@ -11,6 +11,16 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
+**Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
+memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
+would fix them anyway … make the scheduler and memory manager actually work without bugs if it isnt already. All those
+bugs should then have no need for an agent."* So: TODO 18 is the one engineering item until it is merged, installed and
+better than the pre-scheduler build on every axis with no crash or memory notice on the iPad. Bug items (20, 2, 3, 3b,
+6, 7, 9, the red UI tests) get **no worker** until then; afterwards each is re-checked on the installed build with its
+existing test or recording — whatever still fails is either a scheduler/memory defect (back to 18) or independent (then
+it gets a worker). TODO 21 (recorder) continues: it is how those re-checks are judged. Exception noted: TODO 20's
+reproduced Multiply case (`LivePairCut.overHost`, b0d95791, Oct 10) predates the scheduler; re-check it after 18.
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **20** layer order, **21** recorder scene, **18** scheduler/memory (with its sweep and "good state" bar).
