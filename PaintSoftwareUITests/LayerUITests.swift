@@ -840,9 +840,9 @@ final class LayerPanelControlsUITests: PaintUITestCase {
     /// shared its screen with the options panel by sitting on top of Duplicate and Delete would be a
     /// bar that cannot coexist with the thing that selects it (`DrawingView.dockClearance`).
     ///
-    /// **The geometry assertions are deliberately coarse.** "In the bottom half of the window" and "left
-    /// of the options panel" are what an XCUITest can honestly say about a layout; the exact card is a
-    /// design decision that should be free to change without a red test.
+    /// **The geometry assertions are deliberately coarse.** "Docked on the floor the other bars stand on, in
+    /// the bottom half of the window" and "left of the options panel" are what an XCUITest can honestly say
+    /// about a layout; the exact card is a design decision that should be free to change without a red test.
     ///
     /// **In landscape, because that is where the card has room to keep to the rail's left.** Rail, gap and
     /// options panel take 710 points, the card does not narrow below `BottomDock.minimumWidth` (360), and
@@ -874,11 +874,17 @@ final class LayerPanelControlsUITests: PaintUITestCase {
             rail's left, or it covers the very rows (Duplicate, Delete) the open options exist for.
             """)
 
+        // The card's top is not what is held: a card two knobs tall riding a 300-point timeline starts just
+        // above the middle of an iPad 9's 810, and is docked exactly as the lasso's and Move's are.
         let window = app.windows.element(boundBy: 0).frame
-        XCTAssertGreaterThan(brightness.frame.minY, window.midY, """
-            The knobs are not in the bottom half of the window, so they are not the "same kind of \
-            menu that the lasso or move tool uses" the owner asked for.
+        let card = app.otherElements["bottomDock.card"].frame
+        let floor = app.otherElements["bottomDock.floor"].frame
+        XCTAssertEqual(card.maxY, floor.maxY, accuracy: 2, """
+            The bar does not stand on the dock's floor, so it is not the "same kind of menu that the lasso \
+            or move tool uses" the owner asked for.
             """)
+        XCTAssertGreaterThan(floor.maxY, window.midY, "…and the dock is at the foot of the window")
+        XCTAssertTrue(card.contains(brightness.frame), "…with the knobs (\(brightness.frame)) on that card (\(card))")
     }
 
     /// **Where the window is too narrow for the bar to keep to the rail's left, the bar stands above the
@@ -1403,6 +1409,13 @@ final class LayerPanelControlsUITests: PaintUITestCase {
         XCTAssertFalse(isWhitish(rgbaPixel(of: canvas, dx: 0.5, dy: 0.5)),
                        "PREMISE: the stroke crosses the canvas centre")
 
+        // Shrink the block so there is a gap for a second drawing — **before the layer panel opens**: the
+        // rail runs down over the timeline, and on an upright iPad 9 it covers the block's right handle.
+        performDrag(app, identifier: "timeline.cel.0.0.rightHandle", totalDelta: -260)
+        let shrunk = try XCTUnwrap(readCel(app, layerIndex: 0, celIndex: 0),
+                                   "Could not read the block after shrinking it")
+        XCTAssertLessThan(shrunk.length, 12, "Setup: the drag has to leave a gap for a second drawing")
+
         openLayerPanel(app)
         let thumbnail = app.images["layerPanel.row.0.thumbnail"]
         XCTAssertTrue(thumbnail.waitForExistence(timeout: 5), "PREMISE: the layer row draws a thumbnail")
@@ -1415,14 +1428,10 @@ final class LayerPanelControlsUITests: PaintUITestCase {
         // above stays up throughout — `AnimationTimeline` deliberately has no
         // `interactionBegan` sink of its own (see its own doc comment on that).
         //
-        // Shrink the block so there is a gap, and add an empty drawing into it — frame 0's cel keeps
-        // its ink; the new cel starts blank. `AnimationTimeline`'s "Add Drawing" moves the playhead
-        // onto the new cel as part of the same tap (`goToFrame`), so nothing here scrubs separately.
-        performDrag(app, identifier: "timeline.cel.0.0.rightHandle", totalDelta: -260)
+        // Add an empty drawing into the gap — frame 0's cel keeps its ink; the new cel starts blank.
+        // `AnimationTimeline`'s "Add Drawing" moves the playhead onto the new cel as part of the same tap
+        // (`goToFrame`), so nothing here scrubs separately.
         let firstBlock = app.otherElements["timeline.cel.0.0"]
-        let shrunk = try XCTUnwrap(readCel(app, layerIndex: 0, celIndex: 0),
-                                   "Could not read the block after shrinking it")
-        XCTAssertLessThan(shrunk.length, 12, "Setup: the drag has to leave a gap for a second drawing")
         let gapSlot = firstBlock.coordinate(withNormalizedOffset:
             CGVector(dx: (Double(shrunk.length) + 2.0) / Double(shrunk.length), dy: 0.5))
         gapSlot.tap()

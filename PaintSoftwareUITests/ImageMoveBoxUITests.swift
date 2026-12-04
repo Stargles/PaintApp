@@ -51,9 +51,13 @@ final class ImageMoveBoxUITests: PaintUITestCase {
         // **A window of its own, not the box's.** The picture is fitted to the paper's middle, so a
         // band across the host's centre holds all of it and none of the toolbar above or the Move bar
         // and timeline below — and it does not move with the box, so a box that is wrong cannot take
-        // the measurement of the picture with it. It stops at 0.61: since the timeline grew (TODO (122))
-        // the Move bar's dark panel begins just past 0.64, and a window reaching it measures the bar.
-        let window = CGRect(x: 0.02, y: 0.25, width: 0.96, height: 0.36)
+        // the measurement of the picture with it. It stops just short of the Move bar, whose top is
+        // measured: its dark panel counts as ink, and on an upright iPad 9 it begins at 0.60.
+        let bottom = dockTop(app, canvas) - 0.005
+        let window = CGRect(x: 0.02, y: 0.25, width: 0.96, height: bottom - 0.25)
+        XCTAssertGreaterThan(window.maxY, box.maxY + 0.01,
+                             "PREMISE: there is paper between the box (\(box)) and the Move bar's top (\(bottom)) "
+                             + "for a picture that overhangs it to show")
         let probe = try settledProbe(canvas, window: window)
         let picture = try inkBounds(probe, in: window)
         attachScreenshot(XCUIScreen.main, "image-move-box")

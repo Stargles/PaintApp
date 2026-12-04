@@ -216,10 +216,13 @@ final class EditorKeyboardLayoutUITests: PaintUITestCase {
         Thread.sleep(forTimeInterval: 0.5)
     }
 
-    /// Add → Add Text, a tap on the paper a hand's width above the Text panel's top edge — the lowest the
-    /// tap can land and still be on the paper, and **below where the keyboard's top is about to be** (the
-    /// timeline is collapsed first) — and the keyboard up and still. Answers the panel's docked card and
-    /// the keyboard, whose frames are the lines the box has to stand above.
+    /// Add → Add Text, a tap on the paper just above the Text panel's top edge — the lowest the tap can
+    /// land and still be on the paper, and **below where the keyboard's top is about to be** (the timeline
+    /// is collapsed first) — and the keyboard up and still. Answers the panel's docked card and the
+    /// keyboard, whose frames are the lines the box has to stand above.
+    ///
+    /// **10 points, because on a landscape iPad 9 the panel's top (474) is only 17 under the keyboard's
+    /// (457):** a wider margin has no paper both above the panel and behind the keyboard.
     private func placeABoxBelowTheKeyboardsTop(_ app: XCUIApplication, _ canvas: XCUIElement) throws
         -> (card: XCUIElement, keyboard: XCUIElement) {
         app.buttons["toolbar.addButton"].tap()
@@ -229,13 +232,13 @@ final class EditorKeyboardLayoutUITests: PaintUITestCase {
         XCTAssertTrue(app.buttons["textPanel.fontButton"].waitForExistence(timeout: 5), "PREMISE: the text panel is up")
         let card = app.otherElements["bottomDock.card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "PREMISE: the Text panel is docked")
-        let lowest = (card.frame.minY - 40 - canvas.frame.minY) / canvas.frame.height
+        let lowest = (card.frame.minY - 10 - canvas.frame.minY) / canvas.frame.height
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: lowest)).tap()
         XCTAssertTrue(waitForTextState(app, "editing"), "PREMISE: a live text box (text:\(readTextState(app)))")
         let keyboard = try softwareKeyboard(app)
-        XCTAssertLessThan(keyboard.frame.minY, card.frame.minY - 40,
+        XCTAssertLessThan(keyboard.frame.minY, card.frame.minY - 10,
                           "PREMISE: the keyboard (top \(keyboard.frame.minY)) reaches higher than the place the box "
-                          + "was put (\(card.frame.minY - 40)), so only the keyboard can take it out of view")
+                          + "was put (\(card.frame.minY - 10)), so only the keyboard can take it out of view")
         return (card, keyboard)
     }
 
