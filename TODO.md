@@ -11,6 +11,21 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
+**Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
+medium ≈ a day of workers, large ≈ several):
+- In flight: **20** layer order, **21** recorder scene, **18** scheduler/memory (with its sweep and "good state" bar).
+- **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
+- **Red UI tests**, so the full suite can go green before staging — medium.
+- **2** content vanishes while a Move is resized (builds on 18's S5) — medium.
+- **3** big fills: stair-stepped edges and 5–13 s waits — large.
+- **9** memory follow-through (long session in the gate, leak check, remaining unbounded owners) — medium; much overlaps 18.
+- **6** raster Undo priced by dirty tiles — medium. **7** stroke latency and pan hitches — medium.
+- Intermittent whole-iPad failures — unclear until it happens again with the crash catcher on.
+- **Audits**: fixes that never reproduced, Nov 16 findings, legacy decoders, warnings — medium.
+- **5** scheduler S6–S9 — large.
+- Features: **11** Liquify real time and grab — medium; **12** Puppet warp — large.
+Not work for us: the list under "Waiting on the owner's check" (including Windows streaming, stage 5).
+
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
@@ -70,15 +85,6 @@ Numbers are stable; a gap is a finished item.
    1122 MiB. Nothing after `2ab32878` is staged until it is green. The S5 worker owns it (evidence
    `~/PaintWork/dec3-s18-evidence/main-gate-f08c86b0/`). Orchestrator: S5 is built on `tmp/dec3-s18`; the branch merges
    only when the playcheck is green including the new effect phase.
-1. **Play crash** — the cause was the **app's own memory** (1.9–2.5 GB on the simulator against the iPad
-   9's 1,850 MiB app limit), not the render server. Fixed and installed (`adc8e327`, Nov 25), owner to
-   check on the iPad; `tools/playcheck.sh` GREEN, app peak 1,138–1,142 MiB against the 1,165 gate.
-   `Engine/MemoryBudget.swift` is the one admission point (888 MiB on the iPad 9; derivation in its header
-   and PERFORMANCE.md §37). **Thin spot: Undo** — ~250 MiB the budget is not asked about, 23 MiB under the
-   gate; attribute it before an install (with (6)). Five resident 5000² layer pictures are kept (477 of the
-   888 MiB): they are what Undo repairs, a bake of the shown frame reads and a pan redraws from. A scene
-   with more 5000² layers than fit (≈ 6 with a bake) refuses the extra pictures rather than being killed;
-   serving the unedited layers from one composite is the next step if a real scene needs it — owner to say
    whether Test1 grows past five layers.
 2. **A Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** Owner clarified:
    *"by high priority i meant on the real time priority"* — the preview's render is **R1 in the scheduler** (the
@@ -107,7 +113,7 @@ Numbers are stable; a gap is a finished item.
    outside of the strokes that wall it, but instead mend under the strokes. Dont hyperfixate on my suggestion though."*
    Rule: Mend Gaps closes gaps **under** the walling strokes, never past them into another region; fill stays near
    instant. Likely the same defect as the bleed above — verify. LASSO_FILL.md holds the fill algorithm.
-   **Fixed Nov 29 (`tmp/nov29-fill`):** bleed and the V had one cause — `FillEnclosedInk.absorb` (the CPU pass after a
+   **Fixed Nov 29 (`a56856d3`; owner check listed below):** bleed and the V had one cause — `FillEnclosedInk.absorb` (the CPU pass after a
    bucket fill with Mend Gaps) counted other fills as ink; its run rule painted a neighbouring fill's narrow tip, its
    island rule painted over a ringed fill. It now takes the cel's painted pixels (`neighbour:`) as `Kind.taken`: never
    added, end a crossing; the seam between fills is closed by the GPU rule under the line only. Tests: 3 logic + cold-start
@@ -126,8 +132,8 @@ Numbers are stable; a gap is a finished item.
 3b. **Raster layer, 5000²: an adjustable fill is followed by `saveFailed` and the next strokes are lost** — found by the
    memory worker on main (`~/PaintWork/nov29-mem-evidence/base-raster.log`; `settleInteractiveState` false; R1
    refusals at `VectorLayer:7524` and `PixelOps:621` in the same run). Not reported by the owner yet; data loss.
-4. **Open lasso acts as closed for every action** (Nov 17 ruling) — merged and installed; owner to check:
-   draw an open C, then Copy, To New Layer, Clear.
+   **Triage Dec 3: unclear.** The refusals named above can no longer refuse an answer (`8fa139ef`), but the raster
+   session was dropped from `LongEditSessionMemoryUITests` and never re-run. Settle: run it on a raster layer.
 5. **Scheduler build, S1–S9 (docs/SCHEDULER_DESIGN.md, merged Nov 25; owner rulings §7 pending).**
    **S1 merged, installed (`fe69a7c0`)**: scheduler core, frame reads as R1, one presenter swapping whole
    picture sets. MEASURED (iPad 9 sim, app clock): tap → whole frame **324–347 ms → 39–94 ms** at 5000²,
@@ -136,59 +142,38 @@ Numbers are stable; a gap is a finished item.
    Gate green (app peak 1,108 MiB); R1 `late` 37 (whole-layer renders — S3b's job).
    **Owner ruling Nov 26: a second Fill tap while the first is still drawing is QUEUED** (no pause, lands after the
    first; never dropped). **Built in S3b** (`queuedFills`): no wait is left on the main thread.
-   **S3b built on `tmp/nov27-s3b`, NOT merged** (design §6 "S3b as built"): layer pictures repaired in place
-   (`LayerPicture`), Undo/Redo copied back from kept pixels (budgeted, evictable), walks cancellable, `rasterizeLock`
-   gone (a request joins the walk in flight, an answer pre-empts a bake's). An Undo while a fill is still drawing
-   takes that fill back; a second Fill tap while one draws is queued and lands after it (QueuedFillUITests, cold start).
-   MEASURED (5000², 40 strokes): a stroke landing repaired in place 11.2 ms vs the whole-cel walk 470.3 ms; Undo copied
-   back 1.2 ms. Gate GREEN ×3, undo-phase peak 1,014 / 1,004 / 1,020 MiB (main 1,126).
-   Not built: the Move lift's `renderIsolated` still runs on main (left for S5's presentation work, which owns the float).
-   **S2 built on `tmp/nov25-s2`, NOT merged — gate GREEN since the onion skin joined the budget.** The red was not
-   the half level's own memory: at the undo peak the app sits ~300 MiB above what the budget holds on main and S2 alike
-   (MEASURED); the half frames merely fill the budget's slack that main's 95 MiB frames left. The onion ghost (48 MiB)
-   is counted now; bake encode streams to disk. Window draws are not a regression: playback ~24 flips/s (main ~11/s).
+   **S3b merged (`eb58e751`)** (design §6 "S3b as built"): layer pictures repaired in place (`LayerPicture`), Undo/Redo
+   copied back from kept pixels, walks cancellable. An Undo while a fill is still drawing takes that fill back
+   (`QueuedFillUITests`). Not built: the Move lift's `renderIsolated` still runs on main (left for S5, which owns the float).
+   **S2 merged** (`546a8942`): half-level and tiled bakes, kept bakes, the onion skin on the budget.
    **Owner ruling Nov 26, built: kept bakes live INSIDE the scene package** (`<package>/bakes/`; shares, backups and
    duplicates grow by them — accepted); `.bakes.nosync` is gone.
-   **S4 merged (Nov 28), the memory manager (= (9)):** design §6 "S4 as built". Then
-   S5 three layer pictures, S6 bake throughput, S7 rest, S8 stream, S9 device gate.
+   **S4 merged (Nov 28), the memory manager (= (9)):** design §6 "S4 as built". **Left (triage Dec 3):** S5 three layer
+   pictures (built on `tmp/dec3-s18`, part of 18), then S6 bake throughput, S7 rest, S8 stream, S9 device gate.
    **Owner rulings Nov 25 (design §7):** Q1 — stepping onto a never-drawn frame keeps the previous frame
    until the new one is whole (no soft-first). Q2 — a **Settings option "keep baked frames between launches",
    default OFF**; when on, the bakes are kept inside the scene's package, inside
    the disk limit; when off, as today (emptied at launch). Built in S2.
-   Earlier text of this item, kept for its measurements: **Frame steps instant and unstaggered + bake speed** — scheduler stage 2, after (1). MEASURED with
-   stage 3 (iPad 9 simulator, playcheck, end to end through a screen probe that reads to
-   ~0.3 s): **one step to a whole settled frame 2.23–2.38 s**; **bake 0.19–1.52 s a frame** (six frames
-   in 1.1–9.1 s — the frame on screen costs no walk; the spread is the bake waiting for memory behind
-   the entering renders).
-   Folded in (owner, Nov 21): **zooming out after zooming in on a 5000² canvas, the edges appear a
-   moment late** — caused by `d72eb69f`'s window-sized pictures (only the visible window is drawn, so
-   newly revealed edges wait for a redraw). Owner: minor, fix along the way. Likely shape: keep a small
-   whole-canvas picture under the window so revealed edges show at once (soft) until the sharp redraw.
-6. **Undo latency / raster Undo budget** — rides on stage 3's one budget (merged). **S3b (`tmp/nov27-s3b`): Undo is no
-   longer the playcheck's peak phase** — a vector Undo/Redo copies back the pixels its edit replaced (no walk, no second
-   picture), and those kept pixels are asked of `MemoryBudget` and evicted like any cache. MEASURED: Undo copied back 1.2 ms at 5000²; undo-phase peak 1,004–1,020 MiB over
-   three gate runs (main 1,126). Left: raster
-   Undo still holds whole rasters per step. S4 (merged): every undo step is an entry of the one budget; the 192 MiB cap is gone.
-7. **Re-check against `main`, then fix what remains:** stroke latency and pan hitches (open: live stamping
-   `DabImageCache.stamp` on main, Core Animation converting every landed picture on main because
-   `RasterSurface`'s byte order is not CA-native, the lift's `settleCelContent()` rendering one
-   window-sized eraser picture on main), rapid-edit whole-iPad failures, Liquify shown while held,
-   Move-exit gap, the red `SelectionEditUITests` swatch test.
-   **Stroke-lift flicker (owner, Nov 26 on `ee72796b`: *"placing down a stroke still causes a brief flicker in the
-   layer sometimes"*) — root-caused Nov 27, fixed, owner to confirm on the next build.** Two causes, both *ink drawn
-   twice*, which only a translucent brush shows: (1) `retireUnlandedInk` left `heldInkView` up for ~340 ms after the
-   base landed; (2) the flat row's under picture (`15327706`) put a copy of the frame under the transparent hosts
-   after each lift — now **masked to the part of the canvas no host has drawn** (`maskUnderPicture`).
-   `InkContinuityProbe` + `InkContinuityUITests` fail on both. The same rule covers erase (erased strokes
-   reappearing briefly) and frame changes: the screen never shows a mix of old and new pictures — hold the last
-   complete picture until every part of the new one is ready. Owner, Nov 25: check on the next build whether
-   *"brief flickering when i lay down multiple brushstrokes"* still happens before any more work.
-8. **Canvas freezes** — merged Nov 25 (`71f4fd6e`): one touch recognizer of our own replaces UIKit's pan /
-   pinch / rotation / tap web (BUGS.md "The canvas stops answering two fingers"). On the iPad since
-   `c15ad799`; owner to confirm with fast three-finger redos and palm-down pans in `Ships` and Test1 (a
-   `flight-…` with trigger `canvas` is the report to pull; none is the answer wanted). Seven UI tests red on
-   old main too, to triage under (7): Distort corner, two `FillLiveAdjust`, `GuideUITests` grid, wide-picture
-   Move box, `MenuInterruption` toolbar gap, `testDenyOutsideSelection…`.
+   Earlier measurements, still the bake-speed baseline for S6 (iPad 9 simulator, playcheck): **one step to a whole
+   settled frame 2.23–2.38 s** before S1; **bake 0.19–1.52 s a frame**.
+6. **Undo latency, and raster Undo's size.** Vector Undo is done: S3b copies back kept pixels (1.2 ms at 5000²,
+   `eb58e751`) and steps hold deltas (`fb05c8f7`, `6d806da2`). Raster keeps five steps in memory and spills older ones to
+   disk (`0ece4d1c`; 133–135 ms from disk on the sim). **Left (medium): a raster step is still one whole-cel picture
+   (190.7 MB at 5000²)** — price raster steps by dirty tiles, as vector steps already are (0.11 MB a stroke).
+   **Owner's report, not yet confirmed fixed on the iPad:** drawing is responsive on the latest Release, but Undo still
+   has *"enormous latency"*. No new broad audit or testing/storage framework. Leads if it persists: settled Undo's
+   clipped repair copies a full image (~95 MiB per 5000² bitmap; PERFORMANCE.md §11.11b); On Top stream surface work
+   shared a serial queue with vector rendering (a separate stream worker is in the source — check it was the delay).
+   On the iPad: one Undo per quiet interval, stream off vs a moving On Top stream, counting rasters and timing tap
+   to ink disappearance; pair an Undo press with the accepted base picture in the recorder. Change the renderer only if
+   that comparison supports it.
+7. **Stroke latency and pan hitches (medium).** Open: live stamping `DabImageCache.stamp` on main, Core Animation
+   converting every landed picture on main because `RasterSurface`'s byte order is not CA-native, the lift's
+   `settleCelContent()` rendering one window-sized eraser picture on main. Standing rule from the stroke-lift flicker
+   (fixed; gate check `79685933`): the screen never shows a mix of old and new pictures — hold the last complete
+   picture until every part of the new one is ready. Owner on the flicker, reported gone Dec 2 on `3be42ffc`
+   (`5bb7323b`): *"placing down a stroke still causes a brief flicker in the layer sometimes"* (Nov 26); check *"brief
+   flickering when i lay down multiple brushstrokes"* (Nov 25) stays gone.
 9. **One memory manager, not one per feature (owner, Nov 25: *"you decide … different features may have
    different specific memory management behaviors that they want programmed in … with some things needing
    to be strictly real time"*).** Decided: **go, designed together with stage 2 as one page** (time and memory
@@ -280,13 +265,8 @@ Numbers are stable; a gap is a finished item.
    bound in memory and spills to disk, managed by the memory manager — not by each feature (= (b), (d)). Also asked:
    *"what is the current memory the app takes made up of approximately? Like 20% undo steps, 60% gpu canvas rendering,
    etc."* — a breakdown by category (counted by the budget and the uncounted gap) to plan what to cut.
-   **(i) Owner, Nov 29 — render only through the viewport?** *"does the layers full size pictures bit rise with canvas
-   size? … if we render via viewport, the resolution would be fixed … is rendering only through viewport possible,
-   without downside, and will decrease memory consumption?"* Answered: yes they scale with canvas area (95 MiB per
-   picture at 5000²); viewport-sized tiles + a small whole-canvas stand-in would make it scale with the screen instead,
-   at the cost of redraws on pan/zoom. Now Later item (32); design conversation before any work. (Baked frames: already on
-   disk; memory holds only a fixed read-ahead ring, `frameRingByteBudget`, not one per frame.)
-10. Audit follow-through, streaming on the real link, smaller asks below.
+   **Triage Dec 3: still open (medium; much overlaps 18).** S4 and TODO 13/16 are merged. Left: (b) spill/load, (d),
+   (e), (g), (h)'s "Left" (1)–(3) and the unbounded owners in (4) other than vector undo steps (fixed, `fb05c8f7`).
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
     point under the pen, not just drag it like a smudge."* Liquify keeps up with the pen (SCHEDULER.md rules); at
@@ -302,37 +282,19 @@ Numbers are stable; a gap is a finished item.
     ARAP solver (vector interpolation's lattice+ARAP) and Liquify's raster warp; build no second deformer. Owner
     order: **after the scheduler**, beside (11).
 
-## Current — iPad build `ee72796b` installed 2026-11-26, owner check pending
-
-- [ ] **November 16 iPad test (owner, Test1, 5000², 5 vector layers).** *A build this faulty must never reach
-  the iPad; fix everything, audit the repo for spaghetti, keep going without stopping* — the audit looks for
-  less-visible defects of the same kind. Shipped Nov 17, **owner to confirm:** Undo lag, the circle-and-line
-  Fill (Mend Gaps with Reach sufficient must cover beneath the line while keeping the circle's outer
-  boundary), rapid draw/Undo, orange bars on entering Test1. Owner also recalls Fill latency and a crash
-  when rapidly filling several regions.
-- [ ] **`SelectionEditUITests.testTheColourSwatchOpensThePickerOnTheLinesOwnColourAndTheLineFollowsItLive`
-  red on an iPad 9 simulator:** `emptyToolbarPoint` finds no 44 pt gap in the portrait toolbar (the stale
-  premise fixed in `GraphEditorFingerUITests` by launching landscape); same in `SelectionEditLiveUITests`' two
-  picker tests. Also red on `main`: `SelectionAndMoveUITests.testDenyOutsideSelectionClipsStrokeUntilToggledOn`
-  (Rectangle mode).
-- [ ] **Fix the November 16 audit findings** ([docs/AUDIT-2026-11-16.md](docs/AUDIT-2026-11-16.md), 18
-  ranked). Repeating defect: RAM-derived budgets (192 MiB on iPad 9) tested at 2048² that silently decline,
-  scale down or drop history at 5000². Liquify's notice still says only "couldn't be prepared". **Open:** the
-  canvas-size ceiling measures the app, not backboardd's 1,850 MiB; three bitmaps per vector cel; unbounded
-  static caches; commit/un-suppress still invalidates `.everything`; `renderIsolated` on the main thread. Add
-  a gated 5000²×5-layer fixture for every budget consumer (`DeviceStressUITests` is the device half).
-- [ ] **Raster Undo at 5000² is one whole-cel step (190.7 MB)**, now charged to the one budget (S4) as a `.never`
-  entry, so a few raster steps crowd out everything else. Price raster steps by dirty tiles, as vector steps
-  already are (0.11 MB a stroke).
-- [ ] **Fix severe Undo latency.** Owner: drawing is responsive on the latest Release, but Undo still has
-  *"enormous latency"*. No new broad audit or testing/storage framework. Leads: settled Undo's clipped repair
-  copies a full image (~95 MiB per 5000² bitmap; PERFORMANCE.md §11.11b); On Top stream surface work shared a
-  serial queue with vector rendering (a separate stream worker is in the source — check it was the delay). On
-  the iPad: one Undo per quiet interval, stream off vs a moving On Top stream, counting rasters and timing tap
-  to ink disappearance; pair an Undo press with the accepted base picture in the recorder. Change the
-  renderer only if that comparison supports it.
-
 ## Open reports and asks
+
+- [ ] **Red or untriaged UI tests (medium; nothing is staged until the full UI suite is green, AGENTS.md bar 6).** Each
+  last seen red as noted; none re-run for this triage.
+  - `SelectionEditUITests.testTheColourSwatchOpensThePickerOnTheLinesOwnColourAndTheLineFollowsItLive`, iPad 9
+    simulator: `emptyToolbarPoint` finds no 44 pt gap in the portrait toolbar (the stale premise fixed in
+    `GraphEditorFingerUITests` by launching landscape); same in `SelectionEditLiveUITests`' two picker tests.
+  - `testDenyOutsideSelectionClipsStrokeUntilToggledOn` (Rectangle mode, `ToolsAndSelectionUITests`).
+  - Red on old main too (Nov 25): Distort corner, two `FillLiveAdjust`, `GuideUITests` grid, wide-picture Move box,
+    `MenuInterruption` toolbar gap.
+  - Red alone with the Nov 29 fill fix reverted: `testBucketKeepsASelectionClippedThroughCommitUndoAndRedo`,
+    `FillLiveAdjustUITests.testAdjustingThresholdAfterFillReappliesToUncommittedFill`.
+  - BUGS.md: `SandwichCompositingUITests` mid-stroke; HANDOFF: `RecolorUITests.testTheFromSwatchOpensAReachableColourPicker`.
 
 - [ ] **Audit fixes that never reproduced the owner's failure (owner, Dec 3).** He worries earlier agents "hallucinated a
   problem to fix" and left bloat. After the current queue: list every merged fix for an owner report whose record says
@@ -340,66 +302,74 @@ Numbers are stable; a gap is a finished item.
   remove what fixed nothing (AGENTS.md "No fix without the failure"). First case: TODO 3a `65b23b99` (Recolour pick reads
   a band, +26 lines; owner's scene not reproduced — keep only if a pick at 5000² is shown to need it).
 
-- [ ] **Auto-resigner ("PaintApp is no longer available", ~10th time; owner Nov 20: *"Fix it well and fix it
-  once"*).** Merged and live ([docs/RESIGN.md](docs/RESIGN.md)); the install stage now defers while the app
-  runs. **The first real expiry (Nov 28 03:31 UTC) did NOT renew: Xcode had no Apple ID account.** Owner, Nov 28:
-  *"this is like the 4th time it failed because Xcode signed me out. Why does Xcode randomly keep signing me out,
-  and fix it so this error never happens again if possible."* Found: the account was **removed** (empty account
-  list, `Xcode-Token` keychain item gone; Xcode's plist last written Nov 25 00:10) between Nov 20 22:31 and
-  Nov 25 00:10 — days before expiry, invisible because an unexpired cached profile builds with no account. Same
-  shape as Sep 13. What removed it is not proven: our tools ruled out (no writes to Xcode's prefs or keychain),
-  portal-call revocation ruled out; plausible: our scripts set a 1-hour auto-lock on the login keychain
-  (`set-keychain-settings -t 3600`). **Fixed (`tmp/nov28-signout`):** the resigner checks the account every tick
-  (local read, no portal call), notifies within 5 min while the build still has days left, signs on the first
-  tick after sign-in, and no longer sets the keychain lock. **Owner to do:** sign in at Xcode → Settings →
-  Accounts; optionally untick "Lock after 60 minutes of inactivity" on the login keychain (Keychain Access).
-  `deploy.sh` no longer sets the lock either. **Renewed Nov 28 20:20 EST after the owner signed in: `295db7e7` (S4)
-  installed, profile to Dec 6.** Open: the next expiry renews unattended, and no further sign-out goes unnoticed.
-- [ ] **Crash catcher (owner, Nov 19).** Merged and installed: `UncleanExitWatch`, MetricKit diagnostics, the
-  fading reopen notice, `tools/pull-ipad-crashes.sh` (pull only when the owner asks). Owner to confirm on the
-  iPad (a force-quit is a background end and rightly reports nothing; a real backboardd Jetsam or Xcode's Stop
-  while drawing is what raises it).
 - [ ] **Intermittent whole-iPad failures during rapid edits.** Black screen and brief restart during draw →
   Undo → draw; a crash after repeated Fill (Nov 11); **rapid To Cross erasing on Test1 (4096²)** triggers it.
   Coincided with a running stream. Compare with and without a stream; check native stream-host rebuilds, Fill's
   full-size reference image (~95 MiB a pass with a stream in the reference) and preview-to-base handoff.
   Preserve exact Fill pixels; measure before naming a cause. Possibly the 1,850 MiB backboardd finding.
-- [ ] **Show vector Liquify while the stroke is held.** Live-preview fix installed; **real-Pencil
-  confirmation is open.**
-- [ ] **Confirm the one-tap Move report in Test.** Lasso visible vector ink and tap Move once; the untouched
-  box stays up; one Undo cancels the zero-nudge lift. Use a disposable copy for a drag or Set Down. Also
-  verify older physical workflows on real scenes (clipboard menus, Mend All Fills, saving and recovery).
-- [ ] **Move-exit gap.** Owner prefers the lifted drawing stays visible until the compositor's finished
-  picture shows; stream displacement after release or Set Down. (Status unclear — check whether the shipped
-  Set Down continuity covers it.)
-- [ ] **Windows streaming on the real link** — see (27). The stream host's TCP accept can replace an active
-  iPad, so probe only from the real desktop session with Kevin; avoid hosts that repeatedly prompt for
-  firewall access; do not poll an unreachable host. Qualify bounded Windows discovery (DNS name limits) on
-  the real host too.
-- [ ] **Deferred: view previous crash reports in the app**, like recordings. Owner: *"at some point if it
-  is possible."* Wait until requested.
-- [ ] **Retire the inline legacy migrations** (compositor Input A/B slot ranking; pre-group-property
-  marker) through the one-shot package repair, preserving Projects/Backups/Trash and order, then delete the
-  decoder branches. (Status unclear — check.)
-- [ ] **Bound stream timing storage between displayed pictures:** keep only count, total and max in the
-  existing measurement owner, preserving cadence and log output. (Status unclear — check.)
-- [ ] **Smaller audit findings from October 29 (status unclear — check each against `main`):** shape handles
-  divide by a non-positive canvas scale during a tiny pinch (reuse the object overlay's guard); a placed
-  picture saved at scale 2 reloads at scale 1; Release UI-test target should build only the active
-  architecture; compiler-warning triage (259 occurrences — no blanket `nonisolated(unsafe)`, no scheduling
-  changes without tracing callers).
-- [ ] **Architecture audit follow-through (status unclear — check).** Owner, 2026-10-24: *"codebase
-  cleanliness and good architecture as well as performance is a priority"*, *"Zombie code or bloat … should
-  be dealt with. Dont be afraid to prune."* Findings in docs/ARCHITECTURE_AUDIT.md, most reported implemented;
-  run whatever final-source gates were never run once on `main`. Mode3 (To Cross) final Release cost and the
-  crash cause remain unmeasured.
+  (Triage Dec 3: unclear. Settles with the next occurrence on a build with the crash catcher — pull its report when the
+  owner asks. Mode3 (To Cross) final Release cost and the crash cause remain unmeasured.)
+
+- [ ] **Nov 16 audit findings** ([docs/AUDIT-2026-11-16.md](docs/AUDIT-2026-11-16.md), 18 ranked; medium). Repeating
+  defect: RAM-derived budgets (192 MiB on iPad 9) tested at 2048² that silently decline, scale down or drop history at
+  5000² (refusals and history drops removed since, `8fa139ef`). Liquify's notice still says only "couldn't be prepared".
+  **Open:** the canvas-size ceiling measures the app, not backboardd's 1,850 MiB; three bitmaps per vector cel;
+  unbounded static caches; commit/un-suppress still invalidates `.everything`; `renderIsolated` on the main thread. Add
+  a gated 5000²×5-layer fixture for every budget consumer (`DeviceStressUITests` is the device half).
+- [ ] **Architecture audit follow-through.** Owner, 2026-10-24: *"codebase cleanliness and good architecture as well as
+  performance is a priority"*, *"Zombie code or bloat … should be dealt with. Dont be afraid to prune."* Findings in
+  docs/ARCHITECTURE_AUDIT.md, most implemented; its "Genuine remaining work" is mostly final-source checks, which the
+  full UI suite above covers, plus the damaged-text cold recovery.
+
+- [ ] **Retire the inline legacy migrations** (small; confirmed still present Dec 3: `CompositorRole`'s retired `slot`
+  tag, `LayerKind.decodeMigratingEffectLayers`, `migratingTransformModeValueLayers`): compositor Input A/B slot ranking
+  and the pre-group-property marker go through the one-shot package repair, preserving Projects/Backups/Trash and order,
+  then delete the decoder branches.
+- [ ] **Compiler-warning triage** (Oct 29: 259 occurrences — no blanket `nonisolated(unsafe)`, no scheduling changes
+  without tracing callers). Unclear how many remain; a build's warning count settles it.
+
 - [ ] **macOS prompts for ChatGPT access to OneDrive / other app data** (cause unproved). Keep scope to the
   repository, PaintWork and owned-simulator paths; do not scan cloud folders or change privacy settings.
-  (Status unclear — check.)
+  (Unclear: only the owner can say whether the prompts still appear.)
 
 **Owner working rulings that outlive any item:** an owner report lands here before any worker starts; a
 blocked release must not stop other open work; root causes, not workarounds; old files are repaired once by
 a throwaway script and the decoder knows only the current format.
+
+## Waiting on the owner's check — nothing for us to do until he reports
+
+Numbers are the Queue's.
+
+- **(1) Play crash** — the app's own memory; fixed (`adc8e327`), `tools/playcheck.sh` gates it. Check Play on Test1.
+  Also say whether Test1 grows past five 5000² layers (≈ 6 with a bake no longer keeps every picture resident).
+- **(3) Fill bleed and the V with Mend Gaps** — fixed (`a56856d3`,
+  `FillContainmentUITests.testMendGapsInTheOwnersVClosesUnderTheArmsAndNeverCrossesThem`).
+- **(4) Open lasso acts as closed** (`OpenLassoUITests`): draw an open C, then Copy, To New Layer, Clear.
+- **(5) S1 frame steps:** step and scrub a baked scene.
+- **(8) Canvas freezes** (`71f4fd6e`): fast three-finger redos and palm-down pans in `Ships` and Test1. A `flight-…`
+  with trigger `canvas` is the report to pull; none is the answer wanted.
+- **November 16 iPad test (owner, Test1, 5000², 5 vector layers).** *A build this faulty must never reach
+  the iPad; fix everything, audit the repo for spaghetti, keep going without stopping* — the audit looks for
+  less-visible defects of the same kind. Shipped Nov 17: Undo lag, the circle-and-line
+  Fill (Mend Gaps with Reach sufficient must cover beneath the line while keeping the circle's outer
+  boundary), rapid draw/Undo, orange bars on entering Test1. Owner also recalls Fill latency and a crash
+  when rapidly filling several regions.
+- **Auto-resigner** (*"Fix it well and fix it once"*; Nov 28: *"this is like the 4th time it failed because Xcode signed
+  me out. Why does Xcode randomly keep signing me out, and fix it so this error never happens again if possible."*).
+  Fixed (`4326bd61`, [docs/RESIGN.md](docs/RESIGN.md)): the account is checked every tick and a sign-out is notified
+  within 5 min; renewed Nov 28, profile to **Dec 6**. Cause of the removal not proven (our tools ruled out). Open:
+  that the next expiry renews unattended. Optionally untick "Lock after 60 minutes of inactivity" on the login keychain.
+- **Crash catcher** (Nov 19; `96ac7870`, `CrashCatcherUITests`): a real backboardd Jetsam or Xcode's Stop while drawing
+  raises the reopen notice (a force-quit rightly reports nothing). `tools/pull-ipad-crashes.sh` only when he asks.
+- **Show vector Liquify while the stroke is held** — installed; real-Pencil confirmation open.
+- **One-tap Move in Test:** lasso visible vector ink and tap Move once; the untouched box stays up; one Undo cancels the
+  zero-nudge lift. Use a disposable copy for a drag or Set Down. Also verify older physical workflows on real scenes
+  (clipboard menus, Mend All Fills, saving and recovery).
+- **Move-exit gap** (lifted drawing stays visible until the finished picture shows; stream displacement after release or
+  Set Down): `ToolsAndSelectionUITests.testMoveExitToBrushKeepsMovedInkVisibleUntilBaseRender` (and `…ToEraser…`),
+  `StreamPlacementUITests.testOnTop…`/`testInPlaceStreamPixelsFollowTheMoveBoxWhileHeldReleasedAndAfterSetDown`.
+  BUGS.md keeps one unproven On Top blank-frame lead.
+- **(27) Windows streaming, stage 5** on the real link, with him at the laptop (section below).
 
 ---
 
@@ -413,6 +383,9 @@ with an image of that frame); *low latency, must not lag the main thread*; movab
 one specific app*; a streamer that could one day merge into a Windows build of the app; the computer may be
 turned off and on mid-session; *"stream layers actively moving do not have to be rendered."*
 
+- [ ] On the real link: the stream host's TCP accept can replace an active iPad, so probe only from the real desktop
+      session with Kevin; avoid hosts that repeatedly prompt for firewall access; do not poll an unreachable host.
+      Qualify bounded Windows discovery (DNS name limits) on the real host too.
 - [ ] Owner streams Blender to the iPad and rotoscopes over it; source switch, window close, laptop lock
       and reboot behave as STREAM.md §4.5 / §2.8 say.
 - [ ] End-to-end latency measured on the real link (a clock on the laptop screen beside the iPad); tune
@@ -432,6 +405,8 @@ turned off and on mid-session; *"stream layers actively moving do not have to be
 - **(37) Brush engine stage 12 — `.abr` / Procreate `.brushset` / Clip Studio `.sut` importers.**
   Owner, 2026-09-06: *"skip the importer for now."* Dropped; do not reopen. Owner-side: their tuning pass
   over the other nineteen presets and a real-Pencil tilt test. BRUSH.md §13 holds nine open questions.
+- **View previous crash reports in the app**, like recordings. Owner: *"at some point if it is possible."* Wait until
+  requested.
 
 ## Later — the long-term features
 
@@ -461,6 +436,14 @@ None is designed; each needs its own conversation with the owner before it start
   - pull only the part in the viewport into memory, as the view moves.
 
   Large. Starts after the current queue is done.
+
+  First raised as Queue 9(i):
+   **(i) Owner, Nov 29 — render only through the viewport?** *"does the layers full size pictures bit rise with canvas
+   size? … if we render via viewport, the resolution would be fixed … is rendering only through viewport possible,
+   without downside, and will decrease memory consumption?"* Answered: yes they scale with canvas area (95 MiB per
+   picture at 5000²); viewport-sized tiles + a small whole-canvas stand-in would make it scale with the screen instead,
+   at the cost of redraws on pan/zoom. Now Later item (32); design conversation before any work. (Baked frames: already on
+   disk; memory holds only a fixed read-ahead ring, `frameRingByteBudget`, not one per frame.)
 - **Interpolation overhaul.** Owner, 2026-10-22: *"Interpolation will probably be overhauled sometime
   soon so it works better. I'll let you know in the future."* Do not research or implement it now.
 
