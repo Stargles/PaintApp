@@ -322,6 +322,12 @@ Numbers are stable; a gap is a finished item.
 
 ## Open reports and asks
 
+- [ ] **Audit fixes that never reproduced the owner's failure (owner, Dec 3).** He worries earlier agents "hallucinated a
+  problem to fix" and left bloat. After the current queue: list every merged fix for an owner report whose record says
+  not reproduced / INFERRED (git log, BUGS.md, TODO history); for each, show whether it reproduced and what it added, and
+  remove what fixed nothing (AGENTS.md "No fix without the failure"). First case: TODO 3a `65b23b99` (Recolour pick reads
+  a band, +26 lines; owner's scene not reproduced — keep only if a pick at 5000² is shown to need it).
+
 - [ ] **Auto-resigner ("PaintApp is no longer available", ~10th time; owner Nov 20: *"Fix it well and fix it
   once"*).** Merged and live ([docs/RESIGN.md](docs/RESIGN.md)); the install stage now defers while the app
   runs. **The first real expiry (Nov 28 03:31 UTC) did NOT renew: Xcode had no Apple ID account.** Owner, Nov 28:

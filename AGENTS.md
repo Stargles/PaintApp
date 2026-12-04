@@ -104,6 +104,10 @@ own branch, so `main`'s HANDOFF.md can be behind.
   he confirms. Round-trip against a package the previous build wrote.
 - **A brief's premises are hypotheses.** If the code says otherwise, say so and do the right thing,
   or stop and ask if it needs a ruling.
+- **No fix without the failure (owner, 2026-12-03: *"agents hallucinated a problem to fix without fixing my problem and
+  just ended up bolting bloat"*).** A fix for something the owner saw ships only once a test reproduces his failure (red
+  before, green after). If it cannot be reproduced, change no product code: report what was ruled out and what is needed
+  (his file, a recording, steps), and record it in BUGS.md. An inferred cause is never a licence to add code.
 
 ## The bar for done
 
