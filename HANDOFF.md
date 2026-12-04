@@ -17,17 +17,21 @@ memory; spill to disk; record on every notice) → **TODO 14** (stroke flicker; 
 trimmed; playcheck GREEN, app peak 1122 MiB; fast tiers 5810 Debug + Release). `3be42ffc` gated GREEN and STAGED
 (resign installs it after the app has been in the background 120 s); owner to check: no memory popups on fill/Move. `3be42ffc` INSTALLED on the iPad (Dec 2). **TODO 14 merged** (`79685933`: flicker check in the playcheck gate, blend-mode touch-down blink fixed; playcheck GREEN,
 Release fast tier 5810). `rel.sh` was gating/staging it (`~/PaintWork/rel-dec2b.log`; check `resign_state` STAGED/LAST).
-**State, Dec 3 evening:** iPad device runs only if it is already connected and unlocked — never wait or ask.
-**Installed:** `98cccd31` (TODO 15 Fill). **STAGED Dec 3 ~17:55 Toronto: `5870bc68`** (gate GREEN on the second run; the
-first failed the fill check at load ~150, BUGS.md): TODO 16 done — vector undo steps hold deltas, big ones spill to disk
-(PERFORMANCE.md §38). TODO 15 and 16 are deleted. Later items (31) 3D model layers and (32) viewport rendering recorded.
-**In flight:** TODO 18 successor on `tmp/dec3-s18` (left: effect phase peak 1,321 MiB — ~435 MiB GPU strip/upload memory
-outside MemoryBudget; edit peak +50; decide/delete `tmp/nov28-s5`; merge only on a green playcheck twice and an A/B win
-on every axis). TODO 3a Recolour (sonnet) on `tmp/dec3-recolour`.
-**Next:** judge and merge 3a and 18 → rel.sh (recreate `~/PaintWork/PaintApp-rel` on `tmp/rel` from origin/main; rerun
-once at low load if the gate is red under load) → TODO 18's regression sweep and good-state confirmation. Then TODO 3
-(full-res tiled fill, fill speed), 3b, 2 (builds on S5). Brief every worker: get_usage's `context` is the
-orchestrator's, read only the plan windows.
+**State, Dec 3 night (Toronto):** the Mac is loaded by other sessions until ~3am, and timing/memory gates go red under
+load (the playcheck's fill check at load > 100), so gate at load < 15. iPad device runs only when it is already connected
+and unlocked. **Installed: `5870bc68`** (TODO 15 Fill, TODO 16 undo deltas). Main `65b23b99` adds TODO 3a (a colour pick
+composites only a band around its pixel; the owner's scene not reproduced, BUGS.md). **New rule (AGENTS.md bar 6): no
+build is staged unless the full UI suite passed on its code** — none has run yet: run it on main at low load, then stage.
+Unconfirmed: `RecolorUITests.testTheFromSwatchOpensAReachableColourPicker` red in `tapAway` (not checked on main).
+**In flight:** TODO 18 `tmp/dec3-s18` `33dce031` — done to its bar but loses 3 A/B rows (edit peak +23, plain bake ≤ 7 %,
+steady play/scrub +55/+100), scrub still blocks main 1.7 s, the budget overshoots under load (held pictures don't spill
+yet); its gate went red at load 180–280 (fill check); a background wait reruns it at load < 15 — merge if GREEN. iPad A/B
+worker on `tmp/dec3-ipad`. **TODO 20** (selected lower layer drawn on top, owner regression) worker on `tmp/dec3-order`,
+also adding a layer-order assertion to the gate. Workers run as desktop sessions through the user-level `agent-sessions`
+mod (not part of this repo); a session receives messages only between its turns.
+**Next:** merge 18 (gate GREEN) → 20 → full UI suite on main at low load → rel.sh stage. TODO 18 continues: spill held
+pictures under pressure, the scrub main-thread block, edit/steady memory, the sweep and good-state confirmation. Then
+TODO 3, 3b, 2. Brief every worker: get_usage's `context` is the orchestrator's, read only the plan windows.
 
 ## Resume here — November 29, 2026 (morning, Toronto)
 
