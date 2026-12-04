@@ -470,10 +470,13 @@ final class SceneRecordingLogicTests: XCTestCase {
             spin(0.6)
             manager.layers[0].opacity = 0.5   // the same value again
             spin(0.6)
+            manager.layers[0].name = "last change before the stop"   // no time to be coalesced: stop owes it
         }
         let scenes = file.events("scene")
-        XCTAssertEqual(scenes.count, 2, "the header's and the burst's: \(scenes.count)")
-        XCTAssertEqual((scenes.last?["layers"] as? [[String: Any]])?.first?["opacity"] as? Double, 0.5)
+        XCTAssertEqual(scenes.count, 3, "the header's, the burst's and the one stop owes the last change: \(scenes.count)")
+        XCTAssertEqual((scenes.last?["layers"] as? [[String: Any]])?.first?["name"] as? String, "last change before the stop")
+        XCTAssertEqual(scenes.last?["cause"] as? String, "stop")
+        XCTAssertEqual((scenes[1]["layers"] as? [[String: Any]])?.first?["opacity"] as? Double, 0.5)
         XCTAssertEqual(file.events("celTable").count, 1, "the cel table did not change, so it is written once")
     }
 
