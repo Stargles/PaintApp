@@ -1,0 +1,253 @@
+# LIQUIFY — real time, and a true grab (TODO 11)
+
+Status: **spec, 2026-12-04; nothing built.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
+Shares its raster warp stage with [PUPPET_WARP.md](PUPPET_WARP.md) (§4 here is that stage; Puppet adds a second
+map producer, never a second sampler). Every figure is labelled **MEASURED** (with its source) or **INFERRED**
+(arithmetic or reading of code, to be measured by the build step that names it).
+
+## 1. The owner's words (they bind; do not re-litigate)
+
+Nov 26, on `ee72796b`:
+
+- *"liquify needs to be real time. It seems to lag alot."* → Liquify keeps up with the pen under
+  [SCHEDULER.md](SCHEDULER.md)'s rules: main never waits, never does canvas-sized work, a touch outranks
+  everything, stale work is cancelled.
+- *"when power is set to 100% (default) it should be powerful enough to completely grab the original point under
+  the pen, not just drag it like a smudge."* → at 100 % the pixel (or vector point) under the pen at touch-down
+  stays under the pen for the whole drag. Lower power blends toward today's smudge.
+- *"liquify needs a visual indicator of how big the brush is when a stroke is being made. same circle thing as the
+  eraser."* → the eraser's ring (the same view), shown while a Liquify stroke is live.
+
+Earlier rulings that still hold: Liquify is its own brush tool, not a Move-box mode (LASSO_MOVE.md §5.14, TODO
+(178)); **Liquify edits vector ink as points through the normal brush renderer** — no placement, no brush-image
+transform, the stroke keeps one width (owner, 2026-10-23, LASSO_MOVE.md "Liquify edits points…"); a Liquify on an
+in-between is a rest-space gesture on the recipe, never per-vertex offsets and never in `localEdits`
+(VECTOR_INTERPOLATION.md §2.8).
+
+## 2. What exists today, and why it lags
+
+Files: `Engine/LiquifyField.swift` (the field), `Models/LiquifyProcedure.swift` (one tick's picture),
+`Models/CanvasManager+Liquify.swift` (session, hold, commit), `Engine/CelPixelSnapshot.swift`
+(`liquifiedPatch`, the raster render), `Engine/ImageWarp.swift` (`warp(inverseTexelMap:)`, the CPU sampler),
+`Views/Canvas/StrokeCanvasView.swift` (`beginLiquifyGesture` … `finishLiquifyGesture`).
+
+**The model.** A gesture is the brush's dab walk (`BrushStamper.LiveWalk`, with spacing and scatter). Each dab is
+a velocity field integrated in Euler substeps; the whole gesture is the sequential composition of every dab.
+Push's per-dab velocity is `travel × min(1, 0.08·r / |travel|) × coverage × power`
+(`LiquifyField.velocity`, `pushClamp`): **a dab moves ink at most 8 % of the brush radius**, scaled by the tip's
+falloff and the brush alpha. That cap is why 100 % smudges: with 2 px dab spacing on a 100 px brush the pen moves
+2 px per dab and the ink under its centre moves ≤ 2 px × coverage — anything below full coverage slips behind,
+and the slip compounds every dab (INFERRED from the code; the owner's report is the observation).
+
+**Why it lags** (structure from the code; costs MEASURED where cited):
+
+1. **Every tick redoes the whole gesture.** Each touch sample calls `holdLiquify`, which builds a new
+   `LiquifyProcedure` for the entire gesture; `LiquifyField(gesture)` re-walks every sample from the first, and
+   `liquifiedPatch` re-renders the **whole union window** of every dab so far from the original pixels. `LatestWins`
+   drops stale ticks (good), but each surviving tick's cost grows with the stroke, so pictures arrive further and
+   further apart as the stroke gets longer.
+2. **Per pixel, the raster render inverts every overlapping dab on the CPU.** For each destination pixel,
+   `inverseSolution` walks back through every dab in its 64-px bin, each substep a fixed-point solve of up to 32
+   evaluations. **MEASURED** (PERFORMANCE.md "Exact inverse batching", 2026-10-22, Release, M5 simulator): one
+   500 pt push with a 100 pt brush = 67,100 window pixels, 48.2 M velocity evaluations (~720 per pixel), **0.17 s**
+   per picture with Round Hard and **1.87 s** with Streaky. A CPU sample of the patterned case spent 53 % in
+   `AlphaMask.sample` (MEASURED, same section). The owner's iPad 9 is slower than an M5 simulator (INFERRED;
+   not measured for Liquify).
+3. **The window is composited through Core Graphics every tick** (`CelPixelSnapshot.render`: draw the baked and
+   raster tiers into a new surface, convert to premultiplied bytes) before the warp starts.
+4. **Vector ink is re-mapped from scratch every tick** (`LiquifyField.mapping` over every element in the field's
+   bounds) and the window's ink re-rendered; on an in-between, `LiquifyProcedure.resolved` also **re-evaluates
+   the recipe twice per tick** (before and after the gesture).
+5. **Window refusals.** `liquifyWorkingBytes = source·16 + destination·8` against the 192 MiB texture budget
+   refuses any window above about 3000² (INFERRED arithmetic; AUDIT-2026-11-16 row "CelPixelSnapshot.swift:66-68"),
+   and the notice says only "couldn't be prepared" (TODO "Nov 16 audit findings").
+6. **Main can wait on it.** `settlePendingLiquifyProcedure` (an edit boundary: Undo, tool switch) resolves the
+   procedure **on the calling thread**, and `LiquifyProcedure.resolved` blocks on `NSCondition` while another
+   thread resolves — a canvas-sized render and a wait on main, both forbidden by SCHEDULER.md rules 1–2.
+
+## 3. Rulings this spec makes (engineering; each follows from §1 and the standing rules)
+
+1. **Push becomes a grab.** Per dab, displacement `d(x) = p · w(x − c) · Δ`, where `c` is the pen's previous
+   position, `Δ` the pen's move since then, `w` the tip coverage normalised so the **centre is exactly 1**
+   (falloff, tip image and paper grain shape the surroundings, never the centre), and `p` the power. At `p = 1`
+   the point at `c` moves exactly `Δ`, i.e. to the pen: the grab invariant holds by construction, dab after dab.
+   At `p < 1` the centre moves `pΔ`, falls behind the pen and slips out of the brush — today's smudge, reached
+   continuously. The 8 % cap goes. (Which *kind* of grab — path-following or rubber-sheet — is Q1. This rule is
+   Q1's option A; option B replaces the per-dab `Δ` and `c` with the pen's offset from the touch-down point,
+   `d(x) = p · w(x − c₀) · (pen − c₀)`, and the live map is then rebuilt over one brush region each frame, latest
+   wins, instead of updated. Everything else in this spec holds for either.)
+2. **Dab centres follow the pen, not the scatter.** For Push the displacement centre is the pen path resampled
+   at the brush's spacing; position scatter/jitter would break the grab, so it does not move the centre. Size,
+   pressure, tip image, rotation and paper still apply. Pinch, Expand and Twirl keep today's per-dab velocities
+   and walk unchanged.
+3. **Each dab stays invertible.** A dab whose `p·|Δ|·max|∇w| > ½` is split into substeps (today's
+   `substepCount` idea, with the bound recomputed for the grab). Composition of invertible submaps is invertible,
+   so the raster inverse exists everywhere and the vector forward map never folds.
+4. **Raster keeps an inverse map; vector keeps a forward map; both evaluate the same per-dab function.** The
+   raster picture is the original pixels sampled through a map `M(y)` = "where the ink now at `y` came from".
+   A new dab updates it as `M ← M ∘ D⁻¹` over the dab's footprint only (`D⁻¹` by fixed-point iteration, which
+   rule 3 makes contracting). Vector points apply `D` forward. Pixels are resampled **once** from the original,
+   never re-sampled from the previous tick — no blur accumulates however long the stroke.
+5. **Work per dab is bounded by the dab, not the stroke.** The live update touches only the new dabs'
+   footprints. The whole gesture is replayed exactly once, at lift, at full resolution (§5).
+6. **The live picture is bounded by the screen, not the canvas.** A Pencil or one-finger gesture cannot pan or
+   zoom, so everything a Liquify stroke can change while live is on screen at touch-down. The live map and live
+   picture cover the visible canvas rectangle (plus one maximum brush radius of apron) at
+   `min(1, display scale)` resolution. Memory is read from the machine's screen, never from the canvas size
+   (AGENTS.md "machine-independent"). A second finger that starts a pan ends the gesture as it ends a stroke today.
+7. **Selection.** With a region selection the displacement still falls to zero at the selection edge (today's
+   `selectionCoverage`), so nothing outside it changes. Whether grabbed ink may be pulled across the edge is Q3.
+8. **Undo is unchanged:** one Liquify stroke is one step (`registerUndoableCelChange(label: .liquify)`); raster
+   Undo restores the kept `RasterSource`, vector Undo applies the `CelVectorChange` delta, an in-between restores
+   the `CelRecipeChange`. No map is kept for Undo.
+9. **Saved format: none for raster or plain vector** — committed pixels and committed points are what is saved,
+   as today. `LiquifyDeformation` (brush, size, power, mode, seed, samples, selection, captures) stays the saved
+   definition on recipes; only what Push *means* when a recipe re-evaluates changes. What to do about in-betweens
+   already carrying a Push is Q2.
+
+## 4. The shared warp stage (Liquify builds it; Puppet reuses it)
+
+New folder `Engine/Warp/`, dependency-free like `Engine/Deform/` (CoreGraphics/Foundation/Metal only), so its CPU
+references compile into the test target.
+
+- **`WarpMap`** — an inverse map over a rectangle at a chosen resolution: RG32Float per texel (8 bytes), stored as
+  512² tiles allocated only where the map is not identity. RG32F because a grab can move ink thousands of pixels
+  and half floats lose whole pixels above 2048 (INFERRED: Float16 spacing is 2 at 2048–4096).
+- **`warpThroughMap`** — one Metal kernel: for each destination texel read `M`, sample the source premultiplied
+  (today's `ImageWarp` bilinear for Liquify; the Move's Lanczos3 footprint for Puppet — a filter parameter, one
+  kernel), write the picture tile. Its CPU reference is today's `ImageWarp.warp(source:…inverseTexelMap:)`, kept
+  as the oracle the agreement tests compare against (the `MetalWarpEngine` pattern that exists).
+- **Map producers** — the only model-specific part. Liquify's is `liquifyDabs` (a kernel that applies rule 4's
+  `M ← M ∘ D⁻¹` for a batch of dabs over their footprint, ping-ponging through one scratch rectangle the size of
+  the largest dab box). Puppet's is the lattice rasteriser (PUPPET_WARP.md §4).
+- **No `waitUntilCompleted` on any caller that matters.** The existing `MetalWarpEngine.dispatch` blocks its
+  thread; the new path signals completion to the lane (SCHEDULER.md rule 1 for main; the lane itself must not
+  hold an R1 slot while the GPU runs).
+- **`PointWarp`** — the vector seam: `map(_ point:) -> CGPoint` plus the bounds it can change.
+  `LiquifyField` and Puppet's `LatticeWarp` conform; today's `LiquifyField.mapping(_:)` becomes
+  `VectorWarp.mapping(_:through: PointWarp, …)` over `VectorGeometryMap.stroke/fill(densify:)` — one vector
+  deform path for both features.
+
+Deleted when this lands (whole, per "remove cleanly"): `LiquifyField.inverseSolution`, `inverseSubmap`,
+`inverseResult`, `InverseResult`/`InverseSolution`, `inverseBatchSize`; `CelPixelSnapshot.liquifiedPatch` and
+`liquifyWorkingBytes`; the per-tick `LiquifyProcedure` rebuild in `holdLiquify`; `pushClamp`.
+
+## 5. How it runs (SCHEDULER.md)
+
+| When | Work | Class / where | Bound |
+|---|---|---|---|
+| touch-down | capture the cel's immutable source (`CelPixelSnapshot`/`RasterSource`, no copy), the visible rect, the current layer picture at display resolution as the live source; admit the live peak **once** from the memory manager | main records only; admission R1 | refused → notice before any ink moves (never part-way) |
+| each touch sample | append to the gesture's sample ring; move the nib ring (`CALayer` path) | main, R0 | pointer work, ≤ 4 ms main budget untouched |
+| each display frame while down | drain samples → brush walk → new dabs; GPU: `liquifyDabs` on the live map, `warpThroughMap` over the new dabs' dirty rect into the live picture; vector: apply the new dabs forward to the touched points, re-render the changed strokes; hand the finished picture to `CanvasPresenter` | the live-ink lane (`StrokeScratch.renderQueue` today, R0 feed per SCHEDULER_DESIGN.md §1), off main | ≤ 1 frame behind the pen; if a frame's work is late the next frame **coalesces** all pending dabs into one encode (dabs accumulate, so none is dropped) |
+| lift | full-resolution replay: per 512² tile, the dabs whose boxes touch it (today's 64-px bins), build the map tile, resample from the original, write the tile; vector: apply the whole gesture to the original points once (the live points are discarded, not committed, so the saved result is exact); recipe cel: append the deformation and evaluate once | R1 job, tiles across cores/GPU, checkpoint per tile | firm ≤ 100 ms on the iPad 9 at 5000² for an ordinary stroke (see §6); late shows the live picture meanwhile (rule 10), never a freeze |
+| Undo / tool switch / Move during the lift's job | queued behind it, like a fill tap behind a fill still drawing | R1 order | main never resolves the procedure (deletes today's main-thread `settlePending`) |
+| a new gesture before the lift lands | waits for the lift (it starts from the committed cel) — queued input, not a main wait | R1 order | — |
+
+**In-betweens.** At touch-down the recipe is evaluated once *without* the new gesture (R1); the live preview applies
+the live field to that evaluated ink in shown space. The lift appends the gesture to the recipe and evaluates once.
+VECTOR_INTERPOLATION.md §2.8 says a gesture captured at *t* reproduces its shown-space effect at *t*; the build
+proves it with a test (§8) rather than assuming it.
+
+## 6. Cost at 5000² on the iPad 9
+
+All INFERRED until build step L6 measures them on the device; arithmetic shown.
+
+- **Live memory (admitted at touch-down, constant per machine).** Visible rect at ≤ display resolution: the iPad 9
+  screen is 2160×1620 px = 3.50 M texels. Map 3.50 M × 8 B = **28 MiB**; live picture 3.50 M × 4 B = **14 MiB**
+  (this is the live stroke's window SCHEDULER_DESIGN.md §3 already reserves in R0); dab scratch ≤ one dab box,
+  capped at the visible rect = **≤ 28 MiB**; live source picture at display resolution = **14 MiB**. Peak
+  **≤ 84 MiB**, typically ~45 MiB (scratch is the dab box, not the screen). A larger screen scales it; the canvas
+  size does not enter. Compare today: one 3000² window needs 216 MB and is refused.
+- **Live GPU work per dab.** A dab touches `π r²` texels at display resolution: a 100 pt brush at fit zoom on 5000²
+  (display scale ≈ 0.32) is ~2,500 texels; at 100 % zoom ~7,900. Per texel ≈ 3 fixed-point iterations × (tip sample
+  + bilinear map read) ≈ 60 operations → ≤ 0.5 M operations per dab, then resampling the dirty rect. A13 GPU
+  throughput is in the hundreds of GFLOPS, so even 30 dabs per frame is well under 1 ms of GPU (INFERRED). The CPU
+  side is the brush walk (unchanged from today's live ink) and command encoding.
+- **Live vector work per dab.** Forward-map the points inside the dab's box: proportional to ink under the brush,
+  independent of stroke length; the re-render is the changed strokes' painted bounds, as for any held vector edit.
+- **Lift (full resolution).** Total dab-texel updates = Σ dab areas: 2,000 dabs of a 100 px brush ≈ 15.7 M
+  texel-updates ≈ 1 G operations ≈ **~10 ms GPU**; resampling the touched tiles (say 40 tiles × 262 k texels)
+  is a few ms more. A 500 px brush is 25× the dab area — ~250 ms, over R1's 100 ms, so the live picture stays up a
+  little longer; it is late, not frozen. Lift memory: per tile 2 MiB map + 1 MiB picture, × tiles in flight
+  (bounded by cores and admission), plus the new cel picture the commit writes (today one canvas: 95 MiB at
+  5000², the same as a raster stroke landing — TODO 6's dirty-tile Undo is where that shrinks, not here).
+
+## 7. The nib ring
+
+Reuse `StrokeCanvasView.updateEraserFootprint` (one `CAShapeLayer` in `poseSpace`, hairline at any zoom, no implicit
+animation) and generalise its guard from *vector eraser* to *vector eraser or Liquify on any layer*. Radius: the
+dab radius at this sample's pressure, `StrokeGeometry.stampRadius(forPressure:brush:size:)` — the radius the field
+uses, so the ring is the exact footprint. Shown from touch-down, moved with each sample, hidden at lift and on
+cancel. Rename it for what it now is (`nibRing`); the raster eraser does not gain a ring (not asked).
+
+## 8. Build order
+
+| Step | What | Deletes | Proof | Size; model; risk |
+|---|---|---|---|---|
+| **L0** | A/B stills for Q1 (path-following vs rubber-sheet) and power 100/60/30 %, rendered by a CPU reference inside a test on a drawn test sheet; send to the owner at iPad 9 landscape size | — (test only) | owner rules Q1–Q3 | ~250 lines; Sonnet; low |
+| **L1** | `Engine/Warp/`: `WarpMap`, `warpThroughMap` (+ CPU oracle = `ImageWarp.warp`), completion-based dispatch, `PointWarp` + `VectorWarp.mapping` | `LiquifyField.mapping` (moved, not copied) | agreement tests GPU vs CPU (exact bytes where today's are exact, else ≤ 1 level); existing Liquify tests green | ~700; Opus; medium |
+| **L2** | Grab model in `LiquifyField` (rules 1–3), `liquifyDabs` producer + CPU reference; raster commit through the map at full resolution, still per tick for now | inverse solver, `liquifiedPatch`, `liquifyWorkingBytes`, `pushClamp` | grab invariant tests (§9.1); Pinch/Expand/Twirl pictures unchanged within 1 level; Q2's answer applied | ~900; Opus; high (numerics) |
+| **L3** | Real time: incremental live lane at display resolution, screen-bounded admission at touch-down, coalescing, presenter hand-off; in-between base evaluated once; edit boundaries queue instead of settling on main | per-tick `LiquifyProcedure` rebuild; `settlePendingLiquifyProcedure` on main; the `NSCondition` wait | §9.2 | ~1,200; Opus; high |
+| **L4** | Lift as a tiled R1 replay with per-tile checkpoints; notice text names the cause ("not enough memory for Liquify on this screen") | the whole-window lift path | §9.3 | ~500; Sonnet; medium |
+| **L5** | Nib ring for Liquify (raster + vector) | `eraserFootprintLayer` name | §9.4 | ~150; Sonnet; low |
+| **L6** | Gates: playcheck assertion, scheduler trace assertion, device bench when the iPad is already connected | — | §9.5 | ~400; Sonnet; low |
+
+About **4,100 lines** in all (TODO's "medium" undercounts: the lag is structural). L1 is shared with Puppet and
+must merge first; L5 needs nothing else and can go any time.
+
+## 9. Test plan
+
+Every assertion mutation-tested (break it, see red, restore), per AGENTS.md "the bar for done".
+
+1. **Grab (logic, CPU reference and GPU).** A 3-px dot under touch-down, Push at 100 %, a drag of 300 px along a
+   curve with Round Soft, Round Hard and an image tip, spacing and scatter at the owner's tuned values: after every
+   dab the dot's centroid is within 0.5 px of the pen (raster through the map; vector through the forward map).
+   Power 60 % and 30 %: the dot lags monotonically more, never moves backwards; 0 % moves nothing. Hard-brush
+   substeps: the forward map's Jacobian determinant stays > 0 everywhere (no fold).
+2. **Real time (logic + UI).** Work per dab does not grow with stroke length: a counter of texel-updates for dab
+   *k* is constant over *k* = 10…2,000 (a structural count, not a timing). Live map after N coalesced batches is
+   byte-identical to one batch of the same dabs. `LiquifyRealTimeUITests` (cold start, raster and vector layers, the
+   owner's 5000² five-layer scene): a 3 s Pencil-speed drag; the screen probe every 100 ms finds the grabbed dot
+   within 1 frame of pen travel of the touch point; scheduler trace for the burst shows main spans ≤ 4 ms, Liquify
+   R0 frames late = 0, no main-thread job named `liquify`.
+3. **Lift.** Full-resolution commit equals the live picture at display scale within 1 px / 1 level; Undo restores
+   byte-identical pixels and element geometry; Redo, save and cold reopen keep the result. Edit boundary during the
+   lift's job (Undo pressed mid-job): queued, result correct, no main wait (trace). In-between: live preview equals
+   the lift's recipe evaluation within 0.25 pt.
+4. **Nib ring (UI).** During a live Liquify stroke the ring is exposed (accessibility id), its diameter equals the
+   dab diameter at that pressure ±1 pt, on raster and vector layers; gone after lift; unchanged for the vector
+   eraser. Screenshot at iPad 9 landscape size, looked at.
+5. **Gates.** `PlaycheckGateUITests` gains one cheap assertion (a short grab drag moves the dot to the lift point);
+   memory admission logic tested on three machine profiles (iPad 9, a 2732×2048 screen, a small phone-size
+   screen) — the peak follows the screen; the fast tier Debug + Release green with counts reconciled.
+
+## 10. Open questions for the owner
+
+**Q1. When you drag at 100 %, what should the area around the pen do?**
+- A. **Carried along the path** — the ink under the brush rides with the pen wherever it goes, leaving a stretched
+  trail behind it, like dragging a finger through dough (Photoshop's Forward Warp).
+- B. **Pulled like a rubber sheet** — the spot you touched goes straight to wherever the pen is now; the path you
+  took doesn't matter, and bringing the pen back puts the drawing back as it was.
+- C. Both, as two modes in the Liquify panel (Push = A, a new Grab = B).
+
+(We send A/B pictures of the same drawing before building — step L0.)
+
+**Q2. In-between drawings you have already Liquified with Push will be recomputed with the new grab, so they would
+come out stronger than they look now. What should happen to them?**
+- A. Let them change — simplest, and no old code stays in the app.
+- B. Keep their old look — the old Push math stays in the app only for gestures made before the update.
+- C. We first check your projects for any (from a backup); if there are none, A.
+
+**Q3. With a lasso selection active, may grabbed ink be pulled out past the selection edge?**
+- A. No — the edge is a wall: nothing outside the selection changes, so the grab stops at the edge (today's rule).
+- B. Yes — the selection only decides what can be picked up; once grabbed it can be pulled anywhere.
+
+## 11. Risks
+
+- **Preview vs commit resolution.** At fit zoom the live map is about a third of canvas resolution; very hard brushes
+  may look a pixel softer live than committed. Bounded by the §9.3 test; if the owner sees it, the live map can run
+  at canvas resolution over the dab tiles only, at a canvas-dependent memory cost.
+- **Huge brushes at lift** exceed R1's 100 ms (§6). Acceptable as "late, not frozen"; S6's tile throughput is where
+  it improves.
+- **Fold at extreme speed.** Rule 3's substep bound assumes the tip's gradient bound is right; the image-tip bound
+  (`AlphaMask.gradientBound`) is today's and is kept.

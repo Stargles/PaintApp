@@ -116,6 +116,10 @@ appending status:
 - [LAYER_TRANSFORM.md](docs/LAYER_TRANSFORM.md) — `VectorCanvas._transform` (adopt with changes).
   **Not the same feature as** [TRANSFORM_LAYER.md](docs/TRANSFORM_LAYER.md), the transformation
   `LayerKind` and its five modes (shipped).
+- [LIQUIFY.md](docs/LIQUIFY.md) — TODO 11: real-time Liquify and the 100 % grab; builds `Engine/Warp/` (inverse
+  map + one resample kernel), shared with Puppet. Three owner questions open (§10).
+- [PUPPET_WARP.md](docs/PUPPET_WARP.md) — TODO 12: the Puppet Move mode; one ARAP loop (`ARAPSolve`), pins as data
+  rows, pixels and points through Liquify's warp stage. Five owner questions open (§8).
 - [VECTOR_INTERPOLATION.md](docs/VECTOR_INTERPOLATION.md) — interpolation decisions (do not research or
   rework it now); [SCHEDULER.md](docs/SCHEDULER.md) / [SCHEDULER_DESIGN.md](docs/SCHEDULER_DESIGN.md) — the
   real-time rules and build order; [STREAM.md](docs/STREAM.md); [RESIGN.md](docs/RESIGN.md);

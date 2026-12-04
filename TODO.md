@@ -293,14 +293,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     100% the pixel under the pen at touch-down stays under it for the whole drag (a grab, not a decaying push);
     lower power blends toward today's smudge. Also: *"liquify needs a visual indicator of how big the brush is when
     a stroke is being made. same circle thing as the eraser."* — reuse the eraser's size circle (same view) while
-    a Liquify stroke is live. Owner order: **after the scheduler (S2–S9)**.
+    a Liquify stroke is live. Owner order: **after the scheduler (S2–S9)**. **Spec: [docs/LIQUIFY.md](docs/LIQUIFY.md)** (Dec 4) —
+    owner questions Q1–Q3 in its §10 before build step L2.
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. **Raster and vector** (raster pixels bend like Liquify; vector points move, staying crisp and
     editable); **pins: tap inside the selection to drop pins, drag one and the shape bends around it while the
     others stay put, tap a pin to remove it, commit with a button, one undo step.** No rotate handle. Reuse the
     ARAP solver (vector interpolation's lattice+ARAP) and Liquify's raster warp; build no second deformer. Owner
-    order: **after the scheduler**, beside (11).
+    order: **after the scheduler**, beside (11). **Spec: [docs/PUPPET_WARP.md](docs/PUPPET_WARP.md)** (Dec 4) — owner questions
+    Q1–Q5 in its §8; needs LIQUIFY.md step L1 first.
 
 ## Open reports and asks
 
