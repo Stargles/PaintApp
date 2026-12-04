@@ -119,6 +119,12 @@ own branch, so `main`'s HANDOFF.md can be behind.
 4. Before a device install, drive the old things too (a scene plays, a pan from the grey, a Move box
    and a graph node dragged and released, a stroke).
 5. Say plainly what was **not** run. The full UI suite is not run per item.
+6. **A regression ships once, never twice (owner, 2026-12-03: *"i cant keep on having an endlesly expanding list of
+   regressions"*).** Every regression the owner finds gets, besides its own test, a cheap assertion in the install gate
+   (`PlaycheckGateUITests`), mutation-tested red without the fix, so the gate catches it from then on. A worker whose
+   change touches drawing, layers, undo or the scheduler runs the existing UI classes of that area, not only its own.
+   **No build is staged for the iPad unless the full UI suite passed on its app code** (one run a night when the Mac is
+   busy by day); a red there is bisected and fixed before the build reaches him.
 
 ## Git, simulators and the machine
 
