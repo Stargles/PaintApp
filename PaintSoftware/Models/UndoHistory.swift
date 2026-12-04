@@ -92,6 +92,30 @@ final class UndoHistory {
     var undoStack: [Action] { undoSteps.map(\.action) }
     var redoStack: [Action] { redoSteps.map(\.action) }
 
+    /// A step as a recording holds it (TODO 21b): its kind and bytes, never its contents. `cost` is what
+    /// the closures hold, `pictureBytes` the picture versions it keeps (in memory or on disk), `diskBytes`
+    /// the deltas' elements written out.
+    struct RecordedStep {
+        var label: String
+        var cost: Int
+        var pictureBytes: Int
+        var diskBytes: Int
+    }
+
+    /// Both stacks, oldest first.
+    struct RecordedStacks {
+        var undo: [RecordedStep]
+        var redo: [RecordedStep]
+    }
+
+    func recordedStacks() -> RecordedStacks {
+        func row(_ step: Step) -> RecordedStep {
+            RecordedStep(label: String(describing: step.action.label), cost: step.action.cost,
+                         pictureBytes: step.pictureBytes, diskBytes: step.runBytes)
+        }
+        return RecordedStacks(undo: undoSteps.map(row), redo: redoSteps.map(row))
+    }
+
     /// **How many steps of each stack keep their pictures in memory** — the owner's "about 5".
     /// Past these, a press reads its pictures back first: MEASURED 133–135 ms for a whole 5000² version
     /// on the Mac's iPad 9 simulator (`UndoSpillLogicTests.testUndoFromDiskLatencyAt5000`), against 0 from

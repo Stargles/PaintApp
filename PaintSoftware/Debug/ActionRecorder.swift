@@ -185,7 +185,15 @@ final class ActionRecorder: ObservableObject {
     /// `objectWillChange`, so a new property is watched the day it is declared. The sink is a flag check
     /// while no recording is running.
     func watchScene(of manager: CanvasManager) {
-        sceneProvider = { [weak manager] in manager?.sceneCapture() }
+        sceneProvider = { [weak self, weak manager] in
+            guard let manager else { return nil }
+            if let self, Self.isCapturing {
+                // The bar clears on a bake finishing, which publishes nothing: listened for here, and the
+                // baker is replaced when the document or the render resolution is, so every capture asks.
+                manager.observeBakes(self) { ActionRecorder.ifRecordingInFull { $0.sceneChanged("bake", parts: [.bake]) } }
+            }
+            return manager.sceneCapture()
+        }
         sceneSubscription = manager.objectWillChange.sink { _ in
             ActionRecorder.ifRecordingInFull { $0.sceneChanged("model") }
         }
@@ -232,7 +240,12 @@ final class ActionRecorder: ObservableObject {
         sceneCauses = []
         scenePartsDue = []
         guard Self.isCapturing, let capture = currentScene() else { return }
-        if capture.document.isPlaying, sceneWasPlaying { return }
+        // While playing nothing is rebuilt except the bar, which is what stutters playback.
+        var parts = parts
+        if capture.document.isPlaying, sceneWasPlaying {
+            parts.formIntersection([.bake])
+            if parts.isEmpty { return }
+        }
         sceneWasPlaying = capture.document.isPlaying
         let generation = sceneGeneration
         let at = sceneFirstChange
@@ -274,7 +287,8 @@ final class ActionRecorder: ObservableObject {
         // written again.
         if parts.contains(.stack) {
             let live = Set(events.map(\.key))
-            for key in lastSceneFingerprints.keys where key.hasPrefix("celTable:") && !live.contains(key) {
+            for key in lastSceneFingerprints.keys
+            where (key.hasPrefix("celTable:") || key.hasPrefix("elements:")) && !live.contains(key) {
                 lastSceneFingerprints[key] = nil
             }
         }
@@ -632,6 +646,8 @@ final class ActionRecorder: ObservableObject {
         guard isRecording else { return }
         writeMainThreadWindow()
         noteMemory()
+        // A stroke lands in place and a bar can sit unchanged: look again, and write only what differs.
+        sceneChanged("tick")
         writer?.flush()
         eventCount = writtenEvents
         elapsed = CACurrentMediaTime() - startTime
@@ -707,6 +723,12 @@ final class ActionRecorder: ObservableObject {
     // Every one of these is called from inside `ifRecording`, so none of them needs its own guard —
     // and none of them may be made cheap-to-call-always, because that is what would put string
     // building back on the drawing path.
+
+    /// The "Rasterize this block?" alert (a view's own `@State`, so told to the recorder rather than
+    /// reflected): `asked`, `cancelled` or `rasterized`, with the drop it is about.
+    func rasterizePrompt(_ answer: String, _ drop: CanvasManager.CelDropRequest) {
+        model("rasterizeBlockPrompt", "\(answer) cel=\(drop.celID) from=\(drop.sourceLayerID) to=\(drop.targetLayerID) frame=\(drop.startFrame)")
+    }
 
     func model(_ key: String, _ value: String) {
         emit("model", [("key", .str(key)), ("value", .str(value))])

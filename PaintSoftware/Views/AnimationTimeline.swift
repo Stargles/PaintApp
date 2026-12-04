@@ -183,6 +183,7 @@ struct AnimationTimeline: View {
                                 timelineMenu = (request, anchor)
                             },
                             onRequestRasterizeConfirm: { request in
+                                ActionRecorder.ifRecording { $0.rasterizePrompt("asked", request) }
                                 pendingRasterizeDrop = request
                             }
                         )
@@ -213,9 +214,13 @@ struct AnimationTimeline: View {
         .alert("Rasterize this block?",
                isPresented: Binding(get: { pendingRasterizeDrop != nil },
                                     set: { if !$0 { pendingRasterizeDrop = nil } })) {
-            Button("Cancel", role: .cancel) { pendingRasterizeDrop = nil }
+            Button("Cancel", role: .cancel) {
+                if let drop = pendingRasterizeDrop { ActionRecorder.ifRecording { $0.rasterizePrompt("cancelled", drop) } }
+                pendingRasterizeDrop = nil
+            }
             Button("Rasterize & Move") {
                 if let drop = pendingRasterizeDrop {
+                    ActionRecorder.ifRecording { $0.rasterizePrompt("rasterized", drop) }
                     canvasManager.moveCelToLayer(celID: drop.celID,
                                                  fromLayer: drop.sourceLayerID,
                                                  toLayer: drop.targetLayerID,

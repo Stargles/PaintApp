@@ -3581,6 +3581,9 @@ final class CanvasManager: ObservableObject {
 
     private var isFrameBakerMade = false
 
+    /// The baker if one exists — asking never makes it.
+    @MainActor var madeFrameBaker: FrameBaker? { isFrameBakerMade ? frameBaker : nil }
+
     /// **What a save keeps of the bake**, taken with the scene frozen: the frames the baker holds clean
     /// and the files that depict them, where to put them and how many bytes they may take — nil when
     /// the artist has not asked for kept frames or no baker has run. Reads, never creates, the baker.

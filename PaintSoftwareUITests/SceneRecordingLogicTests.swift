@@ -19,7 +19,10 @@ final class SceneRecordingLogicTests: XCTestCase {
     private enum Model {
         /// `Type.label` pairs the reflection reports as a count or marker; the model side reports the same
         /// so the comparison is exact (the table or tools they stand for are compared on their own).
-        static let elided: [String: String] = ["Layer.cels": "count", "EditorStateManifest.tools": "elided"]
+        static let elided: [String: String] = ["Layer.cels": "count", "EditorStateManifest.tools": "elided",
+                                               "VectorFloatPart.insideIDs": "count", "VectorFloatPart.liftedInside": "count",
+                                               "VectorFloatPart.elementsBeforeLift": "count", "VectorFloatPart.poses": "count",
+                                               "MoveBoxInk.clusters": "count", "Selection.path": "elided"]
 
         static func flatten(_ value: Any, _ path: String, _ out: inout [String: String], _ classes: inout Set<String>) {
             func text(_ n: Double) -> String { "n:" + String(describing: n) }
@@ -311,6 +314,170 @@ final class SceneRecordingLogicTests: XCTestCase {
         XCTAssertEqual(scene["isPlaying"] as? Bool, false)
         XCTAssertTrue(scene["pendingMergeConfirmation"] is NSNull, "no Merge Layers? prompt is up")
         XCTAssertTrue(scene["pendingBake"] is NSNull, "no Bake? prompt is up")
+    }
+
+    // MARK: - The four things a recording held no trace of (TODO 21b)
+
+    private func stroke(y: CGFloat) -> VectorStroke {
+        VectorStroke(id: UUID(), brush: TestBrushes.hardRound, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1),
+                     size: 4, opacity: 1,
+                     samples: [VectorSample(x: 6, y: y, pressure: 1), VectorSample(x: 58, y: y, pressure: 1)],
+                     composite: .paint)
+    }
+
+    /// A manager with a raster layer under an active vector layer holding two strokes and a fill.
+    private func drawnScene() throws -> (CanvasManager, VectorCanvas) {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        manager.addVectorLayer()
+        let vector = try XCTUnwrap(manager.layers[manager.currentLayerIndex].cels[0].vector)
+        vector.addStroke(stroke(y: 18))
+        vector.addStroke(stroke(y: 46))
+        vector.addFill(VectorFillElement(path: CGPath(rect: CGRect(x: 10, y: 26, width: 40, height: 10), transform: nil),
+                                         color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1), opacity: 1))
+        return (manager, vector)
+    }
+
+    private func event(_ manager: CanvasManager, _ name: String) throws -> [String: Any] {
+        try parse(try XCTUnwrap(manager.sceneCapture().events().first { $0.name == name }, "a `\(name)` event"))
+    }
+
+    /// **Per-layer element counts** — each vector cel's strokes, fills and the rest, by kind.
+    func testEachVectorCelsElementCountsAreRecorded() throws {
+        let (manager, _) = try drawnScene()
+        let layer = manager.layers[manager.currentLayerIndex]
+        let record = try event(manager, "elements")
+        XCTAssertEqual(record["layer"] as? String, layer.id.uuidString)
+        let cel = try XCTUnwrap((record["cels"] as? [[String: Any]])?.first)
+        XCTAssertEqual(cel["cel"] as? String, layer.cels[0].id.uuidString)
+        XCTAssertEqual(cel["strokes"] as? Int, 2)
+        XCTAssertEqual(cel["fills"] as? Int, 1)
+        for kind in ["images", "texts", "videos", "streams"] { XCTAssertEqual(cel[kind] as? Int, 0, kind) }
+        XCTAssertEqual(manager.sceneCapture().events().filter { $0.name == "elements" }.count, 1,
+                       "the raster layer has no vector cel and no counts")
+    }
+
+    /// **A loop and the Move it becomes**: bounds, modes, the layers taken and the element counts, and
+    /// every stored property of the loop and the float.
+    func testALassoAndItsMoveAreRecordedWithBoundsLayersAndElementCounts() throws {
+        let (manager, _) = try drawnScene()
+        let layerID = manager.layers[manager.currentLayerIndex].id
+        var empty = try event(manager, "selection")
+        XCTAssertTrue(empty["selection"] is NSNull && empty["move"] is NSNull && empty["piece"] is NSNull, "nothing up yet")
+
+        let box = CGRect(x: 2, y: 10, width: 60, height: 44)
+        manager.selectionMembership = .touching
+        manager.selection = Selection(path: CGPath(rect: box, transform: nil), bounds: box)
+        let looped = try event(manager, "selection")
+        XCTAssertEqual(looped["membership"] as? String, "touching")
+        XCTAssertEqual(looped["selectionMode"] as? String, "lasso")
+        let loop = try XCTUnwrap(looped["selection"] as? [String: Any])
+        XCTAssertNotNil(loop["bounds"], "the loop's bounds")
+        let takes = try XCTUnwrap(looped["takes"] as? [[String: Any]])
+        XCTAssertEqual(takes.compactMap { $0["layer"] as? String }, [layerID.uuidString], "the layers the loop takes")
+        XCTAssertEqual(takes.first?["elements"] as? Int, 3, "two strokes and a fill are touched")
+
+        XCTAssertTrue(manager.beginVectorLassoMove())
+        let moving = try event(manager, "selection")
+        let float = try XCTUnwrap(manager.vectorFloat)
+        XCTAssertEqual((moving["moveBounds"] as? [Double])?.count, 4)
+        let parts = try XCTUnwrap(moving["moveTakes"] as? [[String: Any]])
+        XCTAssertEqual(parts.compactMap { $0["layer"] as? String }, [layerID.uuidString])
+        XCTAssertEqual(moving["moveElements"] as? Int, float.parts[0].insideIDs.count)
+        XCTAssertEqual(parts.first?["elements"] as? Int, float.parts[0].insideIDs.count)
+        XCTAssertGreaterThan(float.parts[0].insideIDs.count, 0)
+
+        var classes = Set<String>()
+        var expected: [String: String] = [:]
+        var actual: [String: String] = [:]
+        Model.flatten(float, "move", &expected, &classes)
+        Model.flatten(json: moving["move"] as Any, "move", &actual)
+        Model.flatten(manager.selection as Any, "selection", &expected, &classes)
+        Model.flatten(json: moving["selection"] as Any, "selection", &actual)
+        XCTAssertEqual(expected.keys.filter { actual[$0] == nil }.sorted(), [], "Move state the recording lacks")
+        XCTAssertEqual(expected.keys.filter { actual[$0] != nil && actual[$0] != expected[$0] }.sorted(), [])
+        XCTAssertEqual(classes.subtracting(SceneReflection.payloadClasses), [], "a new class-typed property of the Move")
+        empty = moving
+    }
+
+    /// **A floating raster piece** is recorded whole: bounds and every stored property.
+    func testAFloatingPieceIsRecorded() throws {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        let id = manager.layers[0].id
+        manager.floatingPiece = FloatingPiece(
+            kind: .move, sourceLayerID: id, sourceCelID: manager.layers[0].cels[0].id, targetLayerID: id,
+            targetCelID: manager.layers[0].cels[0].id, pieceImage: UIImage(), baseSize: CGSize(width: 10, height: 8),
+            transform: .identity, liftTransform: .identity, mode: .distort)
+        let record = try event(manager, "selection")
+        XCTAssertEqual((record["pieceBounds"] as? [Double])?.count, 4)
+        var classes = Set<String>()
+        var expected: [String: String] = [:]
+        var actual: [String: String] = [:]
+        Model.flatten(try XCTUnwrap(manager.floatingPiece), "piece", &expected, &classes)
+        Model.flatten(json: record["piece"] as Any, "piece", &actual)
+        XCTAssertEqual(actual, expected)
+        XCTAssertEqual(classes.subtracting(SceneReflection.payloadClasses), [])
+    }
+
+    /// **Every undo and redo step's kind and bytes**, and no contents.
+    func testTheUndoStacksAreRecordedStepByStep() throws {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        manager.history.removeAll()
+        manager.history.record(.init(label: .brushStroke, cost: 1000, undo: {}, redo: {}))
+        manager.history.record(.init(label: .fill, cost: 2000, undo: {}, redo: {}))
+        manager.history.record(.init(label: .erase, cost: 3000, undo: {}, redo: {}))
+        manager.history.undo()
+        let record = try event(manager, "undo")
+        XCTAssertEqual(record["undoCount"] as? Int, 2)
+        XCTAssertEqual(record["redoCount"] as? Int, 1)
+        let undo = try XCTUnwrap(record["undo"] as? [[String: Any]])
+        XCTAssertEqual(undo.compactMap { $0["label"] as? String }, ["brushStroke", "fill"], "oldest first")
+        XCTAssertEqual(undo.compactMap { $0["cost"] as? Int }, [1000, 2000])
+        XCTAssertEqual((record["redo"] as? [[String: Any]])?.first?["label"] as? String, "erase")
+        XCTAssertEqual((record["redo"] as? [[String: Any]])?.first?["cost"] as? Int, 3000)
+        XCTAssertEqual(Set(undo[0].keys), ["label", "cost", "pictures", "disk"], "kind and bytes, no contents")
+    }
+
+    /// **Every frame's bake state**: the bar's spans and why each frame is marked. A manager with no
+    /// baker says so rather than make one.
+    @MainActor
+    func testTheBakeBarHoldsEveryFramesState() throws {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        manager.canvasSize = CGSize(width: 64, height: 64)
+        let none = try event(manager, "bakeBar")
+        XCTAssertEqual(none["baker"] as? String, "none")
+        XCTAssertNil(manager.madeFrameBaker, "asking for the bar makes no baker")
+
+        manager.layers[0].cels[0].frameCount = 6
+        manager.syncFrameBake(suspended: true)
+        defer { manager.closeFrameBaker() }
+        let bar = try event(manager, "bakeBar")
+        let baker = try XCTUnwrap(manager.madeFrameBaker)
+        XCTAssertEqual(bar["baker"] as? String, "live")
+        XCTAssertEqual(bar["suspended"] as? Bool, true)
+        XCTAssertEqual(bar["frames"] as? Int, manager.contentEndFrame)
+        XCTAssertEqual(bar["unbaked"] as? String,
+                       TimelineBakeBar.encode(TimelineBakeBar.unbakedSpans(frameCount: manager.contentEndFrame) { baker.isBaked(atFrame: $0) }),
+                       "the spans the ruler draws")
+        XCTAssertEqual(bar["queued"] as? String, "0-5", "all six frames are owed while the loop is suspended")
+        XCTAssertEqual(bar["noKey"] as? String, "")
+        XCTAssertEqual(bar["noFile"] as? String, "")
+    }
+
+    /// The "Rasterize this block?" alert is a view's own state, told to the recorder.
+    @MainActor
+    func testTheRasterizeBlockPromptIsAModelEvent() throws {
+        let manager = CanvasManager()
+        manager.canvasSize = CGSize(width: 64, height: 64)
+        _ = manager.addVectorLayer()
+        let drop = CanvasManager.CelDropRequest(celID: UUID(), sourceLayerID: UUID(), targetLayerID: UUID(), startFrame: 7)
+        let (file, _) = try record(manager) {
+            ActionRecorder.shared.rasterizePrompt("asked", drop)
+            ActionRecorder.shared.rasterizePrompt("cancelled", drop)
+        }
+        let values = file.events("model").filter { $0["key"] as? String == "rasterizeBlockPrompt" }.compactMap { $0["value"] as? String }
+        XCTAssertEqual(values.count, 2)
+        XCTAssertTrue(values.first?.hasPrefix("asked cel=\(drop.celID)") == true && values.first?.hasSuffix("frame=7") == true, "\(values)")
+        XCTAssertTrue(values.last?.hasPrefix("cancelled") == true)
     }
 
     // MARK: - A recording file

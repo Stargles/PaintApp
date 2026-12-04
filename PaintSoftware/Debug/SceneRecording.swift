@@ -16,7 +16,7 @@ import CoreGraphics
 /// fails if a stored property is missing, if a *new* class-typed property appears that nobody has ruled
 /// payload, or if a document field exists that is neither recorded nor excluded with a reason.
 ///
-/// **Three events carry the scene**, each written only when its text changed (never per frame):
+/// **These events carry the scene**, each written only when its text changed (never per frame):
 /// - `scene` — the document: every layer (index first, `cels` as a count), every folder, view presets,
 ///   motion and animation groups, guide strokes, the active layer, project, canvas, fps, background,
 ///   playback.
@@ -24,20 +24,32 @@ import CoreGraphics
 ///   rewrite its whole timeline each time an opacity slider moves.
 /// - `editor` / `tools` — `EditorStateManifest` (frame, selected layer and folder, onion skin, loop,
 ///   view, active preset) and `SceneTools` (every tool's profile, colour, fill, text, colour panel).
+/// - `elements` — one layer's per-cel vector element counts by kind, never the elements (TODO 21b).
+/// - `bakeBar` — which frames the timeline's bar marks as not ready, and why each (TODO 21b).
+/// - `selection` — the loop, the open lasso, the Move float or floating piece: bounds, modes, layers
+///   taken and element counts (TODO 21b).
+/// - `undo` — every undo and redo step's kind and bytes, never its contents (TODO 21b).
 ///
-/// **Cost.** The main thread copies value-type arrays (copy-on-write: retains, no walk) and the
-/// document scalars; `Mirror`, the string building and the dedupe compare run on a utility queue, and
-/// the writer's own queue does the disk. Nothing here is canvas-sized.
+/// **Cost.** The main thread copies value-type arrays (copy-on-write: retains, no walk), the document
+/// scalars, one metadata lookup per scene frame for the bar and one per undo step; `Mirror`, the element
+/// counting (under each canvas's own lock), the string building and the dedupe compare run on a utility
+/// queue, and the writer's own queue does the disk. Nothing here is canvas-sized.
 nonisolated enum SceneReflection {
 
     /// A stored property the reflection reports as a count or a marker instead of walking, named
     /// `"Type.label"`. Each is covered by the completeness test: the thing it stands for is recorded
     /// elsewhere (`Layer.cels` in `celTable`, `EditorStateManifest.tools` in `tools`).
-    static let elided: Set<String> = ["Layer.cels", "EditorStateManifest.tools"]
+    static let elided: Set<String> = ["Layer.cels", "EditorStateManifest.tools",
+                                      // The Move float's lifted ink and lift lists are the artist's strokes
+                                      // (and ids of them): counted. A loop's path is a drawn outline, its
+                                      // `bounds` beside it.
+                                      "VectorFloatPart.insideIDs", "VectorFloatPart.liftedInside",
+                                      "VectorFloatPart.elementsBeforeLift", "VectorFloatPart.poses",
+                                      "MoveBoxInk.clusters", "Selection.path"]
 
     /// Class types that are the artist's pixels or strokes. A class-typed stored property of any other
     /// type fails `SceneRecordingLogicTests` until it is either reflected or added here with a reason.
-    static let payloadClasses: Set<String> = ["RasterLayerTexture", "RasterSource", "VectorCanvas", "ThumbnailTile"]
+    static let payloadClasses: Set<String> = ["RasterLayerTexture", "RasterSource", "VectorCanvas", "ThumbnailTile", "UIImage"]
 
     /// Arrays longer than this are written as `{"$count":n}` — a guide stroke's samples, a lookup table.
     static let arrayCap = 512
@@ -87,8 +99,10 @@ nonisolated enum SceneReflection {
                 quoted(label, &out)
                 out += ":"
                 if elided.contains("\(type).\(label)") {
-                    if let count = Mirror(reflecting: child.value).displayStyle == .collection
-                        ? Mirror(reflecting: child.value).children.count : nil {
+                    let counted: [Mirror.DisplayStyle] = [.collection, .set, .dictionary]
+                    let contents = Mirror(reflecting: child.value)
+                    if let count = contents.displayStyle.map({ counted.contains($0) }) == true
+                        ? contents.children.count : nil {
                         out += "{\"$count\":\(count)}"
                     } else {
                         out += "{\"$elided\":\"\(type).\(label)\"}"
@@ -226,6 +240,9 @@ nonisolated struct SceneCapture: @unchecked Sendable {
     /// The two confirmation prompts the model holds (Merge Layers?, Bake?) — what the artist was asked.
     var pendingMergeConfirmation: CanvasManager.PendingMergeConfirmation?
     var pendingBake: CanvasManager.PendingBake?
+    var bake: RecordedBakeBar
+    var selection: RecordedSelection
+    var undo: UndoHistory.RecordedStacks
 
     /// Which half of the scene a change concerns, so a tool change does not walk a thousand cels.
     nonisolated enum Part: Hashable {
@@ -233,8 +250,14 @@ nonisolated struct SceneCapture: @unchecked Sendable {
         case stack
         /// The editor state and the tools.
         case editor
+        /// The timeline's baked-frame bar.
+        case bake
+        /// The loop, the Move float and the floating piece.
+        case selection
+        /// The undo and redo stacks.
+        case undo
 
-        static let all: Set<Part> = [.stack, .editor]
+        static let all: Set<Part> = [.stack, .editor, .bake, .selection, .undo]
     }
 
     /// One event the scene writes: `key` is what a changed-or-not comparison is kept under (`celTable`
@@ -251,6 +274,9 @@ nonisolated struct SceneCapture: @unchecked Sendable {
         var events: [Event] = []
         if parts.contains(.stack) { events += stackEvents() }
         if parts.contains(.editor) { events += editorEvents() }
+        if parts.contains(.bake) { events.append(bake.event) }
+        if parts.contains(.selection) { events.append(selection.event) }
+        if parts.contains(.undo) { events.append(undo.event) }
         return events
     }
 
@@ -301,8 +327,191 @@ nonisolated struct SceneCapture: @unchecked Sendable {
                 ("layer", .str(layer.id.uuidString)),
                 ("cels", .raw(SceneReflection.json(layer.cels, arrayCap: SceneReflection.celCap)))
             ]))
+            if let counts = Self.elementCounts(of: layer) {
+                events.append(Event(key: "elements:" + layer.id.uuidString, name: "elements", fields: [
+                    ("layer", .str(layer.id.uuidString)), ("cels", .raw(counts))
+                ]))
+            }
         }
         return events
+    }
+
+    /// **How many elements of each kind each of a layer's vector cels holds** — counts, never the
+    /// elements. Nil for a layer with no vector cel. The list is taken under the canvas's own lock (a
+    /// retain, no copy) and counted outside it.
+    private static func elementCounts(of layer: Layer) -> String? {
+        var rows: [String] = []
+        for cel in layer.cels {
+            guard let vector = cel.vector else { continue }
+            var strokes = 0, fills = 0, images = 0, texts = 0, videos = 0, streams = 0
+            for element in vector.elements {
+                switch element {
+                case .stroke: strokes += 1
+                case .fill: fills += 1
+                case .image: images += 1
+                case .text: texts += 1
+                case .video: videos += 1
+                case .stream: streams += 1
+                }
+            }
+            rows.append("{\"cel\":\"\(cel.id.uuidString)\",\"strokes\":\(strokes),\"fills\":\(fills),\"images\":\(images),"
+                + "\"texts\":\(texts),\"videos\":\(videos),\"streams\":\(streams)}")
+        }
+        return rows.isEmpty ? nil : "[" + rows.joined(separator: ",") + "]"
+    }
+}
+
+// MARK: - The bar, the selection and the undo stack
+
+/// The timeline's baked-frame bar as the model holds it, and why each marked frame is marked: `queued`
+/// (the baker still owes it), `noKey` (never visited), `noFile` (visited, nothing stored).
+nonisolated struct RecordedBakeBar {
+    var frames: Int
+    /// `live`, `closed` or `none` (no canvas has made a baker).
+    var baker: String
+    var suspended = false
+    var baking = false
+    var unbaked = ""
+    var queued = ""
+    var noKey = ""
+    var noFile = ""
+
+    var event: SceneCapture.Event {
+        .init(key: "bakeBar", name: "bakeBar", fields: [
+            ("frames", .int(frames)), ("baker", .str(baker)), ("suspended", .bool(suspended)), ("baking", .bool(baking)),
+            ("unbaked", .str(unbaked)), ("queued", .str(queued)), ("noKey", .str(noKey)), ("noFile", .str(noFile))])
+    }
+}
+
+/// **The loop, the open lasso, the Move float and the floating piece**, with the switches that say how
+/// they act. `selection`, `float` and `piece` are reflected, so a property added to any of them is
+/// recorded with no edit here; the lists of lifted ink are counts (`SceneReflection.elided`).
+nonisolated struct RecordedSelection {
+    /// A layer a loop that is not yet a Move would act on, and what is needed to count what it takes.
+    struct Target {
+        var layer: UUID
+        var cel: UUID
+        /// Nil for a raster cel, which has no elements to count.
+        var vector: VectorCanvas?
+        var loops: LassoLoops?
+    }
+
+    var switches: [(String, ActionRecorder.JSONValue)]
+    var selection: Selection?
+    var openLassoPoints: Int?
+    var targets: [Target]
+    var membership: LassoMembership
+    var float: VectorFloat?
+    var piece: FloatingPiece?
+
+    var event: SceneCapture.Event {
+        typealias J = ActionRecorder.JSONValue
+        func rect(_ r: CGRect) -> String {
+            "[\(Double(r.minX)),\(Double(r.minY)),\(Double(r.width)),\(Double(r.height))]"
+        }
+        var fields = switches
+        fields.append(("openLassoPoints", openLassoPoints.map { J.int($0) } ?? .null))
+        fields.append(("selection", .raw(selection.map { SceneReflection.json($0) } ?? "null")))
+        var taken: [String] = []
+        for target in targets {
+            let count = target.vector.flatMap { vector in
+                target.loops.map { vector.elementIDs(insideLoops: $0, membership: membership).count }
+            }
+            taken.append("{\"layer\":\"\(target.layer.uuidString)\",\"cel\":\"\(target.cel.uuidString)\","
+                + "\"elements\":\(count.map(String.init) ?? "null")}")
+        }
+        fields.append(("takes", .raw("[" + taken.joined(separator: ",") + "]")))
+        if let float {
+            let corners = float.frame.corners
+            let xs = corners.map(\.x), ys = corners.map(\.y)
+            let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0,
+                             width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
+            var parts = float.parts.map {
+                "{\"layer\":\"\($0.layerID.uuidString)\",\"cel\":\"\($0.celID.uuidString)\",\"elements\":\($0.insideIDs.count)}"
+            }
+            parts += float.rasterParts.map {
+                "{\"layer\":\"\($0.layerID.uuidString)\",\"cel\":\"\($0.celID.uuidString)\",\"elements\":null}"
+            }
+            fields.append(("moveBounds", .raw(rect(box))))
+            fields.append(("moveTakes", .raw("[" + parts.joined(separator: ",") + "]")))
+            fields.append(("moveElements", .int(float.parts.reduce(0) { $0 + $1.insideIDs.count })))
+        }
+        fields.append(("move", .raw(float.map { SceneReflection.json($0) } ?? "null")))
+        if let piece { fields.append(("pieceBounds", .raw(rect(piece.transformedBounds)))) }
+        fields.append(("piece", .raw(piece.map { SceneReflection.json($0) } ?? "null")))
+        return .init(key: "selection", name: "selection", fields: fields)
+    }
+}
+
+extension UndoHistory.RecordedStacks {
+    var event: SceneCapture.Event {
+        func rows(_ steps: [UndoHistory.RecordedStep]) -> ActionRecorder.JSONValue {
+            .raw("[" + steps.map {
+                "{\"label\":\"\(ActionRecorder.escape($0.label))\",\"cost\":\($0.cost),\"pictures\":\($0.pictureBytes),\"disk\":\($0.diskBytes)}"
+            }.joined(separator: ",") + "]")
+        }
+        return .init(key: "undo", name: "undo", fields: [
+            ("undoCount", .int(undo.count)), ("redoCount", .int(redo.count)),
+            ("undo", rows(undo)), ("redo", rows(redo))])
+    }
+}
+
+extension CanvasManager {
+    /// The timeline's bar, computed as `TimelineTrackView.refreshBakeIndication` computes it, with each
+    /// marked frame's reason. Never makes a baker: a manager whose canvas was never shown has none.
+    func recordedBakeBar() -> RecordedBakeBar {
+        MainActor.assumeIsolated {
+            let frames = contentEndFrame
+            guard let baker = madeFrameBaker else { return RecordedBakeBar(frames: frames, baker: "none") }
+            var reasons: [FrameBaker.UnbakedReason?] = []
+            for frame in 0..<max(0, frames) { reasons.append(baker.unbakedReason(atFrame: frame)) }
+            func spans(_ marked: (FrameBaker.UnbakedReason?) -> Bool) -> String {
+                TimelineBakeBar.encode(TimelineBakeBar.unbakedSpans(frameCount: frames) { !marked(reasons[$0]) })
+            }
+            return RecordedBakeBar(frames: frames, baker: baker.isClosed ? "closed" : "live",
+                                   suspended: baker.isSuspended, baking: baker.isBaking,
+                                   unbaked: spans { $0 != nil }, queued: spans { $0 == .queued },
+                                   noKey: spans { $0 == .noKey }, noFile: spans { $0 == .noFile })
+        }
+    }
+
+    /// Tells `owner` each time a frame is baked, so the bar's change is recorded when it happens.
+    func observeBakes(_ owner: AnyObject, _ body: @escaping () -> Void) {
+        MainActor.assumeIsolated {
+            madeFrameBaker?.observeFrameFinished(owner) { _, readiness in
+                if readiness == .baked { body() }
+            }
+        }
+    }
+
+    /// Value copies of the selection state; the element counts are taken off-main from them.
+    func recordedSelection() -> RecordedSelection {
+        var targets: [RecordedSelection.Target] = []
+        if let selection, vectorFloat == nil, layers.indices.contains(currentLayerIndex) {
+            let walk = renderTreeAndPoses(atFrame: currentFrame)
+            for target in selectionTargets(actedOnBy: selection, in: walk) {
+                let cel = layers[target.layerIndex].cels[target.shown.index]
+                var loops: LassoLoops?
+                if let vector = cel.vector {
+                    let mappings = Self.poseMappings(cel.transformTracks, atCelLocalFrame: target.shown.frame - cel.startFrame)
+                    loops = Self.lassoLoops(of: selection, posedBy: Self.poseMaps(
+                        mappings.isEmpty && target.shown.inheritedPose == nil ? [] : vector.elements,
+                        through: mappings, inheriting: target.shown.inheritedPose))
+                }
+                targets.append(.init(layer: layers[target.layerIndex].id, cel: cel.id, vector: cel.vector, loops: loops))
+            }
+        }
+        return RecordedSelection(
+            switches: [
+                ("selectionMode", .str(selectionMode.rawValue)), ("membership", .str("\(selectionMembership)")),
+                ("tapComposition", .str(tapComposition.rawValue)), ("subtracts", .bool(subtractsSelection)),
+                ("layerScope", .str("\(selectionLayerScope)")),
+                ("paintOutside", .bool(allowsPaintingOutsideSelection)),
+                ("transformMode", .str(transformMode.rawValue)), ("folderMoveScope", .str(folderMoveScope.rawValue)),
+                ("preserveMovePrecision", .bool(preserveMovePrecision)),
+                ("keepsStrokeWidthOnMove", .bool(keepsStrokeWidthOnMove))],
+            selection: selection, openLassoPoints: openLasso?.points.count, targets: targets,
+            membership: selectionMembership, float: vectorFloat, piece: floatingPiece)
     }
 }
 
@@ -322,6 +531,7 @@ extension CanvasManager {
             activeViewPresetIndex: activeViewPresetIndex, currentLayerIndex: currentLayerIndex,
             motionGroups: motionGroups, guideStrokes: guideStrokes, animationGroups: animationGroups,
             editor: state, tools: state.tools,
-            pendingMergeConfirmation: pendingMergeConfirmation, pendingBake: pendingBake)
+            pendingMergeConfirmation: pendingMergeConfirmation, pendingBake: pendingBake,
+            bake: recordedBakeBar(), selection: recordedSelection(), undo: history.recordedStacks())
     }
 }
