@@ -14,7 +14,8 @@ import UIKit
 /// draggable dot, a luminance slider and a strength slider beneath it and a reset beside its name.
 ///
 /// **One row of four, not two rows of two, on the 13" iPad.** The bar is `BottomDock.preferredWidth`
-/// (760) there, which is four columns of ~175 with the dock's own row padding, and a column holds a
+/// (760) there, which is four columns of ~175 with the dock's own row padding (a column is at most
+/// `columnWidth`, and gives down to `narrowestColumn` on a narrower card), and a column holds a
 /// 112pt disc, two compact sliders and a title in ~205pt — under `BottomDock.maxScrollHeight`'s 260
 /// with the bar's note beneath, so the whole corrector is on screen at once with nothing to scroll,
 /// which is how every grading program lays its wheels out and the reason an artist can read all four
@@ -70,7 +71,11 @@ struct ColorWheelsEditor: View {
 
     static let discDiameter: CGFloat = 112
     static let dotDiameter: CGFloat = 18
+    /// A column's width: at most `columnWidth`, and no less than `narrowestColumn` before the four fall to two
+    /// rows. Four at the floor with their spacing and the bar's padding are 698 points; an upright iPad 9's card
+    /// is 722, so the whole corrector stays in one row there too.
     private static let columnWidth: CGFloat = 168
+    private static let narrowestColumn: CGFloat = 160
     private static let columnSpacing: CGFloat = 10
     /// Below this much movement a touch is a tap rather than a drag, and places nothing.
     private static let tapSlop: CGFloat = 5
@@ -135,7 +140,7 @@ struct ColorWheelsEditor: View {
             compactSlider(id, "luminance", label: "Lum")
             compactSlider(id, "strength", label: "Strength")
         }
-        .frame(width: Self.columnWidth)
+        .frame(minWidth: Self.narrowestColumn, idealWidth: Self.narrowestColumn, maxWidth: Self.columnWidth)
     }
 
     private func disc(for id: WheelID, wheel: Effect.ColorWheels.Wheel) -> some View {

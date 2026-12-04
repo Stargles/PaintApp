@@ -46,11 +46,11 @@ final class ColorWheelsUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The canvas host")
 
-        // 1. Where the two strokes lie and where they are read: the dark one above `rowAboveTheDock` and
-        // the light one below it, both on the paper and — `assertAboveTheDock` says so once the bar is up —
-        // above the docked bar.
-        let inkRow = rowAboveTheDock(canvas)
-        let darkY = inkRow - 0.075, lightY = inkRow + 0.075
+        // 1. Where the two strokes lie and where they are read: high on the paper, both of them, because the
+        // wheels' bar is the tallest there is — on an upright iPad 9 its top is over a third of the way up
+        // the host from the paper's own top. `assertAboveTheDock` says so once the bar is up.
+        let paper = paperRect(in: canvas)
+        let darkY = Double(paper.minY + paper.height * 0.07), lightY = Double(paper.minY + paper.height * 0.24)
         setBrushSize(app, normalized: 0.9)
         setBrushColor(app, hex: "1A1A1A")
         drawLine(on: canvas, from: CGVector(dx: 0.3, dy: darkY), to: CGVector(dx: 0.7, dy: darkY))
