@@ -294,7 +294,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     lower power blends toward today's smudge. Also: *"liquify needs a visual indicator of how big the brush is when
     a stroke is being made. same circle thing as the eraser."* — reuse the eraser's size circle (same view) while
     a Liquify stroke is live. Owner order: **after the scheduler (S2–S9)**. **Dec 4 rulings in docs/LIQUIFY.md §1** (moves
-    points only, never adds data; not allowed on in-betweens; lasso edge is a wall; Q1 waits on L0's pictures). **Spec: [docs/LIQUIFY.md](docs/LIQUIFY.md)** (Dec 4) —
+    points only, never adds data; not allowed on in-betweens; lasso edge is a wall; Q1 = A carried along the path; default power 100 %, lower power linear). **Spec: [docs/LIQUIFY.md](docs/LIQUIFY.md)** (Dec 4) —
     owner questions Q1–Q3 in its §10 before build step L2.
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an

@@ -32,7 +32,11 @@ in-between is a rest-space gesture on the recipe, never per-vertex offsets and n
   gestures. Existing in-betweens that already carry a Liquify gesture: L0 checks the owner's projects (from a backup);
   if there are none, delete the recipe-gesture path entirely; if there are some, ask him before deciding.
 - Q3: **the lasso edge is a wall** — nothing outside the selection changes (today's rule).
-- Q1 (carried along the path vs rubber sheet) is still open: answered from L0's pictures.
+- Q1, answered from L0's pictures (contact sheet sent Dec 4): **A — carried along the path** (Forward Warp: the ink
+  under the brush rides with the pen through every turn). B is not built (its formula also folds past 0.88 × radius).
+- Power: **default 100 %, and lower power is linear** — 50 % moves the touched spot half way along the pen's path
+  (the L0 render of A at 50 % moved it only a fifth: fix the falloff/power law so it is linear). The code's default
+  today is 50 % (`Models/ToolProfile.swift:61`) — change it to 100 %.
 
 ## 2. What exists today, and why it lags
 
