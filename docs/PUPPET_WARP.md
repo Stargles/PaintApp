@@ -27,6 +27,16 @@ renderer** — no placement, no brush-image transform, the stroke keeps one widt
 this mode: the whole bend — every pin dropped, dragged or removed — becomes one step when committed. Nudges made in
 Freeform/Uniform/Distort before entering Puppet keep their own steps. Nothing in §5.5 is changed for the other modes.
 
+**Owner rulings, Dec 4 (answers to §8; they bind):**
+- Q1: the commit button **applies the bend and puts the piece down** — the Move ends, like Done.
+- Q2: a drag where there is no pin **drops a pin there and bends with it** in the same drag.
+- Q3: Undo before commit **steps back the last pin action** (drop, drag or removal); the commit is one step after.
+- Q4: *"replace the left sliders with the single slider, default as rigid as possible"* — in Puppet mode the left
+  sidebar's sliders are replaced by one Stiffness slider, rigid (as-rigid-as-possible) by default.
+- Q5: a piece containing text, a placed picture or a video: **Puppet is unavailable, with a note** (as Distort).
+- Liquify's ruling applies here too: Puppet moves points/pixels and stores nothing extra; not on in-betweens unless
+  the owner says otherwise (follows from his Liquify answer — confirm when P4 starts).
+
 ## 2. What exists to reuse
 
 | Piece | Where | Used for |

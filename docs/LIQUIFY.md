@@ -24,6 +24,16 @@ transform, the stroke keeps one width (owner, 2026-10-23, LASSO_MOVE.md "Liquify
 in-between is a rest-space gesture on the recipe, never per-vertex offsets and never in `localEdits`
 (VECTOR_INTERPOLATION.md §2.8).
 
+**Owner rulings, Dec 4 (answers to §10; they bind):**
+- *"A liquify should never add more data to a scene, because it just changes the positions of stuff."* Liquify moves
+  existing points (vector) or pixels (raster) and stores nothing else.
+- **Liquify is not allowed on interpolated in-betweens** — unavailable there, with a note (liquify the key drawings
+  instead). This supersedes the rest-space-gesture-on-the-recipe rule above (VECTOR_INTERPOLATION.md §2.8) for new
+  gestures. Existing in-betweens that already carry a Liquify gesture: L0 checks the owner's projects (from a backup);
+  if there are none, delete the recipe-gesture path entirely; if there are some, ask him before deciding.
+- Q3: **the lasso edge is a wall** — nothing outside the selection changes (today's rule).
+- Q1 (carried along the path vs rubber sheet) is still open: answered from L0's pictures.
+
 ## 2. What exists today, and why it lags
 
 Files: `Engine/LiquifyField.swift` (the field), `Models/LiquifyProcedure.swift` (one tick's picture),
