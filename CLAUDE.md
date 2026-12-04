@@ -73,7 +73,8 @@ it resolves `graphify` from PATH and fails open.
 ## Docs
 
 **An in-app recording is the bug report — read it with `tools/recording-scene.py <file>`** (build, machine, every
-layer-stack snapshot, canvas presentation, notices, memory refusals) and `tools/recording2xcuitest.py` (touches). The
+layer-stack snapshot, per-cel element counts, the timeline's bake bar, the loop and Move selection, the undo steps,
+canvas presentation, notices, memory refusals) and `tools/recording2xcuitest.py` (touches). The
 scene is derived from the model by reflection (`Debug/SceneRecording.swift`): a property added to a layer, folder, cel,
 effect, mask or tool is recorded with no edit there, and `SceneRecordingLogicTests` fails on a stored property, a new
 class-typed (pixel) property or a `ProjectManifest` field it does not hold. Never ask the owner what a recording

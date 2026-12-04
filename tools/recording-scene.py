@@ -8,7 +8,8 @@ recorded says so.
 
     tools/recording-scene.py recording-20261203-190159-<uuid>.jsonl [--full]
 
-`--full` also prints each snapshot's layers as raw JSON: every property of every layer, as the model holds
+`--full` also prints every undo step in every snapshot (otherwise only the ones that changed) and each
+snapshot's layers as raw JSON: every property of every layer, as the model holds
 it (cels are in the `celTable` events, the tools in `tools`, folders in `scene.folders`).
 """
 import json
@@ -93,8 +94,9 @@ def selection_lines(e, names):
     if loop:
         objects = loop.get("objects")
         kind = f"tapped set of {len(objects['elements'])}" if objects else "drawn region"
-        bounds = loop["bounds"]
-        flat = [v for pair in bounds for v in pair] if bounds and isinstance(bounds[0], list) else bounds
+        b = loop["bounds"]  # a CGRect as reflected: {origin, size}, or [[x, y], [w, h]]
+        flat = ([b["origin"]["x"], b["origin"]["y"], b["size"]["width"], b["size"]["height"]] if isinstance(b, dict)
+                else [v for pair in b for v in pair])
         yield f"    loop: {kind} bounds={rect(flat)}" + (f" takes {taken(e['takes'], names)}" if not move else "")
     if move:
         yield (f"    Move: bounds={rect(e['moveBounds'])} elements={e['moveElements']} takes {taken(e['moveTakes'], names)}"
@@ -105,7 +107,7 @@ def selection_lines(e, names):
               f"mode={piece['mode']} bounds={rect(e.get('pieceBounds'))} from layer {names.get(piece['sourceLayerID'], piece['sourceLayerID'][:8])}"
 
 
-def undo_lines(e):
+def undo_lines(e, previous, full):
     def step(s):
         extra = f" pictures={mib(s['pictures'])}" if s["pictures"] else ""
         extra += f" disk={mib(s['disk'])}" if s["disk"] else ""
@@ -113,8 +115,15 @@ def undo_lines(e):
     total = sum(s["cost"] + s["pictures"] for s in e["undo"] + e["redo"])
     yield f"undo {e['undoCount']} steps, redo {e['redoCount']}, {mib(total)} held in all"
     for name in ("undo", "redo"):
-        for index, s in enumerate(e[name]):
-            yield f"    {name}[{index}] {step(s)}"
+        old = previous.get(name, [])
+        same = 0 if full else next((i for i, (a, b) in enumerate(zip(old, e[name])) if a != b), min(len(old), len(e[name])))
+        if same:
+            kinds = {}
+            for s in e[name][:same]:
+                kinds[s["label"]] = kinds.get(s["label"], 0) + 1
+            yield f"    {name}[0..{same - 1}] unchanged: " + " ".join(f"{k}x{v}" for k, v in kinds.items())
+        for index in range(same, len(e[name])):
+            yield f"    {name}[{index}] {step(e[name][index])}"
 
 
 def main():
@@ -130,6 +139,7 @@ def main():
         print("no scene snapshots: this recording predates the scene being recorded")
     last_rows = None
     names = {}
+    last_undo = {}
     for e in events:
         kind, t = e.get("event"), e.get("t")
         if kind == "scene":
@@ -148,9 +158,11 @@ def main():
                   f"folder={str(s['selectedFolderID'])[:8]} loop={s['isLoopEnabled']} onion={s['isOnionSkinEnabled']}")
         elif kind in ("elements", "bakeBar", "selection", "undo"):
             lines = {"elements": lambda: elements_lines(e, names), "bakeBar": lambda: [bake_line(e)],
-                     "selection": lambda: selection_lines(e, names), "undo": lambda: undo_lines(e)}[kind]()
+                     "selection": lambda: selection_lines(e, names), "undo": lambda: undo_lines(e, last_undo, full)}[kind]()
             for index, line in enumerate(lines):
                 print(f"[{t:>8}s] {line}" if index == 0 else line)
+            if kind == "undo":
+                last_undo = e
         elif kind == "model" and e.get("key") == "rasterizeBlockPrompt":
             print(f"[{t:>8}s] 'Rasterize this block?' {e['value']}")
         elif kind == "canvasState":

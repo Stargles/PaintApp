@@ -241,22 +241,22 @@ final class ActionRecorder: ObservableObject {
         scenePartsDue = []
         guard Self.isCapturing, let capture = currentScene() else { return }
         // While playing nothing is rebuilt except the bar, which is what stutters playback.
-        var parts = parts
+        var due = parts
         if capture.document.isPlaying, sceneWasPlaying {
-            parts.formIntersection([.bake])
-            if parts.isEmpty { return }
+            due.formIntersection([.bake])
+            if due.isEmpty { return }
         }
         sceneWasPlaying = capture.document.isPlaying
         let generation = sceneGeneration
         let at = sceneFirstChange
         Self.sceneQueue.async {
-            let events = capture.events(parts)
+            let events = capture.events(due)
             // The capture rides back to the main thread so the last reference to a layer the artist
             // just deleted is released there.
             DispatchQueue.main.async { [weak self] in
                 withExtendedLifetime(capture) {}
                 guard let self, generation == self.sceneGeneration else { return }
-                self.commitScene(events, cause: causes, at: at, replacing: parts)
+                self.commitScene(events, cause: causes, at: at, replacing: due)
             }
         }
     }

@@ -56,6 +56,21 @@ final class SceneRecordingUITests: PaintUITestCase {
         lower.tap()
         attachScreenshot(app, "recorded-session-layers")
 
+        // A vector layer with two strokes, then a rectangle loop around them and Move: the element
+        // counts, the loop, the Move, the bar and the undo steps (TODO 21b).
+        app.buttons["toolbar.layersButton"].tap()
+        addVectorLayer(app)
+        dragOnCanvas(app, from: CGVector(dx: 0.35, dy: 0.30), to: CGVector(dx: 0.55, dy: 0.32))
+        dragOnCanvas(app, from: CGVector(dx: 0.35, dy: 0.36), to: CGVector(dx: 0.55, dy: 0.38))
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangle = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangle.waitForExistence(timeout: 5), "PREMISE: the Select panel offers Rectangle")
+        rectangle.tap()
+        dragOnCanvas(app, from: CGVector(dx: 0.28, dy: 0.24), to: CGVector(dx: 0.64, dy: 0.44))
+        XCTAssertTrue(app.buttons["selectPanel.deselectButton"].waitForExistence(timeout: 5), "PREMISE: a loop is up")
+        app.buttons["toolbar.moveButton"].tap()
+        attachScreenshot(app, "recorded-session-move")
+
         settings.tap()
         scrollSettings(app, to: toggle)
         tapWhenHittable(toggle, "Stop recording actions")
@@ -81,13 +96,25 @@ final class SceneRecordingUITests: PaintUITestCase {
         XCTAssertNotNil(blended, "the stack with the changed blend mode, before the selection moved")
         let selected = index(after: blended ?? 0) { $0["currentLayerIndex"] as? Int == 0 && rows($0)[0]["active"] as? Bool == true }
         XCTAssertNotNil(selected, "the stack with the selection moved to the lower layer")
-        let last = try XCTUnwrap(scenes.last)
-        XCTAssertEqual(last["currentLayerIndex"] as? Int, 0, "the selection ends on the lower layer")
-        XCTAssertEqual(rows(last).first?["active"] as? Bool, true)
-        XCTAssertEqual(rows(last).last?["blendMode"] as? String, "multiply")
+        let chosen = try XCTUnwrap(selected.map { scenes[$0] })
+        XCTAssertEqual(rows(chosen).last?["blendMode"] as? String, "multiply")
+        XCTAssertEqual(rows(try XCTUnwrap(scenes.last)).count, 3, "the stack ends with the vector layer added")
         XCTAssertFalse(lines.filter { $0["event"] as? String == "celTable" }.isEmpty)
         XCTAssertFalse(lines.filter { $0["event"] as? String == "tools" }.isEmpty)
         XCTAssertFalse(lines.filter { $0["event"] as? String == "canvasState" }.isEmpty, "the canvas's presentation is on the record")
+
+        func events(_ name: String) -> [[String: Any]] { lines.filter { $0["event"] as? String == name } }
+        let counts = events("elements").compactMap { ($0["cels"] as? [[String: Any]])?.first?["strokes"] as? Int }
+        XCTAssertTrue(counts.contains(2), "the vector cel's two strokes are counted: \(counts)")
+        let bars = events("bakeBar")
+        XCTAssertTrue(bars.contains { $0["baker"] as? String == "live" && ($0["frames"] as? Int ?? 0) > 0 }, "\(bars)")
+        let selections = events("selection")
+        XCTAssertTrue(selections.contains { ($0["takes"] as? [[String: Any]])?.first?["elements"] as? Int == 2 }, "the loop takes both strokes")
+        XCTAssertTrue(selections.contains { $0["moveElements"] as? Int == 2 && ($0["moveBounds"] as? [Double])?.count == 4 },
+                      "the Move holds both strokes, with its bounds")
+        let undos = events("undo").compactMap { $0["undo"] as? [[String: Any]] }
+        XCTAssertTrue(undos.contains { steps in steps.filter { $0["label"] as? String == "brushStroke" }.count == 2 },
+                      "both strokes are undo steps: \(undos.last ?? [])")
     }
 
     /// The recorder rows are near the bottom. Scroll from the gutter outside the sliders.
