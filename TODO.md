@@ -23,7 +23,7 @@ reproduced Multiply case (`LivePairCut.overHost`, b0d95791, Oct 10) predates the
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **20** layer order, **21** recorder scene, **18** scheduler/memory (with its sweep and "good state" bar).
+- In flight: **18** scheduler/memory (with its sweep and "good state" bar); **20** layer order paused per the ruling..
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium.
 - **2** content vanishes while a Move is resized (builds on 18's S5) — medium.
@@ -36,14 +36,6 @@ medium ≈ a day of workers, large ≈ several):
 - Features: **11** Liquify real time and grab — medium; **12** Puppet warp — large.
 Not work for us: the list under "Waiting on the owner's check" (including Windows streaming, stage 5).
 
-21b. **The recorder's last gaps (owner, Dec 3: *"let this be the last recorder fix. If i hear anything again on the
-   recorder not containing critical information im gonna crash out"*).** TODO 21 merged `2a1fb19a` (scene by reflection,
-   completeness test). Its worker listed what a recording still lacks besides pixels; close all four so nothing but his
-   pixel/stroke content is missing: (1) **every frame's bake state** — the timeline's bars, not only the current frame
-   (he has reported stuck bars); (2) **the lasso/Move selection** — its bounds, mode, layers taken and element count;
-   (3) **per-layer vector element counts** per cel; (4) **the undo stack** — count, kinds and bytes per step (no
-   contents). Plus: guide strokes over 512 samples as a count is fine; the "Rasterize this block?" alert should be a
-   `model` event. Extend the completeness test to cover each. Small; may run beside 18.
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
