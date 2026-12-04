@@ -71,9 +71,16 @@ final class SceneRecordingUITests: PaintUITestCase {
         let scenes = lines.filter { $0["event"] as? String == "scene" }
         func rows(_ scene: [String: Any]) -> [[String: Any]] { scene["layers"] as? [[String: Any]] ?? [] }
         XCTAssertEqual(scenes.first.map { rows($0).count }, 1, "the stack the recording began with: one layer")
-        XCTAssertTrue(scenes.contains { rows($0).count == 2 }, "the stack with the added layer: \(scenes.map { rows($0).count })")
-        XCTAssertTrue(scenes.contains { rows($0).count == 2 && rows($0)[1]["blendMode"] as? String == "multiply" },
-                      "the stack with the changed blend mode")
+        // Each step of the session is a snapshot of its own, in order — not only the stack it ended on.
+        func index(after start: Int, _ match: ([String: Any]) -> Bool) -> Int? {
+            scenes.indices.first { $0 > start && match(scenes[$0]) }
+        }
+        let added = index(after: 0) { rows($0).count == 2 && rows($0)[1]["blendMode"] as? String == "normal" && $0["currentLayerIndex"] as? Int == 1 }
+        XCTAssertNotNil(added, "the stack with the added layer, active: \(scenes.map { rows($0).map { $0["blendMode"] ?? "" } })")
+        let blended = index(after: added ?? 0) { rows($0).count == 2 && rows($0)[1]["blendMode"] as? String == "multiply" && $0["currentLayerIndex"] as? Int == 1 }
+        XCTAssertNotNil(blended, "the stack with the changed blend mode, before the selection moved")
+        let selected = index(after: blended ?? 0) { $0["currentLayerIndex"] as? Int == 0 && rows($0)[0]["active"] as? Bool == true }
+        XCTAssertNotNil(selected, "the stack with the selection moved to the lower layer")
         let last = try XCTUnwrap(scenes.last)
         XCTAssertEqual(last["currentLayerIndex"] as? Int, 0, "the selection ends on the lower layer")
         XCTAssertEqual(rows(last).first?["active"] as? Bool, true)
