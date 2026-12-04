@@ -18,6 +18,18 @@ Numbers are stable; a gap is a finished item.
    from a build where it was right), fix the root cause, and add the missing test: cold start, two overlapping layers,
    select the lower one, assert the upper one's pixels are on top — at rest, mid-stroke and after the stroke lands, for
    vector and raster, on a frame that is baked and one that is not.
+   **Owner, Dec 3: it happens always, at rest**, as soon as the lower layer is selected; he saved a recording
+   (`recording-20261203-190159-…`, Test1) and *"stuff like that should be all in there … You should never ask questions
+   like these since the recording should cover them."* The recording has no layer stack (→ 21). Plain layers are green on
+   main; an upper Multiply layer is red mid-stroke only (`LivePairCut.overHost`, b0d95791 — a separate bug, BUGS.md on
+   `tmp/dec3-order`). Next: read Test1's layer manifest from the iPad (read-only copy, orchestrator's call), reproduce.
+21. **The recorder does not capture the scene (owner, Dec 3: a recording missing the facts needed is *"again a big
+   failure"*).** A recording must let a worker rebuild what he saw without asking him: at the header and on every
+   stack, selection or layer-property change, a snapshot of every layer (kind, name, blend mode, opacity, visibility,
+   masks/clipping, effect and its settings, folder and its opacity), the active layer and cel, the frame, canvas
+   presentation (live/sandwich vs host row) and bake-current state. Size stays bounded (snapshots on change, not per
+   frame). Test: a cold-start UI test records a session that changes a blend mode and the selection, and a logic test
+   rebuilds the stack from that file.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
