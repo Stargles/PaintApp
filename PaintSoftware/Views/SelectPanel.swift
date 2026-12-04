@@ -120,7 +120,7 @@ struct SelectPanel: View {
                 .padding(.top, 10)
             }
 
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
                 HStack(spacing: 3) {
                     ForEach(SelectionMode.allCases) { mode in
                         modeTab(mode)
@@ -429,99 +429,64 @@ struct SelectPanel: View {
     /// It belongs in the first band on the same argument §5.26 made for moving the membership picker
     /// into this panel: the band is *how the loop behaves* — the mode it is drawn in, what it then
     /// catches, and whether ink may land outside it — and the action row below is what to *do* with
-    /// it. So this is the third column of a rule row, not a seventh verb.
+    /// it. So this is a column of the rule row, not a seventh verb.
     ///
-    /// **It costs the panel no height at all**, which is the whole saving: the row's height is set by
-    /// the membership column (a label, a segmented control and its caption), and this column is
-    /// shorter than that, so the 52 points it used to own below the action row are simply gone.
-    ///
-    /// A plain Button driving the switch look (rather than SwiftUI's native `Toggle`) so tapping is a
-    /// single reliable gesture end to end — a native Toggle bound through a custom
-    /// `Binding(get:set:)` intermittently didn't flip when activated via accessibility (VoiceOver/
-    /// XCUITest), while every other control in this bar is a Button and taps it consistently.
+    /// **All three words**, because "Paint Outside" alone reads as a verb the button performs; the
+    /// words that say it is a *rule about the selection* are the ones worth keeping.
     private var paintOutsideToggle: some View {
-        Button {
+        ruleSwitch("Paint Outside\nSelection", isOn: canvasManager.allowsPaintingOutsideSelection) {
             canvasManager.allowsPaintingOutsideSelection.toggle()
-        } label: {
-            HStack(spacing: 8) {
-                // **Wrapped in a fixed column rather than shortened**, because "Paint Outside" alone
-                // reads as a verb the button performs; the words that say it is a *rule about the
-                // selection* are the ones worth keeping. Two lines of `.caption` are still shorter
-                // than the column beside them.
-                Text("Paint Outside Selection")
-                    .font(.caption)
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    // **A `maxWidth`, not a `width`, and not `fixedSize()` on the button** — 96 is
-                    // what makes it two lines at `BottomDock.preferredWidth`, and a rigid column
-                    // would *overflow* the card at `minimumWidth` rather than give ground. Three
-                    // columns do not fit a 360-point card and the membership picker is already
-                    // unreadable there (it was before this row gained a third column); giving
-                    // rather than overflowing is the difference between cramped and broken.
-                    .frame(maxWidth: 96, alignment: .leading)
-                switchIndicator(isOn: canvasManager.allowsPaintingOutsideSelection)
-            }
-            .contentShape(Rectangle())
         }
         .accessibilityIdentifier("selectPanel.allowOutsideToggle")
-        .accessibilityAddTraits(canvasManager.allowsPaintingOutsideSelection ? [.isSelected] : [])
+        .accessibilityLabel("Paint Outside Selection")
     }
 
     /// **TODO (95) — Subtract.** Off, a new loop is added to the selection already up; on, it is
-    /// taken from it. `paintOutsideToggle`'s shape exactly — a rule about how the loop behaves, so it
-    /// sits in the rule row beside the other two, and a plain Button driving the switch look for that
-    /// toggle's stated reason.
-    ///
-    /// **A switch rather than a two-segment picker**, which is what the owner asked for and what the
-    /// row has width for — and **the label sits above the knob, not beside it.** MEASURED on the
-    /// simulator with the label beside: the membership picker, which is the column that gives first,
-    /// lost the width it needs and its segments truncated to "Enclo…" and "Touchi…". Stacked, this
-    /// column is the switch's own 44 points and the picker reads whole. One word, where the
-    /// paint-outside switch keeps three: "Subtract" over a switch in a row of selection rules
-    /// already says what it subtracts from.
+    /// taken from it. A switch rather than a two-segment picker, which is what the owner asked for.
     ///
     /// **Not shown in Tap mode**, whose taps compose under their own picker (`tapCompositionPicker`):
     /// a switch for how the next *loop* meets the last has no loop to act on there, and beside a Subtract
     /// segment it would be a second Subtract that does something else.
     private var subtractToggle: some View {
-        let isOn = canvasManager.subtractsSelection
-        return Button {
+        ruleSwitch("Subtract", isOn: canvasManager.subtractsSelection) {
             canvasManager.subtractsSelection.toggle()
-        } label: {
-            VStack(spacing: 6) {
-                Text("Subtract")
-                    .font(.caption)
-                    .foregroundColor(.white)
-                    .fixedSize()
-                switchIndicator(isOn: isOn)
-            }
-            .contentShape(Rectangle())
         }
         .accessibilityIdentifier("selectPanel.subtractToggle")
-        .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 
     /// **TODO (15) — This layer / All visible layers.** Off, the loop acts on the active layer, as it
-    /// always has; on, on every visible drawing layer under it (`CanvasManager.selectionTargets`). A
-    /// column of the rule row in `subtractToggle`'s shape — the row is full (TODO 59), and a second row
-    /// would make the panel taller. Loop modes only: a tapped object belongs to its own layer.
+    /// always has; on, on every visible drawing layer under it (`CanvasManager.selectionTargets`).
+    /// Loop modes only: a tapped object belongs to its own layer.
     private var layerScopeToggle: some View {
         let isOn = canvasManager.selectionLayerScope == .allVisibleLayers
-        return Button {
+        return ruleSwitch("All Layers", isOn: isOn) {
             canvasManager.selectionLayerScope = isOn ? .thisLayer : .allVisibleLayers
-        } label: {
-            VStack(spacing: 6) {
-                Text("All Layers")
-                    .font(.caption)
+        }
+        .accessibilityIdentifier("selectPanel.allLayersToggle")
+        .accessibilityLabel("All visible layers")
+    }
+
+    /// **One switch of the rule row: its name above its knob.** Every point of width the switches take
+    /// comes out of the membership picker, the one column that gives: below about 210 points its segments
+    /// truncate to "Encl…" and "Touc…" and its line of explanation wraps, which is also what makes the panel
+    /// taller (TODO (59)). Stacked, a switch is as wide as its longest line or its own 44 points.
+    ///
+    /// A plain Button driving the switch look (rather than SwiftUI's native `Toggle`) so tapping is a
+    /// single reliable gesture end to end — a native Toggle bound through a custom
+    /// `Binding(get:set:)` intermittently didn't flip when activated via accessibility (VoiceOver/
+    /// XCUITest), while every other control in this bar is a Button and taps it consistently.
+    private func ruleSwitch(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.caption2)
                     .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
                     .fixedSize()
                 switchIndicator(isOn: isOn)
             }
             .contentShape(Rectangle())
         }
-        .accessibilityIdentifier("selectPanel.allLayersToggle")
-        .accessibilityLabel("All visible layers")
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 

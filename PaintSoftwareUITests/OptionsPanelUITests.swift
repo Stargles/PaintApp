@@ -175,6 +175,13 @@ final class OptionsPanelUITests: PaintUITestCase {
         XCTAssertGreaterThan(toggle.frame.minX, modeTab.frame.maxX,
                              "…and it is to their right, on the same row")
 
+        // The picker is what the row's width is taken from: narrower than this and its segments read
+        // "Encl…" and "Touc…" with the line under them wrapping, which an upright iPad 9 drew.
+        let picker = app.segmentedControls["selectPanel.membershipPicker"].frame
+        XCTAssertGreaterThanOrEqual(picker.width, 210, "the membership picker is cut off at \(picker.width) points")
+        XCTAssertLessThan(app.staticTexts["selectPanel.membershipCaption"].frame.height, 20,
+                          "the selected rule's line of explanation wraps")
+
         // And the Animation Group band is not up, because the graph editor is not.
         XCTAssertFalse(app.staticTexts["selectPanel.animationGroupReadout"].exists,
                        "the Animation Group band is up with the graph editor closed")
