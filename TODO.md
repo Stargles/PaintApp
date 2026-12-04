@@ -21,6 +21,11 @@ existing test or recording — whatever still fails is either a scheduler/memory
 it gets a worker). The recorder now holds the whole scene (`tools/recording-scene.py`): it is how those re-checks are judged. Exception noted: TODO 20's
 reproduced Multiply case (`LivePairCut.overHost`, b0d95791, Oct 10) predates the scheduler; re-check it after 18.
 
+**Owner, Dec 4 ~3 am (asleep until ~1 pm): "Run until you run out of weekly usage."** Keep workers going overnight
+within the Dec 3 ruling (TODO 18 first; bug items wait). Status reports list this whole queue with each item's state —
+he called out that the reports skipped it. Finished worker sessions are archived (the agent-sessions mod is being
+extended to do it automatically).
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory (with its sweep and "good state" bar); **20** layer order paused per the ruling..
