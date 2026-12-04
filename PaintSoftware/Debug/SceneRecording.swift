@@ -223,6 +223,9 @@ nonisolated struct SceneCapture: @unchecked Sendable {
     var animationGroups: [AnimationGroup]
     var editor: EditorStateManifest
     var tools: SceneTools
+    /// The two confirmation prompts the model holds (Merge Layers?, Bake?) — what the artist was asked.
+    var pendingMergeConfirmation: CanvasManager.PendingMergeConfirmation?
+    var pendingBake: CanvasManager.PendingBake?
 
     /// Which half of the scene a change concerns, so a tool change does not walk a thousand cels.
     nonisolated enum Part: Hashable {
@@ -288,7 +291,9 @@ nonisolated struct SceneCapture: @unchecked Sendable {
             ("activeViewPresetIndex", .int(activeViewPresetIndex)),
             ("motionGroups", .raw(SceneReflection.json(motionGroups))),
             ("animationGroups", .raw(SceneReflection.json(animationGroups))),
-            ("guideStrokes", .raw(SceneReflection.json(guideStrokes)))
+            ("guideStrokes", .raw(SceneReflection.json(guideStrokes))),
+            ("pendingMergeConfirmation", .raw(SceneReflection.json(pendingMergeConfirmation as Any))),
+            ("pendingBake", .raw(SceneReflection.json(pendingBake as Any)))
         ]
         var events = [Event(key: "scene", name: "scene", fields: scene)]
         for layer in layers {
@@ -316,6 +321,7 @@ extension CanvasManager {
             layers: layers, folders: folders, viewPresets: viewPresets,
             activeViewPresetIndex: activeViewPresetIndex, currentLayerIndex: currentLayerIndex,
             motionGroups: motionGroups, guideStrokes: guideStrokes, animationGroups: animationGroups,
-            editor: state, tools: state.tools)
+            editor: state, tools: state.tools,
+            pendingMergeConfirmation: pendingMergeConfirmation, pendingBake: pendingBake)
     }
 }

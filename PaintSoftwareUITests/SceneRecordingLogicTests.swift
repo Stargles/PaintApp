@@ -309,6 +309,8 @@ final class SceneRecordingLogicTests: XCTestCase {
         XCTAssertEqual(scene["isBackgroundVisible"] as? Bool, false)
         XCTAssertEqual(scene["fps"] as? Int, manager.fps)
         XCTAssertEqual(scene["isPlaying"] as? Bool, false)
+        XCTAssertTrue(scene["pendingMergeConfirmation"] is NSNull, "no Merge Layers? prompt is up")
+        XCTAssertTrue(scene["pendingBake"] is NSNull, "no Bake? prompt is up")
     }
 
     // MARK: - A recording file
