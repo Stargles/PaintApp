@@ -185,7 +185,7 @@ final class SceneRecordingLogicTests: XCTestCase {
             manager.folders[index].parallaxShare = 0.25
         }
         manager.currentLayerIndex = 1
-        manager.animationGroups = [AnimationGroup(displayName: "Red group", tagColor: PaletteColor(hex: "FF0000"))]
+        manager.animationGroups = [AnimationGroup(displayName: "Red group", tagColor: CodableColor(red: 1, green: 0, blue: 0, alpha: 1))]
         manager.canvasBackgroundColor = .orange
         manager.isCanvasBackgroundVisible = false
         manager.canvasPadding = 12
@@ -246,7 +246,7 @@ final class SceneRecordingLogicTests: XCTestCase {
         XCTAssertEqual(different.map { "\($0): model \(expected[$0] ?? "-") recorded \(actual[$0] ?? "-")" }, [])
         // The fixture really did set them: a scene of defaults would make the equality cheap.
         for probe in ["layers[0].opacity", "layers[0].blendMode", "layers[0].alphaMask.sources[1].ink",
-                      "layers[0].effect.blur.radius", "layers[0].effectTracks.blur.radius[0].keys[1].value",
+                      "layers[0].effect.blur.radius", "layers[0].effectTracks.blur.radius.keys[1].value",
                       "layers[0].transform.mode", "layers[0].fill.color.hex", "layers[0].parentFolderID",
                       "folders[0].opacity", "folders[0].isIsolated", "folders[0].alphaMask.invert"] {
             XCTAssertNotNil(actual[probe] ?? actual.first { $0.key.hasPrefix(probe) }?.value, "PREMISE: the fixture sets \(probe)")
@@ -292,7 +292,7 @@ final class SceneRecordingLogicTests: XCTestCase {
             }
         }
         let keys = Set(Mirror(reflecting: manifest).children.compactMap(\.label))
-        for label in recorded.keys.union(elsewhere.keys).union(excluded.keys) {
+        for label in Set(recorded.keys).union(elsewhere.keys).union(excluded.keys) {
             XCTAssertTrue(keys.contains(label), "stale entry for \(label): the manifest no longer has it")
         }
     }
@@ -335,7 +335,9 @@ final class SceneRecordingLogicTests: XCTestCase {
         body()
         recorder.stop()
         recorder.refreshRecordings()
-        let url = try XCTUnwrap(Set(recorder.recordings.map(\.url)).subtracting(known).first)
+        // A failure notice saves the flight ring a second later, as a `flight-` file: only the take is ours.
+        let url = try XCTUnwrap(Set(recorder.recordings.map(\.url)).subtracting(known)
+            .first { $0.lastPathComponent.hasPrefix("recording-") })
         defer { try? FileManager.default.removeItem(at: url) }
         var data = Data()
         for _ in 0..<100 {
@@ -427,6 +429,12 @@ final class SceneRecordingLogicTests: XCTestCase {
             ActionRecorder.shared.noteCanvasState(.init(presentation: "live", bakeCurrent: false, frameBaked: false, playing: false), frame: 3)
             ActionRecorder.shared.noteCanvasState(.init(presentation: "live", bakeCurrent: false, frameBaked: false, playing: false), frame: 4)
         }
+        // The failure notice saves the flight ring a second on; take that file out of the simulator again.
+        spin(1.5)
+        ActionRecorder.shared.refreshRecordings()
+        for recording in ActionRecorder.shared.recordings where recording.name.hasPrefix("flight-") && recording.created > Date().addingTimeInterval(-30) {
+            try? FileManager.default.removeItem(at: recording.url)
+        }
         let header = try XCTUnwrap(file.events("header").first)
         XCTAssertEqual(header["git"] as? String, AppVersion.commit, "the header names the commit the build was made from")
         XCTAssertNotEqual(header["git"] as? String, "unavailable — see ActionRecorder.headerLine")
@@ -456,14 +464,14 @@ final class SceneRecordingLogicTests: XCTestCase {
         manager.canvasSize = CGSize(width: 64, height: 64)
         _ = manager.addVectorLayer()
         let (file, _) = try record(manager) {
-            for step in 1...100 { manager.layers[0].opacity = Double(step) / 100 }
+            for step in 1...100 { manager.layers[0].opacity = Double(step) / 200 }
             spin(0.6)
-            manager.layers[0].opacity = 1   // the same value again
+            manager.layers[0].opacity = 0.5   // the same value again
             spin(0.6)
         }
         let scenes = file.events("scene")
         XCTAssertEqual(scenes.count, 2, "the header's and the burst's: \(scenes.count)")
-        XCTAssertEqual((scenes.last?["layers"] as? [[String: Any]])?.first?["opacity"] as? Double, 1)
+        XCTAssertEqual((scenes.last?["layers"] as? [[String: Any]])?.first?["opacity"] as? Double, 0.5)
         XCTAssertEqual(file.events("celTable").count, 1, "the cel table did not change, so it is written once")
     }
 
