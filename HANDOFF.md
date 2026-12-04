@@ -23,16 +23,16 @@ reproducing his failure. Never ask him what a recording holds — read it (TODO 
   live mask + host pictures fill the budget (item 5). PlaybackProbe now logs notices + census. iPad A/B (in §10's
   appendix): base still wins plain bake/frame (+24 %) and steady memory mid-play/scrub; first-scrub block 157 ms on iPad.
   Simulator "dec3-s18-s5" is its. If the successor worker is gone, start a fresh Opus worker from NOTES.md.
-- **TODO 21** (recorder captures the whole scene, derived from the model, completeness test) — worker on `tmp/dec3-rec`
-  (~/PaintWork/PaintApp-dec3-rec, simulator "dec3-rec"). Owner: *"let this be the last recorder fix"*. If the worker is
-  gone, read the branch log/NOTES.md and continue.
+- **TODO 21 merged `2a1fb19a`** (not on the iPad yet: it ships with the next staged build): recordings carry the whole
+  scene by reflection of the model (`Debug/SceneRecording.swift`), a completeness test fails on any unrecorded property;
+  read one with `tools/recording-scene.py`. **Four gaps remain — close them before relying on a recording (TODO 21b).**
 - **TODO 20** paused per the ruling: `tmp/dec3-order` holds red Multiply tests (`LivePairCut.overHost`, b0d95791) and
   BUGS entries; simulator "dec3-order" shut down, kept. Re-check after 18; his stack comes from the next recording.
 - `PaintApp-dec3-s18-base` (5e5bf15a) holds an earlier session's uncommitted changes — do not commit or discard.
 
 **Next:** finish 18 (gate twice incl. under load, A/B better everywhere on sim and iPad — warn the owner before a device
 run takes over his screen — regression sweep, full UI suite) → merge → full UI suite on main → rel.sh stage → re-check
-the paused bug items → merge 21 → then TODO's "Remaining work" list (Liquify, puppet warp are the first features).
+the paused bug items → 21b (small, no simulator-heavy work; may run beside 18) → then TODO's "Remaining work" list (Liquify, puppet warp are the first features).
 Workers run as desktop sessions via the user-level `agent-sessions` mod (not in this repo) when started on a turn the
 owner began; otherwise as subagents. A session receives messages only between its turns. Pace on the 5-hour window.
 
