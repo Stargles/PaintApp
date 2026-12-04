@@ -22,7 +22,13 @@ reproducing his failure. Never ask him what a recording holds — read it (TODO 
   baked again within 30 s" (33–37 s; was 16 s) — the bake's picture asks are refused because the HSV graded halves +
   live mask + host pictures fill the budget (item 5). PlaybackProbe now logs notices + census. iPad A/B (in §10's
   appendix): base still wins plain bake/frame (+24 %) and steady memory mid-play/scrub; first-scrub block 157 ms on iPad.
-  Simulator "dec3-s18-s5" is its. If the successor worker is gone, start a fresh Opus worker from NOTES.md.
+  Simulator "dec3-s18-s5" is its. **Head 6330bef4; no worker running** — start a fresh Opus worker from NOTES.md.
+  Gate: pc3/pc4 RED under load (HSV settle 37/33 s), pc5 GREEN quiet (15.1 s). The ledger rarely applies (3–4 waits):
+  the job asking for a 95 MiB layer picture already holds memory, so it cannot wait. **Next (NOTES §7): whole-peak
+  admission per SCHEDULER.md rule 5** — a job asks for its whole peak once, before holding anything
+  (`VectorLayer.swift:7524`, fallback `:6777`); then item 5 (don't hold graded halves + live mask whole during the bake);
+  and a 23 MiB grant on main (`PixelOps:652[main]`, rule 2, caller unknown). Release fast tier, A/B, sweep, full UI
+  suite not run. For the A/B, base and branch need the same uncommitted notice-counting patch (NOTES).
 - **TODO 21 merged `2a1fb19a`** (not on the iPad yet: it ships with the next staged build): recordings carry the whole
   scene by reflection of the model (`Debug/SceneRecording.swift`), a completeness test fails on any unrecorded property;
   read one with `tools/recording-scene.py`. **Four gaps remain — close them before relying on a recording (TODO 21b).**
