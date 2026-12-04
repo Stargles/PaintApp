@@ -11,6 +11,13 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
+20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
+   `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
+   on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
+   it slipped through"* Layer order must not depend on which layer is selected. Find the commit that broke it (bisect
+   from a build where it was right), fix the root cause, and add the missing test: cold start, two overlapping layers,
+   select the lower one, assert the upper one's pixels are on top — at rest, mid-stroke and after the stroke lands, for
+   vector and raster, on a frame that is baked and one that is not.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
