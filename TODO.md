@@ -18,7 +18,7 @@ bugs should then have no need for an agent."* So: TODO 18 is the one engineering
 better than the pre-scheduler build on every axis with no crash or memory notice on the iPad. Bug items (20, 2, 3, 3b,
 6, 7, 9, the red UI tests) get **no worker** until then; afterwards each is re-checked on the installed build with its
 existing test or recording — whatever still fails is either a scheduler/memory defect (back to 18) or independent (then
-it gets a worker). TODO 21 (recorder) continues: it is how those re-checks are judged. Exception noted: TODO 20's
+it gets a worker). The recorder now holds the whole scene (`tools/recording-scene.py`): it is how those re-checks are judged. Exception noted: TODO 20's
 reproduced Multiply case (`LivePairCut.overHost`, b0d95791, Oct 10) predates the scheduler; re-check it after 18.
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
