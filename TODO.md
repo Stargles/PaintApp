@@ -30,7 +30,12 @@ extended to do it automatically).
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory (with its sweep and "good state" bar); **20** layer order paused per the ruling..
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
-- **Red UI tests**, so the full suite can go green before staging — medium.
+- **Red UI tests**, so the full suite can go green before staging — medium. **Dec 4 full run on TODO 18 b0d9744e (iPad 9 sim):
+  6,606 run, 54 failed: 35 fail alone on main too (14 = one iPad-9 toolbar-gap helper, "widest gap 11.5 pt, needs 44"; 2 keyboard
+  premise; 5 other iPad-9 geometry; 4 Distort/Move/Wand under a moved transform layer; 6 live/settle; 2 stream; interpolation;
+  sandwich; crash-catcher/playcheck), 7 pass alone, 12 are TODO 18 regressions (its worker fixes them). List:
+  ~/PaintWork/dec3-s18-evidence/uisuite/classification.txt — copy it here before that folder is deleted.** Staging needs the suite
+  green, so these 35 become the first worker after 18 merges (they are not scheduler-caused: they fail on main).
 - **2** content vanishes while a Move is resized (builds on 18's S5) — medium.
 - **3** big fills: stair-stepped edges and 5–13 s waits — large.
 - **9** memory follow-through (long session in the gate, leak check, remaining unbounded owners) — medium; much overlaps 18.
