@@ -124,7 +124,10 @@ extension Inbetween {
                         let sc = Inbetween.dist(fp.pts[q], p) / h + 2 * (1 - Inbetween.orient(dir, fp.dirs[q]))
                         if sc < bs { bs = sc; best = q }
                     }
-                    if best < 0 { best = g.nearest(p)?.index ?? 0 }
+                    if best < 0 { best = g.nearest(p)?.index ?? -1 }
+                    // A line with no footprint (a dot of one sample has no length to walk) is no stretch
+                    // to ride: the sample is off-line, and the stroke rides the nearest matched sample.
+                    guard best >= 0 else { cs.append(nil); continue }
                     let sv = line.sOf[best]
                     // Overshoots past the matched stretch ride the stretch's own extension.
                     var nearest: (pair: Int, u: CGFloat, px: CGFloat)?

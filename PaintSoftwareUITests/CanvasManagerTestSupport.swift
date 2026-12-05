@@ -649,3 +649,17 @@ extension CanvasManager {
         return endPlacement()
     }
 }
+
+extension CanvasManager {
+    /// **Turns the main run loop until no in-between span is building and no Commit is on its way** —
+    /// both land on the main queue (TODO 40 step 3: Generate and Commit are scheduler jobs). True when
+    /// they settled within `timeout`.
+    @discardableResult
+    func settleInbetweens(timeout: TimeInterval = 30) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while (inbetweens.isBuilding || pendingInterpolationCommits > 0) && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        return !inbetweens.isBuilding && pendingInterpolationCommits == 0
+    }
+}

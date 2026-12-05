@@ -70,6 +70,9 @@ final class CelContentProviderLogicTests: XCTestCase {
                      "Setup: Generate must attach a recipe")
         manager.layers[1].cels[1].interpolation?.t = t
         manager.exitInterpolateMode()
+        // Generate builds its span off the main thread (TODO 40 step 3); the tests here are about the
+        // in-between, not the stand-in shown until it lands.
+        XCTAssertTrue(manager.settleInbetweens(), "Setup: the span landed")
         // **A fixture that has stopped working is a failure, not a skip.** This was an
         // `XCTSkipIf`, so Generate quietly ceasing to attach a recipe would have reported as eleven
         // skips across the eleven tests sharing this fixture — which read as green.
@@ -200,11 +203,15 @@ final class CelContentProviderLogicTests: XCTestCase {
     /// whole "derived, never stored" design exists for. It reaches the key through the reference
     /// cels' `version`s.
     func testEditingAKeyframeInvalidatesTheInBetweensFlatten() throws {
-        let (manager, cels, _) = try interpolated()
+        // At 0.3, where ink only key A has is still fading out (R2: 0.2–0.45), so it is on the frame.
+        let (manager, cels, _) = try interpolated(t: 0.3)
         let cel = manager.layers[1].cels[1]
         let before = (try XCTUnwrap(PixelOps.rasterize(cel: cel, canvasSize: size,
                                         derived: manager.derivedCelContent(for: cel, atFrame: 4))))
         cels[0].vector?.addStroke(stroke([CGPoint(x: 8, y: 52), CGPoint(x: 50, y: 52)]))
+        // The edit asks for a new span; the flatten that matters is the one after it lands.
+        _ = manager.derivedCelContent(for: cel, atFrame: 4)
+        XCTAssertTrue(manager.settleInbetweens())
         let after = (try XCTUnwrap(PixelOps.rasterize(cel: cel, canvasSize: size,
                                        derived: manager.derivedCelContent(for: cel, atFrame: 4))))
         XCTAssertNotEqual(bytes(of: before), bytes(of: after),
@@ -282,6 +289,10 @@ final class CelContentProviderLogicTests: XCTestCase {
                                                               width: 1, height: 1)))
             return try XCTUnwrap(CanvasFixture.rgbaBytes(pixel)?.last)
         }
+
+        // The in-between's span lands off the main thread; the tiles below are of the frame, not the stand-in.
+        _ = manager.derivedCelContent(for: manager.layers[1].cels[1], atFrame: 4)
+        XCTAssertTrue(manager.settleInbetweens())
 
         // The probe positions are in tile pixels, in the centre of wide painted and clear areas.
         let fixtures = [(0, "pose", 100, 42), (1, "interpolation", 87, 64), (3, "video", 76, 110)]
@@ -409,50 +420,61 @@ final class CelContentProviderLogicTests: XCTestCase {
                               "\(what) is an evaluation input and must move the identity")
         }
 
-        // The three fact 11 names as missing from the preview key.
-        try assertMoves("the interpolation mode") { $0.layers[1].cels[1].interpolation?.mode = .reproject }
+        // Generate's inputs (TODO 40 step 3): the frame's easing, either key's content, drawing at the
+        // in-between. Groups and guides are not among them — the new engine reads neither.
         try assertMoves("the spacing curve") {
             $0.layers[1].cels[1].interpolation?.spacing = SpacingCurve(kind: .easeInOut)
         }
-        try assertMoves("a motion-group binding") { manager in
-            let lattices = manager.layers[1].cels[1].interpolation!.groups[0].lattices
-            manager.layers[1].cels[1].interpolation?.groups.append(
-                MotionGroupBinding(groupID: UUID(), lattices: lattices))
+        try assertMoves("key A's content") { manager in
+            manager.layers[1].cels[0].vector?.addStroke(self.stroke([CGPoint(x: 4, y: 60), CGPoint(x: 30, y: 60)]))
         }
-        // …and a binding's own fields, not merely its presence. `groups` goes into the identity whole
-        // rather than as a list of group ids, which is what makes a per-group easing override — or a
-        // refitted lattice, which is the same field one level down — a different frame.
-        let group = UUID()
-        try assertMoves("a binding's own spacing override",
-                        preparing: { manager in
-                            var binding = manager.layers[1].cels[1].interpolation!.groups[0]
-                            binding.groupID = group
-                            manager.layers[1].cels[1].interpolation?.groups = [binding]
-                        }) {
-            $0.layers[1].cels[1].interpolation?.groups[0].spacing = SpacingCurve(kind: .easeIn)
-        }
-
-        // The ones the preview key did carry, restated against the identity that replaced it.
-        try assertMoves("a guide binding") {
-            $0.layers[1].cels[1].interpolation?.guideIDs.append(UUID())
+        try assertMoves("key C's content") { manager in
+            manager.layers[1].cels[2].vector?.addStroke(self.stroke([CGPoint(x: 4, y: 60), CGPoint(x: 30, y: 60)]))
         }
         try assertMoves("a local edit") { manager in
             manager.layers[1].cels[1].interpolation?.localEdits.append(
                 LocalEdit(stroke: self.stroke([CGPoint(x: 4, y: 4), CGPoint(x: 20, y: 20)])))
         }
-        try assertMoves("a muted motion group") { manager in
-            // Solo/mute is only an input inside the mode — `interpolationOptions` says so — so the
-            // mutation has to put the document in it, or this would assert about nothing.
-            manager.enterInterpolateMode()
-            manager.hiddenMotionGroups.insert(UUID())
-        }
 
-        // `.reproject`'s content is the cel's *own* display list, which no reference version covers.
-        // The preview key had no field for it at all.
-        try assertMoves("the subject's own strokes under .reproject") { manager in
-            manager.layers[1].cels[1].interpolation?.mode = .reproject
-            manager.layers[1].cels[1].vector?.addStroke(
-                self.stroke([CGPoint(x: 12, y: 48), CGPoint(x: 44, y: 48)]))
+        // Reproject's inputs, from a Reproject: its groups' lattices, a guide, solo/mute, the mode,
+        // and the cel's own display list, which no reference version covers.
+        func reprojected() throws -> CanvasManager {
+            let (manager, cels, layerID) = fixture()
+            cels[1].vector?.addStroke(stroke([CGPoint(x: 12, y: 30), CGPoint(x: 40, y: 34)]))
+            manager.enterInterpolateMode()
+            for cel in [cels[0], cels[2]] { manager.toggleInterpolationReference(celID: cel.id, inLayer: layerID) }
+            XCTAssertNil(manager.interpolate(mode: .reproject, layerIndex: 1, celIndex: 1))
+            XCTAssertFalse(try XCTUnwrap(manager.layers[1].cels[1].interpolation).groups.isEmpty,
+                           "Setup: Reproject registers its subject")
+            return manager
+        }
+        func assertReprojectMoves(_ what: String, _ mutate: (CanvasManager) throws -> Void) throws {
+            let manager = try reprojected()
+            let before = try identity(manager)
+            try mutate(manager)
+            XCTAssertNotEqual(before, try identity(manager), "\(what) is an evaluation input and must move the identity")
+        }
+        try assertReprojectMoves("the interpolation mode") { $0.layers[1].cels[1].interpolation?.mode = .generate }
+        try assertReprojectMoves("a motion-group binding") { manager in
+            let lattices = manager.layers[1].cels[1].interpolation!.groups[0].lattices
+            manager.layers[1].cels[1].interpolation?.groups.append(MotionGroupBinding(groupID: UUID(), lattices: lattices))
+        }
+        try assertReprojectMoves("a binding's own spacing override") {
+            $0.layers[1].cels[1].interpolation?.groups[0].spacing = SpacingCurve(kind: .easeIn)
+        }
+        try assertReprojectMoves("a guide") { manager in
+            manager.currentLayerIndex = 1
+            manager.currentFrame = 4
+            XCTAssertNil(manager.recordGuideStroke(samples: [
+                TimedSample(point: CGPoint(x: 10, y: 50), pressure: 1, time: 0),
+                TimedSample(point: CGPoint(x: 30, y: 30), pressure: 1, time: 0.02),
+                TimedSample(point: CGPoint(x: 50, y: 50), pressure: 1, time: 0.04)]))
+        }
+        try assertReprojectMoves("a muted motion group") { manager in
+            manager.hiddenMotionGroups.insert(manager.layers[1].cels[1].interpolation!.groups[0].groupID)
+        }
+        try assertReprojectMoves("the subject's own strokes") { manager in
+            manager.layers[1].cels[1].vector?.addStroke(self.stroke([CGPoint(x: 12, y: 48), CGPoint(x: 44, y: 48)]))
         }
 
         // The canvas is the space the whole evaluation happens in, and the render takes its size from

@@ -507,6 +507,8 @@
 		6B8BDC959790A8CE1D73EBA5 /* PaintSoftware/Engine/Inbetween/InbetweenEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA0EFED118FEDBC6B7E9785 /* PaintSoftware/Engine/Inbetween/InbetweenEngine.swift */; };
 		9F8158B269E1D7E450551AA8 /* InbetweenSceneFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = A620220C4FCB60A6FF515D01 /* InbetweenSceneFixtures.swift */; };
 		D95687EA283085D8B9B5EDF6 /* InbetweenSeamLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B24326DA43231D21C6F86F /* InbetweenSeamLogicTests.swift */; };
+		3949426B017CD440CDA064A0 /* InbetweenScrubBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BC36C8BB0B78F3DF271FC02 /* InbetweenScrubBench.swift */; };
+		8925263F30EBE4BAD7BBED73 /* InbetweenPicturesBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00B29DBB5B5CF4436366BCBB /* InbetweenPicturesBench.swift */; };
 		5AC69B6007A9FE66E5F029AB /* InbetweenEngineLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */; };
 		DEC0DE00000000000000004E /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004D /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift */; };
 		DEC0DEDF0000000000000001 /* ARAPLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004F /* ARAPLogicTests.swift */; };
@@ -1261,6 +1263,8 @@
 		3333A733760A0B1E7737DC02 /* PaintSoftware/Engine/InbetweenSpan.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/InbetweenSpan.swift; sourceTree = "<group>"; };
 		9FA0EFED118FEDBC6B7E9785 /* PaintSoftware/Engine/Inbetween/InbetweenEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/InbetweenEngine.swift; sourceTree = "<group>"; };
 		A620220C4FCB60A6FF515D01 /* InbetweenSceneFixtures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenSceneFixtures.swift; sourceTree = "<group>"; };
+		00B29DBB5B5CF4436366BCBB /* InbetweenPicturesBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenPicturesBench.swift; sourceTree = "<group>"; };
+		6BC36C8BB0B78F3DF271FC02 /* InbetweenScrubBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenScrubBench.swift; sourceTree = "<group>"; };
 		93B24326DA43231D21C6F86F /* InbetweenSeamLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenSeamLogicTests.swift; sourceTree = "<group>"; };
 		2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenEngineLogicTests.swift; sourceTree = "<group>"; };
 		DEC0DE00000000000000004D /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/ARAPInterpolation.swift; sourceTree = "<group>"; };
@@ -1905,6 +1909,8 @@
 				DEC0DE00000000000000004F /* ARAPLogicTests.swift */,
 				2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */,
 				93B24326DA43231D21C6F86F /* InbetweenSeamLogicTests.swift */,
+				6BC36C8BB0B78F3DF271FC02 /* InbetweenScrubBench.swift */,
+				00B29DBB5B5CF4436366BCBB /* InbetweenPicturesBench.swift */,
 				A620220C4FCB60A6FF515D01 /* InbetweenSceneFixtures.swift */,
 				DEC0DE2F0000000000000007 /* InterpolationModelLogicTests.swift */,
 				DEC0DE3F0000000000000003 /* InterpolationRenderLogicTests.swift */,
@@ -3151,6 +3157,8 @@
 				9F8158B269E1D7E450551AA8 /* InbetweenSceneFixtures.swift in Sources */,
 				5AC69B6007A9FE66E5F029AB /* InbetweenEngineLogicTests.swift in Sources */,
 				D95687EA283085D8B9B5EDF6 /* InbetweenSeamLogicTests.swift in Sources */,
+				3949426B017CD440CDA064A0 /* InbetweenScrubBench.swift in Sources */,
+				8925263F30EBE4BAD7BBED73 /* InbetweenPicturesBench.swift in Sources */,
 				DEC0DE2F0000000000000002 /* PaintSoftware/Models/InterpolationRecipe.swift in Sources */,
 				DEC0DE2F0000000000000004 /* PaintSoftware/Models/MotionGroup.swift in Sources */,
 				DEC0DE2F0000000000000006 /* PaintSoftware/Models/GuideStroke.swift in Sources */,

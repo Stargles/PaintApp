@@ -211,6 +211,9 @@ struct CanvasSizePickerView: View {
         // Inert unless an XCUITest passed `-uiTestSeedGuidedIntervals` — two interpolated intervals with
         // an arc on the first, which is what the interpolate bar's Fetch has to offer the second.
         UITestSeeds.seedGuidedIntervalsIfRequested(into: canvasManager)
+        // Inert unless an XCUITest passed `-uiTestSeedInbetween cube|arm` — TODO 40's rotating cube and
+        // bending arm, generated, for the pictures the new engine is judged by.
+        UITestSeeds.seedInbetweenIfRequested(into: canvasManager)
         LiquifyRasterUITestSeeds.seedIfRequested(into: canvasManager)
         onCreated()
     }

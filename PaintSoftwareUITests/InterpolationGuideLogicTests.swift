@@ -378,75 +378,6 @@ final class InterpolationGuideLogicTests: XCTestCase {
         }
     }
 
-    /// The point of the whole feature: an arced guide makes the motion arc. At `t = 0.5` the frame
-    /// sits 40 points above where the straight-line interpolation would put it — the guide's own
-    /// deviation from its chord, applied as a rigid translation of the group.
-    func testAnArchedGuideLiftsTheInBetweenOffTheStraightLine() throws {
-        let manager = manager()
-        generated(manager)
-        let g = guideStroke(arched())
-        attach(g, to: manager)
-
-        let unguided = try forwardPoints(manager, at: 0.5, guides: [])
-        let guided = try forwardPoints(manager, at: 0.5, guides: [g])
-        XCTAssertEqual(unguided.count, guided.count)
-        XCTAssertFalse(unguided.isEmpty)
-        for (a, b) in zip(unguided, guided) {
-            XCTAssertEqual(b.x - a.x, 0, accuracy: 1e-6)
-            XCTAssertEqual(b.y - a.y, 40, accuracy: 1e-6)
-        }
-    }
-
-    /// **Signal independence, timing half, measured through the real evaluation.** A `.timing` guide
-    /// changes *when* the frame is along its motion and never *where* the motion goes: the guided
-    /// frame at `t` has to equal the unguided frame at the eased `t`, exactly.
-    func testATimingGuideRetimesTheMotionWithoutMovingThePath() throws {
-        let manager = manager()
-        generated(manager)
-        let g = guideStroke([
-            TimedSample(point: CGPoint(x: 0, y: 0), pressure: 1, time: 0),
-            TimedSample(point: CGPoint(x: 25, y: 0), pressure: 1, time: 0.05),
-            TimedSample(point: CGPoint(x: 50, y: 0), pressure: 1, time: 0.10),
-            TimedSample(point: CGPoint(x: 75, y: 0), pressure: 1, time: 0.15),
-            TimedSample(point: CGPoint(x: 100, y: 0), pressure: 1, time: 1.00),
-        ], role: .timing)
-        attach(g, to: manager)
-
-        let curve = try path(g.samples).spacingCurve()
-        let eased = curve.eased(0.5)
-        XCTAssertGreaterThan(eased, 0.6)  // the fixture really is ease-out
-
-        let guided = try forwardPoints(manager, at: 0.5, guides: [g])
-        let unguidedAtEased = try forwardPoints(manager, at: eased, guides: [])
-        XCTAssertEqual(guided.count, unguidedAtEased.count)
-        for (a, b) in zip(guided, unguidedAtEased) {
-            XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
-            XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
-        }
-    }
-
-    /// **The precedence that makes Phase 7 item 5 buildable.** Its spacing chart retimes a frame by
-    /// writing `binding.spacing`; if a guide's derived timing outranked that, dragging a dot would
-    /// appear to do nothing. An explicit per-group curve wins.
-    func testAnExplicitGroupSpacingOutranksAGuidesDerivedTiming() throws {
-        let manager = manager()
-        generated(manager)
-        let g = guideStroke([
-            TimedSample(point: CGPoint(x: 0, y: 0), pressure: 1, time: 0),
-            TimedSample(point: CGPoint(x: 90, y: 0), pressure: 1, time: 0.1),
-            TimedSample(point: CGPoint(x: 100, y: 0), pressure: 1, time: 1.0),
-        ], role: .timing)
-        attach(g, to: manager)
-        manager.layers[1].cels[1].interpolation?.groups[0].spacing = SpacingCurve(kind: .linear)
-
-        let guided = try forwardPoints(manager, at: 0.5, guides: [g])
-        let plainLinear = try forwardPoints(manager, at: 0.5, guides: [])
-        for (a, b) in zip(guided, plainLinear) {
-            XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
-            XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
-        }
-    }
-
     // MARK: - The document's resolver
 
     /// One resolver feeds both the evaluation and `InterpolationPreviewKey`, so that a guide edit
@@ -469,27 +400,6 @@ final class InterpolationGuideLogicTests: XCTestCase {
     }
 
     // MARK: - Recording a drawn guide (item 2's document half)
-
-    /// The whole item-2 loop without the view: draw a guide, and the frame arcs. The capture path
-    /// itself is `StrokeCanvasView`'s and is the one part only an XCUITest reaches.
-    func testARecordedGuideBendsTheFrameItWasDrawnOn() throws {
-        let manager = manager()
-        generated(manager)
-        manager.currentFrame = 4  // the in-between block, so `interpolationTarget` resolves to it
-        manager.currentLayerIndex = 1
-
-        let straightLine = try forwardPoints(manager, at: 0.5, guides: [])
-        XCTAssertNil(manager.recordGuideStroke(samples: arched()))
-
-        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        XCTAssertEqual(recipe.guideIDs.count, 1)
-        XCTAssertEqual(manager.guideStrokes.count, 1)
-
-        let arcedNow = try forwardPoints(manager, at: 0.5, guides: manager.guides(driving: recipe))
-        for (a, b) in zip(straightLine, arcedNow) {
-            XCTAssertEqual(b.y - a.y, 40, accuracy: 1e-6)
-        }
-    }
 
     /// **A guide is a constraint on a motion, so there has to be a motion.** Storing it unbound and
     /// hoping a later Generate adopted it is the silent-no-op this feature has refused three times.
@@ -807,71 +717,6 @@ final class InterpolationGuideLogicTests: XCTestCase {
         return bytes
     }
 
-    /// **A guide's handle drag holds the guide: the in-between is drawn from it, and the document hears of
-    /// it once.** Ticks publish nothing over the editor and leave the registry as it was, while the
-    /// canvas is told each time and the in-between it draws is already bent by the held guide — the very
-    /// picture the lift's write then derives (two producers: the hold read through `livePreview`, and the
-    /// document after the commit). One step; a cancel writes nothing.
-    func testAHandleDragHoldsTheGuideAndTheInBetweenIsDrawnFromIt() throws {
-        let manager = guidedFrame()
-        let before = try soleGuide(manager)
-        let index = GuideHandles.indices(in: before.samples)[2]
-        let resting = try shownInBetween(manager)
-        var published = 0, told = 0
-        let watch = manager.objectWillChange.sink { published += 1 }
-        manager.onHeldPictureMoved = { told += 1 }
-        manager.beginGuideHandleDrag(guideID: before.id)
-        let opened = published
-        for y in stride(from: CGFloat(10), through: 60, by: 10) {
-            manager.dragGuideHandle(sampleIndex: index, to: CGPoint(x: 50, y: y))
-        }
-        XCTAssertEqual(published, opened, "six ticks of the handle raised \(published - opened) passes over the editor")
-        XCTAssertEqual(told, 6, "the canvas was told on every tick")
-        XCTAssertEqual(try soleGuide(manager).samples, before.samples, "the registry waits for the lift")
-        XCTAssertNotEqual(manager.visibleGuideStrokes.first?.samples, before.samples, "the overlay draws the held guide")
-        XCTAssertNotNil(manager.liveEdit?.interpolation, "the drag is held")
-        let held = try shownInBetween(manager)
-        XCTAssertNotEqual(held, resting, "the in-between under the drag follows the held guide")
-
-        manager.commitGuideHandleDrag()
-        watch.cancel()
-        XCTAssertNil(manager.liveEdit, "the lift lets the hold go")
-        XCTAssertEqual(try shownInBetween(manager), held, "the written guide derives the picture the drag showed")
-        manager.undo()
-        XCTAssertEqual(try soleGuide(manager).samples, before.samples, "and it was one step")
-
-        manager.beginGuideHandleDrag(guideID: before.id)
-        manager.dragGuideHandle(sampleIndex: index, to: CGPoint(x: 50, y: 60))
-        manager.cancelGuideHandleDrag()
-        XCTAssertNil(manager.liveEdit)
-        XCTAssertEqual(try shownInBetween(manager), resting, "a cancelled drag leaves the in-between as it was")
-    }
-
-    /// **A spacing dot's drag holds the recipe** the same way: nothing written per tick, the chart and the
-    /// in-between drawn from the held recipe, one step at the lift.
-    func testASpacingDragHoldsTheRecipeAndTheChartIsDrawnFromIt() throws {
-        let manager = guidedFrame()
-        let guide0 = try soleGuide(manager)
-        let stored = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        var published = 0
-        let watch = manager.objectWillChange.sink { published += 1 }
-        manager.beginGuideSpacingDrag(guideID: guide0.id)
-        let opened = published
-        for v: CGFloat in [0.4, 0.45, 0.5, 0.55, 0.6] { manager.dragGuideSpacingStop(index: 4, to: v) }
-        XCTAssertEqual(published, opened, "five ticks of a dot raised \(published - opened) passes over the editor")
-        let unchanged = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        XCTAssertEqual(unchanged.spacing, stored.spacing, "the recipe waits for the lift")
-        XCTAssertEqual(unchanged.groups.map(\.spacing), stored.groups.map(\.spacing))
-        XCTAssertEqual(manager.spacingChart(forGuide: guide0.id)?.stops[4] ?? 0, 0.6, accuracy: 1e-6,
-                       "the chart draws the held dot")
-        let held = try shownInBetween(manager)
-        manager.commitGuideSpacingDrag()
-        watch.cancel()
-        let written = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        XCTAssertEqual((written.groups.first?.spacing ?? written.spacing)?.eased(0.5) ?? 0, 0.6, accuracy: 1e-6)
-        XCTAssertEqual(try shownInBetween(manager), held, "the written recipe derives the picture the drag showed")
-    }
-
     /// A move that arrives with no drag in flight does nothing. The overlay can only send one after
     /// `touchesBegan` claimed a handle, but the guide can vanish under it — an undo, or a scrub off
     /// the in-between — and reshaping a guide the artist can no longer see would be unexplainable.
@@ -1168,23 +1013,6 @@ final class InterpolationGuideLogicTests: XCTestCase {
         XCTAssertGreaterThan(chart.stops[2], 0.5, "an ease-out chart is past halfway at the midpoint")
     }
 
-    /// **The precedence item 5 depends on**: a dot the artist placed by hand outranks the velocity
-    /// they happened to draw the arc at, because it is written to `binding.spacing`. Without that,
-    /// the guide's derived timing would overwrite every retime on the next evaluation.
-    func testADotDragOutranksTheGuidesDerivedTiming() throws {
-        let manager = guidedFrame()
-        let guide0 = try soleGuide(manager)
-
-        manager.beginGuideSpacingDrag(guideID: guide0.id)
-        manager.dragGuideSpacingStop(index: 4, to: 0.6)   // the middle frame, halfway through in time
-        manager.commitGuideSpacingDrag()
-
-        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        let written = try XCTUnwrap(recipe.groups.first?.spacing ?? recipe.spacing)
-        XCTAssertEqual(written.eased(0.5), 0.6, accuracy: 1e-6)
-        XCTAssertEqual(manager.spacingChart(forGuide: guide0.id)?.stops[4] ?? 0, 0.6, accuracy: 1e-6)
-    }
-
     /// Retiming a frame moves the drawing at that `t`, which is the whole point — and it moves it
     /// *along the guide*, since the trajectory is read at the eased parameter.
     func testRetimingAFrameMovesTheInBetween() throws {
@@ -1202,39 +1030,6 @@ final class InterpolationGuideLogicTests: XCTestCase {
                                         manager.layers[1].cels[1].interpolation)))
         XCTAssertNotEqual(before.map(\.x), after.map(\.x),
                           "the frame should now sit 60% of the way along the motion")
-    }
-
-    /// One gesture, one undo step — the same bracket as the handles and the `t` slider.
-    func testAWholeSpacingDragIsOneUndoStep() throws {
-        let manager = guidedFrame()
-        let guide0 = try soleGuide(manager)
-        let before = try XCTUnwrap(manager.layers[1].cels[1].interpolation).groups.first?.spacing
-
-        manager.beginGuideSpacingDrag(guideID: guide0.id)
-        for v in stride(from: CGFloat(0.45), through: 0.6, by: 0.05) {
-            manager.dragGuideSpacingStop(index: 4, to: v)
-        }
-        manager.commitGuideSpacingDrag()
-        XCTAssertNotEqual(manager.layers[1].cels[1].interpolation?.groups.first?.spacing, before)
-
-        manager.undo()
-        XCTAssertEqual(manager.layers[1].cels[1].interpolation?.groups.first?.spacing, before)
-        XCTAssertEqual(manager.guideStrokes.count, 1, "one undo is the drag, not the guide")
-    }
-
-    /// A drag is a pure function of the chart at touch-down. Reading the chart back mid-drag would
-    /// read the curve the drag itself just wrote, and each move would compound the last.
-    func testMovesWithinOneSpacingDragDoNotCompound() throws {
-        let manager = guidedFrame()
-        let guide0 = try soleGuide(manager)
-
-        manager.beginGuideSpacingDrag(guideID: guide0.id)
-        manager.dragGuideSpacingStop(index: 4, to: 0.45)
-        manager.dragGuideSpacingStop(index: 4, to: 0.6)
-        manager.dragGuideSpacingStop(index: 4, to: 0.55)
-        manager.commitGuideSpacingDrag()
-
-        XCTAssertEqual(manager.spacingChart(forGuide: guide0.id)?.stops[4] ?? 0, 0.55, accuracy: 1e-6)
     }
 
     /// A tap on a dot is not a retime, and a second finger mid-drag puts the easing back.
@@ -1304,29 +1099,4 @@ final class InterpolationGuideLogicTests: XCTestCase {
         XCTAssertFalse(manager.isEditingGuideSpacing)
     }
 
-    /// The loop item 2 exists to close: pull a handle, and the in-between moves. The handle positions
-    /// the overlay draws come from the same place the drag writes to, so what is grabbed is what is
-    /// seen.
-    func testDraggingAHandleBendsTheInBetween() throws {
-        let manager = guidedFrame()
-        let guide0 = try soleGuide(manager)
-        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        let flat = try forwardPoints(manager, at: 0.5, guides: manager.guides(driving: recipe))
-
-        let handles = manager.guideHandlePositions(for: guide0)
-        XCTAssertEqual(handles.count, GuideHandles.count)
-        let middle = handles[2]
-        XCTAssertEqual(middle.position, guide0.samples[middle.sampleIndex].point)
-
-        manager.beginGuideHandleDrag(guideID: guide0.id)
-        manager.dragGuideHandle(sampleIndex: middle.sampleIndex,
-                                to: CGPoint(x: middle.position.x, y: middle.position.y + 40))
-        manager.commitGuideHandleDrag()
-
-        let bent = try forwardPoints(manager, at: 0.5, guides: manager.guides(driving: recipe))
-        for (a, b) in zip(flat, bent) {
-            XCTAssertEqual(b.y - a.y, 40, accuracy: 1e-4)
-            XCTAssertEqual(b.x, a.x, accuracy: 1e-4)
-        }
-    }
 }

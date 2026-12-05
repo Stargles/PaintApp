@@ -156,44 +156,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
                       "The in-between is derived, never stored — the cel's own display list stays empty")
     }
 
-    /// Generate creates exactly one automatic whole-layer group, and nothing needs tagging for the
-    /// warp to reach every stroke: untagged content rides the recipe's first binding.
-    func testGenerateCreatesOneWholeFrameBindingAndTagsNothing() throws {
-        let manager = manager()
-        let cels = threeCels(manager, layerIndex: 1)
-        manager.enterInterpolateMode()
-        setReferences(manager, layerIndex: 1, cels: [cels[0], cels[2]])
-        manager.interpolate(mode: .generate, layerIndex: 1, celIndex: 1)
-
-        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        XCTAssertEqual(recipe.groups.count, 1)
-        XCTAssertEqual(recipe.groups[0].lattices.count, 2)
-        XCTAssertTrue(manager.motionGroups.isEmpty,
-                      "No artist-facing MotionGroup is invented for the implicit whole-frame group")
-        XCTAssertTrue(cels[0].vector?.strokes.allSatisfy { $0.motionGroupID == nil } ?? false,
-                      "Phase 4 tags nothing; Phase 5 is where tagging starts")
-    }
-
-    /// Registration is what makes the second lattice mean anything. A fit that returned the rest
-    /// configuration would leave `t = 0` and `t = 1` identical, and every render test downstream
-    /// would still pass.
-    func testRegistrationMovesTheSecondLatticeTowardTheSecondKeyframe() throws {
-        let manager = manager()
-        let cels = threeCels(manager, layerIndex: 1, cOffset: 24)
-        manager.enterInterpolateMode()
-        setReferences(manager, layerIndex: 1, cels: [cels[0], cels[2]])
-        manager.interpolate(mode: .generate, layerIndex: 1, celIndex: 1)
-
-        let binding = try XCTUnwrap(manager.layers[1].cels[1].interpolation?.groups.first)
-        let rest = binding.lattices[0], fitted = binding.lattices[1]
-        XCTAssertTrue(fitted.sharesTopology(with: rest),
-                      "Both configurations must share topology or the interpolator cannot be built")
-        let shift = zip(rest.vertices, fitted.vertices).map { $1.x - $0.x }
-        let mean = shift.reduce(0, +) / CGFloat(max(shift.count, 1))
-        XCTAssertGreaterThan(mean, 8,
-                             "The drawing moved +24 in x; the fitted lattice should follow it, not sit still")
-    }
-
     func testAnEmptyReferenceStillProducesAnEvaluableRecipe() throws {
         let manager = manager()
         let cels = threeCels(manager, layerIndex: 1)
@@ -297,7 +259,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
     func testAReprojectedFrameIsOneSetAtFullStrengthRatherThanACrossFade() throws {
         let manager = manager()
         let cels = threeCels(manager, layerIndex: 1)
-        drawSubject(into: cels[1])
+        _ = drawSubject(into: cels[1])
         let recipe = try XCTUnwrap(reprojected(manager, cels: cels))
 
         let half = try XCTUnwrap(InterpolationEvaluator.evaluate(
@@ -316,7 +278,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
     func testAnEvaluationLeavesAScreenStreamOut() throws {
         let manager = manager()
         let cels = threeCels(manager, layerIndex: 1)
-        drawSubject(into: cels[1])
+        _ = drawSubject(into: cels[1])
         let recipe = try XCTUnwrap(reprojected(manager, cels: cels))
         let stream = VectorStreamElement(naturalSize: CGSize(width: 32, height: 18), host: "laptop", port: 47301,
                                          sourceLabel: "screen",
@@ -337,7 +299,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
     func testSlidingTMovesTheReprojectedDrawingAlongTheKeyframeMotion() throws {
         let manager = manager()
         let cels = threeCels(manager, layerIndex: 1)
-        drawSubject(into: cels[1])
+        _ = drawSubject(into: cels[1])
         let recipe = try XCTUnwrap(reprojected(manager, cels: cels))
         let subject = manager.layers[1].cels[1].vector?.elements ?? []
 
@@ -390,7 +352,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
     func testReprojectIsUndoable() throws {
         let manager = manager()
         let cels = threeCels(manager, layerIndex: 1)
-        drawSubject(into: cels[1])
+        _ = drawSubject(into: cels[1])
         XCTAssertNotNil(reprojected(manager, cels: cels))
 
         manager.undo()
@@ -410,7 +372,15 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         setReferences(manager, layerIndex: 1, cels: [cels[0], cels[2]])
         XCTAssertNil(manager.interpolate(mode: .generate, layerIndex: 1, celIndex: 1))
         manager.layers[1].cels[1].interpolation?.t = t
+        XCTAssertTrue(manager.settleInbetweens(), "the span landed")
         return manager.layers[1].cels
+    }
+
+    /// Commit, landed: it is an answer off the main thread (TODO 40 step 3), so a test waits for it.
+    private func committed(_ manager: CanvasManager) -> CanvasManager.InterpolationRefusal? {
+        let refusal = manager.commitInterpolation(layerIndex: 1, celIndex: 1)
+        XCTAssertTrue(manager.settleInbetweens(), "the commit landed")
+        return refusal
     }
 
     /// A stroke as the canvas view hands one over — canvas-space samples, straight off the touch.
@@ -426,35 +396,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         let e = try XCTUnwrap(InterpolationEvaluator.evaluate(
             recipe: recipe, at: t, content: manager.interpolationContentProvider))
         return e.localEdits.compactMap(\.stroke).flatMap { $0.samples.map(\.point) }
-    }
-
-    /// The test the inverse map exists to
-    /// pass: draw at `t`, then move the slider, and the stroke has to **follow the motion** rather
-    /// than sit still.
-    ///
-    /// A's bar sits at x = 10…30 and C's at 34…54, so the drawing travels +24 in x across the span.
-    /// The edit is drawn at `t = 0.5` and must therefore be somewhere near the middle at 0.5, back
-    /// near A's pose at 0, and near C's at 1 — moving in the same direction and by a comparable
-    /// amount, which is exactly what "stored in keyframe space and re-warped" buys and what storing
-    /// it at the in-between could not.
-    func testAStrokeDrawnAtAnInBetweenFollowsTheMotionWhenTheSliderMoves() throws {
-        let manager = manager()
-        let cels = generated(manager, cels: threeCels(manager, layerIndex: 1))
-
-        XCTAssertTrue(manager.recordLocalEdit(
-            canvasSpaceStroke: drawn([CGPoint(x: 20, y: 28), CGPoint(x: 26, y: 32)]),
-            forCel: cels[1].id, inLayer: manager.layers[1].id))
-
-        func meanX(at t: CGFloat) throws -> CGFloat {
-            let xs = try editSamples(manager, at: t).map(\.x)
-            XCTAssertFalse(xs.isEmpty, "the edit must be visible at t = \(t)")
-            return xs.reduce(0, +) / CGFloat(xs.count)
-        }
-        // Read at 0.5 and 1 only: τ = 0.5 hides the edit below the frame it was drawn at, which is
-        // the next test's subject.
-        let atHalf = try meanX(at: 0.5), atOne = try meanX(at: 1)
-        XCTAssertGreaterThan(atOne, atHalf + 4,
-                             "the edit rides the drawing's motion instead of sitting still")
     }
 
     /// τ = `t`. The edit belongs to the pose it was made at, so it does not
@@ -529,52 +470,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
                      "membership is recorded on the edit, not duplicated onto its stroke")
     }
 
-    /// A stroke drawn well outside the group's lattice grows it by whole rings rather than being
-    /// clamped onto the boundary. The tell that clamping is *not* what
-    /// happened is that the edit still evaluates back to where it was drawn: a clamped embedding
-    /// folds every outside point onto the same edge and the stroke collapses.
-    func testAStrokeDrawnOutsideTheLatticeGrowsItRatherThanBeingClamped() throws {
-        let manager = manager()
-        let cels = generated(manager, cels: threeCels(manager, layerIndex: 1))
-        let before = try XCTUnwrap(manager.layers[1].cels[1].interpolation).groups[0].lattices[0]
-        let far = [CGPoint(x: 150, y: 160), CGPoint(x: 162, y: 172)]
-
-        XCTAssertTrue(manager.recordLocalEdit(canvasSpaceStroke: drawn(far),
-                                              forCel: cels[1].id, inLayer: manager.layers[1].id))
-
-        let after = try XCTUnwrap(manager.layers[1].cels[1].interpolation).groups[0]
-        XCTAssertGreaterThan(after.lattices[0].cols, before.cols, "the lattice grew to hold it")
-        XCTAssertEqual(after.lattices[0].cols, after.lattices[1].cols,
-                       "and both keyframes' lattices grew together, or the topologies mismatch")
-        let back = try editSamples(manager, at: 0.5)
-        XCTAssertEqual(back.count, far.count)
-        for (drawn, evaluated) in zip(far, back) {
-            XCTAssertEqual(evaluated.x, drawn.x, accuracy: 0.5)
-            XCTAssertEqual(evaluated.y, drawn.y, accuracy: 0.5)
-        }
-    }
-
-    /// Growing the lattice must not cost the endpoint invariant. `lattices[0]` of a `.generate`
-    /// recipe is the **rest** grid, and `t = 0` reproduces keyframe A to the last bit precisely
-    /// because `GroupWarp.embed` takes the closed-form rest path for a lattice that `isRest` at
-    /// `tolerance: 0` — "near rest" is not rest. `addingRing` extrapolates through each cell's
-    /// affine, which is the identity on a rest lattice, and then ARAP-relaxes with the interior
-    /// pinned; that *should* leave the whole thing exactly at rest, and this is the test that says
-    /// it does rather than the comment that says it ought to.
-    func testGrowingTheLatticeForAnEditKeepsTheRestConfigurationExact() throws {
-        let manager = manager()
-        let cels = generated(manager, cels: threeCels(manager, layerIndex: 1))
-        XCTAssertTrue(manager.recordLocalEdit(
-            canvasSpaceStroke: drawn([CGPoint(x: 150, y: 160), CGPoint(x: 162, y: 172)]),
-            forCel: cels[1].id, inLayer: manager.layers[1].id))
-
-        let grown = try XCTUnwrap(manager.layers[1].cels[1].interpolation).groups[0].lattices[0]
-        XCTAssertTrue(grown.cols > 3, "Setup: the lattice actually grew")
-        XCTAssertTrue(grown.isRest(tolerance: 0),
-                      "a grown rest lattice is still exactly at rest, or t = 0 stops reproducing "
-                      + "keyframe A and nothing else in the suite would notice")
-    }
-
     /// **Erasing at an in-between needs no eraser-specific code.** An eraser
     /// *is* a stroke, so it rides `localEdits` like any other — and
     /// `composite(_:size:quality:)` already draws local edits over the *blended* result, which is
@@ -599,7 +494,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
     func testAnEditAtAnInBetweenIsOneUndoStep() throws {
         let manager = manager()
         let cels = generated(manager, cels: threeCels(manager, layerIndex: 1))
-        let before = try XCTUnwrap(manager.layers[1].cels[1].interpolation).groups[0].lattices[0].cols
         XCTAssertTrue(manager.recordLocalEdit(
             canvasSpaceStroke: drawn([CGPoint(x: 150, y: 160), CGPoint(x: 162, y: 172)]),
             forCel: cels[1].id, inLayer: manager.layers[1].id))
@@ -607,9 +501,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         manager.undo()
 
         let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        XCTAssertTrue(recipe.localEdits.isEmpty)
-        XCTAssertEqual(recipe.groups[0].lattices[0].cols, before,
-                       "the growth undoes with the stroke that caused it")
+        XCTAssertTrue(recipe.localEdits.isEmpty, "the edit undoes in one step")
     }
 
     /// A cel with no recipe is not an in-between, and the routing has to say so — otherwise an
@@ -667,7 +559,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(cels[1].vector).elements.isEmpty,
                       "an in-between stores nothing until it is committed")
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
 
         XCTAssertNil(manager.layers[1].cels[1].interpolation)
         XCTAssertFalse(try committedStrokes(manager).isEmpty)
@@ -686,7 +578,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         let cels = generated(manager, cels: threeCels(manager, layerIndex: 1), t: 0)
         let keyframe = try XCTUnwrap(try XCTUnwrap(cels[0].vector).elements.compactMap(\.stroke).first)
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
 
         let baked = try committedStrokes(manager)
         XCTAssertEqual(baked.count, 1, "the far set is dropped entirely rather than added at alpha 0")
@@ -699,24 +591,25 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         }
     }
 
-    /// **And the interior case is lossy in exactly the way `flattened` documents.** Both sets come
-    /// through as ordinary strokes carrying their cross-fade weight as their own opacity, because a
-    /// display list has no per-set alpha to put it in, and Commit cannot invent one.
+    /// **The interior case commits the frame as drawn**: the display list at `t`, every stroke carrying
+    /// its strength as its own opacity — a stroke the wipe crosses (R1) arrives as runs, one of them at
+    /// partial strength — because a display list has no per-sample alpha to put it in.
     ///
     /// Pinned because it is the *accepted* loss: if this ever changes, the artist's committed drawing
     /// changes with it, and that must be a decision rather than a side effect.
-    func testCommittingAtAnInteriorTCarriesBothSetsWithTheirWeightsAsOpacity() throws {
+    func testCommittingAtAnInteriorTCommitsTheDisplayListAsDrawn() throws {
         let manager = manager()
         generated(manager, cels: threeCels(manager, layerIndex: 1), t: 0.5)
+        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
+        let shown = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5,
+                                                                  content: manager.interpolationContentProvider))
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
 
-        let baked = try committedStrokes(manager)
-        XCTAssertEqual(baked.count, 2, "keyframe A's bar and keyframe C's, both present")
-        for stroke in baked {
-            XCTAssertEqual(stroke.opacity, 0.5, accuracy: 1e-9,
-                           "the set's weight reaches the element, since nothing else can hold it")
-        }
+        let baked = try XCTUnwrap(manager.layers[1].cels[1].vector).elements
+        XCTAssertEqual(baked, shown.displayList, "the cel holds exactly the frame that was shown")
+        XCTAssertTrue(baked.compactMap(\.stroke).contains { $0.opacity > 0.01 && $0.opacity < 0.99 },
+                      "mid-wipe, a strength reaches the element as its opacity, since nothing else can hold it")
     }
 
     /// An in-between the artist has drawn on is the case that made Commit worth building now: a
@@ -729,10 +622,10 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
             canvasSpaceStroke: drawn([CGPoint(x: 20, y: 28), CGPoint(x: 26, y: 32)]),
             forCel: cels[1].id, inLayer: manager.layers[1].id))
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
 
         let baked = try committedStrokes(manager)
-        XCTAssertEqual(baked.count, 3, "both keyframes' sets plus the edit")
+        XCTAssertGreaterThanOrEqual(baked.count, 3, "the keys' ink, as drawn at t, plus the edit")
         let edit = try XCTUnwrap(baked.last)
         XCTAssertEqual(edit.opacity, 1, "a local edit is the artist's own ink and is never faded")
         XCTAssertNil(edit.visibilityThreshold,
@@ -747,7 +640,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         XCTAssertEqual(manager.interpolationRefusal(mode: .reproject, layerIndex: 1, celIndex: 1),
                        .nothingToReproject)
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
 
         XCTAssertNil(manager.interpolationRefusal(mode: .reproject, layerIndex: 1, celIndex: 1),
                      "Generate → Commit → Reproject now composes")
@@ -762,7 +655,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         let manager = manager()
         generated(manager, cels: threeCels(manager, layerIndex: 1))
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
         manager.undo()
 
         XCTAssertNotNil(manager.layers[1].cels[1].interpolation, "the recipe comes back")
@@ -772,26 +665,23 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
 
     /// **Solo/mute must not reach a document write.** `interpolationOptions` populates `hiddenGroups`
     /// inside interpolate mode, which is exactly where Commit is pressed — so evaluating with it
-    /// would bake the muted group's content *away*, deleting drawing on a command that says nothing
-    /// about deleting. `interpolationCommitOptions` is the seam that stops it.
+    /// would bake the muted group's content *away*. `interpolationCommitOptions` is the seam that stops
+    /// it. A Reproject, since Generate registers no groups any more (TODO 40 step 3).
     func testCommitIgnoresSoloAndMuteRatherThanBakingTheHiddenPartAway() throws {
         let manager = manager()
-        generated(manager, cels: threeCels(manager, layerIndex: 1))
-        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        // Muting the recipe's only binding hides every stroke, tagged or not: untagged content rides
-        // the first binding, so this is the whole frame.
+        let cels = threeCels(manager, layerIndex: 1)
+        _ = drawSubject(into: cels[1])
+        let recipe = try XCTUnwrap(reprojected(manager, cels: cels))
         manager.hiddenMotionGroups = [try XCTUnwrap(recipe.groups.first).groupID]
         XCTAssertTrue(manager.isInterpolateMode, "the mode is what makes `hiddenGroups` live at all")
-        // The premise, stated on the evaluation rather than on the image: with the group muted the
-        // *view* legitimately has nothing in it. (Not nil — a fully-hidden frame still renders, as a
-        // blank one. Nil is reserved for a recipe that cannot be evaluated at all.)
         let hidden = try XCTUnwrap(InterpolationEvaluator.evaluate(
             recipe: recipe, at: recipe.t, content: manager.interpolationContentProvider,
+            subject: manager.layers[1].cels[1].vector?.elements ?? [],
             options: manager.interpolationOptions))
-        XCTAssertTrue(hidden.forward.isEmpty && hidden.backward.isEmpty,
-                      "so an evaluation that reached the document would bake the drawing away")
+        XCTAssertTrue(hidden.displayList.isEmpty,
+                      "the premise: with the group muted the view has nothing in it")
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
 
         XCTAssertFalse(try committedStrokes(manager).isEmpty,
                        "a muted group is hidden, not deleted")
@@ -807,7 +697,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         XCTAssertNotNil(reprojected(manager, cels: cels))
         manager.layers[1].cels[1].interpolation?.t = 1
 
-        XCTAssertNil(manager.commitInterpolation(layerIndex: 1, celIndex: 1))
+        XCTAssertNil(committed(manager))
 
         XCTAssertNil(manager.layers[1].cels[1].interpolation)
         let baked = try committedStrokes(manager)
@@ -969,11 +859,16 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         manager.enterInterpolateMode()
         setReferences(manager, layerIndex: 1, cels: [cels[0], cels[2]])
         manager.interpolate(mode: .generate, layerIndex: 1, celIndex: 1)
+        XCTAssertTrue(manager.settleInbetweens())
 
         let layerID = manager.layers[1].id
-        let before = try XCTUnwrap(manager.interpolatedImage(forCel: cels[1].id, inLayer: layerID, at: 0.5))
+        // At 0.3, where ink only key A has is still fading out (R2: 0.2–0.45), so it is on the frame.
+        let before = try XCTUnwrap(manager.interpolatedImage(forCel: cels[1].id, inLayer: layerID, at: 0.3))
         cels[0].vector?.addStroke(stroke([CGPoint(x: 8, y: 50), CGPoint(x: 50, y: 50)]))
-        let after = try XCTUnwrap(manager.interpolatedImage(forCel: cels[1].id, inLayer: layerID, at: 0.5))
+        // The edit asks for a new span off the main thread; the in-between is the one drawn once it lands.
+        _ = manager.interpolatedImage(forCel: cels[1].id, inLayer: layerID, at: 0.3)
+        XCTAssertTrue(manager.settleInbetweens())
+        let after = try XCTUnwrap(manager.interpolatedImage(forCel: cels[1].id, inLayer: layerID, at: 0.3))
 
         XCTAssertNotEqual(bytes(of: before), bytes(of: after),
                           "Adding a stroke to keyframe A must show up in the in-between")

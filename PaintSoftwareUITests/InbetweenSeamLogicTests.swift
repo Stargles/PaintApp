@@ -7,7 +7,8 @@ import CoreGraphics
 /// - Per-sample opacity reaches the display list: the wipe (R1) cuts a stroke into runs of equal
 ///   strength, and the keys come back bit for bit at `t = 0` and `t = 1`.
 /// - The in-between's identity names its keys at their content: a key edit is a different picture,
-///   and the stand-in shown while the spans build is a picture of its own.
+///   and the stand-in shown while the spans build is a picture of its own — on screen at preview
+///   quality only; a full render (export, merge, save) is always the real frame.
 /// - Generate is one cancellable job per span: a key edit supersedes the stale build (rule 4), and a
 ///   scrub builds nothing.
 final class InbetweenSeamLogicTests: XCTestCase {
@@ -76,12 +77,34 @@ final class InbetweenSeamLogicTests: XCTestCase {
                              "at 30 % the line is on its way")
     }
 
+    /// A tap leaves a stroke of one sample — a dot with no length to walk. It rides the nearest matched
+    /// line beside the rest of the drawing, and keys of nothing but dots build and evaluate (they used
+    /// to index an empty footprint: a crash on Generate).
+    func testADotOfOneSampleIsCarried() throws {
+        func dot(_ x: CGFloat, _ y: CGFloat) -> VectorElement {
+            .stroke(VectorStroke(id: UUID(), brush: Self.brush, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1),
+                                 size: 6, opacity: 1,
+                                 samples: StrokeSamples([VectorSample(x: x, y: y, pressure: 1)], channels: .pressureOnly)))
+        }
+        let (a, c) = keys()
+        let span = InbetweenSpan(keyA: a + [dot(150, 120)], keyC: c + [dot(210, 150)])
+        let ink = span.ink(at: 0.3)
+        XCTAssertEqual(ink.count, a.count + c.count + 2)
+        let moved = try XCTUnwrap(ink[a.count].element.stroke?.samples.positions.first)
+        XCTAssertGreaterThan(moved.x, 150 + 5, "the dot travels with the line beside it")
+
+        let dots = InbetweenSpan(keyA: [dot(100, 100)], keyC: [dot(140, 100)])
+        XCTAssertEqual(dots.ink(at: 0.5).count, 2, "keys of nothing but dots evaluate")
+    }
+
     // MARK: - The app: identity, the stand-in, Generate as a job
 
     private func manager() -> (CanvasManager, cels: [Cel], layer: Int) {
         let manager = CanvasFixture.manager(layerCount: 1)
+        // Big enough to hold the keys (`keys()` draws out to x 300, y 175), so a render is of the drawing.
+        manager.canvasSize = CGSize(width: 320, height: 240)
         manager.addVectorLayer()
-        let size = manager.canvasSize ?? CanvasFixture.canvasSize
+        let size = CGSize(width: 320, height: 240)
         let cels = (0..<3).map { i in
             Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: size), vector: .empty(size: size))
         }
@@ -95,14 +118,8 @@ final class InbetweenSeamLogicTests: XCTestCase {
         return (manager, cels, 1)
     }
 
-    /// Waits on the main thread, turning its run loop, until no span is building and no commit is on
-    /// its way (their landings run on the main queue).
-    private func settle(_ manager: CanvasManager, timeout: TimeInterval = 30) {
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        } while (manager.inbetweens.isBuilding || manager.pendingInterpolationCommits > 0) && Date() < deadline
-        XCTAssertFalse(manager.inbetweens.isBuilding, "the spans landed within \(timeout) s")
+    private func settle(_ manager: CanvasManager) {
+        XCTAssertTrue(manager.settleInbetweens(), "the spans and commits landed")
     }
 
     private func derived(_ manager: CanvasManager, _ cel: Int = 1, t: CGFloat? = nil) throws -> DerivedCelContent {
@@ -126,7 +143,13 @@ final class InbetweenSeamLogicTests: XCTestCase {
         let frame = try derived(manager)
         XCTAssertFalse(frame.isProvisional)
         XCTAssertNotEqual(frame.identity, standIn.identity, "the stand-in and the frame never share a cache entry")
-        XCTAssertNotNil(frame.render(.preview), "the frame draws")
+        let picture = try XCTUnwrap(frame.render(.full))
+        XCTAssertNotNil(PixelOps.opaqueContentBounds(picture), "the frame draws the drawing")
+        // A full render never keeps a stand-in (export, a merge, a save's thumbnail): it is the frame.
+        XCTAssertEqual(standIn.render(.full)?.pngData(), frame.render(.full)?.pngData(),
+                       "the stand-in, asked at full quality, draws the real frame")
+        XCTAssertNotEqual(standIn.render(.preview)?.pngData(), frame.render(.preview)?.pngData(),
+                          "at preview quality it is the stand-in")
 
         cels[0].vector?.addStroke(line(x0: 60, y: 220))
         let edited = try derived(manager)

@@ -1400,9 +1400,13 @@ extension CanvasManager {
 
         // A Generate in-between is drawn from its spans (`InbetweenSpan`), built off the main thread by
         // `InbetweenCache` and keyed by the keys' content versions. Until every span it needs has
-        // landed it shows the nearer key at half strength, under an identity of its own, so the real
-        // frame replaces it the moment the build lands (`inbetweenGeneration`) and is never confused
-        // with it in a cache (INTERPOLATION_V2 §4.4: main never waits).
+        // landed, a preview (the drag's quality) shows the nearer key at half strength, under an
+        // identity of its own, so the real frame replaces it the moment the build lands
+        // (`inbetweenGeneration`) and is never confused with it in a cache (INTERPOLATION_V2 §4.4: main
+        // never waits). **A full render is always the real frame** — export, a merge, a save's
+        // thumbnail and the canvas's committed picture all ask for `.full`, off the main thread, and
+        // none of them may keep a stand-in: it builds the spans itself, on the worker that asked
+        // (`spans: nil`), at the cost of a second build in the moment before the cached one lands.
         if recipe.mode == .generate {
             let (spans, keys) = inbetweenSpans(of: recipe, source: source)
             let ready = !spans.contains { $0 == nil }
@@ -1416,11 +1420,19 @@ extension CanvasManager {
             guard ready else {
                 let segment = InterpolationEvaluator.segment(of: recipe, at: t)
                 let nearer = recipe.references[segment.local < 0.5 ? segment.index : segment.index + 1]
+                // The artist's own drawing at the in-between stays whole on the stand-in (it is not a
+                // key's ink to fade, and an eraser among it must still punch).
                 let shown = InterpolationEvaluator.displayList(nearer.cels.flatMap(content).map {
                     InterpolationEvaluator.ShownInk(element: $0, opacity: [Self.provisionalStrength])
-                })
+                }) + recipe.localEdits.map { .stroke($0.stroke) }
+                let options = interpolationOptions
                 return DerivedCelContent(identity: AnyHashable(identity), isProvisional: true) { quality, resolution in
-                    VectorCanvas(size: size, elements: shown).render(quality: quality, resolution: resolution)
+                    guard quality == .full else {
+                        return VectorCanvas(size: size, elements: shown).render(quality: quality, resolution: resolution)
+                    }
+                    return InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
+                                                         quality: quality, options: options, spans: nil,
+                                                         resolution: resolution)
                 }
             }
             let options = interpolationOptions

@@ -627,6 +627,101 @@ enum UITestSeeds {
         canvasManager.currentFrame = 12
     }
 
+    /// **A rotating wire cube or a bending arm, generated** — `-uiTestSeedInbetween cube|arm`, the
+    /// pictures TODO 40's new engine is judged by (docs/INTERPOLATION_V2.md §7 step 3). The keys are
+    /// on the drawing layer, one cel each at frames 0, 8 (and 16 for the cube); the in-between is one
+    /// cel spanning the scene on a second vector layer, generated, with the playhead on it and the
+    /// interpolate bar up. The cube turns 30° about its vertical axis from key to key (two keys plus a
+    /// middle key); the arm's elbow bends 80° while the shoulder holds (two keys). Every edge is a
+    /// sketchy polyline, as a hand would leave it, not a two-point segment.
+    static func seedInbetweenIfRequested(into canvasManager: CanvasManager) {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-uiTestSeedInbetween"), flag + 1 < arguments.count,
+              let size = canvasManager.canvasSize else { return }
+        let scene = arguments[flag + 1]
+        var brush = canvasManager.toolProfiles.brush.preset
+        brush.size = size.height / 96
+        let black = CodableColor(red: 0, green: 0, blue: 0, alpha: 1)
+        func stroke(_ points: [CGPoint]) -> VectorStroke {
+            // A hand's line: 3 samples per 1 % of the canvas, with a slight wobble across it.
+            var samples: [VectorSample] = []
+            for (a, b) in zip(points, points.dropFirst()) {
+                let count = max(6, Int(hypot(b.x - a.x, b.y - a.y) / size.width * 300))
+                for i in 0..<count {
+                    let f = CGFloat(i) / CGFloat(count)
+                    let wobble = sin(f * 7 + a.x) * size.width * 0.0015
+                    samples.append(VectorSample(x: a.x + (b.x - a.x) * f - (b.y - a.y) / max(1, hypot(b.x - a.x, b.y - a.y)) * wobble,
+                                                y: a.y + (b.y - a.y) * f + (b.x - a.x) / max(1, hypot(b.x - a.x, b.y - a.y)) * wobble,
+                                                pressure: 1))
+                }
+            }
+            if let last = points.last { samples.append(VectorSample(x: last.x, y: last.y, pressure: 1)) }
+            return VectorStroke(id: UUID(), brush: brush, color: black, size: brush.size, opacity: 1,
+                                samples: StrokeSamples(samples, channels: .pressureOnly))
+        }
+        let keys: [[VectorStroke]]
+        switch scene {
+        case "cube":
+            // A unit cube about its centre, turned `angle` about the vertical, seen from slightly above.
+            func cube(_ angle: CGFloat) -> [VectorStroke] {
+                let corners: [(CGFloat, CGFloat, CGFloat)] = [(-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1),
+                                                              (-1, 1, -1), (1, 1, -1), (1, 1, 1), (-1, 1, 1)]
+                let tilt: CGFloat = 0.45
+                let projected = corners.map { x, y, z -> CGPoint in
+                    let rx = x * cos(angle) + z * sin(angle), rz = -x * sin(angle) + z * cos(angle)
+                    let ry = y * cos(tilt) - rz * sin(tilt)
+                    return CGPoint(x: size.width * (0.5 + rx * 0.16), y: size.height * (0.5 + ry * 0.16))
+                }
+                let edges = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
+                return edges.map { stroke([projected[$0.0], projected[$0.1]]) }
+            }
+            keys = [cube(0.25), cube(0.25 + .pi / 6), cube(0.25 + .pi / 3)]
+        case "arm":
+            // Shoulder, elbow, wrist and a three-finger hand; the shoulder holds, the elbow bends.
+            func arm(_ bend: CGFloat) -> [VectorStroke] {
+                let shoulder = CGPoint(x: size.width * 0.25, y: size.height * 0.35)
+                let upper = size.width * 0.22, fore = size.width * 0.2, w = size.width * 0.03
+                let a0: CGFloat = 0.15, a1 = a0 + bend
+                let elbow = CGPoint(x: shoulder.x + upper * cos(a0), y: shoulder.y + upper * sin(a0))
+                let wrist = CGPoint(x: elbow.x + fore * cos(a1), y: elbow.y + fore * sin(a1))
+                func side(_ p: CGPoint, _ angle: CGFloat, _ s: CGFloat) -> CGPoint {
+                    CGPoint(x: p.x - sin(angle) * w * s, y: p.y + cos(angle) * w * s)
+                }
+                var strokes = [stroke([side(shoulder, a0, 1), side(elbow, a0, 1), side(elbow, a1, 1), side(wrist, a1, 0.8)]),
+                               stroke([side(shoulder, a0, -1), side(elbow, a0, -1), side(elbow, a1, -1), side(wrist, a1, -0.8)])]
+                for finger in [-0.35, 0.0, 0.35] as [CGFloat] {
+                    let base = side(wrist, a1, finger * 1.6)
+                    let tip = CGPoint(x: base.x + cos(a1 + finger) * w * 2.2, y: base.y + sin(a1 + finger) * w * 2.2)
+                    strokes.append(stroke([base, tip]))
+                }
+                return strokes
+            }
+            keys = [arm(0), arm(1.4)]
+        default:
+            return
+        }
+        canvasManager.addVectorLayer()
+        let keyLayer = canvasManager.currentLayerIndex
+        canvasManager.layers[keyLayer].cels = keys.enumerated().map { index, strokes in
+            let cel = Cel(id: UUID(), startFrame: index * 8, frameCount: 8, raster: .empty(size: size),
+                          vector: .empty(size: size))
+            for s in strokes { cel.vector?.addStroke(s) }
+            return cel
+        }
+        let keyLayerID = canvasManager.layers[keyLayer].id
+        canvasManager.addVectorLayer()
+        let target = canvasManager.currentLayerIndex
+        canvasManager.layers[target].cels = [Cel(id: UUID(), startFrame: 0, frameCount: keys.count * 8,
+                                                 raster: .empty(size: size), vector: .empty(size: size))]
+        canvasManager.enterInterpolateMode()
+        for cel in canvasManager.layers.first(where: { $0.id == keyLayerID })?.cels ?? [] {
+            canvasManager.toggleInterpolationReference(celID: cel.id, inLayer: keyLayerID)
+        }
+        canvasManager.currentLayerIndex = target
+        _ = canvasManager.interpolate(mode: .generate, layerIndex: target, celIndex: 0)
+        canvasManager.currentFrame = 4
+    }
+
     /// One flat frame in `DecodedFrame`'s own layout (BGRA, premultiplied, opaque) — the same
     /// construction `PaintSoftwareUITests/CanvasManagerTestSupport.swift`'s `writeGreyClip` uses for
     /// the logic tier, duplicated rather than shared because that file is test-only and this one

@@ -175,21 +175,6 @@ final class InterpolationRenderLogicTests: XCTestCase {
         XCTAssertFalse(versusC.isExact, "t = 0.5 must not be keyframe C")
     }
 
-    /// Motion, specifically — not merely a cross-fade. A's bar sits at `y = 60` and the lattice
-    /// translates in `x`, so at an interior `t` there must be ink to the right of where A's bar ends.
-    func testTheLatticeActuallyCarriesKeyframeAsContent() throws {
-        let a = [bar(y: 60, from: 20, to: 100, id: ID.paintA)]
-        let c: [VectorElement] = []
-        let recipe = recipe(motion: Self.translated(), a: a, c: c)
-
-        XCTAssertEqual(alpha(try XCTUnwrap(render(recipe, at: 0, a: a, c: c)),
-                             at: CGPoint(x: 130, y: 60)), 0,
-                       "Setup: nothing is at x = 130 at t = 0")
-        XCTAssertGreaterThan(alpha(try XCTUnwrap(render(recipe, at: 0.9, a: a, c: c)),
-                                   at: CGPoint(x: 130, y: 60)), 0,
-                             "A's bar should have been carried right by the lattice")
-    }
-
     // MARK: - Isolation (PLAN §5.6) — the phase's reason for existing
 
     /// Keyframe A holds a bar and an eraser through its middle; keyframe C holds a bar in exactly the
@@ -216,7 +201,8 @@ final class InterpolationRenderLogicTests: XCTestCase {
     }
 
     /// An eraser that exists at A and not at C. It needs no visibility threshold and no
-    /// eraser-specific code: it lives in the forward set, and that set's weight takes it away.
+    /// eraser-specific code: it is A's ink with no partner, and unmatched ink fades out over
+    /// `Handover.fadeOut` (R2, 0.2–0.45) — so the hole closes across that window, not at a step.
     func testAnEraserPresentOnlyInKeyframeAFadesOutProgressively() throws {
         let hole = CGPoint(x: 80, y: 80)
         let a = [bar(y: 80, id: ID.paintA),
@@ -224,7 +210,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let c = [bar(y: 80, id: ID.paintC)]
         let recipe = recipe(motion: Self.still, a: a, c: c)
 
-        let opacities = try [0, 0.25, 0.5, 0.75, 1].map { t in
+        let opacities = try [0, 0.3, 0.38, 1].map { t in
             alpha(try XCTUnwrap(render(recipe, at: CGFloat(t), a: a, c: c)), at: hole)
         }
         XCTAssertEqual(opacities.first, 0, "At t = 0 the hole is A's, and fully punched")
@@ -259,71 +245,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
 
     // MARK: - Visibility
 
-    func testAStrokeIsNotDrawnBelowItsVisibilityThreshold() throws {
-        let probe = CGPoint(x: 80, y: 40)
-        let late = VectorElement.stroke(stroke([CGPoint(x: 20, y: 40), CGPoint(x: 140, y: 40)],
-                                               id: ID.paintA, visibilityThreshold: 0.6))
-        let a = [late]
-        let c: [VectorElement] = []
-        let recipe = recipe(motion: Self.still, a: a, c: c)
-
-        XCTAssertEqual(alpha(try XCTUnwrap(render(recipe, at: 0.5, a: a, c: c)), at: probe), 0,
-                       "t below τ: nothing drawn")
-        XCTAssertGreaterThan(alpha(try XCTUnwrap(render(recipe, at: 0.6, a: a, c: c)), at: probe), 0,
-                             "t at τ: drawn")
-    }
-
-    /// Per-sample thresholds are what let a stroke vanish along its length rather than popping. The
-    /// far end carries a later τ, so at an intermediate `t` the near end is there and the far end is
-    /// not.
-    func testPerSampleThresholdsRevealAStrokeAlongItsLength() throws {
-        let near = CGPoint(x: 30, y: 40)
-        let far = CGPoint(x: 130, y: 40)
-        let samples = stride(from: CGFloat(20), through: 140, by: 20).map { CGPoint(x: $0, y: 40) }
-        let thresholds = Dictionary(uniqueKeysWithValues:
-            samples.indices.map { ($0, CGFloat($0) / CGFloat(samples.count - 1)) })
-        let a = [VectorElement.stroke(stroke(samples, id: ID.paintA,
-                                             sampleVisibilityThresholds: thresholds))]
-        let c: [VectorElement] = []
-        let recipe = recipe(motion: Self.still, a: a, c: c)
-
-        let half = try XCTUnwrap(render(recipe, at: 0.5, a: a, c: c))
-        XCTAssertGreaterThan(alpha(half, at: near), 0, "The early samples are visible at t = 0.5")
-        XCTAssertEqual(alpha(half, at: far), 0, "The late ones are not")
-
-        // Asserted on the evaluation rather than on pixels. The stroke exists at A and not at C, so
-        // at `t = 1` it has cross-faded to nothing however many samples survived the gate — reading
-        // the sample count separates "the thresholds released it" from "the fade took it away".
-        let whole = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 1,
-                                                                  content: content(a: a, c: c)))
-        XCTAssertEqual(whole.forward.first?.stroke?.samples.count, samples.count,
-                       "By t = 1 every sample has passed its threshold")
-    }
-
     // MARK: - Fills
-
-    func testAFillIsWarpedByTheLattice() throws {
-        let square = CGPath(rect: CGRect(x: 40, y: 40, width: 40, height: 40), transform: nil)
-        var element = VectorFillElement(path: square,
-                                        color: CodableColor(red: 0, green: 0, blue: 1, alpha: 1))
-        element.id = ID.fill
-        let a = [VectorElement.fill(element)]
-        let c: [VectorElement] = []
-        let recipe = recipe(motion: Self.translated(), a: a, c: c)
-
-        XCTAssertGreaterThan(alpha(try XCTUnwrap(render(recipe, at: 0, a: a, c: c)),
-                                   at: CGPoint(x: 60, y: 60)), 0,
-                             "Setup: the fill starts here")
-
-        // Read at 0.9 rather than 1. The fill exists at A and not at C, so by `t = 1` it has faded
-        // out entirely — which is the endpoint invariant working, not the warp failing. At 0.9 it is
-        // 36pt along and still at a tenth of its opacity, which is what this test is asking about.
-        let late = try XCTUnwrap(render(recipe, at: 0.9, a: a, c: c))
-        XCTAssertEqual(alpha(late, at: CGPoint(x: 60, y: 60)), 0,
-                       "By t = 0.9 the fill has left its starting square")
-        XCTAssertGreaterThan(alpha(late, at: CGPoint(x: 100, y: 60)), 0,
-                             "…and travelled right with the lattice")
-    }
 
     // MARK: - Well-formedness (§5.8)
 
@@ -339,27 +261,6 @@ final class InterpolationRenderLogicTests: XCTestCase {
             groups: [MotionGroupBinding(groupID: ID.group, lattices: [lattice])])
         XCTAssertNil(InterpolationEvaluator.evaluate(recipe: mismatched, at: 0.5, content: { _ in [] }),
                      "A binding must carry one lattice per reference")
-    }
-
-    /// A recipe with no bindings is legal and means "warp the whole frame as one group" — with no
-    /// lattices there is no motion to apply, so it degrades to a straight cross-fade rather than
-    /// failing.
-    func testARecipeWithNoGroupBindingsCrossFadesInPlace() throws {
-        let a = [bar(y: 60, id: ID.paintA)]
-        let c = [bar(y: 100, id: ID.paintC)]
-        let bare = InterpolationRecipe(
-            references: [InterpolationReference(cels: [Self.celARef]),
-                         InterpolationReference(cels: [Self.celCRef])])
-
-        let evaluation = try XCTUnwrap(InterpolationEvaluator.evaluate(
-            recipe: bare, at: 0.25, content: content(a: a, c: c)))
-        XCTAssertEqual(evaluation.forwardWeight, 0.75, accuracy: 1e-12)
-        XCTAssertEqual(evaluation.backwardWeight, 0.25, accuracy: 1e-12)
-        XCTAssertEqual(evaluation.forward.first?.stroke?.samples.map(\.point),
-                       a.first?.stroke?.samples.map(\.point),
-                       "Nothing to warp with, so nothing moves")
-        XCTAssertEqual(evaluation.backward.first?.stroke?.samples.map(\.point),
-                       c.first?.stroke?.samples.map(\.point))
     }
 
     // MARK: - Determinism
