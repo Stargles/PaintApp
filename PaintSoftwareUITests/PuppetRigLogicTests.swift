@@ -93,6 +93,8 @@ final class PuppetRigLogicTests: XCTestCase {
         let b = try drop(three, at: end)
         let c = try drop(three, at: CGPoint(x: 100, y: 15))
         drag(three, b, from: end, to: target)
+        three.settle()
+        XCTAssertTrue(three.isSettled)
         three.removePin(c)
         XCTAssertFalse(three.isSettled, "a removal unsettles the mesh")
         three.settle()
