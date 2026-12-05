@@ -263,6 +263,18 @@ extension CanvasManager {
         }
     }
 
+    /// **Runs `body` once the held Liquify stroke has ended** — its lift landed, failed or was dropped, it was taken
+    /// back, or it was cancelled — on main, after the ending has returned; answers false and runs nothing when no
+    /// Liquify stroke is held. The stroke holds its cel only for the lift's moment (LIQUIFY.md §8.2), so a save asked
+    /// for meanwhile waits here instead of being refused: a refused save leans on the autosave timer, which may never
+    /// fire before the app leaving the foreground is suspended, and every unsaved edit would wait on it.
+    @discardableResult
+    func whenLiquifyEnds(_ body: @escaping () -> Void) -> Bool {
+        guard heldLiquify != nil else { return false }
+        liquifyEndWaiters.append(body)
+        return true
+    }
+
     /// **An Undo pressed while a Liquify stroke is held takes it back, and the press is spent** — the fill's rule
     /// (`takeBackDrawingFill`): the stroke is the newest thing the artist did and is in no step yet, so the press must
     /// neither wait for its lift (rule 1) nor revert what came before it. True when it took one back.

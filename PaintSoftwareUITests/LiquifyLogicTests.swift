@@ -640,6 +640,51 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(written.positions[0].y, current.positions[0].y, accuracy: 0.0001)
     }
 
+    /// **A save asked for during the lift runs once it lands, and carries every edit** — the app leaving the
+    /// foreground mid-lift (`ContentView.saveIfNeeded` waits through `whenLiquifyEnds`, as here): nothing is written
+    /// while the lift computes, then one save holds the edit made before the stroke and the stroke itself.
+    @MainActor
+    func testASaveAskedForDuringTheLiftRunsWhenItLandsAndCarriesEveryEdit() throws {
+        let (manager, canvas, ink, session, gate) = try heldGesture(gated: true, prior: true)
+        let layerCount = manager.layers.count
+        manager.commitLiquify(session)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".paintproj")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let saved = expectation(description: "the waiting save ran and landed")
+        var started = false
+        XCTAssertTrue(manager.whenLiquifyEnds {
+            started = true
+            XCTAssertNotEqual(ProjectStore.save(manager, to: url) { _ in saved.fulfill() }, .refused)
+        }, "a stroke is held, so the save waits")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertFalse(started, "the save waits while the lift computes")
+        gate.signal()
+        wait(for: [saved], timeout: 30)
+        XCTAssertNil(manager.heldLiquify)
+        let reopened = try XCTUnwrap(ProjectStore.load(from: url))
+        XCTAssertEqual(reopened.layers.count, layerCount, "the edit made before the stroke was saved")
+        let savedCanvas = try XCTUnwrap(reopened.layers.first { $0.id == session.layerID }?.cels.first { $0.id == session.celID }?.vector)
+        let written = try XCTUnwrap(savedCanvas.elements.first?.stroke?.samples)
+        XCTAssertNotEqual(written, ink.samples, "the stroke itself was saved")
+        let current = try XCTUnwrap(canvas.elements.first?.stroke?.samples)
+        XCTAssertEqual(written.positions.count, current.positions.count)
+        for (w, c) in zip(written.positions, current.positions) {
+            XCTAssertEqual(w.x, c.x, accuracy: 0.0001); XCTAssertEqual(w.y, c.y, accuracy: 0.0001)
+        }
+        XCTAssertFalse(manager.whenLiquifyEnds { XCTFail("nothing is held, so nothing waits") })
+    }
+
+    /// …and a stroke taken back by Undo during its lift still lets the waiting save run.
+    @MainActor
+    func testASaveWaitingOnALiftTakenBackStillRuns() throws {
+        let (manager, _, _, session, _) = try heldGesture(gated: true)
+        manager.commitLiquify(session)
+        let ran = expectation(description: "the waiting save ran")
+        XCTAssertTrue(manager.whenLiquifyEnds { ran.fulfill() })
+        manager.undo()
+        wait(for: [ran], timeout: 5)
+    }
+
     /// The live lane: ticks offered while one is in flight are coalesced into the next — every dab applied once, none
     /// dropped — the shown picture is the screen-sized grid, and no tick writes the cel.
     @MainActor

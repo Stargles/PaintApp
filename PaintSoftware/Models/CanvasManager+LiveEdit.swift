@@ -357,7 +357,8 @@ extension CanvasManager {
     /// which takes the picture down, and publishes once so it re-cuts without the hold's host.
     func endLiveEdit(beforeNotify: () -> Void = {}) {
         guard liveEdit != nil else { return }
-        if liveEdit?.liquify != nil {
+        let endsLiquify = liveEdit?.liquify != nil
+        if endsLiquify {
             MainActor.assumeIsolated { liquifyPictures.cancel(); liquifyLift.cancel() }
         }
         liveEdit = nil
@@ -367,6 +368,13 @@ extension CanvasManager {
         beforeNotify()
         onHeldPictureMoved?()
         objectWillChange.send()
+        // What waited for the stroke (a save, `whenLiquifyEnds`) runs on the next turn of main, after whatever
+        // ended it — a lift's landing registers its undo step before it gets here — has returned.
+        if endsLiquify, !liquifyEndWaiters.isEmpty {
+            let waiters = liquifyEndWaiters
+            liquifyEndWaiters = []
+            DispatchQueue.main.async { waiters.forEach { $0() } }
+        }
     }
 
     /// **Lets a held pose go without a word, and answers it** — for the two ends that publish anyway:

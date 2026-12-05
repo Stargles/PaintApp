@@ -77,15 +77,13 @@ final class PuppetWarpLogicTests: XCTestCase {
         XCTAssertEqual(moved.color, arm.color)
         XCTAssertEqual(moved.brush, arm.brush)
         let warp = try XCTUnwrap(lastWarp)
-        // Every lifted sample lands at the bend's map of it, in order (VectorWarp may add points between
-        // them where the map bends until LIQUIFY L3's points-only VectorWarp lands; then the counts match).
-        var cursor = moved.samples.positions.startIndex
-        for p in arm.samples.positions {
+        // Every sample lands at the bend's map of it, one for one: VectorWarp moves points and adds none
+        // (owner, Dec 4; points-only since LIQUIFY L2).
+        XCTAssertEqual(moved.samples.positions.count, arm.samples.positions.count, "the bend added or dropped samples")
+        for (index, (p, landed)) in zip(arm.samples.positions, moved.samples.positions).enumerated() {
             let expected = warp.map(p)
-            guard let hit = moved.samples.positions[cursor...].firstIndex(where: {
-                abs($0.x - expected.x) < 1e-6 && abs($0.y - expected.y) < 1e-6
-            }) else { return XCTFail("sample \(p) did not land at \(expected)") }
-            cursor = hit + 1
+            XCTAssertLessThan(hypot(landed.x - expected.x, landed.y - expected.y), 1e-6,
+                              "sample \(index) \(p) landed at \(landed), not \(expected)")
         }
         XCTAssertLessThan(hypot(warp.map(end).x - 54, warp.map(end).y - 8), 0.01, "the dragged pin's point followed it")
         XCTAssertLessThan(hypot(warp.map(held).x - held.x, warp.map(held).y - held.y), 0.01, "the held pin's point stayed")

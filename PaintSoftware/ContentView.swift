@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum AppScreen {
     case gallery
@@ -244,6 +245,23 @@ struct ContentView: View {
 
     private func saveIfNeeded(intent: SaveIntent, completion: (@MainActor () -> Void)? = nil) {
         let manager = canvasManager
+        // A Liquify stroke holds its cel until its lift lands, a moment later, off main (LIQUIFY.md §8.2). The save
+        // waits for it rather than being refused: this may be the app leaving the foreground, where a refused save
+        // leans on an autosave timer that suspension can outrun. A background task keeps the app awake meanwhile;
+        // the save's own (`ProjectStore.save`) takes over once it starts.
+        if screen == .editor, manager.heldLiquify != nil {
+            let app = UIApplication.shared
+            var task = UIBackgroundTaskIdentifier.invalid
+            func release() { if task != .invalid { app.endBackgroundTask(task); task = .invalid } }
+            task = app.beginBackgroundTask(withName: "save after Liquify") { release() }
+            let waits = manager.whenLiquifyEnds {
+                defer { release() }
+                guard canvasManager === manager else { return }
+                saveIfNeeded(intent: intent, completion: completion)
+            }
+            if waits { return }
+            release()
+        }
         // The third condition is CANVAS_RESIZE.md §5 rule 12: no save may *start* while a canvas
         // resize is in flight, or the package written is half old-size and half new. See
         // `ScenePhaseSaveGate.mayStartSave` for why that document opens rather than failing.

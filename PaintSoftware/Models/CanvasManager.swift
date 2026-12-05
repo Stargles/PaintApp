@@ -1148,6 +1148,8 @@ final class CanvasManager: ObservableObject {
     lazy var liquifyLift: LatestWins = MainActor.assumeIsolated {
         LatestWins(scheduler: .shared, key: JobKey("liquify lift", ObjectIdentifier(self)), name: "liquify lift")
     }
+    /// What waits for the held Liquify stroke to end (`whenLiquifyEnds`), run by `endLiveEdit`.
+    var liquifyEndWaiters: [() -> Void] = []
     var liveEdit: HeldEdit?
 
     /// The held grade as the docked controls show it — observed by those controls and by nothing
