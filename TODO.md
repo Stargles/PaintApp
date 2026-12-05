@@ -336,7 +336,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     others stay put, tap a pin to remove it, commit with a button, one undo step.** No rotate handle. Reuse the
     ARAP solver (vector interpolation's lattice+ARAP) and Liquify's raster warp; build no second deformer. Owner
     order: **after the scheduler**, beside (11). **Dec 4: all five open questions answered — docs/PUPPET_WARP.md §1.** **Spec: [docs/PUPPET_WARP.md](docs/PUPPET_WARP.md)** (Dec 4) — owner questions
-    Q1–Q5 in its §8; L1 is merged, so it can start — waits for a free worker slot.
+    Q1–Q5 in its §8. **P1–P2 merged Dec 5 (`1e5a84a9`)**: `ARAPSolve` (the one ARAP loop), `PuppetRig`, vector Puppet's
+    lane and commit (no UI yet). **P4 (the Move mode, pins, Stiffness) with a worker** on `tmp/dec5-puppet4`; P3 (raster) next.
 
 ## Open reports and asks
 
