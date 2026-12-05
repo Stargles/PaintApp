@@ -41,7 +41,7 @@ DD=${DD:-$OUT/dd}
 PATCH_BASE=${PATCH_BASE:-$HERE/base-probe.patch}
 PATCH_BRANCH=${PATCH_BRANCH:-$HERE/branch-probe.patch}
 ROUNDS=${ROUNDS:-2}
-MODES=${MODES:-"playback scrub edit fill effect"}
+MODES=${MODES-"playback scrub edit fill effect"}   # set but empty runs no mode (not the default)
 patch_of() { [ "$1" = base ] && echo "$PATCH_BASE" || echo "$PATCH_BRANCH"; }
 patched_files() { sed -n "s|^+++ b/||p" "$(patch_of "$1")"; }
 mkdir -p "$OUT" "$DD"
@@ -185,7 +185,9 @@ if [ ! -f "$OUT/warmed" ]; then
     touch "$OUT/warmed"
 fi
 
-for r in $(seq 1 "$ROUNDS"); do
+r=0
+while [ "$r" -lt "$ROUNDS" ]; do   # not `seq 1 $ROUNDS`: macOS seq counts down, so ROUNDS=0 ran rounds 1 and 0
+    r=$((r + 1))
     for mode in $MODES; do
         for t in base branch; do
             label=${t}_${mode}_r$r
