@@ -1753,7 +1753,7 @@ change.
 (1) `sandwichEngagesOnCanvas` gains `|| isPlaying` — asked of playback, not of `layers × canvasBytes > budget` (the flat row
 is right at rest, and the paths must not swap as a layer is added). (2) A blanked host asks for no rasterize
 (`DeferredVectorRender.Step.blankedByTheComposite`, `LayerHostView.setBlanked`), extended to `isHidden` (TODO (58): MEASURED
-63 renders over twelve steps with every layer hidden). (3) No mid-stroke pre-warm while playing (MEASURED 50 rebuilds in four
+63 renders over twelve steps with every layer hidden), and the live pair's active picture asks for none of a hidden layer (`liveActivePicture`, Dec 5: MEASURED 12 renders over the same twelve steps, iPad 9 simulator, once TODO (18)'s let-go evicted the memo it had been hitting — 0 after). (3) No mid-stroke pre-warm while playing (MEASURED 50 rebuilds in four
 seconds before). A bake miss cannot freeze an unbaked scene: `updateSandwich` returns before blanking while `sandwichFull` is
 nil, and an unreached frame shows the previous one (RENDER §2.10).
 

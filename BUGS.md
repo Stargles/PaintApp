@@ -10,19 +10,6 @@ registration `onDisappear` still does not clear the site's presented flag, so a 
 (D4 in `CanvasManager.swift` is the first control rendered conditionally) comes back with the host. Next: a UI test
 that opens the popover, hides its host, shows it again, and asserts no popover.
 
-## Stepping over hidden layers walks canvases again: TODO 18's let-go regressed PlaybackBake — December5
-`PlaybackBakeUITests.testSteppingPastHiddenLayersCostsNoCanvasSizedRender` fails **alone** on origin/main `ff6fa719`
-and on the integration branch (iPad 9 simulator, three runs): 12 frame steps with all three layers hidden cost 10–11
-canvas-sized vector renders, where the bound is 0. Bisected (`git bisect run`, `d540267e` good … `395d4f64` bad) to
-**`39543536`** "Bake and playhead let go of layer pictures no frame wanted now draws" (`FrameBaker.letGoOfPicturesNobodyWants`,
-`VectorRenderCache.letGo`, `MemoryBudget.letGo`). The walks are all the **live pair's rebuilds**: `walks:` went
-8,2,2,6 → 18,12,12,6 (total, pair started, pair completed, bake) and `rebuilds:` 4 → 16, so the bake walks nothing new
-and every step re-mints the pair, which walks a hidden layer's cel the let-go just evicted. Before `39543536` the same
-rebuilds hit the memo. Not yet understood: `leafSnapshots` already skips hidden leaves, so which part of the pair's
-mint walks them (`LivePictureMint.render`, the active picture, `halvesStillCurrent`) needs a probe. **It blocks staging
-TODO 18**: AGENTS.md wants a full-suite red bisected and fixed before a build reaches the iPad. Evidence:
-`~/PaintWork/dec5-integ-evidence/bisect/` (`summary.txt`, `bake-bisect.log`), `diag/bake.log` (the `walks:` reads).
-
 ## StreamLive: a layer-row tap is lost on a cold first run — December5
 `StreamLiveUITests.testSwitchingToAnotherLayerAndBackKeepsTheStreamFollowing`, 6 iterations on the integration branch:
 the first (cold) iteration's tap on `layerPanel.row.0`, 0.36 s after the layers button opened the rail, selected nothing
