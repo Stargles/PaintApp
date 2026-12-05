@@ -60,7 +60,7 @@ final class VectorTextPersistenceLogicTests: XCTestCase {
                                         CGPoint(x: 39, y: 30), CGPoint(x: 15, y: 18)],
                               mode: .affine, autoSize: false)
         return VectorTextElement(id: id, recipe: recipe, frame: frame,
-                                 motionGroupID: UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
+                                 animationGroupID: UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
     }
 
     /// One-word tag per kind, so an expected z-order reads as a literal in the assertions.
@@ -118,7 +118,7 @@ final class VectorTextPersistenceLogicTests: XCTestCase {
         let element = try XCTUnwrap(decoded.texts.first)
 
         XCTAssertEqual(element.id, original.id)
-        XCTAssertEqual(element.motionGroupID, original.motionGroupID)
+        XCTAssertEqual(element.animationGroupID, original.animationGroupID)
         XCTAssertEqual(element.recipe.string, "Two\nLines")
         XCTAssertEqual(element.recipe.font.familyName, "Helvetica Neue")
         XCTAssertEqual(element.recipe.font.faceName, "HelveticaNeue-BoldItalic")

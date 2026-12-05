@@ -221,9 +221,8 @@ final class VectorDuplicateLogicTests: XCTestCase {
         pasteboard.items = []
         defer { pasteboard.items = [] }
         let (source, index, vector) = fixture()
-        let animationGroup = UUID(), motionGroup = UUID()
+        let animationGroup = UUID()
         source.animationGroups = [AnimationGroup(id: animationGroup, displayName: "Source pose", tagColor: black())]
-        source.motionGroups = [MotionGroup(id: motionGroup, displayName: "Source correspondence", tagColor: black())]
         var fill = VectorFillElement(path: CGPath(rect: CGRect(x: 6, y: 6, width: 48, height: 48), transform: nil),
                                      color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1))
         var line = stroke(from: CGPoint(x: 12.125, y: 20.125), to: CGPoint(x: 46.125, y: 20.125), size: 6)
@@ -238,8 +237,8 @@ final class VectorDuplicateLogicTests: XCTestCase {
             UIImage(cgImage: raw, scale: 2, orientation: .right), using: pictureOwner),
             transform: LayerTransform(position: CGPoint(x: 42, y: 40), scale: 10, rotation: 0))
         fill.animationGroupID = animationGroup
-        line.animationGroupID = animationGroup; line.motionGroupID = motionGroup
-        text.animationGroupID = animationGroup; text.motionGroupID = motionGroup
+        line.animationGroupID = animationGroup
+        text.animationGroupID = animationGroup
         picture.animationGroupID = animationGroup
         vector.restoreElements([.fill(fill), .stroke(line), .text(text), .image(picture)], changedInk: nil)
         let sourceIDs = Set(vector.elements.map(\.id))
@@ -282,8 +281,6 @@ final class VectorDuplicateLogicTests: XCTestCase {
         XCTAssertEqual(copied.strokes.first?.samples.positions, line.samples.positions, "the pasted line is editable geometry")
         XCTAssertTrue(sourceIDs.isDisjoint(with: Set(copied.elements.map(\.id))), "each incoming object has a fresh identity")
         XCTAssertFalse(copied.elements.contains { $0.isMoved(by: .group(animationGroup)) }, "incoming objects leave the source animation group")
-        XCTAssertNil(copied.strokes.first?.motionGroupID, "the incoming stroke leaves the source interpolation group")
-        XCTAssertNil(copied.elements.compactMap(\.text).first?.motionGroupID, "the incoming text leaves the source interpolation group")
         XCTAssertEqual(destination.history.undoStack.count, 1, "the insertion is one priced history action")
         let minimumRetainedBytes = 4096 + picture.source.logicalPayloadBytes + line.samples.positions.count * MemoryLayout<CGPoint>.stride
             + fill.pathData.count + text.recipe.string.utf8.count

@@ -56,7 +56,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
         VectorStroke(id: id, brush: Self.brush, color: color, size: size, opacity: 1,
                      samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) },
                                             channels: .pressureOnly),
-                     composite: composite, lattice: nil, motionGroupID: nil,
+                     composite: composite, lattice: nil,
                      visibilityThreshold: visibilityThreshold,
                      sampleVisibilityThresholds: sampleVisibilityThresholds)
     }
@@ -68,11 +68,8 @@ final class InterpolationRenderLogicTests: XCTestCase {
                        composite: composite))
     }
 
-    /// A recipe over two references, with one motion group whose lattice moves by `motion`.
-    ///
-    /// Every stroke in these fixtures is *untagged*, which is deliberate: it exercises the rule that
-    /// content with no `motionGroupID` rides the first binding, and that rule is what makes Phase 4's
-    /// single automatic whole-layer group work at all.
+    /// A recipe over two references, with a whole-frame lattice track that moves by `motion` (read
+    /// only by local edits on a Generate recipe until step 5 re-bases them).
     private func recipe(motion: (Lattice) -> Lattice,
                         a: [VectorElement], c: [VectorElement],
                         localEdits: [LocalEdit] = []) -> InterpolationRecipe {
@@ -87,7 +84,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
                          InterpolationReference(cels: [Self.celCRef])],
             t: 0,
             mode: .generate,
-            groups: [MotionGroupBinding(groupID: ID.group, lattices: [rest, motion(rest)])],
+            lattices: [rest, motion(rest)],
             localEdits: localEdits)
     }
 
@@ -229,8 +226,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let c = [bar(y: 80, id: ID.paintC)]
         let edit = LocalEdit(id: ID.localEdit,
                              stroke: stroke([CGPoint(x: 60, y: 80), CGPoint(x: 100, y: 80)],
-                                            id: ID.eraser, size: 30, composite: .erase),
-                             groupID: nil)
+                                            id: ID.eraser, size: 30, composite: .erase))
         let withoutEdit = recipe(motion: Self.still, a: a, c: c)
         let withEdit = recipe(motion: Self.still, a: a, c: c, localEdits: [edit])
 
@@ -258,9 +254,9 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let mismatched = InterpolationRecipe(
             references: [InterpolationReference(cels: [Self.celARef]),
                          InterpolationReference(cels: [Self.celCRef])],
-            groups: [MotionGroupBinding(groupID: ID.group, lattices: [lattice])])
+            lattices: [lattice])
         XCTAssertNil(InterpolationEvaluator.evaluate(recipe: mismatched, at: 0.5, content: { _ in [] }),
-                     "A binding must carry one lattice per reference")
+                     "A track must carry one lattice per reference")
     }
 
     // MARK: - Determinism

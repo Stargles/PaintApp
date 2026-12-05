@@ -157,8 +157,8 @@ final class InbetweenSeamLogicTests: XCTestCase {
         let (manager, cels, layer) = manager()
         XCTAssertNil(manager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1))
         XCTAssertNotNil(manager.layers[layer].cels[1].interpolation, "the recipe is written at once")
-        XCTAssertTrue(manager.layers[layer].cels[1].interpolation?.groups.isEmpty == true,
-                      "Generate registers no motion groups any more")
+        XCTAssertTrue(manager.layers[layer].cels[1].interpolation?.lattices.isEmpty == true,
+                      "Generate registers no lattice track")
         let standIn = try derived(manager)
         XCTAssertTrue(standIn.isProvisional, "the span is still building: the stand-in shows")
         settle(manager)

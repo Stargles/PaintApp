@@ -58,7 +58,7 @@ final class ValueRecordingLogicTests: XCTestCase {
     // MARK: - Resampling
 
     /// **The stop count comes from the take's duration and the document's rate**, which is §5's whole
-    /// correction to `GuidePath.spacingCurve`'s fixed 33: that one is normalised and this is not.
+    /// correction to the old guides' fixed 33 (`GuidePath.spacingCurve`, removed by TODO 40 step 4): that one is normalised and this is not.
     ///
     /// The same take at two rates is two different numbers of keys, and each stop is one document
     /// frame — which is what makes `startFrame + i` the playhead, since playback advances at `fps`

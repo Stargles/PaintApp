@@ -1442,11 +1442,6 @@ final class FrameBaker {
         let shakeAmplitudes: [[Double]]
         let canvasSize: CGSize?
         let canvasPadding: CGFloat
-        /// **Guides, by value.** They are named from a recipe by id and edited in place keeping it,
-        /// which is why `InterpolatedCelIdentity` compares them by value too — and they live on the
-        /// document rather than on any cel, so no `CelStamp` can hold them. One guide reaches every
-        /// in-between that binds it, which is §3.6's own definition of a structural edit.
-        let guides: [GuideStroke]
         let paperColor: Color
         let paperVisible: Bool
         let renderResolution: RenderResolution
@@ -1467,7 +1462,6 @@ final class FrameBaker {
             shakeAmplitudes = manager.layers.map { [$0.shakeX, $0.shakeY, $0.shakeRotation] }
             canvasSize = manager.canvasSize
             canvasPadding = manager.canvasPadding
-            guides = manager.guideStrokes
             paperColor = manager.canvasBackgroundColor
             paperVisible = manager.isCanvasBackgroundVisible
             renderResolution = manager.renderResolution

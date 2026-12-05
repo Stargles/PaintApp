@@ -153,7 +153,7 @@ final class VectorElementsDeltaLogicTests: XCTestCase {
                                                        channels: [.pressure, .deltaTime, .tiltAltitude, .tiltAzimuth]))
         rich.precise = true
         rich.composite = .erase
-        rich.motionGroupID = UUID(); rich.animationGroupID = UUID()
+        rich.animationGroupID = UUID()
         rich.lattice = DabLattice(samples: StrokeSamples([VectorSample(x: 1.0000003, y: 2.2, pressure: 0.4123456)], channels: .pressureOnly),
                                   parameters: [0, 1.2345678, 2], precise: true)
         old.append(.stroke(rich))

@@ -54,7 +54,6 @@ final class EditorStateLogicTests: XCTestCase {
                                         typography: Typography(pointSize: 90, tracking: 3, lineHeightMultiple: 1.4,
                                                                lineSpacing: 5, paragraphSpacing: 9, alignment: .center),
                                         color: CodableColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1))
-        manager.showMotionGroupOverlay = false                           // H2
         manager.colorPanel.pickerType = .triangle                        // J1
         manager.colorPanel.recordPainted(.orange)                        // J2
         manager.colorPanel.selectedPaletteID = paletteID                 // J4
@@ -117,7 +116,6 @@ final class EditorStateLogicTests: XCTestCase {
         XCTAssertEqual(FillToolManifest(mode: reopened.fillMode, settings: reopened.fillSettings),
                        FillToolManifest(mode: manager.fillMode, settings: manager.fillSettings), "Every fill setting")
         XCTAssertEqual(reopened.textRecipe, manager.textRecipe.styleOnly, "The text tool's style, without the words")
-        XCTAssertFalse(reopened.showMotionGroupOverlay)
         XCTAssertEqual(reopened.colorPanel.pickerType, .triangle)
         XCTAssertEqual(reopened.colorPanel.recentColors.map(\.hex), [Color.orange.hexString])
         XCTAssertEqual(reopened.colorPanel.selectedPaletteID, paletteID)

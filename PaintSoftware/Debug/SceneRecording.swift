@@ -18,7 +18,7 @@ import CoreGraphics
 ///
 /// **These events carry the scene**, each written only when its text changed (never per frame):
 /// - `scene` — the document: every layer (index first, `cels` as a count), every folder, view presets,
-///   motion and animation groups, guide strokes, the active layer, project, canvas, fps, background,
+///   animation groups, the active layer, project, canvas, fps, background,
 ///   playback.
 /// - `celTable` — one layer's cels, by layer id, apart from `scene` so a 1000-cel scene does not
 ///   rewrite its whole timeline each time an opacity slider moves.
@@ -52,7 +52,7 @@ nonisolated enum SceneReflection {
     /// type fails `SceneRecordingLogicTests` until it is either reflected or added here with a reason.
     static let payloadClasses: Set<String> = ["RasterLayerTexture", "RasterSource", "VectorCanvas", "ThumbnailTile", "UIImage"]
 
-    /// Arrays longer than this are written as `{"$count":n}` — a guide stroke's samples, a lookup table.
+    /// Arrays longer than this are written as `{"$count":n}` — a long stroke's samples, a lookup table.
     static let arrayCap = 512
     /// A cel table's cap: a real scene is 300–1000 cels a layer (AGENTS.md).
     static let celCap = 100_000
@@ -233,8 +233,6 @@ nonisolated struct SceneCapture: @unchecked Sendable {
     var viewPresets: [ViewPreset]
     var activeViewPresetIndex: Int
     var currentLayerIndex: Int
-    var motionGroups: [MotionGroup]
-    var guideStrokes: [GuideStroke]
     var animationGroups: [AnimationGroup]
     var editor: EditorStateManifest
     var tools: SceneTools
@@ -316,9 +314,7 @@ nonisolated struct SceneCapture: @unchecked Sendable {
             ("folders", .raw(folderRows)),
             ("viewPresets", .raw(SceneReflection.json(viewPresets))),
             ("activeViewPresetIndex", .int(activeViewPresetIndex)),
-            ("motionGroups", .raw(SceneReflection.json(motionGroups))),
             ("animationGroups", .raw(SceneReflection.json(animationGroups))),
-            ("guideStrokes", .raw(SceneReflection.json(guideStrokes))),
             ("pendingMergeConfirmation", .raw(SceneReflection.json(pendingMergeConfirmation as Any))),
             ("pendingBake", .raw(SceneReflection.json(pendingBake as Any)))
         ]
@@ -566,7 +562,7 @@ extension CanvasManager {
                 isPlaying: isPlaying, renderResolution: renderResolution.rawValue),
             layers: layers, folders: folders, viewPresets: viewPresets,
             activeViewPresetIndex: activeViewPresetIndex, currentLayerIndex: currentLayerIndex,
-            motionGroups: motionGroups, guideStrokes: guideStrokes, animationGroups: animationGroups,
+            animationGroups: animationGroups,
             editor: state, tools: state.tools,
             pendingMergeConfirmation: pendingMergeConfirmation, pendingBake: pendingBake,
             bake: recordedBakeBar(), selection: recordedSelection(), undo: history.stackSnapshot())

@@ -8,7 +8,7 @@ import UIKit
 ///    project that never uses interpolation writes exactly the bytes it used to. The repo's whole
 ///    persistence discipline rests on that, and a regression is invisible until someone opens an old
 ///    file.
-/// 2. **Round-trip fidelity.** A recipe — references, lattices, groups, guides, local edits,
+/// 2. **Round-trip fidelity.** A recipe — references, its lattice track, local edits,
 ///    visibility thresholds — survives save→load with nothing quietly dropped or approximated. The
 ///    lattice cases matter most: its encoding deliberately *omits* the rest configuration and
 ///    reconstructs it, so "unchanged" is a claim about a reconstruction, not a copy.
@@ -86,18 +86,17 @@ final class InterpolationModelLogicTests: XCTestCase {
                        "An ordinary stroke's payload must carry no interpolation key")
     }
 
-    /// The decode half: a payload written before these fields existed still loads, with all three
+    /// The decode half: a payload written before these fields existed still loads, with both
     /// absent rather than throwing `keyNotFound`.
-    func testStrokeSavedBeforeInterpolationDecodesWithNoTagOrThresholds() throws {
+    func testStrokeSavedBeforeInterpolationDecodesWithNoThresholds() throws {
         let legacy = try encoded(sampleStroke())
         let decoded = try JSONDecoder().decode(VectorStroke.self, from: legacy)
-        XCTAssertNil(decoded.motionGroupID)
         XCTAssertNil(decoded.visibilityThreshold)
         XCTAssertNil(decoded.sampleVisibilityThresholds)
     }
 
-    /// The same contract one level up: a manifest from a project that never interpolated carries no
-    /// registry keys, so an existing project's `manifest.json` is unchanged by this phase.
+    /// The same contract one level up: a manifest carries none of the old engine's registries (motion
+    /// groups and guides, removed by INTERPOLATION_V2 §7 step 4).
     func testManifestOmitsInterpolationRegistriesWhenEmpty() throws {
         let manifest = ProjectManifest(id: UUID(), name: "Untouched", canvasWidth: 64, canvasHeight: 64,
                                        fps: 24, layers: [], modifiedAt: Date())
@@ -113,8 +112,7 @@ final class InterpolationModelLogicTests: XCTestCase {
                                        fps: 24, layers: [], modifiedAt: Date())
         let original = try encoded(manifest)
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
-        let keys = ["customBrushes", "folders", "viewPresets", "motionGroups", "guideStrokes",
-                    "animationGroups"]
+        let keys = ["customBrushes", "folders", "viewPresets", "animationGroups"]
         for key in keys { object.removeValue(forKey: key) }
 
         let omittedData = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
@@ -122,8 +120,6 @@ final class InterpolationModelLogicTests: XCTestCase {
         XCTAssertTrue(omitted.customBrushes.isEmpty)
         XCTAssertTrue(omitted.folders.isEmpty)
         XCTAssertTrue(omitted.viewPresets.isEmpty)
-        XCTAssertTrue(omitted.motionGroups.isEmpty)
-        XCTAssertTrue(omitted.guideStrokes.isEmpty)
         XCTAssertTrue(omitted.animationGroups.isEmpty)
 
         for key in keys { object[key] = [Any]() }
@@ -132,8 +128,6 @@ final class InterpolationModelLogicTests: XCTestCase {
         XCTAssertTrue(decodedEmpty.customBrushes.isEmpty)
         XCTAssertTrue(decodedEmpty.folders.isEmpty)
         XCTAssertTrue(decodedEmpty.viewPresets.isEmpty)
-        XCTAssertTrue(decodedEmpty.motionGroups.isEmpty)
-        XCTAssertTrue(decodedEmpty.guideStrokes.isEmpty)
         XCTAssertTrue(decodedEmpty.animationGroups.isEmpty)
 
         for key in keys {
@@ -142,45 +136,6 @@ final class InterpolationModelLogicTests: XCTestCase {
             let data = try JSONSerialization.data(withJSONObject: nullRegistry, options: [.sortedKeys])
             XCTAssertThrowsError(try JSONDecoder().decode(ProjectManifest.self, from: data),
                                  "A present null \(key) registry is malformed, not absent")
-        }
-    }
-
-    /// MotionGroup has four required fields in the current format. Defaults in its direct
-    /// initializer are for new in-memory groups; malformed persisted fields must fail loudly.
-    func testMotionGroupRequiresEveryCurrentFieldWhenDecoding() throws {
-        let initialized = MotionGroup(displayName: "Defaulted",
-                                      tagColor: CodableColor(red: 1, green: 0, blue: 0, alpha: 1))
-        XCTAssertEqual(initialized.mode, .auto, "The direct initializer keeps its new-group default")
-
-        let data = try encoded(MotionGroup(id: UUID(), displayName: "Moving ink",
-                                           tagColor: CodableColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1),
-                                           mode: .clean))
-        let valid = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let wrongTypes: [String: Any] = [
-            "id": 42,
-            "displayName": 42,
-            "tagColor": "not a color",
-            "mode": 42
-        ]
-
-        for field in ["id", "displayName", "tagColor", "mode"] {
-            var missing = valid
-            missing.removeValue(forKey: field)
-            XCTAssertThrowsError(try JSONDecoder().decode(MotionGroup.self,
-                                                            from: JSONSerialization.data(withJSONObject: missing)),
-                                 "A current MotionGroup missing \(field) must fail")
-
-            var null = valid
-            null[field] = NSNull()
-            XCTAssertThrowsError(try JSONDecoder().decode(MotionGroup.self,
-                                                            from: JSONSerialization.data(withJSONObject: null)),
-                                 "A current MotionGroup with null \(field) must fail")
-
-            var wrongType = valid
-            wrongType[field] = try XCTUnwrap(wrongTypes[field])
-            XCTAssertThrowsError(try JSONDecoder().decode(MotionGroup.self,
-                                                            from: JSONSerialization.data(withJSONObject: wrongType)),
-                                 "A current MotionGroup with the wrong type for \(field) must fail")
         }
     }
 
@@ -243,11 +198,11 @@ final class InterpolationModelLogicTests: XCTestCase {
 
         var recipe = InterpolationRecipe(references: [InterpolationReference(layerID: UUID(), celID: UUID()),
                                                      InterpolationReference(layerID: UUID(), celID: UUID())],
-                                         t: 0.5)
-        recipe.groups = [MotionGroupBinding(groupID: UUID(), lattices: [lattice, expansion.lattice])]
+                                         t: 0.5, mode: .reproject)
+        recipe.lattices = [lattice, expansion.lattice]
 
         let decoded = try JSONDecoder().decode(InterpolationRecipe.self, from: try encoded(recipe))
-        let restored = try XCTUnwrap(decoded.groups.first?.lattices.last)
+        let restored = try XCTUnwrap(decoded.lattices.last)
         let after = restored.warp(restored.embedInRest(probe))
         XCTAssertEqual(after.count, before.count)
         for (a, b) in zip(after, before) {
@@ -261,9 +216,7 @@ final class InterpolationModelLogicTests: XCTestCase {
     /// Everything the recipe carries, through one encode/decode, compared as bytes. Byte comparison
     /// rather than field-by-field because it catches a field nobody thought to assert on.
     func testFullRecipeRoundTripsUnchanged() throws {
-        let groupID = UUID()
         var stroke = sampleStroke()
-        stroke.motionGroupID = groupID
         stroke.visibilityThreshold = 0.35
         stroke.sampleVisibilityThresholds = [0: 0.1, 1: 0.9]
 
@@ -271,12 +224,8 @@ final class InterpolationModelLogicTests: XCTestCase {
             references: [InterpolationReference(layerID: UUID(), celID: UUID()),
                          InterpolationReference(layerID: UUID(), celID: UUID())],
             t: 0.42, mode: .reproject)
-        recipe.groups = [MotionGroupBinding(groupID: groupID,
-                                            lattices: [deformedLattice(), deformedLattice()],
-                                            spacing: SpacingCurve(kind: .sampled, samples: [0, 0.3, 1]),
-                                            guideIDs: [UUID()])]
-        recipe.guideIDs = [UUID()]
-        recipe.localEdits = [LocalEdit(stroke: stroke, groupID: groupID)]
+        recipe.lattices = [deformedLattice(), deformedLattice()]
+        recipe.localEdits = [LocalEdit(stroke: stroke)]
         recipe.spacing = SpacingCurve(kind: .easeInOut)
 
         let original = try encoded(recipe)
@@ -285,7 +234,7 @@ final class InterpolationModelLogicTests: XCTestCase {
 
         // The parts that would be easiest to lose silently, named directly.
         XCTAssertEqual(decoded.mode, .reproject)
-        XCTAssertEqual(decoded.localEdits.first?.stroke.motionGroupID, groupID)
+        XCTAssertEqual(decoded.lattices, recipe.lattices)
         XCTAssertEqual(decoded.localEdits.first?.stroke.visibilityThreshold, 0.35)
         XCTAssertEqual(decoded.localEdits.first?.stroke.sampleVisibilityThresholds?[1], 0.9)
     }
@@ -295,13 +244,12 @@ final class InterpolationModelLogicTests: XCTestCase {
     /// the point of the ordered list is that adding the spline later needs no migration.
     func testFourReferenceRecipeRoundTrips() throws {
         let references = (0..<4).map { _ in InterpolationReference(layerID: UUID(), celID: UUID()) }
-        var recipe = InterpolationRecipe(references: references, t: 0.7)
-        recipe.groups = [MotionGroupBinding(groupID: UUID(),
-                                            lattices: (0..<4).map { _ in deformedLattice() })]
+        var recipe = InterpolationRecipe(references: references, t: 0.7, mode: .reproject)
+        recipe.lattices = (0..<4).map { _ in deformedLattice() }
 
         let decoded = try JSONDecoder().decode(InterpolationRecipe.self, from: try encoded(recipe))
         XCTAssertEqual(decoded.references.count, 4)
-        XCTAssertEqual(decoded.groups.first?.lattices.count, 4)
+        XCTAssertEqual(decoded.lattices.count, 4)
         XCTAssertTrue(decoded.isWellFormed,
                       "One lattice per reference is what well-formed means, at two references or at four")
     }
@@ -338,96 +286,12 @@ final class InterpolationModelLogicTests: XCTestCase {
         XCTAssertEqual(curve.eased(0.5), 0.25, accuracy: 1e-12)
     }
 
-    /// A half-recorded guide should not break the frame it drives.
+    /// A sampled curve with too few samples to describe one should not break the frame.
     func testSampledSpacingWithTooFewSamplesFallsBackToLinear() {
         XCTAssertEqual(SpacingCurve(kind: .sampled, samples: [0.5]).eased(0.3), 0.3, accuracy: 1e-12)
     }
 
-    func testGroupSpacingOverridesTheRecipes() {
-        let groupID = UUID()
-        var recipe = InterpolationRecipe(references: [], t: 0.5, spacing: SpacingCurve(kind: .easeIn))
-        recipe.groups = [MotionGroupBinding(groupID: groupID, spacing: SpacingCurve(kind: .easeOut))]
-        XCTAssertEqual(recipe.easedT(forGroup: groupID), 0.75, accuracy: 1e-12, "The group's own curve wins")
-        XCTAssertEqual(recipe.easedT(forGroup: nil), 0.25, accuracy: 1e-12, "With no group, the recipe's applies")
-    }
-
-    // MARK: - Guides
-
-    func testGuideWithNoBoundGroupsDrivesEveryGroup() {
-        let interval = KeyframeInterval(start: CelRef(layerID: UUID(), celID: UUID()),
-                                        end: CelRef(layerID: UUID(), celID: UUID()))
-        let wholeFrame = GuideStroke(interval: interval)
-        XCTAssertTrue(wholeFrame.drives(UUID()), "An empty binding set means the whole frame — PLAN §10 decision 6")
-
-        let bound = UUID()
-        let specific = GuideStroke(interval: interval, boundGroups: [bound])
-        XCTAssertTrue(specific.drives(bound))
-        XCTAssertFalse(specific.drives(UUID()))
-    }
-
-    func testGuideRoundTripsItsTimedSamples() throws {
-        let guide = GuideStroke(samples: [TimedSample(x: 1, y: 2, pressure: 0.4, time: 0),
-                                          TimedSample(x: 9, y: 8, pressure: 0.7, time: 0.125)],
-                                interval: KeyframeInterval(start: CelRef(layerID: UUID(), celID: UUID()),
-                                                           end: CelRef(layerID: UUID(), celID: UUID())),
-                                boundGroups: [UUID()], role: .timing)
-        let original = try encoded(guide)
-        XCTAssertEqual(try encoded(try JSONDecoder().decode(GuideStroke.self, from: original)), original)
-    }
-
     // MARK: - Undo
-
-    /// The mapping PLAN §9 asks for, at the one place it is *not* free: a stroke's tag lives inside
-    /// `VectorCanvas`, which a `StructureSnapshot` shares rather than copies, so retagging needs the
-    /// display list snapshotted too. If this passes, the bracket is doing that.
-    func testUndoOfAGroupRetagRestoresThePreviousAssignment() throws {
-        let manager = CanvasFixture.manager(layerCount: 1)
-        manager.addVectorLayer()
-        let canvas = try XCTUnwrap(manager.layers[1].cels[0].vector)
-
-        let first = UUID(), second = UUID()
-        var strokeA = sampleStroke(id: first)
-        let originalGroup = manager.addMotionGroup(name: "Torso",
-                                                   tagColor: CodableColor(red: 1, green: 0, blue: 0, alpha: 1))
-        strokeA.motionGroupID = originalGroup.id
-        canvas.addStroke(strokeA)
-        canvas.addStroke(sampleStroke(id: second))
-
-        let arm = manager.addMotionGroup(name: "Arm",
-                                         tagColor: CodableColor(red: 0, green: 0, blue: 1, alpha: 1))
-        manager.setMotionGroup(arm.id, forStrokeIDs: [first, second])
-        XCTAssertEqual(canvas.strokes.map(\.motionGroupID), [arm.id, arm.id], "Setup: both strokes retagged")
-
-        manager.undo()
-        XCTAssertEqual(canvas.strokes.map(\.motionGroupID), [originalGroup.id, nil],
-                       "Undo must restore each stroke's previous tag, including the one that had none")
-
-        manager.redo()
-        XCTAssertEqual(canvas.strokes.map(\.motionGroupID), [arm.id, arm.id], "Redo reapplies the tag")
-    }
-
-    /// Deleting a group is one action spanning two tiers — the registry and every stroke carrying
-    /// the tag — so it has to be one undo step, not two.
-    func testDeletingAGroupClearsItsTagsAndUndoesAsOneStep() throws {
-        let manager = CanvasFixture.manager(layerCount: 1)
-        manager.addVectorLayer()
-        let canvas = try XCTUnwrap(manager.layers[1].cels[0].vector)
-
-        let group = manager.addMotionGroup(name: "Cape",
-                                           tagColor: CodableColor(red: 0, green: 1, blue: 0, alpha: 1))
-        let strokeID = UUID()
-        canvas.addStroke(sampleStroke(id: strokeID))
-        manager.setMotionGroup(group.id, forStrokeIDs: [strokeID])
-
-        manager.removeMotionGroup(group.id)
-        XCTAssertTrue(manager.motionGroups.isEmpty)
-        XCTAssertNil(canvas.strokes.first?.motionGroupID, "Deleting a group must not leave a dangling tag")
-
-        manager.undo()
-        XCTAssertEqual(manager.motionGroups.map(\.id), [group.id])
-        XCTAssertEqual(canvas.strokes.first?.motionGroupID, group.id,
-                       "One undo restores both the group and the tag — they were one action")
-    }
 
     /// A slider drag is one step regardless of how many ticks it emits. The trap PLAN §9 names.
     func testASliderDragRecordsExactlyOneUndoStep() throws {
@@ -446,28 +310,6 @@ final class InterpolationModelLogicTests: XCTestCase {
         manager.undo()
         XCTAssertEqual(manager.layers[0].cels[0].interpolation?.t, 0,
                        "One undo must rewind the whole drag, not the last tick")
-    }
-
-    /// Removing a guide has to take its references with it, or a recipe keeps pointing at something
-    /// that no longer exists.
-    func testDeletingAGuideDropsItsReferencesFromEveryRecipe() throws {
-        let manager = CanvasFixture.manager(layerCount: 1)
-        let layerID = manager.layers[0].id
-        let celID = manager.layers[0].cels[0].id
-        let groupID = UUID()
-
-        let guide = manager.addGuideStroke(
-            GuideStroke(interval: KeyframeInterval(start: CelRef(layerID: layerID, celID: celID),
-                                                   end: CelRef(layerID: layerID, celID: celID))))
-        var recipe = InterpolationRecipe(references: [], t: 0)
-        recipe.guideIDs = [guide.id]
-        recipe.groups = [MotionGroupBinding(groupID: groupID, guideIDs: [guide.id])]
-        manager.setInterpolation(recipe, forCel: celID, inLayer: layerID)
-
-        manager.removeGuideStroke(id: guide.id)
-        XCTAssertTrue(manager.guideStrokes.isEmpty)
-        XCTAssertEqual(manager.layers[0].cels[0].interpolation?.guideIDs, [])
-        XCTAssertEqual(manager.layers[0].cels[0].interpolation?.groups.first?.guideIDs, [])
     }
 
     // MARK: - Cache eviction
@@ -526,39 +368,27 @@ final class InterpolationModelLogicTests: XCTestCase {
     // MARK: - Whole-project persistence
 
     /// The end-to-end case: a project carrying every kind of interpolation state saves and reloads
-    /// with all of it intact. The per-cel recipe travels in its own file, the registries in the
-    /// manifest, and the stroke tags inside the vector payload — three different places, one test.
+    /// with all of it intact. The per-cel recipe travels in its own file and the visibility
+    /// thresholds inside the vector payload — two different places, one test.
     func testProjectWithInterpolationStateSurvivesSaveAndReload() throws {
         let manager = CanvasFixture.manager(layerCount: 1)
         manager.addVectorLayer()
         manager.projectName = "Interpolated"
 
-        let group = manager.addMotionGroup(name: "Torso",
-                                           tagColor: CodableColor(red: 1, green: 0.5, blue: 0, alpha: 1),
-                                           mode: .crossFade)
         let strokeID = UUID()
         var stroke = sampleStroke(id: strokeID)
         stroke.visibilityThreshold = 0.6
         stroke.sampleVisibilityThresholds = [1: 0.8]
         try XCTUnwrap(manager.layers[1].cels[0].vector).addStroke(stroke)
-        manager.setMotionGroup(group.id, forStrokeIDs: [strokeID])
 
         let layerID = manager.layers[1].id
         let celID = manager.layers[1].cels[0].id
         let celRef = CelRef(layerID: layerID, celID: celID)
-        let guide = manager.addGuideStroke(
-            GuideStroke(samples: [TimedSample(x: 0, y: 0, pressure: 1, time: 0),
-                                  TimedSample(x: 30, y: 10, pressure: 1, time: 0.2)],
-                        interval: KeyframeInterval(start: celRef, end: celRef),
-                        boundGroups: [group.id], role: .both))
 
         var recipe = InterpolationRecipe(references: [InterpolationReference(cels: [celRef]),
                                                      InterpolationReference(cels: [celRef])],
-                                         t: 0.375, mode: .generate)
-        recipe.groups = [MotionGroupBinding(groupID: group.id,
-                                            lattices: [deformedLattice(), deformedLattice()],
-                                            guideIDs: [guide.id])]
-        recipe.guideIDs = [guide.id]
+                                         t: 0.375, mode: .reproject)
+        recipe.lattices = [deformedLattice(), deformedLattice()]
         recipe.spacing = SpacingCurve(kind: .easeOut)
         manager.setInterpolation(recipe, forCel: celID, inLayer: layerID)
 
@@ -566,21 +396,16 @@ final class InterpolationModelLogicTests: XCTestCase {
         saveAndWait(manager, to: url)
         let reloaded = try XCTUnwrap(ProjectStore.load(from: url), "The saved package should load")
 
-        XCTAssertEqual(reloaded.motionGroups.map(\.id), [group.id])
-        XCTAssertEqual(reloaded.motionGroups.first?.mode, .crossFade)
-        XCTAssertEqual(reloaded.guideStrokes.map(\.id), [guide.id])
-        XCTAssertEqual(reloaded.guideStrokes.first?.samples.last?.time, 0.2)
-
         let reloadedCel = try XCTUnwrap(reloaded.layers.first { $0.kind == .vector }?.cels.first)
         let reloadedRecipe = try XCTUnwrap(reloadedCel.interpolation, "The recipe must come back")
         XCTAssertEqual(reloadedRecipe.t, 0.375)
         XCTAssertEqual(reloadedRecipe.references.count, 2)
-        XCTAssertEqual(reloadedRecipe.groups.first?.lattices, [deformedLattice(), deformedLattice()],
+        XCTAssertEqual(reloadedRecipe.lattices, [deformedLattice(), deformedLattice()],
                        "Lattices come back exactly, deformation and active cells alike")
         XCTAssertEqual(reloadedRecipe.spacing, SpacingCurve(kind: .easeOut))
 
         let reloadedStroke = try XCTUnwrap(reloadedCel.vector?.strokes.first)
-        XCTAssertEqual(reloadedStroke.motionGroupID, group.id)
+        XCTAssertEqual(reloadedStroke.id, strokeID)
         XCTAssertEqual(reloadedStroke.visibilityThreshold, 0.6)
         XCTAssertEqual(reloadedStroke.sampleVisibilityThresholds?[1], 0.8)
     }
@@ -596,14 +421,11 @@ final class InterpolationModelLogicTests: XCTestCase {
         saveAndWait(manager, to: url)
         let reloaded = try XCTUnwrap(ProjectStore.load(from: url))
 
-        XCTAssertTrue(reloaded.motionGroups.isEmpty)
-        XCTAssertTrue(reloaded.guideStrokes.isEmpty)
         for layer in reloaded.layers {
             for cel in layer.cels {
                 XCTAssertNil(cel.interpolation, "A cel that was never interpolated must load with no recipe")
             }
         }
-        XCTAssertNil(reloaded.layers.first { $0.kind == .vector }?.cels.first?.vector?.strokes.first?.motionGroupID)
     }
 }
 

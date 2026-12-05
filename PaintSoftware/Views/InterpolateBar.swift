@@ -32,17 +32,6 @@ struct InterpolateBar: View {
         VStack(alignment: .leading, spacing: 6) {
             if activeRecipe != nil { timing }
             commandRow
-            // The group controls hang off the bar rather than off a timeline gesture, and go *under*
-            // the settled two rows so neither moves. The row hides itself when there's nothing to
-            // show, so a single-part drawing's bar stays minimal.
-            MotionGroupRow(canvasManager: canvasManager)
-            // Everything about guides — both toggles and the list — on its own row under the groups.
-            // **They were on the command row and had to move**: the trailing cluster grew from
-            // {Commit, Remove} to {Guide, Shape, Commit, Remove} and overran the centred command
-            // group, which the `ZStack` draws last, so on a portrait iPad the Guide button ended up
-            // underneath Reproject and `isHittable` was false. Grouping the guide controls with the
-            // guide list is the bonus.
-            GuideRow(canvasManager: canvasManager)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -224,7 +213,7 @@ struct InterpolateBar: View {
 
     /// The in-between's `t` as the canvas shows it — the slider's held value while a drag holds it.
     private var shownT: CGFloat? {
-        if let held = canvasManager.liveEdit?.interpolation, held.drag == .timing, let t = held.recipe?.t { return t }
+        if let held = canvasManager.liveEdit?.interpolation { return held.recipe.t }
         return activeRecipe?.t
     }
 

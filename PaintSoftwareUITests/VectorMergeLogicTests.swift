@@ -206,24 +206,21 @@ final class VectorMergeLogicTests: XCTestCase {
     /// that belong to the cel the ink came from. Both are re-minted or cleared on the way in.
     func testIncomingElementsAreReIdentifiedAndUntagged() {
         var tagged = Self.stroke(2, y: 34)
-        tagged.motionGroupID = UUID()
         tagged.animationGroupID = UUID()
         var taggedFill = Self.fill()
         taggedFill.animationGroupID = UUID()
         // The survivor's own ink keeps everything: its channels are still on its own cel.
         var keeper = Self.stroke(0)
-        keeper.motionGroupID = UUID()
+        keeper.animationGroupID = UUID()
         let manager = pair(lower: [.stroke(keeper)], upper: [.stroke(tagged), .fill(taggedFill)])
 
         XCTAssertTrue(manager.mergeLayers(manager.layers[0].id, manager.layers[1].id))
 
         let elements = manager.layers[0].cels[0].vector?.elements ?? []
         XCTAssertEqual(elements.count, 3)
-        XCTAssertEqual(elements[0].stroke?.motionGroupID, keeper.motionGroupID,
+        XCTAssertEqual(elements[0].stroke?.animationGroupID, keeper.animationGroupID,
                        "The survivor's own tags are untouched — its cel still owns those groups")
         XCTAssertNotEqual(elements[1].id, tagged.id, "A fresh id for the incoming stroke")
-        XCTAssertNil(elements[1].stroke?.motionGroupID,
-                     "…and no motion group, or it would silently join the survivor's correspondences")
         XCTAssertNil(elements[1].stroke?.animationGroupID,
                      "…and no animation group, or it would silently join the survivor's channels")
         XCTAssertNotEqual(elements[2].id, taggedFill.id, "A fill is re-identified the same way")

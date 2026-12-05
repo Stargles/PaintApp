@@ -384,8 +384,7 @@ final class ARAPLogicTests: XCTestCase {
     /// `icpRestarts: 1` means ICP without a correspondence recovers a rigid motion only
     /// approximately, not exactly — the old 8-way multi-start happened to seed a restart that
     /// landed exactly on this L's 20°, but even eight restarts missed other angles (45°, 120°) by
-    /// tens of points, so "exact" was never really a property of the method. The 1:1 arc-length
-    /// correspondence (tested below) is what now delivers exact recovery, to a far tighter bar.
+    /// tens of points, so "exact" was never really a property of the method.
     ///
     /// Do not "fix" this by restoring `icpRestarts: 8`. Large rotations should instead be recovered
     /// by escalating the search only when a coverage test fails (`VECTOR_INTERPOLATION.md` §4 item 37).
@@ -404,30 +403,7 @@ final class ARAPLogicTests: XCTestCase {
         XCTAssertLessThan(worst, 5, "off by \(worst) on an L 55 across — near, but no longer exact")
     }
 
-    // MARK: - Tier 0: the 1:1 arc-length correspondence
-
-    func testResamplingWalksArcLengthRatherThanIndex() {
-        // Two segments of wildly different length: index-based sampling would put four of five
-        // samples in the first point of travel.
-        let uneven = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 101, y: 0)]
-
-        let resampled = ARAPRegistration.resampleByArcLength(uneven, count: 5)
-
-        XCTAssertEqual(resampled.count, 5)
-        for (i, expected) in [0, 25.25, 50.5, 75.75, 101].enumerated() {
-            XCTAssertEqual(resampled[i].x, CGFloat(expected), accuracy: 1e-9)
-            XCTAssertEqual(resampled[i].y, 0, accuracy: 1e-9)
-        }
-    }
-
-    func testResamplingAZeroLengthStrokeRepeatsItsPointInsteadOfDividingByZero() {
-        let stuck = [CGPoint(x: 7, y: 9), CGPoint(x: 7, y: 9)]
-
-        let resampled = ARAPRegistration.resampleByArcLength(stuck, count: 3)
-
-        XCTAssertEqual(resampled.count, 3)
-        for p in resampled { assertPoint(p, CGPoint(x: 7, y: 9), accuracy: 1e-12) }
-    }
+    // MARK: - The registration cloud
 
     func testSubsamplingThinsEvenlyAndKeepsBothEnds() {
         let ramp = (0..<10).map { CGPoint(x: CGFloat($0), y: 0) }
@@ -439,8 +415,8 @@ final class ARAPLogicTests: XCTestCase {
         XCTAssertEqual(ARAPRegistration.subsampled([], to: 4).count, 0)
     }
 
-    /// The cap governs what *pulls*, not what is measured: motion grouping reads a residual per
-    /// source point, so thinning the fit must not thin the report.
+    /// The cap governs what *pulls*, not what is measured: the result reports a residual per source
+    /// point, so thinning the fit must not thin the report.
     ///
     /// The cap is set low here rather than feeding in a thousand real samples, because this tier
     /// is unoptimised and a big fit costs minutes — the property holds the same at 20 as at 250,
@@ -460,70 +436,6 @@ final class ARAPLogicTests: XCTestCase {
         XCTAssertEqual(result.residuals.count, 120)
         XCTAssertLessThan(result.meanResidual, 1, "and twenty samples were enough to place it")
     }
-
-    func testStrokesArePairedByPositionRatherThanDrawingOrder() {
-        let left = bar(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 0, y: 50), count: 8)
-        let right = bar(from: CGPoint(x: 90, y: 0), to: CGPoint(x: 90, y: 50), count: 8)
-        // Keyframe C holds the same two strokes, recorded in the opposite order.
-        let correspondence = ARAPRegistration.StrokeCorrespondence(source: [left, right],
-                                                                    target: [right, left])
-
-        let pairs = ARAPRegistration.pairings(correspondence, under: .identity)
-
-        XCTAssertEqual(pairs.map(\.target), [1, 0],
-                       "drawing order is not a guarantee between two independently drawn keyframes")
-    }
-
-    /// The other half of `testICPWithoutACorrespondenceRecoversARigidMotionOnlyApproximately`: the
-    /// case the multi-start was buying is the case tier 0 now covers outright, and covers better.
-    /// Without a correspondence this same motion lands 4.93 off; with one, 0.08.
-    func testARigidMotionIsRecoveredFarMoreCloselyOnceThereIsACorrespondence() {
-        let arm = (0..<12).map { CGPoint(x: CGFloat($0) * 5, y: 0) }
-        let upright = (1..<8).map { CGPoint(x: 0, y: CGFloat($0) * 5) }
-        let truth = Similarity(angle: 0.35, scale: 1, translation: CGPoint(x: 22, y: 17))
-        let targetStrokes = [arm.map(truth.applied(to:)), upright.map(truth.applied(to:))]
-        let source = arm + upright
-        let cloud = PointCloudIndex(targetStrokes.flatMap { $0 })
-        let lattice = Lattice(covering: source, targetCellSize: 20, padding: 1)
-
-        let plain = ARAPRegistration.fit(lattice: lattice, source: source, target: cloud)
-        let corresponded = ARAPRegistration.fit(
-            lattice: lattice, source: source, target: cloud,
-            correspondence: ARAPRegistration.StrokeCorrespondence(source: [arm, upright],
-                                                                   target: targetStrokes))
-
-        XCTAssertTrue(corresponded.refined)
-        XCTAssertLessThan(corresponded.meanResidual, plain.meanResidual * 0.2,
-                          "a correspondence leaves no basin to fall into")
-        for (warped, p) in zip(corresponded.warpedSource, source) {
-            assertPoint(warped, truth.applied(to: p), accuracy: 0.5)
-        }
-    }
-
-    /// The sample count is a resolution dial, not a switch that changes the answer. It once was:
-    /// with the direction margin expressed relative to the forward score, this same fixture flipped
-    /// a stroke's direction at 8, 16 and 32 samples but not at 24, turning an exactly-reproducible
-    /// rigid motion into a 46-point error. See `ARAPRegistration.directionMargin`.
-    func testTheFitDoesNotSwingOnHowManySamplesTheCorrespondenceUses() {
-        let arm = (0..<12).map { CGPoint(x: CGFloat($0) * 5, y: 0) }
-        let upright = (1..<8).map { CGPoint(x: 0, y: CGFloat($0) * 5) }
-        let truth = Similarity(angle: 0.35, scale: 1, translation: CGPoint(x: 22, y: 17))
-        let targetStrokes = [arm.map(truth.applied(to:)), upright.map(truth.applied(to:))]
-        let source = arm + upright
-        let lattice = Lattice(covering: source, targetCellSize: 20, padding: 1)
-
-        for samples in [8, 12, 16, 20, 24, 32, 48] {
-            var correspondence = ARAPRegistration.StrokeCorrespondence(source: [arm, upright],
-                                                                        target: targetStrokes)
-            correspondence.samplesPerStroke = samples
-            let result = ARAPRegistration.fit(lattice: lattice, source: source,
-                                              target: PointCloudIndex(targetStrokes.flatMap { $0 }),
-                                              correspondence: correspondence)
-            XCTAssertLessThan(result.meanResidual, 0.1,
-                              "\(samples) samples should describe the same motion as any other count")
-        }
-    }
-
 
     // MARK: - Tier 2: ARAP fit
 
@@ -587,204 +499,6 @@ final class ARAPLogicTests: XCTestCase {
         let landed = result.lattice.warp(lattice.restConfiguration.embedInRest([pinnedSource]))[0]
         XCTAssertLessThan(abs(landed.y - pinnedTarget.y), 6,
                           "a heavily weighted constraint should drag its point most of the way")
-    }
-
-    // MARK: - Motion grouping
-
-    /// A closed rectangle outline as four strokes. A closed, unequal-sided outline pins its own
-    /// position, orientation and scale — which is what makes it a usable stand-in for a drawn body
-    /// part. Loose parallel strokes do not: point-to-point matching slides along them freely, and an
-    /// earlier version of these tests using them let ICP explain two separately-moving bodies as a
-    /// single 153° rotation to within 2.6 points. The grouping was right not to split that; the
-    /// fixture was wrong.
-    private func rectangleBody(at origin: CGPoint, width: CGFloat = 60, height: CGFloat = 30) -> [[CGPoint]] {
-        let a = origin
-        let b = CGPoint(x: origin.x + width, y: origin.y)
-        let c = CGPoint(x: origin.x + width, y: origin.y + height)
-        let d = CGPoint(x: origin.x, y: origin.y + height)
-        return [bar(from: a, to: b, count: 11), bar(from: b, to: c, count: 7),
-                bar(from: c, to: d, count: 11), bar(from: d, to: a, count: 7)]
-    }
-
-    /// A closed triangle outline as three strokes — a body the rectangle cannot be confused with.
-    private func triangleBody(at origin: CGPoint, size: CGFloat = 44) -> [[CGPoint]] {
-        let a = origin
-        let b = CGPoint(x: origin.x + size, y: origin.y + 6)
-        let c = CGPoint(x: origin.x + size * 0.35, y: origin.y + size * 0.8)
-        return [bar(from: a, to: b, count: 11), bar(from: b, to: c, count: 9), bar(from: c, to: a, count: 9)]
-    }
-
-    private func moved(_ strokes: [[CGPoint]], by delta: CGPoint) -> [[CGPoint]] {
-        strokes.map { $0.map { CGPoint(x: $0.x + delta.x, y: $0.y + delta.y) } }
-    }
-
-    func testTwoBodiesMovingDifferentlySplitIntoExactlyTwoGroups() {
-        // One body moves along the line joining them, the other stays put. Motion along that line
-        // changes the distance between the two bodies, which no single rigid motion can explain, so
-        // the fit is forced to split. (A sideways or opposing move would fit as one rigid motion and
-        // correctly stay one group — this fixture isolates the case that must split.)
-        //
-        // The displacement is kept to two thirds of the body's own width because ICP needs source
-        // and target to still overlap to converge on a subgroup.
-        let rect = rectangleBody(at: CGPoint(x: 40, y: 60))
-        let tri = triangleBody(at: CGPoint(x: 220, y: 60))
-        let source = rect + tri
-        let target = PointCloudIndex((moved(rect, by: CGPoint(x: 40, y: 0)) + tri).flatMap { $0 })
-
-        let groups = MotionGrouping.group(strokes: source, target: target)
-
-        XCTAssertEqual(groups.count, 2, "one body moving and one still are two motion groups")
-        XCTAssertEqual(Set(groups.map { Set($0.strokes) }), [Set(0..<4), Set(4..<7)],
-                       "the split should fall exactly on the body boundary")
-    }
-
-    func testAnAttachedLimbIsSeparatedWhenTheArtistTagsIt() {
-        // Characterisation of a known limitation, not an aspiration.
-        //
-        // A limb attached to a torso has no spatial gap to cut on, so splitting it has to come from
-        // residuals — a weak signal here, because the group's fitted motion is itself part
-        // rotation, which makes the residual position-dependent across the torso. Left to itself
-        // the algorithm cuts this fixture into three groups with the arm's base landing among torso
-        // strokes; the tag-seeded, one-tap-per-body-part workflow is what handles it instead.
-        let joint = CGPoint(x: 130, y: 120)
-        let torso = rectangleBody(at: CGPoint(x: 60, y: 100), width: 70, height: 40)
-        let arm = [bar(from: joint, to: CGPoint(x: 190, y: 120), count: 11),
-                   bar(from: CGPoint(x: 190, y: 120), to: CGPoint(x: 215, y: 148), count: 7)]
-        func swung(_ p: CGPoint) -> CGPoint {
-            let dx = p.x - joint.x, dy = p.y - joint.y
-            return CGPoint(x: joint.x + dx * cos(0.6) - dy * sin(0.6),
-                           y: joint.y + dx * sin(0.6) + dy * cos(0.6))
-        }
-        let target = PointCloudIndex((torso + arm.map { $0.map(swung) }).flatMap { $0 })
-
-        let groups = MotionGrouping.group(strokes: torso + arm, target: target,
-                                          seeds: [Array(0..<4), [4, 5]])
-
-        XCTAssertEqual(groups.count, 2)
-        XCTAssertEqual(groups[0].strokes, Array(0..<4))
-        XCTAssertEqual(groups[1].strokes, [4, 5])
-        XCTAssertLessThan(groups[0].maxStrokeResidual, 3, "the tagged torso should fit its own motion")
-    }
-
-    func testOneRigidBodyDoesNotSplit() {
-        let source = rectangleBody(at: CGPoint(x: 80, y: 90))
-        let target = PointCloudIndex(moved(source, by: CGPoint(x: 55, y: -30)).flatMap { $0 })
-
-        let groups = MotionGrouping.group(strokes: source, target: target)
-
-        XCTAssertEqual(groups.count, 1, "one coherent motion is one group")
-        XCTAssertEqual(groups[0].strokes, Array(0..<4))
-        XCTAssertLessThan(groups[0].maxStrokeResidual, 3)
-    }
-
-    func testTaggedSeedsAreRefinedRatherThanRediscovered() {
-        // Same two bodies, but handed in pre-tagged: the result should be those groups, unchanged.
-        let rect = rectangleBody(at: CGPoint(x: 40, y: 60))
-        let tri = triangleBody(at: CGPoint(x: 220, y: 60))
-        let target = PointCloudIndex((moved(rect, by: CGPoint(x: 40, y: 0)) + tri).flatMap { $0 })
-
-        let groups = MotionGrouping.group(strokes: rect + tri, target: target,
-                                          seeds: [Array(0..<4), Array(4..<7)])
-
-        XCTAssertEqual(groups.count, 2)
-        XCTAssertEqual(groups[0].strokes, Array(0..<4))
-        XCTAssertEqual(groups[1].strokes, Array(4..<7))
-    }
-
-    func testStrokesMissingFromTheSeedsAreStillGrouped() {
-        let source = rectangleBody(at: CGPoint(x: 80, y: 90))
-        let target = PointCloudIndex(moved(source, by: CGPoint(x: 40, y: 0)).flatMap { $0 })
-
-        let groups = MotionGrouping.group(strokes: source, target: target, seeds: [[0, 1]])
-
-        XCTAssertEqual(groups.flatMap(\.strokes).sorted(), Array(0..<4),
-                       "a partial tagging must still produce a complete partition")
-    }
-
-    func testGroupingRespectsTheGroupCap() {
-        // Four bodies each moving a different way, capped at two groups.
-        let bodies = [CGPoint(x: 40, y: 40), CGPoint(x: 240, y: 40),
-                      CGPoint(x: 40, y: 240), CGPoint(x: 240, y: 240)].map { rectangleBody(at: $0) }
-        let deltas = [CGPoint(x: 0, y: -40), CGPoint(x: 0, y: 40),
-                      CGPoint(x: -40, y: 0), CGPoint(x: 40, y: 0)]
-        let source = bodies.flatMap { $0 }
-        let target = PointCloudIndex(zip(bodies, deltas).flatMap { moved($0, by: $1) }.flatMap { $0 })
-        var options = MotionGrouping.Options()
-        options.maxGroups = 2
-
-        let groups = MotionGrouping.group(strokes: source, target: target, options: options)
-
-        XCTAssertLessThanOrEqual(groups.count, 2)
-        XCTAssertEqual(groups.flatMap(\.strokes).sorted(), Array(0..<source.count))
-    }
-
-    /// The open, hand-drawn version of `testOneRigidBodyDoesNotSplit`. Every other grouping fixture
-    /// here is a *closed* outline drawn twice identically, which pins its own orientation and
-    /// translates cleanly; a little hand jitter on an open shape removes that crutch, so this is
-    /// what pins over-splitting from staying fixed by an easier fixture.
-    func testAHandJitteredBodyThatMovedFurtherThanItsOwnSizeStaysOneGroup() {
-        func wobble(_ points: [CGPoint], seed: CGFloat) -> [CGPoint] {
-            points.enumerated().map { i, p in
-                CGPoint(x: p.x + sin(CGFloat(i) * 0.7 + seed) * 4,
-                        y: p.y + cos(CGFloat(i) * 0.5 + seed) * 4)
-            }
-        }
-        func ell(x: CGFloat) -> [[CGPoint]] {
-            [bar(from: CGPoint(x: x, y: 420), to: CGPoint(x: x + 120, y: 420), count: 12),
-             bar(from: CGPoint(x: x + 120, y: 420), to: CGPoint(x: x + 120, y: 560), count: 14)]
-        }
-        let source = ell(x: 220).enumerated().map { wobble($1, seed: CGFloat($0)) }
-        let target = PointCloudIndex(ell(x: 620).enumerated()
-            .map { wobble($1, seed: CGFloat($0) + 2.1) }.flatMap { $0 })
-
-        let groups = MotionGrouping.group(strokes: source, target: target)
-
-        XCTAssertEqual(groups.count, 1, "an L drawn twice by hand is still one body")
-        XCTAssertEqual(groups[0].strokes, [0, 1])
-        XCTAssertEqual(groups[0].fit.translation.x, 400, accuracy: 25,
-                       "and the motion it found is the one that is actually there")
-        XCTAssertLessThan(abs(groups[0].fit.angle), 0.15, "with no spurious rotation")
-
-        // The closed-outline version of the same thing, which also over-split before the fix.
-        let rect = rectangleBody(at: CGPoint(x: 40, y: 60))
-        let jittered = rect.enumerated().map { wobble($1, seed: CGFloat($0)) }
-        let jitteredTarget = PointCloudIndex(moved(rect, by: CGPoint(x: 40, y: 0))
-            .enumerated().map { wobble($1, seed: CGFloat($0) + 2.1) }.flatMap { $0 })
-        XCTAssertEqual(MotionGrouping.group(strokes: jittered, target: jitteredTarget).count, 1,
-                       "a hand-drawn rectangle is one body too — one-directional matching used to "
-                       + "score a 27-degree overlap better than the translation that is really there")
-    }
-
-    /// The other half of the same fix: matching the whole drawing bidirectionally is what lets a large
-    /// rotation be found at all. Rotating the seed *in place* never moves it nearer to a target that
-    /// has travelled, so the multi-start bought nothing — this fit was wrong before and is exact now.
-    func testAWholeDrawingTurnedNinetyDegreesIsOneGroupFittedExactly() {
-        func ell(x: CGFloat) -> [[CGPoint]] {
-            [bar(from: CGPoint(x: x, y: 420), to: CGPoint(x: x + 120, y: 420), count: 12),
-             bar(from: CGPoint(x: x + 120, y: 420), to: CGPoint(x: x + 120, y: 560), count: 14)]
-        }
-        let centre = CGPoint(x: 340, y: 490)
-        let source = ell(x: 220)
-        let turned = source.map { $0.map { p -> CGPoint in
-            CGPoint(x: centre.x - (p.y - centre.y), y: centre.y + (p.x - centre.x))
-        } }
-
-        let groups = MotionGrouping.group(strokes: source, target: PointCloudIndex(turned.flatMap { $0 }))
-
-        XCTAssertEqual(groups.count, 1, "turning a drawing does not make it two drawings")
-        XCTAssertEqual(groups[0].fit.angle, .pi / 2, accuracy: 1e-6)
-        XCTAssertLessThan(groups[0].meanResidual, 1e-6, "and it lands on the target exactly")
-    }
-
-    func testGroupingEmptyOrDegenerateInputIsSane() {
-        XCTAssertTrue(MotionGrouping.group(strokes: [], target: PointCloudIndex([])).isEmpty)
-        XCTAssertTrue(MotionGrouping.group(strokes: [[]], target: PointCloudIndex([])).isEmpty,
-                      "a stroke with no points is not a group")
-
-        let single = [[CGPoint(x: 10, y: 10), CGPoint(x: 20, y: 20)]]
-        let groups = MotionGrouping.group(strokes: single, target: PointCloudIndex([]))
-        XCTAssertEqual(groups.count, 1, "an empty target still yields one group, not a crash")
-        XCTAssertEqual(groups[0].meanResidual, 0)
     }
 
     // MARK: - Degenerate registration input

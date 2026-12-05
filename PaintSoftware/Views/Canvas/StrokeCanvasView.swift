@@ -83,9 +83,6 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// moves/ends must not stamp (the raster was reset) but still route through `onStrokeMoved`/
     /// `onStrokeEnded` so the coordinator can follow the shape to its adjustable state on lift.
     var shapeFollowingTouch = false
-    /// True for the remainder of a touch that `consumeAsMotionGroupTap` took as a retag rather than a
-    /// stroke, so move/end handlers do nothing with it.
-    private var consumedAsMotionGroupTap = false
 
     /// The interpolated cel this gesture is editing, when non-nil — the finished stroke becomes a
     /// `LocalEdit` on that cel's recipe instead of content in `vectorCanvas`.
@@ -571,15 +568,6 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// eraser — per mode. Set once in `beginVectorStroke` and read by `refreshDisplay` through
     /// `VectorPreviewPlan`, where the three roles' behaviour and the tests that pin it live.
     private var vectorScratchRole: VectorScratchRole = .overlay
-
-    /// Non-nil exactly while a guide gesture is in flight, and what every handler branches on —
-    /// rather than re-reading `isDrawingGuide` — so toggling the bar mid-drag can't strand a
-    /// half-captured guide.
-    private var guideStartTime: TimeInterval?
-    private var currentGuideSamples: [TimedSample] = []
-    /// Live feedback while a guide is being drawn — the coordinator hands these to the guide overlay.
-    /// Empty means the gesture ended or was abandoned.
-    var guideOverlayNeedsUpdate: (([TimedSample]) -> Void)?
 
     /// Count of nonnil live-preview images published before lift. `.replacement` and `.overlay`
     /// count when their image reaches the display; `.none` and raster strokes do not. Timing ink
@@ -1877,91 +1865,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         endGesture(); refreshDisplay(); onStrokeEnded?()
     }
 
-    /// **The retagging gesture.** While interpolate mode is on and a motion group is armed from its
-    /// chip, a touch on this layer's canvas assigns the stroke under it to that group instead of
-    /// drawing. Consumed even on a miss — a stray dot would be worse than a no-op — and answered
-    /// only by the current layer's view, since assignment targets the cel under the playhead there.
-    ///
-    /// Answers "is this a vector layer?" from `LayerKind`, **not** from `vectorCanvas != nil` — see
-    /// the note on `handleBegin` for why those two stopped being the same question.
-    private func consumeAsMotionGroupTap(_ touch: UITouch) -> Bool {
-        guard let manager = canvasManager, manager.isInterpolateMode,
-              manager.armedMotionGroupID != nil,
-              manager.layers.indices.contains(manager.currentLayerIndex),
-              manager.layers[manager.currentLayerIndex].id == layerID,
-              manager.layers[manager.currentLayerIndex].kind == .vector else { return false }
-        consumedAsMotionGroupTap = true
-        manager.assignArmedMotionGroup(atCanvasPoint: StrokeInput(touch: touch, in: self).position)
-        return true
-    }
-
-    /// **Guide capture.** While interpolate mode is on and the bar's Guide toggle is lit, a drag on
-    /// this layer's canvas draws a guide stroke instead of ink. Timestamped because a guide's stylus
-    /// velocity *is* its easing curve. Consumes the touch even when refused at lift, for the same
-    /// reason as `consumeAsMotionGroupTap`: no stray ink instead.
-    ///
-    /// Same `LayerKind` test as `consumeAsMotionGroupTap`, for the same reason — see `handleBegin`.
-    private func beginGuideStrokeIfArmed(_ touch: UITouch) -> Bool {
-        guard let manager = canvasManager, manager.isInterpolateMode, manager.isDrawingGuide,
-              manager.layers.indices.contains(manager.currentLayerIndex),
-              manager.layers[manager.currentLayerIndex].id == layerID,
-              manager.layers[manager.currentLayerIndex].kind == .vector else { return false }
-        let input = StrokeInput(touch: touch, in: self)
-        guideStartTime = input.timestamp
-        currentGuideSamples = [TimedSample(point: input.position, pressure: input.pressure, time: 0)]
-        return true
-    }
-
-    private func recordGuideSample(_ touch: UITouch, _ event: UIEvent) {
-        guard let start = guideStartTime else { return }
-        for sample in event.coalescedTouches(for: touch) ?? [touch] {
-            let input = StrokeInput(touch: sample, in: self)
-            currentGuideSamples.append(TimedSample(point: input.position, pressure: input.pressure,
-                                                   time: input.timestamp - start))
-        }
-        guideOverlayNeedsUpdate?(currentGuideSamples)
-    }
-
-    private func endGuideStroke(_ touch: UITouch) {
-        guard let start = guideStartTime else { return }
-        let input = StrokeInput(touch: touch, in: self)
-        currentGuideSamples.append(TimedSample(point: input.position, pressure: input.pressure,
-                                               time: input.timestamp - start))
-        let samples = currentGuideSamples
-        cancelGuideStroke()
-        canvasManager?.recordGuideStroke(samples: samples)
-    }
-
-    private func cancelGuideStroke() {
-        guideStartTime = nil
-        currentGuideSamples = []
-        guideOverlayNeedsUpdate?([])
-    }
-
-    /// **Why the two interpolate-mode gates run before the prepared begin action and still work.**
-    ///
-    /// The prepared begin action spawns a block on a frame that has none and hands
-    /// this view the new cel's tiers (`attachSpawnedCelIfFrameIsEmpty`), so before it returns
-    /// `vectorCanvas` is nil on exactly the frames that have no block yet. Both gates used to ask
-    /// `vectorCanvas != nil` as their "is this a vector layer?" test, which is true for a vector layer
-    /// *with a block under the playhead* and false for a vector layer without one — so on an empty
-    /// frame both gates silently answered no, and an artist with Guide lit or a motion group armed got
-    /// a spawned block and a stroke of ink instead of the guide or the retag they asked for. It is the
-    /// same shape of mistake as the blank-frame drawing bug, one layer up.
-    ///
-    /// The fix is in the gates, not in this ordering: they now ask `LayerKind`, which does not depend
-    /// on whether a cel exists yet. Moving the prepared begin action above them instead — the obvious reading
-    /// of "fix the ordering" — was rejected, and would have been a worse bug than the one it closed.
-    /// The begin action latches `isSandwichStrokeLive` and arms the shape-detection timer, and neither
-    /// gate's exit path reaches `onStrokeEnded` (`handleEnd` returns at its own guide/retag checks).
-    /// Running it first would therefore strand both latches past lift on every guide stroke and every
-    /// retag tap, leaving the canvas parked in its mid-stroke approximation while idle — precisely the
-    /// failure the coordinator avoids by calling `sandwichStrokeBegan` after the cel spawn
-    /// to avoid. It would also spawn a block for a guide stroke, which is not a drawing at all.
     private func handleBegin(_ touch: UITouch) {
         if strokeTool == .liquify { beginLiquifyGesture(touch); return }
-        if beginGuideStrokeIfArmed(touch) { return }
-        if consumeAsMotionGroupTap(touch) { return }
         // Prepare against the frame playback will enter, without changing the recorder. Only an
         // admitted touch starts the take; playback must still precede the begin action's cel spawn
         // so a take rewinding from the end creates its cel on the frame the artist will draw.
@@ -2023,8 +1928,6 @@ final class StrokeCanvasView: CanvasPlaneView {
     private func handleMove(_ touch: UITouch, _ event: UIEvent) {
         InkContinuityProbe.strokeMoved(to: touch.location(in: nil))
         if liquifySession != nil { moveLiquifyGesture(touch, event); return }
-        if guideStartTime != nil { recordGuideSample(touch, event); return }
-        if consumedAsMotionGroupTap { return }
         if vectorCanvas != nil {
             if shapeFollowingTouch {
                 // Shape detected on a vector layer; just forward positions to `onStrokeMoved`.
@@ -2058,8 +1961,6 @@ final class StrokeCanvasView: CanvasPlaneView {
 
     private func handleEnd(_ touch: UITouch) {
         if liquifySession != nil { finishLiquifyGesture(touch); return }
-        if guideStartTime != nil { endGuideStroke(touch); return }
-        if consumedAsMotionGroupTap { consumedAsMotionGroupTap = false; return }
         InkContinuityProbe.strokeLifting()
         if vectorCanvas != nil { endVectorStroke(touch); return }
         // Shape detected and reverted: skip stroke-end bookkeeping, just notify the coordinator.
@@ -2151,16 +2052,8 @@ final class StrokeCanvasView: CanvasPlaneView {
     ///
     /// The stroke is shorter than the artist intended, and nothing here can fix that — the samples
     /// were never delivered. A short stroke they can undo, or draw over, is the best answer available.
-    ///
-    /// **A guide is the one thing that still drops, and on purpose.** A guide stroke is not ink: it
-    /// lays down a construction line that renders in the overlay rather than in the layer, it commits
-    /// only at lift (`endGuideStroke` needs the lift point), and it is two seconds to redraw. The
-    /// rule this function implements is about the artist's *ink*.
     private func handleInterrupted() {
         if liquifySession != nil { finishLiquifyGesture(nil); return }
-        if guideStartTime != nil { cancelGuideStroke(); return }
-        // A retag already landed as its own undo step, so there's only the flag to clear.
-        if consumedAsMotionGroupTap { consumedAsMotionGroupTap = false; return }
         if shapeFollowingTouch {
             // Already reverted when the shape was detected; the shape itself is what survives, and
             // a lift is how it reaches its adjustable state.
@@ -2187,10 +2080,6 @@ final class StrokeCanvasView: CanvasPlaneView {
             liquifySession = nil; _ = liquifyCollector.drain()
             canvasManager?.endLiveEdit(); endGesture(); onStrokeCancelled?(); return
         }
-        // A guide only commits at lift, which a cancel never reaches, so its samples are dropped.
-        if guideStartTime != nil { cancelGuideStroke(); return }
-        // A retag already landed as its own undo step, so there's only the flag to clear.
-        if consumedAsMotionGroupTap { consumedAsMotionGroupTap = false; return }
         if shapeFollowingTouch {
             // Already reverted when the shape was detected; hand off as a normal lift does.
             shapeFollowingTouch = false

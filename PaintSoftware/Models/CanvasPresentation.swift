@@ -133,12 +133,6 @@ enum CanvasPresentation: String, CaseIterable, Hashable, Identifiable {
     /// A choice inside an effect's settings bar — a preset, a region, a type, a mode.
     case effectOptionMenu
 
-    /// The interpolate panel's Fetch: link or duplicate a guide from another frame.
-    case guideFetchMenu
-
-    /// Press and hold on a motion-group chip: show, solo, interpolation, delete.
-    case motionGroupMenu
-
     /// Press and hold on an animation group in the graph editor's channel list: rename.
     case graphGroupMenu
 

@@ -76,11 +76,6 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // `shapeOverlay+catchAllNotice` and `textOverlay+catchAllNotice` rows below.
             if i.hasFloatingPiece || i.hasVectorFloat { return false }
             return i.activeLayer == .raster || i.activeLayer == .vector
-        case .guideGrip:
-            // Guides are an orthogonal mode: `GuideOverlayView` is interactive whenever
-            // `editing != .none`, which none of the four inputs here can see. Reachable throughout,
-            // and that independence is exactly why it turns up in so many conflicts below.
-            return true
         }
     }
 
@@ -173,14 +168,14 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         let pairs = Tool.allCases.count * FillMode.allCases.count
         XCTAssertEqual(totalByPair.count, pairs, "every (tool, fill mode) pair should have been walked")
         for (pair, count) in totalByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 192 combinations of floats, layer, visibility and chrome.
-            XCTAssertEqual(count, 2_496,
+            // Thirteen panels × 160 combinations of floats, layer, visibility and chrome.
+            XCTAssertEqual(count, 2_080,
                            "\(pair): the enumerated space changed — a case was added to `ActivePanel`, "
                            + "`CanvasActiveLayer` or `CanvasTouchChrome`")
         }
         for (pair, count) in reachableByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 44 reachable combinations, independent of tool/fill mode.
-            XCTAssertEqual(count, 572,
+            // Thirteen panels × 29 reachable combinations, independent of tool/fill mode.
+            XCTAssertEqual(count, 377,
                            "\(pair): the reachability rules changed; re-read `isReachable`'s clauses. "
                            + "A figure that differs *between* pairs means a clause has started reading "
                            + "the tool, which this file's per-pair counting assumes it does not.")
@@ -482,17 +477,6 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         }
 
         let expected: Set<String> = [
-            // A guide grip is reachable in every state, because guide editing is a mode none of
-            // these inputs can see.
-            "guideOverlay+catchAllNotice",
-            "guideOverlay+eyedropper",
-            "guideOverlay+fillPress",
-            "guideOverlay+textPress",
-            "guideOverlay+moveBoxCommit",
-            "guideOverlay+catchAllNotice+moveBoxCommit",
-            "guideOverlay+eyedropper+moveBoxCommit",
-            "guideOverlay+fillPress+moveBoxCommit",
-            "guideOverlay+textPress+moveBoxCommit",
             // A pending shape. The `+catchAllNotice` row is the one the earlier shape of this model
             // could not express: `updateShapeOverlay` never asks whether the layer is still visible,
             // so hiding it leaves the handles up *and* arms the "this layer is hidden" notice under
@@ -524,7 +508,6 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             "shapeOverlay+placementPress",
             "textOverlay+placementPress",
             "textTransformOverlay+placementPress",
-            "guideOverlay+placementPress",
             // (j)'s own rows, on plain canvas away from the box. `moveBoxCommit` is last in every one
             // of them, which is the whole of its precedence argument: it takes what is left.
             "catchAllNotice+moveBoxCommit",
@@ -630,7 +613,6 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
     /// grip*, and fifteen more across the four chromes.
     func testGrabbingChromeWithAToolArmedLeavesTheToolAlone() {
         let cases: [(chrome: CanvasTouchChrome, owner: CanvasTouchOwner, why: String)] = [
-            (.guideGrip, .guideOverlay, "a guide grip"),
             (.shapeHandleOrOutline, .shapeOverlay, "a smart shape's handle or outline"),
             (.textBoxOrBand, .textOverlay, "your own live text"),
             (.textHandle, .textTransformOverlay, "a text box's grip"),
@@ -685,36 +667,6 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         XCTAssertEqual(CanvasTouchOwner.actors(in: plainHiddenLayer), [.catchAllNotice])
     }
 
-    /// **A guide grip stays the guide's with the Select panel open and with a piece floating.**
-    ///
-    /// This is the one row of (i) that is not a handler guard at all: `SelectionOverlayView` and
-    /// `FloatingPieceOverlayView` are pinned to the whole container with no `hitTest` override, so
-    /// while the guide overlay was fronted *before* them in `updateUIView` they were above it and ate
-    /// every touch that would have reached a grip. Moving that one pass is the fix, and this is what
-    /// says the model now agrees.
-    ///
-    /// Watched failing against the previous `contenders(in:)`, which listed the container-sized views
-    /// alongside a chrome claim: *[guideOverlay, selectionOverlay] is not [guideOverlay]*.
-    func testAGuideGripIsTheGuidesEvenUnderTheSelectPanelOrAFloatingPiece() {
-        let underSelect = CanvasTouchInputs(tool: .pen, panel: .select, activeLayer: .raster,
-                                            chrome: .guideGrip)
-        XCTAssertEqual(CanvasTouchOwner.contenders(in: underSelect), [.guideOverlay])
-
-        let overAFloat = CanvasTouchInputs(tool: .pen, hasFloatingPiece: true, activeLayer: .raster,
-                                           chrome: .guideGrip)
-        XCTAssertEqual(CanvasTouchOwner.contenders(in: overAFloat), [.guideOverlay],
-                       "and the piece is not dropped by the same touch")
-
-        // Beside the grip the two views have everything back, which is what makes the overlay
-        // transparent everywhere else rather than modal.
-        var beside = underSelect
-        beside.chrome = .none
-        XCTAssertEqual(CanvasTouchOwner.owner(in: beside), .selectionOverlay)
-        var besideFloat = overAFloat
-        besideFloat.chrome = .none
-        XCTAssertEqual(CanvasTouchOwner.owner(in: besideFloat), .floatingPiece)
-    }
-
     /// The one compensation the app already has, pinned so a refactor cannot drop it: a tap that
     /// landed in a live text box, or on one of its grips, is not also a request to place a new box.
     /// Without it, tapping into your own text to move the caret would commit that text and open a
@@ -745,8 +697,8 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             XCTAssertEqual(CanvasTouchOwner.contenders(in: plain), [.placementPress], "layer \(layer.rawValue)")
             XCTAssertFalse(plain.activeHostIsInteractive, "the layer host declines a placement's touch")
         }
-        let onAGrip = CanvasTouchInputs(tool: .place, activeLayer: .raster, chrome: .guideGrip)
-        XCTAssertEqual(CanvasTouchOwner.owner(in: onAGrip), .guideOverlay, "a grabbed grip wins")
+        let onAGrip = CanvasTouchInputs(tool: .place, activeLayer: .raster, chrome: .shapeHandleOrOutline)
+        XCTAssertEqual(CanvasTouchOwner.owner(in: onAGrip), .shapeOverlay, "a grabbed grip wins")
         XCTAssertFalse(CanvasTouchOwner.actors(in: onAGrip).contains(.placementPress),
                        "…and the placement does not also fire under it")
         XCTAssertFalse(CanvasTouchInputs(tool: .place, panel: .select, activeLayer: .raster).placementPressIsEnabled,

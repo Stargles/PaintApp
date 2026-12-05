@@ -229,22 +229,11 @@ final class CanvasManager: ObservableObject {
     /// -1 means no view preset is active (all layers visible in their natural state).
     @Published var activeViewPresetIndex: Int = -1 { didSet { noteStructureWrite() } }
 
-    /// Every motion group in the document, in creation order. Strokes reference these by id
-    /// (`VectorStroke.motionGroupID`); a recipe binds geometry to them (`MotionGroupBinding`).
-    ///
-    /// Document-level rather than per-layer so a group can span layers — what stops a lineart arm
-    /// and its flat colour drifting apart. Empty until the artist tags something, so this costs
-    /// nothing for a project that never interpolates.
-    @Published var motionGroups: [MotionGroup] = [] { didSet { noteStructureWrite() } }
-
     /// Every animation group in the document, in creation order — KEYFRAMES.md §2.11 and §3.4.
     /// Elements reference these by id (`VectorElement.animationGroupID`); a cel's `transformTracks`
     /// hold the geometry, keyed by `TransformChannelID`.
     ///
-    /// **Beside `motionGroups` rather than merged with it**, §2.8: a motion group says which strokes
-    /// the *in-betweener* warps together and an animation group says which elements a *keyframed
-    /// transform* moves together, and an artist who answered one has said nothing about the other.
-    /// Document-level for `motionGroups`' reason, and empty until the artist keyframes a Move, so it
+    /// Document-level so a group can span layers, and empty until the artist keyframes a Move, so it
     /// costs a project that never animates nothing.
     @Published var animationGroups: [AnimationGroup] = [] { didSet { noteStructureWrite() } }
 
@@ -274,11 +263,6 @@ final class CanvasManager: ObservableObject {
     /// edited. **`@Published`, unlike `selectionEdit`**, because the dock's gradient card is keyed on
     /// it: the card is there because a gradient is open, not because of an `ActivePanel` case.
     @Published var gradientEdit: GradientEditSession?
-
-    /// Every guide stroke in the document. Document-level for the same reason, and because a guide
-    /// is meant to be *referenced* by several intervals rather than copied into each, which only
-    /// works if it has one home and a stable id.
-    @Published var guideStrokes: [GuideStroke] = [] { didSet { noteStructureWrite() } }
 
     /// Whether the artist is in interpolate mode — the mode the whole interpolation workflow lives
     /// inside.
@@ -472,73 +456,6 @@ final class CanvasManager: ObservableObject {
 
     var canvasPreparations: LatestWins?
 
-    /// The motion group a canvas tap assigns to, or nil when tapping does nothing — the retagging
-    /// gesture, armed from its chip on `InterpolateBar`.
-    ///
-    /// **Armed state rather than a tool**, for the same reason `isInterpolateMode` is not a `Tool`
-    /// case: the artist keeps whatever brush they had, and arming a group must not evict it. Cleared
-    /// on leaving the mode — an armed group left set would turn the next ordinary tap into a silent
-    /// document edit.
-    ///
-    /// Deliberately not a *selection* of strokes: a group's membership must stay "which ink is in
-    /// this group", never "which stroke pairs with which", and arm-then-tap writes exactly that —
-    /// one tag per stroke, no pairing anywhere.
-    @Published var armedMotionGroupID: UUID? = nil
-
-    /// Motion groups hidden from the interpolated preview — the mute half of solo/mute.
-    ///
-    /// A view filter, not document state: it changes what the in-between *shows* while the artist is
-    /// working out which part moves wrongly, and must not survive the session or reach the file. It
-    /// feeds `InterpolationEvaluator.Options.hiddenGroups`, and is in `InterpolationPreviewKey` —
-    /// without that the preview is memoized against inputs that don't mention it, and muting appears
-    /// to do nothing until something unrelated forces a re-render.
-    @Published var hiddenMotionGroups: Set<UUID> = []
-
-    /// Whether a keyframe's strokes are drawn in their motion groups' tag colours while interpolate
-    /// mode is on. Saved with the scene.
-    ///
-    /// **On by default** — "what did it decide?" is the question this exists to answer, and an
-    /// overlay nobody switches on answers nothing. Shows only where there is a decision to show — a
-    /// drawing that grouped into one part is not tinted at all — and the switch is in the mode's
-    /// options popover for the artist who wants their own colours back for a moment.
-    @Published var showMotionGroupOverlay = true {
-        didSet { recordSwitch("showMotionGroupOverlay", from: oldValue, to: showMotionGroupOverlay) }
-    }
-
-    /// Whether the next canvas drag draws a **guide stroke** rather than ink.
-    ///
-    /// Armed state rather than a `Tool` case, exactly like `armedMotionGroupID` and for the same
-    /// reason: the artist keeps the brush they had. Cleared on leaving the mode — left armed, the
-    /// next ordinary stroke would silently become a guide instead of a drawing, which is the louder
-    /// half of that failure since a guide does not appear in the layer at all.
-    @Published var isDrawingGuide: Bool = false
-
-    /// The guide a handle drag is reshaping, and its geometry as it stood at touch-down. Non-nil
-    /// exactly while a handle is under the finger.
-    ///
-    /// The samples are kept because every move re-derives the whole path from *these* rather than
-    /// nudging the path it last produced. Applying each move as a delta to the already-deformed
-    /// geometry compounds the falloff, so the same drag performed slowly (more touch samples) bends
-    /// the guide further than one performed quickly.
-    ///
-    /// Deliberately not `@Published`: nothing renders from it, and the guide itself is published, so
-    /// a second object change per touch sample would only cost SwiftUI passes.
-    var guideHandleDrag: (guideID: UUID, samples: [TimedSample])?
-
-    /// Whether the guide overlay is showing its **spacing chart** instead of its geometry handles.
-    ///
-    /// Two editors on one path cannot both own it: a chart dot and a shape handle would sit on the
-    /// same polyline and fight for the same touch, so geometric adjustment gets handles and timing
-    /// adjustment gets the chart as *separate* controls — the overlay shows one at a time and the
-    /// bar says which.
-    @Published var isEditingGuideSpacing: Bool = false
-
-    /// The guide whose chart is under the finger, the chart as it stood at touch-down, and the
-    /// recipe it was read from — same shape as `guideHandleDrag`, same reasons. The recipe is what a
-    /// cancelled drag is put back to; `cancelStructureGesture` drops the undo snapshot but
-    /// deliberately does not restore from it.
-    var guideSpacingDrag: (guideID: UUID, chart: SpacingChart, recipe: InterpolationRecipe)?
-
     @Published var currentLayerIndex: Int = 0 {
         didSet {
             noteStructureWrite()
@@ -566,7 +483,7 @@ final class CanvasManager: ObservableObject {
     /// kind uniformly with the rest of §6.2, so nothing that reads this needs a separate "is it a
     /// folder" flag.
     ///
-    /// Same precedent as `isDrawingGuide`/`armedMotionGroupID`: a mode the layer panel enters and
+    /// Same precedent as `isInterpolateMode`: a mode the layer panel enters and
     /// leaves explicitly (§6.5 wants an explicit exit, not "tap away"), not a `Tool` case.
     @Published var maskEditTarget: MaskSource?
 
@@ -2734,8 +2651,8 @@ final class CanvasManager: ObservableObject {
     /// exists, animates nothing, and shows up in a channel list.
     ///
     /// **Deliberately not routed through `setLayerEffect`, and not through `withStructureUndo`.** That
-    /// bracket takes a whole-document-structure snapshot — `layers`, `folders`, `viewPresets`,
-    /// `motionGroups` and `guideStrokes`, twice, at a declared cost of 4096 — which is the right price
+    /// bracket takes a whole-document-structure snapshot — `layers`, `folders` and `viewPresets`,
+    /// twice, at a declared cost of 4096 — which is the right price
     /// for a discrete structural pick and the wrong one for a channel edit; an animated channel keys
     /// on every value change, and the recorder of §5 writes one per resampled stop.
     /// `setLayerEffect` is also *unusable* here for a second reason that has nothing to do with cost:
@@ -4944,7 +4861,7 @@ final class CanvasManager: ObservableObject {
         revertHeldGrade()
         revertHeldChannel()
         revertHeldCurves()
-        revertInterpolationHold()
+        endInterpolationHold()
         // The gradient panel is the opposite case: it has no finger to be under, so what is open is
         // an adjustable edit, and it commits so the undo that follows has a real step to revert. A value
         // layer's colour picker is the gradient's case.

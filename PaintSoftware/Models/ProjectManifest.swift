@@ -43,14 +43,9 @@ struct ProjectManifest: Codable {
     var customBrushes: [Brush]
     var folders: [FolderManifest] = []
     var viewPresets: [ViewPresetManifest] = []
-    /// The document-level interpolation registries. Live in the manifest rather than beside a cel
-    /// because they are *not* owned by one: a motion group spans layers and a guide is referenced
-    /// by several intervals. Both are small, so keeping them inline costs the gallery's manifest
-    /// read nothing, unlike the per-cel recipes, which get their own files.
-    var motionGroups: [MotionGroup] = []
-    var guideStrokes: [GuideStroke] = []
-    /// The keyframe feature's own group registry — KEYFRAMES.md §2.11. Beside `motionGroups` and
-    /// written only when non-empty, the same absence-is-the-migration idiom every field here follows.
+    /// The keyframe feature's group registry — KEYFRAMES.md §2.11. Lives in the manifest rather than
+    /// beside a cel because a group spans layers; written only when non-empty, the same
+    /// absence-is-the-migration idiom every field here follows.
     var animationGroups: [AnimationGroup] = []
     /// **The document's brush table** — BRUSH.md §5.4, and the file every stroke's `brush` number is
     /// redeemed against. A sidecar in the package root beside `brushes/` rather than a key here, for
@@ -71,7 +66,6 @@ struct ProjectManifest: Codable {
          backgroundColor: CodableColor = CodableColor(red: 1, green: 1, blue: 1, alpha: 1), isBackgroundVisible: Bool = true,
          customBrushes: [Brush] = [],
          folders: [FolderManifest] = [], viewPresets: [ViewPresetManifest] = [],
-         motionGroups: [MotionGroup] = [], guideStrokes: [GuideStroke] = [],
          animationGroups: [AnimationGroup] = [], brushTableFileName: String? = nil,
          editorState: EditorStateManifest = EditorStateManifest()) {
         self.id = id
@@ -88,8 +82,6 @@ struct ProjectManifest: Codable {
         self.customBrushes = customBrushes
         self.folders = folders
         self.viewPresets = viewPresets
-        self.motionGroups = motionGroups
-        self.guideStrokes = guideStrokes
         self.animationGroups = animationGroups
         self.brushTableFileName = brushTableFileName
         self.editorState = editorState
@@ -122,15 +114,13 @@ struct ProjectManifest: Codable {
         customBrushes = try decodeArrayOrEmpty(forKey: .customBrushes, as: Brush.self)
         folders = try decodeArrayOrEmpty(forKey: .folders, as: FolderManifest.self)
         viewPresets = try decodeArrayOrEmpty(forKey: .viewPresets, as: ViewPresetManifest.self)
-        motionGroups = try decodeArrayOrEmpty(forKey: .motionGroups, as: MotionGroup.self)
-        guideStrokes = try decodeArrayOrEmpty(forKey: .guideStrokes, as: GuideStroke.self)
         animationGroups = try decodeArrayOrEmpty(forKey: .animationGroups, as: AnimationGroup.self)
         brushTableFileName = try container.decodeIfPresent(String.self, forKey: .brushTableFileName)
         editorState = try container.decode(EditorStateManifest.self, forKey: .editorState)
     }
 
-    /// Written explicitly so the two interpolation registries can be *omitted* when empty — a
-    /// synthesized encoder would write `"motionGroups":[]` into every manifest in the world.
+    /// Written explicitly so the group registry can be *omitted* when empty — a synthesized encoder
+    /// would write `"animationGroups":[]` into every manifest in the world.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(VectorCanvasData.currentGeometryVersion, forKey: .geometryVersion)
@@ -148,8 +138,6 @@ struct ProjectManifest: Codable {
         try container.encode(customBrushes, forKey: .customBrushes)
         try container.encode(folders, forKey: .folders)
         try container.encode(viewPresets, forKey: .viewPresets)
-        if !motionGroups.isEmpty { try container.encode(motionGroups, forKey: .motionGroups) }
-        if !guideStrokes.isEmpty { try container.encode(guideStrokes, forKey: .guideStrokes) }
         if !animationGroups.isEmpty { try container.encode(animationGroups, forKey: .animationGroups) }
         // Absent means "this document has no vector ink", the same absence-is-the-meaning idiom every
         // optional key here follows.
@@ -160,7 +148,7 @@ struct ProjectManifest: Codable {
     private enum CodingKeys: String, CodingKey {
         case geometryVersion, id, name, canvasWidth, canvasHeight, canvasPadding, isPaddingOnTop, fps, layers,
              modifiedAt, backgroundColor, isBackgroundVisible, customBrushes, folders, viewPresets,
-             motionGroups, guideStrokes, animationGroups, brushTableFileName, editorState
+             animationGroups, brushTableFileName, editorState
     }
 }
 

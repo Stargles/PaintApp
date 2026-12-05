@@ -608,7 +608,7 @@ extension CanvasManager {
 
     /// Applies a new pose state and records the one undo step that takes it back — the pose twin of
     /// `commitKeyframeState`, and deliberately not `withStructureUndo` for its reason: that bracket
-    /// snapshots `layers`, `folders`, `viewPresets`, `motionGroups` and `guideStrokes` twice at a
+    /// snapshots `layers`, `folders` and `viewPresets` twice at a
     /// declared cost of 4096, which is the right price for a structural pick and the wrong one for a
     /// channel edit.
     private func commitCelPoseState(_ state: CelPoseState, from before: CelPoseState,

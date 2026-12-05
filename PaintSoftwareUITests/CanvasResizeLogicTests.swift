@@ -17,7 +17,7 @@ import UIKit
 ///     size and no tier missed. This is the one that catches a real regression: PERFORMANCE.md item
 ///     14 records that a resize which handles the active cel and forgets the other 999 is a
 ///     data-loss bug, and §1's table is long enough that a tier is easy to drop.
-///  3. **The two fixes.** Guides transformed and `copiedCel` cleared — §0's "two existing defects on
+///  3. **The two fixes.** Guides transformed (the guides are gone since INTERPOLATION_V2 §7 step 4) and `copiedCel` cleared — §0's "two existing defects on
 ///     this path", which `setCanvasPadding` has had all along and which stage 1 fixes rather than
 ///     inherits.
 ///  4. **A round trip through `ProjectStore`**, proving the manifest header and every buffer agree.
@@ -110,40 +110,32 @@ final class CanvasResizeLogicTests: XCTestCase {
         }
     }
 
-    func testCanvasFlipKeepsTheLinkedLiquifyBrushFieldInItsCaptureSpace() throws {
+    /// A Reproject recipe's lattice track is mirrored with the artwork: its cell topology reflects
+    /// and a point embedded at rest lands on the mirror of where it landed before the flip.
+    func testCanvasFlipMirrorsTheRecipesLatticeTrack() throws {
         let manager = CanvasFixture.manager(layerCount: 0)
         manager.canvasSize = CGSize(width: 160, height: 128)
         XCTAssertTrue(manager.addVectorLayer())
         var lattice = Lattice(cols: 3, rows: 2, restOrigin: CGPoint(x: 24, y: 32),
                               restCellSize: 24, activeCells: [0, 4])
         lattice.vertices[5].x += 4
-        let capture = LiquifyDeformation.Capture(groupID: UUID(), lattice: lattice)
-        let field = LiquifyDeformation(brush: TestBrushes.hardRound, size: 54, power: 0.6,
-            mode: .expand, seed: 42, samples: [VectorSample(x: 64, y: 64, pressure: 1)],
-            selection: CGPath(rect: CGRect(x: 40, y: 42, width: 48, height: 44), transform: nil),
-            captures: [capture])
-        var recipe = InterpolationRecipe(t: 0.5, groups: [
-            MotionGroupBinding(groupID: UUID(), lattices: [lattice])
-        ])
-        recipe.deformations = [field]
-        manager.layers[0].cels[0].interpolation = recipe
+        let stroke = VectorStroke(brush: TestBrushes.hardRound,
+                                  color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1), size: 4, opacity: 1,
+                                  samples: [VectorSample(x: 40, y: 50, pressure: 1), VectorSample(x: 70, y: 60, pressure: 1)])
+        manager.layers[0].cels[0].vector?.addStroke(stroke)
+        manager.layers[0].cels[0].interpolation = InterpolationRecipe(t: 0.5, mode: .reproject,
+                                                                      lattices: [lattice, lattice])
 
         manager.flipCanvas(horizontal: false)
         let reflected = try XCTUnwrap(manager.layers[0].cels[0].interpolation)
-        let movedGrid = try XCTUnwrap(reflected.groups.first?.lattices.first)
-        let movedField = try XCTUnwrap(reflected.deformations.first)
-        let movedCapture = try XCTUnwrap(movedField.captures.first)
-        XCTAssertEqual(movedGrid.activeCells, [3, 1])
-        XCTAssertEqual(movedCapture.lattice.activeCells, movedGrid.activeCells)
-        var native = movedField
-        native.captures = field.captures
-        XCTAssertEqual(native, field, "The frozen brush field and selection are not mirrored twice")
+        XCTAssertEqual(reflected.lattices.count, 2)
+        let moved = try XCTUnwrap(reflected.lattices.first)
+        XCTAssertEqual(moved.activeCells, [3, 1])
 
         func flip(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: 128 - point.y) }
-        let points = [CGPoint(x: 71, y: 66), CGPoint(x: 83, y: 70), CGPoint(x: 49, y: 51)]
-        let before = field.mapRest(points, capture: capture, using: LiquifyField(field))
-        XCTAssertGreaterThan(hypot(before[0].x - points[0].x, before[0].y - points[0].y), 0.01)
-        let after = movedField.mapRest(points.map(flip), capture: movedCapture, using: LiquifyField(movedField))
+        let points = [CGPoint(x: 41, y: 40), CGPoint(x: 83, y: 50), CGPoint(x: 49, y: 71)]
+        let before = lattice.warp(lattice.embedInRest(points))
+        let after = moved.warp(moved.embedInRest(points.map(flip)))
         for (actual, original) in zip(after, before) {
             let expected = flip(original)
             XCTAssertEqual(actual.x, expected.x, accuracy: 1e-7)
@@ -334,23 +326,21 @@ final class CanvasResizeLogicTests: XCTestCase {
     /// are not geometry at `k == 1` and must not move.
     func testInterpolationLatticesAndTheirLocalEditsTravelTogether() throws {
         let manager = CanvasFixture.manager(layerCount: 1)
-        let groupID = UUID()
         let lattice = Lattice(cols: 2, rows: 2, restOrigin: CGPoint(x: 10, y: 14),
                               restCellSize: 8, activeCells: [0, 3])
         let edit = LocalEdit(stroke: VectorStroke(brush: manager.toolProfiles.brush.preset,
                                                  color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1),
                                                  size: 5, opacity: 1,
-                                                 samples: [VectorSample(x: 16, y: 20, pressure: 1)]),
-                             groupID: groupID)
+                                                 samples: [VectorSample(x: 16, y: 20, pressure: 1)]))
         manager.layers[0].cels[0].interpolation = InterpolationRecipe(
-            t: 0.5, groups: [MotionGroupBinding(groupID: groupID, lattices: [lattice])], localEdits: [edit])
+            t: 0.5, lattices: [lattice], localEdits: [edit])
 
         let newSize = CGSize(width: 128, height: 128)
         let map = CanvasResizeMap(from: CanvasFixture.canvasSize, to: newSize, mode: .cropExpand)
         XCTAssertTrue(manager.resizeCanvas(to: newSize))
 
         let recipe = try XCTUnwrap(manager.layers[0].cels[0].interpolation)
-        let moved = try XCTUnwrap(recipe.groups.first?.lattices.first)
+        let moved = try XCTUnwrap(recipe.lattices.first)
         XCTAssertEqual(moved.restOrigin, map.apply(CGPoint(x: 10, y: 14)))
         XCTAssertEqual(moved.vertices[0], map.apply(lattice.vertices[0]))
         XCTAssertEqual(moved.vertices.last, map.apply(lattice.vertices[lattice.vertices.count - 1]))
@@ -366,106 +356,7 @@ final class CanvasResizeLogicTests: XCTestCase {
         XCTAssertEqual(recipe.t, 0.5, accuracy: 1e-12, "normalised time is not geometry")
     }
 
-    func testResizeConjugatesGroupedAndUnboundLiquifyWithoutChangingItsNativeField() throws {
-        for mode in CanvasResizeMode.allCases {
-            let manager = CanvasFixture.manager(layerCount: 1)
-            let source = CelRef(layerID: manager.layers[0].id, celID: UUID())
-            var lattice = Lattice(cols: 4, rows: 3, restOrigin: CGPoint(x: 3, y: 5),
-                                  restCellSize: 32, activeCells: [2, 6, 9])
-            lattice.vertices[12].x += 4
-            let captures = [LiquifyDeformation.Capture(groupID: UUID(), lattice: lattice,
-                               inkIDs: [.init(kind: .source, elementID: UUID(), reference: source)]),
-                            LiquifyDeformation.Capture(groupID: nil,
-                               lattice: Lattice(cols: 3, rows: 4, restOrigin: CGPoint(x: 7, y: 9),
-                                                restCellSize: 32, activeCells: [1, 4, 8]),
-                               inkIDs: [.init(kind: .local, elementID: UUID())])]
-            let selection = CGPath(rect: CGRect(x: 40, y: 40, width: 65, height: 60), transform: nil)
-            let gesture = LiquifyDeformation(brush: TestBrushes.hardRound, size: 80, power: 0.6,
-                mode: .expand, seed: 42, samples: [VectorSample(x: 64, y: 64, pressure: 1)],
-                selection: selection, captures: captures)
-            var recipe = InterpolationRecipe(t: 0.5)
-            recipe.deformations = [gesture]
-            manager.layers[0].cels[0].interpolation = recipe
-            let newSize = CGSize(width: 128, height: 96)
-            let map = CanvasResizeMap(from: CanvasFixture.canvasSize, to: newSize, mode: mode)
-            XCTAssertTrue(manager.resizeCanvas(to: newSize, mode: mode))
-            let resized = try XCTUnwrap(manager.layers[0].cels[0].interpolation?.deformations.first)
-            var native = resized
-            native.captures = gesture.captures
-            XCTAssertEqual(native, gesture, "The native path bytes, selection, brush and seed must stay identical")
-            let points = [CGPoint(x: 70, y: 64), CGPoint(x: 86, y: 68), CGPoint(x: 104, y: 70), CGPoint(x: 20, y: 20)]
-            let field = LiquifyField(gesture)
-            for (old, moved) in zip(gesture.captures, resized.captures) {
-                XCTAssertEqual(moved.groupID, old.groupID)
-                XCTAssertEqual(moved.inkIDs, old.inkIDs)
-                XCTAssertEqual(moved.lattice.vertices, old.lattice.vertices)
-                XCTAssertEqual(moved.lattice.activeCells, old.lattice.activeCells)
-                XCTAssertEqual(moved.lattice.cols, old.lattice.cols)
-                XCTAssertEqual(moved.lattice.rows, old.lattice.rows)
-                XCTAssertEqual(moved.lattice.restOrigin, map.apply(old.lattice.restOrigin))
-                XCTAssertEqual(moved.lattice.restCellSize, old.lattice.restCellSize * map.scale)
-                let before = gesture.mapRest(points, capture: old, using: field)
-                XCTAssertGreaterThan(hypot(before[0].x - points[0].x, before[0].y - points[0].y), 0.01)
-                let after = resized.mapRest(points.map(map.apply), capture: moved, using: LiquifyField(resized))
-                for (actual, original) in zip(after, before) {
-                    let expected = map.apply(original)
-                    XCTAssertEqual(actual.x, expected.x, accuracy: 1e-7)
-                    XCTAssertEqual(actual.y, expected.y, accuracy: 1e-7)
-                }
-            }
-            manager.undo()
-            var restored = try XCTUnwrap(manager.layers[0].cels[0].interpolation?.deformations.first)
-            for index in restored.captures.indices {
-                let actual = restored.captures[index].lattice, original = gesture.captures[index].lattice
-                XCTAssertEqual(actual.restOrigin.x, original.restOrigin.x, accuracy: 1e-9)
-                XCTAssertEqual(actual.restOrigin.y, original.restOrigin.y, accuracy: 1e-9)
-                XCTAssertEqual(actual.restCellSize, original.restCellSize, accuracy: 1e-9)
-                // A scale/inverse scale can round its origin by a few floating-point bits.
-                restored.captures[index].lattice = Lattice(cols: actual.cols, rows: actual.rows,
-                    restOrigin: original.restOrigin, restCellSize: original.restCellSize,
-                    vertices: actual.vertices, activeCells: actual.activeCells)
-            }
-            XCTAssertEqual(restored, gesture)
-        }
-    }
-
     // MARK: - 3. The two fixes
-
-    /// **Guides are document-level canvas coordinates and were left behind by every resize until
-    /// stage 1.** `TimedSample.x/y` are absolute canvas points; growing the padding moved the artwork
-    /// and not the guide drawn over it. `pressure` and `time` are unit-free and stay put.
-    func testGuidesTravelWithTheArtwork() throws {
-        for growPadding in [false, true] {
-            let manager = CanvasFixture.manager(layerCount: 1)
-            let celRef = CelRef(layerID: manager.layers[0].id, celID: manager.layers[0].cels[0].id)
-            manager.guideStrokes = [GuideStroke(
-                samples: [TimedSample(x: 10, y: 12, pressure: 0.5, time: 0),
-                          TimedSample(x: 30, y: 34, pressure: 0.75, time: 0.25)],
-                interval: KeyframeInterval(start: celRef, end: celRef))]
-
-            let oldSize = CanvasFixture.canvasSize
-            let newSize: CGSize
-            if growPadding {
-                manager.setCanvasPadding(6)
-                newSize = CGSize(width: oldSize.width + 12, height: oldSize.height + 12)
-            } else {
-                newSize = CGSize(width: 100, height: 40)
-                XCTAssertTrue(manager.resizeCanvas(to: newSize))
-            }
-            XCTAssertEqual(manager.canvasSize, newSize, "setup: growPadding=\(growPadding)")
-
-            let map = CanvasResizeMap(from: oldSize, to: newSize, mode: .cropExpand)
-            let guide = try XCTUnwrap(manager.guideStrokes.first)
-            let first = map.apply(CGPoint(x: 10, y: 12))
-            XCTAssertEqual(guide.samples[0].x, first.x, accuracy: 1e-9, "growPadding=\(growPadding)")
-            XCTAssertEqual(guide.samples[0].y, first.y, accuracy: 1e-9, "growPadding=\(growPadding)")
-            let second = map.apply(CGPoint(x: 30, y: 34))
-            XCTAssertEqual(guide.samples[1].x, second.x, accuracy: 1e-9, "growPadding=\(growPadding)")
-            XCTAssertEqual(guide.samples[1].y, second.y, accuracy: 1e-9, "growPadding=\(growPadding)")
-            XCTAssertEqual(guide.samples[1].pressure, 0.75, accuracy: 1e-12, "pressure is unit-free")
-            XCTAssertEqual(guide.samples[1].time, 0.25, accuracy: 1e-12, "time is unit-free")
-        }
-    }
 
     /// **The timeline clipboard holds canvas-sized buffers and nothing cleared it.** `pasteCel` does
     /// no size check, so a copy-resize-paste installed a cel whose `RasterLayerTexture.size` was the
@@ -1115,7 +1006,7 @@ final class CanvasResizeLogicTests: XCTestCase {
         let canvas = try XCTUnwrap(manager.layers[1].cels[0].vector)
         canvas.addStroke(Self.stroke(at: [CGPoint(x: 1, y: 1)], size: 40, brush: brush))   // s = 2
         manager.layers[0].cels[0].interpolation = InterpolationRecipe(
-            t: 0.5, groups: [],
+            t: 0.5,
             localEdits: [LocalEdit(stroke: Self.stroke(at: [CGPoint(x: 2, y: 2)], size: 4, brush: brush))]) // s = 0.2
 
         XCTAssertEqual(manager.spacingFloorSurvey.thresholds.map { ($0 * 100).rounded() / 100 },
@@ -1238,14 +1129,12 @@ final class CanvasResizeLogicTests: XCTestCase {
     /// `embedInRest`'s closed form describe a grid the vertex array no longer is.
     func testInterpolationLatticesScaleTheirCellSizeAndCarryTheirLocalEditsOnce() throws {
         let manager = CanvasFixture.manager(layerCount: 1)
-        let groupID = UUID()
         let lattice = Lattice(cols: 2, rows: 2, restOrigin: CGPoint(x: 10, y: 14),
                               restCellSize: 8, activeCells: [0, 3])
         let edit = LocalEdit(stroke: Self.stroke(at: [CGPoint(x: 16, y: 20)], size: 5,
-                                                 brush: manager.toolProfiles.brush.preset),
-                             groupID: groupID)
+                                                 brush: manager.toolProfiles.brush.preset))
         manager.layers[0].cels[0].interpolation = InterpolationRecipe(
-            t: 0.5, groups: [MotionGroupBinding(groupID: groupID, lattices: [lattice])], localEdits: [edit])
+            t: 0.5, lattices: [lattice], localEdits: [edit])
 
         let newSize = CGSize(width: 32, height: 32)
         let map = CanvasResizeMap(from: CanvasFixture.canvasSize, to: newSize, mode: .scaleToFit)
@@ -1253,7 +1142,7 @@ final class CanvasResizeLogicTests: XCTestCase {
         XCTAssertTrue(manager.resizeCanvas(to: newSize, mode: .scaleToFit))
 
         let recipe = try XCTUnwrap(manager.layers[0].cels[0].interpolation)
-        let moved = try XCTUnwrap(recipe.groups.first?.lattices.first)
+        let moved = try XCTUnwrap(recipe.lattices.first)
         XCTAssertEqual(moved.restOrigin, map.apply(CGPoint(x: 10, y: 14)))
         XCTAssertEqual(moved.restCellSize, 4, accuracy: 1e-9, "cell size is a length and scales with k")
         for (i, vertex) in lattice.vertices.enumerated() {
@@ -1275,33 +1164,10 @@ final class CanvasResizeLogicTests: XCTestCase {
                        "it goes through `mapping`, so its width travels with its samples")
     }
 
-    /// Guides are document-level canvas coordinates and scale like everything else — the same walk
-    /// stage 1 fixed, now under `k != 1`. `pressure` and `time` are unit-free.
-    func testGuidesScaleWithTheArtwork() throws {
-        let manager = CanvasFixture.manager(layerCount: 1)
-        let celRef = CelRef(layerID: manager.layers[0].id, celID: manager.layers[0].cels[0].id)
-        manager.guideStrokes = [GuideStroke(
-            samples: [TimedSample(x: 10, y: 12, pressure: 0.5, time: 0),
-                      TimedSample(x: 30, y: 34, pressure: 0.75, time: 0.25)],
-            interval: KeyframeInterval(start: celRef, end: celRef))]
-
-        let newSize = CGSize(width: 100, height: 40)
-        let map = CanvasResizeMap(from: CanvasFixture.canvasSize, to: newSize, mode: .scaleToFit)
-        XCTAssertTrue(manager.resizeCanvas(to: newSize, mode: .scaleToFit))
-
-        let guide = try XCTUnwrap(manager.guideStrokes.first)
-        for (i, original) in [CGPoint(x: 10, y: 12), CGPoint(x: 30, y: 34)].enumerated() {
-            XCTAssertEqual(guide.samples[i].x, map.apply(original).x, accuracy: 1e-9, "sample \(i)")
-            XCTAssertEqual(guide.samples[i].y, map.apply(original).y, accuracy: 1e-9, "sample \(i)")
-        }
-        XCTAssertEqual(guide.samples[1].pressure, 0.75, accuracy: 1e-12, "pressure is unit-free")
-        XCTAssertEqual(guide.samples[1].time, 0.25, accuracy: 1e-12, "time is unit-free")
-    }
-
     // MARK: - 5. Stage 3 — undoable, told, and safe
 
     /// **Undo of a crop/expand restores the geometry exactly**, and the whole document with it: every
-    /// tier back at the old extent, every sample on the coordinate it started on, guides included.
+    /// tier back at the old extent, every sample on the coordinate it started on.
     ///
     /// Exact rather than to a tolerance, because at `k == 1` there is nothing to be approximate
     /// about: the map is a whole-point translation and its inverse is the negation of it, so the
@@ -1309,11 +1175,6 @@ final class CanvasResizeLogicTests: XCTestCase {
     /// right and would be a slow leak across repeated resizes.
     func testUndoOfACropExpandRestoresEveryGeometryExactly() throws {
         let manager = Self.documentWithEveryTierPopulated()
-        let celRef = CelRef(layerID: manager.layers[0].id, celID: manager.layers[0].cels[0].id)
-        manager.guideStrokes = [GuideStroke(
-            samples: [TimedSample(x: 11, y: 13, pressure: 0.5, time: 0),
-                      TimedSample(x: 41, y: 37, pressure: 0.75, time: 0.25)],
-            interval: KeyframeInterval(start: celRef, end: celRef))]
         let before = try XCTUnwrap(manager.layers[2].cels[0].vector?.strokes.first)
 
         XCTAssertTrue(manager.resizeCanvas(to: CGSize(width: 101, height: 45)))
@@ -1337,10 +1198,6 @@ final class CanvasResizeLogicTests: XCTestCase {
             XCTAssertEqual(sample.y, before.samples[index].y, accuracy: 0, "sample \(index) y")
         }
         XCTAssertEqual(after.size, before.size, accuracy: 0, "and the brush width was never touched")
-        XCTAssertEqual(manager.guideStrokes[0].samples[0].x, 11, accuracy: 0, "guides come back too")
-        XCTAssertEqual(manager.guideStrokes[0].samples[0].y, 13, accuracy: 0)
-        XCTAssertEqual(manager.guideStrokes[0].samples[1].x, 41, accuracy: 0)
-        XCTAssertEqual(manager.guideStrokes[0].samples[1].y, 37, accuracy: 0)
     }
 
     /// **Undoing a Fit resize requires a Fill to come back**, and this test is written so it fails if

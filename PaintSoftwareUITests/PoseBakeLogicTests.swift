@@ -509,16 +509,13 @@ final class PoseBakeLogicTests: XCTestCase {
     func testBothSelectionTransfersKeepTheirCurrentPoseAndSharedParentInPixelsAndHistory() throws {
         for copying in [true, false] {
             let (manager, layerID, celID) = fixture()
-            let group = UUID(), motion = UUID()
+            let group = UUID()
             manager.animationGroups.append(AnimationGroup(id: group, displayName: "pose group",
-                tagColor: CodableColor(red: 0, green: 0, blue: 0, alpha: 1)))
-            manager.motionGroups.append(MotionGroup(id: motion, displayName: "motion group",
                 tagColor: CodableColor(red: 0, green: 0, blue: 0, alpha: 1)))
             let ink = try XCTUnwrap(manager.layers[1].cels[0].vector)
             var tagged = stroke([CGPoint(x: 6, y: 30), CGPoint(x: 14, y: 30), CGPoint(x: 22, y: 30)],
                                 brush: TestBrushes.hardRound)
             tagged.animationGroupID = group
-            tagged.motionGroupID = motion
             ink.restoreElements([.stroke(tagged)], changedInk: nil)
             let localBox = CGRect(origin: .zero, size: size)
             let celTrack = CanvasFixture.poseTrack([(0, PoseQuad(restingIn: localBox)),
@@ -562,7 +559,6 @@ final class PoseBakeLogicTests: XCTestCase {
             XCTAssertTrue(actual.elementsEqual(original), "the transferred layer draws the source frame in place")
             XCTAssertEqual(transferred.elements.map(\.id), [tagged.id])
             XCTAssertEqual(transferred.strokes.first?.animationGroupID, group)
-            XCTAssertEqual(transferred.strokes.first?.motionGroupID, tagged.motionGroupID)
             XCTAssertTrue(manager.layers[2].cels[0].transformTracks.isEmpty)
             XCTAssertTrue(manager.layers[2].cels[0].pendingPoseBaselines.isEmpty)
             XCTAssertEqual(manager.layers[2].parentFolderID, folder.id)

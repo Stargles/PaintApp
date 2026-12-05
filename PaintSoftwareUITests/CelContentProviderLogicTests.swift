@@ -272,8 +272,7 @@ final class CelContentProviderLogicTests: XCTestCase {
         manager.layers[1].cels[1].interpolation = InterpolationRecipe(
             references: [InterpolationReference(cels: [CelRef(layerID: layerID, celID: cels[0].id)]),
                          InterpolationReference(cels: [CelRef(layerID: layerID, celID: cels[2].id)])],
-            t: 0.5, mode: .generate,
-            groups: [MotionGroupBinding(groupID: UUID(), lattices: [rest, rest])],
+            t: 0.5, mode: .generate, lattices: [rest, rest],
             localEdits: [LocalEdit(stroke: eraser)])
 
         // A missing asset still produces a real video derivation and a placeholder in its own rect.
@@ -393,7 +392,7 @@ final class CelContentProviderLogicTests: XCTestCase {
     /// that key **is** `DerivedCelContent.identity` plus the render quality, so there is no second
     /// list left to drift — but that only moves the risk here, to `InterpolatedCelIdentity`, which is
     /// now the one list in the app that has to be complete. Three of the cases below (`mode`,
-    /// `spacing`, `groups`) are exactly the fields the preview key was missing when fact 11 was
+    /// `spacing`, the lattices) are exactly the fields the preview key was missing when fact 11 was
     /// written; it survived only because today's UI happens to move a reference cel's `version`
     /// whenever it moves one of them, which is a property of the UI and not a promise.
     ///
@@ -421,7 +420,7 @@ final class CelContentProviderLogicTests: XCTestCase {
         }
 
         // Generate's inputs (TODO 40 step 3): the frame's easing, either key's content, drawing at the
-        // in-between. Groups and guides are not among them — the new engine reads neither.
+        // in-between.
         try assertMoves("the spacing curve") {
             $0.layers[1].cels[1].interpolation?.spacing = SpacingCurve(kind: .easeInOut)
         }
@@ -436,15 +435,15 @@ final class CelContentProviderLogicTests: XCTestCase {
                 LocalEdit(stroke: self.stroke([CGPoint(x: 4, y: 4), CGPoint(x: 20, y: 20)])))
         }
 
-        // Reproject's inputs, from a Reproject: its groups' lattices, a guide, solo/mute, the mode,
-        // and the cel's own display list, which no reference version covers.
+        // Reproject's inputs, from a Reproject: its lattice track, the mode, and the cel's own display
+        // list, which no reference version covers.
         func reprojected() throws -> CanvasManager {
             let (manager, cels, layerID) = fixture()
             cels[1].vector?.addStroke(stroke([CGPoint(x: 12, y: 30), CGPoint(x: 40, y: 34)]))
             manager.enterInterpolateMode()
             for cel in [cels[0], cels[2]] { manager.toggleInterpolationReference(celID: cel.id, inLayer: layerID) }
             XCTAssertNil(manager.interpolate(mode: .reproject, layerIndex: 1, celIndex: 1))
-            XCTAssertFalse(try XCTUnwrap(manager.layers[1].cels[1].interpolation).groups.isEmpty,
+            XCTAssertFalse(try XCTUnwrap(manager.layers[1].cels[1].interpolation).lattices.isEmpty,
                            "Setup: Reproject registers its subject")
             return manager
         }
@@ -455,23 +454,9 @@ final class CelContentProviderLogicTests: XCTestCase {
             XCTAssertNotEqual(before, try identity(manager), "\(what) is an evaluation input and must move the identity")
         }
         try assertReprojectMoves("the interpolation mode") { $0.layers[1].cels[1].interpolation?.mode = .generate }
-        try assertReprojectMoves("a motion-group binding") { manager in
-            let lattices = manager.layers[1].cels[1].interpolation!.groups[0].lattices
-            manager.layers[1].cels[1].interpolation?.groups.append(MotionGroupBinding(groupID: UUID(), lattices: lattices))
-        }
-        try assertReprojectMoves("a binding's own spacing override") {
-            $0.layers[1].cels[1].interpolation?.groups[0].spacing = SpacingCurve(kind: .easeIn)
-        }
-        try assertReprojectMoves("a guide") { manager in
-            manager.currentLayerIndex = 1
-            manager.currentFrame = 4
-            XCTAssertNil(manager.recordGuideStroke(samples: [
-                TimedSample(point: CGPoint(x: 10, y: 50), pressure: 1, time: 0),
-                TimedSample(point: CGPoint(x: 30, y: 30), pressure: 1, time: 0.02),
-                TimedSample(point: CGPoint(x: 50, y: 50), pressure: 1, time: 0.04)]))
-        }
-        try assertReprojectMoves("a muted motion group") { manager in
-            manager.hiddenMotionGroups.insert(manager.layers[1].cels[1].interpolation!.groups[0].groupID)
+        try assertReprojectMoves("the lattice track") { manager in
+            manager.layers[1].cels[1].interpolation?.lattices = manager.layers[1].cels[1].interpolation!.lattices
+                .map { $0.withVertices($0.vertices.map { CGPoint(x: $0.x + 3, y: $0.y) }) }
         }
         try assertReprojectMoves("the subject's own strokes") { manager in
             manager.layers[1].cels[1].vector?.addStroke(self.stroke([CGPoint(x: 12, y: 48), CGPoint(x: 44, y: 48)]))

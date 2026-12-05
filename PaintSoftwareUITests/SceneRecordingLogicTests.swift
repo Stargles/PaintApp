@@ -225,8 +225,6 @@ final class SceneRecordingLogicTests: XCTestCase {
         Model.flatten(json: scene["animationGroups"] as Any, "animationGroups", &actual)
         Model.flatten(manager.viewPresets, "viewPresets", &expected, &classes)
         Model.flatten(json: scene["viewPresets"] as Any, "viewPresets", &actual)
-        Model.flatten(manager.motionGroups, "motionGroups", &expected, &classes)
-        Model.flatten(json: scene["motionGroups"] as Any, "motionGroups", &actual)
 
         for layer in manager.layers {
             let table = try parse(try XCTUnwrap(events.first { $0.key == "celTable:" + layer.id.uuidString }))
@@ -274,8 +272,7 @@ final class SceneRecordingLogicTests: XCTestCase {
             "id": "projectID", "name": "project", "canvasWidth": "canvasSize", "canvasHeight": "canvasSize",
             "canvasPadding": "canvasPadding", "isPaddingOnTop": "isPaddingOnTop", "fps": "fps", "layers": "layers",
             "backgroundColor": "backgroundColor", "isBackgroundVisible": "isBackgroundVisible", "folders": "folders",
-            "viewPresets": "viewPresets", "motionGroups": "motionGroups", "guideStrokes": "guideStrokes",
-            "animationGroups": "animationGroups"
+            "viewPresets": "viewPresets", "animationGroups": "animationGroups"
         ]
         let elsewhere: [String: String] = [
             "editorState": "the `editor` and `tools` events (EditorStateManifest, the manifest's own type)"

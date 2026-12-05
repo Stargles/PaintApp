@@ -65,8 +65,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case changeSelectionOpacity
     /// Baking a floating Move piece into its target cel.
     case move
-    /// Baking a floating Duplicate piece — distinct from `.duplicateLayer`/`.duplicateFrame`/
-    /// `.duplicateGuide`, which duplicate a different kind of thing entirely.
+    /// Baking a floating Duplicate piece — distinct from `.duplicateLayer`/`.duplicateFrame`, which
+    /// duplicate a different kind of thing entirely.
     case duplicatePiece
     case pasteSelection
     /// The Select panel's "To New Layer" — TODO (93): the selection leaves its layer for a new one
@@ -256,14 +256,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case deleteView
     case renameView
 
-    // MARK: Interpolation (motion groups, guides, in-betweens)
+    // MARK: Interpolation (in-betweens)
 
-    case addMotionGroup
-    case changeGroupMode
-    case deleteMotionGroup
-    case clearMotionGroupTag
-    case tagMotionGroup
-    case tagByStrokeColour
     case interpolate
     case removeInterpolation
     case adjustTiming
@@ -271,12 +265,6 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case drawAtInBetween
     case reproject
     case commitInterpolation
-    case addGuide
-    case editGuide
-    case linkGuide
-    case duplicateGuide
-    case adjustSpacing
-    case deleteGuide
 
     /// The artist-facing phrase for this action, lowercase and short enough to follow "Undid "/
     /// "Redid " without sounding like a log line — see `CanvasNotice.Kind.historyUndo`/`.historyRedo`.
@@ -391,12 +379,6 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .deleteView: return "delete view"
         case .renameView: return "rename view"
 
-        case .addMotionGroup: return "add motion group"
-        case .changeGroupMode: return "change group mode"
-        case .deleteMotionGroup: return "delete motion group"
-        case .clearMotionGroupTag: return "clear motion group tag"
-        case .tagMotionGroup: return "tag motion group"
-        case .tagByStrokeColour: return "tag by stroke colour"
         case .interpolate: return "interpolate"
         case .removeInterpolation: return "remove interpolation"
         case .adjustTiming: return "adjust timing"
@@ -404,12 +386,6 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .drawAtInBetween: return "draw at in-between"
         case .reproject: return "reproject"
         case .commitInterpolation: return "commit interpolation"
-        case .addGuide: return "add guide"
-        case .editGuide: return "edit guide"
-        case .linkGuide: return "link guide"
-        case .duplicateGuide: return "duplicate guide"
-        case .adjustSpacing: return "adjust spacing"
-        case .deleteGuide: return "delete guide"
         }
     }
 }

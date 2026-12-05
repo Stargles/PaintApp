@@ -52,7 +52,6 @@ final class TextRecipeCodableLogicTests: XCTestCase {
         font["packID"] = NSNull()
         recipe["font"] = font
         json["recipe"] = recipe
-        json["motionGroupID"] = NSNull()
         json["animationGroupID"] = NSNull()
         XCTAssertEqual(try decoder.decode(VectorTextElement.self,
                                          from: JSONSerialization.data(withJSONObject: json)), original,
@@ -102,7 +101,7 @@ final class TextRecipeCodableLogicTests: XCTestCase {
             recipe: TextRecipe(string: "label"),
             frame: TextFrame(origin: CGPoint(x: 40, y: 90), size: CGSize(width: 300, height: 120),
                              autoSize: false),
-            motionGroupID: UUID())
+            animationGroupID: UUID())
         let data = try encoder.encode(original)
         let decoded = try decoder.decode(VectorTextElement.self, from: data)
         XCTAssertEqual(decoded, original)

@@ -50,17 +50,15 @@ import Foundation
 /// | | `updateFloatingOverlay` | `floatingOverlayIsInteractive` |
 /// | | `updateShapeOverlay` | *producer* — `isShapeInAdjustableState`, see below |
 /// | | `updateTransformOverlay` | *producer* — `ObjectTransformOverlayView.isActive`, see below |
-/// | `hitTest` | all five overlays | *producers* — `claimsTouch(at:)` → `CanvasTouchChrome` |
+/// | `hitTest` | all four overlays | *producers* — `claimsTouch(at:)` → `CanvasTouchChrome` |
 ///
 /// **The seven marked *producer* are inputs to this type rather than consumers of it, and saying so
 /// is more honest than forcing them.** A `hitTest` override answers two questions at once — *is this
 /// touch mine* and *which of my subviews is hit* — and only the first is arbitration; that half is
-/// `claimsTouch(at:)`, and `CanvasView.Coordinator.canvasChrome(at:)` asks the five of them to build
+/// `claimsTouch(at:)`, and `CanvasView.Coordinator.canvasChrome(at:)` asks the four of them to build
 /// `chrome`. The two overlay-activation gates depend on state none of the four inputs can see
 /// (`shapeGestureActive` and `resolvedShape`; `activeCelIsInBetween` and whether the cel has a
-/// vector), which is exactly why `chrome` is handed in rather than derived. Guide editing is a third
-/// such mode, and `GuideOverlayView` has no activation gate at all — it is interactive whenever
-/// `editing != .none` — which is why a guide grip turns up in more conflict rows than anything else.
+/// vector), which is exactly why `chrome` is handed in rather than derived.
 ///
 /// **`contenders(in:)` is the interesting half, and since 2026-08-22 it is only half the answer.**
 /// Two mechanisms can still be *offered* one touch: every container-mounted recognizer carries
@@ -132,9 +130,6 @@ enum CanvasTouchOwner: String, CaseIterable, Hashable {
     /// the touches that used to do nothing, and leaves every gesture that already worked alone. The
     /// argument is written out where the append is.
     case moveBoxCommit
-
-    /// `GuideOverlayView`, on a touch that landed on a guide grip.
-    case guideOverlay
 
     /// `catchAllTapRecognizer` — the touch the canvas cannot act on, which exists to *say so*
     /// ("no layers", "this layer is hidden", "a value layer holds no pixels") rather than swallow it.
@@ -241,8 +236,6 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
     case textHandle
     /// `ObjectTransformOverlayView.target(at:)` answered — a Move grip, or the box's interior.
     case transformBoxOrHandle
-    /// `GuideOverlayView.grip(at:)` answered.
-    case guideGrip
 
     /// The overlay that owns a touch on this chrome. Exhaustive, no `default:`: a sixth overlay that
     /// learns to claim a target has to say who that makes the owner.
@@ -253,7 +246,6 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
         case .textBoxOrBand: return .textOverlay
         case .textHandle: return .textTransformOverlay
         case .transformBoxOrHandle: return .objectTransformOverlay
-        case .guideGrip: return .guideOverlay
         }
     }
 }
@@ -592,7 +584,7 @@ extension CanvasTouchOwner {
             return true
         case .activeLayerStroke, .selectionOverlay, .lassoFill, .floatingPiece,
              .shapeOverlay, .textOverlay, .textTransformOverlay, .objectTransformOverlay,
-             .guideOverlay, .nobody:
+             .nobody:
             return false
         }
     }

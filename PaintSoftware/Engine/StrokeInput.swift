@@ -35,10 +35,10 @@ struct StrokeInput {
     /// Lives here rather than on `VectorSample`: that type is in every saved project and on the hot
     /// path, so adding a timestamp there is a `Codable` migration plus eight bytes per sample for a
     /// field only guides read. `StrokeInput` is transient — built per sample, never stored — so it
-    /// costs nothing else, and `TimedSample` is where a guide's timing actually lands.
+    /// costs nothing else.
     ///
-    /// Left absolute here because only the capture site knows where its gesture began;
-    /// `TimedSample.time` is relative to the first sample, and subtracting is that site's job.
+    /// Left absolute here because only the capture site knows where its gesture began; making it
+    /// relative to the first sample is that site's job.
     var timestamp: TimeInterval
 
     /// The stored sample this input becomes, at `point` — which is `position` for an unsmoothed

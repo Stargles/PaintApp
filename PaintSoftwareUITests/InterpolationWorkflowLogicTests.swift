@@ -247,8 +247,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
 
         XCTAssertEqual(recipe.mode, .reproject)
         XCTAssertTrue(recipe.isWellFormed)
-        XCTAssertEqual(recipe.groups.count, 1, "one drawing, one pose, one binding")
-        XCTAssertEqual(recipe.groups[0].lattices.count, 2, "one fit per reference")
+        XCTAssertEqual(recipe.lattices.count, 2, "one drawing, one whole-frame track, one fit per reference")
         let kept = manager.layers[1].cels[1].vector?.elements.compactMap(\.stroke) ?? []
         XCTAssertEqual(kept.map(\.id), [subject.id],
                        "the artist's linework is never replaced — only reposed")
@@ -452,24 +451,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
                       "the in-between stays derived")
     }
 
-    /// The edit is bound to the group whose lattice carries it, so a later re-registration that
-    /// gives that group a different motion takes the edit with it. With one whole-frame binding
-    /// there is exactly one answer, and "nil, ride the first binding" would be indistinguishable
-    /// from it on screen — so the assertion is on the id itself.
-    func testAnEditRecordsTheGroupWhoseLatticeCarriesIt() throws {
-        let manager = manager()
-        let cels = generated(manager, cels: threeCels(manager, layerIndex: 1))
-
-        XCTAssertTrue(manager.recordLocalEdit(
-            canvasSpaceStroke: drawn([CGPoint(x: 20, y: 28), CGPoint(x: 26, y: 32)]),
-            forCel: cels[1].id, inLayer: manager.layers[1].id))
-
-        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        XCTAssertEqual(recipe.localEdits.first?.groupID, recipe.groups.first?.groupID)
-        XCTAssertNil(recipe.localEdits.first?.stroke.motionGroupID,
-                     "membership is recorded on the edit, not duplicated onto its stroke")
-    }
-
     /// **Erasing at an in-between needs no eraser-specific code.** An eraser
     /// *is* a stroke, so it rides `localEdits` like any other — and
     /// `composite(_:size:quality:)` already draws local edits over the *blended* result, which is
@@ -661,30 +642,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         XCTAssertNotNil(manager.layers[1].cels[1].interpolation, "the recipe comes back")
         XCTAssertTrue(try committedStrokes(manager).isEmpty,
                       "and so does the empty display list — the structure tier alone would not do this")
-    }
-
-    /// **Solo/mute must not reach a document write.** `interpolationOptions` populates `hiddenGroups`
-    /// inside interpolate mode, which is exactly where Commit is pressed — so evaluating with it
-    /// would bake the muted group's content *away*. `interpolationCommitOptions` is the seam that stops
-    /// it. A Reproject, since Generate registers no groups any more (TODO 40 step 3).
-    func testCommitIgnoresSoloAndMuteRatherThanBakingTheHiddenPartAway() throws {
-        let manager = manager()
-        let cels = threeCels(manager, layerIndex: 1)
-        _ = drawSubject(into: cels[1])
-        let recipe = try XCTUnwrap(reprojected(manager, cels: cels))
-        manager.hiddenMotionGroups = [try XCTUnwrap(recipe.groups.first).groupID]
-        XCTAssertTrue(manager.isInterpolateMode, "the mode is what makes `hiddenGroups` live at all")
-        let hidden = try XCTUnwrap(InterpolationEvaluator.evaluate(
-            recipe: recipe, at: recipe.t, content: manager.interpolationContentProvider,
-            subject: manager.layers[1].cels[1].vector?.elements ?? [],
-            options: manager.interpolationOptions))
-        XCTAssertTrue(hidden.displayList.isEmpty,
-                      "the premise: with the group muted the view has nothing in it")
-
-        XCTAssertNil(committed(manager))
-
-        XCTAssertFalse(try committedStrokes(manager).isEmpty,
-                       "a muted group is hidden, not deleted")
     }
 
     /// Committing a reprojection bakes the *pose*: the cel keeps its own linework, moved to where the

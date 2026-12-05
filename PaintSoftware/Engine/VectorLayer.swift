@@ -87,17 +87,9 @@ struct VectorStroke: Identifiable, Codable, Equatable {
     /// The field this stroke's dabs are drawn from, as `BrushStamper` wants it.
     var dabRandom: DabRandom { DabRandom(seed: seed) }
 
-    /// The motion group this stroke belongs to during keyframe interpolation. Nil means untagged.
-    /// A field, not a side table, so it survives copy/duplicate/split/undo automatically and a cut
-    /// piece keeps its parent's tag. Independent of `color` — see `MotionGroup.tagColor`.
-    var motionGroupID: UUID? = nil
-
-    /// The **animation** group this stroke belongs to — KEYFRAMES.md §2.11 and §3.4, and a different
-    /// question from `motionGroupID` above. That one says which strokes an *interpolation* between two
-    /// reference cels warps together; this one says which elements a *pose channel* moves together
-    /// over the frames one cel spans. §2.8 is why the two features keep separate vocabularies rather
-    /// than sharing one tag: an artist who groups a character's arm for in-betweening has said nothing
-    /// about what should move under a keyframed transform.
+    /// The **animation** group this stroke belongs to — KEYFRAMES.md §2.11 and §3.4: which elements a
+    /// *pose channel* moves together over the frames one cel spans. A field, not a side table, so it
+    /// survives copy/duplicate/split/undo automatically and a cut piece keeps its parent's tag.
     ///
     /// **A field rather than a list of ids on the track, and §3.4 makes that structural rather than
     /// tidy**: element ids do not survive a lasso lift — the split mints fresh UUIDs on both pieces —
@@ -142,7 +134,7 @@ struct VectorStroke: Identifiable, Codable, Equatable {
     init(id: UUID = UUID(), brush: Brush, color: CodableColor, size: CGFloat, opacity: Double,
          samples: StrokeSamples, precise: Bool = false, composite: StrokeComposite = .paint,
          lattice: DabLattice? = nil, seed: UInt64 = DabRandom.freshSeed(),
-         motionGroupID: UUID? = nil, animationGroupID: UUID? = nil,
+         animationGroupID: UUID? = nil,
          visibilityThreshold: CGFloat? = nil, sampleVisibilityThresholds: [Int: CGFloat]? = nil,
          restWalk: StrokeRestWalk? = nil, placement: StrokePlacement? = nil) {
         self.id = id
@@ -155,7 +147,6 @@ struct VectorStroke: Identifiable, Codable, Equatable {
         self.composite = composite
         self.lattice = lattice
         self.seed = seed
-        self.motionGroupID = motionGroupID
         self.animationGroupID = animationGroupID
         self.visibilityThreshold = visibilityThreshold
         self.sampleVisibilityThresholds = sampleVisibilityThresholds
@@ -173,7 +164,7 @@ struct VectorStroke: Identifiable, Codable, Equatable {
     /// memberwise initialiser every construction site here uses.
     enum CodingKeys: String, CodingKey {
         case id, brush, color, size, opacity, samples, composite, lattice, seed
-        case motionGroupID, animationGroupID, visibilityThreshold, sampleVisibilityThresholds
+        case animationGroupID, visibilityThreshold, sampleVisibilityThresholds
         case placement
     }
 }
@@ -618,7 +609,6 @@ extension VectorStroke {
         // whose parent's seed lived on its lattice: that piece re-rolls once, which §2.14's expendable
         // documents make an acceptable price for not keeping a second definition of the seed alive.
         seed = try c.decodeIfPresent(UInt64.self, forKey: .seed) ?? DabRandom.seed(for: id)
-        motionGroupID = try c.decodeIfPresent(UUID.self, forKey: .motionGroupID)
         animationGroupID = try c.decodeIfPresent(UUID.self, forKey: .animationGroupID)
         visibilityThreshold = try c.decodeIfPresent(CGFloat.self, forKey: .visibilityThreshold)
         sampleVisibilityThresholds = try c.decodeIfPresent([Int: CGFloat].self,
@@ -659,7 +649,6 @@ extension VectorStroke {
         try c.encodeIfPresent(lattice, forKey: .lattice)
         // Always: the seed is minted, not derived, so nothing else on the wire says what it was.
         try c.encode(seed, forKey: .seed)
-        try c.encodeIfPresent(motionGroupID, forKey: .motionGroupID)
         try c.encodeIfPresent(animationGroupID, forKey: .animationGroupID)
         try c.encodeIfPresent(visibilityThreshold, forKey: .visibilityThreshold)
         try c.encodeIfPresent(sampleVisibilityThresholds, forKey: .sampleVisibilityThresholds)
@@ -1418,16 +1407,15 @@ enum VectorElement: Identifiable, Equatable {
     /// list. Everything that resolves an element by id — the eraser's split, a lasso's membership
     /// set, a text re-edit, `suppressedElementIDs` — then finds whichever comes first.
     ///
-    /// **The group tags go for a second reason and it is the quieter one.** `motionGroupID` says which
-    /// strokes an interpolation puts in correspondence and `animationGroupID` says which ones a
-    /// transform channel carries; both name groups belonging to the cel the element came *from*. Kept,
-    /// they would silently enrol the incoming ink in whatever the destination cel's groups of the same
+    /// **The group tag goes for a second reason and it is the quieter one.** `animationGroupID` says
+    /// which elements a transform channel carries, and names a group belonging to the cel the element
+    /// came *from*. Kept, it would silently enrol the incoming ink in whatever the destination cel's groups of the same
     /// id happen to be, or leave a tag pointing at a group that no longer exists anywhere. Untagged is
     /// what a drawing that has just arrived actually is.
     func adoptedByAnotherCel() -> VectorElement {
         switch self {
         case .stroke(var stroke):
-            stroke.id = UUID(); stroke.motionGroupID = nil; stroke.animationGroupID = nil
+            stroke.id = UUID(); stroke.animationGroupID = nil
             return .stroke(stroke)
         case .fill(var fill):
             fill.id = UUID(); fill.animationGroupID = nil
@@ -1436,7 +1424,7 @@ enum VectorElement: Identifiable, Equatable {
             image.id = UUID(); image.animationGroupID = nil
             return .image(image)
         case .text(var text):
-            text.id = UUID(); text.motionGroupID = nil; text.animationGroupID = nil
+            text.id = UUID(); text.animationGroupID = nil
             return .text(text)
         case .video(var video):
             video.id = UUID(); video.animationGroupID = nil
@@ -5796,10 +5784,8 @@ nonisolated final class VectorCanvas {
 
     // MARK: - Hit testing
 
-    /// The **topmost** paint stroke whose ink covers `point`, or nil for a tap on bare canvas. Used by
-    /// the retagging gesture (`CanvasManager.assignArmedMotionGroup(atCanvasPoint:)`). Erasers are
-    /// skipped, and so are fills and placed images, which cannot carry a tag at all (see
-    /// `VECTOR_INTERPOLATION.md` §4 item 11).
+    /// The **topmost** paint stroke whose ink covers `point`, or nil for a tap on bare canvas. Erasers,
+    /// fills and placed images are skipped.
     func topmostStroke(atCanvasPoint point: CGPoint, slop: CGFloat = VectorHitTest.fingertip) -> VectorStroke? {
         topmostElement(atCanvasPoint: point, slop: slop) { $0.stroke != nil }?.stroke
     }

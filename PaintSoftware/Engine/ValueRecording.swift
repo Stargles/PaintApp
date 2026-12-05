@@ -11,8 +11,8 @@ import Foundation
 ///    aliasing: a 24 Hz sample of a shake records as a slow wobble, because the samples beat against
 ///    the motion. `record` therefore takes whatever the control gives it, as often as it gives it,
 ///    and the frame rate does not appear until `resampled`.
-///  * **Resample against `fps`, not against a fixed stop count.** `GuidePath.spacingCurve` is the
-///    template — walk evenly spaced output stops, read the raw stream at each, pin the ends — but its
+///  * **Resample against `fps`, not against a fixed stop count.** The old guides' `GuidePath.spacingCurve` (removed by TODO 40 step 4) was
+///    the template — walk evenly spaced output stops, read the raw stream at each, pin the ends — but its
 ///    33 is a constant because a spacing curve is *normalised*, and this is not: a two-second take at
 ///    12 fps is 24 keys and the same take at 24 fps is 48, because the document's frames are what a
 ///    key can land on.
@@ -25,11 +25,10 @@ struct ValueRecording: Equatable {
 
     /// One value as the control reported it, with the wall time it was reported at.
     ///
-    /// Absolute rather than relative, unlike `TimedSample.time` (which is relative because a guide's
-    /// timing is normalised and only its *shape* survives). This one keeps real time on purpose:
+    /// Absolute rather than relative, unlike the old guides' sample times (which were relative because a
+    /// guide's timing was normalised and only its *shape* survived). This one keeps real time on purpose:
     /// §5 rules that *"slow motion is a capture-speed multiplier… the recorder must keep real time"*,
-    /// and `GuidePath.spacingCurve` discarding absolute duration is exactly what makes it the wrong
-    /// type to reuse here.
+    /// and a curve that discards absolute duration is the wrong type to reuse here.
     struct Sample: Equatable {
         var time: TimeInterval
         var value: Double

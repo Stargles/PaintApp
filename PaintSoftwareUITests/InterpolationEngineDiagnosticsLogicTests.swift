@@ -6,7 +6,9 @@ import CoreGraphics
 /// Four two-keyframe drawings of one to three strokes that the engine gets wrong. This class is
 /// the record of *what* it gets wrong, in numbers, and it is deliberately split in two halves:
 ///
-/// - **The acceptance tests** (`testCase27…` … `testCase30…`) describe the motion an animator would
+/// - **The acceptance tests** (`testCase30…`; cases 27 and 29 went with the lattice engine's 1:1
+///   correspondence in INTERPOLATION_V2 §7 step 4, and the new engine's bend is
+///   `InbetweenEngineLogicTests`') describe the motion an animator would
 ///   accept. They are wrapped in `XCTExpectFailure`, so the suite stays green while the engine is
 ///   still wrong, and turns **red the moment one starts passing** — which is precisely when someone
 ///   should come back here, delete the wrapper, and claim the fix. Do not "fix" a red one by
@@ -69,7 +71,7 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
         return (w.x * r.x + w.y * r.y) / denominator
     }
 
-    // MARK: - Driving the engine the way `registerWholeFrameGroup` does
+    // MARK: - Driving the engine the way `registerReprojection` does
 
     /// Mirrors `CanvasManager.latticeCellSize(covering:)` — roughly ten cells across the longer side.
     private func cellSize(covering points: [CGPoint]) -> CGFloat {
@@ -87,18 +89,12 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
         var result: ARAPRegistration.Result
     }
 
-    /// Exactly the path `registerWholeFrameGroup` takes: a rest lattice over keyframe A, fitted to
-    /// keyframe C's point cloud — with the 1:1 arc-length correspondence when `strokes` names the
-    /// two frames' strokes and they pair, and without it otherwise.
-    private func register(source: [CGPoint], target: [CGPoint],
-                          strokes: (source: [[CGPoint]], target: [[CGPoint]])? = nil) -> Registration {
+    /// Exactly the path `registerReprojection` takes: a rest lattice over keyframe A, fitted to
+    /// keyframe C's point cloud.
+    private func register(source: [CGPoint], target: [CGPoint]) -> Registration {
         let rest = Lattice(covering: source, targetCellSize: cellSize(covering: source), padding: 1)
-        let correspondence = strokes.map {
-            ARAPRegistration.StrokeCorrespondence(source: $0.source, target: $0.target)
-        }
         let result = ARAPRegistration.fit(lattice: rest, source: source,
-                                          target: PointCloudIndex(target),
-                                          correspondence: correspondence)
+                                          target: PointCloudIndex(target))
         return Registration(rest: rest, fitted: result.lattice,
                             embedding: rest.restConfiguration.embedInRest(source),
                             source: source, result: result)
@@ -141,77 +137,13 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
     //
     // All four are expected failures today. See the class comment before touching a threshold.
 
-    /// A short vertical line becoming a large offset C.
-    ///
-    /// **The original version of this test asserted something no engine can deliver, and finding
-    /// that out is the result.** It asked the point-cloud objective to prefer the upright fit "by a
-    /// margin big enough that arithmetic noise cannot flip it". But the margin is not merely small,
-    /// it is *identically zero*: a straight line segment maps exactly onto itself under a half turn,
-    /// so for any fit `F` the fit `F ∘ turn` sends the source onto the very same point set and
-    /// scores the same to the last bit (`testA180DegreeFitScoresIdenticallyToTheUprightOneOnALine`
-    /// still pins this, and it is a proof, not a measurement — it holds with the scale free or
-    /// locked, at every restart count, for any objective that only sees the two clouds). The two
-    /// assertions were direct contradictions; one of them had to be wrong, and it was this one.
-    ///
-    /// So the criterion becomes the one that survives a tie, and it is closer to what the product
-    /// owner actually reported: the line must **bend into the C instead of spinning**, whichever way
-    /// the tie falls. That is asserted here twice over — once on the drawing as made, and once with
-    /// keyframe C's stroke recorded in the opposite direction, which is the input that flips the
-    /// choice. Both branches have to clear the same bar, so nothing here can be flipped by a build.
-    ///
-    /// Measured: bend 0.907 and 0.910 against the C's own 1.072, ink coverage 0.959 both ways. The
-    /// point-cloud path, for comparison, manages bend 0.159 and coverage 0.31.
-    func testCase27_TheLineBendsIntoTheCWhicheverWayTheTieFalls() {
-        let source = polyline(CGPoint(x: 200, y: 200), CGPoint(x: 200, y: 320))
-        let drawn = cShape(centre: CGPoint(x: 480, y: 400), radius: 160)
-
-        for target in [drawn, drawn.reversed()] {
-            let registration = register(source: source, target: target,
-                                        strokes: (source: [source], target: [target]))
-            let warped = warp(registration, at: 1)
-
-            XCTAssertGreaterThan(bendRatio(warped), bendRatio(target) * 0.6,
-                "at t=1 the stroke bends \(bendRatio(warped)) against the C's own \(bendRatio(target))")
-            XCTAssertGreaterThan(inkCoverage(of: target, by: warped), 0.8,
-                "and it covers \(inkCoverage(of: target, by: warped)) of the C — it landed *on* it")
-        }
-    }
-
-    /// A vertical line becoming a C that encompasses it.
-    ///
-    /// The animator's requirement is that the line *bends*. It is allowed to grow — the C is genuinely
-    /// longer — but by t = 1 it has to have acquired most of the target's curvature. Measured before
-    /// the fix: bend ratio 0.34 against the target's 1.07, while arc length tripled — "it grew and
-    /// faded instead of bending", as a number.
-    ///
-    /// The 1:1 arc-length correspondence is what fixes it, and nothing else did: rigidity was swept
-    /// 2.0 → 0.01 and moved the bend by 0.02, because this is a *correspondence* failure and not a
-    /// stiffness one. Nearest-point matching gives a short straight source no reason to wrap around
-    /// a long curved target — the pulls from the two sides of the arc cancel. Measured now: bend
-    /// 0.985 against the C's 1.072, arc length 853 of 907.
-    func testCase29_LineIntoEncompassingCActuallyBends() {
-        let target = cShape(centre: CGPoint(x: 400, y: 400), radius: 200)
-        let source = polyline(CGPoint(x: 400, y: 320), CGPoint(x: 400, y: 480))
-        let registration = register(source: source, target: target,
-                                    strokes: (source: [source], target: [target]))
-
-        let warped = warp(registration, at: 1)
-        let achieved = bendRatio(warped)
-        let wanted = bendRatio(target)
-        XCTAssertGreaterThan(achieved, wanted * 0.6,
-            "at t=1 the stroke bends \(achieved) against the C's own \(wanted) — it is still nearly straight")
-        XCTAssertGreaterThan(inkCoverage(of: target, by: warped), 0.8,
-            "and it has to land on the C, not merely curve somewhere near it")
-    }
-
     /// Two vertical lines becoming one between them.
     ///
     /// The animator's requirement is that the pair arrives *on* the single line and still spans it.
     /// Measured before the fix: the fit collapsed the source to scale 0.15, so at t = 1 the drawing
     /// covered 51 points of the target's 200 — a quarter-height smudge sitting on the middle of the
     /// line. **Fixed by `allowScale: false` + `icpRestarts: 1`.** Nothing about the *merge*
-    /// was solved — this is a 2:1 pairing, so it takes the point-cloud path, not the 1:1
-    /// correspondence path — but the collapse that made it unwatchable is gone: the span went from
+    /// was solved — it is the point-cloud path — but the collapse that made it unwatchable is gone: the span went from
     /// 51 to 194.6 of the target's 200. Honest merging of unmatched content still needs per-vertex
     /// visibility thresholds (`VECTOR_INTERPOLATION.md` §4 item 34), still unbuilt.
     func testCase30_TwoLinesMergeOntoTheSingleLineAndStillSpanIt() {
@@ -252,8 +184,7 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
     /// distinguishes the two ends of a stroke can.
     ///
     /// This still holds and always will — it is the reason `icpRestarts` is 1 (stop offering the
-    /// flipped seed) and the reason `testCase27` asserts what survives the tie rather than which way
-    /// it falls. Do not read a passing run here as "the flip is fixed": it says the flip is still
+    /// flipped seed). Do not read a passing run here as "the flip is fixed": it says the flip is still
     /// free, and the engine simply never goes looking for it.
     func testA180DegreeFitScoresIdenticallyToTheUprightOneOnALine() {
         let source = polyline(CGPoint(x: 200, y: 200), CGPoint(x: 200, y: 320))
@@ -277,8 +208,8 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
     ///
     /// Locking the scale took the *grow* half away — the stroke used to triple in
     /// length, and now reaches 265 of its own 160 — but it left the failure that mattered: at the
-    /// point-cloud tier it still barely bends. That is what the correspondence path fixes, and it is
-    /// why the two changes had to land in that order rather than either alone.
+    /// point-cloud tier it still barely bends. The lattice path never bends it; the new engine
+    /// (INTERPOLATION_V2) matches lines instead.
     func testTheGrowAndFadeCaseNoLongerGrowsButStillWillNotBend() {
         let target = cShape(centre: CGPoint(x: 400, y: 400), radius: 200)
         let registration = register(
@@ -291,7 +222,7 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
                           arcLength(registration.source) * 2,
                           "the scale is locked, so it no longer buys its residual with growth")
         XCTAssertLessThan(bendRatio(warp(registration, at: 1)), 0.3,
-                          "and with no correspondence it is still nearly straight")
+                          "and the point cloud alone leaves it nearly straight")
     }
 
     /// **Mean residual is a lying metric, which is why nothing caught this earlier.** Fitted with a
@@ -339,72 +270,5 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
             ARAPRegistration.meanDistance(source: source, target: target, under: rigid),
             ARAPRegistration.meanDistance(source: source, target: target, under: free) * 2,
             "and the rigid one is markedly worse by the same measure, rather than better")
-    }
-
-    /// **The direction bit reads geometry, and reports a tie when the geometry has nothing to say.**
-    ///
-    /// This is the part of the correspondence that most looks like a refuted, earlier tangent term and
-    /// is not it. That term treated the artist's drawn direction as *evidence*, and lost — it left
-    /// one case flipped and broke another that the plain objective got right, because between two
-    /// independently drawn keyframes the second stroke's direction is arbitrary. Here geometry
-    /// decides whenever it has anything to say, and drawn order only settles what geometry calls a
-    /// draw.
-    ///
-    /// Both halves matter, so both are asserted: a hook separates its two directions completely, and
-    /// a straight stroke does not separate them at all.
-    func testTheDirectionBitReadsAnAsymmetricStrokeAndTiesOnAStraightOne() {
-        let hook = (0..<20).map { i -> CGPoint in
-            let u = CGFloat(i) / 19
-            return u < 0.7 ? CGPoint(x: 100 + u * 200, y: 100)
-                           : CGPoint(x: 240, y: 100 + (u - 0.7) * 260)
-        }
-        let moved = Similarity(angle: 0.4, scale: 1.2, translation: CGPoint(x: 60, y: 30))
-        let hookTarget = hook.map(moved.applied(to:))
-
-        func bit(_ source: [[CGPoint]], _ target: [[CGPoint]]) -> (reversed: Bool, gap: CGFloat) {
-            let correspondence = ARAPRegistration.StrokeCorrespondence(source: source, target: target)
-            let alignment = ARAPRegistration.similarityICP(
-                source: source.flatMap { $0 }, target: PointCloudIndex(target.flatMap { $0 }))
-            let scored = ARAPRegistration.directionScores(correspondence, under: alignment)[0]
-            return (scored.reversed, abs(scored.forward - scored.backward))
-        }
-
-        let same = bit([hook], [hookTarget])
-        XCTAssertFalse(same.reversed, "the target runs the same way; nothing to reverse")
-        XCTAssertGreaterThan(same.gap, 1, "and it says so with a real margin, not a coin toss")
-
-        let flipped = bit([hook], [hookTarget.reversed()])
-        XCTAssertTrue(flipped.reversed, "recorded backwards, the geometry says so plainly")
-        XCTAssertGreaterThan(flipped.gap, 1)
-
-        // A straight stroke fits itself exactly in *both* directions, so the two scores are equal
-        // and the drawn order stands. This is the case that broke when the margin was expressed as
-        // a fraction of the forward score instead of the stroke's length — see `directionMargin`.
-        let straight = polyline(CGPoint(x: 0, y: 0), CGPoint(x: 55, y: 0))
-        let straightTarget = straight.map(moved.applied(to:))
-        for target in [straightTarget, straightTarget.reversed()] {
-            let scored = bit([straight], [target])
-            XCTAssertFalse(scored.reversed, "a straight stroke carries no direction evidence")
-            XCTAssertLessThan(scored.gap, 1e-6, "and the two directions score identically")
-        }
-    }
-
-    /// **The correspondence is only taken 1:1** — two strokes becoming one is the N:M case, which
-    /// stays deferred (`VECTOR_INTERPOLATION.md` §4 item 33): neither paper solves it algorithmically,
-    /// and a grouping UI is the mechanism the literature actually uses. So this pairing is refused and
-    /// registration falls back to the point-cloud path, which is good enough to watch even though
-    /// nothing about the *merge* is solved.
-    func testAMismatchedStrokeCountRefusesTheCorrespondenceRatherThanGuessing() {
-        let two = ARAPRegistration.StrokeCorrespondence(
-            source: [polyline(CGPoint(x: 300, y: 200), CGPoint(x: 300, y: 400)),
-                     polyline(CGPoint(x: 500, y: 200), CGPoint(x: 500, y: 400))],
-            target: [polyline(CGPoint(x: 400, y: 200), CGPoint(x: 400, y: 400))])
-        XCTAssertFalse(two.isPairable, "2 → 1 is the deferred N:M case")
-        XCTAssertTrue(ARAPRegistration.arcLengthConstraints(two, under: .identity).isEmpty,
-                      "and it produces no constraints, which is what selects the fallback path")
-
-        let degenerate = ARAPRegistration.StrokeCorrespondence(
-            source: [[CGPoint(x: 1, y: 1)]], target: [polyline(.zero, CGPoint(x: 10, y: 0))])
-        XCTAssertFalse(degenerate.isPairable, "a single point is not a stroke to pair along")
     }
 }

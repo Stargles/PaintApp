@@ -33,11 +33,10 @@ extension CanvasManager {
 
 /// One immutable resolved cel replacement. Pixel backing and editable ink share presentation and
 /// lifetime, while keeping their native posing rules: backing is sampled; ordinary ink is stamped
-/// through its geometry pose; evaluated linked ink intentionally declines the container pose.
+/// through its geometry pose.
 nonisolated final class CelContentPicture {
     enum Ink {
         case ordinary(source: VectorCanvas.Frozen, elements: [VectorElement], rewriting: Set<UUID>)
-        case linked(InterpolationEvaluator.Evaluation)
         case derived(DerivedCelContent, RenderQuality)
         case rendered(UIImage)
     }
@@ -177,11 +176,6 @@ nonisolated final class CelContentPicture {
                     let references = Set(shown.compactMap { $0.stream }.filter(\.rendersInPlace).map(\.id))
                     let frozen = source.replacingDisplayElements(shown, rewriting: rewritten, referenceIDs: references)
                     completed = frozen.draw(into: cg, frameRect: CGRect(origin: .zero, size: size), quality: .full) != nil
-                case .linked(let evaluation):
-                    let area = footprint.boundingBoxOfPath.integral.intersection(CGRect(origin: .zero, size: size))
-                    if let image = InterpolationEvaluator.composite(evaluation, size: size, window: area) {
-                        image.draw(in: area)
-                    } else { completed = false }
                 case .derived(let content, let quality):
                     if let image = content.render(quality) { image.draw(in: CGRect(origin: .zero, size: size)) }
                     else { completed = false }

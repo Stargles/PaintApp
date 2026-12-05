@@ -845,30 +845,27 @@ final class TransformChannelLogicTests: XCTestCase {
     }
 
     /// The other direction, and it is what stops the test above passing for the wrong reason: an
-    /// ordinary cel must still leave the slot to the tinted motion-group overlay, which shares it.
-    /// "Always derive" would satisfy the test above and blank the tint.
-    func testAnOrdinaryCelLeavesTheLiveSlotToTheMotionGroupTint() {
+    /// ordinary cel derives nothing and clears the live slot. "Always derive" would satisfy the test
+    /// above and draw every cel twice.
+    func testAnOrdinaryCelDerivesNothingAndClearsTheLiveSlot() {
         let (manager, _, _) = fixture()
-        guard case .motionGroupTint = manager.livePreview(forCel: manager.layers[1].cels[0],
-                                                          atFrame: 4) else {
-            return XCTFail("A cel with neither a recipe nor a pose derives nothing, and the same "
-                           + "seam carries the motion-group tint for it")
+        guard case .cleared = manager.livePreview(forCel: manager.layers[1].cels[0], atFrame: 4) else {
+            return XCTFail("A cel with neither a recipe nor a pose derives nothing")
         }
     }
 
     /// **The property the old recipe-first guard was written to protect, kept and now pinned.** A
     /// cel that *has* a recipe and derives nothing — here because the document has no canvas size —
     /// is a cel with nothing to *render*, not a cel with nothing to *derive*, so it clears the slot
-    /// rather than being handed to the tint arm. Asking the derivation first only works because
-    /// this case is sorted out afterwards.
-    func testACelWhoseRecipeDerivesNothingClearsTheSlotRatherThanTintingIt() {
+    /// like an ordinary one.
+    func testACelWhoseRecipeDerivesNothingClearsTheSlot() {
         let (manager, layerID, celID) = fixture()
         manager.layers[1].cels[0].interpolation =
             InterpolationRecipe(references: [InterpolationReference(layerID: layerID, celID: celID)],
                                 t: 0.5)
         manager.canvasSize = nil
         guard case .cleared = manager.livePreview(forCel: manager.layers[1].cels[0], atFrame: 4) else {
-            return XCTFail("A recipe that derives nothing must not reach the motion-group tint arm")
+            return XCTFail("A recipe that derives nothing clears the slot")
         }
     }
 

@@ -208,8 +208,8 @@ struct CanvasSizePickerView: View {
         // Inert unless an XCUITest passed `-uiTestSeedPendingRectangle` — TODO (151)'s smart shape with
         // a rotate knob, for the same reason.
         UITestSeeds.seedPendingRectangleIfRequested(into: canvasManager)
-        // Inert unless an XCUITest passed `-uiTestSeedGuidedIntervals` — two interpolated intervals with
-        // an arc on the first, which is what the interpolate bar's Fetch has to offer the second.
+        // Inert unless an XCUITest passed `-uiTestSeedGuidedIntervals` — two interpolated intervals of an
+        // L moving right, for the live-drag and Liquify-refusal UI tests.
         UITestSeeds.seedGuidedIntervalsIfRequested(into: canvasManager)
         // Inert unless an XCUITest passed `-uiTestSeedInbetween cube|arm` — TODO 40's rotating cube and
         // bending arm, generated, for the pictures the new engine is judged by.

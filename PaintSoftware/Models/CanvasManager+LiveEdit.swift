@@ -276,33 +276,20 @@ struct HeldValueFill: Equatable {
     var fill: ValueFill
 }
 
-/// **An interpolation drag held under the finger** — TODO (179): the Timing slider's `t`, a guide's handle,
-/// a dot of a guide's spacing chart. Each wrote the document on every tick — `layers` or the guide
-/// registry, so a SwiftUI pass over the editor, a new bake key, and the in-between re-rendered on the main
-/// thread — and each now holds what it would write: the recipe of the in-between it is over, or the guide
-/// it is shaping, read by the derivation in place of the document's (`CanvasManager.derivedCelContent`),
-/// and written once, at the lift, as one undo step.
+/// **The Timing slider held under the finger** — TODO (179). Its ticks wrote the document on every tick
+/// — `layers`, so a SwiftUI pass over the editor, a new bake key, and the in-between re-rendered on the
+/// main thread — and now hold what they would write: the recipe of the in-between it is over, read by the
+/// derivation in place of the document's (`CanvasManager.derivedCelContent`), and written once, at the
+/// lift, as one undo step.
 struct HeldInterpolation {
-    /// Which of the three drags holds it — what each one's lift and tick ask before touching it.
-    enum Drag { case timing, guideHandle, spacing }
-    let drag: Drag
     /// The in-between the drag is over — the interpolation target when it began.
     let layerID: UUID
     let celID: UUID
-    /// The in-between's recipe as the finger holds it — `t` from the slider, a spacing from the chart —
-    /// or nil for a guide's handle, which leaves every recipe as it is.
-    var recipe: InterpolationRecipe?
-    /// A guide as its handle drag holds it, in place of the registry's — every in-between it drives
-    /// derives from it. Nil for the slider and the chart.
-    var guide: GuideStroke?
+    /// The in-between's recipe as the finger holds it — `t` from the slider.
+    var recipe: InterpolationRecipe
 
-    /// Whether this changes what `cel` derives: the in-between whose recipe is held, or one the held guide
-    /// drives.
-    func affects(_ cel: Cel) -> Bool {
-        if recipe != nil, cel.id == celID { return true }
-        guard let guide, let own = cel.interpolation else { return false }
-        return own.guideIDs.contains(guide.id) || own.groups.contains { $0.guideIDs.contains(guide.id) }
-    }
+    /// Whether this changes what `cel` derives: only the in-between whose recipe is held.
+    func affects(_ cel: Cel) -> Bool { cel.id == celID }
 }
 
 /// **That a grade or a channel is held, for the controls that show it** — TODO (179). A slider whose
@@ -404,7 +391,7 @@ extension CanvasManager {
         if liveEditState.channel != channel { liveEditState.channel = channel }
         let curves = liveEdit?.channelCurves
         if liveEditState.channelCurves != curves { liveEditState.channelCurves = curves }
-        let t = liveEdit?.interpolation?.recipe?.t
+        let t = liveEdit?.interpolation?.recipe.t
         if liveEditState.interpolationT != t { liveEditState.interpolationT = t }
     }
 

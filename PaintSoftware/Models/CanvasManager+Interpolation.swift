@@ -1,20 +1,15 @@
 import SwiftUI
 
-// MARK: - Interpolation: registries, recipes and their undo mapping
-//
-// The document-level motion-group and guide registries live on `CanvasManager` itself (an
-// extension cannot declare stored properties); everything that edits them lives here with the
-// undo bracket attached.
+// MARK: - Interpolation: recipes and their undo mapping
 
 extension CanvasManager {
 
     // MARK: - Undo bracket
 
-    /// One undo step for an interpolation edit: document-level registries, layer tree, and the
-    /// contents of any vector canvases the edit touches. `withStructureUndo` alone is not enough —
-    /// it copies `[Layer]`, but `Cel.vector` is a class reference and gets shared rather than
-    /// copied, wrong for a retag since a stroke's motion-group tag lives on `VectorStroke`. Pass
-    /// only the canvases actually affected. Defers to an enclosing scope like `withStructureUndo`.
+    /// One undo step for an interpolation edit: the layer tree and the contents of any vector
+    /// canvases the edit touches. `withStructureUndo` alone is not enough — it copies `[Layer]`, but
+    /// `Cel.vector` is a class reference and gets shared rather than copied, wrong for a Commit that
+    /// writes the frame's ink into the cel. Pass only the canvases actually affected. Defers to an enclosing scope like `withStructureUndo`.
     func withInterpolationUndo(label: HistoryActionLabel, touching canvases: [VectorCanvas] = [],
                                _ body: () -> Void) {
         guard structureUndoDepth == 0, gestureSnapshot == nil else {
@@ -25,8 +20,6 @@ extension CanvasManager {
         // Bake a pending shape/fill first, so it lands as its own earlier step.
         guard beginCanvasEdit() else { return }
 
-        let groupsBefore = motionGroups
-        let guidesBefore = guideStrokes
         let layersBefore = layers
         let elementsBefore = canvases.map { $0.elements }
         let sourcesBefore = RasterUndoCost.sources(in: layers).merging(
@@ -39,8 +32,6 @@ extension CanvasManager {
             body()
         }
 
-        let groupsAfter = motionGroups
-        let guidesAfter = guideStrokes
         let layersAfter = layers
         let elementsAfter = canvases.map { $0.elements }
 
@@ -50,11 +41,9 @@ extension CanvasManager {
         let kept = RasterUndoCost.kept(from: sourcesBefore, to: RasterUndoCost.sources(in: layers).merging(
             RasterUndoCost.sources(elements: elementsAfter), uniquingKeysWith: { first, _ in first }))
         recordUndo(label: label, cost: cost, spillables: kept, undo: { [weak self] in
-            self?.applyInterpolationState(groups: groupsBefore, guides: guidesBefore,
-                                          layers: layersBefore, canvases: canvases, deltas: deltas, .undo)
+            self?.applyInterpolationState(layers: layersBefore, canvases: canvases, deltas: deltas, .undo)
         }, redo: { [weak self] in
-            self?.applyInterpolationState(groups: groupsAfter, guides: guidesAfter,
-                                          layers: layersAfter, canvases: canvases, deltas: deltas, .redo)
+            self?.applyInterpolationState(layers: layersAfter, canvases: canvases, deltas: deltas, .redo)
         })
         // This bracket raises `structureUndoDepth`, so a span change inside it (a video bake splits
         // the block under it) parks its crop here — and a bracket that parks must raise, or the next
@@ -62,338 +51,15 @@ extension CanvasManager {
         flushPendingKeyframeCrop()
     }
 
-    private func applyInterpolationState(groups: [MotionGroup], guides: [GuideStroke],
-                                         layers restoredLayers: [Layer], canvases: [VectorCanvas],
+    private func applyInterpolationState(layers restoredLayers: [Layer], canvases: [VectorCanvas],
                                          deltas: [VectorElementsDelta], _ direction: VectorElementsDelta.Direction) {
         structureUndoDepth += 1
         defer { structureUndoDepth -= 1 }
-        motionGroups = groups
-        guideStrokes = guides
         layers = restoredLayers
         for (canvas, delta) in zip(canvases, deltas) {
             canvas.elements = delta.applied(direction, to: canvas.elements)
             // Setters don't invalidate, so a wholesale assignment bumps the version itself.
             canvas.bumpVersion()
-        }
-    }
-
-    // MARK: - Motion groups
-
-    func motionGroup(withID id: UUID) -> MotionGroup? {
-        motionGroups.first { $0.id == id }
-    }
-
-    @discardableResult
-    func addMotionGroup(name: String, tagColor: CodableColor,
-                        mode: GroupInterpolation = .auto) -> MotionGroup {
-        let group = MotionGroup(displayName: name, tagColor: tagColor, mode: mode)
-        withInterpolationUndo(label: .addMotionGroup) {
-            motionGroups.append(group)
-        }
-        return group
-    }
-
-    func setMotionGroupMode(_ mode: GroupInterpolation, forGroup id: UUID) {
-        guard let index = motionGroups.firstIndex(where: { $0.id == id }),
-              motionGroups[index].mode != mode else { return }
-        withInterpolationUndo(label: .changeGroupMode) {
-            motionGroups[index].mode = mode
-        }
-    }
-
-    /// Deletes a group, clears its tag off every stroke carrying it, and drops the per-keyframe
-    /// bindings that referenced it, all as one undo step. Guides bound to the group are left alone:
-    /// emptying a guide's `boundGroups` would silently promote it to a whole-frame guide (empty
-    /// means "every group"), worse than the dangling id.
-    func removeMotionGroup(_ id: UUID) {
-        guard motionGroups.contains(where: { $0.id == id }) else { return }
-        let tagged = celsContainingStrokes { $0.motionGroupID == id }.map(\.canvas)
-        withInterpolationUndo(label: .deleteMotionGroup, touching: tagged) {
-            motionGroups.removeAll { $0.id == id }
-            retag(in: tagged, to: nil) { $0.motionGroupID == id }
-            for layerIndex in layers.indices {
-                for celIndex in layers[layerIndex].cels.indices {
-                    layers[layerIndex].cels[celIndex].interpolation?.groups.removeAll { $0.groupID == id }
-                }
-            }
-        }
-    }
-
-    /// Assigns (or with nil, clears) the motion-group tag on the named strokes, wherever in the
-    /// document they live, one step spanning every layer and cel touched. Re-registers every recipe
-    /// reading a touched cel in the same step — a tag is only half of a motion group, the other
-    /// half being the fitted lattice, so retagging alone would change the colour-coding but leave
-    /// the motion as it was.
-    func setMotionGroup(_ groupID: UUID?, forStrokeIDs strokeIDs: Set<UUID>) {
-        guard !strokeIDs.isEmpty else { return }
-        let affected = celsContainingStrokes { strokeIDs.contains($0.id) }
-        guard !affected.isEmpty else { return }
-        let touched = Set(affected.map(\.ref))
-        withInterpolationUndo(label: groupID == nil ? .clearMotionGroupTag : .tagMotionGroup,
-                              touching: canvasesReached(byRetagging: touched)) {
-            retag(in: affected.map(\.canvas), to: groupID) { strokeIDs.contains($0.id) }
-            reregisterInterpolations(reading: touched)
-        }
-    }
-
-    /// Re-runs registration for every recipe reading any of `cels`, keeping each recipe's `t`, mode,
-    /// guides and local edits, replacing only its group bindings. Records no undo step of its own —
-    /// the caller owns the bracket, and it must be `touching: canvasesReached(byRetagging:)`, since
-    /// re-registration writes tags onto every keyframe of every recipe it re-runs.
-    func reregisterInterpolations(reading cels: Set<CelRef>) {
-        let provider = interpolationContentProvider
-        var targets: [(layer: Int, cel: Int)] = []
-        for layerIndex in layers.indices {
-            for celIndex in layers[layerIndex].cels.indices {
-                guard let recipe = layers[layerIndex].cels[celIndex].interpolation,
-                      recipe.referencedCels.contains(where: cels.contains) else { continue }
-                targets.append((layerIndex, celIndex))
-            }
-        }
-        for at in targets {
-            guard var recipe = layers[at.layer].cels[at.cel].interpolation else { continue }
-            let frames = recipe.references.map {
-                Self.registrationFrame(of: $0.cels.flatMap(provider))
-            }
-            let registration = Self.registerGroups(frames: frames, existing: motionGroups)
-            recipe.groups = registration.bindings
-            motionGroups.append(contentsOf: registration.invented)
-            applyMotionGroupTags(registration.assignments, to: recipe.references)
-            layers[at.layer].cels[at.cel].interpolation = recipe
-        }
-    }
-
-    // MARK: - The groups the bar shows, and the retagging gesture
-
-    /// One chip's worth of state — a registered group plus how much of the current keyframes is
-    /// actually in it.
-    struct MotionGroupChip: Identifiable {
-        var group: MotionGroup
-        /// Strokes carrying this group's id across every flagged keyframe. Zero is meaningful — a
-        /// group the artist emptied — so it stays shown rather than hidden as unreachable.
-        var strokeCount: Int
-        var isArmed: Bool
-        var isHidden: Bool
-        var id: UUID { group.id }
-    }
-
-    /// The groups `InterpolateBar` puts on screen, in registry order — the registry, not the active
-    /// recipe's bindings, since a `MotionGroup` is document-level (one group can span a lineart and
-    /// a flats layer). Counts are over the flagged keyframes. The default whole-frame binding has no
-    /// registry entry and contributes no chip; `hasAnonymousWholeFrameGroup` says so in words.
-    var motionGroupChips: [MotionGroupChip] {
-        let provider = interpolationContentProvider
-        var counts: [UUID: Int] = [:]
-        for reference in interpolationKeyframes {
-            for element in reference.cels.flatMap(provider) {
-                guard let id = element.stroke?.motionGroupID else { continue }
-                counts[id, default: 0] += 1
-            }
-        }
-        return motionGroups.map {
-            MotionGroupChip(group: $0, strokeCount: counts[$0.id] ?? 0,
-                            isArmed: armedMotionGroupID == $0.id,
-                            isHidden: hiddenMotionGroups.contains($0.id))
-        }
-    }
-
-    /// True when the cel under the playhead derives from a recipe whose grouping is the default
-    /// anonymous whole-frame binding — one part, no registry entry, nothing tagged.
-    var hasAnonymousWholeFrameGroup: Bool {
-        guard let at = interpolationTarget,
-              let recipe = layers[at.layer].cels[at.cel].interpolation,
-              recipe.groups.count == 1 else { return false }
-        return motionGroup(withID: recipe.groups[0].groupID) == nil
-    }
-
-    /// Arms a group for tap-to-assign, or disarms it when already armed. Arming a different group
-    /// while one is armed just moves the arming.
-    func toggleArmedMotionGroup(_ id: UUID) {
-        armedMotionGroupID = armedMotionGroupID == id ? nil : id
-    }
-
-    /// The retagging gesture: assign the stroke under `point` on the current layer to the armed
-    /// group, or nil when nothing was armed, the layer isn't vector, or the tap landed on bare
-    /// canvas. Tapping a stroke already in the armed group clears its tag instead, so it is
-    /// re-decided by geometry on the next registration (`InterpolationMotionGroupLogicTests` pins
-    /// this). Goes through `setMotionGroup`, so it re-registers and undoes in one step.
-    @discardableResult
-    func assignArmedMotionGroup(atCanvasPoint point: CGPoint) -> UUID? {
-        guard let armed = armedMotionGroupID, isInterpolateMode,
-              let at = interpolationTarget,
-              let canvas = layers[at.layer].cels[at.cel].vector,
-              let stroke = canvas.topmostStroke(atCanvasPoint: point) else { return nil }
-        setMotionGroup(stroke.motionGroupID == armed ? nil : armed, forStrokeIDs: [stroke.id])
-        return stroke.id
-    }
-
-    // MARK: - "What did it decide?" — the tinted overlay
-
-    /// A keyframe's own drawing, with every stroke repainted in its motion group's tag colour — the
-    /// "what did it decide?" legibility pass. Nil unless interpolate mode and the overlay are on and
-    /// something is tagged. Returns the whole display list, not just tagged strokes: the seam it
-    /// renders through replaces the cel's display, so tinted strokes alone would make every fill and
-    /// placed image vanish. Untagged strokes are grey, to show they ride the first binding.
-    func motionGroupOverlayImage(forCel celID: UUID, inLayer layerID: UUID) -> UIImage? {
-        guard isInterpolateMode, showMotionGroupOverlay,
-              let at = celIndices(forCel: celID, inLayer: layerID),
-              let canvas = layers[at.layer].cels[at.cel].vector else { return nil }
-        let elements = canvas.elements
-        guard elements.contains(where: { $0.stroke?.motionGroupID != nil }) else { return nil }
-
-        let untagged = CodableColor(red: 0.55, green: 0.55, blue: 0.55, alpha: 1)
-        let tinted: [VectorElement] = elements.map { element in
-            guard case .stroke(var stroke) = element, stroke.composite == .paint else { return element }
-            stroke.color = stroke.motionGroupID.flatMap { motionGroup(withID: $0)?.tagColor } ?? untagged
-            stroke.opacity = 1
-            return .stroke(stroke)
-        }
-        return VectorCanvas(size: canvas.size, elements: tinted).render(quality: .preview)
-    }
-
-    // MARK: - Solo and mute
-
-    /// Hides or shows one group in the interpolated preview.
-    func toggleMotionGroupHidden(_ id: UUID) {
-        if hiddenMotionGroups.contains(id) { hiddenMotionGroups.remove(id) }
-        else { hiddenMotionGroups.insert(id) }
-    }
-
-    /// Solo: show only this group. Pressing it again on the already-alone group clears the filter
-    /// instead of hiding everything, so solo can be its own off switch.
-    func soloMotionGroup(_ id: UUID) {
-        let others = Set(motionGroups.map(\.id)).subtracting([id])
-        hiddenMotionGroups = hiddenMotionGroups == others ? [] : others
-    }
-
-    // MARK: - Tag by stroke colour
-
-    /// **Tag by stroke colour** — a one-shot populate. Clusters the strokes of `cels` by paint
-    /// colour and writes one motion group per cluster, then re-registers. A populate, never a live
-    /// binding: recolouring a stroke afterward does not move it to a different group. Mitigates
-    /// automatic grouping's inability to separate an attached limb from its torso
-    /// (VECTOR_INTERPOLATION.md §4 item 1). Erasers are skipped and left untagged, riding the
-    /// recipe's first binding. Returns the groups it created, in cluster order.
-    @discardableResult
-    func tagMotionGroupsByStrokeColour(in cels: [CelRef],
-                                       tolerance: CGFloat = 0.08) -> [MotionGroup] {
-        let resolved: [(ref: CelRef, canvas: VectorCanvas)] = cels.compactMap { ref in
-            celIndices(forCel: ref.celID, inLayer: ref.layerID)
-                .flatMap { layers[$0.layer].cels[$0.cel].vector }
-                .map { (ref, $0) }
-        }
-        guard !resolved.isEmpty else { return [] }
-
-        // One pass in document order, so clusters and group names come out the same every run.
-        var representatives: [CodableColor] = []
-        var clusterOfStroke: [UUID: Int] = [:]
-        for (_, canvas) in resolved {
-            for element in canvas.elements {
-                guard case .stroke(let stroke) = element, stroke.composite != .erase else { continue }
-                if let existing = representatives.firstIndex(where: {
-                    Self.colourDistance($0, stroke.color) <= tolerance
-                }) {
-                    clusterOfStroke[stroke.id] = existing
-                } else {
-                    clusterOfStroke[stroke.id] = representatives.count
-                    representatives.append(stroke.color)
-                }
-            }
-        }
-        // One colour is not a grouping — it's the whole-frame group the drawing already had.
-        guard representatives.count > 1 else { return [] }
-
-        var created: [MotionGroup] = []
-        for index in representatives.indices {
-            let slot = motionGroups.count + index
-            let names = (motionGroups + created).map(\.displayName)
-            created.append(MotionGroup(displayName: DefaultName.next(stem: "Colour", among: names),
-                                       tagColor: Self.motionGroupPalette[slot % Self.motionGroupPalette.count]))
-        }
-
-        let touched = Set(resolved.map(\.ref))
-        withInterpolationUndo(label: .tagByStrokeColour,
-                              touching: canvasesReached(byRetagging: touched)) {
-            motionGroups.append(contentsOf: created)
-            for (_, canvas) in resolved {
-                var elements = canvas.elements
-                var retagged: Set<UUID> = []
-                for index in elements.indices {
-                    guard case .stroke(var stroke) = elements[index],
-                          let cluster = clusterOfStroke[stroke.id],
-                          stroke.motionGroupID != created[cluster].id else { continue }
-                    stroke.motionGroupID = created[cluster].id
-                    elements[index] = .stroke(stroke)
-                    retagged.insert(stroke.id)
-                }
-                if !retagged.isEmpty {
-                    // A same-id rewrite, declared as one (TODO (41)): a tag places no dab, so each
-                    // retagged stroke's rectangle is its own measured footprint, and the walk that
-                    // re-keys the preview memo repairs that rather than the cel. The undo of this
-                    // bracket is `applyInterpolationState`'s wholesale swap and stays `.everything`.
-                    canvas.restoreElements(elements, changedInk: nil, rewriting: retagged)
-                }
-            }
-            reregisterInterpolations(reading: touched)
-        }
-        return created
-    }
-
-    /// How far apart two paint colours are, as the largest single-channel difference. Max-channel
-    /// rather than Euclidean, so the tolerance means "no channel differs by more than this". Alpha
-    /// is included: half opacity is a different paint choice from the same hue at full.
-    private static func colourDistance(_ a: CodableColor, _ b: CodableColor) -> CGFloat {
-        max(max(abs(a.red - b.red), abs(a.green - b.green)),
-            max(abs(a.blue - b.blue), abs(a.alpha - b.alpha)))
-    }
-
-    /// Every vector cel in the document holding at least one stroke matching `predicate`, with the
-    /// ref that addresses it.
-    private func celsContainingStrokes(_ predicate: (VectorStroke) -> Bool)
-        -> [(ref: CelRef, canvas: VectorCanvas)] {
-        var result: [(ref: CelRef, canvas: VectorCanvas)] = []
-        for layer in layers {
-            for cel in layer.cels {
-                guard let canvas = cel.vector,
-                      canvas.elements.contains(where: { ($0.stroke.map(predicate)) == true })
-                else { continue }
-                result.append((CelRef(layerID: layer.id, celID: cel.id), canvas))
-            }
-        }
-        return result
-    }
-
-    /// The canvases a retag of `cels` can write to: those cels themselves, plus every keyframe of
-    /// every recipe that reads one of them — because re-registration tags all of them.
-    private func canvasesReached(byRetagging cels: Set<CelRef>) -> [VectorCanvas] {
-        var wanted = cels
-        for layer in layers {
-            for cel in layer.cels {
-                guard let recipe = cel.interpolation,
-                      recipe.referencedCels.contains(where: cels.contains) else { continue }
-                wanted.formUnion(recipe.referencedCels)
-            }
-        }
-        return wanted.compactMap { ref in
-            celIndices(forCel: ref.celID, inLayer: ref.layerID)
-                .flatMap { layers[$0.layer].cels[$0.cel].vector }
-        }
-    }
-
-    private func retag(in canvases: [VectorCanvas], to groupID: UUID?,
-                       where predicate: (VectorStroke) -> Bool) {
-        for canvas in canvases {
-            var retagged: Set<UUID> = []
-            let elements = canvas.elements.map { element -> VectorElement in
-                guard case .stroke(var stroke) = element, predicate(stroke),
-                      stroke.motionGroupID != groupID else { return element }
-                stroke.motionGroupID = groupID
-                retagged.insert(stroke.id)
-                return .stroke(stroke)
-            }
-            // A same-id rewrite, declared as one (TODO (41)) — `tagStrokesByColour`'s reason. A
-            // canvas the predicate touched nothing in declares a null region, which keeps its memo.
-            canvas.restoreElements(elements, changedInk: nil, rewriting: retagged)
         }
     }
 
@@ -422,8 +88,8 @@ extension CanvasManager {
     /// the held `t` and write nothing, and `commitInterpolationDrag` writes it once, as one undo step.
     func beginInterpolationDrag() {
         guard let at = interpolationTarget, let recipe = layers[at.layer].cels[at.cel].interpolation else { return }
-        beginInterpolationHold(HeldInterpolation(drag: .timing, layerID: layers[at.layer].id,
-                                                 celID: layers[at.layer].cels[at.cel].id, recipe: recipe, guide: nil))
+        beginInterpolationHold(HeldInterpolation(layerID: layers[at.layer].id,
+                                                 celID: layers[at.layer].cels[at.cel].id, recipe: recipe))
     }
 
     /// **One tick of the Timing slider: the in-between is at `t`** (clamped to the slider's range) — held,
@@ -431,28 +97,28 @@ extension CanvasManager {
     /// adjust, a scripted value) is a drag of one tick: held and written at once, one step.
     func setInterpolationT(_ t: CGFloat, forCel celID: UUID, inLayer layerID: UUID) {
         let t = min(max(t, 0), 1)
-        guard var held = liveEdit?.interpolation, held.drag == .timing, held.celID == celID else {
+        guard var held = liveEdit?.interpolation, held.celID == celID else {
             guard let at = celIndices(forCel: celID, inLayer: layerID),
                   let recipe = layers[at.layer].cels[at.cel].interpolation else { return }
-            beginInterpolationHold(HeldInterpolation(drag: .timing, layerID: layerID, celID: celID,
-                                                     recipe: recipe, guide: nil))
+            beginInterpolationHold(HeldInterpolation(layerID: layerID, celID: celID, recipe: recipe))
             setInterpolationT(t, forCel: celID, inLayer: layerID)
             commitInterpolationDrag()
             return
         }
-        held.recipe?.t = t
+        held.recipe.t = t
         holdLiveEdit(.interpolation(held))
     }
 
     /// **The Timing slider's lift: the held `t` is written once**, as one step — none when it is where it
     /// began — and the hold is let go.
     func commitInterpolationDrag() {
-        guard let held = liveEdit?.interpolation, held.drag == .timing, let t = held.recipe?.t else { return }
+        guard let held = liveEdit?.interpolation else { return }
+        let t = held.recipe.t
         if let at = celIndices(forCel: held.celID, inLayer: held.layerID),
            let stored = layers[at.layer].cels[at.cel].interpolation?.t, abs(stored - t) > 1e-9 {
             withInterpolationUndo(label: .adjustTiming) { layers[at.layer].cels[at.cel].interpolation?.t = t }
         }
-        endInterpolationHold(.timing)
+        endInterpolationHold()
     }
 
     /// **Opens an interpolation drag's hold** — settling what else is in flight first, as any edit that
@@ -501,8 +167,7 @@ extension CanvasManager {
         guard let at = celIndices(forCel: celID, inLayer: layerID),
               let recipe = layers[at.layer].cels[at.cel].interpolation,
               let plan = InterpolationEvaluator.planLocalEdit(
-                recipe: recipe, at: recipe.t, points: stroke.samples.map(\.point),
-                guides: guides(driving: recipe), options: interpolationOptions),
+                recipe: recipe, at: recipe.t, points: stroke.samples.map(\.point)),
               plan.restPoints.count == stroke.samples.count
         else { return false }
 
@@ -517,16 +182,13 @@ extension CanvasManager {
         // τ = `t`: enforced by the evaluator's `t >= τ` test, so sliding earlier than where it was
         // drawn hides the edit again.
         stored.visibilityThreshold = recipe.t
-        // Group lives on `LocalEdit`, not the stroke's own tag — the edit belongs to neither
-        // keyframe's drawing.
-        stored.motionGroupID = nil
 
-        let edit = LocalEdit(stroke: stored, groupID: plan.groupID)
+        let edit = LocalEdit(stroke: stored)
         withInterpolationUndo(label: stroke.composite == .erase ? .eraseAtInBetween
                                                                : .drawAtInBetween) {
             // Grown lattices go back by reference, never index: a ring shifts every index.
-            if let grown = plan.grownLattices, let index = plan.bindingIndex {
-                layers[at.layer].cels[at.cel].interpolation?.groups[index].lattices = grown
+            if let grown = plan.grownLattices {
+                layers[at.layer].cels[at.cel].interpolation?.lattices = grown
             }
             layers[at.layer].cels[at.cel].interpolation?.localEdits.append(edit)
         }
@@ -546,12 +208,6 @@ extension CanvasManager {
     func exitInterpolateMode() {
         isInterpolateMode = false
         interpolationReferences.removeAll()
-        // View state meaningful only inside the mode; left set, each would turn the next gesture
-        // into something unintended (silent retag, missing content, a stray guide).
-        armedMotionGroupID = nil
-        hiddenMotionGroups.removeAll()
-        isDrawingGuide = false
-        isEditingGuideSpacing = false
     }
 
     func isInterpolationReference(celID: UUID, inLayer layerID: UUID) -> Bool {
@@ -595,22 +251,6 @@ extension CanvasManager {
         }
     }
 
-    var interpolationOptions: InterpolationEvaluator.Options {
-        var options = InterpolationEvaluator.Options()
-        // Only inside the mode: a group left muted must not follow the artist out and quietly
-        // blank part of every export.
-        options.hiddenGroups = isInterpolateMode ? hiddenMotionGroups : []
-        return options
-    }
-
-    /// `interpolationOptions` with solo/mute forced off — required for any evaluation written to the
-    /// document (today, Commit), since baking with a group muted would delete that content for good.
-    var interpolationCommitOptions: InterpolationEvaluator.Options {
-        var options = interpolationOptions
-        options.hiddenGroups = []
-        return options
-    }
-
     // MARK: - Creating a recipe
 
     /// Why `interpolate(...)` declined, for a UI that has to say something more useful than nothing.
@@ -631,9 +271,6 @@ extension CanvasManager {
         case nothingToCommit
         /// Commit was asked for on a recipe `evaluate` cannot render, so there is no frame *yet*.
         case interpolationNotEvaluable
-        /// A guide was drawn on a frame with no recipe to attach it to — a guide constrains a
-        /// motion, so a motion must exist first.
-        case noInterpolationToGuide
 
         var message: String {
             switch self {
@@ -645,7 +282,6 @@ extension CanvasManager {
             case .nothingToReproject: return "Reproject needs a drawing in this frame."
             case .nothingToCommit: return "Commit needs an interpolated frame."
             case .interpolationNotEvaluable: return "This interpolation is not ready to commit."
-            case .noInterpolationToGuide: return "Generate an in-between first, then guide it."
             }
         }
     }
@@ -720,16 +356,16 @@ extension CanvasManager {
         }
         let keyframes = interpolationKeyframes
 
-        // Reproject registers the cel's own drawing, not the keyframes' parts; no grouping runs.
+        // Reproject registers the cel's own drawing against each keyframe.
         if mode == .reproject {
             let provider = interpolationContentProvider
-            let frames = keyframes.map { Self.registrationFrame(of: $0.cels.flatMap(provider)) }
-            let subject = Self.registrationFrame(of: layers[layerIndex].cels[celIndex].vector?.elements ?? [])
-            guard let binding = Self.registerReprojection(subject: subject, frames: frames) else {
+            let frames = keyframes.map { Self.registrationPoints(of: $0.cels.flatMap(provider)) }
+            let subject = Self.registrationPoints(of: layers[layerIndex].cels[celIndex].vector?.elements ?? [])
+            guard let lattices = Self.registerReprojection(subject: subject, frames: frames) else {
                 return .nothingToReproject
             }
             let recipe = InterpolationRecipe(references: keyframes, t: 0.5, mode: .reproject,
-                                             groups: [binding])
+                                             lattices: lattices)
             // The structural bracket suffices: reprojection writes a value type and touches no stroke.
             withStructureUndo(label: .reproject) {
                 layers[layerIndex].cels[celIndex].interpolation = recipe
@@ -744,49 +380,6 @@ extension CanvasManager {
         _ = inbetweenSpans(of: recipe, jobClass: .answer, force: true)
         isRegisteringInterpolation = inbetweens.isBuilding
         return nil
-    }
-
-    /// Every vector canvas the flagged keyframes live in — what a registration that writes tags back
-    /// has to snapshot for undo.
-    var interpolationReferenceCanvases: [VectorCanvas] {
-        var seen = Set<UUID>()
-        return interpolationKeyframes.flatMap(\.cels).compactMap { ref in
-            guard seen.insert(ref.celID).inserted,
-                  let at = celIndices(forCel: ref.celID, inLayer: ref.layerID) else { return nil }
-            return layers[at.layer].cels[at.cel].vector
-        }
-    }
-
-    /// Writes registration's grouping decision back onto the keyframes' own strokes, making the
-    /// grouping visible and editable. Only strokes can carry a tag; a fill or placed image takes
-    /// part in the partition but falls back to the first binding (VECTOR_INTERPOLATION.md §4 item
-    /// 11). Call inside an undo bracket `touching:` these canvases.
-    func applyMotionGroupTags(_ assignments: [[UUID?]], to keyframes: [InterpolationReference]) {
-        for (frameIndex, reference) in keyframes.enumerated() where frameIndex < assignments.count {
-            let tags = assignments[frameIndex]
-            // Assignments are in `cels.flatMap(provider)` order; a cursor lines them back up here.
-            var cursor = 0
-            for celRef in reference.cels {
-                guard let at = celIndices(forCel: celRef.celID, inLayer: celRef.layerID),
-                      let canvas = layers[at.layer].cels[at.cel].vector else { continue }
-                var elements = canvas.elements
-                var retagged: Set<UUID> = []
-                for index in elements.indices {
-                    let slot = cursor + index
-                    guard slot < tags.count, case .stroke(var stroke) = elements[index],
-                          stroke.motionGroupID != tags[slot] else { continue }
-                    stroke.motionGroupID = tags[slot]
-                    elements[index] = .stroke(stroke)
-                    retagged.insert(stroke.id)
-                }
-                cursor += elements.count
-                if !retagged.isEmpty {
-                    // Moves the version, which re-keys the preview memo so the retag shows up — as
-                    // a same-id rewrite bounded by the retagged strokes' own footprints (TODO (41)).
-                    canvas.restoreElements(elements, changedInk: nil, rewriting: retagged)
-                }
-            }
-        }
     }
 
     /// **Generate/Reproject as the bar presses them** — act on the playhead, creating the block if
@@ -834,15 +427,12 @@ extension CanvasManager {
         let (spans, keys) = inbetweenSpans(of: recipe, jobClass: .answer)
         var content: [CelRef: [VectorElement]] = [:]
         for ref in recipe.referencedCels { content[ref] = interpolationContentProvider(ref) }
-        let guides = guides(driving: recipe)
-        // `interpolationCommitOptions`: committing with a group muted would delete content for good.
-        let options = interpolationCommitOptions
         pendingInterpolationCommits += 1
         Scheduler.shared.submit(Job(key: JobKey("interpolation.commit", UUID()), jobClass: .answer,
                                     name: "commit in-between", group: InbetweenCache.group, work: { context in
             try context.checkpoint()
             return InterpolationEvaluator.evaluate(recipe: recipe, at: recipe.t, content: { content[$0] ?? [] },
-                subject: subject, guides: guides, options: options, spans: spans).map(InterpolationEvaluator.flattened)
+                subject: subject, spans: spans).map(InterpolationEvaluator.flattened)
         }, land: { [weak self] baked in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -895,306 +485,20 @@ extension CanvasManager {
 
     // MARK: - Registration
 
-    /// One binding covering the whole frame — the default, single automatic motion group. The group
-    /// id is fresh per recipe and no `MotionGroup` is registered for it, since inventing one per
-    /// recipe would surface document state nobody asked for. Nil when there is nothing to register,
-    /// leaving a recipe with no bindings — legal, meaning "warp nothing".
-    static func registerWholeFrameGroup(frames: [RegistrationFrame]) -> MotionGroupBinding? {
-        guard let first = frames.first, !first.cloud.isEmpty, frames.count >= 2 else { return nil }
-
-        // Lattice built over the first keyframe; later keyframes are fits of it.
-        let rest = Lattice(covering: first.cloud,
-                           targetCellSize: Self.latticeCellSize(covering: first.cloud), padding: 1)
-        var lattices: [Lattice] = [rest]
-        for frame in frames.dropFirst() {
-            guard !frame.cloud.isEmpty else {
-                // Nothing to fit to — "do not move" is the only non-invented answer.
-                lattices.append(rest)
-                continue
-            }
-            // Capped here, not inside `fit`: past a couple hundred samples, extra points buy no accuracy.
-            let cloud = ARAPRegistration.subsampled(
-                frame.cloud, to: ARAPRegistration.Options().maxRegistrationSamples)
-            let fit = ARAPRegistration.fit(lattice: rest, source: first.cloud,
-                                           target: PointCloudIndex(cloud),
-                                           correspondence: first.correspondence(to: frame))
-            lattices.append(fit.lattice)
-        }
-        return MotionGroupBinding(groupID: UUID(), lattices: lattices)
-    }
-
     /// **Reproject** — the target cel's own drawing, registered so its pose can slide along the A→C
-    /// motion while its linework is never touched. Differs from `registerWholeFrameGroup` in which
-    /// drawing the rest lattice covers: it's drawn over the subject, and every entry in `lattices`,
-    /// including the first, is a fit of that grid to a reference — a `t = 0` rest endpoint would
-    /// show a reprojected cel unposed and snap the instant the slider moved. Nil when there is
+    /// motion while its linework is never touched. A rest lattice is drawn over the subject, and every
+    /// entry, including the first, is a fit of that grid to a reference — a `t = 0` rest endpoint
+    /// would show a reprojected cel unposed and snap the instant the slider moved. Nil when there is
     /// nothing to repose or nothing to repose it along.
-    static func registerReprojection(subject: RegistrationFrame,
-                                     frames: [RegistrationFrame]) -> MotionGroupBinding? {
-        guard !subject.cloud.isEmpty, frames.count >= 2 else { return nil }
-
-        let rest = Lattice(covering: subject.cloud,
-                           targetCellSize: latticeCellSize(covering: subject.cloud), padding: 1)
+    static func registerReprojection(subject: [CGPoint], frames: [[CGPoint]]) -> [Lattice]? {
+        guard !subject.isEmpty, frames.count >= 2 else { return nil }
+        let rest = Lattice(covering: subject, targetCellSize: latticeCellSize(covering: subject), padding: 1)
         let ceiling = ARAPRegistration.Options().maxRegistrationSamples
-        var lattices: [Lattice] = []
-        for frame in frames {
-            // Nothing to target — "stay where it was drawn", same rule as the Generate path.
-            guard !frame.cloud.isEmpty else { lattices.append(rest); continue }
-            let cloud = ARAPRegistration.subsampled(frame.cloud, to: ceiling)
-            let fit = ARAPRegistration.fit(lattice: rest, source: subject.cloud,
-                                           target: PointCloudIndex(cloud),
-                                           correspondence: subject.correspondence(to: frame))
-            lattices.append(fit.lattice)
-        }
-        return MotionGroupBinding(groupID: UUID(), lattices: lattices)
-    }
-
-    // MARK: - Registration with motion groups
-
-    /// What registration decided about a drawing's parts: geometry in the recipe (`bindings`),
-    /// artist-facing identity in the document registry (`invented`), and membership on the strokes
-    /// themselves (`assignments`) — without which the decision would live only inside the recipe,
-    /// invisible and uncorrectable.
-    struct GroupRegistration {
-        /// One per part, in the order the parts came back. A recipe's `groups`.
-        var bindings: [MotionGroupBinding]
-
-        /// Groups registration had to create. Empty when the answer was one whole-frame group.
-        var invented: [MotionGroup]
-
-        /// Per keyframe, per element, the group it landed in. Empty for the anonymous whole-frame
-        /// answer.
-        var assignments: [[UUID?]]
-
-        static let none = GroupRegistration(bindings: [], invented: [], assignments: [])
-    }
-
-    /// Tag colours for groups registration invents, cycled in order. Unrelated to any stroke's paint
-    /// colour — this is metadata, not a live binding of appearance.
-    static let motionGroupPalette: [CodableColor] = [
-        CodableColor(red: 1.00, green: 0.32, blue: 0.32, alpha: 1),   // red
-        CodableColor(red: 0.30, green: 0.68, blue: 1.00, alpha: 1),   // blue
-        CodableColor(red: 0.42, green: 0.85, blue: 0.42, alpha: 1),   // green
-        CodableColor(red: 1.00, green: 0.75, blue: 0.20, alpha: 1),   // amber
-        CodableColor(red: 0.78, green: 0.51, blue: 1.00, alpha: 1),   // violet
-        CodableColor(red: 0.20, green: 0.83, blue: 0.80, alpha: 1),   // teal
-        CodableColor(red: 1.00, green: 0.55, blue: 0.80, alpha: 1),   // pink
-        CodableColor(red: 0.72, green: 0.72, blue: 0.36, alpha: 1),   // olive
-    ]
-
-    /// Split the drawing into parts that move together, and fit each part on its own. One algorithm
-    /// with two seeds: the artist's tags if any, else one group covering everything, both going
-    /// through `MotionGrouping.group`, which refines a seeded partition exactly as it splits an
-    /// unseeded one. A drawing that groups into one part takes the default whole-frame path
-    /// unchanged. `existing` is the document's group registry, consulted so re-registering after a retag reuses
-    /// the artist's own groups instead of minting a parallel set.
-    static func registerGroups(frames: [RegistrationFrame],
-                               existing: [MotionGroup]) -> GroupRegistration {
-        guard let first = frames.first, !first.cloud.isEmpty, frames.count >= 2,
-              let last = frames.last, !last.cloud.isEmpty else {
-            return wholeFrameRegistration(frames: frames)
-        }
-
-        // Measured against the last keyframe: two parts that move differently separate most there.
-        let ceiling = ARAPRegistration.Options().maxRegistrationSamples
-        let target = PointCloudIndex(ARAPRegistration.subsampled(last.cloud, to: ceiling))
-        let parts = MotionGrouping.group(strokes: first.elements.map(\.points), target: target,
-                                         seeds: tagSeeds(first.elements))
-        guard parts.count > 1 else { return wholeFrameRegistration(frames: frames) }
-
-        // One id per part, reusing whatever the members agree on so a retag survives re-registration.
-        var claimed = Set<UUID>()
-        var invented: [MotionGroup] = []
-        var ids: [UUID] = []
-        for part in parts {
-            if let reused = dominantTag(of: part.strokes, in: first.elements, excluding: claimed) {
-                claimed.insert(reused)
-                ids.append(reused)
-                continue
-            }
-            let index = existing.count + invented.count
-            let names = (existing + invented).map(\.displayName)
-            let group = MotionGroup(displayName: DefaultName.next(stem: "Group", among: names),
-                                    tagColor: motionGroupPalette[index % motionGroupPalette.count])
-            claimed.insert(group.id)
-            invented.append(group)
-            ids.append(group.id)
-        }
-
-        // Frame 0's assignment is the partition itself; later frames are assigned by geometry.
-        var assignments: [[UUID?]] = [Array(repeating: nil, count: first.elements.count)]
-        for (partIndex, part) in parts.enumerated() {
-            for element in part.strokes where assignments[0].indices.contains(element) {
-                assignments[0][element] = ids[partIndex]
-            }
-        }
-        for frame in frames.dropFirst() {
-            assignments.append(assign(frame, toParts: parts, ids: ids, source: first))
-        }
-
-        var bindings: [MotionGroupBinding] = []
-        for (partIndex, part) in parts.enumerated() {
-            let id = ids[partIndex]
-            let source = first.restricted(to: part.strokes)
-            guard !source.cloud.isEmpty else { continue }
-            let rest = Lattice(covering: source.cloud,
-                               targetCellSize: latticeCellSize(covering: source.cloud), padding: 1)
-            var lattices: [Lattice] = [rest]
-            for (frameIndex, frame) in frames.enumerated().dropFirst() {
-                let members = assignments[frameIndex].indices
-                    .filter { assignments[frameIndex][$0] == id }
-                let slice = frame.restricted(to: Array(members))
-                // No counterpart at this keyframe — "do not move", same as the whole-frame path
-                // (temporal visibility thresholds, VECTOR_INTERPOLATION.md §4 item 34, not built).
-                guard !slice.cloud.isEmpty else { lattices.append(rest); continue }
-                let cloud = ARAPRegistration.subsampled(slice.cloud, to: ceiling)
-                let fit = ARAPRegistration.fit(lattice: rest, source: source.cloud,
-                                               target: PointCloudIndex(cloud),
-                                               correspondence: source.correspondence(to: slice))
-                lattices.append(fit.lattice)
-            }
-            bindings.append(MotionGroupBinding(groupID: id, lattices: lattices))
-        }
-
-        // A part with no binding must not leave its tag behind, or a stroke references a group the recipe cannot warp.
-        let bound = Set(bindings.map(\.groupID))
-        for frameIndex in assignments.indices {
-            for element in assignments[frameIndex].indices
-            where assignments[frameIndex][element].map({ !bound.contains($0) }) == true {
-                assignments[frameIndex][element] = nil
-            }
-        }
-        invented.removeAll { !bound.contains($0.id) }
-
-        return GroupRegistration(bindings: bindings, invented: invented, assignments: assignments)
-    }
-
-    /// The default answer, in the grouped registration's shape: one anonymous binding and nothing else.
-    private static func wholeFrameRegistration(frames: [RegistrationFrame]) -> GroupRegistration {
-        guard let binding = registerWholeFrameGroup(frames: frames) else { return .none }
-        return GroupRegistration(bindings: [binding], invented: [], assignments: [])
-    }
-
-    /// The artist's tagging as a seed partition, or nil when nothing is tagged. Order is
-    /// first-appearance. Untagged elements are left out — `MotionGrouping.group` gathers them into
-    /// one extra group, so a partial tagging still produces a complete partition.
-    private static func tagSeeds(_ elements: [RegistrationElement]) -> [[Int]]? {
-        var order: [UUID] = []
-        var members: [UUID: [Int]] = [:]
-        for (index, element) in elements.enumerated() {
-            guard let id = element.groupID else { continue }
-            if members[id] == nil { order.append(id) }
-            members[id, default: []].append(index)
-        }
-        return order.isEmpty ? nil : order.map { members[$0] ?? [] }
-    }
-
-    /// The tag a part's members already agree on, if any — the most common one not already taken by
-    /// an earlier part. Not unanimous, since grouping can move an element between seeded parts.
-    /// Excluding already-claimed ids keeps two parts from collapsing onto one group when a seed
-    /// splits in two: the larger half keeps the name, the splinter gets a new one.
-    private static func dominantTag(of members: [Int], in elements: [RegistrationElement],
-                                    excluding claimed: Set<UUID>) -> UUID? {
-        var counts: [UUID: Int] = [:]
-        var order: [UUID] = []
-        for index in members {
-            guard elements.indices.contains(index), let id = elements[index].groupID,
-                  !claimed.contains(id) else { continue }
-            if counts[id] == nil { order.append(id) }
-            counts[id, default: 0] += 1
-        }
-        // Ties broken by first appearance, so the answer does not depend on dictionary order.
-        return order.max { (counts[$0] ?? 0) < (counts[$1] ?? 0) }
-    }
-
-    /// Which part each element of a later keyframe belongs to.
-    ///
-    /// An element that already carries one of the parts' tags keeps it — the artist's say-so
-    /// overrules geometry. Everything else joins whichever part's *moved* source (each part's fitted
-    /// similarity applied to its own source points) it sits nearest to — nearest to the moved
-    /// source, not the original, or an arm that swung across the body would join the torso's group.
-    private static func assign(_ frame: RegistrationFrame, toParts parts: [MotionGrouping.Group],
-                               ids: [UUID], source: RegistrationFrame) -> [UUID?] {
-        let moved = parts.map { part -> PointCloudIndex in
-            PointCloudIndex(part.strokes.flatMap { index -> [CGPoint] in
-                guard source.elements.indices.contains(index) else { return [] }
-                return source.elements[index].points.map { part.fit.applied(to: $0) }
-            })
-        }
-        let known = Set(ids)
-        return frame.elements.map { element -> UUID? in
-            if let tagged = element.groupID, known.contains(tagged) { return tagged }
-            guard !element.points.isEmpty else { return nil }
-            var best: (part: Int, score: CGFloat)?
-            for (partIndex, index) in moved.enumerated() where !index.isEmpty {
-                var total: CGFloat = 0
-                for point in element.points {
-                    total += index.nearest(to: point)?.distanceSquared.squareRoot() ?? 0
-                }
-                let mean = total / CGFloat(element.points.count)
-                if best == nil || mean < best!.score { best = (partIndex, mean) }
-            }
-            return best.map { ids[$0.part] }
-        }
-    }
-
-    /// One element of one keyframe, as registration sees it. Elements rather than one summed point
-    /// cloud, since grouping partitions a keyframe and both the grouping algorithm and the
-    /// per-group fit want the frame sliced along the partition.
-    struct RegistrationElement {
-        /// What this element contributes to the point cloud. See `registrationPoints(of:)`.
-        var points: [CGPoint]
-
-        /// Its polyline when it is a stroke, nil for a fill or placed image — a non-stroke poisons
-        /// the whole frame's `RegistrationFrame.strokes` for 1:1 correspondence.
-        var stroke: [CGPoint]?
-
-        /// The motion group it is tagged with, seeding the grouping. Nil is untagged.
-        var groupID: UUID?
-    }
-
-    /// One keyframe's geometry, as registration sees it. Three views of the same content: the
-    /// fallback fit wants every point regardless of what drew it, 1:1 correspondence wants strokes
-    /// kept apart to pair them, and grouping wants the frame sliceable one part at a time.
-    struct RegistrationFrame {
-        /// The frame's elements in display-list order — also the order tags are written back in.
-        var elements: [RegistrationElement]
-
-        /// Every point the display list contributes.
-        var cloud: [CGPoint]
-
-        /// The frame's strokes in drawing order, or nil when the frame holds anything that is not a
-        /// stroke — any fill or placed image forces the whole frame onto the point-cloud path.
-        var strokes: [[CGPoint]]?
-
-        init(elements: [RegistrationElement]) {
-            self.elements = elements
-            self.cloud = elements.flatMap(\.points)
-            var runs: [[CGPoint]]? = []
-            for element in elements {
-                guard let stroke = element.stroke else { runs = nil; break }
-                runs?.append(stroke)
-            }
-            self.strokes = runs
-        }
-
-        /// The sub-frame holding only the elements at `indices`, in their original order. Sliced
-        /// rather than re-derived so a part inherits the frame's all-or-nothing stroke rule: a group
-        /// made entirely of strokes keeps its correspondence even when a fill elsewhere on the
-        /// keyframe made the whole frame's `strokes` nil (the lineart-plus-flats case).
-        func restricted(to indices: [Int]) -> RegistrationFrame {
-            RegistrationFrame(elements: indices.compactMap {
-                elements.indices.contains($0) ? elements[$0] : nil
-            })
-        }
-
-        /// The 1:1 correspondence between these two frames, or nil when they cannot be paired that
-        /// way — different stroke counts (the N:M case, deferred, VECTOR_INTERPOLATION.md §4 item
-        /// 33), or either frame holding something that is not a stroke.
-        func correspondence(to other: RegistrationFrame) -> ARAPRegistration.StrokeCorrespondence? {
-            guard let mine = strokes, let theirs = other.strokes else { return nil }
-            let candidate = ARAPRegistration.StrokeCorrespondence(source: mine, target: theirs)
-            return candidate.isPairable ? candidate : nil
+        return frames.map { frame in
+            // Nothing to target — "stay where it was drawn".
+            guard !frame.isEmpty else { return rest }
+            let cloud = ARAPRegistration.subsampled(frame, to: ceiling)
+            return ARAPRegistration.fit(lattice: rest, source: subject, target: PointCloudIndex(cloud)).lattice
         }
     }
 
@@ -1205,28 +509,6 @@ extension CanvasManager {
         guard let minX = xs.min(), let maxX = xs.max(),
               let minY = ys.min(), let maxY = ys.max() else { return 32 }
         return max(max(maxX - minX, maxY - minY) / 10, 8)
-    }
-
-    /// What registration sees of one keyframe: one `RegistrationElement` per display-list entry, in
-    /// the same order — which is what lets the tags come back out again in that order.
-    static func registrationFrame(of elements: [VectorElement]) -> RegistrationFrame {
-        RegistrationFrame(elements: elements.map { element in
-            switch element {
-            case .stroke(let stroke):
-                let points = stroke.samples.map(\.point)
-                return RegistrationElement(points: points, stroke: points,
-                                           groupID: stroke.motionGroupID)
-            default:
-                // Nothing but a stroke can carry a tag (`motionGroupID` is a `VectorStroke` field
-                // only, VECTOR_INTERPOLATION.md §4 item 11), so a fill, a placed image, a text
-                // object or a video rides the first binding. **`default:` rather than four arms, and
-                // a video reaches it correctly**: `registrationPoints` answers `[]` for the two
-                // kinds that are not interpolatable, so the entry is empty and holds its position in
-                // the list — which is what keeps the tags coming back out in order.
-                return RegistrationElement(points: registrationPoints(of: [element]), stroke: nil,
-                                           groupID: nil)
-            }
-        })
     }
 
     /// Every point a display list contributes to registration: a stroke's samples, a fill's path
@@ -1412,9 +694,8 @@ extension CanvasManager {
             let ready = !spans.contains { $0 == nil }
             let identity = InterpolatedCelIdentity(
                 celID: cel.id, t: t, mode: recipe.mode.rawValue, spacing: recipe.spacing,
-                localEditIDs: recipe.localEdits.map(\.id), deformations: recipe.deformations,
-                references: references, keys: keys, ready: ready,
-                lattices: [], guides: [], hiddenGroups: [],
+                localEditIDs: recipe.localEdits.map(\.id),
+                references: references, keys: keys, ready: ready, lattices: [],
                 subjectVersion: VectorOwnerVersion(cel.vector, version: cel.vector?.documentVersion),
                 canvasWidth: Int(size.width.rounded()), canvasHeight: Int(size.height.rounded()))
             guard ready else {
@@ -1425,41 +706,36 @@ extension CanvasManager {
                 let shown = InterpolationEvaluator.displayList(nearer.cels.flatMap(content).map {
                     InterpolationEvaluator.ShownInk(element: $0, opacity: [Self.provisionalStrength])
                 }) + recipe.localEdits.map { .stroke($0.stroke) }
-                let options = interpolationOptions
                 return DerivedCelContent(identity: AnyHashable(identity), isProvisional: true) { quality, resolution in
                     guard quality == .full else {
                         return VectorCanvas(size: size, elements: shown).render(quality: quality, resolution: resolution)
                     }
                     return InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
-                                                         quality: quality, options: options, spans: nil,
+                                                         quality: quality, spans: nil,
                                                          resolution: resolution)
                 }
             }
-            let options = interpolationOptions
             return DerivedCelContent(identity: AnyHashable(identity)) { quality, resolution in
                 InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
-                                              quality: quality, options: options, spans: spans,
+                                              quality: quality, spans: spans,
                                               resolution: resolution)
             }
         }
 
-        // Reprojection: the cel's own drawing through its lattice (step 5 re-bases it on the spans).
-        let options = interpolationOptions
-        let guideStrokes = guides(driving: recipe, holding: held?.interpolation?.guide)
+        // Reprojection: the cel's own drawing through the frame's lattice track (step 5 re-bases it).
         let subject = cel.vector?.elements ?? []
         let identity = InterpolatedCelIdentity(
             celID: cel.id, t: t, mode: recipe.mode.rawValue, spacing: recipe.spacing,
-            localEditIDs: recipe.localEdits.map(\.id), deformations: recipe.deformations,
-            references: references, keys: [], ready: true,
-            lattices: recipe.groups, guides: guideStrokes, hiddenGroups: options.hiddenGroups,
+            localEditIDs: recipe.localEdits.map(\.id),
+            references: references, keys: [], ready: true, lattices: recipe.lattices,
             // `documentVersion`, not `version`: a live stream frame must not mint a new pose
             // identity per tick — see `VectorCanvas.documentVersion`.
             subjectVersion: VectorOwnerVersion(cel.vector, version: cel.vector?.documentVersion),
             canvasWidth: Int(size.width.rounded()), canvasHeight: Int(size.height.rounded()))
         return DerivedCelContent(identity: AnyHashable(identity)) { quality, resolution in
             InterpolationEvaluator.render(recipe: recipe, at: t, size: size,
-                                          content: content, subject: subject, guides: guideStrokes,
-                                          quality: quality, options: options, resolution: resolution)
+                                          content: content, subject: subject,
+                                          quality: quality, resolution: resolution)
         }
     }
 
@@ -1615,384 +891,24 @@ extension CanvasManager {
                                            holding: liveEdit) {
             return .derived(derived)
         }
-        return cel.interpolation == nil ? .motionGroupTint : .cleared
+        return .cleared
     }
 
-    // MARK: - Guides
-
-    /// The guides `recipe` references, deduplicated and in a stable order.
-    ///
-    /// **One resolver, used by both the evaluation and the preview key**, deliberately. Guides live
-    /// here, not on any `VectorCanvas`, and `updateGuideStroke` replaces one **keeping its id**, so
-    /// no cache key can see a guide edit by version alone — having the key and the evaluator read
-    /// the same list is what keeps them in sync.
-    ///
-    /// `held` is a guide a handle drag holds (`HeldInterpolation.guide`), read in place of the registry's.
-    func guides(driving recipe: InterpolationRecipe, holding held: GuideStroke? = nil) -> [GuideStroke] {
-        var wanted = recipe.guideIDs
-        for binding in recipe.groups { wanted.append(contentsOf: binding.guideIDs) }
-        guard !wanted.isEmpty else { return [] }
-        var seen: Set<UUID> = []
-        return wanted.compactMap { id in
-            guard seen.insert(id).inserted else { return nil }
-            if let held, held.id == id { return held }
-            return guideStrokes.first { $0.id == id }
-        }
-    }
+    // MARK: - Holds
 
     /// **`cel`'s recipe as the canvas shows it** — the one an interpolation drag holds for it, the
     /// stored one otherwise.
     func recipe(of cel: Cel, holding held: HeldInterpolation?) -> InterpolationRecipe? {
-        guard let held, held.celID == cel.id, let recipe = held.recipe else { return cel.interpolation }
-        return recipe
+        guard let held, held.celID == cel.id else { return cel.interpolation }
+        return held.recipe
     }
 
-    /// Records a guide the artist just drew and binds it to the frame under the playhead.
-    ///
-    /// **Whole-frame by default** — `boundGroups` empty, and the id goes on the recipe rather than
-    /// on a binding: the artist drew one arc over the whole drawing, and narrowing it to a group is
-    /// a later, deliberate act. The interval is the recipe's own span, first reference to last,
-    /// which scopes the guide library (`GuideStroke.interval`) without binding the guide to this
-    /// recipe — the binding runs the other way, from `guideIDs`, making reuse a reference rather
-    /// than a copy.
-    ///
-    /// Returns the refusal reason, or nil on success.
-    @discardableResult
-    func recordGuideStroke(samples: [TimedSample]) -> InterpolationRefusal? {
-        guard samples.count >= 2 else { return .noInterpolationToGuide }
-        guard let at = interpolationTarget,
-              let recipe = layers[at.layer].cels[at.cel].interpolation,
-              let first = recipe.references.first?.cels.first,
-              let last = recipe.references.last?.cels.last
-        else { return .noInterpolationToGuide }
-
-        let guide = GuideStroke(samples: samples,
-                                interval: KeyframeInterval(start: first, end: last),
-                                boundGroups: [], role: .both)
-        // One step covering both halves — an undo leaving the guide registered but unbound to
-        // anything would be a leak the artist cannot see.
-        withInterpolationUndo(label: .addGuide) {
-            guideStrokes.append(guide)
-            layers[at.layer].cels[at.cel].interpolation?.guideIDs.append(guide.id)
-        }
-        return nil
-    }
-
-    /// Why `recordGuideStroke` would refuse, without drawing anything — what greys the bar's toggle
-    /// out. Cheap enough for a SwiftUI `body`, unlike `commitRefusal`.
-    var guideRefusal: InterpolationRefusal? {
-        guard let at = interpolationTarget else { return .noInterpolationToGuide }
-        return layers[at.layer].cels[at.cel].interpolation == nil ? .noInterpolationToGuide : nil
-    }
-
-    /// The guides to *draw* right now: those bound to the frame under the playhead. Deliberately the
-    /// recipe's own list, not every guide in the document — showing all of them would bury the arc
-    /// the artist is working on under every arc they have ever drawn.
-    ///
-    /// **As the finger holds them**: a guide whose handle is under it is drawn as held, and a recipe the
-    /// spacing chart holds is the one read.
-    var visibleGuideStrokes: [GuideStroke] {
-        guard isInterpolateMode, let at = interpolationTarget,
-              let recipe = recipe(of: layers[at.layer].cels[at.cel], holding: liveEdit?.interpolation)
-        else { return [] }
-        return guides(driving: recipe, holding: liveEdit?.interpolation?.guide)
-    }
-
-    @discardableResult
-    func addGuideStroke(_ guide: GuideStroke) -> GuideStroke {
-        withInterpolationUndo(label: .addGuide) {
-            guideStrokes.append(guide)
-        }
-        return guide
-    }
-
-    /// Replaces a guide in place, keeping its id — what makes an edit propagate to every interval
-    /// referencing it ("link", as opposed to "duplicate").
-    func updateGuideStroke(_ guide: GuideStroke) {
-        guard let index = guideStrokes.firstIndex(where: { $0.id == guide.id }) else { return }
-        withInterpolationUndo(label: .editGuide) {
-            guideStrokes[index] = guide
-        }
-    }
-
-    // MARK: - Guide handles
-
-    /// The positions to draw `guide`'s editable handles at, and the sample each one edits.
-    ///
-    /// A thin pass-through to `GuideHandles`, kept here so the view layer never has to know how a
-    /// handle is placed — it receives positions and reports back the index it was given.
-    func guideHandlePositions(for guide: GuideStroke) -> [(sampleIndex: Int, position: CGPoint)] {
-        GuideHandles.indices(in: guide.samples).map { ($0, guide.samples[$0].point) }
-    }
-
-    /// A handle drag's touch-down: **the guide is held** (TODO (179)) — its ticks reshape the held guide
-    /// and write nothing, every in-between it drives is drawn from it by its host, and the lift writes it
-    /// once (`updateGuideStroke`), one step.
-    func beginGuideHandleDrag(guideID: UUID) {
-        guard let guide = guideStrokes.first(where: { $0.id == guideID }), let at = interpolationTarget else { return }
-        guideHandleDrag = (guideID, guide.samples)
-        beginInterpolationHold(HeldInterpolation(drag: .guideHandle, layerID: layers[at.layer].id,
-                                                 celID: layers[at.layer].cels[at.cel].id, recipe: nil, guide: guide))
-    }
-
-    /// Moves the handle mid-drag — the held guide's, and nothing in the document.
-    ///
-    /// Re-derived from the touch-down geometry every time, which is what makes the result depend on
-    /// where the finger *is* rather than on how it got there.
-    func dragGuideHandle(sampleIndex: Int, to destination: CGPoint) {
-        guard let drag = guideHandleDrag, var held = liveEdit?.interpolation, held.drag == .guideHandle,
-              var guide = held.guide, guide.id == drag.guideID else { return }
-        guide.samples = GuideHandles.dragged(drag.samples, index: sampleIndex, to: destination)
-        held.guide = guide
-        holdLiveEdit(.interpolation(held))
-    }
-
-    /// The lift. Writes the held guide as one step, or nothing when the handle came back to where it
-    /// started — a tap is not an edit, and identical-geometry undo steps just make undo tedious.
-    func commitGuideHandleDrag() {
-        guard let drag = guideHandleDrag else { return }
-        guideHandleDrag = nil
-        if let held = liveEdit?.interpolation, held.drag == .guideHandle, let guide = held.guide,
-           guide.id == drag.guideID, guide.samples != drag.samples {
-            updateGuideStroke(guide)
-        }
-        endInterpolationHold(.guideHandle)
-    }
-
-    /// A second finger landing mid-drag. Lets the held guide go and records nothing — the registry
-    /// never moved.
-    func cancelGuideHandleDrag() {
-        guard guideHandleDrag != nil else { return }
-        guideHandleDrag = nil
-        endInterpolationHold(.guideHandle)
-    }
-
-    /// **Lets whichever interpolation drag is under the finger go, and writes nothing** — Undo or Redo
-    /// pressed mid-drag, the selection-edit and effect-slider rule: a drag is not a step until it lifts.
-    func revertInterpolationHold() {
-        guideHandleDrag = nil
-        guideSpacingDrag = nil
+    /// **Lets the Timing slider's hold go** — after its lift has written it, or with nothing written
+    /// (Undo or Redo pressed mid-drag, the selection-edit and effect-slider rule: a drag is not a step
+    /// until it lifts).
+    func endInterpolationHold() {
         guard liveEdit?.interpolation != nil else { return }
         endLiveEdit()
-    }
-
-    /// Lets `drag`'s hold go — after its lift has written it, or with nothing written.
-    private func endInterpolationHold(_ drag: HeldInterpolation.Drag) {
-        guard liveEdit?.interpolation?.drag == drag else { return }
-        endLiveEdit()
-    }
-
-    // MARK: - The guide list, link and duplicate
-
-    /// One guide on the bar's list.
-    struct GuideChip: Identifiable {
-        var guide: GuideStroke
-        /// 1-based, in the order the recipe names them — a guide has no name of its own.
-        var number: Int
-        /// True when some *other* interval references this same guide: editing a shared guide's
-        /// handles moves the motion on every frame that uses it, a nasty surprise if you thought you
-        /// had a copy, so it's worth flagging.
-        var isShared: Bool
-        var id: UUID { guide.id }
-    }
-
-    /// The guides bound to the frame under the playhead, as the bar shows them.
-    var guideChips: [GuideChip] {
-        let visible = visibleGuideStrokes
-        guard !visible.isEmpty else { return [] }
-        var uses: [UUID: Int] = [:]
-        for layer in layers {
-            for cel in layer.cels {
-                guard let recipe = cel.interpolation else { continue }
-                for id in Set(recipe.guideIDs + recipe.groups.flatMap(\.guideIDs)) {
-                    uses[id, default: 0] += 1
-                }
-            }
-        }
-        return visible.enumerated().map { index, guide in
-            GuideChip(guide: guide, number: index + 1, isShared: (uses[guide.id] ?? 0) > 1)
-        }
-    }
-
-    /// Guides elsewhere in the document that this frame does not already use — the reuse library.
-    /// Every guide in the registry, not only those whose `KeyframeInterval` matches — fetching the
-    /// arc from *another* frame is the whole point.
-    var linkableGuideStrokes: [GuideStroke] {
-        guard let at = interpolationTarget,
-              let recipe = layers[at.layer].cels[at.cel].interpolation else { return [] }
-        let alreadyHere = Set(recipe.guideIDs + recipe.groups.flatMap(\.guideIDs))
-        return guideStrokes.filter { !alreadyHere.contains($0.id) }
-    }
-
-    /// **Link**: the same guide drives this interval too. A recipe names guides by **id**, so
-    /// editing it anywhere moves the motion everywhere — fix the arc once and every frame of a
-    /// repeating cycle follows.
-    @discardableResult
-    func linkGuideStroke(id: UUID) -> InterpolationRefusal? {
-        guard let at = interpolationTarget,
-              let recipe = layers[at.layer].cels[at.cel].interpolation,
-              guideStrokes.contains(where: { $0.id == id }) else { return .noInterpolationToGuide }
-        guard !recipe.guideIDs.contains(id),
-              !recipe.groups.contains(where: { $0.guideIDs.contains(id) }) else { return nil }
-        withInterpolationUndo(label: .linkGuide) {
-            layers[at.layer].cels[at.cel].interpolation?.guideIDs.append(id)
-        }
-        return nil
-    }
-
-    /// **Duplicate**: an independent copy of the same arc, for a one-off.
-    ///
-    /// Deliberately *not* copied, the same judgement `recordGuideStroke` makes: a fresh `id` (the
-    /// whole difference from a link); this interval, not the source's; and whole-frame, not the
-    /// source's `boundGroups` (carried across, it would silently make the copy drive nothing
-    /// whenever that group isn't part of *this* recipe). `role` *is* carried — it's a property of
-    /// the drawing, not of where it's used.
-    @discardableResult
-    func duplicateGuideStroke(id: UUID) -> InterpolationRefusal? {
-        guard let source = guideStrokes.first(where: { $0.id == id }),
-              let at = interpolationTarget,
-              let recipe = layers[at.layer].cels[at.cel].interpolation,
-              let first = recipe.references.first?.cels.first,
-              let last = recipe.references.last?.cels.last else { return .noInterpolationToGuide }
-
-        let copy = GuideStroke(samples: source.samples,
-                               interval: KeyframeInterval(start: first, end: last),
-                               boundGroups: [], role: source.role)
-        withInterpolationUndo(label: .duplicateGuide) {
-            guideStrokes.append(copy)
-            layers[at.layer].cels[at.cel].interpolation?.guideIDs.append(copy.id)
-        }
-        return nil
-    }
-
-    // MARK: - The spacing chart
-
-    /// Frames from the first keyframe to the last, inclusive — the chart's stop count. Read off the
-    /// **timeline**, not the recipe. Nil when the span cannot be resolved or the keyframes are
-    /// adjacent.
-    func interpolationFrameSpan(of recipe: InterpolationRecipe) -> Int? {
-        guard let first = recipe.references.first?.cels.first,
-              let last = recipe.references.last?.cels.last,
-              let a = celIndices(forCel: first.celID, inLayer: first.layerID),
-              let b = celIndices(forCel: last.celID, inLayer: last.layerID) else { return nil }
-        let start = layers[a.layer].cels[a.cel].startFrame
-        let end = layers[b.layer].cels[b.cel].startFrame
-        guard end > start else { return nil }
-        return end - start + 1
-    }
-
-    /// True when this guide's timing is what `binding` reads — the two ways the model can say so.
-    /// Must stay in sync with the pairing `GuideSet` performs: this decides where a dot drag
-    /// *writes*, `GuideSet` decides where the result is *read*. If they disagreed, the chart would
-    /// move and the frame would not.
-    private func binding(_ binding: MotionGroupBinding, isDrivenBy guide: GuideStroke,
-                         in recipe: InterpolationRecipe) -> Bool {
-        binding.guideIDs.contains(guide.id)
-            || (recipe.guideIDs.contains(guide.id) && guide.drives(binding.groupID))
-    }
-
-    /// The easing actually in force for `guide`'s groups, mirroring the evaluator's precedence —
-    /// `binding.spacing ?? the guide's derived timing ?? recipe.spacing`. Mirrored rather than
-    /// shared because the evaluator resolves per binding and this question is per *guide* — the
-    /// chart is drawn on one guide and has to show one curve. Where several bound groups disagree,
-    /// the first is shown, and a drag then writes all of them.
-    private func spacingInForce(for guide: GuideStroke, in recipe: InterpolationRecipe) -> SpacingCurve {
-        if let driven = recipe.groups.first(where: { binding($0, isDrivenBy: guide, in: recipe) }),
-           let explicit = driven.spacing {
-            return explicit
-        }
-        if guide.role != .trajectory, let derived = GuidePath(samples: guide.samples)?.spacingCurve() {
-            return derived
-        }
-        return recipe.spacing
-    }
-
-    /// The chart to draw on `guideID`, or nil when there is nothing to space.
-    ///
-    /// **As the finger holds it**: the recipe a chart drag holds, and the guide a handle drag holds.
-    func spacingChart(forGuide guideID: UUID) -> SpacingChart? {
-        let held = liveEdit?.interpolation
-        guard let at = interpolationTarget,
-              let recipe = recipe(of: layers[at.layer].cels[at.cel], holding: held),
-              let guide = held?.guide.flatMap({ $0.id == guideID ? $0 : nil })
-                ?? guideStrokes.first(where: { $0.id == guideID }),
-              let frames = interpolationFrameSpan(of: recipe), frames >= 3 else { return nil }
-        return SpacingChart(curve: spacingInForce(for: guide, in: recipe), frames: frames)
-    }
-
-    /// **`recipe` with `curve` as the easing for every group `guide` drives** — what a chart drag holds
-    /// and writes.
-    ///
-    /// `binding.spacing` outranks the guide's derived stylus timing, so a dot the artist has placed
-    /// by hand is not overwritten by the velocity they happened to draw the arc at. A recipe with no
-    /// bindings takes it on `recipe.spacing` instead, the same rule one level up.
-    func respaced(_ recipe: InterpolationRecipe, to curve: SpacingCurve, forGuide guide: GuideStroke) -> InterpolationRecipe {
-        var recipe = recipe
-        var wroteABinding = false
-        for index in recipe.groups.indices where binding(recipe.groups[index], isDrivenBy: guide, in: recipe) {
-            recipe.groups[index].spacing = curve
-            wroteABinding = true
-        }
-        if !wroteABinding { recipe.spacing = curve }
-        return recipe
-    }
-
-    /// A chart dot's touch-down: **the in-between's recipe is held** (TODO (179)), with the chart and the
-    /// recipe as they stood latched — a handle drag's two reasons: one undo step per gesture, and a drag
-    /// that is a pure function of where the finger *is* rather than of the curve it has been holding as it
-    /// went.
-    func beginGuideSpacingDrag(guideID: UUID) {
-        guard let chart = spacingChart(forGuide: guideID),
-              let at = interpolationTarget,
-              let recipe = layers[at.layer].cels[at.cel].interpolation else { return }
-        guideSpacingDrag = (guideID, chart, recipe)
-        beginInterpolationHold(HeldInterpolation(drag: .spacing, layerID: layers[at.layer].id,
-                                                 celID: layers[at.layer].cels[at.cel].id, recipe: recipe, guide: nil))
-    }
-
-    /// Moves one frame's dot to `fraction` along the guide — in the held recipe, and nothing in the
-    /// document.
-    func dragGuideSpacingStop(index: Int, to fraction: CGFloat) {
-        guard let drag = guideSpacingDrag, var held = liveEdit?.interpolation, held.drag == .spacing,
-              let guide = guideStrokes.first(where: { $0.id == drag.guideID }) else { return }
-        held.recipe = respaced(drag.recipe, to: drag.chart.moving(index, to: fraction).curve, forGuide: guide)
-        holdLiveEdit(.interpolation(held))
-    }
-
-    /// The lift. Writes the held recipe as one step, or nothing when no dot moved.
-    func commitGuideSpacingDrag() {
-        guard let drag = guideSpacingDrag else { return }
-        guideSpacingDrag = nil
-        if let held = liveEdit?.interpolation, held.drag == .spacing, let recipe = held.recipe,
-           let at = celIndices(forCel: held.celID, inLayer: held.layerID),
-           recipe.spacing != drag.recipe.spacing || recipe.groups.map(\.spacing) != drag.recipe.groups.map(\.spacing) {
-            withInterpolationUndo(label: .adjustSpacing) { layers[at.layer].cels[at.cel].interpolation = recipe }
-        }
-        endInterpolationHold(.spacing)
-    }
-
-    /// A second finger landing mid-drag. Lets the held recipe go and records nothing.
-    func cancelGuideSpacingDrag() {
-        guard guideSpacingDrag != nil else { return }
-        guideSpacingDrag = nil
-        endInterpolationHold(.spacing)
-    }
-
-    func removeGuideStroke(id: UUID) {
-        guard guideStrokes.contains(where: { $0.id == id }) else { return }
-        withInterpolationUndo(label: .deleteGuide) {
-            guideStrokes.removeAll { $0.id == id }
-            for layerIndex in layers.indices {
-                for celIndex in layers[layerIndex].cels.indices {
-                    layers[layerIndex].cels[celIndex].interpolation?.guideIDs.removeAll { $0 == id }
-                    guard var recipe = layers[layerIndex].cels[celIndex].interpolation else { continue }
-                    for groupIndex in recipe.groups.indices {
-                        recipe.groups[groupIndex].guideIDs.removeAll { $0 == id }
-                    }
-                    layers[layerIndex].cels[celIndex].interpolation = recipe
-                }
-            }
-        }
     }
 }
 
@@ -2004,7 +920,7 @@ extension CanvasManager {
 /// stale frame forever with every version in sight looking right.
 ///
 /// **Hashed by hand, only to skip the members that are `Equatable` but not `Hashable`** —
-/// `SpacingCurve`, `MotionGroupBinding`, `GuideStroke`, `LiquifyDeformation`. Hashing may collide;
+/// `SpacingCurve` and `Lattice`. Hashing may collide;
 /// **equality** decides a cache hit, and the synthesized equality includes them all.
 private struct VectorOwnerVersion: Hashable {
     let owner: UUID?
@@ -2025,7 +941,6 @@ private struct InterpolatedCelIdentity: Hashable {
     /// Ids rather than count, so undo/redo of one edit is told apart from a different edit —
     /// `InterpolationPreviewKey`'s reasoning, and the bug that produced it.
     let localEditIDs: [UUID]
-    let deformations: [LiquifyDeformation]
     /// *Which* cels are read: re-pointing a reference at another cel of the same version is a
     /// different picture.
     let references: [CelRef]
@@ -2035,11 +950,9 @@ private struct InterpolatedCelIdentity: Hashable {
     /// Whether the spans had landed: the provisional picture (the nearer key, faded) and the frame are
     /// two pictures and must never share a cache entry.
     let ready: Bool
-    /// Reprojection's lattice, guides and solo/mute — the old engine's inputs, read only by
-    /// `.reproject` until step 5 re-bases it; empty for Generate.
-    let lattices: [MotionGroupBinding]
-    let guides: [GuideStroke]
-    let hiddenGroups: Set<UUID>
+    /// Reprojection's lattice track, read only by `.reproject` until step 5 re-bases it; empty for
+    /// Generate.
+    let lattices: [Lattice]
     /// `.reproject` evaluates the cel's *own* display list. `PixelOps.RasterizeKey` carries this
     /// too, but this value has to stand alone — the onion skin's store keys on it at a size the
     /// shared memo never sees.
@@ -2055,7 +968,6 @@ private struct InterpolatedCelIdentity: Hashable {
         hasher.combine(references)
         hasher.combine(keys)
         hasher.combine(ready)
-        hasher.combine(hiddenGroups)
         hasher.combine(subjectVersion)
         hasher.combine(canvasWidth)
         hasher.combine(canvasHeight)

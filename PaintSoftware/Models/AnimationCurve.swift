@@ -10,7 +10,7 @@ import Foundation
 /// **This is deliberately not `SpacingCurve`, and `SpacingCurve` must not be widened into it.** That
 /// one is a *time remap*: `eased(t)` returns a new `t` fed to lattice deformation, its input is
 /// clamped to 0…1 (`InterpolationRecipe.swift`), monotonicity is enforced in two separate places on
-/// purpose (`GuidePath.swift`) because a dipping curve runs an in-between backwards mid-scrub, and
+/// purpose (the old guides' `GuidePath.swift` was one) because a dipping curve runs an in-between backwards mid-scrub, and
 /// both ends are pinned. A value channel wants none of those, and the last one is fatal: overshoot is
 /// the entire reason a bezier graph editor exists, and reusing `SpacingCurve` excludes it structurally.
 ///

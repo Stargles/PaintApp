@@ -907,16 +907,6 @@ final class FrameBakerLogicTests: XCTestCase {
         }
     }
 
-    func testAGuideStrokeIsAStructuralEdit() {
-        assertIsAStructuralEdit("one guide reaches every in-between that binds it") { manager in
-            manager.guideStrokes.append(
-                GuideStroke(samples: [TimedSample(x: 4, y: 4, pressure: 1, time: 0),
-                                      TimedSample(x: 40, y: 40, pressure: 1, time: 1)],
-                            interval: KeyframeInterval(start: CelRef(layerID: UUID(), celID: UUID()),
-                                                       end: CelRef(layerID: UUID(), celID: UUID()))))
-        }
-    }
-
     /// **A container pose reaches no tree, so it needs a field of its own — and it did not have one.**
     ///
     /// KEYFRAMES §4.4 emits a transform layer's pose *alongside* the tree so it never reaches the

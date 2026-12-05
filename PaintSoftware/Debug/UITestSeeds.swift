@@ -568,17 +568,11 @@ enum UITestSeeds {
         canvasManager.endInteractiveShape()
     }
 
-    /// **Two interpolated intervals with an arc drawn on the first** — `-uiTestSeedGuidedIntervals`,
-    /// the document the interpolate bar's Fetch needs before it has anything to offer, and whose
-    /// two-colour keyframes are what its motion-group chips need.
-    ///
-    /// Fetch lists the guides that other intervals own, so reaching it takes keyframes at frames 0, 8
-    /// and 16, an in-between generated onto each interval, a guide drawn on the first, and the playhead
-    /// on the second — five cels, four reference toggles, two Generates and a guide stroke, across the
-    /// timeline and the canvas. It is the same document `InterpolationGuideLogicTests.twoIntervals`
-    /// builds for the model tier, stated through the same verbs, so what a test then does with it is
-    /// the artist's: open Fetch, pick Link or Duplicate, watch the guide join the frame. Left in
-    /// interpolate mode on the second in-between.
+    /// **Two interpolated intervals of an L moving right** — `-uiTestSeedGuidedIntervals` (the name is
+    /// from the old guide strokes, which TODO 40 step 4 removed; it is kept so the launch argument the
+    /// UI tests pass does not move). Keyframes at frames 0, 8 and 16, an in-between generated onto
+    /// each interval, the playhead on the second — five cels, four reference toggles and two
+    /// Generates, stated through the artist's verbs. Left in interpolate mode on the second in-between.
     static func seedGuidedIntervalsIfRequested(into canvasManager: CanvasManager) {
         guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedGuidedIntervals"),
               let size = canvasManager.canvasSize else { return }
@@ -590,8 +584,7 @@ enum UITestSeeds {
         canvasManager.layers[layer].cels = cels
         var brush = canvasManager.toolProfiles.brush.preset
         brush.size = size.height / 32
-        // An L at each keyframe, moved right from one to the next — its two arms in two colours, which
-        // is what Tag by Colour needs to make a group of each.
+        // An L at each keyframe, moved right from one to the next — its two arms in two colours.
         func arm(_ from: CGPoint, _ to: CGPoint, _ colour: CodableColor) -> VectorStroke {
             VectorStroke(id: UUID(), brush: brush, color: colour, size: brush.size, opacity: 1,
                          samples: StrokeSamples([VectorSample(x: from.x, y: from.y, pressure: 1),
@@ -615,12 +608,6 @@ enum UITestSeeds {
         references([cels[0], cels[2]])
         _ = canvasManager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1)
         canvasManager.currentFrame = 4
-        let arc = [CGPoint(x: size.width * 0.2, y: size.height * 0.6),
-                   CGPoint(x: size.width * 0.5, y: size.height * 0.45),
-                   CGPoint(x: size.width * 0.8, y: size.height * 0.6)]
-        _ = canvasManager.recordGuideStroke(samples: arc.enumerated().map {
-            TimedSample(point: $1, pressure: 1, time: TimeInterval($0) * 0.01)
-        })
         references([cels[0], cels[2]])   // swap the pair over to the second interval
         references([cels[2], cels[4]])
         _ = canvasManager.interpolate(mode: .generate, layerIndex: layer, celIndex: 3)

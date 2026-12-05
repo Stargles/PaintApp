@@ -142,8 +142,8 @@ extension CanvasManager {
     /// The three fields move together — a keyframe writer touches marks, baselines and curves in one
     /// artist action — so they are read and restored together, which is what makes "one undo step for
     /// the whole thing" true by construction rather than by three careful closures. It is deliberately
-    /// *not* `withStructureUndo`: that bracket snapshots `layers`, `folders`, `viewPresets`,
-    /// `motionGroups` and `guideStrokes` twice at a declared cost of 4096, which is the right price for
+    /// *not* `withStructureUndo`: that bracket snapshots `layers`, `folders` and
+    /// `viewPresets` twice at a declared cost of 4096, which is the right price for
     /// a discrete structural pick and the wrong one for a channel edit made on every tick of a drag.
     struct KeyframeState: Equatable {
         var marks: [Int] = []
@@ -1012,8 +1012,8 @@ extension CanvasManager {
     /// Applies a new state and records the one undo step that takes it back.
     ///
     /// **Deliberately not routed through `withStructureUndo`**, for `setEffectParameterTrack`'s reason
-    /// verbatim: that bracket snapshots `layers`, `folders`, `viewPresets`, `motionGroups` and
-    /// `guideStrokes` twice at a declared cost of 4096, which is the right price for a discrete
+    /// verbatim: that bracket snapshots `layers`, `folders`, `viewPresets` and
+    /// the rest twice at a declared cost of 4096, which is the right price for a discrete
     /// structural pick and the wrong one for a channel edit made on every tick of a slider drag.
     /// **The pose channels one keyframe write also touches, as a delta rather than a whole state.**
     ///

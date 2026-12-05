@@ -260,17 +260,7 @@ private struct CanvasReflection {
 
     func recipe(_ recipe: InterpolationRecipe) -> InterpolationRecipe {
         var reflected = recipe
-        for index in reflected.groups.indices {
-            reflected.groups[index].lattices = reflected.groups[index].lattices.map { lattice($0, mapVertices: true) }
-        }
-        for index in reflected.deformations.indices {
-            let captures = reflected.deformations[index].captures
-            reflected.deformations[index].captures = captures.map { original in
-                var capture = original
-                capture.lattice = lattice(capture.lattice, mapVertices: false)
-                return capture
-            }
-        }
+        reflected.lattices = reflected.lattices.map { lattice($0, mapVertices: true) }
         for index in reflected.localEdits.indices {
             let edit = reflected.localEdits[index]
             if case .stroke(let stroke) = VectorCanvas.mapping(.stroke(edit.stroke), throughSimilarity: transform) {
@@ -320,37 +310,19 @@ extension InterpolationRecipe {
     /// **`restCellSize` is the one scalar the scale arm added, and it is a length**: the rest grid is
     /// `cols × rows` cells of that size laid out from `restOrigin`, so leaving it behind while the
     /// vertices scaled would make `embedInRest`'s closed form disagree with the vertex array it is
-    /// meant to describe. `cols`, `rows`, `activeCells`, `t`, `spacing`, `guideIDs` and `references`
+    /// meant to describe. `cols`, `rows`, `activeCells`, `t`, `spacing` and `references`
     /// carry no canvas geometry — cell topology, normalised time and identities — and are untouched.
     func mapped(through map: CanvasResizeMap) -> InterpolationRecipe {
         let t = map.transform
         guard !t.isIdentity else { return self }
         let k = map.scale
         var moved = self
-        moved.groups = groups.map { binding in
-            var binding = binding
-            binding.lattices = binding.lattices.map { lattice in
-                Lattice(cols: lattice.cols, rows: lattice.rows,
-                        restOrigin: lattice.restOrigin.applying(t),
-                        restCellSize: lattice.restCellSize * k,
-                        vertices: lattice.vertices.map { $0.applying(t) },
-                        activeCells: lattice.activeCells)
-            }
-            return binding
-        }
-        // Keep the native brush field and capture vertices untouched. Moving only the rest
-        // grid conjugates the captured point field through the resize, preserving selection taper.
-        moved.deformations = deformations.map { deformation in
-            var deformation = deformation
-            deformation.captures = deformation.captures.map { capture in
-                var capture = capture
-                let lattice = capture.lattice
-                capture.lattice = Lattice(cols: lattice.cols, rows: lattice.rows,
-                    restOrigin: map.apply(lattice.restOrigin), restCellSize: lattice.restCellSize * k,
-                    vertices: lattice.vertices, activeCells: lattice.activeCells)
-                return capture
-            }
-            return deformation
+        moved.lattices = lattices.map { lattice in
+            Lattice(cols: lattice.cols, rows: lattice.rows,
+                    restOrigin: lattice.restOrigin.applying(t),
+                    restCellSize: lattice.restCellSize * k,
+                    vertices: lattice.vertices.map { $0.applying(t) },
+                    activeCells: lattice.activeCells)
         }
         moved.localEdits = localEdits.map { edit in
             var edit = edit
@@ -692,7 +664,7 @@ extension CanvasManager {
     ///
     /// **Exactly `setCanvasPadding`'s contract with an arbitrary rectangle instead of a symmetric
     /// margin**, and literally the same loop: both entry points call `performCanvasResize` below.
-    /// Every content tier of every cel of every layer moves, plus document-level guides; transient
+    /// Every content tier of every cel of every layer moves, and the recipes' lattice tracks; transient
     /// state is baked and discarded; `history` is cleared and this is not undoable; it runs
     /// synchronously on the main actor. Undo, off-main work and a busy modal are stage 3 and are
     /// deliberately absent rather than forgotten.
@@ -955,18 +927,6 @@ extension CanvasManager {
             for celIndex in layers[layerIndex].cels.indices { clearThumbnail(layerIndex: layerIndex, celIndex: celIndex) }
         }
 
-        // **Document-level geometry, missed by this walk until CANVAS_RESIZE.md stage 1.** A guide's
-        // `TimedSample.x/y` are absolute canvas points, so every use of the padding slider left every
-        // interpolation guide `delta` points off the artwork it was drawn over. `pressure` and `time`
-        // are unit-free and untouched.
-        for guideIndex in guideStrokes.indices {
-            for sampleIndex in guideStrokes[guideIndex].samples.indices {
-                let moved = map.apply(guideStrokes[guideIndex].samples[sampleIndex].point)
-                guideStrokes[guideIndex].samples[sampleIndex].x = moved.x
-                guideStrokes[guideIndex].samples[sampleIndex].y = moved.y
-            }
-        }
-
         // **The timeline clipboard is a canvas-sized payload and nothing else clears it.** `pasteCel`
         // does no size check, so a copy-resize-paste installed a cel whose `RasterLayerTexture.size`
         // was the *old* canvas's. Cleared rather than resized: a clipboard is a transient, and §5
@@ -1047,7 +1007,7 @@ extension CanvasManager {
         guard prepared.input.stillMatches(self) else { raise(.drawingSourceUnavailable); return }
         let reflection = CanvasReflection(horizontal: horizontal, size: canvasSize)
         var flipped = layers
-        var hasContent = audit.inkedCels > 0 || !guideStrokes.isEmpty
+        var hasContent = audit.inkedCels > 0
         let replacements = Dictionary(uniqueKeysWithValues: prepared.cels.map { ($0.celID, $0) })
         for layerIndex in flipped.indices {
             for celIndex in flipped[layerIndex].cels.indices {
@@ -1073,21 +1033,10 @@ extension CanvasManager {
             reflection.reflectPose(in: &flipped[layerIndex])
         }
         guard hasContent else { return }
-        let map = reflection.transform
-        let flippedGuides = guideStrokes.map { original in
-            var guide = original
-            for index in guide.samples.indices {
-                let point = guide.samples[index].point.applying(map)
-                guide.samples[index].x = point.x
-                guide.samples[index].y = point.y
-            }
-            return guide
-        }
 
         selection = nil
         copiedCel = nil
         layers = flipped
-        guideStrokes = flippedGuides
         for layerIndex in layers.indices {
             for celIndex in layers[layerIndex].cels.indices { clearThumbnail(layerIndex: layerIndex, celIndex: celIndex) }
         }

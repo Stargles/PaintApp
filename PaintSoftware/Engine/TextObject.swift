@@ -1135,27 +1135,21 @@ struct VectorTextElement: Codable, Equatable, Identifiable {
     var id: UUID
     var recipe: TextRecipe
     var frame: TextFrame
-    /// Nil for text nobody has grouped. The tag `VectorStroke` already carries;
-    /// VECTOR_INTERPOLATION.md items 11/41 record the wart that it lives on the stroke rather than
-    /// on a `VectorElement` accessor, and Stage 6 is where that is promoted.
-    var motionGroupID: UUID?
-
     /// The animation group this text belongs to — KEYFRAMES.md §2.11 and §3.4. See
     /// `VectorStroke.animationGroupID`, which carries the argument; §3.4 rules it onto every element
     /// kind rather than only strokes, and doing it once serves the interpolation feature's own items
     /// 11/41 as well.
     var animationGroupID: UUID?
 
-    init(id: UUID = UUID(), recipe: TextRecipe, frame: TextFrame, motionGroupID: UUID? = nil,
+    init(id: UUID = UUID(), recipe: TextRecipe, frame: TextFrame,
          animationGroupID: UUID? = nil) {
         self.id = id
         self.recipe = recipe
         self.frame = frame
-        self.motionGroupID = motionGroupID
         self.animationGroupID = animationGroupID
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, recipe, frame, motionGroupID, animationGroupID
+        case id, recipe, frame, animationGroupID
     }
 }

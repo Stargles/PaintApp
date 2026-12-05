@@ -265,15 +265,8 @@ enum ProjectStore {
     /// and for a round one (it is arithmetic), and since BRUSH.md §2.25 it answers for the brush's
     /// **paper** as well as its tip — a textured brush whose sheet did not travel is the same defect
     /// this method was written to close, one field along.
-    private static func importedTextureFileNames(table: BrushTable, palette: [Brush],
-                                                 recipes: [InterpolationRecipe?]) -> Set<String> {
-        var names = palette.reduce(into: table.importedTextureFileNames) { $0.formUnion($1.importedTextureFileNames) }
-        for recipe in recipes {
-            for deformation in recipe?.deformations ?? [] {
-                names.formUnion(deformation.brush.importedTextureFileNames)
-            }
-        }
-        return names
+    private static func importedTextureFileNames(table: BrushTable, palette: [Brush]) -> Set<String> {
+        palette.reduce(into: table.importedTextureFileNames) { $0.formUnion($1.importedTextureFileNames) }
     }
 
     /// Copies every imported stamp texture the given file names refer to out of the brush library
@@ -406,9 +399,7 @@ enum ProjectStore {
         let customBrushes: [Brush]
         let folders: [FolderManifest]
         let viewPresets: [ViewPresetManifest]
-        let motionGroups: [MotionGroup]
         let animationGroups: [AnimationGroup]
-        let guideStrokes: [GuideStroke]
         let editorState: EditorStateManifest
         let layers: [LayerContent]
         /// The gallery tile's composite, **as a recipe rather than as pixels**. Minting it reads the
@@ -470,9 +461,7 @@ enum ProjectStore {
                 for (key, value) in preset.folderVisibility { folderVis[key.uuidString] = value }
                 return ViewPresetManifest(id: preset.id, name: preset.name, layerVisibility: vis, folderVisibility: folderVis)
             }
-            motionGroups = canvasManager.motionGroups
             animationGroups = canvasManager.animationGroups
-            guideStrokes = canvasManager.guideStrokes
             editorState = canvasManager.editorState
             let canvasSize = self.canvasSize
             layers = canvasManager.layers.map { layer in
@@ -1339,8 +1328,7 @@ enum ProjectStore {
         // both the drawing and the palette need into the project package for self-containment.
         try copyCustomBrushTexturesIntoProject(
             importedTextureFileNames(table: brushTable,
-                                     palette: snapshot.editorState.tools.profiles.presets + snapshot.customBrushes,
-                                     recipes: snapshot.layers.flatMap(\.cels).map(\.interpolation)),
+                                     palette: snapshot.editorState.tools.profiles.presets + snapshot.customBrushes),
             projectURL: url)
 
         let manifest = ProjectManifest(
@@ -1358,8 +1346,6 @@ enum ProjectStore {
             customBrushes: snapshot.customBrushes,
             folders: snapshot.folders,
             viewPresets: snapshot.viewPresets,
-            motionGroups: snapshot.motionGroups,
-            guideStrokes: snapshot.guideStrokes,
             animationGroups: snapshot.animationGroups,
             brushTableFileName: brushTableFileName,
             editorState: snapshot.editorState
@@ -1969,7 +1955,7 @@ enum ProjectStore {
             brushTable = try loadBrushTable(manifest: manifest, projectURL: projectURL)
             try ProjectRecipeMetadata.validateTextureNames(
                 importedTextureFileNames(table: brushTable,
-                    palette: manifest.editorState.tools.profiles.presets + manifest.customBrushes, recipes: []),
+                    palette: manifest.editorState.tools.profiles.presets + manifest.customBrushes),
                 in: projectURL)
         } catch { return nil }
         let brushes = brushTable.resolvingIntoPool()
@@ -2279,8 +2265,7 @@ enum ProjectStore {
         do {
             try restoreCustomBrushTexturesFromProject(
                 importedTextureFileNames(table: decoded.brushTable,
-                                         palette: manifest.editorState.tools.profiles.presets + manifest.customBrushes,
-                                         recipes: decoded.celsByLayer.flatMap { $0 }.map(\.interpolation)),
+                                         palette: manifest.editorState.tools.profiles.presets + manifest.customBrushes),
                 projectURL: url)
         } catch { return nil }
         let manager = CanvasManager()
@@ -2302,11 +2287,8 @@ enum ProjectStore {
         // A project made on another device carries brushes this library has never seen, and the two
         // lines above make them drawable; this is what makes them pickable.
         manager.adoptRestoredBrushesIntoLibrary()
-        // Document-level interpolation state. Both default to empty for every project that predates
-        // the feature or simply never used it.
-        manager.motionGroups = manifest.motionGroups
+        // The document-level group registry; empty for every project that never keyframed a Move.
         manager.animationGroups = manifest.animationGroups
-        manager.guideStrokes = manifest.guideStrokes
 
         // Restore folders.
         manager.folders = manifest.folders.map { f in

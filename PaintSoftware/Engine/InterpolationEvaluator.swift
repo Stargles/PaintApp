@@ -19,11 +19,12 @@ import CoreGraphics
 /// C's side of the wipe: it bites once C's texture is showing there, and at `t = 1` the frame is key C
 /// exactly. Erasers ride the lines they lie on and pair only with erasers (`InbetweenSpan.eraserColour`).
 ///
-/// ## What still runs on lattices, until steps 4–5
+/// ## What still runs on a lattice, until step 5
 ///
-/// Reprojection, local edits and Liquify at an in-between still read `recipe.groups`' lattices; a
-/// Generate recipe no longer has any, so its local edits stay where they were drawn. Steps 4–5 of §7
-/// remove the groups and re-base the three on the span's motion.
+/// Reprojection and local edits ride the recipe's one whole-frame lattice track (`recipe.lattices`,
+/// one lattice per reference): a Reproject recipe registers it, a Generate recipe has none, so its
+/// local edits stay where they were drawn. Step 5 of §7 re-bases local edits on the span's motion and
+/// removes the track. Liquify is not allowed on an in-between (LIQUIFY.md §1).
 ///
 /// No span is cached here: the caller passes the spans it holds (`InbetweenCache`) or the evaluator
 /// builds the one it needs, synchronously, which is right for a test and wrong for the app's main thread.
@@ -37,17 +38,6 @@ enum InterpolationEvaluator {
     /// a document and cannot reach for state it has no business reading.
     typealias ContentProvider = (CelRef) -> [VectorElement]
 
-    struct Options {
-        var arap = ARAPInterpolation.Options()
-
-        /// Motion groups to leave out of the evaluation — solo/mute, for the lattice paths that still
-        /// read groups (reprojection, local edits; step 4 removes both). A view filter, never document
-        /// state.
-        var hiddenGroups: Set<UUID> = []
-
-        init() {}
-    }
-
     // MARK: - Output
 
     /// One element of an in-between and how strongly it shows: one opacity per sample for a stroke the
@@ -55,14 +45,6 @@ enum InterpolationEvaluator {
     struct ShownInk {
         var element: VectorElement
         var opacity: [CGFloat]
-        /// Which cel's ink it is, for a Liquify capture (`LiquifyDeformation.CaptureResolver`).
-        var membership: LiquifyDeformation.Membership?
-
-        init(element: VectorElement, opacity: [CGFloat], membership: LiquifyDeformation.Membership? = nil) {
-            self.element = element
-            self.opacity = opacity
-            self.membership = membership
-        }
     }
 
     /// What to draw at one `t`: the in-between's one display list, with each element's strength, and
@@ -96,278 +78,99 @@ enum InterpolationEvaluator {
     ///
     /// `spans` are the recipe's segments' spans, one per gap between references, as the caller holds
     /// them; nil (or a nil entry) builds the one needed here, synchronously. `subject` is the target
-    /// cel's own display list, read only in `.reproject`. `guides` are the old guide registry, read
-    /// only by the lattice paths (step 4 removes them).
+    /// cel's own display list, read only in `.reproject`.
     static func evaluate(recipe: InterpolationRecipe,
                          at t: CGFloat,
                          content: ContentProvider,
                          subject: [VectorElement] = [],
-                         guides: [GuideStroke] = [],
-                         options: Options = Options(),
-                         spans: [InbetweenSpan?]? = nil,
-                         didApplyDeformation: ((Int, LiquifyField) -> Void)? = nil) -> Evaluation? {
+                         spans: [InbetweenSpan?]? = nil) -> Evaluation? {
         guard recipe.isWellFormed else { return nil }
         let (index, local) = segment(of: recipe, at: t)
-        let span = CGFloat(recipe.references.count - 1)
+        let warp = trackWarp(recipe.lattices, segment: index, local: local)
 
-        let warps = groupWarps(recipe: recipe, at: t, segment: index, span: span, guides: guides, options: options)
-        let fallbackID = recipe.groups.first?.groupID
-        let fallback = fallbackID.flatMap { warps[$0] }
-        let packets = inkPackets(recipe: recipe, at: t, content: content, subject: subject)
-        let members = (packets.forward + packets.backward + packets.local).map(\.membership)
-
-        var shown: [ShownInk]
+        let shown: [ShownInk]
         if recipe.mode == .reproject {
-            shown = packets.forward.compactMap { item in
-                guard let element = warped([item.element], at: t, warps: warps,
-                    fallback: fallback, fallbackID: fallbackID, options: options).first else { return nil }
-                return ShownInk(element: element, opacity: [1], membership: item.membership)
+            shown = subject.compactMap { element in
+                warped(element, at: t, by: warp).map { ShownInk(element: $0, opacity: [1]) }
             }
         } else {
-            let keyA = packets.forward.map(\.element), keyC = packets.backward.map(\.element)
+            func source(_ reference: InterpolationReference) -> [VectorElement] {
+                reference.cels.flatMap { content($0) }
+            }
             let resolved: InbetweenSpan
             if let spans, index < spans.count, let cached = spans[index] { resolved = cached }
-            else { resolved = InbetweenSpan(keyA: keyA, keyC: keyC) }
-            shown = resolved.ink(at: local)
-            // Each element's cel, for a Liquify capture: by position when the span was built from this
-            // very content (always, in the app: the cache is keyed by the keys' versions).
-            let sources = packets.forward + packets.backward
-            if sources.count == shown.count {
-                for i in shown.indices where sources[i].element.id == shown[i].element.id {
-                    shown[i].membership = sources[i].membership
-                }
+            else {
+                resolved = InbetweenSpan(keyA: source(recipe.references[index]),
+                                         keyC: source(recipe.references[index + 1]))
             }
+            shown = resolved.ink(at: local)
         }
-        var localInk = recipe.localEdits.compactMap { edit -> ShownInk? in
-            guard let element = warpedLocalEdits([edit], at: t, warps: warps, fallback: fallback,
-                fallbackID: fallbackID, hidden: options.hiddenGroups).first else { return nil }
-            return ShownInk(element: element, opacity: [1], membership: .init(id: .init(kind: .local, elementID: edit.id),
-                groupID: logicalGroup(edit.groupID, recipe: recipe)))
+        // Weight 1 and no fade: a local edit is the artist's own content at this frame.
+        let edits = recipe.localEdits.compactMap { edit -> VectorElement? in
+            guard let visible = visible(edit.stroke, at: t) else { return nil }
+            return .stroke(VectorGeometryMap.stroke(visible) { warp?.mapFromRest($0) ?? $0 })
         }
-        // Stream one field through both collections; no scene-wide retained field cache.
-        for (index, gesture) in recipe.deformations.enumerated() {
-            let field = LiquifyField(gesture)
-            let resolver = LiquifyDeformation.CaptureResolver(captures: gesture.captures, members: members)
-            shown = deformedShown(shown, gesture: gesture, field: field, resolver: resolver, warps: warps, fallback: fallback)
-            localInk = deformedShown(localInk, gesture: gesture, field: field, resolver: resolver, warps: warps, fallback: fallback)
-            didApplyDeformation?(index, field)
-        }
-        return Evaluation(ink: shown, localEdits: localInk.map(\.element))
+        return Evaluation(ink: shown, localEdits: edits)
     }
 
-    private struct Ink {
-        var element: VectorElement
-        var membership: LiquifyDeformation.Membership
-    }
-    private static func logicalGroup(_ tag: UUID?, recipe: InterpolationRecipe) -> UUID? {
-        if let tag, recipe.groups.contains(where: { $0.groupID == tag }) { return tag }
-        return recipe.groups.first?.groupID
-    }
-    /// Only the active source pair and this cel's own edits enter the occurrence registry.
-    private static func inkPackets(recipe: InterpolationRecipe, at t: CGFloat, content: ContentProvider,
-                                   subject: [VectorElement]) -> (forward: [Ink], backward: [Ink], local: [Ink]) {
-        func packet(_ element: VectorElement, id: LiquifyDeformation.InkID, group: UUID? = nil) -> Ink {
-            Ink(element: element, membership: .init(id: id,
-                groupID: logicalGroup(group ?? element.stroke?.motionGroupID, recipe: recipe)))
-        }
-        let local = recipe.localEdits.map { packet(.stroke($0.stroke), id: .init(kind: .local, elementID: $0.id), group: $0.groupID) }
-        if recipe.mode == .reproject {
-            return (subject.map { packet($0, id: .init(kind: .subject, elementID: $0.id)) }, [], local)
-        }
-        let span = CGFloat(recipe.references.count - 1)
-        let index = min(max(Int((recipe.spacing.eased(t) * span).rounded(.down)), 0), recipe.references.count - 2)
-        func source(_ reference: InterpolationReference) -> [Ink] {
-            reference.cels.flatMap { ref in content(ref).map { packet($0, id: .init(kind: .source, elementID: $0.id, reference: ref)) } }
-        }
-        return (source(recipe.references[index]), source(recipe.references[index + 1]), local)
-    }
-
-    /// One warp per motion group binding, evaluated at `t`.
-    ///
-    /// A group's own `spacing` retimes its **motion** — where its lattice sits between the two
-    /// keyframes — and nothing else. The cross-fade weight stays frame-wide, because the two sets are
-    /// composited as whole canvases and a canvas has one alpha. With no per-group override, which is
-    /// every recipe today, the two coincide exactly.
-    private static func groupWarps(recipe: InterpolationRecipe, at t: CGFloat, segment: Int,
-                                   span: CGFloat, guides: [GuideStroke],
-                                   options: Options) -> [UUID: GroupWarp] {
-        var warps: [UUID: GroupWarp] = [:]
-        for binding in recipe.groups {
-            warps[binding.groupID] = groupWarp(binding: binding, lattices: binding.lattices,
-                                               recipe: recipe, at: t, segment: segment, span: span,
-                                               guideSet: GuideSet(binding: binding, recipe: recipe,
-                                                                  guides: guides),
-                                               options: options)
-        }
-        return warps
-    }
-
-    /// One binding's warp at `t`, over a supplied lattice array rather than the binding's own.
-    ///
-    /// The array is a parameter because `planLocalEdit` has to ask the same question of a *grown*
-    /// set of lattices before it knows whether to keep them — see `LocalEditPlan`. Every other
-    /// caller passes `binding.lattices` and gets exactly what it always got.
-    private static func groupWarp(binding: MotionGroupBinding, lattices: [Lattice],
-                                  recipe: InterpolationRecipe, at t: CGFloat, segment: Int,
-                                  span: CGFloat, guideSet: GuideSet = .none,
-                                  options: Options) -> GroupWarp {
-        // Precedence: an explicit per-group curve, then this group's guide, then the frame's own.
-        //
-        // The explicit override has to win: the spacing chart retimes a frame by *writing*
-        // `binding.spacing`, and a guide's derived timing that outranked it would make dragging a
-        // dot appear to do nothing. So the order is most-specific-explicit, then derived, then the
-        // frame default.
-        let groupT = (binding.spacing ?? guideSet.spacing ?? recipe.spacing).eased(t)
-        let u = min(max(groupT * span - CGFloat(segment), 0), 1)
-        let from = lattices[segment]
-        let to = lattices[segment + 1]
-        // A topology mismatch has no meaningful in-between; `Interpolator.init` is failable for
-        // that reason and the honest fallback is "do not move", not an invented blend.
-        let interpolated = ARAPInterpolation.Interpolator(from: from, to: to, options: options.arap)?
-            .lattice(at: u) ?? from
-        // The trajectory constraint, applied **after** the interpolation and as a rigid translation
-        // of the whole group.
-        //
-        // Rigid because that is precisely what a guide says and no more: the ARAP solve already owns
-        // how the group rotates and deforms between its two poses, and a guide is a statement about
-        // the *path its anchor travels*, which is a displacement. Pulling individual vertices toward
-        // the guide instead would re-open the deformation question the solve just answered.
-        //
-        // Read at the same eased `u` as the pose, so a retimed group travels the guide's arc with
-        // its own retiming rather than the two signals disagreeing about where it is.
-        let offset = guideSet.deviation(atArcFraction: u)
-        let current = (offset.dx == 0 && offset.dy == 0)
-            ? interpolated
-            : interpolated.withVertices(interpolated.vertices.map {
-                CGPoint(x: $0.x + offset.dx, y: $0.y + offset.dy)
-            })
-        return GroupWarp(from: from, to: to, current: current)
+    /// The whole frame's lattice track at `local` within `segment`, or nil when the recipe has none.
+    /// A topology mismatch has no meaningful in-between; `Interpolator.init` is failable for that
+    /// reason and the honest fallback is "do not move", not an invented blend.
+    private static func trackWarp(_ lattices: [Lattice], segment: Int, local: CGFloat) -> TrackWarp? {
+        guard segment + 1 < lattices.count else { return nil }
+        let from = lattices[segment], to = lattices[segment + 1]
+        let current = ARAPInterpolation.Interpolator(from: from, to: to, options: ARAPInterpolation.Options())?
+            .lattice(at: local) ?? from
+        return TrackWarp(current: current)
     }
 
     // MARK: - Editing at an in-between
 
     /// Everything the document needs in order to store one stroke drawn *at* `t`.
     ///
-    /// A plan rather than a mutation because the two halves live in different places: the geometry
-    /// goes into the recipe's `localEdits` and the grown lattices go back into a *binding*, and only
-    /// `CanvasManager` may write either — inside one undo bracket. Keeping the arithmetic here keeps
-    /// it testable without a document, which is the same rule the rest of this file follows.
+    /// A plan rather than a mutation because the two halves live in different places — the geometry
+    /// goes into the recipe's `localEdits` and the grown lattices back into its track — and only
+    /// `CanvasManager` may write either, inside one undo bracket.
     struct LocalEditPlan {
-        /// The stroke's points, carried back to the group's rest space. This is what to store.
+        /// The stroke's points, carried back to the track's rest space. This is what to store.
         var restPoints: [CGPoint]
 
-        /// Which binding carries the edit — an index into `recipe.groups`. Nil when the recipe has
-        /// no bindings at all, which is the legal degenerate "warp nothing" case: there is no
-        /// lattice, so `restPoints` is the input unchanged.
-        var bindingIndex: Int?
-
-        /// The id to record on the `LocalEdit`, so the evaluator re-warps it with the same group.
-        var groupID: UUID?
-
-        /// `binding.lattices` grown by whole rings so the stroke falls inside, or **nil** when no
-        /// growth was needed — which is the overwhelmingly common case, and the nil is what tells
-        /// the caller it has nothing to write back.
+        /// `recipe.lattices` grown by whole rings so the stroke falls inside, or **nil** when no
+        /// growth was needed — the common case, and the nil tells the caller it has nothing to write.
         var grownLattices: [Lattice]?
     }
 
-    /// Where a stroke drawn at `t` has to be stored, and whether the lattice had to grow to hold it.
+    /// Where a stroke drawn at `t` has to be stored, and whether the track had to grow to hold it.
     ///
     /// Nil for an empty stroke or a recipe that cannot be evaluated — same "not yet" contract as
-    /// `evaluate`, and the caller should decline to record rather than store geometry it cannot
-    /// warp back.
-    ///
-    /// `points` are in the space the evaluator works in, which is the space the reference cels'
-    /// display lists are in. See `CanvasManager.recordLocalEdit(canvasSpaceStroke:…)` for why that
-    /// is canvas space in practice and what it costs.
+    /// `evaluate`. With no track (every Generate recipe) rest space and the frame coincide and the
+    /// stroke stores verbatim.
     static func planLocalEdit(recipe: InterpolationRecipe, at t: CGFloat, points: [CGPoint],
-                              guides: [GuideStroke] = [],
-                              options: Options = Options(),
                               maxRings: Int = 8) -> LocalEditPlan? {
         guard !points.isEmpty, recipe.isWellFormed else { return nil }
-
-        let count = recipe.references.count
-        let span = CGFloat(count - 1)
-        let frameT = recipe.spacing.eased(t)
-        let segment = min(max(Int((frameT * span).rounded(.down)), 0), count - 2)
-
-        // No bindings: the recipe warps nothing, so rest space and the frame coincide and the
-        // stroke stores verbatim. Recording it is still right — the artist drew it, and it renders
-        // at full strength from τ onward exactly like any other local edit.
-        guard !recipe.groups.isEmpty else {
-            return LocalEditPlan(restPoints: points, bindingIndex: nil, groupID: nil, grownLattices: nil)
+        let (segment, local) = segment(of: recipe, at: t)
+        var lattices = recipe.lattices
+        guard var warp = trackWarp(lattices, segment: segment, local: local) else {
+            return LocalEditPlan(restPoints: points, grownLattices: nil)
         }
-
-        let index = bindingCarrying(points, recipe: recipe, at: t, segment: segment, span: span,
-                                    guides: guides, options: options)
-        let binding = recipe.groups[index]
-        // Resolved once rather than inside the growth loop: the rules do not depend on the lattices,
-        // and re-resolving would re-parse every guide's samples on each added ring.
-        let guideSet = GuideSet(binding: binding, recipe: recipe, guides: guides)
-
         // Grow a ring at a time and re-interpolate, rather than growing the interpolated lattice
-        // directly. What has to end up in the document is the *stored* `from`/`to`, and a ring added
-        // to each of them does not produce quite the same grid as a ring added to their in-between —
-        // so the only way to be sure the stroke lands inside what will actually be re-evaluated is
-        // to re-evaluate. `Lattice.expanded(toContain:)` loops for the same reason: a deformed
-        // lattice gives no closed form for "how many rings would reach this point".
-        var lattices = binding.lattices
-        var warp = groupWarp(binding: binding, lattices: lattices, recipe: recipe, at: t,
-                             segment: segment, span: span, guideSet: guideSet, options: options)
+        // directly: what ends up in the document is the *stored* track, and a ring added to each key's
+        // lattice is not quite a ring added to their in-between.
         var rings = 0
         while rings < max(0, maxRings), !warp.current.embedInCurrent(points).allInside() {
             lattices = lattices.map { $0.addingRing() }
-            warp = groupWarp(binding: binding, lattices: lattices, recipe: recipe, at: t,
-                             segment: segment, span: span, guideSet: guideSet, options: options)
+            guard let grown = trackWarp(lattices, segment: segment, local: local) else { break }
+            warp = grown
             rings += 1
         }
-
-        return LocalEditPlan(restPoints: warp.mapToRest(points),
-                             bindingIndex: index,
-                             groupID: binding.groupID,
-                             grownLattices: rings > 0 ? lattices : nil)
+        return LocalEditPlan(restPoints: warp.mapToRest(points), grownLattices: rings > 0 ? lattices : nil)
     }
 
-    /// Which binding a stroke drawn at `t` belongs to.
-    ///
-    /// Containment in the group's lattice at `t`, which is the only signal available that does not
-    /// require evaluating the frame: a stroke drawn over the arm falls inside the arm's grid. Ties —
-    /// and they are common, because each group's lattice is padded past its own content — go to the
-    /// group whose lattice is *centred* nearest the stroke, which is the one it is most plausibly
-    /// part of.
-    ///
-    /// Falls back to binding **0** when nothing contains it, the same rule untagged content follows
-    /// everywhere else. Note the fallback is nearly unreachable in practice: the expansion loop above
-    /// grows whichever binding is chosen until the stroke does fit, so "outside every lattice" only
-    /// decides *which* group grows, never whether one does.
-    private static func bindingCarrying(_ points: [CGPoint], recipe: InterpolationRecipe,
-                                        at t: CGFloat, segment: Int, span: CGFloat,
-                                        guides: [GuideStroke], options: Options) -> Int {
-        let centroid = CGPoint(x: points.reduce(0) { $0 + $1.x } / CGFloat(points.count),
-                               y: points.reduce(0) { $0 + $1.y } / CGFloat(points.count))
-        var best: (index: Int, distance: CGFloat)?
-        for (index, binding) in recipe.groups.enumerated() {
-            // The guided lattice, not the unguided one: a group swung out along its arc is *where
-            // the artist sees it*, and that is what a stroke drawn on it has to be tested against.
-            let warp = groupWarp(binding: binding, lattices: binding.lattices, recipe: recipe,
-                                 at: t, segment: segment, span: span,
-                                 guideSet: GuideSet(binding: binding, recipe: recipe,
-                                                    guides: guides),
-                                 options: options)
-            guard warp.current.containsInCurrent(centroid) else { continue }
-            let centre = warp.current.currentBounds
-            let distance = hypot(centre.midX - centroid.x, centre.midY - centroid.y)
-            if best == nil || distance < best!.distance { best = (index, distance) }
-        }
-        return best?.index ?? 0
-    }
+    // MARK: - Warping by the track
 
-    // MARK: - Warping one set
-
-    /// One motion group's lattice at this `t` — content stored in its rest space (a local edit, a
-    /// reprojected cel) is warped by it.
-    private struct GroupWarp {
-        let from: Lattice
-        let to: Lattice
+    /// The track's lattice at this `t` — content stored in its rest space (a local edit, a reprojected
+    /// cel) is warped by it.
+    private struct TrackWarp {
         let current: Lattice
 
         func mapFromRest(_ points: [CGPoint]) -> [CGPoint] {
@@ -375,120 +178,30 @@ enum InterpolationEvaluator {
         }
 
         /// The exact inverse of `mapFromRest`: where content sitting at the in-between *now* has to
-        /// be stored so that re-warping puts it back here.
-        ///
-        /// This is the inverse map and the whole reason editing at an in-between works. It is an
-        /// inverse in the strict sense rather than an approximation — `embedInCurrent`
-        /// solves the same bilinear cell coordinates `embedInRest` assigns, and `warpToRest`
-        /// evaluates them against the rest vertices that `warp` evaluates against the current ones.
+        /// be stored so that re-warping puts it back here (`embedInCurrent` solves the same bilinear
+        /// cell coordinates `embedInRest` assigns).
         func mapToRest(_ points: [CGPoint]) -> [CGPoint] {
             current.warpToRest(current.embedInCurrent(points))
         }
     }
 
-    private static func warped(_ elements: [VectorElement], at t: CGFloat,
-                               warps: [UUID: GroupWarp],
-                               fallback: GroupWarp?, fallbackID: UUID?,
-                               options: Options) -> [VectorElement] {
-        return elements.compactMap { element in
-            // Hidden by the group the element *would move as*: its own tag when it has one, and the
-            // recipe's first binding when it does not. A fill or a placed image never has one
-            // (see `VECTOR_INTERPOLATION.md` §4 item 11), so it is always the fallback that decides
-            // for them.
-            let hidden = { (tag: UUID?) in
-                (tag ?? fallbackID).map(options.hiddenGroups.contains) == true
-            }
-            switch element {
-            case .stroke(let stroke):
-                guard !hidden(stroke.motionGroupID) else { return nil }
-                let warp = stroke.motionGroupID.flatMap { warps[$0] } ?? fallback
-                guard let visible = visible(stroke, at: t) else { return nil }
-                return .stroke(VectorGeometryMap.stroke(visible) { warp?.mapFromRest($0) ?? $0 })
-            case .fill(let fill):
-                guard !hidden(nil) else { return nil }
-                return .fill(warped(fill) { fallback?.mapFromRest($0) ?? $0 })
-            case .image(let image):
-                guard !hidden(nil) else { return nil }
-                return .image(warped(image) { fallback?.mapFromRest($0) ?? $0 })
-            case .video:
-                // **Passed through unwarped — a refusal, not an oversight.** VIDEO.md §4.2: a video
-                // is not interpolatable. Warping it would have to mean one of two things and neither
-                // is available here: bending the *frame* through the lattice, which a rectangle of
-                // decoded pixels cannot express (that is the placed image's own deferred Distort),
-                // or interpolating the *footage*, which is a decoder's job and not a lattice's.
-                // Hidden with the group like a fill or an image, so a hidden frame hides it.
-                guard !hidden(nil) else { return nil }
-                return element
-            case .stream:
-                // Reference is in no picture the document keeps (`VectorElement.isReference`): left
-                // out of an in-between, which is such a picture.
-                return nil
-            case .text:
-                // Passed through unwarped. A text object's geometry is a layout box plus the four
-                // points its corners map to (`TextFrame`), and warping the box's *corners* through
-                // the group warp is the projective work `ADD_TEXT.md` defers to stage 5 — a lattice
-                // map would bow the interior, which is §2's argument against bilinear verbatim.
-                // Hidden with the group like a fill or an image, so a hidden frame hides it.
-                guard !hidden(nil) else { return nil }
-                return element
-            }
-        }
-    }
-
-    private static func warpedLocalEdits(_ edits: [LocalEdit], at t: CGFloat,
-                                         warps: [UUID: GroupWarp],
-                                         fallback: GroupWarp?, fallbackID: UUID?,
-                                         hidden: Set<UUID>) -> [VectorElement] {
-        return edits.compactMap { edit in
-            guard (edit.groupID ?? fallbackID).map(hidden.contains) != true else { return nil }
-            guard let visible = visible(edit.stroke, at: t) else { return nil }
-            let warp = edit.groupID.flatMap { warps[$0] } ?? fallback
-            // Weight 1 and no thickness fade: a local edit is the artist's own content at this
-            // frame, not a keyframe's content being faded in or out.
+    private static func warped(_ element: VectorElement, at t: CGFloat, by warp: TrackWarp?) -> VectorElement? {
+        switch element {
+        case .stroke(let stroke):
+            guard let visible = visible(stroke, at: t) else { return nil }
             return .stroke(VectorGeometryMap.stroke(visible) { warp?.mapFromRest($0) ?? $0 })
-        }
-    }
-
-    /// Apply one captured brush field to ink already shown through its current group pose.
-    /// Typed objects stay on interpolation's normal path; only ink geometry enters the field.
-    private static func deformedShown(_ elements: [ShownInk], gesture: LiquifyDeformation,
-                                      field: LiquifyField, resolver: LiquifyDeformation.CaptureResolver,
-                                      warps: [UUID: GroupWarp], fallback: GroupWarp?) -> [ShownInk] {
-        elements.map { ink in
-            var ink = ink
-            let element = ink.element
-            guard let membership = ink.membership else { return ink }
-            let groupID = membership.groupID
-            guard let capture = resolver.capture(for: membership.id, groupID: groupID) else { return ink }
-            let warp = groupID.flatMap { warps[$0] } ?? fallback
-            guard let restBounds = gesture.restBounds(capture: capture, using: field) else { return ink }
-            let corners = [CGPoint(x: restBounds.minX, y: restBounds.minY), CGPoint(x: restBounds.maxX, y: restBounds.minY),
-                           CGPoint(x: restBounds.maxX, y: restBounds.maxY), CGPoint(x: restBounds.minX, y: restBounds.maxY)]
-            let shown = warp?.mapFromRest(corners) ?? corners
-            let region = shown.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: CGSize(width: 0.001, height: 0.001))) }.insetBy(dx: -2, dy: -2)
-            func move(_ points: [CGPoint]) -> [CGPoint] {
-                let rest = warp?.mapToRest(points) ?? points
-                let moved = gesture.mapRest(rest, capture: capture, using: field)
-                return zip(points.indices, zip(rest, moved)).map { index, pair in
-                    guard pair.0 != pair.1 else { return points[index] }
-                    return warp?.mapFromRest([pair.1]).first ?? pair.1
-                }
-            }
-            switch element {
-            case .stroke(let stroke):
-                let moved = VectorGeometryMap.stroke(stroke, densify: true, region: region, by: move)
-                ink.element = .stroke(moved)
-                // Densifying changes the sample count; a strength per sample no longer lines up, so the
-                // stroke takes its mean (Liquify at an in-between is re-based in step 5).
-                if ink.opacity.count > 1, moved.samples.count != ink.opacity.count {
-                    ink.opacity = [ink.opacity.reduce(0, +) / CGFloat(ink.opacity.count)]
-                }
-            case .fill(let fill):
-                guard fill.cgPath?.boundingBoxOfPath.intersects(region) == true else { return ink }
-                ink.element = .fill(VectorGeometryMap.fill(fill, densify: true, region: region, by: move))
-            case .image, .video, .stream, .text: return ink
-            }
-            return ink
+        case .fill(let fill):
+            return .fill(warped(fill) { warp?.mapFromRest($0) ?? $0 })
+        case .image(let image):
+            return .image(warped(image) { warp?.mapFromRest($0) ?? $0 })
+        case .video, .text:
+            // Passed through unwarped — a refusal, not an oversight. A video is not interpolatable
+            // (VIDEO.md §4.2), and a text object's corners through a lattice is the projective work
+            // `ADD_TEXT.md` defers to stage 5.
+            return element
+        case .stream:
+            // Reference is in no picture the document keeps (`VectorElement.isReference`).
+            return nil
         }
     }
 
@@ -542,7 +255,7 @@ enum InterpolationEvaluator {
 
     // MARK: - Warping one element
 
-    /// A fill warped by its group's lattice.
+    /// A fill warped by the track's lattice.
     ///
     /// Warps the Bézier's control points directly — a warped Bézier is not the Bézier through the
     /// warped control points, but at the lattice scales this feature uses the difference is far below
@@ -557,26 +270,6 @@ enum InterpolationEvaluator {
     private static func warped(_ fill: VectorFillElement,
                                by map: ([CGPoint]) -> [CGPoint]) -> VectorFillElement {
         VectorGeometryMap.fill(fill, by: map)
-    }
-
-    static func liquifyCaptures(recipe: InterpolationRecipe, content: ContentProvider = { _ in [] },
-                                subject: [VectorElement] = [], guides: [GuideStroke] = []) -> [LiquifyDeformation.Capture] {
-        let span = CGFloat(recipe.references.count - 1)
-        guard span >= 1 else { return [] }
-        let index = min(max(Int((recipe.spacing.eased(recipe.t) * span).rounded(.down)), 0), recipe.references.count - 2)
-        let warps = groupWarps(recipe: recipe, at: recipe.t, segment: index, span: span, guides: guides, options: Options())
-        let packets = inkPackets(recipe: recipe, at: recipe.t, content: content, subject: subject)
-        let ink = (packets.forward + packets.backward + packets.local).filter {
-            switch $0.element { case .stroke, .fill: return true; case .image, .video, .stream, .text: return false }
-        }
-        let identity = Lattice(cols: 1, rows: 1, restOrigin: .zero, restCellSize: 1)
-        if recipe.groups.isEmpty {
-            return [.init(groupID: nil, lattice: identity, inkIDs: Set(ink.map { $0.membership.id }))]
-        }
-        return recipe.groups.compactMap { binding in
-            warps[binding.groupID].map { .init(groupID: binding.groupID, lattice: $0.current,
-                inkIDs: Set(ink.filter { $0.membership.groupID == binding.groupID }.map { $0.membership.id })) }
-        }
     }
 
     /// A placed image, moved.
@@ -694,20 +387,6 @@ enum InterpolationEvaluator {
         VectorCanvas(size: size, elements: evaluation.displayList).render(quality: quality, resolution: resolution)
     }
 
-    /// The frame drawn into `window` of a canvas of `size`.
-    static func composite(_ evaluation: Evaluation, size: CGSize, window requested: CGRect,
-                          quality: RenderQuality = .full) -> UIImage? {
-        let bounds = CGRect(origin: .zero, size: size)
-        let window = requested.integral.intersection(bounds)
-        let frozen = VectorCanvas(size: size, elements: evaluation.displayList).freeze(quality: quality)
-        var completed = false
-        let image = UIGraphicsImageRenderer(size: window.size, format: PixelOps.transparentFormat(scale: 1)).image { ctx in
-            completed = frozen.draw(into: ctx.cgContext,
-                frameRect: bounds.offsetBy(dx: -window.minX, dy: -window.minY), quality: quality) != nil
-        }
-        return completed ? image : nil
-    }
-
     // MARK: - Commit
 
     /// The single display list that **replaces** an evaluation when the artist commits it: the frame
@@ -721,12 +400,10 @@ enum InterpolationEvaluator {
     /// `evaluate`.
     static func render(recipe: InterpolationRecipe, at t: CGFloat, size: CGSize,
                        content: ContentProvider, subject: [VectorElement] = [],
-                       guides: [GuideStroke] = [],
-                       quality: RenderQuality = .full,
-                       options: Options = Options(), spans: [InbetweenSpan?]? = nil,
+                       quality: RenderQuality = .full, spans: [InbetweenSpan?]? = nil,
                        resolution: CGFloat = 1) -> UIImage? {
         guard let evaluation = evaluate(recipe: recipe, at: t, content: content, subject: subject,
-                                        guides: guides, options: options, spans: spans) else {
+                                        spans: spans) else {
             return nil
         }
         return composite(evaluation, size: size, quality: quality, resolution: resolution)

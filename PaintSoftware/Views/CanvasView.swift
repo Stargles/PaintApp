@@ -216,53 +216,6 @@ struct CanvasView: UIViewRepresentable {
             coordinator?.canvasManager.endTextHandleDrag()
         }
 
-        // Above everything, including the shape overlay: a guide annotates the whole frame. It
-        // claims only its own handle hitboxes, so being topmost costs a shape handle only where
-        // the two coincide — and the two are never both live, since guides need interpolate mode.
-        let guideOverlay = GuideOverlayView()
-        guideOverlay.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(guideOverlay)
-        context.coordinator.guideOverlay = guideOverlay
-        guideOverlay.onGripDragBegan = { [weak coordinator = context.coordinator] id, editing in
-            guard let manager = coordinator?.canvasManager else { return }
-            switch editing {
-            case .handles: manager.beginGuideHandleDrag(guideID: id)
-            case .spacing: manager.beginGuideSpacingDrag(guideID: id)
-            case .none: break
-            }
-        }
-        guideOverlay.onGripDragged = { [weak coordinator = context.coordinator] id, editing, index, point in
-            guard let manager = coordinator?.canvasManager else { return }
-            switch editing {
-            case .handles:
-                manager.dragGuideHandle(sampleIndex: index, to: point)
-            case .spacing:
-                // The chart wants a position along the guide, so the drag is projected onto the
-                // path — keeps `GuideOverlayView` free of geometry.
-                guard let guide = manager.guideStrokes.first(where: { $0.id == id }),
-                      let path = GuidePath(samples: guide.samples) else { return }
-                manager.dragGuideSpacingStop(index: index, to: path.arcFraction(nearest: point))
-            case .none:
-                break
-            }
-        }
-        guideOverlay.onGripDragEnded = { [weak coordinator = context.coordinator] editing in
-            guard let manager = coordinator?.canvasManager else { return }
-            switch editing {
-            case .handles: manager.commitGuideHandleDrag()
-            case .spacing: manager.commitGuideSpacingDrag()
-            case .none: break
-            }
-        }
-        guideOverlay.onGripDragCancelled = { [weak coordinator = context.coordinator] editing in
-            guard let manager = coordinator?.canvasManager else { return }
-            switch editing {
-            case .handles: manager.cancelGuideHandleDrag()
-            case .spacing: manager.cancelGuideSpacingDrag()
-            case .none: break
-            }
-        }
-
         // Paper is inset by `canvasPadding` on each side; positive top/leading, negative
         // bottom/trailing so a larger padding shrinks the paper inward, revealing the grey margin.
         let paperTop = paper.topAnchor.constraint(equalTo: container.topAnchor)
@@ -324,11 +277,7 @@ struct CanvasView: UIViewRepresentable {
             textTransformOverlay.topAnchor.constraint(equalTo: container.topAnchor),
             textTransformOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             textTransformOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            textTransformOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            guideOverlay.topAnchor.constraint(equalTo: container.topAnchor),
-            guideOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            guideOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            guideOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+            textTransformOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor)
         ])
 
         context.coordinator.hostView = host
@@ -555,7 +504,6 @@ struct CanvasView: UIViewRepresentable {
             context.coordinator.updateTransformOverlay()
             context.coordinator.updateVectorFloat()
             context.coordinator.updateFloatingOverlay()
-            context.coordinator.updateGuideOverlay()
             context.coordinator.updateShapeOverlay()
             context.coordinator.updateTextOverlay()
             context.coordinator.hostBoundsDidChange()
@@ -576,10 +524,6 @@ struct CanvasView: UIViewRepresentable {
         /// `sandwichAbove`, fronted by `updateOnionSkin`. Behind is a mask, not a slot: see
         /// `OnionSkinClip`.
         weak var onionSkinView: CanvasPictureView?
-        weak var guideOverlay: GuideOverlayView?
-        /// The guide under the pen right now, pushed up from `StrokeCanvasView` per sample. Held here
-        /// so `updateGuideOverlay` stays a pure function of coordinator state.
-        private var liveGuidePoints: [CGPoint] = []
         var onionSkinSource: OnionSkinSource = OnionSkinSettingsSource()
         weak var paperView: UIView?
         /// The padding drawn over the ink — `updatePaddingCover`.
@@ -820,13 +764,6 @@ struct CanvasView: UIViewRepresentable {
                 host.strokeView.layerID = layer.id
                 host.strokeView.canvasManager = canvasManager
                 configure(host.strokeView.strokeRecognizer, forLayer: layer.id)
-                // Live guide feedback goes straight to the overlay, not through SwiftUI state — a
-                // `@Published` write per touch sample would re-run every view body for the drag.
-                host.strokeView.guideOverlayNeedsUpdate = { [weak self] samples in
-                    guard let self else { return }
-                    self.liveGuidePoints = samples.map(\.point)
-                    self.updateGuideOverlay()
-                }
                 host.strokeView.prepareStroke = { [weak self, weak host] frame in
                     guard let self, let host, let layerID = host.strokeView.layerID,
                           let index = self.canvasManager.layers.firstIndex(where: { $0.id == layerID })
@@ -2328,12 +2265,10 @@ struct CanvasView: UIViewRepresentable {
                         || canvasManager.liveEdit?.valueFill != nil {
                 showHostAlphasAndFills()
             }
-            // A derivation the hold changes — an in-between under an interpolation drag, and the guide it
-            // shapes, or a cel an animation group's graph drag poses: drawn by its host (and the guide
-            // overlay) from the hold.
+            // A derivation the hold changes — an in-between under the Timing slider, or a cel an
+            // animation group's graph drag poses: drawn by its host from the hold.
             if canvasManager.liveEdit?.interpolation != nil || canvasManager.liveEdit?.groupPose != nil {
                 updateInterpolationPreviews()
-                updateGuideOverlay()
             }
             // The drafts the canvas draws and the document does not hold either, whose ticks land here
             // too (TODO (179)): the text box (a keystroke, a panel tick, a drag of the box or a grip), a
@@ -2476,7 +2411,7 @@ struct CanvasView: UIViewRepresentable {
         /// Keep legacy On Top hosts over this display, and all chrome/ghosts over the artwork.
         private func frontStreamDisplay() {
             guard let surface = streamDisplaySurface, let container = containerView else { return }
-            let chrome: [UIView?] = [onionSkinView, paddingCoverView, guideOverlay, selectionOverlay,
+            let chrome: [UIView?] = [onionSkinView, paddingCoverView, selectionOverlay,
                 transformOverlay, floatingOverlay, shapeOverlay, textOverlay, textTransformOverlay, timingInkView]
             let ids = Set(chrome.compactMap { $0 }.map(ObjectIdentifier.init))
             let orderedChrome = container.subviews.filter { ids.contains(ObjectIdentifier($0)) }
@@ -4170,7 +4105,6 @@ struct CanvasView: UIViewRepresentable {
             if textOverlay?.claimsTouch(at: point) == true { return .textBoxOrBand }
             if transformOverlay?.claimsTouch(at: point) == true { return .transformBoxOrHandle }
             if shapeOverlay?.claimsTouch(at: point) == true { return .shapeHandleOrOutline }
-            if guideOverlay?.claimsTouch(at: point) == true { return .guideGrip }
             return .none
         }
 
@@ -4437,8 +4371,8 @@ struct CanvasView: UIViewRepresentable {
         /// two lattice embeddings, an ARAP solve and two canvas-sized renders.
         ///
         /// **It has no field list of its own, and that is the whole point of this type.** It used to
-        /// enumerate the evaluation's inputs by hand — `celID`, `t`, `thicknessFade`, `hiddenGroups`,
-        /// the reference versions, the local-edit ids, the guides — from a different file than the
+        /// enumerate the evaluation's inputs by hand — `celID`, `t`, `thicknessFade`, the reference
+        /// versions, the local-edit ids — from a different file than the
         /// evaluation, and VECTOR_INTERPOLATION settled fact 11 records what that cost: *"It has
         /// bitten three times."* The failure is silent in the worst way — the canvas shows a stale
         /// frame forever, with every version number in sight looking right. The list was **still**
@@ -4458,22 +4392,9 @@ struct CanvasView: UIViewRepresentable {
         ///   names the picture, and `render(_:)` takes the quality, so the same in-between at two
         ///   qualities is one identity and two entries here. That is the shape the memo in
         ///   `PixelOps.rasterize` relies on, and it must not be pushed down.
-        ///
-        /// The tinted motion-group overlay shares this dictionary and is not a derivation at all, so
-        /// it mints an identity of its own (`MotionGroupOverlayIdentity`). It needs no `overlay` flag
-        /// to keep the two apart: `AnyHashable` compares unequal across types, which is a stronger
-        /// separation than a `Bool` nobody can forget to set.
         private struct InterpolationPreviewKey: Equatable {
             let identity: AnyHashable
             let preview: Bool
-        }
-
-        /// The overlay arm's identity — see `InterpolationPreviewKey`. `motionGroups.count` is what a
-        /// retag that leaves the cel alone moves; the cel's own `version` is what an edit moves.
-        private struct MotionGroupOverlayIdentity: Hashable {
-            let celID: UUID
-            let vectorVersion: Int
-            let groupCount: Int
         }
 
         private var interpolationPreviewKeys: [UUID: InterpolationPreviewKey] = [:]
@@ -4538,9 +4459,6 @@ struct CanvasView: UIViewRepresentable {
                     guard interpolationPreviewKeys[layer.id] != key else { continue }
                     interpolationPreviewKeys[layer.id] = key
                     host.strokeView.showHeldDerivation(derived, placement: placement)
-                case .motionGroupTint:
-                    host.contentPlacement = placement
-                    updateMotionGroupOverlay(layer: layer, cel: shown.cel, host: host)
                 case .cleared:
                     host.contentPlacement = placement
                     // The seam's contract is that nil means "not yet" rather than "empty" — a recipe
@@ -4548,77 +4466,6 @@ struct CanvasView: UIViewRepresentable {
                     // to what it stores rather than keeping a stale in-between on screen.
                     interpolationPreviewKeys.removeValue(forKey: layer.id)
                     host.strokeView.setInterpolationImage(nil)
-                }
-            }
-        }
-
-        /// The tinted motion-group overlay, memoized in the same dictionary as the in-between preview
-        /// so an un-keyed render doesn't re-rasterise every keyframe on every SwiftUI pass. Its
-        /// identity is a different *type* from a derivation's, which is what keeps the two from
-        /// colliding on one cel — see `InterpolationPreviewKey`.
-        private func updateMotionGroupOverlay(layer: Layer, cel: Cel, host: LayerHostView) {
-            guard canvasManager.isInterpolateMode, canvasManager.showMotionGroupOverlay,
-                  let version = cel.vector?.version else {
-                interpolationPreviewKeys.removeValue(forKey: layer.id)
-                host.strokeView.setInterpolationImage(nil)
-                return
-            }
-            let key = InterpolationPreviewKey(
-                identity: AnyHashable(MotionGroupOverlayIdentity(celID: cel.id, vectorVersion: version,
-                                                                 groupCount: canvasManager.motionGroups.count)),
-                preview: true)
-            guard interpolationPreviewKeys[layer.id] != key else { return }
-            interpolationPreviewKeys[layer.id] = key
-            host.strokeView.setInterpolationImage(
-                canvasManager.motionGroupOverlayImage(forCel: cel.id, inLayer: layer.id))
-        }
-
-        /// The guide render pass — guides bound to the frame under the playhead, plus whatever is
-        /// under the pen. Not memoized like `InterpolationPreviewKey`: this only sets two `CGPath`s,
-        /// and `GuideOverlayView.update` does its own equality check. Grips show only while the
-        /// Guide toggle is off — armed, every drag is a new guide with no exceptions.
-        func updateGuideOverlay() {
-            guard let guideOverlay else { return }
-            let editing: GuideOverlayView.Editing =
-                canvasManager.isDrawingGuide ? .none
-                : canvasManager.isEditingGuideSpacing ? .spacing : .handles
-            let guides = canvasManager.visibleGuideStrokes.map { guide in
-                GuideOverlayView.Guide(id: guide.id,
-                                       points: guide.samples.map(\.point),
-                                       grips: grips(for: guide, editing: editing))
-            }
-            guideOverlay.update(guides: guides, live: liveGuidePoints, editing: editing)
-            // Re-asserted every pass: `reconcileLayers` brings every layer host to front whenever
-            // layer order changes, which puts hosts above this overlay. A transparent host still
-            // lets the dashes show through visually while `hitTest` never reaches the handles.
-            //
-            // **And it is asserted *after* the selection and floating overlays, which is why this
-            // call moved down `updateUIView`.** Those two are pinned to the whole container with no
-            // `hitTest` override, so with the Select panel open or a piece floating they were
-            // swallowing every touch that would have reached a guide grip — the grips were on screen
-            // and ungrabbable, and no gate said so. This overlay claims only its grips
-            // (`GuideOverlayView.hitTest`), so sitting above them costs them nothing.
-            guideOverlay.superview?.bringSubviewToFront(guideOverlay)
-        }
-
-        /// A guide's grips for the active editor: sample-indexed shape handles, or the spacing
-        /// chart's stops placed along the path. The chart's two end stops are the keyframes and
-        /// aren't draggable, so they're dropped rather than drawn inert.
-        private func grips(for guide: GuideStroke,
-                           editing: GuideOverlayView.Editing) -> [GuideOverlayView.Guide.Grip] {
-            switch editing {
-            case .none:
-                return []
-            case .handles:
-                return canvasManager.guideHandlePositions(for: guide).map {
-                    GuideOverlayView.Guide.Grip(index: $0.sampleIndex, position: $0.position)
-                }
-            case .spacing:
-                guard let chart = canvasManager.spacingChart(forGuide: guide.id),
-                      let path = GuidePath(samples: guide.samples) else { return [] }
-                let positions = chart.positions(on: path)
-                return chart.draggable.map {
-                    GuideOverlayView.Guide.Grip(index: $0, position: positions[$0])
                 }
             }
         }

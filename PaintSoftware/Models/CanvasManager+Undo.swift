@@ -29,16 +29,9 @@ extension CanvasManager {
         var viewPresets: [ViewPreset]
         var activeViewPresetIndex: Int
         var currentLayerIndex: Int
-        /// The two document-level interpolation registries. Here rather than given undo machinery of
-        /// their own because a single artist action routinely spans both them and `layers` — deleting
-        /// a motion group also clears the tag off every stroke carrying it — and one snapshot is what
-        /// makes that one undo step. They are arrays of small value types, so they cost the same
-        /// almost-nothing the rest of this snapshot does.
-        var motionGroups: [MotionGroup]
-        var guideStrokes: [GuideStroke]
-        /// The keyframe feature's own registry, here for the identical reason: deleting an animation
-        /// group has to clear the tag off every element carrying it, and one snapshot is what makes
-        /// that one undo step.
+        /// The keyframe feature's document-level registry, here rather than given undo machinery of
+        /// its own: deleting an animation group has to clear the tag off every element carrying it,
+        /// and one snapshot is what makes that one undo step.
         var animationGroups: [AnimationGroup]
         /// **Every video element's crop and speed** — VIDEO.md §2.2 and §2.5, and the one part of a
         /// structural edit that this snapshot cannot reach through `layers`.
@@ -60,7 +53,6 @@ extension CanvasManager {
         StructureSnapshot(layers: layers, folders: folders, viewPresets: viewPresets,
                           activeViewPresetIndex: activeViewPresetIndex,
                           currentLayerIndex: currentLayerIndex,
-                          motionGroups: motionGroups, guideStrokes: guideStrokes,
                           animationGroups: animationGroups, videoCrops: captureVideoCrops(),
                           sources: RasterUndoCost.sources(in: layers))
     }
@@ -130,8 +122,6 @@ extension CanvasManager {
         // removed — and which, because nothing ever lowered it, made this clamp looser than it
         // claimed to be.
         clampPlayheadToContent()
-        motionGroups = snapshot.motionGroups
-        guideStrokes = snapshot.guideStrokes
         animationGroups = snapshot.animationGroups
         // After `layers`, because it writes through the canvases the restored cels name.
         restoreVideoCrops(snapshot.videoCrops)

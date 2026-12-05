@@ -157,15 +157,7 @@ enum LiveCelPreview {
     /// puts in the base slot outright rather than over it.
     case derived(DerivedCelContent)
 
-    /// No derivation here, so the same seam carries the tinted motion-group overlay instead. The
-    /// tint has its own gates (Interpolate mode, the toggle) and may still resolve to nothing.
-    case motionGroupTint
-
-    /// Clear the slot: the cel's own ink is the truth.
-    ///
-    /// **Distinct from `.motionGroupTint` and that is the point of having three cases.** A cel that
-    /// *has* a recipe whose derivation answered nil — a malformed recipe mid-repick, or a document
-    /// with no canvas size — is a cel with nothing to *render*, not a cel with nothing to *derive*,
-    /// and handing it to the tint arm would show a motion-group overlay on an in-between.
+    /// Clear the slot: the cel's own ink is the truth — no derivation here, or a recipe whose
+    /// derivation answered nil (a malformed recipe mid-repick, or a document with no canvas size).
     case cleared
 }

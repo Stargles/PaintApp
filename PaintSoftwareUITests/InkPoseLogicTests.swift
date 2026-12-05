@@ -246,7 +246,7 @@ final class InkPoseLogicTests: XCTestCase {
         recipe.typography = Typography(pointSize: 24, tracking: 3, lineSpacing: 4, paragraphSpacing: 6)
         let original = VectorTextElement(recipe: recipe,
             frame: TextFrame(origin: CGPoint(x: 20, y: 30), size: CGSize(width: 58, height: 44), autoSize: false),
-            motionGroupID: UUID(), animationGroupID: group.id)
+            animationGroupID: group.id)
         let vector = VectorCanvas(size: Self.size, elements: [.text(original)])
         fx.manager.layers[0].cels[0].vector = vector
         fx.manager.layers[0].cels[0].transformTracks = [
@@ -309,7 +309,6 @@ final class InkPoseLogicTests: XCTestCase {
         for (actual, expected) in zip(stored.frame.corners, expectedShown.map({ $0.applying(fx.shownThrough.inverted()) })) {
             assertSame(actual, expected, "landing undoes container, cel and group in reverse order")
         }
-        XCTAssertEqual(stored.motionGroupID, fx.original.motionGroupID)
         XCTAssertEqual(stored.animationGroupID, fx.original.animationGroupID)
         let posed = try XCTUnwrap(manager.celPoseMaps(fx.vector.elements, layerID: manager.layers[0].id,
             celID: manager.layers[0].cels[0].id, atFrame: 0)[stored.id])
@@ -339,7 +338,6 @@ final class InkPoseLogicTests: XCTestCase {
         XCTAssertTrue(manager.commitInteractiveText())
         let edited = try XCTUnwrap(fx.vector.elements.first?.text)
         XCTAssertEqual(edited.id, fx.original.id)
-        XCTAssertEqual(edited.motionGroupID, fx.original.motionGroupID)
         XCTAssertEqual(edited.animationGroupID, fx.original.animationGroupID)
         XCTAssertEqual(edited.recipe.string, "Ho")
         for (actual, expected) in zip(edited.frame.corners, fx.original.frame.corners) {
@@ -535,7 +533,7 @@ final class InkPoseLogicTests: XCTestCase {
         let vector = try XCTUnwrap(manager.layers[0].cels[0].vector)
         let original = VectorTextElement(recipe: TextRecipe(string: "Hi"),
             frame: TextFrame(origin: CGPoint(x: 20, y: 30), size: CGSize(width: 70, height: 60), autoSize: false),
-            motionGroupID: UUID(), animationGroupID: group.id)
+            animationGroupID: group.id)
         vector.upsertText(original)
         let map = Homography(a: 1, b: 0, c: 0, d: 0, e: 1, f: 0, g: 0.005, h: 0, i: 1)
         let pose = try XCTUnwrap(PoseQuad(box: Self.box, mappedThrough: map))
@@ -591,7 +589,7 @@ final class InkPoseLogicTests: XCTestCase {
         recipe.typography = Typography(pointSize: 24, tracking: 3, lineSpacing: 4, paragraphSpacing: 6)
         let original = VectorTextElement(recipe: recipe,
             frame: TextFrame(origin: CGPoint(x: 20, y: 30), size: CGSize(width: 58, height: 44), autoSize: false),
-            motionGroupID: UUID(), animationGroupID: group.id)
+            animationGroupID: group.id)
         let vector = VectorCanvas(size: Self.size, elements: [.text(original)])
         manager.layers[0].cels[0].vector = vector
         let last = sourceOnly ? 2 : 23
@@ -670,7 +668,6 @@ final class InkPoseLogicTests: XCTestCase {
             expected.recipe.string = "Ho"
             let edited = try XCTUnwrap(fx.vector.elements.first?.text)
             XCTAssertEqual(edited.id, expected.id)
-            XCTAssertEqual(edited.motionGroupID, expected.motionGroupID)
             XCTAssertEqual(edited.animationGroupID, expected.animationGroupID)
             XCTAssertEqual(edited.recipe.string, expected.recipe.string)
             XCTAssertEqual(edited.recipe.font, expected.recipe.font)
@@ -716,7 +713,6 @@ final class InkPoseLogicTests: XCTestCase {
         XCTAssertTrue(manager.commitInteractiveText())
         let text = try XCTUnwrap(fx.vector.elements.first?.text)
         XCTAssertNil(text.animationGroupID, "new text joins the shown cel, not an existing element's group")
-        XCTAssertNil(text.motionGroupID)
         XCTAssertEqual(manager.layers[0].cels.count, 1)
         XCTAssertEqual(manager.layers[0].cels[0].id, sourceCelID)
         XCTAssertNil(manager.activeCelIndex(inLayer: 0, atFrame: 14))

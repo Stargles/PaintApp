@@ -14,9 +14,8 @@ struct CelRef: Codable, Equatable, Hashable {
 /// the motion.
 ///
 /// A list rather than a single cel because a keyframe pose is often spread across layers, and
-/// those layers must be interpolated *together* — a lineart arm and its flat colour have to be
-/// warped by one lattice or they drift apart. A shared motion group is the other half of that
-/// guarantee; this is the half that says which content is in play.
+/// those layers must be interpolated *together* — a lineart arm and its flat colour have to ride one
+/// motion or they drift apart.
 struct InterpolationReference: Codable, Equatable {
     var cels: [CelRef]
 
@@ -41,9 +40,8 @@ enum InterpolationMode: String, Codable {
 
 /// How `t` is remapped before it is used — the easing of the in-between.
 ///
-/// Kept as data rather than a closure because it persists, and because a guide stroke's stylus
-/// velocity is *derived into* one of these: arc length per unit stylus time is a spacing function,
-/// and `.sampled` is where that lands.
+/// Kept as data rather than a closure because it persists. `.sampled` is a curve read at evenly
+/// spaced inputs.
 struct SpacingCurve: Codable, Equatable {
 
     enum Kind: String, Codable {
@@ -60,7 +58,7 @@ struct SpacingCurve: Codable, Equatable {
     /// For `.sampled`: eased outputs at evenly spaced inputs — `samples[0]` is the value at `t = 0`,
     /// `samples[count - 1]` at `t = 1`, everything between linearly interpolated. Empty for every
     /// other kind; a `.sampled` curve with fewer than two entries falls back to linear rather than
-    /// failing, since a half-recorded guide shouldn't break the frame.
+    /// failing.
     var samples: [CGFloat]
 
     init(kind: Kind = .linear, samples: [CGFloat] = []) {
@@ -92,40 +90,9 @@ struct SpacingCurve: Codable, Equatable {
     }
 }
 
-/// How one motion group moves across this recipe's span.
-///
-/// The group itself is document-level and carries no geometry (`MotionGroup`); the geometry is
-/// per-keyframe and lives here, because it only means anything relative to a particular A→C pair.
-struct MotionGroupBinding: Codable, Equatable {
-
-    var groupID: UUID
-
-    /// One lattice per entry in the recipe's `references`, **in the same order**.
-    ///
-    /// Aligned rather than named `latticeA`/`latticeC` for the same reason `references` is a list:
-    /// a future spline across four keyframes is four lattices, which a pair of fields could not
-    /// express without a migration. A binding whose count doesn't match `references` is malformed;
-    /// `InterpolationRecipe.isWellFormed` is what says so.
-    var lattices: [Lattice]
-
-    /// Per-group easing override. Nil means the recipe's own `spacing` applies.
-    var spacing: SpacingCurve?
-
-    /// Guides driving this group specifically. The recipe-level `guideIDs` binds to every group;
-    /// this binds to one. See `GuideStroke`.
-    var guideIDs: [UUID]
-
-    init(groupID: UUID, lattices: [Lattice] = [], spacing: SpacingCurve? = nil, guideIDs: [UUID] = []) {
-        self.groupID = groupID
-        self.lattices = lattices
-        self.spacing = spacing
-        self.guideIDs = guideIDs
-    }
-}
-
 /// Something the artist drew *at* the in-between, stored where it can survive the slider moving.
 ///
-/// The stroke's samples are in the **rest space of its group's lattice**, not the space it was
+/// The stroke's samples are in the **rest space of the recipe's lattice**, not the space it was
 /// drawn in: `Lattice.carriedToRest` carries a stroke drawn at *t* back through the inverse map, and
 /// from there it re-warps with everything else on every subsequent tick. Storing it as drawn would
 /// strand it in place while the rest of the frame moved on.
@@ -141,25 +108,19 @@ struct LocalEdit: Identifiable, Codable {
     /// so it warps and fades with no eraser-specific code.
     var stroke: VectorStroke
 
-    /// Whose lattice carries it. Nil for an edit made while nothing was grouped, which the
-    /// evaluator warps with the recipe's whole-frame lattice.
-    var groupID: UUID?
-
-    init(id: UUID = UUID(), stroke: VectorStroke, groupID: UUID? = nil) {
+    init(id: UUID = UUID(), stroke: VectorStroke) {
         self.id = id
         self.stroke = stroke
-        self.groupID = groupID
     }
-    private enum CodingKeys: String, CodingKey { case id, stroke, groupID }
+    private enum CodingKeys: String, CodingKey { case id, stroke }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         stroke = try VectorStroke(from: c.superDecoder(forKey: .stroke))
-        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(id, forKey: .id); try c.encodeIfPresent(groupID, forKey: .groupID)
+        try c.encode(id, forKey: .id)
         try stroke.encode(to: c.superEncoder(forKey: .stroke))
     }
 
@@ -203,20 +164,15 @@ struct InterpolationRecipe: Codable {
     /// Generate from the references, or re-pose this cel's own drawing. See `InterpolationMode`.
     var mode: InterpolationMode
 
-    /// Per-motion-group motion. A recipe with no bindings warps the whole frame as one group, the
-    /// honest degenerate case rather than an error.
-    var groups: [MotionGroupBinding]
-
-    /// Guides bound to the whole frame — every group. Per-group guides live on the binding.
-    var guideIDs: [UUID]
+    /// The whole frame's lattice track: one lattice per entry in `references`, **in the same order**,
+    /// or none. Reprojection registers it; a Generate recipe has none (its motion is the span's,
+    /// `InbetweenSpan`). A track whose count does not match `references` is malformed (`isWellFormed`).
+    var lattices: [Lattice]
 
     /// Strokes drawn at an in-between, stored in keyframe space. See `LocalEdit`.
     var localEdits: [LocalEdit]
 
-    /// Brush deformations in group rest space; source links remain intact.
-    var deformations: [LiquifyDeformation]
-
-    /// Frame-wide easing. A group with its own `spacing` overrides this.
+    /// Frame-wide easing.
     var spacing: SpacingCurve
     /// **What decides an in-between's picture, out of what this recipe stores** — the fingerprint
     /// `FrameBaker`'s dirty sweep compares, because a retime touches no cel and moves no tier
@@ -233,41 +189,35 @@ struct InterpolationRecipe: Codable {
     /// local edit's stroke rewritten in place under the same id moves neither. That hole is the
     /// identity's rather than this fingerprint's, and closing it means giving `LocalEdit` a version.
     var contentFingerprint: ContentFingerprint {
-        ContentFingerprint(t: t, mode: mode, spacing: spacing, groups: groups,
-                           guideIDs: guideIDs, localEditIDs: localEdits.map(\.id), deformations: deformations)
+        ContentFingerprint(t: t, mode: mode, spacing: spacing, lattices: lattices,
+                           localEditIDs: localEdits.map(\.id))
     }
 
     struct ContentFingerprint: Equatable {
         let t: CGFloat
         let mode: InterpolationMode
         let spacing: SpacingCurve
-        let groups: [MotionGroupBinding]
-        let guideIDs: [UUID]
+        let lattices: [Lattice]
         let localEditIDs: [UUID]
-        let deformations: [LiquifyDeformation]
     }
 
 
     init(references: [InterpolationReference] = [],
          t: CGFloat = 0,
          mode: InterpolationMode = .generate,
-         groups: [MotionGroupBinding] = [],
-         guideIDs: [UUID] = [],
+         lattices: [Lattice] = [],
          localEdits: [LocalEdit] = [],
-         spacing: SpacingCurve = .linear,
-         deformations: [LiquifyDeformation] = []) {
+         spacing: SpacingCurve = .linear) {
         self.references = references
         self.t = t
         self.mode = mode
-        self.groups = groups
-        self.guideIDs = guideIDs
+        self.lattices = lattices
         self.localEdits = localEdits
         self.spacing = spacing
-        self.deformations = deformations
     }
 
     private enum CodingKeys: String, CodingKey {
-        case references, t, mode, groups, guideIDs, localEdits, spacing, deformations, geometryVersion
+        case references, t, mode, lattices, localEdits, spacing, geometryVersion
     }
 
     /// Current packages carry every recipe field; missing or unreadable metadata is damage.
@@ -281,22 +231,19 @@ struct InterpolationRecipe: Codable {
         references = try c.decode([InterpolationReference].self, forKey: .references)
         t = try c.decode(CGFloat.self, forKey: .t)
         mode = try c.decode(InterpolationMode.self, forKey: .mode)
-        groups = try c.decode([MotionGroupBinding].self, forKey: .groups)
-        guideIDs = try c.decode([UUID].self, forKey: .guideIDs)
+        lattices = try c.decode([Lattice].self, forKey: .lattices)
         var edits = try c.nestedUnkeyedContainer(forKey: .localEdits)
         localEdits = []
         while !edits.isAtEnd { localEdits.append(try LocalEdit(from: edits.superDecoder())) }
         spacing = try c.decode(SpacingCurve.self, forKey: .spacing)
-        deformations = try c.decode([LiquifyDeformation].self, forKey: .deformations)
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(VectorCanvasData.currentGeometryVersion, forKey: .geometryVersion)
         try c.encode(references, forKey: .references); try c.encode(t, forKey: .t)
-        try c.encode(mode, forKey: .mode); try c.encode(groups, forKey: .groups)
-        try c.encode(guideIDs, forKey: .guideIDs); try c.encode(spacing, forKey: .spacing)
-        try c.encode(deformations, forKey: .deformations)
+        try c.encode(mode, forKey: .mode); try c.encode(lattices, forKey: .lattices)
+        try c.encode(spacing, forKey: .spacing)
         var edits = c.nestedUnkeyedContainer(forKey: .localEdits)
         for edit in localEdits { try edit.encode(to: edits.superEncoder()) }
     }
@@ -314,24 +261,17 @@ struct InterpolationRecipe: Codable {
         return result
     }
 
-    /// True when the recipe describes something evaluable: at least two keyframes, and every group
-    /// carrying one lattice per keyframe.
+    /// True when the recipe describes something evaluable: at least two keyframes, and a lattice
+    /// track, if any, carrying one lattice per keyframe.
     ///
     /// Checked rather than assumed because a recipe can be malformed by editing *around* it —
-    /// deleting a referenced cel, or adding a reference without re-registering the groups — and the
+    /// deleting a referenced cel, or adding a reference without re-registering — and the
     /// evaluator should be able to say "not yet" instead of indexing off the end of an array.
     var isWellFormed: Bool {
         guard references.count >= 2 else { return false }
-        // A `.generate` recipe with no bindings is the honest degenerate case (cross-fade in place).
-        // A `.reproject` one is not: with no binding there's no motion path to slide the cel's pose
-        // along, so it would render sitting perfectly still and look like a broken slider.
-        if mode == .reproject, groups.isEmpty { return false }
-        return groups.allSatisfy { $0.lattices.count == references.count }
-    }
-
-    /// `t` after the group's own easing, or the recipe's if the group does not override it.
-    func easedT(forGroup groupID: UUID?) -> CGFloat {
-        let curve = groupID.flatMap { id in groups.first { $0.groupID == id }?.spacing } ?? spacing
-        return curve.eased(t)
+        // A `.reproject` recipe with no track has no motion path to slide the cel's pose along, so
+        // it would render sitting perfectly still and look like a broken slider.
+        if mode == .reproject, lattices.isEmpty { return false }
+        return lattices.isEmpty || lattices.count == references.count
     }
 }
