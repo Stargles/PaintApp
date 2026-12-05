@@ -1242,7 +1242,7 @@ about makes the pair a *general affine* and still not a homography.
 
 ## 4. Performance rules
 
-The measured trap ([BUGS.md](../BUGS.md):382-392, `StrokeCanvasView.refreshDisplay`'s `.overlay`
+The measured trap ([BUGS.md](../BUGS.md) "capped at ~19 fps", `StrokeCanvasView.refreshDisplay`'s `.overlay`
 branch) has three ingredients: a **canvas-sized** allocation, **per input event**, plus two
 canvas-sized `draw(in:)` calls — MEASURED on the owner's iPad 9 in Release at **53.8 ms a dab** on a
 vector layer at 4096², against 4.0 ms on raster. This feature must break all three, and the second
