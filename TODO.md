@@ -78,6 +78,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    long one. **Owner on correcting pairings:** *"links is basically color grouping. If two strokes have the same color they
    will be linked. Middle keys is a given if you cannot discern the rotation of the cube."* — same-colour lines in two keys
    are matched (artist's own colours, never auto-assigned); no separate Link tool. Per-part easing: "no idea" — agent decides.
+   **Design final, Dec 4: docs/INTERPOLATION_V2.md** (prototype ~/PaintWork/dec4-interp-research/proto/). Steps 1–2 (engine
+   core, guide engine: new files under Engine/Inbetween/) build on main now; steps 3–8 wait for TODO 18's merge.
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised

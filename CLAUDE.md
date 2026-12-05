@@ -120,8 +120,8 @@ appending status:
   map + one resample kernel), shared with Puppet. Three owner questions open (§10).
 - [PUPPET_WARP.md](docs/PUPPET_WARP.md) — TODO 12: the Puppet Move mode; one ARAP loop (`ARAPSolve`), pins as data
   rows, pixels and points through Liquify's warp stage. Five owner questions open (§8).
-- [VECTOR_INTERPOLATION.md](docs/VECTOR_INTERPOLATION.md) — interpolation decisions (do not research or
-  rework it now); [SCHEDULER.md](docs/SCHEDULER.md) / [SCHEDULER_DESIGN.md](docs/SCHEDULER_DESIGN.md) — the
+- [INTERPOLATION_V2.md](docs/INTERPOLATION_V2.md) — TODO 40's new engine ("matched lines"; owner rulings R1–R7 in §12;
+  build order §7). It replaces [VECTOR_INTERPOLATION.md](docs/VECTOR_INTERPOLATION.md)'s engine, groups and guides; [SCHEDULER.md](docs/SCHEDULER.md) / [SCHEDULER_DESIGN.md](docs/SCHEDULER_DESIGN.md) — the
   real-time rules and build order; [STREAM.md](docs/STREAM.md); [RESIGN.md](docs/RESIGN.md);
   [BRUSH.md](docs/BRUSH.md); [ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md);
   [BRUSH_ENGINE_EXTENSIBILITY.md](docs/BRUSH_ENGINE_EXTENSIBILITY.md) and
