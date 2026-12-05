@@ -22,8 +22,9 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     private let engine: Inbetween.Engine?
     /// Engine stroke → index into `keyA` / `keyC`.
     private let strokeElementsA: [Int], strokeElementsC: [Int]
-    /// Anything but a stroke drawn identically in both keys (same id and value): shown from A at full
-    /// strength on every frame, C's copy never (R7's rule, for what the engine does not carry).
+    /// Anything but a stroke drawn identically in both keys (the same value, whatever its id — a fill
+    /// redrawn in place is a new element): shown from A at full strength on every frame, C's copy never
+    /// (R7's rule, for what the engine does not carry).
     private let stillA: Set<Int>, stillC: Set<Int>
     private let handover: Inbetween.Handover
     private let lock = NSLock()
@@ -58,10 +59,11 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
             engine = try Inbetween.Engine(keyA: strokesA, keyC: strokesC, handover: handover, checkpoint: checkpoint)
         }
         var stillA = Set<Int>(), stillC = Set<Int>()
-        var otherC: [UUID: Int] = [:]
-        for (index, element) in keyC.enumerated() where element.stroke == nil { otherC[element.id] = index }
+        var otherC = keyC.indices.filter { keyC[$0].stroke == nil }
         for (index, element) in keyA.enumerated() where element.stroke == nil {
-            if let match = otherC[element.id], keyC[match] == element { stillA.insert(index); stillC.insert(match) }
+            if let at = otherC.firstIndex(where: { element.withID(keyC[$0].id) == keyC[$0] }) {
+                stillA.insert(index); stillC.insert(otherC.remove(at: at))
+            }
         }
         self.stillA = stillA
         self.stillC = stillC
@@ -86,14 +88,19 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     /// one opacity per sample for a stroke (the wipe, R1; unmatched ink's fade, R2), one for anything
     /// else. At 0 it is key A exactly and at 1 key C exactly, bit for bit: the endpoints are the keys'
     /// own elements, not a solve that lands near them.
+    ///
+    /// What the engine does not carry (fills, images, text; step 5 makes them ride) stays where it was
+    /// drawn: still if drawn identically in both keys, else A's cross-fades into C's over the wipe's
+    /// window, the two strengths adding to one so a fill never blinks out mid-span.
     func ink(at t: CGFloat) -> [InterpolationEvaluator.ShownInk] {
         if t <= 0 { return keyA.map { .init(element: $0, opacity: [1]) } + keyC.map { .init(element: $0, opacity: [0]) } }
         if t >= 1 { return keyA.map { .init(element: $0, opacity: [0]) } + keyC.map { .init(element: $0, opacity: [1]) } }
+        let towardC = Inbetween.smooth((t - handover.wipe.lowerBound) / max(handover.wipe.upperBound - handover.wipe.lowerBound, 1e-6))
         var shownA = keyA.enumerated().map { index, element in
-            InterpolationEvaluator.ShownInk(element: element, opacity: [stillA.contains(index) ? 1 : handover.unmatchedA(t)])
+            InterpolationEvaluator.ShownInk(element: element, opacity: [stillA.contains(index) ? 1 : 1 - towardC])
         }
         var shownC = keyC.enumerated().map { index, element in
-            InterpolationEvaluator.ShownInk(element: element, opacity: [stillC.contains(index) ? 0 : handover.unmatchedC(t)])
+            InterpolationEvaluator.ShownInk(element: element, opacity: [stillC.contains(index) ? 0 : towardC])
         }
         if let engine {
             lock.lock()

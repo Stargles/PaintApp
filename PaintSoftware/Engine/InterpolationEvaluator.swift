@@ -733,7 +733,7 @@ enum InterpolationEvaluator {
     }
 }
 
-private extension VectorElement {
+extension VectorElement {
     /// The same element under another id — a run of a cut stroke, or key C's copy of an id key A holds.
     func withID(_ id: UUID) -> VectorElement {
         switch self {

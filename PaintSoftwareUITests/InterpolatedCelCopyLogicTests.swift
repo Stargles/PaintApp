@@ -159,7 +159,9 @@ final class InterpolatedCelCopyLogicTests: XCTestCase {
     /// beside the flatten: the copy tracks the redrawn keyframe and `copyAfter` differs from
     /// `copyBefore`.
     func testACopiedInBetweenStopsFollowingTheDrawingsItCameFrom() throws {
-        let (manager, cels, _) = try interpolated()
+        // At 0.3, where ink only key A has is still fading out (R2: 0.2–0.45), so the redraw is on the frame.
+        let (manager, cels, _) = try interpolated(t: 0.3)
+        XCTAssertTrue(manager.settleInbetweens(), "Setup: the span landed")
         manager.duplicateCel(layerIndex: 1, celIndex: 1)
         let copyID = try XCTUnwrap(manager.layers[1].cels.first { $0.startFrame == 6 }?.id)
         func copyNow() throws -> Data {
@@ -173,6 +175,8 @@ final class InterpolatedCelCopyLogicTests: XCTestCase {
         // Redraw the first keyframe somewhere else entirely.
         cels[0].vector?.addStroke(stroke([CGPoint(x: 8, y: 50), CGPoint(x: 56, y: 50)]))
 
+        _ = manager.derivedCelContent(for: manager.layers[1].cels[1], atFrame: 4)
+        XCTAssertTrue(manager.settleInbetweens(), "the redrawn key's span landed")
         PixelOps.clearRasterizeCache()
         let sourceAfter = bytes(of: try shown(manager, manager.layers[1].cels[1]))
         XCTAssertNotEqual(sourceAfter, sourceBefore,

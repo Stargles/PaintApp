@@ -97,6 +97,28 @@ final class InbetweenSeamLogicTests: XCTestCase {
         XCTAssertEqual(dots.ink(at: 0.5).count, 2, "keys of nothing but dots evaluate")
     }
 
+    /// Fills are not carried yet (step 5): one drawn identically in both keys — the same value, a new id,
+    /// as a fill redrawn in place always is — holds at full strength; one that changed cross-fades over
+    /// the wipe, A's and C's strengths adding to one, so a fill never blinks out mid-span.
+    func testAFillHoldsOrCrossFadesAndNeverBlinksOut() throws {
+        let blue = CodableColor(red: 0, green: 0, blue: 1, alpha: 1), red = CodableColor(red: 1, green: 0, blue: 0, alpha: 1)
+        func fill(_ rect: CGRect, _ colour: CodableColor) -> VectorElement {
+            .fill(VectorFillElement(path: CGPath(rect: rect, transform: nil), color: colour))
+        }
+        let (a, c) = keys()
+        let same = CGRect(x: 10, y: 10, width: 20, height: 20)
+        let span = InbetweenSpan(keyA: a + [fill(same, blue), fill(CGRect(x: 60, y: 10, width: 20, height: 20), red)],
+                                 keyC: c + [fill(same, blue), fill(CGRect(x: 90, y: 10, width: 20, height: 20), red)])
+        for t in stride(from: CGFloat(0.05), through: 0.95, by: 0.05) {
+            let ink = span.ink(at: t)
+            let heldA = ink[a.count].opacity[0], heldC = ink[a.count + 2 + c.count].opacity[0]
+            XCTAssertEqual(heldA, 1, "t \(t): the unchanged fill shows from key A whole")
+            XCTAssertEqual(heldC, 0, "t \(t): …and key C's copy never, so it is not drawn twice")
+            let movedA = ink[a.count + 1].opacity[0], movedC = ink[a.count + 2 + c.count + 1].opacity[0]
+            XCTAssertEqual(movedA + movedC, 1, accuracy: 1e-9, "t \(t): the changed fill is always wholly shown")
+        }
+    }
+
     // MARK: - The app: identity, the stand-in, Generate as a job
 
     private func manager() -> (CanvasManager, cels: [Cel], layer: Int) {
