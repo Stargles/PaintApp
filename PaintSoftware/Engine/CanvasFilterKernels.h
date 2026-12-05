@@ -11,6 +11,12 @@
 ///
 /// Both read and write 8-bit, 4-channel, premultiplied pixels, and treat every channel alike, so
 /// the channel order is the caller's (RGBA or BGRA).
+///
+/// On arm64 (the iPad and the simulator) the box and the unturned bilinear run in NEON, which is what
+/// brought a full window under CoreGraphics' `.medium` (11.6 against 14.5 ms for the 2500² bake at
+/// 0.65, 19.2 against 24.8 for a 5000² picture at level 1; macOS arm64, -O3, MEASURED 2026-12-05);
+/// the scalar code is the definition, and `-DCANVAS_FILTER_SCALAR` builds it alone. The two were
+/// compared bit for bit over forty random pictures, maps and edges the same day.
 
 /// One box level down: each destination pixel is the mean of the 2x2 source block whose top-left is
 /// `(2x, 2y)`, rounded to nearest (`(sum + 2) >> 2`), with source pixels past `srcWidth`/`srcHeight`

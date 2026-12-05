@@ -46,34 +46,38 @@ nonisolated enum CanvasFilter {
 
     // MARK: - Pixels
 
-    /// Premultiplied RGBA8 this type owns, top row first, in the colour space of the picture it was
-    /// read from — so no colour is converted on the way through, and what CoreGraphics composites at
-    /// the end is what it would have composited from the picture itself.
+    /// Premultiplied 8-bit pixels this type owns, top row first, in the colour space and channel order
+    /// of the picture they were read from — so nothing is converted on the way through (a conversion
+    /// each way was a third of a draw, MEASURED), and what CoreGraphics composites at the end is what
+    /// it would have composited from the picture itself. The kernels treat every channel alike.
     final class Pixels {
         let width: Int
         let height: Int
         let bytesPerRow: Int
         let colorSpace: CGColorSpace
+        let bitmapInfo: UInt32
         let data: UnsafeMutablePointer<UInt8>
 
-        init(width: Int, height: Int, colorSpace: CGColorSpace) {
+        init(width: Int, height: Int, colorSpace: CGColorSpace, bitmapInfo: UInt32 = Pixels.bitmapInfo) {
             self.width = width
             self.height = height
             self.bytesPerRow = width * 4
             self.colorSpace = colorSpace
+            self.bitmapInfo = bitmapInfo
             data = .allocate(capacity: max(1, width * height * 4))
             data.initialize(repeating: 0, count: max(1, width * height * 4))
         }
 
         deinit { data.deallocate() }
 
+        /// Big-endian RGBA, for a picture whose own layout is not one of `workingFormat`'s.
         static let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
             | CGBitmapInfo.byteOrder32Big.rawValue
 
         /// A context over these bytes, y up as CoreGraphics draws.
         func context() -> CGContext? {
             CGContext(data: data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-                      space: colorSpace, bitmapInfo: Self.bitmapInfo)
+                      space: colorSpace, bitmapInfo: bitmapInfo)
         }
 
         /// An image of these bytes as they are now (copied, so the buffer stays this type's).
@@ -89,22 +93,43 @@ nonisolated enum CanvasFilter {
         return CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     }
 
+    /// The layout pixels read from `image` are held in: its own when it is premultiplied 8-bit RGBA
+    /// in either order (the bake and every window surface are BGRA), so the copy is a copy.
+    static func workingFormat(of image: CGImage) -> UInt32 {
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, image.colorSpace?.model == .rgb else {
+            return Pixels.bitmapInfo
+        }
+        let alpha = image.alphaInfo
+        guard alpha == .premultipliedFirst || alpha == .premultipliedLast else { return Pixels.bitmapInfo }
+        let order = image.bitmapInfo.intersection(.byteOrderMask)
+        guard order == .byteOrder32Little || order == .byteOrder32Big || order == [] else { return Pixels.bitmapInfo }
+        return alpha.rawValue | order.rawValue
+    }
+
     /// `image`'s pixels in columns `[x, x + width)` and rows `[y, y + height)` (top row 0), copied
     /// 1:1 — transparent wherever that reaches past the image.
     static func pixels(of image: CGImage, x: Int, y: Int, width: Int, height: Int) -> Pixels? {
         guard width > 0, height > 0 else { return nil }
-        let pixels = Pixels(width: width, height: height, colorSpace: workingSpace(of: image))
+        let pixels = Pixels(width: width, height: height, colorSpace: workingSpace(of: image),
+                            bitmapInfo: workingFormat(of: image))
         guard let context = pixels.context() else { return nil }
         context.interpolationQuality = .none
         context.setBlendMode(.copy)
-        // The image's top-left at (-x, -y) in a top-left frame is (-x, y + height - imageHeight) y up.
-        context.draw(image, in: CGRect(x: -x, y: y + height - image.height, width: image.width, height: image.height))
+        // Only the part inside the picture is drawn, cropped first: a strip reads its own rows, never
+        // the whole picture (drawing the whole picture clipped cost a strip as much as a window).
+        let inside = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            .intersection(CGRect(x: x, y: y, width: width, height: height))
+        guard !inside.isNull, inside.width > 0, inside.height > 0, let crop = image.cropping(to: inside) else { return pixels }
+        // The crop's top-left at (inside.minX - x, inside.minY - y) in a top-left frame, y up.
+        context.draw(crop, in: CGRect(x: inside.minX - CGFloat(x), y: CGFloat(y + height) - inside.maxY,
+                                      width: inside.width, height: inside.height))
         return pixels
     }
 
     /// One box level down (`canvas_filter_halve`).
     static func halved(_ pixels: Pixels) -> Pixels {
-        let half = Pixels(width: (pixels.width + 1) / 2, height: (pixels.height + 1) / 2, colorSpace: pixels.colorSpace)
+        let half = Pixels(width: (pixels.width + 1) / 2, height: (pixels.height + 1) / 2,
+                          colorSpace: pixels.colorSpace, bitmapInfo: pixels.bitmapInfo)
         canvas_filter_halve(pixels.data, pixels.bytesPerRow, Int32(pixels.width), Int32(pixels.height),
                             half.data, half.bytesPerRow)
         return half
@@ -139,9 +164,13 @@ nonisolated enum CanvasFilter {
     /// What a draw holds at most while it runs (`BakedFrameWindow.draw` asks the budget for it): the
     /// strip's source read, its box levels (a third as much again) and the strip it makes.
     static let stripWorkingBytes = stripSourcePixels * 4 * 2
-    /// The strip a draw makes do with when the budget has no room for `stripWorkingBytes`: a few rows,
-    /// so the picture is still drawn, by the same rule, at a sliver of the memory.
-    static let refusedStripSourcePixels = 1 << 14
+    /// The strip a draw makes do with when the budget has no room for `stripWorkingBytes`: about a
+    /// mebibyte of working memory, an eighth of a full strip, so the picture is still drawn by the same
+    /// rule. Not thinner: each strip costs a crop, two buffers and an image of its own, and at 16 K
+    /// pixels (two rows of a window) a window took twice as long as with full strips — long enough that
+    /// playback's draws never finished inside a flip (MEASURED, macOS, 2026-12-05: 27 against 12 ms
+    /// for the 2500² bake; at 128 K, 10-11 ms, as with full strips).
+    static let refusedStripSourcePixels = 1 << 17
 
     /// **Draws `image` into a destination `width` x `height` pixels**, where `toSource` maps a
     /// destination point (top-left origin, pixels) to the image's pixels, from box level `level`.
@@ -182,7 +211,7 @@ nonisolated enum CanvasFilter {
         guard var source = pixels(of: image, x: region.x * side, y: region.y * side,
                                   width: region.width * side, height: region.height * side) else { return nil }
         for _ in 0..<k { source = halved(source) }
-        let out = Pixels(width: width, height: rows.count, colorSpace: source.colorSpace)
+        let out = Pixels(width: width, height: rows.count, colorSpace: source.colorSpace, bitmapInfo: source.bitmapInfo)
         // Destination rows `rows` are the strip's rows 0..<count: shift the map down by the first row,
         // then into level k's texels and to the region's corner.
         let scale = 1 / CGFloat(side)
