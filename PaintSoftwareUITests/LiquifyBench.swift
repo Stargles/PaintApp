@@ -92,6 +92,57 @@ final class LiquifyBench: XCTestCase {
         }
     }
 
+    /// **L3's live tick at 5000²** (LIQUIFY.md §5, §9.2): the same stroke as `testPerTickCommitAt5000Squared` — Round
+    /// Soft 300, a 100 % grab over 1,500 px — through `LiquifyLive` on the iPad 9's landscape screen at fit (1620² grid,
+    /// 0.324 texels a point), two dabs a tick. A tick is what the live lane does: the touch side's offer, the batch
+    /// into the map, the dirty rectangle's resample and readback, and the image the presenter is handed. Two passes,
+    /// each reporting its first, middle and last third, so a cost that grows with the stroke shows as a rising row.
+    func testLiveTickAt5000Squared() throws {
+        try XCTSkipUnless(bench, "explicit 5000² live tick timing")
+        let size = CGSize(width: 5000, height: 5000)
+        let definition = deformation(.push, size: 300, points: line(from: CGPoint(x: 1800, y: 2500), to: CGPoint(x: 3300, y: 2500)))
+        let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
+        var walk = BrushStamper.LiveWalk(seed: definition.seed)
+        for sample in definition.path.samples {
+            walk.stamp(to: sample, into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
+        }
+        walk.finish(into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
+        let all = collector.drain()
+        let grid = try XCTUnwrap(LiquifyLive.grid(visible: CGRect(origin: .zero, size: size), canvas: size,
+                                                  pixelsPerPoint: 1620 / 5000))
+        let side = Int((grid.region.width * grid.scale).rounded(.up))
+        var source = [UInt8](repeating: 0, count: side * side * 4)
+        for y in 0..<side { for x in 0..<side where (x / 20 + y / 20) % 2 == 0 {
+            let i = (y * side + x) * 4
+            source[i] = 40; source[i + 1] = 60; source[i + 2] = 160; source[i + 3] = 255
+        } }
+        for pass in ["A", "B"] {
+            let live = try XCTUnwrap(LiquifyLive(region: grid.region, scale: grid.scale, picture: source, bridge: nil))
+            let field = LiquifyField(mode: .push, power: 1, selection: nil, texture: definition.brush.texture)
+            var ticks: [Double] = []
+            var index = 0
+            while index < all.count {
+                let next = min(all.count, index + 2)
+                try autoreleasepool {
+                    let start = CACurrentMediaTime()
+                    field.append(Array(all[index..<next]))
+                    live.offer(field)
+                    XCTAssertNotNil(live.advance())
+                    _ = try XCTUnwrap(live.image())
+                    ticks.append(CACurrentMediaTime() - start)
+                }
+                index = next
+            }
+            XCTAssertEqual(live.appliedCount, all.count)
+            let third = ticks.count / 3
+            func median(_ part: ArraySlice<Double>) -> Double { let s = part.sorted(); return s[s.count / 2] * 1000 }
+            print(String(format: "LIQUIFY LIVE TICK 5000 pass=%@ grid=%dx%d dabs=%d ticks=%d firstTickMs=%.1f medianMs first/middle/last third=%.2f/%.2f/%.2f maxAfterFirstMs=%.2f",
+                         pass, live.width, live.height, all.count, ticks.count, ticks[0] * 1000,
+                         median(ticks.dropFirst().prefix(third)), median(ticks.dropFirst(third).prefix(third)),
+                         median(ticks.suffix(third)), (ticks.dropFirst().max() ?? 0) * 1000))
+        }
+    }
+
     /// **Before/after pictures** at the iPad 9's landscape canvas (1080 × 810 pt): a 100 % grab, a 50 % grab, Pinch
     /// and Twirl, through the production commit. Written to `PAINTAPP_EVIDENCE_DIR` when set, and attached.
     func testEvidencePicturesAtIPad9Landscape() throws {

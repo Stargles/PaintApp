@@ -49,6 +49,11 @@ nonisolated final class LiquifyField {
     let mode: LiquifyMode
     let power: CGFloat
     let selection: CGPath?
+    /// **The narrowest flat core a grab may have, in field units** — zero but for the live lane's slices. A map read
+    /// once a tick keeps the grabbed ink rigid only where its bilinear read stays inside the core; at display
+    /// resolution the 2-point floor can be one texel, and the ink then slips off the pen a little more every tick
+    /// (MEASURED, `LiquifyLiveLogicTests`). The live map asks for four of its texels, so the core it pins (`LiquifyLive.pinCore`) holds a bilinear read's blur; the lift's field keeps 0.
+    private(set) var minimumCore: CGFloat = 0
     private(set) var masks: [AlphaMask] = []
     private var maskIndices: [BrushTextureRef: Int] = [:]
     private(set) var paper: (mask: Int, side: CGFloat, depth: CGFloat)?
@@ -131,16 +136,36 @@ nonisolated final class LiquifyField {
                 tip = .image(mask: mask, cosine: cos(angle), sine: sin(angle), centre: normaliser)
             }
             let reach = box.union(box.offsetBy(dx: travel.x, dy: travel.y))
-            let index = steps.count
-            steps.append(Step(center: center, radius: dab.radius, alpha: dab.alpha, tip: tip, travel: travel,
-                              box: box, bounds: reach,
-                              substeps: substepCount(radius: dab.radius, alpha: dab.alpha, tip: tip, travel: travel)))
-            bounds = bounds.isNull ? reach : bounds.union(reach)
-            let apron = reach.insetBy(dx: -1, dy: -1)
-            let loX = Int(floor(apron.minX / binSide)), hiX = Int(floor(apron.maxX / binSide))
-            let loY = Int(floor(apron.minY / binSide)), hiY = Int(floor(apron.maxY / binSide))
-            for y in loY...hiY { for x in loX...hiX { bins[Bin(x: x, y: y), default: []].append(index) } }
+            include(Step(center: center, radius: dab.radius, alpha: dab.alpha, tip: tip, travel: travel,
+                         box: box, bounds: reach,
+                         substeps: substepCount(radius: dab.radius, alpha: dab.alpha, tip: tip, travel: travel)))
         }
+    }
+
+    /// **The dabs `range` of this gesture as a field of their own** — what the live lane applies to its map in one
+    /// tick (LIQUIFY.md §3 rule 5: work per tick is bounded by the new dabs, not the stroke). Masks, paper and the
+    /// selection's wall are shared; the follower is not (a slice only replays dabs already placed).
+    func slice(_ range: Range<Int>, minimumCore: CGFloat = 0) -> LiquifyField {
+        let part = LiquifyField(copying: self)
+        part.minimumCore = max(self.minimumCore, minimumCore)
+        for index in range where steps.indices.contains(index) { part.include(steps[index]) }
+        return part
+    }
+
+    private init(copying other: LiquifyField) {
+        mode = other.mode; power = other.power; selection = other.selection
+        masks = other.masks; maskIndices = other.maskIndices; paper = other.paper
+        selectionEdges = other.selectionEdges; selectionBins = other.selectionBins
+    }
+
+    private func include(_ step: Step) {
+        let index = steps.count
+        steps.append(step)
+        bounds = bounds.isNull ? step.bounds : bounds.union(step.bounds)
+        let apron = step.bounds.insetBy(dx: -1, dy: -1)
+        let loX = Int(floor(apron.minX / binSide)), hiX = Int(floor(apron.maxX / binSide))
+        let loY = Int(floor(apron.minY / binSide)), hiY = Int(floor(apron.maxY / binSide))
+        for y in loY...hiY { for x in loX...hiX { bins[Bin(x: x, y: y), default: []].append(index) } }
     }
 
     var isEmpty: Bool { power == 0 || steps.isEmpty || (mode == .push && steps.allSatisfy { $0.travel == .zero }) }
@@ -314,14 +339,16 @@ nonisolated final class LiquifyField {
     private func grabWeight(_ step: Step, radial: CGPoint, at point: CGPoint) -> CGFloat {
         var tip = tipCoverage(step.tip, radius: step.radius, radial: radial)
         if case .image(_, _, _, let centre) = step.tip { tip = centre > 0 ? min(1, tip / centre) : 0 }
-        let core = Self.grabCore(radius: step.radius)
-        tip += (1 - tip) * min(1, max(0, 2 - hypot(radial.x, radial.y) / core))
+        let flat = core(radius: step.radius)
+        tip += (1 - tip) * min(1, max(0, 2 - hypot(radial.x, radial.y) / flat))
         guard tip > 0 else { return 0 }
         return tip * (1 - (1 - grain(at: point)) * (1 - tip))
     }
 
     /// The radius of a grab's flat core — where its weight is exactly 1 — and of the blend beyond it.
     static func grabCore(radius: CGFloat) -> CGFloat { max(2, radius * 0.1) }
+    /// This field's grab core: `grabCore`, or wider when a map coarser than the field reads it (`minimumCore`).
+    func core(radius: CGFloat) -> CGFloat { max(Self.grabCore(radius: radius), minimumCore) }
 
     private func coverage(_ step: Step, radial: CGPoint, at point: CGPoint) -> CGFloat {
         tipCoverage(step.tip, radius: step.radius, radial: radial) * step.alpha * grain(at: point)

@@ -440,7 +440,7 @@ extension MetalWarpEngine {
                     boxMaxX: Float(step.box.maxX - fieldOrigin.x), boxMaxY: Float(step.box.maxY - fieldOrigin.y),
                     radius: Float(step.radius), alpha: Float(step.alpha), hardness: Float(hardness),
                     cosine: Float(cosine), sine: Float(sine), tipCentre: Float(centre),
-                    grabCore: Float(LiquifyField.grabCore(radius: step.radius)),
+                    grabCore: Float(field.core(radius: step.radius)),
                     kind: kind, substeps: Int32(step.substeps), regionX: 0, regionY: 0, regionWidth: 0, regionHeight: 0))
             }
             let region = batch.union.intersection(area)
