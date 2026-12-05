@@ -40,7 +40,7 @@ the iPad**, not the merge. A loss it finds is fixed on main before anything is i
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **18** scheduler/memory (with its sweep and "good state" bar); **20** layer order paused per the ruling..
+- In flight: **18** scheduler/memory — merged `d540267e`; staging waits on steady memory, plain bake and refusals (then its sweep and "good state" bar); **20** layer order paused per the ruling..
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium. The Dec 4 full run (iPad 9 sim) had 35 that fail
   on main too; **20 fixed Dec 4** (`00cdcae0`: Select panel and colour wheels were real layout bugs, 18 were test premises).
@@ -114,22 +114,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    (d) the regression sweep (9(h) (6)) as part of it: drive every tool A/B against the pre-scheduler build and fix what
    broke as one batch. **"Good state" confirmation** (what the owner gets at the end): the full UI suite green, the A/B table
    better everywhere, every tool driven on the iPad with nothing found, the playcheck green.
-   **Found (Dec 3, `tmp/dec3-s18` `e75de2ca`, docs/SCHEDULER_DESIGN.md §10):** after HSV→Normal 727 of the 888 MiB budget
-   is held (476 five `.now` layer pictures, 119 playback ring `.soon`, 46 onion); the R3 bake asks 190 MiB, may evict only
-   `.unlikely`, every wait fails, the frame defers forever. Pre-scheduler (`5e5bf15a`) re-baked all frames in 8.1 s; main
-   never. Also: picking an effect resolves the layer's own-ink mask at canvas size **on main** (`updateOnionSkin` →
-   `resolveLiveMask` → `MaskResolver.coverage`; `prepareStroke` too). **Decision: repair, not rewrite** (provisional until
-   the A/B table is full). Repairs: (1) stale ring frames `.unlikely`; (2) effect-mask work off main; (3) S5 three merged
-   pictures — **revive `tmp/nov28-s5`** (25 commits, held on a Debug-tier hang, see item 5/HANDOFF), do not rebuild;
-   (4) the streaming bake encoder parked on `tmp/dec3-s18-stream-wip` `f9f22060` (needs S5 first).
-   `EffectSwitchSettleUITests` (red on main) is the stall's test. Base worktree `~/PaintWork/PaintApp-dec3-s18-base`
-   (`5e5bf15a`) and simulator `4140E1E9-…` kept for the A/B.
-   **Dec 3, night — main is red on the install gate:** since TODO 17 merged (`f08c86b0`) the playcheck failed 3 of 4
-   runs (memory 1168.7 at Erase, 1203.6 at "4 undos" with load ~25; one To Cross eraser miss); `2ab32878` was green at
-   1122 MiB. Nothing after `2ab32878` is staged until it is green. The S5 worker owns it (evidence
-   `~/PaintWork/dec3-s18-evidence/main-gate-f08c86b0/`). Orchestrator: S5 is built on `tmp/dec3-s18`; the branch merges
-   only when the playcheck is green including the new effect phase.
-   whether Test1 grows past five layers.
+   **Merged Dec 4 as `d540267e`** (squash of `tmp/dec3-s18`, 108 commits: S5's two merged pictures, whole-peak admission,
+   WorkLedger, the live pair's budget entry, EditCadence's re-bake hold, stale-bake cancel; SCHEDULER_DESIGN §10 has the
+   root cause). Gates on the merged code: Release fast tier 5,901 (5,897+4) 0 failed; playcheck GREEN (HSV settles 17 s, back
+   at Normal 1.1 s); full UI suite showed no regressions from the branch. **Not staged — the iPad A/B (Dec 4, two pairs × 5
+   modes, base `5e5bf15a`, fixture app `Starg.PaintSoftware.ab18`) failed the bar** (`~/PaintWork/dec4-ab-prep/run-ipad/summary.md`):
+   better — every peak (−51 to −451 MiB), notices (play 1116 → 0, effect 551 → 0), graded bake (never → 6.75 s/frame), scrub
+   main busy (2200 → 1181 ms); **worse — steady play 753 → 930 MiB and scrub 821 → 944 MiB (§10's merged pictures kept),
+   plain bake 2.18 → 2.47 s/frame (slower in all 8 pairs), refusals 0 → 5–8 in scrub/fill/edit** (the branch also counts
+   declined GPU composites). **Next: one worker fixes those three, then the iPad A/B again (two pairs), then stage.** Then
+   (d) the regression sweep and the "good state" confirmation.
 2. **A Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** Owner clarified:
    *"by high priority i meant on the real time priority"* — the preview's render is **R1 in the scheduler** (the
    answer to what the artist just did: never waits behind a bake or other R2/R3 work) — *"the same priority as direct
