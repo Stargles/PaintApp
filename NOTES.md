@@ -14,7 +14,9 @@ Commits: fabdc16b premises; df47313c crash-catcher app fix + Guide premise; 8827
 fixed nothing); dff2b1d5 stream-only slow-draw seam. Evidence + batch logs: ~/PaintWork/dec4-red15-evidence/
 (run1 = baseline on main: 14 red, SelectionAndMove deny-outside already green). Batch runner:
 `~/PaintWork/dec4-red15-evidence/run.sh <name> Class[/test]...` (simlock, own sim, prints results, CPU idle).
-**Running at hand-off:** run4 = whole StreamPlacementUITests + InterpolationWorkflowUITests → run4.log/.xcresult.
+e1daf95a Interpolate bar layout (Commit was under Reproject). run4: StreamPlacement 13/13 green; run5: Interpolation
+green. **Running:** run6 = tap-away callers (GraphEditor x3 classes, CanvasTransformFreeze, TextSession,
+TimelineGesture, UndoAndLayerHistory) → run6.log.
 
 ## 3. Per test — verdict and status
 GREEN (run2/run3): AnimatedDistort (premise: 2-px line on iPad 9, row scan 600→1500), Distort (rows placed by
@@ -26,13 +28,12 @@ CrashCatcher both (APP BUG, simulator-only: unarmed runs wrote foreground marks;
 check + marks; new test does unarmed foreground kill → armed launch shows no notice; red in run2, green in run3),
 Playcheck (skips unless PLAYCHECK_FOOTPRINT_CSV — fails by design outside tools/playcheck.sh; NOT yet run via
 tools/playcheck.sh on this branch), SelectionAndMove deny-outside (green on main already).
-PENDING run4: StreamPlacement Move-to-brush + Undo-while-window-waits. Premise: the tests say "the vector base renders
+StreamPlacement Move-to-brush + Undo-while-window-waits GREEN (run4). Premise: the tests say "the vector base renders
 normally; only the window seam is delayed", but since ebb92458 (Nov 19) layer/onion pictures draw through
 WindowSurfaceView, so `-uiTestSlowWindowDrawMillis` slowed the base too (ghost at old spot / Undo not shown). New
 `-uiTestSlowStreamWindowDrawMillis` → `WindowSurfaceView.streamWindowDrawDelay`, only `isStreamWindow` views.
-Interpolation: collapsing the timeline got it past the layout premise; it now fails at Commit ("timing row must go",
-slider never disappears in 20 s) — old engine's synchronous main-thread ARAP commit → leave for TODO 40 unless run4
-passes. UnlandedInk testBothStrokesSurviveTheRenderLanding: STILL RED (19–20/255), see 5.
+Interpolation GREEN (run5): APP BUG — on iPad 9 portrait the ZStack command row drew Reproject over Commit (hit
+point {-1,-1}); CommandRowLayout wraps to two lines when the sides don't fit. NOT the ARAP engine (app stayed idle). UnlandedInk testBothStrokesSurviveTheRenderLanding: STILL RED (19–20/255), see 5.
 
 ## 4. Decisions and why
 Premise fixes change where the test touches/reads, never what it asserts. Playcheck skip follows TESTING.md
@@ -45,7 +46,9 @@ stroke is identical before/after. Only on iPad 9 (canvas minified 0.736 screen p
 0 was MEASURED). Ruled out: scratch window origin off the mip grid. Hypothesis: the just-lifted stroke is held as the
 live walk / stale cel-content render (vector render slowed 4 s) placed at a fractional canvas y (2.716 canvas px per
 pt on iPad 9), while the base re-stamps the stored refit — a sub-pixel geometry difference that minification shows.
-Next: attach canvas.host label (inkOver/held fields) at both captures; compare scratch.renderedCelContent vs base.
+DIAGNOSIS (code, INFERRED): base = CanvasPictureView → BakedFrameWindow.draw, CG resample (.medium/.low by budget)
+into a screen-res surface (since ebb92458, Nov 19); held ink = UIImage through CA trilinear. Two minifiers → edge
+differs at 0.736. Design call (which resampler is truth) → report as open regression, do not loosen the bound.
 
 ## 6. Gotchas
 canvas.host covers the whole window; on upright iPad 9 the timeline covers host y > ~0.64 and Select/effect/interpolate
@@ -54,7 +57,5 @@ bars ride above it — use visiblePaperRect/dockTop. Interpolate bar lives insid
 Machine load: 0% idle at start, 27–69% idle later (logged per run).
 
 ## 7. Next step
-Read run4 results (`grep -E "Test Case|error: -\[" ~/PaintWork/dec4-red15-evidence/run4.log`). Then: re-run tap-away
-callers `run.sh run5 GraphEditorUITests CanvasTransformFreezeUITests TextSessionUITests TimelineAndUndoUITests`
-(resolve class names first), `tools/playcheck.sh $(cat .sim_udid)`, fast tier Debug + Release (TESTING.md command,
+Read run6 results. Then `tools/playcheck.sh $(cat .sim_udid)`, fast tier Debug + Release (TESTING.md command,
 own sim), UnlandedInk per 5, then report and delete NOTES.md + the simulator.
