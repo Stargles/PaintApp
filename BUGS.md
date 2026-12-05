@@ -1,5 +1,15 @@
 # Known Issues
 
+Open issues only. A fixed entry is deleted — the fix lives in its commit, test and code comment, and `git log -p BUGS.md`
+holds the old text. **(status unverified)** = no fix was found, but the entry has not been re-run since it was filed.
+The last section keeps stubs of closed entries that source comments still cite.
+
+## A popover whose host view disappears re-presents itself when the host comes back (status unverified)
+Restored Dec 5: pruned as stale in `d249dae6`, but no fix was found — `CanvasPresentationModifier.swift`'s
+registration `onDisappear` still does not clear the site's presented flag, so a popover open when its host left
+(D4 in `CanvasManager.swift` is the first control rendered conditionally) comes back with the host. Next: a UI test
+that opens the popover, hides its host, shows it again, and asserts no popover.
+
 ## Stepping over hidden layers walks canvases again: TODO 18's let-go regressed PlaybackBake — December5
 `PlaybackBakeUITests.testSteppingPastHiddenLayersCostsNoCanvasSizedRender` fails **alone** on origin/main `ff6fa719`
 and on the integration branch (iPad 9 simulator, three runs): 12 frame steps with all three layers hidden cost 10–11
@@ -28,10 +38,6 @@ class on the integration branch ("The canvas never showed blue; its centre reads
 branch and on origin/main `ff6fa719`, and green in the four-clone full suite. A serial batch that fails where the test
 alone passes is a leak between tests (TESTING.md); what the test before it leaves behind is not yet found. Evidence:
 `~/PaintWork/dec5-integ-evidence/streamfix/class.log`, `hidden/`.
-
-Open issues only. A fixed entry is deleted — the fix lives in its commit, test and code comment, and `git log -p BUGS.md`
-holds the old text. **(status unverified)** = no fix was found, but the entry has not been re-run since it was filed.
-The last section keeps stubs of closed entries that source comments still cite.
 
 ---
 
