@@ -277,11 +277,11 @@ final class LiquifyGrabLogicTests: XCTestCase {
                 // Where the gesture squeezes a band of ink into a texel the inverse is ill-conditioned, and Float and
                 // double trace it to different points of the band: compared only where the map is calm.
                 var worst: Float = 0, squeezedWorst: Float = 0
-                func source(_ x: Int, _ y: Int) -> SIMD2<Float> { cpu.displacement(x: x, y: y) + SIMD2<Float>(Float(x), Float(y)) }
+                func origin(_ x: Int, _ y: Int) -> SIMD2<Float> { cpu.displacement(x: x, y: y) + SIMD2<Float>(Float(x), Float(y)) }
                 for y in Int(cpu.rect.minY)..<Int(cpu.rect.maxY) { for x in Int(cpu.rect.minX)..<Int(cpu.rect.maxX) {
                     let d = gpu.displacement(x: x, y: y) - cpu.displacement(x: x, y: y)
-                    let here = source(x, y)
-                    let spread = [source(x + 1, y), source(x - 1, y), source(x, y + 1), source(x, y - 1)]
+                    let here = origin(x, y)
+                    let spread = [origin(x + 1, y), origin(x - 1, y), origin(x, y + 1), origin(x, y - 1)]
                         .map { simd_length($0 - here) }.max() ?? 0
                     if spread <= 2 { worst = max(worst, max(abs(d.x), abs(d.y))) }
                     else { squeezedWorst = max(squeezedWorst, max(abs(d.x), abs(d.y))) }
