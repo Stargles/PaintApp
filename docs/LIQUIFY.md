@@ -230,6 +230,15 @@ must merge first; L5 needs nothing else and can go any time.
   core-width of travel — so the texel under the pen read ink from far ahead of it: MEASURED 44 px (Round Soft) and
   265 px (Streaky) after a 300 px drag before the core, < 0.001 px after. An image tip is first normalised by its
   middle (or its peak, if the middle is empty).
+- **Rule 4 amended: the old map is read once per batch, not once per dab.** `M ← M ∘ D⁻¹` read bilinearly after
+  every dab is semi-Lagrangian advection, and it diffuses: a grab sweeps the ink ahead of it into a band whose
+  map is nearly a jump, and each read blurs that band about a texel further into the rigid core, until the pen's
+  texel reads ink from far ahead (MEASURED: 35 px for Round Soft, 136 px for Streaky after a 300 px drag, while
+  the forward field kept the touched point within 10⁻¹¹ px). `liquifyBatch` (GPU) and `referenceApply` (CPU) undo
+  every dab of a batch exactly per texel, last first, then read the old map once. A batch is the run of dabs whose
+  footprints share a scratch of a megapixel (or the largest dab), so a drag reads the map once per ~1,000 px of
+  travel. **This binds L3:** an incremental live map must read once per tick (or batch), never per dab, and the
+  diffusion over many ticks is the open risk L3 must measure (§11).
 - **§9.1's "dot centroid within 0.5 px" holds for a hard tip only** — refuted premise for soft tips: a soft grab
   carries the touched point exactly but stretches the dot's off-centre ink into a trail behind the pen (that is
   model A). The tests assert the exact invariant instead: the vector point under the pen at touch-down is under
@@ -312,5 +321,10 @@ come out stronger than they look now. What should happen to them?**
   at canvas resolution over the dab tiles only, at a canvas-dependent memory cost.
 - **Huge brushes at lift** exceed R1's 100 ms (§6). Acceptable as "late, not frozen"; S6's tile throughput is where
   it improves.
+- **Map diffusion in the live lane (found in L2, §8.1).** Every bilinear read of the map blurs a grab's swept band
+  a texel toward the pen. L2 reads once per megapixel batch; L3's incremental map reads once per tick, so a long
+  stroke reads hundreds of times. Measure the pen-texel invariant over a 3 s stroke at 60 ticks/s before L3 ships;
+  the remedies, in order of cost: a bigger grab core, error-compensated reads (MacCormack with a limiter), or
+  rebuilding the live map from touch-down while the gesture's dabs fit a budget.
 - **Fold at extreme speed.** Rule 3's substep bound assumes the tip's gradient bound is right; the image-tip bound
   (`AlphaMask.gradientBound`) is today's and is kept.
