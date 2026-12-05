@@ -89,6 +89,12 @@ def probe_metrics(report, csv_path):
         ghost = sum(n for stack, n in (ab.get("refusalStacks") or {}).items() if "OnionSkin" in stack)
         m["refusals_shared"] = None if ab.get("refusals") is None else ab["refusals"] - ghost
         m["ghost_deferrals"] = ghost
+    # The decoded-frame ring's frames (census `heldBy:DecodedFrameRing=`, MiB): evictable (`.unlikely`) frames
+    # a finished bake leaves to decode. A build whose bake never finishes holds none, so steady is also given
+    # without them. A build with no census (base) has no ring figure and is shown raw.
+    held = re.search(r"DecodedFrameRing=(\d+)", ((report.get("memory") or {}).get("census") or ""))
+    if m.get("steady") is not None:
+        m["steady_minus_ring"] = m["steady"] - (int(held.group(1)) if held else 0)
         m["evictions"] = ab.get("evictions")
         m["_codes"] = notices
     for p in report.get("phases", []):
@@ -202,6 +208,8 @@ def main():
         if mode in modes:
             row(f"{mode}: peak, MiB (kernel)", [mode], "kernel_peak", floor=10)
             row(f"{mode}: steady, MiB", [mode], "steady", floor=10)
+            if mode == "effect":   # base's graded bake never finishes, so it holds no ring; elsewhere both do
+                row(f"{mode}: steady less the decoded-frame ring, MiB", [mode], "steady_minus_ring", floor=10)
     period = median(values("base", ["ink"], "ink_period") + values("branch", ["ink"], "ink_period")) or 30
     row("first ink after press, ms (stroke 1)", ["ink"], "ink_first", floor=period)
     row("first ink after press, ms (median of 3 strokes)", ["ink"], "ink_median", floor=period)
