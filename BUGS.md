@@ -1,5 +1,24 @@
 # Known Issues
 
+## Stroke landing: a layer's live windows and the shape preview stay trilinear past level 0 — December5
+`CanvasInk` shows the live stroke, held strokes and the timing trail by `CanvasFilter`'s rule at every level, so they land
+exactly. A live element edit's and a stream's window (`WindowSurfaceView.inkLevel`, a held `FrozenWindow`) and
+`ShapeOverlayView`'s preview are bilinear at level 0 only: zoomed out past 2:1 (the owner's 5000² at fit is level 1) they
+are trilinear, so what they show can move by up to ~20 of 255 when the base replaces it. Handing them their box level
+means a second surface each (the draw writes the window in place).
+
+## The half-level bake is not exactly half at an odd canvas size — December5
+`BakeFile.halfTile` boxes with `canvas_filter_halve`, which counts the missing column or row of an odd width or height as
+transparent: the half's last column or row is half-alpha where the full level is opaque. The window draw maps the half by
+`(width + 1) / 2`, so it lands within a pixel. Not seen on screen; found by reading the kernel.
+
+## The raster eraser and a textured brush composite their whole window on main every touch-move — December5
+The live stroke's display image for `.subtractive` without cel content (a raster layer) punches the backdrop with the
+coverage over the whole window (`StrokeScratch.image` → `renderedImage(size: windowRect.size)`), and `windowContents`
+multiplies a textured brush's paper over the whole window — once per window version, a touch-move, on the main thread
+(SCHEDULER.md rule 2). On origin/main `b249f729` too; not measured. The vector eraser (Mode 1) already does it off main
+(`requestCelContentIfStale`). What `CanvasInk` makes of these images is already damage-sized (`StrokeScratch.change(of:)`).
+
 ## "Not enough memory" notices and apparent crashes on the iPad during the TODO 18 A/B, uncounted — December3
 Owner report. No OS crash or memory-kill report for Dec 3 and all 20 probe launches exited 0, but the probe records no
 notices, so none can be attributed to base or branch (docs/SCHEDULER_DESIGN.md §10). Next device run: make the probe

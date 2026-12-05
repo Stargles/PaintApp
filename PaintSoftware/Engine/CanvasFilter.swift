@@ -142,7 +142,8 @@ nonisolated enum CanvasFilter {
     /// The live stroke's window changes under a few dabs a touch-move while the window itself can grow
     /// to the canvas; boxing the whole window each move was canvas-sized work on the main thread
     /// (9.4 ms a move for a 5000² stroke, MEASURED, macOS, 2026-12-05). Here only the level texels
-    /// over the changed pixels are boxed again, and only the tiles holding them are made anew.
+    /// over the changed pixels are boxed again, and only the tiles holding them are made anew: 0.1 ms a
+    /// move whether the window is 1500² or 5000² (MEASURED, the same Mac and day, against 1.1 and 16 ms).
     ///
     /// Tile `(i, j)` holds level texels `[i·side, (i+1)·side)` across and down, plus a one-texel
     /// apron on every side copied from its neighbours: a bilinear sample near a tile's edge reads
@@ -326,9 +327,11 @@ nonisolated enum CanvasFilter {
     /// side by side on every core (SCHEDULER.md rule 6).
     ///
     /// Copying the picture's visible part, and drawing each finished strip into the surface through
-    /// CoreGraphics, were two thirds of a draw (MEASURED, macOS, 2026-12-05: 1–4 and ~5 of 11–20 ms),
-    /// and a redraw of an unchanged picture — a pan — paid them every time where CoreGraphics' own
-    /// filter drew from its cached mip in 1.5 ms.
+    /// CoreGraphics, were two thirds of a draw, and a redraw of an unchanged picture — a pan — paid
+    /// them every time where CoreGraphics' `.medium` drew from its cached mip in 1.4–1.5 ms. A full
+    /// 2160×1620 window, MEASURED on an 8-core Mac 2026-12-05 (60–70 % idle, two runs): 1.5 ms for a
+    /// 2500² picture at level 0 and 2.2 ms for a 5000² one at level 1, against 8.3–8.5 and 13.0–13.4
+    /// through strips; the same pixels to the bit.
     ///
     /// Answers false, drawing nothing, when either side is not laid out for it — `image` and `cg`
     /// in different colour spaces or byte orders, `cg` not a bitmap drawn top row first, the image's
