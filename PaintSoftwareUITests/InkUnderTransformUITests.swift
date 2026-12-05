@@ -70,6 +70,15 @@ final class InkUnderTransformUITests: PaintUITestCase {
                              "PREMISE: the Move layer did not carry the earlier mark a fifth of the paper right")
     }
 
+    /// **The timeline down to its bar, for a test that works the paper's lower half under the Select bar.**
+    /// Upright on an iPad 9 the Select bar rides the full timeline over paper rows 0.5–0.7 — where the
+    /// mark, the loop and the wand's tap are — so a drag there lands on the bar.
+    private func collapseTheTimeline(_ app: XCUIApplication) {
+        let collapse = app.buttons["timeline.collapseButton"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "PREMISE: the timeline has a collapse chevron")
+        collapse.tap()
+    }
+
     private func assertStrokeLandsUnderThePen(_ app: XCUIApplication, _ canvas: XCUIElement,
                                               file: StaticString = #filePath, line: UInt = #line) throws {
         let paper = paperRect(in: canvas)
@@ -200,12 +209,14 @@ final class InkUnderTransformUITests: PaintUITestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         addRasterLayer(app)
         try moveATransformLayerAboveTheDrawing(app, canvas, drawing: 1)
+        collapseTheTimeline(app)
 
         let paper = paperRect(in: canvas)
         app.buttons["toolbar.selectButton"].tap()
         let rectangle = app.buttons["selectPanel.mode.rectangle"]
         XCTAssertTrue(rectangle.waitForExistence(timeout: 5), "the Select panel offers Rectangle")
         rectangle.tap()
+        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.70).dy, "the loop's lower edge")
         dragOnCanvas(app, from: onHost(paper, 0.33, 0.50), to: onHost(paper, 0.57, 0.70))
 
         app.buttons["toolbar.moveButton"].tap()
@@ -300,12 +311,14 @@ final class InkUnderTransformUITests: PaintUITestCase {
         let bystander = paperRect(in: canvas)
         dragOnCanvas(app, from: onHost(bystander, 0.2, 0.3), to: onHost(bystander, 0.3, 0.3))
         try moveATransformLayerAboveTheDrawing(app, canvas)   // draws the tapped mark at row 0.6 first
+        collapseTheTimeline(app)
 
         let paper = paperRect(in: canvas)
         app.buttons["toolbar.selectButton"].tap()
         let wand = app.buttons["selectPanel.mode.automatic"]
         XCTAssertTrue(wand.waitForExistence(timeout: 5), "the Select panel offers the wand")
         wand.tap()
+        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.62).dy, "the wand's tap on the shown mark")
         let clear = app.buttons["selectPanel.clearButton"]
         XCTAssertFalse(clear.isEnabled, "PREMISE: nothing is selected before the tap")
         canvas.coordinate(withNormalizedOffset: onHost(paper, 0.45, 0.6)).tap()

@@ -36,11 +36,13 @@ final class AnimatedDistortUITests: PaintUITestCase {
     ///
     /// **Every row, not every third.** A single brush stroke here is about **0.002** of the
     /// screenshot's height, so a three-row stride steps straight over it and the scan reports an
-    /// empty canvas with a line plainly on it. That cost this file two runs of its own.
+    /// empty canvas with a line plainly on it. That cost this file two runs of its own. On an upright
+    /// iPad 9 the stroke is **two pixels** dark of a 2,120-pixel host (MEASURED), so the row step has
+    /// to stay under a pixel there too: 1,500 rows over 0.73 of the host is 1.0 px on it.
     private func inkedRows(_ probe: (Double, Double) -> Bool,
                            from y0: Double = 0.02, to y1: Double = 0.75)
         -> [(y: Double, left: Double, width: Double)] {
-        let rowSteps = 600, columnSteps = 320
+        let rowSteps = 1500, columnSteps = 320
         var rows: [(y: Double, left: Double, width: Double)] = []
         for i in 0...rowSteps {
             let y = y0 + (y1 - y0) * Double(i) / Double(rowSteps)

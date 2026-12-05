@@ -110,8 +110,12 @@ final class FolderGraphBandUITests: PaintUITestCase {
         openFolderOptions(app, named: "Folder 1")
         app.buttons["layerOptions.addKeys"].tap()
         XCTAssertEqual(keyframeSummary(app), "0,4", "Premise: the group is keyed on both frames")
+        // Read with the options panel shut: on an upright iPad 9 it stands over the probe point, and its
+        // dark rows are not paper whatever the group draws.
+        closeFolderOptions(app)
         XCTAssertTrue(waitUntilBlank(canvas, dx: probe.dx, dy: probe.dy, timeout: 15),
                       "Premise: at frame 4 the group draws at zero opacity, so the probe is paper")
+        openFolderOptions(app, named: "Folder 1")
 
         // 4. Door one: the options panel's row. The artist has just placed a keyframe from here and
         //    the next thing they want is to see the curve — this row is the one they can see.

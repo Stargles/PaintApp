@@ -825,6 +825,17 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         // the default-on skin off for the probe below no longer needs the panel at all.
         onionSkin.tap()
 
+        // The timeline down to its bar, now that every block this test taps has been tapped: upright on
+        // an iPad 9 the interpolate bar riding the full timeline stands over the host from 0.49 down —
+        // over the L's foot, the edit row and the guide's lower half.
+        let collapse = app.buttons["timeline.collapseButton"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "PREMISE: the timeline has a collapse chevron")
+        collapse.tap()
+        XCTAssertTrue(setReference.waitForExistence(timeout: 5), "the interpolate bar rides the collapsed timeline")
+        let lowered = Date().addingTimeInterval(3)
+        while dockTop(app, canvas) <= 0.66, Date() < lowered { Thread.sleep(forTimeInterval: 0.1) }
+        assertAboveTheDock(app, canvas, dy: 0.65, "the lowest canvas row this test draws on (the guide's end)")
+
         let probe = (dx: 0.48, dy: 0.42)
         XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, dx: probe.dx, dy: probe.dy)),
                       "Setup: the middle of the canvas is blank before the in-between exists")

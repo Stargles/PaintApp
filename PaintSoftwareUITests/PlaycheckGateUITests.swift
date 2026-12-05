@@ -6,8 +6,9 @@ import XCTest
 /// quick translucent strokes, pan and zoom — on an iPad 9 simulator at his 1080×810 landscape window, **judged on the real memory of
 /// the two processes the iPad 9 kills**: the simulator's own `backboardd` and the app, as
 /// `phys_footprint` sampled from the Mac (`SimFootprint`). Run it through `tools/playcheck.sh`, which
-/// erases the device so the server's peak is this run's, and starts the sampler; run any other way it
-/// fails, because without the samples it would measure nothing.
+/// erases the device so the server's peak is this run's, and starts the sampler; run any other way — the
+/// full UI suite — it is skipped, because without the samples it would measure nothing (TESTING.md: an
+/// opt-in suite gates on its environment variable, so the full suite's red means a regression).
 ///
 /// **Why not the census.** `LayerContentsCensus` counts the pictures the app knows it hands the render
 /// server — a proxy, and it was green while `2891caad` crashed the iPad on Play (2026-11-20): what the
@@ -69,6 +70,10 @@ final class PlaycheckGateUITests: PaintUITestCase {
     }
 
     func testTheOwnersPlaycheckStaysInsideTheiPad9sMemory() throws {
+        guard ProcessInfo.processInfo.environment[SimFootprint.environmentKey] != nil else {
+            throw XCTSkip("the install gate runs through tools/playcheck.sh, which samples the memory it judges "
+                          + "(\(SimFootprint.environmentKey) is unset)")
+        }
         let (app, canvas) = launchOwnersScene(["-uiTestInkProbe"])
         phase(app, "enter the scene")
         let bakeStarted = Date()

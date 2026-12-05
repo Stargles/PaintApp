@@ -530,11 +530,10 @@ final class FillLiveAdjustUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
 
-        // A closed square boundary to contain the fill.
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.3), to: CGVector(dx: 0.7, dy: 0.3)) // top
-        drawLine(on: canvas, from: CGVector(dx: 0.7, dy: 0.3), to: CGVector(dx: 0.7, dy: 0.7)) // right
-        drawLine(on: canvas, from: CGVector(dx: 0.7, dy: 0.7), to: CGVector(dx: 0.3, dy: 0.7)) // bottom
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.7), to: CGVector(dx: 0.3, dy: 0.3)) // left
+        // A closed square boundary to contain the fill, proven closed — on the paper the timeline leaves
+        // visible: on an upright iPad 9 the timeline stands over the host's lower third, and a side drawn
+        // at a fixed host fraction there lands on the timeline and leaves the square open.
+        let square = try drawClosedSquareFixture(on: app, canvas: canvas)
 
         let fillButton = app.buttons["toolbar.fillButton"]
         XCTAssertTrue(fillButton.waitForExistence(timeout: 5))
@@ -542,8 +541,8 @@ final class FillLiveAdjustUITests: PaintUITestCase {
 
         // Apply the fill and lift — with the default threshold (0.15) the dark border is a wall, so the
         // fill stays contained. Lifting leaves it in the adjustable (uncommitted) state.
-        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(waitUntilFilled(canvas, dx: 0.5, dy: 0.5), "Fill should color the square's interior")
+        canvas.coordinate(withNormalizedOffset: square.inside).tap()
+        XCTAssertTrue(waitUntilFilled(canvas, dx: square.inside.dx, dy: square.inside.dy), "Fill should color the square's interior")
 
         let outside = safeOutsideCornerPoint(canvas)
         XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, dx: outside.dx, dy: outside.dy)),
@@ -636,52 +635,6 @@ final class FillLiveAdjustUITests: PaintUITestCase {
 }
 
 final class FillUndoRedoUITests: PaintUITestCase {
-
-    /// Draw and prove a closed box on the visible paper, away from the toolbar and dock.
-    /// The returned points share the same host mapping as the gestures and later pixel probes.
-    private func drawClosedSquareFixture(on app: XCUIApplication, canvas: XCUIElement) throws
-        -> (inside: CGVector, leftEdge: CGVector, bounds: CGRect) {
-        let paper = visiblePaperRect(app, in: canvas)
-        func at(_ x: Double, _ y: Double) -> CGVector { onHost(paper, x, y) }
-
-        let left = 0.32, right = 0.68, top = 0.34, bottom = 0.66
-        let topLeft = at(left, top), topRight = at(right, top)
-        let bottomRight = at(right, bottom), bottomLeft = at(left, bottom)
-        let bounds = CGRect(x: CGFloat(topLeft.dx), y: CGFloat(topLeft.dy),
-                            width: CGFloat(bottomRight.dx - topLeft.dx),
-                            height: CGFloat(bottomRight.dy - topLeft.dy))
-        let inside = at(0.5, 0.5)
-        let leftEdge = at(left, 0.5)
-        let edgeSamples = [
-            (name: "top", point: at(0.5, top)),
-            (name: "right", point: at(right, 0.5)),
-            (name: "bottom", point: at(0.5, bottom)),
-            (name: "left", point: leftEdge),
-        ]
-
-        assertBelowTheToolbar(app, canvas, dy: topLeft.dy, "The square's top edge")
-        assertAboveTheDock(app, canvas, dy: bottomLeft.dy, "The square's bottom edge")
-        let frameBeforeDrawing = try XCTUnwrap(readFrameLabel(app), "The frame label should be readable before drawing")
-
-        drawLine(on: canvas, from: topLeft, to: topRight) // top
-        drawLine(on: canvas, from: topRight, to: bottomRight) // right
-        drawLine(on: canvas, from: bottomRight, to: bottomLeft) // bottom
-        drawLine(on: canvas, from: bottomLeft, to: topLeft) // left
-
-        let frameAfterDrawing = try XCTUnwrap(readFrameLabel(app), "The frame label should be readable after drawing")
-        XCTAssertEqual(frameAfterDrawing.current, frameBeforeDrawing.current,
-                       "Drawing the box must leave the current frame unchanged")
-        XCTAssertEqual(frameAfterDrawing.total, frameBeforeDrawing.total,
-                       "Drawing the box must leave the frame count unchanged")
-        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, dx: inside.dx, dy: inside.dy)),
-                      "The box interior should still be blank before filling")
-        for sample in edgeSamples {
-            XCTAssertNotNil(waitForPixel(canvas, at: sample.point, matches: { !isWhitish($0) }),
-                             "The pre-fill \(sample.name) edge must be visibly drawn")
-        }
-        attachScreenshot(app, "closed square edges before fill")
-        return (inside, leftEdge, bounds)
-    }
 
     /// Undoing right after a fill must remove exactly the fill — not the strokes underneath it, and not
     /// nothing. (The fill is applied but, in the post-lift adjustable state, isn't yet a committed undo
@@ -825,4 +778,54 @@ final class FillUndoRedoUITests: PaintUITestCase {
         attachScreenshot(app, "closed square after fill undo")
     }
 
+}
+
+/// Shared by `FillLiveAdjustUITests` and `FillUndoRedoUITests`.
+private extension PaintUITestCase {
+
+    /// Draw and prove a closed box on the visible paper, away from the toolbar and dock.
+    /// The returned points share the same host mapping as the gestures and later pixel probes.
+    func drawClosedSquareFixture(on app: XCUIApplication, canvas: XCUIElement) throws
+        -> (inside: CGVector, leftEdge: CGVector, bounds: CGRect) {
+        let paper = visiblePaperRect(app, in: canvas)
+        func at(_ x: Double, _ y: Double) -> CGVector { onHost(paper, x, y) }
+
+        let left = 0.32, right = 0.68, top = 0.34, bottom = 0.66
+        let topLeft = at(left, top), topRight = at(right, top)
+        let bottomRight = at(right, bottom), bottomLeft = at(left, bottom)
+        let bounds = CGRect(x: CGFloat(topLeft.dx), y: CGFloat(topLeft.dy),
+                            width: CGFloat(bottomRight.dx - topLeft.dx),
+                            height: CGFloat(bottomRight.dy - topLeft.dy))
+        let inside = at(0.5, 0.5)
+        let leftEdge = at(left, 0.5)
+        let edgeSamples = [
+            (name: "top", point: at(0.5, top)),
+            (name: "right", point: at(right, 0.5)),
+            (name: "bottom", point: at(0.5, bottom)),
+            (name: "left", point: leftEdge),
+        ]
+
+        assertBelowTheToolbar(app, canvas, dy: topLeft.dy, "The square's top edge")
+        assertAboveTheDock(app, canvas, dy: bottomLeft.dy, "The square's bottom edge")
+        let frameBeforeDrawing = try XCTUnwrap(readFrameLabel(app), "The frame label should be readable before drawing")
+
+        drawLine(on: canvas, from: topLeft, to: topRight) // top
+        drawLine(on: canvas, from: topRight, to: bottomRight) // right
+        drawLine(on: canvas, from: bottomRight, to: bottomLeft) // bottom
+        drawLine(on: canvas, from: bottomLeft, to: topLeft) // left
+
+        let frameAfterDrawing = try XCTUnwrap(readFrameLabel(app), "The frame label should be readable after drawing")
+        XCTAssertEqual(frameAfterDrawing.current, frameBeforeDrawing.current,
+                       "Drawing the box must leave the current frame unchanged")
+        XCTAssertEqual(frameAfterDrawing.total, frameBeforeDrawing.total,
+                       "Drawing the box must leave the frame count unchanged")
+        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, dx: inside.dx, dy: inside.dy)),
+                      "The box interior should still be blank before filling")
+        for sample in edgeSamples {
+            XCTAssertNotNil(waitForPixel(canvas, at: sample.point, matches: { !isWhitish($0) }),
+                             "The pre-fill \(sample.name) edge must be visibly drawn")
+        }
+        attachScreenshot(app, "closed square edges before fill")
+        return (inside, leftEdge, bounds)
+    }
 }

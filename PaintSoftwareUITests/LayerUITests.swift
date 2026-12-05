@@ -2269,8 +2269,11 @@ final class SandwichCompositingUITests: PaintUITestCase {
         Thread.sleep(forTimeInterval: 1.5)
         waitForSandwichState(app, "rest", "Setup: settled back to rest, so every host is blanked again")
 
-        // Stroke two, on fresh paper. The cel already exists, so nothing publishes at touch-down.
-        let second = CGVector(dx: 0.45, dy: 0.65)
+        // Stroke two, on fresh paper. The cel already exists, so nothing publishes at touch-down. Halfway
+        // between the first stroke and the timeline's top edge, measured: on an upright iPad 9 the timeline
+        // stands over the host from 0.64 down, so a fixed 0.65 drew on the timeline, not the paper.
+        let second = CGVector(dx: 0.45, dy: (0.5 + dockTop(app, canvas)) / 2)
+        assertAboveTheDock(app, canvas, dy: second.dy + 0.01, "the second stroke")
         drawLine(on: canvas, from: CGVector(dx: 0.35, dy: second.dy), to: CGVector(dx: 0.55, dy: second.dy))
 
         XCTContext.runActivity(named: "after the second stroke") { activity in

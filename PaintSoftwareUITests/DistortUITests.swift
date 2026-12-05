@@ -59,7 +59,13 @@ final class DistortUITests: PaintUITestCase {
         // selection standing, so Move lifts the same rectangle that was just painted and the box's
         // top-left grip sits on the ink's own top-left. Drawing a second loop would have put a
         // second, differently-undershot rectangle between the measurement and the grip.
-        let filled = try inkTopLeft(try settledProbe(canvas, window: region), in: region)
+        let filledProbe = try settledProbe(canvas, window: region)
+        let filled = try inkTopLeft(filledProbe, in: region)
+        // How tall the block landed, down a column just inside its left edge — the two rows read after
+        // Done are placed by it rather than at fixed offsets, because the block is a share of the paper
+        // the Select bar leaves visible, and that share is much smaller on an upright iPad 9 than on a 13".
+        let blockHeight = inkedHeight(filledProbe, column: filled.x + 0.02, from: region.minY, to: region.maxY)
+        XCTAssertGreaterThan(blockHeight, 0.05, "PREMISE: the filled block is tall enough to read two rows of")
         app.buttons["toolbar.moveButton"].tap()
 
         let doneButton = app.buttons["moveBar.doneButton"]
@@ -95,8 +101,8 @@ final class DistortUITests: PaintUITestCase {
         // from where the band drag left it, not from where it was lifted. The window is wide enough
         // to hold the whole block at either row, so what separates them is the map and nothing else.
         let after = try settledProbe(canvas, window: region)
-        let top = inkedWidth(after, row: moved.y + 0.02, from: region.minX, to: region.maxX)
-        let bottom = inkedWidth(after, row: moved.y + 0.14, from: region.minX, to: region.maxX)
+        let top = inkedWidth(after, row: moved.y + blockHeight * 0.15, from: region.minX, to: region.maxX)
+        let bottom = inkedWidth(after, row: moved.y + blockHeight * 0.85, from: region.minX, to: region.maxX)
         XCTAssertGreaterThan(bottom, 0.12, "the bottom edge of the piece is still its full width")
         XCTAssertLessThan(top, bottom - 0.06,
                           "the committed piece is a trapezoid, which no affine transform of a "
