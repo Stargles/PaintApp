@@ -168,7 +168,12 @@ final class StreamLiveUITests: StreamUITestCase {
         openLayerPanel(app)
         app.staticTexts["layerPanel.row.0"].tap()
         closeLayerRail(app)
-        XCTAssertFalse(app.staticTexts["streamBar.stateLabel"].exists, "off the stream layer there is no bar")
+        // The bar's label stays in the accessibility tree ~1 s after the switch, with the bar already off
+        // the screen (screenshot, Dec 5), so an instant `exists` raced it — red alone since TODO 40 step 3.
+        // Waiting reads the end state the artist sees. (A cold first run can also lose the row tap and
+        // stay on the stream layer: BUGS.md, "StreamLive: a layer-row tap is lost".)
+        XCTAssertTrue(app.staticTexts["streamBar.stateLabel"].waitForNonExistence(timeout: 5),
+                      "off the stream layer there is no bar")
         laptop.show(.green)
         waitForPicture(.green, on: canvas, "the stream follows the computer from another layer")
 
