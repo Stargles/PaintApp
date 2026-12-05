@@ -144,4 +144,100 @@ final class InbetweenScrubBench: XCTestCase {
                          count, points, generate, pressMain, engineBuild, median(mint), median(render), median(ink)))
         }
     }
+
+
+    /// **What a guide costs (TODO 40 step 6, §12 R4), on the bench scenes**: the ball with its hand-drawn
+    /// arc; the cube and the arm with an arc from key A's middle to key C's, bowed up. For each: the
+    /// engine's build without and with the guide, a scrub step's engine frame without and with it (medians
+    /// of 20), and through the manager the guide's own Generate — `recordGuide` until the guided span
+    /// lands — and a scrub step on the guided in-between (mint on main, render off it). Read the
+    /// `INBETWEEN GUIDE |` lines.
+    func testGenerateAndScrubWithAGuideOnTheBenchScenes() throws {
+        let size = Self.canvas
+        for scene in ["ball", "cube", "arm", "ball", "cube", "arm"] {
+            let keys = try XCTUnwrap(InbetweenBenchScenes.keys(scene, canvas: size))
+            let black = CodableColor(red: 0, green: 0, blue: 0, alpha: 1)
+            let strokes = keys.prefix(2).map { key in
+                key.map { points in
+                    VectorStroke(id: UUID(), brush: TestBrushes.hardRound, color: black, size: 8, opacity: 1,
+                                 samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) },
+                                                        channels: .pressureOnly))
+                }
+            }
+            let guidePoints: [CGPoint]
+            if scene == "ball" {
+                guidePoints = InbetweenBenchScenes.ballGuide(canvas: size)
+            } else {
+                let a = Inbetween.centroid(keys[0].flatMap { $0 }), c = Inbetween.centroid(keys[1].flatMap { $0 })
+                let bow = CGPoint(x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 - size.height * 0.15)
+                guidePoints = (0..<40).map { i in
+                    let u = CGFloat(i) / 39
+                    return a * ((1 - u) * (1 - u)) + bow * (2 * u * (1 - u)) + c * (u * u)
+                }
+            }
+            let times = Inbetween.cumulativeArc(guidePoints).map { $0 / 800 }
+            let guide = Inbetween.Guide(points: guidePoints, times: times)
+            let a = strokes[0].map { VectorElement.stroke($0) }, c = strokes[1].map { VectorElement.stroke($0) }
+
+            func build(_ guides: [Inbetween.Guide]) -> (Double, InbetweenSpan) {
+                var best = Double.infinity, made: InbetweenSpan!
+                for _ in 0..<3 {
+                    let t0 = now()
+                    made = InbetweenSpan(keyA: a, keyC: c, guides: guides)
+                    best = min(best, now() - t0)
+                }
+                return (best, made)
+            }
+            func frames(_ span: InbetweenSpan) -> Double {
+                median((0..<20).map { step in
+                    let t = 0.025 + 0.95 * CGFloat(step) / 19
+                    let t0 = now()
+                    _ = span.ink(at: t)
+                    return now() - t0
+                })
+            }
+            let (plainBuild, plain) = build([])
+            let (guidedBuild, guided) = build([guide])
+
+            // Through the manager: the guide drawn on an in-between that has landed.
+            let manager = CanvasManager()
+            manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
+            manager.canvasSize = size
+            manager.streamCoordinator.startsClients = false
+            manager.addVectorLayer()
+            let layer = manager.currentLayerIndex
+            let cels = (0..<3).map { i in
+                Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: size), vector: .empty(size: size))
+            }
+            manager.layers[layer].cels = cels
+            for s in strokes[0] { cels[0].vector?.addStroke(s) }
+            for s in strokes[1] { cels[2].vector?.addStroke(s) }
+            manager.enterInterpolateMode()
+            for cel in [cels[0], cels[2]] { manager.toggleInterpolationReference(celID: cel.id, inLayer: manager.layers[layer].id) }
+            XCTAssertNil(manager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1))
+            manager.currentFrame = 4
+            XCTAssertTrue(manager.settleInbetweens(timeout: 120))
+            let drawn = now()
+            XCTAssertTrue(manager.recordGuide(points: guidePoints, times: times))
+            let pressMain = now() - drawn
+            XCTAssertTrue(manager.settleInbetweens(timeout: 120))
+            let generate = now() - drawn
+            var mint: [Double] = [], render: [Double] = []
+            let cel = manager.layers[layer].cels[1]
+            for step in 0..<20 {
+                let t = 0.025 + 0.95 * CGFloat(step) / 19
+                let m0 = now()
+                let content = try XCTUnwrap(manager.derivedCelContent(for: cel, atFrame: cel.startFrame, overridingT: t))
+                mint.append(now() - m0)
+                XCTAssertFalse(content.isProvisional)
+                let r0 = now()
+                XCTAssertNotNil(content.render(.preview))
+                render.append(now() - r0)
+            }
+            let points = (strokes[0] + strokes[1]).reduce(0) { $0 + $1.samples.count }
+            print(String(format: "INBETWEEN GUIDE | %@ | strokes %d+%d | points %5d | engine build %6.1f ms → %6.1f with the guide | engine frame %5.2f ms → %5.2f | guide drawn: generate %6.1f ms (main %5.2f) | scrub step, guided: mint on main %5.3f ms, render off main %6.1f ms (medians of 20)",
+                         scene, strokes[0].count, strokes[1].count, points, plainBuild, guidedBuild, frames(plain), frames(guided),
+                         generate, pressMain, median(mint), median(render)))
+        }
+    }
 }

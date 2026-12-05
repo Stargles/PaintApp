@@ -354,9 +354,10 @@ engine needs nothing new in the scene:
   open.
 - **Links add no data at all**: they are the strokes' own colour, which the strokes already store
   (§12 R3).
-- **Guides are the only authored data**, on the span's recipe: each a polyline with the stylus's timestamps,
-  in canvas space, attached by geometry when Generate runs (never by stroke or group ids). They add no
-  ink either.
+- **Guides are the only authored data**, on the span: each a polyline with the stylus's timestamps, in
+  canvas space, keyed by the span's two keys (`InterpolationGuide`, document-level, so every in-between
+  of the span follows it) and attached by geometry when Generate runs (never by stroke or group ids).
+  They add no ink either.
 - **Removed from the recipe**: `groups: [MotionGroupBinding]` (per-group lattices), `guideIDs`, and the
   per-group `spacing` override. The document loses `motionGroups` and `guideStrokes`; strokes lose
   `motionGroupID` (§6).
@@ -465,8 +466,7 @@ memory APIs it replaces (building on today's APIs would mean redoing the step af
 5. **Local edits** re-based onto the new motion (an edit stroke rides the nearest line's rigid-ink solve).
    Liquify at *t* is not re-based: it is not allowed on in-betweens (LIQUIFY.md §1). Needs step 3. — **M**
 6. **Guide tool and overlay** (R4): draw from the object in key A to where it lands, onion skin on,
-   stylus timestamps kept; the overlay on the canvas. UI in `CanvasView` and
-   `CanvasManager+Interpolation.swift`. — **M**
+   stylus timestamps kept; the overlay on the canvas. Built as §12 R4's last bullet says. — **M**
 7. *(No Link tool: R3 made the stroke colour the link, so there is nothing to build for it beyond
    step 1.)*
 8. **Polish from the owner's iPad test**: wipe window, fade windows, still thresholds. — **S–M**
@@ -609,6 +609,15 @@ engine and prototyped on the ball ([guide_ball.png](interpolation-v2/guide_ball.
 - *Result:* the ball follows the arc within 3–4 px of the arc's truth (3.4 px average, the same as
   the unguided ball against the straight truth). The same guide drawn slowing down eases the ball
   into the ground.
+- *In the app (step 6):* the interpolate bar's **Guide** button (on the Timing row, so only on an
+  in-between) arms the next canvas drag to draw a guide instead of ink, and stays armed; a tool that
+  does not draw (Fill, the eyedropper) gives way to the pen. The guide belongs to the **span** — the two
+  keys either side of the in-between at the playhead — so every in-between between them follows it
+  (`CanvasManager.interpolationGuides`, saved in the manifest, one undo step, in the scene recording).
+  The canvas draws the playhead span's guides dashed in teal, a dot where each starts and a ring where it
+  lands. **Clear Guides** drops the span's guides; there is no editing a guide in place (redraw it).
+  A guide is part of the span's cache key, so drawing or clearing one rebuilds the span off the main
+  thread, as a key edit does; scrub cost is unchanged (MEASURED in TODO 40's entry).
 - *Not yet:* turning the object to follow the path's direction (a thrown object pointing along its
   arc), and a guide that bends one line rather than moving a whole object. Both are natural options
   on the same mechanism.

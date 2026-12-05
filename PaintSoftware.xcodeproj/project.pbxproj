@@ -246,6 +246,7 @@
 		9C9543432049909D7A855421 /* EffectSliderLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B7D00D5BA7CF3BD03253EB /* EffectSliderLiveUITests.swift */; };
 		C642D0F20EB66540E2EA1639 /* OpacitySliderLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FCEA8E4238D113ACE696CD9 /* OpacitySliderLiveUITests.swift */; };
 		773E6F9FB60E77BB75297E16 /* DraftDragLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9D36EE7B7012F2953C3D9BD /* DraftDragLiveUITests.swift */; };
+		19EF559A3BA5DA80A31FBC6D /* InterpolationGuideUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A0CFFF083E232F37539228 /* InterpolationGuideUITests.swift */; };
 		8CAD360CB3166BC295839B6C /* InterpolationDragLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944364121B64F82B30EAEC40 /* InterpolationDragLiveUITests.swift */; };
 		8048C1A1E03363AE4D50F54F /* GraphCurveHoldUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA249AFFB6BE3F6D5DED18FA /* GraphCurveHoldUITests.swift */; };
 		2F5D3B0AEAFEB5359E8CE0CF /* GuideUnderLassoMoveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA035DAC01F130A020B02B65 /* GuideUnderLassoMoveUITests.swift */; };
@@ -1013,6 +1014,7 @@
 		03B7D00D5BA7CF3BD03253EB /* EffectSliderLiveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "EffectSliderLiveUITests.swift"; sourceTree = "<group>"; };
 		0FCEA8E4238D113ACE696CD9 /* OpacitySliderLiveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "OpacitySliderLiveUITests.swift"; sourceTree = "<group>"; };
 		F9D36EE7B7012F2953C3D9BD /* DraftDragLiveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "DraftDragLiveUITests.swift"; sourceTree = "<group>"; };
+		B7A0CFFF083E232F37539228 /* InterpolationGuideUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InterpolationGuideUITests.swift; sourceTree = "<group>"; };
 		944364121B64F82B30EAEC40 /* InterpolationDragLiveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "InterpolationDragLiveUITests.swift"; sourceTree = "<group>"; };
 		DA249AFFB6BE3F6D5DED18FA /* GraphCurveHoldUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "GraphCurveHoldUITests.swift"; sourceTree = "<group>"; };
 		DA035DAC01F130A020B02B65 /* GuideUnderLassoMoveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "GuideUnderLassoMoveUITests.swift"; sourceTree = "<group>"; };
@@ -1878,6 +1880,7 @@
 				0FCEA8E4238D113ACE696CD9 /* OpacitySliderLiveUITests.swift */,
 				F9D36EE7B7012F2953C3D9BD /* DraftDragLiveUITests.swift */,
 				944364121B64F82B30EAEC40 /* InterpolationDragLiveUITests.swift */,
+				B7A0CFFF083E232F37539228 /* InterpolationGuideUITests.swift */,
 				DA249AFFB6BE3F6D5DED18FA /* GraphCurveHoldUITests.swift */,
 				DA035DAC01F130A020B02B65 /* GuideUnderLassoMoveUITests.swift */,
 				97EAC0AFE8551C7BCB0784AF /* GuideEffectLogicTests.swift */,
@@ -2798,6 +2801,7 @@
 				C642D0F20EB66540E2EA1639 /* OpacitySliderLiveUITests.swift in Sources */,
 				773E6F9FB60E77BB75297E16 /* DraftDragLiveUITests.swift in Sources */,
 				8CAD360CB3166BC295839B6C /* InterpolationDragLiveUITests.swift in Sources */,
+				19EF559A3BA5DA80A31FBC6D /* InterpolationGuideUITests.swift in Sources */,
 				8048C1A1E03363AE4D50F54F /* GraphCurveHoldUITests.swift in Sources */,
 				2F5D3B0AEAFEB5359E8CE0CF /* GuideUnderLassoMoveUITests.swift in Sources */,
 				7A54F01C6DC3BFE5A6CB5C58 /* GuideEffectLogicTests.swift in Sources */,
