@@ -264,8 +264,21 @@ must merge first; L5 needs nothing else and can go any time.
   gestures found.
 - **Power defaults to 100 %** (`ToolProfile`).
 - **Pinch, Expand, Twirl** keep today's velocities and substeps; their pictures now come through the map. MEASURED
-  against the exact per-pixel composition (what the deleted solver computed): PLACEHOLDER_EXACT
-- **Per-tick commit at 5000²** PLACEHOLDER_TIMING
+  against the exact per-pixel composition (what the deleted solver computed; `LiquifyGrabLogicTests`, 480² drawing,
+  Round Soft / Round Hard / Streaky, simulator GPU, 2026-12-05): wherever the gesture does not squeeze the picture
+  (neighbouring texels' sources ≤ 2 px apart) the map's source is within **10⁻⁴ px** and the picture **within 1
+  level** — §8's bar, met there. Where a hard edge squeezes a band of source into a texel, the source is within
+  0.015 px and the picture within 3 levels: both are point samples of an aliased band. Push, same measure: calm
+  ≤ 0.041 px (Round Hard, beside the swept band), squeezed ≤ 0.36 px. GPU (Float) against the CPU reference
+  (double): ≤ 10⁻³ px where calm, 0.067 px beside a hard grab's band.
+- **Per-tick commit at 5000²** MEASURED (`LiquifyBench.testPerTickCommitAt5000Squared`, Release, iPad (9th
+  generation) simulator on this Mac's GPU, 2026-12-05, CPU 78 % idle before and 76 % after): a Round Soft size-300
+  100 % grab dragged 1,500 px; one tick's commit (`CelPixelSnapshot.liquified(by:in:)`: the whole field through a
+  fresh map, then the window's picture) takes a warm median of **14.6 ms** with 21 dabs in the field (662×302 window),
+  **33.8 ms** with 42 (1040×302) and **62.2 ms** with 84 (1796×302); the first take is 20–61 ms. The cost grows with the
+  gesture's length, because L2 still recomposes every dab on every tick. It passes 16 ms after about a quarter of
+  this stroke. L3's live lane (an incremental map, one batch per tick) is what brings it back under a frame. INFERRED: the
+  iPad 9's A13 GPU is slower than this Mac's, so the crossover comes sooner there.
 
 ## 9. Test plan
 
