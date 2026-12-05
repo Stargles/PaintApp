@@ -1,0 +1,180 @@
+import CoreGraphics
+import Foundation
+
+extension Inbetween {
+
+    /// The in-betweens of one span, from key A to key C (docs/INTERPOLATION_V2.md §4.1). `init` is
+    /// Generate: lines, matching, the rigid-ink factorisation and every sample's carry, worked out
+    /// once. `frame(at:)` is a scrub tick: one back-substitution and a few multiply-adds per stroke
+    /// sample, with no matching, factorising or embedding.
+    ///
+    /// A cache, never document truth (§4.3): rebuilt whenever either key changes. Not safe to evaluate
+    /// from two threads at once (the rigid-ink solve owns a `DeformFactorization`).
+    struct Engine {
+
+        /// Samples per matched stretch in the solve and the carry.
+        static let samplesPerPair = 33
+
+        let keyA: [Stroke], keyC: [Stroke]
+        /// The footprint cell and the drawing's size, which set every threshold.
+        let cell: CGFloat, diag: CGFloat
+        let linesA: [InkLine], linesC: [InkLine]
+        let lineOfStrokeA: [Int], lineOfStrokeC: [Int]
+        let pieces: Pieces
+        /// The matched stretches, after still lines were re-paired (R7).
+        let pairs: [LinePair]
+        let pairPiece: [Int]
+        let rigid: RigidInk
+        let rideA: [Ride], rideC: [Ride]
+        let guides: [GuideAttachment]
+        var handover: Handover
+        /// Each piece's sheet and its interpolation, only when nothing matched (`Ride.free`).
+        private let freeMotion: [(sheet: PieceSheet, interpolator: ARAPInterpolation.Interpolator?)]
+
+        init(keyA a: [Stroke], keyC c: [Stroke], guides: [Guide] = [], handover: Handover = Handover()) {
+            keyA = a; keyC = c
+            self.handover = handover
+            let m = Self.samplesPerPair
+            let (h, fa, fc) = Footprint.cell(for: a.map(\.points), c.map(\.points))
+            cell = h
+            let held = StrokeCarrier.heldStrokes(a, c)
+            (linesA, lineOfStrokeA) = InkLines.build(a, cell: h)
+            (linesC, lineOfStrokeC) = InkLines.build(c, cell: h)
+            let b = Inbetween.bounds(fa.pts + fc.pts)
+            diag = max(b.width, b.height, 50)
+            let pieces = Pieces(linesA, cell: h, diag: diag)
+            self.pieces = pieces
+
+            // Round 1: the whole drawing's similarity, steered by the colours drawn in both keys (each
+            // point moves like the colour centres near it, R3). Round 2: each piece's own sheet.
+            let sim = ARAPRegistration.similarityICP(source: fa.pts, target: PointCloudIndex(fc.pts), restarts: 1, allowScale: false)
+            let hints = LineMatcher.colourHints(linesA, linesC).map { ($0.a, $0.c - sim.applied(to: $0.a)) }
+            var prior: (Int, CGPoint) -> CGPoint = { _, p in
+                guard !hints.isEmpty else { return sim.applied(to: p) }
+                var w: CGFloat = 0, d = CGPoint.zero
+                for (q, r) in hints {
+                    let wk = 1 / max(Inbetween.dist(q, p) * Inbetween.dist(q, p), 25)
+                    w += wk; d = d + r * wk
+                }
+                return sim.applied(to: p) + d * (1 / w)
+            }
+            var pairs: [LinePair] = []
+            var sheets: [PieceSheet] = []
+            for _ in 0..<2 {
+                pairs = LineMatcher.match(linesA, linesC, prior: prior, diag: diag)
+                sheets = Self.sheets(pairs, linesA: linesA, linesC: linesC, pieces: pieces, fallback: sim)
+                let pieceOfLine = pieces.pieceOfLine, fitted = sheets
+                prior = { i, p in fitted[pieceOfLine[i]].map(p) }
+            }
+            pairs = RigidInk.repairStill(pairs, linesA: linesA, linesC: linesC, samples: m, diag: diag, cell: h)
+            self.pairs = pairs
+            pairPiece = pairs.map { pieces.pieceOfLine[$0.a] }
+            rigid = RigidInk(pairs: pairs, linesA: linesA, linesC: linesC, pairPiece: pairPiece,
+                             pieceCount: pieces.count, samples: m, diag: diag, cell: h)
+
+            let carryA = StrokeCarrier.carries(a, lineOfStroke: lineOfStrokeA, lines: linesA, pairs: pairs, inA: true, samples: m, cell: h)
+            let carryC = StrokeCarrier.carries(c, lineOfStroke: lineOfStrokeC, lines: linesC, pairs: pairs, inA: false, samples: m, cell: h)
+            let needsFree = !(carryA + carryC).allSatisfy { $0 != nil }
+            freeMotion = needsFree ? sheets.map { ($0, ARAPInterpolation.Interpolator(from: $0.rest, to: $0.fitted)) } : []
+            let fm = freeMotion, lineOfA = lineOfStrokeA, pieceOfLine = pieces.pieceOfLine
+            func ride(_ s: Stroke, _ i: Int, _ carry: [Carry]?, isHeld: Bool, inA: Bool) -> Ride {
+                if isHeld { return .held }
+                if let carry { return .carried(carry) }
+                if inA {
+                    let piece = pieceOfLine[lineOfA[i]]
+                    return .free(piece: piece, embedding: fm[piece].sheet.rest.embedInRest(s.points))
+                }
+                let mid = s.points[s.points.count / 2]
+                let piece = fm.indices.min { k, l in
+                    fm[k].sheet.fitted.vertices.map { Inbetween.dist($0, mid) }.min()! < fm[l].sheet.fitted.vertices.map { Inbetween.dist($0, mid) }.min()!
+                } ?? 0
+                return .free(piece: piece, embedding: fm[piece].sheet.fitted.embedInCurrent(s.points))
+            }
+            rideA = a.indices.map { ride(a[$0], $0, carryA[$0], isHeld: held.a.contains($0), inA: true) }
+            rideC = c.indices.map { ride(c[$0], $0, carryC[$0], isHeld: held.c.contains($0), inA: false) }
+
+            let pairPiece = self.pairPiece, (sa, sc) = (rigid.a, rigid.c)
+            let pieceOfSample = sa.indices.map { pairPiece[$0 / m] }
+            self.guides = guides.compactMap { GuideAttachment($0, samplesA: sa, samplesC: sc, pieceOfSample: pieceOfSample) }
+        }
+
+        /// Each piece's smooth sheet, fitted from its matched stretches (16 samples each).
+        private static func sheets(_ pairs: [LinePair], linesA: [InkLine], linesC: [InkLine], pieces: Pieces,
+                                   fallback: Similarity) -> [PieceSheet] {
+            (0..<pieces.count).map { pi in
+                var src: [CGPoint] = [], dst: [CGPoint] = []
+                for p in pairs where pieces.pieceOfLine[p.a] == pi {
+                    for k in 0..<16 {
+                        let u = CGFloat(k) / 15
+                        src.append(linesA[p.a].at(p.sA(u))); dst.append(linesC[p.c].at(p.sC(u)))
+                    }
+                }
+                let ink = linesA.indices.filter { pieces.pieceOfLine[$0] == pi }.flatMap { linesA[$0].curve }
+                return PieceSheet(ink: ink, src: src, dst: dst, fallback: fallback)
+            }
+        }
+
+        // MARK: - Evaluation
+
+        /// One stroke at `t`: its points and a per-point opacity (1 = full strength).
+        struct PlacedStroke: Equatable {
+            /// Which key the stroke comes from, and its index there.
+            var fromA: Bool
+            var index: Int
+            var points: [CGPoint]
+            var opacity: [CGFloat]
+        }
+
+        /// The drawing at `t ∈ 0…1`: every stroke of key A, then every stroke of key C, each placed and
+        /// with its opacity. At 0 it is key A exactly (C's strokes invisible), at 1 key C exactly.
+        func frame(at t: CGFloat) -> [PlacedStroke] {
+            let m = Self.samplesPerPair
+            var solved = rigid.positions(at: t)
+            // Guides move each guided piece so its centre is on the guide at t, after the solve, so the
+            // piece still turns and squashes by itself and pieces the guide does not hold stay put.
+            if !guides.isEmpty {
+                var offset = [Int: CGPoint]()
+                for g in guides {
+                    let o = g.offset(at: t, solved: solved)
+                    for pc in g.pieces { offset[pc] = o }
+                }
+                for i in solved.indices { if let o = offset[pairPiece[i / m]] { solved[i] = solved[i] + o } }
+            }
+            // Each stretch's normals at t.
+            var normals = [CGPoint](repeating: .zero, count: solved.count)
+            for k in pairs.indices {
+                for i in 0..<m {
+                    let d = Inbetween.unit(solved[k * m + min(i + 1, m - 1)] - solved[k * m + max(i - 1, 0)])
+                    normals[k * m + i] = Inbetween.normal(d)
+                }
+            }
+            func place(_ cr: Carry) -> CGPoint {
+                let x = cr.u * CGFloat(m - 1)
+                let i = min(Int(x), m - 2), f = x - CGFloat(i), base = cr.pair * m
+                let p = Inbetween.lerp(solved[base + i], solved[base + i + 1], f)
+                let n = Inbetween.lerp(normals[base + i], normals[base + i + 1], f)
+                return p + n * cr.d + CGPoint(x: n.y, y: -n.x) * cr.ext
+            }
+            let lattices = freeMotion.map { $0.interpolator?.lattice(at: t) ?? $0.sheet.rest }
+            let goneA = handover.unmatchedA(t), goneC = handover.unmatchedC(t)
+            func placed(_ s: Stroke, _ i: Int, _ ride: Ride, inA: Bool) -> PlacedStroke {
+                switch ride {
+                case .held:
+                    return PlacedStroke(fromA: inA, index: i, points: s.points,
+                                        opacity: [CGFloat](repeating: inA ? 1 : 0, count: s.points.count))
+                case .carried(let cs):
+                    return PlacedStroke(fromA: inA, index: i, points: cs.map(place), opacity: cs.map { cr in
+                        if cr.loose { return inA ? goneA : goneC }
+                        let c = handover.showC(at: cr.u, t: t)
+                        return inA ? 1 - c : c
+                    })
+                case .free(let piece, let embedding):
+                    return PlacedStroke(fromA: inA, index: i, points: lattices[piece].warp(embedding),
+                                        opacity: [CGFloat](repeating: inA ? goneA : goneC, count: s.points.count))
+                }
+            }
+            return keyA.indices.map { placed(keyA[$0], $0, rideA[$0], inA: true) }
+                + keyC.indices.map { placed(keyC[$0], $0, rideC[$0], inA: false) }
+        }
+    }
+}
