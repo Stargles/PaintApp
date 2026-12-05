@@ -29,7 +29,7 @@ proof of current format: it legitimately predates these repairs.
 Exported **256 packages: 10 Projects, 228 Backups, 18 Trash**. Every relative path and per-package
 byte count matched the device index: **3,180 package files / 567,855,190 bytes**. A second device
 index had identical paths, titles and sizes. Index-only export then cleared the temporary device
-copies; the app was relaunched normally. Export evidence: `~/PaintWork/s51-cleanup/current-library/`.
+copies; the app was relaunched normally. (Export evidence deleted.)
 
 A temporary simulator test used current production decoders/validators, never the repair services,
 against every package: **2,181 cels, 1,565 vector sidecars, 95,350 strokes, 1,955 fills, 93 streams**.
@@ -42,8 +42,7 @@ pose conditions and ignored retired fields. Input SHA inventory before/after was
 
 Focused retirement logic: 117/117; latest current-stream/storage/restore gates: 25/25. Four deliberate
 validation faults went red, and restored source passed. Actual exporter source and exact new XCTest
-methods: Mac baseline/restored 4/4, five deliberate faults red. Raw logs remain under
-`~/PaintWork/s51-cleanup/{repair-qualification,export-qualification}/`.
+methods: Mac baseline/restored 4/4, five deliberate faults red. (Raw logs: evidence deleted.)
 
 Final fast **Debug and Release each passed 5,251 total = 5,247 passed + 4 skipped**, zero failures,
 matching the 254-class static census. Full-suite static census is 5,833; three private static
@@ -59,7 +58,7 @@ Native raw and2160×1620 orientation-only view are retained; no test adapter or 
 Both owned simulators were deleted after qualification.
 
 The full UI suite and physical gestures were not repeated for this cleanup. The prior unchanged
-Liquify/input/rendering qualification remains indexed under `~/PaintWork/s50-liquify/`; this change
+Liquify/input/rendering qualification stands (evidence deleted); this change
 alters saved-file startup/restore validation and the diagnostic copy helper. Every tracked source,
 resource and project file (723) is frozen for final device-build comparison. No temporary audit or
 orientation adapter remains in the source.
@@ -70,8 +69,7 @@ Merged/pushed runtime cleanup in `bcd7a6af`. Normal Release clean/build succeede
 match, strict deep signature verifies, profile expires2026-10-30T00:18:54Z (October29 evening Toronto),
 over six days remaining at install. Installed `Starg.PaintSoftware` without uninstall/reset. iOS denied
 the initial launch solely because the device locked; after the owner unlocked, normal launch with
-**no test arguments** succeeded and **PID53501 was observed alive**. Both raw launch attempts remain
-in `~/PaintWork/s51-cleanup/final-release/` with install/signature/status records.
+**no test arguments** succeeded and **PID53501 was observed alive**. (Launch and install records: evidence deleted.)
 
 Owner is now asleep; no more device interaction remains. The completed cleanup item was removed whole
 from TODO in the runtime merge. All remaining asks are deferred or await owner participation/briefs.

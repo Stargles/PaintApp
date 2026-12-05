@@ -2203,7 +2203,7 @@ TODO (154), `recording-20261009-234428.jsonl`. MEASURED there (iPad 9, Release, 
 `CanvasManager.livePose` (not published); `onLivePoseMoved → showMovingBands`, `renderTreeAndPoses(…holding:)`; the lift
 writes once through `setPoseChannelTracks`/`poseDelta(replacing:of:)`, one undo step. MEASURED **Release**, iPad Pro 13" M4
 sim, 95–98 % idle, rotation node 40 pt at 20 pt/s (~70 ticks / 1.98 s), two docs (cold start; the owner's
-`evidence-153/1.paintproj`: 2048×1024, eight layers, two folders):
+scene, 2048×1024, eight layers, two folders):
 
 | per drag tick | before (`cc46aef`) | after |
 |---|---|---|
@@ -2250,7 +2250,7 @@ orange momentarily with 0 input."* Idle windows (per 2 s): main ~33 % busy (`mai
 `storeDecode`, 31 `renderLanded`, one thumbnail, one `updateUIView`, a 43–46 ms spike. **Cause:** a stream element on a
 hidden layer in a hidden folder in a 16-frame cel was still fed and settled (`commitStreamFrames` moved
 `documentVersion`), so 16 frames re-dirtied, the thumbnail redrew and the editor re-passed — all bookkeeping (the key did
-not move). MEASURED iPad Pro 13" M4 sim, the owner's scene (`evidence-153/1.paintproj`), `tools/stream/fake-streamer.py
+not move). MEASURED iPad Pro 13" M4 sim, the owner's scene (above, §24.3), `tools/stream/fake-streamer.py
 --pattern` with ffmpeg stop/start (1.2 / 1.4 s), no touch, windows 10–30 s after open; device not measured (main thread ~9×
 quicker here than the A13):
 
@@ -2467,7 +2467,7 @@ supports only playback/edit/recolour/effect (unknown modes silently run playback
 | 4096² | 9 | 2 | 1 | 612 / 1541 MB |
 | 2048×1024 | 100 | 2 | 2 | 119 / 304 MB |
 
-Reports `~/PaintWork/s49-device-probes/playback-s49-7cf3245-effect-4096-20261014-103113.json`, `-2048x1024-20261014-103217.json`.
+(Evidence deleted.)
 
 ### 30.7 Physical iPad completion of the held-control checks (2026-10-15)
 
@@ -2486,8 +2486,7 @@ fill three; only opacity graded; all exit 0, zero failed bakes, no trace overflo
 
 4096² effect went 9/100 → **99/100**, peak 1541 → 801 MB (one take each, not a ratio). The trace includes scene build and
 bakes, so growth is not drag growth; shape/fill surface presentations are **not measured** (not zero); no device before-build
-for opacity/shape/fill. Raw: `~/PaintWork/s49-device-probes/README-after-20261015.md`, `s49-after-device-summary.json`,
-`playback-s49-f813346-after-*-1015*.json`. Completes (179)'s physical checks.
+for opacity/shape/fill. (Evidence deleted.) Completes (179)'s physical checks.
 
 ## 31. A colour picker's tick rebuilt the whole picker, and the Wheel was 14,400 rectangles (2026-10-13)
 
@@ -2555,7 +2554,7 @@ Thirty per-swatch `canvasContextMenu`s are still the costliest thing to build (o
 
 ## 32. A smart shape's handle drag stamped a canvas-sized picture on main twice a tick (2026-10-13)
 
-TODO (179) commit 8 (`s48-179-throttle-assessment.md`): `updateInteractiveShape` sent `objectWillChange` per tick and every
+TODO (179) commit 8 (assessment deleted): `updateInteractiveShape` sent `objectWillChange` per tick and every
 pass stamped the collapsed stroke on main into a canvas-sized texture handed to CA as a new `UIImage`, twice a tick. Now a
 tick writes the draft tier and tells the canvas; `ShapeOverlayView` stamps `CanvasManager.shapeInk` off main into a
 canvas-sized `WindowSurfaceView` pair (first picture `presentFirst`). MEASURED **Release**, iPad 9 sim, `-probeMode shape`:
@@ -2696,7 +2695,7 @@ inverse against four actual `CelPixelSnapshot.liquifiedPatch` calls per brush:
 Eight production pictures byte-identical to scalar; 18 smaller fixtures keep their native hashes, source bits and
 evaluation totals, no failed solves. Medians are 19.1 % / 23.3 % of scalar — batching retained. **Simulator producer cost, not
 iPad gesture latency**; the long patterned window still takes seconds (the earlier Debug slowdown stands as a Debug
-observation). Records: `~/PaintWork/s50-liquify/producer-release-1/{verified-cost.json,records.txt,cost.xcresult}`.
+observation). (Evidence deleted.)
 
 ## 36. Bounded transformed raster filter — session 49 qualification
 
@@ -2706,7 +2705,7 @@ The sampler is the owner's premultiplied **Lanczos3** in global source/output co
 (`C = 57.404123086773`, the total variation of L''). At `s <= 1/32`, replacing N by A/s changes the two-axis normalised/
 clamped colour by **< 0.009 of one RGBA8 step** (Float arithmetic has its own one-step tolerance); above that, direct
 normalisation sums < 192 weights an axis. External Double sweep
-(`~/PaintWork/s49-liquify-logs/raster/sampler/normalization-sweep.cpp`): 257 phases × ten scales 1/32–1/100000 (2,570),
+(evidence deleted): 257 phases × ten scales 1/32–1/100000 (2,570),
 max scaled error **1.03e-7**; smallest scales at Double roundoff (allowed 1e-11). Native tests compare against a Double
 oracle at 1/32, 0.0307, 1/64 with fractional alpha, requiring exact full/window bytes.
 
@@ -2731,12 +2730,12 @@ engine/pipeline creation, not separately profiled); first whole 38.75 ms. 100 wi
 below baseline (37,798,536 → 31,359,624, peak 39,764,616). The rejected virtual provider retained ~230 MiB. Validation:
 Debug 20/20, Release 21/21 (11 sampler, 9 warp-agreement, benchmark); original 8 sampler methods red under committed faults,
 3 new ones isolated Mac fault proof; 11 restored Mac tests pass. Full gates on the combined app were the integration
-owner's. Evidence: `~/PaintWork/s49-liquify-logs/raster/sampler/QUALIFICATION.md`.
+owner's. (Evidence deleted.)
 
 ### Physical native adapter — MEASURED 2026-10-23
 
 **Release, owner's iPad 9** (iPadOS 26.6.2), **1/1 passed**, first and alone (CPU/thermal quietness not sampled; HEAD1739397
-vs d64c7fe differ in docs; 753 hashes matched). Evidence `~/PaintWork/s50-liquify/physical-benchmark-2/`. 2048×1024
+vs d64c7fe differ in docs; 753 hashes matched). (Evidence deleted.) 2048×1024
 fractional-alpha at 0.73 with rotation; 448×448 affected window: **428.577 ms process-cold**, warm **17.177–18.066** (median
 17.898); whole 1624×1024 **105.100 ms**; patched window **17.238 ms**. Native component costs, not startup/latency. Untimed
 request counts:
@@ -2750,7 +2749,7 @@ request counts:
 Footprint 19,924,328 before cold, 25,036,136 after four warm, 81,987,000 with oracles live (not a retention test). All pixel
 assertions passed; 138,804 fully covered window pixels agree with the whole; six PNGs inspected, held = committed (an
 initially blank batch display was a tool artefact). Physical app qualification
-(`~/PaintWork/s50-liquify/physical-liquify-1/`): **2/2** from frozen Release build 4 — unseeded vector and raster Push moved
+(evidence deleted): **2/2** from frozen Release build 4 — unseeded vector and raster Push moved
 ink while held, one Undo restored, raster Redo/save/cold reopen preserved; seven iPad 9 screenshots inspected. Not
 touch-to-display latency or an artwork-size envelope.
 
@@ -2768,7 +2767,7 @@ medians:
 | 300 | 30.065562 ms | 0.660208 ms | 0.021959 |
 | 1000 | 334.923917 ms | 2.900656 ms | 0.008661 |
 
-Evidence: `~/PaintWork/s54-final-qualification/vector-mend-independent-proof/raster-ordering-paired-cost/prepared-run02/`.
+(Evidence deleted.)
 
 ## Canonical Tap candidate cost — 2026-10-26
 
@@ -2793,8 +2792,7 @@ The image miss built a local eight-vertex hull for every distant stamp. **Ruled:
 conservative admission in the existing `BoundsDabTarget` using the current + previous quad before allocating, retaining the
 predecessor on rejection, falling through when a bound is not finite; keep the shared hull/body predicates; **no new cached
 index, state or global Quad rewrite**; re-measure the same cases. The admission is in `BoundsDabTarget`
-(`VectorLayer.swift`, read 2026-12-05); **no after-change measurement is recorded.** Evidence:
-`~/PaintWork/s54-final-qualification/native/tap-ui6-benchmark1-e2e20c9a-run01/`, `native/tap-benchmark-release1-e2e20c9a-run01`.
+(`VectorLayer.swift`, read 2026-12-05); **no after-change measurement is recorded.** (Evidence deleted.)
 
 ## Native vector eraser window — October 28 component check
 
@@ -2803,7 +2801,7 @@ each). **1,117 marks into a 57,408-pixel window** against a full-scene reference
 parity, no canvas-sized render, no second scratch. Work/allocation counts for this fixture, not retained memory or iPad
 latency. (Three separate fixture failures in the 291 batch were fixed by `cf` selected 11, which passed with 13 fault
 controls.) **Owed:** paired Release cost and device/system memory; Mode 3 uses its async full-canvas path and gets no
-inferred crash fix. Evidence: `~/PaintWork/s55-recorded-regressions/eraser-native-preview-normal291-d034036f/`.
+inferred crash fix. (Evidence deleted.)
 
 ## 37. One memory budget — SCHEDULER.md stage 3 (2026-11-21)
 

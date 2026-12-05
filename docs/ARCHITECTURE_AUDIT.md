@@ -8,7 +8,7 @@ features, especially the interpolation overhaul, remain deferred.
 ## Evidence and scope
 
 Initial source review is pinned to fill revision265e588e. The external inventory, coverage checklist,
-source traces and detailed proposals are under `~/PaintWork/s54-architecture-audit/`. Some files are
+source traces and detailed proposals are gone (evidence deleted). Some files were
 inventory-only; review those before closing the repository-wide task. Read PERFORMANCE.md before
 optimizing. Count resident pictures/bytes and measure real-time changes at2048×1024 first,4096² stress.
 
@@ -35,7 +35,6 @@ coverage from filenames/tests. Later whole TimelineRulerLabels/TimelineTrackExte
 ruler/zoom callers found no new demonstrated defect (1297lines; known O(cels) bound rebuild remains).
 Remaining candidates are discovery-wire/socket ownership, Windows resource callers and small
 presentation/viewport owners. Existing qualified renderer/transport seams stay closed.
-Evidence: s54-architecture-audit/coverage-ledger-reconciliation-6b1a1b56/receipt-v2.json (0add88b4).
 
 
 ## Current findings and qualification
@@ -58,10 +57,7 @@ Evidence: s54-architecture-audit/coverage-ledger-reconciliation-6b1a1b56/receipt
 | Brush preview identity/budget | Exact BrushPreviewKey/row result identity and existing8MiB actual-image LRU/pressure owner. |422/first29-gap8; A→B→A UI individually passed676 and3 pictures LOOKed. Whole676 was not green. Final whole classes remain. |
 | Vector undo | One VectorUndoCost/UndoBudget prices actual retained payload; generic swaps live in +Undo; stroke Undo uses the edited cel identity. | Original accounting847/52; distinct wrong-cel fix1c passed70/public4/3logic+1public controls, rootLOOK4; harvested d709. Final assembled gates remain. |
 
-Detailed reconciliation and pinned inputs:
-`~/PaintWork/s54-architecture-audit/status-reconciliation-91940f52/` (receiptbcc5cca9).
-Earlier source traces/qualified ledgers stay under `~/PaintWork/s54-architecture-audit/` and their
-original component directories. Historical results are not retagged to current code.
+The detailed reconciliation, source traces and ledgers are gone (evidence deleted). Historical results are not retagged to current code.
 
 ## Genuine remaining work
 
@@ -72,8 +68,7 @@ original component directories. Historical results are not retagged to current c
 - Finish current-source Tap combined checks. Canonical correction3219c8b4 is integrated. Historical
   normal37 logic +6 UI +1 benchmark passed,17 actual controls exposed23 accepted assertions, and
   Release1 benchmark passed at75607279. Later relevant files changed; final current-source normal/
-  Release checks remain. Do not reopen the stale unrun15-control proposal. Reconciliation:
-  `~/PaintWork/s55-recorded-regressions/menu-card-and-tap-status-20261029.md`.
+  Release checks remain. Do not reopen the stale unrun15-control proposal.
 - Finish the native opacity-gesture experiment and subsequent colour workflows without loosening
   outcomes. Existing observations establish a native slider setup miss, not a blend-product defect.
 - Finish current-format damaged-text cold recovery, consumer UI and final integration. Qualified
@@ -86,7 +81,7 @@ original component directories. Historical results are not retagged to current c
 A separate source-only review of installed6fb→499017c7 covered the25 changed production paths
 (+396/−815) and found no demonstrated duplicate owner, band-aid or abandoned module. It reused actual
 retirement/capacity/strict-text/numeric/Undo receipts. It is not a whole-codebase correctness guarantee
-or another runtime pass (external benchmark-image-manager-peer-026276cf-499017c7, receipt2a174969).
+or another runtime pass.
 
 ## Current limits
 
