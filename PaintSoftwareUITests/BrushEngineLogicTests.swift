@@ -1673,25 +1673,6 @@ final class BrushEngineLogicTests: XCTestCase {
         XCTAssertFalse(small.isNull)
     }
 
-    /// **A window's origin sits on the mip grid, however the stroke wanders.** The held picture and the
-    /// base are minified through mip chains built over their own origins, so an origin off the grid
-    /// filters the same ink to a different edge (`StrokeScratch.mipGrid`). A stroke started and grown
-    /// at odd pixels, left and up, has the window re-placed at every growth.
-    func testTheScratchWindowOriginStaysOnTheMipGrid() {
-        let scratch = StrokeScratch(canvasSize: CGSize(width: 2048, height: 2048), role: .additive)
-        for step in 0..<120 {
-            let point = CGPoint(x: 1501 - CGFloat(step) * 7, y: 1203 - CGFloat(step) * 5)
-            scratch.stampCircle(at: point, radius: 5, color: .black, alpha: 1, hardness: 1, blendMode: .normal)
-            let window = scratch.windowRect
-            XCTAssertEqual(window.minX.truncatingRemainder(dividingBy: StrokeScratch.mipGrid), 0,
-                           "the window \(window) starts off the mip grid after dab \(step)")
-            XCTAssertEqual(window.minY.truncatingRemainder(dividingBy: StrokeScratch.mipGrid), 0,
-                           "the window \(window) starts off the mip grid after dab \(step)")
-        }
-        XCTAssertTrue(scratch.windowRect.contains(scratch.dirtyRect ?? .null),
-                      "and every dab is still inside the window it was stamped into")
-    }
-
     /// **A straight line gets a band, not a square.** The window used to outset *both* axes by half
     /// its own **longer** side, so the first growth squared the box and every growth after doubled
     /// it in both directions whatever shape the stroke was. MEASURED on the owner's iPad 9 at

@@ -657,29 +657,11 @@ nonisolated final class StrokeScratch: DabTarget {
         if !windowRect.isNull, windowRect.contains(onCanvas) { return windowRect }
         let wanted = windowRect.isNull ? rect : windowRect.union(rect)
         let held = windowRect.isNull ? CGSize.zero : windowRect.size
-        let next = Self.onMipGrid(wanted.insetBy(dx: -Self.pad(held: held.width, wanted: wanted.width),
-                                                 dy: -Self.pad(held: held.height, wanted: wanted.height))
-            .integral).intersection(canvas)
+        let next = wanted.insetBy(dx: -Self.pad(held: held.width, wanted: wanted.width),
+                                  dy: -Self.pad(held: held.height, wanted: wanted.height))
+            .integral.intersection(canvas)
         guard next.width >= 1, next.height >= 1 else { return nil }
         return next
-    }
-
-    /// **Where a window's origin may fall: a multiple of this many canvas pixels.**
-    ///
-    /// The window is shown minified, through a trilinear filter, whenever the canvas is shown smaller
-    /// than its pixels — an upright iPad 9 fits 2,048 px into 810 pt — and Core Animation builds that
-    /// mip chain over the *window*, so mip level n's texels start at the window's origin. Off a multiple
-    /// of 2ⁿ they straddle the canvas-sized base's level-n texels, and the same ink filters to a different
-    /// edge in the held picture than in the base that replaces it: MEASURED 20 of 255 at a stroke's edge
-    /// (`UnlandedInkUITests`), the stroke going soft while held and sharp as its render lands. A multiple
-    /// of 32 keeps five levels in phase, down to 1/32 — a 16384² canvas fitted to that iPad.
-    static let mipGrid: CGFloat = 32
-
-    /// `rect` with its origin moved out to the mip grid; its far edges stay where they were.
-    static func onMipGrid(_ rect: CGRect) -> CGRect {
-        let minX = (rect.minX / mipGrid).rounded(.down) * mipGrid
-        let minY = (rect.minY / mipGrid).rounded(.down) * mipGrid
-        return CGRect(x: minX, y: minY, width: rect.maxX - minX, height: rect.maxY - minY)
     }
 
     /// How far one axis is outset when the window is rebuilt. `held` is what that axis measures now
