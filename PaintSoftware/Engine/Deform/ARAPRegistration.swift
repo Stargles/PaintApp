@@ -538,27 +538,19 @@ enum ARAPRegistration {
                           target: target, refined: false)
         }
 
-        for _ in 0..<max(1, options.iterations) {
+        let constraintTargets = allConstraints.map(\.target)
+        let solved = ARAPSolve.solve(
+            rest: rest, factorization: factorization, start: current.vertices,
+            iterations: max(1, options.iterations), convergence: options.convergenceDistance,
+            anchors: .fixed(initialVertices)) { vertices in
             var targets: [CGPoint] = []
             if cloudRowCount > 0 {
-                targets = matchTargets(for: current.warp(drivingEmbedding), in: target,
+                targets = matchTargets(for: rest.withVertices(vertices).warp(drivingEmbedding), in: target,
                                        outlierMultiple: options.outlierMultiple)
             }
-            targets.append(contentsOf: allConstraints.map(\.target))
-
-            // Local step: each triangle's best rotation taking its rest shape to its current one.
-            let transforms = DeformFactorization
-                .triangleTransforms(topology: rest, source: rest.vertices, target: current.vertices)
-                .map { $0.polar.rotation }
-
-            guard let solved = factorization.solve(transforms: transforms, dataTargets: targets,
-                                                   anchors: initialVertices) else { break }
-            let moved = zip(solved, current.vertices).map { a, b in
-                max(abs(a.x - b.x), abs(a.y - b.y))
-            }.max() ?? 0
-            current = rest.withVertices(solved)
-            if moved < options.convergenceDistance { break }
+            return targets + constraintTargets
         }
+        current = rest.withVertices(solved.vertices)
 
         return finish(lattice: current, similarity: fitted, embedding: embedding,
                       target: target, refined: true)

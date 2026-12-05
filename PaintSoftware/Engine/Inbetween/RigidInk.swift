@@ -67,12 +67,8 @@ extension Inbetween {
             if let fac = DeformFactorization(vertexCount: rest.vertexCount,
                                              edges: DeformFactorization.edgeTerms(topology: rest, source: rest.vertices, weight: w),
                                              dataRows: rows, anchorWeights: [CGFloat](repeating: 1e-6, count: rest.vertexCount)) {
-                for _ in 0..<15 {
-                    let rot = DeformFactorization.triangleTransforms(topology: rest, source: rest.vertices, target: cur.vertices)
-                        .map { $0.polar.rotation }
-                    guard let s = fac.solve(transforms: rot, dataTargets: dst, anchors: initial) else { break }
-                    cur = rest.withVertices(s)
-                }
+                cur = rest.withVertices(ARAPSolve.solve(rest: rest, factorization: fac, start: initial,
+                                                        iterations: 15, anchors: .fixed(initial)) { _ in dst }.vertices)
             }
             fitted = cur
         }

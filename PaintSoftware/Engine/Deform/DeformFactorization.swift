@@ -311,11 +311,15 @@ final class DeformFactorization {
     /// `source` is the shape the energy calls "rest": the axis-aligned grid when registering, and
     /// keyframe A's deformed lattice when interpolating. All three edges of each triangle are
     /// included rather than the usual two, which costs nothing and keeps the stencil symmetric.
-    static func edgeTerms(topology: Lattice, source: [CGPoint], weight: CGFloat = 1) -> [DeformEdgeTerm] {
+    ///
+    /// `cells`, when given, keeps only the triangles of those cells: ink that does not touch then bends
+    /// as separate islands (Puppet, PUPPET_WARP.md §3.2). Triangle indices stay `topology.triangles`'.
+    static func edgeTerms(topology: Lattice, source: [CGPoint], weight: CGFloat = 1,
+                          cells: Set<Int>? = nil) -> [DeformEdgeTerm] {
         let triangles = topology.triangles
         var terms: [DeformEdgeTerm] = []
         terms.reserveCapacity(triangles.count * 3)
-        for (t, tri) in triangles.enumerated() {
+        for (t, tri) in triangles.enumerated() where cells?.contains(tri.cell) ?? true {
             for (i, j) in [(tri.a, tri.b), (tri.b, tri.c), (tri.c, tri.a)] {
                 terms.append(DeformEdgeTerm(i: i, j: j, triangle: t,
                                             restDelta: CGPoint(x: source[j].x - source[i].x,

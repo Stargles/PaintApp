@@ -435,7 +435,7 @@ struct Lattice: Equatable {
     /// property callers should be able to rely on exactly, not approximately.
     private func relaxingNewRing(pinning original: Lattice, iterations: Int) -> Lattice {
         guard iterations > 0 else { return self }
-        let restVertices = (0..<vertexCount).map { restVertex(at: $0) }
+        let restVertices = restConfiguration.vertices
         var pinnedWeights = [CGFloat](repeating: 1e-6, count: vertexCount)
         for row in 0...original.rows {
             for col in 0...original.cols {
@@ -448,14 +448,8 @@ struct Lattice: Equatable {
             dataRows: [], anchorWeights: pinnedWeights) else { return self }
 
         var out = self
-        for _ in 0..<iterations {
-            let transforms = DeformFactorization
-                .triangleTransforms(topology: self, source: restVertices, target: out.vertices)
-                .map { $0.polar.rotation }
-            guard let solved = factorization.solve(transforms: transforms, dataTargets: [],
-                                                   anchors: out.vertices) else { break }
-            out.vertices = solved
-        }
+        out.vertices = ARAPSolve.solve(rest: self, factorization: factorization, start: vertices,
+                                       iterations: iterations, anchors: .current) { _ in [] }.vertices
         for row in 0...original.rows {
             for col in 0...original.cols {
                 out.vertices[(row + 1) * (cols + 1) + (col + 1)] =
