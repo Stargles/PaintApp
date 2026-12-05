@@ -44,10 +44,11 @@ final class InbetweenEngineLogicTests: XCTestCase {
     }
 
     /// The cube's two keys are two valid turns: the engine reads the shorter one, and a drawn middle
-    /// key is how the artist says the longer (§12 R3).
+    /// key is how the artist says the longer (§12 R3). 2.55 against the prototype's 2.9: a top edge that
+    /// slides along itself partly reads as still (R7), and the rest of its match now stays matched.
     func testCubeReadsAsTheShorterTurnAndAMiddleKeySaysOtherwise() {
         let cube = F.scene("cube")
-        XCTAssertEqual(F.meanScore(engine(cube).frame(at:), truth: F.cubeLinesShortWay), 2.9, accuracy: 0.3)
+        XCTAssertEqual(F.meanScore(engine(cube).frame(at:), truth: F.cubeLinesShortWay), 2.55, accuracy: 0.3)
         let mid = F.cubeMiddleKey()
         let first = Inbetween.Engine(keyA: cube.keyA, keyC: mid), second = Inbetween.Engine(keyA: mid, keyC: cube.keyC)
         let score = F.meanScore({ t in t < 0.5 ? first.frame(at: t * 2) : second.frame(at: (t - 0.5) * 2) }, truth: cube.truth)
@@ -236,6 +237,35 @@ final class InbetweenEngineLogicTests: XCTestCase {
     }
 
     // MARK: - Turning
+
+    /// **A line that is still at one end and turns at the other bends; it does not cross-fade** (TODO 40
+    /// step 3's picture bench). The bench's arm: each side is one stroke from shoulder to wrist, the
+    /// upper arm stays where it was and the forearm turns 80° about the elbow. R7's re-pairing found the
+    /// still upper arm and cut the side's whole match down to it, so the forearm lost its partner: key
+    /// A's straight forearm stayed put fading out, key C's bent one faded in where it ends (19.4 px from
+    /// the truth; 99–146 px at its worst). The still stretch is pinned and the rest stays matched.
+    func testAnArmStillAtTheShoulderBendsAtTheElbow() {
+        let canvas = CGSize(width: 2048, height: 2048)
+        let keys = InbetweenBenchScenes.keys("arm", canvas: canvas)!
+        let e = Inbetween.Engine(keyA: keys[0].map { Inbetween.Stroke(points: $0, colour: F.ink) },
+                                 keyC: keys[1].map { Inbetween.Stroke(points: $0, colour: F.ink) })
+        let truth: (CGFloat) -> [[CGPoint]] = { t in
+            InbetweenBenchScenes.arm(bend: InbetweenBenchScenes.armBend * t, canvas: canvas).map { Inbetween.resample($0, step: 4) }
+        }
+        let score = F.meanScore({ e.frame(at: $0) }, truth: truth)
+        XCTAssertLessThan(score, 9, "the arm's in-betweens lie near the truth (19.4 px when the forearm cross-faded)")
+        for t in [0.25, 0.5, 0.75] as [CGFloat] {
+            let lines = truth(t).flatMap { $0 }
+            var worst: CGFloat = 0
+            for s in e.frame(at: t) {
+                for (p, o) in zip(s.points, s.opacity) where o > 0.5 {
+                    worst = max(worst, lines.map { Inbetween.dist($0, p) }.min()!)
+                }
+            }
+            XCTAssertLessThan(worst, 60, "t \(t): no visible ink is left where a key drew the forearm (3 % of the canvas)")
+        }
+        assertKeysExact(e, "bench arm")
+    }
 
     func testAStraightLineNeverFlipsEndForEnd() {
         // Drawn the opposite way round in key C.

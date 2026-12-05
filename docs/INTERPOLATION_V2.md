@@ -303,6 +303,9 @@ on all five scenes.
    its key-C copy is never shown. A matched pair whose A ink lies on its C line (every sample within
    ~2 ink widths) is re-paired over the stretch the two share and *pinned* in the solve: it does not
    move, turn or scale, and its neighbours bend around it. Re-sketching a still line counts as still.
+   Only the still stretch is pinned: the rest of the match stays matched (step 3's bench arm, one stroke
+   a side from shoulder to wrist, upper arm still, forearm bent 80°, cross-faded its forearm at 19.4 px
+   while the pair was cut down to the still half; 7.6 px once the rest stayed matched).
 6. **Rigid ink, and a rigid layout.** The matched centreline samples of the whole drawing are the
    vertices of one graph. Edges run along each line and to the nearest samples of other lines in the
    same piece, at full strength, so an arm keeps its thickness. Weaker edges (a tenth of the strength)

@@ -216,10 +216,15 @@ extension Inbetween {
         /// A line drawn in the same place in both keys (sketched twice, so its stretch ends differ a
         /// little) must not slide along itself: re-pair it point to point by projection over the
         /// stretch both keys drew, so the still test in `init` sees it and pins it (R7).
+        ///
+        /// Only the still stretch is re-paired. What the match held on either side of it stays matched
+        /// as its own stretch, when both keys drew enough of it: an arm still at the shoulder and bent
+        /// at the elbow is one line whose upper half is pinned and whose forearm still turns. Cut down
+        /// to the still half, the forearm had no partner and cross-faded in place (R2) instead of bending.
         static func repairStill(_ pairs: [LinePair], linesA: [InkLine], linesC: [InkLine],
                                 samples m: Int, diag: CGFloat, cell h: CGFloat) -> [LinePair] {
             let still = stillDistance(diag: diag, cell: h)
-            var out = pairs
+            var out = pairs.map { [$0] }
             for k in pairs.indices where !linesA[pairs[k].a].closed && !linesC[pairs[k].c].closed {
                 let p = pairs[k], la = linesA[p.a], lc = linesC[p.c]
                 // Where along A's stretch does A's ink lie on C's line (inside it, not past its ends)?
@@ -237,12 +242,23 @@ extension Inbetween {
                 var q = p
                 q.a0 = on[best.0].sa; q.a1 = on[best.1].sa; q.c0 = on[best.0].sc; q.c1 = on[best.1].sc
                 guard la.length * abs(q.a1 - q.a0) >= 4 * h, abs(q.c1 - q.c0) > 1e-3 else { continue }
-                if (0..<m).allSatisfy({ i in
+                guard (0..<m).allSatisfy({ i in
                     let u = CGFloat(i) / CGFloat(m - 1)
                     return Inbetween.dist(la.at(q.sA(u)), lc.at(q.sC(u))) < still
-                }) { out[k] = q }
+                }) else { continue }
+                // The match before and after the still stretch, kept where it is a real stretch in both
+                // keys running the match's way (a sketch's overhang past one key's end is not).
+                var before = p, after = p
+                before.a1 = q.a0; before.c1 = q.c0
+                after.a0 = q.a1; after.c0 = q.c1
+                func moving(_ r: LinePair) -> Bool {
+                    let lA = la.length * abs(r.a1 - r.a0), lC = lc.length * abs(r.c1 - r.c0)
+                    return lA >= 4 * h && lC >= 4 * h && abs(log(lA / lC)) < 0.8
+                        && (r.a1 - r.a0) * (p.a1 - p.a0) > 0 && (r.c1 - r.c0) * (p.c1 - p.c0) > 0
+                }
+                out[k] = (moving(before) ? [before] : []) + [q] + (moving(after) ? [after] : [])
             }
-            return out
+            return out.flatMap { $0 }
         }
 
         /// An undirected edge, stored low index first.
