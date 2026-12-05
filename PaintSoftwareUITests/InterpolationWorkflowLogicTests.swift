@@ -304,10 +304,9 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
             recipe: recipe, at: 0.5, content: manager.interpolationContentProvider,
             subject: manager.layers[1].cels[1].vector?.elements ?? []))
 
-        XCTAssertEqual(half.forwardWeight, 1)
-        XCTAssertEqual(half.backwardWeight, 0)
-        XCTAssertTrue(half.backward.isEmpty, "a reprojection has no second set")
-        XCTAssertEqual(half.forward.compactMap(\.stroke).count, 1)
+        XCTAssertTrue(half.ink.allSatisfy { $0.opacity == [1] }, "every element at full strength")
+        XCTAssertEqual(half.ink.count, 1, "a reprojection is the subject alone: no second key")
+        XCTAssertEqual(half.ink.compactMap(\.element.stroke).count, 1)
     }
 
     /// **A screen stream is reference, and an in-between is a picture the document keeps**
@@ -327,8 +326,8 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         let evaluated = try XCTUnwrap(InterpolationEvaluator.evaluate(
             recipe: recipe, at: 0.5, content: manager.interpolationContentProvider, subject: subject))
 
-        XCTAssertEqual(evaluated.forward.compactMap(\.stream).count, 0, "no stream in the in-between")
-        XCTAssertEqual(evaluated.forward.compactMap(\.stroke).count, 1, "and the drawing is evaluated as ever")
+        XCTAssertEqual(evaluated.displayList.compactMap(\.stream).count, 0, "no stream in the in-between")
+        XCTAssertEqual(evaluated.displayList.compactMap(\.stroke).count, 1, "and the drawing is evaluated as ever")
     }
 
     /// The claim the mechanism has to earn: sliding `t` **moves** the drawing, and it moves it the
@@ -346,7 +345,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
             let e = try XCTUnwrap(InterpolationEvaluator.evaluate(
                 recipe: recipe, at: t, content: manager.interpolationContentProvider,
                 subject: subject))
-            let xs = e.forward.compactMap(\.stroke).flatMap { $0.samples.map(\.x) }
+            let xs = e.displayList.compactMap(\.stroke).flatMap { $0.samples.map(\.x) }
             return xs.reduce(0, +) / CGFloat(max(1, xs.count))
         }
         let atZero = try meanX(at: 0), atOne = try meanX(at: 1), atHalf = try meanX(at: 0.5)
@@ -996,14 +995,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
             t: 0.5)
         XCTAssertNil(manager.interpolatedImage(forCel: cels[1].id, inLayer: manager.layers[1].id),
                      "One reference is not enough to interpolate between")
-    }
-
-    /// The toggle has to reach the evaluator, or item 5 is a switch that does nothing.
-    func testTheThicknessFadeToggleReachesTheEvaluatorOptions() {
-        let manager = manager()
-        XCTAssertEqual(manager.interpolationOptions.thicknessFade, .none)
-        manager.interpolationThicknessFade = true
-        XCTAssertEqual(manager.interpolationOptions.thicknessFade, .weighted(exponent: 1))
     }
 
     // MARK: - Undo

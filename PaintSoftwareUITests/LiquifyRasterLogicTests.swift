@@ -1023,7 +1023,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         var erase = VectorStroke(brush: TestBrushes.hardRound, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 5, opacity: 0.6,
             samples: StrokeSamples([VectorSample(x: 24, y: 22), VectorSample(x: 28, y: 26)], channels: .pressureOnly))
         erase.composite = .erase
-        let evaluation = InterpolationEvaluator.Evaluation(forward: [.image(a)], backward: [.image(b)], localEdits: [.stroke(erase)], forwardWeight: 0.37, backwardWeight: 0.63)
+        let evaluation = InterpolationEvaluator.Evaluation(ink: [.init(element: .image(a), opacity: [1]), .init(element: .image(b), opacity: [0.63])], localEdits: [.stroke(erase)])
         let window = CGRect(x: 17, y: 13, width: 28, height: 30)
         let full = try XCTUnwrap(InterpolationEvaluator.composite(evaluation, size: size))
         let crop = UIGraphicsImageRenderer(size: window.size, format: PixelOps.transparentFormat()).image { _ in full.draw(at: CGPoint(x: -window.minX, y: -window.minY)) }

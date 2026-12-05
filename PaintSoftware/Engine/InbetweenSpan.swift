@@ -1,0 +1,243 @@
+import CoreGraphics
+import Foundation
+
+/// **One span of an in-between, from key A to key C, as the app holds it** — the bridge between the
+/// document's display lists and `Inbetween.Engine` (docs/INTERPOLATION_V2.md §4.4, TODO 40 step 3).
+///
+/// Built once, off the main thread, by Generate (`InbetweenCache`); evaluated on every scrub tick by
+/// `ink(at:)`, which is the engine's `frame(at:)` and nothing else: no matching, factorising or
+/// embedding. A cache, never document truth (§4.3): it is keyed by the two keys' content versions and
+/// thrown away when either moves, so nothing in the document refers to it.
+///
+/// **Thread-safe.** The engine's rigid-ink solve owns one sparse factorisation that must not be used by
+/// two threads at once, so `ink(at:)` holds a lock around it. Only workers evaluate (the scrub's host,
+/// the bake, Commit's job): the main thread never calls `ink(at:)`, so it never waits on the lock
+/// (SCHEDULER.md rule 1).
+nonisolated final class InbetweenSpan: @unchecked Sendable {
+
+    /// The two keys' display lists, as the span was built from them.
+    let keyA: [VectorElement]
+    let keyC: [VectorElement]
+    /// Nil when either key has no stroke: everything fades (A out, C in) where it was drawn.
+    private let engine: Inbetween.Engine?
+    /// Engine stroke → index into `keyA` / `keyC`.
+    private let strokeElementsA: [Int], strokeElementsC: [Int]
+    /// Anything but a stroke drawn identically in both keys (same id and value): shown from A at full
+    /// strength on every frame, C's copy never (R7's rule, for what the engine does not carry).
+    private let stillA: Set<Int>, stillC: Set<Int>
+    private let handover: Inbetween.Handover
+    private let lock = NSLock()
+
+    /// **What the span holds, for the memory manager** (SCHEDULER.md rule 5). INFERRED, not measured:
+    /// per stroke point the engine keeps the point, its carry (pair, u, d, ext) and its line's footprint
+    /// share, ~96 bytes; plus a fixed allowance for lines, the matched samples and the factorisation.
+    let bytes: Int
+    /// The memory manager's grant for `bytes`, held as long as the span is (released with it).
+    var grant: MemoryBudget.Grant?
+
+    /// The colour key an eraser rides under: no paint colour has it (`Inbetween.colourKey` is ≥ 0), so
+    /// erasers never join drawn lines and pair only with erasers (§12 R3's rule, applied to the composite).
+    static let eraserColour = -1
+
+    convenience init(keyA: [VectorElement], keyC: [VectorElement], handover: Inbetween.Handover = Inbetween.Handover()) {
+        self.init(keyA: keyA, keyC: keyC, handover: handover, checkpoint: {})
+    }
+
+    init(keyA: [VectorElement], keyC: [VectorElement], handover: Inbetween.Handover = Inbetween.Handover(),
+         checkpoint: () throws -> Void) rethrows {
+        self.keyA = keyA
+        self.keyC = keyC
+        self.handover = handover
+        let (strokesA, indexA) = Self.strokes(of: keyA)
+        let (strokesC, indexC) = Self.strokes(of: keyC)
+        strokeElementsA = indexA
+        strokeElementsC = indexC
+        if strokesA.isEmpty || strokesC.isEmpty {
+            engine = nil
+        } else {
+            engine = try Inbetween.Engine(keyA: strokesA, keyC: strokesC, handover: handover, checkpoint: checkpoint)
+        }
+        var stillA = Set<Int>(), stillC = Set<Int>()
+        var otherC: [UUID: Int] = [:]
+        for (index, element) in keyC.enumerated() where element.stroke == nil { otherC[element.id] = index }
+        for (index, element) in keyA.enumerated() where element.stroke == nil {
+            if let match = otherC[element.id], keyC[match] == element { stillA.insert(index); stillC.insert(match) }
+        }
+        self.stillA = stillA
+        self.stillC = stillC
+        let points = (strokesA + strokesC).reduce(0) { $0 + $1.points.count }
+        bytes = 64 * 1024 + 96 * points
+    }
+
+    /// The engine's reading of a display list: every stroke's centre line and its colour (§12 R3).
+    static func strokes(of elements: [VectorElement]) -> (strokes: [Inbetween.Stroke], elements: [Int]) {
+        var strokes: [Inbetween.Stroke] = [], indices: [Int] = []
+        for (index, element) in elements.enumerated() {
+            guard case .stroke(let stroke) = element, !stroke.samples.isEmpty else { continue }
+            let colour = stroke.composite == .erase ? eraserColour
+                : Inbetween.colourKey(red: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue)
+            strokes.append(Inbetween.Stroke(points: stroke.samples.positions, colour: colour))
+            indices.append(index)
+        }
+        return (strokes, indices)
+    }
+
+    /// **The span at `t ∈ 0…1`**: key A's elements, then key C's, each placed and with its strength —
+    /// one opacity per sample for a stroke (the wipe, R1; unmatched ink's fade, R2), one for anything
+    /// else. At 0 it is key A exactly and at 1 key C exactly, bit for bit: the endpoints are the keys'
+    /// own elements, not a solve that lands near them.
+    func ink(at t: CGFloat) -> [InterpolationEvaluator.ShownInk] {
+        if t <= 0 { return keyA.map { .init(element: $0, opacity: [1]) } + keyC.map { .init(element: $0, opacity: [0]) } }
+        if t >= 1 { return keyA.map { .init(element: $0, opacity: [0]) } + keyC.map { .init(element: $0, opacity: [1]) } }
+        var shownA = keyA.enumerated().map { index, element in
+            InterpolationEvaluator.ShownInk(element: element, opacity: [stillA.contains(index) ? 1 : handover.unmatchedA(t)])
+        }
+        var shownC = keyC.enumerated().map { index, element in
+            InterpolationEvaluator.ShownInk(element: element, opacity: [stillC.contains(index) ? 0 : handover.unmatchedC(t)])
+        }
+        if let engine {
+            lock.lock()
+            let frame = engine.frame(at: t)
+            lock.unlock()
+            for placed in frame {
+                let index = placed.fromA ? strokeElementsA[placed.index] : strokeElementsC[placed.index]
+                let source = placed.fromA ? keyA[index] : keyC[index]
+                guard case .stroke(var stroke) = source else { continue }
+                let element: VectorElement
+                if placed.points == stroke.samples.positions {
+                    // Not moved (held ink, R7): the key's own element, untouched.
+                    element = source
+                } else {
+                    // A piece of a split stroke draws its parent's walk (`DabLattice`); the engine places
+                    // only the piece's own samples, so the piece draws those.
+                    stroke.lattice = nil
+                    element = .stroke(VectorGeometryMap.stroke(stroke) { _ in placed.points })
+                }
+                let shown = InterpolationEvaluator.ShownInk(element: element, opacity: placed.opacity)
+                if placed.fromA { shownA[index] = shown } else { shownC[index] = shown }
+            }
+        }
+        return shownA + shownC
+    }
+}
+
+/// **The in-between spans the document's recipes need, built off the main thread** — Generate as one
+/// cancellable job per span on the scheduler (SCHEDULER.md rules 4 and 5; INTERPOLATION_V2 §4.4).
+///
+/// Keyed by the span's two keys **and their content versions** (`Key`): a key edit is a different key,
+/// so the stale span is never shown, and a request for it supersedes the job still building the old
+/// one (latest wins, by `Slot`: the same two cels). Main-thread only (the app's default isolation); the spans it hands out are safe on
+/// any thread. A span's memory is admitted whole before it is built (`MemoryBudget.admit`) and held
+/// with it; an R2 build the budget refuses is dropped holding nothing and asked for again by the next
+/// Generate or key edit.
+final class InbetweenCache {
+
+    /// Which two keys: the cels each reads. A job for a slot supersedes the one before it.
+    struct Slot: Hashable {
+        let a: [CelRef]
+        let c: [CelRef]
+    }
+
+    /// One referenced cel's content: its vector canvas and that canvas's version.
+    struct Version: Hashable {
+        let owner: UUID?
+        let version: Int
+    }
+
+    /// Which two keys at which content: a slot plus every referenced cel's version.
+    struct Key: Hashable {
+        let slot: Slot
+        let versions: [Version]
+    }
+
+    private enum State {
+        case building(Key)
+        case ready(Key, InbetweenSpan)
+        case refused(Key)
+    }
+
+    private var states: [Slot: State] = [:]
+    /// Most recently used last; ready spans past `capacity` are let go (their grants with them).
+    private var recency: [Slot] = []
+    /// How many ready spans are kept: the in-betweens on screen and around the playhead, not a scene.
+    static let capacity = 24
+
+    /// The lane every build and Commit runs on, one at a time in the order asked (`Job.group`): spans
+    /// are never built two at once, and a Commit runs after the builds asked before it.
+    static let group: AnyHashable = "inbetween"
+
+    private let scheduler: Scheduler
+    private let budget: MemoryBudget
+    /// Called on the main thread when a span lands — the canvas re-resolves its derivations.
+    var onLanded: () -> Void = {}
+
+    /// Generates started (a build submitted), landed, and dropped as stale — what a test reads.
+    private(set) var built = 0
+    private(set) var landed = 0
+
+    init(scheduler: Scheduler = .shared, budget: MemoryBudget = .shared) {
+        self.scheduler = scheduler
+        self.budget = budget
+    }
+
+    /// Whether any span is being built — what the bar's "working" state shows.
+    var isBuilding: Bool { states.values.contains { if case .building = $0 { return true } else { return false } } }
+
+    /// The ready span for `key`, or nil — and when it is not ready, a build is asked for (once per key:
+    /// a building or refused key is not resubmitted unless `force`). `jobClass` is the build's class:
+    /// an answer when the artist just pressed Generate, R2 when a render found a span missing.
+    func span(for key: Key, keyA: @autoclosure () -> [VectorElement], keyC: @autoclosure () -> [VectorElement],
+              jobClass: JobClass = .soon, force: Bool = false) -> InbetweenSpan? {
+        touch(key.slot)
+        switch states[key.slot] {
+        case .ready(let k, let span) where k == key: return span
+        case .building(let k) where k == key: return nil
+        case .refused(let k) where k == key && !force: return nil
+        default: break
+        }
+        submit(key, keyA: keyA(), keyC: keyC(), jobClass: jobClass)
+        return nil
+    }
+
+    private func submit(_ key: Key, keyA: [VectorElement], keyC: [VectorElement], jobClass: JobClass) {
+        states[key.slot] = .building(key)
+        built += 1
+        let budget = self.budget
+        // Latest wins by slot: a build for the same two cels at older content is cancelled here (it stops
+        // at its next stage, and its landing is dropped).
+        scheduler.submit(Job(key: JobKey("inbetween", key.slot), jobClass: jobClass, name: "generate in-between",
+                             visible: true, group: Self.group, work: { context -> InbetweenSpan? in
+            try context.checkpoint()
+            // The whole peak, asked for once before the build holds anything (rule 5).
+            let estimate = 64 * 1024 + 96 * (keyA + keyC).reduce(0) { $0 + ($1.stroke?.samples.count ?? 0) }
+            guard let grant = budget.admit(estimate, as: jobClass) else { return nil }
+            let span = try InbetweenSpan(keyA: keyA, keyC: keyC, checkpoint: context.checkpoint)
+            span.grant = grant
+            return span
+        }, land: { [weak self] span in
+            MainActor.assumeIsolated { self?.land(key, span) }
+        }))
+    }
+
+    private func land(_ key: Key, _ span: InbetweenSpan?) {
+        guard case .building(let k) = states[key.slot], k == key else { return }
+        states[key.slot] = span.map { .ready(key, $0) } ?? .refused(key)
+        landed += 1
+        trim()
+        onLanded()
+    }
+
+    private func touch(_ slot: Slot) {
+        if let index = recency.lastIndex(of: slot) { recency.remove(at: index) }
+        recency.append(slot)
+    }
+
+    private func trim() {
+        var ready = recency.filter { if case .ready = states[$0] { return true } else { return false } }
+        while ready.count > Self.capacity {
+            let slot = ready.removeFirst()
+            states[slot] = nil
+            recency.removeAll { $0 == slot }
+        }
+    }
+}

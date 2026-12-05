@@ -85,7 +85,8 @@ extension CanvasManager {
                 for ref in reference.cels { content[ref] = interpolationContentProvider(ref) }
             }
             recipeSnapshot = LiquifyRecipeSnapshot(recipe: recipe, content: content,
-                guides: guides(driving: recipe), options: interpolationOptions)
+                guides: guides(driving: recipe), options: interpolationOptions,
+                spans: inbetweenSpans(of: recipe, jobClass: .answer).spans)
         }
         return LiquifySession(projectID: projectID, layerID: layerID, celID: cel.id, vector: cel.vector,
                               renderSource: cel.vector?.freeze(quality: .full),
@@ -110,7 +111,7 @@ extension CanvasManager {
             var recipe = old.recipe
             recipe.deformations.append(session.gesture)
             recipeSnapshot = LiquifyRecipeSnapshot(recipe: recipe, content: old.content, guides: old.guides,
-                                                  options: old.options)
+                                                  options: old.options, spans: old.spans)
         }
         let procedure = LiquifyProcedure(deformation: session.gesture,
             selectedIDs: session.selectedIDs, poses: session.poses,

@@ -597,7 +597,6 @@ extension CanvasManager {
 
     var interpolationOptions: InterpolationEvaluator.Options {
         var options = InterpolationEvaluator.Options()
-        options.thicknessFade = interpolationThicknessFade ? .weighted(exponent: 1) : .none
         // Only inside the mode: a group left muted must not follow the artist out and quietly
         // blank part of every export.
         options.hiddenGroups = isInterpolateMode ? hiddenMotionGroups : []
@@ -606,7 +605,6 @@ extension CanvasManager {
 
     /// `interpolationOptions` with solo/mute forced off — required for any evaluation written to the
     /// document (today, Commit), since baking with a group muted would delete that content for good.
-    /// `thicknessFade` is kept: it's a rendering choice, not a filter.
     var interpolationCommitOptions: InterpolationEvaluator.Options {
         var options = interpolationOptions
         options.hiddenGroups = []
@@ -710,22 +708,22 @@ extension CanvasManager {
     /// **Generate** — attach a recipe deriving this cel from the flagged keyframes. Does not write a
     /// display list into the cel: an in-between is derived, never stored, so moving the slider is a
     /// parameter change, not a regeneration. Baking is the separate, one-way **Commit** action.
-    /// Registration runs here — an ARAP fit per reference, synchronous, so
-    /// `isRegisteringInterpolation` brackets it for the caller. Returns the refusal reason, or nil.
+    ///
+    /// The recipe lands at once (one undo step); the spans it needs are built off the main thread as
+    /// answers (`InbetweenCache`, TODO 40 step 3), cancelled if a key changes first, and the frame shows
+    /// the nearer key, faded, until they land. Reproject still registers its lattice here, synchronously
+    /// (step 5 re-bases it). Returns the refusal reason, or nil.
     @discardableResult
     func interpolate(mode: InterpolationMode, layerIndex: Int, celIndex: Int) -> InterpolationRefusal? {
         if let refusal = interpolationRefusal(mode: mode, layerIndex: layerIndex, celIndex: celIndex) {
             return refusal
         }
         let keyframes = interpolationKeyframes
-        isRegisteringInterpolation = true
-        defer { isRegisteringInterpolation = false }
-
-        let provider = interpolationContentProvider
-        let frames = keyframes.map { Self.registrationFrame(of: $0.cels.flatMap(provider)) }
 
         // Reproject registers the cel's own drawing, not the keyframes' parts; no grouping runs.
         if mode == .reproject {
+            let provider = interpolationContentProvider
+            let frames = keyframes.map { Self.registrationFrame(of: $0.cels.flatMap(provider)) }
             let subject = Self.registrationFrame(of: layers[layerIndex].cels[celIndex].vector?.elements ?? [])
             guard let binding = Self.registerReprojection(subject: subject, frames: frames) else {
                 return .nothingToReproject
@@ -739,17 +737,12 @@ extension CanvasManager {
             return nil
         }
 
-        let registration = Self.registerGroups(frames: frames, existing: motionGroups)
-
-        let recipe = InterpolationRecipe(references: keyframes, t: 0.5, mode: mode,
-                                         groups: registration.bindings)
-        // `withInterpolationUndo`: `StructureSnapshot` shares canvases rather than copying them, so
-        // the structure bracket would restore the recipe but leave the tags on.
-        withInterpolationUndo(label: .interpolate, touching: interpolationReferenceCanvases) {
-            motionGroups.append(contentsOf: registration.invented)
-            applyMotionGroupTags(registration.assignments, to: keyframes)
+        let recipe = InterpolationRecipe(references: keyframes, t: 0.5, mode: mode)
+        withInterpolationUndo(label: .interpolate) {
             layers[layerIndex].cels[celIndex].interpolation = recipe
         }
+        _ = inbetweenSpans(of: recipe, jobClass: .answer, force: true)
+        isRegisteringInterpolation = inbetweens.isBuilding
         return nil
     }
 
@@ -798,8 +791,7 @@ extension CanvasManager {
 
     /// **Generate/Reproject as the bar presses them** — act on the playhead, creating the block if
     /// there is not one there yet. The block and recipe land as one undo step: `addCel` and
-    /// `interpolate` both defer to an enclosing bracket, so the outer bracket here is all it takes —
-    /// it must be the interpolation bracket, not the structure one, since registration tags strokes.
+    /// `interpolate` both defer to an enclosing bracket, so the outer bracket here is all it takes.
     @discardableResult
     func interpolateAtPlayhead(mode: InterpolationMode) -> InterpolationRefusal? {
         if let refusal = interpolationRefusalAtPlayhead(mode: mode) { return refusal }
@@ -809,7 +801,7 @@ extension CanvasManager {
         }
         let frame = currentFrame
         var result: InterpolationRefusal? = nil
-        withInterpolationUndo(label: .interpolate, touching: interpolationReferenceCanvases) {
+        withInterpolationUndo(label: .interpolate) {
             guard addCel(layerIndex: layerIndex, startFrame: frame, frameCount: 1),
                   let celIndex = activeCelIndex(inLayer: layerIndex, atFrame: frame) else {
                 result = .notAVectorLayer
@@ -825,46 +817,61 @@ extension CanvasManager {
     /// **Commit** — bake the frame this cel currently derives at into ordinary content and drop the
     /// recipe. One-way and explicit, but undoable. Also the missing link for Reproject on an
     /// in-between: a `.generate` cel stores no strokes of its own, so Generate → Commit → Reproject
-    /// is how it becomes reposable. Lossy at an interior `t` (`t = 0`/`t = 1` are bit-exact) — see
-    /// `InterpolationEvaluator.flattened` for why. Returns the refusal reason, or nil on success.
+    /// is how it becomes reposable. At `t = 0`/`t = 1` the keys come back bit for bit.
+    ///
+    /// **An answer off the main thread** (SCHEDULER.md rules 1–2): the frame is evaluated on the
+    /// in-between lane and lands as one undo step, unless the cel, its recipe or a key changed first
+    /// (then it is dropped: stale). Refused while the spans are still being built. Returns the refusal
+    /// reason, or nil when the commit is on its way.
     @discardableResult
     func commitInterpolation(layerIndex: Int, celIndex: Int) -> InterpolationRefusal? {
-        guard layers.indices.contains(layerIndex),
-              layers[layerIndex].cels.indices.contains(celIndex),
-              let canvas = layers[layerIndex].cels[celIndex].vector else { return .notAVectorLayer }
-        guard let recipe = layers[layerIndex].cels[celIndex].interpolation else { return .nothingToCommit }
+        if let refusal = commitRefusal(layerIndex: layerIndex, celIndex: celIndex) { return refusal }
+        let cel = layers[layerIndex].cels[celIndex]
+        guard let recipe = cel.interpolation, let canvas = cel.vector else { return .nothingToCommit }
+        let layerID = layers[layerIndex].id, celID = cel.id
         // The cel's own display list is the subject for reprojection, ignored for generation.
         let subject = recipe.mode == .reproject ? canvas.elements : []
+        let (spans, keys) = inbetweenSpans(of: recipe, jobClass: .answer)
+        var content: [CelRef: [VectorElement]] = [:]
+        for ref in recipe.referencedCels { content[ref] = interpolationContentProvider(ref) }
+        let guides = guides(driving: recipe)
         // `interpolationCommitOptions`: committing with a group muted would delete content for good.
-        guard let evaluation = InterpolationEvaluator.evaluate(
-            recipe: recipe, at: recipe.t, content: interpolationContentProvider,
-            subject: subject, guides: guides(driving: recipe),
-            options: interpolationCommitOptions)
-        else { return .interpolationNotEvaluable }
-
-        let baked = InterpolationEvaluator.flattened(evaluation)
-        // `withInterpolationUndo`: the structure bracket would restore the recipe but none of the ink.
-        withInterpolationUndo(label: .commitInterpolation, touching: [canvas]) {
-            canvas.elements = baked
-            canvas.bumpVersion()
-            layers[layerIndex].cels[celIndex].interpolation = nil
-        }
+        let options = interpolationCommitOptions
+        pendingInterpolationCommits += 1
+        Scheduler.shared.submit(Job(key: JobKey("interpolation.commit", UUID()), jobClass: .answer,
+                                    name: "commit in-between", group: InbetweenCache.group, work: { context in
+            try context.checkpoint()
+            return InterpolationEvaluator.evaluate(recipe: recipe, at: recipe.t, content: { content[$0] ?? [] },
+                subject: subject, guides: guides, options: options, spans: spans).map(InterpolationEvaluator.flattened)
+        }, land: { [weak self] baked in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pendingInterpolationCommits -= 1
+                // Stale: the cel, its recipe or a key moved while the frame was being made.
+                guard let baked, let at = self.celIndices(forCel: celID, inLayer: layerID),
+                      let now = self.layers[at.layer].cels[at.cel].interpolation,
+                      now.contentFingerprint == recipe.contentFingerprint, now.references == recipe.references,
+                      self.inbetweenSpans(of: now).keys == keys,
+                      let target = self.layers[at.layer].cels[at.cel].vector, target === canvas else { return }
+                // `withInterpolationUndo`: the structure bracket would restore the recipe but none of the ink.
+                self.withInterpolationUndo(label: .commitInterpolation, touching: [target]) {
+                    target.elements = baked
+                    target.bumpVersion()
+                    self.layers[at.layer].cels[at.cel].interpolation = nil
+                }
+            }
+        }))
         return nil
     }
 
-    /// Whether `commitInterpolation` would succeed, without performing it. Shares every check
-    /// including the evaluation. Runs `evaluate`, an ARAP solve per motion group, so it is too
-    /// expensive for a SwiftUI `body` — call only from an event handler.
+    /// Whether `commitInterpolation` would be accepted, without performing it: cheap enough for an
+    /// event handler (no evaluation). A Generate in-between whose spans have not landed is not ready.
     func commitRefusal(layerIndex: Int, celIndex: Int) -> InterpolationRefusal? {
         guard layers.indices.contains(layerIndex),
               layers[layerIndex].cels.indices.contains(celIndex),
-              let canvas = layers[layerIndex].cels[celIndex].vector else { return .notAVectorLayer }
+              layers[layerIndex].cels[celIndex].vector != nil else { return .notAVectorLayer }
         guard let recipe = layers[layerIndex].cels[celIndex].interpolation else { return .nothingToCommit }
-        let subject = recipe.mode == .reproject ? canvas.elements : []
-        guard InterpolationEvaluator.evaluate(recipe: recipe, at: recipe.t,
-                                              content: interpolationContentProvider,
-                                              subject: subject, guides: guides(driving: recipe),
-                                              options: interpolationCommitOptions) != nil
+        guard recipe.isWellFormed, !inbetweenSpans(of: recipe, jobClass: .answer).spans.contains(where: { $0 == nil })
         else { return .interpolationNotEvaluable }
         return nil
     }
@@ -1381,53 +1388,95 @@ extension CanvasManager {
         guard recipe.isWellFormed else { return nil }
 
         let t = overrideT ?? recipe.t
+        let references = recipe.referencedCels
+        func source(_ ref: CelRef) -> VectorCanvas? {
+            guard let at = celIndices(forCel: ref.celID, inLayer: ref.layerID) else { return nil }
+            return (cels[ref.celID] ?? layers[at.layer].cels[at.cel]).vector
+        }
+        var resolved: [CelRef: [VectorElement]] = [:]
+        for ref in references { resolved[ref] = source(ref)?.elements ?? [] }
+        let content: InterpolationEvaluator.ContentProvider = { resolved[$0] ?? [] }
+        let size = canvasSize
+
+        // A Generate in-between is drawn from its spans (`InbetweenSpan`), built off the main thread by
+        // `InbetweenCache` and keyed by the keys' content versions. Until every span it needs has
+        // landed it shows the nearer key at half strength, under an identity of its own, so the real
+        // frame replaces it the moment the build lands (`inbetweenGeneration`) and is never confused
+        // with it in a cache (INTERPOLATION_V2 §4.4: main never waits).
+        if recipe.mode == .generate {
+            let (spans, keys) = inbetweenSpans(of: recipe, source: source)
+            let ready = !spans.contains { $0 == nil }
+            let identity = InterpolatedCelIdentity(
+                celID: cel.id, t: t, mode: recipe.mode.rawValue, spacing: recipe.spacing,
+                localEditIDs: recipe.localEdits.map(\.id), deformations: recipe.deformations,
+                references: references, keys: keys, ready: ready,
+                lattices: [], guides: [], hiddenGroups: [],
+                subjectVersion: VectorOwnerVersion(cel.vector, version: cel.vector?.documentVersion),
+                canvasWidth: Int(size.width.rounded()), canvasHeight: Int(size.height.rounded()))
+            guard ready else {
+                let segment = InterpolationEvaluator.segment(of: recipe, at: t)
+                let nearer = recipe.references[segment.local < 0.5 ? segment.index : segment.index + 1]
+                let shown = InterpolationEvaluator.displayList(nearer.cels.flatMap(content).map {
+                    InterpolationEvaluator.ShownInk(element: $0, opacity: [Self.provisionalStrength])
+                })
+                return DerivedCelContent(identity: AnyHashable(identity), isProvisional: true) { quality, resolution in
+                    VectorCanvas(size: size, elements: shown).render(quality: quality, resolution: resolution)
+                }
+            }
+            let options = interpolationOptions
+            return DerivedCelContent(identity: AnyHashable(identity)) { quality, resolution in
+                InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
+                                              quality: quality, options: options, spans: spans,
+                                              resolution: resolution)
+            }
+        }
+
+        // Reprojection: the cel's own drawing through its lattice (step 5 re-bases it on the spans).
         let options = interpolationOptions
         let guideStrokes = guides(driving: recipe, holding: held?.interpolation?.guide)
-        // A reprojection's content is the cel's own display list, which no evaluator-side
-        // `ContentProvider` can reach — the recipe holds no reference to the cel it lives on, by
-        // design (see `InterpolationEvaluator.evaluate`'s `subject`).
-        let subject = recipe.mode == .reproject ? (cel.vector?.elements ?? []) : []
-
-        let references = recipe.referencedCels
-        var resolved: [CelRef: [VectorElement]] = [:]
-        var referenceVersions: [VectorOwnerVersion] = []
-        referenceVersions.reserveCapacity(references.count)
-        for ref in references {
-            guard let at = celIndices(forCel: ref.celID, inLayer: ref.layerID) else {
-                referenceVersions.append(VectorOwnerVersion(nil))
-                continue
-            }
-            let source = (cels[ref.celID] ?? layers[at.layer].cels[at.cel]).vector
-            resolved[ref] = source?.elements ?? []
-            referenceVersions.append(VectorOwnerVersion(source))
-        }
-        let content: InterpolationEvaluator.ContentProvider = { resolved[$0] ?? [] }
-
+        let subject = cel.vector?.elements ?? []
         let identity = InterpolatedCelIdentity(
-            celID: cel.id,
-            t: t,
-            mode: recipe.mode.rawValue,
-            spacing: recipe.spacing,
-            groups: recipe.groups,
-            guideIDs: recipe.guideIDs,
-            localEditIDs: recipe.localEdits.map(\.id),
-            deformations: recipe.deformations,
-            references: references,
-            referenceVersions: referenceVersions,
-            guides: guideStrokes,
-            thicknessFade: options.thicknessFade,
-            hiddenGroups: options.hiddenGroups,
+            celID: cel.id, t: t, mode: recipe.mode.rawValue, spacing: recipe.spacing,
+            localEditIDs: recipe.localEdits.map(\.id), deformations: recipe.deformations,
+            references: references, keys: [], ready: true,
+            lattices: recipe.groups, guides: guideStrokes, hiddenGroups: options.hiddenGroups,
             // `documentVersion`, not `version`: a live stream frame must not mint a new pose
             // identity per tick — see `VectorCanvas.documentVersion`.
             subjectVersion: VectorOwnerVersion(cel.vector, version: cel.vector?.documentVersion),
-            canvasWidth: Int(canvasSize.width.rounded()),
-            canvasHeight: Int(canvasSize.height.rounded()))
-
+            canvasWidth: Int(size.width.rounded()), canvasHeight: Int(size.height.rounded()))
         return DerivedCelContent(identity: AnyHashable(identity)) { quality, resolution in
-            InterpolationEvaluator.render(recipe: recipe, at: t, size: canvasSize,
+            InterpolationEvaluator.render(recipe: recipe, at: t, size: size,
                                           content: content, subject: subject, guides: guideStrokes,
                                           quality: quality, options: options, resolution: resolution)
         }
+    }
+
+    /// How strongly the nearer key shows while an in-between's spans are being built.
+    static let provisionalStrength: CGFloat = 0.5
+
+    /// **The spans a Generate recipe's segments need**, one per gap between references, from the cache:
+    /// nil where a span is not ready, in which case a build is asked for (`jobClass`, an answer when the
+    /// artist just pressed Generate). `keys` name each span at its keys' content, which is what an
+    /// identity naming the in-between has to carry. `source` resolves a referenced cel's ink.
+    func inbetweenSpans(of recipe: InterpolationRecipe, jobClass: JobClass = .soon, force: Bool = false,
+                        source: ((CelRef) -> VectorCanvas?)? = nil) -> (spans: [InbetweenSpan?], keys: [InbetweenCache.Key]) {
+        guard recipe.mode == .generate, recipe.references.count >= 2 else { return ([], []) }
+        let source = source ?? { [unowned self] ref in
+            self.celIndices(forCel: ref.celID, inLayer: ref.layerID).flatMap { self.layers[$0.layer].cels[$0.cel].vector }
+        }
+        var spans: [InbetweenSpan?] = [], keys: [InbetweenCache.Key] = []
+        for index in 0..<(recipe.references.count - 1) {
+            let a = recipe.references[index].cels, c = recipe.references[index + 1].cels
+            let key = InbetweenCache.Key(slot: .init(a: a, c: c), versions: (a + c).map {
+                let canvas = source($0)
+                return InbetweenCache.Version(owner: canvas?.residencyID, version: canvas?.version ?? -1)
+            })
+            keys.append(key)
+            spans.append(inbetweens.span(for: key, keyA: a.flatMap { source($0)?.elements ?? [] },
+                                         keyC: c.flatMap { source($0)?.elements ?? [] },
+                                         jobClass: jobClass, force: force))
+        }
+        return (spans, keys)
     }
 
     /// **What a cel holding a video shows** — VIDEO.md stage 3, and the third derivation source
@@ -1938,23 +1987,13 @@ extension CanvasManager {
 /// Everything an in-between's pixels depend on, as one value `PixelOps`' flatten memo,
 /// `LayerContentVersion` and the onion skin's own store can all key on.
 ///
-/// **The list is a superset of `CanvasView.InterpolationPreviewKey`'s, and the three extra entries
-/// are the point.** That key omits `mode`, `spacing` and `groups` — so a per-group easing change or
-/// a re-registration that rewrites a binding's lattices reaches the evaluator without reaching the
-/// key. It has survived that because the operations which move those fields happen to move a
-/// reference cel's `version` as well; that is a coincidence of today's UI rather than a guarantee,
-/// and this key does not rely on it. VECTOR_INTERPOLATION fact 11 — *"it has bitten three times"* —
-/// is about exactly this kind of omission, and a fourth was found in `MaskResolver` in `6158e8b`.
+/// **Everything the in-between's picture reads**, minted beside the render thunk from the same locals
+/// (`derivedCelContent`) — VECTOR_INTERPOLATION fact 11's lesson: an input left out of the key shows a
+/// stale frame forever with every version in sight looking right.
 ///
-/// **Hashed by hand, and only to skip the four members that are `Equatable` but not `Hashable`** —
-/// `SpacingCurve`, `MotionGroupBinding`, `GuideStroke` and `ThicknessFade`. Conforming them plus
-/// `Lattice` and `VectorSample` would be six declarations in service of nothing but bucket spread:
-/// hashing is allowed to collide, **equality** decides a cache hit, and equality is synthesized and
-/// does include all four. This is `LayerContentVersion`'s argument verbatim, one file over.
-///
-/// `InterpolationEvaluator.Options.arap` is knowingly absent: `interpolationOptions` builds it fresh
-/// from defaults on every call and nothing in the app varies it. A UI that ever does must add it
-/// here — and to the preview key.
+/// **Hashed by hand, only to skip the members that are `Equatable` but not `Hashable`** —
+/// `SpacingCurve`, `MotionGroupBinding`, `GuideStroke`, `LiquifyDeformation`. Hashing may collide;
+/// **equality** decides a cache hit, and the synthesized equality includes them all.
 private struct VectorOwnerVersion: Hashable {
     let owner: UUID?
     let version: Int
@@ -1971,21 +2010,23 @@ private struct InterpolatedCelIdentity: Hashable {
     let t: CGFloat
     let mode: String
     let spacing: SpacingCurve
-    /// Carries each binding's fitted lattices, which is the bulk of what a re-registration changes.
-    let groups: [MotionGroupBinding]
-    let guideIDs: [UUID]
     /// Ids rather than count, so undo/redo of one edit is told apart from a different edit —
     /// `InterpolationPreviewKey`'s reasoning, and the bug that produced it.
     let localEditIDs: [UUID]
     let deformations: [LiquifyDeformation]
-    /// *Which* cels are read, beside what version they were at: re-pointing a reference at another
-    /// cel of the same version is a different picture.
+    /// *Which* cels are read: re-pointing a reference at another cel of the same version is a
+    /// different picture.
     let references: [CelRef]
-    let referenceVersions: [VectorOwnerVersion]
-    /// Compared by value: `updateGuideStroke` replaces a guide **keeping its id**, so no id list and
-    /// no version number anywhere moves when one is edited.
+    /// **Each span at its keys' content** — the keys' cels with their vector identity and version: an
+    /// edit to either key is a different picture (and a different span).
+    let keys: [InbetweenCache.Key]
+    /// Whether the spans had landed: the provisional picture (the nearer key, faded) and the frame are
+    /// two pictures and must never share a cache entry.
+    let ready: Bool
+    /// Reprojection's lattice, guides and solo/mute — the old engine's inputs, read only by
+    /// `.reproject` until step 5 re-bases it; empty for Generate.
+    let lattices: [MotionGroupBinding]
     let guides: [GuideStroke]
-    let thicknessFade: InterpolationEvaluator.ThicknessFade
     let hiddenGroups: Set<UUID>
     /// `.reproject` evaluates the cel's *own* display list. `PixelOps.RasterizeKey` carries this
     /// too, but this value has to stand alone — the onion skin's store keys on it at a size the
@@ -1998,10 +2039,10 @@ private struct InterpolatedCelIdentity: Hashable {
         hasher.combine(celID)
         hasher.combine(t)
         hasher.combine(mode)
-        hasher.combine(guideIDs)
         hasher.combine(localEditIDs)
         hasher.combine(references)
-        hasher.combine(referenceVersions)
+        hasher.combine(keys)
+        hasher.combine(ready)
         hasher.combine(hiddenGroups)
         hasher.combine(subjectVersion)
         hasher.combine(canvasWidth)

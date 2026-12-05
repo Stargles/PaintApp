@@ -302,7 +302,7 @@ final class CanvasManager: ObservableObject {
     /// **Transient view state, deliberately not persisted.** It changes no pixel of the document and
     /// has no meaning with the timeline closed, so putting it in the manifest would be a field that
     /// only ever says which panel was up last — §11.5 makes the same call about the channel list's
-    /// visibility for the same reason. `interpolationThicknessFade` is the nearest precedent.
+    /// visibility for the same reason.
     ///
     /// **Closing the band drops the channel filter with it, and takes the channel list down**, which
     /// is D4's scoping rule stated in the one place that cannot be bypassed: §11.5 makes the filter
@@ -418,10 +418,28 @@ final class CanvasManager: ObservableObject {
     /// `InterpolationReference`s, by frame.
     @Published var interpolationReferences: [CelRef] = []
 
-    /// True while a registration is running. Registration is the expensive step of the feature — an
-    /// ARAP fit over the keyframes' point clouds — and it is synchronous, so this exists for the UI
-    /// to show that something is happening rather than to gate anything.
+    /// True while Generate's spans are being built off the main thread (`inbetweens`), for the UI to
+    /// show that something is happening rather than to gate anything.
     @Published var isRegisteringInterpolation: Bool = false
+
+    /// **The in-between spans, built off the main thread** — Generate's cache (TODO 40 step 3,
+    /// INTERPOLATION_V2 §4.4). Never document state: keyed by the keys' content versions.
+    lazy var inbetweens: InbetweenCache = {
+        let cache = InbetweenCache()
+        cache.onLanded = { [weak self] in
+            guard let self else { return }
+            self.inbetweenGeneration &+= 1
+            self.isRegisteringInterpolation = self.inbetweens.isBuilding
+        }
+        return cache
+    }()
+
+    /// Moves each time a span lands, so every in-between that was showing its stand-in is re-resolved
+    /// (the canvas, and the bake's dirty sweep: `FrameBaker.CelStamp`).
+    @Published private(set) var inbetweenGeneration = 0
+
+    /// Commits on their way (`commitInterpolation`'s job, not yet landed) — what a test waits for.
+    var pendingInterpolationCommits = 0
 
     /// One operation owns both the safety lock and its presentation. Preparing blocks edits and
     /// saves immediately; only announced draws progress. Each operation has its own deadline ID.
@@ -475,13 +493,6 @@ final class CanvasManager: ObservableObject {
     /// without that the preview is memoized against inputs that don't mention it, and muting appears
     /// to do nothing until something unrelated forces a re-render.
     @Published var hiddenMotionGroups: Set<UUID> = []
-
-    /// View-level switch for `InterpolationEvaluator.Options.thicknessFade`, so the two behaviours can
-    /// be compared on real drawings. Not per-recipe; saved with the scene. Off matches the evaluator's
-    /// default; the reason it is off is in `InterpolationEvaluator.ThicknessFade`.
-    @Published var interpolationThicknessFade = false {
-        didSet { recordSwitch("interpolationThicknessFade", from: oldValue, to: interpolationThicknessFade) }
-    }
 
     /// Whether a keyframe's strokes are drawn in their motion groups' tag colours while interpolate
     /// mode is on. Saved with the scene.
@@ -892,6 +903,14 @@ final class CanvasManager: ObservableObject {
     func rasterizeLayer(layerIndex: Int) -> Bool {
         guard layers.indices.contains(layerIndex), let canvasSize else { return false }
         guard layers[layerIndex].kind == .vector else { return true }
+        // An in-between whose spans are still being built shows a stand-in; flattening that would store
+        // it. Refused until they land (they are asked for as an answer here).
+        guard !layers[layerIndex].cels.contains(where: {
+            derivedCelContent(for: $0, atFrame: $0.startFrame)?.isProvisional == true
+        }) else {
+            for cel in layers[layerIndex].cels { if let recipe = cel.interpolation { _ = inbetweenSpans(of: recipe, jobClass: .answer) } }
+            return false
+        }
         // **The float's settle must stay above `withStructureUndo`, and it is silent artwork loss
         // without it.** A
         // float suppresses its ids out of the layer's own render; the suppression setter invalidates,

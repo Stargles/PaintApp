@@ -1341,10 +1341,14 @@ final class FrameBaker {
         /// Fingerprint` decides what counts, beside the identity the bake key is minted from, rather
         /// than a second list of recipe fields kept here.
         let recipe: InterpolationRecipe.ContentFingerprint?
+        /// **For an in-between, how many spans had landed** (`CanvasManager.inbetweenGeneration`): a span
+        /// landing replaces the stand-in with the frame while no cel and no recipe moved, so nothing
+        /// else here would see it. Nil for every other cel, so a landing dirties in-betweens only.
+        let inbetweens: Int?
 
         var span: Range<Int> { start..<(start + count) }
 
-        init(_ cel: Cel) {
+        init(_ cel: Cel, inbetweens generation: Int) {
             id = cel.id
             start = cel.startFrame
             count = cel.frameCount
@@ -1352,11 +1356,13 @@ final class FrameBaker {
             isDerived = cel.interpolation != nil
             poses = cel.transformTracks
             recipe = cel.interpolation?.contentFingerprint
+            inbetweens = cel.interpolation == nil ? nil : generation
         }
     }
 
     private static func celStamps(_ manager: CanvasManager) -> [[CelStamp]] {
-        manager.layers.map { $0.cels.map(CelStamp.init) }
+        let generation = manager.inbetweenGeneration
+        return manager.layers.map { $0.cels.map { CelStamp($0, inbetweens: generation) } }
     }
 
     /// Everything about the document that is not a cel's own content — §3.6's *"structural edit"*,

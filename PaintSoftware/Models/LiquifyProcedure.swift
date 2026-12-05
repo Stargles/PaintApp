@@ -8,6 +8,8 @@ struct LiquifyRecipeSnapshot {
     let content: [CelRef: [VectorElement]]
     let guides: [GuideStroke]
     let options: InterpolationEvaluator.Options
+    /// The recipe's spans as the cache held them when the stroke began (nil entries are built here).
+    let spans: [InbetweenSpan?]
 }
 
 /// One immutable Liquify tick owns its geometry, complete picture and presentation lifecycle.
@@ -97,10 +99,10 @@ final class LiquifyProcedure {
             before.deformations.removeLast()
             previousInk = InterpolationEvaluator.evaluate(recipe: before, at: before.t,
                 content: { snapshot.content[$0] ?? [] }, subject: original, guides: snapshot.guides,
-                options: snapshot.options)
+                options: snapshot.options, spans: snapshot.spans)
             let evaluation = InterpolationEvaluator.evaluate(recipe: snapshot.recipe, at: snapshot.recipe.t,
                 content: { snapshot.content[$0] ?? [] }, subject: original, guides: snapshot.guides,
-                options: snapshot.options, didApplyDeformation: { index, field in
+                options: snapshot.options, spans: snapshot.spans, didApplyDeformation: { index, field in
                     guard index == snapshot.recipe.deformations.count - 1 else { return }
                     fieldIsEmpty = field.isEmpty
                     pixels = self.pixelSnapshot?.liquifiedPatch(in: self.window, using: field, through: self.pixelBridge)
@@ -120,8 +122,7 @@ final class LiquifyProcedure {
         let shown = shown(elements)
         var inkWindow = window
         if let previousInk, let evaluatedInk {
-            let pairs = [(previousInk.forward, evaluatedInk.forward),
-                         (previousInk.backward, evaluatedInk.backward),
+            let pairs = [(previousInk.ink.map(\.element), evaluatedInk.ink.map(\.element)),
                          (previousInk.localEdits, evaluatedInk.localEdits)]
             for (old, new) in pairs {
                 let ids = Set(zip(old, new).compactMap { $0.hasSameGeometry(as: $1) ? nil : $0.id })

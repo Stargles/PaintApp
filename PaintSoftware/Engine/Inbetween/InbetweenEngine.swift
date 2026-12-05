@@ -31,15 +31,25 @@ extension Inbetween {
         /// Each piece's sheet and its interpolation, only when nothing matched (`Ride.free`).
         private let freeMotion: [(sheet: PieceSheet, interpolator: ARAPInterpolation.Interpolator?)]
 
+        /// `checkpoint` is called between the stages (SCHEDULER.md rule 4: a Generate made stale by a key
+        /// edit stops there); it throws to stop.
         init(keyA a: [Stroke], keyC c: [Stroke], guides: [Guide] = [], handover: Handover = Handover()) {
+            self.init(keyA: a, keyC: c, guides: guides, handover: handover, checkpoint: {})
+        }
+
+        init(keyA a: [Stroke], keyC c: [Stroke], guides: [Guide] = [], handover: Handover = Handover(),
+             checkpoint: () throws -> Void) rethrows {
             keyA = a; keyC = c
             self.handover = handover
             let m = Self.samplesPerPair
             let (h, fa, fc) = Footprint.cell(for: a.map(\.points), c.map(\.points))
             cell = h
             let held = StrokeCarrier.heldStrokes(a, c)
+            try checkpoint()
             (linesA, lineOfStrokeA) = InkLines.build(a, cell: h)
+            try checkpoint()
             (linesC, lineOfStrokeC) = InkLines.build(c, cell: h)
+            try checkpoint()
             let b = Inbetween.bounds(fa.pts + fc.pts)
             diag = max(b.width, b.height, 50)
             let pieces = Pieces(linesA, cell: h, diag: diag)
@@ -61,6 +71,7 @@ extension Inbetween {
             var pairs: [LinePair] = []
             var sheets: [PieceSheet] = []
             for _ in 0..<2 {
+                try checkpoint()
                 pairs = LineMatcher.match(linesA, linesC, prior: prior, diag: diag)
                 sheets = Self.sheets(pairs, linesA: linesA, linesC: linesC, pieces: pieces, fallback: sim)
                 let pieceOfLine = pieces.pieceOfLine, fitted = sheets
@@ -72,7 +83,9 @@ extension Inbetween {
             rigid = RigidInk(pairs: pairs, linesA: linesA, linesC: linesC, pairPiece: pairPiece,
                              pieceCount: pieces.count, samples: m, diag: diag, cell: h)
 
+            try checkpoint()
             let carryA = StrokeCarrier.carries(a, lineOfStroke: lineOfStrokeA, lines: linesA, pairs: pairs, inA: true, samples: m, cell: h)
+            try checkpoint()
             let carryC = StrokeCarrier.carries(c, lineOfStroke: lineOfStrokeC, lines: linesC, pairs: pairs, inA: false, samples: m, cell: h)
             let needsFree = !(carryA + carryC).allSatisfy { $0 != nil }
             freeMotion = needsFree ? sheets.map { ($0, ARAPInterpolation.Interpolator(from: $0.rest, to: $0.fitted)) } : []

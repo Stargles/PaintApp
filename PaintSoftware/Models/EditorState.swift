@@ -67,7 +67,6 @@ struct SceneTools: Codable, Equatable {
     var fill = FillToolManifest()
     /// The text tool's draft style — font, face, colour, size, spacing and alignment — with no words.
     var text = TextRecipe()
-    var interpolationThicknessFade = false
     var showMotionGroupOverlay = true
     var colorPanel = ColorPanelManifest()
 }
@@ -117,7 +116,6 @@ extension CanvasManager {
         tools.universalEraser = universalEraser
         tools.fill = FillToolManifest(mode: fillMode, settings: fillSettings)
         tools.text = textRecipe.styleOnly
-        tools.interpolationThicknessFade = interpolationThicknessFade
         tools.showMotionGroupOverlay = showMotionGroupOverlay
         tools.colorPanel = colorPanel.manifest
         return tools
@@ -152,7 +150,6 @@ extension CanvasManager {
         fillMode = tools.fill.mode
         tools.fill.apply(to: fillSettings)
         textRecipe = tools.text
-        interpolationThicknessFade = tools.interpolationThicknessFade
         showMotionGroupOverlay = tools.showMotionGroupOverlay
         colorPanel.restore(tools.colorPanel)
     }

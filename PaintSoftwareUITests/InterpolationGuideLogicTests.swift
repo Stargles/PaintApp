@@ -347,7 +347,7 @@ final class InterpolationGuideLogicTests: XCTestCase {
         let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
         let e = try XCTUnwrap(InterpolationEvaluator.evaluate(
             recipe: recipe, at: t, content: manager.interpolationContentProvider, guides: guides))
-        return e.forward.compactMap(\.stroke).flatMap { $0.samples.map(\.point) }
+        return e.ink.prefix(e.ink.count / 2).compactMap(\.element.stroke).flatMap { $0.samples.map(\.point) }
     }
 
     private func attach(_ guide: GuideStroke, to manager: CanvasManager) {

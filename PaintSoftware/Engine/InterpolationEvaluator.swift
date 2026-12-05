@@ -1,27 +1,32 @@
 import UIKit
 import CoreGraphics
 
-/// Turns an `InterpolationRecipe` into pixels: warp each keyframe's content through the group's
-/// interpolated lattice, then composite the two results as **isolated groups** blended at (1−t)/t.
+/// Turns an `InterpolationRecipe` into pixels (TODO 40 step 3, docs/INTERPOLATION_V2.md §4).
 ///
-/// ## Why two sets and not one list
+/// ## One display list, with a strength per sample
 ///
-/// This is the correctness point of this whole file. An `.erase` stroke lowers the alpha of
-/// everything beneath it *in the display list it is drawn in* (`VectorCanvas.renderLocalContent`
-/// rule 3). Concatenating the forward and backward sets would put keyframe A's eraser above
-/// keyframe C's strokes, and it would punch holes in geometry it has no business touching. Two
-/// `VectorCanvas` instances rendered separately and blended cannot do that: an eraser reaches only
-/// its own keyframe's content, by construction.
+/// A Generate in-between is **one** drawing: key A's strokes and key C's strokes ride the same matched
+/// lines (`InbetweenSpan`, `Inbetween.Engine`), and each sample carries how strongly it shows — the
+/// wipe that hands A's texture over to C's along each line (R1), the staggered fade of ink with no
+/// partner (R2), held ink at full strength (R7). The old engine's two isolated sets cross-faded at
+/// (1−t)/t are gone, and with them the double image they drew wherever the two fits disagreed (§1
+/// cause 4). `displayList(_:)` turns the strengths into ordinary elements: a stroke at full strength
+/// passes through, one at none is dropped, and a stroke whose strength changes along it (only inside
+/// the wipe's seam or a fade) is cut into runs of equal strength.
 ///
-/// That choice deliberately buys correctness with a second render rather than with a change to the
-/// renderer's isolation rules, which are load-bearing and heavily documented. Optimising it into a
-/// single `.group` element is a measurement away, not a guess away.
+/// **Erasers, in one list.** Key A's elements come first and key C's after, so an A eraser reaches
+/// only A's ink, as it did. A C eraser also reaches A's ink beneath it, at its own strength, which is
+/// C's side of the wipe: it bites once C's texture is showing there, and at `t = 1` the frame is key C
+/// exactly. Erasers ride the lines they lie on and pair only with erasers (`InbetweenSpan.eraserColour`).
 ///
-/// ## What this file does *not* keep
+/// ## What still runs on lattices, until steps 4–5
 ///
-/// No embeddings are cached anywhere, here or in the recipe. `Lattice.expanded(toContain:)` shifts
-/// every cell and vertex index when the lattice grows, so a persisted embedding would need
-/// re-mapping or version-stamping; deriving it costs one pass and cannot be silently stale.
+/// Reprojection, local edits and Liquify at an in-between still read `recipe.groups`' lattices; a
+/// Generate recipe no longer has any, so its local edits stay where they were drawn. Steps 4–5 of §7
+/// remove the groups and re-base the three on the span's motion.
+///
+/// No span is cached here: the caller passes the spans it holds (`InbetweenCache`) or the evaluator
+/// builds the one it needs, synchronously, which is right for a test and wrong for the app's main thread.
 enum InterpolationEvaluator {
 
     // MARK: - Inputs
@@ -32,47 +37,12 @@ enum InterpolationEvaluator {
     /// a document and cannot reach for state it has no business reading.
     typealias ContentProvider = (CelRef) -> [VectorElement]
 
-    /// How a set's cross-fade weight reaches the width of the strokes in it.
-    ///
-    /// Fading-out content can *thin* rather than only ghost — a shrinking line (and, for an eraser,
-    /// a shrinking hole) reads better than a translucent one. The mechanism is here and works. It is
-    /// **off by default**, and the reason is worth stating because it looks like a missing feature:
-    ///
-    /// Thinning is right for a stroke that exists at one keyframe and has no counterpart at the
-    /// other. It is wrong for a stroke that exists at both — which, without correspondence, is every
-    /// stroke, since each set carries the whole drawing. Scaling both sets by their weight would make
-    /// every mid-frame thin *and* washed out instead of merely washed out. The moment a matcher can
-    /// say "this stroke has no counterpart", `.weighted` becomes right for exactly those strokes and
-    /// wrong for the rest.
-    enum ThicknessFade: Equatable {
-        /// Widths untouched; the (1−t)/t blend does all the fading.
-        case none
-        /// Width scaled by `weight ^ exponent`. `1` is linear; higher holds the width longer.
-        case weighted(exponent: CGFloat)
-
-        func scale(weight: CGFloat) -> CGFloat {
-            switch self {
-            case .none: return 1
-            case .weighted(let exponent): return pow(max(weight, 0), max(exponent, 0))
-            }
-        }
-    }
-
     struct Options {
-        var thicknessFade: ThicknessFade = .none
         var arap = ARAPInterpolation.Options()
 
-        /// Motion groups to leave out of the evaluation entirely — solo/mute.
-        ///
-        /// A *view* filter and never document state: it answers "which part is moving wrongly" by
-        /// taking the others away, and an artist who forgets to unmute must not find it in the file.
-        /// `CanvasManager.hiddenMotionGroups` is the source, and it is also in
-        /// `InterpolationPreviewKey` — the preview is memoized, so an input the key does not mention
-        /// appears to do nothing until something unrelated forces a re-render.
-        ///
-        /// Content is hidden by the group it **would move as**, which for anything untagged is the
-        /// recipe's first binding. Untagged ink is carried by that group's motion, so leaving it on
-        /// screen while its group is muted would show exactly the part the artist asked to hide.
+        /// Motion groups to leave out of the evaluation — solo/mute, for the lattice paths that still
+        /// read groups (reprojection, local edits; step 4 removes both). A view filter, never document
+        /// state.
         var hiddenGroups: Set<UUID> = []
 
         init() {}
@@ -80,112 +50,109 @@ enum InterpolationEvaluator {
 
     // MARK: - Output
 
-    /// What to draw at one `t`: three display lists and the two blend weights.
-    ///
-    /// Three rather than two, because `localEdits` cannot join either set. A stroke the artist drew
-    /// *at* the in-between is not a keyframe's content being faded in
-    /// or out — it is present at full strength from its threshold onward — and an `.erase` local edit
-    /// has to reach **both** keyframes' ink, which only works if it is drawn after they are blended.
-    /// `composite(_:size:quality:)` is where that ordering lives.
+    /// One element of an in-between and how strongly it shows: one opacity per sample for a stroke the
+    /// engine placed, one value for the whole element otherwise. 1 is full strength, 0 not shown.
+    struct ShownInk {
+        var element: VectorElement
+        var opacity: [CGFloat]
+        /// Which cel's ink it is, for a Liquify capture (`LiquifyDeformation.CaptureResolver`).
+        var membership: LiquifyDeformation.Membership?
+
+        init(element: VectorElement, opacity: [CGFloat], membership: LiquifyDeformation.Membership? = nil) {
+            self.element = element
+            self.opacity = opacity
+            self.membership = membership
+        }
+    }
+
+    /// What to draw at one `t`: the in-between's one display list, with each element's strength, and
+    /// the artist's own edits at the in-between, drawn over it at full strength (an `.erase` local edit
+    /// reaches both keys' ink).
     struct Evaluation {
-        /// Keyframe A's content, warped forward to `t`.
-        var forward: [VectorElement]
-        /// Keyframe C's content, warped backward to `t`.
-        var backward: [VectorElement]
+        /// Key A's elements then key C's (or a reprojection's subject), placed at `t`.
+        var ink: [ShownInk]
         /// The artist's own edits at the in-between, warped from rest space. Full strength.
         var localEdits: [VectorElement]
-        var forwardWeight: CGFloat
-        var backwardWeight: CGFloat
+
+        /// The whole frame as ordinary elements — what is drawn and what Commit stores.
+        var displayList: [VectorElement] { InterpolationEvaluator.displayList(ink) + localEdits }
     }
 
     // MARK: - Evaluation
 
-    /// The display lists for `recipe` at `t`, or nil when the recipe is not evaluable.
+    /// Which pair of references `t` sits between, and where between them (uniform segments over the
+    /// eased `t`: each of the `count − 1` gaps takes an equal share of `0…1`).
+    static func segment(of recipe: InterpolationRecipe, at t: CGFloat) -> (index: Int, local: CGFloat) {
+        let span = CGFloat(recipe.references.count - 1)
+        let frameT = recipe.spacing.eased(t)
+        let index = min(max(Int((frameT * span).rounded(.down)), 0), recipe.references.count - 2)
+        return (index, min(max(frameT * span - CGFloat(index), 0), 1))
+    }
+
+    /// The display list for `recipe` at `t`, or nil when the recipe is not evaluable.
     ///
-    /// `t` is the raw slider position, normalised across the **whole** reference span — `0` at the
-    /// first reference, `1` at the last, not per segment. It is taken as a parameter rather than read
-    /// from `recipe.t` so a scrub can evaluate without mutating the document.
+    /// `t` is the raw slider position, normalised across the **whole** reference span. It is a
+    /// parameter rather than `recipe.t` so a scrub evaluates without mutating the document.
     ///
-    /// Returns nil rather than a best effort when `isWellFormed` is false. A recipe can be broken by
-    /// editing *around* it — deleting a referenced cel, adding a reference without re-registering the
-    /// groups — and "not yet" is the honest answer to that, where a partial render would look like a
-    /// bug in the interpolation.
-    ///
-    /// `subject` is the target cel's **own** display list, read only in `.reproject`, where it is the
-    /// whole content of the frame. It is a parameter rather than a `CelRef` on the recipe on purpose:
-    /// the recipe lives *on* the cel it describes, so a stored self-reference is document state that
-    /// duplicates something the caller already knows and can silently go stale — copy a cel and its
-    /// recipe would point at the original's ink. Defaulted so every `.generate` call site is
-    /// unaffected.
-    ///
-    /// `guides` is the document's guide registry, and it is a parameter for exactly the reason
-    /// `subject` is: the recipe stores guide *ids*, the guides themselves are document-level so they
-    /// can be shared across frames, and this file may not reach `CanvasManager`. Passing the whole
-    /// registry rather than a pre-filtered list keeps the binding rules in `GuideSet`, where they are
-    /// testable. Defaulted, so a caller with no guides is unaffected.
+    /// `spans` are the recipe's segments' spans, one per gap between references, as the caller holds
+    /// them; nil (or a nil entry) builds the one needed here, synchronously. `subject` is the target
+    /// cel's own display list, read only in `.reproject`. `guides` are the old guide registry, read
+    /// only by the lattice paths (step 4 removes them).
     static func evaluate(recipe: InterpolationRecipe,
                          at t: CGFloat,
                          content: ContentProvider,
                          subject: [VectorElement] = [],
                          guides: [GuideStroke] = [],
                          options: Options = Options(),
+                         spans: [InbetweenSpan?]? = nil,
                          didApplyDeformation: ((Int, LiquifyField) -> Void)? = nil) -> Evaluation? {
         guard recipe.isWellFormed else { return nil }
+        let (index, local) = segment(of: recipe, at: t)
+        let span = CGFloat(recipe.references.count - 1)
 
-        let count = recipe.references.count
-        let span = CGFloat(count - 1)
-
-        // Which pair of references this `t` sits between, and where between them.
-        //
-        // Uniform segments: each of the `count - 1` gaps takes an equal share of `0...1`. This is
-        // picked once — changing it later changes what an already-saved `t` means. With today's two
-        // references there is one segment and `local` is exactly the slider.
-        let frameT = recipe.spacing.eased(t)
-        let index = min(max(Int((frameT * span).rounded(.down)), 0), count - 2)
-        let local = min(max(frameT * span - CGFloat(index), 0), 1)
-
-        let warps = groupWarps(recipe: recipe, at: t, segment: index, span: span, guides: guides,
-                               options: options)
-        // Untagged content — every stroke the app creates today, plus every fill and image, since
-        // only `VectorStroke` carries a `motionGroupID` — rides the first binding.
-        //
-        // With one binding that is the whole-frame group and this is exactly right. With several it
-        // is a choice, and it is the safe one: content left behind while its neighbours move is a
-        // much louder failure than content carried by a neighbouring group's motion.
+        let warps = groupWarps(recipe: recipe, at: t, segment: index, span: span, guides: guides, options: options)
         let fallbackID = recipe.groups.first?.groupID
         let fallback = fallbackID.flatMap { warps[$0] }
         let packets = inkPackets(recipe: recipe, at: t, content: content, subject: subject)
         let members = (packets.forward + packets.backward + packets.local).map(\.membership)
-        func shown(_ ink: [Ink], weight: CGFloat, direction: Direction, options: Options) -> [Ink] {
-            ink.compactMap { item in
-                guard let element = warped([item.element], at: t, weight: weight, direction: direction,
-                    warps: warps, fallback: fallback, fallbackID: fallbackID, options: options).first else { return nil }
-                return Ink(element: element, membership: item.membership)
+
+        var shown: [ShownInk]
+        if recipe.mode == .reproject {
+            shown = packets.forward.compactMap { item in
+                guard let element = warped([item.element], at: t, warps: warps,
+                    fallback: fallback, fallbackID: fallbackID, options: options).first else { return nil }
+                return ShownInk(element: element, opacity: [1], membership: item.membership)
+            }
+        } else {
+            let keyA = packets.forward.map(\.element), keyC = packets.backward.map(\.element)
+            let resolved: InbetweenSpan
+            if let spans, index < spans.count, let cached = spans[index] { resolved = cached }
+            else { resolved = InbetweenSpan(keyA: keyA, keyC: keyC) }
+            shown = resolved.ink(at: local)
+            // Each element's cel, for a Liquify capture: by position when the span was built from this
+            // very content (always, in the app: the cache is keyed by the keys' versions).
+            let sources = packets.forward + packets.backward
+            if sources.count == shown.count {
+                for i in shown.indices where sources[i].element.id == shown[i].element.id {
+                    shown[i].membership = sources[i].membership
+                }
             }
         }
-        var full = options
-        if recipe.mode == .reproject { full.thicknessFade = .none }
-        var forward = shown(packets.forward, weight: recipe.mode == .reproject ? 1 : 1 - local,
-                            direction: recipe.mode == .reproject ? .fromRest : .forward, options: full)
-        var backward = shown(packets.backward, weight: local, direction: .backward, options: options)
-        var localInk = recipe.localEdits.compactMap { edit -> Ink? in
+        var localInk = recipe.localEdits.compactMap { edit -> ShownInk? in
             guard let element = warpedLocalEdits([edit], at: t, warps: warps, fallback: fallback,
                 fallbackID: fallbackID, hidden: options.hiddenGroups).first else { return nil }
-            return Ink(element: element, membership: .init(id: .init(kind: .local, elementID: edit.id),
+            return ShownInk(element: element, opacity: [1], membership: .init(id: .init(kind: .local, elementID: edit.id),
                 groupID: logicalGroup(edit.groupID, recipe: recipe)))
         }
-        // Stream one field through all three collections; no scene-wide retained field cache.
+        // Stream one field through both collections; no scene-wide retained field cache.
         for (index, gesture) in recipe.deformations.enumerated() {
             let field = LiquifyField(gesture)
             let resolver = LiquifyDeformation.CaptureResolver(captures: gesture.captures, members: members)
-            forward = deformedShown(forward, gesture: gesture, field: field, resolver: resolver, warps: warps, fallback: fallback)
-            backward = deformedShown(backward, gesture: gesture, field: field, resolver: resolver, warps: warps, fallback: fallback)
+            shown = deformedShown(shown, gesture: gesture, field: field, resolver: resolver, warps: warps, fallback: fallback)
             localInk = deformedShown(localInk, gesture: gesture, field: field, resolver: resolver, warps: warps, fallback: fallback)
             didApplyDeformation?(index, field)
         }
-        return Evaluation(forward: forward.map(\.element), backward: backward.map(\.element),
-            localEdits: localInk.map(\.element), forwardWeight: recipe.mode == .reproject ? 1 : 1 - local,
-            backwardWeight: recipe.mode == .reproject ? 0 : local)
+        return Evaluation(ink: shown, localEdits: localInk.map(\.element))
     }
 
     private struct Ink {
@@ -396,34 +363,12 @@ enum InterpolationEvaluator {
 
     // MARK: - Warping one set
 
-    /// Which configuration a set's geometry is embedded in before the current lattice warps it.
-    ///
-    /// `.forward`/`.backward` are the two keyframes a Generate cross-fades between. `.fromRest` is
-    /// content stored in the lattice's own rest space — a local edit, or a whole reprojected cel.
-    private enum Direction { case forward, backward, fromRest }
-
-    /// One motion group's lattice at this `t`, alongside the two keyframe configurations its
-    /// embeddings are taken in.
+    /// One motion group's lattice at this `t` — content stored in its rest space (a local edit, a
+    /// reprojected cel) is warped by it.
     private struct GroupWarp {
         let from: Lattice
         let to: Lattice
         let current: Lattice
-
-        func map(_ points: [CGPoint], _ direction: Direction) -> [CGPoint] {
-            switch direction {
-            case .forward: return current.warp(Self.embed(points, in: from))
-            case .backward: return current.warp(Self.embed(points, in: to))
-            case .fromRest: return mapFromRest(points)
-            }
-        }
-
-        func sourceFromRest(_ points: [CGPoint], direction: Direction) -> [CGPoint] {
-            switch direction {
-            case .forward: return from.warp(from.embedInRest(points))
-            case .backward: return to.warp(to.embedInRest(points))
-            case .fromRest: return points
-            }
-        }
 
         func mapFromRest(_ points: [CGPoint]) -> [CGPoint] {
             current.warp(current.embedInRest(points))
@@ -439,19 +384,10 @@ enum InterpolationEvaluator {
         func mapToRest(_ points: [CGPoint]) -> [CGPoint] {
             current.warpToRest(current.embedInCurrent(points))
         }
-
-        /// `embedInCurrent` is the general inverse map and needs a point-in-quad search plus inverse
-        /// bilinear. A lattice that is *exactly* at rest has the same answer in closed form and to
-        /// the last bit, which is both faster and what keeps `t = 0` reproducing keyframe A exactly
-        /// — so it is worth the branch. `tolerance: 0` and not `Lattice.epsilon`: "near rest" is not
-        /// rest, and taking the cheap path for a lattice a hair off it would move geometry.
-        private static func embed(_ points: [CGPoint], in lattice: Lattice) -> LatticeEmbedding {
-            lattice.isRest(tolerance: 0) ? lattice.embedInRest(points) : lattice.embedInCurrent(points)
-        }
     }
 
-    private static func warped(_ elements: [VectorElement], at t: CGFloat, weight: CGFloat,
-                               direction: Direction, warps: [UUID: GroupWarp],
+    private static func warped(_ elements: [VectorElement], at t: CGFloat,
+                               warps: [UUID: GroupWarp],
                                fallback: GroupWarp?, fallbackID: UUID?,
                                options: Options) -> [VectorElement] {
         return elements.compactMap { element in
@@ -467,14 +403,13 @@ enum InterpolationEvaluator {
                 guard !hidden(stroke.motionGroupID) else { return nil }
                 let warp = stroke.motionGroupID.flatMap { warps[$0] } ?? fallback
                 guard let visible = visible(stroke, at: t) else { return nil }
-                return .stroke(warped(visible, weight: weight, options: options,
-                    by: { warp?.map($0, direction) ?? $0 }))
+                return .stroke(VectorGeometryMap.stroke(visible) { warp?.mapFromRest($0) ?? $0 })
             case .fill(let fill):
                 guard !hidden(nil) else { return nil }
-                return .fill(warped(fill) { fallback?.map($0, direction) ?? $0 })
+                return .fill(warped(fill) { fallback?.mapFromRest($0) ?? $0 })
             case .image(let image):
                 guard !hidden(nil) else { return nil }
-                return .image(warped(image) { fallback?.map($0, direction) ?? $0 })
+                return .image(warped(image) { fallback?.mapFromRest($0) ?? $0 })
             case .video:
                 // **Passed through unwarped — a refusal, not an oversight.** VIDEO.md §4.2: a video
                 // is not interpolatable. Warping it would have to mean one of two things and neither
@@ -510,21 +445,21 @@ enum InterpolationEvaluator {
             let warp = edit.groupID.flatMap { warps[$0] } ?? fallback
             // Weight 1 and no thickness fade: a local edit is the artist's own content at this
             // frame, not a keyframe's content being faded in or out.
-            return .stroke(warped(visible, weight: 1, options: Options(),
-                by: { warp?.mapFromRest($0) ?? $0 }))
+            return .stroke(VectorGeometryMap.stroke(visible) { warp?.mapFromRest($0) ?? $0 })
         }
     }
 
     /// Apply one captured brush field to ink already shown through its current group pose.
     /// Typed objects stay on interpolation's normal path; only ink geometry enters the field.
-    private static func deformedShown(_ elements: [Ink], gesture: LiquifyDeformation,
+    private static func deformedShown(_ elements: [ShownInk], gesture: LiquifyDeformation,
                                       field: LiquifyField, resolver: LiquifyDeformation.CaptureResolver,
-                                      warps: [UUID: GroupWarp], fallback: GroupWarp?) -> [Ink] {
+                                      warps: [UUID: GroupWarp], fallback: GroupWarp?) -> [ShownInk] {
         elements.map { ink in
             var ink = ink
             let element = ink.element
-            let groupID = ink.membership.groupID
-            guard let capture = resolver.capture(for: ink.membership.id, groupID: groupID) else { return ink }
+            guard let membership = ink.membership else { return ink }
+            let groupID = membership.groupID
+            guard let capture = resolver.capture(for: membership.id, groupID: groupID) else { return ink }
             let warp = groupID.flatMap { warps[$0] } ?? fallback
             guard let restBounds = gesture.restBounds(capture: capture, using: field) else { return ink }
             let corners = [CGPoint(x: restBounds.minX, y: restBounds.minY), CGPoint(x: restBounds.maxX, y: restBounds.minY),
@@ -541,7 +476,13 @@ enum InterpolationEvaluator {
             }
             switch element {
             case .stroke(let stroke):
-                ink.element = .stroke(VectorGeometryMap.stroke(stroke, densify: true, region: region, by: move))
+                let moved = VectorGeometryMap.stroke(stroke, densify: true, region: region, by: move)
+                ink.element = .stroke(moved)
+                // Densifying changes the sample count; a strength per sample no longer lines up, so the
+                // stroke takes its mean (Liquify at an in-between is re-based in step 5).
+                if ink.opacity.count > 1, moved.samples.count != ink.opacity.count {
+                    ink.opacity = [ink.opacity.reduce(0, +) / CGFloat(ink.opacity.count)]
+                }
             case .fill(let fill):
                 guard fill.cgPath?.boundingBoxOfPath.intersects(region) == true else { return ink }
                 ink.element = .fill(VectorGeometryMap.fill(fill, densify: true, region: region, by: move))
@@ -601,15 +542,6 @@ enum InterpolationEvaluator {
 
     // MARK: - Warping one element
 
-    private static func warped(_ stroke: VectorStroke, weight: CGFloat, options: Options,
-                               densify: Bool = false, region: CGRect? = nil,
-                               by map: ([CGPoint]) -> [CGPoint]) -> VectorStroke {
-        var result = VectorGeometryMap.stroke(stroke, densify: densify, region: region, by: map)
-        let scale = options.thicknessFade.scale(weight: weight)
-        result.size *= scale
-        return result
-    }
-
     /// A fill warped by its group's lattice.
     ///
     /// Warps the Bézier's control points directly — a warped Bézier is not the Bézier through the
@@ -662,143 +594,155 @@ enum InterpolationEvaluator {
         return result
     }
 
+    // MARK: - The display list
+
+    /// Strengths as ordinary elements — the one place a per-sample opacity becomes something the
+    /// renderer draws. A stroke at full strength passes through untouched (so the keys come back bit
+    /// for bit), one at none is dropped, and one whose strength changes along it is cut into runs of
+    /// equal strength (quantised to `opacityLevels`), each run joined to the next by one shared sample
+    /// so the cut leaves no gap, carrying the run's strength as its opacity. Anything else carries one
+    /// strength as its opacity; a placed image has none, so it shows from half strength up. An id the
+    /// list already holds (key C copied from key A keeps its ids) or a run past the first gets a
+    /// derived id, so the canvas never sees one id twice.
+    static func displayList(_ ink: [ShownInk]) -> [VectorElement] {
+        var result: [VectorElement] = []
+        result.reserveCapacity(ink.count)
+        var seen = Set<UUID>()
+        func add(_ element: VectorElement, salt: UInt16) {
+            var element = element
+            if !seen.insert(element.id).inserted || salt != 0 {
+                element = element.withID(derivedID(element.id, salt: salt == 0 ? 0xFFFF : salt))
+                seen.insert(element.id)
+            }
+            result.append(element)
+        }
+        for item in ink {
+            guard case .stroke(let stroke) = item.element, item.opacity.count > 1,
+                  item.opacity.count == stroke.samples.count else {
+                if let element = faded(item.element, by: item.opacity.first ?? 1) { add(element, salt: 0) }
+                continue
+            }
+            let levels = item.opacity.map { (min(max($0, 0), 1) * opacityLevels).rounded() }
+            if levels.allSatisfy({ $0 == opacityLevels }) { add(item.element, salt: 0); continue }
+            if levels.allSatisfy({ $0 == 0 }) { continue }
+            var piece: UInt16 = 0
+            var start = 0
+            while start < levels.count {
+                var end = start
+                while end + 1 < levels.count, levels[end + 1] == levels[start] { end += 1 }
+                if levels[start] > 0 {
+                    let last = min(end + 1, levels.count - 1)
+                    var run = stroke
+                    run.samples = stroke.samples.replacingSamples((start...last).map { stroke.samples[$0] })
+                    if var placement = run.placement {
+                        placement.source = placement.source.remapped(onto: (start...last).map { CGFloat($0) })
+                        run.placement = placement
+                    }
+                    run.sampleVisibilityThresholds = nil
+                    run.opacity *= Double(levels[start] / opacityLevels)
+                    add(.stroke(run), salt: piece)
+                    piece += 1
+                }
+                start = end + 1
+            }
+        }
+        return result
+    }
+
+    /// How finely a stroke's strength along its length is drawn: a stroke is cut where its strength
+    /// crosses a sixteenth.
+    static let opacityLevels: CGFloat = 16
+
+    /// A stable id for a run of a cut stroke (or a repeated id): the same element and salt give the
+    /// same id on every evaluation, so a frame's elements keep their ids from one scrub tick to the next.
+    static func derivedID(_ id: UUID, salt: UInt16) -> UUID {
+        var bytes = id.uuid
+        bytes.13 ^= 0xA5
+        bytes.14 ^= UInt8(salt >> 8)
+        bytes.15 ^= UInt8(salt & 0xFF)
+        return UUID(uuid: bytes)
+    }
+
+    /// One element carrying `weight` as its own opacity, or nil when it does not show. Both guards
+    /// are what make the keys exact: at 0 nothing, at 1 the element untouched rather than multiplied
+    /// by a 1.0.
+    private static func faded(_ element: VectorElement, by weight: CGFloat) -> VectorElement? {
+        guard weight > 0 else { return nil }
+        guard weight < 1 else { return element }
+        switch element {
+        case .stroke(var stroke):
+            stroke.opacity *= Double(weight)
+            return .stroke(stroke)
+        case .fill(var fill):
+            fill.opacity *= Double(weight)
+            return .fill(fill)
+        case .text(var text):
+            // Text has an opacity to fade: a scalar on the recipe, folded into the glyph colour.
+            text.recipe.opacity *= Double(weight)
+            return .text(text)
+        case .image, .video, .stream:
+            // No opacity to scale: shown from half strength up, so it is in one key's frames or the other's.
+            return weight >= 0.5 ? element : nil
+        }
+    }
+
     // MARK: - Compositing
 
-    /// The two sets rendered in isolation and blended at (1−t)/t, with local edits drawn over the
-    /// result.
-    ///
-    /// The local-edit pass reuses the ordinary renderer rather than reaching into it: the blended
-    /// image goes in as a `.image` element with the edits above it, so an `.erase` local edit punches
-    /// through *both* keyframes' ink exactly as rule 3 says an eraser should, with no new drawing
-    /// code and no change to the walk. It costs one extra render at the requested resolution
-    /// and only happens when there are edits to draw.
+    /// The frame drawn: the one display list, local edits last, in one render.
     static func composite(_ evaluation: Evaluation, size: CGSize,
                           quality: RenderQuality = .full, resolution: CGFloat = 1) -> UIImage? {
-        compositeResult(evaluation, size: size, window: nil, quality: quality, resolution: resolution)
+        VectorCanvas(size: size, elements: evaluation.displayList).render(quality: quality, resolution: resolution)
     }
 
-    static func composite(_ evaluation: Evaluation, size: CGSize, window: CGRect,
+    /// The frame drawn into `window` of a canvas of `size`.
+    static func composite(_ evaluation: Evaluation, size: CGSize, window requested: CGRect,
                           quality: RenderQuality = .full) -> UIImage? {
-        compositeResult(evaluation, size: size, window: window, quality: quality)
-    }
-
-    private static func compositeResult(_ evaluation: Evaluation, size: CGSize, window requested: CGRect?,
-                                        quality: RenderQuality, resolution: CGFloat = 1) -> UIImage? {
         let bounds = CGRect(origin: .zero, size: size)
-        let window = requested?.integral.intersection(bounds) ?? bounds
-        let local = CGRect(origin: .zero, size: window.size)
-        let format = PixelOps.transparentFormat(scale: resolution)
-        func render(_ elements: [VectorElement]) -> UIImage? {
-            let canvas = VectorCanvas(size: size, elements: elements)
-            if requested == nil { return canvas.render(quality: quality, resolution: resolution) }
-            let frozen = canvas.freeze(quality: quality)
-            var completed = false
-            let image = UIGraphicsImageRenderer(size: window.size, format: format).image { ctx in
-                completed = frozen.draw(into: ctx.cgContext,
-                    frameRect: bounds.offsetBy(dx: -window.minX, dy: -window.minY), quality: quality) != nil
-            }
-            return completed ? image : nil
+        let window = requested.integral.intersection(bounds)
+        let frozen = VectorCanvas(size: size, elements: evaluation.displayList).freeze(quality: quality)
+        var completed = false
+        let image = UIGraphicsImageRenderer(size: window.size, format: PixelOps.transparentFormat(scale: 1)).image { ctx in
+            completed = frozen.draw(into: ctx.cgContext,
+                frameRect: bounds.offsetBy(dx: -window.minX, dy: -window.minY), quality: quality) != nil
         }
-        guard let forward = render(evaluation.forward), let backward = render(evaluation.backward) else { return nil }
-        let blended = UIGraphicsImageRenderer(size: window.size, format: format).image { _ in
-            forward.draw(in: local, blendMode: .normal, alpha: evaluation.forwardWeight)
-            backward.draw(in: local, blendMode: .normal, alpha: evaluation.backwardWeight)
-        }
-        guard !evaluation.localEdits.isEmpty else { return blended }
-        guard case .success(let source) = RasterSource.capturePlaced(blended) else { return nil }
-        let backdrop = VectorImageElement(source: source,
-            transform: LayerTransform(position: CGPoint(x: window.midX, y: window.midY), scale: 1, rotation: 0))
-        return render([.image(backdrop)] + evaluation.localEdits)
+        return completed ? image : nil
     }
 
     // MARK: - Commit
 
-    /// The single display list that **replaces** an evaluation when the artist commits it.
-    ///
-    /// ## This is lossy at an interior `t`, and the loss is structural rather than a shortcut
-    ///
-    /// The two sets cannot be concatenated into one list without breaking `composite`'s rendering:
-    /// it draws each set in isolation and blends the two images, because an `.erase` stroke lowers
-    /// the alpha of everything beneath it *in its list* and A's eraser has no business reaching C's
-    /// ink. Commit's whole job is to produce one list, so it cannot honour that. Nor is there a way
-    /// around it — `VectorElement` has no group case, so a display list has no per-set alpha either,
-    /// and the weights have to reach the elements themselves.
-    ///
-    /// So this is the deliberate one-way flatten the artist asked for, and exactly three things
-    /// change at an interior `t`:
-    ///
-    /// 1. **Overlapping ink inside one set darkens.** The set used to be rendered opaque and then
-    ///    faded to `w`; now each element carries `w` and *n* overlapping ones give `1 − (1 − w)ⁿ`.
-    ///    Two coincident strokes at `w = 0.5` land at 0.75 where they used to land at 0.5.
-    /// 2. **The backward set's erasers reach the forward set's ink.** Order is what bounds this: the
-    ///    forward set is emitted first, so its own erasers still see nothing but its own elements and
-    ///    are exactly right. Only the later set leaks, and it leaks by its own weight (see below).
-    /// 3. **A placed image cannot fade at all** — `VectorImageElement` has no opacity — so one in a
-    ///    partially-faded set commits at full strength.
-    ///
-    /// **At `t = 0` and `t = 1` there is no loss whatsoever**, and that falls out rather than being
-    /// special-cased: one weight is 0, so that set is dropped entirely, and the other is 1, so
-    /// `faded` returns its elements untouched. A commit at an endpoint is bit-exact.
-    ///
-    /// Local edits go last and unweighted, which is the same position and the same strength
-    /// `composite` gives them: an `.erase` local edit is *supposed* to reach both keyframes' ink
-    /// (rule 3), so for that one set the flatten is not a compromise but the intended behaviour.
+    /// The single display list that **replaces** an evaluation when the artist commits it: the frame
+    /// exactly as drawn (`displayList`). At `t = 0` and `t = 1` it is the key's own elements, bit for
+    /// bit; at an interior `t` a stroke inside the wipe's seam is stored as its runs.
     static func flattened(_ evaluation: Evaluation) -> [VectorElement] {
-        faded(evaluation.forward, by: evaluation.forwardWeight)
-            + faded(evaluation.backward, by: evaluation.backwardWeight)
-            + evaluation.localEdits
+        evaluation.displayList
     }
 
-    /// One set's elements carrying their set's cross-fade weight as their own opacity.
-    ///
-    /// **An eraser is scaled like everything else**, and that is a considered trade rather than an
-    /// oversight, because the two choices are wrong in different places. Leaving an eraser at full
-    /// strength is *more* faithful inside its own set — the hole clears completely, as it did in the
-    /// isolated render — but it is much less faithful across sets, since the later set's eraser would
-    /// then punch a full hole in the earlier set's ink. Measured as leftover/removed alpha at
-    /// `w = 0.5`: scaling leaves a 0.25 ghost inside the set's own holes, while not scaling takes a
-    /// 0.5 bite out of the other set's drawing — twice the error, and a hole reads as damage where a
-    /// ghost reads as softness. Scaling also makes the leak vanish exactly as the leaking set fades
-    /// out, and keeps this function one rule rather than two.
-    private static func faded(_ elements: [VectorElement], by weight: CGFloat) -> [VectorElement] {
-        // Both guards are what make the endpoints exact, so neither is an optimisation: a set at
-        // weight 0 contributes nothing at all, and a set at weight 1 must come through bit-identical
-        // rather than multiplied by a 1.0 that a `Double` round-trip could perturb.
-        guard weight > 0 else { return [] }
-        guard weight < 1 else { return elements }
-        return elements.map { element in
-            switch element {
-            case .stroke(var stroke):
-                stroke.opacity *= Double(weight)
-                return .stroke(stroke)
-            case .fill(var fill):
-                fill.opacity *= Double(weight)
-                return .fill(fill)
-            case .text(var text):
-                // Text *does* have an opacity to fade, unlike a placed image: it is a scalar on the
-                // recipe, and `TextLayout.attributedString` folds it into the glyph colour.
-                text.recipe.opacity *= Double(weight)
-                return .text(text)
-            case .image, .video, .stream:
-                // Nothing to scale — point 3 above. None of the three carries an opacity: a video's
-                // or a stream's frames are opaque pixels the same way a photo's are, and fading one
-                // would need a scalar the element does not have.
-                return element
-            }
-        }
-    }
-
-    /// Evaluate and composite in one call — what a caller that just wants the frame's pixels asks
-    /// for. Nil for a recipe that is not evaluable, same contract as `evaluate`.
+    /// Evaluate and composite in one call. Nil for a recipe that is not evaluable, same contract as
+    /// `evaluate`.
     static func render(recipe: InterpolationRecipe, at t: CGFloat, size: CGSize,
                        content: ContentProvider, subject: [VectorElement] = [],
                        guides: [GuideStroke] = [],
                        quality: RenderQuality = .full,
-                       options: Options = Options(), resolution: CGFloat = 1) -> UIImage? {
+                       options: Options = Options(), spans: [InbetweenSpan?]? = nil,
+                       resolution: CGFloat = 1) -> UIImage? {
         guard let evaluation = evaluate(recipe: recipe, at: t, content: content, subject: subject,
-                                        guides: guides, options: options) else {
+                                        guides: guides, options: options, spans: spans) else {
             return nil
         }
         return composite(evaluation, size: size, quality: quality, resolution: resolution)
+    }
+}
+
+private extension VectorElement {
+    /// The same element under another id — a run of a cut stroke, or key C's copy of an id key A holds.
+    func withID(_ id: UUID) -> VectorElement {
+        switch self {
+        case .stroke(var e): e.id = id; return .stroke(e)
+        case .fill(var e): e.id = id; return .fill(e)
+        case .image(var e): e.id = id; return .image(e)
+        case .text(var e): e.id = id; return .text(e)
+        case .video(var e): e.id = id; return .video(e)
+        case .stream(var e): e.id = id; return .stream(e)
+        }
     }
 }

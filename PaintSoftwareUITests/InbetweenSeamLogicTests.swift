@@ -1,0 +1,191 @@
+import XCTest
+import UIKit
+import CoreGraphics
+
+/// **TODO 40 step 3: the new engine behind the evaluator's seam** (docs/INTERPOLATION_V2.md §7 step 3).
+///
+/// - Per-sample opacity reaches the display list: the wipe (R1) cuts a stroke into runs of equal
+///   strength, and the keys come back bit for bit at `t = 0` and `t = 1`.
+/// - The in-between's identity names its keys at their content: a key edit is a different picture,
+///   and the stand-in shown while the spans build is a picture of its own.
+/// - Generate is one cancellable job per span: a key edit supersedes the stale build (rule 4), and a
+///   scrub builds nothing.
+final class InbetweenSeamLogicTests: XCTestCase {
+
+    private static let brush = TestBrushes.hardRound
+
+    /// A sketchy horizontal line of `points` samples at `y`, from `x0` to `x0 + 200`.
+    private func line(x0: CGFloat, y: CGFloat, points: Int = 101, id: UUID = UUID(),
+                      color: CodableColor = CodableColor(red: 0, green: 0, blue: 0, alpha: 1)) -> VectorStroke {
+        let samples = (0..<points).map { i -> VectorSample in
+            let f = CGFloat(i) / CGFloat(points - 1)
+            return VectorSample(x: x0 + 200 * f, y: y + 2 * sin(f * 9), pressure: 1)
+        }
+        return VectorStroke(id: id, brush: Self.brush, color: color, size: 6, opacity: 1,
+                            samples: StrokeSamples(samples, channels: .pressureOnly))
+    }
+
+    /// Two keys: a line and a short tick in A; the same, moved 60 pt right and 30 down, in C.
+    private func keys() -> (a: [VectorElement], c: [VectorElement]) {
+        let a: [VectorElement] = [.stroke(line(x0: 40, y: 100)), .stroke(line(x0: 40, y: 140, points: 41))]
+        let c: [VectorElement] = [.stroke(line(x0: 100, y: 130)), .stroke(line(x0: 100, y: 170, points: 41))]
+        return (a, c)
+    }
+
+    private func recipe(_ a: CelRef, _ c: CelRef, t: CGFloat = 0.5) -> InterpolationRecipe {
+        InterpolationRecipe(references: [InterpolationReference(cels: [a]), InterpolationReference(cels: [c])],
+                            t: t, mode: .generate)
+    }
+
+    // MARK: - Per-sample opacity reaches the display list
+
+    /// Inside the wipe (40–60 % of the way) each matched line shows C's texture on one side of a moving
+    /// seam and A's on the other: the strength changes along a stroke, so the display list carries the
+    /// stroke as runs, one of them at partial strength, every run with an id of its own.
+    func testTheWipesPerSampleOpacityReachesTheDisplayList() throws {
+        let (a, c) = keys()
+        let span = InbetweenSpan(keyA: a, keyC: c)
+        let ink = span.ink(at: 0.5)
+        XCTAssertEqual(ink.count, a.count + c.count, "key A's elements then key C's, one entry each")
+        let partial = ink.filter { $0.opacity.count > 1 && $0.opacity.contains { $0 > 0.01 && $0 < 0.99 } }
+        XCTAssertFalse(partial.isEmpty, "mid-wipe, some stroke's strength changes along it")
+
+        let list = InterpolationEvaluator.displayList(ink)
+        let strokes = list.compactMap(\.stroke)
+        XCTAssertGreaterThan(strokes.count, 2, "a stroke whose strength changes along it is cut into runs")
+        XCTAssertTrue(strokes.contains { $0.opacity > 0.01 && $0.opacity < 0.99 },
+                      "a run inside the seam carries its partial strength as its opacity")
+        XCTAssertEqual(Set(list.map(\.id)).count, list.count, "no id twice in one display list")
+        // Every run is a piece of a key stroke at the placed positions: nothing outside the two keys' span.
+        for stroke in strokes { XCTAssertGreaterThanOrEqual(stroke.samples.count, 2, "a run is joined to its neighbour") }
+    }
+
+    /// At the keys the frame is the key's own elements, bit for bit — no solve that lands near them.
+    func testTheKeysComeBackExactlyAtZeroAndOne() throws {
+        let (a, c) = keys()
+        let refA = CelRef(layerID: UUID(), celID: UUID()), refC = CelRef(layerID: UUID(), celID: UUID())
+        let content: InterpolationEvaluator.ContentProvider = { $0 == refA ? a : ($0 == refC ? c : []) }
+        let atA = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe(refA, refC), at: 0, content: content))
+        XCTAssertEqual(atA.displayList, a)
+        let atC = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe(refA, refC), at: 1, content: content))
+        XCTAssertEqual(atC.displayList, c)
+        // And in between, the line has moved: A's stroke is not where key A drew it.
+        let mid = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe(refA, refC), at: 0.3, content: content))
+        let shownA = try XCTUnwrap(mid.ink.first?.element.stroke)
+        XCTAssertGreaterThan(abs(shownA.samples.positions[50].x - a[0].stroke!.samples.positions[50].x), 5,
+                             "at 30 % the line is on its way")
+    }
+
+    // MARK: - The app: identity, the stand-in, Generate as a job
+
+    private func manager() -> (CanvasManager, cels: [Cel], layer: Int) {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        manager.addVectorLayer()
+        let size = manager.canvasSize ?? CanvasFixture.canvasSize
+        let cels = (0..<3).map { i in
+            Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: size), vector: .empty(size: size))
+        }
+        manager.layers[1].cels = cels
+        let (a, c) = keys()
+        for element in a { cels[0].vector?.addStroke(element.stroke!) }
+        for element in c { cels[2].vector?.addStroke(element.stroke!) }
+        manager.enterInterpolateMode()
+        manager.toggleInterpolationReference(celID: cels[0].id, inLayer: manager.layers[1].id)
+        manager.toggleInterpolationReference(celID: cels[2].id, inLayer: manager.layers[1].id)
+        return (manager, cels, 1)
+    }
+
+    /// Waits on the main thread, turning its run loop, until no span is building and no commit is on
+    /// its way (their landings run on the main queue).
+    private func settle(_ manager: CanvasManager, timeout: TimeInterval = 30) {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        } while (manager.inbetweens.isBuilding || manager.pendingInterpolationCommits > 0) && Date() < deadline
+        XCTAssertFalse(manager.inbetweens.isBuilding, "the spans landed within \(timeout) s")
+    }
+
+    private func derived(_ manager: CanvasManager, _ cel: Int = 1, t: CGFloat? = nil) throws -> DerivedCelContent {
+        let cel = manager.layers[1].cels[cel]
+        return try XCTUnwrap(manager.derivedCelContent(for: cel, atFrame: cel.startFrame, overridingT: t))
+    }
+
+    /// Generate writes the recipe at once and builds off the main thread: until the span lands the
+    /// in-between is a stand-in (the nearer key, faded) under an identity of its own; then the frame.
+    /// A key edit is a different span and a different picture, and the stand-in shows again until the
+    /// new span lands.
+    func testAKeyEditChangesTheIdentityAndTheStandInIsAPictureOfItsOwn() throws {
+        let (manager, cels, layer) = manager()
+        XCTAssertNil(manager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1))
+        XCTAssertNotNil(manager.layers[layer].cels[1].interpolation, "the recipe is written at once")
+        XCTAssertTrue(manager.layers[layer].cels[1].interpolation?.groups.isEmpty == true,
+                      "Generate registers no motion groups any more")
+        let standIn = try derived(manager)
+        XCTAssertTrue(standIn.isProvisional, "the span is still building: the stand-in shows")
+        settle(manager)
+        let frame = try derived(manager)
+        XCTAssertFalse(frame.isProvisional)
+        XCTAssertNotEqual(frame.identity, standIn.identity, "the stand-in and the frame never share a cache entry")
+        XCTAssertNotNil(frame.render(.preview), "the frame draws")
+
+        cels[0].vector?.addStroke(line(x0: 60, y: 220))
+        let edited = try derived(manager)
+        XCTAssertTrue(edited.isProvisional, "a key edit needs a new span; the stale one is not shown")
+        settle(manager)
+        let rebuilt = try derived(manager)
+        XCTAssertFalse(rebuilt.isProvisional)
+        XCTAssertNotEqual(rebuilt.identity, frame.identity, "a key edit is a different picture")
+    }
+
+    /// Scrubbing evaluates the span it has: ten slider positions build nothing (no matching per tick),
+    /// and each position is a picture of its own.
+    func testAScrubBuildsNothing() throws {
+        let (manager, _, layer) = manager()
+        manager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1)
+        settle(manager)
+        let built = manager.inbetweens.built
+        var identities = Set<AnyHashable>()
+        for step in 0...10 {
+            let content = try derived(manager, t: CGFloat(step) / 10)
+            XCTAssertFalse(content.isProvisional)
+            identities.insert(content.identity)
+        }
+        XCTAssertEqual(manager.inbetweens.built, built, "a scrub tick never starts a Generate")
+        XCTAssertEqual(identities.count, 11, "each slider position is its own picture")
+    }
+
+    /// Commit is an answer off the main thread and lands as the frame drawn: at `t = 0`, key A exactly.
+    func testCommitLandsTheFrameOffTheMainThread() throws {
+        let (manager, cels, layer) = manager()
+        manager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1)
+        manager.setInterpolationT(0, forCel: cels[1].id, inLayer: manager.layers[layer].id)
+        settle(manager)
+        XCTAssertNil(manager.commitInterpolation(layerIndex: layer, celIndex: 1))
+        settle(manager)
+        XCTAssertNil(manager.layers[layer].cels[1].interpolation, "the recipe goes with the commit")
+        XCTAssertEqual(manager.layers[layer].cels[1].vector?.elements, cels[0].vector?.elements,
+                       "committed at t = 0: key A's elements, bit for bit")
+    }
+
+    // MARK: - Latest wins (SCHEDULER.md rule 4)
+
+    /// Two builds asked for the same two cels at different content: the first is cancelled before it
+    /// builds anything, and only the second lands.
+    func testAStaleGenerateIsCancelled() {
+        let executor = VirtualExecutor()
+        let scheduler = Scheduler(executor: executor, machine: VirtualExecutor.Machine(fastCores: 2, efficientCores: 4))
+        let cache = InbetweenCache(scheduler: scheduler)
+        let (a, c) = keys()
+        let slot = InbetweenCache.Slot(a: [CelRef(layerID: UUID(), celID: UUID())], c: [CelRef(layerID: UUID(), celID: UUID())])
+        let stale = InbetweenCache.Key(slot: slot, versions: [.init(owner: nil, version: 1)])
+        let fresh = InbetweenCache.Key(slot: slot, versions: [.init(owner: nil, version: 2)])
+        XCTAssertNil(cache.span(for: stale, keyA: a, keyC: c, jobClass: .answer))
+        XCTAssertNil(cache.span(for: fresh, keyA: a, keyC: c + [.stroke(line(x0: 0, y: 300))], jobClass: .answer))
+        while !executor.workers.isEmpty { executor.runWorker() }
+        executor.drainMain()
+        XCTAssertGreaterThanOrEqual(scheduler.stats.cancelled, 1, "the stale build was cancelled")
+        XCTAssertEqual(cache.landed, 1, "only the fresh build landed")
+        XCTAssertNotNil(cache.span(for: fresh, keyA: a, keyC: c), "the fresh span is ready")
+        XCTAssertNil(cache.span(for: stale, keyA: a, keyC: c), "the stale content has no span")
+    }
+}

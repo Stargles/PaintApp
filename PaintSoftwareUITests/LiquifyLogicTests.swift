@@ -493,7 +493,7 @@ final class LiquifyLogicTests: XCTestCase {
         let saved = try JSONEncoder().encode(linked)
         linked = try JSONDecoder().decode(InterpolationRecipe.self, from: saved)
         let first = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: linked, at: 0.5,
-            content: { _ in [.stroke(ink)] })?.forward.first?.stroke)
+            content: { _ in [.stroke(ink)] })?.keyA.first?.stroke)
         XCTAssertNotEqual(first.samples, ink.samples)
         XCTAssertNil(first.placement)
         XCTAssertEqual(first.size, ink.size)
@@ -503,7 +503,7 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(try rendered(first), try rendered(ordinary))
         ink.color = CodableColor(red: 0.9, green: 0.1, blue: 0.2, alpha: 1)
         let later = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: linked, at: 0.5,
-            content: { _ in [.stroke(ink)] })?.forward.first?.stroke)
+            content: { _ in [.stroke(ink)] })?.keyA.first?.stroke)
         XCTAssertEqual(later.color, ink.color, "the point-only recipe still reads its current source drawing")
         XCTAssertEqual(later.samples, first.samples)
         XCTAssertNotEqual(try rendered(later), try rendered(first))
@@ -520,8 +520,8 @@ final class LiquifyLogicTests: XCTestCase {
         let ink = [VectorElement.stroke(stroke([CGPoint(x: 30, y: 64), CGPoint(x: 120, y: 64)], group: a)),
                    .stroke(stroke([CGPoint(x: 30, y: 70), CGPoint(x: 120, y: 70)], group: b))]
         let result = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: { _ in ink }))
-        XCTAssertEqual(result.forward.count, 2, "both groups' ink must remain in the picture")
-        for element in result.forward {
+        XCTAssertEqual(result.keyA.count, 2, "both groups' ink must remain in the picture")
+        for element in result.keyA {
             guard case .stroke(let ink) = element else { return XCTFail("expected ink") }
             XCTAssertGreaterThan(ink.samples.positions.map(\.y).max() ?? 0, ink.motionGroupID == a ? 67 : 73,
                                  "a crossing Liquify stroke must not silently choose only the nearest motion group")
@@ -537,7 +537,7 @@ final class LiquifyLogicTests: XCTestCase {
         recipe.deformations = [edit]
         let ink = stroke([CGPoint(x: 30, y: 64), CGPoint(x: 120, y: 64)], group: b)
         let result = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: { _ in [.stroke(ink)] }))
-        guard case .stroke(let unchanged) = result.forward[0] else { return XCTFail("expected ink") }
+        guard case .stroke(let unchanged) = result.keyA[0] else { return XCTFail("expected ink") }
         XCTAssertEqual(unchanged.samples, ink.samples, "a field captured for another group must not deform or densify this group's ink")
     }
 
@@ -554,9 +554,9 @@ final class LiquifyLogicTests: XCTestCase {
         recipe.groups[0].lattices = recipe.groups[0].lattices.map { $0.expanded(toContain: [CGPoint(x: -500, y: -500)]).lattice }
         let after = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: { _ in [.stroke(ink)] }))
         let size = CGSize(width: 160, height: 160)
-        let a = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: before.forward).render())).cgImage)
-        let b = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: after.forward).render())).cgImage)
-        let unreshaped = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: control.forward).render())).cgImage)
+        let a = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: before.keyA).render())).cgImage)
+        let b = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: after.keyA).render())).cgImage)
+        let unreshaped = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: control.keyA).render())).cgImage)
         XCTAssertNotEqual(CanvasFixture.rgbaBytes(a), CanvasFixture.rgbaBytes(unreshaped), "the retained capture must actually reshape the picture")
         XCTAssertEqual(CanvasFixture.rgbaBytes(a), CanvasFixture.rgbaBytes(b), "immutable capture geometry cannot depend on recipe lattice cell indices")
     }
@@ -631,7 +631,7 @@ final class LiquifyLogicTests: XCTestCase {
         recipe.deformations = [selected]
         let decoded = try JSONDecoder().decode(InterpolationRecipe.self, from: JSONEncoder().encode(recipe))
         let result = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: decoded, at: 0.5, content: { _ in [.stroke(inside), .stroke(outside)] }))
-        guard case .stroke(let a) = result.forward[0], case .stroke(let b) = result.forward[1] else { return XCTFail("expected linked ink") }
+        guard case .stroke(let a) = result.keyA[0], case .stroke(let b) = result.keyA[1] else { return XCTFail("expected linked ink") }
         XCTAssertNotEqual(a.samples, inside.samples, "selected linked ink moves after the field is reopened")
         XCTAssertTrue(a.samples.positions.allSatisfy { selection.contains($0) }, "the shown result remains within the selection")
         XCTAssertEqual(b.samples, outside.samples, "unselected linked ink stays exact")
@@ -1211,4 +1211,10 @@ final class LiquifyLogicTests: XCTestCase {
         procedure.didPresent()
         XCTAssertEqual(manager.history.undoStack.count, 1, "late rendering after snapshot cannot add another write")
     }
+}
+
+private extension InterpolationEvaluator.Evaluation {
+    /// Key A's elements as shown — these fixtures read the same ink for both keys, so the first half
+    /// of the one display list (TODO 40 step 3: no forward set any more).
+    var keyA: [VectorElement] { ink.prefix(ink.count / 2).map(\.element) }
 }

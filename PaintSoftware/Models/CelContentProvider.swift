@@ -62,8 +62,14 @@ struct DerivedCelContent {
     /// rather than reach back into `@Published` document state.
     private let renderer: (RenderQuality, CGFloat) -> UIImage?
 
-    init(identity: AnyHashable, render: @escaping (RenderQuality, CGFloat) -> UIImage?) {
+    /// **A stand-in until the real derivation is ready** — an in-between whose spans are still being
+    /// built shows the nearer key, faded (`CanvasManager.derivedCelContent`). Fine on screen, where the
+    /// real picture replaces it when it lands; never stored (`rasterizeLayer` refuses while one is).
+    let isProvisional: Bool
+
+    init(identity: AnyHashable, isProvisional: Bool = false, render: @escaping (RenderQuality, CGFloat) -> UIImage?) {
         self.identity = identity
+        self.isProvisional = isProvisional
         self.renderer = render
     }
 

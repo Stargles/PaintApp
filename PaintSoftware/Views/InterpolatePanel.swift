@@ -7,8 +7,8 @@ import SwiftUI
 /// already on — opens this. A panel whose first control was a switch that turned on the mode you had
 /// to already be in to see it was redundant, and the product owner called it (2026-08-01).
 ///
-/// What is left is what an artist reaches for deliberately rather than mid-flow: the thickness-fade
-/// setting, dropping the reference selection, and leaving the mode. Everything the workflow *does*
+/// What is left is what an artist reaches for deliberately rather than mid-flow: dropping the
+/// reference selection, and leaving the mode. Everything the workflow *does*
 /// is `InterpolateBar`, above the timeline.
 ///
 /// The panel is deliberately thin: every decision it can make is made in
@@ -18,7 +18,6 @@ struct InterpolatePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            options
             groupOverlayOption
 
             if !canvasManager.interpolationReferences.isEmpty {
@@ -37,23 +36,6 @@ struct InterpolatePanel: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Thickness cross-fade, exposed as a toggle rather than shipped on or off.
-    ///
-    /// The mechanism works, the default is `.none`, and which is better is a judgement to make on
-    /// real drawings. One switch for the scene, not per recipe, and saved with the scene (TODO (176)).
-    private var options: some View {
-        Toggle(isOn: $canvasManager.interpolationThicknessFade) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Thickness Fade").font(.caption).foregroundColor(.white)
-                Text("Fading content thins instead of ghosting")
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.6))
-            }
-        }
-        .toggleStyle(.switch)
-        .accessibilityIdentifier("interpolate.thicknessFadeToggle")
     }
 
     /// The tinted per-group overlay.
