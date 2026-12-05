@@ -310,9 +310,11 @@ must merge first; L5 needs nothing else and can go any time.
     `finishWhenPresented`/`didPresent` commit driving.
 - **Edit boundaries while a Liquify is held or lifting (ruling).** Main never waits for the lift. **Undo** takes the
   Liquify back and the press is spent (the fill's rule, `takeBackDrawingFill`); its late answer cannot land. **Every
-  other edit** — a new stroke, a save, a video insert — is **refused out loud** (`.drawingSourceUnavailable`) and the
-  lift still lands; nothing is lost silently. A true input queue behind the lift is L4's or the owner's call. One
-  consequence: a save asked for by the app going to the background during a lift is refused and retried later.
+  other edit** — a new stroke, a video insert — is **refused out loud** (`.drawingSourceUnavailable`) and the lift
+  still lands; nothing is lost silently. A true input queue behind the lift is L4's or the owner's call. **A save
+  waits instead** (`whenLiquifyEnds`, used by `ContentView.saveIfNeeded` under a background task): the app going to
+  the background mid-lift saves once the lift lands, with the stroke and every edit before it. A refused save would
+  have leaned on the autosave timer, which suspension can outrun.
 - **The pinned core under a selection (ruling; the owner's "the lasso edge is a wall").** The core is pinned only
   while every dab's swept core (its core radius plus its travel) has stayed inside the selection clear of the wall's
   1-point ramp (`LiquifyField.isClearOfWall`) — there the selection changes nothing, so pinning moves nothing the wall
