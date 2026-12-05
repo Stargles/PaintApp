@@ -874,6 +874,7 @@ final class StrokeCanvasView: CanvasPlaneView {
             surface = existing
         } else {
             surface = WindowSurfaceView(queue: WindowSurfaceView.onTopStreamQueue)
+            surface.isStreamWindow = true
             if ids != nil {
                 floatView.addSubview(surface)
             } else {

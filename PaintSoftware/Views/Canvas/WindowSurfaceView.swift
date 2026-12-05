@@ -95,6 +95,12 @@ final class WindowSurfaceView: UIView {
     /// (`-uiTestSlowWindowDrawMillis`, simulator only), so a test can stage the iPad's draw time. Read
     /// at the mint, with the rest of the frame's values.
     static var drawDelay: TimeInterval = 0
+    /// **What a live stream's On Top window adds to that** — zero on every ordinary launch, set only by
+    /// `-uiTestSlowStreamWindowDrawMillis` (simulator only), for a test that stages a slow stream under a
+    /// canvas whose own pictures draw at their own pace. Read for views with `isStreamWindow`.
+    static var streamWindowDrawDelay: TimeInterval = 0
+    /// This view shows a live stream's On Top window (`StrokeCanvasView.presentStreamFrame`).
+    var isStreamWindow = false
 
     fileprivate static func placeLayer(_ layer: CALayer, in window: CGRect,
                                        by placement: CGAffineTransform) {
@@ -278,7 +284,7 @@ final class WindowSurfaceView: UIView {
         size(for: window)
         guard surfaces.count == 2 else { return nil }
         let target = surfaces[back]
-        let delay = Self.drawDelay
+        let delay = Self.drawDelay + (isStreamWindow ? Self.streamWindowDrawDelay : 0)
         return { [weak self] in
             // **The back surface may still be on screen.** It was the contents until the swap that
             // put the other one up, and that swap reaches the render server only when the main

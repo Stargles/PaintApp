@@ -42,7 +42,9 @@ final class StreamPlacementUITests: StreamUITestCase {
     func testUndoDrawsWhileTheNextOnTopStreamWindowWaits() throws {
         let app = XCUIApplication()
         let windowDelay: TimeInterval = 8
-        app.launchArguments += ["-uiTestSlowWindowDrawMillis", "\(Int(windowDelay * 1000))"]
+        // Only the stream's window is slow: the subject is that Undo's picture does not wait behind it, and
+        // the plain seam would slow the canvas's own picture as well (`UITestSeeds`).
+        app.launchArguments += ["-uiTestSlowStreamWindowDrawMillis", "\(Int(windowDelay * 1000))"]
         let canvas = launchWithALiveStream(app, orientationBeforeCreatingCanvas: .landscapeLeft)
         XCTAssertEqual(app.buttons["streamBar.placementButton"].value as? String, "onTop")
         guard waitForPicture(.red, on: canvas, timeout: 20) else { return }
@@ -317,7 +319,9 @@ final class StreamPlacementUITests: StreamUITestCase {
     /// The vector base renders normally; only the existing window-surface draw seam is delayed.
     func testOnTopMoveToBrushKeepsStreamVisibleUntilWindowPresents() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestSlowWindowDrawMillis", "5000"]
+        // Only the stream's window is slow — "the vector base renders normally" below; the plain seam
+        // would slow the canvas's own picture too, which is drawn through a window surface as well.
+        app.launchArguments += ["-uiTestSlowStreamWindowDrawMillis", "5000"]
         let canvas = launchWithALiveStream(app, orientationBeforeCreatingCanvas: .landscapeLeft)
         let window = app.windows.firstMatch.frame
         XCTAssertGreaterThan(window.width, window.height, "the app window is landscape like the owner's iPad")

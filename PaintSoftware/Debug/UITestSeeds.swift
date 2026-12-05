@@ -168,14 +168,25 @@ enum UITestSeeds {
         CanvasManager.fillRenderDelay = TimeInterval(millis) / 1000
     }
 
+    ///
+    /// `-uiTestSlowStreamWindowDrawMillis <n>` slows **only a live stream's On Top windows**
+    /// (`WindowSurfaceView.streamWindowDrawDelay`): since the layer and onion pictures went through window
+    /// surfaces (`CanvasPictureView`, 2026-11-19) the plain seam slows the canvas's own picture too, and a
+    /// test whose subject is "the canvas does not wait for the stream" needs the stream alone to be slow.
     static func applyWindowDrawDelayIfRequested() {
-        guard ProjectBackupManager.isSimulator
-        else { return }
+        guard ProjectBackupManager.isSimulator else { return }
+        if let delay = delay(after: "-uiTestSlowWindowDrawMillis") { WindowSurfaceView.drawDelay = delay }
+        if let delay = delay(after: "-uiTestSlowStreamWindowDrawMillis") {
+            WindowSurfaceView.streamWindowDrawDelay = delay
+        }
+    }
+
+    /// The positive millisecond count after `flag` in the launch arguments, in seconds.
+    private static func delay(after flag: String) -> TimeInterval? {
         let args = ProcessInfo.processInfo.arguments
-        guard let flag = args.firstIndex(of: "-uiTestSlowWindowDrawMillis"),
-              args.index(after: flag) < args.endIndex,
-              let millis = Int(args[args.index(after: flag)]), millis > 0 else { return }
-        WindowSurfaceView.drawDelay = TimeInterval(millis) / 1000
+        guard let index = args.firstIndex(of: flag), args.index(after: index) < args.endIndex,
+              let millis = Int(args[args.index(after: index)]), millis > 0 else { return nil }
+        return TimeInterval(millis) / 1000
     }
 
     /// **How long a `CanvasNotice` stays up, when a test needs to read one.**
