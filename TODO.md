@@ -40,7 +40,7 @@ the iPad**, not the merge. A loss it finds is fixed on main before anything is i
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (BUGS: stepping over hidden layers, bisected to `39543536`), which must be fixed before staging; **40** steps 1–5 merged, step 6 next; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order paused per the ruling.
+- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); staging next; **40** steps 1–5 merged, step 6 next; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order paused per the ruling.
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium. Of main's 35 (Dec 4 full run), **33 fixed**
   (`00cdcae0`, `395d4f64`): app bugs fixed — Select panel and colour wheels layout, the interpolation bar drew Reproject over
