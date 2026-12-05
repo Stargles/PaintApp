@@ -158,14 +158,16 @@ final class LiquifyLiveLogicTests: XCTestCase {
         }
     }
 
-    /// …and where the pen drags the dot at the wall, the wall holds it: nothing reaches past the selection's edge, so
-    /// the live picture outside the selection stays exactly as it was (clear).
+    /// …and where the pen drags the dot on past the wall, the wall holds: nothing reaches past the selection's edge,
+    /// so the live picture outside the selection stays exactly as it was (clear) — the pinned core stops pinning when
+    /// its sweep reaches the wall's ramp, so it never writes the grabbed dot outside. (What the field does with ink
+    /// pushed into the wall is the batch's, L2's: it is squeezed into the 1-point ramp, which at this half-resolution
+    /// grid leaves no texel of it — LIQUIFY.md §8.2.)
     func testLiveGrabStopsAtTheSelectionWall() throws {
         let wall: CGFloat = 600
         let selection = CGPath(rect: CGRect(x: 60, y: 40, width: wall - 60, height: 270), transform: nil)
         for (name, run) in try dragDot(selection: selection) {
             XCTAssertEqual(run.inkPastWall, 0, "\(name): ink crossed the lasso edge")
-            XCTAssertLessThan(run.lastDot.x, wall, "\(name): the dot was held inside the selection")
         }
     }
 

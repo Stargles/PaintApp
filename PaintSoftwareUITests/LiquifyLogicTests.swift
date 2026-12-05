@@ -646,7 +646,7 @@ final class LiquifyLogicTests: XCTestCase {
     func testLiveTicksCoalesceIntoOneScreenSizedPictureAndNeverWriteTheCel() throws {
         let manager = CanvasFixture.manager(); manager.addVectorLayer()
         let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
-        let ink = stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)])
+        let ink = stroke(dense(CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24), every: 2))
         canvas.addStroke(ink); manager.history.removeAll()
         let queue = DispatchQueue(label: "LiquifyLogicTests.live")
         let gate = DispatchSemaphore(value: 0)
