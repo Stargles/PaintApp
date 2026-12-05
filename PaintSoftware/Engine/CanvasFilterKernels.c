@@ -71,6 +71,22 @@ static inline uint32_t blend(uint32_t p00, uint32_t p10, uint32_t p01, uint32_t 
     return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24);
 }
 
+/// One destination pixel written: stored, or with `over` composited source-over onto what is there
+/// (`v + d·(255 − α)/255` a channel, rounded; alpha is the last byte in memory, BGRA or RGBA).
+static inline void put(uint32_t *o, uint32_t v, int over) {
+    if (!over) { *o = v; return; }
+    const uint32_t a = v >> 24;
+    if (a == 255) { *o = v; return; }
+    if (a == 0 && v == 0) return;
+    const uint32_t d = *o, inverse = 255 - a;
+    uint32_t r = 0;
+    for (int k = 0; k < 32; k += 8) {
+        uint32_t c = ((v >> k) & 255) + (((d >> k) & 255) * inverse + 127) / 255;
+        r |= (c > 255 ? 255 : c) << k;
+    }
+    *o = r;
+}
+
 /// One sample position split into its texel and its weight to 1/256, as the general path splits it.
 static inline void split(double u, int *texelIndex, uint32_t *weight) {
     const double f = floor(u);
@@ -82,7 +98,7 @@ static inline void split(double u, int *texelIndex, uint32_t *weight) {
 /// on every column, so both are worked out once rather than once a pixel.
 static void bilinear_separable(const uint8_t *src, size_t srcStride, int srcWidth, int srcHeight,
                                double a, double d, double tx, double ty,
-                               uint8_t *dst, size_t dstStride, int dstWidth, int row0, int row1) {
+                               uint8_t *dst, size_t dstStride, int dstWidth, int row0, int row1, int over) {
     enum { chunk = 512 };
     int columns[chunk];
     uint32_t weights[chunk];
@@ -100,7 +116,7 @@ static void bilinear_separable(const uint8_t *src, size_t srcStride, int srcWidt
             int y0; uint32_t wv;
             split(d * (y + 0.5) + ty - 0.5, &y0, &wv);
             uint32_t *out = (uint32_t *)(dst + (size_t)y * dstStride) + x0;
-            if (y0 + 1 < 0 || y0 >= srcHeight) { memset(out, 0, (size_t)count * 4); continue; }
+            if (y0 + 1 < 0 || y0 >= srcHeight) { if (!over) memset(out, 0, (size_t)count * 4); continue; }
             const int rowsInside = y0 >= 0 && y0 + 1 < srcHeight;
             for (int i = 0; i < count; i++) {
                 const int x = columns[i];
@@ -118,20 +134,20 @@ static void bilinear_separable(const uint8_t *src, size_t srcStride, int srcWidt
                     uint32x4_t sum = vmlal_n_u16(vmull_n_u16(th, (uint16_t)(256 - wv)), bh, (uint16_t)wv);
                     sum = vaddq_u32(sum, vdupq_n_u32(32768));
                     const uint8x8_t px = vmovn_u16(vcombine_u16(vshrn_n_u32(sum, 16), vdup_n_u16(0)));
-                    out[i] = vget_lane_u32(vreinterpret_u32_u8(px), 0);
+                    put(&out[i], vget_lane_u32(vreinterpret_u32_u8(px), 0), over);
                     continue;
 #else
                     memcpy(&p00, row, 4); memcpy(&p10, row + 4, 4);
                     memcpy(&p01, row + srcStride, 4); memcpy(&p11, row + srcStride + 4, 4);
 #endif
                 } else {
-                    if (x + 1 < 0 || x >= srcWidth) { out[i] = 0; continue; }
+                    if (x + 1 < 0 || x >= srcWidth) { if (!over) out[i] = 0; continue; }
                     p00 = texel(src, srcStride, srcWidth, srcHeight, x, y0);
                     p10 = texel(src, srcStride, srcWidth, srcHeight, x + 1, y0);
                     p01 = texel(src, srcStride, srcWidth, srcHeight, x, y0 + 1);
                     p11 = texel(src, srcStride, srcWidth, srcHeight, x + 1, y0 + 1);
                 }
-                out[i] = blend(p00, p10, p01, p11, weights[i], wv);
+                put(&out[i], blend(p00, p10, p01, p11, weights[i], wv), over);
             }
         }
     }
@@ -139,9 +155,9 @@ static void bilinear_separable(const uint8_t *src, size_t srcStride, int srcWidt
 
 void canvas_filter_bilinear(const uint8_t *src, size_t srcStride, int srcWidth, int srcHeight,
                             double a, double b, double c, double d, double tx, double ty,
-                            uint8_t *dst, size_t dstStride, int dstWidth, int row0, int row1) {
+                            uint8_t *dst, size_t dstStride, int dstWidth, int row0, int row1, int over) {
     if (b == 0 && c == 0) {
-        bilinear_separable(src, srcStride, srcWidth, srcHeight, a, d, tx, ty, dst, dstStride, dstWidth, row0, row1);
+        bilinear_separable(src, srcStride, srcWidth, srcHeight, a, d, tx, ty, dst, dstStride, dstWidth, row0, row1, over);
         return;
     }
     for (int y = row0; y < row1; y++) {
@@ -160,13 +176,13 @@ void canvas_filter_bilinear(const uint8_t *src, size_t srcStride, int srcWidth, 
                 memcpy(&p00, row, 4); memcpy(&p10, row + 4, 4);
                 memcpy(&p01, row + srcStride, 4); memcpy(&p11, row + srcStride + 4, 4);
             } else {
-                if (x0 + 1 < 0 || y0 + 1 < 0 || x0 >= srcWidth || y0 >= srcHeight) { out[x] = 0; continue; }
+                if (x0 + 1 < 0 || y0 + 1 < 0 || x0 >= srcWidth || y0 >= srcHeight) { if (!over) out[x] = 0; continue; }
                 p00 = texel(src, srcStride, srcWidth, srcHeight, x0, y0);
                 p10 = texel(src, srcStride, srcWidth, srcHeight, x0 + 1, y0);
                 p01 = texel(src, srcStride, srcWidth, srcHeight, x0, y0 + 1);
                 p11 = texel(src, srcStride, srcWidth, srcHeight, x0 + 1, y0 + 1);
             }
-            out[x] = blend(p00, p10, p01, p11, wu, wv);
+            put(&out[x], blend(p00, p10, p01, p11, wu, wv), over);
         }
     }
 }

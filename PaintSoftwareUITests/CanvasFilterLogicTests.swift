@@ -69,7 +69,7 @@ final class CanvasFilterLogicTests: XCTestCase {
         ramp.withUnsafeBytes { from in
             out.withUnsafeMutableBytes { to in
                 canvas_filter_bilinear(from.bindMemory(to: UInt8.self).baseAddress, width * 4, Int32(width), 1,
-                                       shrink, 0, 0, 1, 0, 0, to.bindMemory(to: UInt8.self).baseAddress, 20 * 4, 20, 0, 1)
+                                       shrink, 0, 0, 1, 0, 0, to.bindMemory(to: UInt8.self).baseAddress, 20 * 4, 20, 0, 1, 0)
             }
         }
         // The ramp is 4 a texel, so the value read is 4·u: within rounding of it (0.5, and 4/512 for the
@@ -104,14 +104,8 @@ final class CanvasFilterLogicTests: XCTestCase {
                 CanvasFilter.resample(canvas, width: destination.width, height: destination.height,
                                       toSource: toSource, level: level, strip: deliver)
             }
-            let ink = try XCTUnwrap(CanvasFilter.level(level, of: windowImage, at: (window.x, window.y)))
-            let side = CGFloat(1 << level)
-            let toInk = toSource.concatenating(CGAffineTransform(scaleX: 1 / side, y: 1 / side))
-                .concatenating(CGAffineTransform(translationX: -CGFloat(ink.levelX), y: -CGFloat(ink.levelY)))
-            let held = Self.assemble(width: destination.width, height: destination.height) { deliver in
-                CanvasFilter.resample(ink.image, width: destination.width, height: destination.height,
-                                      toSource: toInk, level: 0, strip: deliver)
-            }
+            let held = Self.shownAsInk(windowImage, at: (window.x, window.y), level: level,
+                                       width: destination.width, height: destination.height, toSource: toSource)
             let inked = picture.filter { $0 > 0 }.count
             XCTAssertGreaterThan(inked, 40, "PREMISE: the stroke is on screen at shrink \(shrink), turn \(angle)")
             let worst = zip(picture, held).map { abs(Int($0) - Int($1)) }.max() ?? 0
@@ -148,22 +142,137 @@ final class CanvasFilterLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(worst, 1, "the surface is the filter's picture (worst \(worst) of 255)")
     }
 
+    /// **A stroke's tiles changed a touch-move at a time are the tiles of the finished stroke, to the
+    /// bit** — apron included — while the window grows under it, as `StrokeScratch` grows it. This is
+    /// what lets the live stroke be boxed only where each move's dabs landed (SCHEDULER.md rule 2): a
+    /// change region that missed a neighbouring tile's apron, or a box cut off the canvas's grid,
+    /// leaves a stale texel here.
+    func testTilesChangedAMoveAtATimeAreTheFinishedStrokesTiles() throws {
+        let width = 1400, height = 900
+        let segments = 9
+        let finished = try XCTUnwrap(Self.strokeCanvas(width: width, height: height, segments: segments, of: segments))
+        for level in [1, 2] {
+            var incremental = CanvasFilter.LevelTiles(level: level)
+            var window = CGRect.null
+            for drawn in 1...segments {
+                let canvas = try XCTUnwrap(Self.strokeCanvas(width: width, height: height, segments: drawn, of: segments))
+                let changed = Self.segmentBounds(drawn, of: segments, height: CGFloat(height))
+                // The window grows by more than the dab, to an odd corner, as the scratch's does.
+                window = window.union(changed.insetBy(dx: -37, dy: -23)).integral
+                    .intersection(CGRect(x: 0, y: 0, width: width, height: height))
+                let image = try XCTUnwrap(canvas.cropping(to: window))
+                let rect = changed.integral
+                let made = try XCTUnwrap(incremental.update(from: image, at: (Int(window.minX), Int(window.minY)),
+                    changed: (Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height))))
+                XCTAssertFalse(made.isEmpty, "PREMISE: move \(drawn) changed a tile")
+            }
+            let whole = CanvasFilter.LevelTiles.built(level: level, of: finished, at: (0, 0))
+            let inked = whole.tiles.filter { Self.bytes(of: $0.value.image).contains { $0 > 0 } }
+            XCTAssertGreaterThan(inked.count, 2, "PREMISE: the stroke crosses tiles at level \(level)")
+            for (key, tile) in inked {
+                let mine = try XCTUnwrap(incremental.tiles[key], "level \(level): tile \(key) never made")
+                let worst = zip(Self.bytes(of: mine.image), Self.bytes(of: tile.image)).map { abs(Int($0) - Int($1)) }.max()
+                XCTAssertEqual(worst, 0, "level \(level), tile \(key): a texel the moves left stale")
+            }
+        }
+    }
+
+    // MARK: - Ink as Core Animation shows it
+
+    /// **`level` ink of `image` (top-left at canvas-grid pixel `origin`) as `CanvasInk` puts it on
+    /// screen**: level 0 is the image sampled bilinearly; past it, each tile's image, apron included,
+    /// sampled bilinearly and kept only where a destination pixel's centre falls in the tile's own
+    /// square — the clip each tile's layer has. `toSource` maps destination pixels to canvas pixels.
+    private static func shownAsInk(_ image: CGImage, at origin: (x: Int, y: Int), level: Int,
+                                   width: Int, height: Int, toSource: CGAffineTransform) -> [UInt8] {
+        guard level > 0 else {
+            return assemble(width: width, height: height) { deliver in
+                CanvasFilter.resample(image, width: width, height: height,
+                                      toSource: toSource.concatenating(CGAffineTransform(translationX: -CGFloat(origin.x),
+                                                                                         y: -CGFloat(origin.y))),
+                                      level: 0, strip: deliver)
+            }
+        }
+        let tiles = CanvasFilter.LevelTiles.built(level: level, of: image, at: origin)
+        let side = CGFloat(1 << level)
+        let toTexels = toSource.concatenating(CGAffineTransform(scaleX: 1 / side, y: 1 / side))
+        var shown = [UInt8](repeating: 0, count: width * height * 4)
+        for (key, tile) in tiles.tiles {
+            let inner = CanvasFilter.LevelTiles.inner(of: key)
+            let toTile = toTexels.concatenating(CGAffineTransform(translationX: -CGFloat(inner.x - 1), y: -CGFloat(inner.y - 1)))
+            let sampled = assemble(width: width, height: height) { deliver in
+                CanvasFilter.resample(tile.image, width: width, height: height, toSource: toTile, level: 0, strip: deliver)
+            }
+            for y in 0..<height {
+                for x in 0..<width {
+                    let centre = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5).applying(toTexels)
+                    guard centre.x >= CGFloat(inner.x), centre.x < CGFloat(inner.x + inner.width),
+                          centre.y >= CGFloat(inner.y), centre.y < CGFloat(inner.y + inner.height) else { continue }
+                    let i = (y * width + x) * 4
+                    shown[i..<(i + 4)] = sampled[i..<(i + 4)]
+                }
+            }
+        }
+        return shown
+    }
+
+    private static func bytes(of image: CGImage) -> [UInt8] {
+        guard let data = image.dataProvider?.data as Data? else { return [] }
+        return [UInt8](data)
+    }
+
     // MARK: - Fixtures
 
     /// A transparent canvas with one curved, translucent, anti-aliased stroke on it — a layer's base.
     private static func strokeCanvas(width: Int, height: Int) -> CGImage? {
-        guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let cg = context(width: width, height: height) else { return nil }
         let h = CGFloat(height)
-        cg.setStrokeColor(CGColor(srgbRed: 0.1, green: 0, blue: 0.4, alpha: 0.8))
-        cg.setLineWidth(3)
-        cg.setLineCap(.round)
         cg.move(to: CGPoint(x: 351.3, y: h - 311.7))
         cg.addCurve(to: CGPoint(x: 650.2, y: h - 330.9), control1: CGPoint(x: 450, y: h - 250),
                     control2: CGPoint(x: 550, y: h - 380))
         cg.strokePath()
         return cg.makeImage()
+    }
+
+    /// The first `drawn` of `count` straight segments of a long stroke across the canvas, each a
+    /// touch-move's dabs.
+    private static func strokeCanvas(width: Int, height: Int, segments drawn: Int, of count: Int) -> CGImage? {
+        guard let cg = context(width: width, height: height) else { return nil }
+        for i in 1...drawn {
+            let (from, to) = segment(i, of: count, height: CGFloat(height))
+            cg.move(to: from)
+            cg.addLine(to: to)
+        }
+        cg.strokePath()
+        return cg.makeImage()
+    }
+
+    /// Segment `i` (from 1) of the long stroke, in y-up context points.
+    private static func segment(_ i: Int, of count: Int, height: CGFloat) -> (CGPoint, CGPoint) {
+        func point(_ t: CGFloat) -> CGPoint {
+            CGPoint(x: 101.7 + 1190 * t, y: height - (133.3 + 640 * t + 90 * sin(t * 9)))
+        }
+        return (point(CGFloat(i - 1) / CGFloat(count)), point(CGFloat(i) / CGFloat(count)))
+    }
+
+    /// The canvas pixels (top-left origin) segment `i` can change: its ends, outset past the line's
+    /// width and round caps.
+    private static func segmentBounds(_ i: Int, of count: Int, height: CGFloat) -> CGRect {
+        let (from, to) = segment(i, of: count, height: height)
+        return CGRect(x: min(from.x, to.x), y: height - max(from.y, to.y),
+                      width: abs(to.x - from.x), height: abs(to.y - from.y)).insetBy(dx: -4, dy: -4)
+    }
+
+    /// A transparent sRGB canvas, y up, set to draw the stroke: translucent, 3 points, round caps.
+    private static func context(width: Int, height: Int) -> CGContext? {
+        guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        cg.setStrokeColor(CGColor(srgbRed: 0.1, green: 0, blue: 0.4, alpha: 0.8))
+        cg.setLineWidth(3)
+        cg.setLineCap(.round)
+        cg.setLineJoin(.round)
+        return cg
     }
 
     /// Premultiplied RGBA bytes, top row first, of a destination the strips are drawn into in order.

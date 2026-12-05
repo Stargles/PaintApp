@@ -1,4 +1,5 @@
 import UIKit
+import ObjectiveC
 import CoreGraphics
 
 /// The live-stroke drawing surface, sized to the stroke instead of to the canvas.
@@ -382,13 +383,13 @@ nonisolated final class StrokeScratch: DabTarget {
     var image: UIImage? {
         if case .replacing = role { return renderedCelContent?.image }
         guard let window, !windowRect.isNull else { return nil }
-        guard case .subtractive(let backdrop) = role else { return windowContents }
+        guard case .subtractive(let backdrop) = role else { return windowContents.map(minted) }
         // Memoized on the window's own version, exactly as `RasterLayerTexture.renderToUIImage` is
         // memoized on it. `StrokeCanvasView.refreshDisplay` asks for this once per SwiftUI pass and
         // several of those can land between two dabs; without the memo each one would be a fresh
         // window-sized composite, and the view's identity check (`scratchView.image !== image`)
         // would never hit either.
-        if let cached = punchedImage, cachedPunchVersion == window.version { return cached }
+        if let cached = punchedImage, cachedPunchVersion == window.version { return minted(cached) }
         guard let coverage = windowContents else { return nil }
         guard let punched = renderedImage(size: windowRect.size, drawing: { context in
             let completed = backdrop?.draw(into: context,
@@ -399,7 +400,55 @@ nonisolated final class StrokeScratch: DabTarget {
         }) else { return nil }
         punchedImage = punched
         cachedPunchVersion = window.version
-        return punched
+        return minted(punched)
+    }
+
+    // MARK: - What changed between two display images
+
+    /// **Where a display image differs from the one this scratch handed out before it** — canvas
+    /// rectangles, every pixel outside an image's own window counted as transparent — so whatever
+    /// shows the newer one can redo only those (`CanvasInk`, which keeps the ink's box level in
+    /// tiles: boxing the whole window again every touch-move was canvas-sized work on main).
+    final class Change {
+        weak var basis: UIImage?
+        let changed: [CGRect]
+
+        init(basis: UIImage?, changed: [CGRect]) {
+            self.basis = basis
+            self.changed = changed
+        }
+    }
+
+    /// What `image` changed from the display image before it, when a scratch made it; nil otherwise
+    /// (a picture drawn off main, a picture of anything else).
+    nonisolated static func change(of image: UIImage) -> Change? {
+        withUnsafePointer(to: &changeKey) { objc_getAssociatedObject(image, $0) as? Change }
+    }
+
+    nonisolated(unsafe) private static var changeKey: UInt8 = 0
+    /// The last display image handed out, and what has changed in the window since.
+    private weak var lastDisplayed: UIImage?
+    private var dabsSinceDisplayed = CGRect.null
+    private var regionsSinceDisplayed: [CGRect] = []
+
+    /// A dab or a clip changed `rect` of the window.
+    private func noteChanged(_ rect: CGRect) {
+        let inside = rect.intersection(windowRect)
+        if !inside.isNull, !inside.isEmpty { dabsSinceDisplayed = dabsSinceDisplayed.union(inside) }
+    }
+
+    /// `image` as the display image: a new one records what changed since the last.
+    private func minted(_ image: UIImage) -> UIImage {
+        guard image !== lastDisplayed else { return image }
+        let changed = (dabsSinceDisplayed.isNull ? [] : [dabsSinceDisplayed]) + regionsSinceDisplayed
+        let change = Change(basis: lastDisplayed, changed: changed)
+        withUnsafePointer(to: &Self.changeKey) {
+            objc_setAssociatedObject(image, $0, change, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+        lastDisplayed = image
+        dabsSinceDisplayed = .null
+        regionsSinceDisplayed = []
+        return image
     }
 
     /// `.subtractive`'s display image and the window version it was built from. Nil for every other
@@ -502,6 +551,7 @@ nonisolated final class StrokeScratch: DabTarget {
         let bounds = dabCircleBounds(at: point, radius: radius)
         guard let window = window(containing: bounds) else { return }
         coverageGeneration += 1
+        noteChanged(bounds)
         window.stampCircle(at: CGPoint(x: point.x - windowRect.minX, y: point.y - windowRect.minY),
                            radius: radius, color: color, alpha: alpha, hardness: hardness,
                            blendMode: blendMode)
@@ -518,6 +568,7 @@ nonisolated final class StrokeScratch: DabTarget {
         let bounds = dabImageBounds(at: point, diameter: diameter, angle: angle)
         guard let window = window(containing: bounds) else { return }
         coverageGeneration += 1
+        noteChanged(bounds)
         window.stampImage(texture, at: CGPoint(x: point.x - windowRect.minX, y: point.y - windowRect.minY),
                           diameter: diameter, angle: angle, color: color, alpha: alpha,
                           blendMode: blendMode)
@@ -549,6 +600,7 @@ nonisolated final class StrokeScratch: DabTarget {
         case .success(let prepared): self.window = prepared
         case .failure(let error): failure = error; return
         }
+        noteChanged(windowRect)
         punchedImage = nil
         texturedImage = nil
         coverageGeneration += 1
@@ -624,6 +676,16 @@ nonisolated final class StrokeScratch: DabTarget {
         case .failure(let error): failure = error; return nil
         }
         carriedDirtyRect = dirtyRect
+        // `.subtractive` shows its backdrop across the whole window, so a grown window shows it where
+        // it grew; `.additive`'s new pixels are transparent, as they were outside the old window.
+        if case .subtractive = role, !windowRect.isNull {
+            regionsSinceDisplayed += [
+                CGRect(x: next.minX, y: next.minY, width: next.width, height: windowRect.minY - next.minY),
+                CGRect(x: next.minX, y: windowRect.maxY, width: next.width, height: next.maxY - windowRect.maxY),
+                CGRect(x: next.minX, y: windowRect.minY, width: windowRect.minX - next.minX, height: windowRect.height),
+                CGRect(x: windowRect.maxX, y: windowRect.minY, width: next.maxX - windowRect.maxX, height: windowRect.height),
+            ].filter { $0.width > 0 && $0.height > 0 }
+        }
         windowRect = next
         window = grown
         punchedImage = nil

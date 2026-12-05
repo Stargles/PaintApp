@@ -1789,7 +1789,10 @@ final class StrokeCanvasView: CanvasPlaneView {
         heldInkLevel = level
         heldInkBaseHole = plan.baseHole
         if picturesChanged {
-            for subview in heldInkView.subviews { subview.removeFromSuperview() }
+            // The views going are taken down after the new ones are made: a picture they show is then
+            // still found by its image, and shown from the same tiles rather than boxed again (`CanvasInk`).
+            let going = heldInkView.subviews
+            defer { for subview in going { subview.removeFromSuperview() } }
             for visible in plan.pictures {
                 let picture = visible.picture
                 let size = vectorCanvas?.size ?? raster?.size ?? bounds.size

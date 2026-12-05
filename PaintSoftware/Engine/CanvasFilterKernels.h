@@ -27,9 +27,12 @@ void canvas_filter_halve(const uint8_t *src, size_t srcStride, int srcWidth, int
 /// Bilinear sampling as the GPU does it: destination pixel `(x, y)`'s centre `(x + 0.5, y + 0.5)` is
 /// mapped by `(a, b, c, d, tx, ty)` (`u = a*X + c*Y + tx`, `v = b*X + d*Y + ty`) into the source, where
 /// texel `i` spans `[i, i + 1)`; the four texels round `(u - 0.5, v - 0.5)` are weighted by its
-/// fraction rounded to 1/256, and anything outside the source is transparent. Rows `[row0, row1)`.
+/// fraction rounded to 1/256, and anything outside the source is transparent. Rows `[row0, row1)`,
+/// stored — or, with `over`, composited source-over onto what the destination already holds (the
+/// bake over its backdrop), `v + d·(255 − α)/255` a channel; alpha is the pixel's last byte in memory
+/// (BGRA or RGBA), which is all `CanvasFilter` composites.
 void canvas_filter_bilinear(const uint8_t *src, size_t srcStride, int srcWidth, int srcHeight,
                             double a, double b, double c, double d, double tx, double ty,
-                            uint8_t *dst, size_t dstStride, int dstWidth, int row0, int row1);
+                            uint8_t *dst, size_t dstStride, int dstWidth, int row0, int row1, int over);
 
 #endif

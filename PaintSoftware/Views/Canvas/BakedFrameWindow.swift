@@ -75,14 +75,22 @@ struct BakedFrameWindow: Equatable {
             cg.restoreGState()
             return
         }
+        let width = Int(window.width), height = Int(window.height)
+        let mapping = toSource(of: image, canvasSize: canvasSize)
+        // Straight from the picture's bytes into the surface's, on every core — what a pan's redraw of
+        // an unchanged picture costs. Through strips only when the two are not laid out alike, or
+        // there is an alpha cut to apply after.
+        if clip == nil, CanvasFilter.draw(image, into: cg, width: width, height: height, toSource: mapping,
+                                          level: level, over: backdrop != nil) {
+            return
+        }
         // Held until the draw returns: the strips' working memory, when the budget had room for it.
         let grant = MemoryBudget.shared.admitFromFree(CanvasFilter.stripWorkingBytes)
         defer { grant?.release() }
         let sourcePixels = grant == nil ? CanvasFilter.refusedStripSourcePixels : CanvasFilter.stripSourcePixels
         cg.saveGState()
         cg.interpolationQuality = .none
-        let width = Int(window.width), height = Int(window.height)
-        CanvasFilter.resample(image, width: width, height: height, toSource: toSource(of: image, canvasSize: canvasSize),
+        CanvasFilter.resample(image, width: width, height: height, toSource: mapping,
                               level: level, maxSourcePixels: sourcePixels) { strip, rect in
             UIImage(cgImage: strip, scale: 1, orientation: .up).draw(in: rect)
         }
