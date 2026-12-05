@@ -1,5 +1,19 @@
 # Known Issues
 
+## InkContinuity is flaky on origin/main: setup's blend menu item, and a stroke not watched — December5
+Three interleaved runs of the whole class (Debug): origin/main `b249f729` red 2 of 3, the landing branch red 2 of 3. Four of
+the four reds are one of two failures, and both hit main:
+- `PaintUITestCase.setBlendMode` (`PaintUITestCase.swift:167`) times out waiting for `layerOptions.blendMode.<mode>`
+  before a stroke is drawn: main 2, branch 1. It is a bare `XCTAssertTrue` with no message, against TESTING.md's rule for
+  shared helpers, so the log does not say which menu or how far it got.
+- `testQuickTranslucentStrokesOnTheOwnersSceneStayOnScreenAtTheIPadsPace` sees `watched=0` of 6 (no stroke's middle
+  was inked at its lift): branch 1 of 3 class runs, and main 1 of 24 iterations below.
+Then that test alone, `-test-iterations 4`, six rounds interleaved (the Mac busy, 0–80 % idle): main 1 of 24 red
+(`watched=0`), branch 1 of 24 red (`dips=1`). The branch's dip was the bare-paper check, the point 140 pt below the 6th
+stroke's middle reading < 200, while the stroke's own grey stayed at 129 for the whole 3 s. The probe did not record the
+paper's grey, so what darkened it is unknown; `InkContinuityProbe` now puts it in `inkdip:` (`ms:stroke/paper`). Not seen
+again in 16 iterations after. Evidence: `~/PaintWork/dec5-landing-evidence/d/` (`summary.txt`, `q-summary.txt`).
+
 ## Stroke landing: a layer's live windows and the shape preview stay trilinear past level 0 — December5
 `CanvasInk` shows the live stroke, held strokes and the timing trail by `CanvasFilter`'s rule at every level, so they land
 exactly. A live element edit's and a stream's window (`WindowSurfaceView.inkLevel`, a held `FrozenWindow`) and
