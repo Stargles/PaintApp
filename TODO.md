@@ -42,9 +42,13 @@ the iPad**, not the merge. A loss it finds is fixed on main before anything is i
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; staging waits for the full UI suite (then its sweep and "good state" bar); **20** layer order paused per the ruling..
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
-- **Red UI tests**, so the full suite can go green before staging — medium. The Dec 4 full run (iPad 9 sim) had 35 that fail
-  on main too; **20 fixed Dec 4** (`00cdcae0`: Select panel and colour wheels were real layout bugs, 18 were test premises).
-  **15 left**, listed under "Red or untriaged UI tests" below — the first worker after 18 merges.
+- **Red UI tests**, so the full suite can go green before staging — medium. Of main's 35 (Dec 4 full run), **33 fixed**
+  (`00cdcae0`, `395d4f64`): app bugs fixed — Select panel and colour wheels layout, the interpolation bar drew Reproject over
+  Commit on an upright iPad 9, the crash catcher wrote marks while unarmed (simulator only); the rest were test premises.
+  Left: **UnlandedInk both strokes** — a real regression from `ebb92458` (the landed base and the live ink are minified by
+  different filters, a 2-px edge at the iPad 9's 0.736 scale); ruling: the landing must be invisible, one resampler for
+  both; worker on `tmp/dec5-landing`. **PlaycheckGateUITests** is load-dependent (memory inside the gate every run; red at the
+  HSV settle or fill only at 0–51 % idle, mostly Debug) — confirm green on the full suite run. Then the full UI suite on main.
 - **2** content vanishes while a Move is resized (builds on 18's S5) — medium.
 - **3** big fills: stair-stepped edges and 5–13 s waits — large.
 - **9** memory follow-through (long session in the gate, leak check, remaining unbounded owners) — medium; much overlaps 18.
@@ -331,18 +335,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
 
 ## Open reports and asks
 
-- [ ] **Red or untriaged UI tests (medium; nothing is staged until the full UI suite is green, AGENTS.md bar 6).** The 15
-  of the Dec 4 full run that fail on main too, after `00cdcae0` fixed 20 (iPad 9 sim; each failed alone):
-  - Under a moved transform layer: `AnimatedDistortUITests` keystone at every frame, `DistortUITests` corner drag,
-    `InkUnderTransformUITests` lasso-and-Move on raster and Magic Wand on vector.
-  - Live/settle: `FillLiveAdjustUITests` threshold after fill, `SandwichCompositingUITests` every stroke mid-stroke,
-    `UnlandedInkUITests` both strokes survive the landing, `SelectionAndMoveUITests.testDenyOutsideSelectionClipsStrokeUntilToggledOn`.
-  - Stream: `StreamPlacementUITests` on-top Move-to-brush and Undo while the window waits.
-  - `GuideUITests` grid, `FolderGraphBandUITests` cold-start graph editor, `CrashCatcherUITests` ordinary background end,
-    `PlaycheckGateUITests` iPad 9 memory, `InterpolationWorkflowUITests` end to end (likely replaced by TODO 40).
-  - Noticed while fixing the 20, unchanged: landscape effect bar overlaps part of the layer options' Delete row (TODO 170
-    ruling); upright, the Move bar covers an imported picture's lower handles unless the timeline is collapsed. The
-    tap-away helper's other callers (GraphEditor, CanvasTransformFreeze, TextSession, TimelineAndUndo) were not re-run.
+- [ ] **Red or untriaged UI tests** — see the Queue's "Red UI tests" line: UnlandedInk (tmp/dec5-landing) and the
+  load-dependent PlaycheckGate are left; then the full UI suite on main. Noticed, unchanged: landscape effect bar overlaps
+  part of the layer options' Delete row (TODO 170 ruling); upright, the Move bar covers an imported picture's lower handles
+  unless the timeline is collapsed.
 
 - [ ] **Audit fixes that never reproduced the owner's failure (owner, Dec 3).** He worries earlier agents "hallucinated a
   problem to fix" and left bloat. After the current queue: list every merged fix for an owner report whose record says
