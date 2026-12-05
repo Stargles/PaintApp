@@ -7,28 +7,26 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 > Resume PaintSoftware from HANDOFF.md. Read AGENTS.md and the top of TODO.md (CLAUDE.md is already
 > loaded); verify `main` equals `origin/main`; follow "Resume here".
 
-## Resume here — December 3, 2026 (night, Toronto)
+## Resume here — December 4, 2026 (late night, Toronto)
 
-**Owner ruling (TODO.md top, Dec 3 night): the scheduler and memory manager first.** TODO 18 is the one engineering
-item until merged, installed and better than pre-scheduler `5e5bf15a` on every axis (simulator and iPad) with no crash
-or memory notice on the iPad. Bug items (20, 2, 3, 3b, 6, 7, 9, red UI tests) get **no worker** until then; afterwards
-each is re-checked on the installed build with its test or recording. New AGENTS.md rules today: a regression ships once
-(gate assertion per owner-found regression; **no build staged unless the full UI suite passed**), and no fix without
-reproducing his failure. Never ask him what a recording holds — read it (TODO 21 makes recordings complete).
+**Owner rulings in force (TODO.md top):** the scheduler and memory manager first; the Mac is not assumed quiet — merge on
+correctness gates, an A/B gates staging only; **the iPad is the quiet testbed, A/B in two interleaved pairs** (Dec 4);
+run overnight until weekly usage runs out (reset Dec 10), in parallel where it helps. Bug items (20, 2, 3, 3b, 6, 7, 9)
+get no worker until 18 is installed; afterwards each is re-checked on the installed build. No build is staged unless the
+full UI suite passed; no fix without reproducing his failure; never ask him what a recording holds.
 
-**State.** iPad: `5870bc68` installed (TODO 15 Fill, TODO 16 undo deltas). Main `28f13744`+ (TODO 3a merged; docs).
-- **TODO 18** — `tmp/dec3-s18` (~/PaintWork/PaintApp-dec3-s18), **read its NOTES.md first**. Per-work memory ledger
-  landed (WorkLedger, 3c40f1fe/8d0f0a1c): memory now fine (gate peak 1,137) but the gate is RED on "under HSV every frame
-  baked again within 30 s" (33–37 s; was 16 s) — the bake's picture asks are refused because the HSV graded halves +
-  live mask + host pictures fill the budget (item 5). PlaybackProbe now logs notices + census. iPad A/B (in §10's
-  appendix): base still wins plain bake/frame (+24 %) and steady memory mid-play/scrub; first-scrub block 157 ms on iPad.
-  Simulator "dec3-s18-s5" is its. **Dec 4 ~4 am: fifth lead done, head b0d9744e** — gate GREEN twice at 35–55 % idle (pc9/pc10, HSV 16–17 s; base never settled in band), Release fast tier 5,883 green, Mode 1 eraser picture off main, pair-taken stroke UI test. Full UI suite on b0d9744e: 54 red = 35 pre-existing (TODO "Red UI tests"), 7 flaky, 12 branch regressions; LayerOrderUITests Multiply cases red (TODO 20, as before). Sixth lead (head c8456143): 9 of 12 fixed (11 from S5 core 54e3bb79); first ink branch 1045–1061 ms vs base 1075–1083 (MEASURED sim, not slower); Release fast tier green; playcheck green in band. Seventh lead (head bd4d6672): RapidUndo walks 51–63 → 22–34 (stale bakes cancelled on key move, weak layer memos, bake writes BGRA in place), step test split (host vs pair walks, latest wins), EffectSwitchSettle bound behind PAINTAPP_BAKEBOUND; Release fast tier green. **Stroke not on screen after lift** — eighth lead (head 0c080ac1): pre-existing on the branch (red at c8456143 too, quiet machine), three faults: (1) ink host fell back under a stale bake after container reorders — fixed ca4e78a1; (2) host never counted ready while slow Debug walks landed only intermediate renders — fixed 4c8c96a7 (`shownVectorVersion`); (3) the pair arriving mid-stroke dropped ink under the bake — fixed 45910e83 (ninth lead, head a9ab2f21): flicker test 3/3, PlaybackSurface+InkContinuity+RapidUndo 10/10, Release playcheck GREEN at 58–60 % idle, Release fast tier 5,880 green. Second playcheck (orchestrator, v9/pc2.sh): GREEN at 55 % idle start (HSV 17.1 s, app peak 1,129 MiB) — **gate green twice in a row in band on a9ab2f21.** Owed: a look at flicker stroke 5 (peak 0, excluded as barely seen); full UI suite again before merge; Debug needs a rebuild (v9/brun.sh). **Dec 4 night — merge on correctness gates (owner: Mac not assumed quiet; TODO top).** Head b07d7020 (+notes 05c6ed01): re-bake hold (EditCadence), flicker + photo-tip test premises fixed; full UI suite showed no branch regression. The orchestrator runs ~/PaintWork/dec3-s18-evidence/v11/all.sh in the background (playcheck pcA GREEN, pcB, then Release fast tier; results in v11/runs.txt). **If all green: merge tmp/dec3-s18** (delete NOTES.md first, rebase, ff-only), then run the A/B from ~/PaintWork/dec4-ab-prep (edit ab.sh to drop the idle band, interleave, ≥5 samples) — it gates staging, not the merge. **Beside 18:** tmp/dec4-uipremise (21 iPad-9 premise reds; worker finishing), tmp/dec4-inbetween (TODO 40 steps 1–2: engine ported, matches prototype to 0.1 px; a Sonnet worker writes InbetweenEngineLogicTests + pbxproj + fast tier). TODO 40 design final in docs/INTERPOLATION_V2.md; Liquify/Puppet specs final. Worker handoff limit is now 350k (owner, Dec 4). The agent-sessions mod 0.2.0 (auto-archive) needs `/reload-plugins` by the owner. Owner: run overnight until weekly usage runs out (TODO top).
-  Gate: pc3/pc4 RED under load (HSV settle 37/33 s), pc5 GREEN quiet (15.1 s). The ledger rarely applies (3–4 waits):
-  the job asking for a 95 MiB layer picture already holds memory, so it cannot wait. **Next (NOTES §7): whole-peak
-  admission per SCHEDULER.md rule 5** — a job asks for its whole peak once, before holding anything
-  (`VectorLayer.swift:7524`, fallback `:6777`); then item 5 (don't hold graded halves + live mask whole during the bake);
-  and a 23 MiB grant on main (`PixelOps:652[main]`, rule 2, caller unknown). Release fast tier, A/B, sweep, full UI
-  suite not run. For the A/B, base and branch need the same uncommitted notice-counting patch (NOTES).
+**State.** iPad: `5870bc68` installed (unchanged). Main `6978093d`.
+- **TODO 18 merged** (`d540267e`, squash of 108 commits; fast tier 5,897+4 Release, playcheck GREEN). **Not staged:** the
+  iPad A/B (`~/PaintWork/dec4-ab-prep/run-ipad/summary.md`; device driver `ab-ipad.sh` signs builds as fixture app
+  `Starg.PaintSoftware.ab18`, gallery untouched) won every peak and notices but lost steady play/scrub memory (+123–176 MiB),
+  plain bake (+13 %) and refusals in scrub/fill/edit. Worker on **tmp/dec4-s18fix** (~/PaintWork/PaintApp-dec4-s18fix)
+  fixes those, re-runs the iPad A/B and stages if it passes; it also moves ab-ipad.sh into tools/. Base worktree
+  `~/PaintWork/PaintApp-ab-base` (5e5bf15a) is the A/B base.
+- **Red UI tests:** 20 of main's 35 fixed and merged (`00cdcae0`; Select panel and colour wheels were real layout bugs).
+  Worker on **tmp/dec4-red15** (~/PaintWork/PaintApp-dec4-red15) takes the 15 left (TODO "Red or untriaged UI tests").
+- **TODO 40** (interpolation rebuild): **tmp/dec4-inbetween** — engine core and InbetweenEngineLogicTests committed
+  (head 1dfaf4eb, NOTES.md there); its worker waits on its fast tier. Steps 3–8 (docs/INTERPOLATION_V2.md §7) next.
+- **11 Liquify / 12 Puppet:** specs final with owner rulings (docs/LIQUIFY.md, docs/PUPPET_WARP.md); build after 18 stages.
 - **TODO 21 + 21b merged** (`2a1fb19a`, 21b Dec 4; not on the iPad yet: they ship with the next staged build): a
   recording holds the whole scene by reflection, every frame's bake bar, the lasso/Move selection, per-cel element
   counts and the undo stack; read one with `tools/recording-scene.py`. Snapshot main share 0.10 ms flat (MEASURED, sim).
