@@ -190,6 +190,58 @@ final class CanvasFilterLogicTests: XCTestCase {
         return cg.makeImage()?.cropping(to: window)
     }
 
+    /// **A picture is drawn straight into a window surface's own memory** — the surface
+    /// `WindowSurfaceView` makes (BGRA, device RGB, top row first), a picture laid out as a bake frame
+    /// is — and over the backdrop already there, the pixels the strips drawn by CoreGraphics give. A
+    /// pan redraws an unchanged picture this way: copying it and drawing strips through CoreGraphics
+    /// were two thirds of a draw. If the direct path stopped engaging, this goes red, not slow.
+    func testAPictureIsDrawnStraightIntoTheSurfaceOverItsBackdrop() throws {
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let stroke = try XCTUnwrap(Self.strokeCanvas(width: 1024, height: 768))
+        // The picture's bytes in a `Data`, as `DecodedFrame.makeImage` hands a bake frame over.
+        let painted = try XCTUnwrap(CGContext(data: nil, width: 1024, height: 768, bitsPerComponent: 8, bytesPerRow: 4096,
+                                              space: space, bitmapInfo: info))
+        painted.draw(stroke, in: CGRect(x: 0, y: 0, width: 1024, height: 768))
+        let bytes = Data(bytes: try XCTUnwrap(painted.data), count: 4096 * 768)
+        let picture = try XCTUnwrap(CGImage(width: 1024, height: 768, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 4096,
+                                            space: space, bitmapInfo: CGBitmapInfo(rawValue: info),
+                                            provider: try XCTUnwrap(CGDataProvider(data: bytes as CFData)),
+                                            decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        let (width, height) = (700, 520)
+        func surface() throws -> CGContext {
+            let cg = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                             bytesPerRow: width * 4, space: space, bitmapInfo: info))
+            cg.translateBy(x: 0, y: CGFloat(height))
+            cg.scaleBy(x: 1, y: -1)
+            cg.setFillColor(CGColor(gray: 0.5, alpha: 1))
+            cg.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            return cg
+        }
+        for (shrink, angle) in [(1.37, 0.0), (2.9, 0.0), (2.2, 0.5)] as [(CGFloat, CGFloat)] {
+            let toSource = CGAffineTransform(translationX: 140.6, y: -20.2).rotated(by: angle).scaledBy(x: shrink, y: shrink)
+            let level = try XCTUnwrap(CanvasFilter.level(sourcePixelsPerScreenPixel: shrink))
+            let direct = try surface()
+            XCTAssertTrue(CanvasFilter.draw(picture, into: direct, width: width, height: height, toSource: toSource,
+                                            level: level, over: true),
+                          "shrink \(shrink): a bake frame into a window surface is drawn straight, not through strips")
+            let strips = try surface()
+            UIGraphicsPushContext(strips)
+            strips.interpolationQuality = .none
+            CanvasFilter.resample(picture, width: width, height: height, toSource: toSource, level: level) { strip, rect in
+                UIImage(cgImage: strip).draw(in: rect)
+            }
+            UIGraphicsPopContext()
+            let a = UnsafeBufferPointer(start: try XCTUnwrap(direct.data).assumingMemoryBound(to: UInt8.self), count: width * height * 4)
+            let b = UnsafeBufferPointer(start: try XCTUnwrap(strips.data).assumingMemoryBound(to: UInt8.self), count: width * height * 4)
+            XCTAssertGreaterThan(zip(a, b).filter { $0.1 != 127 && $0.1 != 128 && $0.1 != 255 }.count, 100,
+                                 "PREMISE: translucent ink over the grey at shrink \(shrink)")
+            let worst = zip(a, b).map { abs(Int($0) - Int($1)) }.max() ?? 0
+            XCTAssertLessThanOrEqual(worst, 1, "shrink \(shrink), turn \(angle): the direct draw is the strips' "
+                                     + "picture over the backdrop (worst \(worst) of 255)")
+        }
+    }
+
     // MARK: - Ink as Core Animation shows it
 
     /// **`level` ink of `image` (top-left at canvas-grid pixel `origin`) as `CanvasInk` puts it on
