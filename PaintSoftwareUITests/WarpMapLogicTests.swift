@@ -145,6 +145,8 @@ final class WarpMapLogicTests: XCTestCase {
         XCTAssertEqual(map.heldBytes, 512 * 512 * 8)
         XCTAssertTrue(map.writeDisplacements(over: CGRect(x: 6000, y: 6000, width: 50, height: 50)) { _, _ in SIMD2(1, 1) })
         XCTAssertEqual(map.tiles.count, 1, "outside the rectangle is the base; nothing is held for it")
+        XCTAssertNil(map.writableTile(map.tileIndex(x: 6000, y: 6000)), "no tile is ever made outside the rectangle")
+        XCTAssertEqual(map.tiles.count, 1)
         XCTAssertEqual(map.source(at: CGPoint(x: 1100.5, y: 1199.5)), SIMD2(1101.5, 1200.5))
         XCTAssertEqual(map.source(at: CGPoint(x: 1200.5, y: 1100.5)), SIMD2(1200.5, 1100.5), "just past the write")
     }
