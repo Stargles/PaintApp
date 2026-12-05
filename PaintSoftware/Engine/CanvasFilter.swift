@@ -64,11 +64,12 @@ nonisolated enum CanvasFilter {
             self.bytesPerRow = width * 4
             self.colorSpace = colorSpace
             self.bitmapInfo = bitmapInfo
-            data = .allocate(capacity: max(1, width * height * 4))
-            data.initialize(repeating: 0, count: max(1, width * height * 4))
+            // calloc, not `initialize(repeating:)`: the app's UI suites run a Debug build, where that is
+            // a Swift loop a byte at a time over every strip's buffer.
+            data = calloc(max(1, width * height * 4), 1)!.assumingMemoryBound(to: UInt8.self)
         }
 
-        deinit { data.deallocate() }
+        deinit { free(data) }
 
         /// Big-endian RGBA, for a picture whose own layout is not one of `workingFormat`'s.
         static let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
