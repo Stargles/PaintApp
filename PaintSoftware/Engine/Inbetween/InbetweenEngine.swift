@@ -140,20 +140,10 @@ extension Inbetween {
                 }
                 for i in solved.indices { if let o = offset[pairPiece[i / m]] { solved[i] = solved[i] + o } }
             }
-            // Each stretch's normals at t.
-            var normals = [CGPoint](repeating: .zero, count: solved.count)
-            for k in pairs.indices {
-                for i in 0..<m {
-                    let d = Inbetween.unit(solved[k * m + min(i + 1, m - 1)] - solved[k * m + max(i - 1, 0)])
-                    normals[k * m + i] = Inbetween.normal(d)
-                }
-            }
+            let normals = StrokeCarrier.normals(solved, samplesPerPair: m)
             func place(_ cr: Carry) -> CGPoint {
-                let x = cr.u * CGFloat(m - 1)
-                let i = min(Int(x), m - 2), f = x - CGFloat(i), base = cr.pair * m
-                let p = Inbetween.lerp(solved[base + i], solved[base + i + 1], f)
-                let n = Inbetween.lerp(normals[base + i], normals[base + i + 1], f)
-                return p + n * cr.d + CGPoint(x: n.y, y: -n.x) * cr.ext
+                let (p, tangent, n) = StrokeCarrier.frame(solved, normals, pair: cr.pair, u: cr.u, samplesPerPair: m)
+                return p + n * cr.d + tangent * cr.ext
             }
             let lattices = freeMotion.map { $0.interpolator?.lattice(at: t) ?? $0.sheet.rest }
             let goneA = handover.unmatchedA(t), goneC = handover.unmatchedC(t)

@@ -31,8 +31,9 @@ extension Inbetween {
 
     enum StrokeCarrier {
 
-        /// Strokes copied unchanged from key A into key C (same point count, every point within half a
-        /// pixel): A's index set and C's (§12 R7).
+        /// Strokes copied unchanged from key A into key C (same colour and point count, every point
+        /// within half a pixel): A's index set and C's (§12 R7). A recoloured stroke is not unchanged:
+        /// holding it would show A's colour at key C.
         static func heldStrokes(_ a: [Stroke], _ c: [Stroke]) -> (a: Set<Int>, c: Set<Int>) {
             var heldA = Set<Int>(), heldC = Set<Int>()
             func bucket(_ p: CGPoint, _ dx: Int = 0, _ dy: Int = 0) -> Int {
@@ -44,7 +45,7 @@ extension Inbetween {
                 var cands: [Int] = []
                 for dx in -1...1 { for dy in -1...1 { cands += byStart[bucket(s.points[0], dx, dy)] ?? [] } }
                 if let j = cands.sorted().first(where: { j in
-                    !heldC.contains(j) && c[j].points.count == s.points.count
+                    !heldC.contains(j) && c[j].colour == s.colour && c[j].points.count == s.points.count
                         && zip(c[j].points, s.points).allSatisfy { Inbetween.dist($0, $1) < 0.5 }
                 }) {
                     heldA.insert(i); heldC.insert(j)
@@ -53,11 +54,35 @@ extension Inbetween {
             return (heldA, heldC)
         }
 
-        /// The point, unit tangent and normal of matched stretch `pair` at `u`, on key A's line or C's.
-        static func frame(_ pr: LinePair, _ line: InkLine, _ u: CGFloat, inA: Bool) -> (point: CGPoint, tangent: CGPoint, normal: CGPoint) {
-            let du: CGFloat = 0.01
-            let t = Inbetween.unit(line.at(pr.s(min(u + du, 1), inA: inA)) - line.at(pr.s(max(u - du, 0), inA: inA)))
-            return (line.at(pr.s(u, inA: inA)), t, Inbetween.normal(t))
+        /// A normal is read across this many samples each side (one-sided at a stretch's ends). A rigid
+        /// tail can reach tens of pixels past an end, where a one-sample direction is sketch noise.
+        static let tangentSpan = 2
+
+        /// The normal at every matched sample, stretch by stretch (`m` samples each).
+        static func normals(_ samples: [CGPoint], samplesPerPair m: Int) -> [CGPoint] {
+            var normals = [CGPoint](repeating: .zero, count: samples.count)
+            for base in stride(from: 0, to: samples.count, by: m) {
+                for i in 0..<m {
+                    let d = Inbetween.unit(samples[base + min(i + tangentSpan, m - 1)] - samples[base + max(i - tangentSpan, 0)])
+                    normals[base + i] = Inbetween.normal(d)
+                }
+            }
+            return normals
+        }
+
+        /// The point, unit tangent and unit normal of matched stretch `pair` at `u`, read from its
+        /// samples. One arithmetic for taking a stroke apart at its key (`carries`) and putting it back
+        /// at *t* (`Engine.frame`), so at that key the stroke comes back exactly where it was drawn.
+        static func frame(_ samples: [CGPoint], _ normals: [CGPoint], pair: Int, u: CGFloat,
+                          samplesPerPair m: Int) -> (point: CGPoint, tangent: CGPoint, normal: CGPoint) {
+            let x = u * CGFloat(m - 1)
+            let i = min(Int(x), m - 2), f = x - CGFloat(i), base = pair * m
+            let p = Inbetween.lerp(samples[base + i], samples[base + i + 1], f)
+            var n = Inbetween.lerp(normals[base + i], normals[base + i + 1], f)
+            // Opposite normals (a line doubling back on itself) cancel: take the nearer sample's.
+            if Inbetween.len(n) < 0.1 { n = normals[base + i + (f < 0.5 ? 0 : 1)] }
+            n = Inbetween.unit(n)
+            return (p, CGPoint(x: n.y, y: -n.x), n)
         }
 
         /// Every stroke of one key onto the matched stretches. `lineOfStroke`/`lines` are that key's;
@@ -78,7 +103,13 @@ extension Inbetween {
                 }
             }
             let sampleGrid = Grid(samplePts, cell: h * 4)
-            func lineOf(_ pr: LinePair) -> InkLine { lines[inA ? pr.a : pr.c] }
+            let sampleNormals = normals(samplePts, samplesPerPair: m)
+            /// Where `p` is in the frame of stretch `pair` at `u`.
+            func carry(_ p: CGPoint, pair: Int, u: CGFloat, loose: Bool) -> Carry {
+                let (cp, t, nrm) = frame(samplePts, sampleNormals, pair: pair, u: u, samplesPerPair: m)
+                let dv = p - cp
+                return Carry(pair: pair, u: u, d: Inbetween.dot(dv, nrm), ext: Inbetween.dot(dv, t), loose: loose)
+            }
             func range(_ pr: LinePair) -> (CGFloat, CGFloat) { inA ? (pr.a0, pr.a1) : (pr.c0, pr.c1) }
 
             return strokes.enumerated().map { si, s -> [Carry]? in
@@ -115,12 +146,9 @@ extension Inbetween {
                             uOpt = n.u; ext = n.px
                         }
                         guard let u = uOpt else { continue }
-                        let (cp, t, nrm) = frame(pr, line, u, inA: inA)
-                        let dv = p - cp
                         // Past the stretch's end: keep the point's true offset in the end's frame (a rigid
                         // tail), not its arc length laid out straight, which turned corners into spikes.
-                        found = Carry(pair: pk, u: u, d: Inbetween.dot(dv, nrm),
-                                      ext: ext == 0 ? 0 : Inbetween.dot(dv, t), loose: abs(ext) > 4 * h)
+                        found = carry(p, pair: pk, u: u, loose: abs(ext) > 4 * h)
                         break
                     }
                     cs.append(found)
@@ -131,11 +159,7 @@ extension Inbetween {
                     // whole stroke, rigidly with the nearest matched sample: one motion for all its ink.
                     guard let (j, _) = sampleGrid.nearest(Inbetween.centroid(s.points)) else { return nil }
                     let (k, u) = sampleAt[j]
-                    let (cp, t, nrm) = frame(pairs[k], lineOf(pairs[k]), u, inA: inA)
-                    return s.points.map { p in
-                        let dv = p - cp
-                        return Carry(pair: k, u: u, d: Inbetween.dot(dv, nrm), ext: Inbetween.dot(dv, t), loose: true)
-                    }
+                    return s.points.map { carry($0, pair: k, u: u, loose: true) }
                 }
                 // A stroke partly on its line and partly off it (a tail past where the line was matched)
                 // must not be split between two motions, which stretches it across the page: off-line
@@ -144,9 +168,7 @@ extension Inbetween {
                     if let c = cs[i] { return c }
                     let j = on.min { abs($0 - i) < abs($1 - i) }!
                     let cj = cs[j]!
-                    let (cp, t, nrm) = frame(pairs[cj.pair], line, cj.u, inA: inA)
-                    let dv = s.points[i] - cp
-                    return Carry(pair: cj.pair, u: cj.u, d: Inbetween.dot(dv, nrm), ext: Inbetween.dot(dv, t), loose: true)
+                    return carry(s.points[i], pair: cj.pair, u: cj.u, loose: true)
                 }
             }
         }
