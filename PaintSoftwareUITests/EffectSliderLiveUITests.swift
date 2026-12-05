@@ -51,6 +51,7 @@ final class EffectSliderLiveUITests: PaintUITestCase {
         closeLayerRail(app)
         XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 30,
                                            "PREMISE: the effect engages the compositor and its bake lands"))
+        waitForTheBakeOnScreen(app, "PREMISE: the effect's bake lands")
         return (canvas, paper)
     }
 

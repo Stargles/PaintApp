@@ -7,9 +7,60 @@ import Combine
 /// question from completely different inputs.
 protocol OnionSkinSource {
     func frames(for manager: CanvasManager) -> [OnionSkinFrame]?
+    /// The same answer, **named and not yet drawn** — what the main thread may hold (SCHEDULER.md rule
+    /// 2): each ghost's pixels are made by its `render`, off the main thread, in the rebuild.
+    func ghosts(for manager: CanvasManager) -> [OnionSkinGhost]?
+}
+
+/// **One ghost, unrendered**: the identity of the pixels it stands for, how it is laid down, and how to
+/// make them. TODO (18): the settings source flattened every neighbouring cel inside `updateUIView`
+/// (MEASURED pc6: 191 canvas-sized flattens and 69 vector walks asked on main in one playcheck).
+struct OnionSkinGhost {
+    /// Equal keys are the same pixels — compared on main instead of the rendered image's address.
+    let key: AnyHashable
+    let opacity: CGFloat
+    let tint: UIColor?
+    let render: () -> UIImage?
+
+    /// A frame already drawn, as a ghost — the key is its image, which the closure keeps alive.
+    init(drawn frame: OnionSkinFrame) {
+        let image = frame.image
+        key = AnyHashable(ObjectIdentifier(image))
+        opacity = frame.opacity
+        tint = frame.tint
+        render = { image }
+    }
+
+    init(key: AnyHashable, opacity: CGFloat, tint: UIColor?, render: @escaping () -> UIImage?) {
+        self.key = key
+        self.opacity = opacity
+        self.tint = tint
+        self.render = render
+    }
+
+    /// The ghosts drawn, in order — nil when any of them cannot be.
+    static func draw(_ ghosts: [OnionSkinGhost]) -> [OnionSkinFrame]? {
+        var frames: [OnionSkinFrame] = []
+        for ghost in ghosts {
+            guard let image = ghost.render() else { return nil }
+            frames.append(OnionSkinFrame(image: image, opacity: ghost.opacity, tint: ghost.tint))
+        }
+        return frames
+    }
 }
 
 extension OnionSkinSource {
+
+    /// A source that only knows how to draw now hands its frames over as ghosts already drawn.
+    func ghosts(for manager: CanvasManager) -> [OnionSkinGhost]? {
+        frames(for: manager)?.map(OnionSkinGhost.init(drawn:))
+    }
+
+    /// `visibleFrames`, unrendered — what the coordinator asks on the main thread.
+    func visibleGhosts(for manager: CanvasManager) -> [OnionSkinGhost]? {
+        guard manager.showsOnionSkin else { return [] }
+        return ghosts(for: manager)
+    }
 
     /// **What to draw, as opposed to what this source is about** — `frames(for:)` filtered by the
     /// rules that belong to the moment rather than to the drawing.
@@ -1301,6 +1352,10 @@ enum OnionSkinRasterCache {
 struct OnionSkinSettingsSource: OnionSkinSource {
 
     func frames(for manager: CanvasManager) -> [OnionSkinFrame]? {
+        ghosts(for: manager).flatMap(OnionSkinGhost.draw)
+    }
+
+    func ghosts(for manager: CanvasManager) -> [OnionSkinGhost]? {
         guard let canvasSize = manager.canvasSize,
               manager.layers.indices.contains(manager.currentLayerIndex) else { return [] }
         let settings = manager.onionSkin
@@ -1319,7 +1374,7 @@ struct OnionSkinSettingsSource: OnionSkinSource {
         // that ordering is what makes the nearest neighbour read as the nearest neighbour where two
         // skins overlap — and doing it across both sides rather than within each one means the skin
         // one step back is not buried under the one three steps forward.
-        var gathered: [(distance: Int, frame: OnionSkinFrame)] = []
+        var gathered: [(distance: Int, frame: OnionSkinGhost)] = []
         for side in [OnionSkinSettings.Side.previous, .next] {
             let opacities = settings.opacities(on: side)
             let indices = OnionSkinPlanner.resolvedCelIndices(
@@ -1347,13 +1402,14 @@ struct OnionSkinSettingsSource: OnionSkinSource {
                 let derived = manager.derivedCelContent(for: cels[celIndex],
                                                         atFrame: cels[celIndex].startFrame)
                 guard derived != nil || !cels[celIndex].isCertainlyBlank else { continue }
-                guard let image = OnionSkinRasterCache.image(for: cels[celIndex],
-                                                       canvasSize: canvasSize, at: skinSize,
-                                                       derived: derived) else { return nil }
+                // Named here, drawn by the rebuild off the main thread (`OnionSkinGhost`).
+                let cel = cels[celIndex]
                 gathered.append((distance: slot + 1,
-                                 frame: OnionSkinFrame(image: image,
-                                                       opacity: CGFloat(opacity),
-                                                       tint: tint)))
+                                 frame: OnionSkinGhost(
+                                    key: OnionSkinRasterCache.Key(cel: cel, size: skinSize, derived: derived?.identity),
+                                    opacity: CGFloat(opacity), tint: tint,
+                                    render: { OnionSkinRasterCache.image(for: cel, canvasSize: canvasSize, at: skinSize,
+                                                                         derived: derived) })))
             }
         }
         // `sorted(by:)` is not stable, so ties (the same distance on either side) would swap order
@@ -1393,13 +1449,18 @@ struct InterpolationReferenceOnionSkinSource: OnionSkinSource {
     static let futureTint = UIColor.systemRed
 
     func frames(for manager: CanvasManager) -> [OnionSkinFrame]? {
+        ghosts(for: manager).flatMap(OnionSkinGhost.draw)
+    }
+
+    /// Each reference named by its cels' memo keys and drawn by the rebuild, off the main thread.
+    func ghosts(for manager: CanvasManager) -> [OnionSkinGhost]? {
         guard let canvasSize = manager.canvasSize else { return [] }
         let keyframes = manager.interpolationKeyframes
         guard keyframes.count >= 2 else { return [] }
 
         // Which references count as "behind" is decided by frame rather than by list position, so a
         // reference set while the playhead sits between them tints correctly either way.
-        var frames: [OnionSkinFrame] = []
+        var frames: [OnionSkinGhost] = []
         for reference in keyframes {
             let cels = reference.cels.compactMap { ref -> Cel? in
                 guard let at = manager.celIndices(forCel: ref.celID, inLayer: ref.layerID) else {
@@ -1417,25 +1478,28 @@ struct InterpolationReferenceOnionSkinSource: OnionSkinSource {
             let bounds = CGRect(origin: .zero, size: skinSize)
             // One reference can span layers (requirement 5), so its cels flatten into one frame —
             // otherwise lineart and flats would tint as two separate onion skins.
-            var completed = true
-            let image = UIGraphicsImageRenderer(size: skinSize, format: PixelOps.transparentFormat()).image { _ in
-                for cel in cels {
-                    // Through the seam like every other flatten. A reference keyframe normally
-                    // stores its own ink — `interpolate` refuses `.alreadyInterpolated` for the
-                    // *target* but nothing forbids flagging a derived cel as a keyframe — so this
-                    // costs one optional test on the ordinary path and is right on the other.
-                    guard let source = PixelOps.rasterize(cel: cel, canvasSize: canvasSize,
-                        derived: manager.derivedCelContent(for: cel, atFrame: cel.startFrame)) else {
-                        completed = false; return
+            let sources = cels.map { cel in (cel, manager.derivedCelContent(for: cel, atFrame: cel.startFrame)) }
+            let key = AnyHashable(sources.map { OnionSkinRasterCache.Key(cel: $0.0, size: skinSize, derived: $0.1?.identity) })
+            let render: () -> UIImage? = {
+                var completed = true
+                let image = UIGraphicsImageRenderer(size: skinSize, format: PixelOps.transparentFormat()).image { _ in
+                    for (cel, derived) in sources {
+                        // Through the seam like every other flatten. A reference keyframe normally
+                        // stores its own ink — `interpolate` refuses `.alreadyInterpolated` for the
+                        // *target* but nothing forbids flagging a derived cel as a keyframe — so this
+                        // costs one optional test on the ordinary path and is right on the other.
+                        guard let source = PixelOps.rasterize(cel: cel, canvasSize: canvasSize, derived: derived) else {
+                            completed = false; return
+                        }
+                        source.draw(in: bounds)
                     }
-                    source.draw(in: bounds)
                 }
+                return completed ? image : nil
             }
-            guard completed else { return nil }
             let isPast = startFrame <= manager.currentFrame
-            frames.append(OnionSkinFrame(image: image,
+            frames.append(OnionSkinGhost(key: key,
                 opacity: CGFloat(manager.onionSkin.nearestOpacity(on: isPast ? .previous : .next)),
-                tint: isPast ? Self.pastTint : Self.futureTint))
+                tint: isPast ? Self.pastTint : Self.futureTint, render: render))
         }
         return frames
     }

@@ -69,14 +69,32 @@ enum LiveActivePicture {
     /// un-blanks the host installs it synchronously instead of showing what it had.
     case committed(VectorCanvas, version: Int)
 
+    /// Whether `render` rasterizes: always for a derived picture, and for a committed one only when
+    /// its canvas has no current memo.
+    private var rasterizes: Bool {
+        switch self {
+        case .derived: return true
+        case .committed(let canvas, _):
+            if case .ready = canvas.cachedRender(quality: .full) { return false }
+            return true
+        }
+    }
+
     /// The picture, on `sandwichQueue`. A committed render lands in the canvas's memo, so
     /// there is nothing to hand over.
     func render() -> UIImage? {
         // For a posed layer this *is* the pen-up render, so it takes the pen-up render's seam
-        // — zero on every ordinary launch; see `UITestSeeds.slowVectorRenderDelay`.
-        if UITestSeeds.slowVectorRenderDelay > 0 {
-            Thread.sleep(forTimeInterval: UITestSeeds.slowVectorRenderDelay)
+        // — zero on every ordinary launch; see `UITestSeeds.slowVectorRenderDelay`. **Only where a
+        // rasterize happens**: the seam slows the rasterize and nothing else, and a committed cel
+        // whose memo is current is a lookup — slept on, every pair rebuild of a scene that has not
+        // changed took the seam's seconds, which no device ever takes (TODO (18), S5: every document's
+        // live pair carries its active layer's committed picture).
+        if UITestSeeds.slowVectorRenderDelay > 0, rasterizes {
+            // In slices, so a rebuild a step cancelled stops here as its walk would (`JobContext`).
+            let end = Date().addingTimeInterval(UITestSeeds.slowVectorRenderDelay)
+            while Date() < end, JobContext.current?.token.isCancelled != true { Thread.sleep(forTimeInterval: 0.02) }
         }
+        if JobContext.current?.token.isCancelled == true { return nil }
         switch self {
         case .derived(_, let content, _):
             return content.render(.full)
@@ -137,6 +155,8 @@ struct LivePictureMint {
             case .aroundHost: return (recipe.compositeHalves().map { [$0.below, nil, $0.above] }, nil)
             }
         }
+        // A rebuild a step cancelled (rule 4) goes no further: its pictures are of a frame left behind.
+        if JobContext.current?.token.isCancelled == true { return Rendered(bands: nil, celBand: nil, activeImages: []) }
         // **The third picture of the pair, on the same queue and for the same key** — see
         // `LiveActivePicture`. After the halves, so a pair is never waiting on a half.
         return Rendered(bands: pictures.images, celBand: pictures.cel,
@@ -151,71 +171,89 @@ struct LivePictureMint {
     }
 }
 
-/// A middle band of the sandwich. The ordinary picture moves as a whole. A mixed cel keeps its
-/// backing here and moves the ink sublayer inside the same opacity group.
-final class LiveBandView: UIImageView {
-    private var celInk: CALayer?
+/// **A middle band of the sandwich, drawn through window surfaces** (`CanvasPictureView`) — a band is
+/// canvas-sized, and handed to the render server as a bitmap it would be one more 95 MiB picture per
+/// drag at the owner's 5000². Canvas-sized itself and pinned in the container like the hosts. The
+/// ordinary picture moves as a whole; a mixed cel keeps its backing still and moves the ink picture
+/// inside the same opacity group. A move is a Core Animation transform at once and a redraw of the
+/// window the moved picture now covers, off the main thread.
+final class LiveBandView: UIView {
+    /// The band, or a mixed cel's backing.
+    private let picture = CanvasPictureView()
+    /// A mixed cel's ink, moved alone.
+    private let celInk = CanvasPictureView()
     private var shownCel: SandwichRecipe.CelBand?
+
+    /// Whether the band shows anything.
+    var isShowing: Bool { !isHidden }
+    /// Both pictures' newest draws are up or parked for the set (`CanvasPictureView.hasItsPictureReady`).
+    var hasItsPictureReady: Bool { picture.hasItsPictureReady && celInk.hasItsPictureReady }
+    /// The presenter the band's pictures go up through, with the halves'.
+    var presenter: CanvasPresenter? {
+        get { picture.presenter }
+        set { picture.presenter = newValue; celInk.presenter = newValue }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isHidden = true
+        layer.allowsGroupOpacity = true
+        addSubview(picture)
+        addSubview(celInk)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        alignCelLayers()
+        // By bounds and centre, never `frame`: a moved picture carries a transform.
+        for view in [picture, celInk] {
+            view.bounds = bounds
+            view.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
     }
 
-    private func alignCelLayers() {
-        guard let celInk else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        celInk.bounds = bounds
-        celInk.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        CATransaction.commit()
-    }
-
-    func show(_ picture: UIImage?, cel: SandwichRecipe.CelBand?) {
+    func show(_ image: UIImage?, cel: SandwichRecipe.CelBand?, smooth: Bool) {
+        picture.smoothWhenMagnified = smooth
+        celInk.smoothWhenMagnified = smooth
         if let cel {
-            guard shownCel !== cel else { return }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            defer { CATransaction.commit() }
-            shownCel = cel
-            layer.transform = CATransform3DIdentity
-            image = UIImage(cgImage: cel.backing)
-            let ink = celInk ?? CALayer()
-            ink.contentsGravity = .resize
-            ink.minificationFilter = layer.minificationFilter
-            ink.magnificationFilter = layer.magnificationFilter
-            ink.contents = cel.ink
-            if celInk == nil { layer.addSublayer(ink) }
-            celInk = ink
-            layer.allowsGroupOpacity = true
-            alpha = cel.opacity
-            alignCelLayers()
+            if shownCel !== cel {
+                shownCel = cel
+                picture.layer.transform = CATransform3DIdentity
+                celInk.layer.transform = CATransform3DIdentity
+                picture.show(UIImage(cgImage: cel.backing))
+                celInk.show(UIImage(cgImage: cel.ink))
+                alpha = cel.opacity
+            }
         } else {
-            if let celInk {
-                celInk.removeFromSuperlayer()
-                self.celInk = nil
+            if shownCel != nil {
                 shownCel = nil
+                celInk.show(nil)
+                celInk.layer.transform = CATransform3DIdentity
                 alpha = 1
             }
-            if image !== picture { image = picture }
+            if picture.image !== image { picture.show(image) }
         }
-        let hidden = picture == nil && cel == nil
+        let hidden = image == nil && cel == nil
         if isHidden != hidden { isHidden = hidden }
     }
 
-    func magnify(with filter: CALayerContentsFilter) {
-        layer.magnificationFilter = filter
-        celInk?.magnificationFilter = filter
+    /// The canvas moved under the window: draw what of the band is now visible.
+    func windowMoved() {
+        picture.windowMoved()
+        celInk.windowMoved()
     }
 
     @discardableResult
     func move(to transform: CATransform3D) -> Bool {
-        let moving = celInk ?? layer
-        guard !CATransform3DEqualToTransform(moving.transform, transform) else { return false }
+        let moving = shownCel != nil ? celInk : picture
+        guard !CATransform3DEqualToTransform(moving.layer.transform, transform) else { return false }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        moving.transform = transform
+        moving.layer.transform = transform
         CATransaction.commit()
+        moving.windowMoved()
         return true
     }
 }

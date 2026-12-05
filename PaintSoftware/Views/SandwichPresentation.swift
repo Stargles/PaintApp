@@ -1,6 +1,7 @@
 import Foundation
 
-/// **Which picture the live canvas shows while the compositor is drawing it** — the choice
+/// **Which picture the live canvas shows** — the compositor always draws it (SCHEDULER_DESIGN.md §6
+/// S5) — the choice
 /// `CanvasView.Coordinator.updateSandwich` makes on every pass, as a value.
 ///
 /// It lives here rather than nested in the coordinator for `SandwichKey`'s reason: `CanvasView.swift`
@@ -10,9 +11,6 @@ import Foundation
 /// Published on `canvas.host`'s accessibility label by raw value (`publishCanvasState`), because
 /// none of it is otherwise visible to an XCUITest.
 enum SandwichPresentation: String {
-
-    /// Core Animation's flat row of hosts, unblanked — the document needs no compositor.
-    case disengaged = "off"
 
     /// The baked frame (RENDER.md §3.6) in the lower view, every host blanked.
     case rest

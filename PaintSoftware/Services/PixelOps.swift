@@ -51,19 +51,30 @@ enum PixelOps {
         UIGraphicsPushContext(cg)
         let completed = draw(cg)
         UIGraphicsPopContext()
-        // The grant lives as long as the pixels: the provider releases both together, so the one
-        // budget counts this picture until it is really gone — wherever it was handed to meanwhile.
+        guard completed else { free(buffer); return nil }
+        guard let image = image(adopting: buffer, grant: grant, width: width, height: height,
+                                bytesPerRow: bytesPerRow, space: sRGBColorSpace,
+                                bitmapInfo: CGBitmapInfo(rawValue: info), shouldInterpolate: true) else { return nil }
+        return UIImage(cgImage: image, scale: scale, orientation: .up)
+    }
+
+    /// **A picture over a `malloc`ed buffer that keeps its grant for as long as the pixels live** — the
+    /// one spelling of "the image owns the bytes and the one budget counts them until it is really
+    /// gone, wherever it was handed meanwhile" (`drawImage`, `CoreGraphicsCompositor.makeImage`, a
+    /// mask image, a GPU readback). The provider frees the buffer and releases the grant together;
+    /// on a nil return both are already given back. 32 bits a pixel, 8 a component.
+    static func image(adopting buffer: UnsafeMutableRawPointer, grant: MemoryBudget.Grant, width: Int, height: Int,
+                      bytesPerRow: Int, bitsPerPixel: Int = 32, space: CGColorSpace, bitmapInfo: CGBitmapInfo,
+                      shouldInterpolate: Bool) -> CGImage? {
         let held = Unmanaged.passRetained(grant)
-        guard completed, let provider = CGDataProvider(dataInfo: held.toOpaque(), data: buffer, size: count,
-                                                       releaseData: { info, data, _ in
+        guard let provider = CGDataProvider(dataInfo: held.toOpaque(), data: buffer, size: bytesPerRow * height,
+                                            releaseData: { info, data, _ in
             free(UnsafeMutableRawPointer(mutating: data))
             info.map { Unmanaged<MemoryBudget.Grant>.fromOpaque($0).release() }
         }) else { held.release(); free(buffer); return nil }
-        guard let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                                  bytesPerRow: bytesPerRow, space: sRGBColorSpace,
-                                  bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil,
-                                  shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return UIImage(cgImage: image, scale: scale, orientation: .up)
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: bitsPerPixel,
+                       bytesPerRow: bytesPerRow, space: space, bitmapInfo: bitmapInfo, provider: provider,
+                       decode: nil, shouldInterpolate: shouldInterpolate, intent: .defaultIntent)
     }
 
     /// The space `transparentFormat` renders in, shared by `drawImage` so the two make the same bytes.
@@ -116,9 +127,16 @@ enum PixelOps {
         // is a quarter of a gigabyte of temporaries that the serial version never held at once.
         // The caller's class goes with the work to every thread (`JobClass.current`): a task-local
         // does not cross `concurrentPerform`.
-        let jobClass = JobClass.current
+        // The job goes too, so a cancelled job's walks on the other threads stop with it.
+        let jobClass = JobClass.current, ledger = WorkLedger.current, job = JobContext.current
         DispatchQueue.concurrentPerform(iterations: count) { index in
-            autoreleasepool { JobClass.$outsideAJob.withValue(jobClass) { (buffer + index).initialize(to: transform(index)) } }
+            autoreleasepool {
+                JobContext.$current.withValue(job) {
+                    WorkLedger.$current.withValue(ledger) {
+                        JobClass.$outsideAJob.withValue(jobClass) { (buffer + index).initialize(to: transform(index)) }
+                    }
+                }
+            }
         }
         let results = Array(UnsafeBufferPointer(start: buffer, count: count))
         buffer.deinitialize(count: count)
@@ -247,7 +265,11 @@ enum PixelOps {
                                window: window)
         if let hit = rasterizeCache.value(for: key) { return hit }
         let made = rasterizeUncached(frozen, canvasSize: canvasSize, quality: quality, window: window)
-        if let made, made.kept { rasterizeCache.store(made.image, for: key) }
+        // **A strip's band is not kept**: it is drawn once per strip of one bake, and the cel's whole
+        // picture it is cut from is what the next strip needs (the memo). Kept, a graded 5000² bake's bands
+        // filled the cache with up to 162 MiB nobody asked for again, beside the memos it could not fit
+        // (TODO (18)).
+        if let made, made.kept, window == nil { rasterizeCache.store(made.image, for: key) }
         return made?.image
     }
 
@@ -594,8 +616,20 @@ enum PixelOps {
             // screen re-walks nothing, and a bake of anything else walks each cel once rather than once
             // per strip. Re-walking the display list into every strip (7ce30627, 2026-10-14) cost
             // layers x strips full walks - 5.9 s a frame at 5000^2 x 5 on an iPad 9's budget.
-            guard let rendered = vector.render(quality: quality, fittingInto: content.size) else { return nil }
-            vectorImage = rendered
+            //
+            // **Unless the machine has no room for that picture** (rule: limits are read from the
+            // machine): then the strip walks the list into its own band (the `draw` below) — slower,
+            // within two channel steps of the picture's band (`BakeStripWalkLogicTests`), and never a
+            // refusal. Held in the one budget, a graded 5000² frame of five layers needs its five
+            // pictures at once, more than background work may hold beside the shown frame's live mask,
+            // and asked for them again every retry, for ever (TODO (18), MEASURED: 356 refusals in 30 s
+            // under HSV, no frame baked). Asked before the render, so a strip that would be refused does
+            // not ask (a refusal is counted, and read).
+            let pictureFits = window == nil || vector.hasStandingPicture || JobClass.current != .later
+                || MemoryBudget.shared.roomForLaterWork >= Int(content.width.rounded()) * Int(content.height.rounded()) * 4
+            if pictureFits, let rendered = vector.render(quality: quality, fittingInto: content.size) {
+                vectorImage = rendered
+            } else if window == nil { return nil }
         }
         let bakedImage: UIImage?
         let strokesImage: UIImage?

@@ -467,6 +467,32 @@ final class MemoryBudgetLogicTests: XCTestCase {
         }
     }
 
+    /// **The layer pictures held for the screen are the pinned ones** (SCHEDULER_DESIGN.md §6 S5,
+    /// `layers:` on `canvas.host`): a memo the composites left on a canvas no host shows is a cache
+    /// entry, not a picture on screen, and a pin let go stops counting.
+    @MainActor
+    func testPinnedCountIsThePicturesAHostHoldsNotTheCache() {
+        VectorRenderCache.removeAll(); PixelOps.clearRasterizeCache()
+        defer { VectorRenderCache.removeAll(); restoreBudget() }
+        allowOnly(2048 * 1024 * 4 * 8)
+        let before = (pinned: VectorRenderCache.pinnedCount, memos: VectorRenderCache.entryCount)
+        let canvases = (0..<3).map { _ in ownersCanvasCel() }
+        for canvas in canvases { autoreleasepool { _ = canvas.render() } }
+        var pin: VectorRenderCache.DisplayPin? = VectorRenderCache.DisplayPin(canvases[0])
+        XCTAssertEqual(VectorRenderCache.entryCount - before.memos, 3, "PREMISE: three memos held")
+        XCTAssertEqual(VectorRenderCache.pinnedCount - before.pinned, 1, "one host shows one of them")
+        pin = nil
+        XCTAssertNil(pin)
+        XCTAssertEqual(VectorRenderCache.pinnedCount - before.pinned, 0, "a host that lets go holds nothing")
+        let unrendered = ownersCanvasCel()
+        let empty = VectorRenderCache.DisplayPin(unrendered)
+        XCTAssertEqual(VectorRenderCache.pinnedCount - before.pinned, 0,
+                       "a pin on a canvas with no picture yet is no picture: \(empty.canvas === unrendered)")
+        // Held to here: Release frees the array after its last use above, and the registry prunes
+        // a deallocated canvas's memo — the premise would then count the fixture's lifetime.
+        withExtendedLifetime(canvases) {}
+    }
+
     /// **A canvas a layer host is showing is neither charged nor evicted, because evicting it frees
     /// nothing** — the November 16 iPad test (`VectorRenderCache.pin`).
     ///
@@ -1261,6 +1287,262 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime(second) {}
     }
 
+    /// **Answers running at once do not stack past the budget** (TODO (18), MEASURED on the install gate
+    /// under load: an Undo's picture was granted past the budget on top of another answer's pair rebuild
+    /// and a bake's frame — six layer pictures and two merged pairs, 1,096 of 888 MiB). An answer with
+    /// nothing left to evict and nothing granted in its own work waits for what other work in flight
+    /// hands back, and is then granted inside the budget; what it waits for is counted per piece of work
+    /// (`WorkLedger`), never per thread — pool threads keep running jobs whose pictures outlive them.
+    func testAnAnswerWaitsForAnotherAnswersMemoryRatherThanStackingPastTheBudget() {
+        let budget = MemoryBudget(totalBytes: 100)
+        /// Runs `body` as one piece of work of `jobClass` on a thread of its own.
+        func work(_ name: String, _ jobClass: JobClass = .answer, _ body: @escaping () -> Void) -> XCTestExpectation {
+            let done = expectation(description: name)
+            Thread { WorkLedger.run(jobClass) { body() }; done.fulfill() }.start()
+            return done
+        }
+
+        // Another answer's 80 in flight: the second waits for it and is granted inside the budget.
+        let firstHeld = DispatchSemaphore(value: 0)
+        let first = work("the first answer holds 80 for 0.2 s") {
+            let grant = budget.admit(80, as: .answer)
+            firstHeld.signal()
+            Thread.sleep(forTimeInterval: 0.2)
+            grant?.release()
+        }
+        firstHeld.wait()
+        var heldWhenGranted = 0
+        let second = work("the second answer") {
+            let grant = budget.admit(50, as: .answer)
+            heldWhenGranted = budget.heldBytes
+            grant?.release()
+        }
+        wait(for: [first, second], timeout: 5)
+        XCTAssertEqual(budget.overdrafts, 0, "the second answer waited for the first's 80 instead of overdrawing")
+        XCTAssertEqual(heldWhenGranted, 50, "and was granted inside the budget once they came back")
+        XCTAssertEqual(budget.answerWaits, 1)
+
+        // A thread that ran an earlier job whose picture outlives it still waits in its next job: the
+        // kept 30 is not this work's (pc2: pool threads holding pictures overdrew without waiting).
+        var kept: MemoryBudget.Grant?
+        let firstJobKept = DispatchSemaphore(value: 0), secondJobMayRun = DispatchSemaphore(value: 0)
+        let next = expectation(description: "the thread's second job is granted")
+        Thread {
+            WorkLedger.run(.answer) { kept = budget.admit(30, as: .answer) }
+            firstJobKept.signal()
+            secondJobMayRun.wait()
+            WorkLedger.run(.answer) {
+                let grant = budget.admit(50, as: .answer)
+                heldWhenGranted = budget.heldBytes
+                grant?.release()
+            }
+            next.fulfill()
+        }.start()
+        firstJobKept.wait()
+        let otherHeld = DispatchSemaphore(value: 0)
+        let other = work("an answer holds 60 for 0.2 s") {
+            let grant = budget.admit(60, as: .answer)
+            otherHeld.signal()
+            Thread.sleep(forTimeInterval: 0.2)
+            grant?.release()
+        }
+        otherHeld.wait()
+        secondJobMayRun.signal()
+        wait(for: [other, next], timeout: 5)
+        XCTAssertEqual(budget.overdrafts, 0, "the job waited although its thread holds an earlier job's picture")
+        XCTAssertEqual(heldWhenGranted, 80)
+        XCTAssertEqual(budget.answerWaits, 2)
+        kept = nil
+
+        // What ended work kept is not in flight, and a bake is never waited for: granted past the
+        // budget at once, counted, no wait (once the landing that follows ended work has had its turn).
+        Thread.sleep(forTimeInterval: MemoryBudget.landingGrace)
+        var keptByEndedWork = budget.admit(80, as: .answer)
+        let bakeHeld = DispatchSemaphore(value: 0), bakeMayEnd = DispatchSemaphore(value: 0)
+        let bake = work("a bake holds 15", .later) {
+            let grant = budget.admit(15, as: .later)
+            bakeHeld.signal()
+            bakeMayEnd.wait()
+            grant?.release()
+        }
+        bakeHeld.wait()
+        var waitedFor = 0.0
+        let third = work("an answer with nothing in flight to wait for") {
+            let started = Date()
+            let grant = budget.admit(50, as: .answer)
+            waitedFor = Date().timeIntervalSince(started)
+            grant?.release()
+        }
+        wait(for: [third], timeout: 5)
+        bakeMayEnd.signal()
+        wait(for: [bake], timeout: 5)
+        XCTAssertEqual(budget.overdrafts, 1, "granted past the budget")
+        XCTAssertEqual(budget.answerWaits, 2, "without waiting")
+        XCTAssertLessThan(waitedFor, MemoryBudget.answerWait / 2)
+        XCTAssertNotNil(keptByEndedWork)
+        keptByEndedWork = nil
+
+        // Work in flight that does not end is waited for only so long: granted past the budget, never refused.
+        let stuckHeld = DispatchSemaphore(value: 0), stuckMayEnd = DispatchSemaphore(value: 0)
+        let stuck = work("an answer holds 80 and does not end") {
+            let grant = budget.admit(80, as: .answer)
+            stuckHeld.signal()
+            stuckMayEnd.wait()
+            grant?.release()
+        }
+        stuckHeld.wait()
+        let fourth = work("an answer behind it") {
+            let started = Date()
+            let grant = budget.admit(50, as: .answer)
+            waitedFor = Date().timeIntervalSince(started)
+            grant?.release()
+        }
+        wait(for: [fourth], timeout: 5)
+        stuckMayEnd.signal()
+        wait(for: [stuck], timeout: 5)
+        XCTAssertEqual(budget.overdrafts, 2, "granted past the budget once the wait ran out")
+        XCTAssertGreaterThanOrEqual(waitedFor, MemoryBudget.answerWait * 0.9)
+    }
+
+    /// **SCHEDULER.md rule 5: a job asks for its whole peak once, before it holds anything** (TODO (18),
+    /// MEASURED pc5: a walk already holding its frame asked for a 95 MiB layer picture and, holding
+    /// memory, could not wait — granted past the budget `[holds]`). Every ask inside the work draws from
+    /// the peak, so its one wait is taken holding nothing; what it did not use goes back when it ends;
+    /// what it keeps has landed and no longer stops the next step of the same job waiting.
+    func testAJobAdmittedForItsWholePeakWaitsHoldingNothingAndDrawsEveryAskFromIt() throws {
+        let budget = MemoryBudget(totalBytes: 100)
+        func work(_ name: String, _ body: @escaping () -> Void) -> XCTestExpectation {
+            let done = expectation(description: name)
+            Thread { WorkLedger.run(.answer) { body() }; done.fulfill() }.start()
+            return done
+        }
+        /// Another answer holding 80 for 0.2 s while `body` runs as an answer of its own.
+        func behindAnotherAnswer(_ body: @escaping () -> Void) {
+            let held = DispatchSemaphore(value: 0)
+            let other = work("another answer holds 80 for 0.2 s") {
+                let grant = budget.admit(80, as: .answer)
+                held.signal()
+                Thread.sleep(forTimeInterval: 0.2)
+                grant?.release()
+            }
+            held.wait()
+            let job = work("the job", body)
+            wait(for: [other, job], timeout: 5)
+        }
+
+        // Drawn from the peak: three asks inside cost the budget nothing beyond it; past it, counted.
+        var heldInside: [Int] = []
+        var kept: MemoryBudget.Grant?
+        var roomInside: [Int] = []
+        wait(for: [work("a job of three asks") {
+            budget.withPeak(60, as: .answer) { admitted in
+                XCTAssertTrue(admitted)
+                heldInside.append(budget.heldBytes)
+                kept = budget.admit(40, as: .answer)
+                let patch = budget.admit(20, as: .answer)
+                heldInside.append(budget.heldBytes)
+                roomInside.append(budget.peakRoom)
+                patch?.release()
+                roomInside.append(budget.peakRoom)
+                let past = budget.admit(50, as: .answer)
+                heldInside.append(budget.heldBytes)
+                past?.release()
+            }
+        }], timeout: 5)
+        XCTAssertEqual(heldInside, [60, 60, 110], "asks inside the peak draw from it; past it they are asked anew")
+        XCTAssertEqual(roomInside, [0, 20], "a grant let go of inside the work goes back to its peak")
+        XCTAssertEqual(budget.heldBytes, 40, "the unused 20 went back when the work ended; the kept 40 stays")
+        XCTAssertTrue(budget.censusField.contains("pastPeak"), budget.censusField)
+        kept = nil
+        XCTAssertEqual(budget.heldBytes, 0, "and is handed back when let go")
+        let overdraftsBefore = budget.overdrafts
+
+        // Refused whole, holding nothing: background work that does not fit does not start.
+        budget.withPeak(150, as: .later) { admitted in
+            XCTAssertFalse(admitted)
+            XCTAssertEqual(budget.heldBytes, 0)
+        }
+
+        // The wait is taken holding nothing: behind another answer's 80, the peak waits for it and is
+        // granted inside the budget, and the job's own asks never ask again.
+        var heldWhenAdmitted = 0
+        behindAnotherAnswer {
+            budget.withPeak(60) { _ in
+                heldWhenAdmitted = budget.heldBytes
+                let picture = budget.admit(50, as: .answer), patch = budget.admit(10, as: .answer)
+                withExtendedLifetime((picture, patch)) {}
+            }
+        }
+        XCTAssertEqual(heldWhenAdmitted, 60, "admitted once the other answer's 80 came back")
+        XCTAssertEqual(budget.overdrafts, overdraftsBefore, "never past the budget")
+        XCTAssertEqual(budget.answerWaits, 1)
+
+        // A picture the job's first step kept has landed: its next step still waits rather than overdraw.
+        Thread.sleep(forTimeInterval: MemoryBudget.landingGrace)
+        var landed: MemoryBudget.Grant?
+        behindAnotherAnswer {
+            budget.withPeak(10) { _ in landed = budget.admit(10, as: .answer) }
+            budget.withPeak(20) { _ in heldWhenAdmitted = budget.heldBytes }
+        }
+        XCTAssertEqual(budget.overdrafts, overdraftsBefore, "the kept 10 is the canvas's, not the job's, once installed")
+        XCTAssertEqual(budget.answerWaits, 2)
+        XCTAssertEqual(heldWhenAdmitted, 30)
+        landed = nil
+
+        // …and is not work in flight to anyone else either: an answer behind a job still running, whose
+        // finished step kept 80, is not held a whole `answerWait` for bytes that will not come back.
+        Thread.sleep(forTimeInterval: MemoryBudget.landingGrace)
+        var keptByStep: MemoryBudget.Grant?
+        let stepKept = DispatchSemaphore(value: 0), jobMayEnd = DispatchSemaphore(value: 0)
+        let running = work("a job whose first step kept 80") {
+            budget.withPeak(80) { _ in keptByStep = budget.admit(80, as: .answer) }
+            stepKept.signal()
+            jobMayEnd.wait()
+        }
+        stepKept.wait()
+        var waitedBehindKept = 0.0
+        wait(for: [work("an answer beside it") {
+            let started = Date()
+            let grant = budget.admit(50, as: .answer)
+            waitedBehindKept = Date().timeIntervalSince(started)
+            grant?.release()
+        }], timeout: 5)
+        jobMayEnd.signal()
+        wait(for: [running], timeout: 5)
+        XCTAssertLessThan(waitedBehindKept, MemoryBudget.answerWait / 2, "the kept 80 landed when its step ended")
+        keptByStep = nil
+        let overdraftsBehindKept = budget.overdrafts - overdraftsBefore
+
+        // **No job holding memory waits for more** (rule 5): a peak asked by work that already holds
+        // something is granted past the budget at once, never waited for.
+        Thread.sleep(forTimeInterval: MemoryBudget.landingGrace)
+        var waitedFor = 0.0
+        let waitsBefore = budget.answerWaits
+        behindAnotherAnswer {
+            let holding = budget.admit(10, as: .answer)
+            let started = Date()
+            budget.withPeak(50) { _ in waitedFor = Date().timeIntervalSince(started) }
+            holding?.release()
+        }
+        XCTAssertEqual(budget.overdrafts, overdraftsBefore + overdraftsBehindKept + 1, "granted past the budget")
+        XCTAssertEqual(budget.answerWaits, waitsBefore, "without waiting")
+        XCTAssertLessThan(waitedFor, MemoryBudget.answerWait / 2)
+        XCTAssertTrue(budget.censusField.contains("0MiB/holds"), budget.censusField)
+
+        // Nested work draws its peak from the enclosing one's.
+        Thread.sleep(forTimeInterval: MemoryBudget.landingGrace)
+        var nested: MemoryBudget.Grant?
+        budget.withPeak(70, as: .answer) { _ in
+            budget.withPeak(40, as: .answer) { _ in nested = budget.admit(40, as: .answer) }
+            XCTAssertEqual(budget.heldBytes, 70, "the inner peak came out of the outer one")
+            XCTAssertEqual(budget.peakRoom, 30)
+        }
+        XCTAssertEqual(budget.heldBytes, 40)
+        nested = nil
+        XCTAssertEqual(budget.heldBytes, 0)
+        withExtendedLifetime((kept, landed, nested, keptByStep)) {}
+    }
+
     /// Eviction order: what is kept in case goes first, least recently used first, then what is
     /// current; what is shown never.
     func testAdmissionEvictsCacheBeforeCurrentLeastRecentlyUsedFirstAndNeverWhatIsShown() {
@@ -1328,6 +1610,23 @@ final class MemoryBudgetLogicTests: XCTestCase {
         }
         wait(for: [cancelledAnswer], timeout: 2)
         withExtendedLifetime(full) {}
+    }
+
+    /// **A `makeRoom` that says no is a refusal, counted where it was asked** — TODO (18): a graded
+    /// bake's GPU composite asks `makeRoom` for its textures, and a no that the census did not count
+    /// read to the bake as a composite that cannot be made, failing every graded frame for good where a
+    /// refusal is a retry. An answer's room is always made, and a yes is no refusal.
+    func testAMakeRoomRefusalIsCountedAtItsSite() {
+        let budget = MemoryBudget(totalBytes: 100)
+        let held = budget.admit(60, as: .answer)
+        XCTAssertTrue(budget.makeRoom(for: 30, as: .later))
+        XCTAssertEqual(budget.refusals, 0, "room that is there is no refusal")
+        XCTAssertFalse(budget.makeRoom(for: 50, as: .later), "60 + 50 is over 100")
+        XCTAssertEqual(budget.refusals, 1)
+        XCTAssertTrue(budget.censusField.contains("refusedBy:MemoryBudgetLogicTests"), "the site is named: \(budget.censusField)")
+        XCTAssertTrue(budget.makeRoom(for: 50, as: .answer))
+        XCTAssertEqual(budget.refusals, 1, "an answer is never refused")
+        withExtendedLifetime(held) {}
     }
 
     /// **The device's valve is inside the one budget**: on a nearly full iPad, background work is

@@ -149,8 +149,46 @@ enum StripedCompositor {
                   node.blendMode == .normal else { return nil }
         }
         let frame = CGRect(origin: .zero, size: recipe.canvasSize)
-        // The frame's own picture is admitted by `drawImage` (the caller's lane — a bake's is R3);
-        // the leaves resolved three at a time are admitted by their own renders.
+        let leafBytes = max(1, CompositorBudget.textureBytes(for: recipe.canvasSize))
+        // **SCHEDULER.md rule 5: the whole peak, once, before anything is held** — the frame's own
+        // picture plus a picture for every leaf not already standing (a cold vector cel's picture is kept
+        // as its canvas's memo, so they add up). Asked part-way, the leaves were asked by a walk already
+        // holding the frame, which could neither wait nor be refused cleanly (TODO (18), MEASURED pc5: a
+        // 95 MiB layer picture granted past the budget `[holds]` on top of four held frames). R2/R3 that
+        // are refused decline whole, holding nothing, and the strips take the frame.
+        let coldLeaves = coldLeafCount(recipe)
+        // **The leaves of one batch, not of the whole stack**: a leaf drawn in is let go of (or is a memo
+        // the manager may take back), so the walk's peak is its frame and one batch — as many as the
+        // machine has room for in this class, at least one (MEASURED pc6: asking every cold leaf at
+        // once refused a bake its whole flat stack, 6 frames in 44 s against 1.1 s).
+        // An answer takes what is free now, as the batches always did; R2/R3 what they may evict too.
+        let room = JobClass.current == .answer ? MemoryBudget.shared.freeBytes : MemoryBudget.shared.roomForLaterWork
+        let batch = min(3, coldLeaves, max(1, room / leafBytes - 1))
+        return MemoryBudget.shared.withPeak(leafBytes * (1 + batch)) { admitted -> CGImage? in
+            guard admitted else { return nil }
+            return streamFlatStack(recipe, frame: frame, leafBytes: leafBytes)
+        }
+    }
+
+    /// How many visible leaves of `recipe` resolving would make a picture for — the leaves not standing.
+    static func coldLeafCount(_ recipe: FrameRecipe) -> Int {
+        recipe.tree.reduce(0) { count, node in
+            guard node.isVisible, case .leaf(let index) = node.content else { return count }
+            return count + (Self.leafIsStanding(recipe.leaves[index]) ? 0 : 1)
+        }
+    }
+
+    /// Whether a leaf's picture is already made, so that resolving it allocates nothing: a vector-only cel
+    /// whose canvas holds its picture (`PixelOps.rasterizeUncached` hands that memo back as it is).
+    private static func leafIsStanding(_ leaf: LeafSnapshot?) -> Bool {
+        guard let leaf else { return true }
+        guard case .cel(let cel)? = leaf.content else { return leaf.content == nil }
+        return cel.derived == nil && cel.display == nil && cel.bakedImage == nil && cel.strokesImage == nil
+            && cel.pose == nil && (cel.vector?.hasStandingPicture ?? false)
+    }
+
+    private static func streamFlatStack(_ recipe: FrameRecipe, frame: CGRect, leafBytes: Int) -> CGImage? {
+        // The frame's own picture and the leaves' are drawn from the peak admitted above.
         var declined = false
         let image = PixelOps.drawImage(size: frame.size) { _ in
                 if let paper = recipe.background {
@@ -164,14 +202,16 @@ enum StripedCompositor {
                     guard node.isVisible, case .leaf(let index) = node.content else { return nil }
                     return (index, node.opacity)
                 }
-                // Up to three at a time, as many as the one budget has room for now — at least one.
-                let leafBytes = max(1, CompositorBudget.textureBytes(for: recipe.canvasSize))
+                // Up to three at a time, as many as the peak or the one budget has room for — at least one.
                 var start = 0
                 while start < visible.count, !declined {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
                     // leaves. An answer composited through this path is never held.
                     if JobClass.current == .later { Scheduler.shared.parkWhileTouchHeld() }
-                    let batchSize = min(3, max(1, MemoryBudget.shared.freeBytes / leafBytes))
+                    // Rule 4: a bake made stale while it waited stops here (`FrameBaker.cancelStaleBake`).
+                    if JobContext.current?.token.isCancelled == true { declined = true; break }
+                    let room = max(MemoryBudget.shared.peakRoom, MemoryBudget.shared.freeBytes)
+                    let batchSize = min(3, max(1, room / leafBytes))
                     let batch = Array(visible[start..<min(start + batchSize, visible.count)])
                     start += batchSize
                     autoreleasepool {
@@ -346,6 +386,8 @@ enum StripedCompositor {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
                     // strips. An answer composited through this path is never held.
                     if JobClass.current == .later { Scheduler.shared.parkWhileTouchHeld() }
+                    // Rule 4: a bake made stale while it waited stops here (`FrameBaker.cancelStaleBake`).
+                    if JobContext.current?.token.isCancelled == true { declined = true; break }
                     autoreleasepool {
                         guard let composited = ChunkedCompositor.composite(recipe.windowed(to: strip.buffer),
                                                                            budgetBytes: budgetBytes) else {

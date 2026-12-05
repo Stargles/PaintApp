@@ -1,7 +1,8 @@
 import UIKit
 
 /// **A whole-canvas picture on screen, handed to the render server as the window and never as the
-/// canvas** — every layer host's ink (`StrokeCanvasView`'s base) and the onion skin.
+/// canvas** — every layer host's ink (`StrokeCanvasView`'s base), the onion skin, the live pair's
+/// halves and a transform edit's bands (`CanvasView`'s `makeHalfView`, `LiveBandView`).
 ///
 /// A layer's picture is the size of the canvas: 95 MiB at the owner's 5000². Shown as a bitmap on a
 /// `UIImageView`, every picture is a fresh copy for `backboardd`, and on a five-layer scene that was
@@ -28,24 +29,17 @@ final class CanvasPictureView: UIView {
     private(set) var clip: CGImage?
     /// True once `image` is the picture on screen — false while its first draw is in flight.
     private(set) var isShowingImage = true
+    /// **Its picture can go up now**: on screen, or drawn and parked with the presenter, current —
+    /// what a set waiting on this view (the live pair's halves, `CanvasView`'s `halvesAreReady`) asks.
+    var hasItsPictureReady: Bool { isShowingImage || surface.parkedPictureIsCurrent }
     /// **The presenter a layer's pictures go up through** (`WindowSurfaceView.presenter`): while it
     /// holds, this view's new picture waits, drawn, for the rest of its set.
     var presenter: CanvasPresenter? {
         get { surface.presenter }
         set { surface.presenter = newValue }
     }
-    /// Whether the picture asked for last is on screen, or drawn and waiting for its set.
-    var hasPictureReady: Bool { isShowingImage || (presenter?.hasCurrentPicture(surface) ?? false) }
     /// Runs on the main thread each time a draw of this view reaches the screen.
     var onShown: (() -> Void)?
-    /// **The layer whose pixels are on screen for this picture** — its bounds are the window the picture
-    /// was last drawn for, carried by whatever has moved the canvas since — or nil while nothing is
-    /// drawn (no picture, or the first one still in flight). `CanvasView` reads where ink is already
-    /// drawn from it (the under picture's mask).
-    var drawnLayer: CALayer? {
-        guard image != nil, !surface.isHidden, surface.layer.contents != nil else { return nil }
-        return surface.layer
-    }
     /// The onion skin's ghost is magnified bilinear; a layer's ink stays crisp (`LayerHostView.init`).
     var smoothWhenMagnified = false
 
@@ -140,14 +134,54 @@ final class CanvasPictureView: UIView {
     }
 
     /// The window's pixels in this view's points, now — through every transform above it.
+    ///
+    /// **Under a projective transform (a band posed by a Distort) no affine is the window**: the
+    /// map read off the window's origin drifts away from the far corners, and the part of the picture
+    /// shown there would go undrawn. Then the surface covers where all four window corners fall in
+    /// this view instead (`projectiveCover`), and Core Animation's own transform puts it on screen.
     private func currentWindow() -> BakedFrameWindow? {
         guard let window, bounds.width > 0, bounds.height > 0 else { return nil }
         let origin = convert(CGPoint.zero, from: window)
         let x = convert(CGPoint(x: 1, y: 0), from: window)
         let y = convert(CGPoint(x: 0, y: 1), from: window)
-        let windowToView = CGAffineTransform(a: x.x - origin.x, b: x.y - origin.y,
+        var windowToView = CGAffineTransform(a: x.x - origin.x, b: x.y - origin.y,
                                              c: y.x - origin.x, d: y.y - origin.y, tx: origin.x, ty: origin.y)
-        return BakedFrameWindow(hostSize: window.bounds.size, screenScale: window.traitCollection.displayScale,
+        let size = window.bounds.size
+        let far = [CGPoint(x: size.width, y: 0), CGPoint(x: size.width, y: size.height), CGPoint(x: 0, y: size.height)]
+        let corners = [origin] + far.map { convert($0, from: window) }
+        if zip(far, corners.dropFirst()).contains(where: { corner, actual in
+            let predicted = corner.applying(windowToView)
+            return !(hypot(predicted.x - actual.x, predicted.y - actual.y) <= 0.5)
+        }) {
+            guard let cover = Self.projectiveCover(corners: corners, within: bounds) else { return nil }
+            windowToView = CGAffineTransform(a: cover.width / size.width, b: 0, c: 0, d: cover.height / size.height,
+                                             tx: cover.minX, ty: cover.minY)
+        }
+        return BakedFrameWindow(hostSize: size, screenScale: window.traitCollection.displayScale,
                                 hostToCanvas: windowToView)
+    }
+
+    /// **The part of `bounds` a projective view of it can show through the window**: the box round the
+    /// window's four corners as they fall in the view, in order round the window. A projective map
+    /// takes the window's edges to straight lines, so while the four make a convex quadrilateral
+    /// turning the way the window does, the window's whole preimage is inside it. Anything else —
+    /// the horizon crossing the window, a corner at infinity — and the whole of `bounds` may show.
+    nonisolated static func projectiveCover(corners: [CGPoint], within bounds: CGRect) -> CGRect? {
+        guard corners.count == 4 else { return nil }
+        let finite = corners.allSatisfy { $0.x.isFinite && $0.y.isFinite }
+        let turns = (0..<4).map { index -> CGFloat in
+            let a = corners[index], b = corners[(index + 1) % 4], c = corners[(index + 2) % 4]
+            return (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+        }
+        let cover: CGRect
+        if finite, turns.allSatisfy({ $0 > 0 }) {
+            let xs = corners.map(\.x), ys = corners.map(\.y)
+            cover = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+                .intersection(bounds)
+        } else {
+            cover = bounds
+        }
+        guard !cover.isNull, cover.width > 0, cover.height > 0 else { return nil }
+        return cover
     }
 }

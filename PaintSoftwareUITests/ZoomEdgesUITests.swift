@@ -39,7 +39,8 @@ final class ZoomEdgesUITests: PaintUITestCase {
         // The reduced whole picture is made once the frame has been still for 0.3 s; the slowed draw
         // of the window surface itself is long over by the time a pinch is made.
         Thread.sleep(forTimeInterval: 6)
-        print("ZOOMEDGES picture at fit: \(readField(app, "picture:"))")
+        let pictureAtFit = readField(app, "picture:")
+        print("ZOOMEDGES picture at fit: \(pictureAtFit)")
         let fit = paperFraction(app, canvas)
         XCTAssertTrue(framesShown(app, canvas).allSatisfy { $0 == "0" }, "PREMISE: the frame's ink shows at fit")
         XCTAssertGreaterThan(fit.fraction, 0.95, "PREMISE: at fit the visible paper is all paper: \(fit.grey)")
@@ -47,6 +48,7 @@ final class ZoomEdgesUITests: PaintUITestCase {
         try pinchAboveTheDock(app, canvas, scale: 3)
         Thread.sleep(forTimeInterval: 8)
         let zoomed = readField(app, "xform:")
+        let pictureZoomed = readField(app, "picture:")
         try pinchAboveTheDock(app, canvas, scale: 1.0 / 3)
         // The fingers have just lifted: the surface's redraw is 2.5 s away.
         let revealed = paperFraction(app, canvas)
@@ -62,5 +64,12 @@ final class ZoomEdgesUITests: PaintUITestCase {
             XCTAssertTrue(shown.allSatisfy { $0 == "0" },
                           "the revealed canvas shows the frame's ink at column \(x) before the window redraw lands: \(shown)")
         }
+        // **Back at fit the screen lets the full-size bake go for the half it holds at fit** (TODO (18)):
+        // kept, it is a canvas-sized picture (95 MiB at 5000²) the screen does not need, and a graded bake
+        // after a zoom could not fit beside it.
+        XCTAssertNotEqual(pictureZoomed, pictureAtFit, "PREMISE: zoomed in, the screen holds the full-size bake")
+        let backToFit = NSPredicate { _, _ in self.readField(app, "picture:") == pictureAtFit }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: backToFit, object: nil)], timeout: 10),
+                       .completed, "back at fit the screen still holds \(readField(app, "picture:")), not \(pictureAtFit)")
     }
 }

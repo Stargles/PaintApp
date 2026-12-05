@@ -280,9 +280,7 @@ final class StrokeCanvasView: CanvasPlaneView {
             // an unrelated number — or, worse, drawn over the *new* cel's base until it was. A layer
             // switch mid-render is exactly when that happens.
             if oldValue !== vectorCanvas {
-                // The memo of a canvas on screen is the picture this view holds; evicting it frees
-                // nothing (`VectorRenderCache.pin`).
-                displayPin = vectorCanvas.map(VectorRenderCache.DisplayPin.init)
+                updateDisplayPin()
                 vectorRenders.cancel()
                 dropUnlandedInk("a different canvas")
                 // What a derived picture contains is a version of the canvas it was derived from.
@@ -395,6 +393,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     var inkIsOnlyAMask = false {
         didSet {
             guard inkIsOnlyAMask != oldValue else { return }
+            updateDisplayPin()
             if inkIsOnlyAMask {
                 imageView.show(nil)
                 pendingVectorRender = nil
@@ -418,6 +417,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     func hostBlankingChanged(to blanked: Bool) {
         guard hostIsBlanked != blanked else { return }
         hostIsBlanked = blanked
+        updateDisplayPin()
         if blanked {
             imageView.show(nil)
             // A render already running for this canvas would land into a masked view: a canvas-sized
@@ -449,13 +449,24 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// The background rasterize this host is waiting for, always about `vectorCanvas`.
     private var pendingVectorRender: DeferredVectorRender.Revision?
 
+    /// `hasItsPictureReady`'s inputs as 0/1, for `tdb:` on `canvas.host`: a render pending, nothing shown,
+    /// the base view ready, ink only a mask, a vector canvas held, a render requested; then the walk turn.
+    var pictureReadyWhy: String {
+        "\(pendingVectorRender != nil ? 1 : 0)\(shownVectorVersion == Self.nothingDisplayed ? 1 : 0)\(imageView.hasItsPictureReady ? 1 : 0)\(inkIsOnlyAMask ? 1 : 0)\(vectorCanvas == nil ? 0 : 1)\(vectorRenders.isBusy ? 1 : 0)/\(vectorCanvas?.walkTurnField ?? "-")"
+    }
+
     /// **Whether this layer's picture of what it now holds is ready for the canvas's next set** — on
     /// screen, or drawn and parked with the presenter (SCHEDULER.md rule 10). Not while a different
     /// canvas has been handed over and its render is still off main (the base slot holds the
     /// *previous* frame's cel after a step); a stroke's re-render of a canvas already shown does not
-    /// count, since the picture up is of this canvas.
+    /// count, since the picture up is of this canvas — and nor does one an intermediate render of it has
+    /// landed for (`shownVectorVersion`, not `displayedVectorVersion`): that is a picture of this canvas
+    /// with the ink it lacks held over it. Read as `displayedVectorVersion`, a host whose walk takes longer
+    /// than the artist's next stroke was never ready while strokes kept coming, and the bake stayed over
+    /// the live pair - and over every stroke drawn under it (TODO 18, MEASURED in Debug at 5000²: renders
+    /// of 9-13 s, only intermediates landing while strokes came every 3 s, the full one 15 s after the last).
     var hasItsPictureReady: Bool {
-        !(pendingVectorRender != nil && displayedVectorVersion == Self.nothingDisplayed) && imageView.hasPictureReady
+        !(pendingVectorRender != nil && shownVectorVersion == Self.nothingDisplayed) && imageView.hasItsPictureReady
     }
 
     /// The presenter this layer's pictures go up through.
@@ -466,9 +477,6 @@ final class StrokeCanvasView: CanvasPlaneView {
 
     /// A pan, zoom or turn of the canvas: the base draws what the window now shows of it.
     func windowMoved() { imageView.windowMoved() }
-
-    /// The layer the base is on screen in, or nil (`CanvasPictureView.drawnLayer`).
-    var drawnLayer: CALayer? { imageView.drawnLayer }
 
     /// Runs when a draw of the base reaches the screen.
     var onWindowShown: (() -> Void)? {
@@ -485,8 +493,25 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// takes, never one per Undo.
     private let vectorRenders = DeferredVectorRender.lane("layer picture")
 
-    /// Holds `vectorCanvas` out of `VectorRenderCache`'s budget while this view shows it.
+    /// Holds `vectorCanvas`'s memo out of eviction while it is wanted now (`VectorRenderCache.pin`) —
+    /// while this view draws it, or while it is the active layer's (`keepsItsPicture`). Every other
+    /// layer is in the merged pictures, so its memo is an ordinary cache entry (SCHEDULER_DESIGN.md §6
+    /// S5: a pin per host held every layer's 95 MiB picture at 5000² whether or not it was drawn).
+    /// Never a mask's (`inkIsOnlyAMask`): its base is never drawn, so a pin would hold 95 MiB at 5000²
+    /// that only the bake reads — the very room a graded bake waits for (TODO (18)).
     private var displayPin: VectorRenderCache.DisplayPin?
+
+    /// **The active layer's picture is kept while the host is blanked at rest** — it is the live pair's
+    /// middle, the picture the next touch shows (`CanvasView.Coordinator.updateSandwich` sets it).
+    var keepsItsPicture = false {
+        didSet { if keepsItsPicture != oldValue { updateDisplayPin() } }
+    }
+
+    private func updateDisplayPin() {
+        let kept = inkIsOnlyAMask || (hostIsBlanked && !keepsItsPicture) ? nil : vectorCanvas
+        guard displayPin?.canvas !== kept else { return }
+        displayPin = kept.map(VectorRenderCache.DisplayPin.init)
+    }
 
     /// **The ink that is on screen but not in the base slot** — every stroke committed since the
     /// base was rasterized, shown above it until a render that contains them lands. See
@@ -1549,9 +1574,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         // **A timing stroke's trail is drawn by a sibling of this host, never by this view** —
         // KEYFRAMES.md §7 stage 10, and it is the one thing about stage 10 that is not a partition.
         //
-        // Playback engages the compositor unconditionally (`sandwichEngagesOnCanvas`'s `isPlaying`
-        // clause, 2026-09-09), so every host is blanked by a `layer.mask` while the frames flip and
-        // the canvas is the baked composite. A mask covers a view's whole subtree, so `scratchView`
+        // While the frames flip the canvas is the baked composite and every host is blanked by a
+        // `layer.mask`. A mask covers a view's whole subtree, so `scratchView`
         // is inside it: an artist drawing during a take would have watched their pen leave no mark
         // at all. The trail therefore goes to a view that is *not* in any host — see
         // `CanvasView.updateTimingInk`.
@@ -1619,6 +1643,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         // drawing it here on main cost 757 ms at 5000² x 5 layers in Debug. Hold the last finished
         // picture now and swap the newest in when it lands; if none has landed yet, the base stays
         // up and the picture is held when the first one does (unless a base has covered it by then).
+        // A Mode 1 window's newest coverage is asked for first, so it is pending or already shown.
+        scratch?.requestCelContentIfStale()
         if let scratch, scratch.hasPendingRender, let canvas = vectorCanvas, canvas.version == version {
             let revision = contentRevisions.committed(canvas)
             var heldID: Int?

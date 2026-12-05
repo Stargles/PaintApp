@@ -116,6 +116,42 @@ class PaintUITestCase: XCTestCase {
         return false
     }
 
+    /// **Waits until the bake of what the canvas holds now is the picture on screen** (`baked:1`). Since
+    /// S5 every document rests on the bake, so `sandwich:rest` is reached at once — over the previous whole
+    /// picture until this one lands — and a premise that "the bake landed" has to wait for this instead.
+    @discardableResult
+    func waitForTheBakeOnScreen(_ app: XCUIApplication, timeout: TimeInterval = 30, _ message: String = "",
+                                file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if readField(app, "baked:") == "1" { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        XCTFail("The bake of the canvas's content never reached the screen (\(app.otherElements["canvas.host"].label.prefix(240))). \(message)",
+                file: file, line: line)
+        return false
+    }
+
+    /// Picks `item` in the layer's Blend Mode menu and closes the panel — `setBlendMode`'s path, for an item that opens an effect's bar (TODO (18)), with
+    /// the close found by `firstMatch` because an effect opens its own bar with a close of the same name.
+    func pickLayerBlendMode(_ app: XCUIApplication, layerIndex: Int, _ item: String) {
+        openLayerPanel(app)
+        let row = app.staticTexts["layerPanel.row.\(layerIndex)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "setup: layer row \(layerIndex)")
+        row.tap()
+        row.tap()
+        let menu = app.buttons["layerOptions.blendModeButton"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "setup: the Blend Mode menu")
+        menu.tap()
+        let entry = app.buttons["layerOptions.blendMode.\(item)"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "setup: the menu lists \(item)")
+        entry.tap()
+        let close = app.buttons["layerOptions.close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "setup: the options close")
+        close.tap()
+        app.buttons["toolbar.layersButton"].tap()
+    }
+
     /// Sets the active layer's blend mode through the options panel, leaving the panel closed.
     ///
     /// Shared for `sandwichState`'s reason: a blending leaf is the cheapest document Core Animation

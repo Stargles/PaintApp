@@ -74,18 +74,21 @@ struct CanvasView: UIViewRepresentable {
         container.addSubview(paddingCover)
         context.coordinator.paddingCoverView = paddingCover
 
-        // §5.2's sandwich: two views, three images from two producers. At rest the lower one carries
-        // the **baked frame** and the upper one is empty; mid-stroke they carry `below` and `above`
-        // with the active layer's own host between them. Added here so the *disengaged* z-order is
-        // already `below < above < onionSkin < chrome`; `reconcileLayers` is what lifts `above` over
-        // the layer hosts once the sandwich engages. See `updateSandwich`.
+        // §5.2's sandwich: the live pair's `below` and `above` with the hosts that draw between them,
+        // each half drawn through window surfaces (`CanvasPictureView`), never handed to the render
+        // server as a canvas-sized bitmap. Under them, the reduced whole frame the bake leaves for a
+        // pinch to uncover (`showUnderPicture`). `reconcileLayers` lifts `above` over the layer hosts.
+        // See `updateSandwich`.
         let sandwichBelow = Coordinator.makeSandwichView()
         container.addSubview(sandwichBelow)
 
-        let sandwichAbove = Coordinator.makeSandwichView()
-        container.addSubview(sandwichAbove)
+        let belowHalf = Coordinator.makeHalfView()
+        container.addSubview(belowHalf)
+        let aboveHalf = Coordinator.makeHalfView()
+        container.addSubview(aboveHalf)
         context.coordinator.sandwichBelowView = sandwichBelow
-        context.coordinator.sandwichAboveView = sandwichAbove
+        context.coordinator.belowHalfView = belowHalf
+        context.coordinator.aboveHalfView = aboveHalf
 
         // **The timing recorder's live trail** — KEYFRAMES.md §7 stage 10, and the one view in this
         // container that is not pinned to it: its frame is the live scratch's own window in canvas
@@ -93,7 +96,7 @@ struct CanvasView: UIViewRepresentable {
         // canvas coordinates because every host is pinned edge to edge.
         //
         // **It is here rather than inside the active host because playback blanks every host**
-        // (`sandwichEngagesOnCanvas`'s `isPlaying` clause), and blanking is a `layer.mask`, which
+        // (the canvas rests on the bake), and blanking is a `layer.mask`, which
         // covers a view's whole subtree. Drawing the trail in the host would have meant drawing it
         // nowhere. See `StrokeCanvasView.showOverlays`.
         let timingInk = Coordinator.makeTimingInkView()
@@ -286,10 +289,14 @@ struct CanvasView: UIViewRepresentable {
             sandwichBelow.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             sandwichBelow.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             sandwichBelow.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            sandwichAbove.topAnchor.constraint(equalTo: container.topAnchor),
-            sandwichAbove.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            sandwichAbove.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            sandwichAbove.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            belowHalf.topAnchor.constraint(equalTo: container.topAnchor),
+            belowHalf.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            belowHalf.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            belowHalf.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            aboveHalf.topAnchor.constraint(equalTo: container.topAnchor),
+            aboveHalf.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            aboveHalf.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            aboveHalf.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             transformOverlay.topAnchor.constraint(equalTo: container.topAnchor),
             transformOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             transformOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -519,7 +526,10 @@ struct CanvasView: UIViewRepresentable {
         // "In Front" placement fronts the onion-skin view over `sandwichAbove`, and everything below
         // this line then lands above it. Ordering, not preference — moved here when placement
         // arrived.
-        PlaybackTrace.span(.onionSkin) { context.coordinator.updateOnionSkin() }
+        PlaybackTrace.span(.onionSkin) {
+            context.coordinator.updateLiveMask()
+            context.coordinator.updateOnionSkin()
+        }
         // Above the ghost and every layer host, below every chrome overlay: the margin covers what
         // was drawn, never the box the artist is moving it with.
         context.coordinator.updatePaddingCover()
@@ -701,10 +711,6 @@ struct CanvasView: UIViewRepresentable {
         }
         private var lastAppliedTool: [UUID: AppliedTool] = [:]
         private var lastOrderedLayerIDs: [UUID] = []
-        /// Whether the last ordering pass placed the sandwich views. The pass is gated on layer order
-        /// changing, and engaging or disengaging the sandwich is the other thing that moves this
-        /// z-order — see `reconcileLayers`.
-        private var lastOrderedSandwichEngaged = false
 
         init(canvasManager: CanvasManager) {
             self.canvasManager = canvasManager
@@ -720,8 +726,7 @@ struct CanvasView: UIViewRepresentable {
         /// translucent one does not: two 50% sheets are 75%, and the artist's canvas quietly darkens
         /// the moment an effect layer engages the sandwich.
         ///
-        /// **Gated on the composite being on screen, not on the sandwich being engaged**, because
-        /// those are not the same instant. `updateSandwich`'s "do not blank the hosts until the first
+        /// **Gated on the composite being on screen**, which is not the first pass: `updateSandwich`'s "do not blank the hosts until the first
         /// composite has landed" trap returns early while the images are still being built, and
         /// hiding the paper in that window would flash the padding backdrop's grey across the canvas
         /// for the length of a rebuild. So `updateSandwich` sets this where it sets
@@ -795,7 +800,6 @@ struct CanvasView: UIViewRepresentable {
             let tree = PlaybackTrace.span(.renderTree) {
                 canvasManager.renderTree(atFrame: canvasManager.currentFrame)
             }
-            let sandwichEngaged = isSandwichEngaged(tree)
 
             // Derived once for the same reason, and used by both touch gates this function owns —
             // the active host's `isUserInteractionEnabled` and the catch-all recognizer's `isEnabled`.
@@ -835,7 +839,6 @@ struct CanvasView: UIViewRepresentable {
                     }.map(\.id))
                     exposed.insert(layerID)
                     if let cut = self.livePicture?.cut.hostLayerIDs { exposed.formUnion(cut) }
-                    if !self.isSandwichEngaged(tree) { exposed.formUnion(self.layerHosts.keys) }
                     let pictures: [UUID: HostSourcePictures]
                     switch self.prepareHostPictures(exposed, atFrame: frame, preparing: settlement.cels) {
                     case .success(let prepared): pictures = prepared
@@ -936,10 +939,7 @@ struct CanvasView: UIViewRepresentable {
                     }
                 }
                 host.strokeView.presenter = presenter
-                host.onWindowShown = { [weak self] in
-                    self?.refreshDisengagedUnderPicture()
-                    self?.takeDownTheBakeOnceTheLiveHostsDraw()
-                }
+                host.onWindowShown = { [weak self] in self?.takeDownTheBakeOnceTheLiveHostsDraw() }
                 host.strokeView.onRenderSettled = { [weak self] in self?.settlePresentation() }
                 host.strokeView.onBaseHoleChanged = { [weak host] hole in
                     host?.setBackingReplacementHole(hole)
@@ -976,6 +976,9 @@ struct CanvasView: UIViewRepresentable {
                     self.updateShapeOverlay()
                 }
 
+                // **Born blanked** (SCHEDULER_DESIGN.md §6 S5): a layer is drawn by the merged pictures,
+                // and its host draws itself only while it is in the live run (`updateSandwich`).
+                host.setBlanked(true)
                 host.translatesAutoresizingMaskIntoConstraints = false
                 container.addSubview(host)
                 NSLayoutConstraint.activate([
@@ -988,9 +991,7 @@ struct CanvasView: UIViewRepresentable {
             }
 
             let orderedIDs = canvasManager.layers.map(\.id)
-            // Engagement is in the gate as well as layer order: the sandwich views have to be lifted
-            // into place the pass the compositor takes over, not only when the artist restacks.
-            if orderedIDs != lastOrderedLayerIDs || sandwichEngaged != lastOrderedSandwichEngaged {
+            if orderedIDs != lastOrderedLayerIDs {
                 // `below < hosts < above`, which is §5.2's sandwich in z-order. The ghost is not in
                 // this list any more and that is TODO (40): it sits above every one of these, under
                 // both placements, and `updateOnionSkin` — which runs immediately after this — is
@@ -999,7 +1000,8 @@ struct CanvasView: UIViewRepresentable {
                 // ghost. `updateFloatingOverlay`'s Move case inserts the overlay *below* a specific
                 // host, which still lands it between the two sandwich views — correctly, since the
                 // layers above the Move source are inside `above`.
-                if sandwichEngaged, let sandwichBelowView { container.bringSubviewToFront(sandwichBelowView) }
+                if let sandwichBelowView { container.bringSubviewToFront(sandwichBelowView) }
+                if let belowHalfView { container.bringSubviewToFront(belowHalfView) }
                 for layer in canvasManager.layers {
                     if let host = layerHosts[layer.id] {
                         container.bringSubviewToFront(host)
@@ -1007,13 +1009,11 @@ struct CanvasView: UIViewRepresentable {
                 }
                 // A transform edit's middle bands, between the hosts (all blanked while they show)
                 // and the upper view — `showMovingBands` inserts each new one there too.
-                if sandwichEngaged {
-                    for view in bandViews { container.bringSubviewToFront(view) }
-                }
-                if sandwichEngaged, let sandwichAboveView { container.bringSubviewToFront(sandwichAboveView) }
+                for view in bandViews { container.bringSubviewToFront(view) }
+                if let aboveHalfView { container.bringSubviewToFront(aboveHalfView) }
                 if let bakedFrameView { container.bringSubviewToFront(bakedFrameView) }
+                keepInkOverTheBakeLifted()
                 lastOrderedLayerIDs = orderedIDs
-                lastOrderedSandwichEngaged = sandwichEngaged
             }
 
             // **The per-layer sweep, extracted so it can be one row of a `PlaybackTrace`
@@ -1037,7 +1037,7 @@ struct CanvasView: UIViewRepresentable {
 
             // After the per-layer loop, which owns `isHidden`/`alpha`/interaction — the sandwich's
             // blanking is a `layer.mask` and rides on top of all three (see `LayerHostView.setBlanked`).
-            PlaybackTrace.span(.updateSandwich) { updateSandwich(tree: tree, engaged: sandwichEngaged) }
+            PlaybackTrace.span(.updateSandwich) { updateSandwich(tree: tree) }
 
             // Enable the catch-all gesture when no layers exist, the active layer is hidden — by its
             // own switch or by a group's gating it (§4.1), either reads as "hidden" here — or the
@@ -1219,51 +1219,32 @@ struct CanvasView: UIViewRepresentable {
             }
         }
 
-        // MARK: - §5.2's sandwich
+        // MARK: - §5.2's sandwich — two merged pictures, always (SCHEDULER_DESIGN.md §6 S5)
         //
-        // Core Animation has no per-view Multiply against arbitrary siblings, so a blended layer
-        // cannot be drawn by handing every layer to Core Animation as a flat sibling — which is what
-        // `reconcileLayers` above does and will keep doing for every document that does not need
-        // more. Where it does, the compositor draws instead, in two states over three images that
-        // now come from two places:
+        // The canvas is never a row of layers each drawing itself. Every document is drawn by the
+        // compositor, in two states over pictures from two producers:
         //
-        //   at rest      the **baked frame** in the lower view, every host blanked. One image, exact
-        //                for every mode and every nesting, byte-identical to the thumbnail — and,
-        //                since RENDER.md §3.6 stage 4d, composited by `FrameBaker` on its own queue
-        //                and read back off disk rather than composited here. A frame that is not
-        //                baked yet is a miss, and a miss leaves the previous picture up (§2.10).
-        //   mid-stroke   `composite(below)` | the active layer's live host | `composite(above)` —
-        //                or, where a layer above blends or grades, one composite of everything
-        //                but the live hosts with the hosts drawn over it (`LivePairCut.overHost`).
+        //   at rest      the **baked frame**, through the window surfaces, every host blanked. One
+        //                picture, exact for every mode and every nesting, byte-identical to the
+        //                thumbnail, composited by `FrameBaker` on its own queue and read back off disk.
+        //                A frame that is not baked yet is a miss, and a miss leaves the previous picture
+        //                up (§2.10) — or, where the pair below is current, shows that instead.
+        //   live         `composite(below)` | the live hosts | `composite(above)` — the active layer and
+        //                whatever `liveHostRun` names — or, where a layer above blends or grades, one
+        //                composite of everything but the live hosts with them drawn over it
+        //                (`LivePairCut.overHost`). Kept warm at rest, so a stroke's first touch is an
+        //                image swap.
         //
-        // The mid-stroke picture is an approximation, deliberately: the active layer's own mode
-        // degrades to normal because Core Animation is what draws that view. A layer *above* it used
-        // to degrade too, because a texture composited onto transparency has no backdrop left to
-        // blend against — `SandwichLogicTests` pins those deltas (127, 127, 64) for the cut around
-        // the host — and since TODO (160) such a layer sends the hosts over one exact picture of the
-        // rest instead, where it is drawn as it is at rest and the stroke is drawn over it. Lift is
-        // what snaps it back to the baked frame.
+        // So the layer pictures the canvas holds are three at any layer count: the two merged halves
+        // and the active layer's own. The mid-stroke picture is an approximation, deliberately: the
+        // active layer's own mode degrades to normal because Core Animation is what draws that view
+        // (`SandwichLogicTests` pins the deltas); a layer *above* that blends sends the hosts over one
+        // exact picture of the rest instead (TODO (160)). Lift is what snaps it back to the baked frame.
         //
-        // Both are cached, so switching state is an image swap — which is what lets the switch
-        // happen on a stroke's first touch without a hitch, and what keeps the compositor off the
-        // drawing path entirely (§2, §5.2). The two halves are still built here, by
-        // `mintSandwichRebuild`, and deliberately: they are a different product from the bake — cut
-        // at the active leaf, wanted *now* on the artist's own gesture rather than eventually, and
-        // never stored — so they belong on `sandwichQueue` at `.userInitiated` rather than behind a
-        // frame queue at `.utility`. What they must share with the bake is not a thread but a
-        // **size**, because `PixelOps.rasterize`'s memo is keyed on it; `FrameBaker.recipe` is where
-        // that is arranged and argued.
-
-        /// Whether §5.2's sandwich drives the live canvas at all this pass.
-        ///
-        /// **The predicate itself is `CanvasManager.sandwichEngagesOnCanvas(tree:)`** — every input to
-        /// it is document state, and a `UIViewRepresentable` coordinator cannot be driven headlessly,
-        /// so it lives beside `makeSandwichRecipe` where `SandwichLogicTests` can reach it. That is
-        /// also where its clauses, and the 2026-08-29 removal of the in-between one, are written down.
-        /// Nothing but the call is left here.
-        private func isSandwichEngaged(_ tree: [RenderNode]) -> Bool {
-            canvasManager.sandwichEngagesOnCanvas(tree: tree)
-        }
+        // The halves are built here, by `mintSandwichRebuild`: a different product from the bake — cut
+        // at the active leaf, wanted *now* on the artist's own gesture, never stored. What they must
+        // share with the bake is a **size**, because `PixelOps.rasterize`'s memo is keyed on it;
+        // `FrameBaker.recipe` is where that is arranged and argued.
 
         /// Which picture the canvas is showing right now (`SandwichPresentation`, chosen by its
         /// `next`) — and, since RENDER.md stage 4d, whether the bake for this frame has landed:
@@ -1279,7 +1260,7 @@ struct CanvasView: UIViewRepresentable {
         /// reads, and a canvas has no user-facing label to collide with. `canvas.host` is an
         /// accessibility element in its own right, which hides any descendant from the tree, so a 1×1
         /// marker view of the kind the layer panel uses could not be found inside it.
-        private var sandwichPresentation: SandwichPresentation = .disengaged {
+        private var sandwichPresentation: SandwichPresentation = .rest {
             didSet {
                 if sandwichPresentation == .midStroke, oldValue != .midStroke { midStrokeEntryCount += 1 }
                 publishCanvasState()
@@ -1290,7 +1271,7 @@ struct CanvasView: UIViewRepresentable {
         /// reason `SandwichPresentation` documents above: none of it is otherwise visible to an
         /// XCUITest. Space-separated fields, read by prefix —
         ///
-        ///     sandwich:<off|rest|live|moving|stroke> entries:<n> derived:<n> rebuilds:<n> moves:<n>
+        ///     sandwich:<rest|live|moving|stroke> entries:<n> rebuilds:<n> moves:<n> layers:<n>,<MiB>
         ///     rasterizes:<n>
         ///     shape:<none|following|adjustable> xform:<scale>,<rotation>,<dx>,<dy>
         ///     text:<none|box|editing> movebox:<none|x,y,w,h> readout:<none|23.72°>
@@ -1354,14 +1335,28 @@ struct CanvasView: UIViewRepresentable {
             else { textState = "box" }
             let state = "sandwich:\(sandwichPresentation.rawValue)"
                 + " entries:\(midStrokeEntryCount)"
-                + " derived:\(derivedRenderCount)"
                 + " rebuilds:\(sandwichRebuildCount)"
                 + " moves:\(liveMoveCount)"
+                // Strokes drawn over the bake for want of a pair, and why the last one could not be.
+                + " inkOver:\(inkOverTheBakeCount),\(inkOverTheBakeRefusal),\(inkOverTheBakeRelifts)"
+                // **The bake of what the canvas holds now is the picture on screen** — what `sandwich:rest`
+                // stopped meaning when S5 made every document rest on the bake: rest is reached at once,
+                // over the previous whole picture, and this turns 1 when this key's bake is drawn.
+                + " baked:\(sandwichKey != nil && bakedFrameShownKey == sandwichKey ? 1 : 0)"
+                // What is under the canvas's pictures: the frame the bake surface shows, whether the
+                // reduced whole frame is under it, and whether a composite is said to carry the paper.
+                + " surf:\(wholeShowsFrame.map(String.init) ?? "-"),\(sandwichBelowView?.image == nil ? 0 : 1),\(compositeCarriesThePaper ? 1 : 0),\(sandwichFullKey == sandwichKey ? 1 : 0),\(bakedFrameShownKey == sandwichKey ? 1 : 0),\(sandwichFullLevel.map { "\($0)" } ?? "-"),\(sandwichFullFrame.map(String.init) ?? "-"),\(awaitingHalves ? 1 : 0)\(halvesAreReady ? 1 : 0)\(presenter.isHolding ? 1 : 0)\(vectorFloatLatchInFlight ? 1 : 0)"
+                // **The layer pictures the canvas holds** (SCHEDULER_DESIGN.md §6 S5's gate: ≤ 3 at rest
+                // at any layer count) — see `layerPictureCensus`.
+                + " layers:\(layerPictureCensus())"
                 + " passes:\(passCount)"
                 // **How many whole frames of a hold have landed** (TODO (179)) — a grade's, a channel's
                 // or a flat colour's preview, which reaches the screen through a surface rather than a
                 // pass, so a test that cannot look during its synchronous drag reads this after it.
                 + " held:\(heldFrameCount)"
+                // **Whether the live pair is held, or was taken by the budget for the bake** (TODO (18)
+                // item 5) — the state a touch-down must survive without a vanished layer or a flash.
+                + " pair:\(livePicture != nil ? "held" : pairWaitsForTheBake ? "taken" : "none")"
                 // **How many pictures of an in-between under an interpolation drag have landed** (TODO
                 // (179)), drawn off the main thread into its host's surface, across drags.
                 + " heldInbetweens:\(StrokeCanvasView.heldDerivationCount)"
@@ -1378,6 +1373,16 @@ struct CanvasView: UIViewRepresentable {
                 // because a flip is over before anything could enumerate the cels; monotonic, so a
                 // test reads it either side of the thing it is timing. One atomic-ish load per pass.
                 + " rasterizes:\(VectorCanvas.totalRasterizations)"
+                // `rasterizes:` by whose walk, read at one instant: all, the pair's rebuilds started and
+                // completed, the bake's, and the pair walks started between the last step and its frame on
+                // screen (TODO (18)).
+                + { let t = VectorCanvas.walkTally
+                    return " walks:\(t.total),\(t.pairStarted),\(t.pairCompleted),\(t.bake),\(FrameStepCensus.pairWalksBeforeShownField)" }()
+                // Pair rebuilds a step cancelled, and pairs of a frame already left that landed anyway.
+                + " pairStale:\(pairRebuildsCancelled),\(pairRebuildsRunStale)"
+                // **Why the bake is still over a live pair** (`takeDownTheBakeOnceTheLiveHostsDraw`): `down`, or
+                // `g` + its four guards as 0/1, or `h` + each host not ready, `<layer index>:<pictureReadyWhy>`.
+                + " tdb:\(takeDownBlock)"
                 // **What the colour picker has evaluated** (TODO (183)) — ticks of a drag, panel bodies
                 // and the Recent / palette sections, process-wide and monotonic like `rasterizes:`. The
                 // sections moving at all across a drag is the picker rebuilding what a tick must not.
@@ -1409,6 +1414,9 @@ struct CanvasView: UIViewRepresentable {
                 + " r1lateBy:\(Scheduler.shared.stats.lateField)"
                 // **Fill taps queued behind a fill still drawing** (owner ruling, Nov 26) — monotonic.
                 + " fillsQueued:\(canvasManager.fillsQueued)"
+                // **Canvas-sized mask work done on the main thread** (TODO (18), rule 1) — monotonic.
+                + " maskMain:\(MaskResolver.mainThreadWork)"
+                + " maskMainAt:\(MaskResolver.mainThreadWorkSite)"
                 + " notices:\(canvasManager.noticesField)"
                 // **The open lasso's size** (TODO (184)): how many points the Freehand lasso holds, or
                 // `none` — the host hides the overlay's layers from XCUITest like every descendant.
@@ -1432,15 +1440,22 @@ struct CanvasView: UIViewRepresentable {
             hostView.accessibilityLabel = state
         }
 
+        /// `layers:<pictures>,<cached>,<halves>` on `canvas.host` — the canvas-sized layer pictures the
+        /// canvas holds for the screen: the memos a host shows or keeps for the next touch
+        /// (`VectorRenderCache.pinnedCount`) and the live pair's halves. S5's gate is the first ≤ 3 at
+        /// rest at any layer count. `cached` is every other memo, an ordinary entry the budget evicts.
+        private func layerPictureCensus() -> String {
+            let shown = VectorRenderCache.pinnedCount
+            let halves = [livePicture?.below, livePicture?.above].compactMap { $0 }.count
+            return "\(shown + halves),\(VectorRenderCache.entryCount - shown),\(halves)"
+        }
+
         /// `picture:` on `canvas.host` — `held@<w>x<h>` while the held frame is on screen, `bake@<w>x<h>`
         /// at rest, otherwise what the canvas is drawn by (`hosts`, or `live` for the pair or bands).
         private func wholeFramePicture() -> String {
             func pixels(_ size: CGSize) -> String { "\(Int(size.width))x\(Int(size.height))" }
             if let surface = heldFrameSurface, !surface.isHidden { return "held@" + pixels(surface.surfaceWindow.size) }
             switch sandwichPresentation {
-            case .disengaged:
-                if let view = bakedFrameView, !view.isHidden { return "cover@" + pixels(view.surfaceWindow.size) }
-                return "hosts"
             case .rest: return sandwichFull.map { "bake@" + pixels($0.size) } ?? "none"
             case .live, .midStroke, .moving: return "live"
             }
@@ -1543,25 +1558,12 @@ struct CanvasView: UIViewRepresentable {
                           (maxY - minY) / host.bounds.height)
         }
 
-        /// **How many canvas-sized derived pictures this canvas has rasterized on the main actor** —
-        /// posed ink and interpolated in-betweens both, counted in `updateInterpolationPreviews`.
-        ///
-        /// **A latch published beside the presentation, for `midStrokeEntryCount`'s reason applied to
-        /// a cost rather than to a state.** TODO (53) is a number nothing could see: the canvas
-        /// looked right at every frame of a keyframed move and paid a full posed render per tick to
-        /// look that way, MEASURED at 71.9 ms a frame against 3.7 ms to read the baked frame instead
-        /// (PERFORMANCE.md §14). There is nothing to sample — the work is finished by the time a test
-        /// can look, and a wall-clock assertion is what CLAUDE.md forbids in the fast tier and what
-        /// an XCUITest on a shared machine cannot make honestly anyway. A **count** can be asserted
-        /// exactly: stepping through a baked move must not move this number at all.
-        private var derivedRenderCount = 0
-
         /// **How many pairs of half-composites this canvas has dispatched** — one per
         /// `mintSandwichRebuild` that got past its guards, so two calls to `Compositor.composite`
         /// each (`FrameRecipe.compositeHalves`).
         ///
-        /// **Published for `derivedRenderCount`'s reason, and it answers the same shape of question
-        /// about the other half of the canvas.** TODO (54) is the owner's report that *"the bake and
+        /// **A count, because the work is finished by the time a test can look, and a count can be
+        /// asserted exactly where a wall clock cannot.** TODO (54) is the owner's report that *"the bake and
         /// cache seems to re-render each frame even though they are the same"*, and the bake half of
         /// that is answerable headlessly — `FrameBakerLogicTests` counts `Compositor.composite` with
         /// `CompositeProbe` and a nine-frame hold is one composite. The *cache* half is this
@@ -1588,10 +1590,68 @@ struct CanvasView: UIViewRepresentable {
         /// is exactly a stroke the artist watched produce no ink until they lifted.
         private var midStrokeEntryCount = 0
 
+        /// The reduced whole frame under everything (`showUnderPicture`) — at rest only.
         weak var sandwichBelowView: UIImageView?
-        weak var sandwichAboveView: UIImageView?
+        /// The live pair's halves, drawn through window surfaces (`makeHalfView`).
+        weak var belowHalfView: CanvasPictureView? { didSet { belowHalfView?.presenter = presenter } }
+        weak var aboveHalfView: CanvasPictureView? { didSet { aboveHalfView?.presenter = presenter } }
 
-        private var livePicture: LivePicture?
+        private var livePicture: LivePicture? {
+            didSet { pairEntry.update(bytes: livePicture.map(Self.byteCount) ?? 0) }
+        }
+
+        /// **The live pair as the one budget sees it** (SCHEDULER.md rule 5: a feature states facts, only
+        /// the manager evicts). Kept at rest so a touch-down finds a pair already drawn — but while it is
+        /// hidden under the baked frame nothing shows it, and under a grade its two canvas-sized halves
+        /// held the room the bake of every other frame needed (TODO (18) item 5, MEASURED pc3/pc4:
+        /// `StripedComposite:344=190` in every red HSV census, the bake's cel pictures refused 74–216
+        /// times). So it is `.unlikely` there — the bake may take it — and `.now` everywhere else.
+        /// Uncharged: its pixels hold their own grants.
+        private lazy var pairEntry: MemoryBudget.Entry = MemoryBudget.shared.entry(
+            "LivePair", nextUse: .now, comesBack: .rebuild(ms: Self.pairRebuildMs), charged: false) { [weak self] in
+            DispatchQueue.main.async { self?.pairTakenByTheBudget() }
+        }
+        /// What making the pair again costs, for the eviction order: two composites of the frame —
+        /// INFERRED from the playcheck's pair rebuilds under a grade (hundreds of ms at 5000²).
+        private static let pairRebuildMs: Double = 600
+        /// The budget took the hidden pair for the bake: it is not made again at rest until the bake has
+        /// nothing left (`bakerWentIdle`), or the bake would take it again — but at once for a stroke, an
+        /// edit, a stream or a held piece, which show it.
+        private var pairWaitsForTheBake = false
+
+        private static func byteCount(_ picture: LivePicture) -> Int {
+            picture.bands.reduce(0) { sum, band in
+                guard let image = band?.cgImage else { return sum }
+                return sum + image.bytesPerRow * image.height
+            }
+        }
+
+        /// The budget took the pair. Let go of it if it is still hidden at rest; a pass since that put it
+        /// back on screen keeps it, and says so to the budget again.
+        private func pairTakenByTheBudget() {
+            guard let picture = livePicture else { return }
+            guard sandwichPresentation == .rest, wholeShowsFrame != nil, !somethingLiveShowsThePair else {
+                pairEntry.update(bytes: Self.byteCount(picture))
+                return
+            }
+            pairWaitsForTheBake = true
+            livePicture = nil
+            applySandwichPresentationNow()
+            publishCanvasState()
+        }
+
+        /// **UI-test seam: the budget takes the hidden pair at rest the moment it may, and the bake
+        /// never goes idle to give it back** — the state a long bake under a grade leaves (pc8), made
+        /// reproducible on a small scene so a stroke can be started inside it
+        /// (`GuideOverStrokeUITests.testAStrokeStartedAfterTheBudgetTookThePairShowsEveryLayer`).
+        private static let uiTestTakesThePairAtRest =
+            ProcessInfo.processInfo.arguments.contains("-uiTestLivePairTakenAtRest")
+
+        /// A stroke, an edit, a stream or a held piece is up — each shows the pair.
+        private var somethingLiveShowsThePair: Bool {
+            isSandwichStrokeLive || movingBandsEdit != nil || !canvasManager.onTopStreamLayerIndices().isEmpty
+                || !canvasManager.heldHostLayerIndices.isEmpty
+        }
         /// The key as of the last pass. What `makeSandwichKey` freezes the active layer against, and
         /// deliberately *not* the same thing as `livePicture`'s.
         private var sandwichKey: SandwichKey?
@@ -1669,28 +1729,29 @@ struct CanvasView: UIViewRepresentable {
 
         static func makeSandwichView() -> UIImageView {
             let view = UIImageView()
-            configureSandwichView(view)
-            return view
-        }
-
-        private static func configureSandwichView(_ view: UIImageView) {
-            // The composite is exactly `canvasSize` and the container's bounds are too, so this is a
-            // 1:1 blit and `.scaleToFill` cannot resample. Nearest-neighbor for the reason
-            // `LayerHostView` gives for its image views: the whole
-            // stack is magnified by a transform on the container, and bilinear would blur the very
-            // pixels the host views keep crisp.
+            // The reduced whole frame, stretched over the canvas: `.scaleToFill` resamples it, and
+            // `updateSandwich` picks the magnification filter from its size. Mipmapped the other way,
+            // for the reason `LayerHostView.init` measures: it is the *whole picture* where a pinch out
+            // uncovers canvas, and an un-mipmapped minification loses thin ink out of all of it.
             view.contentMode = .scaleToFill
             view.layer.magnificationFilter = .nearest
-            // Mipmapped the other way, for the reason `LayerHostView.init` measures: at rest this
-            // view carries the baked frame, so it is how the *whole picture* reaches the screen
-            // and an un-mipmapped minification loses thin ink out of all of it at once. Set here
-            // rather than beside `magnificationFilter`'s reduced-composite switch in
-            // `updateSandwich` because the answer does not depend on the composite's size —
-            // `.trilinear` is right at full resolution and righter below it.
             view.layer.minificationFilter = .trilinear
             view.isUserInteractionEnabled = false
             view.isHidden = true
             view.translatesAutoresizingMaskIntoConstraints = false
+            return view
+        }
+
+        /// **A half of the live pair on screen.** A half is canvas-sized — 95 MiB at the owner's
+        /// 5000² — and with the compositor always drawing the canvas (S5) every stroke and edit mints
+        /// a new pair: handed to the render server as bitmaps on image views, two such pictures per
+        /// stroke took the iPad 9 simulator's `backboardd` to 618 MiB in the playcheck (gate 450,
+        /// 2026-11-28). Drawn as the hosts' and the bake's pictures are (`CanvasPictureView`), the
+        /// server holds two window-sized surfaces per half whatever the canvas size.
+        static func makeHalfView() -> CanvasPictureView {
+            let view = CanvasPictureView()
+            view.translatesAutoresizingMaskIntoConstraints = false
+            return view
         }
 
         /// The timing recorder's live trail — KEYFRAMES.md §7 stage 10.
@@ -1798,7 +1859,7 @@ struct CanvasView: UIViewRepresentable {
         /// compositor stays off the drawing path.
         private func applySandwichPresentationNow() {
             let tree = canvasManager.renderTree(atFrame: canvasManager.currentFrame)
-            updateSandwich(tree: tree, engaged: isSandwichEngaged(tree))
+            updateSandwich(tree: tree)
         }
 
         /// The baker this coordinator has already given its callback to.
@@ -1850,16 +1911,23 @@ struct CanvasView: UIViewRepresentable {
             baker.observeFrameFinished(self) { [weak self] frame, _ in
                 self?.bakerDidFinish(frame: frame)
             }
+            baker.observeIdle(self) { [weak self] in self?.bakerWentIdle() }
+        }
+
+        /// The bake has nothing left: a pair it took is made again, so a touch-down finds one drawn.
+        private func bakerWentIdle() {
+            guard pairWaitsForTheBake, !Self.uiTestTakesThePairAtRest else { return }
+            pairWaitsForTheBake = false
+            applySandwichPresentationNow()
         }
 
         /// **Whether the picture `presentation` shows is the current frame's current picture** — the bake for
-        /// `rest`, the live pair's key for `live` and `stroke`, nothing for `moving`, always for `off`.
+        /// `rest`, the live pair's key for `live` and `stroke`, nothing for `moving`.
         private func pictureIsCurrent(for presentation: SandwichPresentation, key: SandwichKey) -> Bool {
             switch presentation {
             case .rest: return sandwichFullKey == key
-            case .live, .midStroke: return livePicture?.key == key
+            case .live, .midStroke: return livePicture?.key == key && halvesAreReady
             case .moving: return false
-            case .disengaged: return true
             }
         }
 
@@ -1870,7 +1938,7 @@ struct CanvasView: UIViewRepresentable {
             ActionRecorder.ifRecordingInFull { recorder in
                 let frame = canvasManager.currentFrame
                 let current = sandwichKey.map { pictureIsCurrent(for: sandwichPresentation, key: $0) }
-                    ?? (sandwichPresentation == .disengaged)
+                    ?? false
                 recorder.noteCanvasState(.init(presentation: sandwichPresentation.rawValue, bakeCurrent: current,
                                                frameBaked: canvasManager.frameBaker.isBaked(atFrame: frame),
                                                playing: canvasManager.isPlaying), frame: frame)
@@ -1881,7 +1949,8 @@ struct CanvasView: UIViewRepresentable {
         ///
         /// Called at the end of `reconcileLayers` — so every host exists and has had its own
         /// `isHidden`/`alpha`/interaction settled — and again from the far end of each rebuild.
-        private func updateSandwich(tree: [RenderNode], engaged: Bool) {
+        private func updateSandwich(tree: [RenderNode]) {
+            awaitingHalves = false
             defer { reconcileStreamDisplay() }
             defer { noteRecordedCanvasState() }
             defer { settlePresentation() }
@@ -1894,7 +1963,8 @@ struct CanvasView: UIViewRepresentable {
             if let left = frameOfTheLastPass, left != canvasManager.currentFrame, !isSandwichStrokeLive {
                 presenter.hold()
             }
-            guard let belowView = sandwichBelowView, let aboveView = sandwichAboveView else { return }
+            guard let belowView = sandwichBelowView, let belowHalf = belowHalfView, let aboveHalf = aboveHalfView
+            else { return }
 
             /// Every exit from this function agrees with the view stack about who is painting the
             /// paper — see `compositeCarriesThePaper`. Cheap enough to call unconditionally: every
@@ -1902,64 +1972,6 @@ struct CanvasView: UIViewRepresentable {
             func paperIsNowPaintedBy(_ theComposite: Bool) {
                 compositeCarriesThePaper = theComposite
                 updatePaper()
-            }
-
-            if engaged, belowView.layer.mask != nil { belowView.layer.mask = nil }
-            guard engaged else {
-                // **The hosts take over from the baked frame as one set**: while the bake is up, what
-                // they draw of the cels they were just handed waits beneath it, and the bake comes
-                // down in the turn the last of them is ready (`settlePresentation`).
-                if bakedFrameView != nil { presenter.hold() }
-                let hasComposite = sandwichPresentation != .disengaged || livePicture != nil || sandwichFull != nil
-                if hasComposite {
-                    switch prepareHostPictures(Set(layerHosts.keys)) {
-                    case .success(let pictures): installHostPictures(pictures)
-                    case .failure:
-                        canvasManager.raise(.drawingSourceUnavailable)
-                        return paperIsNowPaintedBy(true)
-                    }
-                }
-                landHeldFrame(key: nil, pictureIsCurrent: true)
-                paperIsNowPaintedBy(false)
-                updateDisengagedUnderPicture(belowView)
-                // Before the early return below, which is reached on every pass once the canvas has
-                // settled onto Core Animation's path: a live mask installed while the sandwich was
-                // engaged has to come off when it disengages, and a stroke that began while it was
-                // already disengaged has no other place to be cleaned up. Gated on the stroke being
-                // over, so disengaging mid-stroke is not what takes the clip away.
-                if !isSandwichStrokeLive, liveMaskImage != nil {
-                    for host in layerHosts.values { host.setContentMask(nil) }
-                    liveMaskImage = nil
-                }
-                guard sandwichPresentation != .disengaged || livePicture != nil
-                        || sandwichFull != nil else { return }
-                // Everything back to today's path, and the images dropped rather than kept warm: three
-                // canvas-sized images is 50 MB at 2048² and 192 MB at 4000² (§5.3), which is not a
-                // cache to hold against a document that has stopped needing it. Re-engaging pays one
-                // rebuild.
-                belowView.image = nil
-                belowView.isHidden = true
-                aboveView.image = nil
-                aboveView.isHidden = true
-                for view in bandViews { view.show(nil, cel: nil) }
-                for host in layerHosts.values { host.setBlanked(false) }
-                livePicture = nil
-                sandwichKey = nil
-                // The baked frame goes with them, and for the same accounting rather than to save
-                // the bake: the file stays on disk and re-engaging pays one decode, but a
-                // canvas-sized `UIImage` held for a canvas that has stopped showing it is 16 MB at
-                // 2048² with nothing on screen to justify it. With the image, not after it —
-                // `sandwichFullKey` says "the picture we are holding is this frame's", and once we
-                // are holding none it is a claim about nothing.
-                sandwichFull = nil
-                sandwichFullKey = nil
-                sandwichFullLevel = nil
-                dropUnderPicture()
-                // The mask image goes with them and for the same reason — it is another canvas-sized
-                // 16 MB, and re-engaging pays one `makeMaskImage` alongside the one rebuild.
-                liveMaskCache = nil
-                sandwichPresentation = .disengaged
-                return
             }
 
             let key = PlaybackTrace.span(.sandwichKey) { makeSandwichKey(tree: tree) }
@@ -1975,8 +1987,12 @@ struct CanvasView: UIViewRepresentable {
             // no use to it, so it goes rather than sit in memory for as long as the layer is selected.
             let edit = movingBandsEdit
             let cut = wantedLiveCut(for: edit, tree: tree)
+            if pairWaitsForTheBake, somethingLiveShowsThePair { pairWaitsForTheBake = false }
             if let cut {
-                if liveRebuildIsDue(key: key, cut: cut) { requestSandwichRebuild() }
+                // Not while a pair the bake took would only be hidden under its frame again.
+                if liveRebuildIsDue(key: key, cut: cut), !(pairWaitsForTheBake && wholeShowsFrame != nil) {
+                    requestSandwichRebuild()
+                }
             } else {
                 livePicture = nil
             }
@@ -2026,18 +2042,17 @@ struct CanvasView: UIViewRepresentable {
                             livePair: LivePairFit(held: livePicture.map { (key: $0.key, cut: $0.cut) },
                                                   key: key, cut: cut),
                             bandsOfThisFrame: livePicture?.holdsBands(of: canvasManager.currentFrame) ?? false))
-            // What `belowView` shows decides its filter: at rest the reduced picture under the window
-            // surface, otherwise the live picture's below half (the bake itself reaches the screen
-            // through the window surface, which picks its own filter).
-            let restsOnTheBake = presentation == .rest || presentation == .disengaged
-            let composited = (restsOnTheBake ? underPicture?.size : livePicture?.below?.size) ?? .zero
-            let isReduced = composited != .zero
-                && composited != (canvasManager.canvasSize ?? composited)
-            let filter: CALayerContentsFilter = isReduced ? .linear : .nearest
-            if belowView.layer.magnificationFilter != filter {
-                for view in [belowView, aboveView] { view.layer.magnificationFilter = filter }
-                for view in bandViews { view.magnify(with: filter) }
+            // A picture smaller than the canvas is magnified bilinear, or one of its pixels becomes a
+            // hard block that reads as a broken renderer: the reduced whole frame under everything, and
+            // the live pair at a Render Resolution below full. Asked of the image on hand, not of the
+            // setting, which names the *next* composite's size.
+            func isReduced(_ size: CGSize?) -> Bool {
+                guard let size, size != .zero else { return false }
+                return size != (canvasManager.canvasSize ?? size)
             }
+            let filter: CALayerContentsFilter = isReduced(underPicture?.size) ? .linear : .nearest
+            if belowView.layer.magnificationFilter != filter { belowView.layer.magnificationFilter = filter }
+            let pairIsReduced = isReduced(livePicture?.below?.size)
             let live = presentation.activeHostDrawsItself
             var drawnByHosts = Set<UUID>()
             if live {
@@ -2051,6 +2066,24 @@ struct CanvasView: UIViewRepresentable {
                 }
             }
             // What the canvas shows of `key` under a held frame, once this presentation is applied.
+            // **The pair's pictures, on screen whenever there is a pair cut at the hosts** — at rest too,
+            // hidden under the bake, so a touch-down shows a pair already drawn rather than waiting a
+            // draw on the main thread's word (a touch outranks everything). Hidden only behind a bake
+            // that is up, where the render server would composite them for nothing.
+            let halves: (below: UIImage?, above: UIImage?)
+            switch presentation {
+            case .moving:
+                halves = livePicture.map { ($0.below, $0.above) } ?? (nil, nil)
+            case .rest, .live, .midStroke:
+                halves = livePicture.flatMap { $0.cut.hostLayerIDs != nil ? ($0.below, $0.above) : nil } ?? (nil, nil)
+            }
+            showHalves(halves, smooth: pairIsReduced)
+            let halvesHidden = presentation == .rest && wholeShowsFrame != nil
+            for view in [belowHalf, aboveHalf] where view.isHidden != halvesHidden { view.isHidden = halvesHidden }
+            pairEntry.setNextUse(halvesHidden && !somethingLiveShowsThePair ? .unlikely : .now)
+            if Self.uiTestTakesThePairAtRest, halvesHidden, !somethingLiveShowsThePair, livePicture != nil {
+                DispatchQueue.main.async { [weak self] in self?.pairTakenByTheBudget() }
+            }
             let shownIsCurrent = pictureIsCurrent(for: presentation, key: key)
             landHeldFrame(key: key, pictureIsCurrent: shownIsCurrent)
 
@@ -2062,42 +2095,49 @@ struct CanvasView: UIViewRepresentable {
             switch presentation {
             case .moving:
                 guard let picture = livePicture, case .aroundRuns = picture.cut,
-                      let below = picture.below else { return paperIsNowPaintedBy(false) }
-                if belowView.image !== below { belowView.image = below }
-                if aboveView.image !== picture.above { aboveView.image = picture.above }
-                dropUnderPicture()
-                showBakedFrame(nil)
+                      picture.below != nil else { return paperIsNowPaintedBy(false) }
                 showMovingBands(picture, editIsLive: edit != nil)
+                guard halvesAreReady, !vectorFloatLatchInFlight else { return awaitHalves() }
+                dropUnderPicture(from: belowView)
+                showBakedFrame(nil)
             case .live, .midStroke:
                 // Around the hosts, `above` is the upper half; over them (`LivePairCut.overHost`) the
                 // one picture is the whole rest of the frame and there is no upper half to show.
-                guard let picture = livePicture, picture.cut.hostLayerIDs != nil, let below = picture.below
-                else { return paperIsNowPaintedBy(false) }
-                if belowView.image !== below { belowView.image = below }
-                if aboveView.image !== picture.above { aboveView.image = picture.above }
-                dropUnderPicture()
-                // The bake stays over them until the hosts that now draw themselves are up
+                guard let picture = livePicture, picture.cut.hostLayerIDs != nil, picture.below != nil else {
+                    // **A stroke never waits for the pair** (SCHEDULER.md: a touch outranks
+                    // everything): with none to show — the budget took it, or its rebuild is still
+                    // running — the stroke's ink goes over the bake, where that is its true place.
+                    if presentation == .midStroke { showInkOverTheBake(activeID: activeID, tree: tree) }
+                    return paperIsNowPaintedBy(false)
+                }
+                handInkOverTheBakeToThePair()
+                guard (halvesAreReady && !vectorFloatLatchInFlight) || isSandwichStrokeLive else {
+                    // **An On Top stream draws over whatever is up while the pair is drawn**: it is
+                    // above every layer, so over the bake it is the picture the pair will show, and
+                    // a window draw is no reason for a live feed to vanish from the canvas.
+                    for index in canvasManager.onTopStreamLayerIndices() {
+                        layerHosts[canvasManager.layers[index].id]?.setBlanked(false)
+                    }
+                    return awaitHalves()
+                }
+                dropUnderPicture(from: belowView)
+                // The bake stays over the pair until the hosts that now draw themselves are up
                 // (`takeDownTheBakeOnceTheLiveHostsDraw`, asked as this pass settles).
-            case .rest, .disengaged:
-                guard let full = sandwichFull else { return paperIsNowPaintedBy(false) }
+            case .rest:
+                guard let full = sandwichFull else { return paperIsNowPaintedBy(compositeCarriesThePaper) }
                 // The bake reaches the screen through the window-sized surfaces, never as a
                 // canvas-sized bitmap on `belowView` — see `BakedFrameWindow`. What `belowView` holds
                 // is the whole frame at a fraction of that size, under the surface: where a zoom out
                 // reveals canvas the surface has not been redrawn for yet, this is what shows.
                 showUnderPicture(of: full, in: belowView)
                 showBakedFrame(full)
-                // Nothing in the upper view at rest: the baked frame is the whole tree, so a second
-                // image over it would be everything above the active layer drawn a second time.
-                if aboveView.image != nil { aboveView.image = nil }
             }
-            // Hidden and emptied together: a band is a canvas-sized image, and one held by a hidden
-            // view after its drag is memory nothing on screen justifies.
+            // Emptied with the drag: a band holds a canvas-sized picture, and one held after its drag is
+            // memory nothing on screen justifies.
             if presentation != .moving {
-                for view in bandViews where view.image != nil { view.show(nil, cel: nil) }
+                for view in bandViews where view.isShowing { view.show(nil, cel: nil, smooth: false) }
             }
             if belowView.isHidden { belowView.isHidden = false }
-            let showsAbove = (live || presentation == .moving) && aboveView.image != nil
-            if aboveView.isHidden != !showsAbove { aboveView.isHidden = !showsAbove }
 
             // The hosts the pair is cut around are its middle and the only ones that draw themselves —
             // the active layer, every stream's layer and every floating piece's, with whatever lies
@@ -2112,11 +2152,35 @@ struct CanvasView: UIViewRepresentable {
             // `SandwichPresentation.live`).
             let mask = presentation == .midStroke ? liveMaskImage : nil
             // At rest the bake draws the whole frame, but only once its surface has a picture up: until
-            // then the hosts keep theirs (held by the presenter), or the step would show the paper.
-            let wholeIsUp = wholeShowsFrame != nil || !(presentation == .rest || presentation == .disengaged)
+            // then a host still drawing (the live pair's middle, a lift ago) keeps its picture, or the
+            // lift would show the halves without it. A blanked host is never un-blanked for it — the
+            // layers are in the merged pictures, never a row of hosts (S5).
+            let wholeIsUp = wholeShowsFrame != nil || presentation != .rest
+            // Ink drawn over the bake stays until the bake of this key is the picture on screen.
+            // A host handed to the pair stays over the bake through the lift too (.live), until the bake comes down.
+            if inkOverTheBakeHostID != nil, presentation != .rest, presentation != .midStroke,
+               !(presentation == .live && inkOverTheBakeHandsOver) { releaseInkOverTheBake() }
+            if let inkID = inkOverTheBakeHostID, presentation == .rest, bakedFrameShownKey == key || sandwichFull == nil {
+                layerHosts[inkID]?.setBlanked(true)
+                releaseInkOverTheBake()
+            }
             for (id, host) in layerHosts {
+                if id == inkOverTheBakeHostID, presentation == .rest { continue }
                 let drawsItself = live && (id == activeID || drawnByHosts.contains(id))
-                host.setBlanked(!drawsItself && wholeIsUp)
+                let wasBlanked = host.isBlanked
+                host.setBlanked(!drawsItself && (wholeIsUp || host.isBlanked))
+                // **A held picture taken down by a blanking comes back with the host.** A tick of a
+                // live fill or element edit that arrived while the host was blanked (at rest, the
+                // bake drawing it) was dropped — a masked host draws nothing — and the edit is held
+                // off the document, so no SwiftUI pass re-shows it: the host would show the base
+                // under the edit's hole forever, or the old colour, until the next tick.
+                if wasBlanked && !host.isBlanked {
+                    let fillCelID = canvasManager.liveFill?.layerID == id ? canvasManager.liveFill?.celID : nil
+                    _ = showLiveFill(on: host, layerID: id, celID: fillCelID)
+                    showLiveCelContentEdit(on: host, layerID: id,
+                                           celID: canvasManager.liveCelContentEdit(onLayer: id)?.celID)
+                }
+                host.strokeView.keepsItsPicture = id == activeID
                 // §6.4 rides on exactly the same predicate as blanking, which is the point: a host
                 // drawing its own pixels is the one place a mask can be applied, and every other
                 // host's pixels are inside a composite that has already been clipped. Tying
@@ -2174,8 +2238,9 @@ struct CanvasView: UIViewRepresentable {
         }
 
         /// **A transform edit's bands, on screen and re-posed to where the model has the edit now** —
-        /// the whole per-update cost of TODO (125)'s drag: one walk for the maps, one Core Animation
-        /// transform per moving band, no pixel.
+        /// the whole per-update cost of TODO (125)'s drag on the main thread: one walk for the maps and
+        /// one Core Animation transform per moving band. Each band then redraws the window it now covers
+        /// off the main thread (`LiveBandView.move`), so the render server never holds a canvas-sized band.
         ///
         /// Each moving band was composited with its run's ink shown through `mintMaps`; the transform
         /// is the delta from there to the map the walk resolves now — `LiveLayerTransform.viewMap`,
@@ -2190,9 +2255,9 @@ struct CanvasView: UIViewRepresentable {
             let middle = Array(picture.bands.dropFirst().dropLast())
             while bandViews.count < middle.count {
                 let view = LiveBandView()
-                Self.configureSandwichView(view)
-                view.magnify(with: sandwichBelowView?.layer.magnificationFilter ?? .nearest)
-                container.insertSubview(view, belowSubview: sandwichAboveView ?? view)
+                view.presenter = presenter
+                view.translatesAutoresizingMaskIntoConstraints = false
+                container.insertSubview(view, belowSubview: aboveHalfView ?? view)
                 NSLayoutConstraint.activate([
                     view.topAnchor.constraint(equalTo: container.topAnchor),
                     view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
@@ -2206,11 +2271,13 @@ struct CanvasView: UIViewRepresentable {
             let maps = canvasManager.liveTransformMaps(edit, runs: runs, atFrame: canvasManager.currentFrame,
                                                        holding: canvasManager.liveEdit)
             let size = canvasManager.canvasSize ?? .zero
+            // Bands at a Render Resolution below full are magnified bilinear, as the halves are.
+            let smooth = picture.below.map { $0.size != size } ?? false
             var moved = false
             for (index, view) in bandViews.enumerated() {
                 let image = index < middle.count ? middle[index] : nil
-                view.show(image, cel: index == 0 ? picture.celBand : nil)
-                guard !view.isHidden else { continue }
+                view.show(image, cel: index == 0 ? picture.celBand : nil, smooth: smooth)
+                guard view.isShowing else { continue }
                 // Band `index + 1` of the cut: odd bands are runs, run `index / 2`.
                 var transform = CATransform3DIdentity
                 if index % 2 == 0, index / 2 < maps.count, index / 2 < picture.mintMaps.count,
@@ -2298,10 +2365,9 @@ struct CanvasView: UIViewRepresentable {
             }
         }
 
-        /// Whether what is held is drawn as the whole frame (`HeldEdit.drawsWholeFrame`) on the canvas as
-        /// it is now — composited, or drawn by Core Animation.
+        /// Whether what is held is drawn as the whole frame (`HeldEdit.drawsWholeFrame`).
         private var heldDrawsWholeFrame: Bool {
-            canvasManager.liveEdit?.drawsWholeFrame(canvasEngaged: sandwichPresentation != .disengaged) ?? false
+            canvasManager.liveEdit?.drawsWholeFrame ?? false
         }
 
         /// **Every host's alpha and flat colour, as the model shows them now** — `reconcileLayerRows`'
@@ -2325,6 +2391,8 @@ struct CanvasView: UIViewRepresentable {
             // applies, which the composite alone draws. What the host still shows is the ink no
             // picture holds yet — the live-stroke and pre-bake previews (owner, Dec 3).
             host.inkIsOnlyAMask = canvasManager.layers[index].isAnEffectLayer
+                || (canvasManager.layers[index].id == inkOverTheBakeHostID && inkOverTheBakeIsOverABake
+                    && !inkOverTheBakeHandsOver)
             let targetAlpha = CGFloat(canvasManager.effectiveOpacity(ofLayer: index))
                 * canvasManager.maskEditCanvasDim(forLayerAt: index)
             if host.alpha != targetAlpha { host.alpha = targetAlpha }
@@ -2722,6 +2790,55 @@ struct CanvasView: UIViewRepresentable {
         /// `LayerContentVersion` documents, closed the same way.
         private var liveMaskCache: (mask: ResolvedMask, image: CGImage)?
 
+        /// What the current layer's live mask is this pass, as the main thread may know it.
+        enum LiveMaskAnswer {
+            /// Nothing clips the layer.
+            case none
+            case ready(CGImage)
+            /// Being resolved off the main thread; whoever shows it keeps what it shows meanwhile.
+            case pending
+            case failed
+        }
+
+        /// The coverage the off-main resolve in flight is for, so a pass asking again does not restart it.
+        private var liveMaskInFlight: AnyHashable?
+        private var liveMaskJobKey: JobKey { JobKey("CanvasView.liveMask", ObjectIdentifier(self)) }
+
+        /// **The current layer's live mask, never resolved on the main thread** (SCHEDULER.md rule 1,
+        /// TODO (18)). Picking an effect on a vector layer clips it to its own ink (TODO (92)), and the
+        /// ghost asked `resolveLiveMask` for that coverage every pass — a canvas-sized resolve and mask
+        /// image on main, 22 s at 5000² in a Debug build (sampled). The cache answers on main; a miss
+        /// goes to the scheduler as visible R2 work, the screen keeps the ghost it shows until the mask
+        /// is whole, and the landing asks again, which is then a hit. Run every pass, onion skin or not,
+        /// so the stroke's own start (`prepareStroke`) finds the coverage resolved.
+        @discardableResult
+        func updateLiveMask() -> LiveMaskAnswer {
+            let index = canvasManager.currentLayerIndex, frame = canvasManager.currentFrame
+            guard canvasManager.layers.indices.contains(index),
+                  let masks = RenderNode.masksClipping(leafAt: index, in: canvasManager.renderTree(atFrame: frame)),
+                  !masks.isEmpty else { return .none }
+            guard let recipe = canvasManager.liveMaskRecipe(atFrame: frame, preparing: [:]) else { return .failed }
+            guard let cached = MaskResolver.cachedCoverage(for: masks, of: recipe) else { return .none }
+            if let hit = cached.hit, let held = liveMaskCache, held.mask === hit { return .ready(held.image) }
+            guard liveMaskInFlight != cached.key else { return .pending }
+            liveMaskInFlight = cached.key
+            let key = cached.key
+            Scheduler.shared.submit(Job(key: liveMaskJobKey, jobClass: .soon, name: "live mask", visible: true,
+                                        work: { context -> (mask: ResolvedMask, image: CGImage)? in
+                try context.checkpoint()
+                guard case .success(let resolved?) = MaskResolver.coverage(for: masks, of: recipe) else { return nil }
+                try context.checkpoint()
+                return resolved.makeMaskImage().map { (resolved, $0) }
+            }, land: { [weak self] made in
+                guard let self, self.liveMaskInFlight == key else { return }
+                self.liveMaskInFlight = nil
+                guard let made else { return }
+                self.liveMaskCache = made
+                self.updateOnionSkin()
+            }))
+            return .pending
+        }
+
         /// The coverage clipping one layer, as an image `CALayer.mask` can apply.
         ///
         /// **`makeFrameRecipe` is what makes this agree with the compositor rather than merely
@@ -2877,11 +2994,12 @@ struct CanvasView: UIViewRepresentable {
         /// has a great many passes that change nothing.
         private func refreshBakedFull(for key: SandwichKey) {
             let baker = canvasManager.frameBaker
-            // Held and sharp enough: this frame's, and either the full level or the one the window
-            // asks for. A half-size picture held for a window that now needs the full one is fetched
-            // again, and kept until the full one is resident.
-            guard sandwichFullKey != key || !(sandwichFullLevel == .full || sandwichFullLevel == baker.displayLevel)
-            else { return }
+            // Held at the size the window asks for: this frame's, at `displayLevel`. A half-size picture
+            // held for a window that now needs the full one is fetched again, and kept until the full one
+            // is resident; **a full one held for a window that is back at the half is let go for the
+            // half** once that is resident — kept, it is 95 MiB at 5000² the screen does not need, and a
+            // graded bake after a zoom could not fit beside it (TODO (18), the playcheck's HSV phase).
+            guard sandwichFullKey != key || sandwichFullLevel != baker.displayLevel else { return }
             guard let picture = baker.picture(atFrame: canvasManager.currentFrame) else {
                 // **§2.10 from a standing start**: the first engaged pass of a step or a play has no
                 // picture held yet, and a frame not baked (or not resident) would leave the hosts
@@ -2896,6 +3014,8 @@ struct CanvasView: UIViewRepresentable {
                 }
                 return
             }
+            // The ring may still answer the size already held (a full one it has not let go): nothing to swap.
+            if sandwichFullKey == key, picture.level == sandwichFullLevel { return }
             sandwichFull = PlaybackTrace.span(.bakeImageWrap) {
                 UIImage(cgImage: picture.image, scale: 1, orientation: .up)
             }
@@ -2962,108 +3082,52 @@ struct CanvasView: UIViewRepresentable {
             applySandwichPresentationNow()
         }
 
-        /// The frame as the baker holds it, reduced, and the baker's key it was made for: the picture
-        /// under the layer hosts while they draw the canvas themselves (the ordinary scene — no blend
-        /// mode, mask or grade — is on that path at rest).
-        private var disengagedUnder: (key: FrameBakeKey, image: UIImage)?
-        private var disengagedUnderWork: (item: DispatchWorkItem, key: FrameBakeKey)?
-
-        /// **The whole-frame picture under the window surfaces when the hosts draw the canvas** — the
-        /// owner's pinch out on his scene: every host draws through a window surface that holds the
-        /// screen as of its last draw, so what a pinch out reveals has nothing in it until each redraw
-        /// lands. This is the baked frame, reduced, in `belowView` under all of them. It is shown only
-        /// while it is exactly what the hosts draw — the baker's key for the frame has not moved and no
-        /// stroke is live — because the hosts are transparent and an eraser, an undo or an edit would
-        /// otherwise show the old ink through the gap.
-        private func updateDisengagedUnderPicture(_ belowView: UIImageView) {
-            func hide() {
-                if belowView.layer.mask != nil { belowView.layer.mask = nil }
-                if belowView.image != nil { belowView.image = nil }
-                if !belowView.isHidden { belowView.isHidden = true }
-            }
-            let baker = canvasManager.frameBaker
-            guard !isSandwichStrokeLive, !canvasManager.strokeIsLive, !canvasManager.framesAreFlipping,
-                  let key = baker.currentKey(atFrame: canvasManager.currentFrame) else { return hide() }
-            if let held = disengagedUnder, held.key == key {
-                // **Only where no host has drawn.** The hosts are transparent over it, so under their
-                // ink translucent ink would be there twice — darker from the moment the picture appeared
-                // a beat after a lift, and lighter again at the next touch.
-                maskUnderPicture(belowView)
-                if belowView.layer.magnificationFilter != .linear { belowView.layer.magnificationFilter = .linear }
-                if belowView.image !== held.image { belowView.image = held.image }
-                if belowView.isHidden { belowView.isHidden = false }
-                return
-            }
-            hide()
-            if let pending = disengagedUnderWork {
-                if pending.key == key { return }
-                pending.item.cancel()
-                disengagedUnderWork = nil
-            }
-            let frame = canvasManager.currentFrame
-            let work = DispatchWorkItem { [weak self] in
-                guard let self, let baker = self.canvasManager.frameBaker as FrameBaker?,
-                      baker.currentKey(atFrame: self.canvasManager.currentFrame) == key,
-                      let resident = baker.residentPicture(atFrame: frame) else {
-                    self?.disengagedUnderWork = nil
-                    return
-                }
-                let image = resident.image
-                Coordinator.bakedFrameQueue.async {
-                    let reduced = Coordinator.reduced(image, toLongestSide: Coordinator.underPictureSide)
-                    DispatchQueue.main.async {
-                        self.disengagedUnderWork = nil
-                        guard let reduced else { return }
-                        self.disengagedUnder = (key, UIImage(cgImage: reduced, scale: 1, orientation: .up))
-                        self.applySandwichPresentationNow()
-                    }
-                }
-            }
-            disengagedUnderWork = (work, key)
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.underPictureSettle, execute: work)
-        }
-
-        /// **Cuts the under picture to the part of the canvas no host has drawn**: the canvas rectangle
-        /// minus the quad each host's picture is on screen in, read off the layers as they are now (so a
-        /// pinch or pan has already carried them), which is a pinch out's revealed edge and a pan's
-        /// uncovered strip. One path, a few quads; no pixels.
-        private func maskUnderPicture(_ belowView: UIImageView) {
-            var drawn: CGPath = CGMutablePath()
-            for host in layerHosts.values where !host.isBlanked && !host.isHidden {
-                for source in host.drawnLayers {
-                    let b = source.bounds
-                    let quad = [CGPoint(x: b.minX, y: b.minY), CGPoint(x: b.maxX, y: b.minY),
-                                CGPoint(x: b.maxX, y: b.maxY), CGPoint(x: b.minX, y: b.maxY)]
-                        .map { belowView.layer.convert($0, from: source) }
-                    let path = CGMutablePath()
-                    path.addLines(between: quad)
-                    path.closeSubpath()
-                    drawn = drawn.union(path, using: .winding)
-                }
-            }
-            let open = CGPath(rect: belowView.bounds, transform: nil).subtracting(drawn, using: .winding)
-            let mask = belowView.layer.mask as? CAShapeLayer ?? CAShapeLayer()
-            mask.frame = belowView.bounds
-            mask.fillColor = UIColor.black.cgColor
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            mask.path = open
-            CATransaction.commit()
-            if belowView.layer.mask !== mask { belowView.layer.mask = mask }
-        }
-
-        /// The under picture's answer, asked again when a host's draw lands or the window moves —
-        /// neither of which is a pass.
-        private func refreshDisengagedUnderPicture() {
-            guard sandwichPresentation == .disengaged, let belowView = sandwichBelowView else { return }
-            updateDisengagedUnderPicture(belowView)
-        }
-
-        private func dropUnderPicture() {
+        private func dropUnderPicture(from belowView: UIImageView) {
             underPictureWork?.item.cancel()
             underPictureWork = nil
             underPicture = nil
             underPictureKey = nil
+            if belowView.image != nil { belowView.image = nil }
+        }
+
+        // MARK: The live pair on screen
+
+        /// **A live presentation waits for its halves** (SCHEDULER.md rule 10): chosen by a pass while
+        /// the halves (or a transform edit's bands) it shows were still drawing, or a Move lift's piece
+        /// was (`requestVectorFloatLatch`), it is applied — the hosts
+        /// blanked or not, the bake taken down — by the pass their last draw brings
+        /// (`settlePresentation`), in the turn the set goes up. Until then the screen keeps the last
+        /// whole picture. Never for a stroke: ink is never held.
+        private var awaitingHalves = false
+
+        /// Every half and band on screen has its newest picture drawn — up, or parked for the set.
+        private var halvesAreReady: Bool {
+            (belowHalfView?.hasItsPictureReady ?? true) && (aboveHalfView?.hasItsPictureReady ?? true)
+                && bandViews.allSatisfy(\.hasItsPictureReady)
+        }
+
+        /// A settle asked for from inside a `LatestWins` mint, which must not start a pass of its own.
+        private func settleAfterThisTurn() {
+            DispatchQueue.main.async { [weak self] in self?.settlePresentation() }
+        }
+
+        /// The pass stops here and keeps what is on screen; the halves' draws bring the pass that applies it.
+        private func awaitHalves() {
+            awaitingHalves = true
+            updatePaper()
+        }
+
+        /// Hands the halves their pictures. A new picture holds the presenter, so the halves go up
+        /// together, with whatever the hosts drew for the same pass — never one half of a pair beside
+        /// the other half of the last.
+        private func showHalves(_ halves: (below: UIImage?, above: UIImage?), smooth: Bool) {
+            guard let belowHalf = belowHalfView, let aboveHalf = aboveHalfView,
+                  belowHalf.image !== halves.below || aboveHalf.image !== halves.above else { return }
+            presenter.hold()
+            for (view, image) in [(belowHalf, halves.below), (aboveHalf, halves.above)] {
+                view.smoothWhenMagnified = smooth
+                view.show(image)
+            }
         }
 
         /// `image` drawn into a context whose longest side is `side` pixels (never larger than the
@@ -3110,6 +3174,7 @@ struct CanvasView: UIViewRepresentable {
                 bakedFramePicture = nil
                 bakedFrameWindow = nil
                 wholeShowsFrame = nil
+                bakedFrameShownKey = nil
                 guard let view = bakedFrameView else { return }
                 view.removeFromSuperview()
                 bakedFrameView = nil
@@ -3122,7 +3187,14 @@ struct CanvasView: UIViewRepresentable {
                 // asks for, bilinear rather than blocks. Minifying keeps the surface view's trilinear
                 // filter, so thin ink survives a pinch out until then (`CanvasLayerFilterLogicTests`).
                 view.layer.magnificationFilter = .linear
-                if let held = heldFrameSurface, held.superview === container {
+                // **Over the canvas's pictures and under everything drawn over them** — the held frame,
+                // the onion skin and the chrome (a pending shape's line and knobs, the lasso, the Move
+                // box). Added at the front, a surface made after the chrome last came forward covered it:
+                // since S5 every document rests on the bake, so a pending shape drawn on the paper
+                // vanished under the paper (`OutsideTheCanvasUITests`, `RotationSnapUITests`).
+                if let above = aboveHalfView, above.superview === container {
+                    container.insertSubview(view, aboveSubview: above)
+                } else if let held = heldFrameSurface, held.superview === container {
                     container.insertSubview(view, belowSubview: held)
                 } else if let onion = onionSkinView, onion.superview === container {
                     container.insertSubview(view, belowSubview: onion)
@@ -3130,6 +3202,7 @@ struct CanvasView: UIViewRepresentable {
                     container.addSubview(view)
                 }
                 bakedFrameView = view
+                keepInkOverTheBakeLifted()
             }
             let window = currentBakedFrameWindow()
             guard picture !== bakedFramePicture || window != bakedFrameWindow else { return }
@@ -3143,6 +3216,121 @@ struct CanvasView: UIViewRepresentable {
             // that has nothing up yet (`wholeIsUp` in `updateSandwich`), so its first draw shows the
             // frame left rather than the paper, and its landing blanks them.
             view.present { [weak self] in self?.mintBakedFrame() }
+        }
+
+        /// **The layer whose stroke is drawn over the bake** while no live pair can show it — see
+        /// `showInkOverTheBake`. Nil whenever the pair (or the bake that holds the stroke) is the picture.
+        private var inkOverTheBakeHostID: UUID?
+        /// Whether that host is lifted over a bake with a picture up (drawing only the ink no picture
+        /// holds), or drawing its whole layer in its own place because nothing is up to draw over.
+        private var inkOverTheBakeIsOverABake = false
+        /// The live pair has landed while that host drew over the bake: the host keeps its place over the
+        /// bake, now drawing its whole layer (so its base renders and is judged ready), until the turn
+        /// `takeDownTheBakeOnceTheLiveHostsDraw` takes the bake down — and goes back in its place in that
+        /// same turn (`handInkOverTheBakeToThePair`). Putting it under a bake that must stay up for a
+        /// full walk made the stroke on screen vanish for 8-13 s at 5000² (Debug, MEASURED).
+        private var inkOverTheBakeHandsOver = false
+        /// The `SandwichKey` of the bake the surface last put on screen — what lets ink drawn over the bake
+        /// go in the turn the picture holding it is up, not a frame before.
+        private var bakedFrameShownKey: SandwichKey?
+        /// Published on `canvas.host` (`inkOver:`): how many strokes have drawn over the bake, and why
+        /// the last one that wanted to could not.
+        private var inkOverTheBakeCount = 0
+        private var inkOverTheBakeRefusal = "none"
+        /// Times the lifted host had gone under the bake surface and was put back over it — `inkOver:`'s third.
+        private var inkOverTheBakeRelifts = 0
+
+        /// **A stroke with no live pair draws over the bake** (SCHEDULER.md: a touch outranks everything).
+        /// The pair is the picture a stroke is shown in, but the budget may have taken it (it is
+        /// `.unlikely` while hidden at rest under a bake) or its rebuild — two composites of the frame,
+        /// hundreds of ms at 5000² — may still be running; waiting for it put no ink under the pen for that
+        /// long, and for ever where the budget could not fit it again (`InteractionHitchUITests`).
+        ///
+        /// Only where the stroke's place in the stack is the top of it: the active layer is the last leaf
+        /// of the tree, so nothing the bake holds is above it, and its host — lifted over the bake surface
+        /// — draws the ink in its true place. Its committed ink is the bake's already, so the host draws
+        /// only what no picture holds yet (`inkIsOnlyAMask`'s mode: the stroke in flight and the ink held
+        /// past the lift), never its base twice. Anywhere lower, a layer above would be drawn under the
+        /// stroke, so the stroke waits for the pair as before (`GuideOverStrokeUITests`).
+        private func showInkOverTheBake(activeID: UUID?, tree: [RenderNode]) {
+            let index = canvasManager.currentLayerIndex
+            guard let activeID, let host = layerHosts[activeID] else { inkOverTheBakeRefusal = "noHost"; return }
+            // **Nothing up to draw over** — a new document whose first bake has not landed: the screen
+            // shows the paper and no picture of any layer, so the active host draws its whole layer in its
+            // own place (its base, the stroke and the ink past the lift), and keeps it current — its
+            // committed render is what an Undo of the next stroke restores at once
+            // (`UnlandedInkUITests.testUndoClearsTheNewStrokeBeforeItsRenderCanLand`). A blanked host
+            // here put the stroke on screen nowhere and asked for no render of it.
+            guard let bake = bakedFrameView, bake.superview != nil, wholeShowsFrame != nil else {
+                inkOverTheBakeRefusal = "noBake"
+                if inkOverTheBakeHostID != activeID || inkOverTheBakeIsOverABake {
+                    releaseInkOverTheBake()
+                    inkOverTheBakeCount += 1
+                    inkOverTheBakeHostID = activeID
+                    inkOverTheBakeIsOverABake = false
+                }
+                host.setContentMask(liveMaskImage)
+                host.setBlanked(false)
+                return
+            }
+            guard canvasManager.layers.indices.contains(index), !canvasManager.layers[index].isAnEffectLayer,
+                  canvasManager.liveHostsBesidesTheActive().isEmpty else { inkOverTheBakeRefusal = "notPlain"; return }
+            guard tree.leafLayerIndices.last == index else { inkOverTheBakeRefusal = "notTop"; return }
+            if inkOverTheBakeHostID != activeID || !inkOverTheBakeIsOverABake {
+                releaseInkOverTheBake()
+                inkOverTheBakeCount += 1
+                inkOverTheBakeHostID = activeID
+                inkOverTheBakeIsOverABake = true
+                host.inkIsOnlyAMask = true
+            } else if inkOverTheBakeHandsOver {
+                // The pair is gone again: back to drawing only the ink no picture holds.
+                inkOverTheBakeHandsOver = false
+                host.inkIsOnlyAMask = true
+            }
+            keepInkOverTheBakeLifted()
+            host.setContentMask(nil)
+            host.setBlanked(false)
+        }
+
+        /// **The host drawing ink over the bake stays over it, whatever re-ordered the container since it
+        /// was lifted** — the ordering pass brings the bake surface to the front whenever the layer list
+        /// changes (a release resets it, so the very next pass does), and a new bake surface goes in over
+        /// every host. Either put the stroke under the stale bake: drawn nowhere on screen, its lift and
+        /// every stroke after it on that layer invisible until a bake of this key lands
+        /// (`InteractionHitchUITests`, the playcheck's quick strokes: 0 of 6 on screen at their lift).
+        private func keepInkOverTheBakeLifted() {
+            guard inkOverTheBakeIsOverABake, let id = inkOverTheBakeHostID, let host = layerHosts[id],
+                  let bake = bakedFrameView, let container = bake.superview, host.superview === container,
+                  let hostAt = container.subviews.firstIndex(of: host),
+                  let bakeAt = container.subviews.firstIndex(of: bake), hostAt < bakeAt else { return }
+            container.insertSubview(host, aboveSubview: bake)
+            inkOverTheBakeRelifts += 1
+        }
+
+        /// The pair or the bake holds the stroke now: the host leaves the top of the stack and draws as a
+        /// host again; the next ordering pass puts it back in its place.
+        /// The live pair has landed for the stroke that is drawn over the bake: keep the host over the
+        /// bake with its whole layer drawing, and release it in the turn the bake comes down. Anywhere
+        /// else (no bake under it) the host is released as before.
+        private func handInkOverTheBakeToThePair() {
+            guard inkOverTheBakeIsOverABake, let id = inkOverTheBakeHostID, let host = layerHosts[id],
+                  let index = canvasManager.layers.firstIndex(where: { $0.id == id }) else {
+                return releaseInkOverTheBake()
+            }
+            inkOverTheBakeHandsOver = true
+            host.inkIsOnlyAMask = canvasManager.layers[index].isAnEffectLayer
+            keepInkOverTheBakeLifted()
+        }
+
+        private func releaseInkOverTheBake() {
+            guard let id = inkOverTheBakeHostID else { return }
+            inkOverTheBakeHostID = nil
+            inkOverTheBakeIsOverABake = false
+            inkOverTheBakeHandsOver = false
+            if let index = canvasManager.layers.firstIndex(where: { $0.id == id }) {
+                layerHosts[id]?.inkIsOnlyAMask = canvasManager.layers[index].isAnEffectLayer
+            }
+            lastOrderedLayerIDs = []
         }
 
         /// The host's pixels in canvas points, now.
@@ -3165,6 +3353,7 @@ struct CanvasView: UIViewRepresentable {
                   let canvasSize = canvasManager.canvasSize, let geometry = currentBakedFrameWindow() else { return nil }
             bakedFrameWindow = geometry
             let backdrop = PaddingCoverView.marginGrey
+            let pictureKey = picture === sandwichFull ? sandwichFullKey : nil
             return WindowSurfaceView.Frame(window: geometry.window, placement: geometry.placement, draw: { cg in
                 PlaybackTrace.span(.bakedFrameDraw) {
                     geometry.draw(image, canvasSize: canvasSize, backdrop: backdrop, in: cg)
@@ -3174,9 +3363,10 @@ struct CanvasView: UIViewRepresentable {
                 guard shown, let self else { return }
                 let first = self.wholeShowsFrame == nil
                 self.wholeShowsFrame = self.bakedFramePictureFrame
+                self.bakedFrameShownKey = pictureKey
                 if let frame = self.bakedFramePictureFrame { FrameStepCensus.shown(frame: frame) }
                 // Its first picture is up: the hosts under it may blank now.
-                if first { self.applySandwichPresentationNow() }
+                if first || self.inkOverTheBakeHostID != nil { self.applySandwichPresentationNow() }
                 self.settlePresentation()
                 self.publishCanvasState()
             })
@@ -3203,12 +3393,14 @@ struct CanvasView: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.applySandwichPresentationNow() }
         }
 
-        /// A pan, zoom or turn of the canvas moves which part of the bake, of every layer's picture and
-        /// of the onion skin the window holds.
+        /// A pan, zoom or turn of the canvas moves which part of the bake, of every layer's picture, of
+        /// the live pair and its bands and of the onion skin the window holds.
         private func redrawWindowPicturesForTheView() {
             updateBakeLevel()
             for host in layerHosts.values { host.windowMoved() }
-            refreshDisengagedUnderPicture()
+            belowHalfView?.windowMoved()
+            aboveHalfView?.windowMoved()
+            for band in bandViews { band.windowMoved() }
             onionSkinView?.windowMoved()
             guard let picture = bakedFramePicture else { return }
             showBakedFrame(picture)
@@ -3219,25 +3411,26 @@ struct CanvasView: UIViewRepresentable {
         /// - A stroke or edit under the pencil: at once — ink is never held for a set.
         /// - The bake drawing the canvas: once its surface shows this frame. It covers every host, so
         ///   what they parked goes up beneath it; until then the last whole picture stays (owner Q1).
-        /// - The hosts drawing the canvas: once every visible host's picture of what it now holds is
-        ///   drawn — then they go up together, and the bake, if it was over them, comes down in the
-        ///   same transaction. Never one layer ahead of the rest.
         /// - The live pair or bands: the hosts that draw themselves are the edit's, and show at once.
         ///
         /// Asked after every pass, every host render and every park.
         private func settlePresentation() {
+            // A Move lift's hole waits for its piece (`requestVectorFloatLatch`).
+            if vectorFloatLatchInFlight { return }
+            if awaitingHalves {
+                // The pass that applies the presentation the halves were drawn for — its own settle
+                // puts them up, in this turn.
+                guard halvesAreReady else { return }
+                return applySandwichPresentationNow()
+            }
             takeDownTheBakeOnceTheLiveHostsDraw()
             guard presenter.isHolding else { return }
             if isSandwichStrokeLive || canvasManager.strokeIsLive { return presentSet(takingDownTheWhole: false) }
             switch sandwichPresentation {
             case .rest:
                 if wholeShowsFrame == canvasManager.currentFrame { presentSet(takingDownTheWhole: false) }
-            case .disengaged:
-                let hosts = layerHosts.values.filter { !$0.isBlanked && !$0.isHidden }
-                guard presenter.isComplete(hosts, showing: { $0.strokeView.hasItsPictureReady }) else { return }
-                presentSet(takingDownTheWhole: bakedFrameView != nil)
             case .live, .midStroke, .moving:
-                presentSet(takingDownTheWhole: false)
+                if halvesAreReady { presentSet(takingDownTheWhole: false) }
             }
         }
 
@@ -3250,10 +3443,19 @@ struct CanvasView: UIViewRepresentable {
         /// the bake instead. Asked after every pass, every host render (`settlePresentation`) and every
         /// host draw that reaches the screen (`onWindowShown`).
         private func takeDownTheBakeOnceTheLiveHostsDraw() {
-            guard sandwichPresentation.activeHostDrawsItself, bakedFrameView != nil else { return }
+            guard sandwichPresentation.activeHostDrawsItself, !awaitingHalves, bakedFrameView != nil,
+                  inkOverTheBakeHostID == nil || inkOverTheBakeHandsOver else {
+                takeDownBlock = "g\(sandwichPresentation.activeHostDrawsItself ? 1 : 0)\(awaitingHalves ? 1 : 0)\(bakedFrameView != nil ? 1 : 0)\(inkOverTheBakeHostID == nil ? 1 : 0)"
+                return }
             let drawing = layerHosts.values.filter { !$0.isBlanked && !$0.isHidden }
-            guard drawing.allSatisfy({ $0.strokeView.hasItsPictureReady }) else { return }
+            guard drawing.allSatisfy({ $0.strokeView.hasItsPictureReady }) else {
+                takeDownBlock = "h" + drawing.filter { !$0.strokeView.hasItsPictureReady }.map { host in
+                    let i = canvasManager.layers.firstIndex { layerHosts[$0.id] === host } ?? -1
+                    return "\(i):\(host.strokeView.pictureReadyWhy)" }.joined(separator: ";") + "|" + FrameBaker.censusLine
+                return }
+            takeDownBlock = "down"
             showBakedFrame(nil)
+            if inkOverTheBakeHandsOver { releaseInkOverTheBake() }
         }
 
         /// The held set goes up in one Core Animation transaction.
@@ -3314,13 +3516,29 @@ struct CanvasView: UIViewRepresentable {
         /// will see; and a request arriving mid-rebuild is not lost either, which §3.6's *"reorders, it
         /// never discards"* asks of every producer here.
         private func requestSandwichRebuild() {
+            // SCHEDULER.md rule 4: a step cancels the pair of the frame it left (latest wins), at the
+            // rebuild's next leaf — the frame's pair would land over a frame the canvas no longer shows.
+            // A take's bands are exempt: its frame flips under every mint and it keeps the newest it has.
+            if let running = sandwichRebuildInFlight, !running.isTake,
+               running.frame != canvasManager.currentFrame {
+                running.token.cancel()
+            }
             sandwichRebuilds.request { [weak self] in self?.mintSandwichRebuild() }
         }
+
+        /// The pair rebuild on `sandwichQueue` now: its frame, whether it is a take's bands, its cancel switch.
+        private var sandwichRebuildInFlight: (frame: Int, isTake: Bool, token: CancelToken)?
+        /// Pair rebuilds a step cancelled, and pairs of a frame the canvas had left that landed — `pairStale:`.
+        private var pairRebuildsCancelled = 0
+        private var pairRebuildsRunStale = 0
+        /// `tdb:` on `canvas.host` — what last kept the bake over a live pair.
+        private var takeDownBlock = "-"
 
         /// One rebuild, minted on the main actor from the model as it is now — or nil when none is due
         /// any more: the pass that asked may be several passes old by the time the worker frees.
         private func mintSandwichRebuild() -> LatestWins.Work? {
             guard let key = sandwichKey else { return nil }
+            var reusedHalves: [CGImage?]?
             // **The halves are a pre-warm for a stroke or an edit, and neither happens while the
             // animation is playing.** `SandwichKey` carries every layer's content version, so every
             // frame flip moves it — which queued *two canvas-sized composites per playback tick* for
@@ -3378,17 +3596,66 @@ struct CanvasView: UIViewRepresentable {
                 mint = LivePictureMint(
                     key: key, frame: frame, recipe: recipe, cut: host.cut, edit: nil, mintMaps: [],
                     active: host.run.compactMap { liveActivePicture(ofLayerAt: $0, in: walk) })
+                reusedHalves = halvesStillCurrent(for: key, cut: host.cut, run: host.run, recipe: recipe)
             }
 
             sandwichRebuildCount += 1
+            let token = CancelToken(seam: .pairRebuild)
+            sandwichRebuildInFlight = (frame, mint.edit != nil, token)
             publishCanvasState()
             return {
                 // **The flatten happens here, not on the main actor before the hop** — RENDER.md §3.2.
                 // The picture that lands is the one the recipe named, which is at worst one edit stale
-                // and is exactly what `finishSandwichRebuild`'s key check already tolerates.
-                let rendered = mint.render()
-                return { [weak self] in self?.finishSandwichRebuild(mint, rendered) }
+                // and is exactly what `finishSandwichRebuild`'s key check already tolerates. Run as a job
+                // of the class it always had (an answer: nothing bound) so its walks stop when a step
+                // cancels it (`requestSandwichRebuild`).
+                let rendered = JobContext.$current.withValue(JobContext(token: token, jobClass: JobClass.current,
+                                                                        scheduler: .shared)) {
+                    reusedHalves.map {
+                        LivePictureMint.Rendered(bands: $0, celBand: nil,
+                                                 activeImages: mint.active.map { $0.render() })
+                    } ?? mint.render()
+                }
+                // Cancelled part-way, it is not a picture of anything the canvas wants: nothing lands.
+                let cancelled = token.isCancelled
+                let landing = cancelled ? LivePictureMint.Rendered(bands: nil, celBand: nil, activeImages: [])
+                                        : rendered
+                return { [weak self] in
+                    guard let self else { return }
+                    if self.sandwichRebuildInFlight?.token === token { self.sandwichRebuildInFlight = nil }
+                    if cancelled { self.pairRebuildsCancelled += 1 }
+                    // A pair of a frame the canvas has left, landing anyway — what the cancel exists to stop.
+                    if mint.edit == nil, mint.frame != self.canvasManager.currentFrame, landing.bands != nil {
+                        self.pairRebuildsRunStale += 1
+                    }
+                    self.finishSandwichRebuild(mint, landing)
+                }
             }
+        }
+
+        /// **The halves held, when the key moved only inside the layers the hosts draw** — a stroke, an
+        /// Undo or a fill on the active layer changes its content version, which moves `SandwichKey`, but
+        /// a cut around the host composites only the two halves, and they read none of the run's leaves.
+        /// Re-compositing them walked every other layer's cel again whenever its memo had gone: at the
+        /// iPad 9's budget at 5000², where two canvas-sized memos fit, that was ~5 whole-cel walks per
+        /// stroke against one on the tree before S5 (`RapidUndoSurfaceUITests`, TODO (18)). Only a cut
+        /// around the host (a cut over it hides leaves the band still lists) with no mask stacks (a mask
+        /// reads a layer from outside its band), the same cut, tree and document state, and the same
+        /// content at every leaf the halves read; anything else composites as before.
+        private func halvesStillCurrent(for key: SandwichKey, cut: LivePairCut, run: [Int],
+                                        recipe: SandwichRecipe) -> [CGImage?]? {
+            guard let held = livePicture, held.edit == nil, held.cut == cut, case .aroundHost = cut,
+                  recipe.maskStacks.isEmpty, recipe.bands.count == 3, held.bands.count == 3,
+                  held.key.tree == key.tree, held.key.activeLayerIndex == key.activeLayerIndex,
+                  held.key.drawnByHosts == key.drawnByHosts, held.key.renderResolution == key.renderResolution,
+                  held.key.canvasBackgroundColor == key.canvasBackgroundColor,
+                  held.key.isCanvasBackgroundVisible == key.isCanvasBackgroundVisible,
+                  held.key.contents.count == key.contents.count else { return nil }
+            let read = Set(recipe.below.leafLayerIndices + recipe.above.leafLayerIndices)
+            guard read.isDisjoint(with: run),
+                  read.allSatisfy({ key.contents.indices.contains($0) && held.key.contents[$0] == key.contents[$0] })
+            else { return nil }
+            return held.bands.map { $0?.cgImage }
         }
 
         private func finishSandwichRebuild(_ mint: LivePictureMint, _ rendered: LivePictureMint.Rendered) {
@@ -3517,33 +3784,96 @@ struct CanvasView: UIViewRepresentable {
             // several layers under one box, and each layer's host shows its own share of the piece
             // under the one transform `showVectorFloat` writes to all of them. A part on another
             // frame (`isShown` false: a folder's All Frames Move, TODO (135)) has no host showing it.
-            for part in float.parts where part.isShown {
-                guard let host = layerHosts[part.layerID], !host.strokeView.hasVectorFloat,
-                      let vector = canvasManager.vectorCanvas(of: part) else { continue }
-                // `latchedFrameTransform`, not the lift's: a `mayDiverge` float drops its latch
-                // between gestures and re-arms against geometry that has since moved, so the bitmap
-                // and the base it is measured from have to describe the same moment.
-                // The isolated piece must exist before the view may retire held ink or latch.
-                // Eraser-only pieces return a valid transparent image, never a refusal.
-                // `posedBy` keeps the isolated picture in the same space as its source hole.
-                guard let image = vector.renderIsolated(ids: part.insideIDs, posedBy: part.poses),
-                      host.strokeView.beginVectorFloat(image: image,
-                        base: VectorCanvas.affine(from: float.latchedFrameTransform,
-                                                  aspect: float.latchedAspect,
-                                                  stretchAxis: float.latchedStretchAxis,
-                                                  pivot: float.pivot)) else {
+            // Drawn off the main thread (`requestVectorFloatLatch`); until every part's picture is
+            // drawn, the hosts show the ink where it lies.
+            guard unlatchedParts(of: float).isEmpty else { return requestVectorFloatLatch() }
+            showVectorFloat(float, at: liveVectorFloatPose ?? Self.pose(of: float))
+            if let container = containerView, let overlay = transformOverlay {
+                container.bringSubviewToFront(overlay)
+            }
+        }
+
+        /// **The Move lift's pictures are drawn off the main thread** (SCHEDULER.md rules 1–2, TODO (5)) —
+        /// each part's lifted ink alone (`VectorCanvas.renderIsolated`), one R1 job for the whole float,
+        /// and latched on every part's host in one main turn once all of them are drawn: never one part
+        /// ahead of the rest (rule 10).
+        private lazy var vectorFloatLatches = LatestWins(scheduler: .shared, key: JobKey("move.lift", UUID()),
+                                                         name: "move lift")
+        private var vectorFloatLatchInFlight = false
+
+        /// The shown parts of `float` whose hosts have no latched picture yet.
+        private func unlatchedParts(of float: VectorFloat) -> [VectorFloatPart] {
+            float.parts.filter { part in
+                guard part.isShown, let host = layerHosts[part.layerID], !host.strokeView.hasVectorFloat else { return false }
+                return canvasManager.vectorCanvas(of: part) != nil
+            }
+        }
+
+        private func requestVectorFloatLatch() {
+            guard !vectorFloatLatchInFlight else { return }
+            vectorFloatLatchInFlight = true
+            // **The hole waits for the piece** (rule 10): the lift took the ink out of the layer, and the
+            // host's picture of that — the hole — is drawn while the piece is; shown first, the ink
+            // would be missing from the screen until the latch. Held, the hole goes up with the
+            // latched piece (`landVectorFloatLatch`), and until then the screen keeps the ink where it lay.
+            presenter.hold()
+            vectorFloatLatches.request { [weak self] in self?.mintVectorFloatLatch() }
+        }
+
+        /// One latch, minted from the float as it is now. `latchedFrameTransform`, not the lift's: a
+        /// `mayDiverge` float drops its latch between gestures and re-arms against geometry that has
+        /// since moved, so the bitmap and the base it is measured from describe the same moment.
+        /// `posedBy` keeps the isolated picture in the same space as its source hole. An eraser-only
+        /// piece draws a valid transparent picture, never a refusal.
+        private func mintVectorFloatLatch() -> LatestWins.Work? {
+            guard let float = canvasManager.vectorFloat, float.wantsLatch else {
+                vectorFloatLatchInFlight = false
+                settleAfterThisTurn()
+                return nil
+            }
+            let parts = unlatchedParts(of: float).compactMap { part in
+                canvasManager.vectorCanvas(of: part).map { (part: part, vector: $0) }
+            }
+            guard !parts.isEmpty else {
+                vectorFloatLatchInFlight = false
+                settleAfterThisTurn()
+                return nil
+            }
+            let base = VectorCanvas.affine(from: float.latchedFrameTransform, aspect: float.latchedAspect,
+                                           stretchAxis: float.latchedStretchAxis, pivot: float.pivot)
+            return {
+                let images = parts.map { $0.vector.renderIsolated(ids: $0.part.insideIDs, posedBy: $0.part.poses) }
+                return { [weak self] in self?.landVectorFloatLatch(parts, images: images, base: base) }
+            }
+        }
+
+        /// The drawn set goes up whole, or — when the float moved on while it was drawn (set down,
+        /// lifted again, nudged) — not at all, and the pass asks for the float as it is now.
+        private func landVectorFloatLatch(_ parts: [(part: VectorFloatPart, vector: VectorCanvas)], images: [UIImage?],
+                                          base: CGAffineTransform) {
+            vectorFloatLatchInFlight = false
+            // The held set — the hole among it — goes up after the piece is latched, in this turn.
+            defer { settlePresentation() }
+            guard let float = canvasManager.vectorFloat, float.wantsLatch,
+                  VectorCanvas.affine(from: float.latchedFrameTransform, aspect: float.latchedAspect,
+                                      stretchAxis: float.latchedStretchAxis, pivot: float.pivot) == base,
+                  parts.allSatisfy({ drawn in
+                      float.parts.contains { $0.layerID == drawn.part.layerID && $0.insideIDs == drawn.part.insideIDs }
+                          && unlatchedParts(of: float).contains { $0.layerID == drawn.part.layerID }
+                          && canvasManager.vectorCanvas(of: drawn.part) === drawn.vector
+                  }) else { return updateVectorFloat() }
+            for (drawn, image) in zip(parts, images) {
+                guard let image, let host = layerHosts[drawn.part.layerID],
+                      host.strokeView.beginVectorFloat(image: image, base: base) else {
                     canvasManager.refuseVectorFloatPresentation()
-                    // A folder may have armed earlier parts in this same pass. All must settle
-                    // with the model, and the stale local float must never reach showVectorFloat.
+                    // Parts latched earlier in this turn settle with the model too: the stale float
+                    // must never reach `showVectorFloat`.
                     for host in layerHosts.values { host.strokeView.endVectorFloat() }
                     selectionOverlay?.setLiveSelectionTransform(rasterFloatAntsTransform())
                     return
                 }
             }
-            showVectorFloat(float, at: liveVectorFloatPose ?? Self.pose(of: float))
-            if let container = containerView, let overlay = transformOverlay {
-                container.bringSubviewToFront(overlay)
-            }
+            updateVectorFloat()
         }
 
         /// The raster Move's version of travelling ants: the one transform on the outline, read off the
@@ -4161,9 +4491,8 @@ struct CanvasView: UIViewRepresentable {
             return (cel, canvasManager.livePreview(forCel: cel, atFrame: frame, inheriting: walk.poses[index]))
         }
 
-        /// Renders each layer's interpolated frame, where it has one at the current frame, and clears
-        /// it everywhere else. `.preview` quality while scrubbing, `.full` on release — cached in
-        /// separate slots on `VectorCanvas` so switching doesn't throw the other away.
+        /// Each host's derived picture: a hold's in-between drawn into the host that draws itself, the
+        /// motion-group tint, and nothing where the layer derives nothing at the current frame.
         func updateInterpolationPreviews() {
             // §4.4's per-leaf poses, resolved once for the whole loop rather than per layer: the
             // accumulation is a walk of the tree, and asking it inside the loop would make this pass
@@ -4197,74 +4526,18 @@ struct CanvasView: UIViewRepresentable {
                 // the canvas drew its resting ink at every frame of a move the export was animating.
                 switch shown.preview {
                 case .derived(let derived):
-                    // **A blanked host renders nothing, so the picture would be thrown away** — TODO
-                    // (53), and it is the whole of the fix rather than a saving on the margin.
-                    // `derived.render` is a canvas-sized rasterize of posed or interpolated ink on
-                    // the main actor, and a keyframed move mints a distinct derivation at *every*
-                    // frame, so this memo misses every tick of playback: MEASURED at 71.9 ms a frame
-                    // on the owner's own `AnimationTest` against 3.7 ms to read the same frame off
-                    // the bake (PERFORMANCE.md §14). Blanked is exactly "the composite is drawing
-                    // this layer", and at rest the composite *is* the baked frame — which already
-                    // carries the pose, because `FrameBakeKey` encodes it and `leafSnapshots` poses
-                    // the leaf. So this is RENDER.md §2.2 on the one path that was still
-                    // compositing on the main thread.
-                    //
-                    // **And while the compositor is drawing the canvas at all, none is rendered
-                    // here** — TODO (145). Every host but the active one is blanked then, which is
-                    // the paragraph above; the active one's picture is the live pair's middle,
-                    // minted off the main thread with the halves for the same key
-                    // (`LiveActivePicture`), so it is current whenever an edge un-blanks it — and
-                    // rendering it here as well would be the main-thread composite again, on the
-                    // pass every stroke's lift raises.
-                    //
-                    // **And never while a transform edit is live** — TODO (125). Every tick of the
-                    // drag re-poses this layer, and its picture is a band re-posed by Core Animation;
-                    // rendering it here as well was the 600 ms main-thread pass per tick the owner
-                    // felt as lag (PERFORMANCE.md §24). The one window where this is not blanked is
-                    // the edit's first engage, before its bands land, and there the host's picture
-                    // from before the drag stands until they do.
-                    //
-                    // **Before the key check, and the ordering is load-bearing.** Skipping without
-                    // recording the key leaves the memo naming whatever was last *rendered*, so the
-                    // pass on which the sandwich disengages finds the key moved and repaints.
-                    // Recording it here instead would leave the host holding a picture from a frame
-                    // nobody is on, with the memo insisting it is current.
-                    guard sandwichPresentation == .disengaged, movingBandsEdit == nil else { continue }
-                    // **The derivation is resolved before the key, and it is what the key is made
-                    // of** — see `InterpolationPreviewKey`. That covers a pose with no extra work:
-                    // `PosedCelIdentity` carries the resolved maps, so scrubbing to a frame the
-                    // pose resolves differently at is a different key and a repaint, and holding on
-                    // one it resolves equal at is the same key and free.
-                    let key = InterpolationPreviewKey(identity: derived.identity, preview: held != nil)
-                    if interpolationPreviewKeys[layer.id] == key {
-                        // A linked derivation intentionally ignores its container pose in the key.
-                        // Reuse its ink only once the actual backing slots cover the same content.
-                        if held == nil, let image = host.strokeView.interpolationImage,
-                           let coverage = host.strokeView.captureDisplayedContentCoverage(of: shown.cel,
-                            bakedSource: host.displayedBakedSource, placement: placement, derivation: derived.identity) {
-                            if host.strokeView.setInterpolationImage(image, covering: coverage, aimingAt: placement) {
-                                host.contentPlacement = coverage.placement
-                            }
-                        }
-                        continue
-                    }
-                    if held != nil {
-                        interpolationPreviewKeys[layer.id] = key
-                        host.strokeView.showHeldDerivation(derived, placement: placement)
-                        continue
-                    }
-                    derivedRenderCount += 1
-                    // The derivation already in hand, rather than `interpolatedImage(forCel:inLayer:)`,
-                    // which would resolve a second one from the ids. Same pixels — that function is a
-                    // thin call through `derivedCelContent` — and one resolve instead of two on the
-                    // path that runs every SwiftUI pass.
-                    let coverage = host.strokeView.captureContentCoverage(of: shown.cel, placement: placement, derivation: derived.identity)
-                    if host.strokeView.setRenderedInterpolationImage(derived.render(.full), covering: coverage, aimingAt: placement) {
-                        host.contentPlacement = coverage.placement
-                        if let identity = host.strokeView.installedDerivationIdentity {
-                            interpolationPreviewKeys[layer.id] = InterpolationPreviewKey(identity: identity, preview: false)
-                        }
-                    }
+                    // **Only a hold's in-between is drawn here**, off the main thread into its host's
+                    // surface (TODO (179)), and only on a host that draws itself: the layer a hold is on
+                    // is in the live run (`HeldEdit.hostLayerID`). Every other derived picture is the
+                    // merged pictures' — the bake at rest, which carries the pose and the in-between
+                    // (`FrameBakeKey`), and the live pair's middle minted with the halves
+                    // (`LiveActivePicture.derived`) — so none is rendered on the main actor (TODO (53),
+                    // (145), (125); SCHEDULER.md rule 2).
+                    guard held != nil, !host.isBlanked else { continue }
+                    let key = InterpolationPreviewKey(identity: derived.identity, preview: true)
+                    guard interpolationPreviewKeys[layer.id] != key else { continue }
+                    interpolationPreviewKeys[layer.id] = key
+                    host.strokeView.showHeldDerivation(derived, placement: placement)
                 case .motionGroupTint:
                     host.contentPlacement = placement
                     updateMotionGroupOverlay(layer: layer, cel: shown.cel, host: host)
@@ -4390,15 +4663,15 @@ struct CanvasView: UIViewRepresentable {
         /// key's. Leaving it here would rebuild the whole ghost stack on a setting that no longer
         /// changes a pixel of it.
         private struct OnionSkinKey: Equatable {
-            let images: [ObjectIdentifier]
+            let images: [AnyHashable]
             let opacities: [CGFloat]
             let tints: [UIColor?]
             let width: Int
             let height: Int
             let mask: ObjectIdentifier?
 
-            init(frames: [OnionSkinFrame], size: CGSize, mask: CGImage?) {
-                images = frames.map { ObjectIdentifier($0.image) }
+            init(frames: [OnionSkinGhost], size: CGSize, mask: CGImage?) {
+                images = frames.map(\.key)
                 opacities = frames.map(\.opacity)
                 tints = frames.map(\.tint)
                 width = Int(size.width.rounded())
@@ -4409,7 +4682,7 @@ struct CanvasView: UIViewRepresentable {
 
         /// Held only so `OnionSkinRenderKey`'s addresses cannot alias — never read. See the key's doc
         /// comment. Cleared whenever the key is, so nothing outlives the entry it protects.
-        private var onionSkinKeyImages: [UIImage] = []
+        private var onionSkinKeyImages: [OnionSkinGhost] = []
         private var onionSkinKeyMask: CGImage?
         /// **Everything the ghost is made of, in one value the main thread can compare without
         /// drawing anything.** `ghosts` is the stack of neighbouring drawings; `ink` names the
@@ -4495,7 +4768,7 @@ struct CanvasView: UIViewRepresentable {
             // during playback"*) are decided once, on the protocol, so a source cannot forget one.
             // An empty answer falls into the `blank()` below, which hides the view *and* drops the
             // skin-sized images, so a playing animation neither draws ghosts nor holds their pixels.
-            guard let frames = PlaybackTrace.span(.onionFrames, { source.visibleFrames(for: canvasManager) })
+            guard let frames = PlaybackTrace.span(.onionFrames, { source.visibleGhosts(for: canvasManager) })
             else { return blank() }
             guard !frames.isEmpty, let canvasSize = canvasManager.canvasSize else { return blank() }
 
@@ -4519,11 +4792,13 @@ struct CanvasView: UIViewRepresentable {
             let mask: CGImage?
             if canvasManager.isInterpolateMode { mask = nil }
             else {
-                switch PlaybackTrace.span(.onionMask, {
-                    resolveLiveMask(forLayerAt: canvasManager.currentLayerIndex, atFrame: canvasManager.currentFrame)
-                }) {
-                case .success(let prepared): mask = prepared
-                case .failure: return blank()
+                // Never resolved here (rule 1): a mask still being resolved leaves the ghost on screen
+                // as it is, and the resolve's landing comes back through this function.
+                switch PlaybackTrace.span(.onionMask, { updateLiveMask() }) {
+                case .none: mask = nil
+                case .ready(let prepared): mask = prepared
+                case .pending: return
+                case .failed: return blank()
                 }
             }
 
@@ -4545,7 +4820,7 @@ struct CanvasView: UIViewRepresentable {
                                          inkOpacity: canvasManager.onionSkinInkOpacity)
             if key != onionRequestedKey {
                 onionRequestedKey = key
-                onionSkinKeyImages = frames.map(\.image)
+                onionSkinKeyImages = frames
                 onionSkinKeyMask = mask
                 requestOnionRebuild(for: key, frames: frames, size: size, mask: mask, ink: ink,
                                     inkOpacity: canvasManager.onionSkinInkOpacity)
@@ -4586,7 +4861,7 @@ struct CanvasView: UIViewRepresentable {
         /// `UIImage`s the reduced-source cache already produced, `mask` is the compositor's own
         /// shared coverage, and `ink` is an `OnionSkinInkRequest` — a cel and two sizes — whose
         /// `render()` goes through the same lock-protected store the main-thread spelling used.
-        private func requestOnionRebuild(for key: OnionSkinRenderKey, frames: [OnionSkinFrame],
+        private func requestOnionRebuild(for key: OnionSkinRenderKey, frames ghosts: [OnionSkinGhost],
                                          size: CGSize, mask: CGImage?, ink: OnionSkinInkRequest?,
                                          inkOpacity: CGFloat) {
             onionRebuilds.request {
@@ -4594,6 +4869,8 @@ struct CanvasView: UIViewRepresentable {
                     // R2 (SCHEDULER.md): the ghost's pictures ask the one budget in the `.soon` lane, which
                     // evicts only what is kept in case — a refusal draws nothing and the next pass asks again.
                     let (composite, clip) = JobClass.$outsideAJob.withValue(.soon) { () -> (UIImage?, CGImage?) in
+                        // The ghosts' own pixels too are made here, never on the main thread (rule 2).
+                        guard let frames = OnionSkinGhost.draw(ghosts) else { return (nil, nil) }
                         let inkImage = ink?.render()
                         let composite = ink == nil || inkImage != nil ? OnionSkinFrame.composite(frames, size: size) : nil
                         let clip = composite.flatMap { _ in

@@ -2037,7 +2037,6 @@ final class BlendModesAndCompositorUITests: PaintUITestCase {
                 XCTAssertTrue(app.staticTexts["layerPanel.row.0"].exists,
                               "The unrelated lower picture must survive the pair merge")
                 closeLayerRail(app)
-                XCTAssertEqual(sandwichState(app), "off", "The merged raster no longer needs a blend sandwich")
             } else if phase >= 2 {
                 openLayerPanel(app)
                 tapWhenHittable(app.buttons["layerPanel.row.0.visibility"], "Hide or reveal only the external stripe")
@@ -2296,7 +2295,6 @@ final class SandwichCompositingUITests: PaintUITestCase {
         XCTAssertTrue(launchIntoEditor(app))
         let canvas = drawCrossedStrokesOnTwoLayers(app)
 
-        XCTAssertEqual(sandwichState(app), "off", "Two Normal layers are still Core Animation's own case")
         guard let normal = waitForPixel(canvas, at: crossing, matches: { $0.r > 200 && $0.b > 200 }) else {
             return XCTFail("Setup: the magenta stroke should cover the cyan one at the crossing")
         }
@@ -2311,33 +2309,6 @@ final class SandwichCompositingUITests: PaintUITestCase {
         XCTAssertLessThan(multiplied.r, 80,
                           "Magenta multiplied into cyan has no red left — this is the assertion the whole phase exists for, and \(multiplied) is what an unblended flat sibling still looks like")
         XCTAssertGreaterThan(multiplied.b, 200, "Blue survives both, so it is what tells a multiply from a layer that simply vanished")
-    }
-
-    /// **The risk containment, stated as a test.** Every document that could exist before phase 5a
-    /// has to keep taking today's exact code path — one host per layer, no compositor, no cached
-    /// images — and `needsCompositorOnCanvas` is what guarantees it. If this ever reads anything but
-    /// "off", every project ever made starts rendering through a path it has never rendered through.
-    func testAnAllNormalDocumentNeverEngagesTheSandwich() throws {
-        let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
-        let canvas = drawCrossedStrokesOnTwoLayers(app)
-
-        XCTAssertEqual(sandwichState(app), "off", "Two Normal layers on a flat stack")
-        XCTAssertEqual(vectorMarkerViaPanel(app, layerIndex: 1)?.strokes, 1, "Drawing behaves as before")
-
-        // A folder at its defaults is a transparent parenthesis — opacity 1, normal, isolated over
-        // nothing that blends — so nesting must not engage anything either.
-        openLayerPanel(app)
-        addFolderFromAddMenu(app)
-        dragRow(layerCell(app, layerIndex: 1), onto: folderCell(app, named: "Folder 1"), dropDY: 0.5)
-        XCTAssertEqual(rowFolder(app, layerIndex: 1), "Folder 1", "Setup: the top layer should now be inside the folder")
-        app.buttons["toolbar.layersButton"].tap()
-
-        XCTAssertEqual(sandwichState(app), "off", "An untouched folder changes nothing Core Animation cannot express")
-        drawLine(on: canvas, from: CGVector(dx: 0.35, dy: 0.42), to: CGVector(dx: 0.55, dy: 0.42))
-        XCTAssertEqual(vectorMarkerViaPanel(app, layerIndex: 1)?.strokes, 2,
-                       "And drawing still lands, on the same path it always did")
-        XCTAssertEqual(sandwichState(app), "off", "Drawing is not what engages it either")
     }
 
     /// The invalidation contract from the other side: everything *except* the live stroke has to

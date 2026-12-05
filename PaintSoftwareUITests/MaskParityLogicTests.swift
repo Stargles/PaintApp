@@ -342,6 +342,159 @@ final class MaskParityLogicTests: XCTestCase {
                        "…and re-resolving is correctness-neutral: the same coverage, byte for byte")
     }
 
+    // MARK: - Held in the one budget (TODO (18))
+
+    /// **A resolved mask, and the picture made of it, are counted in the one budget for exactly as long
+    /// as they live** — and the resolve's working copies only while it runs. MEASURED, the playcheck's
+    /// HSV phase (`LargeAllocationLedger`): the effect pick's live mask held ~360 MiB the budget never
+    /// saw, so the app went 435 MiB past what the budget said it held.
+    func testAResolvedMaskAndItsPictureAreHeldInTheBudgetForTheirLives() throws {
+        let manager = clippedManager()
+        let request = try XCTUnwrap(manager.makeRenderRequest(atFrame: 0, includeBackground: false))
+        let masks = [AlphaMask(sources: [.layer(manager.layers[0].id)])]
+        let pixels = side * side
+        PixelOps.clearRasterizeCache()
+        let before = MemoryBudget.shared.inFlightBytes
+        // The source's flattened picture is memoized beside the mask (`PixelOps.rasterizeCache`) and
+        // holds its own bytes; what is asserted is the mask's.
+        func maskHeld() -> Int { MemoryBudget.shared.inFlightBytes - before - PixelOps.rasterizeCacheBytes }
+
+        // In a pool of its own: the source stack's composite comes back autoreleased.
+        var resolved: ResolvedMask? = autoreleasepool { MaskResolver.coverage(for: masks, of: request) }
+        XCTAssertNotNil(resolved, "the mask resolves")
+        XCTAssertEqual(maskHeld(), pixels,
+                       "the coverage is held while it lives — one byte a pixel — and the resolve's copies are not")
+        autoreleasepool {
+            let image = resolved?.makeMaskImage()
+            XCTAssertNotNil(image, "the mask's picture is made")
+            XCTAssertEqual(maskHeld(), pixels * 3, "and the picture's two bytes a pixel are held while it lives")
+        }
+        XCTAssertEqual(maskHeld(), pixels, "the picture gone, its bytes are returned")
+        MaskResolver.clearCache()
+        PixelOps.clearRasterizeCache()
+        resolved = nil
+        XCTAssertEqual(MemoryBudget.shared.inFlightBytes, before, "and the coverage's with the last holder of it")
+    }
+
+    /// **A mask reads a plain source as its alpha alone, one byte a pixel** (TODO (18)). Reading all
+    /// four channels to keep one was a canvas-sized copy (95 MiB at 5000²) beside the source's own
+    /// picture at the moment an effect pick starts the graded bake — the playcheck's effect-phase peak.
+    /// The read is exact (the same draw's fourth channel, on a ramp of partial alphas over varied
+    /// colour), and the resolve asks for exactly its coverage and that one-byte read beyond what the
+    /// source's own picture asks: the least room each needs as background work, found by search.
+    func testAPlainMaskReadsItsSourceAsOneBytePerPixel() throws {
+        // Exact: a ramp of every alpha over varied colour, premultiplied.
+        var ramp = [UInt8](repeating: 0, count: side * side * 4)
+        for pixel in 0..<(side * side) {
+            let alpha = UInt8(pixel % 256)
+            let colour = [UInt8(pixel % 7 * 36), UInt8(pixel % 11 * 23), UInt8(pixel % 13 * 19)]
+            for channel in 0..<3 { ramp[pixel * 4 + channel] = UInt8(Int(colour[channel]) * Int(alpha) / 255) }
+            ramp[pixel * 4 + 3] = alpha
+        }
+        let picture = try XCTUnwrap(CoreGraphicsCompositor.makeImage(fromPremultiplied: ramp, width: side, height: side))
+        let rgba = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(picture, width: side, height: side))
+        let limit = CoreGraphicsCompositor.alphaBandLimit
+        defer { CoreGraphicsCompositor.alphaBandLimit = limit }
+        let fourthChannel = stride(from: 3, to: rgba.count, by: 4).map { rgba[$0] }
+        // Whole, in bands of five rows (the last one short), and a row at a time.
+        for bandRows in [side, 5, 1] {
+            CoreGraphicsCompositor.alphaBandLimit = side * 4 * bandRows + 3
+            let alpha = try XCTUnwrap(CoreGraphicsCompositor.premultipliedAlpha(picture, width: side, height: side))
+            XCTAssertEqual(alpha, fourthChannel, "read in bands of \(bandRows) rows, the alpha is the four-byte read's")
+        }
+        XCTAssertEqual(Set(fourthChannel).count, 256, "PREMISE: every alpha is read")
+        XCTAssertNotEqual(side % 5, 0, "PREMISE: the last band of five rows is short")
+
+        // Counted: the least room a resolve needs, less the least its source's picture needs.
+        let manager = clippedManager()
+        let request = try XCTUnwrap(manager.makeRenderRequest(atFrame: 0, includeBackground: false))
+        let source = MaskSource.layer(manager.layers[0].id)
+        let masks = [AlphaMask(sources: [source])]
+        let stack = try XCTUnwrap(request.maskStacks[source])
+        let sourceRequest = RenderRequest(tree: stack, sources: request.sources, contentVersions: request.contentVersions,
+                                          maskStacks: request.maskStacks, frame: request.frame,
+                                          canvasSize: request.canvasSize, background: nil, quality: request.quality,
+                                          window: request.window)
+        let total = MemoryBudget.shared.totalBytes, reserve = MemoryBudget.shared.answerReserveBytes
+        defer { MemoryBudget.shared.totalBytes = total; MemoryBudget.shared.reserveForAnswers(pictureBytes: reserve) }
+        MemoryBudget.shared.reserveForAnswers(pictureBytes: 0)
+        CoreGraphicsCompositor.alphaBandLimit = side * 4 * 5
+        func leastRoom(_ work: () -> Bool) -> Int {
+            var fits = 16 * side * side * 4, refused = -1
+            while fits - refused > 1 {
+                let room = (fits + refused) / 2
+                MaskResolver.clearCache()
+                PixelOps.clearRasterizeCache()
+                MemoryBudget.shared.trim(for: .background)
+                MemoryBudget.shared.totalBytes = MemoryBudget.shared.heldBytes + room
+                let made = autoreleasepool { JobClass.$outsideAJob.withValue(.later) { work() } }
+                if made { fits = room } else { refused = room }
+            }
+            MemoryBudget.shared.totalBytes = total
+            return fits
+        }
+        let resolveRoom = leastRoom { MaskResolver.coverage(for: masks, of: request) != nil }
+        let sourceRoom = leastRoom { CoreGraphicsCompositor.composite(sourceRequest) != nil }
+        XCTAssertGreaterThan(sourceRoom, 0, "PREMISE: the source's picture is asked for")
+        XCTAssertEqual(resolveRoom - sourceRoom, 2 * side * side + side * 4 * 5,
+                       "beyond its source's picture a plain mask asks for its coverage, a one-byte read and its band"
+                       + " — not four bytes a pixel")
+    }
+
+    /// **A CPU walk refused a piece part-way declines whole** — a refused mask must not come back as the
+    /// layer drawn unmasked, which a bake would keep as the frame. Background work (R3), with room for
+    /// the walk's own copy and its picture and not for the mask's coverage.
+    func testACPUWalkRefusedItsMaskDeclinesRatherThanDrawUnmasked() throws {
+        let manager = clippedManager()
+        let request = try XCTUnwrap(manager.makeRenderRequest(atFrame: 0, includeBackground: false))
+        XCTAssertEqual(CoreGraphicsCompositor.workingFrames(of: request.tree, paperInBackdrop: false), 1,
+                       "premise: a masked picture's multiply is the walk's one working copy")
+        let frame = side * side * 4
+        let total = MemoryBudget.shared.totalBytes, reserve = MemoryBudget.shared.answerReserveBytes
+        defer { MemoryBudget.shared.totalBytes = total; MemoryBudget.shared.reserveForAnswers(pictureBytes: reserve) }
+        MemoryBudget.shared.reserveForAnswers(pictureBytes: 0)
+        // Nothing left to evict, so the room is exactly what is set below and no cache can make more.
+        MemoryBudget.shared.trim(for: .background)
+        let held = MemoryBudget.shared.heldBytes
+
+        MemoryBudget.shared.totalBytes = held + 2 * frame + 16
+        let refused = JobClass.$outsideAJob.withValue(.later) { Compositor.composite(request) }
+        XCTAssertNil(refused, "a walk whose mask was refused hands back nothing")
+        XCTAssertEqual(MemoryBudget.shared.heldBytes, held, "and holds nothing afterwards")
+
+        MaskResolver.clearCache()
+        MemoryBudget.shared.totalBytes = held + 8 * frame
+        let made = JobClass.$outsideAJob.withValue(.later) { Compositor.composite(request) }
+        XCTAssertNotNil(made, "control: with room for the coverage too, the same walk is made")
+    }
+
+    /// **A blend CoreGraphics has no mode for holds four copies at once, and the walk asks for them
+    /// before it draws** (`CoreGraphicsCompositor.workingFrames`): as background work with room for
+    /// three and the picture, it is refused whole.
+    func testAHandRolledBlendAsksForItsFourCopiesBeforeItDraws() throws {
+        let manager = clippedManager(hideSource: false)
+        manager.layers[1].alphaMask = nil
+        manager.layers[1].blendMode = .colorDodge
+        let request = try XCTUnwrap(manager.makeRenderRequest(atFrame: 0, includeBackground: false))
+        XCTAssertEqual(CoreGraphicsCompositor.workingFrames(of: request.tree, paperInBackdrop: false), 4)
+        let frame = side * side * 4
+        let total = MemoryBudget.shared.totalBytes, reserve = MemoryBudget.shared.answerReserveBytes
+        defer { MemoryBudget.shared.totalBytes = total; MemoryBudget.shared.reserveForAnswers(pictureBytes: reserve) }
+        MemoryBudget.shared.reserveForAnswers(pictureBytes: 0)
+        // Nothing left to evict, so the room is exactly what is set below and no cache can make more.
+        MemoryBudget.shared.trim(for: .background)
+        let held = MemoryBudget.shared.heldBytes
+
+        MemoryBudget.shared.totalBytes = held + 4 * frame
+        XCTAssertNil(JobClass.$outsideAJob.withValue(.later) { Compositor.composite(request) },
+                     "room for three copies and the picture is not room for the walk")
+        XCTAssertEqual(MemoryBudget.shared.heldBytes, held, "and nothing is held afterwards")
+
+        MemoryBudget.shared.totalBytes = held + 8 * frame
+        XCTAssertNotNil(JobClass.$outsideAJob.withValue(.later) { Compositor.composite(request) },
+                        "control: with room for the four and the picture it is made")
+    }
+
     // MARK: - Cycles are broken, not diagnosed (§6.2)
 
     func testALayerMaskingItselfIsIgnored() {

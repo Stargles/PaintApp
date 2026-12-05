@@ -793,29 +793,4 @@ final class LiveTransformEditLogicTests: XCTestCase {
                      "two subjects are not one band")
         XCTAssertNil(manager.graphBandEdit(target: .folder(id: id), parameterIDs: ["containerPose.x"]))
     }
-
-    // MARK: - The compositor stays on
-
-    /// **Every box keeps the compositor** — the transformation layer's, which holds no picture and
-    /// whose leaving for the flat row re-rasterized every posed drawing per tick, and since TODO (160)
-    /// a box over lifted ink too, whose hosts are the live pair's middle (`liveHostRun`). And a live
-    /// edit engages a document that otherwise would not be; a float's own edit does not.
-    func testEveryBoxKeepsTheCompositor() throws {
-        let s = try scene(pose(CGAffineTransform(translationX: 4, y: 0)))
-        s.manager.currentLayerIndex = index(s.mover, s.manager)
-        XCTAssertTrue(s.manager.beginContainerPoseMove())
-        XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.manager.renderTree(atFrame: 0)))
-        _ = s.manager.commitFloatingPieceIfNeeded()
-
-        XCTAssertTrue(s.manager.beginVectorFolderMove(try XCTUnwrap(s.manager.folders.first?.id)))
-        XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.manager.renderTree(atFrame: 0)))
-
-        let plain = try scene()
-        let tree = plain.manager.renderTree(atFrame: 0)
-        XCTAssertFalse(plain.manager.sandwichEngagesOnCanvas(tree: tree), "PREMISE: nothing poses yet")
-        plain.manager.beginLiveTransformEdit(.container(layerID: plain.mover))
-        XCTAssertTrue(plain.manager.sandwichEngagesOnCanvas(tree: tree), "its first drag is drawn by bands")
-        plain.manager.beginLiveTransformEdit(.floatingPiece)
-        XCTAssertFalse(plain.manager.sandwichEngagesOnCanvas(tree: tree))
-    }
 }

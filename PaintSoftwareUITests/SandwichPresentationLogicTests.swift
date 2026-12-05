@@ -15,7 +15,7 @@ import SwiftUI
 @MainActor
 final class SandwichPresentationLogicTests: XCTestCase {
 
-    private static let all: [SandwichPresentation] = [.disengaged, .rest, .live, .moving, .midStroke]
+    private static let all: [SandwichPresentation] = [.rest, .live, .moving, .midStroke]
     private static let fits: [LivePairFit] = [.none, .stale, .current, .regrouped]
 
     /// `SandwichPresentation.next` with every fact not under test at its quiet value: no transform
@@ -61,8 +61,6 @@ final class SandwichPresentationLogicTests: XCTestCase {
     /// it is the newest picture the canvas has, and it goes up.
     func testAnEditsOwnPairGoesUpBeforeItsBake() {
         XCTAssertEqual(next(.rest, bake: false, pair: .current), .live)
-        XCTAssertEqual(next(.disengaged, bake: false, pair: .current), .live,
-                       "the first engage: a pair lands before the first bake does")
         XCTAssertEqual(next(.live, bake: false, pair: .current), .live)
     }
 
@@ -80,7 +78,6 @@ final class SandwichPresentationLogicTests: XCTestCase {
     func testAStalePairIsKeptButNeverEntered() {
         XCTAssertEqual(next(.live, bake: false, pair: .stale), .live)
         XCTAssertEqual(next(.rest, bake: false, pair: .stale), .rest)
-        XCTAssertEqual(next(.disengaged, bake: false, pair: .stale), .rest)
     }
 
     /// A pair cut at another frame or another layer is not a picture of this one; §2.10's previous
@@ -146,7 +143,7 @@ final class SandwichPresentationLogicTests: XCTestCase {
     /// stale bands are kept. They are never entered — the previous gesture's are not this one's.
     func testStaleBandsAreKeptButNeverEntered() {
         XCTAssertEqual(next(.moving, edit: true, bake: false, pair: .stale), .moving)
-        for current in [SandwichPresentation.rest, .live, .disengaged] {
+        for current in [SandwichPresentation.rest, .live] {
             XCTAssertEqual(next(current, edit: true, bake: false, pair: .stale), .rest, "from \(current)")
         }
     }
@@ -196,7 +193,7 @@ final class SandwichPresentationLogicTests: XCTestCase {
     /// compositor draws, the pair — whose middle is that host — is the picture, and the bake, which
     /// no stream is in, is never the picture to wait for.
     func testAStreamOnTheFrameKeepsTheCanvasOnItsPairWhateverTheBakeSays() {
-        for current in [SandwichPresentation.disengaged, .rest, .live, .midStroke] {
+        for current in [SandwichPresentation.rest, .live, .midStroke] {
             for bake in [false, true] {
                 XCTAssertEqual(next(current, bake: bake, pair: .current, stream: true), .live,
                                "from \(current), bake current \(bake)")
@@ -211,7 +208,6 @@ final class SandwichPresentationLogicTests: XCTestCase {
             XCTAssertEqual(next(.live, bake: bake, pair: .stale, stream: true), .live)
             XCTAssertEqual(next(.midStroke, bake: bake, pair: .stale, stream: true), .midStroke)
             XCTAssertEqual(next(.rest, bake: bake, pair: .stale, stream: true), .rest)
-            XCTAssertEqual(next(.disengaged, bake: bake, pair: .stale, stream: true), .rest)
             for current in Self.all where current != .midStroke {
                 XCTAssertEqual(next(current, bake: bake, pair: .none, stream: true), .rest,
                                "from \(current): no pair cut here, the bake is the picture on hand")
@@ -235,7 +231,7 @@ final class SandwichPresentationLogicTests: XCTestCase {
     /// rendered because it is only used as reference"*). The bake is the picture again only once the
     /// stream has left the frame — hidden, or played past.
     func testAStreamIsLiveForAsLongAsItIsOnTheFrame() {
-        var shown = SandwichPresentation.disengaged
+        var shown = SandwichPresentation.rest
         func pass(bake: Bool, pair: LivePairFit, stream: Bool) -> SandwichPresentation {
             shown = next(shown, bake: bake, pair: pair, stream: stream)
             return shown
@@ -250,7 +246,6 @@ final class SandwichPresentationLogicTests: XCTestCase {
     }
 
     func testTheHostDrawsItselfExactlyInTheTwoLivePresentations() {
-        XCTAssertFalse(SandwichPresentation.disengaged.activeHostDrawsItself)
         XCTAssertFalse(SandwichPresentation.rest.activeHostDrawsItself)
         XCTAssertFalse(SandwichPresentation.moving.activeHostDrawsItself,
                        "every leaf is in a band while a transform edit is drawn")
@@ -261,7 +256,7 @@ final class SandwichPresentationLogicTests: XCTestCase {
     /// What `canvas.host`'s label publishes, which `LayerUITests`, `BakeWiringUITests` and
     /// `InkUnderTransformUITests` read by string.
     func testThePublishedNames() {
-        XCTAssertEqual(Self.all.map(\.rawValue), ["off", "rest", "live", "moving", "stroke"])
+        XCTAssertEqual(Self.all.map(\.rawValue), ["rest", "live", "moving", "stroke"])
     }
 
     // MARK: - LivePairFit
@@ -308,7 +303,6 @@ final class SandwichPresentationLogicTests: XCTestCase {
             XCTAssertEqual(next(.live, bake: bake, pair: .regrouped, stream: true), .live)
             XCTAssertEqual(next(.midStroke, bake: bake, pair: .regrouped, stream: true), .midStroke)
             XCTAssertEqual(next(.rest, bake: bake, pair: .regrouped, stream: true), .rest, "never entered from the bake")
-            XCTAssertEqual(next(.disengaged, bake: bake, pair: .regrouped, stream: true), .rest)
             for current in Self.all {
                 XCTAssertEqual(next(current, bake: bake, pair: .regrouped, stream: false),
                                next(current, bake: bake, pair: .none, stream: false),

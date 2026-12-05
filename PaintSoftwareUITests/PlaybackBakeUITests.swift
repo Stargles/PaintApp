@@ -17,7 +17,7 @@ import XCTest
 /// **The instruments are three fields of `canvas.host`'s accessibility label**, which is the only
 /// window this app has into which rendering path the canvas is on:
 ///
-/// - `sandwich:` — `off` is Core Animation's flat row, `rest` is the baked frame on screen.
+/// - `sandwich:` — `rest` is the baked frame on screen.
 /// - `rebuilds:` — canvas-sized *composites* the canvas has queued for the mid-stroke pair.
 /// - `rasterizes:` — canvas-sized *vector walks* any cel in the process has performed.
 ///
@@ -54,18 +54,12 @@ final class PlaybackBakeUITests: PaintUITestCase {
 
     /// **A document with nothing special about it plays off the bake.**
     ///
-    /// Before 2026-09-09 the first assertion below was the whole bug: `sandwichEngagesOnCanvas`
-    /// asked only whether the *tree* needed a compositor, so a plain stack of Normal-mode layers
-    /// answered false while playing exactly as it does at rest — the canvas stayed on Core
-    /// Animation's flat row and the baked frames on disk went unread. Each flip then cost one
-    /// canvas-sized vector render per layer, against a memo that on the owner's iPad 9 holds two of
-    /// them at 4096², so it never converged: ~5 fps, worsening, and a crash at six seconds.
+    /// Before 2026-09-09 a plain stack of Normal-mode layers played on a row of hosts each drawing
+    /// itself, and the baked frames on disk went unread: one canvas-sized vector render per layer per
+    /// flip, ~5 fps, worsening, and a crash at six seconds.
     ///
     /// **`rest` is a statement about what is on screen**, not a stored value: `updateSandwich`'s
-    /// trap 2 reaches it only once `sandwichFullKey` names the frame the artist is on, and trap 1
-    /// refuses to blank a single host until there is a baked picture to blank it in favour of. So
-    /// `rest` means the baked frame *is* the picture being displayed — which is also why an unbaked
-    /// scene cannot be frozen by this change: it simply stays at `off`.
+    /// trap 2 reaches it only once `sandwichFullKey` names the frame the artist is on.
     func testPlayingAPlainDocumentPutsTheCanvasOnTheBakedFrame() throws {
         let app = XCUIApplication()
         app.launchArguments = launchArguments
@@ -73,12 +67,9 @@ final class PlaybackBakeUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
 
-        XCTAssertEqual(sandwichState(app), "off",
-                       "Setup, and the containment: at rest a plain stack must stay on Core "
-                       + "Animation's flat row. Engaging everywhere would be a different change")
         XCTAssertEqual(readFrameLabel(app)?.total, frameCount,
                        "Setup: the seed has to have laid \(frameCount) frames down")
-        attachScreenshot(XCUIScreen.main, "01-at-rest-on-the-flat-row")
+        attachScreenshot(XCUIScreen.main, "01-at-rest")
 
         let play = app.buttons["timeline.playButton"]
         XCTAssertTrue(play.waitForExistence(timeout: 5))
@@ -109,14 +100,13 @@ final class PlaybackBakeUITests: PaintUITestCase {
         // allowance below.
         Thread.sleep(forTimeInterval: 4)
 
-        play.tap()
-        XCTAssertEqual(sandwichState(app), "off",
-                       "Stopping puts the canvas back on the flat row — disengaging is a branch, not "
-                       + "a composite, so it is immediate")
-        attachScreenshot(XCUIScreen.main, "03-stopped-and-back-on-the-flat-row")
-
+        // Read before the stop: stopping warms the live pair for the next stroke, which is a rebuild
+        // that belongs to editing, not to playback.
         let rebuildsAfter = try XCTUnwrap(field(app, "rebuilds"))
         let rasterizesAfter = try XCTUnwrap(field(app, "rasterizes"))
+        play.tap()
+        waitForSandwichState(app, "rest", "Stopped, the canvas rests on the bake of the frame it stopped on")
+        attachScreenshot(XCUIScreen.main, "03-stopped")
 
         XCTAssertEqual(rebuildsAfter, rebuildsAtEngage,
                        "Four seconds of playback queued \(rebuildsAfter - rebuildsAtEngage) sandwich "
@@ -124,11 +114,9 @@ final class PlaybackBakeUITests: PaintUITestCase {
                        + "canvas-sized composites a tick for a mid-stroke pair nothing displays — a "
                        + "stroke cannot begin without stopping playback first")
 
-        // **An allowance rather than equality, and it is `layerCount` for a reason that is visible in
-        // the number.** Disengaging un-blanks every host, and an un-blanked host repaints — so
-        // stopping legitimately costs one render per layer. Playing costs none. Before the fix this
-        // difference was ~3 a flip over ~96 flips, so the two answers are 3 and ~288 and the
-        // allowance cannot hide a regression.
+        // **An allowance rather than equality**: a render in flight when playback began may land
+        // inside the window. Before the fix this difference was ~3 a flip over ~96 flips, so the two
+        // answers are ≤ 3 and ~288 and the allowance cannot hide a regression.
         XCTAssertLessThanOrEqual(rasterizesAfter - rasterizesAtEngage, layerCount,
                                  "Four seconds of playback cost \(rasterizesAfter - rasterizesAtEngage) "
                                  + "canvas-sized vector renders. A blanked host draws nothing, so it "
@@ -176,7 +164,7 @@ final class PlaybackBakeUITests: PaintUITestCase {
         XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 30, "Setup: the canvas has to engage"))
         Thread.sleep(forTimeInterval: 2)
         play.tap()
-        XCTAssertEqual(sandwichState(app), "off", "Setup: stopping disengages")
+        waitForSandwichState(app, "rest", "Setup: stopped on the bake")
 
         let stopped = try XCTUnwrap(readFrameLabel(app)?.current, "the timeline publishes the frame")
         let expected = stopped == 1 ? first : second
@@ -238,26 +226,6 @@ final class PlaybackBakeUITests: PaintUITestCase {
                        + "canvas-sized vector renders. A hidden host draws nothing, so it must ask "
                        + "for nothing — at 6000² each of these is 137 MB, which is the owner's 313 ms "
                        + "a frame on a blank white sheet")
-    }
-
-    /// **The flat row is still what an ordinary edit uses**, which is the containment half and the
-    /// thing a one-sided fix would quietly break: `sandwichEngagesOnCanvas` gained a clause, and a
-    /// clause that leaked outside playback would put every plain document on the compositor for the
-    /// whole session — RENDER.md §5.2's *"a document with no blend modes anywhere cannot regress"*.
-    func testAnOrdinaryStrokeOnAPlainDocumentNeverEngagesTheCompositor() throws {
-        let app = XCUIApplication()
-        app.launchArguments = launchArguments
-        XCTAssertTrue(launchIntoEditor(app))
-        let canvas = app.otherElements["canvas.host"]
-        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
-
-        XCTAssertEqual(sandwichState(app), "off", "Setup")
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.6), to: CGVector(dx: 0.7, dy: 0.6))
-        XCTAssertEqual(sandwichState(app), "off",
-                       "A stroke on a plain document must leave the canvas exactly where it was")
-        XCTAssertTrue(waitUntilFilled(canvas, dx: 0.5, dy: 0.6),
-                      "…and the ink is on screen, which is what says the flat row is still drawing")
-        attachScreenshot(XCUIScreen.main, "01-stroke-on-the-flat-row")
     }
 
     /// Which of the seed's six rows currently carry ink, as a string — the canvas's picture reduced

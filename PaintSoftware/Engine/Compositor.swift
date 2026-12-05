@@ -722,6 +722,19 @@ enum CoreGraphicsCompositor {
         let size = request.canvasSize
         guard size.width > 0, size.height > 0 else { return nil }
         let bounds = CGRect(origin: .zero, size: size)
+        // **The walk's own working set, asked once at its peak** (`MemoryBudget`'s rule for a job): the
+        // byte copies a grade, a hand-rolled blend or a mask's multiply makes beside the pictures it
+        // draws (those are admitted where they are made). Uncounted, a graded CPU composite held up to
+        // five canvas-sized copies the budget never saw (TODO (18)). Refused, the composite is refused
+        // whole, before anything is drawn, and the caller keeps what it had.
+        let frames = workingFrames(of: request.tree, paperInBackdrop: request.background != nil)
+        guard let working = MemoryBudget.shared.admit(frames * Int(size.width.rounded()) * Int(size.height.rounded()) * 4)
+        else { return nil }
+        defer { working.release() }
+
+        // A piece of the walk refused part-way — a group's buffer, a mask, a grade's copies — declines
+        // the picture whole: half a picture handed back would be kept by a bake as the frame.
+        let refusedBefore = MemoryBudget.refusalsOnThisThread
 
         // Into an admitted buffer the picture wraps (`PixelOps.drawImage`): no second copy, and the
         // one budget counts it for as long as it lives.
@@ -753,9 +766,34 @@ enum CoreGraphicsCompositor {
                 // frame, which is a cost this branch did not measure.
                 draw(request.tree, of: request, in: bounds, context: context,
                      paperInBackdrop: request.background != nil)
-                return true
+                return MemoryBudget.refusalsOnThisThread == refusedBefore
             }
         return image?.cgImage
+    }
+
+    /// **How many canvas-sized byte copies the walk of `nodes` holds at its peak**, beside the pictures
+    /// it draws — what `composite` admits before it starts. Read off the walk below, one figure per
+    /// step, and the steps run one after another, so the walk's peak is the largest of them:
+    /// - a grade (`grade`): the backdrop's snapshot and its bytes, the graded copy and the multi-pass
+    ///   kernel's second buffer, then the crossfade's result — **four**; through its own ink, the ink's
+    ///   bytes, its grade and the regraded paper's bytes on top of the snapshot and its bytes — **five**
+    ///   (the ink's sub-composite admits its own);
+    /// - a blend CoreGraphics has no mode for (`drawHandRolled`): the backdrop's snapshot, both inputs'
+    ///   bytes and the result — **four**;
+    /// - a masked picture (`MaskResolver.apply`): its bytes — **one** (the mask resolves under its own grant).
+    static func workingFrames(of nodes: [RenderNode], paperInBackdrop: Bool) -> Int {
+        nodes.reduce(0) { most, node in
+            guard node.isVisible else { return most }
+            var frames = node.masks.isEmpty ? 0 : 1
+            if node.blendMode.coreGraphicsBlendMode == nil { frames = max(frames, 4) }
+            if let effect = node.effect {
+                frames = max(frames, effect.input == .ink && paperInBackdrop ? 5 : 4)
+            }
+            if case .node(_, let inputs) = node.content {
+                for input in inputs { frames = max(frames, workingFrames(of: input, paperInBackdrop: false)) }
+            }
+            return max(most, frames)
+        }
     }
 
     /// **The canvas paper, into whatever context the caller has made current** — nothing at all when
@@ -1265,6 +1303,9 @@ enum CoreGraphicsCompositor {
     ///
     /// Shared with `MaskResolver` rather than copied there — a mask is resolved and applied in this
     /// same byte layout, and a second spelling of the conversion would be the drift §1 objects to.
+    ///
+    /// **A working copy: its caller's grant counts it** — every caller asks the one budget once for its
+    /// job's peak (`workingFrames`, `MaskResolver`, `ImageWarp.RasterPlan.workingBytes`) before it reads.
     static func premultipliedBytes(_ image: CGImage, width: Int, height: Int) -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         guard let ctx = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8,
@@ -1274,12 +1315,58 @@ enum CoreGraphicsCompositor {
         return bytes
     }
 
-    static func makeImage(fromPremultiplied bytes: [UInt8], width: Int, height: Int) -> CGImage? {
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                       bytesPerRow: width * 4, space: PixelOps.deviceRGBColorSpace,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    /// `image`'s alpha alone, one byte a pixel — `premultipliedBytes`'s fourth channel, byte for byte,
+    /// read a band at a time through an `alphaBandBytes` RGBA buffer rather than through a canvas-sized one
+    /// (95 MiB at 5000², for a reader that keeps a quarter of it — `MaskResolver`). Each band is the
+    /// same unscaled draw shifted by whole rows, so it lands exactly as the whole draw does (an
+    /// alpha-only context is not: it rounds an opaque pixel to 254 now and then). A working copy like
+    /// `premultipliedBytes`: its caller's grant counts it, and the band is under a mebibyte or four.
+    static func premultipliedAlpha(_ image: CGImage, width: Int, height: Int) -> [UInt8]? {
+        guard width > 0, height > 0 else { return nil }
+        var alpha = [UInt8](repeating: 0, count: width * height)
+        let bandRows = alphaBandBytes(width: width, height: height) / (width * 4)
+        var band = [UInt8](repeating: 0, count: width * bandRows * 4)
+        let drawn = band.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: width, height: bandRows, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: PixelOps.deviceRGBColorSpace,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            let bytes = raw.bindMemory(to: UInt8.self)
+            alpha.withUnsafeMutableBufferPointer { out in
+                for top in stride(from: 0, to: height, by: bandRows) {
+                    // Quartz's origin is the bottom: the whole image, shifted so its row `top` is the band's first.
+                    ctx.clear(CGRect(x: 0, y: 0, width: width, height: bandRows))
+                    ctx.draw(image, in: CGRect(x: 0, y: bandRows - height + top, width: width, height: height))
+                    for pixel in 0..<(min(bandRows, height - top) * width) { out[top * width + pixel] = bytes[pixel * 4 + 3] }
+                }
+            }
+            return true
+        }
+        return drawn ? alpha : nil
+    }
+
+    /// The RGBA band `premultipliedAlpha` reads through, in bytes: whole rows, at least one, at most the
+    /// image — so a caller asks the budget for it with the read.
+    static func alphaBandBytes(width: Int, height: Int) -> Int {
+        width * 4 * max(1, min(height, alphaBandLimit / max(1, width * 4)))
+    }
+
+    /// The band's ceiling. Settable so a logic test can make a small canvas read in several bands.
+    nonisolated(unsafe) static var alphaBandLimit = 4 << 20
+
+    /// `bytes` as a picture — copied once into a buffer the image owns, **admitted by the one budget
+    /// in the calling job's class and counted for as long as the picture lives** (`PixelOps
+    /// .image(adopting:)`), wherever it is handed. Nil when refused, which every caller reads as a
+    /// picture it could not make.
+    static func makeImage(fromPremultiplied bytes: [UInt8], width: Int, height: Int,
+                          file: StaticString = #fileID, line: UInt = #line) -> CGImage? {
+        let count = width * height * 4
+        guard count > 0, bytes.count >= count, let grant = MemoryBudget.shared.admit(count, file: file, line: line),
+              let buffer = malloc(count) else { return nil }
+        bytes.withUnsafeBytes { buffer.copyMemory(from: $0.baseAddress!, byteCount: count) }
+        return PixelOps.image(adopting: buffer, grant: grant, width: width, height: height, bytesPerRow: width * 4,
+                              space: PixelOps.deviceRGBColorSpace,
+                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                              shouldInterpolate: false)
     }
 }
 
@@ -1358,6 +1445,11 @@ extension CoreGraphicsCompositor {
     static func mergedDown(bottom: MergeContribution, top: MergeContribution,
                            canvasSize: CGSize) -> UIImage {
         let bounds = CGRect(origin: .zero, size: canvasSize)
+        // The merged picture and the copies a grade or a hand-rolled blend makes beside it
+        // (`workingFrames`' four), held by the one budget while it is made. A merge is the artist's
+        // answer, which is never refused.
+        let working = MemoryBudget.shared.admit(5 * Int(canvasSize.width.rounded()) * Int(canvasSize.height.rounded()) * 4)
+        defer { working?.release() }
         return UIGraphicsImageRenderer(bounds: bounds, format: PixelOps.transparentFormat())
             .image { context in
                 // The lower layer is a backdrop, so only its pixels can reach the result: a grade

@@ -120,10 +120,8 @@ final class BakeWiringUITests: PaintUITestCase {
     /// keyframes. When I play the animation, the FPS drops to 8fps. This really shouldnt happen
     /// because from my recollection, it should automatically bake and store frames in disk."*
     ///
-    /// They were right, and the reason was one clause. `sandwichEngagesOnCanvas` asked only
-    /// `needsCompositorOnCanvas`, which is about blend modes, masks, effects and nodes — a document
-    /// whose only unusual feature is a transformation layer answered **false**, so the canvas stayed
-    /// on Core Animation's flat row of hosts and never read the bake at all. The pose still appeared,
+    /// They were right: a document whose only unusual feature is a transformation layer was drawn by
+    /// its layers' own hosts and never read the bake at all. The pose still appeared,
     /// because `updateInterpolationPreviews` rasterized the posed ink into the host's own slot: a
     /// canvas-sized render on the main actor, MEASURED at **71.9 ms a frame** against **3.7 ms** to
     /// read the same frame back off the store (PERFORMANCE.md §14).
@@ -131,7 +129,7 @@ final class BakeWiringUITests: PaintUITestCase {
     /// **`sandwich:rest` is the whole assertion and it is a statement about what is on screen**, not
     /// about a stored value: `updateSandwich`'s trap 2 reaches `rest` only once `sandwichFullKey`
     /// names the frame the artist is on, so it means "the baked frame for *this* frame is the picture
-    /// being displayed". Before the fix this test's canvas reported `disengaged` forever. The pixel
+    /// being displayed". The pixel
     /// probe is the second operand — it is what says the picture reached is the *posed* one rather
     /// than merely a composite.
     func testAKeyframedTransformationLayerPutsTheCanvasOnTheBakedFrame() throws {
@@ -161,12 +159,6 @@ final class BakeWiringUITests: PaintUITestCase {
                                    "The ruler has to find white paper with a dark span inside it "
                                    + "before anything it measures means anything")
 
-        // **The cost, as a count** — item (53)'s third checkbox. `derived:` is how many
-        // canvas-sized posed or interpolated pictures this canvas has rasterized on the main actor
-        // (`CanvasView.derivedRenderCount`). Every frame of a keyframed move is a distinct
-        // derivation, so before the fix walking six frames added six of them at 71.9 ms each; with
-        // the composite carrying the layer instead, the number must not move at all.
-        let before = try XCTUnwrap(derivedRenderCount(app), "the canvas publishes `derived:`")
         let next = app.buttons["timeline.stepForwardButton"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         for _ in 0..<6 {
@@ -177,21 +169,13 @@ final class BakeWiringUITests: PaintUITestCase {
         }
         attachScreenshot(XCUIScreen.main, "02-six-frames-into-the-move")
 
-        let after = try XCTUnwrap(derivedRenderCount(app))
-        XCTAssertEqual(after, before,
-                       "Walking six frames of a baked move must rasterize no posed ink at all: the "
-                       + "picture is on disk and the composite is what puts it on screen. A count "
-                       + "that climbed by one per frame is TODO (53) exactly — MEASURED at 71.9 ms "
-                       + "a frame against 3.7 ms to read the baked frame instead")
-
         // **And the move itself, on screen, which is the assertion the rest of this test cannot
         // make.** The probe above says the picture has ink in it; it cannot say the ink is *posed*,
         // because frame 0 is the move's resting key and every implementation whatever agrees there.
         // MEASURED: with `renderNodes` no longer recording a leaf's pose — one line, `poses[index] =
         // pose` — the composite draws the resting ink at every frame, the artist's move is invisible,
-        // and **every other assertion in this test stays green**: `derived:` is still 0 (there is no
-        // derivation to render), the sandwich still engages (`hasContainerPoseInForce` asks the
-        // document, not the tree) and frame 0 still has ink at the probe point.
+        // and **every other assertion in this test stays green**: frame 0 still has ink at the
+        // probe point.
         //
         // Polled rather than read once, for `waitForSandwich`'s reason: §2.13 lets the canvas show
         // the previous composite for a moment, so what can be asserted is that the ink gets there.
@@ -222,10 +206,6 @@ final class BakeWiringUITests: PaintUITestCase {
         play.tap()
         Thread.sleep(forTimeInterval: 3)
         play.tap()
-        XCTAssertEqual(derivedRenderCount(app), before,
-                       "Three seconds of playback — six laps of the loop — must rasterize no posed "
-                       + "ink either. This is the owner's report in one line: \"when I play the "
-                       + "animation, the FPS drops to 8fps\"")
         attachScreenshot(XCUIScreen.main, "03-after-three-seconds-of-playback")
     }
 
@@ -241,7 +221,7 @@ final class BakeWiringUITests: PaintUITestCase {
     /// `Compositor.composite` with `CompositeProbe` and finds one composite and eight `stat`s, and
     /// MEASURED with the dedupe branch mutated off it finds nine. The **cache** half is this
     /// coordinator's pair of half-composites, which no logic test can reach — hence
-    /// `CanvasView.sandwichRebuildCount`, published as `rebuilds:` beside `derived:`.
+    /// `CanvasView.sandwichRebuildCount`, published as `rebuilds:`.
     ///
     /// **The control is the first half of the same scene, and it is what makes the second half mean
     /// anything.** `-uiTestSeedHoldAfterMove` keys a move at frames 0 and 4 of a twelve-frame scene,
@@ -384,13 +364,5 @@ final class BakeWiringUITests: PaintUITestCase {
             .split(separator: " ")
             .first { $0.hasPrefix("rebuilds:") }
             .flatMap { Int($0.dropFirst("rebuilds:".count)) }
-    }
-
-    /// The `derived:` field of the canvas's published state — see `CanvasView.derivedRenderCount`.
-    private func derivedRenderCount(_ app: XCUIApplication) -> Int? {
-        app.otherElements["canvas.host"].label
-            .split(separator: " ")
-            .first { $0.hasPrefix("derived:") }
-            .flatMap { Int($0.dropFirst("derived:".count)) }
     }
 }

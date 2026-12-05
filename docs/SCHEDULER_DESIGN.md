@@ -1,6 +1,6 @@
 # SCHEDULER_DESIGN — the scheduler and the memory manager, one page
 
-Status: **S1, S2, S3a, S3b and S4 built (2026-11-25/28) — see "as built" under §6; S5–S9 designed, not built.** [SCHEDULER.md](SCHEDULER.md) is the rules;
+Status: **S1, S2, S3a, S3b, S4 and S5 built (2026-11-25/29) — see "as built" under §6; S6–S9 designed, not built.** [SCHEDULER.md](SCHEDULER.md) is the rules;
 this page is what gets built, in what order, and how each step is proved. It answers TODO.md queue items
 5, 6 and 9 (a)–(f). Figures are labelled MEASURED (with where), CODE (read off the source) or ESTIMATE.
 The iPad 9 is the **minimum machine** (A13: 2 fast + 4 efficient cores, 3 GB, app limit 1,850 MiB); its
@@ -582,6 +582,55 @@ asks are refused with nothing reachable while 7 pictures are granted and 5 shown
 a host's base slot until its new render lands, so evicting them frees nothing. The bake evicts a 95 MiB layer memo
 per leaf it renders. Bake time read 5.1–8.1 s on S4 vs 1.1–4.1 s base — noisy, not established.
 
+### S5 as built (2026-11-29)
+
+**Two merged pictures, always.** Every document is drawn by the bake at rest and by the live pair — the halves below
+and above the hosts that draw, or a transform edit's bands — otherwise. Hosts are born blanked; only the live run
+(the active layer, a stream's, a held piece's, and what lies between) draws itself. The halves mirror the host-cut
+pair at rest too, hidden behind a bake that is up, so a touch-down shows a pair already drawn; every edit re-cuts it
+once at its new key. The halves are `CanvasPictureView`s and `LiveBandView` is two of them: they reach the render
+server as window-sized draws, never canvas-sized bitmaps (as `UIImage`s the playcheck's `backboardd` peaked at
+618 MiB, gate 450). A live or moving presentation whose halves or bands are not drawn yet is not applied
+(`awaitingHalves`) — the bake stays up — and goes up with them in one set; never for a stroke, whose ink is never
+held, and an On Top stream's host draws over the bake meanwhile. Under a projective transform (a Distort on a
+transformation layer's box) a picture covers where the window's four corners fall
+(`CanvasPictureView.projectiveCover`), not an affine read off the window's origin, which left the part of the band
+far from the screen's top-left undrawn (INFERRED from a model of the map: up to the whole bottom-right quarter for a
+bottom-right grip pulled a fifth in; no XCUITest drives it yet). The Move lift's isolated pictures are drawn off main (TODO 5, one R1
+`LatestWins` job) and its hole goes up with the piece. A host pins its canvas's memo only while it draws it or is
+the active layer; `canvas.host` publishes `layers:` (pictures held for the screen, MiB).
+
+**Deleted:** the flat row (each layer drawing itself at rest), `RenderRequest.sandwichEngagesOnCanvas`,
+`SandwichPresentation.disengaged` (`"off"`), the disengaged under picture and its mask, the hosts-as-a-set settle,
+`isScrubbingInterpolation`, `drawsWholeFrame`'s `canvasEngaged`, the main-thread derived render and its `derived:`
+count, `CanvasPictureView.drawnLayer`/`onShown`.
+
+**Gate (iPad 9 sim, 5000² × 5 layers), MEASURED interleaved base / S5, two runs each:**
+
+| | base | S5 |
+|---|---|---|
+| CPU idle before the playcheck | 94 %, 15 % | 21 %, 90 % |
+| playcheck | GREEN, GREEN | GREEN, GREEN |
+| `backboardd` peak (gate 450) | 201, 183 MiB | 209, 206 MiB |
+| app peak (gate 1,165) | 1,012, 1,014 MiB | 979, 991 MiB |
+| R1 `late` at the end (`r1late`) | 28, 32 | 4, 3 |
+| step to a whole frame | 34, 34 ms | 31, 33 ms |
+| idle, 5 layers | 812, 806 MiB | 818, 826 MiB |
+| idle, 8 layers | the scene does not bake in 300 s (premise fails) | 899, 783 MiB; layer pictures 3, x, 2 |
+| scene entry, blank paper before ink (30 fps recording) | 133, 67 ms | 100, 67 ms |
+
+Idle layer pictures ≤ 3 at 5 and 8 layers (`IdleLayerPicturesUITests`); `MergedPicturesUITests` drives the 8-layer
+cold start — draw on 2 then 7, Undo, Move — at the pixels. Idle sits at the budget's ceiling in both trees (S5: ring
+238 + halves 190 + memos 190–286 MiB, `.unlikely` memos the snapshot composites left): reclaimable cache, not a leak.
+
+**Not built / left for S6 and later:** an XCUITest of the Distort cover (the right-hand grips stand under the layer
+rail at 1080×810, and closing the rail ends the box's Move); the 8-layer idle gate (≤ 5-layer + 10 MiB) is not comparable to base, which
+cannot bake the scene; the 8-layer run varied 783–899 MiB. `.unlikely` cached memos are not trimmed at idle. Two
+`StreamPlacementUITests` stay red as on base (the moved stream drawn 0.058 off its hull; Undo under an 8 s window
+draw) and `SandwichCompositingUITests.testEveryStrokeEntersTheMidStrokePresentationNotJustTheFirst` too — its second
+stroke lands under the timeline on the iPad 9 layout and never begins. S6 owns bake throughput (`waitForRoom`, the
+refusals S4 found).
+
 ## 7. Owner rulings (Nov 25)
 
 - **Q1 — a never-drawn frame:** keep showing the previous frame until the new one is whole. No soft-first.
@@ -608,3 +657,196 @@ new rule 10, presentation; §5's build order is replaced by §6's merges (stages
 | M6 | charged vs resident bytes of a sparse picture | `mincore` over a picture after a render, three Test1-like layers | charge touched pages if the gap ≥ 25% |
 | M7 | the stream's cost while drawing | stream on/off pair on the gate (CPU, main spans, memory) | S8's scope |
 | M8 | hashing every cel once on open | 300-cel synthetic scene, simulator relative | whether Q2's (a)/(b) costs an acceptable open |
+
+## 10. Dec 3 audit (TODO 18)
+
+**The stall, made red.** `EffectSwitchSettleUITests` (cold start, `launchOwnersScene`: 5000² × 5 vector layers ×
+6 frames, the iPad 9's budget; layer 1 → HSV Shift, then → Normal; asserts the frame's ink on screen within 5 s
+and the bake bar `""` within 30 s). MEASURED, iPad 9 simulator, Debug, one run each:
+
+| | pre-scheduler `5e5bf15a` | main `d0efed95` |
+|---|---|---|
+| HSV on: canvas shows the frame | 1.4 s | 1.4 s |
+| HSV on: every frame baked again | not within 30 s (graded bake, Debug) | never (`0-5` stuck) |
+| back to Normal: canvas | 1.3 s | 1.3 s |
+| back to Normal: every frame baked again | **8.1 s** | **never** (`0` stuck) |
+
+(The baseline is `5e5bf15a`, the commit before S1's first, `173f08cb`; `fe69a7c0`'s parent is S1's own notes.)
+
+**Root cause, MEASURED from the census at the stuck moment** (main, after Normal): the budget (888 MiB) held
+grants of 727 — the five layer pictures the canvas draws from, 476 (`LayerPicture`, `.now`), the ring 119
+(`.soon`), onion 46, rasterize cache 33 (`.unlikely`). The bake asks R3 `waitForRoom(2 × frame)` = 190 MiB;
+R2/R3 may evict only `.unlikely` (`victimsLocked`), so the most it can reach is 161 + 33 and every 10 s wait
+fails (`waitsFailed` climbs), `.deferred`, forever. After HSV on it is worse: the sandwich's two pictures (190,
+`StripedComposite`) join, free is 2 MiB. The pre-scheduler build baked because its R3 could evict `.cache`
+priority entries — the very layer memos the hosts draw from — and re-rendered them later.
+
+**Why it is structural, not a constant.** Three S1–S4 rules cannot all hold at 5000² × 5 inside the iPad 9's
+budget: (1) the canvas keeps one canvas-sized picture per layer while it draws from its hosts (S5's three merged
+pictures, §3.1, were never built); (2) R3 never evicts an on-screen or `.soon` entry; (3) a bake of a vector frame
+peaks at a whole frame plus one whole leaf picture (`PixelOps.rasterizeUncached` renders the cel's full picture
+even for a strip — the per-strip re-walk, 7ce30627, cost 5.9 s a frame on the iPad 9 and was reverted).
+
+**Also found (rule 2):** picking an effect on the current vector layer resolves its own-ink mask (TODO (92)) on the
+main thread — `updateOnionSkin` → `resolveLiveMask` → `MaskResolver.coverage` at canvas size (22 s in a Debug
+build, sampled; short in Release); `prepareStroke` does the same at stroke start.
+
+**Decision: repair, not rewrite** (the A/B below bears it out). The core S1–S3b built — lanes,
+touch flag, cancel tokens, the presenter, in-place repair — measured better than base on every axis it touched
+(§S1, §S3b: step 106 → 47 ms, undo peak 1,126 → 1,014 MiB). The failure is the memory manager's R3 rule meeting an
+unbuilt S5. Repair order: (a) S5 — the canvas draws below/active/above as three pictures, freeing two of five
+canvas-sized pictures at 5000² × 5; (b) a ring entry whose frame is dirty is `.unlikely` (stale data is
+cancelled, rule 4); (c) the bake writes its file a strip at a time (`BakeFile.Encoder`, parked on
+`tmp/dec3-s18-stream-wip`, byte-identical files whatever the bands — removes the BGRA copy); (d) the mask resolve
+off main.
+
+**Correction (Dec 3, second pass — the census above was misread).** The ring is `.unlikely` whenever play is
+stopped (`syncFrameBake`), and the census's own `unlikely` column and the new `waitFail:` field list it as takeable;
+repair (b) as written changes nothing here. The two halves of the stall have different causes:
+- **Back at Normal — fixed.** A bake of frame 1 minted under HSV came back from its composite with nothing after the
+  switch (`bake:` field: `lf0=compositeFailed/compnil0`, no refusal counted), and `FrameBaker.finish` marked the
+  frame clean — discarding the dirt the Normal edit had put on it, so it was never baked under its restored key.
+  Now any landing for a key that is no longer current leaves the frame dirty, and a failure of it is cancelled
+  work (rule 4). Settle back at Normal: never → 1.1 s (MEASURED, Debug, three runs), base 8.1 s.
+- **Under HSV — fixed (S5 + two root causes).** S5's merged pictures took the live sandwich from five layer
+  pictures to the halves. Then: (i) a GPU composite declined by `MemoryBudget.makeRoom` was not counted as a
+  refusal, so the bake read it as a composite that cannot be made and forgot the frame (`compositeFailed`, for
+  good) — now counted, `.deferred`, retried; (ii) *(withdrawn in the third pass, below: `pairIsTheBake`
+  hid an effect layer's just-drawn stroke and left nothing on screen at rest until the bake landed)*; (iii) **the strips were priced as the frame and one leaf**
+  while every strip draws its band of each cel's full-frame memo and keeps them for the next strip, so a graded
+  5000² × 5 frame asked for 192 MiB of strip textures over 476 MiB of memos and `MetalCompositor` was refused in
+  every strip, for ever — `FrameBaker.stripBudget` prices every source whole
+  (`BakeStripWalkLogicTests.testTheOwnersGradedSceneBakesWithinAnIPad9sBudget`, red on the old price). Settle
+  under HSV: canvas 2.4 s, bars 10.2 s (MEASURED, Release, one run, 80 % idle); `EffectSwitchSettleUITests`
+  asserts it strictly.
+- **Rule 2 — fixed.** The live mask is looked up in the cache on main (`MaskResolver.cachedCoverage`) and resolved,
+  mask image included, as a visible `.soon` job on a miss; the ghost keeps its picture meanwhile. `canvas.host`'s
+  `maskMain:` counts canvas-sized mask work on main (0 across the switch; 2 when the old path is put back).
+  `prepareStroke` still resolves on main on a miss — after an effect pick the job has warmed the cache.
+
+**Third pass (Dec 3, afternoon) — the memory manager accounts for everything (owner: it never refuses an action;
+it spills instead).** MEASURED with `LargeAllocationLedger` (`-uiTestAllocationLedger`, simulator, the playcheck):
+the effect phase peaked at 1,303 MiB with the budget holding 868 — **a 435 MiB gap**, and at the widest gap the live
+allocations ≥ 1 MiB outside the budget were the effect pick's live-mask resolve (`updateLiveMask` → `MaskResolver`):
+its arrays 166 (the source's RGBA read 95, the union, the amounts and a copy-on-write copy of them, 24 each), the
+source stack's composite 95, and `makeMaskImage`'s `Data` copy 95. GPU textures never appear (footprint − malloc
+≈ 60 on the simulator): the second pass's "strip textures" hypothesis is refuted there, though they are held anyway
+now since the device counts them. Changes:
+- Every canvas-sized allocation on the bake and composite path is a grant for its life: the resolved mask's
+  coverage, its picture (written straight into the buffer the image owns), each resolve's working read, the CPU
+  walk's peak (`CoreGraphicsCompositor.workingFrames`, asked once before it draws, four copies for a hand-rolled
+  blend), `makeImage(fromPremultiplied:)`, and the Metal engine's pooled textures (one evictable entry; in-flight →
+  purged when done). A refusal inside a walk declines the whole composite (`MemoryBudget.refusalsOnThisThread`),
+  so a bake never stores a frame missing its mask.
+- With the accounting honest, the HSV bake starved on whole-cel pictures (356 R3 `LayerPicture` refusals, never
+  settled): **a strip with no room for a cel's whole picture walks its band** (`PixelOps.rasterizeUncached`,
+  `roomForLaterWork`) instead of being refused for ever. `FrameBaker.stripBudget` is scaled by the measured price of
+  a row (`stripRowPrice`); the planner is unchanged (17 Metal fixtures pin it).
+- **The mask reads a plain or ink source as its alpha alone**, through a 4 MiB RGBA band (byte for byte the whole
+  draw's alpha; an alpha-only context is not — it rounds an opaque pixel to 254 now and then), folded in place:
+  the 95 MiB RGBA read and the 24 MiB copy are gone from the pick. On the rebased head the effect phase went
+  1,191 (pc8, before) → 1,128 MiB (pc9).
+- **`pairIsTheBake` (ii above) is withdrawn** — bisected (Debug, three UI reds green at `f08c86b0`, `7172157e`,
+  `c1bb3bcd`, `aee5cace`, red from `762a2dd3`): with the pair being the bake, the bake surface stays above the hosts
+  and hides an effect layer's just-drawn stroke, and with no pair nothing shows at rest until the bake lands.
+- Tests (each mutation-killed unless noted): `MaskParityLogicTests` (the mask and its picture held for their lives;
+  a refused mask declines the walk; a hand-rolled blend asks for four copies; a plain mask asks for one byte a pixel
+  and its band — its four-byte-path mutation survives, the test reads the declared grant), `BakeStripWalkLogicTests`
+  (no room for a cel's picture → bands, within two channel steps of the whole frame; bands not memoized),
+  `CompositorParityLogicTests` (the engine's textures are an evictable entry), and in the UI `ZoomEdgesUITests`
+  (back at fit the screen lets the full-size bake go) and `EffectSwitchSettleUITests` (under a grade the active
+  host holds no picture) — both UI mutations killed in Release.
+
+**The install gate** (`tools/playcheck.sh`, Release, own iPad 9 simulator) on `79776dc8`: GREEN twice in a row —
+peak 1,126 MiB, HSV settle 15.1 s, Normal 1.1 s (load average 5.0 at the start), then 1,133 at "effect on and off",
+16.2 s, 1.1 s (load 2.7). Three runs between those and pc9's green failed while other sessions drove the load average
+to 130–330 (the open item below; BUGS.md).
+
+**Still open (MEASURED).** A touch's answer is never refused, and when nothing evictable is left it is granted over
+the budget: the footprint peak of every playcheck sits where R1 overdrafts — the budget held 1,338 MiB (888 total)
+at the HSV pick's peak, and 1,096 at pc11's "4 undos" peak (1,184 MiB, load average rising to 330) against 883 in
+the green runs (1,126–1,138). The manager evicts only what it may drop; it does not yet spill a held picture to disk,
+which is what the owner's ruling asks for and what would bound these peaks under load. Under HSV the live pair's two
+graded halves (`StripedComposite`, 190 MiB) stay held while the bake runs, so under CPU starvation its strips walk
+bands and the settle passed 30 s once (pc10, 61.7 s, load 10 → 132).
+
+**A/B, Dec 3 evening (MEASURED unless marked; supersedes the second pass's table).** iPad 9 simulator
+(`-uiTestTextureBudgetBytes 201326592`), Release, `PlaybackProbe` 5000² × 5 vector layers × 6 frames, two rounds
+interleaved (order alternated). Base `5e5bf15a`; branch `tmp/dec3-s18` at `79776dc8` (the playcheck's build).
+Round 1 shared the Mac with another session's suite (load average 14–178, idle 3–62 %), round 2 did not (load 5–14,
+idle 50–67 %): timings are round 2's, memory both rounds'. Reports, idle and load per run:
+`~/PaintWork/dec3-s18-s5-evidence/ab3/` (`runs.txt`). Kernel figures are `phys_footprint_peak` and the median of the
+last ten 1-s samples (`sim-footprint-sampler.sh`).
+
+| axis (unit) | base 5e5bf15a | branch | who wins |
+|---|---|---|---|
+| bake, whole scene / per frame (s), plain scene, four modes | 2.44–2.99 / 0.41–0.50 | 2.55–3.19 / 0.42–0.53 | base by 0.06–0.20 s (≤ 7 %) |
+| effect slider: scene baked again (s) | not within 180 (both rounds) | **13.1–13.8** (2.2–2.3 a frame) | branch |
+| play fps / tick p90 (ms) | 24.0 / 43.3 | 24.0 / 43.1 | tie |
+| scrub: longest main-thread block (ms) | 1,942 | 1,679 | branch (both breach rule 1) |
+| effect slider: longest main-thread block (ms) | 1,546–1,802 | 250–258 | branch |
+| stroke commit p50 / max (ms, edit) | 0.5 / 1.1 | 0.6 / 1.2 | tie |
+| undo press → restored, max (ms) | 1.3 | 1.7 | tie (< 1 ms) |
+| app peak, kernel (MiB): play / scrub / edit / fill / effect | 944–951 / 969 / 998–1,000 / 1,029 / 967 | 930–936 / 916–931 / **1,021–1,025** / 944–1,011 / **754–755** | branch, except **edit (+23)** |
+| app, last ten samples (MiB): play / scrub / edit / fill / effect | 654–666 / 623–643 / 760–831 / 825–831 / 628–682 | **711–727** / **725–780** / 761–772 / 677–803 / 382–405 | branch, except **play (+55)**, **scrub (+100)** |
+| app at the probe's end (MiB): scrub / effect | 950 / 615–620 | 628–711 / 345–348 | branch |
+| effect switch settle, back at Normal / under HSV (s, playcheck) | 8.1 / not within 30 (Debug UI test) | 1.1–1.2 / 12.1–16.2 | branch |
+
+The second pass's two effect losses are gone: the effect peak is 212 MiB *under* base (was +30 steady) — the uncounted
+mask resolve was it. **Where base still wins, and why.** (1) *Edit kernel peak, +23* (was +50): the probe's own
+samples put the branch lower (peak 919–921 vs 923–953); the kernel's peak catches a transient between them. The edit
+mode is where S5's merged pictures are rebuilt — `sandwichComposite` runs 12 times (≈ 220 ms each) on the branch and
+never on base, and rule 10 keeps the old pair until the new one is ready, so a rebuild briefly holds two pairs
+(granted, 190 MiB each). MEASURED that the rebuilds happen; INFERRED that one is the spike. Not fixed: releasing the
+old pair first would show a frame without them. (2) *Plain bake, ≤ 7 %*: inside base's own spread across the four
+modes (2.44–2.99); the branch also builds the merged pictures while the first bake runs (`sandwichComposite`), which
+INFERRED is the difference — not traced. (3) *"Steady" during play (+55) and scrub (+100)*: the column is mid-gesture;
+base drops its layer pictures and re-renders them (and pays with a 1.9 s main-thread block in scrub), the branch keeps
+the merged pair; at the probe's end the branch holds less (scrub 628–711 vs 950). Owed on the iPad (locked): the same
+probe modes on both builds, HSV → Normal by hand, and the drive-the-app checks.
+
+**A/B on the iPad, Dec 3 (every figure MEASURED).** The owner's iPad 9 (iPad12,1, iOS 27.2.1), Release,
+`PlaybackProbe` 5000² × 5 vector layers × 6 frames, the device's own budget (`textureBudgetBytes` 192,642,048; no
+override). Base `5e5bf15a`, branch `33dce031`. Two rounds, interleaved, order alternated; ranges are the two rounds.
+The Mac's load (7–220) is in `ab/runs.txt`; it does not run the app. Evidence: `~/PaintWork/dec3-ipad-evidence/`
+(`ab/*.json`, `sum.py`, `isolate.py`).
+
+Both builds carried one identical scratch patch (`isolate.py`, never committed): projects, settings, brushes, caches
+and the crash marker under an `ABHarness` root so the owner's data was not read or written, auto-lock off, and the
+kernel's `ledger_phys_footprint_peak` added to the report.
+
+| axis (unit) | base 5e5bf15a | branch 33dce031 | who wins |
+|---|---|---|---|
+| bake, plain scene, whole / per frame (s), eight runs | 11.9–14.0 (median 12.1) / 2.0–2.3 | 14.6–16.8 (median 14.9) / 2.4–2.8 | **base**, by 2.9 s (24 %) |
+| bake with an effect layer (`effect` mode), whole scene (s) | not within 180 (1–2 of 6 frames) | **39.1–41.3** (6.5–6.9 a frame) | branch |
+| play: fps / tick p90 / worst tick (ms) | 24.1 / 41.9–42.2 / 45.4–46.4 | 24.0–24.1 / 42.1–42.2 / 42.8 | tie |
+| longest main-thread block, play (ms) | 23–33 | 11 | branch |
+| longest main-thread block, scrub (ms) | 190–206 | 157–159 | branch (both breach rule 1) |
+| longest main-thread block, edit (ms) | 111–113 | 63–81 | branch |
+| longest main-thread block, fill / effect (ms) | 67–70 / 19–30 | 70–72 / 18–25 | tie |
+| main thread busy over the whole scrub (ms) | 1,986–3,033 | 1,619–1,622 | branch |
+| stroke commit p50 / max (ms, edit) | 1.5 / 1.6–1.8 | 0.3–0.4 / 1.1–3.6 | tie |
+| undo press → restored, max (ms) | 3.3–5.0 | 2.3–2.4 | tie |
+| kernel peak, play / scrub / fill / effect (MiB) | 1,059–1,079 / 1,144–1,145 / 1,204–1,221 / 1,349–1,371 | **1,030–1,041 / 1,034–1,043 / 1,069–1,070 / 897–899** | branch |
+| kernel peak, edit (MiB; rounds 1, 2) | 1,176, 1,164 | 1,148, 1,239 | even (one round each) |
+| steady (median of last ten probe samples), play / scrub (MiB) | **766–836 / 797–878** | 844–845 / 971–972 | **base** |
+| steady, edit / fill / effect (MiB) | 981–983 / 1,006–1,007 / 744–843 | **883–926 / 800–801 / 590–616** | branch |
+| at the probe's end, scrub / edit / fill / effect (MiB) | 1,098–1,100 / 982–983 / 1,003–1,004 / 769–1,309 | **924–927 / 883–954 / 908–909 / 421–480** | branch |
+| at the probe's end, play (MiB) | 756–880 | 844–845 | even |
+| crashes and memory kills (OS reports), play / scrub / edit / fill / effect, 2 launches each | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | even |
+| "not enough memory" notices shown, any mode | **not recorded** | **not recorded** | unknown |
+
+**Crashes and memory notices (the owner saw several of both on the iPad during these runs).** MEASURED: all 20
+launches ended with exit code 0 and wrote their report, and `systemCrashLogs` holds no `PaintSoftware` crash and no
+`JetsamEvent` for Dec 3 (the newest is Nov 30). The probe ends every run with `exit(0)`, so the app vanishes from the
+screen 20 times (INFERRED: what read as crashes). Notices are on screen only; the probe does not record them and the
+harness's own flight recordings were wiped with it, so **they cannot be counted**. What can differ: base raises
+*"Not enough memory to do that at this size"* and *"This iPad ran out of memory drawing"* as well as the fill notice;
+the branch (and the owner's `5870bc68`) can raise only *"Not enough memory to fill right now"*. INFERRED: either of the
+first two came from a base run (its `effect` mode sat 180 s unable to bake, twice); not confirmed. The owner's own
+19:00–19:03 sessions on `5870bc68`, before the runs, record `notices:none`.
+
+**Not measured on the iPad:** the effect switch (HSV → slider → Normal, `EffectSwitchSettleUITests`) and the drive
+checks. The XCUITest runner failed twice with *"Timed out while enabling automation mode"* (Mac load 96–163) although
+a `devicectl` launch worked and no passcode was asked for; the device part stopped there. TODO (18)'s "better on every
+measured axis" is not met on this device: plain bake time and play / scrub steady memory are worse.

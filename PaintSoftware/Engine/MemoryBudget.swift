@@ -172,13 +172,65 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         return "budget:\(residentBytes >> 20),\(grantedBytes >> 20),\(sum { $0 == .now }),\(soon),"
             + "\(sum { $0 == .unlikely }),\(refusalCount),\(peakHeld >> 20),\(reserve >> 20),\(evictionCount)"
             + " grantsBy:" + (grantsBySite.filter { $0.value >= 1 << 20 }.sorted { $0.value > $1.value }
-                .map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")) + ",waitsFailed=\(failedRoomWaits)"
+                .map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")) + ",waitsFailed=\(failedRoomWaits),answerWaits=\(answerWaitCount)"
+            + " waitFail:" + lastWaitFailure
             + " heldBy:" + Dictionary(grouping: live, by: \.name)
                 .mapValues { $0.reduce(0) { $0 + $1.storedBytes } }.filter { $0.value >= 1 << 20 }
                 .sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")
             + " refusedBy:" + refusalsBySite.sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value)" }
                 .joined(separator: ";") + " overdrafts:" + (overdraftsBySize.isEmpty ? "none"
                 : overdraftsBySize.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";"))
+            + " peakBy:" + peakAttribution + " overdraftBy:" + lastOverdraft
+            + " mainAsks:" + (mainAsks.isEmpty ? "none" : mainAsks.sorted { $0.key < $1.key }
+                .map { "\($0.key)=\($0.value.count)@\($0.value.stack)" }.joined(separator: ";"))
+    }
+
+    /// **Who held the budget at its highest** — `peakBy:` in the census: the grants by site and the
+    /// charged entries by name (with their `NextUse`) at the instant `peakHeld` last rose, ≥ 1 MiB.
+    /// Taken only while the census is armed, since it walks every entry at each new peak.
+    private var peakAttribution = "none"
+    /// **Canvas-sized asks made on the main thread** (SCHEDULER.md rule 2) — `mainAsks:` in the census:
+    /// by site, how many, and the call stack of the first, so the next gate names the caller rather than
+    /// the shared helper it went through (TODO (18): `PixelOps:652+23@882[main]`). Only while armed.
+    private var mainAsks: [String: (count: Int, stack: String)] = [:]
+
+    private func noteMainThreadAsk(_ bytes: Int, site: String) {
+        guard Self.attributesPeaks, bytes >= 1 << 20, Thread.isMainThread else { return }
+        lockState(); defer { condition.unlock() }
+        if let seen = mainAsks[site] { mainAsks[site] = (seen.count + 1, seen.stack); return }
+        // The app's own frames only, outermost-last, each cut to its function's name.
+        let frames = Thread.callStackSymbols.dropFirst(2).filter { $0.contains("PaintSoftware") }.prefix(10)
+            .map { line -> String in
+                let symbol = line.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).first.map(String.init) ?? line
+                return String(symbol.prefix(90))
+            }
+        mainAsks[site] = (1, frames.joined(separator: "<"))
+    }
+
+    /// The last answer granted past the budget — `overdraftBy:`: its site and size, then what held the
+    /// budget that no eviction could take (on-screen entries, unspillable data, grants in flight).
+    private var lastOverdraft = "none"
+    nonisolated(unsafe) static var attributesPeaks = false
+
+    private func notePeakLocked() {
+        let now = residentBytes + grantedBytes
+        guard now > peakHeld else { return }
+        peakHeld = now
+        guard Self.attributesPeaks else { return }
+        peakAttribution = "\(now >> 20)=" + holdersLocked()
+    }
+
+    /// Grants by site and charged entries by name and `NextUse`, ≥ 1 MiB, largest first. Caller holds the lock.
+    private func holdersLocked() -> String {
+        var by: [String: Int] = [:]
+        for (site, bytes) in grantsBySite where bytes >= 1 << 20 { by["g." + site] = bytes }
+        for entry in entries.values.compactMap(\.entry) where entry.charged {
+            let use: String = switch entry.storedNextUse { case .now: "now"; case .soon: "soon"; case .unlikely: "unl" }
+            by["e." + entry.name + "." + use + (entry.isNever ? (entry.spill == nil ? ".never" : ".spill") : ""),
+               default: 0] += entry.storedBytes
+        }
+        return by.filter { $0.value >= 1 << 20 }.sorted { $0.value > $1.value }
+            .map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")
     }
     /// Refusals by asking site and class since launch, `File:line/R1..R3=n;…` — what a recording writes.
     var refusalSitesField: String {
@@ -189,6 +241,19 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// Refusals by asking site and class, since launch — `refusedBy:` in the census.
     private var refusalsBySite: [String: Int] = [:]
     private var failedRoomWaits = 0
+    /// Why the last failed `waitForRoom` failed — `waitFail:` in the census: what was asked, free as R3
+    /// sees it, reachable, and what R3 could have taken (`.unlikely`, not `.never`) by name.
+    private var lastWaitFailure = "none"
+    private func waitFailureLocked(_ bytes: Int) -> String {
+        let live = entries.values.compactMap(\.entry)
+        var takeable: [String: Int] = [:]
+        for entry in live where entry.storedNextUse == .unlikely && !entry.isNever {
+            takeable[entry.name, default: 0] += entry.storedBytes
+        }
+        let names: [String] = takeable.keys.sorted().map { name in "\(name)=\(takeable[name]! >> 20)" }
+        let free: Int = freeLocked(.later) >> 20, reach: Int = reachableByAnAnswerLocked() >> 20
+        return "ask\(bytes >> 20)/free\(free)/reach\(reach)/" + names.joined(separator: "/")
+    }
     private static func siteName(_ file: StaticString, _ line: UInt) -> String {
         "\(("\(file)" as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")):\(line)"
     }
@@ -450,13 +515,21 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     nonisolated final class Grant: @unchecked Sendable {
         let bytes: Int
         fileprivate let site: String
+        /// The work that asked (`WorkLedger`) — whose later asks may not wait for room while this is
+        /// held and the work runs.
+        fileprivate let ledger: WorkLedger?
+        /// The admitted peak it was drawn from, which it goes back to while that work runs (`withPeak`).
+        fileprivate let pool: Peak?
         private weak var budget: MemoryBudget?
         private var released = false
         private let lock = NSLock()
 
-        fileprivate init(bytes: Int, budget: MemoryBudget?, site: String = "") {
+        fileprivate init(bytes: Int, budget: MemoryBudget?, site: String = "", ledger: WorkLedger? = nil,
+                         pool: Peak? = nil) {
             self.bytes = bytes
             self.site = site
+            self.ledger = ledger
+            self.pool = pool
             self.budget = budget
         }
 
@@ -466,10 +539,146 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             released = true
             lock.unlock()
             guard !wasReleased else { return }
-            budget?.returnGrant(bytes, site: site)
+            budget?.returnGrant(bytes, site: site, ledger: ledger, pool: pool)
         }
 
         deinit { release() }
+    }
+
+    // MARK: - A job's peak, admitted once (SCHEDULER.md rule 5)
+
+    /// **The bytes a piece of work was admitted for, before it held anything** — drawn from by every ask
+    /// inside it (`admit`, `admitFromFree`, `makeRoom`), so a walk that asks for a picture, then a patch,
+    /// then a copy as it goes is never refused, and never waits, part-way. Guarded by the budget's lock.
+    final class Peak {
+        fileprivate weak var budget: MemoryBudget?
+        fileprivate let site: String
+        /// The enclosing peak it was drawn from, or nil when it was admitted from the budget.
+        fileprivate let parent: Peak?
+        /// The work the budget counts these bytes in flight in — the one that admitted them from it.
+        fileprivate let ledger: WorkLedger
+        fileprivate var remaining: Int
+        fileprivate var open = true
+
+        fileprivate init(budget: MemoryBudget, site: String, parent: Peak?, ledger: WorkLedger, remaining: Int) {
+            self.budget = budget
+            self.site = site
+            self.parent = parent
+            self.ledger = ledger
+            self.remaining = remaining
+        }
+    }
+
+    /// **Runs `body` as one piece of work admitted for its whole peak** (SCHEDULER.md rule 5): `bytes`
+    /// are asked for once, before the work holds anything, so whatever wait that takes is taken holding
+    /// nothing (`makeRoomLocked`), and every ask inside draws from them. Inside a peak that still has
+    /// them, they are drawn from it instead. `admitted` is false when R2/R3 were refused — the work
+    /// should decline whole, holding nothing; an answer is always admitted. When `body` returns, what it
+    /// did not use goes back, and what it keeps (a picture it installed) has landed: it stops counting as
+    /// work in flight that an answer may wait for, exactly as when a job ends.
+    func withPeak<Result>(_ bytes: Int, as asker: JobClass = .current, file: StaticString = #fileID,
+                          line: UInt = #line, _ body: (_ admitted: Bool) throws -> Result) rethrows -> Result {
+        let site = Self.siteName(file, line)
+        let ledger = WorkLedger(jobClass: asker, parent: WorkLedger.current)
+        defer { ledger.end() }
+        return try WorkLedger.$current.withValue(ledger) {
+            let peak = admitPeak(max(0, bytes), asker: asker, site: site, ledger: ledger)
+            defer { if let peak { close(peak) } }
+            return try body(peak != nil)
+        }
+    }
+
+    private func admitPeak(_ bytes: Int, asker: JobClass, site: String, ledger: WorkLedger) -> Peak? {
+        lockState()
+        if bytes > 0, let enclosing = openPeakLocked(ledger.parent, fitting: bytes) {
+            enclosing.remaining -= bytes
+            grantsBySite[enclosing.site, default: 0] -= bytes
+            grantsBySite[site, default: 0] += bytes
+            let peak = Peak(budget: self, site: site, parent: enclosing, ledger: enclosing.ledger, remaining: bytes)
+            ledger.peak = peak
+            condition.unlock()
+            return peak
+        }
+        condition.unlock()
+        var source: Peak?
+        if bytes > 0 {
+            switch reserve(bytes, asker: asker, site: site, ledger: ledger) {
+            case .budget: break
+            case .peak(let enclosing): source = enclosing
+            case .refused: return nil
+            }
+        }
+        lockState()
+        let peak = Peak(budget: self, site: site, parent: source, ledger: source?.ledger ?? ledger, remaining: bytes)
+        ledger.peak = peak
+        condition.unlock()
+        return peak
+    }
+
+    /// The work ended: what it did not use goes back; what it keeps stays granted until let go.
+    private func close(_ peak: Peak) {
+        lockState()
+        peak.open = false
+        let unused = peak.remaining
+        peak.remaining = 0
+        let returned = unused > 0 && giveBackLocked(unused, site: peak.site, ledger: peak.ledger, to: peak.parent)
+        condition.unlock()
+        if returned { roomReturned() }
+    }
+
+    /// `bytes` drawn from the innermost admitted peak of the work running now that has them, or nil.
+    private func drawFromPeak(_ bytes: Int, site: String) -> Grant? {
+        guard let ledger = WorkLedger.current else { return nil }
+        lockState()
+        defer { condition.unlock() }
+        guard let peak = openPeakLocked(ledger, fitting: bytes) else { return nil }
+        peak.remaining -= bytes
+        grantsBySite[peak.site, default: 0] -= bytes
+        grantsBySite[site, default: 0] += bytes
+        return Grant(bytes: bytes, budget: self, site: site, ledger: peak.ledger, pool: peak)
+    }
+
+    /// The innermost open peak of this budget on `ledger`'s chain with `bytes` left. Caller holds the lock.
+    private func openPeakLocked(_ ledger: WorkLedger?, fitting bytes: Int) -> Peak? {
+        var work = ledger
+        while let current = work {
+            if let peak = current.peak, peak.budget === self, peak.open, peak.remaining >= bytes { return peak }
+            work = current.parent
+        }
+        return nil
+    }
+
+    /// **What the work running now has left of its admitted peak** — the innermost open one's, 0 outside
+    /// any: room it may plan to use (a batch of leaves) without asking again.
+    var peakRoom: Int {
+        guard let ledger = WorkLedger.current else { return 0 }
+        lockState(); defer { condition.unlock() }
+        var work: WorkLedger? = ledger
+        while let current = work {
+            if let peak = current.peak, peak.budget === self, peak.open { return peak.remaining }
+            work = current.parent
+        }
+        return 0
+    }
+
+    /// Whether `ledger`'s work, or any work it runs inside, holds bytes in flight. Caller holds the lock.
+    private func holdsLocked(_ ledger: WorkLedger) -> Bool {
+        var work: WorkLedger? = ledger
+        while let current = work {
+            if (inFlightByLedger[ObjectIdentifier(current)] ?? 0) > 0 { return true }
+            work = current.parent
+        }
+        return false
+    }
+
+    /// Whether `ledger`'s work runs inside an admitted peak of this budget. Caller holds the lock.
+    private func insidePeakLocked(_ ledger: WorkLedger) -> Bool {
+        var work: WorkLedger? = ledger
+        while let current = work {
+            if let peak = current.peak, peak.budget === self { return true }
+            work = current.parent
+        }
+        return false
     }
 
     /// How long an R3 job blocks for room before giving up and retrying later (`waitForRoom`).
@@ -481,7 +690,14 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     func admit(_ bytes: Int, as asker: JobClass = .current, file: StaticString = #fileID, line: UInt = #line) -> Grant? {
         guard bytes > 0 else { return Grant(bytes: 0, budget: nil) }
         let site = Self.siteName(file, line)
-        return reserve(bytes, asker: asker, site: site) ? Grant(bytes: bytes, budget: self, site: site) : nil
+        noteMainThreadAsk(bytes, site: site)
+        if let drawn = drawFromPeak(bytes, site: site) { return drawn }
+        let ledger = WorkLedger.current
+        switch reserve(bytes, asker: asker, site: site, ledger: ledger) {
+        case .budget: return Grant(bytes: bytes, budget: self, site: site, ledger: ledger)
+        case .peak(let peak): return Grant(bytes: bytes, budget: self, site: site, ledger: peak.ledger, pool: peak)
+        case .refused: return nil
+        }
     }
 
     /// **Asks for `bytes` of the room nobody holds**, outside the answers' reserve and evicting nothing
@@ -490,13 +706,17 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     func admitFromFree(_ bytes: Int, file: StaticString = #fileID, line: UInt = #line) -> Grant? {
         guard bytes > 0 else { return Grant(bytes: 0, budget: nil) }
         let site = Self.siteName(file, line)
+        noteMainThreadAsk(bytes, site: site)
+        if let drawn = drawFromPeak(bytes, site: site) { return drawn }
         lockState()
         guard roomLocked(for: bytes, asker: .soon) else { condition.unlock(); return nil }
         grantedBytes += bytes
         grantsBySite[site, default: 0] += bytes
-        peakHeld = max(peakHeld, residentBytes + grantedBytes)
+        let ledger = WorkLedger.current
+        chargeLedgerLocked(ledger, bytes)
+        notePeakLocked()
         condition.unlock()
-        return Grant(bytes: bytes, budget: self, site: site)
+        return Grant(bytes: bytes, budget: self, site: site, ledger: ledger)
     }
 
     /// **The bake worker's wait before it starts** — the one R3 producer still on a thread of its own
@@ -511,7 +731,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         while true {
             if fits(bytes, asker: .later) { return true }
             if cancelled() || Date() >= deadline {
-                lockState(); failedRoomWaits += 1; condition.unlock()
+                lockState(); failedRoomWaits += 1; lastWaitFailure = waitFailureLocked(bytes); condition.unlock()
                 return false
             }
             condition.lock()
@@ -524,16 +744,41 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// without holding them: for work that measures as it goes (the mend meter, a fill's list) and
     /// checks each step against what is left. A job that knows its size up front holds a `Grant`
     /// instead. **Always true for an answer** (`makeRoomLocked`).
-    func makeRoom(for bytes: Int, as asker: JobClass = .current) -> Bool {
+    ///
+    /// **A false is a refusal, and is counted as one** (`refusals`, `refusedBy:` by site): every caller
+    /// reads it as "refused for memory" and gives up its work, exactly as on a nil `admit`. Uncounted, a
+    /// bake whose GPU composite was declined here (`MetalCompositor.attempt`, `.underPressure`) read as
+    /// a composite that cannot be made and was failed for good — TODO (18), every graded frame
+    /// `compositeFailed` — where a refusal is a retry when there is room.
+    func makeRoom(for bytes: Int, as asker: JobClass = .current, file: StaticString = #fileID, line: UInt = #line) -> Bool {
         guard bytes > 0 else { return true }
-        return fits(bytes, asker: asker)
+        if peakRoom >= bytes { return true }
+        guard fits(bytes, asker: asker) else {
+            lockState()
+            noteRefusalLocked(bytes, asker: asker, site: Self.siteName(file, line))
+            condition.unlock()
+            return false
+        }
+        return true
+    }
+
+    /// **What background work (R3) could hold now**: the room outside the answers' reserve plus what it
+    /// may evict that is charged here — so a job that can shape its working set (the bake's strips,
+    /// `FrameBaker`) sizes it to the machine as it is, rather than ask for a ceiling and be refused
+    /// half-way through it.
+    var roomForLaterWork: Int {
+        lockState(); defer { condition.unlock() }
+        let takeable = entries.values.compactMap(\.entry)
+            .filter { $0.storedNextUse == .unlikely && !$0.isNever && $0.charged }
+            .reduce(0) { $0 + $1.storedBytes }
+        return max(0, freeLocked(.later) + takeable)
     }
 
     /// Whether `bytes` fit as `asker` now, evicting what it may, without holding them.
     private func fits(_ bytes: Int, asker: JobClass) -> Bool {
         lockState()
         while true {
-            if roomLocked(for: bytes, asker: asker) || makeRoomLocked(bytes, asker: asker) {
+            if roomLocked(for: bytes, asker: asker) || makeRoomLocked(bytes, asker: asker, ledger: WorkLedger.current) {
                 condition.unlock(); return true
             }
             guard withinTheReserveLocked(bytes, asker: asker) else { condition.unlock(); return false }
@@ -584,15 +829,28 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         bytes <= freeLocked(asker) && Self.valveAllows(bytes, available: available ?? Self.deviceAvailableNow())
     }
 
-    private func reserve(_ bytes: Int, asker: JobClass, site: String) -> Bool {
+    /// Where `reserve` found the bytes.
+    private enum Reserved { case budget, peak(Peak), refused }
+
+    private func reserve(_ bytes: Int, asker: JobClass, site: String, ledger: WorkLedger?) -> Reserved {
         lockState()
         while true {
-            if roomLocked(for: bytes, asker: asker) || makeRoomLocked(bytes, asker: asker) {
+            // What this work's own pictures give back as it evicts returns to its admitted peak while it
+            // runs (`giveBackLocked`), so the peak may have the room now: drawn from there.
+            if let ledger, let peak = openPeakLocked(ledger, fitting: bytes) {
+                peak.remaining -= bytes
+                grantsBySite[peak.site, default: 0] -= bytes
+                grantsBySite[site, default: 0] += bytes
+                condition.unlock()
+                return .peak(peak)
+            }
+            if roomLocked(for: bytes, asker: asker) || makeRoomLocked(bytes, asker: asker, site: site, ledger: ledger) {
                 grantedBytes += bytes
                 grantsBySite[site, default: 0] += bytes
-                peakHeld = max(peakHeld, residentBytes + grantedBytes)
+                chargeLedgerLocked(ledger, bytes)
+                notePeakLocked()
                 condition.unlock()
-                return true
+                return .budget
             }
             // A picture evicted while a job still draws from it stays counted (its pixels hold their
             // grant), so this can take more than `need` before the room appears — which is right: the
@@ -606,13 +864,27 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 lockState()
                 continue
             }
-            refusalCount += 1
-            refusalsBySite["\(site)/R\(asker.rawValue + 1)", default: 0] += 1
-            let state = "held \(residentBytes >> 20)+\(grantedBytes >> 20) of \(total >> 20) MiB, reserve \(reserve >> 20)"
+            noteRefusalLocked(bytes, asker: asker, site: site)
             condition.unlock()
-            Self.log.notice("refused \(bytes >> 20, privacy: .public) MiB to R\(asker.rawValue + 1, privacy: .public): \(state, privacy: .public)")
-            return false
+            return .refused
         }
+    }
+
+    /// **Refusals made on the calling thread since it started** — so a walk that asks for memory part-way
+    /// (a mask's resolve, a grade's copies, a group's buffer) can tell that a piece of it was refused and
+    /// decline whole (`CoreGraphicsCompositor.composite`), rather than hand back a picture with the piece
+    /// missing that a bake would keep as the frame. Per thread because a walk runs on one, and another
+    /// thread's refusal says nothing about it.
+    static var refusalsOnThisThread: Int { (Thread.current.threadDictionary[refusalsKey] as? Int) ?? 0 }
+    private static let refusalsKey = "MemoryBudget.refusalsOnThisThread"
+
+    /// Counts one refusal of `bytes` to `asker` at `site`, and logs it. Caller holds the lock.
+    private func noteRefusalLocked(_ bytes: Int, asker: JobClass, site: String) {
+        Thread.current.threadDictionary[Self.refusalsKey] = Self.refusalsOnThisThread + 1
+        refusalCount += 1
+        refusalsBySite["\(site)/R\(asker.rawValue + 1)", default: 0] += 1
+        let state = "held \(residentBytes >> 20)+\(grantedBytes >> 20) of \(total >> 20) MiB, reserve \(reserve >> 20)"
+        Self.log.notice("refused \(bytes >> 20, privacy: .public) MiB to R\(asker.rawValue + 1, privacy: .public): \(state, privacy: .public)")
     }
 
     /// **An answer is never refused for memory** (TODO.md queue (13), owner, Dec 2: *"Why would I ever
@@ -625,25 +897,97 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// bytes back when it lands. R2 and R3 see the overdraft as a full budget and wait, holding nothing,
     /// until it is returned (`roomReturned`). False, with nothing changed, for R2 and R3. Caller holds the
     /// lock; it is released while victims are evicted.
-    private func makeRoomLocked(_ bytes: Int, asker: JobClass) -> Bool {
+    private func makeRoomLocked(_ bytes: Int, asker: JobClass, site: String = "", ledger: WorkLedger?) -> Bool {
         // More than the whole app may hold is not memory pressure but an impossible ask (a corrupt header,
         // a 2³¹-pixel row): refused as before, and it costs nobody a picture on the way.
         guard asker == .answer, Double(bytes) <= Double(total) / Self.canvasFraction else { return false }
+        let deadline = Date().addingTimeInterval(Self.answerWait)
+        var waited = false
         while !roomLocked(for: bytes, asker: .answer) {
             let available = available ?? Self.deviceAvailableNow()
             let valveShort = available > 0 ? bytes * 2 - available + 1 : 0
             let victims = victimsLocked(need: max(bytes - freeLocked(.answer), valveShort, 1), asker: .answer,
                                         ignoringFloors: false, keeping: nil)
-            guard !victims.isEmpty else { break }
-            condition.unlock()
-            victims.forEach { $0.evict() }
-            lockState()
+            if !victims.isEmpty {
+                condition.unlock()
+                victims.forEach { $0.evict() }
+                lockState()
+                continue
+            }
+            // **Nothing left to take: wait for what other work in flight hands back** — another
+            // answer's picture, a rebuild's pair, the ghost's pictures are handed back when that work
+            // lands or is cancelled (the old pair a new one replaces goes at its landing, just after
+            // the work ends: `landingGrace`), so waiting for them bounds what the app holds where
+            // granting past the budget stacked every answer running at once on top of it (TODO (18):
+            // six layer pictures and two merged pairs at an Undo, 1,096 of 888 MiB). Only work that
+            // holds nothing of its own waits, so no two waiters each hold what the other needs; main
+            // never waits (rule 1); a bake is never waited for (it would hold an answer for seconds);
+            // and the wait is bounded — past it the answer is granted anyway, as before, and counted.
+            let now = Date()
+            guard !Thread.isMainThread, let ledger, ledger.isOpen, !holdsLocked(ledger),
+                  inFlightWaitableLocked() > 0 || now < landingGraceUntil, now < deadline else { break }
+            if !waited { answerWaitCount += 1; waited = true }
+            condition.wait(until: inFlightWaitableLocked() > 0 ? deadline : min(deadline, landingGraceUntil))
+            settleForgottenLocked()
         }
         if !roomLocked(for: bytes, asker: .answer) {
+            // Why it did not wait: main, no work of its own, memory already held in its work, the wait
+            // ran out, or nothing in flight to wait for — `overdrafts:` counts by size and reason.
+            // `pastPeak`: work admitted for its peak asked for more than it said (rule 5's estimate was short).
+            let why = Thread.isMainThread ? "main" : ledger.map { ledger -> String in
+                holdsLocked(ledger) ? (insidePeakLocked(ledger) ? "pastPeak" : "holds")
+                    : waited ? "waited" : "nothingInFlight"
+            } ?? "noWork"
             overdraftCount += 1
-            overdraftsBySize["\(bytes >> 20)MiB", default: 0] += 1
+            overdraftsBySize["\(bytes >> 20)MiB/\(why)", default: 0] += 1
+            if Self.attributesPeaks {
+                lastOverdraft = "\(site)+\(bytes >> 20)@\((residentBytes + grantedBytes) >> 20)[\(why)]=" + holdersLocked()
+            }
         }
         return true
+    }
+
+    /// How long an answer with nothing to take waits for other work's grants to come back before it is
+    /// granted past the budget — long enough for a picture's walk or a pair's composite to land under
+    /// load, short enough that a wait that will not end costs the artist less than a second.
+    static let answerWait: TimeInterval = 1
+
+    /// Answers that waited for room since launch — `answerWaits` in the census.
+    var answerWaits: Int { lockState(); defer { condition.unlock() }; return answerWaitCount }
+    private var answerWaitCount = 0
+    /// How long after work ends with memory it kept an answer still waits for the landing that
+    /// follows it on main to hand back what it replaces (an old pair, an old picture).
+    static let landingGrace: TimeInterval = 0.25
+    private var landingGraceUntil = Date.distantPast
+    /// Bytes granted inside each piece of work still running, with its class — what is *in flight*.
+    private var inFlightByLedger: [ObjectIdentifier: Int] = [:]
+    private var waitableLedgers: Set<ObjectIdentifier> = []
+
+    /// Bytes in flight in answers and R2 work — what an answer may wait for. Caller holds the lock.
+    private func inFlightWaitableLocked() -> Int {
+        waitableLedgers.reduce(0) { $0 + (inFlightByLedger[$1] ?? 0) }
+    }
+
+    /// Counts `bytes` as in flight in `ledger`'s work, while it runs. Caller holds the lock.
+    private func chargeLedgerLocked(_ ledger: WorkLedger?, _ bytes: Int) {
+        guard let ledger else { return }
+        let key = ObjectIdentifier(ledger)
+        if let held = inFlightByLedger[key] { inFlightByLedger[key] = held + bytes; return }
+        guard ledger.whenEnded({ [weak self] ended in self?.workEnded(ended) }) else { return }
+        inFlightByLedger[key] = bytes
+        if ledger.jobClass != .later { waitableLedgers.insert(key) }
+    }
+
+    /// The work ended: what it kept is no longer in flight. A waiting answer looks again.
+    private func workEnded(_ ledger: WorkLedger) {
+        lockState()
+        let key = ObjectIdentifier(ledger)
+        if let kept = inFlightByLedger.removeValue(forKey: key), kept > 0, waitableLedgers.contains(key) {
+            landingGraceUntil = Date().addingTimeInterval(Self.landingGrace)
+        }
+        waitableLedgers.remove(key)
+        condition.broadcast()
+        condition.unlock()
     }
 
     /// Answers granted past what eviction could free since launch — `overdrafts:` in the census.
@@ -658,12 +1002,29 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         return body()
     }
 
-    private func returnGrant(_ bytes: Int, site: String) {
+    private func returnGrant(_ bytes: Int, site: String, ledger: WorkLedger?, pool: Peak?) {
         lockState()
-        grantedBytes -= bytes
-        grantsBySite[site, default: 0] -= bytes
+        let returned = giveBackLocked(bytes, site: site, ledger: ledger, to: pool)
         condition.unlock()
-        roomReturned()
+        if returned { roomReturned() }
+    }
+
+    /// Hands `bytes` back to the innermost admitted peak still open on `pool`'s chain — the work still
+    /// runs, so they stay its — or else to the budget. True when the budget got them. Caller holds the lock.
+    private func giveBackLocked(_ bytes: Int, site: String, ledger: WorkLedger?, to pool: Peak?) -> Bool {
+        var open = pool
+        while let peak = open, !peak.open { open = peak.parent }
+        grantsBySite[site, default: 0] -= bytes
+        if let peak = open {
+            peak.remaining += bytes
+            grantsBySite[peak.site, default: 0] += bytes
+            return false
+        }
+        grantedBytes -= bytes
+        if let ledger, let held = inFlightByLedger[ObjectIdentifier(ledger)] {
+            inFlightByLedger[ObjectIdentifier(ledger)] = held - bytes
+        }
+        return true
     }
 
     /// Bytes came back: wake the bake worker's wait.
@@ -690,7 +1051,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             entry.storedBytes = newBytes
             if newBytes > 0 { entries[key] = Weak(entry: entry) } else if tracked { entries.removeValue(forKey: key) }
             shrank = newBytes < oldBytes
-            if entry.charged { peakHeld = max(peakHeld, residentBytes + grantedBytes) }
+            if entry.charged { notePeakLocked() }
         }
         spillNow = spillDueLocked(entry)
         condition.unlock()
@@ -712,6 +1073,11 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// Takes the lock and settles the charges of entries that died since. Every locked path starts here.
     private func lockState() {
         condition.lock()
+        settleForgottenLocked()
+    }
+
+    /// Drops the charges of entries that died since the last look. Caller holds the lock.
+    private func settleForgottenLocked() {
         forgetLock.lock()
         let dead = forgotten
         forgotten.removeAll()

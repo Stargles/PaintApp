@@ -105,6 +105,11 @@ nonisolated final class StrokeScratch: DabTarget {
         if case .replacing = role {
             // Drawn off main by `replaceCelContent`; only a finished picture is ever answered.
             return contentPresentation?.value
+        } else if case .subtractive = role {
+            // Mode 1 (SCHEDULER rule 2): the punched cel is drawn off main, latest wins; until the
+            // newest lands the last finished picture is answered, never an older or blank one.
+            requestCelContentIfStale()
+            return contentPresentation?.value
         } else {
             guard let window, let image else { return nil }
             picture = CelContentPicture(size: canvasSize, window: windowRect,
@@ -184,6 +189,86 @@ nonisolated final class StrokeScratch: DabTarget {
             }
         }
         return true
+    }
+
+    /// Bumped by every change to the window's coverage; `.subtractive`'s off-main picture is asked
+    /// for once per value.
+    private var coverageGeneration = 0
+    private var requestedCoverage = -1
+
+    /// **Asks for `.subtractive`'s cel picture off main when the coverage has changed since the last
+    /// ask** — a Mode 1 vector eraser's window: the frozen cel with the coverage punched out of it.
+    /// Drawing it on main was a window-sized composite (twice: punch, then cel) per refresh during
+    /// the stroke (playcheck census `CelContentPicture:94` on main). Main takes only the coverage's
+    /// copy-on-write snapshot; punch, paper and cel render run as the same R1 job `.replacing` uses.
+    /// Lift calls this before it asks `hasPendingRender`, so the newest coverage is always pending
+    /// or shown when the picture is handed to `unlandedInk`.
+    func requestCelContentIfStale() {
+        guard case .subtractive(let backdrop) = role, let celContent, let window, !windowRect.isNull,
+              requestedCoverage != coverageGeneration, failure == nil else { return }
+        let coverage: UIImage
+        switch window.renderToUIImage() {
+        case .success(let image): coverage = image
+        case .failure(let error): failure = error; return
+        }
+        requestedCoverage = coverageGeneration
+        requestedRender += 1
+        let revision = requestedRender
+        let rect = windowRect, size = canvasSize, opacity = self.opacity, texture = self.texture
+        let residency = self.residency, texturesWindow = texturesItsOwnWindow
+        let renders = self.renders ?? MainActor.assumeIsolated {
+            LatestWins(scheduler: .shared, key: JobKey("StrokeScratch.render", ObjectIdentifier(self)),
+                       name: "scratch picture", group: Self.renderGroup)
+        }
+        self.renders = renders
+        MainActor.assumeIsolated {
+            renders.request { [weak self] in
+                guard self != nil else { return nil }
+                return {
+                    Self.renderObserver?(Thread.isMainThread)
+                    let rendered: CelContentPicture.RenderedWindow? = {
+                        guard let ink = Self.textured(coverage, texture: texturesWindow ? texture : nil,
+                                                      window: rect, residency: residency),
+                              let punched = Self.rendered(size: rect.size, residency: residency, drawing: { context in
+                                  let completed = backdrop?.draw(into: context,
+                                      content: CGRect(origin: CGPoint(x: -rect.minX, y: -rect.minY), size: size),
+                                      placement: .identity) ?? true
+                                  ink.draw(at: .zero, blendMode: .destinationOut, alpha: opacity)
+                                  return completed
+                              }) else { return nil }
+                        return CelContentPicture(size: size, window: rect, backing: celContent.backing,
+                                                 patch: nil, ink: celContent.ink, inkPatch: punched)
+                            .rendered(placement: celContent.placement, scale: 1)
+                    }()
+                    return { [weak self] in
+                        // A refused picture (budget) leaves the last one up, as the main-thread
+                        // render did; the next dab asks again. Not a stroke failure: the commit
+                        // reads the coverage, not this picture.
+                        guard let self, revision == self.requestedRender, let rendered else { return }
+                        self.contentPresentation = (-1, rendered)
+                        self.shownRender = revision
+                        self.onRenderLanded?()
+                    }
+                }
+            }
+        }
+    }
+
+    /// The window's coverage with BRUSH.md §2.25's paper multiplied in — `windowContents`' arithmetic,
+    /// callable off main on a snapshot.
+    private static func textured(_ raw: UIImage, texture: BrushTextureSettings?, window: CGRect,
+                                 residency: RasterResidency) -> UIImage? {
+        guard let texture, texture.depth > 0 else { return raw }
+        return rendered(size: window.size, residency: residency) { context in
+            raw.draw(at: .zero)
+            BrushTextureMerge.apply(texture, into: context, over: CGRect(origin: .zero, size: window.size),
+                                    canvasOrigin: window.origin)
+            return true
+        }
+    }
+
+    private static func rendered(size: CGSize, residency: RasterResidency, drawing: (CGContext) -> Bool) -> UIImage? {
+        try? RasterSource.render(size: size, using: residency, drawing: drawing).flatMap({ $0.resolveImage() }).get()
     }
 
     /// **Lift only**: makes the shown picture the newest one, drawing it here if the background render
@@ -356,6 +441,15 @@ nonisolated final class StrokeScratch: DabTarget {
     private var texturedImage: UIImage?
     private var cachedTextureVersion: Int = -1
 
+    /// Whether `renderedCelContent` is drawn off main and answers the last finished picture.
+    private var drawsCelContentOffMain: Bool {
+        switch role {
+        case .replacing: return true
+        case .subtractive: return celContent != nil
+        case .additive: return false
+        }
+    }
+
     /// Whether this role's window is one stroke's own accumulation — see `windowContents`.
     private var texturesItsOwnWindow: Bool {
         switch role {
@@ -407,6 +501,7 @@ nonisolated final class StrokeScratch: DabTarget {
         // exact bound — the same rectangle `RasterLayerTexture.stampCircle` accumulates.
         let bounds = dabCircleBounds(at: point, radius: radius)
         guard let window = window(containing: bounds) else { return }
+        coverageGeneration += 1
         window.stampCircle(at: CGPoint(x: point.x - windowRect.minX, y: point.y - windowRect.minY),
                            radius: radius, color: color, alpha: alpha, hardness: hardness,
                            blendMode: blendMode)
@@ -422,6 +517,7 @@ nonisolated final class StrokeScratch: DabTarget {
         // window and the dirty rect cannot disagree about what a dab covered.
         let bounds = dabImageBounds(at: point, diameter: diameter, angle: angle)
         guard let window = window(containing: bounds) else { return }
+        coverageGeneration += 1
         window.stampImage(texture, at: CGPoint(x: point.x - windowRect.minX, y: point.y - windowRect.minY),
                           diameter: diameter, angle: angle, color: color, alpha: alpha,
                           blendMode: blendMode)
@@ -455,7 +551,8 @@ nonisolated final class StrokeScratch: DabTarget {
         }
         punchedImage = nil
         texturedImage = nil
-        contentPresentation = nil
+        coverageGeneration += 1
+        if !drawsCelContentOffMain { contentPresentation = nil }
     }
 
     // MARK: - Commit
@@ -531,7 +628,10 @@ nonisolated final class StrokeScratch: DabTarget {
         window = grown
         punchedImage = nil
         texturedImage = nil
-        contentPresentation = nil
+        coverageGeneration += 1
+        // An off-main picture carries its own window and footprint, so it stays shown until the
+        // grown window's lands (dropping it would put the un-erased base back for a render).
+        if !drawsCelContentOffMain { contentPresentation = nil }
         return grown
     }
 

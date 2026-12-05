@@ -1037,12 +1037,12 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         manager.currentFrame = cels[1].startFrame
 
         manager.beginInterpolationDrag()
-        XCTAssertTrue(manager.isScrubbingInterpolation, "The drag selects .preview render quality")
+        XCTAssertNotNil(manager.liveEdit?.interpolation, "the drag holds the in-between")
         for step in stride(from: 0.1, through: 0.9, by: 0.1) {
             manager.setInterpolationT(CGFloat(step), forCel: cels[1].id, inLayer: layerID)
         }
         manager.commitInterpolationDrag()
-        XCTAssertFalse(manager.isScrubbingInterpolation, "Release goes back to .full")
+        XCTAssertNil(manager.liveEdit?.interpolation, "release lands it")
         XCTAssertEqual(manager.layers[1].cels[1].interpolation?.t ?? 0, 0.9, accuracy: 1e-9)
 
         manager.undo()

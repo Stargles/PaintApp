@@ -910,6 +910,10 @@ final class VectorEraserHybridLogicTests: XCTestCase {
                 var liveWalk = BrushStamper.LiveWalk(seed: 9)
                 liveWalk.stamp(to: eraserSample, into: scratch, brush: eraserBrush, color: .black, brushSize: 48)
                 liveWalk.finish(into: scratch, brush: eraserBrush, color: .black, brushSize: 48)
+                // Mode 1's window picture is drawn off main (SCHEDULER rule 2): ask, then let it land.
+                scratch.requestCelContentIfStale()
+                let deadline = Date().addingTimeInterval(10)
+                while scratch.hasPendingRender, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
                 let shown = try XCTUnwrap(scratch.renderedCelContent,
                                           "PREMISE: the live scratch resolves a window picture")
                 XCTAssertTrue(scratch.windowRect.contains(CGPoint(x: referenceWindow.midX, y: referenceWindow.midY)),

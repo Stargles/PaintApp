@@ -87,14 +87,18 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
             }
         }
 
-        // Moving bands subclass UIImageView and use the sandwich factory's filter. Their separate
-        // ink layer takes that same filter, so a cel pose drag keeps thin ink visible on both tiers.
+        // The live pair's halves and a transform edit's bands are window-drawn pictures
+        // (`CanvasPictureView`), shrunk filtered by their window draw like a layer's: no image view,
+        // so no Core Animation minification to get wrong, and no canvas-sized bitmap for the server.
         let canvas = try code(at: root.appendingPathComponent("PaintSoftware/Views/CanvasView.swift"))
-        let configuredViews = canvas.map(\.text).joined(separator: "\n")
         XCTAssertEqual(canvas.filter { $0.text.contains("LiveBandView(") }.count, 1)
-        XCTAssertTrue(configuredViews.contains("let view = LiveBandView()\n                Self.configureSandwichView(view)"))
+        XCTAssertTrue(canvas.contains { $0.text.contains("static func makeHalfView() -> CanvasPictureView") },
+                      "the halves are `CanvasPictureView`s (`makeHalfView`)")
         let liveBand = try code(at: root.appendingPathComponent("PaintSoftware/Views/Canvas/LivePicture.swift"))
-        XCTAssertTrue(liveBand.contains { $0.text.contains("ink.minificationFilter = layer.minificationFilter") })
+        XCTAssertFalse(liveBand.contains { $0.text.contains("UIImageView") },
+                       "a band is drawn through window surfaces, never shown as a canvas-sized bitmap")
+        XCTAssertEqual(liveBand.filter { $0.text.contains("= CanvasPictureView()") }.count, 2,
+                       "a band's picture and a mixed cel's ink")
     }
 
     /// **The one deliberate exception, pinned so a sweep does not tidy it into agreement.**

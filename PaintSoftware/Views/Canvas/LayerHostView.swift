@@ -131,9 +131,6 @@ final class LayerHostView: CanvasPlaneView {
         strokeView.windowMoved()
     }
 
-    /// The layers this host's pictures are on screen in — where the host already draws its ink.
-    var drawnLayers: [CALayer] { [bakedImageView.drawnLayer, strokeView.drawnLayer].compactMap { $0 } }
-
     /// Runs when a draw of either picture reaches the screen.
     var onWindowShown: (() -> Void)? {
         didSet {
@@ -193,8 +190,7 @@ final class LayerHostView: CanvasPlaneView {
     /// **The stroke view is told, because blanking is not only a mask — it is permission to stop
     /// rendering.** A canvas-sized vector rasterize for a host that draws nothing is the whole of
     /// TODO (53) reached through the base slot rather than the derived one, and it is what playback
-    /// was spending: see `DeferredVectorRender.Step.blankedByTheComposite` and
-    /// `CanvasManager.sandwichEngagesOnCanvas`. Pushed down rather than read up so that the stroke
+    /// was spending: see `DeferredVectorRender.Step.blankedByTheComposite`. Pushed down rather than read up so that the stroke
     /// view owns one answer instead of reaching into its superview for it.
     func setBlanked(_ blanked: Bool) {
         if blanked {

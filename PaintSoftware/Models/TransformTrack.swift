@@ -535,11 +535,8 @@ struct LayerPose: Equatable {
     /// **Whether this container moves its contents at *any* frame** — `mapping(atFrame:)` asked
     /// without a frame, which is what a decision that must not flip mid-playback has to ask.
     ///
-    /// `CanvasManager.sandwichEngagesOnCanvas` is the caller and the frame-invariance is its whole
-    /// requirement: a predicate that answered per frame would swap the live canvas between Core
-    /// Animation's flat hosts and the compositor as the playhead crossed the frame where a move
-    /// starts, which is the failure `RenderNode.needsCompositorOnCanvas` refuses one line up when it
-    /// declines to consult visibility.
+    /// `CanvasManager.hasContainerPoseInForce` is the caller, and it asks of the document, never of a
+    /// frame, so its answer cannot flip as the playhead crosses the frame where a move starts.
     ///
     /// **It follows `resolvedValues`' precedence component by component**, with `isResting(in:)`'s
     /// tolerance: a keyed component moves the contents when any of its keys leaves rest, an unkeyed

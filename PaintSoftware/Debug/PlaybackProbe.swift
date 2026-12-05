@@ -122,6 +122,7 @@ enum PlaybackProbe {
     /// whole measurement hangs off.
     @MainActor
     static func run(canvasManager: CanvasManager, showEditor: @escaping () -> Void) async {
+        MemoryBudget.attributesPeaks = true   // the report's census names who held the budget at its peak
         let width = intArgument("-probeWidth", default: 4096)
         let height = intArgument("-probeHeight", default: 4096)
         let layerCount = max(1, intArgument("-probeLayers", default: 3))
@@ -173,10 +174,6 @@ enum PlaybackProbe {
         let bakePeak = footprint.peak
 
         let rasterizesBefore = VectorCanvas.totalRasterizations
-        let engagedBeforePlay = canvasManager.sandwichEngagesOnCanvas(
-            tree: canvasManager.renderTree(atFrame: canvasManager.currentFrame))
-
-        var engagedWhilePlaying = false
         var operations: [String] = []
         footprint.sample()
 
@@ -184,12 +181,6 @@ enum PlaybackProbe {
         switch mode {
         case .playback:
             canvasManager.togglePlayback()
-            // Sampled while playing rather than before it, because the predicate reads `isPlaying`
-            // and the whole question this probe was built to settle is whether that clause engages
-            // anything on the device.
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            engagedWhilePlaying = canvasManager.sandwichEngagesOnCanvas(
-                tree: canvasManager.renderTree(atFrame: canvasManager.currentFrame))
             let playEnd = CACurrentMediaTime() + Double(seconds)
             while CACurrentMediaTime() < playEnd {
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -263,8 +254,6 @@ enum PlaybackProbe {
             "failedCount": canvasManager.frameBaker.failedCount,
             "textureBudgetBytes": CompositorBudget.textureBudgetBytes,
             "ringByteBudget": canvasManager.frameBaker.ring.byteBudget,
-            "sandwichEngagedAtRest": engagedBeforePlay,
-            "sandwichEngagedWhilePlaying": engagedWhilePlaying,
             "vectorRasterizesDuringPlayback": rasterizes,
             "eventCount": report.eventCount,
             "traceOverflowed": report.overflowed,
@@ -350,6 +339,14 @@ enum PlaybackProbe {
              "commitMs": burst.commitMs, "cpuMs": burst.cpuMs,
              "spans": burst.spans.map { ["phase": $0.phase, "at": $0.atMs, "ms": $0.ms] }]
         }
+
+        // **Every banner the artist would have seen, and what the memory manager refused or granted past
+        // its budget** (TODO (18): on the iPad A/B notices were on screen only and could not be counted).
+        // Since launch, so per mode: each mode is a launch of its own.
+        json["notices"] = canvasManager.noticesRaised
+        let budget = MemoryBudget.shared
+        json["memory"] = ["refusals": budget.refusals, "overdrafts": budget.overdrafts,
+                          "answerWaits": budget.answerWaits, "census": budget.censusField] as [String: Any]
 
         write(json)
         // The process ending is the caller's completion signal — see this type's header.

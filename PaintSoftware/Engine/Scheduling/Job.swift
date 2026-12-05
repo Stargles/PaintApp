@@ -35,6 +35,14 @@ final class CancelToken: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
 
+    /// **Whose walks these are, for the counts a test reads** (`VectorCanvas.walkTally`): a canvas-sized
+    /// walk is counted under the seam of the job it ran for, so a frame step's pair rebuild is told apart
+    /// from the hosts' own renders. Nothing decides anything by it.
+    enum Seam: Sendable { case unnamed, pairRebuild, bake }
+    let seam: Seam
+
+    init(seam: Seam = .unnamed) { self.seam = seam }
+
     func cancel() {
         lock.lock(); cancelled = true; lock.unlock()
     }
@@ -100,4 +108,61 @@ extension JobClass {
     /// a worker bound with `outsideAJob`, else an answer (main, and a caller of its own). Read by the
     /// memory manager for allocations deep in shared code that cannot be told whose they are.
     static var current: JobClass { JobContext.current?.jobClass ?? outsideAJob ?? .answer }
+}
+
+/// **One piece of work, as the memory manager sees what it holds** — a scheduler job, a latest-wins
+/// rebuild on a queue of its own, one frame of the bake. Memory granted while it runs is the work's
+/// own until it ends; what it keeps past its end (a layer picture the canvas goes on drawing from) is
+/// no longer *in flight*. An answer that holds nothing of its own work and finds nothing to evict waits
+/// for what other work in flight hands back, rather than stacking past the budget (`MemoryBudget`'s
+/// `makeRoomLocked`, TODO (18)); keyed by work, not by thread, because a pool thread outlives every job
+/// it ran and the pictures those jobs kept would otherwise count as the thread's for ever.
+final class WorkLedger: @unchecked Sendable {
+    /// The work running on this thread — set by `Scheduler` around each job, by `run` around work of
+    /// its own, and carried to the threads a walk fans out to (`PixelOps.parallelMap`).
+    @TaskLocal static var current: WorkLedger?
+
+    /// The class of the work — an answer waits only for answers and R2 work, never for a bake.
+    let jobClass: JobClass
+    /// The work this piece runs inside (a job's step inside the job), whose memory it also holds.
+    let parent: WorkLedger?
+    /// **The peak this work was admitted for** (SCHEDULER.md rule 5, `MemoryBudget.withPeak`): every ask
+    /// inside it draws from this first. Read and written under that budget's lock only.
+    var peak: MemoryBudget.Peak?
+    private let lock = NSLock()
+    private var ended = false
+    private var onEnd: [@Sendable (WorkLedger) -> Void] = []
+
+    init(jobClass: JobClass, parent: WorkLedger? = nil) {
+        self.jobClass = jobClass
+        self.parent = parent
+    }
+
+    /// Runs `body` as one piece of work of `jobClass`, inside the work running now if there is one.
+    static func run<Result>(_ jobClass: JobClass = .current, _ body: () throws -> Result) rethrows -> Result {
+        let ledger = WorkLedger(jobClass: jobClass, parent: current)
+        defer { ledger.end() }
+        return try $current.withValue(ledger, operation: body)
+    }
+
+    /// Whether the work is still running.
+    var isOpen: Bool { lock.lock(); defer { lock.unlock() }; return !ended }
+
+    /// Calls `observer` when the work ends; false, and never calls it, if it already has. A memory
+    /// manager that granted inside it registers once, to stop counting what it kept as in flight.
+    func whenEnded(_ observer: @escaping @Sendable (WorkLedger) -> Void) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !ended else { return false }
+        onEnd.append(observer)
+        return true
+    }
+
+    func end() {
+        lock.lock()
+        let observers = ended ? [] : onEnd
+        ended = true
+        onEnd = []
+        lock.unlock()
+        observers.forEach { $0(self) }
+    }
 }

@@ -335,13 +335,17 @@ final class BrushMenuUITests: PaintUITestCase {
             XCTAssertTrue(imported.waitForExistence(timeout: 5))
             if !imported.isSelected { tapWhenHittable(imported, "The imported preset to draw") }
             XCTAssertTrue(imported.isSelected)
-            setBrushSize(app, normalized: CGFloat(59) / 199)
+            // **The size the import gave it, not the slider's** (24 px on both): the probe window below is
+            // about 119 points tall on the owner's landscape screen and a 256 px canvas draws one pixel as
+            // about 3, so a tip over ~38 px loses its ends.
             app.buttons["toolbar.brushButton"].tap()
             XCTAssertTrue(app.scrollViews["brushPanel.groupList"].waitForNonExistence(timeout: 5))
 
             let paper = visiblePaperRect(app, in: canvas)
             let x = Double(paper.midX)
-            let y = Double(paper.minY + paper.height * (index == 0 ? 0.30 : 0.68))
+            // **Both tips at the same spot**, the first undone before the second: one canvas pixel is more
+            // than the 3 points the two drawn sizes may differ by, and two spots round to different pixels.
+            let y = Double(paper.midY)
             let halfWidth = Double(paper.width * 0.13), halfHeight = Double(paper.height * 0.13)
             assertAboveTheDock(app, canvas, dy: y + halfHeight, "the complete imported vertical tip")
             assertBelowTheToolbar(app, canvas, dy: y - halfHeight, "the complete imported vertical tip")
@@ -355,9 +359,15 @@ final class BrushMenuUITests: PaintUITestCase {
             let height = inkedHeight(probe, column: x, from: y - halfHeight, to: y + halfHeight) * Double(canvas.frame.height)
             XCTAssertGreaterThan(width, 2, "The controlled tip has actual painted width")
             XCTAssertGreaterThan(height, 20, "The controlled tip has actual painted height")
+            XCTAssertLessThan(height, 2 * halfHeight * Double(canvas.frame.height) - 2,
+                              "PREMISE: both ends of the tip are inside the probe window, or the height is the window's")
             XCTAssertGreaterThan(height, width * 3, "The drawn photo is the tall narrow staged tip, not a round/default brush")
             dimensions.append((width, height))
             attachScreenshot(XCUIScreen.main, "photo-tip-import-\(index + 1)-drawn-vertical-tip-owner-screen")
+            if index == 0 {
+                tapWhenHittable(app.buttons["sideToolbar.undoButton"], "Undo the first tip's mark")
+                XCTAssertNotNil(waitForPixel(canvas, at: point) { self.isWhitish($0) }, "Undo takes the first mark off the paper")
+            }
         }
         XCTAssertEqual(dimensions.count, 2)
         guard dimensions.count == 2 else { return }

@@ -38,3 +38,33 @@ struct TouchFlag: Equatable {
         return end > time ? end : nil
     }
 }
+
+/// **Whether edits are still arriving, for the frame on screen's bake** — SCHEDULER.md rule 4 ahead of
+/// the work. A whole-frame bake minted in the gap between two edits is cancelled by the second (rule 4),
+/// and at the iPad 9's budget its admission has already evicted a layer memo the next bake walks again.
+///
+/// A lone edit holds nothing: the bake follows at once, as before. Once two edits arrive less than
+/// `burst` apart, the bake waits until none has come for `stretch` times that cadence (at most `burst`),
+/// so a quick run of strokes or Undo taps is baked once, when it stops. A pure value over the caller's clock.
+struct EditCadence: Equatable {
+    /// Edits further apart than this are separate edits, not a run of them; also the longest wait.
+    static let burst = 3.0
+    /// How many of the run's own gaps must pass with no edit before it is over.
+    static let stretch = 1.5
+
+    private var last = -Double.infinity
+    private var gap = Double.infinity
+
+    /// An edit reached the document at `time`.
+    mutating func edit(at time: Double) {
+        gap = time - last
+        last = time
+    }
+
+    /// How much longer the bake of the frame on screen waits at `time`, or nil when it need not.
+    func holdOff(at time: Double) -> Double? {
+        guard gap < Self.burst else { return nil }
+        let end = last + min(gap * Self.stretch, Self.burst)
+        return end > time ? end - time : nil
+    }
+}

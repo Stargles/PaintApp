@@ -3117,11 +3117,8 @@ final class CanvasManager: ObservableObject {
 
     /// **A frame step is a flip, until it settles** — the transport's step buttons, a tap or scrub on
     /// the ruler. True from the step until `frameStepSettleSeconds` pass with no other step, and while
-    /// it is the canvas shows the frame from the bake as it does during playback
-    /// (`sandwichEngagesOnCanvas`): the owner, 2026-11-18, *"frames are already baked, so a step should
-    /// show the baked frame at once"*. Without it every step handed each layer host a new cel to
-    /// rasterize — at the owner's 5000² a second a layer on the iPad 9, and one 95 MiB picture each
-    /// for the render server — and the canvas waited for all of them.
+    /// it is the live pair is not re-minted (`mintSandwichRebuild`) and no under picture is made: the
+    /// owner, 2026-11-18, *"frames are already baked, so a step should show the baked frame at once"*.
     ///
     /// **150 ms, since S1 (SCHEDULER_DESIGN.md §4: "steps stopped 150 ms")** — it was half a second while
     /// the layers' pictures could reach the screen one at a time, and the bake had to stay up long

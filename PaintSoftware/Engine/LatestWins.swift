@@ -112,7 +112,7 @@ final class LatestWins {
             switch lane {
             case .queue(let queue):
                 queue.async { [weak self] in
-                    let landing = work()
+                    let landing = WorkLedger.run { work() }
                     DispatchQueue.main.async { self?.land(landing, minted: generation) }
                 }
             case .scheduler(let scheduler, let key, let jobClass, let name, let group):

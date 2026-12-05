@@ -171,8 +171,7 @@ final class PlaybackTickBench: XCTestCase {
         print("PLAYBACK | layers=\(manager.layers.count) contentEndFrame=\(manager.contentEndFrame) " +
               "canvas=\(Int(Self.canvas.width))x\(Int(Self.canvas.height)) " +
               "resolution=\(manager.renderResolution.rawValue) backend=\(Compositor.backend)")
-        print("PLAYBACK | needsCompositorOnCanvas=\(tree.needsCompositorOnCanvas) " +
-              "sandwichEngages=\(manager.sandwichEngagesOnCanvas(tree: tree))")
+        print("PLAYBACK | needsCompositorOnCanvas=\(tree.needsCompositorOnCanvas)")
         let poses = manager.layerPoses(atFrame: 6)
         print("PLAYBACK | poses at frame 6: \(poses.keys.sorted())")
 
@@ -286,8 +285,7 @@ final class PlaybackTickBench: XCTestCase {
         manager.currentLayerIndex = 0
 
         let tree = manager.renderTree(atFrame: 0)
-        print("PLAYBACK | cel channel: needsCompositorOnCanvas=\(tree.needsCompositorOnCanvas) " +
-              "sandwichEngages=\(manager.sandwichEngagesOnCanvas(tree: tree))")
+        print("PLAYBACK | cel channel: needsCompositorOnCanvas=\(tree.needsCompositorOnCanvas)")
 
         var previews: [Double] = []
         for frame in 0..<Self.frameCount {

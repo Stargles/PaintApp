@@ -118,6 +118,40 @@ final class FrameBakeStoreLogicTests: XCTestCase {
                        "RGBA read back independently — this is the assertion a channel swap fails.")
     }
 
+    /// **The bake writes a composite from its own buffer** (`FrameBakeStore.withBGRABytes`, TODO (18)): a
+    /// composite is already the file's layout, so its bytes are `bgraBytes`' bytes exactly — the copy the
+    /// bake used to make was a second 95 MiB picture at 5000² for nothing — and they are read in place,
+    /// not copied (the provider's data is the buffer: the same address however often it is asked). A
+    /// picture of another layout is not read in place, and the bake copies it as before.
+    func testACompositeIsWrittenFromItsOwnBufferAndTheFileIsTheSame() throws {
+        let manager = try CanvasFixture.chunkingZoo()
+        guard let recipe = manager.makeFrameRecipe(atFrame: 0, includeBackground: true),
+              let composited = recipe.composite() else {
+            return XCTFail("The zoo must composite.")
+        }
+        let inPlace = try XCTUnwrap(FrameBakeStore.withBGRABytes(of: composited) { Array($0) },
+                                    "A composite is the file's layout and is read in place")
+        XCTAssertEqual(inPlace, bgra(composited), "Its own bytes are exactly the copy's")
+        let first = FrameBakeStore.withBGRABytes(of: composited) { $0.baseAddress }
+        let second = FrameBakeStore.withBGRABytes(of: composited) { $0.baseAddress }
+        XCTAssertEqual(first, second, "The provider's data is the picture's buffer, not a fresh copy each time")
+
+        let key = FrameBakeKey(recipe: recipe, renderResolution: .full, backend: .coreGraphics)
+        let store = store()
+        let written = FrameBakeStore.withBGRABytes(of: composited) {
+            store.store(bgra: $0, width: composited.width, height: composited.height, for: key)
+        }
+        guard case .success? = written, let loaded = store.loadDecoded(key)?.makeImage() else {
+            return XCTFail("The frame written in place must store and load")
+        }
+        XCTAssertEqual(bgra(loaded), bgra(composited), "The file is the frame, byte for byte")
+
+        let other = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        XCTAssertNil(FrameBakeStore.withBGRABytes(of: other) { _ in true }, "Another layout is copied, not read in place")
+    }
+
     /// The file's own shape: the header is 64 bytes, it starts `PBK2`, it names both levels' sizes, and
     /// it carries the key it was written for.
     func testTheHeaderIsSixtyFourBytesAndNamesItsKeyAndBothLevels() throws {

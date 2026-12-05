@@ -829,7 +829,7 @@ final class InterpolationGuideLogicTests: XCTestCase {
         XCTAssertEqual(told, 6, "the canvas was told on every tick")
         XCTAssertEqual(try soleGuide(manager).samples, before.samples, "the registry waits for the lift")
         XCTAssertNotEqual(manager.visibleGuideStrokes.first?.samples, before.samples, "the overlay draws the held guide")
-        XCTAssertTrue(manager.isScrubbingInterpolation, "the compositor stands down while the drag is held")
+        XCTAssertNotNil(manager.liveEdit?.interpolation, "the drag is held")
         let held = try shownInBetween(manager)
         XCTAssertNotEqual(held, resting, "the in-between under the drag follows the held guide")
 

@@ -1130,19 +1130,14 @@ final class SandwichLogicTests: XCTestCase {
         return manager
     }
 
-    /// **The behaviour change, as pixels.** Until 2026-08-29 `isSandwichEngaged` refused whenever any
-    /// layer's active cel carried a recipe, so the artist's blend modes, effects and mask clipping
-    /// were silently off on every in-between (KEYFRAMES §10). `renderSources` hands every flatten its
-    /// `DerivedCelContent` now, so the composite contains the in-between and the refusal has nothing
-    /// left to protect.
+    /// **An in-between is composited with its blend mode** (KEYFRAMES §10): `renderSources` hands every
+    /// flatten its `DerivedCelContent`, so the composite contains the in-between.
     ///
-    /// Three claims, in the order they would fail if this regressed:
+    /// Two claims, in the order they would fail if this regressed:
     ///
-    /// 1. The predicate engages. A document with a blend mode and an in-between under the playhead is
-    ///    exactly the case the removed clause refused.
-    /// 2. The in-between is *in* the composite — the same picture with the recipe taken off is a
+    /// 1. The in-between is *in* the composite — the same picture with the recipe taken off is a
     ///    different picture, so this is not asserting about an empty layer.
-    /// 3. The blend actually reached it, at one exact pixel. See `inBetweenOverBackdrop` for why the
+    /// 2. The blend actually reached it, at one exact pixel. See `inBetweenOverBackdrop` for why the
     ///    green channel is a clean discriminator.
     @MainActor
     func testAnInBetweenUnderABlendModeCompositesBlendedRatherThanFallingBack() throws {
@@ -1151,8 +1146,6 @@ final class SandwichLogicTests: XCTestCase {
 
         let tree = manager.renderTree(atFrame: 5)
         XCTAssertTrue(tree.needsCompositorOnCanvas, "Setup: a multiply layer needs the compositor")
-        XCTAssertTrue(manager.sandwichEngagesOnCanvas(tree: tree),
-                      "An in-between under the playhead must no longer take the compositor off the canvas")
 
         guard let requests = manager.makeSandwichRecipe(atFrame: 5, activeLayerIndex: 1)?.resolve(),
               let multiplied = Compositor.composite(requests.full) else {
@@ -1200,58 +1193,6 @@ final class SandwichLogicTests: XCTestCase {
                              "Control: source-over puts cyan's green on screen, which is the fallback picture")
         XCTAssertEqual(blended[1], 0, "multiply(cyan, red) has no green at any alpha — this is the blend")
         XCTAssertEqual(blended[2], 0, "…and no blue")
-    }
-
-    /// The same claim for an **effect** and for a **mask**, which are the other two things the removed
-    /// clause was silently switching off — and the mask is the one KEYFRAMES §10 does not name and
-    /// `isSandwichEngaged` calls the more visible loss: `updateSandwich`'s disengage branch also calls
-    /// `host.setContentMask(nil)`, so §6.4's clipping came off the canvas on every in-between frame.
-    ///
-    /// Asserted through `needsCompositorOnCanvas` and the predicate rather than through pixels: the
-    /// composite's own correctness for effects and masks is `EffectLayerLogicTests`' and
-    /// `MaskParityLogicTests`' subject, and what is new here is only *whether the canvas asks for it*.
-    @MainActor
-    func testAnAdjustmentLayerAlsoEngagesOnAnInBetween() throws {
-        let cases: [(String, (CanvasManager) -> Void)] = [
-            // A grade is a `.value` layer in effect mode — `setLayerEffect` refuses any other kind —
-            // so the adjustment layer is added rather than set on an existing one.
-            ("an adjustment layer", {
-                $0.addValueLayer(effect: .brightnessContrast(Effect.BrightnessContrast(brightness: 1.6)))
-            }),
-            ("a blend mode", { $0.setLayerBlendMode(layerIndex: 1, to: .screen) }),
-        ]
-        for (what, prepare) in cases {
-            let manager = try inBetweenOverBackdrop()
-            prepare(manager)
-            let tree = manager.renderTree(atFrame: 5)
-            XCTAssertTrue(tree.needsCompositorOnCanvas, "Setup: \(what) needs the compositor")
-            XCTAssertTrue(manager.sandwichEngagesOnCanvas(tree: tree),
-                          "\(what) must reach the canvas on an in-between frame")
-        }
-    }
-
-    /// **What the removal did not take with it.** The two gestures that draw outside every cel still
-    /// refuse, and a document with nothing to composite still never engages — the containment.
-    @MainActor
-    func testTheEngagementClausesThatSurvivedTheRemoval() throws {
-        let plain = stack(3)
-        XCTAssertFalse(plain.sandwichEngagesOnCanvas(tree: plain.renderTree(atFrame: 0)),
-                       "A document with no blend, effect, mask or node stays on Core Animation's path")
-
-        let manager = try inBetweenOverBackdrop()
-        manager.setLayerBlendMode(layerIndex: 1, to: .multiply)
-        let tree = manager.renderTree(atFrame: 5)
-        XCTAssertTrue(manager.sandwichEngagesOnCanvas(tree: tree), "Baseline")
-
-        // The interpolation slider writes `t` per tick and the derivation is in the key, so every
-        // tick would otherwise be an ARAP evaluation and three canvas-sized composites. The clause is
-        // the drag, not the frame — see `sandwichEngagesOnCanvas` and PERFORMANCE.md §7.
-        manager.beginInterpolationDrag()
-        XCTAssertFalse(manager.sandwichEngagesOnCanvas(tree: tree),
-                       "The compositor comes off for the scrub gesture, not for the frames it lands on")
-        manager.commitInterpolationDrag()
-        XCTAssertTrue(manager.sandwichEngagesOnCanvas(tree: tree),
-                      "…and is back the instant the drag commits")
     }
 
     /// **The key that has to move with it, and the reason removing the clause was not a one-line

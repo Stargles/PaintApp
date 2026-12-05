@@ -153,6 +153,16 @@ enum VectorRenderCache {
         return live.filter { $0.nextUse == .unlikely }.reduce(0) { $0 + $1.bytes }
     }
 
+    /// How many canvases a host is showing or keeping for the next touch (`pin`) — the layer pictures
+    /// on screen, `layers:`'s first term on `canvas.host`.
+    static var pinnedCount: Int {
+        lock.lock()
+        pruneLocked()
+        let pinned = records.values.filter { $0.pins > 0 }.map(\.entry)
+        lock.unlock()
+        return pinned.filter { $0.bytes > 0 }.count
+    }
+
     /// How many live canvases are holding a memoized render, shown or not.
     static var entryCount: Int {
         lock.lock()

@@ -46,7 +46,8 @@ final class PlaycheckGateUITests: PaintUITestCase {
             + " census=\(readField(app, "census:")) by=\(readField(app, "handedBy:")) budget=\(readField(app, "budget:"))"
             + " draws=\(readField(app, "draws:")) r1late=\(readField(app, "r1late:")) r1lateBy=\(readField(app, "r1lateBy:"))"
             + " gap=\(readField(app, "gap:")) grants=\(readField(app, "grantsBy:"))"
-            + " undo=\(readField(app, "undo:"))"
+            + " undo=\(readField(app, "undo:")) peakBy=\(readField(app, "peakBy:")) overdraftBy=\(readField(app, "overdraftBy:"))"
+            + " overdrafts=\(readField(app, "overdrafts:")) mainAsks=\(readField(app, "mainAsks:"))"
         phases.append(line)
         print("PLAYCHECK " + line)
         XCTAssertEqual(app.state, .runningForeground, "the app left the foreground during \(name)")
@@ -193,6 +194,43 @@ final class PlaycheckGateUITests: PaintUITestCase {
         Thread.sleep(forTimeInterval: 2)
         attachScreenshot(XCUIScreen.main, "playcheck-zoomed")
         phase(app, "zoom in and out")
+
+        // TODO (18): an effect switched on and back off on the current layer — the owner's HSV → Normal.
+        // The canvas answers each pick (nothing canvas-sized on the main thread: `maskMain:`), and under
+        // the grade and back at Normal every frame is baked again within the bound.
+        let maskMainBefore = readField(app, "maskMain:")
+        pickLayerBlendMode(app, layerIndex: 0, "hsvshift")
+        let gradedStart = Date()
+        let gradedSettled = XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in self.bakeBarValue(app) == "" }, object: nil)], timeout: 30) == .completed
+        print(String(format: "PLAYCHECK effect: under HSV, bars %@ in %.1f s — bar \"%@\" bake=%@ budget=%@ grantsBy=%@ heldBy=%@ refusedBy=%@",
+                     gradedSettled ? "settled" : "NOT settled", Date().timeIntervalSince(gradedStart),
+                     bakeBarValue(app), readField(app, "bake:"), readField(app, "budget:"), readField(app, "grantsBy:"),
+                     readField(app, "heldBy:"), readField(app, "refusedBy:")))
+        attachScreenshot(XCUIScreen.main, "playcheck-hsv")
+        if !gradedSettled {
+            // How late, not only that it was: the bound is asserted below, the rest is evidence for the triage.
+            let late = XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+                predicate: NSPredicate { _, _ in self.bakeBarValue(app) == "" }, object: nil)], timeout: 60) == .completed
+            print(String(format: "PLAYCHECK effect: under HSV, bars %@ by %.1f s", late ? "settled" : "still NOT settled",
+                         Date().timeIntervalSince(gradedStart)))
+        }
+        XCTAssertTrue(gradedSettled, "under HSV every frame is baked again within 30 s — bar \"\(bakeBarValue(app))\" "
+                      + "bake=\(readField(app, "bake:")) budget=\(readField(app, "budget:")) refusedBy=\(readField(app, "refusedBy:"))")
+        pickLayerBlendMode(app, layerIndex: 0, "normal")
+        let started = Date()
+        let settledBars = NSPredicate { _, _ in self.bakeBarValue(app) == "" }
+        let barsSettled = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settledBars, object: nil)],
+                                         timeout: 30) == .completed
+        print(String(format: "PLAYCHECK effect: back at Normal, bars %@ in %.1f s — bar \"%@\" bake=%@",
+                     barsSettled ? "settled" : "NOT settled", Date().timeIntervalSince(started),
+                     bakeBarValue(app), readField(app, "bake:")))
+        attachScreenshot(XCUIScreen.main, "playcheck-effect-off")
+        XCTAssertTrue(barsSettled, "back at Normal every frame is baked again within 30 s — bar \"\(bakeBarValue(app))\" "
+                      + "bake=\(readField(app, "bake:")) budget=\(readField(app, "budget:")) waitFail=\(readField(app, "waitFail:"))")
+        XCTAssertEqual(readField(app, "maskMain:"), maskMainBefore,
+                       "an effect's mask is resolved off the main thread — last at \(readField(app, "maskMainAt:"))")
+        phase(app, "effect on and off")
 
         // TODO.md queue (13): nothing in the routine may raise a notice but an undo's own report.
         let notices = readField(app, "notices:").split(separator: ";").map(String.init)

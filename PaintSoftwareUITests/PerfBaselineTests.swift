@@ -4864,7 +4864,7 @@ final class PerfBaselineTests: XCTestCase {
 
     // MARK: - Engaging the compositor on an in-between (KEYFRAMES §10)
 
-    /// **What removing `isSandwichEngaged`'s interpolation clause costs, per in-between frame.**
+    /// **What compositing an in-between costs, per in-between frame.**
     ///
     /// The clause takes the compositor off the live canvas whenever any layer's active cel carries a
     /// recipe, so the artist loses blend modes, effects and mask clipping on every in-between. The

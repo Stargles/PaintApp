@@ -49,6 +49,11 @@ final class FrameBaker {
     /// live canvas's own rebuilds are untouched.
     static var compositeDelay: TimeInterval = 0
 
+    /// A development seam: a bake minted while this is set comes back from its composite with
+    /// nothing, as a composite that fails for a reason other than the budget does. Read at mint time
+    /// with `compositeDelay`. Main-thread test state, restored in `tearDown`.
+    static var compositeFails = false
+
     /// How far ahead of the playhead a baked frame is also decoded into the ring.
     ///
     /// §3.5: *"A small decoded ring holds the frames just ahead of the playhead… Play never decodes
@@ -213,6 +218,19 @@ final class FrameBaker {
         frameObservers[ObjectIdentifier(owner)] = FrameObserver(owner: owner, body: body)
     }
 
+    /// **Calls `body` on the main actor each time the loop goes idle** (`reportIdleIfDone`), keyed by
+    /// owner and self-pruning as `observeFrameFinished` is — the app's listener beside the tests' `onIdle`
+    /// slot: a canvas whose hidden live pair the bake took makes it again once the bake has nothing left.
+    func observeIdle(_ owner: AnyObject, _ body: @escaping () -> Void) {
+        idleObservers[ObjectIdentifier(owner)] = IdleObserver(owner: owner, body: body)
+    }
+
+    private struct IdleObserver {
+        weak var owner: AnyObject?
+        let body: () -> Void
+    }
+    private var idleObservers: [ObjectIdentifier: IdleObserver] = [:]
+
     /// Stops `owner` listening. Not needed for correctness — a dead owner prunes itself — but a
     /// consumer that wants to stop while it is still alive has no other way to say so.
     func stopObservingFrameFinished(_ owner: AnyObject) {
@@ -255,6 +273,71 @@ final class FrameBaker {
     private(set) var failedCount = 0
     /// Bakes the one budget turned back to be tried again (`Outcome.deferred`).
     private(set) var deferredCount = 0
+
+    /// **The strips are cut to the room there is** (rule: limits are read from the machine): the frame
+    /// itself, and **every source it resolves, whole** — a strip draws its band of each cel's one
+    /// full-frame picture (the vector memo, `PixelOps.rasterizeUncached`), and those pictures stay for
+    /// the next strip so no cel is walked twice — come first; the strips' working set (a graded frame's
+    /// GPU textures above all) takes what is left, never more than `ceiling`, never less than a quarter
+    /// frame. Priced as the frame and one leaf, a graded 5000² frame of five layers asked for 192 MiB of
+    /// strip textures over 476 MiB of memos and was refused part-way through every strip, retried for
+    /// ever (TODO (18), MEASURED: 100 retries in 30 s under HSV; `BakeStripWalkLogicTests`). Same
+    /// bytes whatever the strips (`StripedCompositeLogicTests`). A source already in memory is counted
+    /// again — the strips come out shorter than they could, never refused for it.
+    nonisolated static func stripBudget(for recipe: FrameRecipe, ceiling: Int) -> Int {
+        let frameBytes = CompositorBudget.textureBytes(for: recipe.canvasSize)
+        let wholes = 1 + ChunkedCompositor.sourceIndices(of: recipe.tree, maskStacks: recipe.maskStacks).count
+        let room = min(ceiling, max(frameBytes / 4, MemoryBudget.shared.roomForLaterWork - wholes * frameBytes))
+        let rows = stripRowPrice(of: recipe)
+        return room / rows.held * rows.planned
+    }
+
+    /// **What a strip holds of each row, against what the strip plan prices a row at** — in quarter
+    /// canvas rows. The plan (`ChunkedCompositor.affordableRows`) prices a row as the sources, the
+    /// carried accumulators and the walk's textures. Since everything a strip holds is held in the one
+    /// budget (TODO (18)), a strip also holds, per row: on the GPU each source's upload beside its band
+    /// picture, the upload's staging copy and the readback (`MetalCompositor.attempt`); on the CPU the
+    /// strip's picture and the walk's copies (`CoreGraphicsCompositor.workingFrames`); and for every
+    /// masked node its resolve — the coverage, the source's bytes and the ink's composite
+    /// (`MaskResolver`), and on the GPU the mask's texture. The strips are cut to what is held, so a
+    /// strip that was planned to fit is not refused part-way, every strip, for ever.
+    nonisolated static func stripRowPrice(of recipe: FrameRecipe) -> (held: Int, planned: Int) {
+        let tree = recipe.tree
+        let sources = ChunkedCompositor.sourceIndices(of: tree, maskStacks: recipe.maskStacks).count
+        let planned = 4 * (ChunkedCompositor.minimumSources(for: tree, maskStacks: recipe.maskStacks)
+                           + ChunkedCompositor.carriedTextures + tree.peakCompositeTextures)
+        func maskedNodes(_ nodes: [RenderNode]) -> Int {
+            nodes.reduce(0) { sum, node in
+                guard case .node(_, let inputs) = node.content else { return sum + (node.masks.isEmpty ? 0 : 1) }
+                return sum + (node.masks.isEmpty ? 0 : 1) + inputs.reduce(0) { $0 + maskedNodes($1) }
+            }
+        }
+        let masks = maskedNodes(tree)
+        let held = ChunkedCompositor.resolvedBackend(for: tree) == .metal
+            ? 4 * (2 * sources + tree.peakCompositeTextures + 2) + 11 * masks
+            : 4 * (sources + 1 + CoreGraphicsCompositor.workingFrames(of: tree, paperInBackdrop: recipe.background != nil))
+                + 10 * masks
+        return (max(held, planned), planned)
+    }
+
+    /// **Where the loop is, for `canvas.host`'s census** (`bake:`): the last step it took and the
+    /// counters — so a stalled bake names whether it is waiting for room, gated, idle or compositing.
+    nonisolated static var censusLine: String { censusLock.lock(); defer { censusLock.unlock() }; return censusStep }
+    nonisolated private static let censusLock = NSLock()
+    /// The last frame that failed for good, and how — `lf` in the census line.
+    private var lastFailure = "none"
+    nonisolated(unsafe) private static var censusStep = "none"
+    /// `MemoryBudget.waitForRoom`, with the wait named in the census while it lasts.
+    nonisolated static func waitForRoom(_ bytes: Int, frame: Int) -> Bool {
+        noteStep("wait\(frame)")
+        let room = MemoryBudget.shared.waitForRoom(bytes)
+        noteStep(room ? "comp\(frame)" : "nowait\(frame)")
+        return room
+    }
+    nonisolated static func noteStep(_ step: String) { censusLock.lock(); censusStep = step; censusLock.unlock() }
+    private func noteStep(_ step: String) {
+        Self.noteStep("\(step),b\(bakedCount),d\(dedupedCount),f\(failedCount),r\(deferredCount),lf\(lastFailure)")
+    }
 
     /// The last thing the store refused, for a diagnostic. Cleared by `reset()`.
     private(set) var lastWriteFailure: FrameBakeStore.WriteFailure?
@@ -490,7 +573,10 @@ final class FrameBaker {
     ///
     /// See `syncDirty()` for what "work out" means and what it deliberately cannot see.
     func noteDocumentChanged() {
-        syncDirty()
+        if syncDirty() {
+            editCadence.edit(at: CACurrentMediaTime())
+            cancelStaleBake()
+        }
         kick()
     }
 
@@ -561,6 +647,7 @@ final class FrameBaker {
         // whole-frame composite (5.3–8.8 s at the owner's 5000² on the iPad 9) of a picture the
         // canvas is not showing while the artist edits; it looks again when the gate has settled.
         guard !Scheduler.shared.touchHeld else {
+            noteStep("gate")
             lookAgainWhenTheGateSettles()
             return nil
         }
@@ -583,11 +670,23 @@ final class FrameBaker {
             // Nothing left to composite. The ring's own walk is not behind this loop any more
             // (`topUpRing`), so idle is both of them stopped.
             bakeIsIdle = true
+            noteStep("idle")
             reportIdleIfDone()
             return nil
         }
 
         bakeIsIdle = false
+        // **Rule 4 ahead of the work: the frame on screen is not re-baked while edits keep arriving.**
+        // It is shown live meanwhile; a bake minted in the gap between two edits is cancelled by the
+        // second, and at the iPad 9 budget its admission has already evicted a layer memo the next bake
+        // walks again (MEASURED, `RapidUndoSurfaceUITests`: 30–34 walks for twenty edits, base 23).
+        if exportFocus == nil, frame == manager.currentFrame,
+           let wait = editCadence.holdOff(at: CACurrentMediaTime()) {
+            noteStep("quiet\(frame)")
+            lookAgainWhenEditsGoQuiet(after: wait)
+            return nil
+        }
+        noteStep("mint\(frame)")
         // Step 1, on the main actor and O(layers) with no pixel work — RENDER §3.2's whole seam.
         // Nothing proportional to canvas area may join these two lines.
         guard let recipe = Self.recipe(manager, atFrame: frame) else {
@@ -600,22 +699,36 @@ final class FrameBaker {
         let resolution = manager.renderResolution
         let budget = budgetBytes
         let delay = Self.compositeDelay
+        let fails = Self.compositeFails
         let wantsRing = Self.isWithin(ringLookahead, of: playhead, frame: frame,
                                       direction: direction)
         let level = displayLevel
         let frames = framesByDigest
         let adopting = adoptable.flatMap { $0.frames.contains(frame) ? ($0.root, $0.token) : nil }
+        // SCHEDULER.md rule 4: an edit that moves this frame's key while the composite runs cancels it
+        // (`cancelStaleBake`), and the work stops at its next checkpoint or element.
+        let token = CancelToken(seam: .bake)
+        let bakeKey = FrameBakeKey(recipe: recipe, renderResolution: resolution)
+        inFlight = InFlight(frame: frame, key: bakeKey, token: token)
+        // Let go of as soon as the composite is made (`RecipeHold`).
+        let hold = RecipeHold(recipe)
 
         return { [weak self, store] in
           // Step 2 runs as R3 (SCHEDULER.md): every canvas-sized allocation in it — the leaves'
           // renders, the composite's pictures, the decode for the ring — asks the one budget in the
-          // `.later` lane, which evicts only what is kept in case and otherwise waits for room.
+          // `.later` lane, which evicts only what is kept in case and otherwise waits for room. Bound
+          // as a job of that class so the leaves' walks and the strips' checkpoints see the token.
+          JobContext.$current.withValue(JobContext(token: token, jobClass: .later, scheduler: .shared)) {
           JobClass.$outsideAJob.withValue(.later) { () -> (() -> Void) in
             // Step 2, off the main actor. Every value read here was frozen at mint time.
-            let key = FrameBakeKey(recipe: recipe, renderResolution: resolution)
+            let key = bakeKey
             // Two frames is the step's peak: the picture and one leaf, then the picture and its BGRA
             // copy, then that copy and the encode's few tiles — each pair let go before the next is made.
-            let frameBytes = CompositorBudget.textureBytes(for: recipe.canvasSize)
+            let frameBytes = CompositorBudget.textureBytes(for: hold.recipe!.canvasSize)
+            // The picture, and one leaf while any must be drawn: the copy for the file is gone
+            // (`FrameBakeStore.withBGRABytes`), so a frame whose leaves all stand asks for the picture
+            // alone — asking for two evicted a layer's memo per bake that the next bake walked again.
+            let roomBytes = frameBytes * (StripedCompositor.coldLeafCount(hold.recipe!) > 0 ? 2 : 1)
             var refusedPartWay = false
             let cached = wantsRing ? store.read(key, level: level) : nil
             var decoded = cached?.frame
@@ -627,25 +740,48 @@ final class FrameBaker {
             } else if let adopting, store.adopt(frame: frame, from: adopting, as: key) {
                 // The frame is what the saved package holds and a kept picture of it exists.
                 outcome = .adopted
-            } else if !MemoryBudget.shared.waitForRoom(2 * frameBytes) {
+            } else if !FrameBaker.waitForRoom(roomBytes, frame: frame) {
                 // R3 waits before it starts, holding nothing; still no room is a retry, not a failure.
                 outcome = .deferred
-            } else if let converted = PlaybackTrace.span(.bakeComposite, {
-                () -> (pixels: (bytes: [UInt8], width: Int, height: Int), grant: MemoryBudget.Grant)? in
+            } else if let converted = PlaybackTrace.span(.bakeComposite, { () -> BakePixels? in
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
                 let refusedBefore = MemoryBudget.shared.refusals
                 // The composite is converted and let go here, before the encode allocates.
-                guard let image = recipe.composite(budgetBytes: budget),
-                      let grant = MemoryBudget.shared.admit(image.width * image.height * 4),
-                      let pixels = FrameBakeStore.bgraBytes(image) else {
+                let made = fails ? nil : hold.recipe.flatMap {
+                    $0.composite(budgetBytes: Self.stripBudget(for: $0, ceiling: budget))
+                }
+                // The leaves' pictures the recipe froze go with it, before the copy below asks for room:
+                // while the recipe held them, evicting their memos freed nothing, so the copy's admission
+                // evicted every layer's memo in turn and the next bake walked them all again (MEASURED,
+                // `RapidUndoSurfaceUITests`: four evictions per bake, grants unmoved by each).
+                hold.recipe = nil
+                guard let image = made else {
                     refusedPartWay = MemoryBudget.shared.refusals != refusedBefore
+                    FrameBaker.noteStep("compnil\(frame),refused\(refusedPartWay)")
                     return nil
                 }
-                return (pixels, grant)
+                // The composite is written from its own buffer when it is already the file's layout —
+                // every `StripedCompositor` picture — and copied only when it is not.
+                if FrameBakeStore.withBGRABytes(of: image, { _ in true }) == true { return .inPlace(image) }
+                guard let grant = MemoryBudget.shared.admit(image.width * image.height * 4),
+                      let pixels = FrameBakeStore.bgraBytes(image) else {
+                    refusedPartWay = MemoryBudget.shared.refusals != refusedBefore
+                    FrameBaker.noteStep("bgranil\(frame),refused\(refusedPartWay)")
+                    return nil
+                }
+                return .copied(pixels, grant)
             }) {
-                defer { converted.grant.release() }
-                switch PlaybackTrace.span(.bakeWrite, {
-                    store.store(pixels: converted.pixels, for: key, playhead: playhead, frames: frames)
+                defer { if case .copied(_, let grant) = converted { grant.release() } }
+                switch PlaybackTrace.span(.bakeWrite, { () -> Result<Int, FrameBakeStore.WriteFailure> in
+                    switch converted {
+                    case .copied(let pixels, _):
+                        return store.store(pixels: pixels, for: key, playhead: playhead, frames: frames)
+                    case .inPlace(let image):
+                        return FrameBakeStore.withBGRABytes(of: image) {
+                            store.store(bgra: $0, width: image.width, height: image.height, for: key,
+                                        playhead: playhead, frames: frames)
+                        } ?? .failure(.unreadableImage)
+                    }
                 }) {
                 case .success:
                     outcome = .baked
@@ -669,15 +805,70 @@ final class FrameBaker {
             return {
                 PlaybackTrace.span(.renderLanded) {
                     guard let self else { return }
+                    if self.inFlight?.token === token { self.inFlight = nil }
                     if let decoded { self.ring.insert(decoded, for: self.ringName(key, level)) }
                     self.finish(frame: frame, key: key, outcome: outcome)
                 }
             }
           }
+          }
         }
     }
 
+    /// A composite ready to write: its own buffer, or a copy in the file's layout and the grant it holds.
+    private enum BakePixels {
+        case inPlace(CGImage)
+        case copied((bytes: [UInt8], width: Int, height: Int), MemoryBudget.Grant)
+    }
+
+    /// The composite the worker is running, as minted — what `cancelStaleBake` compares against.
+    private struct InFlight {
+        let frame: Int
+        let key: FrameBakeKey
+        let token: CancelToken
+    }
+
+    /// **The recipe a bake composites, held so it can be let go of mid-closure** — its leaves freeze
+    /// each layer's memo (`VectorCanvas.Frozen`), and a closure's own capture lives to its end.
+    private final class RecipeHold: @unchecked Sendable {
+        var recipe: FrameRecipe?
+        init(_ recipe: FrameRecipe) { self.recipe = recipe }
+    }
+    private var inFlight: InFlight?
+
+    /// Bakes cancelled because an edit moved their frame's key while they ran — for tests and the census.
+    private(set) var staleCancelledCount = 0
+
+    /// **SCHEDULER.md rule 4 for the bake: a composite made stale by a newer edit is cancelled, not
+    /// finished.** A bake minted between two strokes parks at its next checkpoint when the pen comes down
+    /// (rule 3), and before this it resumed after the lift and finished the picture of a document the
+    /// artist had already changed — walking every leaf the one budget had evicted meanwhile, and the
+    /// edited layer's frozen copy whole because its live canvas had moved on, for a file `finish` then
+    /// re-dirtied (MEASURED, `RapidUndoSurfaceUITests` at the iPad 9 budget, 5000² × 5 layers: ~5 walks
+    /// per stale bake). Called after a sweep that marked something; the key is minted only then, so a
+    /// pass that changed nothing costs nothing. The cancelled composite comes back nil, which `finish`
+    /// already treats as cancelled work: the frame stays dirty and the loop mints it again.
+    private func cancelStaleBake() {
+        guard let inFlight, !inFlight.token.isCancelled else { return }
+        guard currentKey(atFrame: inFlight.frame) != inFlight.key else { return }
+        inFlight.token.cancel()
+        staleCancelledCount += 1
+    }
+
     private var gateRetryArmed = false
+    private var editCadence = EditCadence()
+    private var quietRetryArmed = false
+
+    /// One deferred `kick` for the moment a burst of edits has been quiet long enough.
+    private func lookAgainWhenEditsGoQuiet(after wait: TimeInterval) {
+        guard !quietRetryArmed else { return }
+        quietRetryArmed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self else { return }
+            self.quietRetryArmed = false
+            self.kick()
+        }
+    }
 
     /// One deferred `kick` however many passes find the gate closed.
     private func lookAgainWhenTheGateSettles() {
@@ -802,6 +993,10 @@ final class FrameBaker {
     private func reportIdleIfDone() {
         guard bakeIsIdle, ringIsIdle, !ringFilling, reading == nil else { return }
         onIdle?()
+        for (id, observer) in idleObservers {
+            guard observer.owner != nil else { idleObservers[id] = nil; continue }
+            observer.body()
+        }
     }
 
     /// Takes one decoded frame in and walks on — **but only if the ring took it**. A missing or
@@ -868,6 +1063,10 @@ final class FrameBaker {
         // **Only when something reached disk**, and only on a key that mints. A frame whose write or
         // composite failed is marked clean as it always was: re-dirtying a frame that cannot be baked
         // is a spin, and the failure is already counted and reported.
+        let landed = String(describing: outcome).filter { !$0.isWhitespace }
+        // The step the worker last named (`compnil…`, `bgranil…`), before this landing replaces it.
+        let workerStep = Self.censusLine.prefix { $0 != "," }
+        noteStep("land\(frame)=\(landed.prefix { $0 != "(" })")
         if case .deferred = outcome {
             deferredCount += 1
             ringWalk = nil
@@ -875,8 +1074,19 @@ final class FrameBaker {
             return
         }
         let current = currentKey(atFrame: frame)
-        if outcome.isOnDisk, let current, current != key {
+        if let current, current != key {
             bakeQueue.markDirty(frame..<(frame + 1))
+            // **A failure of a picture nobody wants any more is cancelled work, not a failure**
+            // (SCHEDULER.md rule 4). The edit that moved the key left the frame dirty, and marking it
+            // clean here discarded that edit: TODO (18)'s stall — a graded frame's composite, minted
+            // before the artist switched back to Normal, came back nil, and the frame was never baked
+            // under the key it had again (MEASURED: `lf0=compositeFailed`, the bar stuck on frame 1).
+            // Only a key that is still current can spin, so only that one is marked clean below.
+            if !outcome.isOnDisk {
+                ringWalk = nil
+                kick()
+                return
+            }
         } else {
             bakeQueue.markClean(frame)
         }
@@ -892,10 +1102,12 @@ final class FrameBaker {
             adoptedCount += 1
             record(frame: frame, key: key)
         case .writeFailed(let failure):
+            lastFailure = "\(frame)=\(landed)"
             failedCount += 1
             lastWriteFailure = failure
             forget(frame: frame)
         case .compositeFailed:
+            lastFailure = "\(frame)=\(landed)/" + workerStep
             failedCount += 1
             forget(frame: frame)
         case .deferred:
@@ -998,8 +1210,10 @@ final class FrameBaker {
     ///    recipe** — retiming one moves no other cel, so `touchedACel` stays false and the gate below
     ///    returns before this loop runs. The recipe is stamped in `CelStamp` instead, where tier 1
     ///    marks exactly the in-between's own span.
-    func syncDirty() {
-        guard let manager else { return }
+    /// Answers whether it marked anything.
+    @discardableResult
+    func syncDirty() -> Bool {
+        guard let manager else { return false }
         let structure = StructuralStamp(manager)
         let cels = Self.celStamps(manager)
         defer {
@@ -1014,13 +1228,13 @@ final class FrameBaker {
         guard let previousStructure = lastStructure, let previousCels = lastCels else {
             // The first sweep. Nothing has been baked and nothing is known, so everything wants one.
             bakeQueue.markAllDirty()
-            return
+            return true
         }
 
         guard structure == previousStructure else {
             bakeQueue.markAllDirty()
             adoptable = nil
-            return
+            return true
         }
 
         var touchedACel = false
@@ -1054,13 +1268,14 @@ final class FrameBaker {
             }
         }
 
-        guard touchedACel else { return }
+        guard touchedACel else { return false }
         for layer in cels {
             for stamp in layer where stamp.isDerived {
                 bakeQueue.markDirty(stamp.span)
                 dropAdoptable(stamp.span)
             }
         }
+        return true
     }
 
     // MARK: - The two stamps

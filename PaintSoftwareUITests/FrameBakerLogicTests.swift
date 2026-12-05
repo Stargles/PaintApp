@@ -39,6 +39,7 @@ final class FrameBakerLogicTests: XCTestCase {
         Compositor.backend = Compositor.defaultBackend
         MaskResolver.clearCache()
         CompositeProbe.end()
+        FrameBaker.compositeFails = false
         super.tearDown()
     }
 
@@ -592,6 +593,30 @@ final class FrameBakerLogicTests: XCTestCase {
                        "The loop must settle — the edit is baked, not merely re-marked forever.")
         XCTAssertEqual(baker.keyByFrame[0], baker.currentKey(atFrame: 0),
                        "Frame 0 must end up naming the file for the picture the document actually has.")
+    }
+
+    /// **TODO (18): a bake that fails for a key the artist has already moved away from leaves the frame
+    /// dirty.** HSV Shift on, then Normal: the graded frame's composite, minted before the switch, came
+    /// back nil, and the loop marked the frame clean — the bar stayed on it for ever. A failure under
+    /// the key that is still current is marked clean (an unwritable disk must not spin); a failure
+    /// under a stale one is cancelled work, and the frame bakes under the key it has now.
+    func testAFailureOfAStaleBakeLeavesTheFrameDirtyAndItIsBakedUnderItsCurrentKey() {
+        let manager = perFrameDocument(frames: 3)
+        let baker = makeBaker(manager)
+        // The mint this first kick makes is frame 0's, and it is the one that fails.
+        FrameBaker.compositeFails = true
+        baker.noteDocumentChanged()
+        FrameBaker.compositeFails = false
+        CanvasFixture.setBakedContent(manager, layerIndex: 0, frame: 0,
+                                      CanvasFixture.solidImage(.blue, rect: CGRect(x: 1, y: 1, width: 20, height: 20)))
+        baker.syncDirty()
+
+        drain(baker)
+        XCTAssertEqual(pending(baker, manager), [], "The loop must settle.")
+        XCTAssertEqual(baker.keyByFrame[0], baker.currentKey(atFrame: 0),
+                       "Frame 0 must be baked under the key it has now, not left clean with no file.")
+        XCTAssertTrue(baker.isBaked(atFrame: 0), "The bar must clear on frame 1.")
+        XCTAssertEqual(baker.failedCount, 0, "A superseded bake is cancelled, not failed.")
     }
 
     // MARK: - The two stamps' other blind spots

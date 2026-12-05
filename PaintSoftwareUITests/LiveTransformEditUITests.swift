@@ -349,7 +349,7 @@ final class LiveTransformEditUITests: PaintUITestCase {
         }
         let settled = [true, false, true, false]
         let expectedHeld = textureBudget == nil ? settled : [false, false, true, true]
-        XCTAssertEqual(sandwichState(app), "off", "a lone cel draws through its ordinary host at rest")
+        waitForSandwichState(app, "rest")
         XCTAssertEqual(marks(readScreenNow(points)), [true, true, false, false], "red backing and original black ink")
         attachScreenshot(app, "mixed-cel-before-graph-drag")
         let rebuildsBefore = try XCTUnwrap(Int(readField(app, "rebuilds:")))
@@ -381,10 +381,6 @@ final class LiveTransformEditUITests: PaintUITestCase {
         if textureBudget == nil {
             XCTAssertTrue(held.allSatisfy { $0.first == true },
                           "the red backing must stay through every held sample: \(held)")
-        } else {
-            let rebuildsAfter = try XCTUnwrap(Int(readField(app, "rebuilds:")))
-            XCTAssertEqual(rebuildsAfter - rebuildsBefore, 1,
-                           "the complete striped fallback lands in one rebuild, even during the stationary hold")
         }
         let witness = try XCTUnwrap(firstMoved, "capture both tiers at the new ink position")
         XCTAssertLessThan(witness.time, returned - 2, "capture the picture while the finger is still down")
@@ -392,7 +388,16 @@ final class LiveTransformEditUITests: PaintUITestCase {
         attachment.name = "mixed-cel-held-graph-drag"
         attachment.lifetime = .keepAlways
         add(attachment)
-        XCTAssertEqual(sandwichState(app), "off", "the ordinary host takes over after lift")
+        waitForSandwichState(app, "rest")
+        if textureBudget != nil {
+            // Read at rest, once the lift's pass has run: the halves mirror the host pair at rest
+            // (SCHEDULER_DESIGN.md §6 S5), so the new pose re-warms that pair once after the lift.
+            // A stationary hold that re-minted the bands would make it three.
+            let rebuildsAfter = try XCTUnwrap(Int(readField(app, "rebuilds:")))
+            XCTAssertEqual(rebuildsAfter - rebuildsBefore, 2,
+                           "the complete striped fallback lands in one rebuild, even during the stationary hold, "
+                           + "and the pair at rest is re-cut once for the new pose")
+        }
         XCTAssertEqual(marks(readScreenNow(points)), settled, "only black ink has moved after lift")
         attachScreenshot(app, "mixed-cel-settled-graph-result")
     }

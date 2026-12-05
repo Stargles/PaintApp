@@ -43,6 +43,32 @@ final class SchedulerLogicTests: XCTestCase {
         XCTAssertFalse(flag.isHeld(at: TouchFlag.stuckAfter + 0.5), "a count unchanged for 10 s is a missed end")
     }
 
+    // MARK: - The frame on screen's bake waits out a run of edits (rule 4 ahead of the work)
+
+    func testALoneEditHoldsNoBake() {
+        var cadence = EditCadence()
+        XCTAssertNil(cadence.holdOff(at: 0), "no edit yet")
+        cadence.edit(at: 10)
+        XCTAssertNil(cadence.holdOff(at: 10), "the first edit is baked at once")
+        cadence.edit(at: 10 + EditCadence.burst + 1)
+        XCTAssertNil(cadence.holdOff(at: 10 + EditCadence.burst + 1), "edits further apart than a burst are lone edits")
+    }
+
+    func testARunOfEditsHoldsTheBakeUntilItHasBeenQuietForItsOwnCadence() {
+        var cadence = EditCadence()
+        // Undo taps 0.4 s apart: held for 1.5 × 0.4 s after the latest, then free.
+        cadence.edit(at: 20)
+        cadence.edit(at: 20.4)
+        XCTAssertEqual(cadence.holdOff(at: 20.4) ?? -1, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(cadence.holdOff(at: 20.9) ?? -1, 0.1, accuracy: 1e-9)
+        XCTAssertNil(cadence.holdOff(at: 21.01), "quiet for 1.5 gaps: the bake goes")
+        // Strokes 1.9 s apart: the next lands inside the hold, so no bake is minted between them.
+        cadence.edit(at: 30)
+        cadence.edit(at: 31.9)
+        XCTAssertNotNil(cadence.holdOff(at: 33.7), "the next stroke lands at 33.8, inside the hold")
+        XCTAssertNil(cadence.holdOff(at: 31.9 + EditCadence.burst + 0.01), "the wait never passes `burst`")
+    }
+
     // MARK: - The answer is never held by the touch that asked for it
 
     func testAnAnswerStartsWhileTheTouchThatAskedForItIsDown() {

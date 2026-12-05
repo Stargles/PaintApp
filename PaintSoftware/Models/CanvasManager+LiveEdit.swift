@@ -40,21 +40,18 @@ enum HeldEdit {
     /// A mask’s tuning or colours, composited through lane F and written only at lift.
     case mask(HeldMask)
     /// A target channel under the finger — a layer's or folder's Opacity, a transformation layer's
-    /// Rotate speed or Shake amplitudes, an item's Parallax share (TODO (179)). Opacity on a canvas Core
-    /// Animation draws is a host's alpha; everything else is drawn whole, as a grade is
-    /// (`drawsWholeFrame`).
+    /// Rotate speed or Shake amplitudes, an item's Parallax share (TODO (179)). Drawn whole, as a grade
+    /// is (`drawsWholeFrame`).
     case channel(HeldChannel)
-    /// A value layer's flat colour under the picker (TODO (179)) — a host's background colour on a
-    /// canvas Core Animation draws, the whole frame otherwise.
+    /// A value layer's flat colour under the picker (TODO (179)) — drawn as the whole frame.
     case valueFill(HeldValueFill)
     /// An in-between under the finger — the Timing slider's `t`, a guide's handle, a spacing-chart dot
-    /// (TODO (179)). The compositor stands down while it is held (`isScrubbingInterpolation`), and the
-    /// in-between's host draws it off the main thread from the derivation as held.
+    /// (TODO (179)). The in-between's host draws it off the main thread from the derivation as held, cut
+    /// out of the merged pictures (`hostLayerID`).
     case interpolation(HeldInterpolation)
     /// A graph-band drag of a target's scalar channels — Opacity, Rotate's speed, Shake, a Parallax share
     /// (TODO (179)): the curves the finger has them on, read by the walk in place of the target's. Drawn
-    /// as a channel slider's hold is: a host's alpha for Opacity where Core Animation draws the canvas,
-    /// the whole frame otherwise.
+    /// as a channel slider's hold is: the whole frame.
     case channelCurves(HeldChannelCurves)
     /// A graph-band drag of an animation group's pose channels (TODO (179)) — part of a cel moved, which
     /// no band can carry, so the cel's host draws it off the main thread from the derivation as held
@@ -166,17 +163,12 @@ enum HeldEdit {
     }
 
     /// **Whether the canvas shows this hold by compositing the whole frame from it** — the held frame
-    /// (`CanvasView.Coordinator.requestHeldFrame`, lane F). A grade always: no view of the canvas can
-    /// draw one. Opacity and a flat colour only where the compositor draws the canvas at all
-    /// (`canvasEngaged`): where Core Animation draws it, they are a host's alpha and background colour,
-    /// set on the spot with no picture at all (lane A). Every other channel moves a pose, and a posed
-    /// leaf is drawn by the composite or re-derived by its host, so it is drawn whole.
-    func drawsWholeFrame(canvasEngaged: Bool) -> Bool {
+    /// (`CanvasView.Coordinator.requestHeldFrame`, lane F). A grade, a mask, a channel, a flat colour
+    /// and a group's pose change the merged pictures themselves, which no host can draw over them
+    /// (SCHEDULER_DESIGN.md §6 S5); the rest are drawn by the layer's own host, cut out of them.
+    var drawsWholeFrame: Bool {
         switch self {
-        case .grade, .mask: return true
-        case .channel(let held): return canvasEngaged || held.channel != .opacity
-        case .channelCurves(let held): return canvasEngaged || held.curves.keys.contains { $0 != TargetChannel.opacity.id }
-        case .valueFill, .groupPose: return canvasEngaged
+        case .grade, .mask, .channel, .channelCurves, .valueFill, .groupPose: return true
         case .pose, .celContent, .liquify, .fill, .interpolation: return false
         }
     }

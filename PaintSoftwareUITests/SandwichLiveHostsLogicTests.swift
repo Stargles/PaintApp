@@ -54,21 +54,16 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
 
     // MARK: - (a) A floating piece is carried by the sandwich
 
-    /// **A lasso float on a canvas the compositor draws keeps the compositor**, and its host is the
-    /// live pair's middle — so both guides are in a half for the whole move. Watched failing with the
-    /// float clause restored to `sandwichEngagesOnCanvas`.
-    func testALassoFloatKeepsTheCompositorAndOnlyItsHostDrawsItself() {
+    /// **A lasso float's host is the live pair's middle** — so both guides are in a half for the whole
+    /// move.
+    func testALassoFloatsHostIsTheMiddleAndOnlyItsHostDrawsItself() {
         let s = guideStack()
         s.manager.setLayerBlendMode(layerIndex: s.above, to: .multiply)
-        XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree), "PREMISE: a Multiply guide engages it")
         s.manager.selection = Selection(path: CGPath(rect: CGRect(x: 4, y: 24, width: 56, height: 16), transform: nil),
                                         bounds: CGRect(x: 4, y: 24, width: 56, height: 16))
         XCTAssertTrue(s.manager.beginVectorLassoMove(), "PREMISE: the loop catches the drawing's line")
         XCTAssertNotNil(s.manager.vectorFloat)
 
-        XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree),
-                      "a float must not take the compositor away: that is what dropped the guides' blend and "
-                      + "made every host repaint at the lift")
         XCTAssertEqual(s.manager.heldHostLayerIndices, [s.drawing])
         XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [s.drawing],
                        "the guides stay in the halves; only the float's host draws itself")
@@ -89,7 +84,6 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         s.manager.currentLayerIndex = top
         let parts = Set(s.manager.heldHostLayerIndices)
         XCTAssertEqual(parts, [s.below, s.drawing])
-        XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree))
         XCTAssertTrue(parts.isSubset(of: s.manager.liveHostRun(tree: s.tree)),
                       "a part outside the run would be blanked, its piece with it")
         XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [s.below, s.drawing],
@@ -113,7 +107,6 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         manager.beginMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .move, "PREMISE: a raster lift")
         let tree = manager.renderTree(atFrame: 0)
-        XCTAssertTrue(manager.sandwichEngagesOnCanvas(tree: tree))
         XCTAssertEqual(manager.heldHostLayerIndices, [1])
         XCTAssertEqual(manager.liveHostRun(tree: tree), [1])
     }
@@ -258,7 +251,6 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         s.manager.currentLayerIndex = s.above
         s.manager.addValueLayer(effect: grade)
         XCTAssertEqual(s.manager.currentLayerIndex, 3, "PREMISE: the grade lands on top, selected")
-        XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree), "PREMISE: a grade engages the compositor")
         XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [])
         XCTAssertEqual(s.manager.liveMaskHosts(tree: s.tree), [], "a value layer's grade has no ink to preview")
     }
@@ -286,7 +278,6 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
             s.manager.setLayerEffect(layerIndex: s.drawing, to: effect)
             XCTAssertNotNil(s.manager.layers[s.drawing].layerEffect, "PREMISE: the vector layer carries \(effect)")
             XCTAssertTrue(s.manager.layers[s.drawing].isAnEffectLayer, "\(effect)")
-            XCTAssertTrue(s.manager.sandwichEngagesOnCanvas(tree: s.tree), "an identity grade still engages: \(effect)")
             XCTAssertEqual(s.manager.liveHostRun(tree: s.tree), [], "\(effect)")
             // …but it does draw over the picture: the stroke in flight and a lifted one until its grade
             // bakes are the live-stroke preview, in their own colour (owner, Dec 3) — with its leaf, and

@@ -297,6 +297,18 @@ nonisolated final class FrameBakeStore {
                for key: FrameBakeKey,
                playhead: Int = 0,
                frames: [String: Set<Int>] = [:]) -> Result<Int, WriteFailure> {
+        pixels.bytes.withUnsafeBufferPointer {
+            store(bgra: $0, width: pixels.width, height: pixels.height, for: key, playhead: playhead, frames: frames)
+        }
+    }
+
+    /// `store(pixels:)` over bytes the caller holds — the bake's composite, read in place
+    /// (`withBGRABytes`), so a frame costs one picture rather than the picture and its copy.
+    func store(bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int,
+               for key: FrameBakeKey,
+               playhead: Int = 0,
+               frames: [String: Set<Int>] = [:]) -> Result<Int, WriteFailure> {
+        let pixels = (bytes: bgra, width: width, height: height)
         guard key.digest.count == 32 else { return .failure(.malformedKey) }
         guard let encoding = MemoryBudget.shared.admit(BakeFile.workingBytes(width: pixels.width, height: pixels.height))
         else { return .failure(.notAdmitted) }
@@ -622,6 +634,25 @@ nonisolated final class FrameBakeStore {
     /// today (BUGS.md, `CanvasView.swift:1531-1535`) happens once, off-main, at bake time. Tight
     /// packing is §2.6: a platform whose natural row alignment is 64 bytes would otherwise compress
     /// its padding and report a different ratio for the same picture.
+    /// **`image`'s own bytes when they already are `bgraBytes`' layout**, else nil — tightly packed,
+    /// 32 bits a pixel, premultiplied-first, little-endian, in sRGB: what `PixelOps.drawImage` makes,
+    /// and so every composite the bake takes from `StripedCompositor`. Read through the provider's data,
+    /// which for a picture over a buffer (`PixelOps.image(adopting:)`) is that buffer, not a copy
+    /// (`BakeCopyFreeLogicTests` pins both: the bytes equal `bgraBytes`', and the pointer is stable).
+    ///
+    /// **Why**: the copy was a second canvas-sized picture at the bake's peak — 95 MiB at 5000² — and on
+    /// the iPad 9's budget it was the one that did not fit beside the layers' memos and the live pair,
+    /// so every bake of the frame on screen evicted a memo the next bake walked again (TODO (18),
+    /// `RapidUndoSurfaceUITests`).
+    static func withBGRABytes<R>(of image: CGImage, _ body: (UnsafeBufferPointer<UInt8>) -> R) -> R? {
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, image.bytesPerRow == image.width * 4,
+              image.bitmapInfo.rawValue == info, image.colorSpace?.name == CGColorSpace.sRGB,
+              let data = image.dataProvider?.data, CFDataGetLength(data) == image.bytesPerRow * image.height,
+              let base = CFDataGetBytePtr(data) else { return nil }
+        return withExtendedLifetime(data) { body(UnsafeBufferPointer(start: base, count: CFDataGetLength(data))) }
+    }
+
     static func bgraBytes(_ image: CGImage) -> (bytes: [UInt8], width: Int, height: Int)? {
         let width = image.width, height = image.height
         guard width > 0, height > 0 else { return nil }

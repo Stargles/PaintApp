@@ -103,6 +103,7 @@ final class LayerContentsCensus {
     var field: String {
         "census:\(peakBytes >> 20),\(peakLarge),\(handed),\(busiest) handedMiB:\(handedBytes >> 20)"
             + " holding:\(heldBytes >> 20) handedBy:\(producers) " + MemoryBudget.shared.censusField
+            + " bake:" + FrameBaker.censusLine
             + (FootprintGapSampler.shared.map { " " + $0.field } ?? "")
     }
 
@@ -154,7 +155,7 @@ final class LayerContentsCensus {
         var budgetMoved = false
         if now - lastBudgetLook >= 1 {
             lastBudgetLook = now
-            let budget = MemoryBudget.shared.censusField
+            let budget = MemoryBudget.shared.censusField + FrameBaker.censusLine
             budgetMoved = budget != lastBudget
             lastBudget = budget
         }

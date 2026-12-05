@@ -2,7 +2,7 @@ import XCTest
 
 /// Cold-start reachability and actual pixels, including the artist's rotoscoping gesture.
 final class StreamPlacementUITests: StreamUITestCase {
-    /// Each layer selection reconciles exposed hosts without editing their ink. A decoded stream
+    /// Each layer selection reconciles the live hosts without editing their ink. A decoded stream
     /// frame changes the pixels on screen before that pass, without a fresh full-canvas base.
     func testOnTopStreamFramesStayOffTheNativeBaseDuringLayerSelection() throws {
         let app = XCUIApplication()
@@ -10,7 +10,7 @@ final class StreamPlacementUITests: StreamUITestCase {
         laptop.show(.red)
         guard waitForPicture(.red, on: canvas) else { return }
         XCTAssertEqual(app.buttons["streamBar.placementButton"].value as? String, "onTop")
-        XCTAssertEqual(readField(app, "sandwich:"), "off", "The ordinary vector hosts are exposed")
+        waitForSandwichState(app, "live")
         XCTAssertNotNil(waitForBakeBar(app, timeout: 30) { $0.isEmpty })
 
         func selectLayer(_ index: Int) {
@@ -70,7 +70,7 @@ final class StreamPlacementUITests: StreamUITestCase {
         XCTAssertNotNil(waitForPixel(canvas, at: target, matches: Colour.black.matches))
         XCTAssertNotNil(waitForPixel(canvas, at: standing, matches: Colour.black.matches))
         XCTAssertNotNil(waitForBakeBar(app) { $0.isEmpty }, "both strokes have settled before Undo")
-        XCTAssertEqual(readField(app, "sandwich:"), "off", "Undo draws in the exposed vector host")
+        waitForSandwichState(app, "live")
         XCTAssertNotNil(waitForPixel(canvas, at: stream, matches: Colour.red.matches))
         // A fresh picture sent while the UI is idle proves the visible front belongs to the
         // delayed window. The native base can also show the initial red connection frame.

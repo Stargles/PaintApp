@@ -1949,6 +1949,31 @@ final class CompositorParityLogicTests: XCTestCase {
                        "…and using a size moves it to the most-recently-used end")
     }
 
+    /// **What the engine keeps between composites is one evictable entry in the one budget** — TODO
+    /// (18): its pools, intermediates and upload cache were only checked (`makeRoom`), never held, up to
+    /// the whole texture budget the budget never saw. Charged after a composite; let go, at the
+    /// manager's word, to nothing.
+    func testTheEnginesTexturesAreAnEvictableEntryInTheOneBudget() throws {
+        try skipUnlessGPUAvailable()
+        let engine = try XCTUnwrap(CompositorMetalEngine.shared)
+        defer { engine.purge() }
+        let manager = overlappingManager()
+        let request = try XCTUnwrap(manager.makeRenderRequest(atFrame: 0, includeBackground: true))
+        engine.purge()
+        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: "CompositorMetalEngine"), 0,
+                       "PREMISE: a purged engine is charged nothing")
+
+        XCTAssertNotNil(MetalCompositor.composite(request), "PREMISE: the frame composites on the GPU")
+        XCTAssertFalse(engine.residentPoolSizes.isEmpty, "PREMISE: the composite left its textures resident")
+        let walk = CompositorBudget.textureBytes(for: request.canvasSize) * request.tree.compositeTextureCounts.walk
+        XCTAssertGreaterThanOrEqual(MemoryBudget.shared.entryBytes(named: "CompositorMetalEngine"), walk,
+                                    "the walk's textures it keeps are charged")
+
+        MemoryBudget.shared.trim(for: .background)
+        XCTAssertTrue(engine.residentPoolSizes.isEmpty, "the manager lets them go")
+        XCTAssertEqual(MemoryBudget.shared.entryBytes(named: "CompositorMetalEngine"), 0, "and the charge with them")
+    }
+
     func testAWarmSimpleFramePricesItsFirstBlurAndThenReusesIt() throws {
         try skipUnlessGPUAvailable()
         let engine = try XCTUnwrap(CompositorMetalEngine.shared)

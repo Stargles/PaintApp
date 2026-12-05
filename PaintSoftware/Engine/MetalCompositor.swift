@@ -1,6 +1,7 @@
 import UIKit
 import Metal
 import simd
+import Synchronization
 
 // MARK: - The GPU backend
 //
@@ -151,6 +152,9 @@ private nonisolated final class ScratchTexturePool {
 
     var reusableCount: Int { free.count }
 
+    /// Every texture this pool has made and still owns — what it holds between composites, in bytes.
+    private(set) var ownedBytes = 0
+
     /// How many textures this composite created. Reset by `beginComposite`, because a lifetime total
     /// stops being the interesting number the moment the pool outlives one frame: what a reader wants
     /// to know is whether *this* frame allocated, and a warm pool's answer is 0.
@@ -187,6 +191,7 @@ private nonisolated final class ScratchTexturePool {
         descriptor.storageMode = .shared // read back on the CPU without a blit
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         allocatedThisComposite += 1
+        ownedBytes += width * height * 4
         return texture
     }
 
@@ -288,6 +293,12 @@ private nonisolated final class UploadCache {
     /// Current entry count — distinct from `hits`/`misses`, which are lifetime totals and cannot say
     /// whether the cache is empty right now. For `CompositorMetalEngine.uploadCacheEntryCount`.
     var count: Int { entries.count }
+
+    /// Whether `key` is held, without counting a hit or a miss — for pricing a composite before it runs.
+    func contains(_ key: Key) -> Bool { entries[key] != nil }
+
+    /// What the held textures take, in bytes.
+    var heldBytes: Int { residentBytes }
 
     func texture(for key: Key) -> MTLTexture? {
         guard var entry = entries[key] else {
@@ -429,6 +440,41 @@ final class CompositorMetalEngine {
             self?.purge()
         }
         MemoryPressure.startObservingSystemEvents()
+        charge = MemoryBudget.shared.entry("CompositorMetalEngine", nextUse: .unlikely,
+                                           comesBack: .rebuild(ms: Self.rebuildMs)) { [weak self] in
+            self?.letGoForTheBudget()
+        }
+    }
+
+    /// **What this engine keeps between composites, in the one budget** (TODO (18)): its scratch pools,
+    /// the effect intermediates beside them and the upload cache — all re-derivable, so one `.unlikely`
+    /// entry the manager may let go in its one order, restated after every composite
+    /// (`settleCharge`). Before, they were only *checked* (`makeRoom`) and never held: up to the whole
+    /// texture budget (192 MiB on the iPad 9) the budget never saw, beside what it did.
+    private var charge: MemoryBudget.Entry?
+
+    /// What the cache costs to make again: textures are allocated and the leaves uploaded again on
+    /// the next composite — a cold composite (PERFORMANCE.md item 12).
+    static let rebuildMs = 60.0
+
+    /// Set when the manager lets the cache go while a composite holds the lock: that composite gives it
+    /// all back as it ends rather than restating it.
+    private let purgeWhenDone = Atomic<Bool>(false)
+
+    /// The manager let this engine's cache go (no budget lock held). A composite in flight — on this
+    /// thread, when its own admission chose the cache — is never waited for: it purges as it ends.
+    private func letGoForTheBudget() {
+        guard lock.try() else { purgeWhenDone.store(true, ordering: .relaxed); return }
+        purgeLocked()
+        lock.unlock()
+    }
+
+    /// What is held between composites now, restated to the one budget. Caller holds the lock.
+    private func settleChargeLocked() {
+        if purgeWhenDone.exchange(false, ordering: .relaxed) { purgeLocked(); return }
+        let held = pools.values.reduce(0) { $0 + $1.ownedBytes } + (effects?.residentIntermediateBytes ?? 0)
+            + uploads.heldBytes
+        charge?.update(bytes: held)
     }
 
     /// Holds this engine's registration with `MemoryPressure`; releasing it unregisters. The engine is
@@ -457,6 +503,7 @@ final class CompositorMetalEngine {
         // that method. They are the largest single thing this engine held that a purge could not
         // reach: 128 MiB at 4096², against a memory warning the purge exists to answer.
         effects?.releaseIntermediates()
+        charge?.update(bytes: 0)
     }
 
     /// The last composite's admission decision, for `PerfBaselineTests`. Nil until one has been made.
@@ -638,8 +685,20 @@ final class CompositorMetalEngine {
         let size = TexturePixelSize(width: width, height: height)
         let missingWalk = max(0, textureCounts.walk - (pools[size]?.reusableCount ?? 0))
         let missingIntermediates = max(0, textureCounts.intermediates - (effects?.residentIntermediateCount(at: size) ?? 0))
-        let additionalBytes = (missingWalk + missingIntermediates + 1) * canvasBytes
-        guard MemoryBudget.shared.makeRoom(for: additionalBytes) else {
+        // **Held, not checked** (TODO (18)): the textures this composite adds to what is kept, the
+        // leaves it uploads and their staging copy, its masks — granted whole before anything is made,
+        // in the asking job's class, and handed back as it ends, when what it kept is restated in the
+        // engine's charge (`settleChargeLocked`). The readback is the picture's own, held as long as it
+        // lives (`readBack`). A refusal is `.underPressure`: the caller keeps what it had and asks again.
+        let refusedBefore = MemoryBudget.refusalsOnThisThread
+        let working = MemoryBudget.shared.admit((missingWalk + missingIntermediates) * canvasBytes
+                                                + missingUploadBytes(request) + maskBytes(request.tree, canvasPixels: width * height))
+        let readback = working == nil ? nil : MemoryBudget.shared.admit(canvasBytes)
+        defer {
+            settleChargeLocked()
+            working?.release()
+        }
+        guard working != nil, let readback else {
             lastAdmission = .noHeadroom(wantedBytes: wanted)
             // Give back what is held before declining. The CPU reference is about to composite this
             // same frame and will want a canvas-sized buffer or three of its own, and everything this
@@ -731,8 +790,38 @@ final class CompositorMetalEngine {
         commands.commit()
         commands.waitUntilCompleted()
         guard commands.error == nil else { return .unavailable }
-        guard let image = readBack(front, width: width, height: height) else { return .unavailable }
+        // A mask refused part-way was walked as no mask: the frame is not this request's.
+        guard MemoryBudget.refusalsOnThisThread == refusedBefore else { return .underPressure }
+        guard let image = readBack(front, width: width, height: height, grant: readback) else { return .unavailable }
         return .image(image)
+    }
+
+    /// The bytes the leaves of `request` that are not in the upload cache will take as textures, and
+    /// one staging copy (`upload` draws a leaf into an array before it is copied to the GPU).
+    private func missingUploadBytes(_ request: RenderRequest) -> Int {
+        var bytes = 0, largest = 0
+        for index in Set(request.tree.leafLayerIndices) where request.sources.indices.contains(index) {
+            guard let source = request.sources[index] else { continue }
+            let leafBytes = source.image.width * source.image.height * 4
+            largest = max(largest, leafBytes)
+            if request.contentVersions.indices.contains(index), let version = request.contentVersions[index],
+               uploads.contains(UploadCache.Key(content: version, quality: request.quality,
+                                                width: source.image.width, height: source.image.height,
+                                                window: request.window)) { continue }
+            bytes += leafBytes
+        }
+        return bytes + largest
+    }
+
+    /// One single-channel texture per masked node, at most — `maskTexture` uploads each distinct mask once.
+    private func maskBytes(_ nodes: [RenderNode], canvasPixels: Int) -> Int {
+        nodes.reduce(0) { sum, node in
+            var bytes = node.masks.isEmpty ? 0 : canvasPixels
+            if case .node(_, let inputs) = node.content {
+                bytes += inputs.reduce(0) { $0 + maskBytes($1, canvasPixels: canvasPixels) }
+            }
+            return sum + bytes
+        }
     }
 
     /// Encodes one bottom-to-top stack, accumulating into `front` and ping-ponging through `back`.
@@ -1141,22 +1230,16 @@ final class CompositorMetalEngine {
     /// The image owns the allocation from here on — `releaseData` is what frees it, and it fires when
     /// the last reference to the provider goes. Returning nil before that hand-off happens is the one
     /// path that has to free it by hand.
-    private func readBack(_ texture: MTLTexture, width: Int, height: Int) -> CGImage? {
+    private func readBack(_ texture: MTLTexture, width: Int, height: Int, grant: MemoryBudget.Grant) -> CGImage? {
         let count = width * height * 4
-        let bytes = UnsafeMutableRawPointer.allocate(byteCount: count, alignment: 16)
+        guard let bytes = malloc(count) else { return nil }
         texture.getBytes(bytes, bytesPerRow: width * 4,
                          from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        guard let provider = CGDataProvider(dataInfo: nil, data: bytes, size: count,
-                                            releaseData: { _, pointer, _ in
-                                                UnsafeMutableRawPointer(mutating: pointer).deallocate()
-                                            }) else {
-            bytes.deallocate()
-            return nil
-        }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                       bytesPerRow: width * 4, space: PixelOps.deviceRGBColorSpace,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        // The picture owns the bytes and the grant they were admitted under (`PixelOps.image(adopting:)`).
+        return PixelOps.image(adopting: bytes, grant: grant, width: width, height: height, bytesPerRow: width * 4,
+                              space: PixelOps.deviceRGBColorSpace,
+                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                              shouldInterpolate: false)
     }
 
     /// One leaf's pixels as a texture, from `UploadCache` when the layer has not changed.

@@ -188,7 +188,7 @@ final class ColourMaskLogicTests: XCTestCase {
         XCTAssertEqual(try key(manager), originalKey)
         let heldBytes = try bytes(manager, holding: manager.liveEdit)
         XCTAssertEqual([heldBytes[(16 + 32 * 64) * 4 + 3], heldBytes[(48 + 32 * 64) * 4 + 3]], [0, 255])
-        XCTAssertTrue(try XCTUnwrap(manager.liveEdit).drawsWholeFrame(canvasEngaged: false))
+        XCTAssertTrue(try XCTUnwrap(manager.liveEdit).drawsWholeFrame)
         manager.commitHeldMask()
         XCTAssertNil(manager.liveEdit)
         XCTAssertEqual(try bytes(manager), heldBytes)

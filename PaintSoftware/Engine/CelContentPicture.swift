@@ -70,6 +70,9 @@ nonisolated final class CelContentPicture {
         let image: UIImage
         let window: CGRect
         let footprint: CGPath
+        /// The window's picture and the presenter's surfaces, counted by the one budget for as long as
+        /// the window is held.
+        let grant: MemoryBudget.Grant
 
         func draw(into cg: CGContext, content: CGRect, canvasSize: CGSize) {
             PixelOps.withCelWindow(footprint: footprint, canvasSize: canvasSize,
@@ -88,13 +91,13 @@ nonisolated final class CelContentPicture {
         // The image/provider and the presenter's two surfaces share this window's lifetime.
         let workingBytes = CompositorBudget.textureBytes(
             for: CGSize(width: output.width * scale, height: output.height * scale)) * 4
-        guard MemoryBudget.shared.makeRoom(for: workingBytes) else { return nil }
+        guard let grant = MemoryBudget.shared.admit(workingBytes) else { return nil }
         var completed = true
         let image = UIGraphicsImageRenderer(size: output.size, format: PixelOps.transparentFormat(scale: scale)).image { context in
             completed = draw(into: context.cgContext,
                 content: CGRect(origin: CGPoint(x: -output.minX, y: -output.minY), size: size), placement: placement)
         }
-        return completed ? RenderedWindow(image: image, window: output, footprint: path) : nil
+        return completed ? RenderedWindow(image: image, window: output, footprint: path, grant: grant) : nil
     }
 
     static func footprint(inkWindow: CGRect?, inkPose: PoseMap?, backingWindow: CGRect?, backingPose: PoseMap?) -> CGPath {

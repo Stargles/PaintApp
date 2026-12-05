@@ -456,18 +456,14 @@ extension CanvasManager {
     }
 
     /// **Opens an interpolation drag's hold** — settling what else is in flight first, as any edit that
-    /// lands on the canvas does (`beginCanvasEdit`), and publishing once, which is what stands the
-    /// compositor down for the drag (`isScrubbingInterpolation`).
+    /// lands on the canvas does (`beginCanvasEdit`), and publishing once. The layer's host draws the
+    /// in-between off the main thread while it is held (`HeldEdit.hostLayerID`), cut out of the merged
+    /// pictures like any live host; the document — and so the merged pictures' key — moves only on the
+    /// drag's commit.
     private func beginInterpolationHold(_ held: HeldInterpolation) {
         guard beginCanvasEdit() else { return }
         beginLiveEdit(.interpolation(held))
     }
-
-    /// **The in-between drag under the finger, if one is** — what selects `.preview` render quality for
-    /// the in-between it changes and stands the compositor down while it is held
-    /// (`sandwichEngagesOnCanvas`): the drag is the one moment the artist is looking at the in-between
-    /// rather than at the picture around it, and a full-quality evaluation per tick cannot track a finger.
-    var isScrubbingInterpolation: Bool { liveEdit?.interpolation != nil }
 
     // MARK: - Editing at an in-between
 

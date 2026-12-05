@@ -32,6 +32,7 @@ nonisolated final class FootprintGapSampler: @unchecked Sendable {
     private var widest = Reading()
 
     private init() {
+        MemoryBudget.attributesPeaks = true
         let device = MTLCreateSystemDefaultDevice()
         let thread = Thread { [weak self] in
             while let self {

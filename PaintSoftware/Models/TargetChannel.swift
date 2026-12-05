@@ -317,8 +317,8 @@ extension Layer {
     /// `LayerPose.movesItsContents` widened to the mode, TRANSFORM_LAYER.md §5.3's *"a rotate layer
     /// with an untouched box and a non-zero speed moves everything beneath it, and that predicate is
     /// frame-invariant by contract"*. Reads the speed's *track*, not one frame: a speed keyed 0 → 15
-    /// moves the stack at frame 8 and this must say so at frame 0, or `sandwichEngagesOnCanvas`
-    /// would swap render paths mid-playback, which is the failure that predicate exists to refuse.
+    /// moves the stack at frame 8 and this must say so at frame 0 (`hasContainerPoseInForce` asks it of
+    /// the document, never of a frame).
     ///
     /// Parallax needs no clause of its own: a share is a fraction of the authored pose, so with the
     /// authored pose at rest every item is at rest whatever its share, and with it moved at least

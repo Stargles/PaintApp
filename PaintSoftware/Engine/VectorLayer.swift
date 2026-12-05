@@ -1785,6 +1785,14 @@ nonisolated final class VectorCanvas {
     /// Walks a higher class cancelled to walk itself — the count "R1 waits behind R3: 0" is read off.
     /// Guarded by `walkGate`.
     private(set) var walksPreempted = 0
+    /// The turn, for a diagnostic: the class walking (`-` for none), whether a cancel was asked, and the
+    /// waiters by class.
+    var walkTurnField: String {
+        walkGate.lock(); defer { walkGate.unlock() }
+        let walking = walkInFlight.map { "\($0.jobClass)\($0.token.isCancelled ? "x" : "")" } ?? "-"
+        let waiting = walkWaiters.filter { $0.value > 0 }.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: "+")
+        return walking + "/" + (waiting.isEmpty ? "-" : waiting)
+    }
     /// Whether a native walk is in flight — a test's view of the turn.
     var hasWalkInFlight: Bool {
         walkGate.lock(); defer { walkGate.unlock() }
@@ -2438,8 +2446,30 @@ nonisolated final class VectorCanvas {
     /// Bumped beside every `rasterizations += 1`, and only there. A lock per canvas-sized walk is
     /// free against the walk.
     fileprivate static func countRasterization() {
+        let seam = JobContext.current?.token.seam
         totalRasterizationLock.lock()
         totalRasterizationCount += 1
+        if seam == .pairRebuild { pairRebuildWalks.completed += 1 }
+        if seam == .bake { bakeWalkCount += 1 }
+        totalRasterizationLock.unlock()
+    }
+
+    /// **`rasterizes:` by whose walk it was** — the live pair's rebuilds (started, completed), the bake's
+    /// (completed) — so a test can tell a host's own render from the pair rebuilt beside it
+    /// (`PlaybackSurfaceUITests`, TODO (18)). Monotonic, like `totalRasterizations`.
+    static var walkTally: (total: Int, pairStarted: Int, pairCompleted: Int, bake: Int) {
+        totalRasterizationLock.lock()
+        defer { totalRasterizationLock.unlock() }
+        return (totalRasterizationCount, pairRebuildWalks.started, pairRebuildWalks.completed, bakeWalkCount)
+    }
+    private static var pairRebuildWalks = (started: 0, completed: 0)
+    private static var bakeWalkCount = 0
+
+    /// A pair rebuild's walk is about to start.
+    fileprivate static func notePairWalkStarting() {
+        guard JobContext.current?.token.seam == .pairRebuild else { return }
+        totalRasterizationLock.lock()
+        pairRebuildWalks.started += 1
         totalRasterizationLock.unlock()
     }
 
@@ -5989,13 +6019,21 @@ nonisolated final class VectorCanvas {
         let version: Int
         /// `source`'s memo at `version`, when it had one. Present is the common case at rest and the
         /// end of the story — there is nothing left to rasterize.
-        fileprivate let memoized: UIImage?
+        ///
+        /// **Weak: a frozen copy does not keep the memo from the one budget.** Held strongly, a memo the
+        /// budget evicted while a bake's recipe held it freed nothing, so the admission evicted the next
+        /// layer's, and the next — every layer's memo in turn, none of them freed — and the following bake
+        /// walked them all again (TODO (18), MEASURED in `RapidUndoSurfaceUITests`: four evictions per bake,
+        /// grants unmoved). Let go, an evicted memo is gone and this copy renders as the canvas would.
+        fileprivate weak var memoized: UIImage?
         /// `memoized` while it is still these values' picture: a layer picture is repaired in place, so
         /// the memo stands only while its revision does (`LayerPicture.isCurrent`).
         fileprivate var standing: UIImage? {
             guard let memoized, LayerPicture.isCurrent(memoized) else { return nil }
             return memoized
         }
+        /// Whether these values' picture is already made — a render that costs nothing.
+        var hasStandingPicture: Bool { standing != nil }
 
         // The values themselves. Copy-on-write, so freezing them is a retain rather than a copy —
         // which is the reason `Cel`'s two *class* tiers are the problem and its arrays are not.
@@ -6567,6 +6605,17 @@ nonisolated final class VectorCanvas {
     static let writeWait: TimeInterval = 0.1
 
     /// The picture behind `base` when this plan may repair it in place: a native `.full` picture.
+    /// **What a walk of `plan` holds at its highest** (SCHEDULER.md rule 5) — one whole picture, unless
+    /// the base is repaired in place, where the damage-sized patch is measured by the walk and asked then
+    /// (holding nothing else of the walk's). A repair that escapes its clip draws a second picture over
+    /// the first and asks past this; that is rare and is counted (`overdrafts:` `pastPeak`).
+    private static func peakBytes(of plan: RenderPlan) -> Int {
+        if case .full = plan.work {} else if let base = plan.work.base, inPlacePicture(base, plan) != nil { return 0 }
+        let width = Int((plan.size.width * plan.resolution).rounded(.up))
+        let height = Int((plan.size.height * plan.resolution).rounded(.up))
+        return max(0, width) * 4 * max(0, height)
+    }
+
     private static func inPlacePicture(_ base: UIImage, _ plan: RenderPlan) -> LayerPicture? {
         guard plan.resolution >= 1, plan.quality == .full,
               let picture = LayerPicture.of(base)?.picture else { return nil }
@@ -6927,11 +6976,14 @@ nonisolated final class VectorCanvas {
             case .superseded: return nil
             case .memo(let image): return image
             case .walk(let plan):
-                guard let result = Self.walk(plan, cancelled: stopped), let image = result.image else { return nil }
-                lock.lock()
-                install(result, image: image, from: plan)
-                lock.unlock()
-                return image
+                return MemoryBudget.shared.withPeak(Self.peakBytes(of: plan)) { admitted -> UIImage? in
+                    guard admitted, let result = Self.walk(plan, cancelled: stopped), let image = result.image
+                    else { return nil }
+                    lock.lock()
+                    install(result, image: image, from: plan)
+                    lock.unlock()
+                    return image
+                }
             }
         }
         let jobClass = JobClass.current
@@ -6947,19 +6999,21 @@ nonisolated final class VectorCanvas {
             case .memo(let image):
                 answer = image
             case .walk(let plan):
-                if let result = Self.walk(plan, cancelled: { turn.isCancelled || stopped() }) {
+                // SCHEDULER.md rule 5: the walk's peak is asked once, before it holds anything, and the
+                // picture it installs has landed when it returns (`MemoryBudget.withPeak`).
+                Self.notePairWalkStarting()
+                answer = MemoryBudget.shared.withPeak(Self.peakBytes(of: plan)) { admitted -> UIImage? in
+                    guard admitted, let result = Self.walk(plan, cancelled: { turn.isCancelled || stopped() })
+                    else { return nil }
                     if let repair = result.inPlace {
-                        answer = commitInPlace(result, plan: plan, picture: repair.picture, patch: repair.patch)
+                        return commitInPlace(result, plan: plan, picture: repair.picture, patch: repair.patch)
                     } else if let image = result.image {
                         lock.lock()
                         install(result, image: image, from: plan)
                         lock.unlock()
-                        answer = image
-                    } else {
-                        answer = nil
+                        return image
                     }
-                } else {
-                    answer = nil
+                    return nil
                 }
             }
             leaveWalk(turn)

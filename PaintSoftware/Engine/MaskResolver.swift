@@ -30,11 +30,16 @@ nonisolated final class ResolvedMask {
     /// `width * height` bytes, row-major, top-left origin — the same layout as any one channel of
     /// the app's premultiplied RGBA.
     let coverage: [UInt8]
+    /// **The coverage's bytes, counted by the one budget for as long as the mask lives** — in the
+    /// cache, on a host's mask, in a composite — and given back with it (TODO (18): resolved masks were
+    /// memory nobody was asked about).
+    private let grant: MemoryBudget.Grant
 
-    fileprivate init(width: Int, height: Int, coverage: [UInt8]) {
+    fileprivate init(width: Int, height: Int, coverage: [UInt8], grant: MemoryBudget.Grant) {
         self.width = width
         self.height = height
         self.coverage = coverage
+        self.grant = grant
     }
 
     /// The mask as an image whose **alpha channel** is the coverage — what `CALayer.mask` wants.
@@ -44,23 +49,31 @@ nonisolated final class ResolvedMask {
     /// applies the same alpha multiply the compositor does, in hardware, exactly. Note the mask goes
     /// on `host.strokeView` — `LayerHostView.layer.mask` is taken, by phase 5b's blanking.
     ///
-    /// White premultiplied by coverage, so it reads correctly whether a consumer looks at alpha or at
-    /// luminance. **A method rather than a cached `lazy var`**: one `ResolvedMask` is shared by every
-    /// layer using it and read from the sandwich's off-main rebuild, so a stored property filled in
-    /// on first access is a data race waiting for the phase that adds the second caller. Building it
-    /// costs one canvas-sized pass, paid once per stroke; a consumer that wants it more often than
-    /// that should hold it itself.
+    /// **White premultiplied by coverage, as grey and alpha — two bytes a pixel**, so it reads correctly
+    /// whether a consumer looks at alpha or at luminance. It was four (RGBA): 95 MiB at 5000², held for
+    /// as long as the current layer is clipped, beside the bake that needed the room (TODO (18) item 5,
+    /// MEASURED pc3/pc4: `MaskResolver:66=95` in every red HSV census). Not one byte: CoreGraphics makes
+    /// an alpha-only picture only as a stencil (`isMask`), whose decode Core Animation need not read
+    /// the way a drawn picture does — grey and alpha is an ordinary picture with alpha.
+    ///
+    /// **A method rather than a cached `lazy var`**: one `ResolvedMask` is shared by every layer using it
+    /// and read from the sandwich's off-main rebuild, so a stored property filled in on first access is
+    /// a data race waiting for the phase that adds the second caller. Building it costs one canvas-sized
+    /// pass, paid once per coverage; a consumer that wants it more often than that should hold it
+    /// itself. Admitted in the asking job's class and counted for as long as the image lives
+    /// (`PixelOps.image(adopting:)`).
     func makeMaskImage() -> CGImage? {
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        for pixel in 0..<(width * height) {
-            let value = coverage[pixel]
-            for channel in 0..<4 { bytes[pixel * 4 + channel] = value }
+        if Thread.isMainThread { MaskResolver.noteMainThreadWork() }
+        let count = width * height * 2
+        guard count > 0, let grant = MemoryBudget.shared.admit(count), let buffer = malloc(count) else { return nil }
+        let pixels = buffer.bindMemory(to: UInt16.self, capacity: width * height)
+        coverage.withUnsafeBufferPointer { values in
+            for pixel in values.indices { pixels[pixel] = UInt16(values[pixel]) &* 0x0101 }
         }
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                       bytesPerRow: width * 4, space: PixelOps.deviceRGBColorSpace,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        return PixelOps.image(adopting: buffer, grant: grant, width: width, height: height, bytesPerRow: width * 2,
+                              bitsPerPixel: 16, space: MaskResolver.greySpace,
+                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                              shouldInterpolate: false)
     }
 }
 
@@ -69,6 +82,9 @@ extension ResolvedMask: Equatable {
 }
 
 enum MaskResolver {
+
+    /// The live mask picture's space (`ResolvedMask.makeMaskImage`).
+    static let greySpace = CGColorSpaceCreateDeviceGray()
 
     enum Failure: Error, Equatable { case sourceUnavailable }
 
@@ -116,21 +132,53 @@ enum MaskResolver {
 
     private static func coverage(for masks: [AlphaMask], metadata request: RenderRequest,
                                  resolving: ([[RenderNode]]) throws -> RenderRequest) rethrows -> ResolvedMask? {
+        guard let key = cacheKey(for: masks, metadata: request) else { return nil }
+        if let hit = cache.value(for: key) { return hit }
+        let pixels = try resolving(key.sourceStacks)
+        guard let resolved = resolveUncached(masks, of: pixels, width: key.width, height: key.height) else { return nil }
+        cache.store(resolved, for: key)
+        return resolved
+    }
+
+    private static func cacheKey(for masks: [AlphaMask], metadata request: RenderRequest) -> CacheKey? {
         guard !masks.isEmpty else { return nil }
         let width = Int(request.canvasSize.width.rounded())
         let height = Int(request.canvasSize.height.rounded())
         guard width > 0, height > 0 else { return nil }
-
         let sourceStacks = stacksRead(by: masks, of: request)
-        let key = CacheKey(masks: masks, width: width, height: height, window: request.window,
-                           quality: request.quality,
-                           versions: contentVersions(in: sourceStacks, of: request),
-                           sourceStacks: sourceStacks)
-        if let hit = cache.value(for: key) { return hit }
-        let pixels = try resolving(sourceStacks)
-        guard let resolved = resolveUncached(masks, of: pixels, width: width, height: height) else { return nil }
-        cache.store(resolved, for: key)
-        return resolved
+        return CacheKey(masks: masks, width: width, height: height, window: request.window,
+                        quality: request.quality,
+                        versions: contentVersions(in: sourceStacks, of: request),
+                        sourceStacks: sourceStacks)
+    }
+
+    /// **What the live mask would be, if it is already resolved** — the cache's answer and nothing
+    /// else, so the main thread can ask without resolving (SCHEDULER.md rule 1: main never does
+    /// canvas-sized work). `key` names the coverage either way, so a caller that sends the resolve to
+    /// the scheduler on a miss can tell whether the one in flight is still the one it wants.
+    /// Nil when there is nothing to resolve (no masks, an empty canvas).
+    static func cachedCoverage(for masks: [AlphaMask], of recipe: FrameRecipe)
+        -> (hit: ResolvedMask?, key: AnyHashable)? {
+        let metadata = RenderRequest(tree: recipe.tree, sources: [],
+                                     contentVersions: recipe.leaves.map { $0?.version },
+                                     maskStacks: recipe.maskStacks, frame: recipe.frame,
+                                     canvasSize: recipe.canvasSize, background: recipe.background,
+                                     quality: recipe.quality, window: recipe.window)
+        guard let key = cacheKey(for: masks, metadata: metadata) else { return nil }
+        return (cache.value(for: key), AnyHashable(key))
+    }
+
+    /// **Canvas-sized mask work done on the main thread since launch** — a resolve or a mask image
+    /// drawn there. SCHEDULER.md rule 1 says it stays 0 on every path but the stroke's own start on a
+    /// miss; `canvas.host`'s `maskMain:` field, so a UI test asserts it (TODO (18)).
+    nonisolated(unsafe) static var mainThreadWork = 0
+    /// The caller of the last such piece of work, one demangled-enough frame — `maskMainAt:`.
+    nonisolated(unsafe) static var mainThreadWorkSite = "none"
+    static func noteMainThreadWork() {
+        mainThreadWork += 1
+        mainThreadWorkSite = Thread.callStackSymbols.dropFirst(2).prefix(6)
+            .compactMap { $0.split(separator: " ").dropFirst(3).first.map(String.init) }
+            .filter { !$0.contains("MaskResolver") && !$0.contains("ResolvedMask") }.prefix(2).joined(separator: "<")
     }
 
     /// **`image`'s alpha, as a coverage** — the amount an `.ink` source resolves to, for a caller that
@@ -140,12 +188,15 @@ enum MaskResolver {
     /// use, so the coverage is the alpha the walk would have composited.
     static func coverage(fromAlphaOf image: CGImage) -> ResolvedMask? {
         let width = image.width, height = image.height
-        guard width > 0, height > 0,
+        // The coverage, kept by the mask, and the bytes it is read out of, for the read.
+        guard width > 0, height > 0, let kept = MemoryBudget.shared.admit(width * height),
+              let reading = MemoryBudget.shared.admit(width * height * 4),
               let bytes = CoreGraphicsCompositor.premultipliedBytes(image, width: width, height: height)
         else { return nil }
+        defer { reading.release() }
         var coverage = [UInt8](repeating: 0, count: width * height)
         for pixel in coverage.indices { coverage[pixel] = bytes[pixel * 4 + 3] }
-        return ResolvedMask(width: width, height: height, coverage: coverage)
+        return ResolvedMask(width: width, height: height, coverage: coverage, grant: kept)
     }
 
     /// Multiplies `image`'s alpha by `mask` — the mask applied, and the only thing "applying a mask"
@@ -161,6 +212,7 @@ enum MaskResolver {
     /// the same colour at half the coverage, whereas scaling alpha alone would brighten it.
     static func apply(_ mask: ResolvedMask, to image: CGImage) -> CGImage? {
         let width = image.width, height = image.height
+        // The bytes multiplied — counted by the walk that asks (`CoreGraphicsCompositor.workingFrames`).
         guard width == mask.width, height == mask.height,
               var bytes = CoreGraphicsCompositor.premultipliedBytes(image, width: width, height: height)
         else { return nil }
@@ -208,6 +260,15 @@ enum MaskResolver {
 
     private static func resolveUncached(_ masks: [AlphaMask], of request: RenderRequest,
                                         width: Int, height: Int) -> ResolvedMask? {
+        if Thread.isMainThread { noteMainThreadWork() }
+        // **Asked of the one budget before a byte is made, in the asking job's class** (TODO (18)): the
+        // coverage this hands back, kept by the mask for its life, and a second while two masks are
+        // intersected. Each mask's resolve asks for its own working copies. Uncounted, the live mask an
+        // effect pick resolves held ~360 MiB at 5000² beside a graded bake (MEASURED, the playcheck).
+        let pixels = width * height
+        guard let kept = MemoryBudget.shared.admit(pixels),
+              let pairing = MemoryBudget.shared.admit(masks.count > 1 ? pixels : 0) else { return nil }
+        defer { pairing.release() }
         var product: [UInt8]?
         for mask in masks {
             guard let one = resolve(mask, of: request, width: width, height: height) else { continue }
@@ -223,7 +284,7 @@ enum MaskResolver {
             product = accumulated
         }
         guard let product else { return nil }
-        return ResolvedMask(width: width, height: height, coverage: product)
+        return ResolvedMask(width: width, height: height, coverage: product, grant: kept)
     }
 
     /// One mask: the union of its clip sources' alpha, put through §6.3's threshold — and, unioned
@@ -236,10 +297,27 @@ enum MaskResolver {
     /// ink source — the only kind the render tree mints — is that source's alpha, untouched.
     private static func resolve(_ mask: AlphaMask, of request: RenderRequest,
                                 width: Int, height: Int) -> [UInt8]? {
-        var union = [UInt8](repeating: 0, count: width * height)
+        // The result is the caller's (`resolveUncached` holds it); this holds a source's bytes while they
+        // are read, and the amounts' union beside the clips' when the mask has both kinds.
+        //
+        // **A source is read as its alpha alone unless a colour key needs its colour** (TODO (18)): an
+        // ink mask is the source's alpha, and reading all four channels to keep one was a canvas-sized
+        // copy (95 MiB at 5000²) on top of the source's own picture, at the moment an effect pick also
+        // starts the graded bake — the playcheck's effect-phase peak. The read goes through a few-MiB
+        // band (`CoreGraphicsCompositor.premultipliedAlpha`), byte for byte the whole draw's alpha.
+        let pixelCount = width * height
+        let hasAmounts = mask.sources.contains(where: \.isAmount)
+        let hasClips = mask.sources.contains(where: { !$0.isAmount })
+        let colourTable = mask.colours.map(ColourKeyTableEntry.init)
+        let readsColour = hasClips && !colourTable.isEmpty
+        let perSource = readsColour ? pixelCount * 4
+            : pixelCount + CoreGraphicsCompositor.alphaBandBytes(width: width, height: height)
+        guard let reading = MemoryBudget.shared.admit(perSource + (hasAmounts && hasClips ? pixelCount : 0))
+        else { return nil }
+        defer { reading.release() }
+        var union: [UInt8]?
         var resolvedAnyClip = false
         var amounts: [UInt8]?
-        let colourTable = mask.colours.map(ColourKeyTableEntry.init)
         // Bounded and local to this resolution. A flat patch converts once rather than per pixel;
         // photographic sources cannot grow an unbudgeted dictionary over the whole canvas.
         var colourMemo: [UInt32: UInt8] = [:]
@@ -259,24 +337,30 @@ enum MaskResolver {
                                               background: nil, quality: request.quality,
                                               window: request.window)
             // Always the CPU reference, whichever backend asked — see this file's header.
-            guard let composite = CoreGraphicsCompositor.composite(sourceRequest),
-                  let bytes = CoreGraphicsCompositor.premultipliedBytes(composite, width: width, height: height)
-            else { continue }
-            if source.isAmount {
-                var amount = amounts ?? [UInt8](repeating: 0, count: width * height)
-                for pixel in 0..<(width * height) {
-                    amount[pixel] = max(amount[pixel], bytes[pixel * 4 + 3])
+            guard let composite = CoreGraphicsCompositor.composite(sourceRequest) else { continue }
+            if source.isAmount || colourTable.isEmpty {
+                guard let alpha = CoreGraphicsCompositor.premultipliedAlpha(composite, width: width, height: height)
+                else { continue }
+                // The first source's alpha *is* the union so far; later ones are folded in place, so no
+                // second canvas-sized array is made for a mask of one source.
+                if source.isAmount {
+                    if var folded = amounts { amounts = nil; foldMax(&folded, alpha); amounts = folded } else { amounts = alpha }
+                } else {
+                    resolvedAnyClip = true
+                    if var folded = union { union = nil; foldMax(&folded, alpha); union = folded } else { union = alpha }
                 }
-                amounts = amount
                 continue
             }
+            guard let bytes = CoreGraphicsCompositor.premultipliedBytes(composite, width: width, height: height)
+            else { continue }
             resolvedAnyClip = true
-            for pixel in 0..<(width * height) {
+            var keyed = union ?? [UInt8](repeating: 0, count: pixelCount)
+            union = nil
+            defer { union = keyed }
+            for pixel in 0..<pixelCount {
                 let offset = pixel * 4
                 let alpha = bytes[offset + 3]
-                if colourTable.isEmpty {
-                    union[pixel] = max(union[pixel], alpha)
-                } else if alpha > 0 {
+                if alpha > 0 {
                     let packed = UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8
                         | UInt32(bytes[offset + 2]) << 16 | UInt32(alpha) << 24
                     let coverage: UInt8
@@ -291,7 +375,7 @@ enum MaskResolver {
                         coverage = UInt8((membership * Float(alpha)).rounded(.toNearestOrEven))
                         if colourMemo.count < memoLimit { colourMemo[packed] = coverage }
                     }
-                    union[pixel] = max(union[pixel], coverage)
+                    keyed[pixel] = max(keyed[pixel], coverage)
                 }
             }
         }
@@ -300,21 +384,38 @@ enum MaskResolver {
         // the threshold rather than after it.
         guard resolvedAnyClip || amounts != nil else { return nil }
 
-        if resolvedAnyClip {
-            // The threshold is a function of one alpha byte, so 256 answers cover the canvas. Worth
-            // the table: this runs over 4.2M pixels at 2048².
-            let table: [UInt8] = (0...255).map { alpha in
-                if !colourTable.isEmpty { return mask.invert ? 255 - UInt8(alpha) : UInt8(alpha) }
-                return UInt8((min(max(mask.coverage(forSourceAlpha: Float(alpha) / 255), 0), 1) * 255).rounded(.toNearestOrEven))
-            }
-            for pixel in union.indices { union[pixel] = table[Int(union[pixel])] }
+        // Amounts alone (an ink mask): their union is the coverage, inverted in place if asked. Taken out
+        // of the optional first, so the array is uniquely held and changes where it lies.
+        guard resolvedAnyClip, var result = union else {
+            guard var result = amounts else { return nil }
+            amounts = nil
+            if mask.invert { result.withUnsafeMutableBufferPointer { for i in $0.indices { $0[i] = 255 - $0[i] } } }
+            return result
         }
+        union = nil
+        // The threshold is a function of one alpha byte, so 256 answers cover the canvas. Worth
+        // the table: this runs over 4.2M pixels at 2048².
+        let table: [UInt8] = (0...255).map { alpha in
+            if !colourTable.isEmpty { return mask.invert ? 255 - UInt8(alpha) : UInt8(alpha) }
+            return UInt8((min(max(mask.coverage(forSourceAlpha: Float(alpha) / 255), 0), 1) * 255).rounded(.toNearestOrEven))
+        }
+        result.withUnsafeMutableBufferPointer { for i in $0.indices { $0[i] = table[Int($0[i])] } }
         if let amounts {
-            for pixel in union.indices {
-                union[pixel] = max(union[pixel], mask.invert ? 255 - amounts[pixel] : amounts[pixel])
+            let invert = mask.invert
+            result.withUnsafeMutableBufferPointer { out in
+                amounts.withUnsafeBufferPointer { amount in
+                    for i in out.indices { out[i] = max(out[i], invert ? 255 - amount[i] : amount[i]) }
+                }
             }
         }
-        return union
+        return result
+    }
+
+    /// `into = max(into, other)`, byte by byte, in place — `into` must be uniquely held, or this copies.
+    private static func foldMax(_ into: inout [UInt8], _ other: [UInt8]) {
+        into.withUnsafeMutableBufferPointer { out in
+            other.withUnsafeBufferPointer { one in for i in out.indices { out[i] = max(out[i], one[i]) } }
+        }
     }
 
     /// Every source dependency, including masks on sources and on their descendants. A source's
@@ -411,12 +512,20 @@ enum MaskResolver {
     /// together should be one number.
     static var cacheBudgetBytes: Int { CompositorBudget.textureBudgetBytes / 8 }
 
+    /// What a cached mask costs to make again, for the one budget's order: a resolve composites its
+    /// sources and reads them back — about a layer's walk.
+    static let rebuildMs = VectorRenderCache.rebuildMs
+
     /// Evicts in insertion order, as `PixelOps.rasterizeCache` does and for the same reason.
     private static let cache = MaskCache(limit: cacheEntryLimit)
 
     private nonisolated final class MaskCache {
         private let limit: Int
+        /// Each resolved mask with **its handle in the one budget** — uncharged, since the mask's own
+        /// grant counts its bytes, so the manager can let a cached mask go in its one order (`.unlikely`,
+        /// made again by a resolve) like every other memo, rather than only at this cache's own bound.
         private var entries: [CacheKey: ResolvedMask] = [:]
+        private var charges: [CacheKey: MemoryBudget.Entry] = [:]
         private var order: [CacheKey] = []
         private var residentBytes = 0
         private let lock = NSLock()
@@ -445,8 +554,11 @@ enum MaskResolver {
         }
 
         func value(for key: CacheKey) -> ResolvedMask? {
-            lock.lock(); defer { lock.unlock() }
-            return entries[key]
+            lock.lock()
+            let hit = entries[key], charge = charges[key]
+            lock.unlock()
+            charge?.touch()
+            return hit
         }
 
         /// **The byte budget first, then the count** — `PixelOps.RasterizeCache.store`'s rule
@@ -454,35 +566,62 @@ enum MaskResolver {
         /// coverage buffer has stopped memoizing the thing it exists for, and at 4096² one entry
         /// alone is 16 MiB against a 23 MiB budget on the owner's device.
         func store(_ mask: ResolvedMask, for key: CacheKey) {
-            lock.lock(); defer { lock.unlock() }
             let bytes = mask.coverage.count
+            let owner = MemoryBudget.EntryRef()
+            let charge = MemoryBudget.shared.entry("MaskResolver.cache", nextUse: .unlikely,
+                                                     comesBack: .rebuild(ms: MaskResolver.rebuildMs), charged: false) { [weak self] in
+                self?.remove(key, charge: owner.entry)
+            }
+            owner.entry = charge
+            lock.lock()
             if let replaced = entries.updateValue(mask, forKey: key) {
                 residentBytes -= replaced.coverage.count
             } else {
                 order.append(key)
             }
+            var dropped = charges.updateValue(charge, forKey: key).map { [$0] } ?? []
             residentBytes += bytes
             let budget = MaskResolver.cacheBudgetBytes
             while order.count > 1, order.count > limit || residentBytes > budget {
-                let evicted = order.removeFirst()
-                if let removed = entries.removeValue(forKey: evicted) { residentBytes -= removed.coverage.count }
+                dropped += removeLocked(order.removeFirst())
             }
+            lock.unlock()
+            dropped.forEach { $0.update(bytes: 0) }
+            charge.update(bytes: bytes)
+        }
+
+        /// The budget let `key`'s mask go.
+        private func remove(_ key: CacheKey, charge: MemoryBudget.Entry?) {
+            lock.lock()
+            if let charge, charges[key] === charge {
+                _ = removeLocked(key)
+                order.removeAll { $0 == key }
+            }
+            lock.unlock()
+        }
+
+        private func removeLocked(_ key: CacheKey) -> [MemoryBudget.Entry] {
+            if let removed = entries.removeValue(forKey: key) { residentBytes -= removed.coverage.count }
+            return charges.removeValue(forKey: key).map { [$0] } ?? []
         }
 
         func removeAll() {
-            lock.lock(); defer { lock.unlock() }
-            entries.removeAll(); order.removeAll(); residentBytes = 0
+            lock.lock()
+            let dropped = Array(charges.values)
+            entries.removeAll(); charges.removeAll(); order.removeAll(); residentBytes = 0
+            lock.unlock()
+            dropped.forEach { $0.update(bytes: 0) }
         }
 
         /// Evicts oldest-first until the cache holds at most `bytes` — the memory-pressure response.
         /// No "keep the newest whatever it costs" exemption, for `PixelOps`' reason: nothing is being
         /// returned on this path.
         func trim(toBytes bytes: Int) {
-            lock.lock(); defer { lock.unlock() }
-            while residentBytes > bytes, !order.isEmpty {
-                let evicted = order.removeFirst()
-                if let removed = entries.removeValue(forKey: evicted) { residentBytes -= removed.coverage.count }
-            }
+            lock.lock()
+            var dropped: [MemoryBudget.Entry] = []
+            while residentBytes > bytes, !order.isEmpty { dropped += removeLocked(order.removeFirst()) }
+            lock.unlock()
+            dropped.forEach { $0.update(bytes: 0) }
         }
 
         var entryCount: Int {

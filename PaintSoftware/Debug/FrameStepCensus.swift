@@ -22,9 +22,20 @@ enum FrameStepCensus {
     nonisolated(unsafe) private static var mainDecodes = 0
 
     /// The playhead was stepped to `frame`. Main thread.
+    /// Pair-rebuild walks started between the last step and its frame on screen (`walks:`'s last term).
+    nonisolated(unsafe) private static var pairWalksAtStep = 0
+    nonisolated(unsafe) private static var pairWalksBeforeShown: Int?
+    static var pairWalksBeforeShownField: String {
+        lock.lock(); defer { lock.unlock() }
+        return pairWalksBeforeShown.map(String.init) ?? "-"
+    }
+
     static func stepped(to frame: Int) {
         let now = CACurrentMediaTime()
+        let pairWalks = VectorCanvas.walkTally.pairStarted
         lock.lock(); defer { lock.unlock() }
+        pairWalksAtStep = pairWalks
+        pairWalksBeforeShown = nil
         self.frame = frame
         steppedAt = now
         decodeAt = nil
@@ -42,9 +53,11 @@ enum FrameStepCensus {
     /// A whole picture of `frame` reached the screen. Main thread.
     static func shown(frame shownFrame: Int) {
         let now = CACurrentMediaTime()
+        let pairWalks = VectorCanvas.walkTally.pairStarted
         lock.lock(); defer { lock.unlock() }
         guard shownFrame == frame, shownAt == nil else { return }
         shownAt = now
+        pairWalksBeforeShown = pairWalks - pairWalksAtStep
     }
 
     /// The `step:` field.

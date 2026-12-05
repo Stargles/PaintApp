@@ -99,15 +99,31 @@ final class InteractionHitchUITests: PaintUITestCase {
         var worst = 1.0
         var judged = 0
         func shot() -> ScreenshotPixels? { ScreenshotPixels(XCUIScreen.main.screenshot().image) }
-        for i in 0..<6 {
-            let y = 0.10 + Double(i) * 0.09
+        func probeBox(at y: Double) -> [CGPoint] {
             let middle = pt(0.5, y)
-            let probes = stride(from: -40.0, through: 40.0, by: 2).flatMap { dx in
+            return stride(from: -40.0, through: 40.0, by: 2).flatMap { dx in
                 stride(from: -8.0, through: 8.0, by: 2).map { CGPoint(x: middle.x + dx, y: middle.y + $0) }
             }
-            // What the paper there looked like before the stroke: the fixture's own lines cross it.
+        }
+        func isPaper(_ px: ScreenshotPixels.RGBA?) -> Bool { px.map { Int($0.r) + Int($0.g) + Int($0.b) > 600 } ?? false }
+        var lastY = 0.0
+        for i in 0..<6 {
+            // What the paper looked like before the stroke. **The stroke goes where its probes are bare
+            // paper**: the fixture's thick lines (five layers at the same heights) cover whole bands, and
+            // black ink landing on black changes no probe — stroke 5 at a fixed height read 0 of 369
+            // probes changed because all 369 were already ink (MEASURED, v10/f1: paper=0/369).
             guard let before = shot() else { return XCTFail("no screenshot") }
+            let candidates = stride(from: lastY + 0.06, through: 0.95, by: 0.005)
+            guard let y = candidates.first(where: { y in
+                let box = probeBox(at: y)
+                return box.filter { isPaper(before.pixel(at: $0)) }.count * 10 >= box.count * 9
+            }) else {
+                return XCTFail("PREMISE: no bare paper left below \(lastY) for stroke \(i)")
+            }
+            lastY = y
+            let probes = probeBox(at: y)
             let baseline = probes.map { before.pixel(at: $0) }
+            let paper = baseline.filter(isPaper).count
             func changed(_ now: ScreenshotPixels) -> Int {
                 zip(probes, baseline).filter { point, old in
                     guard let a = now.pixel(at: point), let b = old else { return false }
@@ -122,26 +138,36 @@ final class InteractionHitchUITests: PaintUITestCase {
                 counts.append((Date().timeIntervalSince(lifted), changed(now)))
             }
             let final = counts.last?.1 ?? 0
+            // **Judged by the most ink it showed, not by what is left at the end** — a stroke that was on
+            // screen and then left it for good ends at 0 and, judged by its end, was left out as one the
+            // probes "barely see" (TODO 18: the ink over the bake gone under the stale bake surface).
+            let peak = counts.map(\.1).max() ?? 0
+            // What the canvas says it is drawing with, after the watch, for the report.
+            print("FLICKER-STATE \(i) \(canvas.label)")
             // **Only the samples from the first one that shows the stroke on.** A big brush stamps its
             // live dabs on the main thread (the 'mainStall's in the recording: `DabImageCache.stamp`,
             // ~380 ms), so the stroke is simply not drawn yet for a screenshot taken just after the
             // finger lifted — that is first-appearance latency, a different thing from a stroke that
             // was on screen leaving it. A dip is a sample below half of the landed ink *after* one at
             // or above it.
-            let firstShown = counts.firstIndex { final > 0 && $0.1 * 2 >= final } ?? counts.count
+            let firstShown = counts.firstIndex { peak > 0 && $0.1 * 2 >= peak } ?? counts.count
             let shown = Array(counts.dropFirst(firstShown))
             let low = shown.min { $0.1 < $1.1 } ?? (0.0, 0)
-            let share = final > 0 ? (shown.isEmpty ? 0 : Double(low.1) / Double(final)) : 0
-            // A stroke whose ink the probes barely see (it fell on a fixture line or under a bar)
-            // says nothing either way; it is reported and left out, and the test needs three that count.
-            if final > 20 { worst = min(worst, share); judged += 1 }
-            report.append("stroke \(i): final=\(final) min=\(low.1) at +\(String(format: "%.2f", low.0))s "
+            let share = peak > 0 ? (shown.isEmpty ? 0 : Double(low.1) / Double(peak)) : 0
+            // Every stroke is on bare paper, so every one counts: one whose ink the probes barely see was
+            // never shown, and fails the count below.
+            if peak > 20 { worst = min(worst, share); judged += 1 }
+            if peak <= 20 {
+                let after = XCUIScreen.main.screenshot()
+                let a = XCTAttachment(screenshot: after); a.name = "stroke-\(i)-after"; a.lifetime = .keepAlways; add(a)
+            }
+            report.append("stroke \(i): paper=\(paper)/\(probes.count) final=\(final) peak=\(peak) min=\(low.1) at +\(String(format: "%.2f", low.0))s "
                           + "samples=\(counts.count) [\(counts.map { String(format: "%.2f:%d", $0.0, $0.1) }.joined(separator: " "))]")
-            if final <= 20 { report.append("PREMISE: stroke \(i) changed only \(final) probes once landed") }
+            if peak <= 20 { report.append("NOT SHOWN: stroke \(i) changed only \(peak) of \(paper) bare-paper probes") }
         }
         print("FLICKER " + report.joined(separator: "\nFLICKER "))
         stopRecording(app)
-        XCTAssertGreaterThanOrEqual(judged, 3, "too few strokes showed ink under the probes to judge:\n" + report.joined(separator: "\n"))
+        XCTAssertEqual(judged, 6, "a stroke drawn on bare paper never showed its ink:\n" + report.joined(separator: "\n"))
         XCTAssertGreaterThanOrEqual(worst, 0.5, "a finished stroke left the screen between its lift and its base:\n"
                                     + report.joined(separator: "\n"))
     }

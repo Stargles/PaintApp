@@ -252,8 +252,7 @@ final class PlaybackBudgetBench: XCTestCase {
         do {
             let manager = plainDocument(canvas: canvas)
             let tree = manager.renderTree(atFrame: 0)
-            say("\(label)  needsCompositorOnCanvas=\(tree.needsCompositorOnCanvas) "
-                + "engagesAtRest=\(manager.sandwichEngagesOnCanvas(tree: tree))")
+            say("\(label)  needsCompositorOnCanvas=\(tree.needsCompositorOnCanvas)")
             VectorRenderCache.removeAll()
             var shown = [UIImage?](repeating: nil, count: manager.layers.count)
             var rasterized = 0
@@ -284,8 +283,6 @@ final class PlaybackBudgetBench: XCTestCase {
         do {
             let manager = plainDocument(canvas: canvas)
             manager.play()
-            let tree = manager.renderTree(atFrame: 0)
-            say("\(label)  engagesWhilePlaying=\(manager.sandwichEngagesOnCanvas(tree: tree))")
             // **The canvas's own baker, not one of this bench's.** `updateSandwich` reads
             // `canvasManager.frameBaker`, so a private one here would measure a second copy of the
             // work and leave the real one's ring out of the byte count.

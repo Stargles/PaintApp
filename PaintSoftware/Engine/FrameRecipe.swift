@@ -284,6 +284,7 @@ struct SandwichRecipe {
     func compositeHalves(budgetBytes: Int = CompositorBudget.textureBudgetBytes)
     -> (below: CGImage, above: CGImage)? {
         guard let below = belowRecipe.composite(budgetBytes: budgetBytes),
+              JobContext.current?.token.isCancelled != true,
               let above = aboveRecipe.composite(budgetBytes: budgetBytes) else { return nil }
         return (below, above)
     }
@@ -327,11 +328,14 @@ struct SandwichRecipe {
         // The two UIKit output pictures can use RGBA16. The posed geometry is rendered at
         // native size even at reduced preview detail, with up to two nested stroke buffers.
         // Raster sources already account for their own resident pixels and decode work.
+        // The pictures are admitted where they are made (`PixelOps.drawImage`); the ink's stroke
+        // buffers are held here while it is drawn.
         let outputBytes = CompositorBudget.textureBytes(for: canvasSize) * 4
         let inkWorkingBytes = CompositorBudget.textureBytes(for: cel.size) * 3
         let workingBytes = outputBytes + inkWorkingBytes
         guard outputBytes > 0, workingBytes <= budgetBytes,
-              MemoryBudget.shared.makeRoom(for: workingBytes) else { return nil }
+              let working = MemoryBudget.shared.admit(inkWorkingBytes) else { return nil }
+        defer { working.release() }
         guard let backing = PixelOps.rasterize(.backing, of: cel, canvasSize: canvasSize, quality: quality),
               let ink = PixelOps.rasterize(.ink, of: cel, canvasSize: canvasSize, quality: quality),
               let images = compositeBands(budgetBytes: budgetBytes - outputBytes, skipping: 1) else { return nil }

@@ -378,20 +378,16 @@ final class BakeWiringLogicTests: XCTestCase {
     /// and not yet moved, which `LayerPose.mapping(atFrame:)` documents as having to cost the
     /// document nothing.
     ///
-    /// **MEASURED red** with `hasContainerPoseInForce` removed from `sandwichEngagesOnCanvas`.
-    func testAKeyframedTransformationLayerEngagesTheSandwichAndAStillOneDoesNot() {
+    func testAKeyframedTransformationLayerIsAPoseInForceAndAStillOneIsNot() {
         let moving = keyframedMoveDocument()
         XCTAssertFalse(moving.renderTree(atFrame: 0).needsCompositorOnCanvas,
                        "Setup: nothing in this document is a blend, a mask, an effect or a node — "
                        + "which is why the pose had to be asked about separately")
-        XCTAssertTrue(moving.sandwichEngagesOnCanvas(tree: moving.renderTree(atFrame: 0)),
-                      "A move that moves something must put the canvas on the composite, which is "
-                      + "the only thing that reads the bake")
+        XCTAssertTrue(moving.hasContainerPoseInForce, "A move that moves something is a pose in force")
 
         let still = keyframedMoveDocument(moving: false)
-        XCTAssertFalse(still.sandwichEngagesOnCanvas(tree: still.renderTree(atFrame: 0)),
-                       "A transformation layer whose every key is the resting pose moves nothing, "
-                       + "renders as nothing, and must not pull a flat document onto the compositor")
+        XCTAssertFalse(still.hasContainerPoseInForce,
+                       "A transformation layer whose every key is the resting pose moves nothing")
     }
 
     /// **A *raster* layer under a transformation layer had no way to move on the live canvas at all,

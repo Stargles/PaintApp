@@ -690,24 +690,19 @@ final class LiveEditLogicTests: XCTestCase {
         XCTAssertEqual(try frame(holding: nil), held, "the bake of the written opacity is the frame the finger held")
     }
 
-    /// **Which lane a hold is drawn through** — a grade always as the whole frame; Opacity and a flat
-    /// colour as a host's alpha and background where Core Animation draws the canvas, the whole frame
-    /// where the compositor does; every other channel moves a pose, so always the whole frame.
-    func testOpacityAndAColourAreAHostsPropertyOnAPlainCanvasAndEverythingElseIsTheWholeFrame() {
+    /// **What a hold changes is the merged pictures, or the layer's own host** (SCHEDULER_DESIGN.md §6
+    /// S5): a channel, a flat colour and a grade are drawn as the whole frame.
+    func testAChannelAColourAndAGradeAreTheWholeFrameAndAHostEditIsNot() {
         let id = UUID()
         func channel(_ c: TargetChannel) -> HeldEdit {
             .channel(HeldChannel(target: .layer(id: id), channel: c, frame: 0, parallaxPoser: nil, value: 0.5,
                                  edited: true, routedCurve: nil))
         }
-        let colour = HeldEdit.valueFill(HeldValueFill(layerID: id, fill: ValueFill()))
-        XCTAssertFalse(channel(.opacity).drawsWholeFrame(canvasEngaged: false))
-        XCTAssertTrue(channel(.opacity).drawsWholeFrame(canvasEngaged: true))
-        XCTAssertFalse(colour.drawsWholeFrame(canvasEngaged: false))
-        XCTAssertTrue(colour.drawsWholeFrame(canvasEngaged: true))
-        for posing in [TargetChannel.rotateSpeed, .shakeX, .parallaxShare] {
-            XCTAssertTrue(channel(posing).drawsWholeFrame(canvasEngaged: false), "\(posing.id) moves a pose")
+        XCTAssertTrue(HeldEdit.valueFill(HeldValueFill(layerID: id, fill: ValueFill())).drawsWholeFrame)
+        for each in [TargetChannel.opacity, .rotateSpeed, .shakeX, .parallaxShare] {
+            XCTAssertTrue(channel(each).drawsWholeFrame, "\(each.id) changes the merged pictures")
         }
-        XCTAssertTrue(HeldEdit.grade(HeldGrade(target: .layer(id: id), frame: 0)).drawsWholeFrame(canvasEngaged: false))
+        XCTAssertTrue(HeldEdit.grade(HeldGrade(target: .layer(id: id), frame: 0)).drawsWholeFrame)
     }
 
     /// **A value layer's colour picker holds its colour and writes it once, when it closes** — the host's

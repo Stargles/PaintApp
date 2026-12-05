@@ -126,4 +126,117 @@ final class GuideOverStrokeUITests: PaintUITestCase {
         XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 30, "the stroke's bake lands"))
         XCTAssertTrue(isRed(readScreenNow([crossing]).first ?? nil), "and the red line is over the stroke at rest")
     }
+
+    /// **A stroke started after the budget took the live pair** (TODO (18) item 5): at rest under a
+    /// grade the hidden pair is `.unlikely` and the bake may take it; a touch-down then finds no pair.
+    /// Every layer must stay where it is through the whole stroke — the guide below on the paper, the
+    /// red line above over the stroke, no frame of paper where a layer was — and the stroke must still
+    /// show while the pen is down. `-uiTestLivePairTakenAtRest` takes the pair the moment it is hidden
+    /// and keeps the bake from giving it back, the state pc8's long bake left, on a small scene.
+    func testAStrokeStartedAfterTheBudgetTookThePairShowsEveryLayer() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append("-uiTestLivePairTakenAtRest")
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let paper = paperRect(in: canvas)
+        setBrushSize(app, normalized: 0.2)
+        addDrawingGuide(app, landingAt: 1)
+        openLayerPanel(app)
+        addVectorLayerFromOpenPanel(app)
+        addVectorLayerFromOpenPanel(app)
+        closeLayerRail(app)
+        setBrushColor(app, hex: "FF0000")
+        drawLine(on: canvas, from: onHost(paper, 0.3, 0.2), to: onHost(paper, 0.3, 0.4))
+        returnTheBrushToBlack(app)
+        openLayerPanel(app)
+        let drawing = app.staticTexts["layerPanel.row.2"]
+        XCTAssertTrue(drawing.waitForExistence(timeout: 5))
+        drawing.tap()
+        closeLayerRail(app)
+        XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 30, "PREMISE: the Guide engages the compositor and its bake lands"))
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, !canvas.label.contains(" pair:taken") { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertTrue(canvas.label.contains(" pair:taken"), "PREMISE: the budget took the hidden pair (\(canvas.label.prefix(200)))")
+
+        let crossing = CGPoint(x: canvas.frame.minX + canvas.frame.width * onHost(paper, 0.3, 0.3).dx,
+                               y: canvas.frame.minY + canvas.frame.height * onHost(paper, 0.3, 0.3).dy)
+        let guide = paperPatch(canvas, paper, x: 0.55...0.85, y: 0.12...0.2)
+        let stroke = paperRow(canvas, paper, x: 0.36...0.42, y: 0.3)
+        let before = readScreenNow(guide + [crossing])
+        XCTAssertTrue(isRed(before.last ?? nil), "PREMISE: the red line above is where the stroke will cross it")
+        let blue = before.prefix(guide.count).filter(isGuideBlue).count
+        XCTAssertGreaterThan(blue, 10, "PREMISE: the grid below is on the paper")
+
+        let held = strokeHolding(canvas, paper, from: (0.15, 0.3), to: (0.45, 0.3),
+                                 reading: guide + [crossing] + stroke, "pair taken")
+        XCTAssertFalse(held.isEmpty, "PREMISE: the screen was read while the pen was down")
+        for sample in held {
+            let crossingPixel = sample.pixels[guide.count]
+            XCTAssertTrue(isRed(crossingPixel),
+                          "with the pair taken, the red layer above was not over the stroke while the pen was down: \(String(describing: crossingPixel))")
+            XCTAssertGreaterThan(sample.pixels.prefix(guide.count).filter(isGuideBlue).count, blue / 3,
+                                 "with the pair taken, the guide below left the canvas while the pen was down")
+        }
+        let inked = held.filter { $0.pixels.suffix(stroke.count).filter(isInk).count * 10 >= stroke.count * 9 }
+        XCTAssertFalse(inked.isEmpty, "with the pair taken, the stroke never showed under the pen "
+                       + "(\(held.count) samples over the hold)")
+        if let last = held.last {
+            XCTAssertGreaterThanOrEqual(last.pixels.suffix(stroke.count).filter(isInk).count * 10, stroke.count * 9,
+                                        "the stroke must be on screen by the end of a four-second hold")
+        }
+        XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 30, "the stroke's bake lands"))
+        XCTAssertTrue(isRed(readScreenNow([crossing]).first ?? nil), "and the red line is over the stroke at rest")
+        XCTAssertGreaterThan(readScreenNow(stroke).filter(isInk).count * 10, stroke.count * 9, "and the stroke stays")
+    }
+
+    /// **How long the first ink of a stroke takes to reach the screen on the owner's scene** (TODO (18),
+    /// SCHEDULER.md: a touch outranks everything) — opt-in (`PAINTAPP_FIRSTINK=1`), a measurement, not a
+    /// gate: no wall clock is asserted (docs/TESTING.md). `PAINTAPP_FIRSTINK_TAKE=1` launches with
+    /// `-uiTestLivePairTakenAtRest`, the state a long bake leaves, so the touch-down finds no pair.
+    /// The stroke runs down the paper's left margin, clear of the scene's rows; the probes sit where
+    /// it begins, and the reading is the first screenshot after the press that shows ink there.
+    func testFirstInkOnTheOwnersSceneMeasured() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["PAINTAPP_FIRSTINK"] == "1" else { throw XCTSkip("opt-in: PAINTAPP_FIRSTINK=1") }
+        let take = env["PAINTAPP_FIRSTINK_TAKE"] == "1"
+        let (app, canvas) = launchOwnersScene(take ? ["-uiTestLivePairTakenAtRest"] : [])
+        waitForEveryFrameBaked(app)
+        Thread.sleep(forTimeInterval: 3)
+        if take {
+            let deadline = Date().addingTimeInterval(30)
+            while Date() < deadline, !canvas.label.contains(" pair:taken") { Thread.sleep(forTimeInterval: 0.1) }
+            XCTAssertTrue(canvas.label.contains(" pair:taken"), "PREMISE: the budget took the hidden pair")
+        }
+        let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
+        let frame = canvas.frame
+        func screen(_ x: Double, _ y: Double) -> CGPoint {
+            let v = onHost(paper, x, y)
+            return CGPoint(x: frame.minX + frame.width * v.dx, y: frame.minY + frame.height * v.dy)
+        }
+        let probes = stride(from: 0.30, through: 0.34, by: 0.005).flatMap { y in
+            [-0.004, 0.0, 0.004].map { screen(0.07 + $0, y) }
+        }
+        let before = readScreenNow(probes)
+        XCTAssertEqual(before.filter(isInk).count, 0, "PREMISE: the margin is paper where the stroke begins")
+        let start = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.07, 0.30))
+        let end = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.07, 0.60))
+        let sampler = MidGestureSampler(points: probes, interval: 0.02)
+        let pressed = CFAbsoluteTimeGetCurrent()
+        sampler.start()
+        start.press(forDuration: 0.3, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
+        let samples = sampler.stop()
+        let first = samples.first { $0.pixels.contains(where: isInk) }
+        let state = canvas.label
+        let line = String(format: "FIRSTINK take=%d first ink %@ after the press (%d samples, %.0f ms apart on average); %@",
+                          take ? 1 : 0, first.map { String(format: "%.0f ms", ($0.finished - pressed) * 1000) } ?? "never",
+                          samples.count,
+                          samples.count > 1 ? (samples.last!.finished - samples.first!.finished) * 1000 / Double(samples.count - 1) : 0,
+                          String(state.prefix(400)))
+        print(line)
+        let note = XCTAttachment(string: line)
+        note.lifetime = .keepAlways
+        add(note)
+        XCTAssertNotNil(first, "the stroke never showed under the pen")
+    }
 }

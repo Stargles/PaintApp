@@ -296,10 +296,11 @@ enum ImageWarp {
 
     static func rasterImage(plan: RasterPlan, maximumWorkingBytes: Int = CompositorBudget.textureBudgetBytes,
                             source: (CGRect) -> CGImage?) -> CGImage? {
-        // Made room for in the asking job's class: an answer always gets it (`MemoryBudget.makeRoom`);
-        // background work refused here discards its picture and is asked again later.
+        // Held for the tile, in the asking job's class: an answer always gets it; background work refused
+        // here discards its picture and is asked again later. (The picture it returns holds its own.)
         guard plan.workingBytes <= maximumWorkingBytes,
-              MemoryBudget.shared.makeRoom(for: plan.workingBytes) else { return nil }
+              let working = MemoryBudget.shared.admit(plan.workingBytes) else { return nil }
+        defer { working.release() }
         let width = Int(plan.destinationRect.width), height = Int(plan.destinationRect.height)
         let bytes: [UInt8]
         if plan.sourceRect.isEmpty { bytes = [UInt8](repeating: 0, count: width * height * 4) }

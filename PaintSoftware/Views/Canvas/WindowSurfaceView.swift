@@ -128,8 +128,13 @@ final class WindowSurfaceView: UIView {
     weak var presenter: CanvasPresenter?
     /// A finished draw is parked with the presenter: no new draw starts into the back surface it holds.
     var hasParkedPicture: Bool { parked != nil }
+    /// **The parked draw is still the picture its owner wants** — what a set that waits on this view's
+    /// new picture asks (`CanvasPictureView.hasItsPictureReady`). False with nothing parked.
+    var parkedPictureIsCurrent: Bool { parked != nil && parkedIsCurrent?() == true }
     /// Which park is outstanding, so an older park's drop cannot clear a newer one.
     private var parked: Int?
+    /// The outstanding park's own "is this still the picture I was asked for".
+    private var parkedIsCurrent: (() -> Bool)?
     private var parks = 0
     /// Moved by `takeDown` and `freezePresented`, so a parked swap from before either never shows.
     private var parkGeneration = 0
@@ -230,9 +235,16 @@ final class WindowSurfaceView: UIView {
     func present(_ mint: @escaping () -> Frame?) {
         draws.request { [weak self] in
             guard let self else { return nil }
-            guard !self.hasParkedPicture else {
-                self.askedWhileParked = mint
-                return nil
+            // A parked picture its owner still wants holds the back surface until its set goes up;
+            // one it no longer wants (a newer picture was shown meanwhile) would only be dropped
+            // there, so it is dropped now and the newer one drawn — to park in its place, current,
+            // rather than wait for a set that is itself waiting on this view.
+            if self.hasParkedPicture {
+                guard !self.parkedPictureIsCurrent else {
+                    self.askedWhileParked = mint
+                    return nil
+                }
+                self.dropParked()
             }
             guard let frame = mint() else { return nil }
             guard let work = self.drawing(frame) else {
@@ -314,9 +326,11 @@ final class WindowSurfaceView: UIView {
                 self.parks += 1
                 let token = self.parks
                 self.parked = token
+                self.parkedIsCurrent = isCurrent
                 let settle = { [weak self] in
                     guard let self, self.parked == token else { return }
                     self.parked = nil
+                    self.parkedIsCurrent = nil
                     self.drawAskedWhileParked()
                 }
                 presenter.park(self, isCurrent: isCurrent, swap: {
@@ -335,6 +349,7 @@ final class WindowSurfaceView: UIView {
     private func dropParked() {
         parkGeneration += 1
         parked = nil
+        parkedIsCurrent = nil
         askedWhileParked = nil
     }
 

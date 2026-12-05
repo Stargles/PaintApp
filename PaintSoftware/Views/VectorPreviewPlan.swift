@@ -194,8 +194,8 @@ enum DeferredVectorRender {
             // *derivation* for a blanked host; this is the same refusal for the cel's own committed
             // render, and it is the half that playback actually spends. Without it an engaged canvas
             // still pays one canvas-sized rasterize per layer per frame flip for pixels a zero-alpha
-            // `CALayer.mask` throws away — 67.1 MB a render at 4096², against a memo that holds two
-            // on the owner's iPad 9. See `CanvasManager.sandwichEngagesOnCanvas`.
+            // `CALayer.mask` throws away — 67.1 MB a render at 4096². Every host but the live run's is
+            // blanked (SCHEDULER_DESIGN.md §6 S5), so this is the common case, not playback's.
             if hostIsBlanked, !waitingForTheRender { return .blankedByTheComposite }
             // Not `pending != nil`: a rasterize running for an *older* version is one whose result
             // will be refused, so a newer one has to start regardless. It is not wasted work either

@@ -244,11 +244,9 @@ struct LayerContentVersion: Hashable {
 /// anything that is written to disk or looked at later — the only thing it can make smaller is the
 /// image on screen right now, which is regenerated from scratch on the next rebuild.
 ///
-/// **And it only bites on documents that engage the compositor at all** (`isSandwichEngaged` →
-/// `needsCompositorOnCanvas`). A stack with no blend modes, masks, effects or nodes stays on Core
-/// Animation's row of layer hosts at native resolution and this setting does nothing to it. That is
-/// the right shape for a performance knob: it is inert exactly where there was no problem, and it
-/// applies exactly to the documents that made the artist reach for it.
+/// **It applies to every document's live picture** (SCHEDULER_DESIGN.md §6 S5): the canvas is always
+/// the merged pictures under and over the active layer, so there is no row of hosts at native
+/// resolution for it to leave alone.
 enum RenderResolution: String, CaseIterable, Identifiable {
     case full
     case threeQuarter
@@ -703,7 +701,7 @@ extension CanvasManager {
 
     /// The metadata `CanvasView.Coordinator.resolveLiveMask` asks for before resolving coverage.
     ///
-    /// Here rather than in the coordinator for `isSandwichEngaged`'s reason: a `UIViewRepresentable`
+    /// Here rather than in the coordinator for `liveHostRun`'s reason: a `UIViewRepresentable`
     /// coordinator is not reachable headlessly, and the one decision made here — **which size** — is
     /// precisely the one that has to be pinned, because getting it wrong is silent. It costs no
     /// picture and no correctness; it costs a second `ResolvedMask` and a second set of canvas-sized
@@ -989,147 +987,6 @@ extension CanvasManager {
             paper: canvasBackground(renderedInto: renderSize), quality: quality)
     }
 
-    /// **Whether the live canvas shows `makeSandwichRecipe`' composite or Core Animation's flat row
-    /// of layer hosts** — §5.2's engagement predicate, and the containment for the whole compositor
-    /// phase.
-    ///
-    /// It lives here rather than in `CanvasView.Coordinator` for `SandwichRequests`' reason: a
-    /// `UIViewRepresentable` coordinator is not reachable headlessly, and every input to this answer
-    /// is document state. The coordinator calls it and owns nothing but the call.
-    ///
-    /// **`needsCompositorOnCanvas` is the first clause and is nothing but the containment**: false
-    /// for every document that could exist before phase 5a, and false is what keeps the live canvas
-    /// on today's exact code path — one host per layer, `effectiveOpacity(ofLayer:)` folded in, no
-    /// compositor and no cached images. A document with no blend modes, effects, masks or nodes
-    /// anywhere cannot regress no matter what the rest of this does.
-    ///
-    /// **A floating piece is carried, not refused** (TODO (160)). Three pieces are drawn in no cel:
-    /// a raster Move's lifted pixels (`FloatingPieceOverlayView`, over `piece.remainderPreview` in the
-    /// source host while the cel still holds the un-lifted content), a lasso's or a folder's lifted
-    /// ink (`StrokeCanvasView.floatView`, a bitmap under a Core Animation transform over a host whose
-    /// canvas suppresses `insideIDs`), and a Duplicate's copy (the overlay alone). None of them is in
-    /// any composite, so the canvas draws the hosts that carry them itself: `liveHostRun` cuts the
-    /// live pair around them, every layer below and above stays in the two halves, and
-    /// `SandwichPresentation.Live.held` keeps the canvas on that pair for as long as the piece is up
-    /// — the bake of the lifted state has a hole where the piece is. This used to be a clause that
-    /// took the compositor away for the whole move, which dropped every blend mode, effect and mask
-    /// on the canvas and made every host repaint itself at the lift: the owner's guide layers
-    /// *"disappear if I try to lasso move"*.
-    ///
-    /// ## The fourth clause is a live transform edit, added 2026-10-02
-    ///
-    /// `LiveTransformEdit.movesBands`: while a pose is being dragged, the canvas draws it as bands
-    /// re-posed by Core Animation, which only the compositor's path can do. A transformation layer
-    /// still at rest — the first drag of a new one — poses nothing yet, so `hasContainerPoseInForce`
-    /// alone would leave its first drag on the flat row.
-    ///
-    /// ## The in-between clause, and why it is gone (2026-08-29)
-    ///
-    /// A third clause used to sit beside those two: engagement was refused whenever **any** layer's
-    /// active cel carried an interpolation recipe, because an in-between's pixels came from
-    /// `interpolatedImage(forCel:)` through `setInterpolationImage` while the cel itself was empty, so
-    /// a composite dropped the in-between entirely. KEYFRAMES.md §10 recorded the price: *"blend modes,
-    /// effects and masks fall back to Core Animation for that frame"*, and an effect parameter
-    /// animated near an interpolated cel was authored against a path where effects are off.
-    ///
-    /// `leafSnapshots` hands every flatten its `DerivedCelContent` now (VECTOR_INTERPOLATION item 18),
-    /// so the composite contains in-betweens and the clause has nothing left to protect. **Removing
-    /// it was not free, and the part that was not free is not in this function**: `SandwichKey`'s
-    /// content versions have to carry the derivation too, or the canvas engages on an in-between and
-    /// then freezes on the first one it composited — `t` lives on the `Cel` and moves no version
-    /// number anything else in that key can see. `contentVersion(ofLayer:atFrame:)` below is the
-    /// answer, and it is the same failure KEYFRAMES §4.5 calls invisible, reached from a third door.
-    ///
-    /// **A third thing drawn outside every cel, found while removing that clause and deliberately not
-    /// given a clause of its own.** The tinted motion-group overlay goes on a layer host through
-    /// `setInterpolationImage` (`CanvasView.updateMotionGroupOverlay`), so an engaged sandwich blanks
-    /// it — it is in no cel and therefore in no composite, the lasso float's failure in a milder
-    /// costume. That was **already true on every keyframe frame** of any document the compositor is
-    /// engaged for, so it is a pre-existing gap rather than this change's; what this change does is
-    /// widen it to the in-between frames of a multi-layer document in Interpolate mode, where one
-    /// layer's recipe used to disengage the canvas on the others' behalf. Left alone on purpose: it
-    /// is an authoring tint rather than the artwork, and refusing the compositor whenever the overlay
-    /// is on would trade the artist's blend modes for a debugging aid. The place to fix it is
-    /// `updateMotionGroupOverlay` drawing into an overlay view of its own, as the guides already do
-    /// (`GuideOverlayView`'s own note says why it refused this seam).
-    ///
-    /// **`isScrubbingInterpolation` replaces it, and it is a gesture clause rather than a frame one.**
-    /// A drag of the in-between — the Timing slider, a guide's handle, a spacing dot — moves its
-    /// derivation on every tick (held since TODO (179), `HeldInterpolation`), so with the compositor on
-    /// every tick would be a new key: one full-quality ARAP evaluation and three canvas-sized composites
-    /// per tick, against a drag the artist expects to track their finger. MEASURED at the owner's 2048x1024 canvas
-    /// (`PerfBaselineTests.testWhatEngagingTheCompositorOnAnInBetweenCosts`, PERFORMANCE.md §7): ~100 ms
-    /// a rebuild in a Debug simulator, so a slider held down runs many ticks behind the finger. **The
-    /// exact multiple is not known and the clause does not need it** — §7 records why that figure
-    /// shrinks by an unknown factor in Release (its evaluation half is Swift and its composite half is
-    /// framework code, and only the first carries the Debug penalty). The clause needs only that a
-    /// rebuild is far above a touch interval, which it is by any reading. The drag is also
-    /// the one moment the artist is looking at the in-between rather than at the picture around it. So
-    /// the compositor comes off for the *drag* and is back the instant it commits — which is what the
-    /// two clauses above already do for the two other gestures that draw outside a cel, rather than a
-    /// new idea.
-    ///
-    /// **This is a responsiveness argument and deliberately not a frame-rate one**, which matters
-    /// because the frame-rate argument is no longer available: the owner ruled on 2026-08-29
-    /// (KEYFRAMES §2.25, TODO (29)) that **the live per-frame cost of a derived frame is not held to
-    /// the 24 fps budget** — the background prebake is what must play at 24 fps. That ruling is what
-    /// lets this function engage on in-betweens at all, and a reader who takes it to mean "latency on
-    /// this path never matters" would delete this clause. It is about a *gesture tracking a finger*,
-    /// which no prebake can help with, because the frame being asked for does not exist until the
-    /// finger asks for it.
-    ///
-    /// ## The second clause is `hasContainerPoseInForce`, added 2026-09-06
-    ///
-    /// `needsCompositorOnCanvas` is a property of the tree and **the tree carries no pose**, by
-    /// design — see that property below for the whole argument, and PERFORMANCE.md §14 for the
-    /// 71.9 ms a frame it was costing.
-    ///
-    /// ## The third clause is `isPlaying`, added 2026-09-09
-    ///
-    /// The two clauses above are both about *correctness* — a picture Core Animation's flat row
-    /// cannot draw at all. This one is about *capacity*, and it is the owner's report of 2026-09-08:
-    /// a plain two-frame document of ordinary Normal-mode layers, fully baked, played at **~5 fps**
-    /// on their iPad 9 and crashed the app after six seconds.
-    ///
-    /// **The flat row costs one canvas-sized vector render per layer per distinct frame, and that
-    /// working set is unbounded in the layer and frame count while the memo that holds it is
-    /// bounded by the device.** `VectorRenderCache.budgetBytes` is `CompositorBudget
-    /// .textureBudgetBytes` — 183.7 MB on a 3 GB iPad 9 — and one 4096² render is 67.1 MB, so the
-    /// memo holds **two**. Three layers over two frames need six. Every frame flip therefore evicts
-    /// what the next flip is about to ask for, and it never converges: the renders never stop, the
-    /// eviction frees nothing (the host's image view still holds the picture), and the app dies.
-    /// The composite path costs **one decode of one file** for the same flip, whatever is on the
-    /// canvas — which is the owner's own model of what playback should cost and RENDER.md §2.2's
-    /// *"the baker replaces live compositing"*.
-    ///
-    /// **Asked of playback rather than of the arithmetic**, and that is a decision rather than a
-    /// shortcut. A predicate that engaged whenever `layers × canvasBytes > budget` would swap the
-    /// canvas between two rendering paths as the artist added a layer or moved the resolution knob,
-    /// and it would be wrong in both directions on a document that holds — the flat row is fine at
-    /// rest at any size, because a render is made once and then kept by the view that shows it. It
-    /// is only ever the **frame flip** that makes the working set larger than the memo, and
-    /// `isPlaying` is exactly "the frames are flipping".
-    ///
-    /// **A miss leaves the previous picture up, which is §2.10 and is why this cannot freeze an
-    /// unbaked scene.** `updateSandwich`'s trap 1 returns *before* blanking any host while
-    /// `sandwichFull` is nil, so a document with no bake on disk plays on the flat row exactly as it
-    /// does today; the composite takes over on the pass the first frame lands. Past that a frame the
-    /// baker has not reached yet shows the frame before it, which is the ruling.
-    ///
-    /// **A frame step is a flip too, until it settles** (`framesAreFlipping`, 2026-11-18). The
-    /// owner's Test1 at 5000² made the same arithmetic visible without playback: each step handed
-    /// five hosts a cel to rasterize, a second each on the iPad 9, and the canvas waited for them. A
-    /// step now shows the bake, and the hosts render again only once the playhead has been still for
-    /// `CanvasManager.frameStepSettleSeconds`, and take over from the bake as one set
-    /// (`CanvasPresenter`, SCHEDULER.md rule 10). A frame with no bake yet is §2.10's miss: the
-    /// picture before it stays up until the new one is whole (owner Q1, 2026-11-25).
-    @MainActor
-    func sandwichEngagesOnCanvas(tree: [RenderNode]) -> Bool {
-        guard tree.needsCompositorOnCanvas || hasContainerPoseInForce || framesAreFlipping
-                || liveTransformEdit?.movesBands == true else { return false }
-        return !isScrubbingInterpolation
-    }
-
     /// **The leaves whose own hosts draw the engaged canvas's picture** — the live pair's middle
     /// (`LivePairCut.aroundHost`, `.overHost`), everything else being in the composite:
     ///
@@ -1225,42 +1082,12 @@ extension CanvasManager {
         return !above.needsCompositorOnCanvas
     }
 
-    /// **Whether a transformation layer anywhere in this document moves anything**
-    /// — KEYFRAMES §4.4's container pose, asked of the whole document and without a frame.
-    ///
-    /// ## Why the engagement predicate has to ask this separately
-    ///
-    /// **A posed leaf is the mask clause's argument reached through KEYFRAMES §4.4**: Core Animation
-    /// draws a flat row of hosts and has no way to move one sibling by a transformation layer above
-    /// it, so a document with a container pose left on that path shows the pose nowhere — except by
-    /// the one thing that path does do, which is `CanvasView.updateInterpolationPreviews`
-    /// rasterizing the posed ink into the host's own slot. That is a **canvas-sized main-thread
-    /// render per distinct pose**, and a keyframed move mints a distinct pose at every frame: TODO
-    /// (53), MEASURED at **71.9 ms a frame** on the owner's own `AnimationTest` against **3.7 ms** to
-    /// read the same frame back off the bake (PERFORMANCE.md §14). Engaging is what puts the baked
-    /// frame on screen instead, which is RENDER.md §2.2 — *"the baker replaces live compositing"*.
-    ///
-    /// **It cannot live in `needsCompositorOnCanvas` because the tree carries no pose**, by design:
-    /// `renderTreeAndPoses` emits the map alongside the nodes precisely so that a pose never reaches
-    /// the compositor, where the only thing that could be done with one is resample (§2.3's *"crisp
-    /// lines, not a bitmap magnify"*). So the question is asked of the document here.
-    ///
-    /// **Asked without a frame** — `LayerPose.movesItsContents`, which carries the argument: a
-    /// predicate that answered per frame would swap the canvas between two rendering paths as the
-    /// playhead crossed the first key of a move.
-    ///
-    /// **A cel's *own* pose channel is deliberately not in here, and it reaches the same defect.**
-    /// `Cel.transformTracks` produces the identical derivation, so a document whose only unusual
-    /// feature is a keyed cel channel still rasterizes a posed picture per tick — MEASURED at 73.6 ms
-    /// a frame, PERFORMANCE.md §14.6. It is left out because that is the graph editor's own authoring
-    /// case, where the consequence of engaging is a *drag* showing a stale composite rather than
-    /// tracking the finger, and nobody has measured that drag. Widening this predicate is the fix;
-    /// measuring the drag is what has to come first.
-    ///
-    /// **Through `containerPoseMovesContents`, not `LayerPose.movesItsContents` alone**, since
-    /// TRANSFORM_LAYER.md §5.3: a Rotate layer with an untouched box and a non-zero speed moves
-    /// everything beneath it, and the predicate has to read the speed's *track* to stay
-    /// frame-invariant.
+    /// **Whether a transformation layer anywhere in this document moves anything** — KEYFRAMES §4.4's
+    /// container pose, asked of the whole document and without a frame (`LayerPose.movesItsContents`,
+    /// through `containerPoseMovesContents` so a Rotate layer with an untouched box and a non-zero speed
+    /// counts, TRANSFORM_LAYER.md §5.3). The tree carries no pose by design, so `needsCompositorOnCanvas`
+    /// cannot answer it; `activeStreamNote` asks both, since a stream drawn by its host over a posed
+    /// composite is drawn plain.
     @MainActor
     var hasContainerPoseInForce: Bool {
         layers.contains(where: \.containerPoseMovesContents)

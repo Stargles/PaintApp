@@ -66,7 +66,11 @@ enum BakeOperation: Equatable {
     }
 
     private func blendedKeepingCoverage(of image: CGImage, width: Int, height: Int) -> CGImage? {
-        guard let coverage = CoreGraphicsCompositor.premultipliedBytes(image, width: width, height: height) else { return nil }
+        // The coverage, the opaque ink and the blended result's bytes, held while they are made (the
+        // pictures hold their own).
+        guard let working = MemoryBudget.shared.admit(3 * width * height * 4),
+              let coverage = CoreGraphicsCompositor.premultipliedBytes(image, width: width, height: height) else { return nil }
+        defer { working.release() }
         // Each pixel's colour on an opaque backdrop: un-premultiplied, alpha 255.
         var ink = coverage
         for offset in stride(from: 0, to: ink.count, by: 4) {

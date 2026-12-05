@@ -203,6 +203,13 @@ nonisolated enum BakeFile {
     /// `workingBytes`** whatever the frame holds: the file is never in memory whole.
     @discardableResult
     static func encode(bgra: [UInt8], width: Int, height: Int, digest: Data, into sink: inout some Sink) throws -> Int {
+        try bgra.withUnsafeBufferPointer { try encode(bgra: $0, width: width, height: height, digest: digest, into: &sink) }
+    }
+
+    /// The same, over bytes the caller holds — a composite's own buffer (`FrameBakeStore.withBGRABytes`).
+    @discardableResult
+    static func encode(bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int, digest: Data,
+                       into sink: inout some Sink) throws -> Int {
         guard width > 0, height > 0, width <= maxSide, height <= maxSide,
               bgra.count == width * height * 4, digest.count == 32 else { throw Unencodable() }
         let header = Header(fullWidth: width, fullHeight: height, digest: digest)
@@ -217,7 +224,8 @@ nonisolated enum BakeFile {
         var scratch = [UInt8](repeating: 0, count: (side + 2 * halfMargin) * (side + 2 * halfMargin) * 4)
         var scaleTemp = [UInt8](repeating: 0, count: max(1, halfScaleTempBytes))
 
-        try bgra.withUnsafeBufferPointer { full in
+        do {
+            let full = bgra
             for level in BakeLevel.allCases {
                 for index in 0..<header.tileCount(of: level) {
                     let rect = header.tileRect(index, of: level)

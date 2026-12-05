@@ -1,5 +1,28 @@
 # Known Issues
 
+## "Not enough memory" notices and apparent crashes on the iPad during the TODO 18 A/B, uncounted — December3
+Owner report. No OS crash or memory-kill report for Dec 3 and all 20 probe launches exited 0, but the probe records no
+notices, so none can be attributed to base or branch (docs/SCHEDULER_DESIGN.md §10). Next device run: make the probe
+write every raised notice into its report, and rerun the five modes on both builds with the owner told first.
+
+## TODO 18 branch bakes a plain scene 24 % slower than the pre-scheduler build on the iPad 9 — December3
+`tmp/dec3-s18` `33dce031` against `5e5bf15a`, `PlaybackProbe` 5000² × 5 × 6, eight runs each: median 14.9 s against
+12.1 s (2.5 against 2.0 s a frame). The simulator A/B showed at most 7 %. Unexplained; blocks the "faster on every
+axis" bar. Table: docs/SCHEDULER_DESIGN.md §10. With an effect layer the branch takes 39–41 s (base never finishes).
+
+## TODO 18 branch holds more memory at rest after Play and Scrub on the iPad 9 — December3
+Same runs: median of the probe's last ten samples 844 MiB against 766–836 (play) and 971 against 797–878 (scrub).
+Peaks are lower on the branch in both modes.
+
+## Scrubbing a 5000² five-layer scene blocks the main thread for 157–206 ms on the iPad 9 — December3
+Both builds (branch 157–159, base 190–206; SCHEDULER.md rule 1). In the branch's longest burst, two `updateUIView`
+passes of 62 and 63 ms.
+
+## "Timed out while enabling automation mode" on an iPad that was not locked — December3
+Twice at 19:55–19:57, Mac load 96–163; a `devicectl` launch worked before and after the first. docs/DEVICE.md and
+AGENTS.md read the message as the lock screen. Cause unknown (load, or a prompt on the iPad); the TODO 18 effect-switch
+and drive runs on the device did not happen.
+
 ## Recolour's from pick on the owner's own scene was reproduced only by inference — December3
 The owner's Nov 29 screenshot (build `295db7e7`) shows the from swatch still at the blank pair's mid grey, so the pick that
 fills it never landed, with the out-of-memory notice on screen; the to end (layer mode, a one-row band) did land. A pick now
@@ -14,16 +37,44 @@ single-layer Move today); Clear's raster part does canvas-sized work on main onc
 
 ## SandwichCompositing: "every stroke enters the mid-stroke presentation" is red on main — December3
 `SandwichCompositingUITests.testEveryStrokeEntersTheMidStrokePresentationNotJustTheFirst` fails on `bb085009` too
-(plain Multiply, no effect layer), so it predates TODO 17's fix and is not caused by it. Unexplained; triage in TODO 18's
-regression sweep.
+(plain Multiply, no effect layer), so it predates TODO 17's fix and is not caused by it. TODO 18's sweep: red at the
+pre-scheduler base `5e5bf15a` too (Debug, own simulator, Dec 3) — older than the scheduler work. Unexplained.
+
+## StreamPlacement: two on-top stream tests are red at the pre-scheduler base — December3
+`StreamPlacementUITests.testOnTopMoveToBrushKeepsStreamVisibleUntilWindowPresents` and
+`testUndoDrawsWhileTheNextOnTopStreamWindowWaits` fail on `tmp/dec3-s18`, on `f08c86b0`, and at `5e5bf15a` (Debug, own
+simulator, Dec 3): older than the scheduler work and TODO 18. Unexplained.
 
 ## Playcheck's To Cross eraser assertion failed once under a load average near 290 — December3
 `PlaycheckGateUITests` line 130 (*"the To Cross eraser took the ink it crossed off frame 5"*) failed on `6937fa92` while a
-scheduler run shared the Mac, then passed on the same binary alone. A timing assumption in the test or the eraser under
-CPU starvation; check in TODO 18's sweep whether the eraser can lose a crossing when main is late.
+scheduler run shared the Mac, then passed on the same binary alone. TODO 18 triage: not reproduced in eleven playchecks
+on `tmp/dec3-s18` that reached it (Release; load averages 2.7–379 at their starts; two ledger runs included). Still unexplained; reopen
+with the run's evidence if it fails again.
 **Second case, Dec 3:** line 143 (*"the fill landed where it was tapped"*) failed on `5870bc68` at load ~140–180 (memory
 fine, app peak 971 MiB), then passed on the same commit at load ~35. Same question for the fill: a tap's fill must not
 be lost or misplaced when main is late.
+
+## Playcheck's "6 quick strokes" read hairlines once: the size slider landed short under load — December3
+`PlaycheckGateUITests` line 182 (*"a stroke was not on screen at its lift"*, ink 0 of 6) failed once on `tmp/dec3-s18`
+(pc4, load ~15) and passed on the next runs of the same code. The strokes were drawn, at a near-zero size:
+`layQuickTranslucentStrokes`' `adjust(toNormalizedSliderPosition: 0.1)` landed short. A precise slider set was tried
+and reverted — it broke `InkContinuityUITests`' AtTheIPadsPace (dips 2), which depends on the old size. A test-setup
+flake, not the app; fix the setup together with that test.
+
+## Playcheck's "4 undos" peak reached 1,184 MiB once, with the budget overdrawn by a touch — December3
+`PlaycheckGateUITests` line 55 failed once on `tmp/dec3-s18` (pc11, `79776dc8`): 1,183.7 MiB by "4 undos" (gate 1,165)
+while the load average rose to 330. The gap sampler read the budget holding 1,096 MiB (of 888) at that peak; in the
+green runs it held 791–1,001 there. A touch's answer is never refused, and with nothing evictable left it is granted
+over the budget — the manager does not yet spill a held picture to disk (SCHEDULER_DESIGN §10, third pass, "still
+open"). The next run's "4 slow steps" premise (frame count 4, not 5) failed once too (pc12, load 14 → 130): a timing
+premise under starvation.
+
+## Playcheck's HSV settle exceeds 30 s when the Mac is starved — December3
+`PlaycheckGateUITests` line 216 failed once on `tmp/dec3-s18` (pc10): under HSV the bars settled by 61.7 s, not 30,
+with the load average climbing from 10 to 132 mid-run (2.6 % idle at the end); the run before and after on the same
+binary settled in 12–13 s. The census at 30 s showed the bake working (`comp0`, no failed waits) while the live pair's
+two graded halves (`StripedComposite`, 190 MiB) were still held, so the bake's strips walked bands. A time bound
+under CPU starvation; the held pair is TODO 18's open item (SCHEDULER_DESIGN §10, third pass).
 
 ## Bake to Images keeps the entire block’s decoded pictures resident — October29
 
