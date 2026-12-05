@@ -1582,20 +1582,21 @@ final class RasterResidencyLogicTests: XCTestCase {
             let deformation = LiquifyDeformation(brush: TestBrushes.hardRound, size: 40, power: 1,
                 mode: .push, seed: 7, samples: StrokeSamples([
                     VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly))
-            let window = CGRect(x: 0, y: 0, width: 60, height: 48)
-            let patch = try XCTUnwrap(snapshot.liquifiedPatch(in: window, using: LiquifyField(deformation)))
+            let patch = try XCTUnwrap(snapshot.liquified(by: LiquifyField(deformation)))
+            let window = patch.rect
+            let w = Int(window.width), h = Int(window.height)
             XCTAssertTrue(patch.changed)
             let final = try XCTUnwrap(snapshot.committing(patch))
             let before = try red.cropped(to: window).get()
             let after = try final.cropped(to: window).get()
             let oldRGBA = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(
-                XCTUnwrap(before.resolveImage().get().cgImage), width: 60, height: 48))
+                XCTUnwrap(before.resolveImage().get().cgImage), width: w, height: h))
             let newRGBA = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(
-                XCTUnwrap(after.resolveImage().get().cgImage), width: 60, height: 48))
+                XCTUnwrap(after.resolveImage().get().cgImage), width: w, height: h))
             XCTAssertNotEqual(oldRGBA, newRGBA)
             XCTAssertGreaterThan(stride(from: 3, to: newRGBA.count, by: 4).filter { newRGBA[$0] > 0 }.count, 0)
             XCTAssertEqual(newRGBA, try CoreGraphicsCompositor.premultipliedBytes(
-                XCTUnwrap(patch.image.cgImage), width: 60, height: 48))
+                XCTUnwrap(patch.image.cgImage), width: w, height: h))
             XCTAssertLessThanOrEqual(owner.usage.admittedBytes, budget)
             XCTAssertLessThanOrEqual(owner.usage.highWaterBytes, budget)
             XCTAssertEqual(owner.usage.workingBytes, 0)

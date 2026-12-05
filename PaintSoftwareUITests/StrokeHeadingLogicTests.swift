@@ -661,12 +661,12 @@ final class StrokeHeadingLogicTests: XCTestCase {
         }
     }
 
-    /// Compares what each actual offer/finish emitted, including travel, exact random-field address
+    /// Compares what each actual offer/finish emitted, including the dab site, exact random-field address
     /// and the nonblank picture drawn from the real dab records. No tolerances hide channel drift.
     private func assertDrainParity(_ samples: [VectorSample], brush: Brush, seed: UInt64 = 7) throws {
         var actual = BrushStamper.LiveWalk(seed: seed), reference = ReferenceLiveWalk(seed: seed)
-        let a = BrushStamper.CollectingDabTarget(tracksTravel: true)
-        let b = BrushStamper.CollectingDabTarget(tracksTravel: true)
+        let a = BrushStamper.CollectingDabTarget(tracksSites: true)
+        let b = BrushStamper.CollectingDabTarget(tracksSites: true)
         var actualDabs: [BrushStamper.BakedDab] = [], referenceDabs: [BrushStamper.BakedDab] = []
         func compare() throws {
             let left = a.drain(), right = b.drain()
@@ -756,8 +756,8 @@ final class StrokeHeadingLogicTests: XCTestCase {
     func testReplacingACancelledOrTimingBoundaryWalkResetsQueueCarryAndSeed() throws {
         let brush = drainBrush(direction: true)
         for consumeBeforeReset in [false, true] {
-            let target = BrushStamper.CollectingDabTarget(tracksTravel: true)
-            let referenceTarget = BrushStamper.CollectingDabTarget(tracksTravel: true)
+            let target = BrushStamper.CollectingDabTarget(tracksSites: true)
+            let referenceTarget = BrushStamper.CollectingDabTarget(tracksSites: true)
             var walk = BrushStamper.LiveWalk(seed: 7), reference = ReferenceLiveWalk(seed: 7)
             for sample in stationaryDrainSamples(resume: consumeBeforeReset) {
                 walk.stamp(to: sample, into: target, brush: brush, color: .black, brushSize: brush.size)

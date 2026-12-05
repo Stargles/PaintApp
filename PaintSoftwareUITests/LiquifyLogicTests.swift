@@ -76,7 +76,7 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(field.map(CGPoint(x: 74.9, y: 64)).x, 75, "ink cannot move through the selection's edge")
     }
 
-    func testTrueCurvedSelectionEdgeHasContinuousMovementAndAValidInverse() {
+    func testTrueCurvedSelectionEdgeHasContinuousMovement() {
         let selection = CGMutablePath()
         selection.move(to: CGPoint(x: 10, y: 20))
         selection.addQuadCurve(to: CGPoint(x: 118, y: 20), control: CGPoint(x: 64, y: -20))
@@ -91,9 +91,6 @@ final class LiquifyLogicTests: XCTestCase {
         let moved = field.map(inside), still = field.map(outside)
         XCTAssertTrue(selection.contains(moved, using: VectorCanvas.lassoFillRule), "the chord approximation cannot let ink escape the real selected region")
         XCTAssertLessThan(hypot(moved.x - still.x, moved.y - still.y), 0.0001, "movement must vanish continuously at the true curve")
-        let inverse = field.inverseSolution(moved)
-        XCTAssertTrue(inverse.converged)
-        XCTAssertLessThan(hypot(inverse.point.x - inside.x, inverse.point.y - inside.y), 0.000001)
     }
 
     func testFlattenerReportsCertifiedErrorsOnlyOnTheirOwnCurvedEdges() throws {
@@ -150,14 +147,13 @@ final class LiquifyLogicTests: XCTestCase {
         try attach(source, "liquify-curved-selection-source")
         for (name, brush) in [("hard", TestBrushes.hardRound), ("pattern", BrushLibrary.streaky)] {
             let field = LiquifyField(gesture(.expand, brush: brush, points: [CGPoint(x: 64, y: 48)], selection: selection))
-            var failures = 0
-            let result = try XCTUnwrap(ImageWarp.warp(source: source, sourceWidth: side, sourceHeight: side,
-                destinationWidth: side, destinationHeight: side) { point in
-                    let inverse = field.inverseSolution(point)
-                    if !inverse.converged { failures += 1 }
-                    return inverse.point
-                })
-            XCTAssertEqual(failures, 0, "every selected pixel must have a coherent inverse")
+            let full = CGRect(x: 0, y: 0, width: side, height: side)
+            let map = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity))
+            let gpu = try XCTUnwrap(LiquifyDabs.picture(source, sourceRect: full, through: map, field: field,
+                                                        space: .identity, destination: full))
+            let cpu = try XCTUnwrap(LiquifyDabs.referencePicture(source, sourceRect: full, field: field,
+                                                                  space: .identity, destination: full))
+            for (path, result) in [("gpu", gpu), ("cpu", cpu)] {
             var changed = 0, leaked = 0
             for y in 0..<side { for x in 0..<side {
                 let i = (y * side + x) * 4
@@ -165,20 +161,22 @@ final class LiquifyLogicTests: XCTestCase {
                     if result[i] != source[i] { changed += 1 }
                 } else if Array(result[i..<i + 4]) != Array(source[i..<i + 4]) { leaked += 1 }
             } }
-            print("LIQUIFY CURVED SELECTION \(name) changed=\(changed) exteriorChanged=\(leaked) inverseFailures=\(failures)")
-            XCTAssertGreaterThan(changed, 50, "the opaque parts of either native tip must reshape many selected pixels")
-            XCTAssertEqual(leaked, 0, "all exterior pixels, including transparent ones, retain their exact bytes")
-            try attach(result, "liquify-curved-selection-" + name)
+            print("LIQUIFY CURVED SELECTION \(name) \(path) changed=\(changed) exteriorChanged=\(leaked)")
+            XCTAssertGreaterThan(changed, 50, "\(path): the opaque parts of either native tip must reshape many selected pixels")
+            XCTAssertEqual(leaked, 0, "\(path): all exterior pixels, including transparent ones, retain their exact bytes")
+            try attach(result, "liquify-curved-selection-\(name)-\(path)")
+            }
         }
     }
 
-    func testSparseLineBendsAndDistantStrokeStaysByteIdentical() throws {
+    func testSparseLineMovesOnlyItsOwnPointsAndDistantStrokeStaysByteIdentical() throws {
         let line = stroke([CGPoint(x: 20, y: 64), CGPoint(x: 120, y: 64)])
         let distant = stroke([CGPoint(x: 20, y: 200), CGPoint(x: 120, y: 200)])
-        let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
+        let field = LiquifyField(gesture(points: [CGPoint(x: 30, y: 64), CGPoint(x: 30, y: 94)]))
         let result = VectorWarp.mapping([.stroke(line), .stroke(distant)], through: field)
         guard case .stroke(let bent) = result[0], case .stroke(let unchanged) = result[1] else { return XCTFail("stroke kinds must remain vector strokes") }
-        XCTAssertGreaterThan(bent.samples.positions.map(\.y).max() ?? 0, 67, "a two-point line must bend where the brush pushes it")
+        XCTAssertEqual(bent.samples.count, line.samples.count, "Liquify moves existing points only and never adds one (owner, Dec 4)")
+        XCTAssertGreaterThan(bent.samples.positions[0].y, 67, "the point under the brush moves with it")
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
         XCTAssertEqual(try encoder.encode(unchanged), try encoder.encode(distant), "distant geometry and brush phase must remain identical")
     }
@@ -198,20 +196,20 @@ final class LiquifyLogicTests: XCTestCase {
         let before = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(beforeImage.cgImage)))
         let after = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(afterImage.cgImage)))
         // Even a correctly padded local spine window cannot cover a later native-dab phase change.
-        let local = field.replacementBounds.insetBy(dx: -40, dy: -40)
+        let local = field.bounds.insetBy(dx: -40, dy: -40)
         var outside = 0
         for y in 0..<256 { for x in 0..<1024 where !local.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)) {
             let i = (y * 1024 + x) * 4
             if before[i + 3] != after[i + 3] { outside += 1 }
         } }
-        print("LIQUIFY PAINTED PHASE outsideLocalChanged=\(outside) fieldBounds=\(field.replacementBounds)")
+        print("LIQUIFY PAINTED PHASE outsideLocalChanged=\(outside) fieldBounds=\(field.bounds)")
         for (name, image) in [("before", beforeImage), ("after", afterImage)] {
             let attachment = XCTAttachment(image: image); attachment.name = "liquify-long-patterned-target-" + name
             attachment.lifetime = .keepAlways; add(attachment)
         }
         XCTAssertGreaterThan(outside, 0, "PREMISE: normal brush rewalking changes ink beyond the field window")
         let procedure = LiquifyProcedure(deformation: definition, selectedIDs: nil, poses: [:],
-            window: field.replacementBounds, canvasSize: size)
+            window: field.bounds, canvasSize: size)
         let preview = try XCTUnwrap(procedure.presentation(original, placement: .identity))
         XCTAssertGreaterThan(preview.window.width, local.width, "the held window must cover the whole changed stroke")
         let reconstructed = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { context in
@@ -397,49 +395,38 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertLessThan(field.retainedByteCount, 8 * 1024 * 1024, "one actively evaluated full-canvas field has a fixed working budget")
     }
 
-    func testHardAndPatternedRasterEdgesHaveAConvergentInverseAtMaximumPower() throws {
-        let side = 128
-        var source = [UInt8](repeating: 0, count: side * side * 4)
-        for y in 0..<side { for x in 0..<side {
-            let offset = (y * side + x) * 4
-            let filled = y < 58 || (y >= 72 && x >= 18 && x < 108)
-            guard filled else { continue }
-            source[offset] = x / 8 % 2 == 0 ? 220 : 25
-            source[offset + 1] = y / 8 % 2 == 0 ? 150 : 35
-            source[offset + 2] = 50; source[offset + 3] = 255
-        } }
-        func attach(_ bytes: [UInt8], _ name: String) throws {
-            let image = try XCTUnwrap(CoreGraphicsCompositor.makeImage(fromPremultiplied: bytes, width: side, height: side))
-            let attachment = XCTAttachment(image: UIImage(cgImage: image)); attachment.name = name
-            attachment.lifetime = .keepAlways; add(attachment)
-        }
-        try attach(source, "liquify-inverse-source")
+    /// The raster map is the inverse of the forward field (LIQUIFY.md §3 rule 4): the source a texel reads, carried
+    /// forward by the field, lands back on the texel — for every mode and both tip kinds at full power, through hard
+    /// edges and a patterned tip's holes. The bound is the bilinear read of the composed map, not a solver residual.
+    func testRasterMapInvertsTheForwardFieldForEveryModeAndTip() throws {
         for (name, brush) in [("hard", TestBrushes.hardRound), ("pattern", BrushLibrary.streaky)] {
-            for mode in [LiquifyMode.push, .expand, .twirl] {
+            for mode in LiquifyMode.allCases {
                 let field = LiquifyField(gesture(mode, brush: brush, points: [CGPoint(x: 42, y: 64), CGPoint(x: 86, y: 64)]))
-                var unsolved = 0, evaluations = 0
-                let rendered = try XCTUnwrap(ImageWarp.warp(source: source, sourceWidth: side, sourceHeight: side,
-                    destinationWidth: side, destinationHeight: side) { point in
-                    let inverse = field.inverseResult(point)
-                    if !inverse.converged { unsolved += 1 }
-                    evaluations += inverse.evaluations
-                    return inverse.point
-                })
-                try attach(rendered, "liquify-inverse-\(name)-\(mode.rawValue)")
-                print("LIQUIFY INVERSE \(name) \(mode) unsolved=\(unsolved) pixels=\(side * side) dabs=\(field.steps.count) retained=\(field.retainedByteCount) evaluations=\(evaluations)")
-                XCTAssertEqual(unsolved, 0, "every destination must have a coherent inverse; original-pixel fallback can leave stationary speckles")
+                let map = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity))
+                XCTAssertTrue(LiquifyDabs.referenceApply(field, in: .identity, to: map))
+                var worst: CGFloat = 0, total: CGFloat = 0, count = 0
+                for y in stride(from: Int(map.rect.minY), to: Int(map.rect.maxY), by: 2) {
+                    for x in stride(from: Int(map.rect.minX), to: Int(map.rect.maxX), by: 2) {
+                        let texel = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+                        let source = map.source(at: texel)
+                        let back = field.map(CGPoint(x: CGFloat(source.x), y: CGFloat(source.y)))
+                        let error = hypot(back.x - texel.x, back.y - texel.y)
+                        XCTAssertTrue(error.isFinite)
+                        worst = max(worst, error); total += error; count += 1
+                    }
+                }
+                print("LIQUIFY ROUND TRIP \(name) \(mode) worst=\(worst) mean=\(total / CGFloat(max(count, 1))) texels=\(count)")
+                XCTAssertLessThan(total / CGFloat(max(count, 1)), 0.02, "\(name) \(mode): the map inverts the field")
+                XCTAssertLessThan(worst, 0.5, "\(name) \(mode): no texel reads ink the field did not bring there")
             }
         }
     }
 
-    func testSmallBrushDoesNotExpandTheWholeLongSparseLine() throws {
+    func testBrushBetweenTwoDistantPointsLeavesTheLineExactlyAsItWas() throws {
         let line = stroke([CGPoint(x: -5000, y: 64), CGPoint(x: 5000, y: 64)])
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
-        guard case .stroke(let bent) = VectorWarp.mapping([.stroke(line)], through: field)[0] else { return XCTFail("expected ink") }
-        XCTAssertGreaterThan(bent.samples.positions.map(\.y).max() ?? 0, 67)
-        XCTAssertLessThan(bent.samples.count, 150, "only the bounded brush region needs new samples")
-        XCTAssertEqual(bent.samples.first?.point, line.samples.first?.point)
-        XCTAssertEqual(bent.samples.last?.point, line.samples.last?.point)
+        guard case .stroke(let kept) = VectorWarp.mapping([.stroke(line)], through: field)[0] else { return XCTFail("expected ink") }
+        XCTAssertEqual(kept.samples, line.samples, "Liquify adds no points, so a line with none under the brush keeps its shape (owner, Dec 4)")
     }
 
     func testSubdivisionConservesMultipleSegmentTimeIntervals() {
@@ -451,29 +438,12 @@ final class LiquifyLogicTests: XCTestCase {
                        "each source interval is divided once, never subtracted from the next segment")
     }
 
-    func testInverseSolvesStrongMapsAcrossBrushAndBinBoundaries() {
-        for mode in LiquifyMode.allCases {
-            let field = LiquifyField(gesture(mode, points: [CGPoint(x: 48, y: 64), CGPoint(x: 112, y: 64)]))
-            var solved = 0
-            for y in stride(from: 25, through: 105, by: 4) {
-                for x in stride(from: 25, through: 155, by: 4) {
-                    let inverse = field.inverseResult(CGPoint(x: x, y: y))
-                    XCTAssertTrue(inverse.point.x.isFinite && inverse.point.y.isFinite, "maximum-power \(mode) cannot produce a divergent sample")
-                    if inverse.converged { solved += 1 }
-                    XCTAssertTrue(inverse.converged, "every footprint location must invert without folds")
-                    XCTAssertLessThan(inverse.residual, 0.005, "a reported inverse must actually solve the field")
-                }
-            }
-            XCTAssertEqual(solved, 693, "\(mode) must genuinely invert every sampled point")
-        }
-    }
-
     func testReplacementWindowContainsHardTipMovementAtTheEdge() {
         let field = LiquifyField(gesture(.expand, points: [CGPoint(x: 64, y: 64)]))
         let original = CGPoint(x: 113.5, y: 64)
         let moved = field.map(original)
         XCTAssertGreaterThan(moved.x, original.x, "a hard tip moves ink near its continuously faded edge")
-        XCTAssertTrue(field.replacementBounds.contains(original) && field.replacementBounds.contains(moved),
+        XCTAssertTrue(field.bounds.contains(original) && field.bounds.contains(moved),
                       "preview and commit must replace both original and moved ink")
     }
 
@@ -525,7 +495,7 @@ final class LiquifyLogicTests: XCTestCase {
             "control points in the brush cannot bend an actual curve that never enters it")
     }
 
-    func testRepeatedStrongPatternedGesturesRemainReversibleAtSelectionEdges() {
+    func testRepeatedStrongPatternedGesturesStayInsideTheirSelection() {
         let selection = CGPath(rect: CGRect(x: 48, y: 35, width: 44, height: 65), transform: nil)
         let fields = [LiquifyMode.push, .expand, .twirl].map {
             LiquifyField(gesture($0, brush: BrushLibrary.streaky, points: [CGPoint(x: 50, y: 64), CGPoint(x: 86, y: 64)], selection: selection))
@@ -534,20 +504,13 @@ final class LiquifyLogicTests: XCTestCase {
             for x in stride(from: CGFloat(47.5), through: 92.5, by: 3) {
                 let original = CGPoint(x: x, y: y)
                 let shown = fields.reduce(original) { $1.map($0) }
-                var restored = shown
-                for field in fields.reversed() {
-                    let inverse = field.inverseResult(restored)
-                    XCTAssertTrue(inverse.converged, "strong composed movement cannot fold at a selection edge")
-                    restored = inverse.point
-                }
-                XCTAssertLessThan(hypot(restored.x - original.x, restored.y - original.y), 0.005)
                 if !selection.contains(original) { XCTAssertEqual(shown, original, "outside pixels remain exact") }
                 else { XCTAssertTrue(selection.contains(shown), "movement cannot leak through the selected edge") }
             }
         }
     }
 
-    func testRasterInverseStripsMatchSerialPixelsAndRespectTheirWholeWindowBudget() throws {
+    func testLiquifiedPatchIsTheReferencePictureAndIsRefusedWhenMemoryIsFull() throws {
         let size = CGSize(width: 320, height: 192)
         let image = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
             for y in stride(from: 0, to: 192, by: 4) {
@@ -560,117 +523,35 @@ final class LiquifyLogicTests: XCTestCase {
         }
         let snapshot = try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: image, size: size))
         let source = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(image.cgImage), width: 320, height: 192))
-        let previousBudget = CompositorBudget.budgetOverrideBytes
-        defer { CompositorBudget.budgetOverrideBytes = previousBudget }
-        for mode in [LiquifyMode.push, .pinch, .expand, .twirl] {
+        let canvas = CGRect(origin: .zero, size: size)
+        defer { MemoryBudget.shared.availableOverrideBytes = nil }
+        for mode in LiquifyMode.allCases {
             let field = LiquifyField(gesture(mode, brush: BrushLibrary.streaky,
                 points: [CGPoint(x: 120, y: 90), CGPoint(x: 160, y: 105)]))
-            let window = field.replacementBounds
-            let rect = try XCTUnwrap(snapshot.replacementRect(in: window, through: nil))
-            let patch = try XCTUnwrap(snapshot.liquifiedPatch(in: window, using: field))
-            let expected = try XCTUnwrap(ImageWarp.warp(source: source, sourceWidth: 320, sourceHeight: 192,
-                destinationWidth: Int(rect.width), destinationHeight: Int(rect.height)) { local in
-                field.inverse(CGPoint(x: rect.minX + local.x, y: rect.minY + local.y))
-            })
-            let actual = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(patch.image.cgImage),
-                width: Int(rect.width), height: Int(rect.height)))
-            XCTAssertEqual(actual, expected, "every strip seam and nonzero origin preserves the serial picture")
-            XCTAssertTrue(patch.changed, "the parity picture must include actual deformation")
-            let sourceRect = rect.insetBy(dx: -1, dy: -1).intersection(CGRect(origin: .zero, size: size))
-            let bytes = CelPixelSnapshot.liquifyWorkingBytes(sourceSize: sourceRect.size, destinationSize: rect.size)
-            XCTAssertGreaterThan(bytes, Int(sourceRect.width * sourceRect.height) * 16 + Int(rect.width * rect.height) * 8,
-                "the join needs both output copies plus parallel result headers")
-            CompositorBudget.budgetOverrideBytes = bytes - 1
-            XCTAssertNil(snapshot.liquifiedPatch(in: window, using: field), "refuse before allocating an under-budget picture")
-            CompositorBudget.budgetOverrideBytes = previousBudget
-        }
-    }
-
-    func testLongPatternPushInverseMatchesIndependentSixtyDigitSourceCoordinates() {
-        let field = LiquifyField(gesture(brush: BrushLibrary.streaky,
-            points: [CGPoint(x: 3000, y: 2000), CGPoint(x: 3500, y: 2000)]))
-        // Decimal60 reference over126 exact native-tip dabs, no spatial bins. Input SHA and
-        // independent script/results are recorded in PERFORMANCE; source pixels are the criterion.
-        let references: [(CGFloat, CGFloat)] = [
-            (3125.5, 3026.82978873623666503368059092357),
-            (3141.5, 3026.82978873623920398145746544801),
-            (3157.5, 3026.82978873623924191193948646073),
-            (3173.5, 3026.82978873623924247860000600771),
-            (3189.5, 3026.82978873623924248706560220644),
-            (3205.5, 3026.82978873623924248719207355309),
-            (3221.5, 3026.82978873623924248719396296538),
-            (3237.5, 3026.82978873623924248719399119216)]
-        for (destination, source) in references {
-            let inverse = field.inverseSolution(CGPoint(x: destination, y: 1965.5))
-            XCTAssertTrue(inverse.converged, "every independently checked source solve must converge")
-            XCTAssertEqual(inverse.point.x, source, accuracy: 0.00000001,
-                "1e-8 source pixels is far below bilinear sampling precision; destination residual is ill-conditioned")
-            XCTAssertEqual(inverse.point.y, 1965.5, "a horizontal Push cannot move the source row")
-        }
-    }
-
-    func testPushSubmapAcceleratesEveryTravelDirectionWithoutLosingSourcePrecision() {
-        let destination = CGPoint(x: 3000, y: 2000)
-        let directions = [CGPoint(x: 4, y: 0), CGPoint(x: -4, y: 0), CGPoint(x: 0, y: 4), CGPoint(x: 0, y: -4),
-                          CGPoint(x: 3, y: 4), CGPoint(x: -3, y: 4), CGPoint(x: 3, y: -4), CGPoint(x: -3, y: -4),
-                          CGPoint(x: 0.0000001, y: 4)]
-        for travel in directions {
-            let reference = CGPoint(x: destination.x - travel.x * 0.6, y: destination.y - travel.y * 0.6)
-            let lengthSquared = travel.x * travel.x + travel.y * travel.y
-            func iterate(_ point: CGPoint) -> CGPoint {
-                let along = ((point.x - reference.x) * travel.x + (point.y - reference.y) * travel.y) / lengthSquared
-                return CGPoint(x: destination.x - travel.x * (0.6 + 0.15 * along),
-                               y: destination.y - travel.y * (0.6 + 0.15 * along))
+            let cpuPatch = try XCTUnwrap(snapshot.liquified(by: field, engine: nil))
+            let rect = cpuPatch.rect
+            let sourceRect = rect.insetBy(dx: -1, dy: -1).intersection(canvas)
+            var crop: [UInt8] = []
+            let left = Int(sourceRect.minX), right = Int(sourceRect.maxX)
+            for y in Int(sourceRect.minY)..<Int(sourceRect.maxY) {
+                let row = y * 320
+                crop.append(contentsOf: source[(row + left) * 4 ..< (row + right) * 4])
             }
-            let accelerated = LiquifyField.inverseSubmap(at: destination, pushTravel: travel, iterate: iterate)
-            XCTAssertTrue(accelerated.converged, "both signs and either dominant travel axis must solve")
-            XCTAssertEqual(accelerated.point.x, reference.x, accuracy: 0.000000000001)
-            XCTAssertEqual(accelerated.point.y, reference.y, accuracy: 0.000000000001)
-            XCTAssertLessThanOrEqual(accelerated.evaluations, 5, "a linear Push contraction should not spend the ordinary iteration count")
-            let ordinary = LiquifyField.inverseSubmap(at: destination, pushTravel: nil, iterate: iterate)
-            XCTAssertTrue(ordinary.converged, "other modes retain the ordinary shared source solver")
-            XCTAssertEqual(ordinary.point.x, reference.x, accuracy: 0.000000000001)
-            XCTAssertEqual(ordinary.point.y, reference.y, accuracy: 0.000000000001)
-            XCTAssertGreaterThan(ordinary.evaluations, 8, "non-Push maps must not use the one-direction extrapolation")
-        }
-    }
-
-    func testPushSubmapRejectsAnExtrapolationWithAWorseOtherAxisResidual() {
-        var visited: [CGPoint] = []
-        let result = LiquifyField.inverseSubmap(at: .zero, pushTravel: CGPoint(x: 1, y: 0)) { point in
-            visited.append(point)
-            return CGPoint(x: 1 + 0.2 * point.x, y: 1 + 0.1 * point.y)
-        }
-        XCTAssertTrue(result.converged, "the safeguard must keep ordinary convergence for a general contraction")
-        XCTAssertEqual(result.point.x, 1.25, accuracy: 0.000000000001)
-        XCTAssertEqual(result.point.y, 1 / 0.9, accuracy: 0.000000000001)
-        XCTAssertGreaterThan(visited.count, 4)
-        guard visited.count > 4 else { return }
-        XCTAssertEqual(visited[3].x, 1.25, accuracy: 0.000000000001)
-        XCTAssertEqual(visited[3].y, 1.25, accuracy: 0.000000000001)
-        XCTAssertEqual(visited[4].x, 1.24, accuracy: 0.000000000001,
-                       "the rejected proposal must resume the ordinary two-step point, reusing its evaluated next point")
-        XCTAssertEqual(visited[4].y, 1.11, accuracy: 0.000000000001,
-                       "an exact x proposal is insufficient while its y residual is worse")
-    }
-
-    func testInverseSubmapKeepsItsEvaluationLimitAndReportsNonFiniteValues() {
-        for travel in [nil, CGPoint(x: 1, y: -1)] as [CGPoint?] {
-            var calls = 0
-            let unsolved = LiquifyField.inverseSubmap(at: .zero, pushTravel: travel) { point in
-                calls += 1
-                return CGPoint(x: point.x + 1, y: point.y - 1)
+            let expected = try XCTUnwrap(LiquifyDabs.referencePicture(crop, sourceRect: sourceRect, field: field,
+                                                                       space: .identity, destination: rect))
+            func bytes(_ patch: CelPixelSnapshot.Patch) throws -> [UInt8] {
+                try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(patch.image.cgImage),
+                    width: Int(rect.width), height: Int(rect.height)))
             }
-            XCTAssertEqual(unsolved.failure, .iterationLimit, "exhausting the bound must not claim a source solution")
-            XCTAssertEqual(unsolved.evaluations, 32)
-            XCTAssertEqual(calls, 32, "the cap includes actual residual-check evaluations")
-            let invalid = LiquifyField.inverseSubmap(at: .zero, pushTravel: travel) { _ in CGPoint(x: CGFloat.nan, y: 0) }
-            XCTAssertEqual(invalid.failure, .nonFinite)
-            XCTAssertEqual(invalid.evaluations, 1)
-            let fixed = LiquifyField.inverseSubmap(at: CGPoint(x: 3, y: 4), pushTravel: travel) { $0 }
-            XCTAssertTrue(fixed.converged, "unchanged support needs just its true fixed-point check")
-            XCTAssertEqual(fixed.point, CGPoint(x: 3, y: 4))
-            XCTAssertEqual(fixed.evaluations, 1)
+            XCTAssertEqual(try bytes(cpuPatch), expected, "\(mode): the patch is the reference picture at its own origin")
+            XCTAssertTrue(cpuPatch.changed, "\(mode): the picture includes actual deformation")
+            let gpuPatch = try XCTUnwrap(snapshot.liquified(by: field))
+            XCTAssertEqual(gpuPatch.rect, rect)
+            let worst = zip(try bytes(gpuPatch), expected).map { abs(Int($0) - Int($1)) }.max() ?? 0
+            XCTAssertLessThanOrEqual(worst, 2, "\(mode): the GPU picture agrees with the reference")
+            MemoryBudget.shared.availableOverrideBytes = 1
+            XCTAssertNil(snapshot.liquified(by: field), "\(mode): refused before allocating a picture memory cannot hold")
+            MemoryBudget.shared.availableOverrideBytes = nil
         }
     }
 

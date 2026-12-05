@@ -14,7 +14,12 @@ final class LiquifyProcedure {
     let renderSource: VectorCanvas.Frozen?
     let placement: CelContentPlacement
     let pixelBridge: PoseMap?
-    var backingWindow: CGRect? { pixelSnapshot?.replacementRect(in: window, through: pixelBridge) }
+    /// The cel's pixels the gesture can change: `window` carried into pixel space, on the canvas.
+    var backingWindow: CGRect? {
+        guard let pixelSnapshot, let space = LiquifyDabs.Space(bridge: pixelBridge),
+              let rect = space.pixelRect(holding: window) else { return nil }
+        return rect.intersection(CGRect(origin: .zero, size: pixelSnapshot.size))
+    }
     private let lock = NSCondition()
     private var value: Resolved?
     private var presented = false
@@ -78,21 +83,24 @@ final class LiquifyProcedure {
         let field = LiquifyField(deformation)
         let fieldIsEmpty = field.isEmpty
         let elements = VectorWarp.mapping(original, through: field, selectedIDs: selectedIDs, poses: poses)
-        let pixels = pixelSnapshot?.liquifiedPatch(in: window, using: field, through: pixelBridge)
-        var failed = pixelSnapshot != nil && pixels == nil
+        let pixels = fieldIsEmpty ? nil : pixelSnapshot?.liquified(by: field, through: pixelBridge)
+        var failed = !fieldIsEmpty && pixelSnapshot != nil && pixels == nil
         let changed = Set(zip(original, elements).compactMap { old, new in
             old.hasSameGeometry(as: new) ? nil : old.id
         })
         let shown = shown(elements)
         let before = self.shown(original)
-        var inkWindow = window.union(VectorCanvas.paintedBounds(of: before.filter { changed.contains($0.id) }))
+        var inkWindow = window.union(pixels.flatMap { patch in
+            pixelBridge == nil ? patch.rect : pixelBridge?.mapped(CGPath(rect: patch.rect, transform: nil))?.boundingBoxOfPath
+        } ?? .null)
+        inkWindow = inkWindow.union(VectorCanvas.paintedBounds(of: before.filter { changed.contains($0.id) }))
             .union(VectorCanvas.paintedBounds(of: shown.filter { changed.contains($0.id) }))
         if let size = pixelSnapshot?.size ?? canvasSize {
             inkWindow = inkWindow.insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: size))
         }
         var picture: CelContentPicture?
         var presentation: CelContentPicture.RenderedWindow?
-        if !window.isNull, !window.isEmpty, let size = pixelSnapshot?.size ?? canvasSize {
+        if !inkWindow.isNull, !inkWindow.isEmpty, let size = pixelSnapshot?.size ?? canvasSize {
             let ink: CelContentPicture.Ink?
             if renderSource != nil || !shown.isEmpty {
                 let source = renderSource ?? VectorCanvas(size: size).freeze(quality: .full)

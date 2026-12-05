@@ -224,7 +224,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// (`StrokeHeading`), so every path that ends the gesture must call `finish`.
     private var liveWalk = BrushStamper.LiveWalk(seed: 0)
     private var liquifySession: LiquifySession?
-    private let liquifyCollector = BrushStamper.CollectingDabTarget(tracksTravel: true)
+    private let liquifyCollector = BrushStamper.CollectingDabTarget(tracksSites: true)
 
     /// **The random field this gesture's dabs are drawn from** — BRUSH.md §4, minted at pen-down
     /// rather than at commit.
@@ -1878,7 +1878,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     }
 
     private func updateLiquifyWindow(_ session: inout LiquifySession) {
-        session.includeBrushFootprints(liquifyCollector.drain(),
+        session.include(liquifyCollector.drain(),
             canvasSize: session.vector?.size ?? raster?.size ?? bounds.size)
     }
 

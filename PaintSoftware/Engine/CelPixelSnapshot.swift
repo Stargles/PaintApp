@@ -36,92 +36,39 @@ struct CelPixelSnapshot {
         let changed: Bool
     }
 
-    func replacementRect(in requested: CGRect, through bridge: PoseMap?) -> CGRect? {
-        let rect: CGRect
-        if let bridge {
-            guard let inverse = bridge.inverse,
-                  let path = inverse.mapped(CGPath(rect: requested, transform: nil)) else { return nil }
-            rect = path.boundingBoxOfPath
-        } else { rect = requested }
-        return rect.integral.intersection(CGRect(origin: .zero, size: size))
-    }
-
-    static func liquifyWorkingBytes(sourceSize: CGSize, destinationSize: CGSize) -> Int {
-        let width = Int(destinationSize.width), height = Int(destinationSize.height)
-        let rows = max(1, LiquifyField.inverseBatchSize / max(1, width))
-        let batches = (height + rows - 1) / rows
-        // Two source surfaces at up to RGBA16 also cover the later image + normalized RGBA8;
-        // all strip outputs coexist with their joined copy.
-        // The strip scope ends before makeImage creates its provider copy. parallelMap briefly
-        // owns two arrays of optional strip headers, never two copies of their pixel payloads.
-        return Int(sourceSize.width) * Int(sourceSize.height) * 16 + width * height * 8
-            + batches * MemoryLayout<[UInt8]?>.stride * 2
-    }
-
-    func liquifiedPatch(in requested: CGRect, using field: LiquifyField, through bridge: PoseMap? = nil) -> Patch? {
+    /// **The cel's pixels moved by a Liquify gesture**, at full resolution (LIQUIFY.md §3 rule 4): the gesture's
+    /// dabs build an inverse map (`LiquifyDabs`), and the original pixels are resampled through it once
+    /// (`warpThroughMap`). `bridge` carries a pixel to the field's space. The patch covers every texel the
+    /// gesture can move; nil when the window or the working memory is refused, never part of a picture.
+    ///
+    /// Synchronous: on the GPU it waits for its own command buffer, on the background lane that resolves the
+    /// tick (LIQUIFY.md §8 L2 keeps the per-tick shape; L3 makes the lane completion-based and incremental).
+    func liquified(by field: LiquifyField, through bridge: PoseMap? = nil,
+                   engine: MetalWarpEngine? = MetalWarpEngine.shared) -> Patch? {
         let canvas = CGRect(origin: .zero, size: size)
-        guard let rect = replacementRect(in: requested, through: bridge) else { return nil }
-        guard rect.width >= 1, rect.height >= 1 else { return nil }
+        guard let space = LiquifyDabs.Space(bridge: bridge), let map = LiquifyDabs.makeMap(for: field, in: space) else { return nil }
+        let rect = map.rect.intersection(canvas)
+        guard !rect.isNull, rect.width >= 1, rect.height >= 1 else { return nil }
         let sourceRect = rect.insetBy(dx: -1, dy: -1).intersection(canvas)
-        let workingBytes = Self.liquifyWorkingBytes(sourceSize: sourceRect.size, destinationSize: rect.size)
-        guard workingBytes <= CompositorBudget.textureBudgetBytes,
-              MemoryBudget.shared.makeRoom(for: workingBytes) else { return nil }
-        guard case .success(let working) = residency.admitWorking(workingBytes) else { return nil }
-        defer { withExtendedLifetime(working) {} }
-        guard let source = replacementWindow(in: sourceRect) else { return nil }
         let sw = Int(sourceRect.width), sh = Int(sourceRect.height)
-        guard let cg = source.cgImage,
-              let bytes = CoreGraphicsCompositor.premultipliedBytes(cg, width: sw, height: sh) else { return nil }
-        let inverseBridge = bridge?.inverse
-        if bridge != nil, inverseBridge == nil { return nil }
         let width = Int(rect.width), height = Int(rect.height)
-        let warped: [UInt8]? = {
-            let rows = max(1, LiquifyField.inverseBatchSize / width)
-            let strips = PixelOps.parallelMap((height + rows - 1) / rows) { batch -> [UInt8]? in
-                let startRow = batch * rows
-                var failed = false
-                let pixels = ImageWarp.warp(source: bytes, sourceWidth: sw, sourceHeight: sh,
-                    destinationWidth: width, destinationHeight: min(rows, height - startRow), inverseTexelMap: { local in
-                        let destination = CGPoint(x: rect.minX + local.x, y: rect.minY + (CGFloat(startRow + Int(local.y)) + 0.5))
-                        let fieldPoint: CGPoint
-                        if let bridge {
-                            guard let mapped = bridge.applied(to: destination) else { failed = true; return nil }
-                            fieldPoint = mapped
-                        } else { fieldPoint = destination }
-                        let solution = field.inverseSolution(fieldPoint)
-                        guard solution.converged else { failed = true; return nil }
-                        let point: CGPoint
-                        if let inverseBridge {
-                            guard let mapped = inverseBridge.applied(to: solution.point) else { failed = true; return nil }
-                            point = mapped
-                        } else { point = solution.point }
-                        // An in-canvas source outside the captured support is a failed window, never a
-                        // transparent sample that could silently delete pixels at commit.
-                        if canvas.contains(point), !sourceRect.contains(point) { failed = true; return nil }
-                        return CGPoint(x: point.x - sourceRect.minX, y: point.y - sourceRect.minY)
-                })
-                return failed ? nil : pixels
-            }
-            guard strips.allSatisfy({ $0 != nil }) else { return nil }
-            var joined = [UInt8](repeating: 0, count: width * height * 4)
-            joined.withUnsafeMutableBytes { output in
-                var offset = 0
-                for case let strip? in strips {
-                    strip.withUnsafeBytes { input in
-                        output.baseAddress!.advanced(by: offset).copyMemory(from: input.baseAddress!, byteCount: input.count)
-                    }
-                    offset += strip.count
-                }
-            }
-            return joined
-        }()
+        // The window's original pixels (as a picture and as bytes), the result and its readback.
+        let workingBytes = sw * sh * 8 + width * height * 8
+        guard MemoryBudget.shared.makeRoom(for: workingBytes),
+              case .success(let working) = residency.admitWorking(workingBytes) else { return nil }
+        defer { withExtendedLifetime(working) {} }
+        guard let source = replacementWindow(in: sourceRect), let cg = source.cgImage,
+              let bytes = CoreGraphicsCompositor.premultipliedBytes(cg, width: sw, height: sh) else { return nil }
+        let warped = LiquifyDabs.picture(bytes, sourceRect: sourceRect, through: map, field: field, space: space,
+                                         destination: rect, engine: engine)
+            ?? LiquifyDabs.referencePicture(bytes, sourceRect: sourceRect, field: field, space: space, destination: rect)
         guard let warped,
               case .success(let output) = RasterSurface.allocate(width: width, height: height, using: residency),
               case .success = output.replacePixels(with: warped),
               case .success(let image) = output.image() else { return nil }
         var changed = false
         let dx = Int(rect.minX - sourceRect.minX), dy = Int(rect.minY - sourceRect.minY)
-        for y in 0..<Int(rect.height) {
+        for y in 0..<height {
             let a = (y * width) * 4, b = ((y + dy) * sw + dx) * 4
             if !warped[a..<(a + width * 4)].elementsEqual(bytes[b..<(b + width * 4)]) { changed = true; break }
         }

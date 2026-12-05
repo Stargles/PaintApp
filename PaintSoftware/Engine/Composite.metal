@@ -1551,3 +1551,193 @@ kernel void warpThroughMap(texture2d<float, access::read>  source [[texture(0)]]
     result.write(sampleBilinearTransparent(source, local - 0.5f),
                  uint2(int2(gid) + int2(params.outputX, params.outputY)));
 }
+
+// MARK: - liquifyDabs: Liquify's map producer (LIQUIFY.md §3 rule 4, §4)
+
+/// One Liquify gesture's global terms, in `LiquifyDabs.Params`' layout (scalars only, so Swift and Metal agree
+/// without padding rules). Field points are relative to the batch's field origin; pixel points to the scratch.
+struct LiquifyDabsParams {
+    int mode;              // 0 push, 1 pinch, 2 expand, 3 twirl
+    float power;
+    int hasBridge;
+    float f0, f1, f2, f3, f4, f5, f6, f7, f8;   // scratch pixel → field, a…i
+    float p0, p1, p2, p3, p4, p5, p6, p7, p8;   // field → scratch pixel
+    int hasPaper;
+    float paperSide, paperDepth, paperPhaseX, paperPhaseY;
+    int hasSelection;
+    float selectionX, selectionY;              // the selection texture's first texel corner, field
+};
+
+/// One dab, in `LiquifyDabs.Dab`'s layout — `LiquifyField.Step` in Float, plus the texels this dispatch writes.
+struct LiquifyDab {
+    float centreX, centreY, travelX, travelY;
+    float boxMinX, boxMinY, boxMaxX, boxMaxY;
+    float radius, alpha, hardness, cosine, sine, tipCentre, grabCore;
+    int kind;              // 0 no tip, 1 round, 2 image
+    int substeps;
+    int regionX, regionY, regionWidth, regionHeight;
+};
+
+static inline float2 liquifyProject(float a, float b, float c, float d, float e, float f,
+                                    float g, float h, float i, float2 p) {
+    float w = g * p.x + h * p.y + i;
+    return float2(a * p.x + b * p.y + c, d * p.x + e * p.y + f) / w;
+}
+
+/// `LiquifyField.AlphaMask.sample(x:y:repeating:)` in Float.
+static inline float liquifyMask(texture2d<float, access::read> mask, float u, float v, bool repeating) {
+    if (!(u >= 0.0f && v >= 0.0f && u <= 1.0f && v <= 1.0f)) { return 0.0f; }
+    int width = int(mask.get_width()), height = int(mask.get_height());
+    float px = u * float(width) - 0.5f, py = v * float(height) - 0.5f;
+    float bx = floor(px), by = floor(py);
+    float fx = px - bx, fy = py - by;
+    int ix = int(bx), iy = int(by);
+    float t[4];
+    for (int k = 0; k < 4; k++) {
+        int x = ix + (k & 1), y = iy + (k >> 1);
+        if (repeating) {
+            x = (x % width + width) % width; y = (y % height + height) % height;
+            t[k] = mask.read(uint2(uint(x), uint(y))).r;
+        } else {
+            t[k] = (x >= 0 && x < width && y >= 0 && y < height) ? mask.read(uint2(uint(x), uint(y))).r : 0.0f;
+        }
+    }
+    return (t[0] * (1.0f - fx) + t[1] * fx) * (1.0f - fy) + (t[2] * (1.0f - fx) + t[3] * fx) * fy;
+}
+
+static inline float liquifyTip(constant LiquifyDab &dab, texture2d<float, access::read> tipMask, float2 radial) {
+    if (dab.kind == 1) {
+        float fraction = length(radial) / dab.radius;
+        if (fraction >= 1.0f) { return 0.0f; }
+        float core = clamp(dab.hardness, 0.0f, 1.0f);
+        return fraction <= core ? 1.0f : (1.0f - fraction) / (1.0f - core);
+    }
+    if (dab.kind == 2) {
+        float x = dab.cosine * radial.x + dab.sine * radial.y;
+        float y = -dab.sine * radial.x + dab.cosine * radial.y;
+        float u = x / (dab.radius * 2.0f) + 0.5f, v = y / (dab.radius * 2.0f) + 0.5f;
+        float edge = clamp(min(min(u, 1.0f - u), min(v, 1.0f - v)) * dab.radius * 2.0f, 0.0f, 1.0f);
+        return liquifyMask(tipMask, u, v, false) * edge;
+    }
+    return 0.0f;
+}
+
+/// What substep `j` of `dab` moves the field point `z` by — `LiquifyField.displacement(_:substep:at:)` in Float.
+/// The selection's wall is its rasterised coverage (`LiquifyDabs.selectionCoverage`), zero outside.
+static inline float2 liquifyDisplacement(constant LiquifyDabsParams &params, constant LiquifyDab &dab,
+                                         texture2d<float, access::read> tipMask,
+                                         texture2d<float, access::read> paper,
+                                         texture2d<float, access::read> selection, int j, float2 z) {
+    float n = float(dab.substeps);
+    float2 centre = float2(dab.centreX, dab.centreY);
+    float2 offset = float2(0.0f);
+    if (params.mode == 0) { offset = float2(dab.travelX, dab.travelY) * (float(j) / n); }
+    float2 boxMin = float2(dab.boxMinX, dab.boxMinY) + offset, boxMax = float2(dab.boxMaxX, dab.boxMaxY) + offset;
+    if (!(z.x >= boxMin.x && z.x < boxMax.x && z.y >= boxMin.y && z.y < boxMax.y)) { return float2(0.0f); }
+    float wall = 1.0f;
+    if (params.hasSelection != 0) {
+        wall = sampleBilinearTransparent(selection, z - float2(params.selectionX, params.selectionY) - 0.5f).r;
+        if (wall <= 0.0f) { return float2(0.0f); }
+    }
+    float grain = 1.0f;
+    if (params.hasPaper != 0) {
+        float u = params.paperPhaseX + z.x / params.paperSide, v = params.paperPhaseY + z.y / params.paperSide;
+        grain = 1.0f - params.paperDepth * (1.0f - liquifyMask(paper, u - floor(u), v - floor(v), true));
+    }
+    float2 radial = z - (centre + offset);
+    float tip = liquifyTip(dab, tipMask, radial);
+    if (params.mode == 0) {
+        if (dab.kind == 2) {
+            tip = dab.tipCentre > 0.0f ? min(1.0f, tip / dab.tipCentre) : 0.0f;
+            tip += (1.0f - tip) * max(0.0f, 1.0f - length(radial) / dab.grabCore);
+        }
+        if (tip <= 0.0f) { return float2(0.0f); }
+        float w = tip * (1.0f - (1.0f - grain) * (1.0f - tip)) * wall;
+        return float2(dab.travelX, dab.travelY) * (w / n);
+    }
+    float strength = tip * dab.alpha * grain * params.power * wall;
+    if (strength <= 0.0f) { return float2(0.0f); }
+    float2 raw = params.mode == 1 ? -radial * 0.08f
+               : params.mode == 2 ? radial * 0.08f
+               : float2(-radial.y, radial.x) * 0.08f;
+    float rawLength = length(raw);
+    float scale = rawLength > 0.0f ? min(1.0f, dab.radius * 0.08f / rawLength) * strength / n : 0.0f;
+    return raw * scale;
+}
+
+/// **`M ← M ∘ D⁻¹` for one dab** over the texels of its region (LIQUIFY.md §3 rule 4). For each scratch texel:
+/// carry its centre into the field, undo the dab's substeps last first (each by fixed-point iteration, which rule
+/// 3's substep bound makes contracting), carry the result back, and read the old map there. A texel the dab does
+/// not move copies its old value exactly — so a region that also covers the previous dab's texels brings the
+/// ping-pong buffer it writes up to date (`LiquifyDabs.encode`).
+kernel void liquifyDab(texture2d<float, access::read>  source [[texture(0)]],
+                       texture2d<float, access::write> result [[texture(1)]],
+                       texture2d<float, access::read>  tipMask [[texture(2)]],
+                       texture2d<float, access::read>  paper [[texture(3)]],
+                       texture2d<float, access::read>  selection [[texture(4)]],
+                       constant LiquifyDabsParams &params [[buffer(0)]],
+                       constant LiquifyDab &dab [[buffer(1)]],
+                       uint2 gid [[thread_position_in_grid]]) {
+    if (int(gid.x) >= dab.regionWidth || int(gid.y) >= dab.regionHeight) { return; }
+    int2 texel = int2(gid) + int2(dab.regionX, dab.regionY);
+    float2 p = float2(texel) + 0.5f;
+    float2 z = params.hasBridge != 0
+        ? liquifyProject(params.f0, params.f1, params.f2, params.f3, params.f4, params.f5, params.f6, params.f7, params.f8, p)
+        : p;
+    float2 x = z;
+    for (int j = dab.substeps - 1; j >= 0; j--) {
+        float2 target = x;
+        for (int k = 0; k < 32; k++) {
+            float2 next = target - liquifyDisplacement(params, dab, tipMask, paper, selection, j, x);
+            float2 change = next - x;
+            x = next;
+            if (dot(change, change) < 1e-10f) { break; }
+        }
+    }
+    float2 value;
+    if (all(x == z)) {
+        value = source.read(uint2(texel)).xy;
+    } else {
+        float2 q = params.hasBridge != 0
+            ? liquifyProject(params.p0, params.p1, params.p2, params.p3, params.p4, params.p5, params.p6, params.p7, params.p8, x)
+            : x;
+        value = sampleBilinearTransparent(source, q - 0.5f).xy + (q - p);
+    }
+    result.write(float4(value, 0.0f, 0.0f), uint2(texel));
+}
+
+/// One map tile cell's part of a region, between the tile's displacements and a scratch texture.
+struct WarpMapCopyParams {
+    int regionX, regionY, width, height;   // map texels
+    int tileX, tileY, tileSide, hasTile;
+    int scratchX, scratchY;                // the scratch's first texel, map texels
+};
+
+/// Copies a tile's displacements (zero for an unwritten cell) into both ping-pong scratches.
+kernel void warpMapGather(texture2d<float, access::write> first [[texture(0)]],
+                          texture2d<float, access::write> second [[texture(1)]],
+                          constant WarpMapCopyParams &params [[buffer(0)]],
+                          device const float2 *tile [[buffer(1)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    if (int(gid.x) >= params.width || int(gid.y) >= params.height) { return; }
+    int2 texel = int2(gid) + int2(params.regionX, params.regionY);
+    float2 d = float2(0.0f);
+    if (params.hasTile != 0) {
+        int2 t = texel - int2(params.tileX, params.tileY);
+        d = tile[t.y * params.tileSide + t.x];
+    }
+    uint2 at = uint2(texel - int2(params.scratchX, params.scratchY));
+    first.write(float4(d, 0.0f, 0.0f), at);
+    second.write(float4(d, 0.0f, 0.0f), at);
+}
+
+/// Writes a scratch's displacements back into a tile.
+kernel void warpMapScatter(texture2d<float, access::read> scratch [[texture(0)]],
+                           constant WarpMapCopyParams &params [[buffer(0)]],
+                           device float2 *tile [[buffer(1)]],
+                           uint2 gid [[thread_position_in_grid]]) {
+    if (int(gid.x) >= params.width || int(gid.y) >= params.height) { return; }
+    int2 texel = int2(gid) + int2(params.regionX, params.regionY);
+    int2 t = texel - int2(params.tileX, params.tileY);
+    tile[t.y * params.tileSide + t.x] = scratch.read(uint2(texel - int2(params.scratchX, params.scratchY))).xy;
+}

@@ -195,17 +195,15 @@ final class LiquifyRasterLogicTests: XCTestCase {
         cel.bakedImage = try CanvasFixture.rasterSource(image())
         let snapshot = try XCTUnwrap(CelPixelSnapshot(cel: cel))
         let samples = [VectorSample(x: 24, y: 24), VectorSample(x: 32, y: 24)]
-        let window = CGRect(x: 0, y: 0, width: 60, height: 48)
         func field(offset: CGPoint) -> LiquifyField {
             let shifted = samples.map { VectorSample(x: $0.point.x + offset.x, y: $0.point.y + offset.y) }
             return LiquifyField(LiquifyDeformation(brush: TestBrushes.hardRound, size: 40, power: 1,
                 mode: .push, seed: 7, samples: StrokeSamples(shifted, channels: .pressureOnly)))
         }
-        let rest = try XCTUnwrap(snapshot.liquifiedPatch(in: window, using: field(offset: .zero)))
+        let rest = try XCTUnwrap(snapshot.liquified(by: field(offset: .zero)))
         let offset = CGPoint(x: 9, y: 4)
         let bridge = PoseMap.affine(CGAffineTransform(translationX: offset.x, y: offset.y))
-        let placed = try XCTUnwrap(snapshot.liquifiedPatch(in: window.offsetBy(dx: offset.x, dy: offset.y),
-            using: field(offset: offset), through: bridge))
+        let placed = try XCTUnwrap(snapshot.liquified(by: field(offset: offset), through: bridge))
         XCTAssertTrue(rest.changed, "the reference actually moves painted pixels")
         XCTAssertEqual(placed.rect, rest.rect, "patch storage remains in the backing's own coordinates")
         XCTAssertEqual(try bytes(placed.image), try bytes(rest.image),

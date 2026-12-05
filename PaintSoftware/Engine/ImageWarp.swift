@@ -541,6 +541,10 @@ final class MetalWarpEngine {
     private let rasterState: MTLComputePipelineState?
     /// `warpThroughMap` — the shared warp stage's resampler (`Engine/Warp/`).
     let mapState: MTLComputePipelineState?
+    /// Liquify's map producer (`liquifyDab`) and the scratch copies around it (`Engine/Warp/LiquifyDabs.swift`).
+    let liquifyDabState: MTLComputePipelineState?
+    let mapGatherState: MTLComputePipelineState?
+    let mapScatterState: MTLComputePipelineState?
     /// What an unwritten map cell's tile slot is bound to; `warpThroughMap` never reads it.
     let emptyTile: MTLBuffer?
 
@@ -565,6 +569,12 @@ final class MetalWarpEngine {
         self.mapState = library.makeFunction(name: "warpThroughMap").flatMap {
             try? device.makeComputePipelineState(function: $0)
         }
+        func pipeline(_ name: String) -> MTLComputePipelineState? {
+            library.makeFunction(name: name).flatMap { try? device.makeComputePipelineState(function: $0) }
+        }
+        self.liquifyDabState = pipeline("liquifyDab")
+        self.mapGatherState = pipeline("warpMapGather")
+        self.mapScatterState = pipeline("warpMapScatter")
         self.emptyTile = device.makeBuffer(length: MemoryLayout<SIMD2<Float>>.stride, options: .storageModeShared)
     }
 

@@ -25,17 +25,18 @@ struct LiquifySession {
     let poses: [UUID: PoseMap]
     let placement: CelContentPlacement
     var gesture: LiquifyDeformation
+    /// The gesture's dabs as the brush walk lays them, appended as the pen moves — the region it can change.
+    let field: LiquifyField
     var samples = StrokeSamples(channels: .captured)
     var window: CGRect = .null
     var tick = 0
-    mutating func includeBrushFootprints(_ dabs: [(BrushStamper.BakedDab, CGPoint)], canvasSize: CGSize) {
-        for (dab, _) in dabs {
-            let extent = LiquifyField.replacementBounds(of: dab)
-            window = window.isNull ? extent : window.union(extent)
-        }
-        if !window.isNull { window = window.intersection(CGRect(origin: .zero, size: canvasSize)) }
+    /// Appends the walk's newest dabs (each with its site on the pen's path) and grows the window to what the
+    /// gesture can now move.
+    mutating func include(_ dabs: [(BrushStamper.BakedDab, CGPoint)], canvasSize: CGSize) {
+        field.append(dabs)
+        guard !field.bounds.isNull else { return }
+        window = field.bounds.insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: canvasSize))
     }
-
 }
 
 extension CanvasManager {
@@ -78,7 +79,10 @@ extension CanvasManager {
                               oldRaster: cel.raster, oldBaked: cel.bakedImage,
                               pixelSnapshot: CelPixelSnapshot(cel: cel),
                               elementsBefore: elements,
-                              rewriting: Set(ink.map(\.id)), selectedIDs: selected, poses: poses, placement: placement, gesture: gesture)
+                              rewriting: Set(ink.map(\.id)), selectedIDs: selected, poses: poses, placement: placement,
+                              gesture: gesture,
+                              field: LiquifyField(mode: gesture.mode, power: gesture.power, selection: constraint,
+                                                  texture: gesture.brush.texture))
     }
 
     func holdLiquify(_ session: inout LiquifySession) {

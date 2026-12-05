@@ -632,13 +632,15 @@ extension BrushStamper {
     /// It has state, so each bake owns one rather than sharing.
     nonisolated final class CollectingDabTarget: DabTarget {
         private(set) var dabs: [BakedDab] = []
-        private(set) var travels: [CGPoint] = []
-        private let tracksTravel: Bool
-        private var siteTravel: CGPoint = .zero
-        func dabSite(at point: CGPoint, travel: CGPoint, parameter: CGFloat?) { siteTravel = travel }
+        /// Where on the pen's path each dab was sited, before scatter moved it — Liquify's grab follows
+        /// these, never the scattered centre (LIQUIFY.md §3 rule 2).
+        private(set) var sites: [CGPoint] = []
+        private let tracksSites: Bool
+        private var site: CGPoint = .zero
+        func dabSite(at point: CGPoint, travel: CGPoint, parameter: CGFloat?) { site = point }
         func drain() -> [(BakedDab, CGPoint)] {
-            let result = Array(zip(dabs, travels))
-            dabs.removeAll(keepingCapacity: true); travels.removeAll(keepingCapacity: true)
+            let result = Array(zip(dabs, sites))
+            dabs.removeAll(keepingCapacity: true); sites.removeAll(keepingCapacity: true)
             return result
         }
         /// **The stroke-level merge, kept beside the dabs rather than folded into them** — BRUSH.md
@@ -650,7 +652,7 @@ extension BrushStamper {
         /// BRUSH.md §2.25's paper, kept beside the dabs for the same reason the two above are: it is
         /// a property of the merge, and a per-dab copy would be the sprite §2.4 deleted.
         private(set) var texture: BrushTextureSettings?
-        init(tracksTravel: Bool = false) { self.tracksTravel = tracksTravel }
+        init(tracksSites: Bool = false) { self.tracksSites = tracksSites }
         func beginStroke() {}
         func endStroke() {}
         func beginStrokeGroup(opacity: CGFloat, blendMode: CGBlendMode, texture: BrushTextureSettings?) {
@@ -661,14 +663,14 @@ extension BrushStamper {
         func endStrokeGroup() {}
         func stampCircle(at point: CGPoint, radius: CGFloat, color: UIColor,
                          alpha: CGFloat, hardness: CGFloat, blendMode: CGBlendMode) {
-            if tracksTravel { travels.append(siteTravel) }
+            if tracksSites { sites.append(site) }
             dabs.append(BakedDab(center: point, radius: radius, color: color, alpha: alpha,
                                  blendMode: blendMode, tip: .round(hardness: hardness)))
         }
 
         func stampImage(_ texture: BrushTextureRef, at point: CGPoint, diameter: CGFloat,
                         angle: CGFloat, color: UIColor, alpha: CGFloat, blendMode: CGBlendMode) {
-            if tracksTravel { travels.append(siteTravel) }
+            if tracksSites { sites.append(site) }
             dabs.append(BakedDab(center: point, radius: diameter / 2, color: color, alpha: alpha,
                                  blendMode: blendMode, tip: .image(texture, angle: angle)))
         }

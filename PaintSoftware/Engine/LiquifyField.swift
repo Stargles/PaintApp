@@ -1,38 +1,60 @@
 import CoreGraphics
 import UIKit
 
-/// The evaluated compact gesture field. Geometry is indexed in 64-point bins; displacement is
-/// evaluated only where ink or a destination pixel asks for it. Native tip masks are shared by
-/// reference, so a 4096² sweep has no 134 MB displacement grid and no per-dab bitmap allocation.
+/// **One Liquify gesture as a sequence of small invertible maps** (LIQUIFY.md §3), indexed in 64-point bins so a
+/// point asks only the dabs that can reach it. Native tip masks are shared by reference, so a 4096² sweep has no
+/// displacement grid and no per-dab bitmap.
+///
+/// - **Push is a grab** (rule 1). Dab *k* moves the point at `center` by exactly `travel`: displacement
+///   `w(x − center) · travel`, with `w` the tip normalised so its centre is exactly 1. `center` is where the
+///   *follower* was and `travel` its move. The follower walks the pen's path (the brush's sites, never the scatter —
+///   rule 2) at `power` × the pen's arc length, so at 100 % it is the pen and the ink under the pen at touch-down
+///   stays under it, and at 50 % the touched ink travels half way along the pen's path (owner, Dec 4: *"lower power
+///   is linear"*). A field centred on the pen cannot do that: ink lagging the pen slips out of a bounded tip.
+/// - **Pinch, Expand, Twirl** keep their velocity fields and walk unchanged.
+/// - **Every dab stays invertible** (rule 3): a dab whose displacement gradient could exceed `contraction` is split
+///   into substeps, each moving the centre its share of `travel`. Composition of invertible maps is invertible, so
+///   vector points never fold and the raster map (`LiquifyDabs`) inverts every substep by fixed-point iteration.
+/// - **A selection is a wall** (owner, Dec 4, Q3): displacement falls to zero within one point of its edge and is
+///   zero outside, so nothing outside changes.
 nonisolated final class LiquifyField {
     enum PreparedTip {
         case round(hardness: CGFloat)
-        case image(mask: Int?, cosine: CGFloat, sine: CGFloat)
+        /// `centre` is the coverage a grab normalises by: the mask's middle, or its peak when the middle is empty.
+        case image(mask: Int?, cosine: CGFloat, sine: CGFloat, centre: CGFloat)
     }
     struct Step {
+        /// Push: where the follower was before this dab. Otherwise the dab's centre.
         let center: CGPoint
         let radius: CGFloat
+        /// The dab's flow. Pinch, Expand and Twirl scale by it; a grab's centre is exactly 1 whatever the flow.
         let alpha: CGFloat
         let tip: PreparedTip
+        /// Push: the follower's move this dab, carried by the substeps in equal shares. Zero otherwise.
         let travel: CGPoint
+        /// The tip's box at `center`.
+        let box: CGRect
+        /// Every point any substep can move: `box`, and for Push `box` swept along `travel`.
         let bounds: CGRect
         let substeps: Int
-        let pushClamp: CGFloat
     }
+    /// The largest displacement gradient one Push substep may have: its map then moves no two points closer than
+    /// three quarters of their distance — invertible, with a fixed-point inverse that quarters its error each pass.
+    static let contraction: CGFloat = 0.25
     private struct Bin: Hashable { let x: Int; let y: Int }
     private let binSide: CGFloat = 64
     private var bins: [Bin: [Int]] = [:]
     private(set) var steps: [Step] = []
     private(set) var bounds: CGRect = .null
-    private(set) var replacementBounds: CGRect = .null
     let mode: LiquifyMode
     let power: CGFloat
     let selection: CGPath?
-    private var masks: [AlphaMask] = []
+    private(set) var masks: [AlphaMask] = []
     private var maskIndices: [BrushTextureRef: Int] = [:]
-    private var paper: (mask: Int, side: CGFloat, depth: CGFloat)?
+    private(set) var paper: (mask: Int, side: CGFloat, depth: CGFloat)?
     private var selectionEdges: [BoundarySegment] = []
     private var selectionBins: [Bin: [Int]] = [:]
+    private var follower = Follower()
 
     init(mode: LiquifyMode, power: Double, selection: CGPath?, texture: BrushTextureSettings?) {
         self.mode = mode; self.power = CGFloat(min(1, max(0, power)))
@@ -46,7 +68,7 @@ nonisolated final class LiquifyField {
     convenience init(_ gesture: LiquifyDeformation) {
         self.init(mode: gesture.mode, power: gesture.power, selection: gesture.selectionPath,
                   texture: gesture.brush.texture)
-        let collector = BrushStamper.CollectingDabTarget(tracksTravel: true)
+        let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
         var walk = BrushStamper.LiveWalk(seed: gesture.seed)
         for sample in gesture.path.samples {
             walk.stamp(to: sample, into: collector, brush: gesture.brush, color: .white, brushSize: gesture.size)
@@ -55,46 +77,76 @@ nonisolated final class LiquifyField {
         append(collector.drain())
     }
 
-    static func replacementBounds(of dab: BrushStamper.BakedDab) -> CGRect {
-        let source: CGRect
-        switch dab.tip {
-        case .round: source = CGRect(x: dab.center.x - dab.radius, y: dab.center.y - dab.radius, width: dab.radius * 2, height: dab.radius * 2)
-        case .image(_, let angle): source = dabImageBounds(at: dab.center, diameter: dab.radius * 2, angle: angle)
+    /// The pen's path as the brush sited it, and the point `power` of the way along it.
+    private struct Follower {
+        var last: CGPoint?
+        var path: [CGPoint] = []
+        var lengths: [CGFloat] = []
+        var segment = 0
+
+        mutating func advance(to site: CGPoint, power: CGFloat) -> (from: CGPoint, to: CGPoint) {
+            guard let last else {
+                self.last = site; path = [site]; lengths = [0]
+                return (site, site)
+            }
+            let previous = path[path.count - 1]
+            path.append(site)
+            lengths.append(lengths[lengths.count - 1] + hypot(site.x - previous.x, site.y - previous.y))
+            let to: CGPoint
+            if power >= 1 { to = site } else {
+                let target = power * lengths[lengths.count - 1]
+                while segment + 2 < path.count, lengths[segment + 1] <= target { segment += 1 }
+                let span = lengths[segment + 1] - lengths[segment]
+                let t = span > 0 ? min(1, max(0, (target - lengths[segment]) / span)) : 0
+                let a = path[segment], b = path[segment + 1]
+                to = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+            }
+            self.last = to
+            return (last, to)
         }
-        // Conservative picture padding, not a displacement cap: flow can exceed one. The
-        // invertible map preserves its footprint; the extra apron also covers pixel filtering.
-        return source.insetBy(dx: -dab.radius * 0.08 - 1, dy: -dab.radius * 0.08 - 1).integral
     }
 
+    /// Appends dabs as the brush walk produced them, each with the site on the pen's path it was placed at.
     func append(_ dabs: [(BrushStamper.BakedDab, CGPoint)]) {
-        for (dab, travel) in dabs {
+        for (dab, site) in dabs {
+            var center = dab.center, travel = CGPoint.zero
+            if mode == .push {
+                let move = follower.advance(to: site, power: power)
+                center = move.from
+                travel = CGPoint(x: move.to.x - move.from.x, y: move.to.y - move.from.y)
+            }
             let box: CGRect, tip: PreparedTip
             switch dab.tip {
             case .round(let hardness):
-                box = CGRect(x: dab.center.x - dab.radius, y: dab.center.y - dab.radius,
+                box = CGRect(x: center.x - dab.radius, y: center.y - dab.radius,
                              width: dab.radius * 2, height: dab.radius * 2)
                 tip = .round(hardness: min(hardness, max(0, 1 - 1 / dab.radius)))
             case .image(let ref, let angle):
-                box = dabImageBounds(at: dab.center, diameter: dab.radius * 2, angle: angle)
-                tip = .image(mask: maskIndex(ref), cosine: cos(angle), sine: sin(angle))
+                box = dabImageBounds(at: center, diameter: dab.radius * 2, angle: angle)
+                let mask = maskIndex(ref)
+                let middle = mask.map { masks[$0].sample(x: 0.5, y: 0.5) } ?? 0
+                let normaliser = middle >= 1 / 255 ? middle : (mask.map { masks[$0].peak } ?? 0)
+                tip = .image(mask: mask, cosine: cos(angle), sine: sin(angle), centre: normaliser)
             }
+            let reach = box.union(box.offsetBy(dx: travel.x, dy: travel.y))
             let index = steps.count
-            let travelLength = hypot(travel.x, travel.y)
-            steps.append(Step(center: dab.center, radius: dab.radius, alpha: dab.alpha, tip: tip,
-                              travel: travel, bounds: box, substeps: substepCount(dab),
-                              pushClamp: travelLength > 0 ? min(1, dab.radius * 0.08 / travelLength) : 0))
-            bounds = bounds.isNull ? box : bounds.union(box)
-            let replacement = Self.replacementBounds(of: dab)
-            replacementBounds = replacementBounds.isNull ? replacement : replacementBounds.union(replacement)
-            let reach = box.insetBy(dx: -dab.radius * 0.08 - 1, dy: -dab.radius * 0.08 - 1)
-            let loX = Int(floor(reach.minX / binSide)), hiX = Int(floor(reach.maxX / binSide))
-            let loY = Int(floor(reach.minY / binSide)), hiY = Int(floor(reach.maxY / binSide))
+            steps.append(Step(center: center, radius: dab.radius, alpha: dab.alpha, tip: tip, travel: travel,
+                              box: box, bounds: reach,
+                              substeps: substepCount(radius: dab.radius, alpha: dab.alpha, tip: tip, travel: travel)))
+            bounds = bounds.isNull ? reach : bounds.union(reach)
+            let apron = reach.insetBy(dx: -1, dy: -1)
+            let loX = Int(floor(apron.minX / binSide)), hiX = Int(floor(apron.maxX / binSide))
+            let loY = Int(floor(apron.minY / binSide)), hiY = Int(floor(apron.maxY / binSide))
             for y in loY...hiY { for x in loX...hiX { bins[Bin(x: x, y: y), default: []].append(index) } }
         }
     }
 
     var isEmpty: Bool { power == 0 || steps.isEmpty || (mode == .push && steps.allSatisfy { $0.travel == .zero }) }
-    var retainedByteCount: Int { steps.count * MemoryLayout<Step>.stride + bins.values.reduce(0) { $0 + $1.count * 8 } + selectionEdges.count * MemoryLayout<BoundarySegment>.stride + selectionBins.values.reduce(0) { $0 + $1.count * 8 } + masks.reduce(0) { $0 + $1.bytes.count } }
+    var retainedByteCount: Int {
+        steps.count * MemoryLayout<Step>.stride + bins.values.reduce(0) { $0 + $1.count * 8 }
+            + selectionEdges.count * MemoryLayout<BoundarySegment>.stride + selectionBins.values.reduce(0) { $0 + $1.count * 8 }
+            + masks.reduce(0) { $0 + $1.bytes.count } + follower.path.count * (MemoryLayout<CGPoint>.stride + 8)
+    }
 
     func intersects(_ points: [CGPoint]) -> Bool {
         let region = points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: CGSize(width: 0.001, height: 0.001))) }
@@ -105,152 +157,64 @@ nonisolated final class LiquifyField {
         selection?.contains(point, using: VectorCanvas.lassoFillRule) ?? true
     }
 
-    /// Sequential composition in shown space. A new step searches at the already-moved point, so
-    /// the field follows the finger across bins instead of applying each input delta many times.
-    struct MapResult {
-        let point: CGPoint
-        let evaluations: Int
-    }
-    func map(_ point: CGPoint) -> CGPoint { mapResult(point).point }
-    func mapResult(_ point: CGPoint) -> MapResult {
-        guard permits(point) else { return MapResult(point: point, evaluations: 0) }
-        var result = point, next = 0, evaluations = 0
-        while let i = candidate(at: result, limit: next, reverse: false) {
-            let step = steps[i], h = 1 / CGFloat(step.substeps)
-            for _ in 0..<step.substeps {
-                evaluations += 1
-                let v = velocity(step, at: result)
-                if v == .zero { break }
-                result.x += v.x * h; result.y += v.y * h
+    /// **The forward map**: every dab in order, each substep moving the point by its displacement there. A step is
+    /// searched at the already-moved point, so a grab carries the point across bins.
+    func map(_ point: CGPoint) -> CGPoint {
+        guard permits(point) else { return point }
+        var result = point, next = 0
+        while let i = candidate(at: result, limit: next) {
+            let step = steps[i]
+            for substep in 0..<step.substeps {
+                let d = displacement(step, substep: substep, at: result)
+                if d == .zero, mode != .push { break }
+                result.x += d.x; result.y += d.y
             }
             next = i + 1
         }
-        return MapResult(point: result, evaluations: evaluations)
+        return result
     }
 
-    struct InverseResult {
-        enum Failure: String { case iterationLimit, nonFinite, residual, selection }
-        let point: CGPoint
-        let residual: CGFloat
-        let failure: Failure?
-        let evaluations: Int
-        var converged: Bool { failure == nil }
-    }
-    struct InverseSolution {
-        let point: CGPoint
-        let failure: InverseResult.Failure?
-        let evaluations: Int
-        var converged: Bool { failure == nil }
-    }
-    func inverse(_ point: CGPoint) -> CGPoint { inverseSolution(point).point }
-
-    /// Maximum number of destination points in a raster inverse work strip.
-    static let inverseBatchSize = 4096
-
-    /// Production sampling reverses the identical contracting Euler submaps. Its convergence
-    /// checks concern the source coordinate; it does not re-forward every destination pixel.
-    func inverseSolution(_ point: CGPoint) -> InverseSolution {
-        guard point.x.isFinite, point.y.isFinite else { return InverseSolution(point: point, failure: .nonFinite, evaluations: 0) }
-        guard permits(point) else { return InverseSolution(point: point, failure: nil, evaluations: 0) }
-        var result = point, previous = steps.count, evaluations = 0
-        var solved = true
-        while let i = candidate(at: result, limit: previous, reverse: true) {
-            let step = steps[i], h = 1 / CGFloat(step.substeps)
-            evaluations += 1
-            if velocity(step, at: result) != .zero {
-                for _ in 0..<step.substeps {
-                    let destination = result
-                    let solution = Self.inverseSubmap(at: destination, pushTravel: mode == .push ? step.travel : nil) { source in
-                        let v = velocity(step, at: source)
-                        return CGPoint(x: destination.x - h * v.x, y: destination.y - h * v.y)
-                    }
-                    evaluations += solution.evaluations
-                    if solution.failure == .nonFinite {
-                        return InverseSolution(point: point, failure: .nonFinite, evaluations: evaluations)
-                    }
-                    result = solution.point; solved = solved && solution.converged
-                }
-            }
-            previous = i
+    /// **What substep `substep` of `step` moves the point at `point` by** — the one per-dab function the vector
+    /// forward map and the raster map's CPU reference evaluate, and the `liquifyDab` kernel evaluates in Float.
+    func displacement(_ step: Step, substep: Int, at point: CGPoint) -> CGPoint {
+        let n = CGFloat(step.substeps)
+        if mode == .push {
+            let share = CGFloat(substep) / n
+            let center = CGPoint(x: step.center.x + step.travel.x * share, y: step.center.y + step.travel.y * share)
+            guard step.box.offsetBy(dx: step.travel.x * share, dy: step.travel.y * share).contains(point),
+                  permits(point) else { return .zero }
+            let w = grabWeight(step, radial: CGPoint(x: point.x - center.x, y: point.y - center.y), at: point)
+                * selectionCoverage(point)
+            return CGPoint(x: step.travel.x * w / n, y: step.travel.y * w / n)
         }
-        let failure: InverseResult.Failure? = !solved ? .iterationLimit : !permits(result) ? .selection : nil
-        return InverseSolution(point: result, failure: failure, evaluations: evaluations)
-    }
-
-    /// Push has one fixed travel direction per dab. Aitken extrapolation along its dominant axis
-    /// can solve that scalar contraction sooner, but only an improved full 2D residual accepts it.
-    /// Every evaluation, including safeguard checks, shares the ordinary 32-evaluation limit.
-    static func inverseSubmap(at destination: CGPoint, pushTravel: CGPoint?,
-                              iterate: (CGPoint) -> CGPoint) -> InverseSolution {
-        var source = destination, cached: CGPoint?
-        var evaluations = 0
-        func next(_ point: CGPoint) -> CGPoint { evaluations += 1; return iterate(point) }
-        func finish(_ point: CGPoint, _ failure: InverseResult.Failure? = nil) -> InverseSolution {
-            InverseSolution(point: point, failure: failure, evaluations: evaluations)
+        guard step.box.contains(point), permits(point) else { return .zero }
+        let radial = CGPoint(x: point.x - step.center.x, y: point.y - step.center.y)
+        let strength = coverage(step, radial: radial, at: point) * power * selectionCoverage(point)
+        guard strength > 0 else { return .zero }
+        let raw: CGPoint
+        switch mode {
+        case .push: return .zero
+        case .pinch: raw = CGPoint(x: -radial.x * 0.08, y: -radial.y * 0.08)
+        case .expand: raw = CGPoint(x: radial.x * 0.08, y: radial.y * 0.08)
+        case .twirl: raw = CGPoint(x: -radial.y * 0.08, y: radial.x * 0.08)
         }
-        while evaluations < 32 || cached != nil {
-            let first = cached ?? next(source)
-            cached = nil
-            guard first.x.isFinite, first.y.isFinite else { return finish(destination, .nonFinite) }
-            if hypot(first.x - source.x, first.y - source.y) < 0.000000000001 { return finish(first) }
-            guard let pushTravel else { source = first; continue }
-            guard evaluations < 32 else { return finish(first, .iterationLimit) }
-            let second = next(first)
-            guard second.x.isFinite, second.y.isFinite else { return finish(destination, .nonFinite) }
-            if hypot(second.x - first.x, second.y - first.y) < 0.000000000001 { return finish(second) }
-            guard evaluations < 32 else { return finish(second, .iterationLimit) }
-            let ordinaryNext = next(second)
-            guard ordinaryNext.x.isFinite, ordinaryNext.y.isFinite else { return finish(destination, .nonFinite) }
-            let ordinaryResidual = hypot(ordinaryNext.x - second.x, ordinaryNext.y - second.y)
-            if ordinaryResidual < 0.000000000001 { return finish(ordinaryNext) }
-            let useX = abs(pushTravel.x) >= abs(pushTravel.y)
-            let firstDelta = useX ? first.x - source.x : first.y - source.y
-            let secondDelta = useX ? second.x - first.x : second.y - first.y
-            let denominator = secondDelta - firstDelta
-            if denominator != 0, evaluations < 32 {
-                let proposal = CGPoint(x: source.x - (first.x - source.x) * firstDelta / denominator,
-                                       y: source.y - (first.y - source.y) * firstDelta / denominator)
-                if proposal.x.isFinite, proposal.y.isFinite {
-                    let proposedNext = next(proposal)
-                    let residual = hypot(proposedNext.x - proposal.x, proposedNext.y - proposal.y)
-                    if proposedNext.x.isFinite, proposedNext.y.isFinite, residual < ordinaryResidual {
-                        if residual < 0.000000000001 { return finish(proposedNext) }
-                        source = proposal; cached = proposedNext; continue
-                    }
-                }
-            }
-            source = second; cached = ordinaryNext
-        }
-        return finish(source, .iterationLimit)
-    }
-
-    /// Optional destination-space diagnostic. A forward map can magnify sub-ULP source error by
-    /// hundreds of pixels while the independently verified inverse still samples the right ink.
-    func inverseResult(_ point: CGPoint) -> InverseResult {
-        let solution = inverseSolution(point)
-        guard solution.converged else {
-            return InverseResult(point: solution.point, residual: .infinity, failure: solution.failure, evaluations: solution.evaluations)
-        }
-        let mapped = mapResult(solution.point)
-        let residual = hypot(mapped.point.x - point.x, mapped.point.y - point.y)
-        let failure: InverseResult.Failure? = (!residual.isFinite || residual >= 0.005) ? .residual : nil
-        return InverseResult(point: solution.point, residual: residual, failure: failure, evaluations: solution.evaluations + mapped.evaluations)
+        let length = hypot(raw.x, raw.y)
+        let scale = length > 0 ? min(1, step.radius * 0.08 / length) * strength / n : 0
+        return CGPoint(x: raw.x * scale, y: raw.y * scale)
     }
 
     private func bin(_ point: CGPoint) -> Bin {
         Bin(x: Int(floor(point.x / binSide)), y: Int(floor(point.y / binSide)))
     }
 
-    private func candidate(at point: CGPoint, limit: Int, reverse: Bool) -> Int? {
-        // The velocity is zero outside each fully indexed footprint. Contracting Euler submaps
-        // preserve that support, so the current bin contains every potentially affecting step.
+    /// The first step at index ≥ `limit` indexed in `point`'s bin. Every step is indexed over all it can move.
+    private func candidate(at point: CGPoint, limit: Int) -> Int? {
         guard let candidates = bins[bin(point)] else { return nil }
         var lo = 0, hi = candidates.count
         while lo < hi {
             let mid = lo + (hi - lo) / 2
             if candidates[mid] < limit { lo = mid + 1 } else { hi = mid }
         }
-        if reverse { return lo > 0 ? candidates[lo - 1] : nil }
         return lo < candidates.count ? candidates[lo] : nil
     }
 
@@ -262,41 +226,25 @@ nonisolated final class LiquifyField {
         return index
     }
 
-    /// Velocity vanishes continuously at the footprint and selection boundary. Bounding its gradient
-    /// before choosing a substep count makes the map invertible even at native image-tip edges.
-    private func velocity(_ step: Step, at point: CGPoint) -> CGPoint {
-        guard step.bounds.contains(point), permits(point) else { return .zero }
-        let radial = CGPoint(x: point.x - step.center.x, y: point.y - step.center.y)
-        let strength = coverage(step, radial: radial, at: point) * power * selectionCoverage(point)
-        guard strength > 0 else { return .zero }
-        let raw: CGPoint
-        switch mode {
-        case .push:
-            let scale = step.pushClamp * strength
-            return CGPoint(x: step.travel.x * scale, y: step.travel.y * scale)
-        case .pinch: raw = CGPoint(x: -radial.x * 0.08, y: -radial.y * 0.08)
-        case .expand: raw = CGPoint(x: radial.x * 0.08, y: radial.y * 0.08)
-        case .twirl: raw = CGPoint(x: -radial.y * 0.08, y: radial.x * 0.08)
-        }
-        let length = hypot(raw.x, raw.y)
-        let scale = length > 0 ? min(1, step.radius * 0.08 / length) * strength : 0
-        return CGPoint(x: raw.x * scale, y: raw.y * scale)
-    }
-
-    private func substepCount(_ dab: BrushStamper.BakedDab) -> Int {
+    /// Substeps keep each one's displacement gradient under its bound, from a bound on every factor's gradient:
+    /// the tip, the paper grain and the one-point selection ramp.
+    private func substepCount(radius: CGFloat, alpha: CGFloat, tip: PreparedTip, travel: CGPoint) -> Int {
         let tipGradient: CGFloat
-        switch dab.tip {
+        switch tip {
         case .round(let hardness):
-            tipGradient = 1 / max(dab.radius * (1 - hardness), min(1, dab.radius))
-        case .image(let ref, _):
-            tipGradient = (maskIndices[ref].map { masks[$0].gradientBound } ?? 0) / (2 * dab.radius) + 1
+            tipGradient = 1 / max(radius * (1 - hardness), min(1, radius))
+        case .image(let mask, _, _, let centre):
+            let shape = (mask.map { masks[$0].gradientBound } ?? 0) / (2 * radius) + 1
+            tipGradient = mode == .push ? (centre > 0 ? shape / centre : 0) + 1 / Self.grabCore(radius: radius) : shape
         }
-        let paperGradient: CGFloat
-        if let paper {
-            paperGradient = paper.depth * masks[paper.mask].gradientBound / paper.side
-        } else { paperGradient = 0 }
+        let paperGradient = paper.map { $0.depth * masks[$0.mask].gradientBound / $0.side } ?? 0
+        let depth = paper?.depth ?? 0
         let boundaryGradient: CGFloat = selection == nil ? 0 : 1
-        let velocityGradient = power * dab.alpha * ((mode == .push ? 0 : 0.16) + dab.radius * 0.08 * (tipGradient + paperGradient + boundaryGradient))
+        if mode == .push {
+            let gradient = hypot(travel.x, travel.y) * (tipGradient * (1 + 2 * depth) + paperGradient + boundaryGradient)
+            return max(1, Int(ceil(gradient / Self.contraction)))
+        }
+        let velocityGradient = power * alpha * (0.16 + radius * 0.08 * (tipGradient + paperGradient + boundaryGradient))
         return max(1, Int(ceil(velocityGradient / 0.2)))
     }
 
@@ -317,6 +265,11 @@ nonisolated final class LiquifyField {
             }
         }
     }
+
+    /// The selection's edges as flattened, each with its certified flattening error — what the raster producer
+    /// rasterises its wall from.
+    var selectionSegments: [(a: CGPoint, b: CGPoint, error: CGFloat)] { selectionEdges.map { ($0.a, $0.b, $0.error) } }
+
     private func selectionCoverage(_ point: CGPoint) -> CGFloat {
         guard selection != nil, let nearby = selectionBins[bin(point)] else { return 1 }
         let distance = nearby.reduce(CGFloat(1)) { value, index in
@@ -326,36 +279,61 @@ nonisolated final class LiquifyField {
         return distance
     }
 
-    private func coverage(_ step: Step, radial: CGPoint, at point: CGPoint) -> CGFloat {
-        let tip: CGFloat
-        switch step.tip {
+    /// The tip's coverage at `radial` from its centre, before flow and grain.
+    func tipCoverage(_ tip: PreparedTip, radius: CGFloat, radial: CGPoint) -> CGFloat {
+        switch tip {
         case .round(let hardness):
-            tip = DabGradientCache.coverage(distanceFraction: hypot(radial.x, radial.y) / step.radius, hardness: hardness)
-        case .image(let index, let cosine, let sine):
+            return DabGradientCache.coverage(distanceFraction: hypot(radial.x, radial.y) / radius, hardness: hardness)
+        case .image(let index, let cosine, let sine, _):
             let x = cosine * radial.x + sine * radial.y
             let y = -sine * radial.x + cosine * radial.y
-            let u = x / (step.radius * 2) + 0.5, v = y / (step.radius * 2) + 0.5
-            let edge = min(1, max(0, min(min(u, 1 - u), min(v, 1 - v)) * step.radius * 2))
-            tip = (index.map { masks[$0].sample(x: u, y: v) } ?? 0) * edge
+            let u = x / (radius * 2) + 0.5, v = y / (radius * 2) + 0.5
+            let edge = min(1, max(0, min(min(u, 1 - u), min(v, 1 - v)) * radius * 2))
+            return (index.map { masks[$0].sample(x: u, y: v) } ?? 0) * edge
         }
-        var grain: CGFloat = 1
-        if let paper {
-            let x = point.x / paper.side - floor(point.x / paper.side)
-            let y = point.y / paper.side - floor(point.y / paper.side)
-            grain = 1 - paper.depth * (1 - masks[paper.mask].sample(x: x, y: y, repeating: true))
-        }
-        return tip * step.alpha * grain
     }
 
-    private struct AlphaMask {
+    /// The paper's grain at `point`: 1 where the paper takes the full effect.
+    func grain(at point: CGPoint) -> CGFloat {
+        guard let paper else { return 1 }
+        let x = point.x / paper.side - floor(point.x / paper.side)
+        let y = point.y / paper.side - floor(point.y / paper.side)
+        return 1 - paper.depth * (1 - masks[paper.mask].sample(x: x, y: y, repeating: true))
+    }
+
+    /// A grab's weight: the tip normalised so its centre is exactly 1, the grain shaping only the surroundings. An
+    /// image tip is normalised by its middle and blended to 1 over `grabCore` of the centre, so a pattern with a
+    /// hole in its middle still holds the ink under the pen.
+    private func grabWeight(_ step: Step, radial: CGPoint, at point: CGPoint) -> CGFloat {
+        var tip = tipCoverage(step.tip, radius: step.radius, radial: radial)
+        if case .image(_, _, _, let centre) = step.tip {
+            tip = centre > 0 ? min(1, tip / centre) : 0
+            let core = max(0, 1 - hypot(radial.x, radial.y) / Self.grabCore(radius: step.radius))
+            tip += (1 - tip) * core
+        }
+        guard tip > 0 else { return 0 }
+        return tip * (1 - (1 - grain(at: point)) * (1 - tip))
+    }
+
+    /// The radius over which an image tip's grab weight is blended to exactly 1 at its centre.
+    static func grabCore(radius: CGFloat) -> CGFloat { max(2, radius * 0.1) }
+
+    private func coverage(_ step: Step, radial: CGPoint, at point: CGPoint) -> CGFloat {
+        tipCoverage(step.tip, radius: step.radius, radial: radial) * step.alpha * grain(at: point)
+    }
+
+    struct AlphaMask {
         let width: Int; let height: Int
         let bytes: [UInt8]
         let gradientBound: CGFloat
+        /// The strongest coverage anywhere in the mask.
+        let peak: CGFloat
         init?(_ image: CGImage) {
             width = image.width; height = image.height
             guard let rgba = CoreGraphicsCompositor.premultipliedBytes(image, width: width, height: height) else { return nil }
             let alpha = stride(from: 3, to: rgba.count, by: 4).map { rgba[$0] }
             bytes = alpha
+            peak = CGFloat(alpha.max() ?? 0) / 255
             var dx = 0, dy = 0
             for y in 0..<height { for x in 0..<width {
                 let value = Int(alpha[y * width + x])
@@ -385,7 +363,7 @@ nonisolated final class LiquifyField {
 }
 
 /// Vector ink moves through the field by `VectorWarp.mapping`, the one vector deform path Liquify shares with
-/// Puppet (LIQUIFY.md §4). Points outside `bounds` never move: every dab's velocity is zero outside its box.
+/// Puppet (LIQUIFY.md §4). Points outside `bounds` never move: every substep's displacement is zero outside its box.
 extension LiquifyField: PointWarp {
     var changedBounds: CGRect { bounds }
     var isIdentity: Bool { isEmpty }
