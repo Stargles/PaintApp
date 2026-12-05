@@ -155,6 +155,14 @@ struct PuppetSession {
     var touchStart: [PuppetPin]?
     /// Whether the held windows have been given a bent list yet: until then they show the cel as it is.
     var holdsBend = false
+    /// Whether the artist changed something since the lane last minted a job — a pin, a target, the
+    /// stiffness. A job with nothing new is the mesh settling.
+    var freshInput = false
+    /// When the windows were last given a bend (`ProcessInfo.systemUptime`): a settling mesh re-asks the
+    /// lane every few milliseconds, and each new window picture cancels the one still being drawn
+    /// (latest wins), so settling answers are shown at most every `settlingPictureInterval`.
+    var lastHeld: TimeInterval = 0
+    static let settlingPictureInterval: TimeInterval = 0.25
     /// The commit is waiting for the lane's answer to the last edit.
     var committing = false
     private var nextPinID: PuppetRig.PinID = 0
@@ -163,6 +171,13 @@ struct PuppetSession {
     /// drag is a no-op and records nothing, PUPPET_WARP.md §7.2), and one whose drags were all stepped
     /// back is that session again.
     var bent: Bool { actions.contains(where: \.drags) }
+
+    /// Whether the windows should show the lane's answers: a drag taken, or **the touch in progress
+    /// dragging** — the mesh can settle before the finger lifts, and a settled mesh asks nothing more, so
+    /// an answer not shown during the drag would never be shown at all.
+    var showsBend: Bool {
+        bent || holdsBend || touchStart.map { PuppetPinAction(before: $0, after: pins).drags } == true
+    }
 
     init(work: PuppetWarpWork, edits: [ElementEditSession]) {
         self.work = work
@@ -397,11 +412,15 @@ extension CanvasManager {
         return sessions
     }
 
-    private func requestPuppetStep() {
+    /// Asks the lane for the bend as the pins stand. `fresh` is false only for the settling re-ask.
+    private func requestPuppetStep(fresh: Bool = true) {
+        if fresh { puppet?.freshInput = true }
         MainActor.assumeIsolated {
             puppetPictures.request { [weak self] in
                 guard let self, var session = self.puppet else { return nil }
                 let work = session.work
+                let fresh = session.freshInput
+                session.freshInput = false
                 let edits = session.pendingEdits
                 let targets = Dictionary(uniqueKeysWithValues: session.pins.map { ($0.id, $0.point) })
                 let commits = session.committing
@@ -424,12 +443,19 @@ extension CanvasManager {
                         if !step.refused.isEmpty { session.forget(step.refused) }
                         session.latest = step
                         if commits { return self.finishPuppetCommit(session) }
-                        // The windows show the cel as it is until the first bend, and every answer after.
-                        let holds = session.bent || session.holdsBend
-                        session.holdsBend = holds
+                        // The windows show the cel as it is until the first bend, and after it every answer
+                        // to the artist, the settled one, and a settling one no oftener than the interval.
+                        let now = ProcessInfo.processInfo.systemUptime
+                        let holds = session.showsBend
+                            && (fresh || step.settled
+                                || now - session.lastHeld >= PuppetSession.settlingPictureInterval)
+                        if holds {
+                            session.holdsBend = true
+                            session.lastHeld = now
+                        }
                         self.puppet = session
                         // Not converged: ask again with nothing changed; a newer edit's request replaces it.
-                        if !step.settled { self.requestPuppetStep() }
+                        if !step.settled { self.requestPuppetStep(fresh: false) }
                         guard holds else { return }
                         self.holdElementEdits(step.lists, in: &session.edits)
                         self.puppet?.edits = session.edits

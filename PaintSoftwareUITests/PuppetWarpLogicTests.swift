@@ -154,6 +154,28 @@ final class PuppetWarpLogicTests: XCTestCase {
         XCTAssertEqual(vector.elements, before)
     }
 
+    /// **The bend shows while the finger is still down** — the mesh can settle before the lift, and a
+    /// settled mesh asks the lane nothing more, so an answer not held during the drag is never shown (the
+    /// arm stayed straight on screen under three pins, Dec 5).
+    func testTheBendIsShownWhileTheDragIsStillDown() throws {
+        let (manager, _, _) = fixture()
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        let pin = try XCTUnwrap(tapPin(manager, at: end))
+        XCTAssertTrue(manager.puppetGestureBegan())
+        manager.dragPuppetPin(pin, to: CGPoint(x: 54, y: 12))
+        settled(manager)
+        let window = try XCTUnwrap(manager.liveCelContentEdits.first)
+        let shown = window.elements.compactMap { element -> VectorStroke? in
+            if case .stroke(let s) = element { return s }
+            return nil
+        }
+        XCTAssertLessThan(shown.first?.samples.positions.last?.y ?? 32, 16,
+                          "the settled bend is in the window before the finger lifts")
+        manager.puppetGestureEnded()
+        manager.cancelPuppet()
+    }
+
     func testPuppetIsRefusedForAPlacedPictureWithANote() throws {
         let (manager, vector, _) = fixture()
         vector.addImage(VectorImageElement(source: try CanvasFixture.placedSource(CanvasFixture.solidImage(.green,
