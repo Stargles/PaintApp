@@ -24,8 +24,10 @@ final class InbetweenScrubBench: XCTestCase {
     private static let canvas = CGSize(width: 2048, height: 2048)
     private static let pointsPerStroke = 60
 
-    /// `count` sketchy strokes spread over the canvas in four colours; C is A turned 8° about the
-    /// centre and moved, each stroke nudged on its own as a redrawing hand would.
+    /// `count` sketchy strokes in four colours, one to a cell of a grid over the canvas, so each stays a
+    /// line of its own (random strokes at 1,000 overlap into a few big lines and measure an easier
+    /// drawing); C is A turned 8° about the centre and moved, each stroke nudged on its own as a
+    /// redrawing hand would.
     private func keys(_ count: Int) -> (a: [VectorStroke], c: [VectorStroke]) {
         var state: UInt64 = 0x9E37_79B9_7F4A_7C15
         func next() -> CGFloat {
@@ -37,9 +39,12 @@ final class InbetweenScrubBench: XCTestCase {
         let size = Self.canvas, centre = CGPoint(x: size.width / 2, y: size.height / 2)
         let angle: CGFloat = 8 * .pi / 180
         var a: [VectorStroke] = [], c: [VectorStroke] = []
+        let side = Int(CGFloat(count).squareRoot().rounded(.up)), cell = size.width * 0.7 / CGFloat(side)
         for index in 0..<count {
-            let start = CGPoint(x: size.width * (0.15 + 0.7 * next()), y: size.height * (0.15 + 0.7 * next()))
-            let heading = next() * 2 * .pi, length = size.width * (0.02 + 0.08 * next()), bend = (next() - 0.5) * 2
+            let heading = next() * 2 * .pi, length = cell * (0.45 + 0.2 * next()), bend = (next() - 0.5) * 1.2
+            let middle = CGPoint(x: size.width * 0.15 + (CGFloat(index % side) + 0.5) * cell,
+                                 y: size.height * 0.15 + (CGFloat(index / side) + 0.5) * cell)
+            let start = CGPoint(x: middle.x - cos(heading) * length / 2, y: middle.y - sin(heading) * length / 2)
             let points = (0..<Self.pointsPerStroke).map { i -> CGPoint in
                 let f = CGFloat(i) / CGFloat(Self.pointsPerStroke - 1)
                 let h = heading + bend * f
@@ -67,8 +72,24 @@ final class InbetweenScrubBench: XCTestCase {
 
     private func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
 
+    /// Where Generate's time goes, by the engine's own stages (the gaps between its checkpoints):
+    /// lines A, lines C, pieces and the rough fit, matching round 1, round 2 with the still repair and the
+    /// rigid-ink factorisation, carry A, carry C and the rest.
+    func testWhereGenerateSpendsItsTime() throws {
+        let names = ["lines A", "lines C", "pieces+fit", "match 1", "match 2+rigid", "carry A", "carry C+rest"]
+        for count in [100, 1000] {
+            let (a, c) = keys(count)
+            var marks: [Double] = []
+            _ = InbetweenSpan(keyA: a.map { .stroke($0) }, keyC: c.map { .stroke($0) }, checkpoint: { marks.append(self.now()) })
+            marks.append(now())
+            let stages = zip(names, zip(marks, marks.dropFirst()).map { $1 - $0 })
+                .map { String(format: "%@ %.0f", $0, $1) }.joined(separator: ", ")
+            print("INBETWEEN STAGES | strokes \(count)/key | ms: \(stages)")
+        }
+    }
+
     func testGenerateAndScrubAt8_100_1000Strokes() throws {
-        for count in [8, 100, 1000] {
+        for count in [8, 100, 1000, 8, 100, 1000] {
             let manager = CanvasManager()
             manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
             manager.canvasSize = Self.canvas
