@@ -1450,7 +1450,7 @@ enum ProjectStore {
                                                  encodedSources: encodedSources)
 
         // The interpolation recipe, when this cel is a derived one. Its own JSON file for the
-        // same reason the vector payload has one: it is unbounded in size (lattices) and the
+        // same reason the vector payload has one: it is unbounded in size (local edits) and the
         // gallery reads every manifest in full.
         var interpolationFileName: String?
         if let recipe = cel.interpolation,

@@ -214,8 +214,8 @@ enum ARAPRegistration {
         /// is the difference between a fit that costs 2.8 s and one that costs 80 ms.
         ///
         /// Residuals are still reported over every source point — this caps what *pulls*, not what
-        /// is measured. The target cloud is capped by whoever builds the `PointCloudIndex`;
-        /// `CanvasManager.registerReprojection` is the caller that does it.
+        /// is measured. The target cloud is capped by whoever builds the `PointCloudIndex`
+        /// (`subsampled(_:to:)`).
         var maxRegistrationSamples: Int = 250
 
         init() {}

@@ -71,9 +71,9 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
         return (w.x * r.x + w.y * r.y) / denominator
     }
 
-    // MARK: - Driving the engine the way `registerReprojection` does
+    // MARK: - Driving the registration the way Reproject's lattice track did (removed, TODO 40 step 5)
 
-    /// Mirrors `CanvasManager.latticeCellSize(covering:)` — roughly ten cells across the longer side.
+    /// Mirrors the removed `CanvasManager.latticeCellSize(covering:)` — roughly ten cells across the longer side.
     private func cellSize(covering points: [CGPoint]) -> CGFloat {
         let xs = points.map(\.x), ys = points.map(\.y)
         guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max()
@@ -89,7 +89,7 @@ final class InterpolationEngineDiagnosticsLogicTests: XCTestCase {
         var result: ARAPRegistration.Result
     }
 
-    /// Exactly the path `registerReprojection` takes: a rest lattice over keyframe A, fitted to
+    /// The path the removed `registerReprojection` took: a rest lattice over keyframe A, fitted to
     /// keyframe C's point cloud.
     private func register(source: [CGPoint], target: [CGPoint]) -> Registration {
         let rest = Lattice(covering: source, targetCellSize: cellSize(covering: source), padding: 1)

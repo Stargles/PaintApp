@@ -5028,8 +5028,8 @@ final class PerfBaselineTests: XCTestCase {
 
         // The per-SwiftUI-pass term this change adds, which is a different shape from the two above:
         // `makeSandwichKey` resolves a derivation for every layer on every pass, and `SandwichKey`'s
-        // `!=` then compares the identities it built — including each motion group's fitted lattices,
-        // which are vertex arrays the size of the drawing. One build plus one equal-comparison is the
+        // `!=` then compares the identities it built (when this was measured they held the fitted
+        // lattices, vertex arrays the size of the drawing). One build plus one equal-comparison is the
         // cost of a pass on which *nothing changed*, which is almost all of them.
         let idle = try document()
         idle.currentFrame = 3

@@ -72,8 +72,8 @@ toolset, and a frame-by-frame animation timeline.
   editor shows each keyed component as its own row: drag, retime, shape, delete or add a key on one
   without touching the others (KEYFRAMES.md §2.31)
 - **Keyframe interpolation** on vector layers: mark two cels as references and the cels between them
-  become derived (lattice + ARAP warp), with motion groups, guide strokes, editing at an in-between
-  and Commit — see [VECTOR_INTERPOLATION.md](docs/VECTOR_INTERPOLATION.md)
+  become derived (matched lines: each key's lines paired and carried by a rigid-ink solve), with
+  editing at an in-between and Commit — see [INTERPOLATION_V2.md](docs/INTERPOLATION_V2.md)
 - **Color**: four picker types over one shared colour model, switched by a bottom tab bar — **Wheel**
   (a hue ring with an HSL triangle, Paint Tool SAI/Krita's, the triangle's full-hue vertex pointing at
   the ring's own red), **Classic** (a hue ring with the SV square), **Values** (H/S/B sliders) and
@@ -120,12 +120,12 @@ PaintSoftware/
 │   ├── StrokePath.swift         #   the refit (which samples are stored) and the curve every tier walks
 │   ├── StrokeGeometry.swift / VectorEraser.swift  # vector eraser geometry + the four modes
 │   ├── Eyedropper.swift         #   which pixel a canvas point names, and its colour (pure)
-│   ├── InterpolationEvaluator.swift / GuidePath.swift
+│   ├── InterpolationEvaluator.swift / InbetweenSpan.swift / Inbetween/  # in-betweens (matched lines)
 │   ├── Deform/                  #   lattice + ARAP deformation (app-type-free)
 │   ├── Fill.metal / MetalFillEngine.swift  # GPU flood-fill
 ├── Models/
 │   ├── CanvasManager.swift      # Core state/operations (layers, cels, tools, undo)
-│   ├── InterpolationRecipe.swift / MotionGroup.swift / GuideStroke.swift
+│   ├── InterpolationRecipe.swift  # what makes a cel an in-between
 │   ├── SelectionModels.swift    # Select & Move tool operations
 │   ├── EditorState.swift        # What a scene keeps of its editor and its tools (the manifest's record)
 │   ├── AppSettings.swift        # What the app keeps for itself — the one `UserDefaults` store

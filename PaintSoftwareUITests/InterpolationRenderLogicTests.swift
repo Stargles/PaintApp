@@ -68,23 +68,14 @@ final class InterpolationRenderLogicTests: XCTestCase {
                        composite: composite))
     }
 
-    /// A recipe over two references, with a whole-frame lattice track that moves by `motion` (read
-    /// only by local edits on a Generate recipe until step 5 re-bases them).
-    private func recipe(motion: (Lattice) -> Lattice,
-                        a: [VectorElement], c: [VectorElement],
+    /// A Generate recipe over two references.
+    private func recipe(a: [VectorElement], c: [VectorElement],
                         localEdits: [LocalEdit] = []) -> InterpolationRecipe {
-        // Covering the whole canvas rather than the content's bounding box, for two reasons: a
-        // fixture whose only element is a fill has no stroke samples to bound, and a grid pinned to
-        // the canvas keeps every vertex on an exact multiple of the cell size — which is what lets
-        // the endpoint tests below compare renders at zero tolerance rather than "close enough".
-        let rest = Lattice(covering: [.zero, CGPoint(x: Self.canvasSize.width, y: Self.canvasSize.height)],
-                           targetCellSize: 40, padding: 1)
-        return InterpolationRecipe(
+        InterpolationRecipe(
             references: [InterpolationReference(cels: [Self.celARef]),
                          InterpolationReference(cels: [Self.celCRef])],
             t: 0,
             mode: .generate,
-            lattices: [rest, motion(rest)],
             localEdits: localEdits)
     }
 
@@ -97,20 +88,6 @@ final class InterpolationRenderLogicTests: XCTestCase {
             }
         }
     }
-
-    /// Rigid translation of the whole lattice. The simplest motion that is unmistakably *motion*.
-    ///
-    /// A whole cell's worth by default, and that is not laziness: it leaves every deformed vertex on
-    /// an exact binary value, so the inverse bilinear the backward set goes through round-trips to
-    /// the bit and `t = 1` can be asserted at zero tolerance. An off-grid offset would be just as
-    /// correct and would make that assertion a claim about floating point instead.
-    private static func translated(by dx: CGFloat = 40) -> (Lattice) -> Lattice {
-        { $0.withVertices($0.vertices.map { CGPoint(x: $0.x + dx, y: $0.y) }) }
-    }
-
-    /// No motion at all — same lattice at both keyframes. Used where the assertion is about
-    /// compositing and a moving lattice would only add noise.
-    private static let still: (Lattice) -> Lattice = { $0 }
 
     private func render(_ recipe: InterpolationRecipe, at t: CGFloat,
                         a: [VectorElement], c: [VectorElement],
@@ -137,7 +114,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
     func testEvaluatingAtZeroIsPixelIdenticalToKeyframeA() throws {
         let a = [bar(y: 60, id: ID.paintA)]
         let c = [bar(y: 100, id: ID.paintC)]
-        let recipe = recipe(motion: Self.translated(), a: a, c: c)
+        let recipe = recipe(a: a, c: c)
 
         let evaluated = try XCTUnwrap(render(recipe, at: 0, a: a, c: c))
         let report = try XCTUnwrap(RasterVectorParity.report(raster: try flat(a), vector: evaluated,
@@ -148,7 +125,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
     func testEvaluatingAtOneIsPixelIdenticalToKeyframeC() throws {
         let a = [bar(y: 60, id: ID.paintA)]
         let c = [bar(y: 100, id: ID.paintC)]
-        let recipe = recipe(motion: Self.translated(), a: a, c: c)
+        let recipe = recipe(a: a, c: c)
 
         let evaluated = try XCTUnwrap(render(recipe, at: 1, a: a, c: c))
         let report = try XCTUnwrap(RasterVectorParity.report(raster: try flat(c), vector: evaluated,
@@ -161,7 +138,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
     func testAnInBetweenDiffersFromBothKeyframes() throws {
         let a = [bar(y: 60, id: ID.paintA)]
         let c = [bar(y: 100, id: ID.paintC)]
-        let recipe = recipe(motion: Self.translated(), a: a, c: c)
+        let recipe = recipe(a: a, c: c)
 
         let middle = try XCTUnwrap(render(recipe, at: 0.5, a: a, c: c))
         let versusA = try XCTUnwrap(RasterVectorParity.report(raster: try flat(a), vector: middle,
@@ -185,7 +162,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let a = [bar(y: 80, id: ID.paintA),
                  bar(y: 80, from: 60, to: 100, id: ID.eraser, size: 30, composite: .erase)]
         let c = [bar(y: 80, id: ID.paintC)]
-        let recipe = recipe(motion: Self.still, a: a, c: c)
+        let recipe = recipe(a: a, c: c)
 
         let isolated = try XCTUnwrap(render(recipe, at: 0.5, a: a, c: c))
         XCTAssertGreaterThan(alpha(isolated, at: hole), 0,
@@ -205,7 +182,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let a = [bar(y: 80, id: ID.paintA),
                  bar(y: 80, from: 60, to: 100, id: ID.eraser, size: 30, composite: .erase)]
         let c = [bar(y: 80, id: ID.paintC)]
-        let recipe = recipe(motion: Self.still, a: a, c: c)
+        let recipe = recipe(a: a, c: c)
 
         let opacities = try [0, 0.3, 0.38, 1].map { t in
             alpha(try XCTUnwrap(render(recipe, at: CGFloat(t), a: a, c: c)), at: hole)
@@ -227,8 +204,8 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let edit = LocalEdit(id: ID.localEdit,
                              stroke: stroke([CGPoint(x: 60, y: 80), CGPoint(x: 100, y: 80)],
                                             id: ID.eraser, size: 30, composite: .erase))
-        let withoutEdit = recipe(motion: Self.still, a: a, c: c)
-        let withEdit = recipe(motion: Self.still, a: a, c: c, localEdits: [edit])
+        let withoutEdit = recipe(a: a, c: c)
+        let withEdit = recipe(a: a, c: c, localEdits: [edit])
 
         // 192, not 255: two opaque coincident drawings cross-faded at ½ compose to ¾ alpha
         // (½ + ½·½). That washing-out at interior `t` is a known cost of a cross-fade fallback,
@@ -249,14 +226,6 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let single = InterpolationRecipe(references: [InterpolationReference(cels: [Self.celARef])])
         XCTAssertNil(InterpolationEvaluator.evaluate(recipe: single, at: 0.5, content: { _ in [] }),
                      "One reference is not an interpolation")
-
-        let lattice = Lattice(cols: 2, rows: 2, restOrigin: .zero, restCellSize: 20)
-        let mismatched = InterpolationRecipe(
-            references: [InterpolationReference(cels: [Self.celARef]),
-                         InterpolationReference(cels: [Self.celCRef])],
-            lattices: [lattice])
-        XCTAssertNil(InterpolationEvaluator.evaluate(recipe: mismatched, at: 0.5, content: { _ in [] }),
-                     "A track must carry one lattice per reference")
     }
 
     // MARK: - Determinism
@@ -264,7 +233,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
     func testEvaluatingTheSameRecipeTwiceProducesIdenticalBytes() throws {
         let a = [bar(y: 60, id: ID.paintA)]
         let c = [bar(y: 100, id: ID.paintC)]
-        let recipe = recipe(motion: Self.translated(), a: a, c: c)
+        let recipe = recipe(a: a, c: c)
 
         let first = try XCTUnwrap(render(recipe, at: 0.37, a: a, c: c))
         let second = try XCTUnwrap(render(recipe, at: 0.37, a: a, c: c))
@@ -339,7 +308,7 @@ final class InterpolationRenderLogicTests: XCTestCase {
         let a = [bar(y: 80, id: ID.paintA),
                  bar(y: 80, from: 60, to: 100, id: ID.eraser, size: 30, composite: .erase)]
         let c = [bar(y: 80, id: ID.paintC)]
-        let recipe = recipe(motion: Self.still, a: a, c: c)
+        let recipe = recipe(a: a, c: c)
 
         let preview = try XCTUnwrap(render(recipe, at: 0.5, a: a, c: c, quality: .preview))
         XCTAssertGreaterThan(alpha(preview, at: hole), 0,

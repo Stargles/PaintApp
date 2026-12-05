@@ -92,6 +92,16 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     /// What the engine does not carry (fills, images, text; step 5 makes them ride) stays where it was
     /// drawn: still if drawn identically in both keys, else A's cross-fades into C's over the wipe's
     /// window, the two strengths adding to one so a fill never blinks out mid-span.
+    /// **How ink in neither key rides from `tau` to `t`** (`Inbetween.ForeignCarrier`): an edit drawn at
+    /// the in-between, or a Reproject's own drawing. Nil when the span has nothing matched (a key with no
+    /// stroke, or no line paired): such ink stays where it was drawn.
+    func foreignCarrier(from tau: CGFloat, to t: CGFloat) -> Inbetween.ForeignCarrier? {
+        guard let engine else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return engine.foreignCarrier(from: min(max(tau, 0), 1), to: min(max(t, 0), 1))
+    }
+
     func ink(at t: CGFloat) -> [InterpolationEvaluator.ShownInk] {
         if t <= 0 { return keyA.map { .init(element: $0, opacity: [1]) } + keyC.map { .init(element: $0, opacity: [0]) } }
         if t >= 1 { return keyA.map { .init(element: $0, opacity: [0]) } + keyC.map { .init(element: $0, opacity: [1]) } }

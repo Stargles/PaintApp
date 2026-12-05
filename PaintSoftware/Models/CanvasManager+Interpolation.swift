@@ -156,40 +156,28 @@ extension CanvasManager {
 
     /// Records a stroke drawn at the in-between. Returns false when the recipe cannot take it, and
     /// the caller should fall back to committing the stroke normally.
-    /// `InterpolationEvaluator.planLocalEdit` embeds the stroke in the deformed lattice at `t`,
-    /// grows the lattice by whole rings if it falls outside, and maps it back to rest space; this
-    /// writes the result and gives it τ = `t` so it doesn't appear before the frame it was drawn at.
-    /// Samples go in without the canvas→local transform the ordinary stroke path applies, since the
-    /// pipeline works in the display lists' own space.
+    ///
+    /// Stored **as drawn**, with τ = `t`: τ is both when it appears (the evaluator's `t >= τ` test, so
+    /// sliding earlier than where it was drawn hides it again) and where its ride starts — at any other
+    /// `t` it rides the span's motion from there (`InterpolationEvaluator.carried`, §4.3). Nothing is
+    /// solved here, so drawing at an in-between costs the main thread a value write. Samples go in
+    /// without the canvas→local transform the ordinary stroke path applies, since the pipeline works in
+    /// the display lists' own space.
     @discardableResult
     func recordLocalEdit(canvasSpaceStroke stroke: VectorStroke,
                          forCel celID: UUID, inLayer layerID: UUID) -> Bool {
-        guard let at = celIndices(forCel: celID, inLayer: layerID),
-              let recipe = layers[at.layer].cels[at.cel].interpolation,
-              let plan = InterpolationEvaluator.planLocalEdit(
-                recipe: recipe, at: recipe.t, points: stroke.samples.map(\.point)),
-              plan.restPoints.count == stroke.samples.count
+        guard !stroke.samples.isEmpty,
+              let at = celIndices(forCel: celID, inLayer: layerID),
+              let recipe = layers[at.layer].cels[at.cel].interpolation, recipe.isWellFormed
         else { return false }
 
         var stored = stroke
-        // The rest-space map is a lattice warp like `InterpolationEvaluator.warped`'s, so the same
-        // `angleRotation: 0` claim applies and is made in the same words there.
-        var i = -1
-        stored.samples = stroke.samples.replacingPositions({ _ in i += 1; return plan.restPoints[i] },
-                                                           angleRotation: 0)
-        // Reprojected by a lattice warp, so a stored rest spine would be stale — `StrokePlacement.Source.retained`.
-        stored.placement = stored.placement?.withoutStoredGeometry
-        // τ = `t`: enforced by the evaluator's `t >= τ` test, so sliding earlier than where it was
-        // drawn hides the edit again.
         stored.visibilityThreshold = recipe.t
+        stored.sampleVisibilityThresholds = nil
 
         let edit = LocalEdit(stroke: stored)
         withInterpolationUndo(label: stroke.composite == .erase ? .eraseAtInBetween
                                                                : .drawAtInBetween) {
-            // Grown lattices go back by reference, never index: a ring shifts every index.
-            if let grown = plan.grownLattices {
-                layers[at.layer].cels[at.cel].interpolation?.lattices = grown
-            }
             layers[at.layer].cels[at.cel].interpolation?.localEdits.append(edit)
         }
         return true
@@ -228,7 +216,7 @@ extension CanvasManager {
 
     /// The flagged cels grouped into keyframes, in time order. Cels that start on the same frame are
     /// one keyframe: a flagged lineart cel and the flats cel under it become one reference holding
-    /// both, so they warp through one lattice. Grouped by `startFrame` rather than overlap, which
+    /// both, so they are matched as one drawing. Grouped by `startFrame` rather than overlap, which
     /// would fold a long held cel in with every short cel beside it.
     var interpolationKeyframes: [InterpolationReference] {
         var byFrame: [Int: [CelRef]] = [:]
@@ -347,34 +335,15 @@ extension CanvasManager {
     ///
     /// The recipe lands at once (one undo step); the spans it needs are built off the main thread as
     /// answers (`InbetweenCache`, TODO 40 step 3), cancelled if a key changes first, and the frame shows
-    /// the nearer key, faded, until they land. Reproject still registers its lattice here, synchronously
-    /// (step 5 re-bases it). Returns the refusal reason, or nil.
+    /// a stand-in until they land. Reproject is the same recipe in the other mode: the cel's own drawing
+    /// rides the same spans' motion (`InterpolationEvaluator.carried`). Returns the refusal reason, or nil.
     @discardableResult
     func interpolate(mode: InterpolationMode, layerIndex: Int, celIndex: Int) -> InterpolationRefusal? {
         if let refusal = interpolationRefusal(mode: mode, layerIndex: layerIndex, celIndex: celIndex) {
             return refusal
         }
-        let keyframes = interpolationKeyframes
-
-        // Reproject registers the cel's own drawing against each keyframe.
-        if mode == .reproject {
-            let provider = interpolationContentProvider
-            let frames = keyframes.map { Self.registrationPoints(of: $0.cels.flatMap(provider)) }
-            let subject = Self.registrationPoints(of: layers[layerIndex].cels[celIndex].vector?.elements ?? [])
-            guard let lattices = Self.registerReprojection(subject: subject, frames: frames) else {
-                return .nothingToReproject
-            }
-            let recipe = InterpolationRecipe(references: keyframes, t: 0.5, mode: .reproject,
-                                             lattices: lattices)
-            // The structural bracket suffices: reprojection writes a value type and touches no stroke.
-            withStructureUndo(label: .reproject) {
-                layers[layerIndex].cels[celIndex].interpolation = recipe
-            }
-            return nil
-        }
-
-        let recipe = InterpolationRecipe(references: keyframes, t: 0.5, mode: mode)
-        withInterpolationUndo(label: .interpolate) {
+        let recipe = InterpolationRecipe(references: interpolationKeyframes, t: 0.5, mode: mode)
+        withInterpolationUndo(label: mode == .reproject ? .reproject : .interpolate) {
             layers[layerIndex].cels[celIndex].interpolation = recipe
         }
         _ = inbetweenSpans(of: recipe, jobClass: .answer, force: true)
@@ -481,74 +450,6 @@ extension CanvasManager {
         withStructureUndo(label: .removeInterpolation) {
             layers[layerIndex].cels[celIndex].interpolation = nil
         }
-    }
-
-    // MARK: - Registration
-
-    /// **Reproject** — the target cel's own drawing, registered so its pose can slide along the A→C
-    /// motion while its linework is never touched. A rest lattice is drawn over the subject, and every
-    /// entry, including the first, is a fit of that grid to a reference — a `t = 0` rest endpoint
-    /// would show a reprojected cel unposed and snap the instant the slider moved. Nil when there is
-    /// nothing to repose or nothing to repose it along.
-    static func registerReprojection(subject: [CGPoint], frames: [[CGPoint]]) -> [Lattice]? {
-        guard !subject.isEmpty, frames.count >= 2 else { return nil }
-        let rest = Lattice(covering: subject, targetCellSize: latticeCellSize(covering: subject), padding: 1)
-        let ceiling = ARAPRegistration.Options().maxRegistrationSamples
-        return frames.map { frame in
-            // Nothing to target — "stay where it was drawn".
-            guard !frame.isEmpty else { return rest }
-            let cloud = ARAPRegistration.subsampled(frame, to: ceiling)
-            return ARAPRegistration.fit(lattice: rest, source: subject, target: PointCloudIndex(cloud)).lattice
-        }
-    }
-
-    /// Roughly ten cells across the longer side, floored so a small drawing doesn't get a grid finer
-    /// than its own strokes. Sets registration cost, since ARAP factorises over lattice vertices.
-    private static func latticeCellSize(covering points: [CGPoint]) -> CGFloat {
-        let xs = points.map(\.x), ys = points.map(\.y)
-        guard let minX = xs.min(), let maxX = xs.max(),
-              let minY = ys.min(), let maxY = ys.max() else { return 32 }
-        return max(max(maxX - minX, maxY - minY) / 10, 8)
-    }
-
-    /// Every point a display list contributes to registration: a stroke's samples, a fill's path
-    /// control points, a placed image's centre (all of it that can travel). A stroke's `lattice`
-    /// parent walk is skipped — it duplicates the stroke's own path and would overweight a split
-    /// piece's parent.
-    static func registrationPoints(of elements: [VectorElement]) -> [CGPoint] {
-        var points: [CGPoint] = []
-        for element in elements {
-            switch element {
-            case .stroke(let stroke):
-                points.append(contentsOf: stroke.samples.map(\.point))
-            case .fill(let fill):
-                guard let path = fill.cgPath else { continue }
-                path.applyWithBlock { element in
-                    let type = element.pointee.type
-                    let count = type == .addQuadCurveToPoint ? 2 : (type == .addCurveToPoint ? 3 : (type == .closeSubpath ? 0 : 1))
-                    for i in 0..<count { points.append(element.pointee.points[i]) }
-                }
-            case .image(let image):
-                points.append(image.transform.position)
-            case .video:
-                // **Deliberately contributes nothing, for the text arm's reason exactly.**
-                // `InterpolationEvaluator` passes a video through unwarped (see its element switch),
-                // so a lattice sized to cover the video's rectangle would grow without anything
-                // inside it moving — and a bigger lattice makes every *other* element's warp coarser.
-                // VIDEO.md §4.2: a video is not interpolatable.
-                continue
-            case .stream:
-                // The video arm's refusal: a stream is not interpolatable either.
-                continue
-            case .text:
-                // Deliberately contributes nothing. `InterpolationEvaluator` passes text through
-                // unwarped (see its element switch), so sizing the lattice to cover a text object
-                // would only make the lattice bigger without anything inside it moving. Interpolating
-                // text is future work — VECTOR_INTERPOLATION.md's list, not `ADD_TEXT.md` stage 3.
-                continue
-            }
-        }
-        return points
     }
 
     // MARK: - Evaluating for display
@@ -680,62 +581,55 @@ extension CanvasManager {
         let content: InterpolationEvaluator.ContentProvider = { resolved[$0] ?? [] }
         let size = canvasSize
 
-        // A Generate in-between is drawn from its spans (`InbetweenSpan`), built off the main thread by
-        // `InbetweenCache` and keyed by the keys' content versions. Until every span it needs has
-        // landed, a preview (the drag's quality) shows the nearer key at half strength, under an
-        // identity of its own, so the real frame replaces it the moment the build lands
-        // (`inbetweenGeneration`) and is never confused with it in a cache (INTERPOLATION_V2 §4.4: main
-        // never waits). **A full render is always the real frame** — export, a merge, a save's
-        // thumbnail and the canvas's committed picture all ask for `.full`, off the main thread, and
-        // none of them may keep a stand-in: it builds the spans itself, on the worker that asked
-        // (`spans: nil`), at the cost of a second build in the moment before the cached one lands.
-        if recipe.mode == .generate {
-            let (spans, keys) = inbetweenSpans(of: recipe, source: source)
-            let ready = !spans.contains { $0 == nil }
-            let identity = InterpolatedCelIdentity(
-                celID: cel.id, t: t, mode: recipe.mode.rawValue, spacing: recipe.spacing,
-                localEditIDs: recipe.localEdits.map(\.id),
-                references: references, keys: keys, ready: ready, lattices: [],
-                subjectVersion: VectorOwnerVersion(cel.vector, version: cel.vector?.documentVersion),
-                canvasWidth: Int(size.width.rounded()), canvasHeight: Int(size.height.rounded()))
-            guard ready else {
-                let segment = InterpolationEvaluator.segment(of: recipe, at: t)
-                let nearer = recipe.references[segment.local < 0.5 ? segment.index : segment.index + 1]
-                // The artist's own drawing at the in-between stays whole on the stand-in (it is not a
-                // key's ink to fade, and an eraser among it must still punch).
-                let shown = InterpolationEvaluator.displayList(nearer.cels.flatMap(content).map {
-                    InterpolationEvaluator.ShownInk(element: $0, opacity: [Self.provisionalStrength])
-                }) + recipe.localEdits.map { .stroke($0.stroke) }
-                return DerivedCelContent(identity: AnyHashable(identity), isProvisional: true) { quality, resolution in
-                    guard quality == .full else {
-                        return VectorCanvas(size: size, elements: shown).render(quality: quality, resolution: resolution)
-                    }
-                    return InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
-                                                         quality: quality, spans: nil,
-                                                         resolution: resolution)
-                }
-            }
-            return DerivedCelContent(identity: AnyHashable(identity)) { quality, resolution in
-                InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
-                                              quality: quality, spans: spans,
-                                              resolution: resolution)
-            }
-        }
-
-        // Reprojection: the cel's own drawing through the frame's lattice track (step 5 re-bases it).
-        let subject = cel.vector?.elements ?? []
+        // An in-between is drawn from its spans (`InbetweenSpan`), built off the main thread by
+        // `InbetweenCache` and keyed by the keys' content versions: a Generate's ink is the spans', and
+        // a Reproject's drawing and every local edit ride their motion. Until every span it needs has
+        // landed, a preview (the drag's quality) shows a stand-in under an identity of its own — the
+        // nearer key at half strength (Generate) or the cel's drawing where it was drawn (Reproject),
+        // with the local edits where they were drawn — so the real frame replaces it the moment the
+        // build lands (`inbetweenGeneration`) and is never confused with it in a cache
+        // (INTERPOLATION_V2 §4.4: main never waits). **A full render is always the real frame** —
+        // export, a merge, a save's thumbnail and the canvas's committed picture all ask for `.full`,
+        // off the main thread, and none of them may keep a stand-in: it builds the spans itself, on the
+        // worker that asked (`spans: nil`), at the cost of a second build before the cached one lands.
+        let subject = recipe.mode == .reproject ? cel.vector?.elements ?? [] : []
+        let (spans, keys) = inbetweenSpans(of: recipe, source: source)
+        let ready = !spans.contains { $0 == nil }
         let identity = InterpolatedCelIdentity(
             celID: cel.id, t: t, mode: recipe.mode.rawValue, spacing: recipe.spacing,
             localEditIDs: recipe.localEdits.map(\.id),
-            references: references, keys: [], ready: true, lattices: recipe.lattices,
+            references: references, keys: keys, ready: ready,
             // `documentVersion`, not `version`: a live stream frame must not mint a new pose
             // identity per tick — see `VectorCanvas.documentVersion`.
             subjectVersion: VectorOwnerVersion(cel.vector, version: cel.vector?.documentVersion),
             canvasWidth: Int(size.width.rounded()), canvasHeight: Int(size.height.rounded()))
+        guard ready else {
+            let standIn: [VectorElement]
+            if recipe.mode == .reproject {
+                standIn = subject.withoutReference
+            } else {
+                let segment = InterpolationEvaluator.segment(of: recipe, at: t)
+                let nearer = recipe.references[segment.local < 0.5 ? segment.index : segment.index + 1]
+                standIn = InterpolationEvaluator.displayList(nearer.cels.flatMap(content).map {
+                    InterpolationEvaluator.ShownInk(element: $0, opacity: [Self.provisionalStrength])
+                })
+            }
+            // The artist's own drawing at the in-between stays whole on the stand-in (it is not a
+            // key's ink to fade, and an eraser among it must still punch).
+            let shown = standIn + recipe.localEdits.map { .stroke($0.stroke) }
+            return DerivedCelContent(identity: AnyHashable(identity), isProvisional: true) { quality, resolution in
+                guard quality == .full else {
+                    return VectorCanvas(size: size, elements: shown).render(quality: quality, resolution: resolution)
+                }
+                return InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
+                                                     subject: subject, quality: quality, spans: nil,
+                                                     resolution: resolution)
+            }
+        }
         return DerivedCelContent(identity: AnyHashable(identity)) { quality, resolution in
-            InterpolationEvaluator.render(recipe: recipe, at: t, size: size,
-                                          content: content, subject: subject,
-                                          quality: quality, resolution: resolution)
+            InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
+                                          subject: subject, quality: quality, spans: spans,
+                                          resolution: resolution)
         }
     }
 
@@ -748,7 +642,7 @@ extension CanvasManager {
     /// identity naming the in-between has to carry. `source` resolves a referenced cel's ink.
     func inbetweenSpans(of recipe: InterpolationRecipe, jobClass: JobClass = .soon, force: Bool = false,
                         source: ((CelRef) -> VectorCanvas?)? = nil) -> (spans: [InbetweenSpan?], keys: [InbetweenCache.Key]) {
-        guard recipe.mode == .generate, recipe.references.count >= 2 else { return ([], []) }
+        guard recipe.references.count >= 2 else { return ([], []) }
         let source = source ?? { [unowned self] ref in
             self.celIndices(forCel: ref.celID, inLayer: ref.layerID).flatMap { self.layers[$0.layer].cels[$0.cel].vector }
         }
@@ -919,8 +813,8 @@ extension CanvasManager {
 /// (`derivedCelContent`) — VECTOR_INTERPOLATION fact 11's lesson: an input left out of the key shows a
 /// stale frame forever with every version in sight looking right.
 ///
-/// **Hashed by hand, only to skip the members that are `Equatable` but not `Hashable`** —
-/// `SpacingCurve` and `Lattice`. Hashing may collide;
+/// **Hashed by hand, only to skip the member that is `Equatable` but not `Hashable`** —
+/// `SpacingCurve`. Hashing may collide;
 /// **equality** decides a cache hit, and the synthesized equality includes them all.
 private struct VectorOwnerVersion: Hashable {
     let owner: UUID?
@@ -947,12 +841,9 @@ private struct InterpolatedCelIdentity: Hashable {
     /// **Each span at its keys' content** — the keys' cels with their vector identity and version: an
     /// edit to either key is a different picture (and a different span).
     let keys: [InbetweenCache.Key]
-    /// Whether the spans had landed: the provisional picture (the nearer key, faded) and the frame are
-    /// two pictures and must never share a cache entry.
+    /// Whether the spans had landed: the provisional picture (the stand-in) and the frame are two
+    /// pictures and must never share a cache entry.
     let ready: Bool
-    /// Reprojection's lattice track, read only by `.reproject` until step 5 re-bases it; empty for
-    /// Generate.
-    let lattices: [Lattice]
     /// `.reproject` evaluates the cel's *own* display list. `PixelOps.RasterizeKey` carries this
     /// too, but this value has to stand alone — the onion skin's store keys on it at a size the
     /// shared memo never sees.

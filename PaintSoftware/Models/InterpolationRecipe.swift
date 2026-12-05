@@ -92,10 +92,9 @@ struct SpacingCurve: Codable, Equatable {
 
 /// Something the artist drew *at* the in-between, stored where it can survive the slider moving.
 ///
-/// The stroke's samples are in the **rest space of the recipe's lattice**, not the space it was
-/// drawn in: `Lattice.carriedToRest` carries a stroke drawn at *t* back through the inverse map, and
-/// from there it re-warps with everything else on every subsequent tick. Storing it as drawn would
-/// strand it in place while the rest of the frame moved on.
+/// The stroke is stored **as drawn**, at the `t` it was drawn at (its visibility threshold), and at any
+/// other `t` it rides the span's motion from there: rigidly with the matched sample nearest it
+/// (`InterpolationEvaluator.carried`, INTERPOLATION_V2 §4.3). Nothing but the ink is stored.
 ///
 /// Visibility lives on the stroke itself (`VectorStroke.visibilityThreshold`): a stroke that is
 /// later split or copied has to take its own visibility with it, which a side table couldn't do
@@ -104,8 +103,8 @@ struct LocalEdit: Identifiable, Codable {
 
     var id: UUID = UUID()
 
-    /// The stroke, in rest space. Erasers included — an eraser is a stroke here as everywhere else,
-    /// so it warps and fades with no eraser-specific code.
+    /// The stroke, as drawn. Erasers included — an eraser is a stroke here as everywhere else, so it
+    /// rides and fades with no eraser-specific code.
     var stroke: VectorStroke
 
     init(id: UUID = UUID(), stroke: VectorStroke) {
@@ -131,7 +130,7 @@ struct LocalEdit: Identifiable, Codable {
 ///
 /// The load-bearing decision: an inbetween is *derived, never stored*. Sliding the frame in time is
 /// a change to `t`; editing a keyframe updates the inbetween for free because the references are by
-/// identity; editing the inbetween works because those edits live in keyframe space (`LocalEdit`).
+/// identity; editing the inbetween works because those edits ride the keys' motion (`LocalEdit`).
 ///
 /// It is a value type inside `Cel`, which is a value type inside `Layer.cels`, which
 /// `CanvasManager.StructureSnapshot` copies wholesale — so undo covers everything here with no new
@@ -139,11 +138,8 @@ struct LocalEdit: Identifiable, Codable {
 ///
 /// ## What is deliberately *not* here
 ///
-/// No embeddings, and no cell or vertex indices of any kind. A `LatticeEmbedding` is derivable from
-/// geometry plus its lattice, and `Lattice.expanded(toContain:)` shifts every cell and vertex index
-/// when the lattice grows. Persisting an index would mean either re-mapping it on every expansion
-/// or version-stamping it to catch a stale one; re-deriving it on load costs a single pass and
-/// cannot be silently wrong.
+/// No motion of any kind: no lattice, no correspondence, no solve. The motion is the span's
+/// (`InbetweenSpan`), derived from the keys and thrown away when either changes (§4.3).
 struct InterpolationRecipe: Codable {
 
     /// The keyframes this cel is derived from, **in time order**.
@@ -164,12 +160,7 @@ struct InterpolationRecipe: Codable {
     /// Generate from the references, or re-pose this cel's own drawing. See `InterpolationMode`.
     var mode: InterpolationMode
 
-    /// The whole frame's lattice track: one lattice per entry in `references`, **in the same order**,
-    /// or none. Reprojection registers it; a Generate recipe has none (its motion is the span's,
-    /// `InbetweenSpan`). A track whose count does not match `references` is malformed (`isWellFormed`).
-    var lattices: [Lattice]
-
-    /// Strokes drawn at an in-between, stored in keyframe space. See `LocalEdit`.
+    /// Strokes drawn at an in-between, stored as drawn. See `LocalEdit`.
     var localEdits: [LocalEdit]
 
     /// Frame-wide easing.
@@ -189,15 +180,13 @@ struct InterpolationRecipe: Codable {
     /// local edit's stroke rewritten in place under the same id moves neither. That hole is the
     /// identity's rather than this fingerprint's, and closing it means giving `LocalEdit` a version.
     var contentFingerprint: ContentFingerprint {
-        ContentFingerprint(t: t, mode: mode, spacing: spacing, lattices: lattices,
-                           localEditIDs: localEdits.map(\.id))
+        ContentFingerprint(t: t, mode: mode, spacing: spacing, localEditIDs: localEdits.map(\.id))
     }
 
     struct ContentFingerprint: Equatable {
         let t: CGFloat
         let mode: InterpolationMode
         let spacing: SpacingCurve
-        let lattices: [Lattice]
         let localEditIDs: [UUID]
     }
 
@@ -205,19 +194,17 @@ struct InterpolationRecipe: Codable {
     init(references: [InterpolationReference] = [],
          t: CGFloat = 0,
          mode: InterpolationMode = .generate,
-         lattices: [Lattice] = [],
          localEdits: [LocalEdit] = [],
          spacing: SpacingCurve = .linear) {
         self.references = references
         self.t = t
         self.mode = mode
-        self.lattices = lattices
         self.localEdits = localEdits
         self.spacing = spacing
     }
 
     private enum CodingKeys: String, CodingKey {
-        case references, t, mode, lattices, localEdits, spacing, geometryVersion
+        case references, t, mode, localEdits, spacing, geometryVersion
     }
 
     /// Current packages carry every recipe field; missing or unreadable metadata is damage.
@@ -231,7 +218,6 @@ struct InterpolationRecipe: Codable {
         references = try c.decode([InterpolationReference].self, forKey: .references)
         t = try c.decode(CGFloat.self, forKey: .t)
         mode = try c.decode(InterpolationMode.self, forKey: .mode)
-        lattices = try c.decode([Lattice].self, forKey: .lattices)
         var edits = try c.nestedUnkeyedContainer(forKey: .localEdits)
         localEdits = []
         while !edits.isAtEnd { localEdits.append(try LocalEdit(from: edits.superDecoder())) }
@@ -242,7 +228,7 @@ struct InterpolationRecipe: Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(VectorCanvasData.currentGeometryVersion, forKey: .geometryVersion)
         try c.encode(references, forKey: .references); try c.encode(t, forKey: .t)
-        try c.encode(mode, forKey: .mode); try c.encode(lattices, forKey: .lattices)
+        try c.encode(mode, forKey: .mode)
         try c.encode(spacing, forKey: .spacing)
         var edits = c.nestedUnkeyedContainer(forKey: .localEdits)
         for edit in localEdits { try edit.encode(to: edits.superEncoder()) }
@@ -261,17 +247,10 @@ struct InterpolationRecipe: Codable {
         return result
     }
 
-    /// True when the recipe describes something evaluable: at least two keyframes, and a lattice
-    /// track, if any, carrying one lattice per keyframe.
+    /// True when the recipe describes something evaluable: at least two keyframes.
     ///
     /// Checked rather than assumed because a recipe can be malformed by editing *around* it —
-    /// deleting a referenced cel, or adding a reference without re-registering — and the
-    /// evaluator should be able to say "not yet" instead of indexing off the end of an array.
-    var isWellFormed: Bool {
-        guard references.count >= 2 else { return false }
-        // A `.reproject` recipe with no track has no motion path to slide the cel's pose along, so
-        // it would render sitting perfectly still and look like a broken slider.
-        if mode == .reproject, lattices.isEmpty { return false }
-        return lattices.isEmpty || lattices.count == references.count
-    }
+    /// deleting a referenced cel — and the evaluator should be able to say "not yet" instead of
+    /// indexing off the end of an array.
+    var isWellFormed: Bool { references.count >= 2 }
 }

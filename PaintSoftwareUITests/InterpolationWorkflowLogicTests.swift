@@ -232,6 +232,8 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         manager.enterInterpolateMode()
         setReferences(manager, layerIndex: 1, cels: [cels[0], cels[2]])
         XCTAssertNil(manager.interpolate(mode: .reproject, layerIndex: 1, celIndex: 1))
+        // The drawing rides the keys' spans, built off the main thread like Generate's (TODO 40 step 5).
+        XCTAssertTrue(manager.settleInbetweens(), "the span landed")
         return manager.layers[1].cels[1].interpolation
     }
 
@@ -247,7 +249,6 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
 
         XCTAssertEqual(recipe.mode, .reproject)
         XCTAssertTrue(recipe.isWellFormed)
-        XCTAssertEqual(recipe.lattices.count, 2, "one drawing, one whole-frame track, one fit per reference")
         let kept = manager.layers[1].cels[1].vector?.elements.compactMap(\.stroke) ?? []
         XCTAssertEqual(kept.map(\.id), [subject.id],
                        "the artist's linework is never replaced — only reposed")
@@ -346,8 +347,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
                        "and the refusal left the generated recipe alone")
     }
 
-    /// Undo of a Reproject puts the frame back the way it was — and the bracket it uses is the
-    /// structural one, because unlike Generate it writes no tag onto any keyframe's strokes.
+    /// Undo of a Reproject puts the frame back the way it was, and leaves the drawing it reposed.
     func testReprojectIsUndoable() throws {
         let manager = manager()
         let cels = threeCels(manager, layerIndex: 1)
@@ -414,11 +414,11 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         XCTAssertFalse(try editSamples(manager, at: 1).isEmpty)
     }
 
-    /// The inverse map is an inverse, not an approximation: what gets stored, re-warped at the `t`
-    /// it was drawn at, comes back where the artist put it. This is the property every other claim
-    /// in this section rests on, and it is the one that would fail silently — a stroke a few points
-    /// off looks like a shaky hand.
-    func testTheStoredEditWarpsBackToExactlyWhereItWasDrawn() throws {
+    /// At the `t` it was drawn at, an edit is exactly where the artist put it: it is stored as drawn
+    /// and its ride starts there (§4.3). This is the property every other claim in this section rests
+    /// on, and it is the one that would fail silently — a stroke a few points off looks like a shaky
+    /// hand.
+    func testTheStoredEditIsExactlyWhereItWasDrawnAtItsOwnT() throws {
         let manager = manager()
         let cels = generated(manager, cels: threeCels(manager, layerIndex: 1), t: 0.5)
         let points = [CGPoint(x: 18, y: 26), CGPoint(x: 24, y: 30), CGPoint(x: 28, y: 36)]
@@ -432,6 +432,68 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
             XCTAssertEqual(evaluated.x, drawn.x, accuracy: 0.01)
             XCTAssertEqual(evaluated.y, drawn.y, accuracy: 0.01)
         }
+    }
+
+    /// **An edit rides the motion from where it was drawn** (§4.3, TODO 40 step 5): the keys are one L
+    /// moved 24 to the right, so an edit drawn beside it at `t = 0.5` is 12 further right at `t = 1`.
+    /// It is stored as drawn, never moved at the `t` it was drawn at, and carried rigidly with the
+    /// matched sample nearest it from there.
+    func testAnEditAtAnInBetweenRidesTheMotionFromWhereItWasDrawn() throws {
+        let manager = manager()
+        let cels = generated(manager, cels: threeCels(manager, layerIndex: 1), t: 0.5)
+        let points = [CGPoint(x: 30, y: 46), CGPoint(x: 36, y: 46)]
+        XCTAssertTrue(manager.recordLocalEdit(canvasSpaceStroke: drawn(points),
+                                              forCel: cels[1].id, inLayer: manager.layers[1].id))
+        XCTAssertEqual(manager.layers[1].cels[1].interpolation?.localEdits.first?.stroke.samples.map(\.point),
+                       points, "stored as drawn")
+
+        let atOne = try editSamples(manager, at: 1)
+        XCTAssertEqual(atOne.count, points.count)
+        for (drawn, carried) in zip(points, atOne) {
+            XCTAssertEqual(carried.x, drawn.x + 12, accuracy: 0.5, "rides half the keys' 24 from t = 0.5 to 1")
+            XCTAssertEqual(carried.y, drawn.y, accuracy: 0.5)
+        }
+    }
+
+    /// **A Reproject's drawing rides the keys' motion from key A** (§4.3): matched to key A's lines,
+    /// it is exactly as drawn at `t = 0` and has travelled the keys' whole 24 at `t = 1`. Nothing is
+    /// registered and nothing is stored but the recipe.
+    func testAReprojectedDrawingRidesTheKeysMotionFromKeyA() throws {
+        let manager = manager()
+        let cels = threeCels(manager, layerIndex: 1)
+        let subject = drawSubject(into: cels[1], at: 40)
+        let recipe = try XCTUnwrap(reprojected(manager, cels: cels))
+        func placed(at t: CGFloat) throws -> [CGPoint] {
+            let e = try XCTUnwrap(InterpolationEvaluator.evaluate(
+                recipe: recipe, at: t, content: manager.interpolationContentProvider,
+                subject: manager.layers[1].cels[1].vector?.elements ?? []))
+            return e.ink.compactMap(\.element.stroke).flatMap { $0.samples.map(\.point) }
+        }
+        let drawn = subject.samples.map(\.point)
+        XCTAssertEqual(try placed(at: 0), drawn, "at key A it is the drawing as drawn")
+        let atOne = try placed(at: 1)
+        XCTAssertEqual(atOne.count, drawn.count)
+        for (d, carried) in zip(drawn, atOne) {
+            XCTAssertEqual(carried.x, d.x + 24, accuracy: 0.5, "at key C it has travelled the keys' 24")
+            XCTAssertEqual(carried.y, d.y, accuracy: 0.5)
+        }
+    }
+
+    /// Ink born in one span and shown in a later one rides every span between: to the end of its own,
+    /// across each whole one, and into the one `t` is in — never the same leg twice, and none at its birth.
+    func testForeignInkRidesEverySpanBetweenItsBirthAndT() {
+        typealias Step = InterpolationEvaluator.CarryStep
+        XCTAssertEqual(InterpolationEvaluator.carrySteps(from: (0, 0.5), to: (2, 0.25)),
+                       [Step(segment: 0, from: 0.5, to: 1), Step(segment: 1, from: 0, to: 1),
+                        Step(segment: 2, from: 0, to: 0.25)])
+        XCTAssertEqual(InterpolationEvaluator.carrySteps(from: (2, 0.25), to: (0, 0.5)),
+                       [Step(segment: 2, from: 0.25, to: 0), Step(segment: 1, from: 1, to: 0),
+                        Step(segment: 0, from: 1, to: 0.5)])
+        XCTAssertEqual(InterpolationEvaluator.carrySteps(from: (1, 0.3), to: (1, 0.7)),
+                       [Step(segment: 1, from: 0.3, to: 0.7)])
+        XCTAssertEqual(InterpolationEvaluator.carrySteps(from: (1, 0.3), to: (1, 0.3)), [], "none at its birth")
+        XCTAssertEqual(InterpolationEvaluator.carrySteps(from: (0, 1), to: (1, 0)), [],
+                       "the end of one span is the start of the next: no leg")
     }
 
     /// The edit goes into the **recipe**, never into the cel's display list. An in-between is
@@ -470,8 +532,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
                        "and it fades in at its own frame exactly like a paint stroke")
     }
 
-    /// One artist action, one undo step — including the lattice growth, which is part of the same
-    /// edit and would otherwise be left behind enlarging the recipe for no reason.
+    /// One artist action, one undo step.
     func testAnEditAtAnInBetweenIsOneUndoStep() throws {
         let manager = manager()
         let cels = generated(manager, cels: threeCels(manager, layerIndex: 1))

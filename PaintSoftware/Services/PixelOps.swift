@@ -315,7 +315,7 @@ enum PixelOps {
             /// every cel in a document using neither animation system — so an untouched document's
             /// keys are exactly the keys it had before `DerivedCelContent` existed. Type-erased
             /// because the *derivation* owns the enumeration: interpolation folds in the recipe's
-            /// `t`, mode, spacing, group lattices, guides, local-edit ids and its keyframes' content
+            /// `t`, mode, spacing, local-edit ids and its keyframes' content
             /// versions, and a pose key will fold in the frame, and neither this type nor this file
             /// should have to learn either list. `AnyHashable` compares unequal across types, so two
             /// derivations can never collide on one entry.

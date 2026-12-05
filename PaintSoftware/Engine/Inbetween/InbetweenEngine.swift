@@ -129,6 +129,36 @@ extension Inbetween {
 
         // MARK: - Evaluation
 
+        /// Every matched sample at `t`: the rigid-ink solve, then the guides' offsets. What `frame(at:)`
+        /// places every stroke on, and what ink in neither key rides (`foreignCarrier`).
+        func solved(at t: CGFloat) -> [CGPoint] {
+            let m = Self.samplesPerPair
+            var solved = rigid.positions(at: t)
+            // Guides move each guided piece so its centre is on the guide at t, after the solve, so the
+            // piece still turns and squashes by itself and pieces the guide does not hold stay put.
+            if !guides.isEmpty {
+                var offset = [Int: CGPoint]()
+                for g in guides {
+                    let o = g.offset(at: t, solved: solved)
+                    for pc in g.pieces { offset[pc] = o }
+                }
+                for i in solved.indices { if let o = offset[pairPiece[i / m]] { solved[i] = solved[i] + o } }
+            }
+            return solved
+        }
+
+        /// **How ink in neither key rides from `tau` to `t`** (§4.3, TODO 40 step 5): an edit drawn at an
+        /// in-between (born at the `t` it was drawn at) or a Reproject's own drawing (born at key A).
+        /// Nil when nothing matched — such ink then stays where it was drawn.
+        func foreignCarrier(from tau: CGFloat, to t: CGFloat) -> ForeignCarrier? {
+            guard !pairs.isEmpty else { return nil }
+            let m = Self.samplesPerPair
+            let from = solved(at: tau), to = solved(at: t)
+            return ForeignCarrier(from: from, fromNormals: StrokeCarrier.normals(from, samplesPerPair: m),
+                                  to: to, toNormals: StrokeCarrier.normals(to, samplesPerPair: m))
+        }
+
+
         /// One stroke at `t`: its points and a per-point opacity (1 = full strength).
         struct PlacedStroke: Equatable {
             /// Which key the stroke comes from, and its index there.
@@ -142,17 +172,7 @@ extension Inbetween {
         /// with its opacity. At 0 it is key A exactly (C's strokes invisible), at 1 key C exactly.
         func frame(at t: CGFloat) -> [PlacedStroke] {
             let m = Self.samplesPerPair
-            var solved = rigid.positions(at: t)
-            // Guides move each guided piece so its centre is on the guide at t, after the solve, so the
-            // piece still turns and squashes by itself and pieces the guide does not hold stay put.
-            if !guides.isEmpty {
-                var offset = [Int: CGPoint]()
-                for g in guides {
-                    let o = g.offset(at: t, solved: solved)
-                    for pc in g.pieces { offset[pc] = o }
-                }
-                for i in solved.indices { if let o = offset[pairPiece[i / m]] { solved[i] = solved[i] + o } }
-            }
+            let solved = self.solved(at: t)
             let normals = StrokeCarrier.normals(solved, samplesPerPair: m)
             func place(_ cr: Carry) -> CGPoint {
                 let (p, tangent, n) = StrokeCarrier.frame(solved, normals, pair: cr.pair, u: cr.u, samplesPerPair: m)
@@ -178,6 +198,39 @@ extension Inbetween {
             }
             return keyA.indices.map { placed(keyA[$0], $0, rideA[$0], inA: true) }
                 + keyC.indices.map { placed(keyC[$0], $0, rideC[$0], inA: false) }
+        }
+    }
+
+    /// **The motion one piece of foreign ink rides** — ink in neither key, carried the way the engine
+    /// carries key ink no match covers (`StrokeCarrier.carries`): as a whole, rigidly with the matched
+    /// sample nearest it when it was drawn, in that sample's frame (point, tangent, normal). The sample
+    /// moves with its piece's rigid-ink solve, so the ink turns and travels with the line it was drawn
+    /// beside, and comes back exactly where it was drawn at the `t` it was drawn at.
+    ///
+    /// A value: the two solves are done when it is made (under the span's lock), and it is safe on
+    /// any thread after.
+    struct ForeignCarrier: Sendable {
+        let from: [CGPoint], fromNormals: [CGPoint]
+        let to: [CGPoint], toNormals: [CGPoint]
+
+        /// The rigid motion, from `tau` to `t`, of the matched sample nearest `point` at `tau`.
+        func motion(near point: CGPoint) -> CGAffineTransform {
+            let m = Engine.samplesPerPair
+            guard !from.isEmpty, from.count == to.count else { return .identity }
+            var j = 0, best = CGFloat.infinity
+            for (i, q) in from.enumerated() {
+                let d = (q.x - point.x) * (q.x - point.x) + (q.y - point.y) * (q.y - point.y)
+                if d < best { best = d; j = i }
+            }
+            let pair = j / m, u = CGFloat(j % m) / CGFloat(m - 1)
+            let (p0, t0, n0) = StrokeCarrier.frame(from, fromNormals, pair: pair, u: u, samplesPerPair: m)
+            let (p1, t1, n1) = StrokeCarrier.frame(to, toNormals, pair: pair, u: u, samplesPerPair: m)
+            // x ↦ p1 + R (x − p0), R = t1 t0ᵀ + n1 n0ᵀ: the offset read in the frame at τ (`ext` along the
+            // tangent, `d` along the normal, as `Carry` stores it) and put back in the frame at t.
+            let a = t1.x * t0.x + n1.x * n0.x, c = t1.x * t0.y + n1.x * n0.y
+            let b = t1.y * t0.x + n1.y * n0.x, d = t1.y * t0.y + n1.y * n0.y
+            return CGAffineTransform(a: a, b: b, c: c, d: d,
+                                     tx: p1.x - (a * p0.x + c * p0.y), ty: p1.y - (b * p0.x + d * p0.y))
         }
     }
 }

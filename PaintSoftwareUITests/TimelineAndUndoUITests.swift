@@ -886,8 +886,7 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         slider.adjust(toNormalizedSliderPosition: 0.5)
 
         // A row just below the L, clear of every keyframe's ink at every `t`, so anything found on it
-        // can only be the edit. It is also outside the lattice, which puts the lattice-expansion path
-        // under the same test rather than needing its own.
+        // can only be the edit.
         let editRow = 0.60
         func inkedColumns() throws -> [Double] {
             let pixels = try pixelProbe(canvas)
@@ -910,10 +909,9 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
                     + "not notice the recipe changed. \(inkReport())")
         }
 
-        // The claim the inverse map exists to earn: move the slider and the edit **follows the
-        // motion**. The keyframes are 0.40 of
-        // the canvas apart, so half that span is 0.20 — an edit that had been stored at the
-        // in-between instead of in keyframe space would not move at all.
+        // Move the slider and the edit **follows the motion** (§4.3): it rides the L it was drawn
+        // beside, from the `t` it was drawn at. The keyframes are 0.40 of the canvas apart, so half
+        // that span is 0.20 — an edit left where it was drawn would not move at all.
         slider.adjust(toNormalizedSliderPosition: 1)
         let editAtOne = try inkedColumns()
         if editAtOne.isEmpty {
@@ -946,10 +944,9 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
 
         // The one wait in this file that is not 5 seconds, and the asymmetry is deliberate. Every
         // other one here guards a cheap transition — a panel presenting, a button appearing. This one
-        // guards the view catching up with a **synchronous ARAP solve**: the tap runs `evaluate` on
-        // the main actor before the recipe is dropped, and only then does
-        // SwiftUI re-run and the accessibility tree lose the slider. Sizing it like the cheap waits
-        // was wrong when it was written, not merely unlucky.
+        // guards the commit's evaluation, which runs off the main thread and lands as one step
+        // (`commitInterpolation`); only then is the recipe dropped, SwiftUI re-runs and the
+        // accessibility tree loses the slider.
         XCTAssertTrue(slider.waitForNonExistence(timeout: 20),
                       "The timing row is gated on there being a recipe, so it must go with it.")
         let afterCommit = try inkedColumns()

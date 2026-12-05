@@ -184,33 +184,6 @@ final class InterpolationModelLogicTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(Lattice.self, from: json))
     }
 
-    /// The §5.7 constraint, tested as behaviour rather than as a comment: expansion shifts every cell
-    /// and vertex index, so anything persisted that *indexed* a lattice would silently misread after
-    /// one. Nothing is — the recipe stores geometry, never indices — and this is what proves the
-    /// stored form survives an expansion with the geometry landing in the same place.
-    func testARecipeSurvivesLatticeExpansionBecauseItStoresNoIndices() throws {
-        let lattice = deformedLattice()
-        let probe = [CGPoint(x: 6, y: 14), CGPoint(x: 20, y: 26)]
-        let before = lattice.warp(lattice.embedInRest(probe))
-
-        let expansion = lattice.expanded(toContain: [CGPoint(x: -200, y: -200)], maxRings: 2)
-        XCTAssertTrue(expansion.didExpand, "Setup: the probe point should force at least one ring")
-
-        var recipe = InterpolationRecipe(references: [InterpolationReference(layerID: UUID(), celID: UUID()),
-                                                     InterpolationReference(layerID: UUID(), celID: UUID())],
-                                         t: 0.5, mode: .reproject)
-        recipe.lattices = [lattice, expansion.lattice]
-
-        let decoded = try JSONDecoder().decode(InterpolationRecipe.self, from: try encoded(recipe))
-        let restored = try XCTUnwrap(decoded.lattices.last)
-        let after = restored.warp(restored.embedInRest(probe))
-        XCTAssertEqual(after.count, before.count)
-        for (a, b) in zip(after, before) {
-            XCTAssertEqual(a.x, b.x, accuracy: 1e-9)
-            XCTAssertEqual(a.y, b.y, accuracy: 1e-9)
-        }
-    }
-
     // MARK: - Recipe round-trip
 
     /// Everything the recipe carries, through one encode/decode, compared as bytes. Byte comparison
@@ -224,7 +197,6 @@ final class InterpolationModelLogicTests: XCTestCase {
             references: [InterpolationReference(layerID: UUID(), celID: UUID()),
                          InterpolationReference(layerID: UUID(), celID: UUID())],
             t: 0.42, mode: .reproject)
-        recipe.lattices = [deformedLattice(), deformedLattice()]
         recipe.localEdits = [LocalEdit(stroke: stroke)]
         recipe.spacing = SpacingCurve(kind: .easeInOut)
 
@@ -234,7 +206,6 @@ final class InterpolationModelLogicTests: XCTestCase {
 
         // The parts that would be easiest to lose silently, named directly.
         XCTAssertEqual(decoded.mode, .reproject)
-        XCTAssertEqual(decoded.lattices, recipe.lattices)
         XCTAssertEqual(decoded.localEdits.first?.stroke.visibilityThreshold, 0.35)
         XCTAssertEqual(decoded.localEdits.first?.stroke.sampleVisibilityThresholds?[1], 0.9)
     }
@@ -244,14 +215,11 @@ final class InterpolationModelLogicTests: XCTestCase {
     /// the point of the ordered list is that adding the spline later needs no migration.
     func testFourReferenceRecipeRoundTrips() throws {
         let references = (0..<4).map { _ in InterpolationReference(layerID: UUID(), celID: UUID()) }
-        var recipe = InterpolationRecipe(references: references, t: 0.7, mode: .reproject)
-        recipe.lattices = (0..<4).map { _ in deformedLattice() }
+        let recipe = InterpolationRecipe(references: references, t: 0.7, mode: .reproject)
 
         let decoded = try JSONDecoder().decode(InterpolationRecipe.self, from: try encoded(recipe))
         XCTAssertEqual(decoded.references.count, 4)
-        XCTAssertEqual(decoded.lattices.count, 4)
-        XCTAssertTrue(decoded.isWellFormed,
-                      "One lattice per reference is what well-formed means, at two references or at four")
+        XCTAssertTrue(decoded.isWellFormed, "Two references or more is what well-formed means")
     }
 
     /// Earlier recipes are converted by the one-shot repair before the current decoder reads them.
@@ -388,7 +356,6 @@ final class InterpolationModelLogicTests: XCTestCase {
         var recipe = InterpolationRecipe(references: [InterpolationReference(cels: [celRef]),
                                                      InterpolationReference(cels: [celRef])],
                                          t: 0.375, mode: .reproject)
-        recipe.lattices = [deformedLattice(), deformedLattice()]
         recipe.spacing = SpacingCurve(kind: .easeOut)
         manager.setInterpolation(recipe, forCel: celID, inLayer: layerID)
 
@@ -400,8 +367,6 @@ final class InterpolationModelLogicTests: XCTestCase {
         let reloadedRecipe = try XCTUnwrap(reloadedCel.interpolation, "The recipe must come back")
         XCTAssertEqual(reloadedRecipe.t, 0.375)
         XCTAssertEqual(reloadedRecipe.references.count, 2)
-        XCTAssertEqual(reloadedRecipe.lattices, [deformedLattice(), deformedLattice()],
-                       "Lattices come back exactly, deformation and active cells alike")
         XCTAssertEqual(reloadedRecipe.spacing, SpacingCurve(kind: .easeOut))
 
         let reloadedStroke = try XCTUnwrap(reloadedCel.vector?.strokes.first)

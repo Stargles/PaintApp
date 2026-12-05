@@ -264,15 +264,13 @@ final class CelContentProviderLogicTests: XCTestCase {
             box: CGRect(x: 0, y: 0, width: 100, height: 100),
             curves: [.x: AnimationCurve(keys: [.init(frame: 0, value: 140)])])
 
-        let rest = Lattice(covering: [.zero, CGPoint(x: size.width, y: size.height)],
-                           targetCellSize: 160, padding: 1)
         var eraser = stroke([CGPoint(x: 480, y: 240), CGPoint(x: 550, y: 240)])
         eraser.size = 140
         eraser.composite = .erase
         manager.layers[1].cels[1].interpolation = InterpolationRecipe(
             references: [InterpolationReference(cels: [CelRef(layerID: layerID, celID: cels[0].id)]),
                          InterpolationReference(cels: [CelRef(layerID: layerID, celID: cels[2].id)])],
-            t: 0.5, mode: .generate, lattices: [rest, rest],
+            t: 0.5, mode: .generate,
             localEdits: [LocalEdit(stroke: eraser)])
 
         // A missing asset still produces a real video derivation and a placeholder in its own rect.
@@ -435,16 +433,16 @@ final class CelContentProviderLogicTests: XCTestCase {
                 LocalEdit(stroke: self.stroke([CGPoint(x: 4, y: 4), CGPoint(x: 20, y: 20)])))
         }
 
-        // Reproject's inputs, from a Reproject: its lattice track, the mode, and the cel's own display
-        // list, which no reference version covers.
+        // Reproject's inputs, from a Reproject: the mode, the keys whose motion its drawing rides, and
+        // the cel's own display list, which no reference version covers.
         func reprojected() throws -> CanvasManager {
             let (manager, cels, layerID) = fixture()
             cels[1].vector?.addStroke(stroke([CGPoint(x: 12, y: 30), CGPoint(x: 40, y: 34)]))
             manager.enterInterpolateMode()
             for cel in [cels[0], cels[2]] { manager.toggleInterpolationReference(celID: cel.id, inLayer: layerID) }
             XCTAssertNil(manager.interpolate(mode: .reproject, layerIndex: 1, celIndex: 1))
-            XCTAssertFalse(try XCTUnwrap(manager.layers[1].cels[1].interpolation).lattices.isEmpty,
-                           "Setup: Reproject registers its subject")
+            XCTAssertEqual(try XCTUnwrap(manager.layers[1].cels[1].interpolation).mode, .reproject,
+                           "Setup: the cel is reprojected")
             return manager
         }
         func assertReprojectMoves(_ what: String, _ mutate: (CanvasManager) throws -> Void) throws {
@@ -454,9 +452,8 @@ final class CelContentProviderLogicTests: XCTestCase {
             XCTAssertNotEqual(before, try identity(manager), "\(what) is an evaluation input and must move the identity")
         }
         try assertReprojectMoves("the interpolation mode") { $0.layers[1].cels[1].interpolation?.mode = .generate }
-        try assertReprojectMoves("the lattice track") { manager in
-            manager.layers[1].cels[1].interpolation?.lattices = manager.layers[1].cels[1].interpolation!.lattices
-                .map { $0.withVertices($0.vertices.map { CGPoint(x: $0.x + 3, y: $0.y) }) }
+        try assertReprojectMoves("key A's content, whose motion the drawing rides") { manager in
+            manager.layers[1].cels[0].vector?.addStroke(self.stroke([CGPoint(x: 4, y: 60), CGPoint(x: 30, y: 60)]))
         }
         try assertReprojectMoves("the subject's own strokes") { manager in
             manager.layers[1].cels[1].vector?.addStroke(self.stroke([CGPoint(x: 12, y: 48), CGPoint(x: 44, y: 48)]))

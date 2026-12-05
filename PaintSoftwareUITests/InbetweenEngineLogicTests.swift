@@ -279,6 +279,34 @@ final class InbetweenEngineLogicTests: XCTestCase {
         }
     }
 
+    // MARK: - Ink in neither key (§4.3, TODO 40 step 5)
+
+    /// Ink in neither key — an edit drawn at an in-between, a Reproject's drawing — rides the matched
+    /// sample nearest it in that sample's own frame: it travels **and turns** with the line it was drawn
+    /// beside, and at the `t` it was born at it is exactly where it was drawn. An L turned a quarter
+    /// turn about (200, 200) between the keys; a point just off its long side ends up just off the
+    /// turned side, on the same side of it.
+    func testForeignInkTravelsAndTurnsWithTheLineItWasDrawnBeside() throws {
+        func turned(_ p: CGPoint) -> CGPoint { CGPoint(x: 400 - p.y, y: p.x) }
+        let corner = (0..<41).map { CGPoint(x: 150 + CGFloat($0) * 2.5, y: 200) }
+            + (1..<17).map { CGPoint(x: 250, y: 200 + CGFloat($0) * 2.5) }
+        let e = Inbetween.Engine(keyA: [Inbetween.Stroke(points: corner, colour: F.ink)],
+                                 keyC: [Inbetween.Stroke(points: corner.map(turned), colour: F.ink)])
+        let drawn = CGPoint(x: 200, y: 190)
+
+        let whole = try XCTUnwrap(e.foreignCarrier(from: 0, to: 1)).motion(near: drawn)
+        let landed = drawn.applying(whole), expected = turned(drawn)
+        XCTAssertEqual(landed.x, expected.x, accuracy: 0.5, "travels and turns with its line")
+        XCTAssertEqual(landed.y, expected.y, accuracy: 0.5, "travels and turns with its line")
+
+        for tau in [CGFloat(0), 0.4, 1] {
+            let still = try XCTUnwrap(e.foreignCarrier(from: tau, to: tau)).motion(near: drawn)
+            let at = drawn.applying(still)
+            XCTAssertEqual(at.x, drawn.x, accuracy: 1e-6, "at its own t (\(tau)) it is where it was drawn")
+            XCTAssertEqual(at.y, drawn.y, accuracy: 1e-6, "at its own t (\(tau)) it is where it was drawn")
+        }
+    }
+
     // MARK: - Hand-over and fades (R1, R2)
 
     /// Outgoing and incoming unmatched ink are never half-visible together, and matched ink is one

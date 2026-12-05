@@ -469,7 +469,7 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
 
     func testDirectSyncAndBackgroundOpenRefuseMissingOrMalformedLinkedRecipe() async throws {
         let package = try await packageAsync(), recipe = try recipeURL(package)
-        try edit(recipe) { $0["lattices"] = "unreadable" }
+        try edit(recipe) { $0["spacing"] = "unreadable" }
         XCTAssertNil(ProjectStore.load(from: package))
         let malformed = await ProjectStore.loadInBackground(from: package)
         XCTAssertNil(malformed)

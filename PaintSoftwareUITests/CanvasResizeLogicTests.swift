@@ -110,37 +110,23 @@ final class CanvasResizeLogicTests: XCTestCase {
         }
     }
 
-    /// A Reproject recipe's lattice track is mirrored with the artwork: its cell topology reflects
-    /// and a point embedded at rest lands on the mirror of where it landed before the flip.
-    func testCanvasFlipMirrorsTheRecipesLatticeTrack() throws {
+    /// A recipe's local edits are mirrored with the artwork: they are stored as drawn, in canvas
+    /// coordinates, and nothing else in a recipe is geometry.
+    func testCanvasFlipMirrorsTheRecipesLocalEdits() throws {
         let manager = CanvasFixture.manager(layerCount: 0)
         manager.canvasSize = CGSize(width: 160, height: 128)
         XCTAssertTrue(manager.addVectorLayer())
-        var lattice = Lattice(cols: 3, rows: 2, restOrigin: CGPoint(x: 24, y: 32),
-                              restCellSize: 24, activeCells: [0, 4])
-        lattice.vertices[5].x += 4
-        let stroke = VectorStroke(brush: TestBrushes.hardRound,
-                                  color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1), size: 4, opacity: 1,
-                                  samples: [VectorSample(x: 40, y: 50, pressure: 1), VectorSample(x: 70, y: 60, pressure: 1)])
-        manager.layers[0].cels[0].vector?.addStroke(stroke)
-        manager.layers[0].cels[0].interpolation = InterpolationRecipe(t: 0.5, mode: .reproject,
-                                                                      lattices: [lattice, lattice])
+        let edit = LocalEdit(stroke: VectorStroke(brush: TestBrushes.hardRound,
+                                                 color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1),
+                                                 size: 4, opacity: 1,
+                                                 samples: [VectorSample(x: 40, y: 50, pressure: 1),
+                                                           VectorSample(x: 70, y: 60, pressure: 1)]))
+        manager.layers[0].cels[0].interpolation = InterpolationRecipe(t: 0.5, mode: .reproject, localEdits: [edit])
 
         manager.flipCanvas(horizontal: false)
-        let reflected = try XCTUnwrap(manager.layers[0].cels[0].interpolation)
-        XCTAssertEqual(reflected.lattices.count, 2)
-        let moved = try XCTUnwrap(reflected.lattices.first)
-        XCTAssertEqual(moved.activeCells, [3, 1])
-
-        func flip(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: 128 - point.y) }
-        let points = [CGPoint(x: 41, y: 40), CGPoint(x: 83, y: 50), CGPoint(x: 49, y: 71)]
-        let before = lattice.warp(lattice.embedInRest(points))
-        let after = moved.warp(moved.embedInRest(points.map(flip)))
-        for (actual, original) in zip(after, before) {
-            let expected = flip(original)
-            XCTAssertEqual(actual.x, expected.x, accuracy: 1e-7)
-            XCTAssertEqual(actual.y, expected.y, accuracy: 1e-7)
-        }
+        let reflected = try XCTUnwrap(manager.layers[0].cels[0].interpolation?.localEdits.first)
+        XCTAssertEqual(reflected.stroke.samples.map(\.point), [CGPoint(x: 40, y: 78), CGPoint(x: 70, y: 68)])
+        XCTAssertEqual(manager.layers[0].cels[0].interpolation?.t, 0.5, "normalised time is not geometry")
     }
 
     func testCanvasFlipRefusesAnUnreadableFillWithoutClearingHistory() throws {
@@ -318,40 +304,25 @@ final class CanvasResizeLogicTests: XCTestCase {
         XCTAssertEqual(moved.size, 8, accuracy: 1e-9, "crop/expand re-stamps nothing, so the width is untouched")
     }
 
-    /// Interpolation lattices and the strokes embedded in them travel with the artwork.
-    ///
-    /// A lattice's `restOrigin`/`vertices` are canvas points; a `LocalEdit`'s stroke is in that
-    /// lattice's *rest* space, so it moves by the same `d` and **only once** — mapping it again in
-    /// canvas space is §1's named trap. The topology (`cols`/`rows`/`activeCells`) and the cell size
-    /// are not geometry at `k == 1` and must not move.
-    func testInterpolationLatticesAndTheirLocalEditsTravelTogether() throws {
+    /// A recipe's local edits travel with the artwork, **once**: they are stored as drawn, in canvas
+    /// coordinates, so mapping them a second time would be §1's named trap.
+    func testInterpolationLocalEditsTravelOnceWithTheArtwork() throws {
         let manager = CanvasFixture.manager(layerCount: 1)
-        let lattice = Lattice(cols: 2, rows: 2, restOrigin: CGPoint(x: 10, y: 14),
-                              restCellSize: 8, activeCells: [0, 3])
         let edit = LocalEdit(stroke: VectorStroke(brush: manager.toolProfiles.brush.preset,
                                                  color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1),
                                                  size: 5, opacity: 1,
                                                  samples: [VectorSample(x: 16, y: 20, pressure: 1)]))
-        manager.layers[0].cels[0].interpolation = InterpolationRecipe(
-            t: 0.5, lattices: [lattice], localEdits: [edit])
+        manager.layers[0].cels[0].interpolation = InterpolationRecipe(t: 0.5, localEdits: [edit])
 
         let newSize = CGSize(width: 128, height: 128)
         let map = CanvasResizeMap(from: CanvasFixture.canvasSize, to: newSize, mode: .cropExpand)
         XCTAssertTrue(manager.resizeCanvas(to: newSize))
 
         let recipe = try XCTUnwrap(manager.layers[0].cels[0].interpolation)
-        let moved = try XCTUnwrap(recipe.lattices.first)
-        XCTAssertEqual(moved.restOrigin, map.apply(CGPoint(x: 10, y: 14)))
-        XCTAssertEqual(moved.vertices[0], map.apply(lattice.vertices[0]))
-        XCTAssertEqual(moved.vertices.last, map.apply(lattice.vertices[lattice.vertices.count - 1]))
-        XCTAssertEqual(moved.restCellSize, 8, "cell size is a length, and a translation is not a scale")
-        XCTAssertEqual(moved.cols, 2); XCTAssertEqual(moved.rows, 2)
-        XCTAssertEqual(moved.activeCells, [0, 3], "cell topology is not geometry")
-
         let movedEdit = try XCTUnwrap(recipe.localEdits.first)
         let expected = map.apply(CGPoint(x: 16, y: 20))
         XCTAssertEqual(movedEdit.stroke.samples[0].x, expected.x, accuracy: 1e-9,
-                       "the local edit rides the lattice — once, not twice")
+                       "the local edit travels once, not twice")
         XCTAssertEqual(movedEdit.stroke.samples[0].y, expected.y, accuracy: 1e-9)
         XCTAssertEqual(recipe.t, 0.5, accuracy: 1e-12, "normalised time is not geometry")
     }
@@ -1121,20 +1092,12 @@ final class CanvasResizeLogicTests: XCTestCase {
         XCTAssertEqual(baked.size, newSize, "the raster tier is exactly the canvas extent, so it crops")
     }
 
-    /// Interpolation lattices scale their cell size with their vertices, and the `LocalEdit` strokes
-    /// embedded in them ride through **once**.
-    ///
-    /// `restCellSize` is the scalar the scale arm added. The rest grid is `cols × rows` cells of that
-    /// size from `restOrigin`, so leaving it behind while the vertices scaled would make
-    /// `embedInRest`'s closed form describe a grid the vertex array no longer is.
-    func testInterpolationLatticesScaleTheirCellSizeAndCarryTheirLocalEditsOnce() throws {
+    /// A recipe's local edits scale with the artwork, **once**, width and all.
+    func testInterpolationLocalEditsScaleOnceWithTheArtwork() throws {
         let manager = CanvasFixture.manager(layerCount: 1)
-        let lattice = Lattice(cols: 2, rows: 2, restOrigin: CGPoint(x: 10, y: 14),
-                              restCellSize: 8, activeCells: [0, 3])
         let edit = LocalEdit(stroke: Self.stroke(at: [CGPoint(x: 16, y: 20)], size: 5,
                                                  brush: manager.toolProfiles.brush.preset))
-        manager.layers[0].cels[0].interpolation = InterpolationRecipe(
-            t: 0.5, lattices: [lattice], localEdits: [edit])
+        manager.layers[0].cels[0].interpolation = InterpolationRecipe(t: 0.5, localEdits: [edit])
 
         let newSize = CGSize(width: 32, height: 32)
         let map = CanvasResizeMap(from: CanvasFixture.canvasSize, to: newSize, mode: .scaleToFit)
@@ -1142,23 +1105,10 @@ final class CanvasResizeLogicTests: XCTestCase {
         XCTAssertTrue(manager.resizeCanvas(to: newSize, mode: .scaleToFit))
 
         let recipe = try XCTUnwrap(manager.layers[0].cels[0].interpolation)
-        let moved = try XCTUnwrap(recipe.lattices.first)
-        XCTAssertEqual(moved.restOrigin, map.apply(CGPoint(x: 10, y: 14)))
-        XCTAssertEqual(moved.restCellSize, 4, accuracy: 1e-9, "cell size is a length and scales with k")
-        for (i, vertex) in lattice.vertices.enumerated() {
-            XCTAssertEqual(moved.vertices[i].x, map.apply(vertex).x, accuracy: 1e-9, "vertex \(i)")
-            XCTAssertEqual(moved.vertices[i].y, map.apply(vertex).y, accuracy: 1e-9, "vertex \(i)")
-        }
-        // The vertex array still *is* the rest grid it describes, which is the whole reason
-        // `restCellSize` had to move: the two are two statements of one geometry.
-        XCTAssertEqual(moved.vertices[1].x - moved.vertices[0].x, moved.restCellSize, accuracy: 1e-9)
-        XCTAssertEqual(moved.cols, 2); XCTAssertEqual(moved.rows, 2)
-        XCTAssertEqual(moved.activeCells, [0, 3], "cell topology is not geometry")
-
         let movedEdit = try XCTUnwrap(recipe.localEdits.first)
         let expected = map.apply(CGPoint(x: 16, y: 20))
         XCTAssertEqual(movedEdit.stroke.samples[0].x, expected.x, accuracy: 1e-9,
-                       "the local edit rides the lattice — once, not twice")
+                       "the local edit travels once, not twice")
         XCTAssertEqual(movedEdit.stroke.samples[0].y, expected.y, accuracy: 1e-9)
         XCTAssertEqual(movedEdit.stroke.size, 2.5, accuracy: 1e-9,
                        "it goes through `mapping`, so its width travels with its samples")

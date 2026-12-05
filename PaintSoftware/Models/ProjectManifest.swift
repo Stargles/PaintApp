@@ -569,8 +569,8 @@ struct CelManifest: Codable {
     /// `.vector` layers. Optional so raster-only and pre-vector saves load unchanged.
     var vectorFileName: String? = nil
     /// JSON file holding this cel's `InterpolationRecipe`, when it has one. Its own file rather
-    /// than inline in the manifest because a recipe carries lattices (vertex arrays per motion
-    /// group per keyframe) and `manifest.json` is read in full for every gallery tile.
+    /// than inline in the manifest because a recipe carries its local edits (strokes, unbounded in
+    /// size) and `manifest.json` is read in full for every gallery tile.
     var interpolationFileName: String? = nil
     /// JSON file holding this cel's pose channels (`Cel.transformTracks` and
     /// `Cel.pendingPoseBaselines`), when it has any — KEYFRAMES.md §3.5.

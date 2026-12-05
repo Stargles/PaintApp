@@ -4376,7 +4376,7 @@ struct CanvasView: UIViewRepresentable {
         /// evaluation, and VECTOR_INTERPOLATION settled fact 11 records what that cost: *"It has
         /// bitten three times."* The failure is silent in the worst way — the canvas shows a stale
         /// frame forever, with every version number in sight looking right. The list was **still**
-        /// three fields short when this was written: `mode`, `spacing` and the groups' fitted lattices
+        /// three fields short when this was written: `mode`, `spacing` and the fitted lattices of the time
         /// were absent, and it survived only because today's UI happens to move a reference cel's
         /// `version` whenever it moves one of them. `.reproject`'s subject — the cel's *own* vector
         /// version, which is that mode's entire content — was a fourth.

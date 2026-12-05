@@ -233,34 +233,8 @@ private struct CanvasReflection {
         return reflected
     }
 
-    /// Reverse the reflected axis of the implicit, positive-step rest grid. An interpolation
-    /// lattice's output shares document coordinates, while a Liquify capture outputs into the
-    /// frozen space of the original brush field.
-    func lattice(_ lattice: Lattice, mapVertices: Bool) -> Lattice {
-        func reversedIndex(_ index: Int, columns: Int, rows: Int) -> Int {
-            let column = index % columns
-            let row = index / columns
-            return horizontal ? row * columns + (columns - 1 - column) : (rows - 1 - row) * columns + column
-        }
-
-        let farCorner = lattice.vertexIndex(col: horizontal ? lattice.cols : 0,
-                                           row: horizontal ? 0 : lattice.rows)
-        let map = transform
-        let vertices = lattice.vertices.indices.map { index in
-            let source = lattice.vertices[reversedIndex(index, columns: lattice.cols + 1, rows: lattice.rows + 1)]
-            return mapVertices ? source.applying(map) : source
-        }
-        let activeCells = Set(lattice.activeCells.map {
-            reversedIndex($0, columns: lattice.cols, rows: lattice.rows)
-        })
-        return Lattice(cols: lattice.cols, rows: lattice.rows,
-                       restOrigin: lattice.restVertex(at: farCorner).applying(map),
-                       restCellSize: lattice.restCellSize, vertices: vertices, activeCells: activeCells)
-    }
-
     func recipe(_ recipe: InterpolationRecipe) -> InterpolationRecipe {
         var reflected = recipe
-        reflected.lattices = reflected.lattices.map { lattice($0, mapVertices: true) }
         for index in reflected.localEdits.indices {
             let edit = reflected.localEdits[index]
             if case .stroke(let stroke) = VectorCanvas.mapping(.stroke(edit.stroke), throughSimilarity: transform) {
@@ -293,37 +267,17 @@ extension InterpolationRecipe {
     /// This recipe with every piece of geometry it owns carried through `M` — CANVAS_RESIZE.md §1's
     /// interpolation rows, in both arms.
     ///
-    /// An in-between's *content* is derived and so there is nothing here to redraw. What there is, is
-    /// the space it is derived **through**: a `Lattice`'s `restOrigin` and `vertices` are canvas
-    /// points, and a lattice left behind while the keyframes it interpolates moved would re-pose the
-    /// drawing relative to a grid that no longer sits over it.
-    ///
-    /// **`LocalEdit.stroke` moves too, and moves exactly once.** Its samples are in the lattice's
-    /// *rest* space (`Lattice.carriedToRest`), which is a grid laid out in canvas coordinates — so
-    /// moving the grid without moving the stroke would slide the stroke into different cells. Putting
-    /// both through the same `M` is what "it moves with the lattice" means. The trap §1 names is the
-    /// other error: mapping it a second time in canvas space, on top of the lattice it already rode
-    /// through. It goes through `mapping(_:throughSimilarity:)` and not through a bare point map for
-    /// the reason that function exists — under a scale the stroke's *width* has to travel with its
-    /// samples, and a rest-space stroke is re-stamped by the evaluator exactly like any other.
-    ///
-    /// **`restCellSize` is the one scalar the scale arm added, and it is a length**: the rest grid is
-    /// `cols × rows` cells of that size laid out from `restOrigin`, so leaving it behind while the
-    /// vertices scaled would make `embedInRest`'s closed form disagree with the vertex array it is
-    /// meant to describe. `cols`, `rows`, `activeCells`, `t`, `spacing` and `references`
-    /// carry no canvas geometry — cell topology, normalised time and identities — and are untouched.
+    /// An in-between's *content* is derived and so there is nothing here to redraw: its motion is the
+    /// keys' (`InbetweenSpan`), and the keys move with the document. The one piece of geometry a recipe
+    /// owns is **`LocalEdit.stroke`**, stored as drawn in canvas coordinates, so it moves exactly once,
+    /// with everything else. It goes through `mapping(_:throughSimilarity:)` and not through a bare
+    /// point map for the reason that function exists — under a scale the stroke's *width* has to
+    /// travel with its samples. `t`, `spacing` and `references` carry no canvas geometry — normalised
+    /// time and identities — and are untouched.
     func mapped(through map: CanvasResizeMap) -> InterpolationRecipe {
         let t = map.transform
         guard !t.isIdentity else { return self }
-        let k = map.scale
         var moved = self
-        moved.lattices = lattices.map { lattice in
-            Lattice(cols: lattice.cols, rows: lattice.rows,
-                    restOrigin: lattice.restOrigin.applying(t),
-                    restCellSize: lattice.restCellSize * k,
-                    vertices: lattice.vertices.map { $0.applying(t) },
-                    activeCells: lattice.activeCells)
-        }
         moved.localEdits = localEdits.map { edit in
             var edit = edit
             if case .stroke(let stroke) = VectorCanvas.mapping(.stroke(edit.stroke), throughSimilarity: t) {

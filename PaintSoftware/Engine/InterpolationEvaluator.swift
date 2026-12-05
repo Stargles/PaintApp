@@ -19,12 +19,16 @@ import CoreGraphics
 /// C's side of the wipe: it bites once C's texture is showing there, and at `t = 1` the frame is key C
 /// exactly. Erasers ride the lines they lie on and pair only with erasers (`InbetweenSpan.eraserColour`).
 ///
-/// ## What still runs on a lattice, until step 5
+/// ## Ink in neither key rides the span's motion (§4.3, §7 step 5)
 ///
-/// Reprojection and local edits ride the recipe's one whole-frame lattice track (`recipe.lattices`,
-/// one lattice per reference): a Reproject recipe registers it, a Generate recipe has none, so its
-/// local edits stay where they were drawn. Step 5 of §7 re-bases local edits on the span's motion and
-/// removes the track. Liquify is not allowed on an in-between (LIQUIFY.md §1).
+/// An edit drawn at the in-between and a Reproject's own drawing are in neither key, so the engine
+/// matched none of it. Each is stored as drawn, with the `t` it was born at — an edit at the `t` it was
+/// drawn at (its visibility threshold), a Reproject's subject at key A, whose lines it is matched to —
+/// and at any other `t` each element rides **rigidly with the matched sample nearest it**, from its
+/// birth to `t`, through every span in between (`carried`, `Inbetween.ForeignCarrier`): the way the
+/// engine carries key ink no match covers. At its birth it is exactly where it was drawn. No lattice
+/// track, no inverse map, nothing stored but the ink. Liquify is not allowed on an in-between
+/// (LIQUIFY.md §1).
 ///
 /// No span is cached here: the caller passes the spans it holds (`InbetweenCache`) or the evaluator
 /// builds the one it needs, synchronously, which is right for a test and wrong for the app's main thread.
@@ -53,7 +57,7 @@ enum InterpolationEvaluator {
     struct Evaluation {
         /// Key A's elements then key C's (or a reprojection's subject), placed at `t`.
         var ink: [ShownInk]
-        /// The artist's own edits at the in-between, warped from rest space. Full strength.
+        /// The artist's own edits at the in-between, carried from where they were drawn. Full strength.
         var localEdits: [VectorElement]
 
         /// The whole frame as ordinary elements — what is drawn and what Commit stores.
@@ -85,124 +89,130 @@ enum InterpolationEvaluator {
                          subject: [VectorElement] = [],
                          spans: [InbetweenSpan?]? = nil) -> Evaluation? {
         guard recipe.isWellFormed else { return nil }
-        let (index, local) = segment(of: recipe, at: t)
-        let warp = trackWarp(recipe.lattices, segment: index, local: local)
+        let now = segment(of: recipe, at: t)
+        func source(_ reference: InterpolationReference) -> [VectorElement] {
+            reference.cels.flatMap { content($0) }
+        }
+        var built: [Int: InbetweenSpan] = [:]
+        func span(_ index: Int) -> InbetweenSpan {
+            if let spans, index < spans.count, let cached = spans[index] { return cached }
+            if let made = built[index] { return made }
+            let made = InbetweenSpan(keyA: source(recipe.references[index]),
+                                     keyC: source(recipe.references[index + 1]))
+            built[index] = made
+            return made
+        }
+        // One carrier per step, shared by every element that takes it (each carrier is two solves).
+        var carriers: [CarryStep: Inbetween.ForeignCarrier?] = [:]
+        func carried(_ element: VectorElement, bornAt birth: (index: Int, local: CGFloat)) -> VectorElement? {
+            // Reference is in no picture the document keeps (`VectorElement.isReference`), on any frame.
+            if case .stream = element { return nil }
+            var element = element
+            for step in carrySteps(from: birth, to: now) {
+                let carrier: Inbetween.ForeignCarrier?
+                if let memo = carriers[step] { carrier = memo } else {
+                    carrier = span(step.segment).foreignCarrier(from: step.from, to: step.to)
+                    carriers[step] = carrier
+                }
+                guard let carrier, let anchor = anchor(of: element) else { continue }
+                guard let next = moved(element, by: carrier.motion(near: anchor)) else { return nil }
+                element = next
+            }
+            return element
+        }
 
         let shown: [ShownInk]
         if recipe.mode == .reproject {
+            // Matched to key A's lines and riding their motion (§4.3): born at `t = 0`.
             shown = subject.compactMap { element in
-                warped(element, at: t, by: warp).map { ShownInk(element: $0, opacity: [1]) }
+                visible(element, at: t).flatMap { carried($0, bornAt: (0, 0)) }.map { ShownInk(element: $0, opacity: [1]) }
             }
         } else {
-            func source(_ reference: InterpolationReference) -> [VectorElement] {
-                reference.cels.flatMap { content($0) }
-            }
-            let resolved: InbetweenSpan
-            if let spans, index < spans.count, let cached = spans[index] { resolved = cached }
-            else {
-                resolved = InbetweenSpan(keyA: source(recipe.references[index]),
-                                         keyC: source(recipe.references[index + 1]))
-            }
-            shown = resolved.ink(at: local)
+            shown = span(now.index).ink(at: now.local)
         }
         // Weight 1 and no fade: a local edit is the artist's own content at this frame.
         let edits = recipe.localEdits.compactMap { edit -> VectorElement? in
             guard let visible = visible(edit.stroke, at: t) else { return nil }
-            return .stroke(VectorGeometryMap.stroke(visible) { warp?.mapFromRest($0) ?? $0 })
+            return carried(.stroke(visible), bornAt: segment(of: recipe, at: birth(of: edit.stroke)))
         }
         return Evaluation(ink: shown, localEdits: edits)
     }
 
-    /// The whole frame's lattice track at `local` within `segment`, or nil when the recipe has none.
-    /// A topology mismatch has no meaningful in-between; `Interpolator.init` is failable for that
-    /// reason and the honest fallback is "do not move", not an invented blend.
-    private static func trackWarp(_ lattices: [Lattice], segment: Int, local: CGFloat) -> TrackWarp? {
-        guard segment + 1 < lattices.count else { return nil }
-        let from = lattices[segment], to = lattices[segment + 1]
-        let current = ARAPInterpolation.Interpolator(from: from, to: to, options: ARAPInterpolation.Options())?
-            .lattice(at: local) ?? from
-        return TrackWarp(current: current)
+    // MARK: - Ink in neither key
+
+    /// The `t` a local edit was born at: the `t` it was drawn at, which is its visibility threshold
+    /// (`CanvasManager.recordLocalEdit`), or the earliest of its samples' thresholds; 0 for neither.
+    static func birth(of stroke: VectorStroke) -> CGFloat {
+        stroke.visibilityThreshold ?? stroke.sampleVisibilityThresholds?.values.min() ?? 0
     }
 
-    // MARK: - Editing at an in-between
-
-    /// Everything the document needs in order to store one stroke drawn *at* `t`.
-    ///
-    /// A plan rather than a mutation because the two halves live in different places — the geometry
-    /// goes into the recipe's `localEdits` and the grown lattices back into its track — and only
-    /// `CanvasManager` may write either, inside one undo bracket.
-    struct LocalEditPlan {
-        /// The stroke's points, carried back to the track's rest space. This is what to store.
-        var restPoints: [CGPoint]
-
-        /// `recipe.lattices` grown by whole rings so the stroke falls inside, or **nil** when no
-        /// growth was needed — the common case, and the nil tells the caller it has nothing to write.
-        var grownLattices: [Lattice]?
+    /// One leg of foreign ink's ride: within one span, from one local `t` to another.
+    struct CarryStep: Hashable {
+        var segment: Int
+        var from: CGFloat
+        var to: CGFloat
     }
 
-    /// Where a stroke drawn at `t` has to be stored, and whether the track had to grow to hold it.
-    ///
-    /// Nil for an empty stroke or a recipe that cannot be evaluated — same "not yet" contract as
-    /// `evaluate`. With no track (every Generate recipe) rest space and the frame coincide and the
-    /// stroke stores verbatim.
-    static func planLocalEdit(recipe: InterpolationRecipe, at t: CGFloat, points: [CGPoint],
-                              maxRings: Int = 8) -> LocalEditPlan? {
-        guard !points.isEmpty, recipe.isWellFormed else { return nil }
-        let (segment, local) = segment(of: recipe, at: t)
-        var lattices = recipe.lattices
-        guard var warp = trackWarp(lattices, segment: segment, local: local) else {
-            return LocalEditPlan(restPoints: points, grownLattices: nil)
+    /// The legs from `birth` to `now`, one per span crossed: within the birth span to its end, whole
+    /// spans between, and into the span `now` is in. Each leg re-picks the nearest sample, in that
+    /// span's lines, where the ink has got to. Empty at the ink's own birth.
+    static func carrySteps(from birth: (index: Int, local: CGFloat),
+                           to now: (index: Int, local: CGFloat)) -> [CarryStep] {
+        var steps: [CarryStep] = []
+        if birth.index == now.index {
+            steps = [CarryStep(segment: now.index, from: birth.local, to: now.local)]
+        } else if birth.index < now.index {
+            steps.append(CarryStep(segment: birth.index, from: birth.local, to: 1))
+            for k in (birth.index + 1)..<now.index { steps.append(CarryStep(segment: k, from: 0, to: 1)) }
+            steps.append(CarryStep(segment: now.index, from: 0, to: now.local))
+        } else {
+            steps.append(CarryStep(segment: birth.index, from: birth.local, to: 0))
+            for k in stride(from: birth.index - 1, to: now.index, by: -1) {
+                steps.append(CarryStep(segment: k, from: 1, to: 0))
+            }
+            steps.append(CarryStep(segment: now.index, from: 1, to: now.local))
         }
-        // Grow a ring at a time and re-interpolate, rather than growing the interpolated lattice
-        // directly: what ends up in the document is the *stored* track, and a ring added to each key's
-        // lattice is not quite a ring added to their in-between.
-        var rings = 0
-        while rings < max(0, maxRings), !warp.current.embedInCurrent(points).allInside() {
-            lattices = lattices.map { $0.addingRing() }
-            guard let grown = trackWarp(lattices, segment: segment, local: local) else { break }
-            warp = grown
-            rings += 1
-        }
-        return LocalEditPlan(restPoints: warp.mapToRest(points), grownLattices: rings > 0 ? lattices : nil)
+        return steps.filter { $0.from != $0.to }
     }
 
-    // MARK: - Warping by the track
-
-    /// The track's lattice at this `t` — content stored in its rest space (a local edit, a reprojected
-    /// cel) is warped by it.
-    private struct TrackWarp {
-        let current: Lattice
-
-        func mapFromRest(_ points: [CGPoint]) -> [CGPoint] {
-            current.warp(current.embedInRest(points))
+    /// Where an element is, for picking the sample it rides: the centroid of the points that travel
+    /// (`moved`), as the engine picks for a key stroke no match covers. Nil for what does not travel.
+    private static func anchor(of element: VectorElement) -> CGPoint? {
+        var points: [CGPoint] = []
+        switch element {
+        case .stroke(let stroke): points = stroke.samples.positions
+        case .fill(let fill): _ = VectorGeometryMap.fill(fill) { points = $0; return $0 }
+        case .image(let image): points = [image.transform.position]
+        case .video, .text, .stream: return nil
         }
-
-        /// The exact inverse of `mapFromRest`: where content sitting at the in-between *now* has to
-        /// be stored so that re-warping puts it back here (`embedInCurrent` solves the same bilinear
-        /// cell coordinates `embedInRest` assigns).
-        func mapToRest(_ points: [CGPoint]) -> [CGPoint] {
-            current.warpToRest(current.embedInCurrent(points))
-        }
+        return points.isEmpty ? nil : Inbetween.centroid(points)
     }
 
-    private static func warped(_ element: VectorElement, at t: CGFloat, by warp: TrackWarp?) -> VectorElement? {
+    /// `element` moved rigidly by `motion`, or nil for what no picture keeps.
+    private static func moved(_ element: VectorElement, by motion: CGAffineTransform) -> VectorElement? {
+        let map: ([CGPoint]) -> [CGPoint] = { $0.map { $0.applying(motion) } }
         switch element {
         case .stroke(let stroke):
-            guard let visible = visible(stroke, at: t) else { return nil }
-            return .stroke(VectorGeometryMap.stroke(visible) { warp?.mapFromRest($0) ?? $0 })
+            return .stroke(VectorGeometryMap.stroke(stroke, by: map))
         case .fill(let fill):
-            return .fill(warped(fill) { warp?.mapFromRest($0) ?? $0 })
+            return .fill(VectorGeometryMap.fill(fill, by: map))
         case .image(let image):
-            return .image(warped(image) { warp?.mapFromRest($0) ?? $0 })
+            return .image(moved(image, by: map))
         case .video, .text:
-            // Passed through unwarped — a refusal, not an oversight. A video is not interpolatable
-            // (VIDEO.md §4.2), and a text object's corners through a lattice is the projective work
-            // `ADD_TEXT.md` defers to stage 5.
+            // Passed through where drawn — a refusal, not an oversight. A video is not interpolatable
+            // (VIDEO.md §4.2), and moving a text object's corners is the projective work `ADD_TEXT.md`
+            // defers to stage 5.
             return element
         case .stream:
             // Reference is in no picture the document keeps (`VectorElement.isReference`).
             return nil
         }
+    }
+
+    /// `element` with its not-yet-visible samples removed (a stroke), or as it is (anything else).
+    private static func visible(_ element: VectorElement, at t: CGFloat) -> VectorElement? {
+        guard case .stroke(let stroke) = element else { return element }
+        return visible(stroke, at: t).map { .stroke($0) }
     }
 
     // MARK: - Visibility
@@ -253,33 +263,12 @@ enum InterpolationEvaluator {
         return trimmed
     }
 
-    // MARK: - Warping one element
+    // MARK: - Moving one image
 
-    /// A fill warped by the track's lattice.
-    ///
-    /// Warps the Bézier's control points directly — a warped Bézier is not the Bézier through the
-    /// warped control points, but at the lattice scales this feature uses the difference is far below
-    /// a pixel, and subdividing every curve to fix it would cost more than the entire warp.
-    ///
-    /// A gradient fill's two points go through the lattice with the path, so the ramp follows the
-    /// shape it fills.
-    ///
-    /// The id is carried across (`reshaped` keeps everything that is not geometry). Nothing in
-    /// rendering reads a fill's id, but keeping it stable is what lets a future matcher recognise the
-    /// same fill at two keyframes (e.g. to lerp colour between corresponded fills).
-    private static func warped(_ fill: VectorFillElement,
-                               by map: ([CGPoint]) -> [CGPoint]) -> VectorFillElement {
-        VectorGeometryMap.fill(fill, by: map)
-    }
-
-    /// A placed image, moved.
-    ///
-    /// Only its centre travels: the payload is a bitmap drawn through one affine transform, so it
-    /// cannot follow a lattice's local deformation without a mesh draw. Moving the centre keeps it
-    /// travelling with the motion, which is the part that shows; leaving it behind while the drawing
-    /// around it moved would be the visible failure. Worth revisiting if placed images turn out to
-    /// matter inside an interpolated span.
-    private static func warped(_ element: VectorImageElement, by map: ([CGPoint]) -> [CGPoint]) -> VectorImageElement {
+    /// A placed image, moved: only its centre travels (its turn is not applied to the bitmap). Moving
+    /// the centre keeps it travelling with the motion, which is the part that shows. Worth revisiting
+    /// if placed images turn out to matter inside an interpolated span.
+    private static func moved(_ element: VectorImageElement, by map: ([CGPoint]) -> [CGPoint]) -> VectorImageElement {
         var result = element
         if let moved = map([element.transform.position]).first {
             result.transform.position = moved
