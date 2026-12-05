@@ -14,7 +14,7 @@ import UIKit
 /// whose middle was bare paper at the lift says nothing and is not counted.)
 ///
 /// Armed by `-uiTestInkProbe` on the simulator only, and published on `canvas.host` as
-/// `ink:<strokes watched>,<dips>` plus the series of the first dip.
+/// `ink:<strokes watched>,<dips>` plus the series of the first dip (`ms:stroke grey/paper grey`).
 @MainActor
 enum InkContinuityProbe {
 
@@ -42,7 +42,9 @@ enum InkContinuityProbe {
         var paper: CGPoint?
         var lifted: CFTimeInterval = 0
         var dipped = false
-        var series: [(ms: Int, gray: Int)] = []
+        /// Each sample: ms after the lift, the stroke's grey, and the bare-paper point's grey (nil once
+        /// it is no longer watched) — a dip on either is in the published series.
+        var series: [(ms: Int, gray: Int, paper: Int?)] = []
     }
 
     /// The stroke under the pen, until its lift.
@@ -105,9 +107,10 @@ enum InkContinuityProbe {
         for index in lifted.indices {
             guard let point = lifted[index].point, let window = lifted[index].window else { continue }
             let gray = pixel(at: point, in: window)
-            lifted[index].series.append((Int((now - lifted[index].lifted) * 1000), gray))
+            let paper = lifted[index].paper.map { pixel(at: $0, in: window) }
+            lifted[index].series.append((Int((now - lifted[index].lifted) * 1000), gray, paper))
             if abs(gray - lifted[index].baseline) > Self.tolerance { lifted[index].dipped = true }
-            if let paper = lifted[index].paper, pixel(at: paper, in: window) < 200 { lifted[index].dipped = true }
+            if let paper, paper < 200 { lifted[index].dipped = true }
         }
         settleDue()
     }
@@ -120,7 +123,10 @@ enum InkContinuityProbe {
         lifted.removeAll { now - $0.lifted > settleSeconds }
         for run in due where run.dipped {
             dips += 1
-            if firstDip.isEmpty { firstDip = run.series.map { "\($0.ms):\($0.gray)" }.joined(separator: ",") }
+            if firstDip.isEmpty {
+                firstDip = run.series.map { "\($0.ms):\($0.gray)" + ($0.paper.map { "/\($0)" } ?? "") }
+                    .joined(separator: ",")
+            }
         }
         DispatchQueue.main.async { onChange?() }
     }
