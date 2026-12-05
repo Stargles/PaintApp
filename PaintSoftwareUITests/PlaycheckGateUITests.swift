@@ -146,7 +146,9 @@ final class PlaycheckGateUITests: PaintUITestCase {
         app.buttons["toolbar.fillButton"].tap()
         let fillPoint = onHost(paper, 0.5, OwnersScene.row(layer: 0, frame: 3) + OwnersScene.rowStep / 2)
         canvas.coordinate(withNormalizedOffset: fillPoint).tap()
-        XCTAssertTrue(waitUntil(canvas, fillPoint, isInk, timeout: 20), "the fill landed where it was tapped")
+        XCTAssertTrue(waitUntil(canvas, fillPoint, isInk, timeout: 20),
+                      "the fill landed where it was tapped (read \(String(describing: rgbaPixel(of: canvas, at: fillPoint))) "
+                      + "at \(fillPoint) of a host \(canvas.frame), paper \(paper))")
         phase(app, "fill")
 
         let undo = app.buttons["sideToolbar.undoButton"]
