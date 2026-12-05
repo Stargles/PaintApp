@@ -2,7 +2,7 @@
 
 TODO 40, step 1: research and prototypes only. **No app code changes. The owner decides before any code.**
 Prototype code, contact sheets and timing logs: `~/PaintWork/dec4-interp-research/` (outside the repo;
-all five sheets are copied to [docs/interpolation-v2/](interpolation-v2/), 2.0 MB; the cube's is scaled down).
+all eight sheets are copied to [docs/interpolation-v2/](interpolation-v2/), scaled to 1150 px wide, 1.9 MB; full size in `sheets/`).
 This supersedes VECTOR_INTERPOLATION.md's "do not research or rework it now" (TODO 40).
 
 ## 0. The short version (for the owner)
@@ -20,23 +20,32 @@ This supersedes VECTOR_INTERPOLATION.md's "do not research or rework it now" (TO
   rigidity idea you suggested. Every stroke then rides its line at its own place across it, so thick
   lines stay thick and sketchy lines stay sketchy. A line that has no partner (the side of a cube
   turning away, an ear turning out of view) fades instead of flying somewhere. No colours, no groups,
-  no guide strokes. Your second point is in it too: the lines' positions *relative to each other* are
+  no guide strokes as they were (they return, rebuilt: §12 R4). Your second point is in it too: the lines' positions *relative to each other* are
   held rigid while things move (§4.1 step 6), so parts do not drift apart on the way. (It cannot, on its
   own, tell which eye became which; see the next point.)
 - **What it can't guess.** Some motion is truly ambiguous from two drawings. **Your cube is the clearest
   case: a cube looks the same every 90°, so "turned 58° one way" and "turned 32° the other way" end on
-  the very same key C.** Left alone, the engine picks the shorter turn and draws it cleanly (2.5 px from
+  the very same key C.** Left alone, the engine picks the shorter turn and draws it cleanly (2.9 px from
   that turn; today's engine is 6.4 px from it). It is a correct reading of your two drawings, just not
-  the one you meant. **A drawn middle key says which way: 4.8 px from the long turn, clean on every
+  the one you meant. **A drawn middle key says which way: 5.3 px from the long turn, clean on every
   frame.** For a head turn, where each eye moves about as far as the gap between the eyes, **two links**
   (one quick drag from a line in key A to the line it becomes in key C) fixed it: 3.4 → 1.4 px, the
-  best result of anything. Links push the cube the long way too, but untidily (9.0 px). Today's
+  best result of anything. Links push the cube the long way too, but untidily (9.6 px). Today's
   engine is no better on either; it hides the wrong guess under a see-through double image.
-- **Speed.** Scrubbing only moves points the engine has already worked out: 1.7 ms a step at 1000
-  strokes on the Mac against today's 57 ms (MEASURED, §5). Generating at 1000 strokes takes 0.27 s on
-  the Mac against today's 10.2 s (MEASURED), roughly 0.35–0.55 s on the iPad 9 (INFERRED), off the
+- **Speed.** Scrubbing only moves points the engine has already worked out: 2.0 ms a step at 1000
+  strokes on the Mac against today's 58 ms (MEASURED, §5). Generating at 1000 strokes takes 0.29 s on
+  the Mac against today's 10.2 s (MEASURED), roughly 0.4–0.6 s on the iPad 9 (INFERRED), off the
   main thread and cancellable. Matching does not grow with stroke count at all; only reading the
   strokes does.
+
+- **Your Dec 4 answers are folded in (§12):** the texture hand-over is a *wipe* along each line, so no
+  line is ever two half-strength copies; ink with no partner fades, staggered so the outgoing and
+  incoming never both sit at 50 %; **guide strokes stay**, rebuilt on the new engine: one stroke
+  drawn from an object in key A to where it lands sets its path and, by how fast you drew it, its
+  easing (prototyped on the ball); old documents get no legacy support. **Ink drawn in the same place
+  in both keys does not move**: a copied stroke is held exactly, a re-sketched still line is pinned
+  (the arm's torso strayed 10 px before, 2.9 px now). Things turning out of view could *fold* away
+  instead of fading, read from how the lines beside them foreshorten (proposed, not built: §12 R7).
 
 ## 1. Why today's engine fails — found in the code, shown in the prototype
 
@@ -144,6 +153,8 @@ Candidates (each judged on the five scenes):
 | Ball falling and squashing on the ground | a moving shape touching a still line; a small highlight | [ball.png](interpolation-v2/ball.png) |
 | Face turning a little | ears appear and disappear; eyes move about their own spacing | [face.png](interpolation-v2/face.png) |
 | Cube turning ~58° | a face turns away, another turns in; edges move about as far as their neighbours; a cube looks the same every 90°, so the keys also fit a 32° turn the other way | [cube.png](interpolation-v2/cube.png) (its third row scores the same L frames against that shorter turn) |
+| Hand-over and unmatched ink (§12 R1, R2) | the face with links, and the cube's first half, at 30–70 %, three hand-over styles | [handover_face.png](interpolation-v2/handover_face.png), [handover_cube.png](interpolation-v2/handover_cube.png) |
+| Guide strokes (§12 R4) | the ball on a drawn arc, with even timing and with the pen slowing | [guide_ball.png](interpolation-v2/guide_ball.png) |
 
 Each sheet's rows: today's engine (key A tinted with the colour groups it made), L, L with links or a
 middle key where tested, B, C.
@@ -153,11 +164,11 @@ middle key where tested, B, C.
 | Scene | Today | **L** | L + 2 links | L + a drawn middle key | B: one sheet | C: shape blend |
 |---|---|---|---|---|---|---|
 | thick | 4.3 | **2.4** | — | — | 6.7 | 15.4 |
-| arm | 7.1 | **6.9** | — | — | 7.4 | 19.1 |
+| arm | 7.1 | **4.8** | — | — | 7.4 | 19.1 |
 | ball | **2.6** | 3.4 | — | — | 29.7 | 26.5 |
 | face | 3.1 | 3.4 | **1.4** | — | 4.8 | 4.5 |
-| cube (the 58° turn) | 8.9 | 11.5 | 9.0 | **4.8** | 7.1 | 12.6 |
-| cube, against the shorter 32° turn | 6.4 | **2.5** | 13.5 | 1.6 (a middle key drawn for that turn) | 7.6 | 11.5 |
+| cube (the 58° turn) | 8.9 | 11.9 | 9.6 | **5.3** | 7.1 | 12.6 |
+| cube, against the shorter 32° turn | 6.4 | **2.9** | 13.8 | 1.9 (a middle key drawn for that turn) | 7.6 | 11.5 |
 
 **Reading the pictures honestly:**
 
@@ -167,28 +178,33 @@ middle key where tested, B, C.
   two balls with the highlight left behind in mid-air ([ball.png](interpolation-v2/ball.png)), doubled
   eyes, and a thick line in 11 fragments. L draws one solid drawing on every frame, in all five scenes.
 - **Thick line: L is clearly best** (2.4 vs 4.3). It stays one thick, sketchy line and slides into the C.
-- **Arm: equal by number, not by eye.** L swings the forearm round as one rigid piece; today cross-fades.
+- **Arm: L is better** (4.8 vs 7.1). L swings the forearm round as one rigid piece; today cross-fades.
   L's path is a little off the truth's (it spreads the turn over the whole arm rather than exactly at
-  the elbow). Holding the arm's layout rigid against the still torso, the owner's second point, cost
-  ~1 px here (6.2 → 6.9) and was kept: it is what stops parts drifting apart elsewhere.
+  the elbow). Holding the arm's layout rigid against the torso, the owner's second point, cost ~1 px
+  (6.2 → 6.9) and was kept: it is what stops parts drifting apart elsewhere. Pinning the torso, which
+  is drawn in the same place in both keys (the owner's still rule, §12 R7), won that back and more
+  (6.9 → 4.8): the re-sketched torso no longer slides 10 px along itself.
 - **Ball: both fine** (2.6 vs 3.4). L keeps the highlight on the ball and the ground still.
 - **Face: needs links.** Without them L swaps the eyes mid-way: each eye moves about as far as the gap
   between them, which two drawings cannot settle. Two links (one per eye) give 1.4 px, the best result
   in the study.
 - **Cube: two right answers, and the engine takes the shorter.** A cube looks the same every 90°, so
   key A turned +58° and key A turned −32° are the *same* key C drawing. L reads it as the −32° turn: in
-  its frames every edge slides the short way, faces foreshorten correctly and nothing ghosts (2.5 px
+  its frames every edge slides the short way, faces foreshorten correctly and nothing ghosts (2.9 px
   from that turn, sheet row 3; today 6.4). Against the +58° turn the scene was built with, the same
-  frames score 11.5. So the cube was never a foreshortening problem: once the lines are paired the way
-  the artist meant, the motion is right (1.6 px with a middle key drawn for the short turn, 4.8 px with
+  frames score 11.9. So the cube was never a foreshortening problem: once the lines are paired the way
+  the artist meant, the motion is right (1.9 px with a middle key drawn for the short turn, 5.3 px with
   one drawn for the long turn, clean on every frame). It is a "which way did it turn" problem, and only
-  the artist knows. A middle key answers it cleanly. Two links answer it untidily (9.0 px: they pull
+  the artist knows. A middle key answers it cleanly. Two links answer it untidily (9.6 px: they pull
   the cube the long way, but some top edges still overlap).
 - **Tried and dropped: a layout term in the *matcher*** ("neighbouring lines must move alike" when
   deciding what matches what). It helped the cube with a middle key (6.3 → 5.3) and broke the face
   (3.4 → 7.4): a head turn is not a rigid motion on paper, so the term prefers "the features stay put".
   Layout rigidity therefore lives in the motion solve (step 6), where it is right, and not in matching.
   (`LAYOUT_LAMBDA` in the prototype re-enables it.)
+
+(Scores are from the final run, with the R1/R2 hand-over and the R7 still rule; the second-pass numbers
+below were measured before them, so they differ by up to 0.5 px, and the arm by 2 px.)
 
 **Second pass (the orchestrator's review of the first sheets).** Fixed, each a defect visible in the
 sheets, each now in the prototype by default:
@@ -219,25 +235,25 @@ built: the short-turn row shows L already foreshortens the cube correctly once t
 the intended way, so the failure was in pairing, not in the motion model.
 
 **Timings** — MEASURED on the 8-core M1 Pro, Release (`-O`), single thread, best of 3; the Mac was
-loaded by other sessions (load average 25–37 during the final run; an earlier run at load 5–20 gave
-the same figures within 5 %), so these are upper bounds. "Arm drawn with N
+loaded by other sessions (load average 9–13 during the final run, after the R7 still rule; earlier runs
+at load 5–37 gave the same figures within 10 %), so these are upper bounds. "Arm drawn with N
 strokes" per key, ~30–60 samples a stroke. Generate = everything done once when Generate is pressed.
 Scrub = computing every stroke's points at a new *t* (what a slider tick costs before drawing; drawing
 the strokes is the app's ordinary renderer and is the same for every candidate).
 
 | Strokes per key | Points (both keys) | Today: generate | Today: scrub step | B: generate | B: scrub | **L: generate** | **L: scrub step** | C: generate | C: scrub |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | 507 | 27 ms | 1.8 ms | 84 ms | 0.10 ms | **15 ms** | **0.13 ms** | 4 ms | 0.04 ms |
-| 100 | 7,922 | 918 ms | 6.4 ms | 312 ms | 0.14 ms | **42 ms** | **0.22 ms** | 5 ms | 0.09 ms |
-| 1000 | 78,025 | 10,180 ms | 57 ms | 482 ms | 0.57 ms | **271 ms** | **1.7 ms** | 17 ms | 0.11 ms |
+| 10 | 507 | 26 ms | 1.7 ms | 81 ms | 0.10 ms | **15 ms** | **0.13 ms** | 4 ms | 0.05 ms |
+| 100 | 7,922 | 910 ms | 6.2 ms | 292 ms | 0.14 ms | **43 ms** | **0.30 ms** | 5 ms | 0.09 ms |
+| 1000 | 78,025 | 10,203 ms | 58 ms | 490 ms | 0.59 ms | **295 ms** | **2.0 ms** | 17 ms | 0.10 ms |
 
 (`~/PaintWork/dec4-interp-research/timings.txt`. Today's scrub rebuilds the interpolator on every
 tick, as shipped. Today made 7, 12 and 12 groups. C is fast and draws nothing useful, so it is not a
 contender. All MEASURED.)
 
 **Where L's generate time goes at 1000 strokes** (MEASURED, end of `timings.txt`): strokes → lines
-107 ms, strokes onto lines 150 ms, footprints 10 ms; matching and fitting 16 ms, pieces 1 ms, the
-rigid-ink factorisation 1.6 ms. The last three depend on the number of *lines* (5 here), not strokes. The first
+105 ms, strokes onto lines 149 ms, footprints 10 ms; matching and fitting 16 ms, pieces 1.4 ms, the
+rigid-ink factorisation 1.5 ms. The last three depend on the number of *lines* (5 here), not strokes. The first
 build grouped strokes into lines by comparing every pair of overlapping points: 2,336 ms at 1000
 strokes, quadratic in how many strokes pile on one spot. It was replaced by an occupancy grid (each
 cell remembers which lines already pass through it), which is linear in ink and gave identical results
@@ -267,6 +283,11 @@ on all five scenes.
    round's prior for the lines around them. Two links fixed the face; on the cube they help only partly (§3).
 5. **Pieces.** Lines that touch in key A form a piece (the ball, the ground, the arm). Each piece moves
    on its own, which is what today's groups were for, found by geometry instead of by motion noise.
+5a. **Still ink stays still** (owner, Dec 4; §12 R7). A stroke that is identical in both keys (same
+   points, each within half a pixel) is *held*: drawn as it is, at full strength, on every frame, and
+   its key-C copy is never shown. A matched pair whose A ink lies on its C line (every sample within
+   ~2 ink widths) is re-paired over the stretch the two share and *pinned* in the solve: it does not
+   move, turn or scale, and its neighbours bend around it. Re-sketching a still line counts as still.
 6. **Rigid ink, and a rigid layout.** The matched centreline samples of the whole drawing are the
    vertices of one graph. Edges run along each line and to the nearest samples of other lines in the
    same piece, at full strength, so an arm keeps its thickness. Weaker edges (a tenth of the strength)
@@ -277,13 +298,16 @@ on all five scenes.
    least-squares solve reconciles them all (Alexa-style ARAP interpolation on the ink, not on the page;
    it reuses `DeformFactorization` unchanged). The per-vertex residual at *t* = 1 is added in linearly,
    so both keys are reproduced exactly. **This is what made the forearm swing round the elbow instead
-   of crumpling (arm: 13.4 px under a lattice → 6.2 px per piece → 7.0 px with the layout held).**
+   of crumpling (arm: 13.4 px under a lattice → 6.2 px per piece → 7.0 px with the layout held → 4.8 px with the
+   still torso pinned, step 5a).**
 7. **Strokes ride lines.** Every stroke sample stores which matched stretch it is on, how far along
    (*u*), how far across (*d*), and how far past the end (*ext*, for overshoots). At *t* the sample is
    placed at the stretch's point *u*, *d* along its normal. A's strokes and C's strokes land on the
-   same moving line, so there is no ghost. Opacity hands over from A's strokes to C's around the middle
-   (proto: 35–65 % of the way; an open question, §11). Ink with no partner fades: A's out by the
-   middle, C's in after it, since its path is only a guess.
+   same moving line, so there is no ghost. A's texture hands over to C's as a **wipe along each line**
+   between 40 % and 60 % of the way (§12 R1). Ink with no partner rides, as a whole stroke, rigidly
+   with the nearest matched ink, and fades: A's out over 20–45 %, C's in over 55–80 % (§12 R2).
+8. **Guides, optional** (§12 R4): a guided piece's centre is moved onto its guide after the solve, at
+   the arc-length position the pen's timing gives for *t*.
 
 ### 4.2 Why this one
 
@@ -313,6 +337,9 @@ engine needs nothing new in the scene:
 - **Links are the only authored data**: a list of point pairs (`[(CGPoint inA, CGPoint inC)]`) on the
   span's recipe, in canvas space, never stroke ids, so they survive any redraw that keeps the ink
   roughly in place. They add no ink.
+- **Guides are authored data too**, on the same recipe: each a polyline with the stylus's timestamps,
+  in canvas space, attached by geometry when Generate runs (never by stroke or group ids). They add no
+  ink either.
 - **Removed from the recipe**: `groups: [MotionGroupBinding]` (per-group lattices), `guideIDs`, and the
   per-group `spacing` override. The document loses `motionGroups` and `guideStrokes`; strokes lose
   `motionGroupID` (§6).
@@ -336,17 +363,17 @@ engine needs nothing new in the scene:
 
 **Scrub.** One back-substitution over the matched samples (a few hundred vertices; the factorisation
 is built once at Generate), then a few multiply-adds per stroke point. MEASURED on the Mac: 0.13 ms
-at 10 strokes, 0.22 ms at 100, **1.7 ms at 1000** (78,000 points), against today's 1.8 / 6.4 / 57 ms.
+at 10 strokes, 0.30 ms at 100, **2.0 ms at 1000** (78,000 points), against today's 1.7 / 6.2 / 58 ms.
 iPad 9 INFERRED: ×1.3 (PERFORMANCE.md §1, the paired device-against-simulator ratio) to ×2 (a
 pessimistic allowance, because that ratio was measured on compositing and this is single-threaded
-scalar code), so **~2.2–3.4 ms per step at 1000 strokes**, inside a 16.7 ms frame with room for drawing.
+scalar code), so **~2.6–4.0 ms per step at 1000 strokes**, inside a 16.7 ms frame with room for drawing.
 Scrub cost is linear in points and does not depend on how the strokes overlap.
 
-**Generate.** MEASURED on the Mac: 15 / 42 / **271 ms** at 10 / 100 / 1000 strokes, against today's
-27 / 918 / 10,180 ms. iPad 9 INFERRED at the same ×1.3–2: **~0.35–0.55 s at 1000 strokes**, ~60–90 ms
-at 100. Of the 271 ms, ~257 ms is reading strokes (grouping them into lines, then hanging every point
+**Generate.** MEASURED on the Mac: 15 / 43 / **295 ms** at 10 / 100 / 1000 strokes, against today's
+26 / 910 / 10,203 ms. iPad 9 INFERRED at the same ×1.3–2: **~0.4–0.6 s at 1000 strokes**, ~55–85 ms
+at 100. Of the 295 ms, ~264 ms is reading strokes (grouping them into lines, then hanging every point
 on its line). That is linear in points and splits by stroke across cores; the A13's fan-out gains
-only ~1.4× (PERFORMANCE.md §10, MEASURED). Matching and solving take ~17 ms whatever the stroke count,
+only ~1.4× (PERFORMANCE.md §10, MEASURED). Matching and solving take ~19 ms whatever the stroke count,
 because they work on lines. Generate runs off main as one cancellable job (§4.4), so even the
 iPad's half second never blocks a touch.
 
@@ -355,7 +382,7 @@ sample, two points, an angle and a scale; one sparse factorisation of a few hund
 strokes that is ~2.5 MB (INFERRED from the counts above), against today's per-group lattices plus two
 embedded copies of each key.
 
-## 6. Removal plan: colour groups, grouping code, guide strokes
+## 6. Removal plan: colour groups, grouping code, the old guide strokes
 
 What goes (counts from `grep` on `origin/main` 8d4ebe1b):
 
@@ -366,22 +393,21 @@ What goes (counts from `grep` on `origin/main` 8d4ebe1b):
 | Group UI | `Views/MotionGroupRow.swift` (187 lines, "Tag by Colour"), the group overlay tint (`motionGroupOverlayImage`) | `InterpolateBar` |
 | Per-group lattices | `MotionGroupBinding` (14 files), `InterpolationRecipe.groups`, `groupWarps`/`GroupWarp` in the evaluator | Liquify-at-*t* captures (`LiquifyDeformation` stores group lattice geometry), `planLocalEdit`, canvas resize's lattice conjugation |
 | Tier 0 stroke pairing | `ARAPRegistration.StrokeCorrespondence`, `pairings`, `directionScores`, `arcLengthConstraints` | `RegistrationFrame.correspondence` |
-| Guide strokes | `Models/GuideStroke.swift`, `Engine/GuidePath.swift` (480), `Views/GuideOverlayView.swift` (283), `Views/GuideRow.swift` (173); guide recording/handles/link/duplicate in `CanvasManager+Interpolation.swift` (~250 lines from `recordGuideStroke`); `ProjectManifest.guideStrokes`; `recipe.guideIDs`; `CanvasView` guide overlay (`:219`, `:4305–4350`) | 21 files mention `GuideStroke` |
+| Old guide strokes (the concept stays, rebuilt per §12 R4) | `Models/GuideStroke.swift`, `Engine/GuidePath.swift` (480), `Views/GuideOverlayView.swift` (283), `Views/GuideRow.swift` (173); guide recording/handles/link/duplicate in `CanvasManager+Interpolation.swift` (~250 lines from `recordGuideStroke`); `ProjectManifest.guideStrokes`; `recipe.guideIDs`; `CanvasView` guide overlay (`:219`, `:4305–4350`) | 21 files mention `GuideStroke` |
 | Tests | `InterpolationMotionGroupLogicTests` (999 lines), `InterpolationGuideLogicTests` (1,332), parts of `InterpolationModelLogicTests`, `InterpolationWorkflowLogicTests`, `CelContentProviderLogicTests` (identity sweep), `ARAPLogicTests` (tier 0, grouping) | — |
 
 (The `Guide*UITests` files are about drawing guides, a different feature. They do not touch guide strokes and stay.)
 
-**Old documents.** Decoding stays tolerant: `ProjectManifest` already decodes `motionGroups` and
-`guideStrokes` with `decodeArrayOrEmpty` and `VectorStroke.motionGroupID` with `decodeIfPresent`, so
-removal means *stop reading and stop writing* them: an old file opens, its groups and guides are
-dropped silently, and its in-betweens regenerate under the new engine on first view (their recipe's
-references and *t* survive). Never fail to open a file because it has groups.
+**Old documents: no legacy support (owner ruling, Dec 4, §12 R6).** Documents on the iPad were for
+testing and are disposable. No migration code: the fields are deleted outright (`motionGroups`,
+`guideStrokes`, `motionGroupID`, `groups`, `guideIDs`). `Codable` ignores keys it does not know, so an
+old file still opens with its groups and guides gone; nothing is written to carry them over, and no
+test guards old files.
 
-**What users lose.** Tag by Colour; per-group solo/hide; per-group timing; guide strokes' path bending
-and stylus-speed easing. What replaces each: lines and pieces replace groups (no action needed); links
-replace "this part goes there"; a **breakdown key** (an extra drawn key; the recipe already allows
-more than two references) replaces a guide's path, which is how animators set arcs anyway; per-span
-easing stays (`spacing`). Per-part timing is an open question (§11).
+**What users lose.** Tag by Colour; per-group solo/hide; per-group timing. What replaces each: lines and
+pieces replace groups (no action needed); links replace "this part goes there"; the new guides keep
+path bending and stylus-speed easing per object (§12 R4); per-span easing stays (`spacing`). Per-part
+timing beyond guides is an open question (§11 Q5).
 
 ## 7. Build order
 
@@ -395,15 +421,19 @@ Sizes: S ≈ a day, M ≈ 2–4 days, L ≈ a week (one worker, including tests)
 2. **Swap the evaluator behind the seam**: `InterpolationEvaluator.evaluate` returns one display list
    with per-sample opacity instead of forward/backward sets; `DerivedCelContent.identity` gains the
    key versions and links and drops groups/guides; Generate runs as a cancellable off-main job. — **M**
-3. **Removal** (§6): groups, grouping, tier 0, guides, their UI and tests; tolerant decoding; scene
-   recording updated (`SceneRecordingLogicTests` will demand it). — **M**
+3. **Removal** (§6): groups, grouping, tier 0, the old guides, their UI and tests (no migration, §12
+   R6); scene recording updated (`SceneRecordingLogicTests` will demand it). — **M**
 4. **Links UI**: in interpolate mode with onion skin on, a "Link" tool: press on ink in A, release on ink
    in C; a link draws as a thin line between the two; tap to delete. Re-matching runs off main. — **M**
 5. **Local edits and Liquify at *t*** re-based onto the new motion (fact 8's capture becomes a capture of
    the piece's rigid-ink solve). — **M**
-6. **Polish from the owner's iPad test**: hand-over style, fade style, thresholds. — **S–M**
+6. **Guides** (§12 R4): the Guide tool in interpolate mode (draw from the object in key A to where it
+   lands, onion skin on; the stroke's stylus timestamps kept), attachment by geometry, the
+   after-solve offset, the overlay. The old `GuidePath` arc-length and timing code may be reusable;
+   its model and UI are not. — **M**
+7. **Polish from the owner's iPad test**: wipe window, fade windows, thresholds. — **S–M**
 
-Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
+Total ≈ 5–6 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
 
 ## 8. Test plan
 
@@ -411,7 +441,10 @@ Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
   cube, ball, arm, face, thick line. Assertions: distance-to-truth ceilings per scene (from §3, with
   headroom); keys reproduced exactly at *t* = 0 and 1; a straight line never turns more than 90°
   (the 180° flip); 24 overlapping strokes form one line; a ball touching the ground stays two lines;
-  unmatched lines' opacity is monotone in *t*; cost: generate at 1000 strokes under a budget and
+  unmatched lines' opacity is monotone in *t*; a stroke copied unchanged into key C is drawn unmoved at full strength at every *t*, and a line
+  re-sketched in the same place strays under 3 px (§12 R7); at every *t*, no more than ~15 % of visible ink is
+  drawn at half strength (opacity 0.15–0.85, the measure in §12 R1); a guided piece's centre lies on
+  its guide (snapped) at every *t*, and unguided pieces are unchanged by adding a guide; cost: generate at 1000 strokes under a budget and
   scrub step under a budget (relative to a measured baseline in the same run, per TESTING.md).
 - **XCUITest scenes to draw** (gesture-driven, `tools/recording2xcuitest.py` style): (1) a thick line
   of ~20 overlapping strokes, S in key A, C in key C, Generate, scrub; assert the in-between's ink stays
@@ -421,8 +454,9 @@ Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
   turn (within a band of the −32° truth) and nothing ghosts. (2b) A face turning, two links on the eyes: assert the linked eyes
   land where linked and never cross. (3) Arm bend at the elbow, torso line static: assert the torso
   does not move and the hand passes outside the chord (it travels an arc). (4) Ball high-left and squashed on a ground line:
-  assert the ground does not move. (5) Old document with motion groups and guide strokes opens, plays
-  and regenerates.
+  assert the ground does not move. (5) The ball with a guide drawn as an arc over it: assert the ball's
+  centre stays near the guide and the ground does not move; draw the same guide slowly at the end and
+  assert the ball's spacing closes up towards the ground.
 - **Scheduler tests**: a touch during Generate is not delayed (the job yields); editing a key mid-job
   cancels it; scrub never runs matching (instrumented counter).
 
@@ -449,7 +483,8 @@ Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
 - Thresholds (overlap fraction for "same line", matching acceptance) were tuned by eye on five
   procedural scenes. Real drawings from the owner's iPad (scene recordings) should be the next test set.
 - The hand-over window and fade shape are taste (§11).
-- Links on the cube pull it the right way but leave top edges overlapping (9.0 px). Links were only
+- The "fold" for ink turning out of view (§12 R7 note) is proposed, not prototyped.
+- Links on the cube pull it the right way but leave top edges overlapping (9.6 px). Links were only
   tested as two point pairs; a link on every edge that changes partner was not tried.
 - Fills, and strokes with per-point width or pressure, were not in the test drawings: the prototype's
   strokes are constant-width polylines. Width rides along as a per-point attribute and is not expected
@@ -457,38 +492,119 @@ Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
 
 ## 11. Open questions for the owner
 
-Each choice changes what you see. The first option is the recommendation unless marked.
+Two remain; the others were ruled on Dec 4 (§12). Each choice changes what you see; the first option is
+the recommendation.
 
-1. **When a line exists in both keys, how should key A's strokes turn into key C's strokes?**
-   (They are already on the same moving line; this is only about which sketch texture shows.)
-   - a) Swap around the middle with a short blend (the prototype: 35–65 % of the way). Solid lines
-     throughout; the texture changes once.
-   - b) A slow dissolve over the whole span. Smooth, but mid-way the line shows both textures at once
-     and reads a little lighter.
-   - c) Swap stroke by stroke at staggered moments. Looks hand-drawn ("boiling") but busier.
-   - d) Keep key A's strokes until the last in-between. One consistent look, with a change at the end.
-2. **Ink that has no partner (a cube face turning away, an ear appearing): how should it go?**
-   - a) Fade out (or in), as in the pictures.
-   - b) Thin out: the line gets narrower until it is gone.
-   - c) Retract: the line shortens from one end, like being erased along its length.
-   - d) Pop: show it until the middle, then not.
 3. **When the engine pairs the wrong lines (the cube, a head turn), how do you correct it?**
    - a) Both: a Link tool for "this line goes there" (with onion skin on, drag from a line in key A to
      the line it becomes in key C), and drawing a middle key for big turns. In the prototype, links
-     fixed the face (1.4 px) and a middle key fixed the cube (4.8 px, clean); links on the cube only
-     half-worked (9.0 px, edges overlap).
+     fixed the face (1.4 px) and a middle key fixed the cube (5.3 px, clean); links on the cube only
+     half-worked (9.6 px, edges overlap). Your cube, left alone, is drawn as the shorter turn (2.9 px
+     from that turn), which is a correct reading of the two keys, just maybe not the one you meant.
    - b) Links only. Simple, but a big turn like the cube stays untidy.
    - c) Middle keys only: no new tool, but a head turn needs a whole extra drawing to fix two eyes.
    - d) Tap a wrong line in the in-between to make it try its next-best partner.
-4. **Guide strokes go. What replaces bending a path (making something travel on an arc)?**
-   - a) Nothing new: turns already travel on arcs, and for anything else you draw a breakdown key.
-   - b) A curved link: a link drawn as a curve bends that line's path.
-   - c) Keep guide strokes for now, outside the new engine (not recommended: you called them below par).
-5. **Colour groups could each have their own timing. Should parts of one drawing still be able to ease differently?**
-   - a) No: one easing per span between two keys.
-   - b) Yes: lasso some lines at an in-between and give them their own easing.
+5. **Colour groups could each have their own timing. Should parts of one drawing still be able to ease
+   differently?** Guides now give one object its own easing (§12 R4), which covers the common case.
+   - a) Guides are enough: one easing per span, plus a guide on whatever must ease differently.
+   - b) Also let a lasso of lines at an in-between take its own easing curve, without a path.
    - c) Later, if real scenes need it.
-6. **Old documents with colour groups and guide strokes:**
-   - a) Open normally; groups and guides are dropped and the in-betweens regenerate with the new engine.
-   - b) Commit every old in-between to plain drawings on open, so nothing changes visually.
-   - c) Ask once per document.
+
+## 12. Owner's rulings (Dec 4) and what was built for them
+
+**R1 — texture hand-over: "you decide, whatever is best."** Decided: **a wipe along each line.** Between
+40 % and 60 % of the way, each matched line swaps from key A's strokes to key C's progressively along
+its length (a 3 %-of-the-line soft seam). Three styles were built and measured on the face (with its
+links) and on the cube's first half, at 30/40/50/60/70 %. The measure is the share of visible ink
+drawn at half strength (opacity 0.15–0.85), which is what reads as faint or doubled
+([handover_face.png](interpolation-v2/handover_face.png), [handover_cube.png](interpolation-v2/handover_cube.png)):
+
+| At 50 % of the way | Plain cross-fade | **Wipe (chosen)** | Cut at the middle |
+|---|---|---|---|
+| Face: share of visible ink at half strength | 100 % | **8 %** | 0 % |
+| Cube: same | 100 % | **15 %** | 2 % |
+
+(MEASURED. Away from the middle all three are 0–7 % on the face; the cube's 28 % at 30 % is its
+side face fading out, R2.) The cross-fade puts every line on screen twice at half strength mid-way:
+two textures, each faint, which is the double image the owner described. The cut never does that,
+but every line changes texture on the same frame, so scrubbing across the middle makes the whole
+drawing jump. The wipe keeps every bit of every line at full strength from one key or the other, and
+spreads the change over the 40–60 % frames and along each line. At an ordinary playback spacing only
+the frame nearest the middle shows a seam, and sketchy lines hide it. Tunable: the window (40–60 %)
+and the seam width.
+
+**R2 — ink with no partner: "fade for now… at the center both may fade to 50 % naively."** Built: a
+**staggered fade.** Key A's unmatched ink fades out over 20–45 % of the way, and key C's fades in over
+55–80 %, each with an ease. So no frame shows the outgoing and incoming unmatched ink half-visible
+together. Each piece of unmatched ink is half-visible only on the frames inside its own window, never
+across the middle. Matched lines never fade at all (R1). Unmatched ink now also moves properly while
+it fades: each such stroke rides, as a whole, rigidly with the nearest matched ink, instead of on a
+separate lattice. The trade-off: at exactly 50 %, neither the outgoing nor the incoming unmatched ink
+shows. For a cube that is right (the side faces are edge-on); for an ear on a turning head, both
+ears are briefly absent. The windows are two numbers, for the iPad test (§7 step 7).
+
+**R4 — guide strokes: "should exist, the implementation was just the bad part."** Rebuilt on the new
+engine and prototyped on the ball ([guide_ball.png](interpolation-v2/guide_ball.png)):
+- *What the artist draws:* one stroke, in interpolate mode with onion skin on, from the object in key
+  A to where it is in key C. It need not start or end exactly on it: its ends snap to the object's
+  own start and end positions (the prototype's guide misses the ball's centre by ~10 px at both ends).
+- *What it attaches to:* by geometry, when Generate runs. It takes the smallest piece whose outline box
+  holds the guide's start (else the nearest piece), plus every piece drawn inside that box. A ball
+  takes its highlight with it; a face would take its eyes. Never by stroke ids, so redrawing a key
+  keeps the guide working. (The first try attached to the nearest ink, which was the ball's
+  highlight, and moved only that.)
+- *What it controls:* **the path** (the object's centre follows the guide) and **the easing** (the
+  stylus's timestamps: where the pen went slowly, the object lingers). Everything else still comes
+  from the keys: the ball still squashes, a limb still bends, a head still turns. Pieces the guide
+  does not hold do not move (the ground stays put).
+- *How it works:* after the rigid-ink solve at *t*, the guided pieces are moved together so their
+  centre sits on the guide at the arc length the pen's timing gives for *t*. That is one offset per
+  piece, so scrub cost is unchanged.
+- *Result:* the ball follows the arc within 3–4 px of the arc's truth (3.4 px average, the same as
+  the unguided ball against the straight truth). The same guide drawn slowing down eases the ball
+  into the ground.
+- *Not yet:* turning the object to follow the path's direction (a thrown object pointing along its
+  arc), and a guide that bends one line rather than moving a whole object. Both are natural options
+  on the same mechanism.
+
+**R6 — old documents: "no legacy support."** No migration code; groups, the old guides and their
+fields are deleted outright (§6).
+
+**R7 — still ink: "if two strokes are in the exact same place in two frames then they shouldn't
+move in the interpolation."** Built (§4.1 step 5a), at two strengths:
+- *Held strokes.* A stroke copied unchanged from key A into key C (same points, each within 0.5 px)
+  is drawn as it is on every frame, at full strength, from key A; its key-C copy is hidden. It is
+  never wiped, faded or moved.
+- *Pinned lines.* A line re-sketched in the same place is not identical, but its key-A ink lies on its
+  key-C line. Such a pair is re-paired over the stretch both keys drew (they rarely end in the same
+  place, and pairing them end-to-end made the engine slide the line along itself), then pinned in the
+  rigid-ink solve: no move, no turn, no scale, and the rest of the drawing bends around it. Still
+  means every matched sample within 2 ink widths or 0.6 % of the drawing's size, whichever is larger.
+  Its texture still hands over by the wipe (R1), since the two drawings of it differ.
+
+MEASURED on the arm, whose torso does not move (`interp still`; the stray is how far any visible
+torso ink at 10–90 % lies from where either key drew the torso):
+
+| Torso in key C | Stray before R7 | Stray with R7 | What R7 found |
+|---|---|---|---|
+| Re-sketched in the same place | 10.1 px | **2.9 px** | 1 pinned line |
+| Copied from key A | — | **0.5 px**, never below full strength | 2 held strokes, 1 pinned line |
+
+The arm as a whole improved too (6.9 → 4.8 px from the truth, §3). One trade-off: a cube edge that
+slides along itself between the keys (the top edge of a turning cube) partly looks still, and the
+cube scores 0.3 px worse. Reading still only from position cannot tell "drawn in the same place" from
+"moved along itself onto the same place"; the 2-ink-width bar keeps it to lines that truly overlap.
+
+**On "things disappearing behind themselves" (asked Dec 4; proposed, not built).** The engine can
+infer some of the 3D. Matched lines already foreshorten: as the cube turns, the front face's
+horizontal edges get shorter in the solve, which says that side is turning away. Ink with no partner
+that sits next to a line that is foreshortening is very likely a face turning out of view, and ink
+that appears next to one that is lengthening is a face turning in. Instead of a plain fade (R2), such
+ink can **fold**: squash towards the edge it shares with matched ink, its width going to zero as the
+neighbour's foreshortening says it turns edge-on, the way a cube's side face really leaves. Incoming ink
+unfolds from its edge. That is a 2.5D reading from the matched motion, with no 3D model and no added
+data; it falls back to the fade where no neighbour foreshortens (an ear on a head). It needs the
+hinge edge (the matched ink the unmatched ink touches) and a squash direction (across that edge); both
+are already in the engine's lines and pieces. A real occlusion order (which surface is in front)
+is not inferable from two line drawings without a guess, and is not proposed. Cost to try in the
+prototype: ~1 day; it would be an option on R2, not a replacement.
