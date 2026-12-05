@@ -44,11 +44,9 @@ final class InterpolationGuideOverlayView: CanvasPlaneView {
         endsLayer.strokeColor = UIColor.white.cgColor
         landingLayer.fillColor = UIColor.white.cgColor
         landingLayer.strokeColor = UIColor.systemTeal.cgColor
+        // No accessibility element: `canvas.host` is one, which hides everything inside it, so a UI test
+        // reads the guide off the screen (its teal) and the bar's Clear Guides.
         for shape in [guideLayer, endsLayer, landingLayer, liveLayer] { layer.addSublayer(shape) }
-        // What a UI test reads: how many guides are drawn (the value), never a glyph.
-        isAccessibilityElement = true
-        accessibilityIdentifier = "canvas.interpolationGuides"
-        accessibilityValue = "0"
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -87,6 +85,5 @@ final class InterpolationGuideOverlayView: CanvasPlaneView {
         liveLayer.lineWidth = Self.lineWidth * unit
         CATransaction.commit()
         isHidden = guides.isEmpty && live.isEmpty
-        accessibilityValue = "\(guides.count)"
     }
 }

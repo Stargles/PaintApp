@@ -21,12 +21,15 @@ final class InterpolationGuideUITests: PaintUITestCase {
     func testAGuideDrawnOnTheCanvasMovesTheInBetweenAlongItAtThePensPace() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestSeedInbetween", "ball"]
-        XCTAssertTrue(launchIntoEditor(app), "setup: a brand-new document")
+        // 1024², the logic tier's size: at 2048 the engine drops the ball's outline from every
+        // in-between, guided or not (reported with TODO 40), which leaves only the highlight to read.
+        let side = CGSize(width: 1024, height: 1024)
+        XCTAssertTrue(launchIntoEditor(app, size: side), "setup: a brand-new document")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 10),
                       "PREMISE: the interpolate bar is up on the in-between")
-        let paper = paperRect(in: canvas)
+        let paper = paperRect(in: canvas, canvasSize: side)
         let unit = CGSize(width: 1, height: 1)
         let guide = InbetweenBenchScenes.ballGuide(canvas: unit)
 
@@ -35,9 +38,9 @@ final class InterpolationGuideUITests: PaintUITestCase {
         setOnionSkin(app, on: false)
         let straight = InbetweenBenchScenes.ballCentre(0.5, canvas: unit)
         let unguided = try XCTUnwrap(settledBall(canvas, paper), "the in-between draws the ball")
+        shoot(app, "guide-0-unguided")
         XCTAssertLessThan(distance(unguided, straight), 0.03,
                           "PREMISE: unguided, the ball is half way along the straight path — \(unguided) vs \(straight)")
-        shoot(app, "guide-0-unguided")
 
         // The Guide button arms the next drag; it says so.
         let guideButton = app.buttons["interpolate.guide"]
@@ -48,9 +51,12 @@ final class InterpolationGuideUITests: PaintUITestCase {
         // Drawn with the onion skin on, from the ball in key A to where it lands, at an even pace.
         setOnionSkin(app, on: true)
         try drawGuide(guide, on: canvas, paper: paper, pace: { $0 })
-        let overlay = app.otherElements["canvas.interpolationGuides"]
-        XCTAssertTrue(overlay.waitForExistence(timeout: 5), "the guide is drawn on the canvas")
-        XCTAssertEqual(overlay.value as? String, "1", "one guide on the overlay")
+        // The canvas host is one accessibility element, so the overlay is read off the screen: dashed
+        // teal along the stroke, and the bar now offers to clear it.
+        XCTAssertTrue(app.buttons["interpolate.clearGuides"].waitForExistence(timeout: 5),
+                      "the span has a guide, so the bar offers Clear Guides")
+        XCTAssertGreaterThan(try tealAlong(guide, canvas, paper), guide.count / 3,
+                             "the guide is drawn on the canvas, dashed, along the stroke")
         shoot(app, "guide-1-drawn-onion-skin-on")
 
         setOnionSkin(app, on: false)
@@ -66,6 +72,7 @@ final class InterpolationGuideUITests: PaintUITestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 5), "the span has a guide, so the bar offers Clear Guides")
         clear.tap()
         XCTAssertTrue(clear.waitForNonExistence(timeout: 5), "cleared: nothing left to clear")
+        XCTAssertLessThan(try tealAlong(guide, canvas, paper), 3, "cleared: the guide is off the canvas")
         let back = try XCTUnwrap(settledBall(canvas, paper, awayFrom: even))
         XCTAssertLessThan(distance(back, unguided), 0.02, "cleared, the ball goes straight again")
 
@@ -118,6 +125,19 @@ final class InterpolationGuideUITests: PaintUITestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), "setup: the timeline's onion-skin toggle")
         if (toggle.value as? String == "on") != on { toggle.tap() }
         XCTAssertEqual(toggle.value as? String, on ? "on" : "off", "setup: onion skin \(on ? "on" : "off")")
+    }
+
+    /// How many of `guide`'s points (paper fractions) have the overlay's teal within a few points.
+    private func tealAlong(_ guide: [CGPoint], _ canvas: XCUIElement, _ paper: CGRect) throws -> Int {
+        let pixel = try pixelProbe(canvas)
+        let dx = 4 / canvas.frame.width, dy = 4 / canvas.frame.height
+        return guide.dropFirst().dropLast().filter { point in
+            let x = paper.minX + paper.width * point.x, y = paper.minY + paper.height * point.y
+            return [(0.0, 0.0), (dx, 0), (-dx, 0), (0, dy), (0, -dy)].contains { ox, oy in
+                let p = pixel(x + ox, y + oy)
+                return p.b > 150 && p.g > 130 && p.r < 130
+            }
+        }.count
     }
 
     private func distance(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
