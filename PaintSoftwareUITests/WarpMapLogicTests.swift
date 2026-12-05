@@ -72,7 +72,7 @@ final class WarpMapLogicTests: XCTestCase {
         let sourceRect = CGRect(x: 0, y: 0, width: 700, height: 600)
         let source = picture(width: 700, height: 600)
         let map = try XCTUnwrap(WarpMap(rect: CGRect(x: 0, y: 0, width: 700, height: 600)))
-        let moved = CGRect(x: 380, y: 100, width: 300, height: 450)   // crosses x = 512
+        let moved = CGRect(x: 380, y: 100, width: 300, height: 400)   // crosses x = 512, not y = 512
         XCTAssertTrue(map.writeDisplacements(over: moved) { x, _ in SIMD2(x < 512 ? 37 : -41, -23) })
         XCTAssertEqual(map.tiles.count, 2, "only the two cells the write touched hold memory")
         let destination = CGRect(x: 0, y: 0, width: 700, height: 600)
@@ -140,13 +140,13 @@ final class WarpMapLogicTests: XCTestCase {
     /// follows what was written, not the rectangle — and a write outside the rectangle allocates nothing.
     func testAMapHoldsOnlyTheTilesItsWritesTouch() throws {
         let map = try XCTUnwrap(WarpMap(rect: CGRect(x: 0, y: 0, width: 5000, height: 5000)))
-        XCTAssertTrue(map.writeDisplacements(over: CGRect(x: 1000, y: 1000, width: 100, height: 100)) { _, _ in SIMD2(1, 1) })
+        XCTAssertTrue(map.writeDisplacements(over: CGRect(x: 1100, y: 1100, width: 100, height: 100)) { _, _ in SIMD2(1, 1) })
         XCTAssertEqual(map.tiles.count, 1)
         XCTAssertEqual(map.heldBytes, 512 * 512 * 8)
         XCTAssertTrue(map.writeDisplacements(over: CGRect(x: 6000, y: 6000, width: 50, height: 50)) { _, _ in SIMD2(1, 1) })
         XCTAssertEqual(map.tiles.count, 1, "outside the rectangle is the base; nothing is held for it")
-        XCTAssertEqual(map.source(at: CGPoint(x: 1000.5, y: 1099.5)), SIMD2(1001.5, 1100.5))
-        XCTAssertEqual(map.source(at: CGPoint(x: 1100.5, y: 1000.5)), SIMD2(1100.5, 1000.5), "just past the write")
+        XCTAssertEqual(map.source(at: CGPoint(x: 1100.5, y: 1199.5)), SIMD2(1101.5, 1200.5))
+        XCTAssertEqual(map.source(at: CGPoint(x: 1200.5, y: 1100.5)), SIMD2(1200.5, 1100.5), "just past the write")
     }
 
     /// SCHEDULER.md rule 1: the result comes from the GPU's completion, never from the caller blocking on it
