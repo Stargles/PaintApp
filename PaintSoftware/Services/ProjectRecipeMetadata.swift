@@ -55,10 +55,7 @@ nonisolated enum ProjectRecipeMetadata {
                 .reduce(into: Set<String>()) { $0.formUnion($1.importedTextureFileNames) }, in: package)
             for url in reader.urls {
                 try autoreleasepool {
-                    let recipe = try reader.decoder.decode(InterpolationRecipe.self, from: Data(contentsOf: url))
-                    for deformation in recipe.deformations {
-                        try validateTextureNames(deformation.brush.importedTextureFileNames, in: package)
-                    }
+                    _ = try reader.decoder.decode(InterpolationRecipe.self, from: Data(contentsOf: url))
                 }
             }
             for url in reader.vectorURLs {

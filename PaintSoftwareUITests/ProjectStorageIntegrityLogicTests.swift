@@ -467,59 +467,9 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
         XCTAssertTrue(ProjectBackupManager.listTrash().isEmpty)
     }
 
-    func testPresentMalformedLiquifySelectionFailsCurrentReadsWithoutChangingBytes() throws {
-        let selection = CGPath(rect: CGRect(x: 0, y: 0, width: 20, height: 20), transform: nil)
-        let package = try package { manager in
-            manager.layers[0].cels[0].interpolation?.deformations = [LiquifyDeformation(
-                brush: TestBrushes.hardRound, size: 12, power: 0.5, mode: .expand, seed: 123,
-                samples: [VectorSample(x: 10, y: 10, pressure: 1)], selection: selection)]
-        }
-        XCTAssertTrue(ProjectBackupManager.validateProject(at: package))
-        XCTAssertNotNil(ProjectStore.load(from: package), "A valid secure selection archive opens")
-        let recipe = try recipeURL(package)
-        let manifest = package.appendingPathComponent("manifest.json")
-        let currentManifest = try Data(contentsOf: manifest)
-        for broken in [Data(), Data("not a secure path archive".utf8)] {
-            try currentManifest.write(to: manifest, options: .atomic)
-            try edit(recipe) { json in
-                var deformations = json["deformations"] as! [[String: Any]]
-                deformations[0]["selection"] = broken.base64EncodedString()
-                json["deformations"] = deformations
-            }
-            XCTAssertFalse(ProjectBackupManager.validateProject(at: package))
-            XCTAssertFalse(ProjectBackupManager.validateProjectForRestore(at: package))
-            XCTAssertNil(ProjectStore.load(from: package), "A corrupt saved mask must not become an unlimited field")
-            XCTAssertEqual(try Data(contentsOf: manifest), currentManifest)
-        }
-    }
-
-    func testDeformationImportedTipTravelsAndRestoresWithoutAnyPaletteEntry() throws {
-        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16), format: format).image { context in
-            context.cgContext.setFillColor(UIColor.black.cgColor)
-            context.cgContext.fill(CGRect(x: 4, y: 0, width: 8, height: 16))
-        }
-        let tip = try BrushTipImport.importTip(from: image)
-        let name = try XCTUnwrap(tip.importedTextureFileName)
-        defer { BrushStorage.shared.remove(name) }
-        let brush = Brush(name: "recipe-only", tip: tip, size: 12)
-        let package = try package { manager in
-            manager.layers[0].cels[0].interpolation?.deformations = [LiquifyDeformation(
-                brush: brush, size: 12, power: 0.5, mode: .push, seed: 123,
-                samples: StrokeSamples([VectorSample(x: 8, y: 8), VectorSample(x: 24, y: 8)], channels: .pressureOnly))]
-        }
-        let copied = package.appendingPathComponent("brushes/\(name)")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: copied.path))
-        BrushStorage.shared.remove(name)
-        XCTAssertFalse(BrushStorage.shared.contains(name))
-        let loaded = try XCTUnwrap(ProjectStore.load(from: package))
-        XCTAssertTrue(BrushStorage.shared.contains(name))
-        XCTAssertEqual(loaded.layers[0].cels[0].interpolation?.deformations.first?.brush, brush)
-    }
-
     func testDirectSyncAndBackgroundOpenRefuseMissingOrMalformedLinkedRecipe() async throws {
         let package = try await packageAsync(), recipe = try recipeURL(package)
-        try edit(recipe) { $0["deformations"] = "unreadable" }
+        try edit(recipe) { $0["lattices"] = "unreadable" }
         XCTAssertNil(ProjectStore.load(from: package))
         let malformed = await ProjectStore.loadInBackground(from: package)
         XCTAssertNil(malformed)
@@ -575,25 +525,6 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
             XCTAssertEqual(try fileBytes(package), before)
             XCTAssertEqual(try fileBytes(live), liveBefore)
         }
-    }
-
-    func testRecipeGestureImportedTipTravelsWithoutAnyStrokeUsingIt() throws {
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16), format: PixelOps.transparentFormat()).image { context in
-            context.cgContext.setFillColor(UIColor.black.cgColor)
-            context.cgContext.fill(CGRect(x: 0, y: 0, width: 7, height: 16))
-        }
-        let tip = try BrushTipImport.importTip(from: image)
-        let name = try XCTUnwrap(tip.importedTextureFileName)
-        defer { BrushStorage.shared.remove(name) }
-        let gesture = LiquifyDeformation(brush: Brush(name: "gesture-only", tip: tip, size: 16),
-            size: 16, power: 0.4, mode: .push, seed: 43,
-            samples: StrokeSamples(points: [CGPoint(x: 12, y: 12), CGPoint(x: 20, y: 16)]))
-        let package = try package { $0.layers[0].cels[0].interpolation?.deformations = [gesture] }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent("brushes/\(name)").path))
-        BrushStorage.shared.remove(name)
-        let loaded = try XCTUnwrap(ProjectStore.load(from: package))
-        XCTAssertTrue(BrushStorage.shared.contains(name))
-        XCTAssertEqual(loaded.layers[0].cels[0].interpolation?.deformations, [gesture])
     }
 
     func testFailedJSONEncodingCannotReplaceTheLastGoodSave() throws {

@@ -82,35 +82,25 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertEqual(manager.history.redo(), .liquify)
         XCTAssertEqual(try bytes(try XCTUnwrap(manager.layers[1].cels[0].bakedImage?.resolveImage().get())), after)
     }
-    func testLinkedEmptyInkStillMovesBackingAndOneUndoRestoresRecipeAndPixels() throws {
-        for withPixels in [true, false] {
-            let manager = CanvasFixture.manager(); manager.addVectorLayer(); manager.addVectorLayer()
-            let refs = (0...1).map { InterpolationReference(layerID: manager.layers[$0].id, celID: manager.layers[$0].cels[0].id) }
-            let recipe = InterpolationRecipe(references: refs, t: 0.37)
-            manager.layers[2].cels[0].interpolation = recipe
-            let backing = withPixels ? image() : nil
-            let backingSource = try backing.map { try CanvasFixture.rasterSource($0) }
-            manager.layers[2].cels[0].bakedImage = backingSource
-            manager.history.removeAll()
-            let session = try held(manager, layer: 2)
-            let procedure = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-            manager.commitLiquify(session)
-            XCTAssertEqual(procedure.resolutionCount, 1, "ink and backing use one completed producer")
-            let after = manager.layers[2].cels[0]
-            XCTAssertEqual(after.interpolation?.references, refs, "the pixel change preserves live source links")
-            XCTAssertEqual(after.interpolation?.deformations.count, 1, "the new field remains in the linked recipe")
-            XCTAssertGreaterThan(manager.history.currentCost, 0, "a linked-only field is retained history, even without pixels")
-            if let backing {
-                XCTAssertNotEqual(try bytes(try XCTUnwrap(after.bakedImage?.resolveImage().get())), try bytes(backing), "empty evaluated lists must not skip the last field's backing work")
-                XCTAssertGreaterThan(manager.history.currentPictureBytes, Int(size.width * size.height * 4), "mixed history keeps retained pixel buffers too")
-            }
-            XCTAssertEqual(manager.history.undo(), .liquify)
-            XCTAssertEqual(manager.layers[2].cels[0].interpolation?.contentFingerprint, recipe.contentFingerprint)
-            XCTAssertTrue(manager.layers[2].cels[0].bakedImage === backingSource)
-            XCTAssertNil(manager.history.undo(), "recipe and backing share one reversal")
-            XCTAssertEqual(manager.history.redo(), .liquify)
-            XCTAssertEqual(manager.layers[2].cels[0].interpolation?.contentFingerprint, after.interpolation?.contentFingerprint)
-        }
+    /// Liquify is not allowed on an in-between (owner, Dec 4): the gesture is refused before it starts, with a
+    /// notice, and nothing — recipe, pixels or history — changes.
+    func testLiquifyOnAnInBetweenIsRefusedWithANoticeAndChangesNothing() throws {
+        let manager = CanvasFixture.manager(); manager.addVectorLayer(); manager.addVectorLayer()
+        let refs = (0...1).map { InterpolationReference(layerID: manager.layers[$0].id, celID: manager.layers[$0].cels[0].id) }
+        let recipe = InterpolationRecipe(references: refs, t: 0.37)
+        manager.layers[2].cels[0].interpolation = recipe
+        let backingSource = try CanvasFixture.rasterSource(image())
+        manager.layers[2].cels[0].bakedImage = backingSource
+        manager.history.removeAll()
+        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 40, opacity: 1)
+        XCTAssertNil(manager.beginLiquify(layerID: manager.layers[2].id, profile: profile, size: 40, seed: 7))
+        XCTAssertEqual(manager.notice?.code, "cannotLiquifyDerivedFrame")
+        XCTAssertNil(manager.requestedLiquifyEdit)
+        XCTAssertEqual(manager.layers[2].cels[0].interpolation?.contentFingerprint, recipe.contentFingerprint)
+        XCTAssertTrue(manager.layers[2].cels[0].bakedImage === backingSource)
+        XCTAssertNil(manager.history.undo(), "a refused gesture leaves no history")
+        XCTAssertNotNil(manager.beginLiquify(layerID: manager.layers[1].id, profile: profile, size: 40, seed: 7),
+                        "PREMISE: a keyframe on the same scene still liquifies")
     }
 
     @MainActor
@@ -1017,18 +1007,6 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertNil(presentation.coverage)
     }
 
-    func testRecipeWindowMatchesFullFadeAndLocalEraseAtNonzeroOrigin() throws {
-        let a = VectorImageElement(source: try CanvasFixture.placedSource(image()), transform: LayerTransform(position: CGPoint(x: 32, y: 32), scale: 1, rotation: 0))
-        let b = VectorImageElement(source: try CanvasFixture.placedSource(image(.green)), transform: LayerTransform(position: CGPoint(x: 34, y: 33), scale: 1, rotation: 0))
-        var erase = VectorStroke(brush: TestBrushes.hardRound, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 5, opacity: 0.6,
-            samples: StrokeSamples([VectorSample(x: 24, y: 22), VectorSample(x: 28, y: 26)], channels: .pressureOnly))
-        erase.composite = .erase
-        let evaluation = InterpolationEvaluator.Evaluation(ink: [.init(element: .image(a), opacity: [1]), .init(element: .image(b), opacity: [0.63])], localEdits: [.stroke(erase)])
-        let window = CGRect(x: 17, y: 13, width: 28, height: 30)
-        let full = try XCTUnwrap(InterpolationEvaluator.composite(evaluation, size: size))
-        let crop = UIGraphicsImageRenderer(size: window.size, format: PixelOps.transparentFormat()).image { _ in full.draw(at: CGPoint(x: -window.minX, y: -window.minY)) }
-        XCTAssertEqual(try bytes(XCTUnwrap(InterpolationEvaluator.composite(evaluation, size: size, window: window))), try bytes(crop), "window origin, fade and local eraser preserve the full picture")
-    }
     func testSkippedMixedCommitRetiresEarlierReplacementsAcrossTextureVersionZero() throws {
         let manager = CanvasFixture.manager(); manager.addVectorLayer()
         var cel = manager.layers[1].cels[0]

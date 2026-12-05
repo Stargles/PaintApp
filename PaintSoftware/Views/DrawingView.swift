@@ -808,7 +808,7 @@ struct DrawingView: View {
                 canvasManager.toggleFolderVisibility(folder.id)
             }
         case .noDrawingSurface, .nodeInputLimit, .historyUndo, .historyRedo, .nothingToPick, .nothingPaintedThere, .nothingEnclosed,
-             .nothingWhollyInside, .nothingToSubtractFrom, .nothingTappedToSubtractFrom, .cannotMoveDerivedFrame, .cannotEditDerivedSelection, .editShownOnRelease,
+             .nothingWhollyInside, .nothingToSubtractFrom, .nothingTappedToSubtractFrom, .cannotMoveDerivedFrame, .cannotLiquifyDerivedFrame, .cannotEditDerivedSelection, .editShownOnRelease,
              .onlyPartOfAnAnimationGroup,
              .animationGroupNotAlone, .saveFailed, .resizeRefused, .flipRefused, .resizeResampled,
              .mergedAsPixels, .fillNeedsMoreMemory, .fillsMended, .noFillGapsToMend,

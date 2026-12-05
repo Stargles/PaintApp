@@ -2,16 +2,6 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-/// Only the references needed by this active recipe segment cross to a held worker.
-struct LiquifyRecipeSnapshot {
-    let recipe: InterpolationRecipe
-    let content: [CelRef: [VectorElement]]
-    let guides: [GuideStroke]
-    let options: InterpolationEvaluator.Options
-    /// The recipe's spans as the cache held them when the stroke began (nil entries are built here).
-    let spans: [InbetweenSpan?]
-}
-
 /// One immutable Liquify tick owns its geometry, complete picture and presentation lifecycle.
 /// Mutation boundaries settle the same memoized producer used by the held picture.
 final class LiquifyProcedure {
@@ -20,7 +10,6 @@ final class LiquifyProcedure {
     let poses: [UUID: PoseMap]
     let pixelSnapshot: CelPixelSnapshot?
     let window: CGRect
-    let recipeSnapshot: LiquifyRecipeSnapshot?
     let canvasSize: CGSize?
     let renderSource: VectorCanvas.Frozen?
     let placement: CelContentPlacement
@@ -37,15 +26,13 @@ final class LiquifyProcedure {
     private var resolving = false
 
     init(deformation: LiquifyDeformation, selectedIDs: Set<UUID>?, poses: [UUID: PoseMap],
-         pixelSnapshot: CelPixelSnapshot? = nil, window: CGRect = .null,
-         recipeSnapshot: LiquifyRecipeSnapshot? = nil, canvasSize: CGSize? = nil,
+         pixelSnapshot: CelPixelSnapshot? = nil, window: CGRect = .null, canvasSize: CGSize? = nil,
          renderSource: VectorCanvas.Frozen? = nil, placement: CelContentPlacement = .identity) {
         self.deformation = deformation
         self.selectedIDs = selectedIDs
         self.poses = poses
         self.pixelSnapshot = pixelSnapshot
         self.window = window
-        self.recipeSnapshot = recipeSnapshot
         self.canvasSize = canvasSize
         self.renderSource = renderSource
         self.placement = placement
@@ -88,52 +75,18 @@ final class LiquifyProcedure {
         resolving = true
         computations += 1
         lock.unlock()
-        var elements = original
-        var pixels: CelPixelSnapshot.Patch?
-        var fieldIsEmpty = true
-        var failed = false
-        var evaluatedInk: InterpolationEvaluator.Evaluation?
-        var previousInk: InterpolationEvaluator.Evaluation?
-        if let snapshot = recipeSnapshot {
-            var before = snapshot.recipe
-            before.deformations.removeLast()
-            previousInk = InterpolationEvaluator.evaluate(recipe: before, at: before.t,
-                content: { snapshot.content[$0] ?? [] }, subject: original, guides: snapshot.guides,
-                options: snapshot.options, spans: snapshot.spans)
-            let evaluation = InterpolationEvaluator.evaluate(recipe: snapshot.recipe, at: snapshot.recipe.t,
-                content: { snapshot.content[$0] ?? [] }, subject: original, guides: snapshot.guides,
-                options: snapshot.options, spans: snapshot.spans, didApplyDeformation: { index, field in
-                    guard index == snapshot.recipe.deformations.count - 1 else { return }
-                    fieldIsEmpty = field.isEmpty
-                    pixels = self.pixelSnapshot?.liquifiedPatch(in: self.window, using: field, through: self.pixelBridge)
-                })
-            evaluatedInk = evaluation
-            if evaluation == nil { failed = true }
-        } else {
-            let field = LiquifyField(deformation)
-            fieldIsEmpty = field.isEmpty
-            elements = VectorWarp.mapping(original, through: field, selectedIDs: selectedIDs, poses: poses)
-            pixels = pixelSnapshot?.liquifiedPatch(in: window, using: field, through: pixelBridge)
-        }
-        failed = failed || (pixelSnapshot != nil && pixels == nil)
+        let field = LiquifyField(deformation)
+        let fieldIsEmpty = field.isEmpty
+        let elements = VectorWarp.mapping(original, through: field, selectedIDs: selectedIDs, poses: poses)
+        let pixels = pixelSnapshot?.liquifiedPatch(in: window, using: field, through: pixelBridge)
+        var failed = pixelSnapshot != nil && pixels == nil
         let changed = Set(zip(original, elements).compactMap { old, new in
             old.hasSameGeometry(as: new) ? nil : old.id
         })
         let shown = shown(elements)
-        var inkWindow = window
-        if let previousInk, let evaluatedInk {
-            let pairs = [(previousInk.ink.map(\.element), evaluatedInk.ink.map(\.element)),
-                         (previousInk.localEdits, evaluatedInk.localEdits)]
-            for (old, new) in pairs {
-                let ids = Set(zip(old, new).compactMap { $0.hasSameGeometry(as: $1) ? nil : $0.id })
-                inkWindow = inkWindow.union(VectorCanvas.paintedBounds(of: old.filter { ids.contains($0.id) }))
-                    .union(VectorCanvas.paintedBounds(of: new.filter { ids.contains($0.id) }))
-            }
-        } else {
-            let before = self.shown(original)
-            inkWindow = inkWindow.union(VectorCanvas.paintedBounds(of: before.filter { changed.contains($0.id) }))
-                .union(VectorCanvas.paintedBounds(of: shown.filter { changed.contains($0.id) }))
-        }
+        let before = self.shown(original)
+        var inkWindow = window.union(VectorCanvas.paintedBounds(of: before.filter { changed.contains($0.id) }))
+            .union(VectorCanvas.paintedBounds(of: shown.filter { changed.contains($0.id) }))
         if let size = pixelSnapshot?.size ?? canvasSize {
             inkWindow = inkWindow.insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: size))
         }
@@ -141,8 +94,7 @@ final class LiquifyProcedure {
         var presentation: CelContentPicture.RenderedWindow?
         if !window.isNull, !window.isEmpty, let size = pixelSnapshot?.size ?? canvasSize {
             let ink: CelContentPicture.Ink?
-            if let evaluatedInk { ink = .linked(evaluatedInk) }
-            else if renderSource != nil || !shown.isEmpty {
+            if renderSource != nil || !shown.isEmpty {
                 let source = renderSource ?? VectorCanvas(size: size).freeze(quality: .full)
                 ink = .ordinary(source: source, elements: shown, rewriting: changed.union(poses.keys))
             } else { ink = nil }

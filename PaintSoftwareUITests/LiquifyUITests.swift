@@ -241,62 +241,28 @@ final class LiquifyUITests: PaintUITestCase {
                        "the same ordinary dab must keep its painted coverage after relocation")
     }
 
-    func testLinkedFrameKeepsItsReshapeAfterColdReopenAndStillReadsAnEditedSource() throws {
+    /// Liquify is not allowed on an in-between (owner, Dec 4): a drag there says so and leaves the frame as it was.
+    func testLiquifyOnAnInBetweenIsRefusedWithANoticeAndLeavesThePicture() throws {
         let app = XCUIApplication()
         app.launchArguments.append("-uiTestSeedGuidedIntervals")
         XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 256, height: 256)), "seeded source drawings and two generated intervals")
         let canvas = app.otherElements["canvas.host"]
         app.buttons["timeline.onionSkinToggle"].tap()
-        let name = "Liquify " + UUID().uuidString.prefix(8)
-        let nameField = app.textFields["timeline.projectNameField"]
-        nameField.tap(); nameField.typeText(name + "\n")
-        // The authored seed has unsaved sensor positions; save/reopen first so the before/after
-        // picture comparison isolates Liquify from the source stroke codec's initial quantisation.
-        reopenSavedScene(app, named: name)
+        XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 5), "PREMISE: the in-between is current")
         let paper = paperRect(in: canvas)
         let region = paperPatch(canvas, paper, x: 0.6...0.85, y: 0.25...0.45)
         let before = readScreenNow(region).map(dark)
         XCTAssertGreaterThan(before.filter { $0 }.count, 10, "PREMISE: the linked black/red L is drawn")
-        attachScreenshot(app, "liquify-linked-before-gesture")
         app.buttons["toolbar.liquifyButton"].tap()
         canvas.coordinate(withNormalizedOffset: hostPoint(paper, 0.75, 0.36))
             .press(forDuration: 0.05,
                    thenDragTo: canvas.coordinate(withNormalizedOffset: hostPoint(paper, 0.58, 0.36)))
-        let changed = NSPredicate { _, _ in zip(self.readScreenNow(region).map(self.dark), before).filter { $0 != $1 }.count > 10 }
-        let changeResult = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: nil)], timeout: 15)
-        attachScreenshot(app, "liquify-linked-after-gesture")
-        if changeResult != .completed {
-            let state = XCTAttachment(string: app.debugDescription)
-            state.name = "liquify-linked-unchanged-hierarchy"; state.lifetime = .keepAlways; add(state)
-            app.buttons["toolbar.settingsButton"].tap()
-            let save = app.buttons["recorder.saveFlight"]
-            if save.waitForExistence(timeout: 5) { save.tap() }
-        }
-        XCTAssertEqual(changeResult, .completed, "The linked drawing must visibly change after the Liquify gesture")
-        let reshaped = readScreenNow(region).map(dark)
-        XCTAssertTrue(app.sliders["interpolate.tSlider"].exists, "Liquify must leave the frame linked and its Timing slider available")
-        attachScreenshot(app, "liquify-linked-reshaped")
-        reopenSavedScene(app, named: name)
-        let reopenedPaper = paperRect(in: canvas)
-        let reopenedRegion = paperPatch(canvas, reopenedPaper, x: 0.6...0.85, y: 0.25...0.45)
-        attachScreenshot(app, "liquify-linked-cold-reopen-before-compare")
-        let reopened = NSPredicate { _, _ in self.readScreenNow(reopenedRegion).map(self.dark) == reshaped }
-        wait(for: [XCTNSPredicateExpectation(predicate: reopened, object: nil)], timeout: 15)
-        app.otherElements["timeline.cel.0.2"].tap()
-        app.buttons["toolbar.brushButton"].tap()
-        setBrushColor(app, hex: "00C000")
-        // Keep the new source ink above the linked frame's taller dock and outside the Liquify field.
-        drawLine(on: canvas, from: hostPoint(reopenedPaper, 0.45, 0.12), to: hostPoint(reopenedPaper, 0.65, 0.12))
-        commitPendingShape(on: app)
-        app.otherElements["timeline.cel.0.3"].tap()
-        XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 5),
-                      "return to the linked drawing before checking its source ink")
-        assertAboveTheDock(app, canvas, dy: Double(hostPoint(reopenedPaper, 0, 0.14).dy),
-                           "the linked source-ink probe")
-        let newSourceInk = paperPatch(canvas, reopenedPaper, x: 0.60...0.80, y: 0.10...0.14)
-        let followed = NSPredicate { _, _ in self.readScreenNow(newSourceInk).contains { self.green($0) } }
-        wait(for: [XCTNSPredicateExpectation(predicate: followed, object: nil)], timeout: 15)
-        attachScreenshot(app, "liquify-linked-source-edit-follows")
+        let notice = app.staticTexts["canvasNotice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "the refusal is said, not silent")
+        XCTAssertEqual(notice.value as? String, "cannotLiquifyDerivedFrame")
+        attachScreenshot(app, "liquify-in-between-refused")
+        XCTAssertEqual(readScreenNow(region).map(dark), before, "the in-between's picture is unchanged")
+        XCTAssertTrue(app.sliders["interpolate.tSlider"].exists, "the frame stays an in-between")
     }
 
     func testThreeModesAndIndependentBrushSizePowerRestoreWithTheScene() throws {

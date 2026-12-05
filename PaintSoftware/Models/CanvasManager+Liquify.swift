@@ -7,8 +7,8 @@ struct HeldLiquify {
     let shown: LiveCelContentEdit?
 }
 
-/// One brush displacement gesture. The immutable starting display list/recipe is kept separately
-/// from the held definition, so every preview and the final commit start from the same ink.
+/// One brush displacement gesture. The immutable starting display list is kept separately from the held
+/// definition, so every preview and the final commit start from the same ink.
 struct LiquifySession {
     let projectID: UUID
     let layerID: UUID
@@ -19,9 +19,7 @@ struct LiquifySession {
     let oldRaster: RasterLayerTexture
     let oldBaked: RasterSource?
     let pixelSnapshot: CelPixelSnapshot?
-    let recipeSnapshot: LiquifyRecipeSnapshot?
     let elementsBefore: [VectorElement]
-    let recipeBefore: InterpolationRecipe?
     let rewriting: Set<UUID>
     let selectedIDs: Set<UUID>?
     let poses: [UUID: PoseMap]
@@ -53,6 +51,8 @@ extension CanvasManager {
               let index = displayedCelIndex(inLayer: layer, atFrame: currentFrame),
               layers[layer].kind.holdsPixels else { return nil }
         let cel = layers[layer].cels[index]
+        // Owner, Dec 4 (LIQUIFY.md §1): never on an interpolated in-between — liquify the keyframes instead.
+        guard cel.interpolation == nil else { raise(.cannotLiquifyDerivedFrame); return nil }
         let selected = selection?.objects.flatMap {
             $0.layerID == layerID && $0.celID == cel.id ? $0.elements : nil
         }
@@ -65,35 +65,19 @@ extension CanvasManager {
             guard selection.acts(onLayer: layerID, cel: cel.id), selection.isRegion else { return nil }
             return Self.layerSpacePath(selection.path, shownThrough: inkPose(forLayerID: layerID))
         }
-        var gesture = LiquifyDeformation(brush: profile.preset, size: size, power: profile.opacity,
-                                        mode: liquifyMode, seed: seed, samples: StrokeSamples(channels: .captured), selection: constraint)
+        let gesture = LiquifyDeformation(brush: profile.preset, size: size, power: profile.opacity,
+                                         mode: liquifyMode, seed: seed, samples: StrokeSamples(channels: .captured), selection: constraint)
         let placement = celContentPlacement(forLayerID: layerID)
         let base = placement.ink ?? .identity
         let poses = celPoseMaps(elements, layerID: layerID, celID: cel.id, atFrame: currentFrame)
             .mapValues { pose in pose.concatenating(base.inverse ?? .identity) }
             .filter { !$0.value.isIdentity }
-        if let recipe = cel.interpolation {
-            gesture.captures = InterpolationEvaluator.liquifyCaptures(recipe: recipe, content: interpolationContentProvider, subject: elements, guides: guideStrokes)
-        }
-        let pixelSnapshot = CelPixelSnapshot(cel: cel)
-        var recipeSnapshot: LiquifyRecipeSnapshot?
-        if let recipe = cel.interpolation, recipe.references.count >= 2 {
-            let span = CGFloat(recipe.references.count - 1)
-            let segment = min(max(Int((recipe.spacing.eased(recipe.t) * span).rounded(.down)), 0), recipe.references.count - 2)
-            var content: [CelRef: [VectorElement]] = [:]
-            for reference in recipe.references[segment...segment + 1] {
-                for ref in reference.cels { content[ref] = interpolationContentProvider(ref) }
-            }
-            recipeSnapshot = LiquifyRecipeSnapshot(recipe: recipe, content: content,
-                guides: guides(driving: recipe), options: interpolationOptions,
-                spans: inbetweenSpans(of: recipe, jobClass: .answer).spans)
-        }
         return LiquifySession(projectID: projectID, layerID: layerID, celID: cel.id, vector: cel.vector,
                               renderSource: cel.vector?.freeze(quality: .full),
                               sourceIdentity: CelContentIdentity(cel),
                               oldRaster: cel.raster, oldBaked: cel.bakedImage,
-                              pixelSnapshot: pixelSnapshot, recipeSnapshot: recipeSnapshot,
-                              elementsBefore: elements, recipeBefore: cel.interpolation,
+                              pixelSnapshot: CelPixelSnapshot(cel: cel),
+                              elementsBefore: elements,
                               rewriting: Set(ink.map(\.id)), selectedIDs: selected, poses: poses, placement: placement, gesture: gesture)
     }
 
@@ -106,16 +90,9 @@ extension CanvasManager {
         if let existing = prior?.requested, existing.window == session.window,
            existing.procedure?.deformation == session.gesture { return }
         session.tick += 1
-        var recipeSnapshot = session.recipeSnapshot
-        if let old = recipeSnapshot {
-            var recipe = old.recipe
-            recipe.deformations.append(session.gesture)
-            recipeSnapshot = LiquifyRecipeSnapshot(recipe: recipe, content: old.content, guides: old.guides,
-                                                  options: old.options, spans: old.spans)
-        }
         let procedure = LiquifyProcedure(deformation: session.gesture,
             selectedIDs: session.selectedIDs, poses: session.poses,
-            pixelSnapshot: session.pixelSnapshot, window: session.window, recipeSnapshot: recipeSnapshot,
+            pixelSnapshot: session.pixelSnapshot, window: session.window,
             canvasSize: session.oldRaster.size, renderSource: session.renderSource, placement: session.placement)
         let edit = LiveCelContentEdit(layerID: session.layerID, celID: session.celID,
             vectorCanvas: session.vector, pixelSnapshot: session.pixelSnapshot,
@@ -179,8 +156,7 @@ extension CanvasManager {
                 }
             }
             let pixelsChanged = resolved.pixels?.changed == true
-            let recipeChanged = session.recipeBefore != nil && !resolved.fieldIsEmpty
-            guard pixelsChanged || !resolved.changed.isEmpty || recipeChanged else {
+            guard pixelsChanged || !resolved.changed.isEmpty else {
                 return { [weak self] in
                     if self?.requestedLiquifyEdit?.procedure === procedure { self?.endLiveEdit() }
                 }
@@ -206,9 +182,6 @@ extension CanvasManager {
                 return CelVectorChange(canvas: canvas, before: session.elementsBefore,
                                        after: resolved.elements, rewriting: resolved.changed)
             }
-            let recipe = session.recipeBefore.flatMap { before in
-                procedure.recipeSnapshot.map { CelRecipeChange(before: before, after: $0.recipe) }
-            }
             cel.raster = raster
             cel.bakedImage = baked
             if let vector {
@@ -217,7 +190,6 @@ extension CanvasManager {
                                          changedInk: nil, rewriting: vector.rewriting)
                 cel.vector = prepared
             }
-            if let recipe { cel.interpolation = recipe.after }
             staging[session.celID] = cel
             return { [weak self] in
                 guard let self,
@@ -228,7 +200,7 @@ extension CanvasManager {
                       CelContentIdentity(self.layers[layer].cels[at]) == session.sourceIdentity else { return }
                 self.registerUndoableCelChange(layerID: session.layerID, celID: session.celID,
                     oldRaster: session.oldRaster, oldBaked: session.oldBaked, newRaster: raster, newBaked: baked,
-                    vector: vector, recipe: recipe, label: .liquify)
+                    vector: vector, label: .liquify)
                 self.endLiveEdit { self.onLivePictureWillLand?(.liquify(held)) }
             }
         }

@@ -13,9 +13,9 @@ final class LiquifyLogicTests: XCTestCase {
             samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly), selection: selection)
     }
 
-    private func stroke(_ points: [CGPoint], group: UUID? = nil) -> VectorStroke {
+    private func stroke(_ points: [CGPoint]) -> VectorStroke {
         VectorStroke(brush: TestBrushes.hardRound, color: black, size: 5, opacity: 1,
-                     samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly), motionGroupID: group)
+                     samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly))
     }
 
     func testPushMovesAlongTheUnscatteredWalk() {
@@ -477,90 +477,6 @@ final class LiquifyLogicTests: XCTestCase {
                       "preview and commit must replace both original and moved ink")
     }
 
-    private func recipe(groups: [MotionGroupBinding] = []) -> InterpolationRecipe {
-        let layer = UUID()
-        return InterpolationRecipe(references: [InterpolationReference(layerID: layer, celID: UUID()),
-                                               InterpolationReference(layerID: layer, celID: UUID())], t: 0.5, groups: groups)
-    }
-
-    func testLinkedFrameRestampsMappedPointsAndStillReadsItsSource() throws {
-        var ink = VectorStroke(brush: BrushLibrary.streaky, color: black, size: 28, opacity: 0.72,
-            samples: StrokeSamples(points: [CGPoint(x: 20, y: 72), CGPoint(x: 150, y: 72)]), seed: 71)
-        var linked = recipe()
-        var edit = gesture(points: [CGPoint(x: 70, y: 72), CGPoint(x: 70, y: 104)])
-        edit.captures = InterpolationEvaluator.liquifyCaptures(recipe: linked, content: { _ in [.stroke(ink)] })
-        linked.deformations = [edit]
-        let saved = try JSONEncoder().encode(linked)
-        linked = try JSONDecoder().decode(InterpolationRecipe.self, from: saved)
-        let first = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: linked, at: 0.5,
-            content: { _ in [.stroke(ink)] })?.keyA.first?.stroke)
-        XCTAssertNotEqual(first.samples, ink.samples)
-        XCTAssertNil(first.placement)
-        XCTAssertEqual(first.size, ink.size)
-        XCTAssertEqual(first.seed, ink.seed)
-        let ordinary = VectorStroke(brush: first.brush, color: first.color, size: ink.size,
-            opacity: ink.opacity, samples: first.samples, seed: ink.seed)
-        XCTAssertEqual(try rendered(first), try rendered(ordinary))
-        ink.color = CodableColor(red: 0.9, green: 0.1, blue: 0.2, alpha: 1)
-        let later = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: linked, at: 0.5,
-            content: { _ in [.stroke(ink)] })?.keyA.first?.stroke)
-        XCTAssertEqual(later.color, ink.color, "the point-only recipe still reads its current source drawing")
-        XCTAssertEqual(later.samples, first.samples)
-        XCTAssertNotEqual(try rendered(later), try rendered(first))
-    }
-
-    func testTwoMotionGroupsBothReceiveTheCrossingGesture() throws {
-        let a = UUID(), b = UUID()
-        let rest = Lattice(covering: [.zero, CGPoint(x: 160, y: 160)], targetCellSize: 40, padding: 1)
-        var recipe = recipe(groups: [MotionGroupBinding(groupID: a, lattices: [rest, rest]),
-                                    MotionGroupBinding(groupID: b, lattices: [rest, rest])])
-        var edit = gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)])
-        edit.captures = InterpolationEvaluator.liquifyCaptures(recipe: recipe)
-        recipe.deformations = [edit]
-        let ink = [VectorElement.stroke(stroke([CGPoint(x: 30, y: 64), CGPoint(x: 120, y: 64)], group: a)),
-                   .stroke(stroke([CGPoint(x: 30, y: 70), CGPoint(x: 120, y: 70)], group: b))]
-        let result = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: { _ in ink }))
-        XCTAssertEqual(result.keyA.count, 2, "both groups' ink must remain in the picture")
-        for element in result.keyA {
-            guard case .stroke(let ink) = element else { return XCTFail("expected ink") }
-            XCTAssertGreaterThan(ink.samples.positions.map(\.y).max() ?? 0, ink.motionGroupID == a ? 67 : 73,
-                                 "a crossing Liquify stroke must not silently choose only the nearest motion group")
-        }
-    }
-
-    func testNonparticipatingGroupKeepsItsStoredSpine() throws {
-        let a = UUID(), b = UUID()
-        let rest = Lattice(covering: [.zero, CGPoint(x: 160, y: 160)], targetCellSize: 40, padding: 1)
-        var recipe = recipe(groups: [MotionGroupBinding(groupID: a, lattices: [rest, rest]),
-                                    MotionGroupBinding(groupID: b, lattices: [rest, rest])])
-        var edit = gesture(); edit.captures = [.init(groupID: a, lattice: rest)]
-        recipe.deformations = [edit]
-        let ink = stroke([CGPoint(x: 30, y: 64), CGPoint(x: 120, y: 64)], group: b)
-        let result = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: { _ in [.stroke(ink)] }))
-        guard case .stroke(let unchanged) = result.keyA[0] else { return XCTFail("expected ink") }
-        XCTAssertEqual(unchanged.samples, ink.samples, "a field captured for another group must not deform or densify this group's ink")
-    }
-
-    func testCaptureGeometrySurvivesLatticeExpansion() throws {
-        let id = UUID()
-        let rest = Lattice(covering: [.zero, CGPoint(x: 160, y: 160)], targetCellSize: 40, padding: 1)
-        var recipe = recipe(groups: [MotionGroupBinding(groupID: id, lattices: [rest, rest])])
-        var edit = gesture(); edit.captures = InterpolationEvaluator.liquifyCaptures(recipe: recipe)
-        recipe.deformations = [edit]
-        let ink = stroke([CGPoint(x: 30, y: 64), CGPoint(x: 120, y: 64)])
-        let before = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: { _ in [.stroke(ink)] }))
-        var untouched = recipe; untouched.deformations = []
-        let control = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: untouched, at: 0.5, content: { _ in [.stroke(ink)] }))
-        recipe.groups[0].lattices = recipe.groups[0].lattices.map { $0.expanded(toContain: [CGPoint(x: -500, y: -500)]).lattice }
-        let after = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: { _ in [.stroke(ink)] }))
-        let size = CGSize(width: 160, height: 160)
-        let a = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: before.keyA).render())).cgImage)
-        let b = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: after.keyA).render())).cgImage)
-        let unreshaped = try XCTUnwrap((try XCTUnwrap(VectorCanvas(size: size, elements: control.keyA).render())).cgImage)
-        XCTAssertNotEqual(CanvasFixture.rgbaBytes(a), CanvasFixture.rgbaBytes(unreshaped), "the retained capture must actually reshape the picture")
-        XCTAssertEqual(CanvasFixture.rgbaBytes(a), CanvasFixture.rgbaBytes(b), "immutable capture geometry cannot depend on recipe lattice cell indices")
-    }
-
     func testLocalFillMovementPreservesDistantBezierCommandsExactly() throws {
         let path = CGMutablePath()
         path.addRect(CGRect(x: 20, y: 64, width: 100, height: 25))
@@ -586,18 +502,6 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(result.1, original.1, "every distant control point must stay exact")
     }
 
-    func testCapturedSupportIncludesBilinearGridEdgeExtrema() throws {
-        var lattice = Lattice(cols: 2, rows: 2, restOrigin: .zero, restCellSize: 100)
-        lattice.vertices[4] = CGPoint(x: 145, y: 125)
-        var definition = gesture(.expand, points: [CGPoint(x: 35, y: 105)])
-        definition.size = 30
-        let field = LiquifyField(definition)
-        let capture = LiquifyDeformation.Capture(groupID: UUID(), lattice: lattice)
-        let support = try XCTUnwrap(definition.restBounds(capture: capture, using: field))
-        let point = lattice.warpToRest(lattice.embedInCurrent([CGPoint(x: 20, y: 105)]))[0]
-        XCTAssertTrue(support.contains(point), "an intersected cell edge can reach past the field box's inverse corners")
-    }
-
     func testUnreachedCurveControlsStayExactWhenAnotherFillComponentMoves() throws {
         let path = CGMutablePath()
         path.move(to: CGPoint(x: 20, y: 200))
@@ -621,23 +525,6 @@ final class LiquifyLogicTests: XCTestCase {
             "control points in the brush cannot bend an actual curve that never enters it")
     }
 
-    func testDerivedRegionSelectionLimitsTheStoredFieldAndItsDestination() throws {
-        let inside = stroke([CGPoint(x: 70, y: 60), CGPoint(x: 74, y: 70)])
-        let outside = stroke([CGPoint(x: 80, y: 60), CGPoint(x: 100, y: 70)])
-        var recipe = recipe()
-        let selection = CGPath(rect: CGRect(x: 60, y: 50, width: 15, height: 30), transform: nil)
-        var selected = gesture(.expand, points: [CGPoint(x: 64, y: 64)], selection: selection)
-        selected.captures = InterpolationEvaluator.liquifyCaptures(recipe: recipe, content: { _ in [.stroke(inside), .stroke(outside)] })
-        recipe.deformations = [selected]
-        let decoded = try JSONDecoder().decode(InterpolationRecipe.self, from: JSONEncoder().encode(recipe))
-        let result = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: decoded, at: 0.5, content: { _ in [.stroke(inside), .stroke(outside)] }))
-        guard case .stroke(let a) = result.keyA[0], case .stroke(let b) = result.keyA[1] else { return XCTFail("expected linked ink") }
-        XCTAssertNotEqual(a.samples, inside.samples, "selected linked ink moves after the field is reopened")
-        XCTAssertTrue(a.samples.positions.allSatisfy { selection.contains($0) }, "the shown result remains within the selection")
-        XCTAssertEqual(b.samples, outside.samples, "unselected linked ink stays exact")
-        XCTAssertEqual(decoded.references, recipe.references, "the selection must not detach source links")
-    }
-
     func testRepeatedStrongPatternedGesturesRemainReversibleAtSelectionEdges() {
         let selection = CGPath(rect: CGRect(x: 48, y: 35, width: 44, height: 65), transform: nil)
         let fields = [LiquifyMode.push, .expand, .twirl].map {
@@ -657,67 +544,6 @@ final class LiquifyLogicTests: XCTestCase {
                 if !selection.contains(original) { XCTAssertEqual(shown, original, "outside pixels remain exact") }
                 else { XCTAssertTrue(selection.contains(shown), "movement cannot leak through the selected edge") }
             }
-        }
-    }
-
-    func testCaptureOccurrenceLineageSurvivesSplitMergeAndNewInkRules() {
-        let a = UUID(), b = UUID(), replacement = UUID(), split = UUID()
-        let ref = CelRef(layerID: UUID(), celID: UUID())
-        let oldA = LiquifyDeformation.InkID(kind: .source, elementID: UUID(), reference: ref)
-        let oldB = LiquifyDeformation.InkID(kind: .source, elementID: UUID(), reference: ref)
-        let newcomers = [LiquifyDeformation.InkID(kind: .source, elementID: UUID(), reference: ref),
-                         .init(kind: .subject, elementID: UUID())]
-        let grid = Lattice(cols: 1, rows: 1, restOrigin: .zero, restCellSize: 100)
-        let captures: [LiquifyDeformation.Capture] = [.init(groupID: a, lattice: grid, inkIDs: [oldA]), .init(groupID: b, lattice: grid, inkIDs: [oldB])]
-        func resolver(_ members: [LiquifyDeformation.Membership]) -> LiquifyDeformation.CaptureResolver {
-            .init(captures: captures, members: members)
-        }
-        let merged = resolver([.init(id: oldA, groupID: replacement), .init(id: oldB, groupID: replacement)])
-        XCTAssertEqual(merged.capture(for: oldA, groupID: replacement)?.groupID, a, "merged ink retains its own original capture")
-        XCTAssertEqual(merged.capture(for: oldB, groupID: replacement)?.groupID, b, "two old lineages must not be mapped through one capture")
-        for new in newcomers {
-            XCTAssertNil(merged.capture(for: new, groupID: replacement), "new source or subject ink in an ambiguous merge inherits no arbitrary history")
-        }
-        let unique = resolver([.init(id: oldA, groupID: split)])
-        XCTAssertEqual(unique.capture(for: oldA, groupID: split)?.groupID, a, "splitting and re-registering preserves existing ink")
-        for new in newcomers {
-            XCTAssertEqual(unique.capture(for: new, groupID: split)?.groupID, a, "source and subject ink inherit one unambiguous replacement lineage")
-            XCTAssertEqual(unique.capture(for: new, groupID: b)?.groupID, b, "source and subject ink inherit a surviving group")
-        }
-        XCTAssertEqual(resolver([]).capture(for: oldA, groupID: nil)?.groupID, a, "deleting a group cannot erase the old ink's reshape")
-    }
-
-    func testClonedSourceCelOccurrencesDoNotAliasAndEncodingIsCanonical() throws {
-        let element = UUID(), layer = UUID(), a = UUID(), b = UUID()
-        let first = LiquifyDeformation.InkID(kind: .source, elementID: element, reference: .init(layerID: layer, celID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!))
-        let clone = LiquifyDeformation.InkID(kind: .source, elementID: element, reference: .init(layerID: layer, celID: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!))
-        let grid = Lattice(cols: 1, rows: 1, restOrigin: .zero, restCellSize: 100)
-        let capture = LiquifyDeformation.Capture(groupID: a, lattice: grid, inkIDs: [first, clone])
-        let reordered = LiquifyDeformation.Capture(groupID: a, lattice: grid, inkIDs: Set([clone, first]))
-        let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
-        XCTAssertEqual(try encoder.encode(capture), try encoder.encode(reordered), "set order must not change persisted bytes or cache identity")
-        let resolver = LiquifyDeformation.CaptureResolver(captures: [.init(groupID: a, lattice: grid, inkIDs: [first]), .init(groupID: b, lattice: grid, inkIDs: [clone])], members: [])
-        XCTAssertEqual(resolver.capture(for: first, groupID: nil)?.groupID, a)
-        XCTAssertEqual(resolver.capture(for: clone, groupID: nil)?.groupID, b, "copied UUIDs in another cel must retain their own lineage")
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(capture)) as? [String: Any])
-        let encodedMembers = try XCTUnwrap(object["inkIDs"] as? [[String: Any]])
-        let orderedReferences = encodedMembers.compactMap { ($0["reference"] as? [String: Any])?["celID"] as? String }
-        XCTAssertEqual(orderedReferences, [first.reference!.celID.uuidString, clone.reference!.celID.uuidString],
-            "saved occurrence order must be canonical, independent of Set iteration")
-        for missing in ["groupID", "lattice", "inkIDs"] {
-            var broken = object; broken.removeValue(forKey: missing)
-            XCTAssertThrowsError(try JSONDecoder().decode(LiquifyDeformation.Capture.self,
-                from: JSONSerialization.data(withJSONObject: broken)), "required current capture metadata cannot disappear")
-        }
-        var duplicate = object; duplicate["inkIDs"] = [encodedMembers[0], encodedMembers[0]]
-        XCTAssertThrowsError(try JSONDecoder().decode(LiquifyDeformation.Capture.self,
-            from: JSONSerialization.data(withJSONObject: duplicate)), "a duplicate occurrence cannot collapse silently")
-        for source in [true, false] {
-            var invalid = encodedMembers[0]
-            if source { invalid.removeValue(forKey: "reference") } else { invalid["kind"] = "local" }
-            var broken = object; broken["inkIDs"] = [invalid]
-            XCTAssertThrowsError(try JSONDecoder().decode(LiquifyDeformation.Capture.self,
-                from: JSONSerialization.data(withJSONObject: broken)), "source requires a cel; local ink cannot claim one")
         }
     }
 
@@ -846,58 +672,6 @@ final class LiquifyLogicTests: XCTestCase {
             XCTAssertEqual(fixed.point, CGPoint(x: 3, y: 4))
             XCTAssertEqual(fixed.evaluations, 1)
         }
-    }
-
-    func testLocalInkDrawnAfterLongPushLandsAtPenAndOnlyLaterGesturesAffectIt() throws {
-        var recipe = recipe()
-        let original = stroke([CGPoint(x: 3026.75, y: 1965.5)])
-        let provider: InterpolationEvaluator.ContentProvider = { _ in [.stroke(original)] }
-        var first = gesture(brush: BrushLibrary.streaky,
-            points: [CGPoint(x: 3000, y: 2000), CGPoint(x: 3500, y: 2000)])
-        first.captures = InterpolationEvaluator.liquifyCaptures(recipe: recipe, content: provider)
-        recipe.deformations = [first]
-        let pen = CGPoint(x: 3141.5, y: 1965.5)
-        let plan = try XCTUnwrap(InterpolationEvaluator.planLocalEdit(recipe: recipe, at: 0.5, points: [pen]),
-            "a prior ill-conditioned forward map must not reject a new local brush mark")
-        recipe.localEdits = [.init(stroke: stroke(plan.restPoints))]
-        let before = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: provider)?.localEdits.first?.stroke?.samples.positions.first)
-        XCTAssertEqual(before.x, pen.x, accuracy: 0.00000001, "old gestures cannot reshape a mark that did not exist then")
-        XCTAssertEqual(before.y, pen.y, accuracy: 0.00000001)
-        var later = gesture(.expand, points: [CGPoint(x: pen.x - 10, y: pen.y)])
-        later.captures = InterpolationEvaluator.liquifyCaptures(recipe: recipe, content: provider)
-        recipe.deformations.append(later)
-        let after = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: provider)?.localEdits.first?.stroke?.samples.positions.first)
-        XCTAssertGreaterThan(after.x, before.x, "a later Liquify gesture captures and moves the local mark normally")
-    }
-
-    func testLocalPenPositionDoesNotReplayGesturesThatPrecedeItsBirth() throws {
-        var recipe = recipe()
-        let ink = stroke([CGPoint(x: 30, y: 64), CGPoint(x: 120, y: 64)])
-        let provider: InterpolationEvaluator.ContentProvider = { _ in [.stroke(ink)] }
-        var first = gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)])
-        first.captures = InterpolationEvaluator.liquifyCaptures(recipe: recipe, content: provider)
-        var second = gesture(.twirl, points: [CGPoint(x: 64, y: 70)])
-        second.captures = first.captures
-        recipe.deformations = [first, second]
-        let pen = CGPoint(x: 70, y: 72)
-        let plan = try XCTUnwrap(InterpolationEvaluator.planLocalEdit(recipe: recipe, at: 0.5, points: [pen]))
-        var stored = stroke(plan.restPoints); stored.visibilityThreshold = 0.5
-        recipe.localEdits = [.init(stroke: stored)]
-        let result = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5, content: provider))
-        let shown = try XCTUnwrap(result.localEdits.first?.stroke?.samples.positions.first)
-        XCTAssertLessThan(hypot(shown.x - pen.x, shown.y - pen.y), 0.005, "drawing after two reshapes must land at the pen, without replaying gestures made before this mark existed")
-        XCTAssertNil(first.captures.first?.groupID)
-        XCTAssertFalse(first.captures.first?.inkIDs.isEmpty ?? true, "unbound ink needs a scoped identity capture for future resize conjugation")
-    }
-
-    func testRecipeFingerprintAndPackedGestureRoundTripIncludeDeformation() throws {
-        var original = recipe()
-        let key = original.contentFingerprint
-        original.deformations = [gesture(.twirl, power: 0.37, brush: BrushLibrary.streaky,
-            points: [CGPoint(x: 64.125, y: 65.375), CGPoint(x: 79.8125, y: 91.03125)])]
-        let decoded = try JSONDecoder().decode(InterpolationRecipe.self, from: JSONEncoder().encode(original))
-        XCTAssertNotEqual(original.contentFingerprint, key, "the bake must become dirty when a linked frame is reshaped")
-        XCTAssertEqual(decoded.deformations, original.deformations, "saved field, captured brush and precise samples must survive reopen")
     }
 
     func testLiquifyProfileIsIndependentAndRestoresWithTheScene() throws {
@@ -1211,10 +985,4 @@ final class LiquifyLogicTests: XCTestCase {
         procedure.didPresent()
         XCTAssertEqual(manager.history.undoStack.count, 1, "late rendering after snapshot cannot add another write")
     }
-}
-
-private extension InterpolationEvaluator.Evaluation {
-    /// Key A's elements as shown — these fixtures read the same ink for both keys, so the first half
-    /// of the one display list (TODO 40 step 3: no forward set any more).
-    var keyA: [VectorElement] { ink.prefix(ink.count / 2).map(\.element) }
 }
