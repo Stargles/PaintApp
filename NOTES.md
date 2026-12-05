@@ -30,18 +30,22 @@ test listed with its reason in the evidence folder. Steps 3–5 merge together; 
 ## 5. Live hypotheses and open problems (step 4 scoping, from grep, not yet proven)
 - `recipe.groups: [MotionGroupBinding]` is still read by Reproject (`registerReprojection`, CanvasManager+Interpolation
   ~:728/:932), local edits (`InterpolationEvaluator.planLocalEdit`, `warpedLocalEdits`), Liquify-at-t captures
-  (`LiquifyDeformation`, `deformedShown`), canvas resize's lattice conjugation, and `isWellFormed`. Step 5
-  re-bases local edits and Liquify onto the new motion; §4.3 keeps Reproject ("lines matched to key A's lines").
+  (`LiquifyDeformation`, `deformedShown`; Liquify at t is being ruled out, see below), canvas resize's lattice
+  conjugation, and `isWellFormed`. Step 5 re-bases local edits onto the new motion; §4.3 keeps Reproject ("lines matched to key A's lines").
   So step 4 can remove the *groups* (MotionGroup, motionGroupID, tagging, solo/hide/arm, overlay, chips,
   MotionGrouping.swift, registerGroups, tier 0 `StrokeCorrespondence`/pairings) and the old guides (GuideStroke,
   GuidePath, GuideOverlayView, GuideRow, handles, link/duplicate, per-guide spacing chart, recipe/binding
   `guideIDs`, per-group `spacing`), but the one whole-frame lattice track those three paths ride must survive
-  until step 5 replaces it. Decide its shape (keep one binding without a group id, or a plain `[Lattice]`
+  until step 5 replaces it (if Liquify-at-t goes, only Reproject and local edits need it). Decide its shape (keep one binding without a group id, or a plain `[Lattice]`
   track) — do not leave a `groupID` that names nothing (AGENTS.md "remove cleanly").
 - 37 files mention `MotionGroup`, 22 `GuideStroke`, 18 `motionGroupID` (both targets). `SceneRecording` records
   groups/guides; `SceneRecordingLogicTests` fails on a `ProjectManifest` field it does not hold, so manifest
   removals need the recorder updated in the same change.
 - `Guide*UITests` are a different feature (drawing guides) and stay (§6).
+- From Liquify L2 (`tmp/dec5-liq2`, not merged): Liquify is not allowed on in-betweens (LIQUIFY.md §1; L2
+  refuses with `.cannotLiquifyDerivedFrame`), so step 5 re-bases local edits only (doc §4.3/§7 corrected here).
+  Evaluator code that may be dead after step 3 — remove in step 4 if so: `liquifyCaptures`, `composite(window:)`,
+  `didApplyDeformation`, and the Liquify branch of `deformedShown`. Coordinate with L2's branch if it touches them.
 
 ## 6. Gotchas
 - Build from the worktree, Bash sandbox disabled; actool cannot read ~/Desktop.

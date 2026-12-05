@@ -361,10 +361,11 @@ engine needs nothing new in the scene:
   per-group `spacing` override. The document loses `motionGroups` and `guideStrokes`; strokes lose
   `motionGroupID` (§6).
 - **Kept**: `spacing` (the frame's easing), `localEdits` (drawing at an in-between: an edit stroke is
-  carried by the nearest line's motion, as it is carried by the lattice today), `deformations`
-  (Liquify at *t*; re-based from group lattices onto the piece motion, §6), Commit, and Reproject (the
+  carried by the nearest line's motion, as it is carried by the lattice today), Commit, and Reproject (the
   drawn cel's lines are matched to key A's lines and ride their motion, instead of being registered
   through a lattice).
+- **Not kept: Liquify at *t*.** The owner ruled (Dec 4, LIQUIFY.md §1) that Liquify is not allowed on
+  in-betweens; Liquify L2 refuses it (`.cannotLiquifyDerivedFrame`). The artist liquifies the keys.
 
 ### 4.4 How scrub stays near real time (SCHEDULER.md)
 
@@ -461,8 +462,8 @@ memory APIs it replaces (building on today's APIs would mean redoing the step af
 4. **Removal** (§6): groups, grouping, tier 0, the old guides, their UI and tests (no migration, R6);
    scene recording updated (`SceneRecordingLogicTests` will demand it). Touches
    `CanvasManager+Interpolation.swift` and the interpolation tests 18 edits. — **M**
-5. **Local edits and Liquify at *t*** re-based onto the new motion (fact 8's capture becomes a capture of
-   the piece's rigid-ink solve). Needs step 3. — **M**
+5. **Local edits** re-based onto the new motion (an edit stroke rides the nearest line's rigid-ink solve).
+   Liquify at *t* is not re-based: it is not allowed on in-betweens (LIQUIFY.md §1). Needs step 3. — **M**
 6. **Guide tool and overlay** (R4): draw from the object in key A to where it lands, onion skin on,
    stylus timestamps kept; the overlay on the canvas. UI in `CanvasView` and
    `CanvasManager+Interpolation.swift`. — **M**
