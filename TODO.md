@@ -77,6 +77,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    are matched (artist's own colours, never auto-assigned); no separate Link tool. Per-part easing: "no idea" — agent decides.
    **Design final, Dec 4: docs/INTERPOLATION_V2.md** (prototype ~/PaintWork/dec4-interp-research/proto/). Steps 1–2 (engine
    core, guide engine: new files under Engine/Inbetween/) build on main now; steps 3–8 wait for TODO 18's merge.
+   **Steps 1–2 merged Dec 4 (`fc2a3e45`)**: `Engine/Inbetween/` + 23 `InbetweenEngineLogicTests` (mutation-checked), keys exact
+   at t = 0/1, arm 4.46 px, generate 11/31/184 ms and scrub 1.8 ms a step at 8/100/1,000 strokes (MEASURED Mac, -O); nothing
+   in the app calls it yet. **Step 3 (swap the evaluator behind the seam) next**, on 18's Scheduler/WorkLedger/MemoryBudget.
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
