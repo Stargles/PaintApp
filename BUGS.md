@@ -1,5 +1,12 @@
 # Known Issues
 
+## Playcheck's HSV bound (30 s) is missed on a loaded Mac, origin/main too — December5
+`PlaycheckGateUITests.swift:225`, every frame baked again under HSV within 30 s, MEASURED on this Mac with other sessions
+building (0–50 % idle): origin/main `b249f729` 34.2 s (RED); the landing branch 41.7 s (RED, a second simulator running
+UI tests beside it) and 27.1 s (GREEN); 17.1 s on a quieter run earlier the same day. The same run's
+`6 quick strokes` also went red once on `watched=0` (InkContinuity's entry). A simulator's bake time is the Mac's load,
+not the app's; the bound needs the run's CPU idle beside it, or the iPad.
+
 ## InkContinuity is flaky on origin/main: setup's blend menu item, and a stroke not watched — December5
 Three interleaved runs of the whole class (Debug): origin/main `b249f729` red 2 of 3, the landing branch red 2 of 3. Four of
 the four reds are one of two failures, and both hit main:
