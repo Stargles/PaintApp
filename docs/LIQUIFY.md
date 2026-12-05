@@ -179,7 +179,7 @@ All INFERRED until build step L6 measures them on the device; arithmetic shown.
   side is the brush walk (unchanged from today's live ink) and command encoding.
 - **Live vector work per dab.** Forward-map the points inside the dab's box: proportional to ink under the brush,
   independent of stroke length; the re-render is the changed strokes' painted bounds, as for any held vector edit.
-- **`warpThroughMap` itself** (L1, MEASURED 2026-12-05, `WarpThroughMapBench`, simulator on the Mac's GPU, Release
+- **`warpThroughMap` itself** (L1, MEASURED 2026-12-05, `WarpThroughMapBench`, simulator on the Mac's GPU, Debug
   of the test bundle, CPU 59–64 % idle, four warm samples): a 5000² destination through a map written everywhere
   (100 tiles, 200 MiB) is **4.4–7.7 ms** commit-to-completion; one 512² lift tile 1.2–6.7 ms, which is the command
   buffer's round trip, not the resample. The simulator's GPU clock read 0.11 ms for the full frame — not credible,
