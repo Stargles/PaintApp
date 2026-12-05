@@ -109,6 +109,10 @@ final class LiquifyUITests: PaintUITestCase {
         witness.lifetime = .keepAlways
         add(witness)
         XCTAssertLessThanOrEqual(try passes(app) - beforePasses, 10, "a brush tick must not publish the whole scene")
+        let gesture = try XCTUnwrap(gestureTrace(canvas), "the Liquify drag left a gesture trace: \(canvas.value ?? "nil")")
+        XCTAssertEqual(gesture.role, "liquify")
+        XCTAssertGreaterThan(gesture.frames, 0, "live Liquify pictures reached the screen while the pen was down")
+        XCTAssertGreaterThan(gesture.ringDiameter, 0, "Liquify drew no size circle under the pen (LIQUIFY.md §7)")
         let committed = NSPredicate { _, _ in
             let pixels = self.readScreenNow(region).map(self.dark)
             return moved(pixels) && Array(pixels.suffix(outside.count)) == outsideBefore
