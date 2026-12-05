@@ -36,32 +36,19 @@ final class InbetweenPicturesBench: PaintUITestCase {
         app.buttons["timeline.onionSkinToggle"].tap()
         for t in [0.25, 0.5, 0.75] {
             slider.adjust(toNormalizedSliderPosition: CGFloat(t))
-            let shot = settled(canvas)
+            // The frame lands off the main thread a moment after the slider moves: two reads that agree.
+            let png = settled(timeout: 15) { canvas.screenshot().pngRepresentation }
             let name = String(format: "%@-t%.2f", scene, t)
-            try shot.pngRepresentation.write(to: folder.appendingPathComponent(name + ".png"))
-            let attachment = XCTAttachment(screenshot: shot)
+            try png.write(to: folder.appendingPathComponent(name + ".png"))
+            let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
             attachment.name = name + " (slider \(slider.value ?? "?"))"
             attachment.lifetime = .keepAlways
             add(attachment)
-            let pixels = try XCTUnwrap(ScreenshotPixels(shot.image))
+            let pixels = try XCTUnwrap(ScreenshotPixels(try XCTUnwrap(UIImage(data: png))))
             let inked = stride(from: 0.1, through: 0.9, by: 0.02).flatMap { x in
                 stride(from: 0.1, through: 0.9, by: 0.02).map { y in pixels.pixel(normalizedX: x, normalizedY: y) }
             }.filter { isInk($0) }.count
             XCTAssertGreaterThan(inked, 5, "\(name): the in-between is a drawing, not blank paper")
         }
-    }
-
-    /// The canvas once two looks a second apart agree: the span builds off the main thread and the
-    /// frame lands a moment after the slider moves.
-    private func settled(_ canvas: XCUIElement, timeout: TimeInterval = 15) -> XCUIScreenshot {
-        let deadline = Date().addingTimeInterval(timeout)
-        var last = canvas.screenshot()
-        while Date() < deadline {
-            Thread.sleep(forTimeInterval: 1)
-            let next = canvas.screenshot()
-            if next.pngRepresentation == last.pngRepresentation { return next }
-            last = next
-        }
-        return last
     }
 }

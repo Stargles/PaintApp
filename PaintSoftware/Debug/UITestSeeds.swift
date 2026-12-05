@@ -670,7 +670,8 @@ enum UITestSeeds {
                 let projected = corners.map { x, y, z -> CGPoint in
                     let rx = x * cos(angle) + z * sin(angle), rz = -x * sin(angle) + z * cos(angle)
                     let ry = y * cos(tilt) - rz * sin(tilt)
-                    return CGPoint(x: size.width * (0.5 + rx * 0.16), y: size.height * (0.5 + ry * 0.16))
+                    // In the top half of the paper: the interpolate bar covers the rest at fit zoom.
+                    return CGPoint(x: size.width * (0.5 + rx * 0.11), y: size.height * (0.24 + ry * 0.11))
                 }
                 let edges = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
                 return edges.map { stroke([projected[$0.0], projected[$0.1]]) }
@@ -679,8 +680,8 @@ enum UITestSeeds {
         case "arm":
             // Shoulder, elbow, wrist and a three-finger hand; the shoulder holds, the elbow bends.
             func arm(_ bend: CGFloat) -> [VectorStroke] {
-                let shoulder = CGPoint(x: size.width * 0.25, y: size.height * 0.35)
-                let upper = size.width * 0.22, fore = size.width * 0.2, w = size.width * 0.03
+                let shoulder = CGPoint(x: size.width * 0.25, y: size.height * 0.12)
+                let upper = size.width * 0.22, fore = size.width * 0.18, w = size.width * 0.03
                 let a0: CGFloat = 0.15, a1 = a0 + bend
                 let elbow = CGPoint(x: shoulder.x + upper * cos(a0), y: shoulder.y + upper * sin(a0))
                 let wrist = CGPoint(x: elbow.x + fore * cos(a1), y: elbow.y + fore * sin(a1))
