@@ -40,7 +40,7 @@ the iPad**, not the merge. A loss it finds is fixed on main before anything is i
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **18** scheduler/memory — merged `d540267e`; staging waits on steady memory, plain bake and refusals (then its sweep and "good state" bar); **20** layer order paused per the ruling..
+- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; staging waits for the full UI suite (then its sweep and "good state" bar); **20** layer order paused per the ruling..
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium. The Dec 4 full run (iPad 9 sim) had 35 that fail
   on main too; **20 fixed Dec 4** (`00cdcae0`: Select panel and colour wheels were real layout bugs, 18 were test premises).
@@ -120,12 +120,15 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **Merged Dec 4 as `d540267e`** (squash of `tmp/dec3-s18`, 108 commits: S5's two merged pictures, whole-peak admission,
    WorkLedger, the live pair's budget entry, EditCadence's re-bake hold, stale-bake cancel; SCHEDULER_DESIGN §10 has the
    root cause). Gates on the merged code: Release fast tier 5,901 (5,897+4) 0 failed; playcheck GREEN (HSV settles 17 s, back
-   at Normal 1.1 s); full UI suite showed no regressions from the branch. **Not staged — the iPad A/B (Dec 4, two pairs × 5
-   modes, base `5e5bf15a`, fixture app `Starg.PaintSoftware.ab18`) failed the bar** (`~/PaintWork/dec4-ab-prep/run-ipad/summary.md`):
-   better — every peak (−51 to −451 MiB), notices (play 1116 → 0, effect 551 → 0), graded bake (never → 6.75 s/frame), scrub
-   main busy (2200 → 1181 ms); **worse — steady play 753 → 930 MiB and scrub 821 → 944 MiB (§10's merged pictures kept),
-   plain bake 2.18 → 2.47 s/frame (slower in all 8 pairs), refusals 0 → 5–8 in scrub/fill/edit** (the branch also counts
-   declined GPU composites). **Next: one worker fixes those three, then the iPad A/B again (two pairs), then stage.** Then
+   at Normal 1.1 s); full UI suite showed no regressions from the branch. **iPad A/B passes (Dec 5, after the staging fix `a98c7afe`; `~/PaintWork/dec4-ab-prep/run-ipad2/summary.md`, two pairs ×
+   5 modes, fixture app, gallery byte-identical):** plain bake 2.19 → 1.66 s/frame (tile encode on all cores but one);
+   steady play 802 → 362 MiB, scrub 802 → 777 (the bake and playhead let go of layer pictures no wanted frame draws);
+   every kernel peak lower (effect 1344 → 1057); notices play 1122 → 0, effect 550 → 0; refusals at asks both builds make
+   0 everywhere (R2 waits for the bake's memory instead of being refused); scrub main busy 2296 → 1185 ms; stroke commit and
+   first ink equal. Effect steady 820 → 872 MiB accepted (orchestrator): the excess is the decoded-frame ring's graded
+   frames at `.unlikely`, work base never finishes (813 less the ring). Open: the branch records no undo pictures in the
+   probe, so the undo-restore axis was not compared — check it in the sweep. **Staging waits only for the full UI suite**
+   (AGENTS.md bar 6) after the 15 red tests (tmp/dec4-red15) merge. A/B tool: `tools/ab-ipad/` (DEVICE.md). Then
    (d) the regression sweep and the "good state" confirmation.
 2. **A Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** Owner clarified:
    *"by high priority i meant on the real time priority"* — the preview's render is **R1 in the scheduler** (the
