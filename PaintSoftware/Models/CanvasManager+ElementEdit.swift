@@ -266,14 +266,14 @@ extension CanvasManager {
         endLiveCelContentEdit()
     }
 
-    private func endLiveCelContentEdit() {
+    func endLiveCelContentEdit() {
         guard !liveCelContentEdits.isEmpty else { return }
         endLiveEdit()
     }
 
     /// **Whether the cel's picture on this frame is the one pose's** — the cel at rest, or every
     /// element of it shown through the same map the layer is (`inkPose(forLayerID:)`).
-    private func shownThroughOnePose(celID: UUID, in layerID: UUID, elements: [VectorElement]) -> Bool {
+    func shownThroughOnePose(celID: UUID, in layerID: UUID, elements: [VectorElement]) -> Bool {
         guard let layerIndex = layers.firstIndex(where: { $0.id == layerID }) else { return false }
         let walk = renderTreeAndPoses(atFrame: currentFrame)
         guard let shown = displayedCel(inLayer: layerIndex, atFrame: currentFrame, in: walk),

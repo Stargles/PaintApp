@@ -1,0 +1,312 @@
+import CoreGraphics
+import Foundation
+
+// MARK: - Puppet on a vector float (TODO 12, PUPPET_WARP.md P2)
+//
+// The pins live on the main thread as ids and targets, so a pin is drawn the moment it is tapped; the rig
+// (`PuppetRig`, the lattice and its factorisation) lives on one latest-wins lane and is touched by nothing
+// else. Each request's mint hands the lane every pin edit made since the last job, in order, and the
+// targets as they are now; the job applies them, solves, and maps every carried element through the bend
+// (`LatticeWarp` → `VectorWarp.mapping`, points only). Its landing puts the bent lists in the held windows
+// the canvas draws (`HeldEdit.celContent`) — nothing is written until the commit, which is one nudge-shaped
+// undo step through the float's `PointWarp` arm and then puts the piece down (owner, Dec 4, Q1).
+
+/// One pin as the main thread knows it: what the overlay draws.
+struct PuppetPin: Equatable {
+    let id: PuppetRig.PinID
+    /// Where the pin is now, in the piece's shown space.
+    var point: CGPoint
+}
+
+/// **The lane's half of a Puppet session** — the rig and the lists it bends. Created on the main thread
+/// with no rig; the first job builds the mesh, so entering Puppet costs main nothing canvas-sized.
+/// Touched only by the session's `LatestWins` jobs, one at a time.
+nonisolated final class PuppetWarpWork: @unchecked Sendable {
+    /// One carried cel: its whole list as the bend began, the ids that bend, and the pose each is shown by.
+    struct Part {
+        let celID: UUID
+        let elements: [VectorElement]
+        let insideIDs: Set<UUID>
+        let poses: [UUID: PoseMap]
+    }
+
+    enum PinEdit: Equatable {
+        case drop(PuppetRig.PinID, at: CGPoint)
+        case remove(PuppetRig.PinID)
+    }
+
+    /// What one job answers.
+    struct Step {
+        let warp: LatticeWarp?
+        /// Each cel's bent list, by cel id.
+        let lists: [UUID: [VectorElement]]
+        /// Pins the rig refused (no ink under them): the main thread takes them back off the overlay.
+        let refused: [PuppetRig.PinID]
+        /// Whether the mesh has converged; if not, the lane is asked again with nothing changed.
+        let settled: Bool
+    }
+
+    let parts: [Part]
+    private(set) var rig: PuppetRig?
+
+    init(parts: [Part]) { self.parts = parts }
+
+    /// The bytes one session holds on the lane — the lattice, its edge terms and the sparse factor, all
+    /// bounded by `PuppetRig.cellsAcrossLongSide` (≤ 35² vertices). INFERRED; a generous ceiling.
+    static let peakBytes = 4 << 20
+
+    /// Apply `edits` in order, move the pins to `targets`, solve — one short call, or to convergence when
+    /// `settling` (the commit) — and bend every part.
+    func step(edits: [PinEdit], targets: [PuppetRig.PinID: CGPoint], settling: Bool = false) -> Step {
+        let rig = self.rig ?? makeRig()
+        self.rig = rig
+        guard let rig else {
+            let dropped = edits.compactMap { edit -> PuppetRig.PinID? in
+                if case .drop(let id, _) = edit { return id }
+                return nil
+            }
+            return Step(warp: nil, lists: [:], refused: dropped, settled: true)
+        }
+        var refused: [PuppetRig.PinID] = []
+        for edit in edits {
+            switch edit {
+            case .drop(let id, let point): if !rig.dropPin(at: point, id: id) { refused.append(id) }
+            case .remove(let id): rig.removePin(id)
+            }
+        }
+        var bent = rig.solve(targets: targets)
+        if settling { bent = rig.settle() }
+        let warp = LatticeWarp(rest: rig.rest, bent: bent)
+        var lists: [UUID: [VectorElement]] = [:]
+        for part in parts {
+            lists[part.celID] = VectorWarp.mapping(part.elements, through: warp, selectedIDs: part.insideIDs,
+                                                   poses: part.poses)
+        }
+        return Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled)
+    }
+
+    /// The mesh over the carried ink as it is shown: each stroke sample and fill box, padded by the
+    /// stroke's half width, marks the cells it touches.
+    private func makeRig() -> PuppetRig? {
+        var ink: [CGRect] = []
+        for part in parts {
+            for element in part.elements where part.insideIDs.contains(element.id) {
+                let pose = part.poses[element.id]
+                func shown(_ p: CGPoint) -> CGPoint { pose?.applied(to: p) ?? p }
+                switch element {
+                case .stroke(let stroke):
+                    let pad = max(stroke.size / 2, 0.5)
+                    for p in stroke.samples.positions {
+                        let q = shown(p)
+                        ink.append(CGRect(x: q.x - pad, y: q.y - pad, width: pad * 2, height: pad * 2))
+                    }
+                case .fill(let fill):
+                    guard let box = fill.cgPath?.boundingBoxOfPath, !box.isNull else { continue }
+                    let corners = [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY),
+                                   CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)].map(shown)
+                    ink.append(corners.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) })
+                case .image, .video, .stream, .text:
+                    continue
+                }
+            }
+        }
+        let bounds = ink.reduce(CGRect.null) { $0.union($1) }
+        guard !bounds.isNull, bounds.width.isFinite, bounds.height.isFinite else { return nil }
+        return PuppetRig(lattice: PuppetRig.lattice(covering: bounds, ink: ink))
+    }
+}
+
+/// **A Puppet session on the main thread** — `CanvasManager.puppet`.
+struct PuppetSession {
+    let work: PuppetWarpWork
+    /// The live element edit the bent lists are held in, one per shown part.
+    var edits: [ElementEditSession]
+    var pins: [PuppetPin] = []
+    /// Pin edits not yet handed to the lane, in order.
+    var pendingEdits: [PuppetWarpWork.PinEdit] = []
+    /// The newest bend the lane answered — what a commit writes.
+    var latest: PuppetWarpWork.Step?
+    /// Whether any pin has moved since the session began: a session with none commits nothing.
+    var bent = false
+    /// The commit is waiting for the lane's answer to the last edit.
+    var committing = false
+    private var nextPinID: PuppetRig.PinID = 0
+
+    init(work: PuppetWarpWork, edits: [ElementEditSession]) {
+        self.work = work
+        self.edits = edits
+    }
+
+    mutating func mintPinID() -> PuppetRig.PinID {
+        defer { nextPinID += 1 }
+        return nextPinID
+    }
+}
+
+extension CanvasManager {
+    /// Why Puppet cannot bend the float as it stands, in the artist's words, or nil when it can.
+    /// The Move bar shows it as Distort's refusal is shown (P4 wires the caption).
+    var puppetUnavailableReason: String? {
+        guard let float = vectorFloat else {
+            return floatingPiece == nil ? nil : "Puppet bends drawn ink — a picture lifted from a raster layer comes in a later build."
+        }
+        // Owner, Dec 4 (Q5): text, a placed picture or a video makes the piece unavailable, with a note.
+        let carriesObject = float.parts.contains { part in
+            part.liftedInside.values.contains {
+                switch $0 { case .stroke, .fill: return false; case .image, .video, .stream, .text: return true }
+            }
+        }
+        if carriesObject { return "Puppet bends drawn lines and fills — leave text, pictures and videos out of the selection." }
+        if !float.rasterParts.isEmpty { return "Puppet bends drawn ink — a raster layer in the Move comes in a later build." }
+        if float.folder?.scope == .allFrames { return "Puppet bends the frame you see — switch the folder Move to This Frame." }
+        return nil
+    }
+
+    /// Enters Puppet on the vector float: opens the held windows the bend is drawn in. Main does no mesh
+    /// work; the lane builds the mesh on the first pin. False, and nothing opened, when Puppet is refused.
+    @discardableResult
+    func beginPuppet() -> Bool {
+        guard puppet == nil, let float = vectorFloat, puppetUnavailableReason == nil else { return false }
+        var parts: [PuppetWarpWork.Part] = []
+        var specs: [(spec: ElementEditSpec, window: CGRect)] = []
+        for part in float.parts where part.isShown {
+            guard let vector = vectorCanvas(of: part) else { return false }
+            let elements = vector.elements
+            parts.append(PuppetWarpWork.Part(celID: part.celID, elements: elements, insideIDs: part.insideIDs,
+                                             poses: part.poses))
+            // The window a bend may reach: the piece's box grown by its own size every way, on the cel.
+            let piece = vector.editWindow(replacingWith: elements.filter { !part.insideIDs.contains($0.id) },
+                                          rewriting: [])
+            let reach = max(piece.width, piece.height)
+            let window = piece.insetBy(dx: -reach, dy: -reach)
+                .intersection(CGRect(origin: .zero, size: vector.size))
+            specs.append((ElementEditSpec(layerID: part.layerID, celID: part.celID, vectorCanvas: vector,
+                                          elementsBefore: elements, rewriting: part.insideIDs, extreme: elements),
+                          window))
+        }
+        guard !parts.isEmpty else { return false }
+        let edits = openPuppetWindows(specs)
+        puppet = PuppetSession(work: PuppetWarpWork(parts: parts), edits: edits)
+        return true
+    }
+
+    /// Drops a pin at `point` (shown space) and returns its id; the overlay can draw it at once. The lane
+    /// takes it back if there is no ink under it.
+    @discardableResult
+    func dropPuppetPin(at point: CGPoint) -> PuppetRig.PinID? {
+        guard var session = puppet, !session.committing else { return nil }
+        let id = session.mintPinID()
+        session.pins.append(PuppetPin(id: id, point: point))
+        session.pendingEdits.append(.drop(id, at: point))
+        puppet = session
+        requestPuppetStep()
+        return id
+    }
+
+    func removePuppetPin(_ id: PuppetRig.PinID) {
+        guard var session = puppet, !session.committing,
+              let index = session.pins.firstIndex(where: { $0.id == id }) else { return }
+        session.pins.remove(at: index)
+        session.pendingEdits.append(.remove(id))
+        puppet = session
+        requestPuppetStep()
+    }
+
+    /// One frame of a pin drag: the target moves on main; the lane solves the newest target only.
+    func dragPuppetPin(_ id: PuppetRig.PinID, to point: CGPoint) {
+        guard var session = puppet, !session.committing,
+              let index = session.pins.firstIndex(where: { $0.id == id }) else { return }
+        guard session.pins[index].point != point else { return }
+        session.pins[index].point = point
+        session.bent = true
+        puppet = session
+        requestPuppetStep()
+    }
+
+    /// Applies the bend as one "Puppet Warp" step and puts the piece down (Q1). With no pin ever moved it
+    /// records nothing and only puts the piece down. The write waits for the lane's answer to the last
+    /// edit; main does not.
+    func commitPuppet() {
+        guard var session = puppet, !session.committing else { return }
+        session.committing = true
+        puppet = session
+        requestPuppetStep()
+    }
+
+    /// Leaves Puppet with nothing written — the windows go and the float is as it was.
+    func cancelPuppet() {
+        guard let session = puppet else { return }
+        MainActor.assumeIsolated { puppetPictures.cancel() }
+        puppet = nil
+        if let first = session.edits.first { revertElementEdit(first) }
+    }
+
+    private func openPuppetWindows(_ specs: [(spec: ElementEditSpec, window: CGRect)]) -> [ElementEditSession] {
+        var windows: [LiveCelContentEdit] = []
+        let sessions = specs.map { item -> ElementEditSession in
+            let spec = item.spec
+            let session = ElementEditSession(layerID: spec.layerID, celID: spec.celID,
+                                             vectorCanvas: spec.vectorCanvas,
+                                             elementsBefore: spec.elementsBefore, rewriting: spec.rewriting)
+            guard !item.window.isEmpty, shownThroughOnePose(celID: spec.celID, in: spec.layerID,
+                                                            elements: spec.elementsBefore) else { return session }
+            let backing = layers.first { $0.id == spec.layerID }?.cels.first { $0.id == spec.celID }
+                .flatMap(CelPixelSnapshot.init)
+            windows.append(LiveCelContentEdit(layerID: spec.layerID, celID: spec.celID,
+                                              vectorCanvas: spec.vectorCanvas, pixelSnapshot: backing,
+                                              window: item.window, rewriting: spec.rewriting,
+                                              elements: spec.elementsBefore))
+            return session
+        }
+        if !windows.isEmpty { beginLiveEdit(.celContent(windows)) }
+        return sessions
+    }
+
+    private func requestPuppetStep() {
+        MainActor.assumeIsolated {
+            puppetPictures.request { [weak self] in
+                guard let self, var session = self.puppet else { return nil }
+                let work = session.work
+                let edits = session.pendingEdits
+                let targets = Dictionary(uniqueKeysWithValues: session.pins.map { ($0.id, $0.point) })
+                let commits = session.committing
+                session.pendingEdits = []
+                self.puppet = session
+                return {
+                    // Admitted whole for the job's life, as every R1 job is (SCHEDULER.md rule 5).
+                    let grant = MemoryBudget.shared.admit(PuppetWarpWork.peakBytes, as: .answer)
+                    let step = grant.map { _ in work.step(edits: edits, targets: targets, settling: commits) }
+                    withExtendedLifetime(grant) {}
+                    return { [weak self] in
+                        guard let self, var session = self.puppet, session.work === work else { return }
+                        guard let step else {
+                            self.raise(.drawingSourceUnavailable)
+                            self.cancelPuppet()
+                            return
+                        }
+                        session.pins.removeAll { step.refused.contains($0.id) }
+                        session.latest = step
+                        if commits { return self.finishPuppetCommit(session) }
+                        self.puppet = session
+                        // Not converged: ask again with nothing changed; a newer edit's request replaces it.
+                        if !step.settled { self.requestPuppetStep() }
+                        guard session.bent else { return }
+                        self.holdElementEdits(step.lists, in: &session.edits)
+                        self.puppet?.edits = session.edits
+                    }
+                }
+            }
+        }
+    }
+
+    private func finishPuppetCommit(_ session: PuppetSession) {
+        puppet = nil
+        // The write lands first, then the windows go: the host keeps the bent picture over the cel until
+        // a render of the written list replaces it.
+        if session.bent, let warp = session.latest?.warp {
+            warpVectorFloat(through: warp, label: .puppetWarp)
+        }
+        endLiveCelContentEdit()
+        commitVectorFloatIfNeeded()
+    }
+}

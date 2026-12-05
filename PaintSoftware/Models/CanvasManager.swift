@@ -1137,6 +1137,12 @@ final class CanvasManager: ObservableObject {
     lazy var liquifyPictures: LatestWins = MainActor.assumeIsolated {
         LatestWins(scheduler: .shared, key: JobKey("liquify", ObjectIdentifier(self)), name: "liquify picture")
     }
+    /// The Puppet bend on the vector float, while Puppet is open (TODO 12) — pins and the held bend.
+    var puppet: PuppetSession?
+    /// Puppet's lane: the rig lives in its jobs, one at a time, newest request wins.
+    lazy var puppetPictures: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("puppet", ObjectIdentifier(self)), name: "puppet bend")
+    }
     var liveEdit: HeldEdit?
 
     /// The held grade as the docked controls show it — observed by those controls and by nothing

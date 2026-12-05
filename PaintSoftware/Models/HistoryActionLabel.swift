@@ -65,6 +65,9 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case changeSelectionOpacity
     /// Baking a floating Move piece into its target cel.
     case move
+    /// A Move's Puppet bend, committed — every pin dropped, dragged or removed is this one step
+    /// (TODO 12, PUPPET_WARP.md §3.8).
+    case puppetWarp
     /// Baking a floating Duplicate piece — distinct from `.duplicateLayer`/`.duplicateFrame`, which
     /// duplicate a different kind of thing entirely.
     case duplicatePiece
@@ -290,6 +293,7 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .resizeSelectionStrokes: return "resize strokes in selection"
         case .changeSelectionOpacity: return "change selection opacity"
         case .move: return "move"
+        case .puppetWarp: return "puppet warp"
         case .pasteSelection: return "paste selection"
         case .duplicatePiece: return "duplicate"
         case .moveToNewLayer: return "move to new layer"

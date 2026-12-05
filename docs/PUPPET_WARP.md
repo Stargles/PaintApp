@@ -1,6 +1,7 @@
 # PUPPET_WARP — a Move mode with pins (TODO 12)
 
-Status: **spec, 2026-12-04; nothing built.** Owner order: after the scheduler, beside Liquify (TODO 11). Builds on
+Status: **spec, 2026-12-04; P1 and P2 built 2026-12-05** (`Engine/Deform/ARAPSolve.swift`, `PuppetRig.swift`,
+`Engine/Warp/LatticeWarp.swift`, `Models/CanvasManager+Puppet.swift`). Owner order: after the scheduler, beside Liquify (TODO 11). Builds on
 [LIQUIFY.md](LIQUIFY.md) §4's shared warp stage and on the ARAP solver of vector interpolation
 ([VECTOR_INTERPOLATION.md](VECTOR_INTERPOLATION.md), `Engine/Deform/`). It adds **no second deformer**: the bend
 is the existing lattice + ARAP; the pixels go through Liquify's map-and-resample stage; the vector points go
@@ -43,7 +44,7 @@ Freeform/Uniform/Distort before entering Puppet keep their own steps. Nothing in
 |---|---|---|
 | `Lattice` — quad lattice, rest/current configurations, `embedInRest`, `warp`, `inverseBilinear`, `activeCells` | `Engine/Deform/Lattice.swift` | the mesh under the piece; carrying points |
 | `DeformFactorization` — sparse Cholesky of the ARAP normal equations; `DeformDataRow` positional constraints; one factorisation per topology + constraint set, each solve two back-substitutions | `Engine/Deform/DeformFactorization.swift` | pins are data rows; drags change only targets |
-| ARAP local–global loop (polar rotation per triangle, global solve, convergence on max vertex move) | inside `ARAPRegistration.fit` and again in `Lattice.relaxingNewRing` | extracted once, used three times (§3.1) |
+| ARAP local–global loop (polar rotation per triangle, global solve, convergence on max vertex move) | `ARAPSolve` (P1). Before it, **three** inline copies on main at `622ec781`, not two: `ARAPRegistration.fit` (no app caller since TODO 40 step 4 — ARAPLogicTests and InterpolationEngineDiagnosticsLogicTests only), `Lattice.relaxingNewRing` (reached through `expanded(toContain:)`, also test-only now) and `Inbetween.PieceSheet.init` (`Engine/Inbetween/RigidInk.swift`, TODO 40's live caller) | extracted once; all three and Puppet call it (§3.1) |
 | `VectorGeometryMap.stroke/fill(densify:)` | `Engine/VectorGeometryMap.swift` | moving vector points with densification where the map bends (as Liquify does) |
 | `WarpMap`, `warpThroughMap`, `PointWarp`, `VectorWarp.mapping` | `Engine/Warp/` (built by LIQUIFY.md step L1) | raster pixels and vector points |
 | Move lifecycle: `FloatingPiece` (raster), the vector float (`VectorFloatPart.liftedInside`), `nudgeVectorFloat`, `commitAnyFloatingPiece`, `MoveTransformBottomBar`'s mode picker, `distortUnavailableReason` | `Models/SelectionModels.swift`, `Models/CanvasManager+LassoMove.swift`, `Views/MoveTransformBottomBar.swift` | entering/leaving the mode, commit, refusal captions |
@@ -57,21 +58,28 @@ a session from the start.
 
 1. **One ARAP loop.** Extract the local–global iteration into `ARAPSolve` (`Engine/Deform/ARAPSolve.swift`):
    inputs — rest lattice, a `DeformFactorization`, data-row targets, a warm-start configuration, iteration cap and
-   convergence distance; output — the solved lattice. `ARAPRegistration.fit` and `Lattice.relaxingNewRing` call it;
-   their copies are deleted. `ARAPLogicTests` stay green unchanged (a refactor, no behaviour change).
+   convergence distance; output — the solved lattice. `ARAPRegistration.fit`, `Lattice.relaxingNewRing` and the
+   in-between engine's `PieceSheet` call it; their copies are deleted. The result says whether the last step
+   converged (`Result.converged`). `ARAPLogicTests` stay green unchanged (a refactor, no behaviour change).
 2. **The mesh.** On entering Puppet, build `Lattice(covering:targetCellSize:)` over the piece's content bounds in
    the float's own (posed) space, cell size = long side / 32 clamped to ≥ 4 pt (INFERRED: ≤ 33×33 = 1,089 vertices).
    `activeCells` = cells holding ink (raster: alpha > 0 in the float's picture; vector: cells the painted bounds of
-   lifted strokes and fills cover), dilated by one cell. So two arms drawn close together but not touching bend
-   independently; an island with no pin stays where it is (the small anchor weight already in
+   lifted strokes and fills cover), dilated by one cell, and **only active cells carry edge terms** (`DeformFactorization.edgeTerms(cells:)` —
+   `Lattice.triangles` holds every cell, and a lattice whose empty cells carry energy is one sheet). So two arms
+   drawn close together but not touching bend independently; an island with no pin stays where it is (the small anchor weight already in
    `DeformFactorization` holds it).
 3. **Pins are data rows.** A pin is a point embedded in the rest lattice (`DeformDataRow`, weight high enough to
-   land within 0.01 pt — set by test, starting at the guide-constraint weight family). Dropping or removing a pin
+   land within 0.01 pt — set by test: `PuppetRig.pinWeight` = 1e5 lands within 0.002 pt on a 200-pt arm).
+   **ARAP creeps on a bend** (P1, MEASURED): after a pin is removed from a bent arm, 64 iterations leave the
+   mesh 14 pt from where 3,000 put it, and the two converged answers agree to 1e-9 — one minimum, reached slowly.
+   So a solve is a short call (≤ 64 iterations) that reports `isSettled`; the lane re-asks itself with nothing
+   changed until it is (latest wins lets any newer edit pre-empt), and the commit settles fully (`settle()`). Dropping or removing a pin
    changes the constraint set → **one re-factorisation**; dragging a pin changes only its target → warm-started
    local–global iterations against the held factorisation. One pin dragged = the piece translates rigidly; two or
    more = a bend about the others.
-4. **Vector: points move, ink stays ink.** Each lifted element maps through `LatticeWarp: PointWarp` (embed once in
-   rest at entry, `warp` per solve) via `VectorWarp.mapping` with densification. Ids, element count, order, colour and
+4. **Vector: points move, ink stays ink.** Each lifted element maps through `LatticeWarp: PointWarp` (the rest
+   lattice is an axis-aligned grid, so each point is embedded in closed form as it is mapped — the same cost as a
+   held embedding, and it covers curve controls and gradient ends too) via `VectorWarp.mapping` with densification. Ids, element count, order, colour and
    brush are untouched; `VectorStroke.size` unchanged (the owner's Liquify point-edit ruling — ARAP is near-rigid,
    so a size change would be a new decision, not a consequence). Existing Distort placements on strokes keep their
    projective map, as for Liquify. Keep Full Precision marks what it wrote, as every Move nudge does.
@@ -111,7 +119,9 @@ piece is smaller than the screen); admitted whole when Puppet is entered. The co
 (2 MiB map + 1 MiB picture each) plus the new `pieceImage`, which is the float's own size — what any raster Move
 already holds. The lattice and its factorisation are kilobytes to low megabytes (sparse Cholesky of ≤ 1,089 vertices).
 
-Per-drag cost (INFERRED; measured in step P5): 4–8 local–global iterations × (≤ 2,100 polar decompositions + two
+MEASURED (P1, `swiftc -O` on the Mac, 11 % CPU idle — a busy machine): 0.05 ms an iteration on a 288-vertex arm
+lattice, so a 64-iteration lane call is ~3 ms and a full settle after a pin removal ~40 ms there; a 1,089-vertex
+lattice is ~4× (INFERRED). Per-drag cost (INFERRED; measured in step P5): 4–8 local–global iterations × (≤ 2,100 polar decompositions + two
 back-substitutions) ≈ well under 1 ms CPU; vector mapping is linear in lifted points (one bilinear blend each, the
 embedding being held); raster is one map pass + one resample over the piece's display-resolution bounds on the GPU.
 
@@ -133,8 +143,8 @@ needs 44", TODO "Red UI tests"); a fourth segment must be checked at 1080×810 p
 | Step | What | Deletes | Proof | Size; model; risk |
 |---|---|---|---|---|
 | **P0** | Owner answers Q1–Q5 (no build) | — | rulings recorded in TODO 12 | — |
-| **P1** | `ARAPSolve` extracted; pin API on top (`PuppetRig`: lattice, embedding, pins, factorisation, `solve(targets:)`) | the two inline loops | `ARAPLogicTests` unchanged and green; §7.1 | ~450; Sonnet; medium |
-| **P2** | `LatticeWarp: PointWarp`; vector Puppet live + commit through `VectorWarp.mapping`; the float's nudge path gains the `PointWarp` arm | — | §7.2 | ~600; Opus; medium |
+| **P1** | `ARAPSolve` extracted; pin API on top (`PuppetRig`: lattice, embedding, pins, factorisation, `solve(targets:)`) | the three inline loops (§2) | `ARAPLogicTests` unchanged and green; §7.1 | ~450; Sonnet; medium |
+| **P2** | `LatticeWarp: PointWarp`; vector Puppet live + commit through `VectorWarp.mapping`; the float's nudge path gains the `PointWarp` arm (`warpVectorFloat(through:label:)`). Built as the model and its lane: the live bend is held in `HeldEdit.celContent` windows (the piece's box grown by its own size, clipped to the cel); hiding the float's latched bitmap while they show, the pins' overlay, Q3's pin undo and the Q4 slider are P4's | — | §7.2 (logic half; the UI half is P4's) | ~600; Opus; medium |
 | **P3** | Lattice → `WarpMap` producer (inverse bilinear per cell) + Lanczos footprint from the map in `warpThroughMap`; raster live + tiled commit | — | §7.3 | ~700; Opus; medium (GPU/CPU agreement) |
 | **P4** | `TransformMode.puppet`, pin overlay and its touch arbitration (pins first, then §5.12's tap-away), refusal captions, Move-bar button per Q1 | — | §7.4 | ~900; Opus; medium (touch ownership) |
 | **P5** | Gates: playcheck assertion, scheduler trace assertion, device bench when the iPad is already connected | — | §7.5 | ~400; Sonnet; low |
@@ -148,11 +158,14 @@ Every assertion mutation-tested (break it, see red, restore).
 
 1. **Solver (logic).** One pin dragged by (40, −25): every vertex moves by that vector within 0.01 pt. Two pins, one
    held, one dragged: the held pin's point stays within 0.01 pt, the dragged lands within 0.01 pt, no triangle
-   inverts (all cell determinants > 0) for drags up to the piece's size. Removing a pin returns the solution to the
-   remaining pins' answer. Re-factorisation count = pin drops + removals, never per drag frame. Two disconnected
+   inverts (all cell determinants > 0) for drags up to the piece's size — **except a drag that folds the piece back
+   within half its length of the held pin** (P1 correction): a 43-pt-thick arm folded into a 76-pt hairpin crushes
+   the inside of the fold however long ARAP runs, so those directions are left out and §8's fold question covers
+   them. Removing a pin returns the solution to the remaining pins' answer, once both are settled (§3.3). Re-factorisation count = pin drops + removals, never per drag frame. Two disconnected
    islands: a drag on one leaves the other's vertices unmoved.
 2. **Vector (logic + UI).** After a commit: same element ids and count, same sizes and colours, every point equal to
-   `LatticeWarp.map` of its lifted point within 1e-6; a stroke still erasable and recolourable by id. One Undo
+   `LatticeWarp.map` of its lifted point within 1e-6 (in order; on main `VectorWarp.mapping` still densifies, so
+   the counts match only once LIQUIFY L3's points-only `VectorWarp` lands — tighten the test then); a stroke still erasable and recolourable by id. One Undo
    restores byte-identical elements at the last nudge's position; Redo returns the bend. No pin moved → elements
    byte-identical (Puppet with no drag is a no-op and records nothing).
 3. **Raster (logic).** No drag → `pieceImage` byte-identical. GPU map vs CPU `Lattice` inverse: every texel's source

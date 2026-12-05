@@ -1627,6 +1627,68 @@ extension CanvasManager {
         }
     }
 
+    /// **The nudge's `PointWarp` arm** — Puppet's bend written into the float as one more nudge-shaped
+    /// step (PUPPET_WARP.md §3.8): every part's carried elements go through `warp` in *shown* space
+    /// (`VectorWarp.mapping`, which carries each through its pose and back), from where the last nudge
+    /// left them. The box does not move, so the frame, aspect, distort and mirror are the step's on both
+    /// sides; Undo gives back the unbent elements exactly where that nudge put them, and the first step
+    /// after a lift carries the split as every first nudge does.
+    ///
+    /// Points move and nothing else does: ids, order, colour, brush and `VectorStroke.size` are kept,
+    /// and Keep Full Precision marks what it wrote, as every nudge does. A warp that moves no point
+    /// records nothing. Returns whether a step was recorded.
+    @discardableResult
+    func warpVectorFloat(through warp: PointWarp, label: HistoryActionLabel) -> Bool {
+        guard let float = vectorFloat, !warp.isIdentity else { return false }
+        var canvases: [VectorCanvas] = []
+        for part in float.parts {
+            guard let vector = vectorCanvas(of: part), vector.contentVersion == part.sourceVersion
+            else { cancelVectorFloat(); return false }
+            canvases.append(vector)
+        }
+        var swaps: [VectorFloatSwap] = []
+        for (part, vector) in zip(float.parts, canvases) where part.isShown {
+            let oldElements = vector.elements
+            var newElements = VectorWarp.mapping(oldElements, through: warp, selectedIDs: part.insideIDs,
+                                                 poses: part.poses)
+            if preserveMovePrecision {
+                newElements = zip(oldElements, newElements).map { old, new in
+                    guard case .stroke(let stroke) = new, new != old else { return new }
+                    return .stroke(stroke.markedPrecise())
+                }
+            }
+            guard newElements != oldElements else { continue }
+            swaps.append(VectorFloatSwap(vector: vector, part: part,
+                                         oldElements: oldElements, newElements: newElements))
+        }
+        guard !swaps.isEmpty else { return false }
+        for swap in swaps {
+            swap.vector.restoreElements(swap.newElements, changedInk: nil, rewriting: swap.part.insideIDs)
+        }
+        var updated = float
+        updated.nudges += 1
+        // The latched bitmap is the unbent piece: the layer shows the bent geometry from here on.
+        updated.wantsLatch = false
+        for vector in canvases { vector.suppressedElementIDs = [] }
+        for index in updated.parts.indices {
+            updated.parts[index].sourceVersion = canvases[index].contentVersion
+        }
+        vectorFloat = updated
+        let frame = float.frame
+        registerVectorFloatNudgeUndo(swaps: swaps,
+                                     oldSelection: selection, newSelection: selection,
+                                     oldFrameTransform: frame.transform, newFrameTransform: frame.transform,
+                                     oldAspect: frame.aspect, newAspect: frame.aspect,
+                                     oldStretchAxis: frame.stretchAxis, newStretchAxis: frame.stretchAxis,
+                                     oldDistort: float.distort, newDistort: float.distort,
+                                     oldMirror: float.mirror, newMirror: float.mirror,
+                                     endsFloat: updated.nudges == 1, label: label)
+        for swap in swaps {
+            celContentChangedOutsideStroke(layerID: swap.part.layerID, celID: swap.part.celID)
+        }
+        return true
+    }
+
     /// **One layer's half of one nudge** — the canvas it is written into, the part that names its
     /// ids, and the two lists the undo step swaps between. `registerVectorFloatNudgeUndo` records one
     /// step over however many of these a nudge produced.
@@ -2165,7 +2227,8 @@ extension CanvasManager {
                                               oldDistort: BoxDistort?, newDistort: BoxDistort?,
                                               oldMirror: CGAffineTransform,
                                               newMirror: CGAffineTransform,
-                                              endsFloat: Bool) {
+                                              endsFloat: Bool,
+                                              label: HistoryActionLabel = .move) {
         let undoSelection = endsFloat ? vectorFloat?.selectionBeforeLift : oldSelection
         // Freeze only the geometry each closure restores, as a delta. Keeping the whole part would also
         // retain liftedInside and every pre-lift list on later nudges, despite neither closure using them.
@@ -2183,7 +2246,7 @@ extension CanvasManager {
         let rasterBytes = endsFloat ? rasterParts.reduce(0) {
             $0 + Int($1.pieceRect.width) * Int($1.pieceRect.height) * 4 + canvasBytes
         } : 0
-        recordUndo(label: .move, cost: UndoCost.addingCost(cost, rasterBytes), spillables: VectorUndoCost.kept(of: deltas),
+        recordUndo(label: label, cost: UndoCost.addingCost(cost, rasterBytes), spillables: VectorUndoCost.kept(of: deltas),
                    undo: { [weak self] in
             guard let self else { return }
             for edit in edits {
