@@ -3459,9 +3459,17 @@ struct CanvasView: UIViewRepresentable {
         /// What the rebuild renders for a layer it cuts at. Nil for a raster tier, which the edge
         /// that un-blanks the host reads synchronously, and for a vector host already on screen,
         /// which keeps its own committed render current (`refreshDisplayIfStale`).
+        ///
+        /// **Nil for a hidden layer** (`isLayerEffectivelyVisible`): its host draws nothing, blanked or
+        /// not, so no edge will show this picture — un-hiding is an edit of its own, and
+        /// `LayerHostView.isHidden`'s observer renders then. Pre-warmed anyway, every step over a
+        /// hidden active layer rasterized its cel whole (`PlaybackBakeUITests`, TODO (58)): the memo
+        /// it filled is let go with the frame the playhead leaves
+        /// (`FrameBaker.letGoOfPicturesNobodyWants`), so stepping back walked it again.
         private func liveActivePicture(ofLayerAt index: Int, in walk: RenderWalk) -> LiveActivePicture? {
             let layer = canvasManager.layers[index]
-            guard let host = layerHosts[layer.id], let shown = shownCel(ofLayerAt: index, in: walk)
+            guard canvasManager.isLayerEffectivelyVisible(index),
+                  let host = layerHosts[layer.id], let shown = shownCel(ofLayerAt: index, in: walk)
             else { return nil }
             if case .derived(let content) = shown.preview {
                 return .derived(layerID: layer.id, content: content, covering: host.strokeView.captureContentCoverage(of: shown.cel,
