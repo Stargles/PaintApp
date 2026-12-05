@@ -147,7 +147,8 @@ enum VectorRenderCache {
     }
 
     /// **Lets go of every canvas-sized picture that no frame wanted now will draw** — a canvas holding a
-    /// full-resolution memo, shown by no host (`pin`) and not in `wanted`, which the caller fills with
+    /// full-resolution memo and not in `wanted` (a host's, `pin`, is `.now`, which the budget never lets
+    /// go of), which the caller fills with
     /// the canvases of the frame on screen and of the frames the bake is compositing or makes next
     /// (`FrameBaker.letGoOfPicturesNobodyWants`).
     ///
@@ -168,8 +169,7 @@ enum VectorRenderCache {
     static func letGo(keeping wanted: Set<ObjectIdentifier>) -> Int {
         lock.lock()
         let candidates: [(VectorCanvas, MemoryBudget.Entry)] = holding.compactMap { key in
-            guard !wanted.contains(key), let record = records[key], record.pins == 0,
-                  let canvas = record.canvas else { return nil }
+            guard !wanted.contains(key), let record = records[key], let canvas = record.canvas else { return nil }
             return (canvas, record.entry)
         }
         lock.unlock()
