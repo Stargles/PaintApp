@@ -1046,6 +1046,9 @@ final class CanvasManager: ObservableObject {
     @Published var vectorFloat: VectorFloat? {
         didSet {
             guard (oldValue == nil) != (vectorFloat == nil) else { return }
+            // A Puppet session never outlives the float it bends: whatever took the float down — an undo
+            // past the lift, a cancel, a layer gone — takes the pins and the held windows with it.
+            if vectorFloat == nil, puppet != nil { cancelPuppet() }
             ActionRecorder.ifRecording { $0.model("vectorFloat", vectorFloat == nil ? "nil" : "active") }
         }
     }
@@ -1139,7 +1142,24 @@ final class CanvasManager: ObservableObject {
         LatestWins(scheduler: .shared, key: JobKey("liquify", ObjectIdentifier(self)), name: "liquify picture")
     }
     /// The Puppet bend on the vector float, while Puppet is open (TODO 12) — pins and the held bend.
-    var puppet: PuppetSession?
+    /// Not published: a pin drag writes it every frame. What SwiftUI and the canvas need to redraw on is
+    /// `puppetPinIDs`, which moves only when a pin comes or goes.
+    var puppet: PuppetSession? {
+        didSet {
+            let ids = puppet?.pins.map(\.id)
+            if ids != puppetPinIDs { puppetPinIDs = ids }
+            if (oldValue == nil) != (puppet == nil) || oldValue?.undone.isEmpty != puppet?.undone.isEmpty {
+                refreshUndoRedoState()
+            }
+        }
+    }
+    /// The open Puppet session's pins, by id, or nil when none is open — the pin overlay's and the Move
+    /// bar's cue to redraw.
+    @Published private(set) var puppetPinIDs: [PuppetRig.PinID]?
+    /// The Stiffness slider (owner, Dec 4, Q4: *"replace the left sliders with the single slider, default as
+    /// rigid as possible"*): 1 as rigid as possible, 0 rubbery (`ARAPSolve.localTarget`). Not saved, like
+    /// the Move bar's other settings; it starts rigid every launch.
+    @Published var puppetStiffness: CGFloat = 1
     /// Puppet's lane: the rig lives in its jobs, one at a time, newest request wins.
     lazy var puppetPictures: LatestWins = MainActor.assumeIsolated {
         LatestWins(scheduler: .shared, key: JobKey("puppet", ObjectIdentifier(self)), name: "puppet bend")
@@ -4804,6 +4824,9 @@ final class CanvasManager: ObservableObject {
             retractOpenLasso()
             return
         }
+        // Pins out and not committed: the press steps back the last pin action (owner, Dec 4, Q3). With
+        // none left the session has closed and the press goes on.
+        if puppet != nil, undoPuppetPinAction() { return }
         // **A lift nobody dragged is undone by putting it back, and that press is spent.** The split
         // is the only thing that has happened since, and it carries no step of its own — so falling
         // through to `history.undo()` here would leave the artist's own drawing intact but revert
@@ -4837,6 +4860,8 @@ final class CanvasManager: ObservableObject {
         if textEditUndoHandler?(true) == true { return }
         // And an open lasso has nothing to redo, which is why the button is dim while one is up.
         if openLasso != nil { return }
+        // An open Puppet session redoes its own pin actions and nothing past them (Q3).
+        if puppet != nil { return redoPuppetPinAction() }
         // A fill still drawing is a new edit, so there is nothing to redo past it.
         if fillIsDrawing { return }
         guard finalizePendingGesturesForHistoryAction() else { return }
@@ -4895,7 +4920,8 @@ final class CanvasManager: ObservableObject {
         let newCanUndo = fillGestureActive || shapeGestureActive || textGestureActive
             || gradientEdit?.edit.applied == true || vectorFloat != nil || openLasso != nil || history.canUndo
         let newCanRedo = !fillGestureActive && !shapeGestureActive && !textGestureActive
-            && gradientEdit?.edit.applied != true && openLasso == nil && history.canRedo
+            && gradientEdit?.edit.applied != true && openLasso == nil
+            && (puppet.map { !$0.undone.isEmpty } ?? history.canRedo)
         if canUndo != newCanUndo { canUndo = newCanUndo }
         if canRedo != newCanRedo { canRedo = newCanRedo }
     }

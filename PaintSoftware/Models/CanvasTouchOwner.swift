@@ -112,6 +112,12 @@ enum CanvasTouchOwner: String, CaseIterable, Hashable {
     /// — a vector layer mid-transform, or a lassoed vector piece floating.
     case objectTransformOverlay
 
+    /// `PuppetOverlayView`, on a touch that landed on a pin or inside the piece while Puppet is the Move's
+    /// mode (TODO 12): it drops, drags or removes a pin. **Pins first, then §5.12's tap-away** — the box's
+    /// grips are down in Puppet (no rotate handle, no corners), so the touch inside the piece is the pins'
+    /// and the touch outside it is still `.moveBoxCommit`'s.
+    case puppetPins
+
     /// The tap **away** from that same Move box, which settles it — `moveBoxCommitRecognizer` on the
     /// container.
     ///
@@ -236,6 +242,8 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
     case textHandle
     /// `ObjectTransformOverlayView.target(at:)` answered — a Move grip, or the box's interior.
     case transformBoxOrHandle
+    /// `PuppetOverlayView.claimsTouch(at:)` answered — a pin, or the inside of the piece in Puppet.
+    case puppetPinOrPiece
 
     /// The overlay that owns a touch on this chrome. Exhaustive, no `default:`: a sixth overlay that
     /// learns to claim a target has to say who that makes the owner.
@@ -246,6 +254,7 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
         case .textBoxOrBand: return .textOverlay
         case .textHandle: return .textTransformOverlay
         case .transformBoxOrHandle: return .objectTransformOverlay
+        case .puppetPinOrPiece: return .puppetPins
         }
     }
 }
@@ -498,7 +507,9 @@ extension CanvasTouchInputs {
 
     /// Whether *this* touch is the tap-away that settles the box: the box is up, and the finger did
     /// not land on it. A touch on the box is a drag, and `.objectTransformOverlay` already owns it.
-    var moveBoxCommitsThisTouch: Bool { moveBoxCommitIsEnabled && chrome != .transformBoxOrHandle }
+    var moveBoxCommitsThisTouch: Bool {
+        moveBoxCommitIsEnabled && chrome != .transformBoxOrHandle && chrome != .puppetPinOrPiece
+    }
 }
 
 // MARK: - The answer
@@ -583,7 +594,7 @@ extension CanvasTouchOwner {
         case .eyedropper, .fillPress, .textPress, .placementPress, .catchAllNotice, .moveBoxCommit:
             return true
         case .activeLayerStroke, .selectionOverlay, .lassoFill, .floatingPiece,
-             .shapeOverlay, .textOverlay, .textTransformOverlay, .objectTransformOverlay,
+             .shapeOverlay, .textOverlay, .textTransformOverlay, .objectTransformOverlay, .puppetPins,
              .nobody:
             return false
         }

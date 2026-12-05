@@ -36,9 +36,15 @@ nonisolated enum ARAPSolve {
     /// - `convergence`: stop once no vertex moved more than this (max-norm) in one step; 0 runs every
     ///   iteration.
     ///
+    /// - `rigidity`: 1 (the default) is as-rigid-as-possible — each triangle's target is its closest
+    ///   rotation. Below 1 the target keeps `σ^(1 − rigidity)` of the triangle's own uniform scale `σ`
+    ///   (the closest similarity's), so at 0 it is as-similar-as-possible: a cell may grow or shrink but
+    ///   never shear. Puppet's Stiffness slider (owner, Dec 4, Q4). The matrix does not depend on it, so a
+    ///   change needs no re-factorisation.
+    ///
     /// A global solve that fails stops the loop and keeps the last good configuration.
     static func solve(rest: Lattice, factorization: DeformFactorization, start: [CGPoint],
-                      iterations: Int, convergence: CGFloat = 0, anchors: Anchors,
+                      iterations: Int, convergence: CGFloat = 0, anchors: Anchors, rigidity: CGFloat = 1,
                       dataTargets: (_ current: [CGPoint]) -> [CGPoint]) -> Result {
         let restVertices = rest.restConfiguration.vertices
         var current = start
@@ -47,7 +53,7 @@ nonisolated enum ARAPSolve {
         for _ in 0..<max(0, iterations) {
             let rotations = DeformFactorization
                 .triangleTransforms(topology: rest, source: restVertices, target: current)
-                .map { $0.polar.rotation }
+                .map { localTarget($0, rigidity: rigidity) }
             let pull: [CGPoint]
             switch anchors {
             case .fixed(let points): pull = points
@@ -61,5 +67,15 @@ nonisolated enum ARAPSolve {
             if moved < convergence { converged = true; break }
         }
         return Result(vertices: current, iterations: done, converged: converged)
+    }
+
+    /// The local step's target for one triangle whose rest-to-now map is `map`.
+    static func localTarget(_ map: Matrix2x2, rigidity: CGFloat) -> Matrix2x2 {
+        let polar = map.polar
+        guard rigidity < 1 else { return polar.rotation }
+        // The closest similarity's scale is trace(S)/2; kept positive so a crushed cell cannot flip it.
+        let sigma = max((polar.scale.a + polar.scale.d) / 2, 1e-3)
+        let k = pow(sigma, 1 - max(rigidity, 0))
+        return polar.rotation * Matrix2x2(a: k, b: 0, c: 0, d: k)
     }
 }

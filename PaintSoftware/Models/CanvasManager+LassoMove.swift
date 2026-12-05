@@ -1807,6 +1807,8 @@ extension CanvasManager {
     /// Records nothing: every nudge is already on the stack.
     @discardableResult
     func commitVectorFloatIfNeeded() -> Bool {
+        // A bend on screen is written first, as its one step, by every door that puts the piece down.
+        landPuppetNow()
         guard let float = vectorFloat else { return false }
         for part in float.parts {
             guard let vector = vectorCanvas(of: part) else { continue }

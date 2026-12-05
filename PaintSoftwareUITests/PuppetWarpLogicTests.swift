@@ -136,11 +136,10 @@ final class PuppetWarpLogicTests: XCTestCase {
     func testADragHoldsTheBendOffTheDocumentUntilTheCommit() throws {
         let (manager, vector, _) = fixture()
         let before = vector.elements
-        XCTAssertTrue(manager.beginVectorWholeCelMove())
-        XCTAssertTrue(manager.beginPuppet())
-        XCTAssertNotNil(manager.dropPuppetPin(at: held))
-        let pin = try XCTUnwrap(manager.dropPuppetPin(at: end))
-        manager.dragPuppetPin(pin, to: CGPoint(x: 54, y: 12))
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        let pin = try XCTUnwrap(tapPin(manager, at: end))
+        dragPin(manager, pin, from: end, to: CGPoint(x: 54, y: 12))
         spin { manager.puppet?.latest != nil && !manager.puppetPictures.isBusy }
         XCTAssertEqual(vector.elements, before, "nothing written while the pins are out")
         let window = try XCTUnwrap(manager.liveCelContentEdits.first)
@@ -168,18 +167,214 @@ final class PuppetWarpLogicTests: XCTestCase {
         manager.cancelVectorFloat()
     }
 
+    // MARK: - The Move mode (P4)
+
+    /// The artist's tap on the piece in Puppet: one pin action.
+    @discardableResult
+    private func tapPin(_ manager: CanvasManager, at point: CGPoint) -> PuppetRig.PinID? {
+        XCTAssertTrue(manager.puppetGestureBegan())
+        let id = manager.dropPuppetPin(at: point)
+        manager.puppetGestureEnded()
+        return id
+    }
+
+    /// The artist's drag of `pin` to `target` in ten frames: one pin action.
+    private func dragPin(_ manager: CanvasManager, _ pin: PuppetRig.PinID, from start: CGPoint, to target: CGPoint) {
+        XCTAssertTrue(manager.puppetGestureBegan())
+        for k in 1...10 {
+            let f = CGFloat(k) / 10
+            manager.dragPuppetPin(pin, to: CGPoint(x: start.x + (target.x - start.x) * f,
+                                                   y: start.y + (target.y - start.y) * f))
+        }
+        manager.puppetGestureEnded()
+    }
+
+    private func settled(_ manager: CanvasManager) {
+        spin { manager.puppet?.latest?.settled == true && !manager.puppetPictures.isBusy }
+    }
+
+    private func enterPuppet(_ manager: CanvasManager) {
+        XCTAssertTrue(manager.beginVectorWholeCelMove())
+        manager.setTransformMode(.puppet)
+        XCTAssertNil(manager.puppet, "picking the mode opens nothing: the first touch on the piece does")
+        XCTAssertTrue(manager.puppetIsLive)
+    }
+
+    /// **Q3: Undo before the commit steps back the last pin action — drop, drag or removal — and Redo takes
+    /// it again**; then the commit is the one step.
+    func testUndoBeforeTheCommitStepsBackEachPinActionAndRedoTakesItAgain() throws {
+        let (manager, vector, _) = fixture()
+        let before = vector.elements
+        let steps = manager.history.undoStack.count
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        let pin = try XCTUnwrap(tapPin(manager, at: end))
+        let middle = try XCTUnwrap(tapPin(manager, at: CGPoint(x: 32, y: 32)))
+        dragPin(manager, pin, from: end, to: CGPoint(x: 54, y: 10))
+        XCTAssertTrue(manager.puppetGestureBegan())
+        manager.removePuppetPin(middle)
+        manager.puppetGestureEnded()
+        settled(manager)
+        XCTAssertEqual(manager.puppet?.pins.count, 2)
+        XCTAssertFalse(manager.canRedo)
+
+        manager.undo()   // the removal
+        XCTAssertEqual(manager.puppet?.pins.map(\.id).sorted(), [0, pin, middle].sorted())
+        XCTAssertTrue(manager.canRedo)
+        manager.undo()   // the drag
+        XCTAssertEqual(manager.puppet?.pins.first { $0.id == pin }?.point, end, "the dragged pin is back")
+        settled(manager)
+        manager.undo()   // the third drop
+        XCTAssertEqual(manager.puppet?.pins.count, 2)
+        manager.redo()   // the third drop again
+        manager.redo()   // the drag again
+        XCTAssertEqual(manager.puppet?.pins.first { $0.id == pin }?.point, CGPoint(x: 54, y: 10))
+        XCTAssertEqual(manager.history.undoStack.count, steps, "pin actions are not history steps")
+        XCTAssertEqual(vector.elements, before, "nothing is written while the pins are out")
+        settled(manager)
+
+        manager.commitAnyFloatingPiece()
+        spin { manager.puppet == nil }
+        XCTAssertNil(manager.vectorFloat, "the commit puts the piece down (Q1)")
+        XCTAssertEqual(manager.history.undoStack.count - steps, 1, "the whole bend is one step")
+        XCTAssertEqual(manager.history.undoStack.last?.label, .puppetWarp)
+        let end2 = try XCTUnwrap(strokes(vector).first?.samples.positions.last)
+        XCTAssertLessThan(end2.y, 14, "the redone drag is the bend that was written")
+        manager.undo()
+        XCTAssertEqual(strokes(vector).first?.samples.positions.map(\.y).allSatisfy { $0 == 32 }, true,
+                       "one Undo after the commit gives back the straight arm")
+    }
+
+    /// Every drag stepped back is no bend: the commit writes nothing and records nothing.
+    func testACommitAfterEveryDragWasSteppedBackRecordsNothing() throws {
+        let (manager, vector, _) = fixture()
+        let before = vector.elements
+        let steps = manager.history.undoStack.count
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        let pin = try XCTUnwrap(tapPin(manager, at: end))
+        dragPin(manager, pin, from: end, to: CGPoint(x: 40, y: 8))
+        settled(manager)
+        XCTAssertTrue(manager.puppet?.bent == true)
+        manager.undo()
+        XCTAssertFalse(manager.puppet?.bent ?? true)
+        settled(manager)
+        manager.commitAnyFloatingPiece()
+        spin { manager.puppet == nil }
+        XCTAssertEqual(vector.elements, before)
+        XCTAssertEqual(manager.history.undoStack.count, steps)
+    }
+
+    /// With every pin action stepped back, the next Undo closes the session and goes on to the history —
+    /// here, the lift nobody nudged, so the piece is put back.
+    func testUndoPastThePinActionsClosesTheSessionAndGoesOn() throws {
+        let (manager, vector, _) = fixture()
+        let before = vector.elements
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        settled(manager)
+        manager.undo()
+        XCTAssertNotNil(manager.puppet, "the drop was stepped back; the session is still open")
+        XCTAssertEqual(manager.puppet?.pins.count, 0)
+        manager.undo()
+        XCTAssertNil(manager.puppet)
+        XCTAssertTrue(manager.liveCelContentEdits.isEmpty, "the held windows went with the session")
+        XCTAssertNil(manager.vectorFloat, "the press went on and put the lift back")
+        XCTAssertEqual(vector.elements, before)
+    }
+
+    /// **Leaving Puppet for another mode keeps the bend** — written as its one step — and the piece stays
+    /// up; a door that cannot wait (a save, a tool switch) writes the bend on screen too.
+    func testLeavingPuppetWritesTheBendAndKeepsThePieceFloating() throws {
+        let (manager, vector, _) = fixture()
+        let steps = manager.history.undoStack.count
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        let pin = try XCTUnwrap(tapPin(manager, at: end))
+        dragPin(manager, pin, from: end, to: CGPoint(x: 50, y: 12))
+        settled(manager)
+        manager.setTransformMode(.freeform)
+        XCTAssertNil(manager.puppet)
+        XCTAssertNotNil(manager.vectorFloat, "the piece still floats")
+        XCTAssertEqual(manager.history.undoStack.count - steps, 1)
+        XCTAssertEqual(manager.history.undoStack.last?.label, .puppetWarp)
+        XCTAssertLessThan(strokes(vector).first?.samples.positions.last?.y ?? 32, 16)
+
+        // Back in Puppet, a second bend lands through a save's door, synchronously.
+        manager.setTransformMode(.puppet)
+        let shown = try XCTUnwrap(strokes(vector).first?.samples.positions)
+        tapPin(manager, at: shown[0])
+        let again = try XCTUnwrap(tapPin(manager, at: shown[shown.count - 1]))
+        dragPin(manager, again, from: shown[shown.count - 1], to: CGPoint(x: 30, y: 56))
+        settled(manager)
+        XCTAssertTrue(manager.settleInteractiveState())
+        XCTAssertNil(manager.puppet)
+        XCTAssertNil(manager.vectorFloat)
+        XCTAssertEqual(manager.history.undoStack.count - steps, 2)
+        XCTAssertGreaterThan(strokes(vector).first?.samples.positions.last?.y ?? 0, 40)
+    }
+
+    /// **The Stiffness slider re-bends an open session**: the same drag, rubbery, is a different bend.
+    func testTheStiffnessSliderRebendsTheOpenSession() throws {
+        let (manager, _, _) = fixture()
+        enterPuppet(manager)
+        XCTAssertEqual(manager.puppetStiffness, 1, "rigid by default (Q4)")
+        tapPin(manager, at: held)
+        let pin = try XCTUnwrap(tapPin(manager, at: end))
+        dragPin(manager, pin, from: end, to: CGPoint(x: 62, y: 32))
+        settled(manager)
+        let rigid = try XCTUnwrap(manager.liveCelContentEdits.first?.elements)
+        manager.setPuppetStiffness(0)
+        settled(manager)
+        let rubbery = try XCTUnwrap(manager.liveCelContentEdits.first?.elements)
+        XCTAssertNotEqual(rigid, rubbery)
+        manager.cancelPuppet()
+    }
+
+    /// **The session never outlives its float**, and the mode decides when the pins own the piece.
+    func testTheSessionGoesWithTheFloatAndOpensOnlyInPuppet() throws {
+        let (manager, _, _) = fixture()
+        XCTAssertTrue(manager.beginVectorWholeCelMove())
+        manager.setTransformMode(.uniform)
+        XCTAssertFalse(manager.puppetGestureBegan(), "not in Puppet")
+        XCTAssertNil(manager.puppet)
+        manager.setTransformMode(.puppet)
+        XCTAssertNil(manager.moveModeUnavailableReason)
+        tapPin(manager, at: held)
+        XCTAssertNotNil(manager.puppet)
+        manager.cancelVectorFloat()
+        XCTAssertNil(manager.puppet, "a float taken down takes the session with it")
+        XCTAssertTrue(manager.liveCelContentEdits.isEmpty)
+    }
+
+    /// The Move bar's caption is the picked mode's refusal (Q5's note in Puppet; Distort's in Distort).
+    func testTheCaptionIsThePickedModesRefusal() throws {
+        let (manager, vector, _) = fixture()
+        vector.addImage(VectorImageElement(source: try CanvasFixture.placedSource(CanvasFixture.solidImage(.green,
+                                               rect: CGRect(x: 0, y: 0, width: 6, height: 6),
+                                               size: CGSize(width: 6, height: 6))),
+                                           transform: LayerTransform(position: CGPoint(x: 30, y: 50),
+                                                                     scale: 1, rotation: 0)))
+        XCTAssertTrue(manager.beginVectorWholeCelMove())
+        manager.setTransformMode(.uniform)
+        XCTAssertNil(manager.moveModeUnavailableReason)
+        manager.setTransformMode(.puppet)
+        XCTAssertEqual(manager.moveModeUnavailableReason, manager.puppetUnavailableReason)
+        XCTAssertNotNil(manager.moveModeUnavailableReason)
+        XCTAssertFalse(manager.puppetIsLive)
+        XCTAssertFalse(manager.puppetGestureBegan())
+        manager.setTransformMode(.distort)
+        XCTAssertEqual(manager.moveModeUnavailableReason, manager.distortUnavailableReason)
+        manager.cancelVectorFloat()
+    }
+
     // MARK: - Helpers
 
     private func commitBend(_ manager: CanvasManager, to target: CGPoint) throws {
-        XCTAssertTrue(manager.beginVectorWholeCelMove())
-        XCTAssertTrue(manager.beginPuppet())
-        XCTAssertNotNil(manager.dropPuppetPin(at: held))
-        let dragged = try XCTUnwrap(manager.dropPuppetPin(at: end))
-        for k in 1...10 {
-            let f = CGFloat(k) / 10
-            manager.dragPuppetPin(dragged, to: CGPoint(x: end.x + (target.x - end.x) * f,
-                                                       y: end.y + (target.y - end.y) * f))
-        }
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        let dragged = try XCTUnwrap(tapPin(manager, at: end))
+        dragPin(manager, dragged, from: end, to: target)
         spin { manager.puppet?.latest != nil && !manager.puppetPictures.isBusy }
         XCTAssertEqual(manager.puppet?.pins.count, 2, "both pins are on ink")
         manager.commitPuppet()

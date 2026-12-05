@@ -126,6 +126,11 @@ struct CanvasView: UIViewRepresentable {
         transformOverlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(transformOverlay)
 
+        // Puppet's pins (TODO 12): up in the box's place while Puppet is the Move's mode.
+        let puppetOverlay = PuppetOverlayView()
+        puppetOverlay.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(puppetOverlay)
+
         let selectionOverlay = SelectionOverlayView()
         selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(selectionOverlay)
@@ -254,6 +259,10 @@ struct CanvasView: UIViewRepresentable {
             transformOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             transformOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             transformOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            puppetOverlay.topAnchor.constraint(equalTo: container.topAnchor),
+            puppetOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            puppetOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            puppetOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             selectionOverlay.topAnchor.constraint(equalTo: container.topAnchor),
             selectionOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             selectionOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -290,6 +299,7 @@ struct CanvasView: UIViewRepresentable {
         context.coordinator.onionSkinView = onionSkin
         context.coordinator.paperView = paper
         context.coordinator.transformOverlay = transformOverlay
+        context.coordinator.puppetOverlay = puppetOverlay
         context.coordinator.selectionOverlay = selectionOverlay
         context.coordinator.floatingOverlay = floatingOverlay
         context.coordinator.setUpGestures(on: container)
@@ -354,6 +364,26 @@ struct CanvasView: UIViewRepresentable {
         }
         transformOverlay.onHandleDragEnded = { [weak coordinator = context.coordinator] in
             coordinator?.endObjectTransformDrag()
+        }
+        // **A touch on the piece in Puppet is a canvas touch and one pin action** — not a Move-box touch:
+        // `moveBoxTouched` would open the box's live transform edit over the bend's held windows, and a
+        // take cannot record a pin.
+        puppetOverlay.onTouchDown = { [weak coordinator = context.coordinator] in
+            coordinator?.canvasManager.canvasInteractionBegan()
+            coordinator?.canvasManager.puppetGestureBegan()
+        }
+        puppetOverlay.onTouchUp = { [weak coordinator = context.coordinator] in
+            coordinator?.canvasManager.puppetGestureEnded()
+            coordinator?.publishCanvasState()
+        }
+        puppetOverlay.onDrop = { [weak coordinator = context.coordinator] point in
+            coordinator?.canvasManager.dropPuppetPin(at: point)
+        }
+        puppetOverlay.onDrag = { [weak coordinator = context.coordinator] id, point in
+            coordinator?.canvasManager.dragPuppetPin(id, to: point)
+        }
+        puppetOverlay.onRemove = { [weak coordinator = context.coordinator] id in
+            coordinator?.canvasManager.removePuppetPin(id)
         }
         // One lasso gesture, two destinations. `SelectionOverlayView` already captures a lasso with
         // the right touch-type gating, the right coordinate space and a live preview, so the fill
@@ -532,6 +562,7 @@ struct CanvasView: UIViewRepresentable {
         /// `canvasPadding` inset on each side.
         var paperInsetConstraints: (top: NSLayoutConstraint, bottom: NSLayoutConstraint, leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
         weak var transformOverlay: ObjectTransformOverlayView?
+        weak var puppetOverlay: PuppetOverlayView?
         weak var selectionOverlay: SelectionOverlayView?
         weak var floatingOverlay: FloatingPieceOverlayView?
         /// KEYFRAMES.md §7 stage 10's live trail — see `makeTimingInkView` and `updateTimingInk`.
@@ -584,6 +615,7 @@ struct CanvasView: UIViewRepresentable {
         /// down before the drag began is the one thing left for this to refuse (`mayNavigate`).
         private var assistedDragIsLive: Bool {
             (transformOverlay?.isDragging ?? false) || (floatingOverlay?.isDragging ?? false)
+                || (puppetOverlay?.isDragging ?? false)
                 || (textTransformOverlay?.isTurning ?? false) || (shapeOverlay?.isTurning ?? false)
         }
         /// **Whether a drag that a held finger qualifies is live** — a handle drag
@@ -1337,6 +1369,9 @@ struct CanvasView: UIViewRepresentable {
                 // main thread, so a test reads after its synchronous drag how often the box kept up.
                 + " glyphs:\(textOverlay?.glyphRenderCount ?? 0)"
                 + " movebox:\(moveBoxHull())"
+                // **Puppet's pins on the glass** (TODO 12): `none` with no session open, else the pins'
+                // centres in the host's unit square, `x,y` joined by `;` (empty when every pin is gone).
+                + " pins:\(puppetPinsInHost())"
                 + " textbox:\(textBoxHull())"
                 // **The angle readout as it is drawn** (TODO (151)): the pill's own text, `none`
                 // while it is hidden — the host hides the pill from XCUITest like every descendant.
@@ -1468,6 +1503,15 @@ struct CanvasView: UIViewRepresentable {
         /// The Move box's four corners' axis-aligned hull in the host's unit square, as `x,y,w,h` —
         /// or `none` when no box is up. Corners rather than the frame's size, so a turned or
         /// re-fitted box reads as the rectangle on the glass and not as a number in its own axes.
+        private func puppetPinsInHost() -> String {
+            guard let pins = canvasManager.puppet?.pins, let overlay = puppetOverlay, let host = hostView,
+                  host.bounds.width > 0, host.bounds.height > 0 else { return "none" }
+            return pins.map { pin in
+                let p = overlay.convert(pin.point, to: host)
+                return String(format: "%.4f,%.4f", p.x / host.bounds.width, p.y / host.bounds.height)
+            }.joined(separator: ";")
+        }
+
         private func moveBoxHull() -> String {
             guard let overlay = transformOverlay, overlay.isActive, let frame = overlay.frameModel else { return "none" }
             return hullInHost(of: frame.corners)
@@ -2409,7 +2453,7 @@ struct CanvasView: UIViewRepresentable {
         private func frontStreamDisplay() {
             guard let surface = streamDisplaySurface, let container = containerView else { return }
             let chrome: [UIView?] = [onionSkinView, paddingCoverView, selectionOverlay,
-                transformOverlay, floatingOverlay, shapeOverlay, textOverlay, textTransformOverlay, timingInkView]
+                transformOverlay, puppetOverlay, floatingOverlay, shapeOverlay, textOverlay, textTransformOverlay, timingInkView]
             let ids = Set(chrome.compactMap { $0 }.map(ObjectIdentifier.init))
             let orderedChrome = container.subviews.filter { ids.contains(ObjectIdentifier($0)) }
             container.bringSubviewToFront(surface)
@@ -3638,6 +3682,19 @@ struct CanvasView: UIViewRepresentable {
                let anchor = float.parts.first?.layerID ?? float.rasterParts.first?.layerID,
                canvasManager.layerIndex(ofID: anchor) != nil {
                 let pose = liveVectorFloatPose ?? Self.pose(of: float)
+                // **In Puppet the pins have the piece and the box's grips are down** (owner: no rotate
+                // handle; PUPPET_WARP.md §3.6). A piece Puppet refuses keeps its box, with the caption.
+                if canvasManager.transformMode == .puppet, canvasManager.puppetUnavailableReason == nil {
+                    overlay.deactivate()
+                    puppetOverlay?.update(isActive: true,
+                                          pieceCorners: CanvasManager.fittedFrame(of: float, at: pose).corners,
+                                          pins: canvasManager.puppet?.pins ?? [],
+                                          canvasScale: canvasContentScale)
+                    if let pins = puppetOverlay { container.bringSubviewToFront(pins) }
+                    publishCanvasState()
+                    return
+                }
+                puppetOverlay?.deactivate()
                 // **The box is fitted, not the lift's** — `CanvasManager.fittedFrame(of:at:)` hugs
                 // the ink in the box's own turned frame (LASSO_MOVE.md §5.22). It returns a frame
                 // and writes nothing, so the float's own `contentSize` stays the lift's.
@@ -3663,6 +3720,7 @@ struct CanvasView: UIViewRepresentable {
         /// nothing ever clears.
         private func deactivateTransformOverlay() {
             transformOverlay?.deactivate()
+            puppetOverlay?.deactivate()
         }
 
         // MARK: - The Move tool's floating piece
@@ -3719,6 +3777,7 @@ struct CanvasView: UIViewRepresentable {
             if let container = containerView, let overlay = transformOverlay {
                 container.bringSubviewToFront(overlay)
             }
+            if let container = containerView, let pins = puppetOverlay { container.bringSubviewToFront(pins) }
         }
 
         /// **The Move lift's pictures are drawn off the main thread** (SCHEDULER.md rules 1–2, TODO (5)) —
@@ -4096,6 +4155,7 @@ struct CanvasView: UIViewRepresentable {
         func canvasChrome(at point: CGPoint) -> CanvasTouchChrome {
             if textTransformOverlay?.claimsTouch(at: point) == true { return .textHandle }
             if textOverlay?.claimsTouch(at: point) == true { return .textBoxOrBand }
+            if puppetOverlay?.claimsTouch(at: point) == true { return .puppetPinOrPiece }
             if transformOverlay?.claimsTouch(at: point) == true { return .transformBoxOrHandle }
             if shapeOverlay?.claimsTouch(at: point) == true { return .shapeHandleOrOutline }
             return .none
@@ -4967,6 +5027,7 @@ struct CanvasView: UIViewRepresentable {
             // And the Move tool's box, which carried the same defect until 2026-08-21 and is the
             // overlay ADD_TEXT.md §1 was pointing *at* when it said not to copy the fixed 24×24.
             transformOverlay?.canvasScale = canvasContentScale
+            puppetOverlay?.canvasScale = canvasContentScale
             // And the Freehand lasso's start node, whose size and reach are screen points too.
             selectionOverlay?.canvasScale = canvasContentScale
             guard let container = containerView, let baseCenter else { return }
@@ -5267,7 +5328,8 @@ struct CanvasView: UIViewRepresentable {
             // arrives here — `moveBoxTouchDown` is its site.
             canvasManager.canvasInteractionBegan()
             guard !canvasManager.pencilOnlyDrawing || recognizer.lastTouchType == .pencil else { return }
-            canvasManager.commitVectorFloatIfNeeded()
+            // The Done button's call: with Puppet's pins out it is the bend's commit (Q1).
+            canvasManager.commitAnyFloatingPiece()
         }
 
         /// **A touch landed on a Move box** — the vector float's (`ObjectTransformOverlayView`) or

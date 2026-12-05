@@ -112,6 +112,63 @@ final class PuppetRigLogicTests: XCTestCase {
         }
     }
 
+    /// **A removal stepped back puts the pin on the material point it held** (Q3's pin undo): after a
+    /// restore the settled mesh is the one the removal left, and the restore costs one factorisation.
+    func testARestoredPinHoldsItsOwnPointAndTheSettledBendComesBack() throws {
+        let target = CGPoint(x: 150, y: 120)
+        let rig = rig([arm])
+        _ = try drop(rig, at: held)
+        let b = try drop(rig, at: end)
+        let c = try drop(rig, at: CGPoint(x: 100, y: 15))
+        drag(rig, b, from: end, to: target)
+        rig.settle()
+        let bent = rig.vertices
+        let cPoint = pinPoint(rig, c)
+        rig.removePin(c)
+        rig.settle()
+        XCTAssertGreaterThan(zip(rig.vertices, bent).map { distance($0, $1) }.max() ?? 0, 1,
+                             "PREMISE: taking the middle pin out moves the mesh")
+        let factorized = rig.factorizationCount
+        XCTAssertTrue(rig.restorePin(c))
+        XCTAssertEqual(rig.factorizationCount, factorized + 1)
+        XCTAssertFalse(rig.restorePin(c), "a pin is put back once")
+        rig.solve(targets: [c: cPoint])
+        rig.settle()
+        for (p, q) in zip(rig.vertices, bent) { XCTAssertLessThan(distance(p, q), 0.05) }
+        XCTAssertFalse(rig.restorePin(99), "no pin of that id was removed")
+    }
+
+    /// **The Stiffness slider** (owner, Dec 4, Q4): at 1 the arm pulled to half again its length keeps its
+    /// cells' areas (as rigid as possible); at 0 it grows them (as similar as possible) — and changing it
+    /// re-solves without a re-factorisation.
+    func testStiffnessOneKeepsTheArmsAreaAndZeroLetsItStretch() throws {
+        func meanAreaRatio(_ rig: PuppetRig) -> CGFloat {
+            let now = rig.current, rest = rig.rest
+            func area(_ v: [CGPoint], _ t: LatticeTriangle) -> CGFloat {
+                let p = v[t.a], q = v[t.b], r = v[t.c]
+                return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+            }
+            let ratios = rest.triangles.filter { rest.activeCells.contains($0.cell) }
+                .map { area(now.vertices, $0) / area(rest.vertices, $0) }
+            return ratios.reduce(0, +) / CGFloat(ratios.count)
+        }
+        let rig = rig([arm])
+        _ = try drop(rig, at: held)
+        let b = try drop(rig, at: end)
+        drag(rig, b, from: end, to: CGPoint(x: 280, y: 15))
+        rig.settle()
+        let rigid = meanAreaRatio(rig)
+        print("Puppet stiffness: mean area ratio rigid \(rigid)")
+        let factorized = rig.factorizationCount
+        rig.rigidity = 0
+        XCTAssertFalse(rig.isSettled, "a stiffness change re-solves")
+        rig.settle()
+        XCTAssertEqual(rig.factorizationCount, factorized, "the matrix does not depend on the stiffness")
+        let rubbery = meanAreaRatio(rig)
+        print("Puppet stiffness: mean area ratio rubbery \(rubbery)")
+        XCTAssertGreaterThan(rubbery, rigid + 0.3, "rubbery: the arm grows to span the pull where rigid thins")
+    }
+
     func testRefactorizesOnlyOnDropAndRemoveNeverPerDragFrame() throws {
         let rig = rig([arm])
         XCTAssertEqual(rig.factorizationCount, 1, "once at creation, with no pins")

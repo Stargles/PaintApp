@@ -955,6 +955,10 @@ final class StrokeCanvasView: CanvasPlaneView {
             guard let self, shown, self.heldEditSurface === surface else { return }
             self.heldEditPresentedTick = edit.tick
             if edit.liquify != nil { self.livePreviewFrames += 1 }
+            // **A held window over a floating piece draws the piece itself** (a Puppet bend rewrites the
+            // lifted ink — `LiveCelContentEdit.contentPicture`), so the latched picture of it stands down
+            // from the moment the window is on screen, never before: the piece is never missing.
+            if self.vectorFloatBase != nil { self.floatView.isHidden = true }
             if self.heldEditHole != footprint {
                 self.heldEditHole = footprint
                 self.showOverlays(self.scratch)
@@ -994,6 +998,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         heldEditPresentedTick = nil
         heldEditSurface?.removeFromSuperview()
         heldEditSurface = nil
+        // The window went: a latch still standing shows the piece again (`presentHeldEdit`).
+        if vectorFloatBase != nil, floatView.image != nil { floatView.isHidden = false }
         if landing, let edit, edit.celID == contentRevisions.celID,
            committedEdit != nil || contentRevisions.current > heldEditBaseRevision {
             let revision = contentRevisions.current
@@ -1452,8 +1458,9 @@ final class StrokeCanvasView: CanvasPlaneView {
         vectorFloatBase = base
         floatView.transform = .identity
         floatView.image = image
-        // Eraser-only pieces have a valid transparent image and still carry editable geometry.
-        floatView.isHidden = false
+        // Eraser-only pieces have a valid transparent image and still carry editable geometry. A held
+        // window already on screen draws the piece itself (`presentHeldEdit`).
+        floatView.isHidden = heldEditPresentedTick != nil
         // A lifted stream is presented inside `floatView` from the next tick; a surface over the
         // base would show it at the rest position under a box that has moved on.
         removeStreamSurfaces()

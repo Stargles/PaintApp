@@ -57,6 +57,8 @@ enum TransformMode: String, CaseIterable, Identifiable {
     case freeform
     case uniform
     case distort
+    /// Pins bend the piece (TODO 12, PUPPET_WARP.md) — `CanvasManager+Puppet.swift`.
+    case puppet
 
     var id: String { rawValue }
     var displayName: String {
@@ -64,6 +66,7 @@ enum TransformMode: String, CaseIterable, Identifiable {
         case .freeform: return "Freeform"
         case .uniform: return "Uniform"
         case .distort: return "Distort"
+        case .puppet: return "Puppet"
         }
     }
 }
@@ -1213,7 +1216,7 @@ extension CanvasManager {
     func toggleMove() {
         // A second tap sets down the existing vector float. Settling first would let this tap lift again.
         if vectorFloat != nil {
-            commitVectorFloatIfNeeded()
+            commitAnyFloatingPiece()
             return
         }
 
@@ -2022,8 +2025,16 @@ extension CanvasManager {
     var vectorFloatIsDistort: Bool { transformMode == .distort && distortUnavailableReason == nil }
 
     func setTransformMode(_ mode: TransformMode) {
+        // Leaving Puppet keeps what the pins did: the bend is written as its one step and the piece stays
+        // up for the mode picked, as every other mode change leaves it.
+        if mode != .puppet { landPuppetNow() }
         transformMode = mode
         floatingPiece?.mode = mode
+    }
+
+    /// The one line under the Move bar's picker: why the picked mode cannot act on this piece, or nil.
+    var moveModeUnavailableReason: String? {
+        transformMode == .puppet ? puppetUnavailableReason : distortUnavailableReason
     }
 
     // MARK: - The Move menu
@@ -2050,6 +2061,12 @@ extension CanvasManager {
     /// caller does not have to know which one it has.
     @discardableResult
     func commitAnyFloatingPiece() -> Bool {
+        // Pins out: the commit button applies the bend and puts the piece down (Q1), once the lane's
+        // settled answer lands.
+        if puppet != nil {
+            commitPuppet()
+            return true
+        }
         let raster = commitFloatingPieceIfNeeded()
         let vector = commitVectorFloatIfNeeded()
         return raster || vector

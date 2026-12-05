@@ -10,6 +10,11 @@ import Foundation
 // (`LatticeWarp` → `VectorWarp.mapping`, points only). Its landing puts the bent lists in the held windows
 // the canvas draws (`HeldEdit.celContent`) — nothing is written until the commit, which is one nudge-shaped
 // undo step through the float's `PointWarp` arm and then puts the piece down (owner, Dec 4, Q1).
+//
+// The session opens on the first touch on the piece in the Puppet mode (`puppetGestureBegan`), not when the
+// mode is picked, so picking it costs nothing. Each touch on the piece is one pin action (owner, Dec 4, Q3):
+// Undo before the commit steps back the last drop, drag or removal; Redo takes it again. The session never
+// outlives its float (`CanvasManager.vectorFloat`'s `didSet`).
 
 /// One pin as the main thread knows it: what the overlay draws.
 struct PuppetPin: Equatable {
@@ -33,6 +38,8 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     enum PinEdit: Equatable {
         case drop(PuppetRig.PinID, at: CGPoint)
         case remove(PuppetRig.PinID)
+        /// A removed pin put back on the lattice point it held — a removal stepped back, or a drop taken again.
+        case restore(PuppetRig.PinID)
     }
 
     /// What one job answers.
@@ -57,9 +64,11 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
 
     /// Apply `edits` in order, move the pins to `targets`, solve — one short call, or to convergence when
     /// `settling` (the commit) — and bend every part.
-    func step(edits: [PinEdit], targets: [PuppetRig.PinID: CGPoint], settling: Bool = false) -> Step {
+    func step(edits: [PinEdit], targets: [PuppetRig.PinID: CGPoint], rigidity: CGFloat = 1,
+              settling: Bool = false) -> Step {
         let rig = self.rig ?? makeRig()
         self.rig = rig
+        rig?.rigidity = rigidity
         guard let rig else {
             let dropped = edits.compactMap { edit -> PuppetRig.PinID? in
                 if case .drop(let id, _) = edit { return id }
@@ -72,6 +81,7 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
             switch edit {
             case .drop(let id, let point): if !rig.dropPin(at: point, id: id) { refused.append(id) }
             case .remove(let id): rig.removePin(id)
+            case .restore(let id): rig.restorePin(id)
             }
         }
         var bent = rig.solve(targets: targets)
@@ -116,6 +126,18 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     }
 }
 
+/// **One pin action** (owner, Dec 4, Q3): the pins as one touch on the piece found them and as it left them —
+/// a drop, a drag (Q2's drop-and-drag included) or a removal. Undo goes from `after` back to `before`.
+struct PuppetPinAction: Equatable {
+    let before: [PuppetPin]
+    let after: [PuppetPin]
+
+    /// Whether a pin that was there before and after moved — the action bends.
+    var drags: Bool {
+        after.contains { pin in before.contains { $0.id == pin.id && $0.point != pin.point } }
+    }
+}
+
 /// **A Puppet session on the main thread** — `CanvasManager.puppet`.
 struct PuppetSession {
     let work: PuppetWarpWork
@@ -126,11 +148,21 @@ struct PuppetSession {
     var pendingEdits: [PuppetWarpWork.PinEdit] = []
     /// The newest bend the lane answered — what a commit writes.
     var latest: PuppetWarpWork.Step?
-    /// Whether any pin has moved since the session began: a session with none commits nothing.
-    var bent = false
+    /// The pin actions taken, oldest first, and the ones stepped back, newest last (Q3).
+    var actions: [PuppetPinAction] = []
+    var undone: [PuppetPinAction] = []
+    /// The pins as the touch in progress found them — nil between touches.
+    var touchStart: [PuppetPin]?
+    /// Whether the held windows have been given a bent list yet: until then they show the cel as it is.
+    var holdsBend = false
     /// The commit is waiting for the lane's answer to the last edit.
     var committing = false
     private var nextPinID: PuppetRig.PinID = 0
+
+    /// Whether any drag stands in the actions taken: a session with none commits nothing (Puppet with no
+    /// drag is a no-op and records nothing, PUPPET_WARP.md §7.2), and one whose drags were all stepped
+    /// back is that session again.
+    var bent: Bool { actions.contains(where: \.drags) }
 
     init(work: PuppetWarpWork, edits: [ElementEditSession]) {
         self.work = work
@@ -141,14 +173,35 @@ struct PuppetSession {
         defer { nextPinID += 1 }
         return nextPinID
     }
+
+    /// Pins the lane refused (no ink under them) leave the overlay and every pin action; an action left
+    /// changing nothing goes too, so Undo never spends a press on a pin the artist never saw stay.
+    mutating func forget(_ refused: [PuppetRig.PinID]) {
+        let gone = Set(refused)
+        pins.removeAll { gone.contains($0.id) }
+        touchStart?.removeAll { gone.contains($0.id) }
+        func strip(_ list: [PuppetPinAction]) -> [PuppetPinAction] {
+            list.map { PuppetPinAction(before: $0.before.filter { !gone.contains($0.id) },
+                                       after: $0.after.filter { !gone.contains($0.id) }) }
+                .filter { $0.before != $0.after }
+        }
+        actions = strip(actions)
+        undone = strip(undone)
+    }
 }
 
 extension CanvasManager {
     /// Why Puppet cannot bend the float as it stands, in the artist's words, or nil when it can.
-    /// The Move bar shows it as Distort's refusal is shown (P4 wires the caption).
+    /// The Move bar shows it, with Distort's, as `moveModeUnavailableReason`.
     var puppetUnavailableReason: String? {
         guard let float = vectorFloat else {
-            return floatingPiece == nil ? nil : "Puppet bends drawn ink — a picture lifted from a raster layer comes in a later build."
+            switch floatingPiece?.kind {
+            case nil: return nil
+            case .containerPose?, .effectBox?:
+                return "Puppet bends drawn ink — this box poses what is below it and has no ink to bend."
+            case .move?, .duplicate?:
+                return "Puppet bends drawn ink — a picture lifted from a raster layer comes in a later build."
+            }
         }
         // Owner, Dec 4 (Q5): text, a placed picture or a video makes the piece unavailable, with a note.
         let carriesObject = float.parts.contains { part in
@@ -190,6 +243,77 @@ extension CanvasManager {
         return true
     }
 
+    /// Whether the Puppet pins own the touches on the piece now: Puppet is the Move's mode, a vector piece
+    /// floats, nothing refuses it and no commit is waiting on the lane.
+    var puppetIsLive: Bool {
+        transformMode == .puppet && vectorFloat != nil && puppetUnavailableReason == nil
+            && puppet?.committing != true
+    }
+
+    /// **A touch landed on the piece in Puppet** — opens the session on the first one (`beginPuppet`) and
+    /// notes the pins as the touch found them, so the touch is one pin action when it lifts (Q3).
+    @discardableResult
+    func puppetGestureBegan() -> Bool {
+        guard puppetIsLive else { return false }
+        if puppet == nil, !beginPuppet() { return false }
+        puppet?.touchStart = puppet?.pins
+        return true
+    }
+
+    /// The touch on the piece lifted: what it did to the pins is one action, and a new action ends Redo.
+    func puppetGestureEnded() {
+        guard var session = puppet, let before = session.touchStart else { return }
+        session.touchStart = nil
+        if before != session.pins {
+            session.actions.append(PuppetPinAction(before: before, after: session.pins))
+            session.undone = []
+        }
+        puppet = session
+    }
+
+    /// **Undo before the commit** (owner, Dec 4, Q3): steps back the newest pin action. With none left the
+    /// session closes, holding nothing, and the press goes on to the history — false says so.
+    func undoPuppetPinAction() -> Bool {
+        guard var session = puppet else { return false }
+        guard let action = session.actions.popLast() else {
+            cancelPuppet()
+            return false
+        }
+        session.undone.append(action)
+        puppet = session
+        movePuppetPins(to: action.before)
+        return true
+    }
+
+    /// Takes a stepped-back pin action again. While a session is open Redo never reaches the history: a
+    /// step there would change the float out from under the pins.
+    func redoPuppetPinAction() {
+        guard var session = puppet, let action = session.undone.popLast() else { return }
+        session.actions.append(action)
+        puppet = session
+        movePuppetPins(to: action.after)
+    }
+
+    /// The pins become `target`: the ones gone are removed, the ones back are restored on their lattice
+    /// points, and every target moves — one lane request.
+    private func movePuppetPins(to target: [PuppetPin]) {
+        guard var session = puppet else { return }
+        let now = Set(session.pins.map(\.id)), then = Set(target.map(\.id))
+        for pin in session.pins where !then.contains(pin.id) { session.pendingEdits.append(.remove(pin.id)) }
+        for pin in target where !now.contains(pin.id) { session.pendingEdits.append(.restore(pin.id)) }
+        session.pins = target
+        puppet = session
+        requestPuppetStep()
+    }
+
+    /// The Stiffness slider (owner, Dec 4, Q4) moved: an open session re-solves at the new stiffness.
+    func setPuppetStiffness(_ value: CGFloat) {
+        let clamped = min(max(value, 0), 1)
+        guard clamped != puppetStiffness else { return }
+        puppetStiffness = clamped
+        if puppet != nil { requestPuppetStep() }
+    }
+
     /// Drops a pin at `point` (shown space) and returns its id; the overlay can draw it at once. The lane
     /// takes it back if there is no ink under it.
     @discardableResult
@@ -218,27 +342,38 @@ extension CanvasManager {
               let index = session.pins.firstIndex(where: { $0.id == id }) else { return }
         guard session.pins[index].point != point else { return }
         session.pins[index].point = point
-        session.bent = true
         puppet = session
         requestPuppetStep()
     }
 
-    /// Applies the bend as one "Puppet Warp" step and puts the piece down (Q1). With no pin ever moved it
-    /// records nothing and only puts the piece down. The write waits for the lane's answer to the last
+    /// **The commit button** — Done, a tap away and Move again, all three while a session is open: applies
+    /// the bend as one "Puppet Warp" step and puts the piece down (Q1). With no drag standing it records
+    /// nothing and only puts the piece down. The write waits for the lane's settled answer to the last
     /// edit; main does not.
     func commitPuppet() {
         guard var session = puppet, !session.committing else { return }
+        session.touchStart = nil
         session.committing = true
         puppet = session
         requestPuppetStep()
     }
 
-    /// Leaves Puppet with nothing written — the windows go and the float is as it was.
-    func cancelPuppet() {
+    /// **Lands the bend on the screen now, without the lane** — the doors that cannot wait for it: a save,
+    /// a tool or layer switch (`commitVectorFloatIfNeeded`), and leaving the Puppet mode for another one,
+    /// which keeps the piece floating (`setTransformMode`). Writes the newest bend the lane answered, which
+    /// is the one the artist is looking at.
+    func landPuppetNow() {
         guard let session = puppet else { return }
         MainActor.assumeIsolated { puppetPictures.cancel() }
+        landPuppet(session)
+    }
+
+    /// Leaves Puppet with nothing written — the windows go and the float is as it was.
+    func cancelPuppet() {
+        guard puppet != nil else { return }
+        MainActor.assumeIsolated { puppetPictures.cancel() }
         puppet = nil
-        if let first = session.edits.first { revertElementEdit(first) }
+        endLiveCelContentEdit()
     }
 
     private func openPuppetWindows(_ specs: [(spec: ElementEditSpec, window: CGRect)]) -> [ElementEditSession] {
@@ -270,12 +405,14 @@ extension CanvasManager {
                 let edits = session.pendingEdits
                 let targets = Dictionary(uniqueKeysWithValues: session.pins.map { ($0.id, $0.point) })
                 let commits = session.committing
+                let rigidity = self.puppetStiffness
                 session.pendingEdits = []
                 self.puppet = session
                 return {
                     // Admitted whole for the job's life, as every R1 job is (SCHEDULER.md rule 5).
                     let grant = MemoryBudget.shared.admit(PuppetWarpWork.peakBytes, as: .answer)
-                    let step = grant.map { _ in work.step(edits: edits, targets: targets, settling: commits) }
+                    let step = grant.map { _ in work.step(edits: edits, targets: targets, rigidity: rigidity,
+                                                          settling: commits) }
                     withExtendedLifetime(grant) {}
                     return { [weak self] in
                         guard let self, var session = self.puppet, session.work === work else { return }
@@ -284,13 +421,16 @@ extension CanvasManager {
                             self.cancelPuppet()
                             return
                         }
-                        session.pins.removeAll { step.refused.contains($0.id) }
+                        if !step.refused.isEmpty { session.forget(step.refused) }
                         session.latest = step
                         if commits { return self.finishPuppetCommit(session) }
+                        // The windows show the cel as it is until the first bend, and every answer after.
+                        let holds = session.bent || session.holdsBend
+                        session.holdsBend = holds
                         self.puppet = session
                         // Not converged: ask again with nothing changed; a newer edit's request replaces it.
                         if !step.settled { self.requestPuppetStep() }
-                        guard session.bent else { return }
+                        guard holds else { return }
                         self.holdElementEdits(step.lists, in: &session.edits)
                         self.puppet?.edits = session.edits
                     }
@@ -300,13 +440,18 @@ extension CanvasManager {
     }
 
     private func finishPuppetCommit(_ session: PuppetSession) {
+        landPuppet(session)
+        commitVectorFloatIfNeeded()
+    }
+
+    /// The bend written as the one "Puppet Warp" step, when a drag stands; then the windows go and the
+    /// session with them. The write lands first: the host keeps the bent picture over the cel until a
+    /// render of the written list replaces it.
+    private func landPuppet(_ session: PuppetSession) {
         puppet = nil
-        // The write lands first, then the windows go: the host keeps the bent picture over the cel until
-        // a render of the written list replaces it.
         if session.bent, let warp = session.latest?.warp {
             warpVectorFloat(through: warp, label: .puppetWarp)
         }
         endLiveCelContentEdit()
-        commitVectorFloatIfNeeded()
     }
 }

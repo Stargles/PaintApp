@@ -64,6 +64,9 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // this chrome too. There was a second arm, a whole vector layer mid-`isVectorTransforming`,
             // which *did* ask; it went with the flag (TODO item (12) stage 2).
             return i.hasVectorFloat
+        case .puppetPinOrPiece:
+            // Puppet's pins are up in the box's place, on the same state (`updateTransformOverlay`).
+            return i.hasVectorFloat
         case .shapeHandleOrOutline, .textBoxOrBand, .textHandle:
             // A pending shape and a live text session are both baked by
             // `commitAllInteractiveState()`, which every route into Move and every toolbar toggle
@@ -168,14 +171,14 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         let pairs = Tool.allCases.count * FillMode.allCases.count
         XCTAssertEqual(totalByPair.count, pairs, "every (tool, fill mode) pair should have been walked")
         for (pair, count) in totalByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 160 combinations of floats, layer, visibility and chrome.
-            XCTAssertEqual(count, 2_080,
+            // Thirteen panels × 192 combinations of floats, layer, visibility and chrome.
+            XCTAssertEqual(count, 2_496,
                            "\(pair): the enumerated space changed — a case was added to `ActivePanel`, "
                            + "`CanvasActiveLayer` or `CanvasTouchChrome`")
         }
         for (pair, count) in reachableByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 29 reachable combinations, independent of tool/fill mode.
-            XCTAssertEqual(count, 377,
+            // Thirteen panels × 31 reachable combinations, independent of tool/fill mode.
+            XCTAssertEqual(count, 403,
                            "\(pair): the reachability rules changed; re-read `isReachable`'s clauses. "
                            + "A figure that differs *between* pairs means a clause has started reading "
                            + "the tool, which this file's per-pair counting assumes it does not.")
@@ -498,6 +501,11 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             "objectTransformOverlay+fillPress",
             "objectTransformOverlay+textPress",
             "objectTransformOverlay+catchAllNotice",
+            // Puppet's pins, in the box's place and on the same rows for the same reason (TODO 12).
+            "puppetPins+eyedropper",
+            "puppetPins+fillPress",
+            "puppetPins+textPress",
+            "puppetPins+catchAllNotice",
             // A primed object's press (TODO (149)) is offered every touch the other tools'
             // recognizers are, and stands down to the chrome like them — whatever the artist grabbed
             // wins, and the object is placed by the touch that grabs nothing. The text overlays are
@@ -562,7 +570,8 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             let expected = [chromeOwner] + CanvasTouchOwner.contenders(in: plainCanvas).filter {
                 if !$0.yieldsToTheOwner { return false }
                 if isTextChrome, $0 == .textPress { return false }
-                if inputs.chrome == .transformBoxOrHandle, $0 == .moveBoxCommit { return false }
+                if inputs.chrome == .transformBoxOrHandle || inputs.chrome == .puppetPinOrPiece,
+                   $0 == .moveBoxCommit { return false }
                 return true
             }
             XCTAssertEqual(CanvasTouchOwner.contenders(in: inputs), expected,
@@ -640,6 +649,24 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
                                "\(tool)/\(fillMode.rawValue) on the Move box")
             }
         }
+    }
+
+    /// **Puppet: pins first, then §5.12's tap-away** (TODO 12). A touch on a pin or inside the piece is the
+    /// pins' and nothing under it also acts; a touch off the piece still puts the piece down.
+    func testInPuppetThePiecesTouchIsThePinsAndATouchOffItPutsThePieceDown() {
+        for tool in Tool.allCases {
+            for fillMode in FillMode.allCases {
+                let onPiece = CanvasTouchInputs(tool: tool, fillMode: fillMode, hasVectorFloat: true,
+                                                activeLayer: .vector, chrome: .puppetPinOrPiece)
+                XCTAssertEqual(CanvasTouchOwner.owner(in: onPiece), .puppetPins, "\(tool)/\(fillMode.rawValue)")
+                XCTAssertEqual(CanvasTouchOwner.actors(in: onPiece), [.puppetPins],
+                               "\(tool)/\(fillMode.rawValue) on the piece in Puppet")
+                XCTAssertFalse(CanvasTouchOwner.contenders(in: onPiece).contains(.moveBoxCommit),
+                               "a pin tap never puts the piece down")
+            }
+        }
+        let offPiece = CanvasTouchInputs(tool: .pen, hasVectorFloat: true, activeLayer: .vector)
+        XCTAssertEqual(CanvasTouchOwner.owner(in: offPiece), .moveBoxCommit)
     }
 
     /// **Family F2: the catch-all must not speak over something that worked.** A Move piece dragged

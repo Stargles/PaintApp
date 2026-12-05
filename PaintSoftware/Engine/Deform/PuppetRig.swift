@@ -41,6 +41,14 @@ nonisolated final class PuppetRig {
     private(set) var vertices: [CGPoint]
     /// The pins in the order they were dropped.
     private(set) var pins: [Pin] = []
+    /// Pins taken out, by id, with their place in the lattice — so a pin action stepped back (owner, Dec 4,
+    /// Q3) puts a removed pin back on the material point it held, wherever the bend has carried that since.
+    private var removedPins: [PinID: Pin] = [:]
+    /// How stiff the piece is: 1 as rigid as possible (the default, Q4), 0 as similar as possible
+    /// (`ARAPSolve.localTarget`). Changing it re-solves; the factorisation stays.
+    var rigidity: CGFloat = 1 {
+        didSet { if rigidity != oldValue { isSettled = false } }
+    }
     /// How many times the system has been factorised — once at creation, then once per drop or removal;
     /// never per drag (PUPPET_WARP.md §7.1).
     private(set) var factorizationCount = 0
@@ -132,9 +140,23 @@ nonisolated final class PuppetRig {
     /// Remove a pin. One re-factorisation; the mesh is re-solved by the next `solve`.
     func removePin(_ id: PinID) {
         guard let index = pins.firstIndex(where: { $0.id == id }) else { return }
-        pins.remove(at: index)
+        removedPins[id] = pins.remove(at: index)
         refactorize()
         isSettled = false
+    }
+
+    /// Put back pin `id`, removed earlier, on the lattice point it held — its target is where it was
+    /// pulled when it went, until the next `solve` names another. False when no such pin was removed.
+    /// One re-factorisation.
+    @discardableResult
+    func restorePin(_ id: PinID) -> Bool {
+        guard !pins.contains(where: { $0.id == id }), let pin = removedPins.removeValue(forKey: id) else {
+            return false
+        }
+        pins.append(pin)
+        refactorize()
+        isSettled = false
+        return true
     }
 
     /// Move the given pins' targets and solve, warm-started from the last answer — at most `iterations`
@@ -150,7 +172,7 @@ nonisolated final class PuppetRig {
         let pinTargets = pins.map(\.target)
         let result = ARAPSolve.solve(rest: rest, factorization: factorization, start: vertices,
                                      iterations: iterations, convergence: convergence,
-                                     anchors: .current) { _ in pinTargets }
+                                     anchors: .current, rigidity: rigidity) { _ in pinTargets }
         vertices = result.vertices
         isSettled = result.converged
         return current

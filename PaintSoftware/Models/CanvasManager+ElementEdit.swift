@@ -102,8 +102,12 @@ struct LiveCelContentEdit {
     func contentPicture() -> CelContentPicture? {
         let shown = picture()
         let references = Set(shown.elements.compactMap { $0.stream }.filter(\.rendersInPlace).map(\.id))
+        // The ids the edit rewrites are drawn even where the cel hides them: a Puppet bend rewrites a
+        // lifted piece, which the cel suppresses while it floats, and the window is the only place the
+        // bend shows (the float's latched picture stands down under it — `StrokeCanvasView.presentHeldEdit`).
         let frozen = vectorCanvas?.freezeDisplay(referenceIDs: references,
-                                                replacing: shown.elements, rewriting: shown.rewriting)
+                                                replacing: shown.elements, rewriting: shown.rewriting,
+                                                unsuppressing: shown.rewriting)
         guard let size = vectorCanvas?.size ?? pixelSnapshot?.size else { return nil }
         return CelContentPicture(size: size, window: window, backing: pixelSnapshot, patch: nil,
             ink: frozen.map { .ordinary(source: $0, elements: shown.elements, rewriting: shown.rewriting) })

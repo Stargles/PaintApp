@@ -2,7 +2,8 @@ import SwiftUI
 
 /// **The Move menu** — the bottom bar shown whenever anything is floating: a raster Move/Duplicate
 /// piece *or* a lassoed vector region. Mirror horizontal/vertical, rotate 45° and 90° either way,
-/// Reset, Done, and the Freeform/Uniform/Distort mode picker. Procreate reference: the Transform
+/// Reset, Done, and the Freeform/Uniform/Distort/Puppet mode picker. In Puppet, Done is the commit
+/// button: it applies the bend and puts the piece down (owner, Dec 4, Q1). Procreate reference: the Transform
 /// tool's bottom toolbar.
 ///
 /// **It replaces the Select menu rather than sitting on top of it** (owner, 2026-08-22: *"when
@@ -51,7 +52,11 @@ struct MoveTransformBottomBar: View {
     /// TODO item (12) made false. What is left is a refusal about one *kind* — a placed image or a
     /// video, which cannot hold a projective residue at all — and
     /// `CanvasManager.distortUnavailableReason` is where the sentence and the argument behind it live.
-    private var caption: String? { canvasManager.distortUnavailableReason }
+    ///
+    /// **Puppet shares the slot** (TODO 12): a piece Puppet cannot bend — text, a picture or a video in it
+    /// (owner, Dec 4, Q5), a raster layer, a transformation layer's pose — says so here, in the words of
+    /// `CanvasManager.puppetUnavailableReason`, while Puppet is the picked mode.
+    private var caption: String? { canvasManager.moveModeUnavailableReason }
 
     /// **Two rows, not four** — TODO item (49), the owner: *"too tall and obstructs your view. Make
     /// all of them wider and flatter."* The mode picker used to be a line of its own under the icons
@@ -109,7 +114,9 @@ struct MoveTransformBottomBar: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(minWidth: 200)
+                // Four segments since Puppet (TODO 12): wide enough that none of them truncates.
+                .frame(minWidth: 280)
+                .accessibilityIdentifier("moveBar.modePicker")
 
                 divider
 

@@ -30,6 +30,11 @@ struct SideToolbar: View {
     private var railTool: StrokeTool { canvasManager.selectedTool.strokeTool ?? .brush }
     /// An Add-menu object is primed (TODO (149)); the rail offers the dials that object has.
     private var isPlacing: Bool { canvasManager.selectedTool == .place }
+    /// A piece floats in the Puppet mode and Puppet can bend it: the rail is the one Stiffness slider.
+    private var showsPuppetStiffness: Bool {
+        canvasManager.transformMode == .puppet && canvasManager.vectorFloat != nil
+            && canvasManager.puppetUnavailableReason == nil
+    }
 
     /// Fill mode has three sliders instead of two, so they're a little shorter to fit the rail.
     private var sliderHeight: CGFloat { isFillMode ? 120 : 150 }
@@ -55,7 +60,17 @@ struct SideToolbar: View {
             Spacer()
 
             VStack(spacing: 14) {
-                if isFillMode {
+                if showsPuppetStiffness {
+                    // Owner, Dec 4 (Q4): *"replace the left sliders with the single slider, default as
+                    // rigid as possible"* — top is rigid, bottom rubbery (`ARAPSolve.localTarget`).
+                    labeledSlider(
+                        title: "Stiffness",
+                        value: Binding(get: { Double(canvasManager.puppetStiffness) },
+                                       set: { canvasManager.setPuppetStiffness(CGFloat($0)) }),
+                        range: 0...1,
+                        identifier: "sideToolbar.puppetStiffnessSlider"
+                    )
+                } else if isFillMode {
                     // These route through the setters (not a direct property write) for the same reason
                     // the Fill panel's sliders do: if a fill is still adjustable (post-lift), the setter
                     // re-applies it live so the change is visible without re-tapping.
