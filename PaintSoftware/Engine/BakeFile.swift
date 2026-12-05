@@ -1,5 +1,4 @@
 import Foundation
-import Accelerate
 
 /// **Which size of a baked frame** — SCHEDULER_DESIGN.md §3, "Tiers": every bake file holds the frame
 /// twice, whole and at half the width and height, so a step at fit zoom decodes a quarter of the bytes
@@ -165,17 +164,16 @@ nonisolated enum BakeFile {
     struct Unencodable: Error {}
 
     /// **What an encode holds beyond its input**, the figure the store admits for it: for each of its
-    /// `encodeLanes`, one tile and its packed copy, the half level's margin-wide region and `vImageScale`'s
-    /// own working buffer for that region; and the directory. Nothing proportional to the canvas but the
+    /// `encodeLanes`, one tile and its packed copy; and the directory. Nothing proportional to the canvas but the
     /// directory (4 bytes a tile), because the file goes to its sink a batch of tiles at a time.
     static func workingBytes(width: Int, height: Int) -> Int {
         encodeLanes * laneBytes + Header(fullWidth: width, fullHeight: height, digest: Data(count: 32)).prefixBytes
     }
 
-    /// One lane's buffers: a tile, its packed copy, the half level's margin-wide region, vImage's temp.
+    /// One lane's buffers: a tile and its packed copy.
     private static var laneBytes: Int {
-        let side = FrameBakeStore.tileSide, region = side + 2 * halfMargin
-        return 2 * side * side * 4 + region * region * 4 + halfScaleTempBytes
+        let side = FrameBakeStore.tileSide
+        return 2 * side * side * 4
     }
 
     /// **How many tiles are made at once** — every core but one, read from the machine (SCHEDULER.md
@@ -187,20 +185,6 @@ nonisolated enum BakeFile {
     static let encodeLanes = max(1, min(maxEncodeLanes, ProcessInfo.processInfo.activeProcessorCount - 1))
     static let maxEncodeLanes = 4
 
-    /// `vImageScale`'s working buffer for the largest region a half tile resamples (its source twice the
-    /// region's side), asked of vImage rather than assumed; the encode hands vImage a buffer this size
-    /// so it allocates none of its own.
-    static let halfScaleTempBytes: Int = {
-        let region = FrameBakeStore.tileSide + 2 * halfMargin
-        var from = vImage_Buffer(data: nil, height: vImagePixelCount(2 * region), width: vImagePixelCount(2 * region),
-                                 rowBytes: 2 * region * 4)
-        var to = vImage_Buffer(data: nil, height: vImagePixelCount(region), width: vImagePixelCount(region),
-                               rowBytes: region * 4)
-        let size = vImageScale_ARGB8888(&from, &to, nil,
-                                        vImage_Flags(kvImageHighQualityResampling | kvImageGetTempBufferSize))
-        return max(0, size)
-    }()
-
     /// The whole file for one frame, in memory — `encode(…into:)` with `Data` as the sink. Nil for an
     /// input that cannot be encoded.
     static func encode(bgra: [UInt8], width: Int, height: Int, digest: Data) -> Data? {
@@ -211,7 +195,7 @@ nonisolated enum BakeFile {
 
     /// **Writes one frame's file to `sink` and answers its length.** `bgra` is the frame as the store
     /// writes it (`FrameBakeStore.bgraBytes`): tightly packed, premultiplied, alpha first. The tiles —
-    /// the full level's, then the half level's, resampled a tile at a time (`halfTile`) — are made and
+    /// the full level's, then the half level's, boxed a tile at a time (`halfTile`) — are made and
     /// packed a batch at a time, one a lane (`encodeLanes`), and handed to the sink in order before the
     /// next batch is made, so **the memory beyond the input is `workingBytes`** whatever the frame holds:
     /// the file is never in memory whole.
@@ -233,7 +217,6 @@ nonisolated enum BakeFile {
         try prefix.withUnsafeBytes { try sink.append($0) }
         var length = prefix.count
         let lanes = (0..<max(1, laneCount)).map { _ in Lane() }
-        let halfSize = (width: header.halfWidth, height: header.halfHeight)
 
         for level in BakeLevel.allCases {
             let count = header.tileCount(of: level)
@@ -245,7 +228,7 @@ nonisolated enum BakeFile {
                 made.withUnsafeMutableBufferPointer { made in
                     DispatchQueue.concurrentPerform(iterations: batch) { lane in
                         made[lane] = lanes[lane].make(level, rect: header.tileRect(start + lane, of: level), from: bgra,
-                                                      width: width, height: height, halfSize: halfSize)
+                                                      width: width, height: height)
                     }
                 }
                 guard made.allSatisfy({ $0 }) else { throw Unencodable() }
@@ -265,28 +248,23 @@ nonisolated enum BakeFile {
         return length
     }
 
-    /// **One lane of the encode**: its own tile, packed copy, resample region and vImage temp, so lanes
-    /// share nothing while they run. `make` leaves the tile's stored form in `stored`.
+    /// **One lane of the encode**: its own tile and packed copy, so lanes share nothing while they run. `make` leaves the tile's stored form in `stored`.
     private final class Lane: @unchecked Sendable {
         private let tile: UnsafeMutableRawBufferPointer
         private let packed: UnsafeMutableRawBufferPointer
-        private let scratch: UnsafeMutableRawBufferPointer
-        private let temp: UnsafeMutableRawBufferPointer
         /// The tile as it goes to the file: packed, or raw where LZ4 did not shrink it.
         private(set) var stored: (bytes: UnsafeRawBufferPointer, raw: Bool) = (UnsafeRawBufferPointer(start: nil, count: 0), true)
 
         init() {
-            let side = FrameBakeStore.tileSide, region = side + 2 * BakeFile.halfMargin
+            let side = FrameBakeStore.tileSide
             tile = .allocate(byteCount: side * side * 4, alignment: 16)
             packed = .allocate(byteCount: side * side * 4, alignment: 16)
-            scratch = .allocate(byteCount: region * region * 4, alignment: 16)
-            temp = .allocate(byteCount: max(1, BakeFile.halfScaleTempBytes), alignment: 16)
         }
 
-        deinit { [tile, packed, scratch, temp].forEach { $0.deallocate() } }
+        deinit { [tile, packed].forEach { $0.deallocate() } }
 
         func make(_ level: BakeLevel, rect: (x: Int, y: Int, width: Int, height: Int), from full: UnsafeBufferPointer<UInt8>,
-                  width: Int, height: Int, halfSize: (width: Int, height: Int)) -> Bool {
+                  width: Int, height: Int) -> Bool {
             let count = rect.width * rect.height * 4
             let destination = UnsafeMutableBufferPointer(start: tile.baseAddress!.assumingMemoryBound(to: UInt8.self),
                                                          count: count)
@@ -295,8 +273,8 @@ nonisolated enum BakeFile {
                 BakeFile.copyRows(from: full, stride: width * 4, x: rect.x, y: rect.y,
                                   width: rect.width, height: rect.height, to: destination)
             case .half:
-                guard BakeFile.halfTile(of: full, width: width, height: height, rect: rect, halfSize: halfSize,
-                                        scratch: scratch, temp: temp, into: destination) else { return false }
+                guard BakeFile.halfTile(of: full, width: width, height: height, rect: rect,
+                                        into: destination) else { return false }
             }
             let written = LZ4Block.encode(UnsafeRawBufferPointer(rebasing: tile[0..<count]),
                                           into: UnsafeMutableRawBufferPointer(rebasing: packed[0..<count]))
@@ -315,40 +293,21 @@ nonisolated enum BakeFile {
         }
     }
 
-    /// Half-level pixels resampled beyond a tile on each side, so a tile's edge is made from the same
-    /// neighbours the whole frame's resample would use: `vImageScale`'s Lanczos kernel reaches 3
-    /// destination pixels at most, and a tile that met its own border without them would show a seam.
-    static let halfMargin = 8
-
-    /// One tile of the half level — the frame at half the width and height, premultiplied BGRA —
-    /// resampled from the source rows and columns it covers plus `halfMargin` each side (clamped to
-    /// the frame), at the speed of Accelerate in every build configuration (a hand-written box filter
-    /// was exact and took 3.5 s a 4096² frame in a Debug build, where the playcheck gate and every test
-    /// run). The scale is exactly 2:1 except at an odd last row or column, which keeps its own pixels
-    /// like any other edge. `scratch` holds the margin-wide result and `temp` is `vImageScale`'s working
-    /// buffer (`halfScaleTempBytes`), so the resample allocates nothing of its own.
+    /// **One tile of the half level** — the frame at half the width and height, premultiplied BGRA —
+    /// as box level 1 of the frame (`canvas_filter_halve`): each pixel the mean of the 2x2 block under
+    /// it, an odd last row or column averaged with the transparency past the frame. It is the level
+    /// `CanvasFilter` shows the canvas's ink from at the zooms this level is read at, so a stroke held
+    /// over the half bake and the half bake with the stroke in it are the same pixels
+    /// (`CanvasFilterLogicTests`). Each tile reads only the source block under it, so tiles need no
+    /// margin and the frame's tiles together are exactly the whole level.
     private static func halfTile(of bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int,
                                  rect: (x: Int, y: Int, width: Int, height: Int),
-                                 halfSize half: (width: Int, height: Int),
-                                 scratch: UnsafeMutableRawBufferPointer, temp: UnsafeMutableRawBufferPointer,
                                  into destination: UnsafeMutableBufferPointer<UInt8>) -> Bool {
         guard let source = bgra.baseAddress, let out = destination.baseAddress else { return false }
-        let dx0 = max(0, rect.x - halfMargin), dx1 = min(half.width, rect.x + rect.width + halfMargin)
-        let dy0 = max(0, rect.y - halfMargin), dy1 = min(half.height, rect.y + rect.height + halfMargin)
-        let sx0 = 2 * dx0, sx1 = min(width, 2 * dx1), sy0 = 2 * dy0, sy1 = min(height, 2 * dy1)
-        let dw = dx1 - dx0, dh = dy1 - dy0
-        guard dw > 0, dh > 0, sx1 > sx0, sy1 > sy0, scratch.count >= dw * dh * 4 else { return false }
-        var from = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: source + (sy0 * width + sx0) * 4),
-                                 height: vImagePixelCount(sy1 - sy0), width: vImagePixelCount(sx1 - sx0),
-                                 rowBytes: width * 4)
-        var to = vImage_Buffer(data: scratch.baseAddress, height: vImagePixelCount(dh),
-                               width: vImagePixelCount(dw), rowBytes: dw * 4)
-        guard vImageScale_ARGB8888(&from, &to, temp.baseAddress, vImage_Flags(kvImageHighQualityResampling))
-                == kvImageNoError, let region = scratch.baseAddress else { return false }
-        for row in 0..<rect.height {
-            memcpy(out + row * rect.width * 4,
-                   region + ((rect.y - dy0 + row) * dw + (rect.x - dx0)) * 4, rect.width * 4)
-        }
+        let sx = 2 * rect.x, sy = 2 * rect.y
+        let sw = min(2 * rect.width, width - sx), sh = min(2 * rect.height, height - sy)
+        guard sw > 0, sh > 0, (sw + 1) / 2 == rect.width, (sh + 1) / 2 == rect.height else { return false }
+        canvas_filter_halve(source + (sy * width + sx) * 4, width * 4, Int32(sw), Int32(sh), out, rect.width * 4)
         return true
     }
 

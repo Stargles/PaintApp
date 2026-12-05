@@ -179,21 +179,21 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime((later, frames)) {}
     }
 
-    /// **A window draw's filtered shrink asks for its working copy from free room** (TODO (9)(g)) and
-    /// filters without one when there is none — never evicting a kept picture for a transient.
-    func testAShrinkingWindowDrawCountsItsWorkingCopyOrDoesWithoutIt() throws {
+    /// **A window draw's strips ask for their working memory from free room** (TODO (9)(g),
+    /// `BakedFrameWindow.draw`) and are drawn thinner without it — never evicting a kept picture for a
+    /// transient.
+    func testAShrinkingWindowDrawCountsItsStripsOrDrawsThinnerOnes() throws {
+        XCTAssertLessThan(CanvasFilter.refusedStripSourcePixels, CanvasFilter.stripSourcePixels,
+                          "a refused draw has a smaller strip to fall back to")
         let budget = MemoryBudget(totalBytes: 100)
         var evicted = false
         let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) { evicted = true }
         memo.update(bytes: 60)
-        let roomy = BakedFrameWindow.shrinkFilter(scratchBytes: 40, budget: budget)
-        XCTAssertEqual(roomy.quality, .medium)
-        XCTAssertEqual(budget.heldBytes, 100, "the copy is held while the draw runs")
-        let tight = BakedFrameWindow.shrinkFilter(scratchBytes: 40, budget: budget)
-        XCTAssertEqual(tight.quality, .low, "no room: the draw filters without a copy")
-        XCTAssertNil(tight.grant)
+        let roomy = try XCTUnwrap(budget.admitFromFree(40))
+        XCTAssertEqual(budget.heldBytes, 100, "the strips' memory is held while the draw runs")
+        XCTAssertNil(budget.admitFromFree(40), "no room: the draw goes on with thinner strips")
         XCTAssertFalse(evicted, "and evicts nothing for it")
-        roomy.grant?.release()
+        roomy.release()
         XCTAssertEqual(budget.heldBytes, 60)
         withExtendedLifetime(memo) {}
     }

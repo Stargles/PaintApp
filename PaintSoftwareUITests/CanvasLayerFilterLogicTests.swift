@@ -28,10 +28,13 @@ import UIKit
 /// forgets the filter, or a sweep "simplifies" one of these lines away.
 final class CanvasLayerFilterLogicTests: XCTestCase {
 
-    /// The files that hold canvas artwork views, and how many image views each of them builds. Every
-    /// one of those image views must set `minificationFilter`, and every setting must be
-    /// `.trilinear` — the count is the point, since an image view added without the line is exactly
-    /// the regression.
+    /// The files that hold canvas artwork views, how many image views each of them builds, and how many
+    /// filter settings they make. Every one of those image views must be filtered one of two ways:
+    /// **`CanvasInk.configure`** — `CanvasFilter`'s rule, bilinear from the ink's box level, for ink a
+    /// picture drawn by the same rule replaces when it lands (the live stroke, held strokes, the
+    /// timing trail) — or **`.trilinear`**, for a piece carried by a transform that no filter makes
+    /// land exactly (a lifted float, a moved group, the sandwich). The count is the point, since an
+    /// image view added without either is exactly the regression.
     ///
     /// **The scan counts `UIImageView(`, not `UIImageView()`, and the difference is a real hole it
     /// had.** `StrokeCanvasView`'s held-ink views are built with `UIImageView(image:)` inside a loop
@@ -39,14 +42,15 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
     /// test at all while their `minificationFilter` line still counted — the assertion failed with
     /// "4 settings for 3 image views", which is the right alarm reached by the wrong arithmetic. A
     /// view built with an argument is exactly as able to forget the filter as one built without.
-    private static let artworkFiles: [(path: String, imageViews: Int)] = [
+    private static let artworkFiles: [(path: String, imageViews: Int, settings: Int)] = [
         // The baked tier, the layer's picture and the onion skin are `CanvasPictureView`s, shrunk
         // filtered by their window draw (`BakedFrameWindow.draw`); the fill's preview is a `WindowSurfaceView`.
-        ("PaintSoftware/Views/Canvas/LayerHostView.swift", 1),        // a spanning Move's raster piece (TODO 15)
-        ("PaintSoftware/Views/Canvas/StrokeCanvasView.swift", 2),     // the live scratch, the float
-        ("PaintSoftware/Views/UnlandedInk.swift", 2),                 // ordinary held picture and the transformed group's inner image
-        ("PaintSoftware/Views/CanvasView.swift", 2),                  // the sandwich factory, the timing recorder's trail
-        ("PaintSoftware/Views/FloatingPieceOverlayView.swift", 1)     // the lifted raster piece
+        ("PaintSoftware/Views/Canvas/LayerHostView.swift", 1, 1),     // a spanning Move's raster piece (TODO 15)
+        ("PaintSoftware/Views/Canvas/StrokeCanvasView.swift", 2, 2),  // the live scratch (ink), the float
+        // A held stroke (ink); the transformed group's inner image and the group itself.
+        ("PaintSoftware/Views/UnlandedInk.swift", 2, 3),
+        ("PaintSoftware/Views/CanvasView.swift", 2, 2),               // the sandwich factory, the timing trail (ink)
+        ("PaintSoftware/Views/FloatingPieceOverlayView.swift", 1, 1)  // the lifted raster piece
     ]
 
     /// Files under `Views/` that build a `UIImageView` which is **not** canvas artwork, and so are
@@ -58,12 +62,13 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
 
     // MARK: - The rule
 
-    func testEveryArtworkImageViewSetsTheTrilinearMinificationFilter() throws {
+    func testEveryArtworkImageViewIsShownAsInkOrMipmapped() throws {
         let root = try repositoryRoot()
-        for (path, expected) in Self.artworkFiles {
+        for (path, expected, expectedSettings) in Self.artworkFiles {
             let source = try code(at: root.appendingPathComponent(path))
             let imageViews = source.filter { $0.text.contains("UIImageView(") }
             let settings = source.compactMap { line -> (Int, String)? in
+                if line.text.contains("CanvasInk.configure(") { return (line.number, "ink") }
                 guard let value = Self.minificationValue(in: line.text) else { return nil }
                 return (line.number, value)
             }
@@ -72,8 +77,8 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
                            "\(path) builds \(imageViews.count) image views, not the \(expected) this "
                            + "test was written against. If that is a new artwork view it needs a "
                            + "`minificationFilter`; update the count here either way.")
-            XCTAssertEqual(settings.count, expected, """
-                \(path) sets `minificationFilter` \(settings.count) times for \(expected) image views.
+            XCTAssertEqual(settings.count, expectedSettings, """
+                \(path) filters artwork \(settings.count) times for \(expected) image views, not \(expectedSettings).
 
                 An artwork view without it runs Core Animation's default `.linear` with no mipmap \
                 chain, and a default-width stroke seen at fit zoom is then not faint but absent — \
@@ -81,9 +86,10 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
                 PERFORMANCE.md §9 item 2 for the numbers.
                 """)
             for (number, value) in settings {
-                XCTAssertEqual(value, "trilinear",
-                               "\(path):\(number) minifies artwork with `.\(value)`. Only "
-                               + "`.trilinear` carries a mipmap chain, and the chain is the fix.")
+                XCTAssertTrue(value == "ink" || value == "trilinear",
+                              "\(path):\(number) minifies artwork with `.\(value)`. Ink is shown by "
+                              + "`CanvasInk` (its box level keeps thin ink); a transformed piece by "
+                              + "`.trilinear` (the mipmap does). Plain bilinear loses thin ink past 2:1.")
             }
         }
 
@@ -134,8 +140,8 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
             \(unclassified.sorted().joined(separator: ", ")) builds a `UIImageView` and is in \
             neither list in `CanvasLayerFilterLogicTests`.
 
-            If it shows artwork on the canvas it needs `minificationFilter = .trilinear` and a row \
-            in `artworkFiles`; if it is panel chrome authored at the size it is displayed at, add it \
+            If it shows artwork on the canvas it needs `CanvasInk.configure` or \
+            `minificationFilter = .trilinear` and a row in `artworkFiles`; if it is panel chrome authored at the size it is displayed at, add it \
             to `nonArtworkImageViewFiles` and it is exempt. The one answer that is wrong is leaving \
             it undecided — that is how the defect this file exists for reached a shipped build.
             """)
@@ -172,7 +178,7 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
     /// same reasoning, as `CanvasPresentationLogicTests.testTheSourceScanIsActuallyReadingTheApp`.
     func testTheSourceScanIsActuallyReadingTheApp() throws {
         let root = try repositoryRoot()
-        for (path, _) in Self.artworkFiles {
+        for (path, _, _) in Self.artworkFiles {
             let source = try code(at: root.appendingPathComponent(path))
             XCTAssertGreaterThan(source.count, 20, "\(path) came back with \(source.count) code lines")
         }

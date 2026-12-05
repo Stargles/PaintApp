@@ -68,17 +68,25 @@ struct UnlandedInk {
                 return false
             }
 
-            /// Preserve UIImage's scale/orientation handling for strokes, while frozen windows
-            /// hand their existing surfaces straight to Core Animation. No arm copies pixels.
-            func makeView() -> UIView {
+            /// A stroke's image is shown by `CanvasInk` (its level is made in `makeCanvasView`, where
+            /// its rectangle is known), frozen windows hand their existing surfaces straight to Core
+            /// Animation. Only a level past 0 is new pixels; no arm copies the picture itself.
+            func makeView(level: Int) -> UIView {
                 let view: UIView
                 switch self {
-                case .image(let image): view = UIImageView(image: image)
+                case .image(let image):
+                    // The image itself until `makeCanvasView` places it (a level past 0 replaces it there).
+                    let ink = UIImageView(image: image)
+                    CanvasInk.configure(ink.layer)
+                    return ink
                 case .surface(let frozen):
                     view = UIView()
                     view.layer.contents = frozen.surface
                     view.layer.contentsScale = 1
                     view.layer.contentsGravity = .resize
+                    view.layer.magnificationFilter = .nearest
+                    view.layer.minificationFilter = WindowSurfaceView.minificationFilter(atLevel: level)
+                    return view
                 case .transformedGroup(let image, let canvasSize, let transform, let windows):
                     view = UIView(frame: CGRect(origin: .zero, size: canvasSize))
                     view.layer.transform = transform
@@ -90,7 +98,7 @@ struct UnlandedInk {
                     imageView.layer.minificationFilter = .trilinear
                     view.addSubview(imageView)
                     for frozen in windows {
-                        view.addSubview(frozen.makeView())
+                        view.addSubview(frozen.makeView(level: level))
                     }
                 }
                 view.layer.magnificationFilter = .nearest
@@ -130,18 +138,27 @@ struct UnlandedInk {
 
         /// The wrapper has no pixel storage. Its mask lives in the common shown space, while old
         /// additive/eraser textures keep the same origin-anchored local pose they have always used.
-        func makeCanvasView(size: CGSize, placement: CelContentPlacement) -> UIView {
+        /// `level` is the box level ink is shown from where the held pictures are on screen
+        /// (`CanvasInk.level(in:)`): a stroke's picture is shown from it, as the live stroke was.
+        func makeCanvasView(size: CGSize, placement: CelContentPlacement, level: Int) -> UIView {
             let wrapper = UIView(frame: CGRect(origin: .zero, size: size))
-            let image = contents.makeView()
+            let image = contents.makeView(level: level)
             image.contentMode = .scaleToFill
             image.isUserInteractionEnabled = false
+            let place = { (view: UIView) in
+                if case .image(let picture) = contents, let ink = view as? UIImageView {
+                    CanvasInk.show(picture, in: windowRect, level: level, on: ink)
+                } else {
+                    view.frame = windowRect
+                }
+            }
             if case .celContent = mode {
-                image.frame = windowRect
+                place(image)
                 wrapper.addSubview(image)
             }
             else if contents.ownsPlacement { wrapper.addSubview(image) }
             else {
-                image.frame = windowRect
+                place(image)
                 let local = UIView(frame: wrapper.bounds)
                 local.layer.anchorPoint = .zero
                 local.layer.position = .zero

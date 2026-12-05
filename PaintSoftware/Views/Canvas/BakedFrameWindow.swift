@@ -46,61 +46,62 @@ struct BakedFrameWindow: Equatable {
     /// `backdrop` first when there is one: the bake carries the paper but not what is behind it, and
     /// the surface is cleared between frames. A layer's picture has no backdrop.
     ///
-    /// Shrinking samples a filtered neighbourhood so thin ink survives; magnifying stays crisp, as
-    /// the hosts' nearest-neighbour filter keeps it, unless `smoothWhenMagnified` — the onion skin's
-    /// soft ghost, which may be made well below canvas resolution (`OnionSkinBudget`). `clip`'s alpha,
-    /// over the same canvas, cuts the picture (the onion skin's `OnionSkinClip`).
+    /// **Shrinking goes through `CanvasFilter`, the one resampler the ink over this picture is shown
+    /// with too**, so a stroke reads the same before its render lands and after. Magnifying stays
+    /// crisp, as the ink's nearest-neighbour filter keeps it, unless `smoothWhenMagnified` — the onion
+    /// skin's soft ghost, which may be made well below canvas resolution (`OnionSkinBudget`). `clip`'s
+    /// alpha, over the same canvas, cuts the picture (the onion skin's `OnionSkinClip`).
     func draw(_ image: CGImage, canvasSize: CGSize, backdrop: UIColor?, smoothWhenMagnified: Bool = false,
               clip: CGImage? = nil, in cg: CGContext) {
-        guard placement.a * placement.d - placement.b * placement.c != 0 else { return }
-        cg.saveGState()
-        cg.concatenate(placement.inverted())
+        guard placement.a * placement.d - placement.b * placement.c != 0,
+              canvasSize.width > 0, canvasSize.height > 0 else { return }
         let canvas = CGRect(origin: .zero, size: canvasSize)
         if let backdrop {
+            cg.saveGState()
+            cg.concatenate(placement.inverted())
             backdrop.setFill()
             cg.fill(canvas)
+            cg.restoreGState()
         }
-        let imagePixelsPerPixel = canvasPointsPerPixel * CGFloat(image.width) / max(1, canvasSize.width)
-        // Held until the draw returns: the filtered shrink's working copy, when the budget had room for it.
-        var scratch: MemoryBudget.Grant?
-        if imagePixelsPerPixel > 1 {
-            let filter = Self.shrinkFilter(scratchBytes: (clip == nil ? 1 : 2)
-                * sourceBytes(of: image, canvasSize: canvasSize))
-            cg.interpolationQuality = filter.quality
-            scratch = filter.grant
-        } else {
+        let imagePixelsPerPixel = canvasPointsPerPixel * CGFloat(image.width) / canvasSize.width
+        guard let level = CanvasFilter.level(sourcePixelsPerScreenPixel: imagePixelsPerPixel) else {
+            cg.saveGState()
+            cg.concatenate(placement.inverted())
             cg.interpolationQuality = smoothWhenMagnified ? .low : .none
+            UIImage(cgImage: image, scale: 1, orientation: .up).draw(in: canvas)
+            if let clip {
+                UIImage(cgImage: clip, scale: 1, orientation: .up).draw(in: canvas, blendMode: .destinationIn, alpha: 1)
+            }
+            cg.restoreGState()
+            return
         }
-        UIImage(cgImage: image, scale: 1, orientation: .up).draw(in: canvas)
-        if let clip {
+        // Held until the draw returns: the strips' working memory, when the budget had room for it.
+        let grant = MemoryBudget.shared.admitFromFree(CanvasFilter.stripWorkingBytes)
+        defer { grant?.release() }
+        let sourcePixels = grant == nil ? CanvasFilter.refusedStripSourcePixels : CanvasFilter.stripSourcePixels
+        cg.saveGState()
+        cg.interpolationQuality = .none
+        let width = Int(window.width), height = Int(window.height)
+        CanvasFilter.resample(image, width: width, height: height, toSource: toSource(of: image, canvasSize: canvasSize),
+                              level: level, maxSourcePixels: sourcePixels) { strip, rect in
+            UIImage(cgImage: strip, scale: 1, orientation: .up).draw(in: rect)
+        }
+        if let clip, let clipLevel = CanvasFilter.level(
+            sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(clip.width) / canvasSize.width) {
+            CanvasFilter.resample(clip, width: width, height: height, toSource: toSource(of: clip, canvasSize: canvasSize),
+                                  level: clipLevel, maxSourcePixels: sourcePixels) { strip, rect in
+                UIImage(cgImage: strip, scale: 1, orientation: .up).draw(in: rect, blendMode: .destinationIn, alpha: 1)
+            }
+        } else if let clip {
+            cg.concatenate(placement.inverted())
             UIImage(cgImage: clip, scale: 1, orientation: .up).draw(in: canvas, blendMode: .destinationIn, alpha: 1)
         }
         cg.restoreGState()
-        scratch?.release()
     }
 
-    /// **The filtered shrink's working copy, asked of the one budget** (TODO (9)(g)). CoreGraphics'
-    /// `.medium` filter, shrinking a picture by less than half, first copies the part of the picture it
-    /// reads into a buffer of its own and frees it when the draw returns — MEASURED on the iPad 9
-    /// simulator (2026-11-27): ~28 MiB for a 2500² picture drawn at 0.9, none at `.low`, and at the
-    /// playcheck's widest gap seven such copies at once, 152 MiB of the 250 the budget could not see,
-    /// because the window draws of five hosts, the onion skin and the bake run side by side. So the
-    /// draw asks for that copy from the room nobody holds — evicting nothing, never the answers'
-    /// reserve — and when there is none it filters with `.low`, which needs no copy: the draw always
-    /// happens, and its memory is counted whenever it exists.
-    static func shrinkFilter(scratchBytes: Int, budget: MemoryBudget = .shared)
-        -> (quality: CGInterpolationQuality, grant: MemoryBudget.Grant?) {
-        guard let grant = budget.admitFromFree(scratchBytes) else { return (.low, nil) }
-        return (.medium, grant)
-    }
-
-    /// The bytes of `image` that fall inside this window — what a filtered draw of it copies.
-    func sourceBytes(of image: CGImage, canvasSize: CGSize) -> Int {
-        let canvas = CGRect(origin: .zero, size: canvasSize)
-        let seen = window.applying(placement).intersection(canvas)
-        guard !seen.isNull, canvasSize.width > 0, canvasSize.height > 0 else { return 0 }
-        let width = (seen.width * CGFloat(image.width) / canvasSize.width).rounded(.up)
-        let height = (seen.height * CGFloat(image.height) / canvasSize.height).rounded(.up)
-        return Int(width) * Int(height) * 4
+    /// Maps a surface pixel to `image`'s pixels, for an image covering the canvas.
+    func toSource(of image: CGImage, canvasSize: CGSize) -> CGAffineTransform {
+        placement.concatenating(CGAffineTransform(scaleX: CGFloat(image.width) / canvasSize.width,
+                                                  y: CGFloat(image.height) / canvasSize.height))
     }
 }

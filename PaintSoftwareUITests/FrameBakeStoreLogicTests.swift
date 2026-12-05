@@ -1,5 +1,4 @@
 import XCTest
-import Accelerate
 import UIKit
 import SwiftUI
 
@@ -204,7 +203,6 @@ final class FrameBakeStoreLogicTests: XCTestCase {
         XCTAssertLessThan(working, side * side * 4 * 5 / 4, "PREMISE: the working tiles are below a raw file's 1.25 frames")
         XCTAssertLessThan(BakeFile.workingBytes(width: 5000, height: 5000), BakeFile.encodeLanes * (6 << 20),
                           "at the owner's 5000² the encode holds a few tiles a lane, not the 119 MiB a raw file can reach")
-        XCTAssertGreaterThan(BakeFile.halfScaleTempBytes, 0, "vImage names a working buffer for the half tile's resample")
         let key = syntheticKey(0x2B)
         let store = store()
         MemoryBudget.shared.leaveRoom(for: working)
@@ -338,7 +336,8 @@ final class FrameBakeStoreLogicTests: XCTestCase {
 
     /// **The half level is the frame at half size**, across a half-level tile seam (1101 / 2 = 551 > 512)
     /// and with an odd edge: a smooth, non-wrapping ramp comes back as the same ramp at half the sampling,
-    /// within the resampler's few levels, and flat colour comes back exactly.
+    /// within the box's few levels, and flat colour comes back exactly — but for an odd last row or
+    /// column, whose block is half outside the frame and is averaged with the transparency there.
     func testTheHalfLevelIsTheFrameAtHalfSize() throws {
         let (width, height) = (1101, 701)
         var ramp = [UInt8](repeating: 255, count: width * height * 4)
@@ -367,16 +366,24 @@ final class FrameBakeStoreLogicTests: XCTestCase {
 
         let flat = [UInt8](repeating: 90, count: 33 * 17 * 4)
         XCTAssertTrue(store.store(pixels: (flat, 33, 17), for: syntheticKey(0x45)).isSuccess)
-        XCTAssertTrue(try decodedLevel(store, syntheticKey(0x45), .half).pixels.allSatisfy { $0 == 90 }, "flat colour is exact")
+        let flatHalf = try decodedLevel(store, syntheticKey(0x45), .half)
+        XCTAssertEqual([flatHalf.width, flatHalf.height], [17, 9])
+        for y in 0..<flatHalf.height {
+            for x in 0..<flatHalf.width {
+                let inside = (x < 16 ? 2 : 1) * (y < 8 ? 2 : 1)
+                let expected = UInt8((90 * inside + 2) / 4)
+                XCTAssertEqual(flatHalf.pixels[(y * flatHalf.width + x) * 4], expected,
+                               "flat colour is exact, and a block half past the frame is half covered (\(x), \(y))")
+            }
+        }
     }
 
-    /// **The half level is resampled a tile at a time and comes out as the whole-frame resample would**:
-    /// `vImageScale` over the whole frame needs an intermediate as big as 48 MiB at 5000² (nothing asks
-    /// the budget for it), so the encoder scales each tile from its source rows and columns plus a
-    /// margin. A textured frame — every pixel different, so a tile that met its own border without the
-    /// margin shows a seam — is compared against one `vImageScale` of the whole frame, across the
-    /// half level's tile seams in both directions.
-    func testTheHalfLevelAcrossTileSeamsEqualsTheWholeFrameResample() throws {
+    /// **The half level is boxed a tile at a time and comes out as the whole frame's box level 1**
+    /// (`canvas_filter_halve` over the whole frame), byte for byte: a textured frame — every pixel
+    /// different, so a tile that read past or short of its own blocks shows a seam — across the half
+    /// level's tile seams in both directions. This is the level `CanvasFilter` shows ink from at the
+    /// zooms the half level is read at, so it must be that level exactly.
+    func testTheHalfLevelAcrossTileSeamsEqualsTheWholeFramesBoxLevel() throws {
         let (width, height) = (1204, 1100)
         var frame = [UInt8](repeating: 0, count: width * height * 4)
         var state: UInt32 = 0x9E3779B9
@@ -392,20 +399,16 @@ final class FrameBakeStoreLogicTests: XCTestCase {
         let half = try decodedLevel(store, key, .half)
 
         var whole = [UInt8](repeating: 0, count: (width / 2) * (height / 2) * 4)
-        let status: vImage_Error = frame.withUnsafeMutableBytes { source in
+        frame.withUnsafeBytes { source in
             whole.withUnsafeMutableBytes { destination in
-                var from = vImage_Buffer(data: source.baseAddress, height: vImagePixelCount(height),
-                                         width: vImagePixelCount(width), rowBytes: width * 4)
-                var to = vImage_Buffer(data: destination.baseAddress, height: vImagePixelCount(height / 2),
-                                       width: vImagePixelCount(width / 2), rowBytes: width * 2)
-                return vImageScale_ARGB8888(&from, &to, nil, vImage_Flags(kvImageHighQualityResampling))
+                canvas_filter_halve(source.bindMemory(to: UInt8.self).baseAddress, width * 4, Int32(width), Int32(height),
+                                    destination.bindMemory(to: UInt8.self).baseAddress, width * 2)
             }
         }
-        XCTAssertEqual(status, vImage_Error(kvImageNoError))
         XCTAssertEqual([half.width, half.height], [width / 2, height / 2])
         var worst = 0
         for (index, byte) in whole.enumerated() { worst = max(worst, abs(Int(half.pixels[index]) - Int(byte))) }
-        XCTAssertLessThanOrEqual(worst, 1, "tile by tile equals the whole frame at once, seams included")
+        XCTAssertEqual(worst, 0, "tile by tile equals the whole frame at once, seams included")
     }
 
     /// **A step at fit zoom reads the half level and nothing of the full one**: the bytes the read brings

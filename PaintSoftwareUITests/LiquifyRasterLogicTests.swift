@@ -359,7 +359,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         let mask = CAShapeLayer(); mask.frame = root.bounds; mask.fillRule = .evenOdd; mask.path = path
         base.layer.mask = mask; root.addSubview(base)
         for visible in plan.pictures {
-            let view = visible.picture.makeCanvasView(size: size, placement: .identity)
+            let view = visible.picture.makeCanvasView(size: size, placement: .identity, level: 0)
             visible.applyClip(to: view); root.addSubview(view)
         }
         let shown = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { root.layer.render(in: $0.cgContext) }

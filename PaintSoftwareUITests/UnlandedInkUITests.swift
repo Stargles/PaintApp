@@ -107,9 +107,14 @@ final class UnlandedInkUITests: PaintUITestCase {
         // the stored refit re-stamped at `StrokePathFit`'s 0.25 pt tolerance, so a curved stroke may
         // differ by a fraction of a pixel at its edges. A straight drag does not, which is why these
         // are straight.
+        //
+        // And the held ink and the base are shown by one resampler (`CanvasFilter`, `CanvasInk`): while
+        // the ink was Core Animation's trilinear and the base CoreGraphics' `.medium`, every edge moved
+        // by 19-20 of 255 here on the iPad 9 (fit zoom 0.736); with one rule it is 0 (MEASURED
+        // 2026-12-05; Core Animation's bilinear and `CanvasFilter`'s agree to within 1).
         let landed = canvasBytes(canvas)
         let worst = worstChannelDifference(held, landed)
-        XCTAssertLessThanOrEqual(worst, 8,
+        XCTAssertLessThanOrEqual(worst, 2,
                                  "the paper must not change at the moment the base takes the ink "
                                  + "over from the overlay — the artist should not be able to tell "
                                  + "which of the two is drawing (worst channel \(worst) of 255)")

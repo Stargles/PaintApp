@@ -726,8 +726,8 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     }
 
     /// **Asks for `bytes` of the room nobody holds**, outside the answers' reserve and evicting nothing
-    /// — for work that has a cheaper way to go on when refused (a window draw filters without its
-    /// working copy, `BakedFrameWindow.shrinkFilter`), so a transient never pushes a kept picture out.
+    /// — for work that has a cheaper way to go on when refused (a window draw shrinks in thinner strips,
+    /// `BakedFrameWindow.draw`), so a transient never pushes a kept picture out.
     func admitFromFree(_ bytes: Int, file: StaticString = #fileID, line: UInt = #line) -> Grant? {
         guard bytes > 0 else { return Grant(bytes: 0, budget: nil) }
         let site = Self.siteName(file, line)

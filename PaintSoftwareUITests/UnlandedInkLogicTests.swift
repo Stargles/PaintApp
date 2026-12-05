@@ -20,7 +20,7 @@ final class UnlandedInkLogicTests: XCTestCase {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
         let picture = UnlandedInk.Picture(id: 1, version: 1, windowRect: .zero, alpha: 1,
                                          replacesBase: false, image: image)
-        let shown = try XCTUnwrap(picture.contents.makeView() as? UIImageView)
+        let shown = try XCTUnwrap(picture.contents.makeView(level: 0) as? UIImageView)
         XCTAssertTrue(shown.image === image,
                       "brush pictures keep UIImage's scale and orientation handling without a copy")
     }
@@ -34,7 +34,7 @@ final class UnlandedInkLogicTests: XCTestCase {
         let transform = CATransform3DMakeTranslation(4, 0, 0)
         let contents = UnlandedInk.Picture.Contents.transformedGroup(image: image, canvasSize: size,
                                                                       transform: transform, windows: [])
-        let shown = contents.makeView()
+        let shown = contents.makeView(level: 0)
         XCTAssertTrue(CATransform3DEqualToTransform(shown.layer.transform, transform))
         XCTAssertTrue((shown.subviews.first as? UIImageView)?.image === image,
                       "the held group aliases the bitmap that was already on screen")
@@ -208,7 +208,7 @@ final class UnlandedInkLogicTests: XCTestCase {
         var ink = UnlandedInk()
         let rect = CGRect(x: 12, y: 8, width: 28, height: 28)
         ink.hold(Self.windowPicture(id: 1, rect: rect, color: .red, replacing: false))
-        let view = ink.pictures[0].contents.makeView()
+        let view = ink.pictures[0].contents.makeView(level: 0)
         view.frame = rect
         for covering in [[CGRect(x: 10, y: 10, width: 14, height: 24)],
                          [CGRect(x: 26, y: 8, width: 14, height: 28)], []] {
@@ -384,7 +384,7 @@ final class UnlandedInkLogicTests: XCTestCase {
         }
         root.addSubview(base)
         for visible in plan.pictures {
-            let view = visible.picture.makeCanvasView(size: canvasSize, placement: .identity)
+            let view = visible.picture.makeCanvasView(size: canvasSize, placement: .identity, level: 0)
             visible.applyClip(to: view)
             root.addSubview(view)
         }

@@ -1696,9 +1696,8 @@ struct CanvasView: UIViewRepresentable {
         /// **Identical to `StrokeCanvasView.scratchView` in every respect that decides how ink
         /// looks**, and deliberately so: this shows the very `UIImage` that view would have shown,
         /// so a difference in `contentMode` or in either filter would make the ink under the pen
-        /// change appearance the moment a take starts. Nearest under magnification keeps the pixels
-        /// crisp at zoom; trilinear under minification is what stops a thin line vanishing when the
-        /// canvas is larger than the screen.
+        /// change appearance the moment a take starts: both are shown by `CanvasInk`, the rule the
+        /// picture the trail lands in is drawn by.
         ///
         /// **`translatesAutoresizingMaskIntoConstraints` is left true**, unlike every other view in
         /// this container: its frame is the scratch's window rather than the whole canvas, so it is
@@ -1706,8 +1705,7 @@ struct CanvasView: UIViewRepresentable {
         static func makeTimingInkView() -> UIImageView {
             let view = UIImageView()
             view.contentMode = .scaleToFill
-            view.layer.magnificationFilter = .nearest
-            view.layer.minificationFilter = .trilinear
+            CanvasInk.configure(view.layer)
             view.isUserInteractionEnabled = false
             view.isHidden = true
             return view
@@ -1730,8 +1728,7 @@ struct CanvasView: UIViewRepresentable {
                 }
                 return
             }
-            if view.image !== image { view.image = image }
-            if view.frame != rect { view.frame = rect }
+            CanvasInk.show(image, in: rect, level: CanvasInk.level(in: view.superview ?? view), on: view)
             if view.alpha != alpha { view.alpha = alpha }
             if view.isHidden {
                 view.isHidden = false

@@ -67,7 +67,8 @@ final class WindowSurfaceView: UIView {
         let placement: CGAffineTransform
         var surface: IOSurface { storage.surface }
 
-        func makeView() -> UIView {
+        /// `level`: the box level ink is shown from where the view goes (`CanvasInk.level(in:)`).
+        func makeView(level: Int) -> UIView {
             let view = UIView()
             view.layer.anchorPoint = .zero
             WindowSurfaceView.placeLayer(view.layer, in: window, by: placement)
@@ -75,7 +76,7 @@ final class WindowSurfaceView: UIView {
             view.layer.contentsScale = 1
             view.layer.contentsGravity = .resize
             view.layer.magnificationFilter = .nearest
-            view.layer.minificationFilter = .trilinear
+            view.layer.minificationFilter = WindowSurfaceView.minificationFilter(atLevel: level)
             view.isUserInteractionEnabled = false
             return view
         }
@@ -101,6 +102,25 @@ final class WindowSurfaceView: UIView {
     static var streamWindowDrawDelay: TimeInterval = 0
     /// This view shows a live stream's On Top window (`StrokeCanvasView.presentStreamFrame`).
     var isStreamWindow = false
+
+    /// **How a window of the canvas's own pixels is filtered shrunk** — a live edit's, a stream's —
+    /// which the base replaces when it lands. At box level 0 it is bilinear, `CanvasFilter`'s rule, so
+    /// it lands exactly as a stroke does (`CanvasInk`). Past it the window is mipmapped: a window would
+    /// have to be handed its box level as a stroke is, which for a surface the draw writes in place is a
+    /// second surface of its own, and its thin ink must not vanish meanwhile.
+    static func minificationFilter(atLevel level: Int) -> CALayerContentsFilter {
+        level == 0 ? .linear : .trilinear
+    }
+
+    /// The box level this view's window is shown at, for a window of the canvas's own pixels; nil for
+    /// a surface of screen pixels (the bake, a layer's picture), which keeps its mipmap so a pinch out
+    /// does not lose thin ink before the redraw it asks for lands.
+    var inkLevel: Int? {
+        didSet {
+            guard inkLevel != oldValue else { return }
+            layer.minificationFilter = inkLevel.map(Self.minificationFilter(atLevel:)) ?? .trilinear
+        }
+    }
 
     fileprivate static func placeLayer(_ layer: CALayer, in window: CGRect,
                                        by placement: CGAffineTransform) {

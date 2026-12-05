@@ -1,0 +1,29 @@
+#ifndef CanvasFilterKernels_h
+#define CanvasFilterKernels_h
+
+#include <stddef.h>
+#include <stdint.h>
+
+/// The two pixel loops of `CanvasFilter` (Engine/CanvasFilter.swift), in C so they are compiled
+/// optimised in every build configuration (`-O3` on this one file in project.pbxproj): a Swift loop
+/// at `-Onone` took 800-900 ms a 1620x2160 window where `-O` took 25-31 ms (MEASURED, macOS, 2026-12-05),
+/// and the UI suite and the playcheck run a Debug app.
+///
+/// Both read and write 8-bit, 4-channel, premultiplied pixels, and treat every channel alike, so
+/// the channel order is the caller's (RGBA or BGRA).
+
+/// One box level down: each destination pixel is the mean of the 2x2 source block whose top-left is
+/// `(2x, 2y)`, rounded to nearest (`(sum + 2) >> 2`), with source pixels past `srcWidth`/`srcHeight`
+/// counted as transparent. The destination is `(srcWidth + 1) / 2` by `(srcHeight + 1) / 2`.
+void canvas_filter_halve(const uint8_t *src, size_t srcStride, int srcWidth, int srcHeight,
+                         uint8_t *dst, size_t dstStride);
+
+/// Bilinear sampling as the GPU does it: destination pixel `(x, y)`'s centre `(x + 0.5, y + 0.5)` is
+/// mapped by `(a, b, c, d, tx, ty)` (`u = a*X + c*Y + tx`, `v = b*X + d*Y + ty`) into the source, where
+/// texel `i` spans `[i, i + 1)`; the four texels round `(u - 0.5, v - 0.5)` are weighted by its
+/// fraction rounded to 1/256, and anything outside the source is transparent. Rows `[row0, row1)`.
+void canvas_filter_bilinear(const uint8_t *src, size_t srcStride, int srcWidth, int srcHeight,
+                            double a, double b, double c, double d, double tx, double ty,
+                            uint8_t *dst, size_t dstStride, int dstWidth, int row0, int row1);
+
+#endif

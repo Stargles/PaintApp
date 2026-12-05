@@ -549,7 +549,7 @@ final class WindowSurfaceViewLogicTests: XCTestCase {
                                                        format: PixelOps.transparentFormat()).image { _ in }
             let movedGroup = UnlandedInk.Picture.Contents.transformedGroup(
                 image: movedImage, canvasSize: CGSize(width: 8, height: 4),
-                transform: CATransform3DIdentity, windows: [frozen!]).makeView()
+                transform: CATransform3DIdentity, windows: [frozen!]).makeView(level: 0)
             XCTAssertTrue(movedGroup.subviews.last?.layer.contents as? IOSurface === surface,
                           "the Move group retains the exact On Top surface, not a rerender or copy")
             var ink = UnlandedInk()
@@ -558,7 +558,7 @@ final class WindowSurfaceViewLogicTests: XCTestCase {
             frozen = nil
             view = nil
             XCTAssertEqual(WindowSurfaceView.residentBytes - before, bytes)
-            let shown = ink.pictures[0].contents.makeView()
+            let shown = ink.pictures[0].contents.makeView(level: 0)
             XCTAssertTrue(shown.layer.contents as? IOSurface === surface,
                           "the held lane presents the same storage without a snapshot")
             shown.layer.contents = nil
@@ -636,7 +636,7 @@ final class WindowSurfaceViewLogicTests: XCTestCase {
             let placement = CelContentPlacement(ink: .affine(CGAffineTransform(translationX: 4, y: 3)))
             let held = UnlandedInk.Picture(id: 1, version: 1, windowRect: preview.rect, alpha: 1,
                                           replacesBase: false, contents: contents)
-            let heldView = held.makeCanvasView(size: canvas, placement: placement)
+            let heldView = held.makeCanvasView(size: canvas, placement: placement, level: 0)
             let plane = try XCTUnwrap(heldView.subviews.first)
             let shown = try XCTUnwrap(plane.subviews.first)
             XCTAssertEqual(shown.frame, frozen.window.applying(frozen.placement),

@@ -142,6 +142,10 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// pass for every layer, and a view allocated on the first touch of each stroke would be an
     /// allocation and an autolayout pass at the worst possible moment.
     private let scratchView = UIImageView()
+    /// The picture `scratchView` was handed — the scratch's own canvas-resolution ink, whatever level of
+    /// it the view shows (`CanvasInk`) — and that level.
+    private var scratchImage: UIImage?
+    private var scratchLevel = 0
 
     /// **Where `unlandedInk` reaches the screen** — one view per held picture, stacked in
     /// commit order, between the base and the live stroke.
@@ -473,7 +477,22 @@ final class StrokeCanvasView: CanvasPlaneView {
     }
 
     /// A pan, zoom or turn of the canvas: the base draws what the window now shows of it.
-    func windowMoved() { imageView.windowMoved() }
+    /// The canvas moved under the window. The base redraws what is now visible; the ink over it is
+    /// shown again only when the zoom crossed into another box level (`CanvasInk`), which a pan never
+    /// does — Core Animation carries ink through a pan at the level it has.
+    func windowMoved() {
+        imageView.windowMoved()
+        let level = CanvasInk.level(in: self)
+        for surface in inkSurfaces { surface.inkLevel = level }
+        if (scratchImage != nil && level != scratchLevel) || (!unlandedInk.isEmpty && level != heldInkLevel) {
+            showOverlays(scratch)
+        }
+    }
+
+    /// The window surfaces of this layer's own pixels: live edits and stream windows.
+    private var inkSurfaces: [WindowSurfaceView] {
+        Array(streamSurfaces.values) + [heldEditSurface, heldDerivationSurface].compactMap { $0 }
+    }
 
     /// Runs when a draw of the base reaches the screen.
     var onWindowShown: (() -> Void)? {
@@ -534,6 +553,8 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// A live replacement can move without changing any committed picture ID.
     private var heldInkCoveringPaths: [CGPath] = []
     private var heldInkPlacement: CelContentPlacement?
+    /// The box level the held pictures on screen were made at (`CanvasInk`).
+    private var heldInkLevel = 0
     private var heldInkBaseHole: CGPath?
     /// The `RasterLayerTexture.version` last shown — the raster twin of `displayedVectorVersion`.
     /// Both texture types are reference types mutated in place, so a content change alone never
@@ -697,20 +718,18 @@ final class StrokeCanvasView: CanvasPlaneView {
         // canvas, so it is shown where the stroke is.
         scratchView.contentMode = .scaleToFill
         scratchView.isUserInteractionEnabled = false
-        scratchView.layer.magnificationFilter = .nearest
-        // **The live stroke needs the mipmap as much as the committed one does, and it is the half
-        // the artist notices.** The scratch is canvas-resolution ink like everything else here, so
-        // un-mipmapped minification loses it identically — which is what "the brushstroke disappears
-        // when you draw" describes. Its contents change per touch-move batch, so unlike its siblings
-        // this view pays a mipmap rebuild per frame of the gesture; the chain is built over the
-        // *window*, which `StrokeScratch` bounds to the stroke's own box (a few MB, not a canvas),
-        // and it is a third on top of an upload this view was already doing every frame.
-        scratchView.layer.minificationFilter = .trilinear
+        // **The live stroke is shown by the rule the base under it is drawn by** (`CanvasInk`), so the
+        // ink the artist watches under the pen is, pixel for pixel, the ink the base shows when its
+        // render lands. Shrunk past half the view is handed the window's box level, which is what keeps
+        // thin ink from vanishing at fit zoom ("the brushstroke disappears when you draw"); it is made
+        // over the *window*, which `StrokeScratch` bounds to the stroke's own box, once a touch-move.
+        CanvasInk.configure(scratchView.layer)
         scratchView.isHidden = true
         poseSpace.addSubview(scratchView)
-        // Identical to `scratchView` in every respect and for every one of its reasons — same sample
-        // grid, same crispness contract — added after it so the lifted piece floats over the hole it
-        // came out of.
+        // The same sample grid and crispness contract as `scratchView`, added after it so the lifted
+        // piece floats over the hole it came out of. Mipmapped rather than shown by `CanvasInk`: the
+        // piece is carried by a transform the base it lands in is re-rendered through, not resampled
+        // through, so no filter makes the drop exact, and the mipmap keeps its thin ink while it moves.
         floatView.contentMode = .scaleToFill
         floatView.isUserInteractionEnabled = false
         floatView.layer.magnificationFilter = .nearest
@@ -862,6 +881,7 @@ final class StrokeCanvasView: CanvasPlaneView {
             surface = existing
         } else {
             surface = WindowSurfaceView(queue: WindowSurfaceView.onTopStreamQueue)
+            surface.inkLevel = CanvasInk.level(in: self)
             surface.isStreamWindow = true
             if ids != nil {
                 floatView.addSubview(surface)
@@ -927,6 +947,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         if let existing = heldEditSurface { surface = existing }
         else {
             surface = WindowSurfaceView(draws: DeferredVectorRender.lane("edit picture"))
+            surface.inkLevel = CanvasInk.level(in: self)
             insertSubview(surface, belowSubview: poseSpace)
             heldEditSurface = surface
         }
@@ -1021,6 +1042,7 @@ final class StrokeCanvasView: CanvasPlaneView {
             surface = existing
         } else {
             surface = WindowSurfaceView(draws: DeferredVectorRender.lane("edit picture"))
+            surface.inkLevel = CanvasInk.level(in: self)
             insertSubview(surface, belowSubview: poseSpace)
             heldDerivationSurface = surface
         }
@@ -1521,7 +1543,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// at 16383² for a stroke a few hundred points long, which is the defect this window closed.
     /// The already drawn scratch, owned by the next display recipe until its composite lands.
     var displaySource: (value: PixelOps.CelDisplay, bounds: CGRect)? {
-        guard let scratch, let image = scratchView.image, let size = canvasManager?.canvasSize else { return nil }
+        guard let scratch, let image = scratchImage, let size = canvasManager?.canvasSize else { return nil }
         if let shown = scratch.renderedCelContent {
             var value = PixelOps.CelDisplay()
             value.drawOverlays = { cg, content in
@@ -1581,7 +1603,8 @@ final class StrokeCanvasView: CanvasPlaneView {
                 livePreviewFrames += 1
             }
             if scratchView.image != nil {
-                scratchView.image = nil
+                scratchImage = nil
+                CanvasInk.show(nil, in: .null, level: 0, on: scratchView)
                 scratchView.isHidden = true
             }
             // A timing stroke is never an eraser (`beginTimingTakeIfArmed` refuses one), so the live
@@ -1605,9 +1628,11 @@ final class StrokeCanvasView: CanvasPlaneView {
         // native display-list render), so those are shown at 1.
         let alpha = (scratch?.replacesBase ?? true) ? 1 : (scratch?.opacity ?? 1)
         if scratchView.alpha != alpha { scratchView.alpha = alpha }
-        guard scratchView.image !== image else { return }
-        if let scratch, image != nil { scratchView.frame = shown?.window ?? scratch.windowRect }
-        scratchView.image = image
+        let level = CanvasInk.level(in: scratchView.superview ?? self)
+        guard scratchImage !== image || scratchLevel != level else { return }
+        scratchImage = image
+        scratchLevel = level
+        CanvasInk.show(image, in: scratch.map { shown?.window ?? $0.windowRect } ?? .null, level: level, on: scratchView)
         scratchView.isHidden = image == nil
         if image != nil, scratch != nil, vectorCanvas != nil, vectorScratchRole != .none {
             livePreviewFrames += 1
@@ -1753,19 +1778,22 @@ final class StrokeCanvasView: CanvasPlaneView {
             return nil
         }
         let ids = unlandedInk.pictures.map(\.id)
+        let level = CanvasInk.level(in: heldInkView)
         let picturesChanged = ids != heldInkIDsOnScreen || contentPlacement != heldInkPlacement
+            || level != heldInkLevel
         guard picturesChanged || covering != heldInkCoveringPaths else { return heldInkBaseHole }
         let plan = unlandedInk.displayPlan(placement: contentPlacement, coveringPaths: covering)
         heldInkIDsOnScreen = ids
         heldInkCoveringPaths = covering
         heldInkPlacement = contentPlacement
+        heldInkLevel = level
         heldInkBaseHole = plan.baseHole
         if picturesChanged {
             for subview in heldInkView.subviews { subview.removeFromSuperview() }
             for visible in plan.pictures {
                 let picture = visible.picture
                 let size = vectorCanvas?.size ?? raster?.size ?? bounds.size
-                let view = picture.makeCanvasView(size: size, placement: contentPlacement)
+                let view = picture.makeCanvasView(size: size, placement: contentPlacement, level: level)
                 heldInkView.addSubview(view)
             }
         }

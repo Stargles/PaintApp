@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		36E31325911C0E5088C612B7 /* PaintSoftware/Engine/CanvasFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1A3D1C6DB960232E762DF8 /* PaintSoftware/Engine/CanvasFilter.swift */; };
+		20404903BD34975207781645 /* PaintSoftware/Engine/CanvasFilterKernels.c in Sources */ = {isa = PBXBuildFile; fileRef = CBD81F4B0FC266526D40A476 /* PaintSoftware/Engine/CanvasFilterKernels.c */; };
 		CEE7E39B90FB91CAD3F59454 /* PaintSoftwareUITests/CrashCatcherUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07ED959E318A9FD088AD3AF6 /* PaintSoftwareUITests/CrashCatcherUITests.swift */; };
 		AE7D7593592302B368AC97E8 /* PaintSoftwareUITests/UncleanExitLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7D3D93619F2FEF97161CC2F /* PaintSoftwareUITests/UncleanExitLogicTests.swift */; };
 		62E3C86DA23E260164E3ADF5 /* PaintSoftware/Debug/DiagnosticPayloadSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCD8032FA736F4A401092170 /* PaintSoftware/Debug/DiagnosticPayloadSink.swift */; };
@@ -175,6 +177,7 @@
 		F87038A716A7B10437327F08 /* PaintSoftware/Models/CanvasManager+Eraser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FD4CF75ACB8BD2252912D26 /* PaintSoftware/Models/CanvasManager+Eraser.swift */; };
 		02F9079C7F465179B1804C45 /* PaintSoftware/Views/Canvas/WindowSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7DFD37AB80BD28D239573B8 /* PaintSoftware/Views/Canvas/WindowSurfaceView.swift */; };
 		2619E8F1B66DBD1701A08B6B /* PaintSoftware/Views/Canvas/BakedFrameWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 831EDE912619E8F1B66DBD17 /* PaintSoftware/Views/Canvas/BakedFrameWindow.swift */; };
+		5EDE9BC2B39EE670271609AE /* PaintSoftware/Views/Canvas/CanvasInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FBE0792EF605E146C24538 /* PaintSoftware/Views/Canvas/CanvasInk.swift */; };
 		7F08A9B1C2D34E56F708A901 /* PaintSoftware/Views/Canvas/LayerFillView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F08A9B1C2D34E56F708A902 /* PaintSoftware/Views/Canvas/LayerFillView.swift */; };
 		9F1D70F63B89C54F9EB9EBDE /* PaintSoftware/Views/HeldFrameLanding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 167392A3617FBE9497281159 /* PaintSoftware/Views/HeldFrameLanding.swift */; };
 		7EE82CA2B1D6CA711AD1CCBD /* PaintSoftware/Engine/LatestWins.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCD61ED5A18E54F7FD71DEC7 /* PaintSoftware/Engine/LatestWins.swift */; };
@@ -205,6 +208,7 @@
 		A11CE0DE0000000000000002 /* AnimationCurveLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0DE0000000000000001 /* AnimationCurveLogicTests.swift */; };
 		C33AFF1E0000000000000002 /* EffectParameterTrackLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33AFF1E0000000000000001 /* EffectParameterTrackLogicTests.swift */; };
 		194F7F121F6B015E2AF2248A /* MemoryBudgetLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0400946A49A2883CBAEF2F /* MemoryBudgetLogicTests.swift */; };
+		B9B8BACE4D4BEB9830156437 /* CanvasFilterLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5B691E127941A1E51BE86 /* CanvasFilterLogicTests.swift */; };
 		57EDE88BB3C3D9B96984F572 /* UndoSpillLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84142341D396A4ED3FB76106 /* UndoSpillLogicTests.swift */; };
 		A8DE2D2B476E68EA1B6A6942 /* NearlyFullDeviceLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7DE2D2B476E68EA1B6A6942 /* NearlyFullDeviceLogicTests.swift */; };
 		16D31DA4BD1FC7197121E9D5 /* PlaybackEngagementLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B87AF22B470D6379F6E590B9 /* PlaybackEngagementLogicTests.swift */; };
@@ -761,6 +765,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		8C1A3D1C6DB960232E762DF8 /* PaintSoftware/Engine/CanvasFilter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/CanvasFilter.swift; sourceTree = "<group>"; };
+		CBD81F4B0FC266526D40A476 /* PaintSoftware/Engine/CanvasFilterKernels.c */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.c; path = PaintSoftware/Engine/CanvasFilterKernels.c; sourceTree = "<group>"; };
 		07ED959E318A9FD088AD3AF6 /* PaintSoftwareUITests/CrashCatcherUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftwareUITests/CrashCatcherUITests.swift; sourceTree = "<group>"; };
 		E7D3D93619F2FEF97161CC2F /* PaintSoftwareUITests/UncleanExitLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftwareUITests/UncleanExitLogicTests.swift; sourceTree = "<group>"; };
 		CCD8032FA736F4A401092170 /* PaintSoftware/Debug/DiagnosticPayloadSink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Debug/DiagnosticPayloadSink.swift; sourceTree = "<group>"; };
@@ -932,6 +938,7 @@
 		5FD4CF75ACB8BD2252912D26 /* PaintSoftware/Models/CanvasManager+Eraser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Eraser.swift"; sourceTree = "<group>"; };
 		C7DFD37AB80BD28D239573B8 /* PaintSoftware/Views/Canvas/WindowSurfaceView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Views/Canvas/WindowSurfaceView.swift"; sourceTree = "<group>"; };
 		831EDE912619E8F1B66DBD17 /* PaintSoftware/Views/Canvas/BakedFrameWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Views/Canvas/BakedFrameWindow.swift"; sourceTree = "<group>"; };
+		24FBE0792EF605E146C24538 /* PaintSoftware/Views/Canvas/CanvasInk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Views/Canvas/CanvasInk.swift"; sourceTree = "<group>"; };
 		7F08A9B1C2D34E56F708A902 /* PaintSoftware/Views/Canvas/LayerFillView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Views/Canvas/LayerFillView.swift"; sourceTree = "<group>"; };
 		167392A3617FBE9497281159 /* PaintSoftware/Views/HeldFrameLanding.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Views/HeldFrameLanding.swift"; sourceTree = "<group>"; };
 		CCD61ED5A18E54F7FD71DEC7 /* PaintSoftware/Engine/LatestWins.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Engine/LatestWins.swift"; sourceTree = "<group>"; };
@@ -962,6 +969,7 @@
 		A11CE0DE0000000000000001 /* AnimationCurveLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AnimationCurveLogicTests.swift; sourceTree = "<group>"; };
 		C33AFF1E0000000000000001 /* EffectParameterTrackLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EffectParameterTrackLogicTests.swift; sourceTree = "<group>"; };
 		7C0400946A49A2883CBAEF2F /* MemoryBudgetLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MemoryBudgetLogicTests.swift; sourceTree = "<group>"; };
+		D4E5B691E127941A1E51BE86 /* CanvasFilterLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CanvasFilterLogicTests.swift; sourceTree = "<group>"; };
 		84142341D396A4ED3FB76106 /* UndoSpillLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UndoSpillLogicTests.swift; sourceTree = "<group>"; };
 		A7DE2D2B476E68EA1B6A6942 /* NearlyFullDeviceLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NearlyFullDeviceLogicTests.swift; sourceTree = "<group>"; };
 		B87AF22B470D6379F6E590B9 /* PlaybackEngagementLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaybackEngagementLogicTests.swift; sourceTree = "<group>"; };
@@ -1795,6 +1803,7 @@
 				6ECCCE7505BC846AA447145A /* FolderGraphBandUITests.swift */,
 				C33AFF1E0000000000000001 /* EffectParameterTrackLogicTests.swift */,
 				7C0400946A49A2883CBAEF2F /* MemoryBudgetLogicTests.swift */,
+				D4E5B691E127941A1E51BE86 /* CanvasFilterLogicTests.swift */,
 				84142341D396A4ED3FB76106 /* UndoSpillLogicTests.swift */,
 				A7DE2D2B476E68EA1B6A6942 /* NearlyFullDeviceLogicTests.swift */,
 				B4F38094FCC8E64305588F07 /* RasterResidencyLogicTests.swift */,
@@ -2039,6 +2048,8 @@
 				32603E68A05066F1EB124893 /* PaintSoftware/Engine/Deform/ARAPSolve.swift */,
 				0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */,
 				030BA58ADB70E7BD46D54403 /* PaintSoftware/Engine/Warp/WarpThroughMap.swift */,
+				8C1A3D1C6DB960232E762DF8 /* PaintSoftware/Engine/CanvasFilter.swift */,
+				CBD81F4B0FC266526D40A476 /* PaintSoftware/Engine/CanvasFilterKernels.c */,
 				55AD836D577F389E88B68F01 /* PaintSoftware/Engine/TextLayout.swift */,
 				9503DF989F335799429B8001 /* PaintSoftware/Engine/FontLibrary.swift */,
 				83228C9D6C066AEBE8B60A01 /* PaintSoftware/Models/CanvasManager+Text.swift */,
@@ -2111,6 +2122,7 @@
 				5FD4CF75ACB8BD2252912D26 /* PaintSoftware/Models/CanvasManager+Eraser.swift */,
 				C7DFD37AB80BD28D239573B8 /* PaintSoftware/Views/Canvas/WindowSurfaceView.swift */,
 				831EDE912619E8F1B66DBD17 /* PaintSoftware/Views/Canvas/BakedFrameWindow.swift */,
+				24FBE0792EF605E146C24538 /* PaintSoftware/Views/Canvas/CanvasInk.swift */,
 				7F08A9B1C2D34E56F708A902 /* PaintSoftware/Views/Canvas/LayerFillView.swift */,
 				167392A3617FBE9497281159 /* PaintSoftware/Views/HeldFrameLanding.swift */,
 				CCD61ED5A18E54F7FD71DEC7 /* PaintSoftware/Engine/LatestWins.swift */,
@@ -2508,6 +2520,8 @@
 				55E0D108930F8329D8CF8502 /* PaintSoftware/Engine/Deform/Quad.swift in Sources */,
 				F0CFFEDF4ADD703689965802 /* PaintSoftware/Engine/Deform/Homography.swift in Sources */,
 				16A68D1EFD90D0606ED44802 /* PaintSoftware/Engine/ImageWarp.swift in Sources */,
+				36E31325911C0E5088C612B7 /* PaintSoftware/Engine/CanvasFilter.swift in Sources */,
+				20404903BD34975207781645 /* PaintSoftware/Engine/CanvasFilterKernels.c in Sources */,
 				060C2996A6C8F5F6FBFBC202 /* HomographyLogicTests.swift in Sources */,
 				1ACD68660078E6C48908F502 /* DistortUITests.swift in Sources */,
 				F97F5104F45A81759EF86B49 /* ColorPanelFitUITests.swift in Sources */,
@@ -2683,6 +2697,7 @@
 				F87038A716A7B10437327F08 /* PaintSoftware/Models/CanvasManager+Eraser.swift in Sources */,
 				02F9079C7F465179B1804C45 /* PaintSoftware/Views/Canvas/WindowSurfaceView.swift in Sources */,
 				2619E8F1B66DBD1701A08B6B /* PaintSoftware/Views/Canvas/BakedFrameWindow.swift in Sources */,
+				5EDE9BC2B39EE670271609AE /* PaintSoftware/Views/Canvas/CanvasInk.swift in Sources */,
 				7F08A9B1C2D34E56F708A901 /* PaintSoftware/Views/Canvas/LayerFillView.swift in Sources */,
 				9F1D70F63B89C54F9EB9EBDE /* PaintSoftware/Views/HeldFrameLanding.swift in Sources */,
 				7EE82CA2B1D6CA711AD1CCBD /* PaintSoftware/Engine/LatestWins.swift in Sources */,
@@ -2717,6 +2732,7 @@
 				A11CE0DE0000000000000002 /* AnimationCurveLogicTests.swift in Sources */,
 				C33AFF1E0000000000000002 /* EffectParameterTrackLogicTests.swift in Sources */,
 				194F7F121F6B015E2AF2248A /* MemoryBudgetLogicTests.swift in Sources */,
+				B9B8BACE4D4BEB9830156437 /* CanvasFilterLogicTests.swift in Sources */,
 				57EDE88BB3C3D9B96984F572 /* UndoSpillLogicTests.swift in Sources */,
 				A8DE2D2B476E68EA1B6A6942 /* NearlyFullDeviceLogicTests.swift in Sources */,
 				36A461ABC706F5D17268285F /* RasterResidencyLogicTests.swift in Sources */,
@@ -3366,6 +3382,8 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
 				XROS_DEPLOYMENT_TARGET = 26.5;
+				SWIFT_OBJC_BRIDGING_HEADER = "PaintSoftware/PaintSoftware-Bridging-Header.h";
+				GCC_OPTIMIZATION_LEVEL = 3;
 			};
 			name = Debug;
 		};
@@ -3416,6 +3434,7 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
 				XROS_DEPLOYMENT_TARGET = 26.5;
+				SWIFT_OBJC_BRIDGING_HEADER = "PaintSoftware/PaintSoftware-Bridging-Header.h";
 			};
 			name = Release;
 		};
@@ -3440,6 +3459,7 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = PaintSoftware;
 				VALIDATE_PRODUCT = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "PaintSoftware/PaintSoftware-Bridging-Header.h";
 			};
 			name = Release;
 		};
@@ -3462,6 +3482,8 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = PaintSoftware;
+				SWIFT_OBJC_BRIDGING_HEADER = "PaintSoftware/PaintSoftware-Bridging-Header.h";
+				GCC_OPTIMIZATION_LEVEL = 3;
 			};
 			name = Debug;
 		};
