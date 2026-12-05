@@ -55,13 +55,15 @@ struct InterpolateBar: View {
         // is exactly what made the bar's own buttons unreachable from XCUITest.
     }
 
-    /// Status on the left, commands centred over the top of it, Remove on the right.
+    /// Status on the left, commands centred on the bar, Commit and Remove on the right.
     ///
-    /// A `ZStack` rather than `Spacer`-padded thirds because only a `ZStack` centres the command
+    /// `CommandRowLayout` rather than `Spacer`-padded thirds because only it centres the command
     /// group on the *bar*: with spacers it centres on whatever room the side content leaves, so
-    /// Generate would slide sideways every time the reference count changed its own width.
+    /// Generate would slide sideways every time the reference count changed its own width. It was a
+    /// `ZStack`, which centres too but never checks for room: on a portrait iPad 9 (810 pt) with a
+    /// recipe, {Commit, Remove} ran under Reproject, drawn last, and Commit could not be tapped.
     private var commandRow: some View {
-        ZStack {
+        CommandRowLayout {
             HStack(spacing: 10) {
                 status
                 if canvasManager.isRegisteringInterpolation {
@@ -70,11 +72,12 @@ struct InterpolateBar: View {
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.8))
                 }
-                Spacer(minLength: 12)
+            }
+            commands
+            HStack(spacing: 10) {
                 commitButton
                 removeButton
             }
-            commands
         }
     }
 
@@ -269,5 +272,58 @@ private struct TimingReadout: View {
             .font(.caption.monospacedDigit())
             .foregroundColor(.white.opacity(0.85))
             .frame(width: 34, alignment: .trailing)
+    }
+}
+
+/// The command row's three parts — leading status, centred commands, trailing Commit/Remove — on one
+/// line with the commands centred on the bar when the sides fit beside them, and otherwise the
+/// commands centred on their own line with the sides on the line under it. Never overlapping: a part
+/// drawn over another is a button the artist cannot press.
+private struct CommandRowLayout: Layout {
+    var spacing: CGFloat = 12
+    var rowSpacing: CGFloat = 6
+
+    private struct Parts {
+        let leading: CGSize, centre: CGSize, trailing: CGSize
+        func oneLine(in width: CGFloat, spacing: CGFloat) -> Bool {
+            let side = max(leading.width, trailing.width)
+            return centre.width + 2 * (side + spacing) <= width
+        }
+    }
+
+    private func parts(_ subviews: Subviews, width: CGFloat?) -> Parts? {
+        guard subviews.count == 3 else { return nil }
+        let free = ProposedViewSize(width: width, height: nil)
+        let centre = subviews[1].sizeThatFits(.unspecified)
+        return Parts(leading: subviews[0].sizeThatFits(free),
+                     centre: centre,
+                     trailing: subviews[2].sizeThatFits(.unspecified))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let p = parts(subviews, width: proposal.width) else { return .zero }
+        let oneLineWidth = p.centre.width + 2 * (max(p.leading.width, p.trailing.width) + spacing)
+        let width = proposal.width ?? oneLineWidth
+        if p.oneLine(in: width, spacing: spacing) {
+            return CGSize(width: width, height: max(p.leading.height, p.centre.height, p.trailing.height))
+        }
+        let lower = max(p.leading.height, p.trailing.height)
+        return CGSize(width: width, height: p.centre.height + (lower > 0 ? rowSpacing + lower : 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let p = parts(subviews, width: bounds.width) else { return }
+        let lead = ProposedViewSize(p.leading), mid = ProposedViewSize(p.centre)
+        let trail = ProposedViewSize(p.trailing)
+        if p.oneLine(in: bounds.width, spacing: spacing) {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: lead)
+            subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: mid)
+            subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: trail)
+            return
+        }
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: mid)
+        let lowerMid = bounds.minY + p.centre.height + rowSpacing + max(p.leading.height, p.trailing.height) / 2
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: lowerMid), anchor: .leading, proposal: lead)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: lowerMid), anchor: .trailing, proposal: trail)
     }
 }
