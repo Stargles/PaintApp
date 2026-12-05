@@ -33,6 +33,11 @@ they fail on main and are not app behaviour), docs-only specs for 11 and 12 (bui
 A/B harness prep for 18. Bug items the scheduler might fix still wait. The Mac, not tokens, limits simulator work: timing
 runs (A/B, playcheck) get the machine to themselves.
 
+**Owner, Dec 4 night: *"mac is no longer assumed quiet. I feel like todo 18 is taking so longer than it should"*.** So:
+no run waits for a quiet machine (interleave and sample more instead); TODO 18 merges as soon as its correctness gates are
+green (playcheck ×2, fast tier, full UI suite with no branch regression); the A/B against 5e5bf15a then gates **staging for
+the iPad**, not the merge. A loss it finds is fixed on main before anything is installed.
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory (with its sweep and "good state" bar); **20** layer order paused per the ruling..
