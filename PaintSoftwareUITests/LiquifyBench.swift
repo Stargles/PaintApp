@@ -171,15 +171,17 @@ final class LiquifyBench: XCTestCase {
                 let live = try XCTUnwrap(session.live)
                 var walk = BrushStamper.LiveWalk(seed: 5)
                 let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
-                var mainMs: [Double] = []
+                var mainMs: [Double] = [], walkMs: [Double] = []
                 for point in line(from: CGPoint(x: 1800, y: 2500), to: CGPoint(x: 3300, y: 2500)) {
                     let sample = VectorSample(point: point)
-                    let start = CACurrentMediaTime()
+                    let walkStart = CACurrentMediaTime()
                     session.samples.append(sample)
                     walk.stamp(to: sample, into: collector, brush: profile.preset, color: .white, brushSize: 300)
                     session.include(collector.drain(), canvasSize: size)
+                    let start = CACurrentMediaTime()
                     manager.holdLiquify(&session)
                     mainMs.append((CACurrentMediaTime() - start) * 1000)
+                    walkMs.append((start - walkStart) * 1000)
                     RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
                 }
                 walk.finish(into: collector, brush: profile.preset, color: .white, brushSize: 300)
@@ -187,26 +189,35 @@ final class LiquifyBench: XCTestCase {
                 manager.holdLiquify(&session)
                 let caughtUp = NSPredicate { _, _ in live.appliedCount == session.field.steps.count }
                 wait(for: [XCTNSPredicateExpectation(predicate: caughtUp, object: nil)], timeout: 30)
+                // The landing's own callback, not a predicate's poll (which wakes about once a second).
+                let landed = expectation(description: "the lift lands")
+                var landedAt = 0.0
+                manager.onHeldPictureMoved = { [weak manager] in
+                    guard manager?.heldLiquify == nil, landedAt == 0 else { return }
+                    landedAt = CACurrentMediaTime(); landed.fulfill()
+                }
                 let liftStart = CACurrentMediaTime()
                 manager.commitLiquify(session)
                 let commitMainMs = (CACurrentMediaTime() - liftStart) * 1000
-                let landed = NSPredicate { _, _ in manager.heldLiquify == nil }
-                wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 60)
-                let liftWallMs = (CACurrentMediaTime() - liftStart) * 1000
+                wait(for: [landed], timeout: 60)
+                let liftWallMs = (landedAt - liftStart) * 1000
                 let lift = Scheduler.shared.stats.lastAnswer
                 XCTAssertEqual(manager.history.undoStack.map(\.label), [.liquify], "the lift lands as one undo step")
                 let steady = Array(ticks.dropFirst())
                 let third = max(1, steady.count / 3)
                 func mean(_ part: ArraySlice<Int>) -> Double { part.isEmpty ? 0 : Double(part.reduce(0, +)) / Double(part.count) }
                 func median(_ part: ArraySlice<Int>) -> Int { let s = part.sorted(); return s.isEmpty ? 0 : s[s.count / 2] }
-                let sortedMain = mainMs.sorted()
+                let sortedMain = mainMs.sorted(), sortedWalk = walkMs.sorted()
+                let slowest = mainMs.firstIndex(of: sortedMain.last ?? 0) ?? -1
                 print(String(format: "LIQUIFY APP TICK 5000 pass=%@ grid=%dx%d dabs=%d samples=%d pictures=%d firstTickMs=%d "
                              + "laneMs median first/middle/last third=%d/%d/%d mean=%.2f/%.2f/%.2f max=%d "
-                             + "mainHoldMs median=%.3f max=%.3f commitMainMs=%.3f liftLaneMs=%d liftWallMs=%.1f",
+                             + "mainHoldMs median=%.3f max=%.3f (sample %d) over2ms=%d walkMs median=%.3f max=%.3f "
+                             + "commitMainMs=%.3f liftLaneMs=%d liftWallMs=%.1f",
                              pass, live.width, live.height, session.field.steps.count, mainMs.count, ticks.count, ticks.first ?? -1,
                              median(steady.prefix(third)), median(steady.dropFirst(third).prefix(third)), median(steady.suffix(third)),
                              mean(steady.prefix(third)), mean(steady.dropFirst(third).prefix(third)), mean(steady.suffix(third)),
-                             steady.max() ?? -1, sortedMain[sortedMain.count / 2], sortedMain.last ?? 0, commitMainMs,
+                             steady.max() ?? -1, sortedMain[sortedMain.count / 2], sortedMain.last ?? 0, slowest,
+                             mainMs.filter { $0 > 2 }.count, sortedWalk[sortedWalk.count / 2], sortedWalk.last ?? 0, commitMainMs,
                              lift?.name == "liquify lift" ? lift!.ranMs : -1, liftWallMs))
                 if pass == "A", let result = try? manager.layers[0].cels[0].raster.renderToUIImage().get() {
                     png(image, "app-5000-before"); png(result, "app-5000-after")

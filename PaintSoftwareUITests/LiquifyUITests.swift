@@ -45,12 +45,15 @@ final class LiquifyUITests: PaintUITestCase {
         assertAboveTheDock(app, canvas, dy: Double(hostPoint(paper, 0, 0.47).dy), "Liquify's drag and pixel probes")
         drawLine(on: canvas, from: hostPoint(paper, 0.2, 0.30), to: hostPoint(paper, 0.8, 0.30))
         commitPendingShape(on: app)
-        drawLine(on: canvas, from: hostPoint(paper, 0.2, 0.12), to: hostPoint(paper, 0.8, 0.12))
+        // Outside the field: Liquify's default size is 100 on this 256-point canvas, a 50-point (0.195) radius, so
+        // a line at 0.12 lay in the touch-down dab's falloff (the live lane, which warps vector ink as pixels until
+        // the lift, showed it stretched — LIQUIFY.md §8.2). At 0.05 it is 0.25 from the touch-down.
+        drawLine(on: canvas, from: hostPoint(paper, 0.2, 0.05), to: hostPoint(paper, 0.8, 0.05))
         commitPendingShape(on: app)
         let target = stride(from: 0.28, through: 0.46, by: 0.01).flatMap {
             paperRow(canvas, paper, x: 0.33...0.67, y: $0)
         }
-        let outside = paperPatch(canvas, paper, x: 0.35...0.65, y: 0.10...0.14)
+        let outside = paperPatch(canvas, paper, x: 0.35...0.65, y: 0.03...0.07)
         let region = target + outside
         let before = readScreenNow(region).map(dark)
         XCTAssertEqual(before.count, region.count)
