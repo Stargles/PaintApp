@@ -82,9 +82,21 @@ final class UnlandedInkUITests: PaintUITestCase {
     /// deliberately paired with the layer-panel stroke count, which is what the *model* says and
     /// therefore what the base must contain.
     func testBothStrokesSurviveTheRenderLanding() throws {
+        try bothStrokesSurviveTheRenderLanding(size: nil)
+    }
+
+    /// **The same past twice the screen** — a 5000² canvas at fit on the iPad 9 is box level 1, where
+    /// the held ink is shown from its level in tiles (`CanvasInk`, `CanvasFilter.LevelTiles`), each a
+    /// layer clipped to its square, and the base is drawn from the picture's level straight into the
+    /// window surface. A tile out of place, a seam, or a level the two disagree on moves the landing.
+    func testBothStrokesSurviveTheRenderLandingPastTwiceTheScreen() throws {
+        try bothStrokesSurviveTheRenderLanding(size: CGSize(width: 5000, height: 5000))
+    }
+
+    private func bothStrokesSurviveTheRenderLanding(size: CGSize?) throws {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestSlowVectorRenderMillis", "\(Self.renderMillis)"]
-        XCTAssertTrue(launchIntoEditor(app), "Setup: the editor should open")
+        XCTAssertTrue(launchIntoEditor(app, size: size), "Setup: the editor should open")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "Setup: the canvas should exist")
 

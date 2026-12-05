@@ -179,6 +179,29 @@ final class CanvasFilterLogicTests: XCTestCase {
         }
     }
 
+    /// **A change that starts on a tile's first texel reaches the apron of the tile before it** —
+    /// the one texel that tile's bilinear reads past its own edge. Missed, the seam between the two
+    /// shows the ink a frame late, or never.
+    func testAChangeOnATilesFirstTexelReachesTheApronOfTheTileBefore() throws {
+        for level in [1, 2] {
+            let s = 1 << level, edge = CanvasFilter.LevelTiles.side * s   // canvas pixel of tile 1's first texel
+            let blank = try XCTUnwrap(Self.context(width: edge * 2, height: 64)?.makeImage())
+            let inked = try XCTUnwrap(Self.context(width: edge * 2, height: 64))
+            inked.setFillColor(CGColor(srgbRed: 0.2, green: 0.1, blue: 0.7, alpha: 0.9))
+            inked.fill(CGRect(x: edge, y: 20, width: 3 * s, height: 10))
+            let image = try XCTUnwrap(inked.makeImage())
+            var tiles = CanvasFilter.LevelTiles.built(level: level, of: blank, at: (0, 0))
+            try XCTUnwrap(tiles.update(from: image, at: (0, 0), changed: (edge, 64 - 30, 3 * s, 10)))
+            let whole = CanvasFilter.LevelTiles.built(level: level, of: image, at: (0, 0))
+            let before = CanvasFilter.LevelTiles.Key(x: 0, y: 0)
+            let expected = Self.bytes(of: try XCTUnwrap(whole.tiles[before]).image)
+            XCTAssertTrue(expected.contains { $0 > 0 }, "PREMISE: the ink is in tile 0's apron at level \(level)")
+            let mine = Self.bytes(of: try XCTUnwrap(tiles.tiles[before]).image)
+            XCTAssertEqual(zip(mine, expected).map { abs(Int($0) - Int($1)) }.max(), 0,
+                           "level \(level): tile 0's apron missed the change in tile 1")
+        }
+    }
+
     /// **A real stroke's images, followed change by change (`StrokeScratch.change(of:)`), give the
     /// finished image's level** — what `CanvasInk` shows the live stroke from — while the window grows
     /// under the pen, for ink and for an eraser over a picture (whose grown window shows the picture
