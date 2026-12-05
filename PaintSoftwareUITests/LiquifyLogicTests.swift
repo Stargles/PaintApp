@@ -684,6 +684,8 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertNotEqual(canvas.elements.first?.stroke?.samples, ink.samples)
     }
 
+    /// A stroke cancelled with its tick still on the lane, then a new stroke begun: the old tick's picture must not
+    /// land in the new stroke (nor notify it). `endLiveEdit` cancels the lane and the landing checks the gesture.
     @MainActor
     func testCancellingTheHeldStrokeDropsItsQueuedTickBeforeItCanNotify() throws {
         let manager = CanvasFixture.manager(); manager.addVectorLayer()
@@ -702,12 +704,17 @@ final class LiquifyLogicTests: XCTestCase {
         var walk = BrushStamper.LiveWalk(seed: 7)
         drag(&session, manager, through: dense(CGPoint(x: 32, y: 20), CGPoint(x: 32, y: 48), every: 2), walk: &walk)
         manager.endLiveEdit()
+        var next = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 30, seed: 8))
+        var nextWalk = BrushStamper.LiveWalk(seed: 8)
+        drag(&next, manager, through: dense(CGPoint(x: 20, y: 40), CGPoint(x: 24, y: 40), every: 2), walk: &nextWalk)
+        XCTAssertEqual(manager.heldLiquify?.gesture, next.gesture.id)
         var late = 0
         manager.onHeldPictureMoved = { late += 1 }
         gate.signal()
         queue.sync {}
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(late, 0, "cancelled work must not notify a later scene")
+        XCTAssertNil(manager.heldLiquify?.shown, "the cancelled stroke's picture landed in the next one")
         XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples)
         XCTAssertTrue(manager.history.undoStack.isEmpty)
     }
