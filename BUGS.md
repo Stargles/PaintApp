@@ -1,5 +1,34 @@
 # Known Issues
 
+## Stepping over hidden layers walks canvases again: TODO 18's let-go regressed PlaybackBake — December5
+`PlaybackBakeUITests.testSteppingPastHiddenLayersCostsNoCanvasSizedRender` fails **alone** on origin/main `ff6fa719`
+and on the integration branch (iPad 9 simulator, three runs): 12 frame steps with all three layers hidden cost 10–11
+canvas-sized vector renders, where the bound is 0. Bisected (`git bisect run`, `d540267e` good … `395d4f64` bad) to
+**`39543536`** "Bake and playhead let go of layer pictures no frame wanted now draws" (`FrameBaker.letGoOfPicturesNobodyWants`,
+`VectorRenderCache.letGo`, `MemoryBudget.letGo`). The walks are all the **live pair's rebuilds**: `walks:` went
+8,2,2,6 → 18,12,12,6 (total, pair started, pair completed, bake) and `rebuilds:` 4 → 16, so the bake walks nothing new
+and every step re-mints the pair, which walks a hidden layer's cel the let-go just evicted. Before `39543536` the same
+rebuilds hit the memo. Not yet understood: `leafSnapshots` already skips hidden leaves, so which part of the pair's
+mint walks them (`LivePictureMint.render`, the active picture, `halvesStillCurrent`) needs a probe. **It blocks staging
+TODO 18**: AGENTS.md wants a full-suite red bisected and fixed before a build reaches the iPad. Evidence:
+`~/PaintWork/dec5-integ-evidence/bisect/` (`summary.txt`, `bake-bisect.log`), `diag/bake.log` (the `walks:` reads).
+
+## StreamLive: a layer-row tap is lost on a cold first run — December5
+`StreamLiveUITests.testSwitchingToAnotherLayerAndBackKeepsTheStreamFollowing`, 6 iterations on the integration branch:
+the first (cold) iteration's tap on `layerPanel.row.0`, 0.36 s after the layers button opened the rail, selected nothing
+(screenshot: Layer 2, the stream layer, still selected, the bar correctly up; one SwiftUI pass fewer, `passes:12` against
+13); the other 5 switched. Whether the tap landed on a row still sliding in (a test premise) or the panel drops a tap
+just after it opens (an app bug) is not known; no layer row exposes its selection, so a test cannot wait for it. The
+test's other red, an instant `exists` racing the bar's label for ~1.1 s after the switch, is fixed on
+`tmp/dec5-integ`. Evidence: `~/PaintWork/dec5-integ-evidence/streamfix/` (`iter.log`, `failB-small.png`).
+
+## StreamLive's hidden stream on a moving screen fails in its own class run, passes alone — December5
+`StreamLiveUITests.testAHiddenStreamLayerOnAMovingScreenNeverMarksTheTimelineUnbaked`: red in both serial runs of the
+class on the integration branch ("The canvas never showed blue; its centre reads (255,255,255)"), green alone on the
+branch and on origin/main `ff6fa719`, and green in the four-clone full suite. A serial batch that fails where the test
+alone passes is a leak between tests (TESTING.md); what the test before it leaves behind is not yet found. Evidence:
+`~/PaintWork/dec5-integ-evidence/streamfix/class.log`, `hidden/`.
+
 ## Playcheck's HSV bound (30 s) is missed on a loaded Mac, origin/main too — December5
 `PlaycheckGateUITests.swift:225`, every frame baked again under HSV within 30 s, MEASURED on this Mac with other sessions
 building (0–50 % idle): origin/main `b249f729` 34.2 s (RED); the landing branch 41.7 s (RED, a second simulator running
