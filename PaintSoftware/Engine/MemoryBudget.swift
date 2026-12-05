@@ -509,6 +509,31 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         }
     }
 
+    /// **A feature states that nobody will ask for these again** — not "unlikely", which keeps them in
+    /// case until room is needed, but no use foreseen at all: a layer picture of a frame that is neither
+    /// on screen nor next for the bake (`VectorRenderCache.letGo`). The manager lets them go now, in the
+    /// one way it lets anything go (`evict`, no lock held), so what nobody needs never sits in the budget
+    /// waiting for pressure. Never an entry on screen (`.now`) or one that cannot come back.
+    func letGo(_ unwanted: [Entry]) {
+        lockState()
+        let victims = unwanted.filter { entry in
+            guard entries[ObjectIdentifier(entry)]?.entry === entry, entry.storedNextUse != .now, !entry.isNever
+            else { return false }
+            if entry.charged { residentBytes -= entry.storedBytes }
+            entry.storedBytes = 0
+            entries.removeValue(forKey: ObjectIdentifier(entry))
+            return true
+        }
+        letGoCount += victims.count
+        condition.unlock()
+        victims.forEach { $0.evict() }
+        if !victims.isEmpty { roomReturned() }
+    }
+
+    /// Entries let go because nobody would ask for them again (`letGo`) since launch.
+    var entriesLetGo: Int { lockState(); defer { condition.unlock() }; return letGoCount }
+    private var letGoCount = 0
+
     // MARK: - Grants
 
     /// Memory a job is about to allocate. Give it back with `release()`, or by letting it go.

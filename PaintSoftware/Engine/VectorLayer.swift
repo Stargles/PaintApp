@@ -3513,6 +3513,15 @@ nonisolated final class VectorCanvas {
         return total
     }
 
+    /// Whether this canvas holds a picture at full resolution — its memo of either quality, or a base an
+    /// edit repairs (each canvas-sized) — as opposed to only its reduced slot. What
+    /// `VectorRenderCache.letGo` asks before letting a canvas's pictures go.
+    var holdsFullResolutionPicture: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cachedImage != nil || cachedPreviewImage != nil || incrementalBase != nil || regionBase != nil
+    }
+
     /// Frees the memoized render without touching the content. Deliberately not `invalidate()`:
     /// `version` means "the content changed", and bumping it would make version-keyed consumers
     /// believe an edit happened when nothing did. See `CanvasManager.evictDistantVectorRenderCaches`.

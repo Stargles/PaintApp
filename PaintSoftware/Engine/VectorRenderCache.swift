@@ -108,6 +108,7 @@ enum VectorRenderCache {
         let bytes = canvas.cachedImageBytes
         lock.lock()
         let entry = recordLocked(canvas)
+        noteHoldingLocked(canvas, bytes > 0)
         lock.unlock()
         entry.update(bytes: bytes)
         MemoryBudget.shared.settle(keeping: entry)
@@ -122,6 +123,7 @@ enum VectorRenderCache {
     static func noteBytes(_ canvas: VectorCanvas, _ bytes: Int) {
         lock.lock()
         let entry = bytes > 0 ? recordLocked(canvas) : existingLocked(canvas)
+        noteHoldingLocked(canvas, bytes > 0)
         lock.unlock()
         entry?.update(bytes: bytes)
     }
@@ -139,8 +141,41 @@ enum VectorRenderCache {
     static func noteDropped(_ canvas: VectorCanvas) {
         lock.lock()
         let entry = existingLocked(canvas)
+        noteHoldingLocked(canvas, false)
         lock.unlock()
         entry?.update(bytes: 0)
+    }
+
+    /// **Lets go of every canvas-sized picture that no frame wanted now will draw** — a canvas holding a
+    /// full-resolution memo, shown by no host (`pin`) and not in `wanted`, which the caller fills with
+    /// the canvases of the frame on screen and of the frames the bake is compositing or makes next
+    /// (`FrameBaker.letGoOfPicturesNobodyWants`).
+    ///
+    /// **Why "unlikely" was not enough** (TODO (18), MEASURED on the owner's iPad 9, 5000² × 5 layers ×
+    /// 6 frames): the bake memoizes every cel it walks, so it left the last frame it baked behind — five
+    /// pictures, 476 MiB, of a frame nobody was looking at — and `.unlikely` keeps an entry until room is
+    /// needed. Nothing pressed the budget during play or a scrub, so they sat there for the whole
+    /// gesture: steady play 936 MiB against the pre-scheduler build's 747, which let them go to pressure.
+    /// A picture of a frame that is neither shown nor next to bake has no foreseen use, and the budget
+    /// is told so (`MemoryBudget.letGo`); a frame's own pictures, which the live pair and the next
+    /// re-bake after an edit read, stay `.unlikely` as before.
+    ///
+    /// **Only full-resolution pictures**: a canvas holding just its reduced slot (a thumbnail's, a
+    /// ghost's, ~1/16 of the canvas) is kept in case as before — those are what a neighbour frame's
+    /// onion skin reads. A canvas let go of loses its reduced slot too (`dropCachedImage`). Cost: a walk
+    /// of the canvases holding a memo — a handful — not of the document.
+    @discardableResult
+    static func letGo(keeping wanted: Set<ObjectIdentifier>) -> Int {
+        lock.lock()
+        let candidates: [(VectorCanvas, MemoryBudget.Entry)] = holding.compactMap { key in
+            guard !wanted.contains(key), let record = records[key], record.pins == 0,
+                  let canvas = record.canvas else { return nil }
+            return (canvas, record.entry)
+        }
+        lock.unlock()
+        let unwanted = candidates.filter { $0.0.holdsFullResolutionPicture }.map(\.1)
+        MemoryBudget.shared.letGo(unwanted)
+        return unwanted.count
     }
 
     /// Bytes of memoized vector render held beyond what layer hosts are showing — the part the
@@ -191,6 +226,13 @@ enum VectorRenderCache {
 
     private static let lock = NSLock()
     private static var records: [ObjectIdentifier: Record] = [:]
+    /// The canvases holding a memo now — what `letGo` walks, so it never walks the document.
+    private static var holding: Set<ObjectIdentifier> = []
+
+    /// Caller holds `lock`.
+    private static func noteHoldingLocked(_ canvas: VectorCanvas, _ holds: Bool) {
+        if holds { holding.insert(ObjectIdentifier(canvas)) } else { holding.remove(ObjectIdentifier(canvas)) }
+    }
 
     /// The canvas's record, made if it has none. **The record is this canvas's only if the canvas is
     /// the one it names**: `ObjectIdentifier` is an address, and a canvas allocated where a dead one
@@ -217,6 +259,7 @@ enum VectorRenderCache {
     /// has grown, never on the hot path.
     private static func pruneLocked() {
         records = records.filter { $0.value.canvas != nil }
+        holding.formIntersection(records.keys)
         pruneThreshold = max(64, records.count * 2)
     }
 

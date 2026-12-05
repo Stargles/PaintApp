@@ -652,21 +652,9 @@ final class FrameBaker {
             return nil
         }
         bakeQueue.frameCount = manager.contentEndFrame
-
-        // **The one substitution stage 6 makes.** With no export running this is the artist's
-        // playhead and the document's loop markers, exactly as stages 4c–4f left it; with one
-        // running it is the export's cursor and the export's range, and every band, the eviction
-        // policy and the ring lookahead follow it without a second code path. See `exportFocus`.
         let playhead = exportFocus?.frame ?? manager.currentFrame
         let direction: BakeQueue.Direction = exportFocus == nil ? playbackDirection : .forward
-        let range = exportFocus?.range ?? Self.playbackRange(of: manager)
-        // An export walks its range once and stops. Looping band 2 would send it back to the
-        // start, which is behind it.
-        let looping = exportFocus == nil && manager.isLoopEnabled
-        guard let frame = bakeQueue.next(playhead: playhead,
-                                         direction: direction,
-                                         playbackRange: range,
-                                         looping: looping) else {
+        guard let frame = nextFrame(manager) else {
             // Nothing left to composite. The ring's own walk is not behind this loop any more
             // (`topUpRing`), so idle is both of them stopped.
             bakeIsIdle = true
@@ -813,6 +801,41 @@ final class FrameBaker {
           }
           }
         }
+    }
+
+    /// **The frame the loop composites next** — `BakeQueue.next`, which does not consume, so asking is
+    /// free. **The one substitution stage 6 makes**: with no export running the focus is the artist's
+    /// playhead and the document's loop markers, exactly as stages 4c–4f left it; with one running it is
+    /// the export's cursor and the export's range, and every band, the eviction policy and the ring
+    /// lookahead follow it without a second code path. See `exportFocus`. An export walks its range once
+    /// and stops: looping band 2 would send it back to the start, which is behind it.
+    private func nextFrame(_ manager: CanvasManager) -> Int? {
+        bakeQueue.next(playhead: exportFocus?.frame ?? manager.currentFrame,
+                       direction: exportFocus == nil ? playbackDirection : .forward,
+                       playbackRange: exportFocus?.range ?? Self.playbackRange(of: manager),
+                       looping: exportFocus == nil && manager.isLoopEnabled)
+    }
+
+    /// **Lets go of every layer picture no frame wanted now will draw** (`VectorRenderCache.letGo`): the
+    /// frame on screen keeps its pictures — the live pair and the re-bake after the next edit read them —
+    /// and so do the frame being composited and the one the loop makes next, which a cel held across
+    /// frames carries from one bake to the next. Called when a bake lands and when the playhead moves,
+    /// so neither the last frame a bake walked nor the frames a scrub passed through stay in memory.
+    /// O(layers) for the frames and a walk of the canvases holding a picture; no pixel work.
+    func letGoOfPicturesNobodyWants() {
+        guard let manager else { return }
+        var frames: Set<Int> = [manager.currentFrame]
+        if let inFlight { frames.insert(inFlight.frame) }
+        if let next = nextFrame(manager) { frames.insert(next) }
+        var wanted = Set<ObjectIdentifier>()
+        for frame in frames {
+            for index in manager.layers.indices {
+                guard let cel = manager.displayedCelIndex(inLayer: index, atFrame: frame),
+                      let canvas = manager.layers[index].cels[cel].vector else { continue }
+                wanted.insert(ObjectIdentifier(canvas))
+            }
+        }
+        VectorRenderCache.letGo(keeping: wanted)
     }
 
     /// A composite ready to write: its own buffer, or a copy in the file's layout and the grant it holds.
@@ -1117,6 +1140,7 @@ final class FrameBaker {
         // A bake that reached the ring inserted around nothing in particular; the walk re-settles.
         ringWalk = nil
         notifyFrameFinished(frame, .baked)
+        letGoOfPicturesNobodyWants()
         kick()
     }
 

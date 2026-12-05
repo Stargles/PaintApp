@@ -3668,6 +3668,7 @@ final class CanvasManager: ObservableObject {
         }
 
         let baker = frameBaker
+        let playheadMoved = currentFrame != lastBakePlayhead
         // §3.6's band 2. Equal leaves it alone: a pass that did not move the playhead says nothing
         // about which way the artist is going.
         if currentFrame > lastBakePlayhead {
@@ -3686,6 +3687,8 @@ final class CanvasManager: ObservableObject {
         // and two spellings of one path is what §2.15 calls a peculiarity — the one the tests use
         // has to be the one the app takes, or the suite pins a path nothing runs.
         baker.noteDocumentChanged()
+        // The frame left behind keeps no canvas-sized picture nobody will draw (TODO (18)).
+        if playheadMoved { baker.letGoOfPicturesNobodyWants() }
     }
 
     // MARK: - Drawing updates
