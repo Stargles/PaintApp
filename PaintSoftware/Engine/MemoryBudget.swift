@@ -754,7 +754,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         guard !Thread.isMainThread else { return false }
         let deadline = Date().addingTimeInterval(Self.longestWait)
         while true {
-            if fits(bytes, asker: .later) { return true }
+            if read({ soonWaiters == 0 }), fits(bytes, asker: .later) { return true }
             if cancelled() || Date() >= deadline {
                 lockState(); failedRoomWaits += 1; lastWaitFailure = waitFailureLocked(bytes); condition.unlock()
                 return false
@@ -859,6 +859,15 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
 
     private func reserve(_ bytes: Int, asker: JobClass, site: String, ledger: WorkLedger?) -> Reserved {
         lockState()
+        let soonDeadline = Date().addingTimeInterval(Self.longestWait)
+        var waitingAsSoon = false
+        // Every return below leaves the lock held for this, then unlocks.
+        func stopWaitingLocked() {
+            guard waitingAsSoon else { return }
+            soonWaiters -= 1
+            waitingAsSoon = false
+            if soonWaiters == 0 { condition.broadcast() }   // R3's `waitForRoom` may ask again
+        }
         while true {
             // What this work's own pictures give back as it evicts returns to its admitted peak while it
             // runs (`giveBackLocked`), so the peak may have the room now: drawn from there.
@@ -866,6 +875,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 peak.remaining -= bytes
                 grantsBySite[peak.site, default: 0] -= bytes
                 grantsBySite[site, default: 0] += bytes
+                stopWaitingLocked()
                 condition.unlock()
                 return .peak(peak)
             }
@@ -874,6 +884,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 grantsBySite[site, default: 0] += bytes
                 chargeLedgerLocked(ledger, bytes)
                 notePeakLocked()
+                stopWaitingLocked()
                 condition.unlock()
                 return .budget
             }
@@ -889,11 +900,37 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                 lockState()
                 continue
             }
+            // **R2 outranks R3** (SCHEDULER.md §2): what a bake holds in flight comes back when its frame
+            // lands, so R2 work holding nothing waits for it — queued, as rule 5 says — and R3 asks no
+            // more while it does (`waitForRoom`). MEASURED on the iPad (TODO 18, Dec 4, fill at 5000² × 5):
+            // refused instead, the onion ghost asked again every settle and lost to the bake's next frame
+            // 6–12 times, each counted as a refusal, before it was drawn.
+            if asker == .soon, soonMayWaitLocked(ledger, until: soonDeadline) {
+                if !waitingAsSoon { soonWaiters += 1; soonWaitCount += 1; waitingAsSoon = true }
+                condition.wait(until: soonDeadline)
+                continue
+            }
+            stopWaitingLocked()
             noteRefusalLocked(bytes, asker: asker, site: site)
             condition.unlock()
             return .refused
         }
     }
+
+    /// Whether R2 work refused room now may wait for R3 work to hand it back: off main (rule 1), holding
+    /// nothing of its own (rule 5 — no two waiters each hold what the other needs), not cancelled, before
+    /// its deadline, and only while R3 work holds bytes in flight that will come back. Caller holds the lock.
+    private func soonMayWaitLocked(_ ledger: WorkLedger?, until deadline: Date) -> Bool {
+        guard !Thread.isMainThread, Date() < deadline, !(JobContext.current?.token.isCancelled ?? false) else { return false }
+        if let ledger, holdsLocked(ledger) { return false }
+        return inFlightByLedger.contains { !waitableLedgers.contains($0.key) && $0.value > 0 }
+    }
+
+    /// R2 work waiting for R3 to hand back room; R3 asks for none while any does (`waitForRoom`).
+    private var soonWaiters = 0
+    /// R2 asks that waited for R3 since launch, rather than being refused.
+    var soonWaits: Int { lockState(); defer { condition.unlock() }; return soonWaitCount }
+    private var soonWaitCount = 0
 
     /// **Refusals made on the calling thread since it started** — so a walk that asks for memory part-way
     /// (a mask's resolve, a grade's copies, a group's buffer) can tell that a piece of it was refused and

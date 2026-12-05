@@ -1725,4 +1725,46 @@ final class MemoryBudgetLogicTests: XCTestCase {
         XCTAssertEqual(PixelOps.rasterizeCacheBytes, 0, "and the flatten memo must not hold it a second time")
     }
 
+    /// **R2 waits for a bake's memory, and the bake yields to it** (SCHEDULER.md §2: R2 outranks R3).
+    /// MEASURED on the iPad (TODO 18, Dec 4, fill at 5000² × 5 layers): refused instead, the onion ghost
+    /// asked again every settle and lost to the bake's next frame 6–12 times — each a counted refusal —
+    /// before it was drawn. Waiting holds nothing (rule 5), and R3 asks for no room while R2 waits.
+    func testSoonWorkWaitsForABakesMemoryAndTheBakeYieldsToIt() {
+        let budget = MemoryBudget(totalBytes: 100)
+        func work(_ name: String, _ jobClass: JobClass, _ body: @escaping () -> Void) -> XCTestExpectation {
+            let done = expectation(description: name)
+            Thread { WorkLedger.run(jobClass) { body() }; done.fulfill() }.start()
+            return done
+        }
+        let lock = NSLock()
+        var ghostGrantedAt = Date.distantFuture, laterRoomAt = Date.distantPast, ghostAdmitted = false
+
+        let bakeHolds = DispatchSemaphore(value: 0)
+        let bake = work("a bake's frame holds 80 for 0.4 s", .later) {
+            budget.withPeak(80, as: .later) { admitted in
+                XCTAssertTrue(admitted)
+                bakeHolds.signal()
+                Thread.sleep(forTimeInterval: 0.4)
+            }
+        }
+        bakeHolds.wait()
+        let ghost = work("the onion ghost asks for 50", .soon) {
+            budget.withPeak(50, as: .soon) { admitted in
+                lock.lock(); ghostAdmitted = admitted; ghostGrantedAt = Date(); lock.unlock()
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+        Thread.sleep(forTimeInterval: 0.15)
+        XCTAssertEqual(budget.soonWaits, 1, "the ghost waits for the bake's frame rather than being refused")
+        // 20 is free now, but the bake's next frame does not take it while the ghost waits.
+        let nextFrame = work("the bake's next frame asks for 20", .later) {
+            let room = budget.waitForRoom(20)
+            lock.lock(); laterRoomAt = Date(); lock.unlock()
+            XCTAssertTrue(room)
+        }
+        wait(for: [bake, ghost, nextFrame], timeout: 5)
+        XCTAssertTrue(ghostAdmitted, "the ghost is drawn once the bake's frame hands its memory back")
+        XCTAssertEqual(budget.refusals, 0, "and nothing was refused")
+        XCTAssertGreaterThan(laterRoomAt, ghostGrantedAt, "R3 asked again only after R2 had its room")
+    }
 }
