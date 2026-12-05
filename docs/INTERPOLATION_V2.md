@@ -617,7 +617,8 @@ engine and prototyped on the ball ([guide_ball.png](interpolation-v2/guide_ball.
   The canvas draws the playhead span's guides dashed in teal, a dot where each starts and a ring where it
   lands. **Clear Guides** drops the span's guides; there is no editing a guide in place (redraw it).
   A guide is part of the span's cache key, so drawing or clearing one rebuilds the span off the main
-  thread, as a key edit does; scrub cost is unchanged (MEASURED in TODO 40's entry).
+  thread, as a key edit does (0.27–1.0 s on the bench scenes, under 1 ms of it on main); a scrub step
+  costs 0.03–0.2 ms more (MEASURED, TODO 40's entry).
 - *Not yet:* turning the object to follow the path's direction (a thrown object pointing along its
   arc), and a guide that bends one line rather than moving a whole object. Both are natural options
   on the same mechanism.

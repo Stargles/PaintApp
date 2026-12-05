@@ -98,8 +98,14 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    in the app calls it yet. **Steps 3–5 merged Dec 5 (`622ec781`)**: one display list with per-sample opacity; Generate
    and Reproject are cancellable off-main jobs; groups, grouping, tier 0, old guide strokes, the lattice track and
    Liquify at *t* removed (R6, LIQUIFY.md §1); local edits ride the nearest matched sample. Arm fix: `RigidInk.repairStill`
-   kept only the still half of a matched line. Fast tier Release 5,778/0 failed; interpolation UI classes 5/5. **Next: step 6**
-   (guide tool and overlay, R4), then step 8 (polish from the owner's iPad test). Evidence ~/PaintWork/dec5-inb5-evidence/.
+   kept only the still half of a matched line. **Step 6 (guides, R4) ready on `tmp/dec5-guide`**: the bar's
+   Guide button arms a drag on the canvas from the object in key A to where it lands; the pen's timestamps are the timing;
+   the guide belongs to the span (both keys), drawn dashed teal; saved, undoable, recorded; Clear Guides. Guide cost
+   (MEASURED, iPad simulator on the Mac, Debug, ball/cube/arm): engine build +0–3 % (ball 334→335 ms), engine frame
+   +0.03–0.2 ms, a drawn guide's rebuild 0.27–1.0 s off main with ≤ 0.7 ms on it, a guided scrub step 0.03 ms on main and
+   2.4–4.0 ms off it. **Owner to confirm**: the Guide button and its tool swap, per-span guides, no guide editing, Clear
+   Guides. BUGS: on a 2048 canvas the engine drops a closed outline from every in-between. **Next: step 8** (polish from
+   the owner's iPad test).
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
