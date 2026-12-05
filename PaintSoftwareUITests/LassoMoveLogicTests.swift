@@ -1848,8 +1848,9 @@ final class LassoMoveLogicTests: XCTestCase {
     /// property.** Distort is built, so the "not implemented" set is empty by construction and the
     /// honest replacement is that every case is a mode the bar can act on. What a *piece* can be
     /// refused for is `CanvasManager.distortUnavailableReason`, and `DistortLogicTests` pins it.
-    func testTheTransformModesAreFreeformUniformAndDistortWithNoWarp() {
-        XCTAssertEqual(TransformMode.allCases.map(\.rawValue), ["freeform", "uniform", "distort"])
+    /// Puppet joined them as the fourth (TODO 12, PUPPET_WARP.md §6 P4); Warp is still not a mode.
+    func testTheTransformModesAreFreeformUniformDistortAndPuppetWithNoWarp() {
+        XCTAssertEqual(TransformMode.allCases.map(\.rawValue), ["freeform", "uniform", "distort", "puppet"])
     }
 
     // MARK: - Freeform (stage 3a)
