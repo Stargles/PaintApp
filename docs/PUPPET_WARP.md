@@ -28,7 +28,7 @@ renderer** — no placement, no brush-image transform, the stroke keeps one widt
 this mode: the whole bend — every pin dropped, dragged or removed — becomes one step when committed. Nudges made in
 Freeform/Uniform/Distort before entering Puppet keep their own steps. Nothing in §5.5 is changed for the other modes.
 
-**Owner rulings, Dec 4 (answers to §8; they bind):**
+**Owner rulings, Dec 4 (answers to §8 Q1–Q5; they bind, as do Dec 5's Q6 and Q7 in §8):**
 - Q1: the commit button **applies the bend and puts the piece down** — the Move ends, like Done.
 - Q2: a drag where there is no pin **drops a pin there and bends with it** in the same drag.
 - Q3: Undo before commit **steps back the last pin action** (drop, drag or removal); the commit is one step after.
@@ -129,9 +129,11 @@ embedding being held); raster is one map pass + one resample over the piece's di
 
 - The Move bar's segmented picker reads **Freeform | Uniform | Distort | Puppet**. In Puppet the box handles and the
   rotate knob disappear; the marching ants stay on the piece and bend with it.
-- A tap inside the piece drops a round pin; a tap on a pin removes it; dragging a pin bends the piece live.
-- The commit button is on the Move bar (its exact effect is Q1). Done, a tap away and tapping Move again also commit,
+- A tap inside the piece drops a round pin, drawn as a **hollow ring with a see-through centre** (§8 Q7); a tap on a pin removes it; dragging a pin bends the piece live.
+- The commit button is on the Move bar (it applies the bend and puts the piece down, §8 Q1). Done, a tap away and tapping Move again also commit,
   as for every Move today (§5.12's three doors stay one behaviour).
+- Switching to another Move mode mid-bend writes the bend as one undo step and keeps the piece selected in the new
+  mode (§8 Q6).
 - After commit, vector strokes are still separate, editable strokes: recolour, Apply Brush, the eraser and lasso
   all address them as before.
 
@@ -182,32 +184,17 @@ Every assertion mutation-tested (break it, see red, restore).
    cancelled stale solves > 0 (latest wins is doing its job). Fast tier Debug + Release green, counts reconciled;
    UI-identifier and helper checkers clean; the existing Move UI classes (Freeform, Distort, LassoMove) run.
 
-## 8. Open questions for the owner
+## 8. Questions for the owner — all answered, none open
 
-**Q1. What should the Puppet commit button do?**
-- A. Apply the bend **and put the piece down** — the Move ends, exactly like Done.
-- B. Apply the bend and **keep the piece floating** with its box, so you can still move, scale or Distort it before
-  Done; the button reads "Apply".
-
-**Q2. Dragging inside the piece where there is no pin:**
-- A. Drops a pin there and bends with it in the same drag.
-- B. Does nothing — pins come only from taps.
-- C. Moves the whole piece, as in Freeform.
-
-**Q3. Pressing Undo while pins are out, before you commit:**
-- A. Steps back your last pin action (the last drop, drag or removal) inside the Puppet session; the commit is still
-  one step afterwards.
-- B. Throws away the whole uncommitted bend and the pins.
-- C. Undo is greyed out until you commit or leave Puppet.
-
-**Q4. How stiff should the shape be?**
-- A. One fixed stiffness (as rigid as possible; it bends where it must and keeps its shape elsewhere).
-- B. A Stiffness slider on the Move bar, from rigid to rubbery.
-
-**Q5. A lassoed piece that includes text, a placed picture or a video:**
-- A. Puppet is unavailable for that piece, with a note saying why (as Distort does for pictures and videos today).
-- B. Those items ride along unbent — carried by their centre, staying upright.
-- C. Those items ride along and turn with the bend around them, without bending themselves.
+| | question | answer |
+|---|---|---|
+| Q1 | what the commit button does | **applies the bend and puts the piece down**, like Done (Dec 4) |
+| Q2 | a drag inside the piece where there is no pin | **drops a pin there and bends with it** in the same drag (Dec 4) |
+| Q3 | Undo while pins are out, before commit | **steps back the last pin action**; the commit is one step afterwards (Dec 4) |
+| Q4 | how stiff | **one Stiffness slider** replacing the left sliders, rigid by default (Dec 4) |
+| Q5 | a piece with text, a placed picture or a video | **Puppet is unavailable, with a note** (Dec 4) |
+| Q6 | switching Move mode mid-bend | **"Write the bend, stay up"**: write the bend as one undo step and keep the piece selected in the new mode (Dec 5) |
+| Q7 | how the pins look | **hollow rings** — a ring with a see-through centre (Dec 5) |
 
 (Also undecided, raised only if it is ever seen: when a raster piece is bent so that one part folds over another,
 which part shows on top. ARAP resists folds, so this needs pins dragged across each other.)

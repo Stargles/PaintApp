@@ -326,18 +326,22 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     lower power blends toward today's smudge. Also: *"liquify needs a visual indicator of how big the brush is when
     a stroke is being made. same circle thing as the eraser."* — reuse the eraser's size circle (same view) while
     a Liquify stroke is live. Owner order: **after the scheduler (S2–S9)**. **Dec 4 rulings in docs/LIQUIFY.md §1** (moves
-    points only, never adds data; not allowed on in-betweens; lasso edge is a wall; Q1 = A carried along the path; default power 100 %, lower power linear). **Spec: [docs/LIQUIFY.md](docs/LIQUIFY.md)** (Dec 4) —
-    owner questions Q1–Q3 in its §10 before build step L2. **L1 merged Dec 5 (`52aa9f28`)**: `Engine/Warp/` (sparse warp map,
-    GPU warp with a CPU oracle, point/vector warp); **L2 (the grab) with a worker** on `tmp/dec5-liq2`.
+    points only, never adds data; not allowed on in-betweens; lasso edge is a wall; Q1 = A carried along the path;
+    default power 100 %, lower power linear). **Dec 5:** on a vector layer the live picture during the drag is a pixel
+    warp, crisp ink at lift — *"Fine as is"*. **Spec: [docs/LIQUIFY.md](docs/LIQUIFY.md)** (Dec 4) — owner questions
+    Q1–Q3 in its §10 before build step L2. **L1 merged Dec 5 (`52aa9f28`)**: `Engine/Warp/` (sparse warp map, GPU warp
+    with a CPU oracle, point/vector warp); **L2 (the grab) with a worker** on `tmp/dec5-liq2`.
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. **Raster and vector** (raster pixels bend like Liquify; vector points move, staying crisp and
     editable); **pins: tap inside the selection to drop pins, drag one and the shape bends around it while the
     others stay put, tap a pin to remove it, commit with a button, one undo step.** No rotate handle. Reuse the
     ARAP solver (vector interpolation's lattice+ARAP) and Liquify's raster warp; build no second deformer. Owner
-    order: **after the scheduler**, beside (11). **Dec 4: all five open questions answered — docs/PUPPET_WARP.md §1.** **Spec: [docs/PUPPET_WARP.md](docs/PUPPET_WARP.md)** (Dec 4) — owner questions
-    Q1–Q5 in its §8. **P1–P2 merged Dec 5 (`1e5a84a9`)**: `ARAPSolve` (the one ARAP loop), `PuppetRig`, vector Puppet's
-    lane and commit (no UI yet). **P4 (the Move mode, pins, Stiffness) with a worker** on `tmp/dec5-puppet4`; P3 (raster) next.
+    order: **after the scheduler**, beside (11). **Spec: [docs/PUPPET_WARP.md](docs/PUPPET_WARP.md)** (Dec 4) — owner
+    questions Q1–Q7 all answered (its §1 and §8). **Dec 5:** switching Move mode mid-bend writes the bend as one undo
+    step and keeps the piece selected in the new mode (*"Write the bend, stay up"*); pins are hollow rings (see-through
+    centre). **P1–P2 merged Dec 5 (`1e5a84a9`)**: `ARAPSolve` (the one ARAP loop), `PuppetRig`, vector Puppet's lane
+    and commit (no UI yet). **P4 (the Move mode, pins, Stiffness) with a worker** on `tmp/dec5-puppet4`; P3 (raster) next.
 
 ## Open reports and asks
 
