@@ -950,7 +950,7 @@ so it turns every round dab into an ellipse, contradicting the shipped ink-keeps
   already makes.
 
 **Two tiers, and the house pattern already exists.** During a scrub or a recorded drag, drive
-`floatView`'s `UIView.transform` — PERFORMANCE.md:209-212 records that taking a Move drag onto that path
+`floatView`'s `UIView.transform` — PERFORMANCE.md §3 item 16 records that taking a Move drag onto that path
 went from 96.1–107.8 ms a sample to **0.002 ms** — and accept the nearest-neighbour magnify. Re-stamp
 crisply on the settled frame and at bake. §2.5's "the key is written at commit, not on every nudge"
 points at the same seam, so the ruling and the performance pattern agree.
