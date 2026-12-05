@@ -40,7 +40,7 @@ the iPad**, not the merge. A loss it finds is fixed on main before anything is i
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; staging waits for the full UI suite (then its sweep and "good state" bar); **20** layer order paused per the ruling..
+- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; staging waits for the full UI suite (then its sweep and "good state" bar); **40** arm fix + step 4 on `tmp/dec4-inb3`; **11** L2; landing fix (35's last red); **20** layer order paused per the ruling..
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium. Of main's 35 (Dec 4 full run), **33 fixed**
   (`00cdcae0`, `395d4f64`): app bugs fixed — Select panel and colour wheels layout, the interpolation bar drew Reproject over
@@ -83,7 +83,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    core, guide engine: new files under Engine/Inbetween/) build on main now; steps 3–8 wait for TODO 18's merge.
    **Steps 1–2 merged Dec 4 (`fc2a3e45`)**: `Engine/Inbetween/` + 23 `InbetweenEngineLogicTests` (mutation-checked), keys exact
    at t = 0/1, arm 4.46 px, generate 11/31/184 ms and scrub 1.8 ms a step at 8/100/1,000 strokes (MEASURED Mac, -O); nothing
-   in the app calls it yet. **Step 3 (swap the evaluator behind the seam) next**, on 18's Scheduler/WorkLedger/MemoryBudget.
+   in the app calls it yet. **Step 3 done Dec 5 on `tmp/dec4-inb3`, held off main**: one display list with per-sample opacity,
+   Generate a cancellable scheduler job admitted through `MemoryBudget`, fast tier Release 5,901/0 failed. Held because two UI
+   tests fail by design until steps 4–5 (guide drag; workflow "edit must ride motion") and main is about to be staged for 18;
+   steps 3–5 merge together. **The arm cross-fades instead of bending in the app** (engine test says 4.46 px): a worker is
+   finding why on that branch, then step 4 (removal). Evidence ~/PaintWork/dec4-inb3-evidence/.
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
@@ -323,7 +327,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     a stroke is being made. same circle thing as the eraser."* — reuse the eraser's size circle (same view) while
     a Liquify stroke is live. Owner order: **after the scheduler (S2–S9)**. **Dec 4 rulings in docs/LIQUIFY.md §1** (moves
     points only, never adds data; not allowed on in-betweens; lasso edge is a wall; Q1 = A carried along the path; default power 100 %, lower power linear). **Spec: [docs/LIQUIFY.md](docs/LIQUIFY.md)** (Dec 4) —
-    owner questions Q1–Q3 in its §10 before build step L2.
+    owner questions Q1–Q3 in its §10 before build step L2. **L1 merged Dec 5 (`52aa9f28`)**: `Engine/Warp/` (sparse warp map,
+    GPU warp with a CPU oracle, point/vector warp); **L2 (the grab) with a worker** on `tmp/dec5-liq2`.
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. **Raster and vector** (raster pixels bend like Liquify; vector points move, staying crisp and
@@ -331,7 +336,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     others stay put, tap a pin to remove it, commit with a button, one undo step.** No rotate handle. Reuse the
     ARAP solver (vector interpolation's lattice+ARAP) and Liquify's raster warp; build no second deformer. Owner
     order: **after the scheduler**, beside (11). **Dec 4: all five open questions answered — docs/PUPPET_WARP.md §1.** **Spec: [docs/PUPPET_WARP.md](docs/PUPPET_WARP.md)** (Dec 4) — owner questions
-    Q1–Q5 in its §8; needs LIQUIFY.md step L1 first.
+    Q1–Q5 in its §8; L1 is merged, so it can start — waits for a free worker slot.
 
 ## Open reports and asks
 
