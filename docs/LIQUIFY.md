@@ -1,6 +1,6 @@
 # LIQUIFY — real time, and a true grab (TODO 11)
 
-Status: **spec, 2026-12-04; nothing built.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
+Status: **spec, 2026-12-04; L1 (the shared warp stage, `Engine/Warp/`) built 2026-12-05.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
 Shares its raster warp stage with [PUPPET_WARP.md](PUPPET_WARP.md) (§4 here is that stage; Puppet adds a second
 map producer, never a second sampler). Every figure is labelled **MEASURED** (with its source) or **INFERRED**
 (arithmetic or reading of code, to be measured by the build step that names it).
@@ -179,6 +179,13 @@ All INFERRED until build step L6 measures them on the device; arithmetic shown.
   side is the brush walk (unchanged from today's live ink) and command encoding.
 - **Live vector work per dab.** Forward-map the points inside the dab's box: proportional to ink under the brush,
   independent of stroke length; the re-render is the changed strokes' painted bounds, as for any held vector edit.
+- **`warpThroughMap` itself** (L1, MEASURED 2026-12-05, `WarpThroughMapBench`, simulator on the Mac's GPU, Release
+  of the test bundle, CPU 59–64 % idle, four warm samples): a 5000² destination through a map written everywhere
+  (100 tiles, 200 MiB) is **4.4–7.7 ms** commit-to-completion; one 512² lift tile 1.2–6.7 ms, which is the command
+  buffer's round trip, not the resample. The simulator's GPU clock read 0.11 ms for the full frame — not credible,
+  not used. The bytes-in/bytes-out form at 5000² delivers in 600–690 ms, almost all of it the CPU upload and
+  readback of 95 MiB pictures (95–250 ms of it on the calling lane): L3/L4 encode into textures they hold
+  (`encodeWarpThroughMap`), never through bytes. The iPad 9's A13 is not measured (INFERRED slower; L6).
 - **Lift (full resolution).** Total dab-texel updates = Σ dab areas: 2,000 dabs of a 100 px brush ≈ 15.7 M
   texel-updates ≈ 1 G operations ≈ **~10 ms GPU**; resampling the touched tiles (say 40 tiles × 262 k texels)
   is a few ms more. A 500 px brush is 25× the dab area — ~250 ms, over R1's 100 ms, so the live picture stays up a
