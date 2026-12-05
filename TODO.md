@@ -40,7 +40,7 @@ the iPad**, not the merge. A loss it finds is fixed on main before anything is i
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; staging waits for the full UI suite (then its sweep and "good state" bar); **40** arm fix + step 4 on `tmp/dec4-inb3`; **11** L2; landing fix (35's last red); **20** layer order paused per the ruling..
+- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; staging waits for the full UI suite (then its sweep and "good state" bar); **40** steps 3–5 merged, step 6 next; **11** L2; landing fix (35's last red); **20** layer order paused per the ruling..
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium. Of main's 35 (Dec 4 full run), **33 fixed**
   (`00cdcae0`, `395d4f64`): app bugs fixed — Select panel and colour wheels layout, the interpolation bar drew Reproject over
@@ -83,11 +83,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    core, guide engine: new files under Engine/Inbetween/) build on main now; steps 3–8 wait for TODO 18's merge.
    **Steps 1–2 merged Dec 4 (`fc2a3e45`)**: `Engine/Inbetween/` + 23 `InbetweenEngineLogicTests` (mutation-checked), keys exact
    at t = 0/1, arm 4.46 px, generate 11/31/184 ms and scrub 1.8 ms a step at 8/100/1,000 strokes (MEASURED Mac, -O); nothing
-   in the app calls it yet. **Step 3 done Dec 5 on `tmp/dec4-inb3`, held off main**: one display list with per-sample opacity,
-   Generate a cancellable scheduler job admitted through `MemoryBudget`, fast tier Release 5,901/0 failed. Held because two UI
-   tests fail by design until steps 4–5 (guide drag; workflow "edit must ride motion") and main is about to be staged for 18;
-   steps 3–5 merge together. **The arm cross-fades instead of bending in the app** (engine test says 4.46 px): a worker is
-   finding why on that branch, then step 4 (removal). Evidence ~/PaintWork/dec4-inb3-evidence/.
+   in the app calls it yet. **Steps 3–5 merged Dec 5 (`622ec781`)**: one display list with per-sample opacity; Generate
+   and Reproject are cancellable off-main jobs; groups, grouping, tier 0, old guide strokes, the lattice track and
+   Liquify at *t* removed (R6, LIQUIFY.md §1); local edits ride the nearest matched sample. Arm fix: `RigidInk.repairStill`
+   kept only the still half of a matched line. Fast tier Release 5,778/0 failed; interpolation UI classes 5/5. **Next: step 6**
+   (guide tool and overlay, R4), then step 8 (polish from the owner's iPad test). Evidence ~/PaintWork/dec5-inb5-evidence/.
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised

@@ -1,6 +1,5 @@
 # Session Log
 
-Session 53 — 2026-11-18: Live vector eraser off main (6125 → 265 ms sim), main-stall sampler, bake paused under a touch, frame-change hold (no mixed old/new frame, 8 → 0). Fast tiers 5,698 (5,694+4) Debug and Release, 0 failed. Release `e88cba87` installed on the iPad; owner check pending.
 
 Session 54 — 2026-11-28: S4 memory manager merged (one eviction order by NextUse/ComesBack, undo steps as budget entries, R1 reserve of one picture; fast tiers 5,795 (5,791+4) Debug and Release; playcheck GREEN, app peak 1,015 MiB). Xcode sign-out root-caused as an account removed days before expiry and hidden by the cached profile; resigner now checks the account every tick and no longer sets a keychain auto-lock. iPad build expired, awaiting owner sign-in.
 
@@ -9,3 +8,4 @@ Session 55 — 2026-11-29: pan jitter fixed (right-angle snap decided per gestur
 Session 56 — 2026-12-04: TODO 21b merged — recordings carry every frame's bake bar, the lasso/Move selection, per-cel element counts and the undo stack; snapshot main share 0.10 ms flat (work off main); flight saves now carry the scene. Fast tier 5,886 (5,882+4) Debug, 0 failed. TODO 18 worker running on tmp/dec3-s18.
 
 Session 57 — 2026-12-04: 20 of main's 35 red UI tests fixed (`00cdcae0`): the Select panel's rule switches stack so the membership picker reads whole in landscape, and the colour wheels stay in one row upright; 18 were iPad 9 test premises (tap-away now uses the side rail). Fast tier Release 5,886, 0 failed. TODO 18 merged (`d540267e`, squash of 108 commits): fast tier 5,897+4 Release, playcheck GREEN; not staged — iPad A/B (two pairs, fixture app) better on peaks and notices (play 1116 → 0) but worse on steady play/scrub memory (+123–176 MiB), plain bake (+13 %) and refusals in three modes. Dec 5: TODO 18 staging fix (`a98c7afe`) — iPad A/B passes (plain bake 2.19 → 1.66 s/frame, steady play 802 → 362 MiB, notices 0); 13 more red UI tests fixed (`395d4f64`); TODO 40 steps 1–2 merged (`fc2a3e45`).
+Session 58 — 2026-12-05: TODO 40 steps 3–5 merged (new evaluator, arm bends, groups/guides/lattice removed); Liquify L1 merged, L2–L3 core on tmp/dec5-liq2; landing fix on tmp/dec5-landing held (main-thread cost).
