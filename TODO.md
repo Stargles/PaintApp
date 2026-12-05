@@ -65,6 +65,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    fast as possible to use. For testing, you can draw something like a cube rotating or other objects."* Step 1: an Opus
    research pass (docs only, no build) proposes the engine and the removal of auto colour groups, grouping and guide strokes;
    the owner decides before any code. Supersedes docs/VECTOR_INTERPOLATION.md's "do not research or rework it now".
+   **Dec 4 first pass** (tmp/dec4-interp, docs/INTERPOLATION_V2.md): recommendation "matched lines" — clean on the arm and
+   thick line, the cube not solved yet (second pass running). **Owner's answers:** texture swap — the agent decides; unmatched
+   ink fades, but solve the both-at-50 %-mid-way problem; **guide strokes stay** ("the implementation was just the bad part,
+   not the idea") — redesign them; old documents: **no legacy support** (iPad files were test-only). Open: correcting wrong
+   pairings (links / middle keys), per-part easing.
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
