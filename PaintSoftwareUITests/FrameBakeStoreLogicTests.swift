@@ -196,13 +196,14 @@ final class FrameBakeStoreLogicTests: XCTestCase {
     /// a raw file can reach still stores the frame — incompressible noise, the largest file there is —
     /// and the file on disk is byte for byte what the in-memory encode makes.
     func testAStoreIsAdmittedForTheEncodesWorkingTilesNotForTheFile() throws {
-        let side = 2048
+        // Large enough that a raw file outweighs every lane's working tiles (`encodeLanes`).
+        let side = 2560
         let image = noiseImage(side)
         let pixels = try XCTUnwrap(FrameBakeStore.bgraBytes(image))
         let working = BakeFile.workingBytes(width: side, height: side)
-        XCTAssertLessThan(working, side * side * 4 / 2, "PREMISE: the working tiles are well below a raw file's 1.25 frames")
-        XCTAssertLessThan(BakeFile.workingBytes(width: 5000, height: 5000), 8 << 20,
-                          "at the owner's 5000² the encode holds a few tiles, not the 119 MiB a raw file can reach")
+        XCTAssertLessThan(working, side * side * 4 * 5 / 4, "PREMISE: the working tiles are below a raw file's 1.25 frames")
+        XCTAssertLessThan(BakeFile.workingBytes(width: 5000, height: 5000), BakeFile.encodeLanes * (6 << 20),
+                          "at the owner's 5000² the encode holds a few tiles a lane, not the 119 MiB a raw file can reach")
         XCTAssertGreaterThan(BakeFile.halfScaleTempBytes, 0, "vImage names a working buffer for the half tile's resample")
         let key = syntheticKey(0x2B)
         let store = store()
@@ -219,6 +220,37 @@ final class FrameBakeStoreLogicTests: XCTestCase {
         XCTAssertEqual(store.loadDecoded(key)?.makeImage().flatMap { bgra($0) }, pixels.bytes)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [key.fileName + ".pbk"],
                        "the store's folder holds the frame's file and nothing the write staged")
+    }
+
+    /// **The encode makes its tiles on every core but one, and the file is the same at any count**
+    /// (TODO (18)): on one lane the half level's resample was the whole of the bake's regression on the
+    /// owner's iPad 9 (MEASURED 0.31 s a frame at 5000², on the efficiency cores a bake runs on). Odd
+    /// sizes, so a batch ends part-way through a row of tiles and a half tile has an odd edge.
+    func testTheEncodeUsesTheMachinesCoresAndWritesTheSameBytesAtAnyLaneCount() throws {
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        XCTAssertEqual(BakeFile.encodeLanes, max(1, min(BakeFile.maxEncodeLanes, cores - 1)),
+                       "every core but one, read from the machine")
+        XCTAssertGreaterThan(BakeFile.encodeLanes, 1, "PREMISE: this machine has cores to spare")
+        // Noise above (raw tiles), flat colour below (packed tiles): both branches in every batch.
+        let (width, height) = (1301, 1103)
+        var state: UInt64 = 0x9E3779B97F4A7C15
+        let pixels = (0..<(width * height * 4)).map { index -> UInt8 in
+            guard index < width * 4 * (height / 2) else { return index % 4 == 3 ? 255 : 90 }
+            state ^= state << 13; state ^= state >> 7; state ^= state << 17
+            return index % 4 == 3 ? 255 : UInt8(truncatingIfNeeded: state >> 24)
+        }
+        let digest = syntheticKey(0x2C).digest
+        func encoded(lanes: Int) throws -> Data {
+            var file = Data()
+            try pixels.withUnsafeBufferPointer {
+                _ = try BakeFile.encode(bgra: $0, width: width, height: height, digest: digest, lanes: lanes, into: &file)
+            }
+            return file
+        }
+        let one = try encoded(lanes: 1)
+        for lanes in [2, 3, BakeFile.encodeLanes] {
+            XCTAssertEqual(try encoded(lanes: lanes), one, "\(lanes) lanes write the one-lane file byte for byte")
+        }
     }
 
     /// The flat-colour case takes the other branch, which is the branch the whole format choice

@@ -467,6 +467,33 @@ final class MemoryBudgetLogicTests: XCTestCase {
         }
     }
 
+    /// **What nobody will ask for goes now, and only that** (TODO (18), `VectorRenderCache.letGo`): a
+    /// canvas a host shows, one the caller still wants and one holding only its reduced slot (a ghost's
+    /// or a thumbnail's) all keep their pictures; the one canvas-sized picture nobody wants is let go of
+    /// through the budget, which counts it.
+    @MainActor
+    func testLettingGoTakesOnlyTheCanvasSizedPictureNobodyWants() {
+        VectorRenderCache.removeAll(); PixelOps.clearRasterizeCache()
+        defer { VectorRenderCache.removeAll(); restoreBudget() }
+        let shown = ownersCanvasCel(), wanted = ownersCanvasCel(), unwanted = ownersCanvasCel()
+        let reduced = ownersCanvasCel()
+        for canvas in [shown, wanted, unwanted] { autoreleasepool { _ = canvas.render() } }
+        autoreleasepool { _ = reduced.render(resolution: 0.25) }
+        XCTAssertTrue([shown, wanted, unwanted].allSatisfy(\.holdsFullResolutionPicture), "PREMISE: three pictures")
+        XCTAssertTrue(reduced.hasCachedImage && !reduced.holdsFullResolutionPicture, "PREMISE: a reduced slot alone")
+        let pin = VectorRenderCache.DisplayPin(shown)
+        let before = MemoryBudget.shared.entriesLetGo
+
+        VectorRenderCache.letGo(keeping: [ObjectIdentifier(wanted)])
+
+        XCTAssertTrue(shown.holdsFullResolutionPicture, "a picture a host shows is never let go of")
+        XCTAssertTrue(wanted.holdsFullResolutionPicture, "nor one the frame wanted now draws")
+        XCTAssertTrue(reduced.hasCachedImage, "nor a reduced slot, which a neighbour's ghost reads")
+        XCTAssertFalse(unwanted.hasCachedImage, "the picture nobody wants is gone")
+        XCTAssertEqual(MemoryBudget.shared.entriesLetGo - before, 1, "and the budget let it go")
+        withExtendedLifetime(pin) {}
+    }
+
     /// **The layer pictures held for the screen are the pinned ones** (SCHEDULER_DESIGN.md §6 S5,
     /// `layers:` on `canvas.host`): a memo the composites left on a canvas no host shows is a cache
     /// entry, not a picture on screen, and a pin let go stops counting.

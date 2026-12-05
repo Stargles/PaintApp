@@ -164,15 +164,28 @@ nonisolated enum BakeFile {
     /// The input could not be encoded: a degenerate size, a malformed digest or a resample that failed.
     struct Unencodable: Error {}
 
-    /// **What an encode holds beyond its input**, the figure the store admits for it: one tile and its
-    /// packed copy, the half level's margin-wide region, `vImageScale`'s own working buffer for that
-    /// region, and the directory. Nothing proportional to the canvas but the directory (4 bytes a tile),
-    /// because the file goes to its sink a tile at a time.
+    /// **What an encode holds beyond its input**, the figure the store admits for it: for each of its
+    /// `encodeLanes`, one tile and its packed copy, the half level's margin-wide region and `vImageScale`'s
+    /// own working buffer for that region; and the directory. Nothing proportional to the canvas but the
+    /// directory (4 bytes a tile), because the file goes to its sink a batch of tiles at a time.
     static func workingBytes(width: Int, height: Int) -> Int {
+        encodeLanes * laneBytes + Header(fullWidth: width, fullHeight: height, digest: Data(count: 32)).prefixBytes
+    }
+
+    /// One lane's buffers: a tile, its packed copy, the half level's margin-wide region, vImage's temp.
+    private static var laneBytes: Int {
         let side = FrameBakeStore.tileSide, region = side + 2 * halfMargin
         return 2 * side * side * 4 + region * region * 4 + halfScaleTempBytes
-            + Header(fullWidth: width, fullHeight: height, digest: Data(count: 32)).prefixBytes
     }
+
+    /// **How many tiles are made at once** — every core but one, read from the machine (SCHEDULER.md
+    /// rule 6), at most `maxEncodeLanes` (the iPad 9's four efficiency cores, where a bake runs). A bake runs as later work on the efficiency cores, where one
+    /// lane made the half level's Lanczos resample the whole regression of the bake: MEASURED on the
+    /// owner's iPad 9 at 5000², 0.31 s a frame of a 0.42 s write against the pre-levels build's 0.10 s
+    /// (TODO (18), the plain bake 2.18 → 2.47 s a frame). The tiles are independent and the file is
+    /// written in their order whatever the lanes, so the bytes are the same at any count.
+    static let encodeLanes = max(1, min(maxEncodeLanes, ProcessInfo.processInfo.activeProcessorCount - 1))
+    static let maxEncodeLanes = 4
 
     /// `vImageScale`'s working buffer for the largest region a half tile resamples (its source twice the
     /// region's side), asked of vImage rather than assumed; the encode hands vImage a buffer this size
@@ -197,10 +210,11 @@ nonisolated enum BakeFile {
     }
 
     /// **Writes one frame's file to `sink` and answers its length.** `bgra` is the frame as the store
-    /// writes it (`FrameBakeStore.bgraBytes`): tightly packed, premultiplied, alpha first. Each tile —
-    /// the full level's, then the half level's, resampled a tile at a time (`halfTile`) — is packed and
-    /// handed to the sink before the next is made, so **the memory beyond the input is
-    /// `workingBytes`** whatever the frame holds: the file is never in memory whole.
+    /// writes it (`FrameBakeStore.bgraBytes`): tightly packed, premultiplied, alpha first. The tiles —
+    /// the full level's, then the half level's, resampled a tile at a time (`halfTile`) — are made and
+    /// packed a batch at a time, one a lane (`encodeLanes`), and handed to the sink in order before the
+    /// next batch is made, so **the memory beyond the input is `workingBytes`** whatever the frame holds:
+    /// the file is never in memory whole.
     @discardableResult
     static func encode(bgra: [UInt8], width: Int, height: Int, digest: Data, into sink: inout some Sink) throws -> Int {
         try bgra.withUnsafeBufferPointer { try encode(bgra: $0, width: width, height: height, digest: digest, into: &sink) }
@@ -209,7 +223,7 @@ nonisolated enum BakeFile {
     /// The same, over bytes the caller holds — a composite's own buffer (`FrameBakeStore.withBGRABytes`).
     @discardableResult
     static func encode(bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int, digest: Data,
-                       into sink: inout some Sink) throws -> Int {
+                       lanes laneCount: Int = encodeLanes, into sink: inout some Sink) throws -> Int {
         guard width > 0, height > 0, width <= maxSide, height <= maxSide,
               bgra.count == width * height * 4, digest.count == 32 else { throw Unencodable() }
         let header = Header(fullWidth: width, fullHeight: height, digest: digest)
@@ -218,53 +232,79 @@ nonisolated enum BakeFile {
         let prefix = header.encoded() + Data(count: header.directoryBytes)
         try prefix.withUnsafeBytes { try sink.append($0) }
         var length = prefix.count
-        let side = FrameBakeStore.tileSide
-        var tile = [UInt8](repeating: 0, count: side * side * 4)
-        var packed = [UInt8](repeating: 0, count: side * side * 4)
-        var scratch = [UInt8](repeating: 0, count: (side + 2 * halfMargin) * (side + 2 * halfMargin) * 4)
-        var scaleTemp = [UInt8](repeating: 0, count: max(1, halfScaleTempBytes))
+        let lanes = (0..<max(1, laneCount)).map { _ in Lane() }
+        let halfSize = (width: header.halfWidth, height: header.halfHeight)
 
-        do {
-            let full = bgra
-            for level in BakeLevel.allCases {
-                for index in 0..<header.tileCount(of: level) {
-                    let rect = header.tileRect(index, of: level)
-                    let count = rect.width * rect.height * 4
-                    let made = tile.withUnsafeMutableBufferPointer { destination -> Bool in
-                        switch level {
-                        case .full:
-                            copyRows(from: full, stride: width * 4, x: rect.x, y: rect.y,
-                                     width: rect.width, height: rect.height, to: destination)
-                            return true
-                        case .half:
-                            return halfTile(of: full, width: width, height: height, rect: rect,
-                                            halfSize: (header.halfWidth, header.halfHeight),
-                                            scratch: &scratch, temp: &scaleTemp, into: destination)
-                        }
-                    }
-                    guard made else { throw Unencodable() }
-                    let written = tile.withUnsafeBufferPointer { raw in
-                        packed.withUnsafeMutableBufferPointer { out in
-                            LZ4Block.encode(UnsafeRawBufferPointer(start: raw.baseAddress, count: count),
-                                            into: UnsafeMutableRawBufferPointer(start: out.baseAddress, count: count))
-                        }
-                    }
-                    if written > 0, written < count {
-                        try packed.withUnsafeBytes { try sink.append(UnsafeRawBufferPointer(rebasing: $0[0..<written])) }
-                        entries.append(UInt32(written))
-                        length += written
-                    } else {
-                        try tile.withUnsafeBytes { try sink.append(UnsafeRawBufferPointer(rebasing: $0[0..<count])) }
-                        entries.append(UInt32(count) | FrameBakeStore.rawTileBit)
-                        length += count
+        for level in BakeLevel.allCases {
+            let count = header.tileCount(of: level)
+            var start = 0
+            while start < count {
+                // A batch of tiles made at once, one a lane, then handed to the sink in order.
+                let batch = min(lanes.count, count - start)
+                var made = [Bool](repeating: false, count: batch)
+                made.withUnsafeMutableBufferPointer { made in
+                    DispatchQueue.concurrentPerform(iterations: batch) { lane in
+                        made[lane] = lanes[lane].make(level, rect: header.tileRect(start + lane, of: level), from: bgra,
+                                                      width: width, height: height, halfSize: halfSize)
                     }
                 }
+                guard made.allSatisfy({ $0 }) else { throw Unencodable() }
+                for lane in lanes.prefix(batch) {
+                    let stored = lane.stored
+                    try sink.append(stored.bytes)
+                    entries.append(stored.raw ? UInt32(stored.bytes.count) | FrameBakeStore.rawTileBit
+                                              : UInt32(stored.bytes.count))
+                    length += stored.bytes.count
+                }
+                start += batch
             }
         }
         var directory = Data(capacity: header.directoryBytes)
         for entry in entries { directory.appendLE(entry) }
         try sink.overwrite(at: FrameBakeStore.headerBytes, with: directory)
         return length
+    }
+
+    /// **One lane of the encode**: its own tile, packed copy, resample region and vImage temp, so lanes
+    /// share nothing while they run. `make` leaves the tile's stored form in `stored`.
+    private final class Lane: @unchecked Sendable {
+        private let tile: UnsafeMutableRawBufferPointer
+        private let packed: UnsafeMutableRawBufferPointer
+        private let scratch: UnsafeMutableRawBufferPointer
+        private let temp: UnsafeMutableRawBufferPointer
+        /// The tile as it goes to the file: packed, or raw where LZ4 did not shrink it.
+        private(set) var stored: (bytes: UnsafeRawBufferPointer, raw: Bool) = (UnsafeRawBufferPointer(start: nil, count: 0), true)
+
+        init() {
+            let side = FrameBakeStore.tileSide, region = side + 2 * BakeFile.halfMargin
+            tile = .allocate(byteCount: side * side * 4, alignment: 16)
+            packed = .allocate(byteCount: side * side * 4, alignment: 16)
+            scratch = .allocate(byteCount: region * region * 4, alignment: 16)
+            temp = .allocate(byteCount: max(1, BakeFile.halfScaleTempBytes), alignment: 16)
+        }
+
+        deinit { [tile, packed, scratch, temp].forEach { $0.deallocate() } }
+
+        func make(_ level: BakeLevel, rect: (x: Int, y: Int, width: Int, height: Int), from full: UnsafeBufferPointer<UInt8>,
+                  width: Int, height: Int, halfSize: (width: Int, height: Int)) -> Bool {
+            let count = rect.width * rect.height * 4
+            let destination = UnsafeMutableBufferPointer(start: tile.baseAddress!.assumingMemoryBound(to: UInt8.self),
+                                                         count: count)
+            switch level {
+            case .full:
+                BakeFile.copyRows(from: full, stride: width * 4, x: rect.x, y: rect.y,
+                                  width: rect.width, height: rect.height, to: destination)
+            case .half:
+                guard BakeFile.halfTile(of: full, width: width, height: height, rect: rect, halfSize: halfSize,
+                                        scratch: scratch, temp: temp, into: destination) else { return false }
+            }
+            let written = LZ4Block.encode(UnsafeRawBufferPointer(rebasing: tile[0..<count]),
+                                          into: UnsafeMutableRawBufferPointer(rebasing: packed[0..<count]))
+            stored = written > 0 && written < count
+                ? (UnsafeRawBufferPointer(rebasing: packed[0..<written]), false)
+                : (UnsafeRawBufferPointer(rebasing: tile[0..<count]), true)
+            return true
+        }
     }
 
     private static func copyRows(from source: UnsafeBufferPointer<UInt8>, stride: Int, x: Int, y: Int,
@@ -290,7 +330,7 @@ nonisolated enum BakeFile {
     private static func halfTile(of bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int,
                                  rect: (x: Int, y: Int, width: Int, height: Int),
                                  halfSize half: (width: Int, height: Int),
-                                 scratch: inout [UInt8], temp: inout [UInt8],
+                                 scratch: UnsafeMutableRawBufferPointer, temp: UnsafeMutableRawBufferPointer,
                                  into destination: UnsafeMutableBufferPointer<UInt8>) -> Bool {
         guard let source = bgra.baseAddress, let out = destination.baseAddress else { return false }
         let dx0 = max(0, rect.x - halfMargin), dx1 = min(half.width, rect.x + rect.width + halfMargin)
@@ -298,20 +338,16 @@ nonisolated enum BakeFile {
         let sx0 = 2 * dx0, sx1 = min(width, 2 * dx1), sy0 = 2 * dy0, sy1 = min(height, 2 * dy1)
         let dw = dx1 - dx0, dh = dy1 - dy0
         guard dw > 0, dh > 0, sx1 > sx0, sy1 > sy0, scratch.count >= dw * dh * 4 else { return false }
-        let status: vImage_Error = scratch.withUnsafeMutableBytes { region in temp.withUnsafeMutableBytes { work in
-            var from = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: source + (sy0 * width + sx0) * 4),
-                                     height: vImagePixelCount(sy1 - sy0), width: vImagePixelCount(sx1 - sx0),
-                                     rowBytes: width * 4)
-            var to = vImage_Buffer(data: region.baseAddress, height: vImagePixelCount(dh),
-                                   width: vImagePixelCount(dw), rowBytes: dw * 4)
-            return vImageScale_ARGB8888(&from, &to, work.baseAddress, vImage_Flags(kvImageHighQualityResampling))
-        } }
-        guard status == kvImageNoError else { return false }
-        scratch.withUnsafeBytes { region in
-            for row in 0..<rect.height {
-                memcpy(out + row * rect.width * 4,
-                       region.baseAddress! + ((rect.y - dy0 + row) * dw + (rect.x - dx0)) * 4, rect.width * 4)
-            }
+        var from = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: source + (sy0 * width + sx0) * 4),
+                                 height: vImagePixelCount(sy1 - sy0), width: vImagePixelCount(sx1 - sx0),
+                                 rowBytes: width * 4)
+        var to = vImage_Buffer(data: scratch.baseAddress, height: vImagePixelCount(dh),
+                               width: vImagePixelCount(dw), rowBytes: dw * 4)
+        guard vImageScale_ARGB8888(&from, &to, temp.baseAddress, vImage_Flags(kvImageHighQualityResampling))
+                == kvImageNoError, let region = scratch.baseAddress else { return false }
+        for row in 0..<rect.height {
+            memcpy(out + row * rect.width * 4,
+                   region + ((rect.y - dy0 + row) * dw + (rect.x - dx0)) * 4, rect.width * 4)
         }
         return true
     }

@@ -1716,4 +1716,77 @@ final class FrameBakerLogicTests: XCTestCase {
         XCTAssertEqual(second, 2, "…and it is the one that hears both frames.")
         XCTAssertEqual(ghostCalls, 0, "An observer whose owner is gone is not called.")
     }
+
+    // MARK: - TODO (18): what a bake and a move of the playhead leave in memory
+
+    /// `layers` vector layers of one one-frame cel per frame, each cel its own stroke — the owner's
+    /// probe scene in small, where every frame's pictures are its own.
+    private func vectorDocument(layers: Int, frames: Int) -> CanvasManager {
+        let canvas = CGSize(width: 256, height: 256)
+        let manager = CanvasManager()
+        manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
+        manager.canvasSize = canvas
+        for layerIndex in 0..<layers {
+            manager.addVectorLayer()
+            manager.layers[layerIndex].cels = (0..<frames).map { frame in
+                let cel = Cel(id: UUID(), startFrame: frame, frameCount: 1,
+                              raster: .empty(size: canvas), vector: .empty(size: canvas))
+                let y = 16 + CGFloat(layerIndex * frames + frame) * 8
+                cel.vector?.addStroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
+                                                   color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1),
+                                                   size: 6, opacity: 1,
+                                                   samples: StrokeSamples([VectorSample(x: 16, y: y, pressure: 1),
+                                                                           VectorSample(x: 240, y: y, pressure: 1)],
+                                                                          channels: .pressureOnly)))
+                return cel
+            }
+        }
+        manager.currentLayerIndex = 0
+        manager.currentFrame = 0
+        return manager
+    }
+
+    /// The frames whose cels hold a canvas-sized picture.
+    private func framesHoldingPictures(_ manager: CanvasManager) -> Set<Int> {
+        Set(manager.layers.flatMap { layer in
+            layer.cels.filter { $0.vector?.holdsFullResolutionPicture == true }.map(\.startFrame)
+        })
+    }
+
+    /// **A bake keeps no picture of a frame nobody is on** (TODO (18), MEASURED on the owner's iPad 9 at
+    /// 5000² × 5 layers × 6 frames: the bake left the last frame it walked — five pictures, 476 MiB — in
+    /// memory through the whole of the play and scrub after it, steady play 936 MiB against the
+    /// pre-scheduler build's 747). The frame on screen keeps its own: the live pair and the re-bake after
+    /// the next edit read them.
+    func testABakeKeepsNoPictureOfAFrameNobodyIsOn() {
+        FrameBakeStore.cachesDirectoryOverride = root
+        VectorRenderCache.removeAll()
+        defer { VectorRenderCache.removeAll() }
+        let manager = vectorDocument(layers: 2, frames: 4)
+        let baker = manager.frameBaker
+        baker.noteDocumentChanged()
+        drain(baker)
+        XCTAssertEqual(baker.bakedCount, 4, "PREMISE: every frame was baked")
+        XCTAssertEqual(framesHoldingPictures(manager), [0],
+                       "only the frame on screen keeps its layers' pictures once the bake has moved on")
+    }
+
+    /// **Moving the playhead lets go of the frame it left** — the pass a frame change runs
+    /// (`syncFrameBake`, `reconcileLayers`' own), so a scrub does not leave a picture of every frame it
+    /// passed through until something else needs the room.
+    func testMovingThePlayheadLetsGoOfThePicturesOfTheFrameItLeft() {
+        FrameBakeStore.cachesDirectoryOverride = root
+        VectorRenderCache.removeAll()
+        defer { VectorRenderCache.removeAll() }
+        let manager = vectorDocument(layers: 2, frames: 4)
+        manager.syncFrameBake(suspended: false)
+        drain(manager.frameBaker)
+        XCTAssertEqual(framesHoldingPictures(manager), [0], "PREMISE: the frame on screen holds its pictures")
+
+        manager.currentFrame = 2
+        // What the live pair's rebuild walks at the frame the playhead reached.
+        for layer in manager.layers { _ = layer.cels[2].vector?.render() }
+        manager.syncFrameBake(suspended: true)
+        XCTAssertEqual(framesHoldingPictures(manager), [2], "the frame left behind keeps no canvas-sized picture")
+    }
 }

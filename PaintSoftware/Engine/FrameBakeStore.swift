@@ -290,7 +290,7 @@ nonisolated final class FrameBakeStore {
     ///
     /// **The file is written to disk a tile at a time** (`BakeFile.encode(…into:)`) into a staging file
     /// on the store's volume, and renamed over the key's name once it fits — so the encode is admitted
-    /// for what it holds, `BakeFile.workingBytes` (about 4 MiB), never for the file: a file can be as
+    /// for what it holds, `BakeFile.workingBytes` (a few MiB a lane), never for the file: a file can be as
     /// large as both levels raw (1.25 frames), and an in-memory encode had to be admitted for that
     /// whatever the frame compressed to (about 1 MiB at the owner's 5000²).
     func store(pixels: (bytes: [UInt8], width: Int, height: Int),
