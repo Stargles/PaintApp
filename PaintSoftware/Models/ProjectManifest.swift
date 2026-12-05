@@ -47,6 +47,9 @@ struct ProjectManifest: Codable {
     /// beside a cel because a group spans layers; written only when non-empty, the same
     /// absence-is-the-migration idiom every field here follows.
     var animationGroups: [AnimationGroup] = []
+    /// The interpolation guides (INTERPOLATION_V2 §12 R4) — document-level because each belongs to a span
+    /// between two keys, which may be on several layers; written only when non-empty, as the groups are.
+    var interpolationGuides: [InterpolationGuide] = []
     /// **The document's brush table** — BRUSH.md §5.4, and the file every stroke's `brush` number is
     /// redeemed against. A sidecar in the package root beside `brushes/` rather than a key here, for
     /// the reason `CelManifest` pulls per-cel vector data out: this manifest is decoded in full for
@@ -66,7 +69,8 @@ struct ProjectManifest: Codable {
          backgroundColor: CodableColor = CodableColor(red: 1, green: 1, blue: 1, alpha: 1), isBackgroundVisible: Bool = true,
          customBrushes: [Brush] = [],
          folders: [FolderManifest] = [], viewPresets: [ViewPresetManifest] = [],
-         animationGroups: [AnimationGroup] = [], brushTableFileName: String? = nil,
+         animationGroups: [AnimationGroup] = [], interpolationGuides: [InterpolationGuide] = [],
+         brushTableFileName: String? = nil,
          editorState: EditorStateManifest = EditorStateManifest()) {
         self.id = id
         self.name = name
@@ -83,6 +87,7 @@ struct ProjectManifest: Codable {
         self.folders = folders
         self.viewPresets = viewPresets
         self.animationGroups = animationGroups
+        self.interpolationGuides = interpolationGuides
         self.brushTableFileName = brushTableFileName
         self.editorState = editorState
     }
@@ -115,6 +120,7 @@ struct ProjectManifest: Codable {
         folders = try decodeArrayOrEmpty(forKey: .folders, as: FolderManifest.self)
         viewPresets = try decodeArrayOrEmpty(forKey: .viewPresets, as: ViewPresetManifest.self)
         animationGroups = try decodeArrayOrEmpty(forKey: .animationGroups, as: AnimationGroup.self)
+        interpolationGuides = try decodeArrayOrEmpty(forKey: .interpolationGuides, as: InterpolationGuide.self)
         brushTableFileName = try container.decodeIfPresent(String.self, forKey: .brushTableFileName)
         editorState = try container.decode(EditorStateManifest.self, forKey: .editorState)
     }
@@ -139,6 +145,7 @@ struct ProjectManifest: Codable {
         try container.encode(folders, forKey: .folders)
         try container.encode(viewPresets, forKey: .viewPresets)
         if !animationGroups.isEmpty { try container.encode(animationGroups, forKey: .animationGroups) }
+        if !interpolationGuides.isEmpty { try container.encode(interpolationGuides, forKey: .interpolationGuides) }
         // Absent means "this document has no vector ink", the same absence-is-the-meaning idiom every
         // optional key here follows.
         try container.encodeIfPresent(brushTableFileName, forKey: .brushTableFileName)
@@ -148,7 +155,7 @@ struct ProjectManifest: Codable {
     private enum CodingKeys: String, CodingKey {
         case geometryVersion, id, name, canvasWidth, canvasHeight, canvasPadding, isPaddingOnTop, fps, layers,
              modifiedAt, backgroundColor, isBackgroundVisible, customBrushes, folders, viewPresets,
-             animationGroups, brushTableFileName, editorState
+             animationGroups, interpolationGuides, brushTableFileName, editorState
     }
 }
 

@@ -131,6 +131,11 @@ struct CanvasView: UIViewRepresentable {
         puppetOverlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(puppetOverlay)
 
+        // Interpolation guides (INTERPOLATION_V2 §12 R4): drawn over everything, take no touch.
+        let guideOverlay = InterpolationGuideOverlayView()
+        guideOverlay.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(guideOverlay)
+
         let selectionOverlay = SelectionOverlayView()
         selectionOverlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(selectionOverlay)
@@ -263,6 +268,10 @@ struct CanvasView: UIViewRepresentable {
             puppetOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             puppetOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             puppetOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            guideOverlay.topAnchor.constraint(equalTo: container.topAnchor),
+            guideOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            guideOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            guideOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             selectionOverlay.topAnchor.constraint(equalTo: container.topAnchor),
             selectionOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             selectionOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -300,6 +309,7 @@ struct CanvasView: UIViewRepresentable {
         context.coordinator.paperView = paper
         context.coordinator.transformOverlay = transformOverlay
         context.coordinator.puppetOverlay = puppetOverlay
+        context.coordinator.guideOverlay = guideOverlay
         context.coordinator.selectionOverlay = selectionOverlay
         context.coordinator.floatingOverlay = floatingOverlay
         context.coordinator.setUpGestures(on: container)
@@ -536,6 +546,7 @@ struct CanvasView: UIViewRepresentable {
             context.coordinator.updateFloatingOverlay()
             context.coordinator.updateShapeOverlay()
             context.coordinator.updateTextOverlay()
+            context.coordinator.updateGuideOverlay()
             context.coordinator.hostBoundsDidChange()
         }
     }
@@ -563,6 +574,10 @@ struct CanvasView: UIViewRepresentable {
         var paperInsetConstraints: (top: NSLayoutConstraint, bottom: NSLayoutConstraint, leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
         weak var transformOverlay: ObjectTransformOverlayView?
         weak var puppetOverlay: PuppetOverlayView?
+        weak var guideOverlay: InterpolationGuideOverlayView?
+        /// The guide under the pen, pushed up from `StrokeCanvasView` per sample — straight to the
+        /// overlay, never through a `@Published` write (a SwiftUI pass per touch sample).
+        private var liveGuidePoints: [CGPoint] = []
         weak var selectionOverlay: SelectionOverlayView?
         weak var floatingOverlay: FloatingPieceOverlayView?
         /// KEYFRAMES.md §7 stage 10's live trail — see `makeTimingInkView` and `updateTimingInk`.
@@ -916,6 +931,11 @@ struct CanvasView: UIViewRepresentable {
                 host.strokeView.onDisplayInkChanged = { [weak self] in self?.requestStreamDisplay() }
                 host.strokeView.onLiveInkChanged = { [weak self] image, rect, alpha in
                     self?.updateTimingInk(image: image, rect: rect, alpha: alpha)
+                }
+                host.strokeView.onLiveGuide = { [weak self] points in
+                    guard let self else { return }
+                    self.liveGuidePoints = points
+                    self.updateGuideOverlay()
                 }
                 host.strokeView.onStrokeEnded = { [weak self, weak host] in
                     guard let self else { return }
@@ -2453,7 +2473,7 @@ struct CanvasView: UIViewRepresentable {
         private func frontStreamDisplay() {
             guard let surface = streamDisplaySurface, let container = containerView else { return }
             let chrome: [UIView?] = [onionSkinView, paddingCoverView, selectionOverlay,
-                transformOverlay, puppetOverlay, floatingOverlay, shapeOverlay, textOverlay, textTransformOverlay, timingInkView]
+                transformOverlay, puppetOverlay, guideOverlay, floatingOverlay, shapeOverlay, textOverlay, textTransformOverlay, timingInkView]
             let ids = Set(chrome.compactMap { $0 }.map(ObjectIdentifier.init))
             let orderedChrome = container.subviews.filter { ids.contains(ObjectIdentifier($0)) }
             container.bringSubviewToFront(surface)
@@ -3726,6 +3746,15 @@ struct CanvasView: UIViewRepresentable {
         /// own finger — `rasterizeLayer` and `handleActiveContextChanged` both do it — and a live drag
         /// left latched on the stroke view would leave the piece showing a Core Animation transform
         /// nothing ever clears.
+        /// **The interpolation guides** (INTERPOLATION_V2 §12 R4) — the playhead's span's, plus the one under
+        /// the pen, fronted over every layer host (which `reconcileLayers` re-fronts). It takes no touch, so
+        /// its place among the chrome is a drawing order only.
+        func updateGuideOverlay() {
+            guard let overlay = guideOverlay else { return }
+            overlay.update(guides: canvasManager.guidesAtPlayhead.map(\.points), live: liveGuidePoints)
+            if !overlay.isHidden { overlay.superview?.bringSubviewToFront(overlay) }
+        }
+
         private func deactivateTransformOverlay() {
             transformOverlay?.deactivate()
             puppetOverlay?.deactivate()
@@ -5036,6 +5065,7 @@ struct CanvasView: UIViewRepresentable {
             // overlay ADD_TEXT.md §1 was pointing *at* when it said not to copy the fixed 24×24.
             transformOverlay?.canvasScale = canvasContentScale
             puppetOverlay?.canvasScale = canvasContentScale
+            guideOverlay?.canvasScale = canvasContentScale
             // And the Freehand lasso's start node, whose size and reach are screen points too.
             selectionOverlay?.canvasScale = canvasContentScale
             guard let container = containerView, let baseCenter else { return }

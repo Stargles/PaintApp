@@ -33,6 +33,9 @@ extension CanvasManager {
         /// its own: deleting an animation group has to clear the tag off every element carrying it,
         /// and one snapshot is what makes that one undo step.
         var animationGroups: [AnimationGroup]
+        /// The interpolation guides (INTERPOLATION_V2 §12 R4): document-level like the groups, so a guide
+        /// drawn or cleared is one step here rather than undo machinery of its own.
+        var interpolationGuides: [InterpolationGuide]
         /// **Every video element's crop and speed** — VIDEO.md §2.2 and §2.5, and the one part of a
         /// structural edit that this snapshot cannot reach through `layers`.
         ///
@@ -53,7 +56,8 @@ extension CanvasManager {
         StructureSnapshot(layers: layers, folders: folders, viewPresets: viewPresets,
                           activeViewPresetIndex: activeViewPresetIndex,
                           currentLayerIndex: currentLayerIndex,
-                          animationGroups: animationGroups, videoCrops: captureVideoCrops(),
+                          animationGroups: animationGroups, interpolationGuides: interpolationGuides,
+                          videoCrops: captureVideoCrops(),
                           sources: RasterUndoCost.sources(in: layers))
     }
 
@@ -123,6 +127,7 @@ extension CanvasManager {
         // claimed to be.
         clampPlayheadToContent()
         animationGroups = snapshot.animationGroups
+        if interpolationGuides != snapshot.interpolationGuides { interpolationGuides = snapshot.interpolationGuides }
         // After `layers`, because it writes through the canvases the restored cels name.
         restoreVideoCrops(snapshot.videoCrops)
     }

@@ -509,6 +509,7 @@
 		3949426B017CD440CDA064A0 /* InbetweenScrubBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BC36C8BB0B78F3DF271FC02 /* InbetweenScrubBench.swift */; };
 		8925263F30EBE4BAD7BBED73 /* InbetweenPicturesBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00B29DBB5B5CF4436366BCBB /* InbetweenPicturesBench.swift */; };
 		5AC69B6007A9FE66E5F029AB /* InbetweenEngineLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */; };
+		24C4ACFFACEEEB56A42F38BD /* InterpolationGuideLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0D3AF9E5BF50A1C315BE93 /* InterpolationGuideLogicTests.swift */; };
 		DEC0DE00000000000000004E /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004D /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift */; };
 		DEC0DEDF0000000000000001 /* ARAPLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004F /* ARAPLogicTests.swift */; };
 		E13BD76132B2E2C564326178 /* PuppetWarpLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C194B941A005A12A8C1B5E /* PuppetWarpLogicTests.swift */; };
@@ -1275,6 +1276,7 @@
 		6BC36C8BB0B78F3DF271FC02 /* InbetweenScrubBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenScrubBench.swift; sourceTree = "<group>"; };
 		93B24326DA43231D21C6F86F /* InbetweenSeamLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenSeamLogicTests.swift; sourceTree = "<group>"; };
 		2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenEngineLogicTests.swift; sourceTree = "<group>"; };
+		CF0D3AF9E5BF50A1C315BE93 /* InterpolationGuideLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InterpolationGuideLogicTests.swift; sourceTree = "<group>"; };
 		DEC0DE00000000000000004D /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/ARAPInterpolation.swift; sourceTree = "<group>"; };
 		DEC0DE00000000000000004F /* ARAPLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ARAPLogicTests.swift; sourceTree = "<group>"; };
 		F3C194B941A005A12A8C1B5E /* PuppetWarpLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PuppetWarpLogicTests.swift; sourceTree = "<group>"; };
@@ -1930,6 +1932,7 @@
 				F3C194B941A005A12A8C1B5E /* PuppetWarpLogicTests.swift */,
 				C21ACDEDF4235A70F0DEB9A6 /* PuppetRigLogicTests.swift */,
 				2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */,
+				CF0D3AF9E5BF50A1C315BE93 /* InterpolationGuideLogicTests.swift */,
 				93B24326DA43231D21C6F86F /* InbetweenSeamLogicTests.swift */,
 				6BC36C8BB0B78F3DF271FC02 /* InbetweenScrubBench.swift */,
 				00B29DBB5B5CF4436366BCBB /* InbetweenPicturesBench.swift */,
@@ -3196,6 +3199,7 @@
 				394E5B9A19F60C0D23940F04 /* PaintSoftware/Engine/InbetweenSpan.swift in Sources */,
 				9F8158B269E1D7E450551AA8 /* InbetweenSceneFixtures.swift in Sources */,
 				5AC69B6007A9FE66E5F029AB /* InbetweenEngineLogicTests.swift in Sources */,
+				24C4ACFFACEEEB56A42F38BD /* InterpolationGuideLogicTests.swift in Sources */,
 				D95687EA283085D8B9B5EDF6 /* InbetweenSeamLogicTests.swift in Sources */,
 				3949426B017CD440CDA064A0 /* InbetweenScrubBench.swift in Sources */,
 				8925263F30EBE4BAD7BBED73 /* InbetweenPicturesBench.swift in Sources */,

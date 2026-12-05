@@ -268,6 +268,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case drawAtInBetween
     case reproject
     case commitInterpolation
+    case drawGuide
+    case clearGuides
 
     /// The artist-facing phrase for this action, lowercase and short enough to follow "Undid "/
     /// "Redid " without sounding like a log line — see `CanvasNotice.Kind.historyUndo`/`.historyRedo`.
@@ -390,6 +392,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .drawAtInBetween: return "draw at in-between"
         case .reproject: return "reproject"
         case .commitInterpolation: return "commit interpolation"
+        case .drawGuide: return "draw guide"
+        case .clearGuides: return "clear guides"
         }
     }
 }

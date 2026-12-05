@@ -208,6 +208,30 @@ struct InterpolateBar: View {
                 })
             .accessibilityIdentifier("interpolate.tSlider")
             TimingReadout(state: canvasManager.liveEditState, stored: activeRecipe?.t)
+            guideControls
+        }
+    }
+
+    /// **Guides** (INTERPOLATION_V2 §12 R4), on the timing row because both exist only while the playhead
+    /// is on an in-between, and the command row is full. Guide arms the next canvas drag to draw one, from
+    /// the object in the key before to where it lands in the key after; it stays armed for the next.
+    /// Clear Guides drops the span's guides (one undo step); shown only while it has some.
+    @ViewBuilder
+    private var guideControls: some View {
+        Button {
+            canvasManager.toggleDrawingGuide()
+        } label: {
+            Label("Guide", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+        }
+        .buttonStyle(.bordered)
+        .tint(canvasManager.isDrawingGuide ? .teal : .gray)
+        .accessibilityIdentifier("interpolate.guide")
+        .accessibilityValue(canvasManager.isDrawingGuide ? "on" : "off")
+        if !canvasManager.guidesAtPlayhead.isEmpty {
+            Button("Clear Guides") { canvasManager.clearGuidesAtPlayhead() }
+                .buttonStyle(.bordered)
+                .tint(.teal)
+                .accessibilityIdentifier("interpolate.clearGuides")
         }
     }
 

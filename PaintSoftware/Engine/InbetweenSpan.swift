@@ -40,11 +40,15 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     /// erasers never join drawn lines and pair only with erasers (§12 R3's rule, applied to the composite).
     static let eraserColour = -1
 
-    convenience init(keyA: [VectorElement], keyC: [VectorElement], handover: Inbetween.Handover = Inbetween.Handover()) {
-        self.init(keyA: keyA, keyC: keyC, handover: handover, checkpoint: {})
+    convenience init(keyA: [VectorElement], keyC: [VectorElement], guides: [Inbetween.Guide] = [],
+                     handover: Inbetween.Handover = Inbetween.Handover()) {
+        self.init(keyA: keyA, keyC: keyC, guides: guides, handover: handover, checkpoint: {})
     }
 
-    init(keyA: [VectorElement], keyC: [VectorElement], handover: Inbetween.Handover = Inbetween.Handover(),
+    /// `guides` are the span's (`InterpolationGuide`, §12 R4): each moves the object it attaches to along
+    /// its path, at its pen's timing, after the solve.
+    init(keyA: [VectorElement], keyC: [VectorElement], guides: [Inbetween.Guide] = [],
+         handover: Inbetween.Handover = Inbetween.Handover(),
          checkpoint: () throws -> Void) rethrows {
         self.keyA = keyA
         self.keyC = keyC
@@ -56,7 +60,8 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
         if strokesA.isEmpty || strokesC.isEmpty {
             engine = nil
         } else {
-            engine = try Inbetween.Engine(keyA: strokesA, keyC: strokesC, handover: handover, checkpoint: checkpoint)
+            engine = try Inbetween.Engine(keyA: strokesA, keyC: strokesC, guides: guides, handover: handover,
+                                          checkpoint: checkpoint)
         }
         var stillA = Set<Int>(), stillC = Set<Int>()
         var otherC = keyC.indices.filter { keyC[$0].stroke == nil }
@@ -161,10 +166,12 @@ final class InbetweenCache {
         let version: Int
     }
 
-    /// Which two keys at which content: a slot plus every referenced cel's version.
+    /// Which two keys at which content, guided how: a slot, every referenced cel's version, and the
+    /// span's guides (§12 R4) — a guide drawn or cleared is a different span, built afresh.
     struct Key: Hashable {
         let slot: Slot
         let versions: [Version]
+        var guides: [Inbetween.Guide] = []
     }
 
     private enum State {
@@ -228,7 +235,7 @@ final class InbetweenCache {
             // The whole peak, asked for once before the build holds anything (rule 5).
             let estimate = 64 * 1024 + 96 * (keyA + keyC).reduce(0) { $0 + ($1.stroke?.samples.count ?? 0) }
             guard let grant = budget.admit(estimate, as: jobClass) else { return nil }
-            let span = try InbetweenSpan(keyA: keyA, keyC: keyC, checkpoint: context.checkpoint)
+            let span = try InbetweenSpan(keyA: keyA, keyC: keyC, guides: key.guides, checkpoint: context.checkpoint)
             span.grant = grant
             return span
         }, land: { [weak self] span in

@@ -183,6 +183,64 @@ extension CanvasManager {
         return true
     }
 
+    // MARK: - Guides (INTERPOLATION_V2 §12 R4)
+
+    /// The span's guides, in the order drawn.
+    func guides(from a: [CelRef], to c: [CelRef]) -> [InterpolationGuide] {
+        interpolationGuides.isEmpty ? [] : interpolationGuides.filter { $0.guides(from: a, to: c) }
+    }
+
+    /// **The span a guide drawn now belongs to**: the in-between under the playhead on the current layer,
+    /// the two keys either side of where it sits (`InterpolationEvaluator.segment`). Nil with no
+    /// in-between there — a guide shapes a motion, and there is none to shape.
+    var guideSpanAtPlayhead: (a: [CelRef], c: [CelRef])? {
+        guard let at = interpolationTarget,
+              let recipe = recipe(of: layers[at.layer].cels[at.cel], holding: liveEdit?.interpolation),
+              recipe.isWellFormed else { return nil }
+        let index = InterpolationEvaluator.segment(of: recipe, at: recipe.t).index
+        return (recipe.references[index].cels, recipe.references[index + 1].cels)
+    }
+
+    /// The guides the canvas draws: the playhead's span's, in interpolate mode.
+    var guidesAtPlayhead: [InterpolationGuide] {
+        guard isInterpolateMode, let span = guideSpanAtPlayhead else { return [] }
+        return guides(from: span.a, to: span.c)
+    }
+
+    /// **A guide stroke lifted**: canvas points and the stylus's timestamps (seconds, any origin). Added to
+    /// the playhead's span as one undo step; the span is rebuilt with it off the main thread (its key
+    /// names the guides). Refused — false, nothing written — with no in-between at the playhead or fewer
+    /// than two distinct points.
+    @discardableResult
+    func recordGuide(points: [CGPoint], times: [CGFloat]) -> Bool {
+        guard points.count >= 2, times.count == points.count,
+              let first = points.first, points.contains(where: { $0 != first }),
+              let span = guideSpanAtPlayhead else { return false }
+        let start = times[0]
+        let guide = InterpolationGuide(keyA: span.a, keyC: span.c, points: points, times: times.map { $0 - start })
+        withStructureUndo(label: .drawGuide) { interpolationGuides.append(guide) }
+        _ = inbetweenSpans(of: InterpolationRecipe(references: [InterpolationReference(cels: span.a),
+                                                                InterpolationReference(cels: span.c)]),
+                           jobClass: .answer)
+        isRegisteringInterpolation = inbetweens.isBuilding
+        return true
+    }
+
+    /// **The bar's Guide toggle.** Arming it with a tool that does not draw on the canvas (Fill, the
+    /// eyedropper…) picks the pen, since a guide is drawn as a stroke is; the tool is otherwise kept.
+    func toggleDrawingGuide() {
+        isDrawingGuide.toggle()
+        if isDrawingGuide, !selectedTool.paintsOnCanvas { selectedTool = .pen }
+    }
+
+    /// **Clear Guides**: the playhead's span's guides go, as one undo step. Other spans keep theirs.
+    func clearGuidesAtPlayhead() {
+        guard let span = guideSpanAtPlayhead, !guides(from: span.a, to: span.c).isEmpty else { return }
+        withStructureUndo(label: .clearGuides) {
+            interpolationGuides.removeAll { $0.guides(from: span.a, to: span.c) }
+        }
+    }
+
     // MARK: - Interpolate mode
 
     /// Enters interpolate mode with a clean reference selection.
@@ -195,6 +253,7 @@ extension CanvasManager {
     /// transient, the recipe is document content — so re-entering keeps every in-between working.
     func exitInterpolateMode() {
         isInterpolateMode = false
+        isDrawingGuide = false
         interpolationReferences.removeAll()
     }
 
@@ -401,7 +460,7 @@ extension CanvasManager {
                                     name: "commit in-between", group: InbetweenCache.group, work: { context in
             try context.checkpoint()
             return InterpolationEvaluator.evaluate(recipe: recipe, at: recipe.t, content: { content[$0] ?? [] },
-                subject: subject, spans: spans).map(InterpolationEvaluator.flattened)
+                subject: subject, spans: spans, guides: keys.map(\.guides)).map(InterpolationEvaluator.flattened)
         }, land: { [weak self] baked in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -623,7 +682,7 @@ extension CanvasManager {
                 }
                 return InterpolationEvaluator.render(recipe: recipe, at: t, size: size, content: content,
                                                      subject: subject, quality: quality, spans: nil,
-                                                     resolution: resolution)
+                                                     guides: keys.map(\.guides), resolution: resolution)
             }
         }
         return DerivedCelContent(identity: AnyHashable(identity)) { quality, resolution in
@@ -652,7 +711,7 @@ extension CanvasManager {
             let key = InbetweenCache.Key(slot: .init(a: a, c: c), versions: (a + c).map {
                 let canvas = source($0)
                 return InbetweenCache.Version(owner: canvas?.residencyID, version: canvas?.version ?? -1)
-            })
+            }, guides: guides(from: a, to: c).map(\.engineGuide))
             keys.append(key)
             spans.append(inbetweens.span(for: key, keyA: a.flatMap { source($0)?.elements ?? [] },
                                          keyC: c.flatMap { source($0)?.elements ?? [] },

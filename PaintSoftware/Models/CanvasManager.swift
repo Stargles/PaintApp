@@ -237,6 +237,11 @@ final class CanvasManager: ObservableObject {
     /// costs a project that never animates nothing.
     @Published var animationGroups: [AnimationGroup] = [] { didSet { noteStructureWrite() } }
 
+    /// **Every interpolation guide in the document** (INTERPOLATION_V2 §12 R4), each keyed by the span it
+    /// shapes. Document-level because a guide belongs to the span — every in-between between its two keys
+    /// follows it — not to one in-between's recipe. Empty until the artist draws one.
+    @Published var interpolationGuides: [InterpolationGuide] = [] { didSet { noteStructureWrite() } }
+
     /// **One entry behind `selectionAnimationGroup`** — see that accessor for the three gates in front
     /// of it and why it needs a memo at all. Here rather than in `AnimationGroupMembership.swift`
     /// because a Swift extension cannot declare stored properties, which is the same reason
@@ -275,6 +280,11 @@ final class CanvasManager: ObservableObject {
     /// touches a recipe already attached to a cel — the recipe is document content, the selection is
     /// a transient.
     @Published var isInterpolateMode: Bool = false
+
+    /// **Whether the next canvas drag draws an interpolation guide rather than ink** — the bar's Guide
+    /// toggle. Armed state, not a `Tool`, for `isInterpolateMode`'s reason: the brush stays. Cleared on
+    /// leaving the mode, so a stray stroke later never silently becomes a guide.
+    @Published var isDrawingGuide: Bool = false
 
     /// **Whether the graph editor band is open** — KEYFRAMES.md §11.3, opened and closed by the
     /// timeline's `timeline.graphEditorButton`.

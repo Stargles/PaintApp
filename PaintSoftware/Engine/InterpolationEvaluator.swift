@@ -87,7 +87,8 @@ enum InterpolationEvaluator {
                          at t: CGFloat,
                          content: ContentProvider,
                          subject: [VectorElement] = [],
-                         spans: [InbetweenSpan?]? = nil) -> Evaluation? {
+                         spans: [InbetweenSpan?]? = nil,
+                         guides: [[Inbetween.Guide]] = []) -> Evaluation? {
         guard recipe.isWellFormed else { return nil }
         let now = segment(of: recipe, at: t)
         func source(_ reference: InterpolationReference) -> [VectorElement] {
@@ -98,7 +99,8 @@ enum InterpolationEvaluator {
             if let spans, index < spans.count, let cached = spans[index] { return cached }
             if let made = built[index] { return made }
             let made = InbetweenSpan(keyA: source(recipe.references[index]),
-                                     keyC: source(recipe.references[index + 1]))
+                                     keyC: source(recipe.references[index + 1]),
+                                     guides: index < guides.count ? guides[index] : [])
             built[index] = made
             return made
         }
@@ -390,9 +392,9 @@ enum InterpolationEvaluator {
     static func render(recipe: InterpolationRecipe, at t: CGFloat, size: CGSize,
                        content: ContentProvider, subject: [VectorElement] = [],
                        quality: RenderQuality = .full, spans: [InbetweenSpan?]? = nil,
-                       resolution: CGFloat = 1) -> UIImage? {
+                       guides: [[Inbetween.Guide]] = [], resolution: CGFloat = 1) -> UIImage? {
         guard let evaluation = evaluate(recipe: recipe, at: t, content: content, subject: subject,
-                                        spans: spans) else {
+                                        spans: spans, guides: guides) else {
             return nil
         }
         return composite(evaluation, size: size, quality: quality, resolution: resolution)

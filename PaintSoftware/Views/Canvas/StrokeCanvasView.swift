@@ -90,6 +90,14 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// Resolved once at touch-down and held for the whole gesture rather than re-asked at lift, so a
     /// playhead move mid-drag can't silently switch which target the stroke commits to.
     private var inBetweenCelID: UUID?
+
+    /// **The guide under the pen** (INTERPOLATION_V2 §12 R4): canvas points and stylus timestamps, non-nil
+    /// exactly while a guide gesture is in flight. Every handler branches on this rather than re-reading
+    /// `isDrawingGuide`, so the bar toggled mid-drag cannot strand half a guide.
+    private var liveGuide: (points: [CGPoint], times: [CGFloat])?
+    /// Live feedback while a guide is drawn — the coordinator hands the points to the guide overlay.
+    /// Empty means the gesture ended or was dropped.
+    var onLiveGuide: (([CGPoint]) -> Void)?
     /// Throws the in-progress stroke away so the shape overlay can replace it, on either tier —
     /// used when the hold timer detects a smart shape part-way through a drag.
     ///
@@ -1930,6 +1938,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     }
 
     private func handleBegin(_ touch: UITouch) {
+        if beginGuideIfArmed(touch) { return }
         if strokeTool == .liquify { beginLiquifyGesture(touch); return }
         // Prepare against the frame playback will enter, without changing the recorder. Only an
         // admitted touch starts the take; playback must still precede the begin action's cel spawn
@@ -1990,6 +1999,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     }
 
     private func handleMove(_ touch: UITouch, _ event: UIEvent) {
+        if liveGuide != nil { moveGuide(touch, event); return }
         InkContinuityProbe.strokeMoved(to: touch.location(in: nil))
         if liquifySession != nil { moveLiquifyGesture(touch, event); return }
         if vectorCanvas != nil {
@@ -2024,6 +2034,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     }
 
     private func handleEnd(_ touch: UITouch) {
+        if liveGuide != nil { endGuide(touch); return }
         if liquifySession != nil { finishLiquifyGesture(touch); return }
         InkContinuityProbe.strokeLifting()
         if vectorCanvas != nil { endVectorStroke(touch); return }
@@ -2101,7 +2112,52 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// that a third reason added later cannot inherit an answer — the `switch` behind it is
     /// exhaustive with no `default:`, in `Tool.paintsOnCanvas`'s image. This function is the wiring.
     private func handleGiveUp(_ reason: StrokeGiveUp) {
+        // A guide lands only at its lift: one that never lifts is dropped, whatever the reason (it is not
+        // ink, and it is two seconds to redraw).
+        if liveGuide != nil { dropGuide(); return }
         if reason.inkSurvives { handleInterrupted() } else { handleCancel() }
+    }
+
+    // MARK: - Guides (INTERPOLATION_V2 §12 R4)
+
+    /// **Guide capture.** In interpolate mode with the bar's Guide toggle lit, a drag on the current
+    /// layer's canvas draws a guide instead of ink, timestamped because the pen's speed is the easing.
+    /// Asked before anything that would spawn a cel or open a stroke: a guide is not a drawing.
+    private func beginGuideIfArmed(_ touch: UITouch) -> Bool {
+        guard let manager = canvasManager, manager.isInterpolateMode, manager.isDrawingGuide,
+              manager.layers.indices.contains(manager.currentLayerIndex),
+              manager.layers[manager.currentLayerIndex].id == layerID else { return false }
+        let input = StrokeInput(touch: touch, in: self)
+        liveGuide = ([input.position], [CGFloat(input.timestamp)])
+        onLiveGuide?([input.position])
+        return true
+    }
+
+    private func moveGuide(_ touch: UITouch, _ event: UIEvent) {
+        guard var guide = liveGuide else { return }
+        for sample in event.coalescedTouches(for: touch) ?? [touch] {
+            let input = StrokeInput(touch: sample, in: self)
+            guide.points.append(input.position)
+            guide.times.append(CGFloat(input.timestamp))
+        }
+        liveGuide = guide
+        onLiveGuide?(guide.points)
+    }
+
+    private func endGuide(_ touch: UITouch) {
+        guard var guide = liveGuide else { return }
+        let input = StrokeInput(touch: touch, in: self)
+        if input.position != guide.points.last {
+            guide.points.append(input.position)
+            guide.times.append(CGFloat(input.timestamp))
+        }
+        dropGuide()
+        canvasManager?.recordGuide(points: guide.points, times: guide.times)
+    }
+
+    private func dropGuide() {
+        liveGuide = nil
+        onLiveGuide?([])
     }
 
     /// The sequence stopped reaching this view without ever lifting — a presentation torn down over

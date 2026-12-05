@@ -234,6 +234,7 @@ nonisolated struct SceneCapture: @unchecked Sendable {
     var activeViewPresetIndex: Int
     var currentLayerIndex: Int
     var animationGroups: [AnimationGroup]
+    var interpolationGuides: [InterpolationGuide]
     var editor: EditorStateManifest
     var tools: SceneTools
     /// The two confirmation prompts the model holds (Merge Layers?, Bake?) — what the artist was asked.
@@ -315,6 +316,7 @@ nonisolated struct SceneCapture: @unchecked Sendable {
             ("viewPresets", .raw(SceneReflection.json(viewPresets))),
             ("activeViewPresetIndex", .int(activeViewPresetIndex)),
             ("animationGroups", .raw(SceneReflection.json(animationGroups))),
+            ("interpolationGuides", .raw(SceneReflection.json(interpolationGuides))),
             ("pendingMergeConfirmation", .raw(SceneReflection.json(pendingMergeConfirmation as Any))),
             ("pendingBake", .raw(SceneReflection.json(pendingBake as Any)))
         ]
@@ -562,7 +564,7 @@ extension CanvasManager {
                 isPlaying: isPlaying, renderResolution: renderResolution.rawValue),
             layers: layers, folders: folders, viewPresets: viewPresets,
             activeViewPresetIndex: activeViewPresetIndex, currentLayerIndex: currentLayerIndex,
-            animationGroups: animationGroups,
+            animationGroups: animationGroups, interpolationGuides: interpolationGuides,
             editor: state, tools: state.tools,
             pendingMergeConfirmation: pendingMergeConfirmation, pendingBake: pendingBake,
             bake: recordedBakeBar(), selection: recordedSelection(), undo: history.stackSnapshot())

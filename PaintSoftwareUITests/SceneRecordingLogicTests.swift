@@ -189,6 +189,9 @@ final class SceneRecordingLogicTests: XCTestCase {
         }
         manager.currentLayerIndex = 1
         manager.animationGroups = [AnimationGroup(displayName: "Red group", tagColor: CodableColor(red: 1, green: 0, blue: 0, alpha: 1))]
+        manager.interpolationGuides = [InterpolationGuide(
+            keyA: [CelRef(layerID: manager.layers[0].id, celID: UUID())], keyC: [CelRef(layerID: manager.layers[0].id, celID: UUID())],
+            points: [CGPoint(x: 10, y: 20), CGPoint(x: 40, y: 5), CGPoint(x: 70, y: 30)], times: [0, 0.25, 0.75])]
         manager.canvasBackgroundColor = .orange
         manager.isCanvasBackgroundVisible = false
         manager.canvasPadding = 12
@@ -223,6 +226,8 @@ final class SceneRecordingLogicTests: XCTestCase {
         Model.flatten(json: scene["folders"] as Any, "folders", &actual)
         Model.flatten(manager.animationGroups, "animationGroups", &expected, &classes)
         Model.flatten(json: scene["animationGroups"] as Any, "animationGroups", &actual)
+        Model.flatten(manager.interpolationGuides, "interpolationGuides", &expected, &classes)
+        Model.flatten(json: scene["interpolationGuides"] as Any, "interpolationGuides", &actual)
         Model.flatten(manager.viewPresets, "viewPresets", &expected, &classes)
         Model.flatten(json: scene["viewPresets"] as Any, "viewPresets", &actual)
 
@@ -272,7 +277,8 @@ final class SceneRecordingLogicTests: XCTestCase {
             "id": "projectID", "name": "project", "canvasWidth": "canvasSize", "canvasHeight": "canvasSize",
             "canvasPadding": "canvasPadding", "isPaddingOnTop": "isPaddingOnTop", "fps": "fps", "layers": "layers",
             "backgroundColor": "backgroundColor", "isBackgroundVisible": "isBackgroundVisible", "folders": "folders",
-            "viewPresets": "viewPresets", "animationGroups": "animationGroups"
+            "viewPresets": "viewPresets", "animationGroups": "animationGroups",
+            "interpolationGuides": "interpolationGuides"
         ]
         let elsewhere: [String: String] = [
             "editorState": "the `editor` and `tools` events (EditorStateManifest, the manifest's own type)"

@@ -400,6 +400,7 @@ enum ProjectStore {
         let folders: [FolderManifest]
         let viewPresets: [ViewPresetManifest]
         let animationGroups: [AnimationGroup]
+        let interpolationGuides: [InterpolationGuide]
         let editorState: EditorStateManifest
         let layers: [LayerContent]
         /// The gallery tile's composite, **as a recipe rather than as pixels**. Minting it reads the
@@ -462,6 +463,7 @@ enum ProjectStore {
                 return ViewPresetManifest(id: preset.id, name: preset.name, layerVisibility: vis, folderVisibility: folderVis)
             }
             animationGroups = canvasManager.animationGroups
+            interpolationGuides = canvasManager.interpolationGuides
             editorState = canvasManager.editorState
             let canvasSize = self.canvasSize
             layers = canvasManager.layers.map { layer in
@@ -1347,6 +1349,7 @@ enum ProjectStore {
             folders: snapshot.folders,
             viewPresets: snapshot.viewPresets,
             animationGroups: snapshot.animationGroups,
+            interpolationGuides: snapshot.interpolationGuides,
             brushTableFileName: brushTableFileName,
             editorState: snapshot.editorState
         )
@@ -2289,6 +2292,7 @@ enum ProjectStore {
         manager.adoptRestoredBrushesIntoLibrary()
         // The document-level group registry; empty for every project that never keyframed a Move.
         manager.animationGroups = manifest.animationGroups
+        manager.interpolationGuides = manifest.interpolationGuides
 
         // Restore folders.
         manager.folders = manifest.folders.map { f in

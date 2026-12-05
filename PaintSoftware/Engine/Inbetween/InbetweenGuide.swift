@@ -10,13 +10,21 @@ import Foundation
 extension Inbetween {
 
     /// A guide as the artist drew it: canvas points, and the stylus's timestamps (seconds) when kept.
-    struct Guide: Equatable, Sendable {
+    /// Hashable because the app keys a span on its guides (`InbetweenCache.Key`): a guide drawn or
+    /// cleared is a different span.
+    struct Guide: Hashable, Sendable {
         var points: [CGPoint]
         var times: [CGFloat]?
 
         init(points: [CGPoint], times: [CGFloat]? = nil) {
             self.points = points
             self.times = times
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(points.count)
+            for p in points { hasher.combine(p.x); hasher.combine(p.y) }
+            hasher.combine(times)
         }
 
         /// How far along the guide (0…1 of its arc length) the object is at `t`: `t` itself with no

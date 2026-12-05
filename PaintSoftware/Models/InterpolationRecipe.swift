@@ -90,6 +90,44 @@ struct SpacingCurve: Codable, Equatable {
     }
 }
 
+/// **A guide: one stroke that sets an object's path and easing between two keys** (docs/INTERPOLATION_V2.md
+/// §12 R4). The artist draws it in interpolate mode from the object in key A to where it lands in key C;
+/// at Generate it attaches by geometry (`Inbetween.GuideAttachment`), never by stroke ids, so redrawing a
+/// key keeps it working.
+///
+/// **It belongs to the span, not to one in-between** — keyed by the span's two keys, the same cels an
+/// `InbetweenCache.Slot` names — so every in-between of the span follows it: easing by pen speed only
+/// means something across several frames. Document-level (`CanvasManager.interpolationGuides`) for that
+/// reason, as `AnimationGroup` is. The only authored data the engine reads (§4.3); it adds no ink.
+///
+/// **Never edited in place**: drawing one appends it, Clear Guides removes the span's. A guide whose key
+/// is deleted names a span nothing reads and attaches to nothing.
+struct InterpolationGuide: Codable, Equatable, Identifiable {
+    var id: UUID
+    /// The span: key A's cels and key C's cels, as a recipe's two adjacent references hold them.
+    var keyA: [CelRef]
+    var keyC: [CelRef]
+    /// Canvas points as drawn.
+    var points: [CGPoint]
+    /// The stylus's timestamp at each point, in seconds from the first: where the pen went slowly, the
+    /// object lingers (`Inbetween.Guide.arcFraction`).
+    var times: [CGFloat]
+
+    init(id: UUID = UUID(), keyA: [CelRef], keyC: [CelRef], points: [CGPoint], times: [CGFloat]) {
+        self.id = id
+        self.keyA = keyA
+        self.keyC = keyC
+        self.points = points
+        self.times = times
+    }
+
+    /// Whether this guide shapes the span from `a` to `c`.
+    func guides(from a: [CelRef], to c: [CelRef]) -> Bool { keyA == a && keyC == c }
+
+    /// What the engine reads.
+    var engineGuide: Inbetween.Guide { Inbetween.Guide(points: points, times: times) }
+}
+
 /// Something the artist drew *at* the in-between, stored where it can survive the slider moving.
 ///
 /// The stroke is stored **as drawn**, at the `t` it was drawn at (its visibility threshold), and at any

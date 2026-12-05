@@ -1,11 +1,12 @@
 import CoreGraphics
 import Foundation
 
-/// **The rotating cube and the bending arm TODO 40's in-betweens are judged by**, as hand-drawn
-/// polylines on a canvas of a given size (docs/INTERPOLATION_V2.md §7 step 3). One geometry for both
-/// consumers: `UITestSeeds.seedInbetweenIfRequested` (`-uiTestSeedInbetween cube|arm`, photographed by
-/// `InbetweenPicturesBench`) turns each polyline into a stroke, and `InbetweenEngineLogicTests` feeds
-/// the same points to the engine, so the logic tier sees exactly the drawing the pictures show.
+/// **The rotating cube, the bending arm and the falling ball TODO 40's in-betweens are judged by**, as
+/// hand-drawn polylines on a canvas of a given size (docs/INTERPOLATION_V2.md §7 steps 3 and 6). One
+/// geometry for every consumer: `UITestSeeds.seedInbetweenIfRequested` (`-uiTestSeedInbetween
+/// cube|arm|ball`, photographed by `InbetweenPicturesBench`, guided by `InterpolationGuideUITests`) turns
+/// each polyline into a stroke, and the logic tier and `InbetweenScrubBench` feed the same points to the
+/// engine, so they see exactly the drawing the pictures show.
 ///
 /// Every edge is a sketchy polyline, as a hand would leave it, not a two-point segment.
 enum InbetweenBenchScenes {
@@ -19,6 +20,7 @@ enum InbetweenBenchScenes {
         switch scene {
         case "cube": return [0, CGFloat.pi / 6, .pi / 3].map { cube(turn: 0.25 + $0, canvas: size).map { hand($0, canvas: size) } }
         case "arm": return [0, armBend].map { arm(bend: $0, canvas: size).map { hand($0, canvas: size) } }
+        case "ball": return [0, 1].map { ball(at: $0, canvas: size).map { hand($0, canvas: size) } }
         default: return nil
         }
     }
@@ -54,6 +56,42 @@ enum InbetweenBenchScenes {
         }
         let edges = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
         return edges.map { [projected[$0.0], projected[$0.1]] }
+    }
+
+    /// Where the ball's centre is in key A (`t` 0) and key C (`t` 1), and on the straight path between.
+    static func ballCentre(_ t: CGFloat, canvas size: CGSize) -> CGPoint {
+        CGPoint(x: size.width * (0.22 + 0.44 * t), y: size.height * (0.16 + 0.20 * t))
+    }
+
+    /// A ball (outline and a highlight inside it) high on the left in key A, landed and squashed on the
+    /// ground on the right in key C; the ground line does not move and the ball touches it only in C.
+    static func ball(at t: CGFloat, canvas size: CGSize) -> [[CGPoint]] {
+        let c = ballCentre(t, canvas: size), r = size.width * 0.055
+        let rx = r * (1 + 0.38 * t), ry = r * (1 - 0.28 * t)
+        let outline = (0...72).map { i -> CGPoint in
+            let a = CGFloat(i) / 72 * 2 * .pi
+            return CGPoint(x: c.x + rx * cos(a), y: c.y + ry * sin(a))
+        }
+        let shine = (0...12).map { i -> CGPoint in
+            let a = 3.4 + 0.9 * CGFloat(i) / 12
+            return CGPoint(x: c.x + 0.62 * rx * cos(a), y: c.y + 0.62 * ry * sin(a))
+        }
+        let groundY = ballCentre(1, canvas: size).y + r * 0.72
+        let ground = [CGPoint(x: size.width * 0.08, y: groundY), CGPoint(x: size.width * 0.92, y: groundY)]
+        return [outline, shine, ground]
+    }
+
+    /// **A guide for the ball, as a hand would draw it** (§12 R4): an arc up and over to the right, from
+    /// near the ball's centre in key A to near where it lands in key C (each end misses by ~1 % of the
+    /// canvas), `count` points, evenly spaced along the curve's parameter.
+    static func ballGuide(canvas size: CGSize, count: Int = 40) -> [CGPoint] {
+        let a = ballCentre(0, canvas: size) + CGPoint(x: size.width * 0.012, y: -size.width * 0.008)
+        let c = ballCentre(1, canvas: size) + CGPoint(x: -size.width * 0.010, y: size.width * 0.009)
+        let control = CGPoint(x: size.width * 0.62, y: size.height * 0.02)
+        return (0..<count).map { i in
+            let u = CGFloat(i) / CGFloat(count - 1)
+            return a * ((1 - u) * (1 - u)) + control * (2 * u * (1 - u)) + c * (u * u)
+        }
     }
 
     /// Shoulder, elbow, wrist and a three-finger hand, the elbow bent by `bend`: each side of the arm
