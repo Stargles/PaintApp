@@ -179,6 +179,70 @@ final class CanvasFilterLogicTests: XCTestCase {
         }
     }
 
+    /// **A real stroke's images, followed change by change (`StrokeScratch.change(of:)`), give the
+    /// finished image's level** — what `CanvasInk` shows the live stroke from — while the window grows
+    /// under the pen, for ink and for an eraser over a picture (whose grown window shows the picture
+    /// where it grew). A change the scratch forgot to record leaves a stale tile here.
+    func testAStrokesImagesFollowedChangeByChangeGiveItsFinishedLevel() throws {
+        let size = CGSize(width: 1600, height: 1000)
+        let backdrop = UIGraphicsImageRenderer(size: size, format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }())
+            .image { context in
+                for x in stride(from: 0, to: 1600, by: 40) {
+                    UIColor(red: CGFloat(x) / 1600, green: 0.6, blue: 0.3, alpha: 1).setFill()
+                    context.fill(CGRect(x: CGFloat(x), y: 0, width: 40, height: 1000))
+                }
+            }
+        let roles: [(String, StrokeScratch.Role)] = [
+            ("ink", .additive),
+            ("eraser", .subtractive(backdrop: CelContentPicture(size: size, window: CGRect(origin: .zero, size: size),
+                                                                backing: nil, patch: nil, ink: .rendered(backdrop)))),
+        ]
+        for (name, role) in roles {
+            let scratch = StrokeScratch(canvasSize: size, role: role, opacity: 0.7)
+            var tiles = CanvasFilter.LevelTiles(level: 1)
+            var previous: UIImage?
+            var last: (image: CGImage, origin: (x: Int, y: Int))?
+            for move in 0..<12 {
+                // Six dabs a move, each move further along, so the window grows several times.
+                for dab in 0..<6 {
+                    let t = CGFloat(move * 6 + dab)
+                    scratch.stampCircle(at: CGPoint(x: 120 + t * 17.3, y: 300 + 220 * sin(t / 9)), radius: 9,
+                                        color: .black, alpha: 0.8, hardness: 0.5, blendMode: .normal)
+                }
+                let image = try XCTUnwrap(scratch.image, "\(name): move \(move) shows nothing")
+                let cg = try XCTUnwrap(image.cgImage)
+                XCTAssertEqual(CGFloat(cg.width), scratch.windowRect.width, "PREMISE: one pixel a point")
+                let origin = (x: Int(scratch.windowRect.minX), y: Int(scratch.windowRect.minY))
+                if let previous {
+                    let change = try XCTUnwrap(StrokeScratch.change(of: image), "\(name): move \(move) records no change")
+                    XCTAssertTrue(change.basis === previous, "\(name): move \(move) changed from the image before it")
+                    for rect in change.changed {
+                        let r = rect.integral
+                        XCTAssertNotNil(tiles.update(from: cg, at: origin,
+                                                     changed: (Int(r.minX), Int(r.minY), Int(r.width), Int(r.height))))
+                    }
+                } else {
+                    tiles = CanvasFilter.LevelTiles.built(level: 1, of: cg, at: origin)
+                }
+                previous = image
+                last = (cg, origin)
+            }
+            let finished = try XCTUnwrap(last)
+            XCTAssertGreaterThan(finished.image.width, 1000, "PREMISE: \(name)'s window grew across the canvas")
+            let whole = CanvasFilter.LevelTiles.built(level: 1, of: finished.image, at: finished.origin)
+            XCTAssertGreaterThanOrEqual(whole.tiles.count, 4, "PREMISE: \(name) crosses tiles")
+            for (key, tile) in whole.tiles {
+                let expected = Self.bytes(of: tile.image)
+                guard let mine = tiles.tiles[key] else {
+                    XCTAssertFalse(expected.contains { $0 > 0 }, "\(name): tile \(key) was never made")
+                    continue
+                }
+                let worst = zip(Self.bytes(of: mine.image), expected).map { abs(Int($0) - Int($1)) }.max()
+                XCTAssertEqual(worst, 0, "\(name), tile \(key): a change the stroke did not record")
+            }
+        }
+    }
+
     /// `image`'s pixels inside `rects` and transparent elsewhere, cropped to `window` (top-left pixels).
     private static func shown(_ image: CGImage, inside rects: [CGRect], cropped window: CGRect) -> CGImage? {
         guard let cg = context(width: image.width, height: image.height) else { return nil }
