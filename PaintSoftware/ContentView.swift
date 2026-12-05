@@ -90,10 +90,10 @@ struct ContentView: View {
             settingsKeeper.follow(canvasManager)
             await PlaybackProbe.run(canvasManager: canvasManager) { screen = .editor }
         }
-        // **The app is a dark app, and this is where it says so** — BUGS.md, "The channel-list
-        // popover renders in system appearance, on an app that is otherwise black" (2026-08-30).
+        // **The app is a dark app, and this is where it says so** (`275c5c7e`, 2026-08-30): the
+        // channel-list popover rendered in system appearance, on an app that is otherwise black.
         //
-        // That entry asked whether the answer is per surface or global, and the tree answers it. Every
+        // The question was whether the answer is per surface or global, and the tree answers it. Every
         // painted surface in the editor already hard-codes its colours — `Color.black.opacity(0.82)`
         // for the layer rail, `.white` for its labels, and the timeline's chrome the same — so the
         // ones that came out wrong are exactly the ones that paint *nothing* and inherit the system's

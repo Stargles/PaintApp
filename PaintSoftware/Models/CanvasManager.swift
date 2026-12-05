@@ -319,8 +319,7 @@ final class CanvasManager: ObservableObject {
     /// and closing the band deletes the very button the popover hangs off —
     /// `CanvasPresentationModifier` clears the registry from `.onDisappear` but deliberately never
     /// the site's own flag, so a popover whose host is destroyed while it is up comes back by itself
-    /// when the host returns (BUGS.md, "A popover whose host view disappears re-presents itself when
-    /// the host comes back"). D4 is the first control in the app rendered conditionally with a
+    /// when the host returns. D4 is the first control in the app rendered conditionally with a
     /// presentation on it, so D4 is where that became reachable.
     ///
     /// **Written as a `didSet` on the model and not as an `onChange` on a view**, because

@@ -443,7 +443,7 @@ final class TimelineGraphChannelListLogicTests: XCTestCase {
     ///
     /// `CanvasPresentationModifier` clears the registry from `.onDisappear` and deliberately never
     /// the site's own `isPresented`, so a popover whose host view is destroyed while it is up comes
-    /// back by itself when the host returns (BUGS.md). Closing the band deletes
+    /// back by itself when the host returns. Closing the band deletes
     /// `timeline.graphChannelsButton`, which is the app's first conditionally-rendered host with a
     /// presentation on it — so without this the artist reopens the graph editor and a popup they
     /// closed is sitting there.

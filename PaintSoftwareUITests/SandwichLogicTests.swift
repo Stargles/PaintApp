@@ -905,8 +905,8 @@ final class SandwichLogicTests: XCTestCase {
     /// its own `paperView` behind the whole stack, so a background in any of the three would be
     /// either a second one or an opaque sheet over the layers beneath it". Half of that was true and
     /// stayed true — `above` is drawn over everything beneath it, so a background in it is still an
-    /// opaque sheet over the picture. The other half was BUGS.md's *"Every effect and blend mode is
-    /// masked to the layer's own ink"*: a view behind the composite is a thing no compositor pass can
+    /// opaque sheet over the picture. The other half was *"every effect and blend mode is
+    /// masked to the layer's own ink"* (`2a0379d5`): a view behind the composite is a thing no compositor pass can
     /// read, so every adjustment layer graded a transparent sheet and every blend mode blended
     /// against nothing. `paperView` is what stopped painting instead.
     func testTheLowerTwoRequestsCarryThePaperAndTheUpperOneDoesNot() {

@@ -310,8 +310,8 @@ enum RenderResolution: String, CaseIterable, Identifiable {
 /// exists only when there is something to draw.
 ///
 /// The doc here used to say the live canvas was the consumer that did *not* want one, because it
-/// painted its own `paperView` behind the whole stack. That is what BUGS.md's *"Every effect and
-/// blend mode is masked to the layer's own ink"* turned out to be: a view behind the composite is a
+/// painted its own `paperView` behind the whole stack. That is what *"every effect and blend mode is
+/// masked to the layer's own ink"* (`2a0379d5`) turned out to be: a view behind the composite is a
 /// thing no compositor pass can read, so an adjustment layer graded a transparent sheet.
 struct RenderBackground: Equatable {
     let color: UIColor
@@ -896,8 +896,8 @@ extension CanvasManager {
     /// times.
     ///
     /// **The paper goes into `full` and `below`, and `above` keeps `background: nil`.**
-    /// EFFECT_BACKDROP.md §6 step 3, which is the fix for BUGS.md's *"Every effect and blend mode is
-    /// masked to the layer's own ink"*: all three used to be nil, because the live canvas painted its
+    /// EFFECT_BACKDROP.md §6 step 3 (`2a0379d5`), which is the fix for *"every effect and blend mode
+    /// is masked to the layer's own ink"*: all three used to be nil, because the live canvas painted its
     /// own `paperView` behind the whole stack, and a compositor pass cannot read a view behind
     /// itself. So every adjustment layer graded an accumulator that was transparent wherever the
     /// artist had not painted, every kernel correctly short-circuited on alpha 0, and the effect read

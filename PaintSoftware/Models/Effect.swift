@@ -264,7 +264,7 @@ enum Effect: Equatable {
     /// Until 2026-08-27 there was only one answer and so no property: the live canvas painted the
     /// paper as a `UIView` behind the composite, so every effect graded an accumulator that was
     /// transparent wherever the artist had not painted, and every kernel correctly short-circuited on
-    /// alpha 0. That is BUGS.md's *"Every effect and blend mode is masked to the layer's own ink"* —
+    /// alpha 0. That was "every effect and blend mode is masked to the layer's own ink" (`2a0379d5`) —
     /// the kernels were right and the input was wrong. Once the paper is in the accumulator the
     /// question becomes real, because three effects read the accumulator's alpha as **coverage** and
     /// filling paper into it destroys that information.

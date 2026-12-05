@@ -871,11 +871,7 @@ later and rewriting for one.
    already cut held: `RenderNode.effect` carried both wrappers unchanged.
 4. ~~§7's last three effects~~ — **closed.** Sobel, sharpen/unsharp and outline ship on the multi-pass
    contract blur and bloom established, with no new abstraction.
-5. **A folder's grade cannot reach the mask cache key.** `MaskResolver`'s key is per-*layer*, via
-   `stack.leafLayerIndices`, and a folder is not a leaf — so a group used as a mask *source* whose
-   effect reshapes coverage (blur, outline, bloom, Sobel, sharpen) can serve a stale mask. Fixing it
-   means putting node grades into the key, which is a change of its own rather than an extension of
-   the per-layer version. Tracked in [BUGS.md](../BUGS.md).
+5. ~~A folder's grade cannot reach the mask cache key~~ — **fixed** (`55bdf1a9`): the key holds the source stacks.
 
 ## 11. Build order
 

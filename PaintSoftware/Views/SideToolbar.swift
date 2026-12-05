@@ -315,7 +315,7 @@ private struct VerticalSlider: View {
     // Identifies this specific slider for UI tests. Without this, `app.sliders.firstMatch`
     // (or any lookup that doesn't disambiguate) silently grabs whichever of the rail's two
     // sliders happens to come first in the accessibility tree — a known pre-existing bug that
-    // masked a real slider-value bug elsewhere (see BUGS.md, "Fill tool" section).
+    // masked a real slider-value bug elsewhere (`52d52701`; these identifiers: `5e25351c`).
     var accessibilityIdentifier: String? = nil
 
     var body: some View {

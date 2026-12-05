@@ -96,11 +96,9 @@ so a field it cannot see is the wrong picture served with no error and no second
 key above it costs one `==` compare after the bucket lookup. It is a hand-written canonical byte
 encoder with no `default:` clause for that reason (RENDER.md §3.5).
 
-**A key that cannot see an input serves a stale picture, intermittently.** That is a live bug:
-a mask sourced from a *graded group* can be stale, because `MaskResolver`'s
-key is built per leaf layer and a folder is not a leaf. `MaskResolver.swift:249` carries a second
-instance (`AlphaMask`'s thresholds are statics, so `masks` cannot see them changing — hence
-`tuningGeneration`). `InterpolationPreviewKey`'s doc comment enumerates four more inputs that had to be
+**A key that cannot see an input serves a stale picture, intermittently.** The case that showed it, a mask sourced
+from a *graded group* going stale, is fixed (`55bdf1a9`: the mask key holds the source stacks).
+`InterpolationPreviewKey`'s doc comment enumerates four more inputs that had to be
 added because no version number covered them.
 
 **Cost to the next feature.** Anything that changes what a frame looks like from a *new* source must be
