@@ -148,33 +148,46 @@ final class CanvasFilterLogicTests: XCTestCase {
     /// change region that missed a neighbouring tile's apron, or a box cut off the canvas's grid,
     /// leaves a stale texel here.
     func testTilesChangedAMoveAtATimeAreTheFinishedStrokesTiles() throws {
-        let width = 1400, height = 900
+        let width = 2300, height = 1300
         let segments = 9
-        let finished = try XCTUnwrap(Self.strokeCanvas(width: width, height: height, segments: segments, of: segments))
+        let finished = try XCTUnwrap(Self.strokeCanvas(width: width, height: height, segments: segments))
+        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
         for level in [1, 2] {
             var incremental = CanvasFilter.LevelTiles(level: level)
             var window = CGRect.null
-            for drawn in 1...segments {
-                let canvas = try XCTUnwrap(Self.strokeCanvas(width: width, height: height, segments: drawn, of: segments))
-                let changed = Self.segmentBounds(drawn, of: segments, height: CGFloat(height))
-                // The window grows by more than the dab, to an odd corner, as the scratch's does.
-                window = window.union(changed.insetBy(dx: -37, dy: -23)).integral
-                    .intersection(CGRect(x: 0, y: 0, width: width, height: height))
-                let image = try XCTUnwrap(canvas.cropping(to: window))
-                let rect = changed.integral
+            var drawn: [CGRect] = []
+            for move in 1...segments {
+                // Each move changes exactly its own dabs' rectangle: the finished stroke, shown only
+                // inside the rectangles the moves so far have reached.
+                let changed = Self.segmentBounds(move, of: segments, height: CGFloat(height)).integral
+                drawn.append(changed)
+                // The window grows by more than the dabs, to an odd corner, as the scratch's does.
+                window = window.union(changed.insetBy(dx: -37, dy: -23)).integral.intersection(canvas)
+                let image = try XCTUnwrap(Self.shown(finished, inside: drawn, cropped: window))
                 let made = try XCTUnwrap(incremental.update(from: image, at: (Int(window.minX), Int(window.minY)),
-                    changed: (Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height))))
-                XCTAssertFalse(made.isEmpty, "PREMISE: move \(drawn) changed a tile")
+                    changed: (Int(changed.minX), Int(changed.minY), Int(changed.width), Int(changed.height))))
+                XCTAssertFalse(made.isEmpty, "PREMISE: move \(move) changed a tile")
             }
             let whole = CanvasFilter.LevelTiles.built(level: level, of: finished, at: (0, 0))
             let inked = whole.tiles.filter { Self.bytes(of: $0.value.image).contains { $0 > 0 } }
-            XCTAssertGreaterThan(inked.count, 2, "PREMISE: the stroke crosses tiles at level \(level)")
+            XCTAssertGreaterThanOrEqual(inked.count, 3, "PREMISE: the stroke crosses tiles at level \(level)")
             for (key, tile) in inked {
                 let mine = try XCTUnwrap(incremental.tiles[key], "level \(level): tile \(key) never made")
                 let worst = zip(Self.bytes(of: mine.image), Self.bytes(of: tile.image)).map { abs(Int($0) - Int($1)) }.max()
                 XCTAssertEqual(worst, 0, "level \(level), tile \(key): a texel the moves left stale")
             }
         }
+    }
+
+    /// `image`'s pixels inside `rects` and transparent elsewhere, cropped to `window` (top-left pixels).
+    private static func shown(_ image: CGImage, inside rects: [CGRect], cropped window: CGRect) -> CGImage? {
+        guard let cg = context(width: image.width, height: image.height) else { return nil }
+        let h = CGFloat(image.height)
+        cg.clip(to: rects.map { CGRect(x: $0.minX, y: h - $0.maxY, width: $0.width, height: $0.height) })
+        cg.interpolationQuality = .none
+        cg.setBlendMode(.copy)
+        cg.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return cg.makeImage()?.cropping(to: window)
     }
 
     // MARK: - Ink as Core Animation shows it
@@ -234,11 +247,10 @@ final class CanvasFilterLogicTests: XCTestCase {
         return cg.makeImage()
     }
 
-    /// The first `drawn` of `count` straight segments of a long stroke across the canvas, each a
-    /// touch-move's dabs.
-    private static func strokeCanvas(width: Int, height: Int, segments drawn: Int, of count: Int) -> CGImage? {
+    /// A long stroke of `count` straight segments across the canvas, each a touch-move's dabs.
+    private static func strokeCanvas(width: Int, height: Int, segments count: Int) -> CGImage? {
         guard let cg = context(width: width, height: height) else { return nil }
-        for i in 1...drawn {
+        for i in 1...count {
             let (from, to) = segment(i, of: count, height: CGFloat(height))
             cg.move(to: from)
             cg.addLine(to: to)
@@ -250,7 +262,7 @@ final class CanvasFilterLogicTests: XCTestCase {
     /// Segment `i` (from 1) of the long stroke, in y-up context points.
     private static func segment(_ i: Int, of count: Int, height: CGFloat) -> (CGPoint, CGPoint) {
         func point(_ t: CGFloat) -> CGPoint {
-            CGPoint(x: 101.7 + 1190 * t, y: height - (133.3 + 640 * t + 90 * sin(t * 9)))
+            CGPoint(x: 101.7 + 2090 * t, y: height - (133.3 + 940 * t + 90 * sin(t * 9)))
         }
         return (point(CGFloat(i - 1) / CGFloat(count)), point(CGFloat(i) / CGFloat(count)))
     }
