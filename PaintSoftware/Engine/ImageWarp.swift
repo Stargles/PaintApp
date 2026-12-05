@@ -535,10 +535,14 @@ final class MetalWarpEngine {
 
     static let shared = MetalWarpEngine()
 
-    private let device: MTLDevice
-    private let queue: MTLCommandQueue
+    let device: MTLDevice
+    let queue: MTLCommandQueue
     private let state: MTLComputePipelineState
     private let rasterState: MTLComputePipelineState?
+    /// `warpThroughMap` — the shared warp stage's resampler (`Engine/Warp/`).
+    let mapState: MTLComputePipelineState?
+    /// What an unwritten map cell's tile slot is bound to; `warpThroughMap` never reads it.
+    let emptyTile: MTLBuffer?
 
     private init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -558,6 +562,10 @@ final class MetalWarpEngine {
         self.rasterState = library.makeFunction(name: "warpRasterLanczos").flatMap {
             try? device.makeComputePipelineState(function: $0)
         }
+        self.mapState = library.makeFunction(name: "warpThroughMap").flatMap {
+            try? device.makeComputePipelineState(function: $0)
+        }
+        self.emptyTile = device.makeBuffer(length: MemoryLayout<SIMD2<Float>>.stride, options: .storageModeShared)
     }
 
     /// Returns nil for a degenerate size or an allocation this device would not make — never a
@@ -622,7 +630,7 @@ final class MetalWarpEngine {
 
     /// `rgba8Unorm`, **not** `rgba8Unorm_srgb` — `Composite.metal`'s header argues that distinction,
     /// and it is as load-bearing for a resample as it is for a blend.
-    private func makeTexture(width: Int, height: Int, usage: MTLTextureUsage) -> MTLTexture? {
+    func makeTexture(width: Int, height: Int, usage: MTLTextureUsage) -> MTLTexture? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = usage

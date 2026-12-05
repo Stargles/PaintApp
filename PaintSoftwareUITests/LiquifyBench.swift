@@ -232,13 +232,13 @@ final class LiquifyBench: XCTestCase {
         XCTAssertEqual(strokes.reduce(0) { $0 + $1.samples.positions.count }, 2560,
                        "PREMISE: the cost fixture contains 2,560 stored stroke points")
 
-        let warm = field.mapping(original)
+        let warm = VectorWarp.mapping(original, through: field)
         XCTAssertEqual(warm.count, original.count)
         var takes: [Double] = []
         var mapped = warm
         for _ in 0..<4 {
             let start = CACurrentMediaTime()
-            mapped = field.mapping(original)
+            mapped = VectorWarp.mapping(original, through: field)
             takes.append(CACurrentMediaTime() - start)
         }
 

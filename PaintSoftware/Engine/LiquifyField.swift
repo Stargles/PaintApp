@@ -384,34 +384,9 @@ nonisolated final class LiquifyField {
     }
 }
 
-extension LiquifyField {
-    func mapping(_ elements: [VectorElement],
-                          selectedIDs: Set<UUID>? = nil, poses: [UUID: PoseMap] = [:]) -> [VectorElement] {
-        guard !isEmpty else { return elements }
-        let field = self
-        return elements.map { element in
-            guard selectedIDs?.contains(element.id) ?? true else { return element }
-            let pose = poses[element.id]
-            let box = field.bounds
-            let corners = [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY),
-                           CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
-            let pulled = pose?.inverse.map { inverse in corners.map { inverse.applied(to: $0) ?? $0 } } ?? corners
-            let active = pulled.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: CGSize(width: 0.001, height: 0.001))) }
-            func move(_ points: [CGPoint]) -> [CGPoint] {
-                points.map { point in
-                    let shown = pose?.applied(to: point) ?? point
-                    let moved = field.map(shown)
-                    return pose?.inverse?.applied(to: moved) ?? moved
-                }
-            }
-            switch element {
-            case .stroke(let stroke):
-                return .stroke(VectorGeometryMap.stroke(stroke, densify: true, region: active, by: move))
-            case .fill(let fill):
-                guard fill.cgPath?.boundingBoxOfPath.intersects(active) == true else { return element }
-                return .fill(VectorGeometryMap.fill(fill, densify: true, region: active, by: move))
-            case .image, .video, .stream, .text: return element
-            }
-        }
-    }
+/// Vector ink moves through the field by `VectorWarp.mapping`, the one vector deform path Liquify shares with
+/// Puppet (LIQUIFY.md §4). Points outside `bounds` never move: every dab's velocity is zero outside its box.
+extension LiquifyField: PointWarp {
+    var changedBounds: CGRect { bounds }
+    var isIdentity: Bool { isEmpty }
 }

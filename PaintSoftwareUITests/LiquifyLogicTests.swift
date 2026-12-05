@@ -176,7 +176,7 @@ final class LiquifyLogicTests: XCTestCase {
         let line = stroke([CGPoint(x: 20, y: 64), CGPoint(x: 120, y: 64)])
         let distant = stroke([CGPoint(x: 20, y: 200), CGPoint(x: 120, y: 200)])
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
-        let result = field.mapping([.stroke(line), .stroke(distant)])
+        let result = VectorWarp.mapping([.stroke(line), .stroke(distant)], through: field)
         guard case .stroke(let bent) = result[0], case .stroke(let unchanged) = result[1] else { return XCTFail("stroke kinds must remain vector strokes") }
         XCTAssertGreaterThan(bent.samples.positions.map(\.y).max() ?? 0, 67, "a two-point line must bend where the brush pushes it")
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
@@ -191,7 +191,7 @@ final class LiquifyLogicTests: XCTestCase {
         let original: [VectorElement] = [.stroke(ink)]
         let definition = gesture(points: [CGPoint(x: 300, y: 96), CGPoint(x: 300, y: 128)])
         let field = LiquifyField(definition)
-        let moved = field.mapping(original)
+        let moved = VectorWarp.mapping(original, through: field)
         let size = CGSize(width: 1024, height: 256)
         let beforeImage = (try XCTUnwrap(VectorCanvas(size: size, elements: original).render()))
         let afterImage = (try XCTUnwrap(VectorCanvas(size: size, elements: moved).render()))
@@ -236,7 +236,7 @@ final class LiquifyLogicTests: XCTestCase {
         for brush in [TestBrushes.hardRound, grained, scattered] {
             let original = VectorStroke(brush: brush, color: black, size: 44, opacity: 0.63,
                 samples: StrokeSamples(points: [CGPoint(x: 20, y: 72), CGPoint(x: 150, y: 72)]), seed: 91)
-            let moved = try XCTUnwrap(field.mapping([.stroke(original)]).first?.stroke)
+            let moved = try XCTUnwrap(VectorWarp.mapping([.stroke(original)], through: field).first?.stroke)
             XCTAssertNotEqual(moved.samples, original.samples)
             XCTAssertEqual(moved.brush, original.brush)
             XCTAssertEqual(moved.size, original.size)
@@ -259,7 +259,7 @@ final class LiquifyLogicTests: XCTestCase {
             brush: TestBrushes.hardRound, size: 12, mode: .cutPoints, seed: 0))
         let piece = try XCTUnwrap(canvas.elements.compactMap(\.stroke).first { $0.samples.positions.contains { $0.x < 40 } })
         let field = LiquifyField(gesture(points: [CGPoint(x: 70, y: 72), CGPoint(x: 70, y: 104)]))
-        let moved = try XCTUnwrap(field.mapping([.stroke(piece)]).first?.stroke)
+        let moved = try XCTUnwrap(VectorWarp.mapping([.stroke(piece)], through: field).first?.stroke)
         XCTAssertNotEqual(moved.lattice?.samples, piece.lattice?.samples,
             "a cut piece is drawn from its ancestor, which must follow its edited points")
         XCTAssertNil(moved.placement)
@@ -292,7 +292,7 @@ final class LiquifyLogicTests: XCTestCase {
         let baked = try XCTUnwrap(VectorCanvas.baking(.stroke(original), through: map)?.stroke)
         guard case .retained? = baked.placement?.source else { return XCTFail("PREMISE: exact bake retains its original walk") }
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
-        let moved = try XCTUnwrap(field.mapping([.stroke(baked)]).first?.stroke)
+        let moved = try XCTUnwrap(VectorWarp.mapping([.stroke(baked)], through: field).first?.stroke)
         XCTAssertEqual(moved.placement?.map, baked.placement?.map, "Liquify introduces no new projective map")
         XCTAssertEqual(moved.placement?.restSize, baked.placement?.restSize)
         guard case .derived? = moved.placement?.source else { return XCTFail("the old retained geometry must not hide the new point positions") }
@@ -336,7 +336,7 @@ final class LiquifyLogicTests: XCTestCase {
         ink.lattice = DabLattice(samples: ink.samples, parameters: [0, 1])
         let distant = stroke([CGPoint(x: 64, y: 200), CGPoint(x: 80, y: 200)])
         let field = LiquifyField(gesture(power: 0.002))
-        let result = field.mapping([.stroke(ink), .stroke(distant)])
+        let result = VectorWarp.mapping([.stroke(ink), .stroke(distant)], through: field)
         guard case .stroke(let moved) = result[0], case .stroke(let untouched) = result[1] else { return XCTFail("expected strokes") }
         let shift = moved.samples.positions[0].x - ink.samples.positions[0].x
         XCTAssertGreaterThan(shift, 0)
@@ -355,7 +355,7 @@ final class LiquifyLogicTests: XCTestCase {
         let a = stroke([CGPoint(x: 40, y: 64), CGPoint(x: 90, y: 64)])
         let b = stroke([CGPoint(x: 40, y: 64), CGPoint(x: 90, y: 64)])
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
-        let moved = field.mapping([.stroke(a), .stroke(b)], selectedIDs: [a.id])
+        let moved = VectorWarp.mapping([.stroke(a), .stroke(b)], through: field, selectedIDs: [a.id])
         guard case .stroke(let first) = moved[0], case .stroke(let second) = moved[1] else { return XCTFail("expected two strokes") }
         XCTAssertNotEqual(first.samples, a.samples)
         XCTAssertEqual(second.samples, b.samples)
@@ -364,7 +364,7 @@ final class LiquifyLogicTests: XCTestCase {
     func testBrushNearAStrokeBoundingBoxDoesNotRewriteUnreachedGeometry() throws {
         let corner = stroke([CGPoint(x: 20, y: 20), CGPoint(x: 20, y: 120), CGPoint(x: 120, y: 120)])
         let field = LiquifyField(gesture(.expand, points: [CGPoint(x: 100, y: 30)]))
-        guard case .stroke(let unchanged) = field.mapping([.stroke(corner)])[0] else { return XCTFail("expected ink") }
+        guard case .stroke(let unchanged) = VectorWarp.mapping([.stroke(corner)], through: field)[0] else { return XCTFail("expected ink") }
         XCTAssertEqual(unchanged.samples, corner.samples, "a bounding rectangle is not proof that the brush reached the ink")
     }
 
@@ -372,7 +372,7 @@ final class LiquifyLogicTests: XCTestCase {
         let ink = stroke([CGPoint(x: 20, y: 24), CGPoint(x: 80, y: 24)])
         let pose = PoseMap(CGAffineTransform(translationX: 20, y: 40))
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
-        guard case .stroke(let changed) = field.mapping([.stroke(ink)], poses: [ink.id: pose])[0] else { return XCTFail("expected ink") }
+        guard case .stroke(let changed) = VectorWarp.mapping([.stroke(ink)], through: field, poses: [ink.id: pose])[0] else { return XCTFail("expected ink") }
         XCTAssertGreaterThan(changed.samples.positions.map(\.y).max() ?? 0, 27, "the displayed y64 line must move even though its rest line is at y24")
         XCTAssertLessThan(changed.samples.positions.map(\.y).max() ?? 100, 55, "the displayed pose must not be baked into stored geometry")
     }
@@ -435,7 +435,7 @@ final class LiquifyLogicTests: XCTestCase {
     func testSmallBrushDoesNotExpandTheWholeLongSparseLine() throws {
         let line = stroke([CGPoint(x: -5000, y: 64), CGPoint(x: 5000, y: 64)])
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
-        guard case .stroke(let bent) = field.mapping([.stroke(line)])[0] else { return XCTFail("expected ink") }
+        guard case .stroke(let bent) = VectorWarp.mapping([.stroke(line)], through: field)[0] else { return XCTFail("expected ink") }
         XCTAssertGreaterThan(bent.samples.positions.map(\.y).max() ?? 0, 67)
         XCTAssertLessThan(bent.samples.count, 150, "only the bounded brush region needs new samples")
         XCTAssertEqual(bent.samples.first?.point, line.samples.first?.point)
@@ -567,7 +567,7 @@ final class LiquifyLogicTests: XCTestCase {
         path.addEllipse(in: CGRect(x: 500, y: 500, width: 180, height: 120))
         let fill = VectorFillElement(path: path, color: black)
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
-        guard case .fill(let changed) = field.mapping([.fill(fill)])[0] else { return XCTFail("expected fill") }
+        guard case .fill(let changed) = VectorWarp.mapping([.fill(fill)], through: field)[0] else { return XCTFail("expected fill") }
         XCTAssertNotEqual(changed.pathData, fill.pathData, "the local rectangular edge must move")
         func distantCommands(_ path: CGPath) -> ([Int], [CGPoint]) {
             var types: [Int] = [], points: [CGPoint] = [], distant = false
@@ -608,7 +608,7 @@ final class LiquifyLogicTests: XCTestCase {
         var brushGesture = gesture(points: [CGPoint(x: 64, y: 100), CGPoint(x: 64, y: 108)])
         brushGesture.size = 12
         let field = LiquifyField(brushGesture)
-        guard case .fill(let changed) = field.mapping([.fill(fill)])[0] else { return XCTFail("expected fill") }
+        guard case .fill(let changed) = VectorWarp.mapping([.fill(fill)], through: field)[0] else { return XCTFail("expected fill") }
         XCTAssertNotEqual(changed.pathData, fill.pathData, "the small rectangular component must reshape")
         func firstCurve(_ path: CGPath) -> [CGPoint] {
             var points: [CGPoint] = []

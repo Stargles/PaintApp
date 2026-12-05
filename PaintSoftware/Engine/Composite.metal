@@ -1511,3 +1511,43 @@ kernel void warpRasterLanczos(texture2d<float, access::read> source [[texture(0)
         }
     }
 }
+
+// MARK: - The shared warp stage (LIQUIFY.md §4, `Engine/Warp/`)
+//
+// One destination texel per thread, its source read from an inverse map instead of a matrix: Liquify's
+// dabs and Puppet's lattice write the map, this resamples the picture through it once. The sampler is
+// `sampleBilinearTransparent`, the one `warpHomography` uses — there is no second sampler; Puppet's
+// Lanczos footprint is a filter choice of this kernel when it lands, not another kernel.
+
+/// One map tile's worth of a dispatch. Layout must match `MapWarpParams` in `Engine/Warp/WarpThroughMap.swift`.
+struct MapWarpParams {
+    int regionX, regionY;       // the region's first destination texel
+    int width, height;          // the region's size
+    int tileX, tileY;           // the map tile's first destination texel
+    int outputX, outputY;       // where the region's first texel lands in `result`
+    int sourceX, sourceY;       // the source texture's first texel, in source texel space
+    int hasTile;                // 0: an unwritten tile, the base alone
+    int tileSide;
+    float scaleX, scaleY, offsetX, offsetY;  // the map's base
+};
+
+/// The rule, stated as `WarpMap.source(at:)` states it: the destination texel's centre `p`, its source
+/// `s = fma(scale, p, offset) + d` in Float, then bilinear around `s − sourceOrigin − 0.5`, transparent
+/// outside the source.
+kernel void warpThroughMap(texture2d<float, access::read>  source [[texture(0)]],
+                           texture2d<float, access::write> result [[texture(1)]],
+                           constant MapWarpParams &params [[buffer(0)]],
+                           device const float2 *tile [[buffer(1)]],
+                           uint2 gid [[thread_position_in_grid]]) {
+    if (int(gid.x) >= params.width || int(gid.y) >= params.height) { return; }
+    int2 texel = int2(gid) + int2(params.regionX, params.regionY);
+    float2 p = float2(texel) + 0.5f;
+    float2 s = fma(float2(params.scaleX, params.scaleY), p, float2(params.offsetX, params.offsetY));
+    if (params.hasTile != 0) {
+        int2 t = texel - int2(params.tileX, params.tileY);
+        s += tile[t.y * params.tileSide + t.x];
+    }
+    float2 local = s - float2(float(params.sourceX), float(params.sourceY));
+    result.write(sampleBilinearTransparent(source, local - 0.5f),
+                 uint2(int2(gid) + int2(params.outputX, params.outputY)));
+}

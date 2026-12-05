@@ -528,6 +528,11 @@
 		688B5A8A98B9171F59DFDF02 /* DistortLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 688B5A8A98B9171F59DFDF01 /* DistortLogicTests.swift */; };
 		4AD39F72E6111FD987EC2DAD /* InkDistortLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6219B63FB385AF68980160C /* InkDistortLogicTests.swift */; };
 		26A9C3CB17EDDB6D1B679902 /* WarpAgreementCharacterizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A9C3CB17EDDB6D1B679901 /* WarpAgreementCharacterizationTests.swift */; };
+		535D48209EDCDEB9D5FD1DB5 /* PaintSoftware/Engine/Warp/PointWarp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F9998CE1770B58A3FD27762 /* PaintSoftware/Engine/Warp/PointWarp.swift */; };
+		526F5263C2B95D24E7C09473 /* PaintSoftware/Engine/Warp/WarpMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */; };
+		F773E806465F8444DEEF9D0C /* PaintSoftware/Engine/Warp/WarpThroughMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030BA58ADB70E7BD46D54403 /* PaintSoftware/Engine/Warp/WarpThroughMap.swift */; };
+		0EAE413F7613F9DA4819045D /* WarpMapLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 631947658EA11990091A51DF /* WarpMapLogicTests.swift */; };
+		21C02E3E4080F54DBF9CCEFE /* WarpThroughMapBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62002989979CD12FBB1F1C1E /* WarpThroughMapBench.swift */; };
 		55AD836D577F389E88B68F02 /* PaintSoftware/Engine/TextLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55AD836D577F389E88B68F01 /* PaintSoftware/Engine/TextLayout.swift */; };
 		9503DF989F335799429B8002 /* PaintSoftware/Engine/FontLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9503DF989F335799429B8001 /* PaintSoftware/Engine/FontLibrary.swift */; };
 		83228C9D6C066AEBE8B60A02 /* PaintSoftware/Models/CanvasManager+Text.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83228C9D6C066AEBE8B60A01 /* PaintSoftware/Models/CanvasManager+Text.swift */; };
@@ -1276,6 +1281,11 @@
 		688B5A8A98B9171F59DFDF01 /* DistortLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DistortLogicTests.swift; sourceTree = "<group>"; };
 		B6219B63FB385AF68980160C /* InkDistortLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InkDistortLogicTests.swift; sourceTree = "<group>"; };
 		26A9C3CB17EDDB6D1B679901 /* WarpAgreementCharacterizationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarpAgreementCharacterizationTests.swift; sourceTree = "<group>"; };
+		2F9998CE1770B58A3FD27762 /* PaintSoftware/Engine/Warp/PointWarp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/PointWarp.swift; sourceTree = "<group>"; };
+		0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/WarpMap.swift; sourceTree = "<group>"; };
+		030BA58ADB70E7BD46D54403 /* PaintSoftware/Engine/Warp/WarpThroughMap.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/WarpThroughMap.swift; sourceTree = "<group>"; };
+		631947658EA11990091A51DF /* WarpMapLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarpMapLogicTests.swift; sourceTree = "<group>"; };
+		62002989979CD12FBB1F1C1E /* WarpThroughMapBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarpThroughMapBench.swift; sourceTree = "<group>"; };
 		55AD836D577F389E88B68F01 /* PaintSoftware/Engine/TextLayout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/TextLayout.swift; sourceTree = "<group>"; };
 		9503DF989F335799429B8001 /* PaintSoftware/Engine/FontLibrary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/FontLibrary.swift; sourceTree = "<group>"; };
 		83228C9D6C066AEBE8B60A01 /* PaintSoftware/Models/CanvasManager+Text.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Text.swift"; sourceTree = "<group>"; };
@@ -1627,6 +1637,8 @@
 				D866C6F41451162E01B37988 /* PoseInterpolationLogicTests.swift */,
 				D29AB2368795155752F8517B /* AnimatedDistortLogicTests.swift */,
 				26A9C3CB17EDDB6D1B679901 /* WarpAgreementCharacterizationTests.swift */,
+				631947658EA11990091A51DF /* WarpMapLogicTests.swift */,
+				62002989979CD12FBB1F1C1E /* WarpThroughMapBench.swift */,
 				5B74E61948504D11B601E201 /* RasterSamplingLogicTests.swift */,
 				83A52AB211004A949CCFB501 /* RasterSamplingBench.swift */,
 				75CBE473A285415901A09832 /* ObjectTransformLogicTests.swift */,
@@ -2009,6 +2021,9 @@
 				55E0D108930F8329D8CF8501 /* PaintSoftware/Engine/Deform/Quad.swift */,
 				F0CFFEDF4ADD703689965801 /* PaintSoftware/Engine/Deform/Homography.swift */,
 				16A68D1EFD90D0606ED44801 /* PaintSoftware/Engine/ImageWarp.swift */,
+				2F9998CE1770B58A3FD27762 /* PaintSoftware/Engine/Warp/PointWarp.swift */,
+				0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */,
+				030BA58ADB70E7BD46D54403 /* PaintSoftware/Engine/Warp/WarpThroughMap.swift */,
 				55AD836D577F389E88B68F01 /* PaintSoftware/Engine/TextLayout.swift */,
 				9503DF989F335799429B8001 /* PaintSoftware/Engine/FontLibrary.swift */,
 				83228C9D6C066AEBE8B60A01 /* PaintSoftware/Models/CanvasManager+Text.swift */,
@@ -2502,6 +2517,11 @@
 				D2644D6EFA5281BB5DB35C3D /* PoseInterpolationLogicTests.swift in Sources */,
 				23A3A6AD0FD2B1CB2EB676BC /* AnimatedDistortLogicTests.swift in Sources */,
 				26A9C3CB17EDDB6D1B679902 /* WarpAgreementCharacterizationTests.swift in Sources */,
+				535D48209EDCDEB9D5FD1DB5 /* PaintSoftware/Engine/Warp/PointWarp.swift in Sources */,
+				526F5263C2B95D24E7C09473 /* PaintSoftware/Engine/Warp/WarpMap.swift in Sources */,
+				F773E806465F8444DEEF9D0C /* PaintSoftware/Engine/Warp/WarpThroughMap.swift in Sources */,
+				0EAE413F7613F9DA4819045D /* WarpMapLogicTests.swift in Sources */,
+				21C02E3E4080F54DBF9CCEFE /* WarpThroughMapBench.swift in Sources */,
 				5B74E61948504D11B601E202 /* RasterSamplingLogicTests.swift in Sources */,
 				83A52AB211004A949CCFB502 /* RasterSamplingBench.swift in Sources */,
 				55AD836D577F389E88B68F02 /* PaintSoftware/Engine/TextLayout.swift in Sources */,

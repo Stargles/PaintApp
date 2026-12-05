@@ -110,7 +110,7 @@ final class LiquifyProcedure {
         } else {
             let field = LiquifyField(deformation)
             fieldIsEmpty = field.isEmpty
-            elements = field.mapping(original, selectedIDs: selectedIDs, poses: poses)
+            elements = VectorWarp.mapping(original, through: field, selectedIDs: selectedIDs, poses: poses)
             pixels = pixelSnapshot?.liquifiedPatch(in: window, using: field, through: pixelBridge)
         }
         failed = failed || (pixelSnapshot != nil && pixels == nil)
