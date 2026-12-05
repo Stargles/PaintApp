@@ -2,7 +2,7 @@
 
 TODO 40, step 1: research and prototypes only. **No app code changes. The owner decides before any code.**
 Prototype code, contact sheets and timing logs: `~/PaintWork/dec4-interp-research/` (outside the repo;
-four of the five sheets are copied to [docs/interpolation-v2/](interpolation-v2/), 1.5 MB).
+all five sheets are copied to [docs/interpolation-v2/](interpolation-v2/), 2.0 MB; the cube's is scaled down).
 This supersedes VECTOR_INTERPOLATION.md's "do not research or rework it now" (TODO 40).
 
 ## 0. The short version (for the owner)
@@ -23,15 +23,18 @@ This supersedes VECTOR_INTERPOLATION.md's "do not research or rework it now" (TO
   no guide strokes. Your second point is in it too: the lines' positions *relative to each other* are
   held rigid while things move (§4.1 step 6), so parts do not drift apart on the way. (It cannot, on its
   own, tell which eye became which; see the next point.)
-- **What it can't guess.** Some motion is truly ambiguous from two drawings: a cube turning 60° or a head
-  turning, where every edge or eye moves about as far as the gap to its neighbour. Two fixes, both
-  tested (§3): **a link**, one quick drag from a line in key A to the line it becomes in key C, fixed
-  the face (3.4 → 1.4 px off, the best result of anything); **a drawn middle key** fixed the cube
-  (11.8 → 6.3 px), where links did not. Today's engine is no better on these two; it hides the wrong
-  guess under a see-through double image.
-- **Speed.** Scrubbing only moves points the engine has already worked out: 2.2 ms a step at 1000
-  strokes on the Mac against today's 58 ms (MEASURED, §5). Generating at 1000 strokes takes 0.27 s on
-  the Mac against today's 10.3 s (MEASURED), roughly 0.35–0.55 s on the iPad 9 (INFERRED), off the
+- **What it can't guess.** Some motion is truly ambiguous from two drawings. **Your cube is the clearest
+  case: a cube looks the same every 90°, so "turned 58° one way" and "turned 32° the other way" end on
+  the very same key C.** Left alone, the engine picks the shorter turn and draws it cleanly (2.5 px from
+  that turn; today's engine is 6.4 px from it). It is a correct reading of your two drawings, just not
+  the one you meant. **A drawn middle key says which way: 4.8 px from the long turn, clean on every
+  frame.** For a head turn, where each eye moves about as far as the gap between the eyes, **two links**
+  (one quick drag from a line in key A to the line it becomes in key C) fixed it: 3.4 → 1.4 px, the
+  best result of anything. Links push the cube the long way too, but untidily (9.0 px). Today's
+  engine is no better on either; it hides the wrong guess under a see-through double image.
+- **Speed.** Scrubbing only moves points the engine has already worked out: 1.7 ms a step at 1000
+  strokes on the Mac against today's 57 ms (MEASURED, §5). Generating at 1000 strokes takes 0.27 s on
+  the Mac against today's 10.2 s (MEASURED), roughly 0.35–0.55 s on the iPad 9 (INFERRED), off the
   main thread and cancellable. Matching does not grow with stroke count at all; only reading the
   strokes does.
 
@@ -123,7 +126,11 @@ Candidates (each judged on the five scenes):
 - **L: matched lines** — the recommendation (§4).
 - **B: one smooth sheet** — today's lattice warp and cross-fade, but registered ink-to-ink with the ink
   counted once and matched in both directions; no stroke pairing and no groups. Tests "is it only the
-  matching?" Answer: no.
+  matching?" Answer: no. This is also the owner's "wrap an ARAP mesh around everything, so strokes
+  close together move together" (Dec 4): a mesh over the page also ties together ink that is only
+  near across empty paper, so a forearm folding towards the upper arm crushes the paper between them,
+  and a sheet cannot fold or cross. L keeps the idea where it works: its rigid mesh is built on the ink
+  only, joining lines that touch strongly and nearby pieces weakly (§4.1 step 6).
 - **C: shape blend** — blending the two drawings' distance fields. Needs no matching at all.
 - (An "ink matching" variant of B, which corrected each bit of ink along its own line, is in the
   code as `InkEngine`. It behaved like B and was dropped from the sheets.)
@@ -136,7 +143,7 @@ Candidates (each judged on the five scenes):
 | Arm bending at the elbow, torso still | a large local turn beside ink that must not move | [arm.png](interpolation-v2/arm.png) |
 | Ball falling and squashing on the ground | a moving shape touching a still line; a small highlight | [ball.png](interpolation-v2/ball.png) |
 | Face turning a little | ears appear and disappear; eyes move about their own spacing | [face.png](interpolation-v2/face.png) |
-| Cube turning ~58° | a face turns away, another turns in; edges move about as far as their neighbours | `~/PaintWork/dec4-interp-research/sheets/cube.png` (0.8 MB, not copied) |
+| Cube turning ~58° | a face turns away, another turns in; edges move about as far as their neighbours; a cube looks the same every 90°, so the keys also fit a 32° turn the other way | [cube.png](interpolation-v2/cube.png) (its third row scores the same L frames against that shorter turn) |
 
 Each sheet's rows: today's engine (key A tinted with the colour groups it made), L, L with links or a
 middle key where tested, B, C.
@@ -146,10 +153,11 @@ middle key where tested, B, C.
 | Scene | Today | **L** | L + 2 links | L + a drawn middle key | B: one sheet | C: shape blend |
 |---|---|---|---|---|---|---|
 | thick | 4.3 | **2.4** | — | — | 6.7 | 15.4 |
-| arm | 7.1 | **7.0** | — | — | 7.4 | 19.1 |
+| arm | 7.1 | **6.9** | — | — | 7.4 | 19.1 |
 | ball | **2.6** | 3.4 | — | — | 29.7 | 26.5 |
 | face | 3.1 | 3.4 | **1.4** | — | 4.8 | 4.5 |
-| cube | 8.9 | 11.8 | 13.0 | **6.3** | 7.1 | 12.6 |
+| cube (the 58° turn) | 8.9 | 11.5 | 9.0 | **4.8** | 7.1 | 12.6 |
+| cube, against the shorter 32° turn | 6.4 | **2.5** | 13.5 | 1.6 (a middle key drawn for that turn) | 7.6 | 11.5 |
 
 **Reading the pictures honestly:**
 
@@ -162,42 +170,74 @@ middle key where tested, B, C.
 - **Arm: equal by number, not by eye.** L swings the forearm round as one rigid piece; today cross-fades.
   L's path is a little off the truth's (it spreads the turn over the whole arm rather than exactly at
   the elbow). Holding the arm's layout rigid against the still torso, the owner's second point, cost
-  ~1 px here (6.2 → 7.0) and was kept: it is what stops parts drifting apart elsewhere.
+  ~1 px here (6.2 → 6.9) and was kept: it is what stops parts drifting apart elsewhere.
 - **Ball: both fine** (2.6 vs 3.4). L keeps the highlight on the ball and the ground still.
 - **Face: needs links.** Without them L swaps the eyes mid-way: each eye moves about as far as the gap
   between them, which two drawings cannot settle. Two links (one per eye) give 1.4 px, the best result
   in the study.
-- **Cube: needs a middle key.** L alone is worse than today (11.8 vs 8.9; today is wobbly but its sheet
-  holds together). Each edge moves about as far as its neighbour, and the face turning away gets
-  matched to the face turning in. Two links did not fix it (13.0): they pin two edges and the rest still
-  choose wrong. One drawn middle key did (6.3, best of all), because each half is a smaller turn. Its
-  second half still shows a stray zig-zag where two top edges pair wrongly at 60–80 %. That comes from
-  the matcher's loose second pass, and step 1 of §7 owns it.
+- **Cube: two right answers, and the engine takes the shorter.** A cube looks the same every 90°, so
+  key A turned +58° and key A turned −32° are the *same* key C drawing. L reads it as the −32° turn: in
+  its frames every edge slides the short way, faces foreshorten correctly and nothing ghosts (2.5 px
+  from that turn, sheet row 3; today 6.4). Against the +58° turn the scene was built with, the same
+  frames score 11.5. So the cube was never a foreshortening problem: once the lines are paired the way
+  the artist meant, the motion is right (1.6 px with a middle key drawn for the short turn, 4.8 px with
+  one drawn for the long turn, clean on every frame). It is a "which way did it turn" problem, and only
+  the artist knows. A middle key answers it cleanly. Two links answer it untidily (9.0 px: they pull
+  the cube the long way, but some top edges still overlap).
 - **Tried and dropped: a layout term in the *matcher*** ("neighbouring lines must move alike" when
   deciding what matches what). It helped the cube with a middle key (6.3 → 5.3) and broke the face
   (3.4 → 7.4): a head turn is not a rigid motion on paper, so the term prefers "the features stay put".
   Layout rigidity therefore lives in the motion solve (step 6), where it is right, and not in matching.
   (`LAYOUT_LAMBDA` in the prototype re-enables it.)
 
+**Second pass (the orchestrator's review of the first sheets).** Fixed, each a defect visible in the
+sheets, each now in the prototype by default:
+
+1. *A straight stray line flying off the top of the thick S (20–40 %).* One footprint spot at the S's
+   tip was cut off from the rest when the line was ordered, and an unreachable spot was given the
+   middle of the line as its position: one stroke point rode 113 px from home. Unreached spots now
+   take their nearest reached neighbour's position. (Also: a stroke partly on and partly off its matched
+   stretch no longer splits between two motions.)
+2. *The middle-key cube going wild at 60–80 %.* Not the matcher's loose second pass, as first guessed:
+   it never fired on the cube. Ink past the end of a matched stretch was laid out *straight* along the
+   end's direction, by arc length, so a line running round a corner became a spike. It now keeps its
+   true offset in the end's frame (a rigid tail), and ink that no match covers fades out by the middle
+   (A's) or in after it (C's), since where it travels is a guess.
+3. *A horizontal edge becoming a vertical one.* Shape cost cannot see orientation (a straight edge
+   matches any straight edge), and a short stretch near a corner hardly moves. A match now costs more
+   the further the stretch turns from where the prior says it points (middle-key cube 6.2 → 4.8).
+4. *Each matched sample's turn* is now measured along its own line, not averaged with nearby samples of
+   other lines, which mixed two edges' turns at a corner (short-turn cube 3.1 → 2.5, arm 7.1 → 6.9).
+5. *Links* no longer allow the "it stayed put" shortcut in matching, which pinned the cube's outline
+   while the links pulled the other way (links on the cube 13.1 → 9.0).
+
+Tried and dropped in this pass: **cutting strokes at sharp corners** (arm 7.0 → 10.0, face 3.4 → 4.9,
+cube unchanged; `CORNERS=1`), and **a search over whole-drawing motion guesses** scored by unexplained
+ink plus distortion from one affine motion (no change on the cube, face 3.4 → 3.8; `GUESSES=1`). The
+orchestrator suggested **affine/polar or homography motion** to make the cube foreshorten. It was not
+built: the short-turn row shows L already foreshortens the cube correctly once the lines are paired
+the intended way, so the failure was in pairing, not in the motion model.
+
 **Timings** — MEASURED on the 8-core M1 Pro, Release (`-O`), single thread, best of 3; the Mac was
-heavily loaded by other sessions (load average ~5–20 during these runs, against ~70–380 earlier in the day), so these are upper bounds. "Arm drawn with N
+loaded by other sessions (load average 25–37 during the final run; an earlier run at load 5–20 gave
+the same figures within 5 %), so these are upper bounds. "Arm drawn with N
 strokes" per key, ~30–60 samples a stroke. Generate = everything done once when Generate is pressed.
 Scrub = computing every stroke's points at a new *t* (what a slider tick costs before drawing; drawing
 the strokes is the app's ordinary renderer and is the same for every candidate).
 
 | Strokes per key | Points (both keys) | Today: generate | Today: scrub step | B: generate | B: scrub | **L: generate** | **L: scrub step** | C: generate | C: scrub |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | 507 | 26 ms | 1.7 ms | 80 ms | 0.10 ms | **14 ms** | **0.13 ms** | 4 ms | 0.04 ms |
-| 100 | 7,922 | 896 ms | 6.1 ms | 298 ms | 0.14 ms | **43 ms** | **0.29 ms** | 5 ms | 0.09 ms |
-| 1000 | 78,025 | 10,264 ms | 58 ms | 492 ms | 0.59 ms | **270 ms** | **2.2 ms** | 17 ms | 0.10 ms |
+| 10 | 507 | 27 ms | 1.8 ms | 84 ms | 0.10 ms | **15 ms** | **0.13 ms** | 4 ms | 0.04 ms |
+| 100 | 7,922 | 918 ms | 6.4 ms | 312 ms | 0.14 ms | **42 ms** | **0.22 ms** | 5 ms | 0.09 ms |
+| 1000 | 78,025 | 10,180 ms | 57 ms | 482 ms | 0.57 ms | **271 ms** | **1.7 ms** | 17 ms | 0.11 ms |
 
 (`~/PaintWork/dec4-interp-research/timings.txt`. Today's scrub rebuilds the interpolator on every
 tick, as shipped. Today made 7, 12 and 12 groups. C is fast and draws nothing useful, so it is not a
 contender. All MEASURED.)
 
-**Where L's generate time goes at 1000 strokes** (MEASURED, `profile.txt`): strokes → lines 104 ms,
-strokes onto lines 151 ms, footprints 11 ms; matching and fitting 16 ms, pieces 1 ms, the rigid-ink
-factorisation 1.4 ms. The last three depend on the number of *lines* (5 here), not strokes. The first
+**Where L's generate time goes at 1000 strokes** (MEASURED, end of `timings.txt`): strokes → lines
+107 ms, strokes onto lines 150 ms, footprints 10 ms; matching and fitting 16 ms, pieces 1 ms, the
+rigid-ink factorisation 1.6 ms. The last three depend on the number of *lines* (5 here), not strokes. The first
 build grouped strokes into lines by comparing every pair of overlapping points: 2,336 ms at 1000
 strokes, quadratic in how many strokes pile on one spot. It was replaced by an occupancy grid (each
 cell remembers which lines already pass through it), which is linear in ink and gave identical results
@@ -219,11 +259,12 @@ on all five scenes.
    partner), both directions, every start point for loops. Cost = position (after a prior) + shape
    (rigid per half, plus a price for bending at one joint: the owner's "cost for how much they warp") +
    length + a small "didn't spin" term that settles the end-for-end tie a straight line has (the 180°
-   flips). Greedy cheapest-first with coverage bookkeeping. Two rounds: the second uses each piece's
+   flips) + a price for turning away from the direction the prior predicts (a straight edge matches
+   any straight edge on shape alone). Greedy cheapest-first with coverage bookkeeping. Two rounds: the second uses each piece's
    fitted motion as the prior (`matchLines`).
 4. **Links (artist hints), optional.** A link is a pair of points: one on ink in A, one on ink in C.
    Any candidate stretch passing through both becomes nearly free, and the links also steer the first
-   round's prior for the lines around them. Two links fixed the face; they did not fix the cube (§3).
+   round's prior for the lines around them. Two links fixed the face; on the cube they help only partly (§3).
 5. **Pieces.** Lines that touch in key A form a piece (the ball, the ground, the arm). Each piece moves
    on its own, which is what today's groups were for, found by geometry instead of by motion noise.
 6. **Rigid ink, and a rigid layout.** The matched centreline samples of the whole drawing are the
@@ -241,7 +282,8 @@ on all five scenes.
    (*u*), how far across (*d*), and how far past the end (*ext*, for overshoots). At *t* the sample is
    placed at the stretch's point *u*, *d* along its normal. A's strokes and C's strokes land on the
    same moving line, so there is no ghost. Opacity hands over from A's strokes to C's around the middle
-   (proto: 35–65 % of the way; an open question, §11). Ink with no partner fades: A's out, C's in.
+   (proto: 35–65 % of the way; an open question, §11). Ink with no partner fades: A's out by the
+   middle, C's in after it, since its path is only a guess.
 
 ### 4.2 Why this one
 
@@ -294,15 +336,15 @@ engine needs nothing new in the scene:
 
 **Scrub.** One back-substitution over the matched samples (a few hundred vertices; the factorisation
 is built once at Generate), then a few multiply-adds per stroke point. MEASURED on the Mac: 0.13 ms
-at 10 strokes, 0.29 ms at 100, **2.2 ms at 1000** (78,000 points), against today's 1.7 / 6.1 / 58 ms.
+at 10 strokes, 0.22 ms at 100, **1.7 ms at 1000** (78,000 points), against today's 1.8 / 6.4 / 57 ms.
 iPad 9 INFERRED: ×1.3 (PERFORMANCE.md §1, the paired device-against-simulator ratio) to ×2 (a
 pessimistic allowance, because that ratio was measured on compositing and this is single-threaded
-scalar code), so **~3–4.5 ms per step at 1000 strokes**, inside a 16.7 ms frame with room for drawing.
+scalar code), so **~2.2–3.4 ms per step at 1000 strokes**, inside a 16.7 ms frame with room for drawing.
 Scrub cost is linear in points and does not depend on how the strokes overlap.
 
-**Generate.** MEASURED on the Mac: 14 / 43 / **270 ms** at 10 / 100 / 1000 strokes, against today's
-26 / 896 / 10,264 ms. iPad 9 INFERRED at the same ×1.3–2: **~0.35–0.55 s at 1000 strokes**, ~60–90 ms
-at 100. Of the 270 ms, 255 ms is reading strokes (grouping them into lines, then hanging every point
+**Generate.** MEASURED on the Mac: 15 / 42 / **271 ms** at 10 / 100 / 1000 strokes, against today's
+27 / 918 / 10,180 ms. iPad 9 INFERRED at the same ×1.3–2: **~0.35–0.55 s at 1000 strokes**, ~60–90 ms
+at 100. Of the 271 ms, ~257 ms is reading strokes (grouping them into lines, then hanging every point
 on its line). That is linear in points and splits by stroke across cores; the A13's fan-out gains
 only ~1.4× (PERFORMANCE.md §10, MEASURED). Matching and solving take ~17 ms whatever the stroke count,
 because they work on lines. Generate runs off main as one cancellable job (§4.4), so even the
@@ -375,7 +417,8 @@ Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
   of ~20 overlapping strokes, S in key A, C in key C, Generate, scrub; assert the in-between's ink stays
   within a band around the true curve (read via the scene recording). (2) A cube drawn edge by edge
   with re-traced edges, turned in key C, plus a drawn middle key; Generate; assert every edge stays
-  within a band of the true edge. (2b) A face turning, two links on the eyes: assert the linked eyes
+  within a band of the true edge. (2a) The same cube with no middle key: assert it reads as the shorter
+  turn (within a band of the −32° truth) and nothing ghosts. (2b) A face turning, two links on the eyes: assert the linked eyes
   land where linked and never cross. (3) Arm bend at the elbow, torso line static: assert the torso
   does not move and the hand passes outside the chord (it travels an arc). (4) Ball high-left and squashed on a ground line:
   assert the ground does not move. (5) Old document with motion groups and guide strokes opens, plays
@@ -388,8 +431,8 @@ Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
 - **Line extraction from very messy sketches** (hatching, scribble fills, lines that branch) can produce
   odd lines. Mitigation: hatching that matches nothing fades, which is acceptable; StrokeAggregator-style
   rules if needed. The prototype only saw procedural sketchiness.
-- **Ambiguous motion needs a link or a middle key.** The face needed two links; the cube needed a drawn
-  middle key (links did not fix it). If real drawings need these too often, the feature stops being
+- **Ambiguous motion needs a link or a middle key.** The face needed two links; the cube is two valid
+  turns and needed a middle key to say which (links help only partly). If real drawings need these too often, the feature stops being
   "simple". A layout-consistency term in the matcher was tried and broke head turns (§3), so it is not
   the mitigation. Better candidates: more alternatives scored per line (a short list per line instead
   of greedy first-come), and testing on the owner's real recordings before tuning further.
@@ -406,8 +449,8 @@ Total ≈ 4–5 weeks of one worker. Step 1 can start alone; 2 and 3 need 1.
 - Thresholds (overlap fraction for "same line", matching acceptance) were tuned by eye on five
   procedural scenes. Real drawings from the owner's iPad (scene recordings) should be the next test set.
 - The hand-over window and fade shape are taste (§11).
-- The cube's middle-key row still has one wrong pairing in its second half (§3). The fix is in the
-  matcher's loose second pass, and step 1 owns it.
+- Links on the cube pull it the right way but leave top edges overlapping (9.0 px). Links were only
+  tested as two point pairs; a link on every edge that changes partner was not tried.
 - Fills, and strokes with per-point width or pressure, were not in the test drawings: the prototype's
   strokes are constant-width polylines. Width rides along as a per-point attribute and is not expected
   to change the design.
@@ -432,8 +475,9 @@ Each choice changes what you see. The first option is the recommendation unless 
 3. **When the engine pairs the wrong lines (the cube, a head turn), how do you correct it?**
    - a) Both: a Link tool for "this line goes there" (with onion skin on, drag from a line in key A to
      the line it becomes in key C), and drawing a middle key for big turns. In the prototype, links
-     fixed the face and a middle key fixed the cube; neither fixed both.
-   - b) Links only. Simple, but a big turn like the cube stays wrong.
+     fixed the face (1.4 px) and a middle key fixed the cube (4.8 px, clean); links on the cube only
+     half-worked (9.0 px, edges overlap).
+   - b) Links only. Simple, but a big turn like the cube stays untidy.
    - c) Middle keys only: no new tool, but a head turn needs a whole extra drawing to fix two eyes.
    - d) Tap a wrong line in the in-between to make it try its next-best partner.
 4. **Guide strokes go. What replaces bending a path (making something travel on an arc)?**

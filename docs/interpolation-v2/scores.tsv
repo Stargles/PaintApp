@@ -1,8 +1,9 @@
 scene	engine	mean px off
 cube	Today's engine	8.9
-cube	L: matched lines	11.8
-cube	L + 2 artist hints	13.0
-cube	L + a drawn middle key	6.3
+cube	L: matched lines	11.5
+cube	L, against the shorter turn	2.5
+cube	L + 2 artist hints	9.0
+cube	L + a drawn middle key	4.8
 cube	B: one smooth sheet	7.1
 cube	C: shape blend	12.6
 ball	Today's engine	2.6
@@ -10,7 +11,7 @@ ball	L: matched lines	3.4
 ball	B: one smooth sheet	29.7
 ball	C: shape blend	26.5
 arm	Today's engine	7.1
-arm	L: matched lines	7.0
+arm	L: matched lines	6.9
 arm	B: one smooth sheet	7.4
 arm	C: shape blend	19.1
 face	Today's engine	3.1
