@@ -175,6 +175,11 @@ middle key where tested, B, C.
 | cube (the 58° turn) | 8.9 | 11.9 | 9.9 | **5.3** | 7.1 | 12.6 |
 | cube, against the shorter 32° turn | 6.4 | **2.9** | 13.8 | 1.9 (a middle key drawn for that turn) | 7.6 | 11.5 |
 
+The table is the prototype's. **The app's engine (TODO 40 steps 1–2, `InbetweenEngineLogicTests`) measures the arm at
+4.46 px and the re-sketched torso stray at 2.68 px**, after strokes were rebuilt in the solved samples' frame so keys land
+exactly at t = 0 and 1 (they were up to 14 px off). That fix made scrub about 1.6× slower per step (1.1 → 1.8 ms at 1,000
+strokes, MEASURED swiftc -O on the Mac); generation is unchanged (11 / 31 / 184 ms at 8 / 100 / 1,000 strokes).
+
 **Reading the pictures honestly:**
 
 - **The number flatters today's engine; look at the pictures.** The score weighs see-through ink by its
