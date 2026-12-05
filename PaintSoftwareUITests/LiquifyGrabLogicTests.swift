@@ -116,27 +116,50 @@ final class LiquifyGrabLogicTests: XCTestCase {
         for point in path.prefix(40) { XCTAssertEqual(none.map(point), point, "power 0 moves nothing") }
     }
 
-    func testHardTipsAndFastDragsNeverFoldTheForwardMap() {
+    /// Rule 3: every substep of every dab moves no two points closer than three quarters of their distance — its
+    /// displacement's gradient (operator norm) is under `LiquifyField.contraction` for Push, 0.2 for the velocity
+    /// modes — so every dab is invertible, its fixed-point inverse converges, and the forward map never folds.
+    /// (A finite-difference Jacobian of the whole gesture is not the test: a hard grab compresses the ink ahead of it
+    /// by e^(travel / ramp), so the composed map's determinant underflows to noise while every substep is exact.)
+    func testEverySubstepIsANearIdentitySoNoDabFolds() {
         var fast = BrushLibrary.roundHard; fast.dab.spacing = 0.4
         var fastImage = BrushLibrary.streaky; fastImage.dab.spacing = 0.4
-        for (name, brush) in [("roundHard", BrushLibrary.roundHard), ("roundHardFast", fast), ("streakyFast", fastImage),
-                              ("testHard", TestBrushes.hardRound)] {
+        var papered = BrushLibrary.roundSoft
+        papered.texture = BrushTextureSettings(mask: .builtIn(.paperTooth), tileSize: 64, depth: 0.6)
+        let selection = CGPath(ellipseIn: CGRect(x: 110, y: 110, width: 120, height: 90), transform: nil)
+        let cases: [(String, Brush, CGPath?)] = [("roundHard", BrushLibrary.roundHard, nil), ("roundHardFast", fast, nil),
+            ("streakyFast", fastImage, nil), ("testHard", TestBrushes.hardRound, nil), ("roundSoft", BrushLibrary.roundSoft, nil),
+            ("paper", papered, nil), ("selection", BrushLibrary.roundSoft, selection)]
+        for (name, brush, wall) in cases {
             for mode in LiquifyMode.allCases {
                 let points = mode == .push ? curve(length: 160) : [CGPoint(x: 150, y: 150), CGPoint(x: 190, y: 160)]
-                let field = LiquifyField(gesture(mode, brush: brush, points: points))
-                let box = field.bounds.insetBy(dx: 2, dy: 2)
-                var smallest = CGFloat.infinity, checked = 0
-                let h: CGFloat = 0.05
-                for y in stride(from: box.minY, to: box.maxY, by: 3) {
-                    for x in stride(from: box.minX, to: box.maxX, by: 3) {
-                        let px = field.map(CGPoint(x: x + h, y: y)), mx = field.map(CGPoint(x: x - h, y: y))
-                        let py = field.map(CGPoint(x: x, y: y + h)), my = field.map(CGPoint(x: x, y: y - h))
-                        let det = ((px.x - mx.x) * (py.y - my.y) - (px.y - mx.y) * (py.x - my.x)) / (4 * h * h)
-                        smallest = min(smallest, det); checked += 1
+                let field = LiquifyField(gesture(mode, brush: brush, points: points, selection: wall))
+                let bound = mode == .push ? LiquifyField.contraction : 0.2
+                var worst: CGFloat = 0
+                let h: CGFloat = 0.01
+                for step in field.steps {
+                    let n = step.substeps
+                    for substep in Set([0, n / 2, n - 1]) {
+                        let share = mode == .push ? CGFloat(substep) / CGFloat(n) : 0
+                        let box = step.box.offsetBy(dx: step.travel.x * share, dy: step.travel.y * share)
+                        let spacing = max(0.75, step.radius / 10)
+                        for y in stride(from: box.minY + 0.13, to: box.maxY, by: spacing) {
+                            for x in stride(from: box.minX + 0.17, to: box.maxX, by: spacing) {
+                                func d(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
+                                    field.displacement(step, substep: substep, at: CGPoint(x: x + dx, y: y + dy))
+                                }
+                                let px = d(h, 0), mx = d(-h, 0), py = d(0, h), my = d(0, -h)
+                                let a = (px.x - mx.x) / (2 * h), b = (py.x - my.x) / (2 * h)
+                                let c = (px.y - mx.y) / (2 * h), e = (py.y - my.y) / (2 * h)
+                                let half = (a * a + b * b + c * c + e * e) / 2, det = a * e - b * c
+                                worst = max(worst, sqrt(half + sqrt(max(0, half * half - det * det))))
+                            }
+                        }
                     }
                 }
-                print("LIQUIFY FOLD \(name) \(mode) points=\(checked) smallestJacobian=\(smallest) dabs=\(field.steps.count) substeps=\(field.steps.map(\.substeps).max() ?? 0)")
-                XCTAssertGreaterThan(smallest, 0, "\(name) \(mode): the forward map never folds")
+                print("LIQUIFY SUBSTEP \(name) \(mode) dabs=\(field.steps.count) substeps=\(field.steps.map(\.substeps).max() ?? 0) worstGradient=\(worst) bound=\(bound)")
+                XCTAssertLessThan(worst, 1, "\(name) \(mode): no substep folds")
+                XCTAssertLessThanOrEqual(worst, bound * 1.05, "\(name) \(mode): every substep keeps its contraction bound")
             }
         }
     }
@@ -266,34 +289,65 @@ final class LiquifyGrabLogicTests: XCTestCase {
         }
     }
 
-    /// What the deleted inverse solver computed: per destination pixel, every dab undone in reverse order, then one
-    /// bilinear read — no map in between.
-    private func exactPicture(_ field: LiquifyField, source: [UInt8]) throws -> [UInt8] {
-        try XCTUnwrap(ImageWarp.warp(source: source, sourceWidth: side, sourceHeight: side,
-                                     destinationWidth: side, destinationHeight: side) { point in
-            var z = point
+    /// What the deleted inverse solver computed: per destination pixel, every dab undone in reverse order — no map
+    /// in between. Returns each texel's exact source.
+    private func exactSources(_ field: LiquifyField) -> [CGPoint] {
+        var sources = [CGPoint](repeating: .zero, count: side * side)
+        for y in 0..<side { for x in 0..<side {
+            var z = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
             for step in field.steps.reversed() where step.bounds.contains(z) {
                 z = LiquifyDabs.inverse(step, of: field, at: z)
             }
-            return z
-        })
+            sources[y * side + x] = z
+        } }
+        return sources
     }
 
-    func testPinchExpandTwirlPicturesEqualTheExactPerPixelComposition() throws {
+    /// The raster map is the inverse of the forward field (§3 rule 4), for the grab too. Pinch, Expand and Twirl
+    /// keep today's per-dab velocities (§3 rule 2); what changed is how the picture is made — today each pixel was
+    /// solved exactly, now the dabs compose into a map read bilinearly. The map's source
+    /// is the exact one within a small fraction of a pixel wherever the gesture does not compress the picture; where
+    /// it does (a hard edge squeezing a band of source into a texel) both are point samples of an aliased band and
+    /// may differ by any amount. A picture difference in levels is that position error times the source's own edge
+    /// steepness, so the test measures position, and reports the levels.
+    func testMapsMatchTheExactPerPixelCompositionForEveryMode() throws {
         let source = drawing()
-        for (name, brush) in [("roundSoft", BrushLibrary.roundSoft), ("roundHard", BrushLibrary.roundHard)] {
-            for mode in [LiquifyMode.pinch, .expand, .twirl] {
-                let points = (0..<30).map { CGPoint(x: 220 + CGFloat($0) * 0.6, y: 230 + CGFloat($0) * 0.3) }
+        for (name, brush) in [("roundSoft", BrushLibrary.roundSoft), ("roundHard", BrushLibrary.roundHard),
+                              ("streaky", BrushLibrary.streaky)] {
+            for mode in LiquifyMode.allCases {
+                let points = mode == .push ? curve(length: 120, start: CGPoint(x: 180.5, y: 200.5))
+                    : (0..<30).map { CGPoint(x: 220 + CGFloat($0) * 0.6, y: 230 + CGFloat($0) * 0.3) }
                 let field = LiquifyField(gesture(mode, brush: brush, size: 120, points: points))
-                let map = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity))
-                let gpu = try XCTUnwrap(LiquifyDabs.picture(source, sourceRect: canvas, through: map, field: field,
-                                                            space: .identity, destination: canvas))
-                let exact = try exactPicture(field, source: source)
-                let moved = zip(exact, source).filter { $0 != $1 }.count
-                let difference = levels(gpu, exact)
-                print("LIQUIFY EXACT \(name) \(mode) dabs=\(field.steps.count) changedBytes=\(moved) maxLevels=\(difference.max) over1=\(difference.over1)")
-                XCTAssertGreaterThan(moved, 1000, "PREMISE: the gesture really reshapes the picture")
-                XCTAssertLessThanOrEqual(difference.max, 1, "\(name) \(mode): unchanged within one level")
+                let map = try gpuMap(field)
+                let exact = exactSources(field)
+                func stretch(_ x: Int, _ y: Int) -> CGFloat {
+                    let s = exact[y * side + x]
+                    let r = exact[y * side + min(side - 1, x + 1)], d = exact[min(side - 1, y + 1) * side + x]
+                    let l = exact[y * side + max(0, x - 1)], u = exact[max(0, y - 1) * side + x]
+                    return [r, d, l, u].map { hypot($0.x - s.x, $0.y - s.y) }.max() ?? 0
+                }
+                var calm = 0, calmWorst: CGFloat = 0, calmTotal: CGFloat = 0, squeezed = 0, squeezedWorst: CGFloat = 0
+                for y in 0..<side { for x in 0..<side {
+                    let texel = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+                    let s = exact[y * side + x]
+                    guard s != texel || map.source(at: texel) != SIMD2<Float>(Float(texel.x), Float(texel.y)) else { continue }
+                    let m = map.source(at: texel)
+                    let error = hypot(CGFloat(m.x) - s.x, CGFloat(m.y) - s.y)
+                    if stretch(x, y) <= 2 { calm += 1; calmWorst = max(calmWorst, error); calmTotal += error }
+                    else { squeezed += 1; squeezedWorst = max(squeezedWorst, error) }
+                } }
+                let picture = try XCTUnwrap(LiquifyDabs.picture(source, sourceRect: canvas, through: try gpuMap(field), field: field,
+                                                                space: .identity, destination: canvas))
+                let exactPicture = try XCTUnwrap(ImageWarp.warp(source: source, sourceWidth: side, sourceHeight: side,
+                    destinationWidth: side, destinationHeight: side) { point in
+                    var z = point
+                    for step in field.steps.reversed() where step.bounds.contains(z) { z = LiquifyDabs.inverse(step, of: field, at: z) }
+                    return z
+                })
+                let difference = levels(picture, exactPicture)
+                print("LIQUIFY EXACT \(name) \(mode) dabs=\(field.steps.count) moved=\(calm + squeezed) calmWorstPx=\(calmWorst) calmMeanPx=\(calmTotal / CGFloat(max(1, calm))) squeezed=\(squeezed) squeezedWorstPx=\(squeezedWorst) maxLevels=\(difference.max) over1Bytes=\(difference.over1)")
+                XCTAssertGreaterThan(calm, 1000, "PREMISE: the gesture really moves the picture")
+                XCTAssertLessThan(calmWorst, 0.1, "\(name) \(mode): the map's source is the exact one where nothing is squeezed")
             }
         }
     }

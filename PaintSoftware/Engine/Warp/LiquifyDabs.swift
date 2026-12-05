@@ -36,6 +36,11 @@ nonisolated enum LiquifyDabs {
         /// The integral pixel rectangle holding `rect` (field space) and the texel a bilinear read beside it needs.
         /// Nil when the map cannot carry a corner (behind a keystone's horizon).
         func pixelRect(holding rect: CGRect) -> CGRect? {
+            pixelBounds(of: rect)?.insetBy(dx: -1, dy: -1).integral
+        }
+
+        /// The pixels of `rect` (field space): its bounds in pixel space, integral, with no apron.
+        func pixelBounds(of rect: CGRect) -> CGRect? {
             guard !rect.isNull else { return nil }
             var box = rect
             if let toPixels {
@@ -45,7 +50,7 @@ nonisolated enum LiquifyDabs {
                 guard mapped.count == 4, mapped.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
                 box = mapped.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
             }
-            return box.insetBy(dx: -1, dy: -1).integral
+            return box.integral
         }
     }
 
@@ -87,13 +92,24 @@ nonisolated enum LiquifyDabs {
         return x
     }
 
-    /// **The CPU producer**: every dab of `field` composed into `map` in order. False when a tile was refused or a
-    /// point could not be carried between the spaces; the map is then incomplete and the caller discards it.
+    /// The side of the scratch rectangle a batch of dabs shares: a megapixel, or the largest dab.
+    static func batchSide(_ clipped: [CGRect]) -> Int {
+        max(1024, clipped.reduce(0) { max($0, Int($1.isNull ? 0 : max($1.width, $1.height))) })
+    }
+
+    /// **The CPU producer**: `field`'s dabs composed into `map`, a batch at a time (`batches`). Per texel, every dab
+    /// of the batch is undone exactly — last first — and the map before the batch is read **once**, bilinearly,
+    /// where the texel's ink then was. One read per batch, not per dab: a bilinear read per dab blurs the steep
+    /// band a grab sweeps up ahead of the pen back into its rigid core a texel a dab, until the pen's texel reads
+    /// ink from far ahead (MEASURED before this: 35 px off for Round Soft after a 300 px drag, against < 0.001 px
+    /// through the forward field). False when a tile was refused or a point could not be carried between the
+    /// spaces; the map is then incomplete and the caller discards it.
     @discardableResult
     static func referenceApply(_ field: LiquifyField, in space: Space, to map: WarpMap) -> Bool {
         guard let footprints = footprints(of: field, in: space) else { return false }
-        for (step, footprint) in zip(field.steps, footprints) {
-            let region = footprint.intersection(map.rect)
+        let clipped = footprints.map { $0.intersection(map.rect) }
+        for batch in batches(clipped, side: batchSide(clipped)) {
+            let region = batch.union.intersection(map.rect)
             guard !region.isNull, !region.isEmpty else { continue }
             let x0 = Int(region.minX), y0 = Int(region.minY), width = Int(region.width), height = Int(region.height)
             var values = [SIMD2<Float>](repeating: .zero, count: width * height)
@@ -103,7 +119,10 @@ nonisolated enum LiquifyDabs {
                     let tx = x0 + column, ty = y0 + row
                     let p = CGPoint(x: CGFloat(tx) + 0.5, y: CGFloat(ty) + 0.5)
                     guard let z = space.field(p) else { failed = true; continue }
-                    let origin = inverse(step, of: field, at: z)
+                    var origin = z
+                    for index in batch.range.reversed() where field.steps[index].bounds.insetBy(dx: -1, dy: -1).contains(origin) {
+                        origin = inverse(field.steps[index], of: field, at: origin)
+                    }
                     if origin == z { values[row * width + column] = map.displacement(x: tx, y: ty); continue }
                     guard let q = space.pixel(origin) else { failed = true; continue }
                     let old = bilinearDisplacement(map, at: CGPoint(x: q.x - 0.5, y: q.y - 0.5))
@@ -252,6 +271,11 @@ nonisolated enum LiquifyDabs {
         var scratchX: Int32, scratchY: Int32
     }
 
+    /// One batch's dispatch: the texels it writes (scratch texels) and how many dabs its buffer holds.
+    struct BatchShape {
+        var regionX: Int32, regionY: Int32, width: Int32, height: Int32, count: Int32
+    }
+
     static func modeIndex(_ mode: LiquifyMode) -> Int32 {
         switch mode { case .push: return 0; case .pinch: return 1; case .expand: return 2; case .twirl: return 3 }
     }
@@ -287,23 +311,22 @@ extension WarpMap {
 extension MetalWarpEngine {
     /// **`liquifyDabs` on the GPU**: encodes every dab of `field` into `map`, in order, on `commands` — the map's
     /// tiles hold the result once `commands` completes. Dabs go in batches whose footprints share one scratch
-    /// rectangle: gather the map there (into two textures), run each dab from one into the other over its own
-    /// footprint and the previous dab's (so the two stay equal outside what the newest dab moved), scatter back.
+    /// rectangle: gather the map there, run the batch in one dispatch — per texel every dab undone exactly, last
+    /// first, then the old map read once (`referenceApply` says why once) — and scatter the result back.
     ///
     /// Returns the grant for its working textures, to release when `commands` completes; nil — with nothing
     /// encoded — when the GPU path is missing, the memory manager refuses, a tile cannot be held, or the gesture
     /// uses more than one tip image (the caller then takes the CPU reference).
     func encodeLiquifyDabs(_ field: LiquifyField, in space: LiquifyDabs.Space, into map: WarpMap,
                            commands: MTLCommandBuffer) -> MemoryBudget.Grant? {
-        guard let dabState = liquifyDabState, let gatherState = mapGatherState, let scatterState = mapScatterState,
+        guard let dabState = liquifyBatchState, let gatherState = mapGatherState, let scatterState = mapScatterState,
               let footprints = LiquifyDabs.footprints(of: field, in: space) else { return nil }
         let tipMasks = Set(field.steps.compactMap { step -> Int? in
             if case .image(let mask?, _, _, _) = step.tip { return mask } else { return nil }
         })
         guard tipMasks.count <= 1 else { return nil }
         let clipped = footprints.map { $0.intersection(map.rect) }
-        let largest = clipped.reduce(0) { max($0, Int($1.isNull ? 0 : max($1.width, $1.height))) }
-        let batches = LiquifyDabs.batches(clipped, side: max(1024, largest))
+        let batches = LiquifyDabs.batches(clipped, side: LiquifyDabs.batchSide(clipped))
         let scratches = batches.map { $0.union.insetBy(dx: -2, dy: -2) }
         let scratchWidth = scratches.reduce(1) { max($0, Int($1.width)) }
         let scratchHeight = scratches.reduce(1) { max($0, Int($1.height)) }
@@ -350,6 +373,7 @@ extension MetalWarpEngine {
             }
         }
         guard let encoder = commands.makeComputeCommandEncoder() else { grant.release(); return nil }
+        var dabBuffers: [MTLBuffer] = []
         func dispatch(_ state: MTLComputePipelineState, width: Int, height: Int) {
             let tw = min(16, state.maxTotalThreadsPerThreadgroup)
             let th = min(16, max(1, state.maxTotalThreadsPerThreadgroup / tw))
@@ -398,13 +422,10 @@ extension MetalWarpEngine {
             encoder.setTexture(tipTexture, index: 2); encoder.setTexture(paperTexture, index: 3)
             encoder.setTexture(selectionTexture, index: 4)
             withUnsafeBytes(of: &params) { encoder.setBytes($0.baseAddress!, length: $0.count, index: 0) }
-            var source = first, result = second
-            var previous = CGRect.null
+            var dabs: [LiquifyDabs.Dab] = []
             for index in batch.range {
                 let footprint = clipped[index]
                 guard !footprint.isNull, !footprint.isEmpty else { continue }
-                let region = (previous.isNull ? footprint : footprint.union(previous)).intersection(area)
-                previous = footprint
                 let step = field.steps[index]
                 var kind: Int32 = 0, hardness: CGFloat = 0, cosine: CGFloat = 1, sine: CGFloat = 0, centre: CGFloat = 1
                 switch step.tip {
@@ -412,7 +433,7 @@ extension MetalWarpEngine {
                 case .image(let mask, let c, let s, let middle):
                     kind = mask == nil ? 0 : 2; cosine = c; sine = s; centre = middle
                 }
-                var dab = LiquifyDabs.Dab(
+                dabs.append(LiquifyDabs.Dab(
                     centreX: Float(step.center.x - fieldOrigin.x), centreY: Float(step.center.y - fieldOrigin.y),
                     travelX: Float(step.travel.x), travelY: Float(step.travel.y),
                     boxMinX: Float(step.box.minX - fieldOrigin.x), boxMinY: Float(step.box.minY - fieldOrigin.y),
@@ -420,14 +441,21 @@ extension MetalWarpEngine {
                     radius: Float(step.radius), alpha: Float(step.alpha), hardness: Float(hardness),
                     cosine: Float(cosine), sine: Float(sine), tipCentre: Float(centre),
                     grabCore: Float(LiquifyField.grabCore(radius: step.radius)),
-                    kind: kind, substeps: Int32(step.substeps),
-                    regionX: Int32(region.minX - area.minX), regionY: Int32(region.minY - area.minY),
-                    regionWidth: Int32(region.width), regionHeight: Int32(region.height))
-                encoder.setTexture(source, index: 0); encoder.setTexture(result, index: 1)
-                withUnsafeBytes(of: &dab) { encoder.setBytes($0.baseAddress!, length: $0.count, index: 1) }
-                dispatch(dabState, width: Int(region.width), height: Int(region.height))
-                swap(&source, &result)
+                    kind: kind, substeps: Int32(step.substeps), regionX: 0, regionY: 0, regionWidth: 0, regionHeight: 0))
             }
+            let region = batch.union.intersection(area)
+            guard !dabs.isEmpty, !region.isNull, !region.isEmpty,
+                  let dabBuffer = dabs.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count,
+                                                                         options: .storageModeShared) })
+            else { continue }
+            dabBuffers.append(dabBuffer)
+            var shape = LiquifyDabs.BatchShape(regionX: Int32(region.minX - area.minX), regionY: Int32(region.minY - area.minY),
+                width: Int32(region.width), height: Int32(region.height), count: Int32(dabs.count))
+            encoder.setTexture(first, index: 0); encoder.setTexture(second, index: 1)
+            encoder.setBuffer(dabBuffer, offset: 0, index: 1)
+            withUnsafeBytes(of: &shape) { encoder.setBytes($0.baseAddress!, length: $0.count, index: 2) }
+            dispatch(dabState, width: Int(region.width), height: Int(region.height))
+            let source = second
             encoder.setComputePipelineState(scatterState)
             encoder.setTexture(source, index: 0)
             copy(batch.union.intersection(map.rect), scratchOrigin: area.origin) { index, part, copy in
@@ -438,7 +466,9 @@ extension MetalWarpEngine {
             }
         }
         encoder.endEncoding()
-        commands.addCompletedHandler { _ in withExtendedLifetime((held, first, second, tipTexture, paperTexture, selectionTexture)) {} }
+        commands.addCompletedHandler { _ in
+            withExtendedLifetime((held, first, second, tipTexture, paperTexture, selectionTexture, dabBuffers)) {}
+        }
         return grant
     }
 }

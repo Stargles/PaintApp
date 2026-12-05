@@ -38,25 +38,30 @@ struct CelPixelSnapshot {
 
     /// **The cel's pixels moved by a Liquify gesture**, at full resolution (LIQUIFY.md §3 rule 4): the gesture's
     /// dabs build an inverse map (`LiquifyDabs`), and the original pixels are resampled through it once
-    /// (`warpThroughMap`). `bridge` carries a pixel to the field's space. The patch covers every texel the
-    /// gesture can move; nil when the window or the working memory is refused, never part of a picture.
+    /// (`warpThroughMap`). `bridge` carries a pixel to the field's space. The patch covers exactly the pixels of
+    /// `window` (in the field's space) — the rectangle the picture is presented in — and is nil when the gesture
+    /// can move a pixel outside it (a partial picture is never shown) or the map cannot be made.
     ///
-    /// Synchronous: on the GPU it waits for its own command buffer, on the background lane that resolves the
-    /// tick (LIQUIFY.md §8 L2 keeps the per-tick shape; L3 makes the lane completion-based and incremental).
-    func liquified(by field: LiquifyField, through bridge: PoseMap? = nil,
+    /// The working memory is admitted as the answer it is (TODO 13: never refused, room is made). Synchronous: on
+    /// the GPU it waits for its own command buffer, on the background lane that resolves the tick (LIQUIFY.md §8
+    /// L2 keeps the per-tick shape; L3 makes the lane completion-based and incremental).
+    func liquified(by field: LiquifyField, in window: CGRect, through bridge: PoseMap? = nil,
                    engine: MetalWarpEngine? = MetalWarpEngine.shared) -> Patch? {
         let canvas = CGRect(origin: .zero, size: size)
-        guard let space = LiquifyDabs.Space(bridge: bridge), let map = LiquifyDabs.makeMap(for: field, in: space) else { return nil }
-        let rect = map.rect.intersection(canvas)
+        guard let space = LiquifyDabs.Space(bridge: bridge), let held = space.pixelBounds(of: window),
+              let map = LiquifyDabs.makeMap(for: field, in: space) else { return nil }
+        let rect = held.integral.intersection(canvas)
         guard !rect.isNull, rect.width >= 1, rect.height >= 1 else { return nil }
+        let reach = map.rect.intersection(canvas)
+        guard reach.isNull || rect.contains(reach) else { return nil }
         let sourceRect = rect.insetBy(dx: -1, dy: -1).intersection(canvas)
         let sw = Int(sourceRect.width), sh = Int(sourceRect.height)
         let width = Int(rect.width), height = Int(rect.height)
         // The window's original pixels (as a picture and as bytes), the result and its readback.
         let workingBytes = sw * sh * 8 + width * height * 8
-        guard MemoryBudget.shared.makeRoom(for: workingBytes),
+        guard let grant = MemoryBudget.shared.admit(workingBytes),
               case .success(let working) = residency.admitWorking(workingBytes) else { return nil }
-        defer { withExtendedLifetime(working) {} }
+        defer { withExtendedLifetime((grant, working)) {} }
         guard let source = replacementWindow(in: sourceRect), let cg = source.cgImage,
               let bytes = CoreGraphicsCompositor.premultipliedBytes(cg, width: sw, height: sh) else { return nil }
         let warped = LiquifyDabs.picture(bytes, sourceRect: sourceRect, through: map, field: field, space: space,

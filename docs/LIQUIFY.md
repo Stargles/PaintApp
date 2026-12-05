@@ -1,6 +1,6 @@
 # LIQUIFY — real time, and a true grab (TODO 11)
 
-Status: **spec, 2026-12-04; L1 (the shared warp stage, `Engine/Warp/`) built 2026-12-05.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
+Status: **spec, 2026-12-04; L1 (the shared warp stage, `Engine/Warp/`) built 2026-12-05; L2 (the grab, `LiquifyDabs`) built 2026-12-05 — §8.1.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
 Shares its raster warp stage with [PUPPET_WARP.md](PUPPET_WARP.md) (§4 here is that stage; Puppet adds a second
 map producer, never a second sampler). Every figure is labelled **MEASURED** (with its source) or **INFERRED**
 (arithmetic or reading of code, to be measured by the build step that names it).
@@ -215,6 +215,48 @@ cancel. Rename it for what it now is (`nibRing`); the raster eraser does not gai
 
 About **4,100 lines** in all (TODO's "medium" undercounts: the lag is structural). L1 is shared with Puppet and
 must merge first; L5 needs nothing else and can go any time.
+
+### 8.1 L2 as built (2026-12-05) — what the build settled
+
+- **Rule 1 amended: the grab's centre follows a *follower*, not the pen.** With `c` = the pen's previous position,
+  a lower power cannot be linear: the centre slips out of the brush and stops (a smudge, not 60 %). The follower
+  walks the pen's dab sites (unscattered, rule 2) at `power × arc length`; each dab's `c` is the follower's previous
+  position and `Δ` its move. At 100 % the follower *is* the pen (no path is kept). MEASURED
+  (`LiquifyGrabLogicTests`, 300 px curve): the touched point ends 298.80 / 179.28 / 89.64 px along for 100 / 60 /
+  30 % against 298.79 / 179.28 / 89.64 expected, never moving backwards.
+- **The grab's weight has a flat core** (`LiquifyField.grabCore` = max(2, 0.1·r)): exactly 1 within it, blended
+  to the tip over the next core-width. A weight that peaks in a point (Round Soft's linear cone, an image tip's
+  middle) is unstable under a grab — a point a hair off-centre lags, lags more, and its lag grows ×e every
+  core-width of travel — so the texel under the pen read ink from far ahead of it: MEASURED 44 px (Round Soft) and
+  265 px (Streaky) after a 300 px drag before the core, < 0.001 px after. An image tip is first normalised by its
+  middle (or its peak, if the middle is empty).
+- **§9.1's "dot centroid within 0.5 px" holds for a hard tip only** — refuted premise for soft tips: a soft grab
+  carries the touched point exactly but stretches the dot's off-centre ink into a trail behind the pen (that is
+  model A). The tests assert the exact invariant instead: the vector point under the pen at touch-down is under
+  the pen after every dab, and the raster map's source at the pen's texel is the touched point.
+- **No fold, tested per substep.** A Push substep is split until `|Δ|/n · max|∇w| ≤ ¼` (stricter than rule 3's ½;
+  the fixed-point inverse then quarters its error each pass), the bound including the core's blend, the grain and
+  the one-point selection ramp. The test measures every substep's displacement gradient. A finite-difference
+  Jacobian of the whole gesture is not a usable test: a hard grab compresses the ink ahead of it by
+  e^(travel/ramp), so the composed determinant underflows to noise while every substep is exact.
+- **The raster commit is window-exact.** `CelPixelSnapshot.liquified(by:in:through:)` covers exactly the
+  requested window (the surface presents only a picture whose window matches) and is nil when the gesture's map
+  reaches outside it — never a partial picture. Its working memory is admitted as the answer it is (TODO 13: never
+  refused). The GPU producer waits for its own command buffer on the R1 Liquify lane (L3 makes it completion-based);
+  with more than one tip image in a gesture, or no Metal, the CPU reference makes the map.
+- **The selection is a wall on the GPU too**: its coverage is rasterised with a 1.5-point inset ramp, so a bilinear
+  read is positive only strictly inside; MEASURED 0 exterior pixels changed, every mode, GPU and CPU.
+- **Vector Liquify moves existing points only** (owner, Dec 4): no densifying. A line whose points the brush does
+  not reach keeps its shape even where the brush crosses it between two points; a fill's curve keeps its control
+  points when its actual line is untouched (`VectorGeometryMap.pointPath`). Draw denser to bend a sparse line.
+- **Not allowed on in-betweens** (owner, Dec 4): `beginLiquify` refuses with `.cannotLiquifyDerivedFrame`. The
+  recipe path is gone from the session and the procedure; `InterpolationEvaluator` still evaluates an existing
+  recipe's deformations (TODO 40's worker removes that). No record says what L0's check of existing in-between
+  gestures found.
+- **Power defaults to 100 %** (`ToolProfile`).
+- **Pinch, Expand, Twirl** keep today's velocities and substeps; their pictures now come through the map. MEASURED
+  against the exact per-pixel composition (what the deleted solver computed): PLACEHOLDER_EXACT
+- **Per-tick commit at 5000²** PLACEHOLDER_TIMING
 
 ## 9. Test plan
 

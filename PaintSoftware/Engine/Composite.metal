@@ -1568,7 +1568,7 @@ struct LiquifyDabsParams {
     float selectionX, selectionY;              // the selection texture's first texel corner, field
 };
 
-/// One dab, in `LiquifyDabs.Dab`'s layout — `LiquifyField.Step` in Float, plus the texels this dispatch writes.
+/// One dab, in `LiquifyDabs.Dab`'s layout — `LiquifyField.Step` in Float (its region fields are unused by `liquifyBatch`).
 struct LiquifyDab {
     float centreX, centreY, travelX, travelY;
     float boxMinX, boxMinY, boxMaxX, boxMaxY;
@@ -1647,10 +1647,8 @@ static inline float2 liquifyDisplacement(constant LiquifyDabsParams &params, con
     float2 radial = z - (centre + offset);
     float tip = liquifyTip(dab, tipMask, radial);
     if (params.mode == 0) {
-        if (dab.kind == 2) {
-            tip = dab.tipCentre > 0.0f ? min(1.0f, tip / dab.tipCentre) : 0.0f;
-            tip += (1.0f - tip) * max(0.0f, 1.0f - length(radial) / dab.grabCore);
-        }
+        if (dab.kind == 2) { tip = dab.tipCentre > 0.0f ? min(1.0f, tip / dab.tipCentre) : 0.0f; }
+        tip += (1.0f - tip) * clamp(2.0f - length(radial) / dab.grabCore, 0.0f, 1.0f);
         if (tip <= 0.0f) { return float2(0.0f); }
         float w = tip * (1.0f - (1.0f - grain) * (1.0f - tip)) * wall;
         return float2(dab.travelX, dab.travelY) * (w / n);
@@ -1665,33 +1663,49 @@ static inline float2 liquifyDisplacement(constant LiquifyDabsParams &params, con
     return raw * scale;
 }
 
-/// **`M ← M ∘ D⁻¹` for one dab** over the texels of its region (LIQUIFY.md §3 rule 4). For each scratch texel:
-/// carry its centre into the field, undo the dab's substeps last first (each by fixed-point iteration, which rule
-/// 3's substep bound makes contracting), carry the result back, and read the old map there. A texel the dab does
-/// not move copies its old value exactly — so a region that also covers the previous dab's texels brings the
-/// ping-pong buffer it writes up to date (`LiquifyDabs.encode`).
-kernel void liquifyDab(texture2d<float, access::read>  source [[texture(0)]],
-                       texture2d<float, access::write> result [[texture(1)]],
-                       texture2d<float, access::read>  tipMask [[texture(2)]],
-                       texture2d<float, access::read>  paper [[texture(3)]],
-                       texture2d<float, access::read>  selection [[texture(4)]],
-                       constant LiquifyDabsParams &params [[buffer(0)]],
-                       constant LiquifyDab &dab [[buffer(1)]],
-                       uint2 gid [[thread_position_in_grid]]) {
-    if (int(gid.x) >= dab.regionWidth || int(gid.y) >= dab.regionHeight) { return; }
-    int2 texel = int2(gid) + int2(dab.regionX, dab.regionY);
+/// One batch's dispatch, in `LiquifyDabs.BatchShape`'s layout.
+struct LiquifyBatchShape {
+    int regionX, regionY, width, height;   // scratch texels written
+    int count;                             // dabs in the buffer
+};
+
+/// **`M ← M ∘ D₁⁻¹ ∘ … ∘ Dₙ⁻¹` for one batch of dabs** over the texels of its region (LIQUIFY.md §3 rule 4). For
+/// each scratch texel: carry its centre into the field, undo every dab of the batch whose reach holds the point,
+/// last first — each dab's substeps last first, each by fixed-point iteration, which rule 3's substep bound makes
+/// contracting — carry the result back, and read the old map there once. A texel no dab moves copies its old value
+/// exactly. `LiquifyDabs.referenceApply` is this in double precision, and says why the read is once a batch.
+kernel void liquifyBatch(texture2d<float, access::read>  source [[texture(0)]],
+                         texture2d<float, access::write> result [[texture(1)]],
+                         texture2d<float, access::read>  tipMask [[texture(2)]],
+                         texture2d<float, access::read>  paper [[texture(3)]],
+                         texture2d<float, access::read>  selection [[texture(4)]],
+                         constant LiquifyDabsParams &params [[buffer(0)]],
+                         constant LiquifyDab *dabs [[buffer(1)]],
+                         constant LiquifyBatchShape &shape [[buffer(2)]],
+                         uint2 gid [[thread_position_in_grid]]) {
+    if (int(gid.x) >= shape.width || int(gid.y) >= shape.height) { return; }
+    int2 texel = int2(gid) + int2(shape.regionX, shape.regionY);
     float2 p = float2(texel) + 0.5f;
     float2 z = params.hasBridge != 0
         ? liquifyProject(params.f0, params.f1, params.f2, params.f3, params.f4, params.f5, params.f6, params.f7, params.f8, p)
         : p;
     float2 x = z;
-    for (int j = dab.substeps - 1; j >= 0; j--) {
-        float2 target = x;
-        for (int k = 0; k < 32; k++) {
-            float2 next = target - liquifyDisplacement(params, dab, tipMask, paper, selection, j, x);
-            float2 change = next - x;
-            x = next;
-            if (dot(change, change) < 1e-10f) { break; }
+    for (int i = shape.count - 1; i >= 0; i--) {
+        constant LiquifyDab &dab = dabs[i];
+        float2 boxMin = float2(dab.boxMinX, dab.boxMinY), boxMax = float2(dab.boxMaxX, dab.boxMaxY);
+        if (params.mode == 0) {
+            float2 travel = float2(dab.travelX, dab.travelY);
+            boxMin = min(boxMin, boxMin + travel); boxMax = max(boxMax, boxMax + travel);
+        }
+        if (!(x.x >= boxMin.x - 1.0f && x.x <= boxMax.x + 1.0f && x.y >= boxMin.y - 1.0f && x.y <= boxMax.y + 1.0f)) { continue; }
+        for (int j = dab.substeps - 1; j >= 0; j--) {
+            float2 target = x;
+            for (int k = 0; k < 32; k++) {
+                float2 next = target - liquifyDisplacement(params, dab, tipMask, paper, selection, j, x);
+                float2 change = next - x;
+                x = next;
+                if (dot(change, change) < 1e-10f) { break; }
+            }
         }
     }
     float2 value;

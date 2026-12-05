@@ -79,7 +79,8 @@ final class LiquifyBench: XCTestCase {
             for _ in 0..<4 {
                 try autoreleasepool {
                     let start = CACurrentMediaTime()
-                    let patch = try XCTUnwrap(snapshot.liquified(by: field))
+                    let window = field.bounds.insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: size))
+                    let patch = try XCTUnwrap(snapshot.liquified(by: field, in: window))
                     takes.append(CACurrentMediaTime() - start)
                     rect = patch.rect
                 }
@@ -107,7 +108,8 @@ final class LiquifyBench: XCTestCase {
             ("twirl", deformation(.twirl, size: 260, points: Array(repeating: CGPoint(x: 756, y: 405), count: 40)))]
         for (name, definition) in cases {
             let field = LiquifyField(definition)
-            let patch = try XCTUnwrap(snapshot.liquified(by: field), name)
+            let window = field.bounds.insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: size))
+            let patch = try XCTUnwrap(snapshot.liquified(by: field, in: window), name)
             let source = try XCTUnwrap(snapshot.committing(patch))
             let image = try source.resolveImage().get()
             png(image, "after-" + name)

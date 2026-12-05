@@ -55,7 +55,7 @@ nonisolated enum VectorWarp {
                 return .stroke(moved)
             case .fill(let fill):
                 guard let path = fill.cgPath, path.boundingBoxOfPath.intersects(active) else { return element }
-                let moved = VectorGeometryMap.fill(fill, by: move)
+                let moved = VectorGeometryMap.fill(fill, keepingUnreachedCurves: true, by: move)
                 guard moved.cgPath != path || moved.paint != fill.paint else { return element }
                 return .fill(moved)
             case .image, .video, .stream, .text: return element

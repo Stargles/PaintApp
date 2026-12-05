@@ -17,7 +17,7 @@ final class LiquifyProcedure {
     /// The cel's pixels the gesture can change: `window` carried into pixel space, on the canvas.
     var backingWindow: CGRect? {
         guard let pixelSnapshot, let space = LiquifyDabs.Space(bridge: pixelBridge),
-              let rect = space.pixelRect(holding: window) else { return nil }
+              let rect = space.pixelBounds(of: window) else { return nil }
         return rect.intersection(CGRect(origin: .zero, size: pixelSnapshot.size))
     }
     private let lock = NSCondition()
@@ -83,7 +83,7 @@ final class LiquifyProcedure {
         let field = LiquifyField(deformation)
         let fieldIsEmpty = field.isEmpty
         let elements = VectorWarp.mapping(original, through: field, selectedIDs: selectedIDs, poses: poses)
-        let pixels = fieldIsEmpty ? nil : pixelSnapshot?.liquified(by: field, through: pixelBridge)
+        let pixels = fieldIsEmpty ? nil : pixelSnapshot?.liquified(by: field, in: window, through: pixelBridge)
         var failed = !fieldIsEmpty && pixelSnapshot != nil && pixels == nil
         let changed = Set(zip(original, elements).compactMap { old, new in
             old.hasSameGeometry(as: new) ? nil : old.id

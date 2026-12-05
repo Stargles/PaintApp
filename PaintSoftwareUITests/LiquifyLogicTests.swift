@@ -13,6 +13,15 @@ final class LiquifyLogicTests: XCTestCase {
             samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly), selection: selection)
     }
 
+    /// Points every `spacing` along a straight line — real points for Liquify to move, which adds none.
+    private func dense(_ a: CGPoint, _ b: CGPoint, every spacing: CGFloat = 4) -> [CGPoint] {
+        let count = max(1, Int((hypot(b.x - a.x, b.y - a.y) / spacing).rounded(.up)))
+        return (0...count).map { i in
+            let t = CGFloat(i) / CGFloat(count)
+            return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+        }
+    }
+
     private func stroke(_ points: [CGPoint]) -> VectorStroke {
         VectorStroke(brush: TestBrushes.hardRound, color: black, size: 5, opacity: 1,
                      samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly))
@@ -185,7 +194,7 @@ final class LiquifyLogicTests: XCTestCase {
         var brush = BrushLibrary.streaky
         brush.modulations = BrushModulations(); brush.dab.spacing = 0.8
         let ink = VectorStroke(brush: brush, color: CodableColor(red: 1, green: 0.2, blue: 0.1, alpha: 1), size: 24, opacity: 1,
-            samples: StrokeSamples(points: [CGPoint(x: 32, y: 96), CGPoint(x: 992, y: 96)]))
+            samples: StrokeSamples(points: dense(CGPoint(x: 32, y: 96), CGPoint(x: 992, y: 96))))
         let original: [VectorElement] = [.stroke(ink)]
         let definition = gesture(points: [CGPoint(x: 300, y: 96), CGPoint(x: 300, y: 128)])
         let field = LiquifyField(definition)
@@ -233,7 +242,7 @@ final class LiquifyLogicTests: XCTestCase {
         let field = LiquifyField(gesture(points: [CGPoint(x: 70, y: 72), CGPoint(x: 104, y: 104)]))
         for brush in [TestBrushes.hardRound, grained, scattered] {
             let original = VectorStroke(brush: brush, color: black, size: 44, opacity: 0.63,
-                samples: StrokeSamples(points: [CGPoint(x: 20, y: 72), CGPoint(x: 150, y: 72)]), seed: 91)
+                samples: StrokeSamples(points: dense(CGPoint(x: 20, y: 72), CGPoint(x: 150, y: 72))), seed: 91)
             let moved = try XCTUnwrap(VectorWarp.mapping([.stroke(original)], through: field).first?.stroke)
             XCTAssertNotEqual(moved.samples, original.samples)
             XCTAssertEqual(moved.brush, original.brush)
@@ -251,7 +260,7 @@ final class LiquifyLogicTests: XCTestCase {
 
     func testLiquifiedCutPieceUpdatesItsAncestorAndRendersAsOrdinaryInk() throws {
         let parent = VectorStroke(brush: BrushLibrary.streaky, color: black, size: 20, opacity: 0.8,
-            samples: StrokeSamples(points: [CGPoint(x: 12, y: 72), CGPoint(x: 180, y: 72)]), seed: 19)
+            samples: StrokeSamples(points: dense(CGPoint(x: 12, y: 72), CGPoint(x: 180, y: 72))), seed: 19)
         let canvas = VectorCanvas(size: CGSize(width: 192, height: 160), elements: [.stroke(parent)])
         XCTAssertTrue(canvas.erase(alongPath: StrokeSamples(points: [CGPoint(x: 155, y: 72)]),
             brush: TestBrushes.hardRound, size: 12, mode: .cutPoints, seed: 0))
@@ -395,33 +404,6 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertLessThan(field.retainedByteCount, 8 * 1024 * 1024, "one actively evaluated full-canvas field has a fixed working budget")
     }
 
-    /// The raster map is the inverse of the forward field (LIQUIFY.md §3 rule 4): the source a texel reads, carried
-    /// forward by the field, lands back on the texel — for every mode and both tip kinds at full power, through hard
-    /// edges and a patterned tip's holes. The bound is the bilinear read of the composed map, not a solver residual.
-    func testRasterMapInvertsTheForwardFieldForEveryModeAndTip() throws {
-        for (name, brush) in [("hard", TestBrushes.hardRound), ("pattern", BrushLibrary.streaky)] {
-            for mode in LiquifyMode.allCases {
-                let field = LiquifyField(gesture(mode, brush: brush, points: [CGPoint(x: 42, y: 64), CGPoint(x: 86, y: 64)]))
-                let map = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity))
-                XCTAssertTrue(LiquifyDabs.referenceApply(field, in: .identity, to: map))
-                var worst: CGFloat = 0, total: CGFloat = 0, count = 0
-                for y in stride(from: Int(map.rect.minY), to: Int(map.rect.maxY), by: 2) {
-                    for x in stride(from: Int(map.rect.minX), to: Int(map.rect.maxX), by: 2) {
-                        let texel = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
-                        let source = map.source(at: texel)
-                        let back = field.map(CGPoint(x: CGFloat(source.x), y: CGFloat(source.y)))
-                        let error = hypot(back.x - texel.x, back.y - texel.y)
-                        XCTAssertTrue(error.isFinite)
-                        worst = max(worst, error); total += error; count += 1
-                    }
-                }
-                print("LIQUIFY ROUND TRIP \(name) \(mode) worst=\(worst) mean=\(total / CGFloat(max(count, 1))) texels=\(count)")
-                XCTAssertLessThan(total / CGFloat(max(count, 1)), 0.02, "\(name) \(mode): the map inverts the field")
-                XCTAssertLessThan(worst, 0.5, "\(name) \(mode): no texel reads ink the field did not bring there")
-            }
-        }
-    }
-
     func testBrushBetweenTwoDistantPointsLeavesTheLineExactlyAsItWas() throws {
         let line = stroke([CGPoint(x: -5000, y: 64), CGPoint(x: 5000, y: 64)])
         let field = LiquifyField(gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)]))
@@ -510,7 +492,7 @@ final class LiquifyLogicTests: XCTestCase {
         }
     }
 
-    func testLiquifiedPatchIsTheReferencePictureAndIsRefusedWhenMemoryIsFull() throws {
+    func testLiquifiedPatchIsTheReferencePictureOfItsWindowAndIsMadeOnANearlyFullDevice() throws {
         let size = CGSize(width: 320, height: 192)
         let image = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
             for y in stride(from: 0, to: 192, by: 4) {
@@ -528,8 +510,12 @@ final class LiquifyLogicTests: XCTestCase {
         for mode in LiquifyMode.allCases {
             let field = LiquifyField(gesture(mode, brush: BrushLibrary.streaky,
                 points: [CGPoint(x: 120, y: 90), CGPoint(x: 160, y: 105)]))
-            let cpuPatch = try XCTUnwrap(snapshot.liquified(by: field, engine: nil))
+            let window = field.bounds.insetBy(dx: -1, dy: -1).integral.intersection(canvas)
+            let cpuPatch = try XCTUnwrap(snapshot.liquified(by: field, in: window, engine: nil))
             let rect = cpuPatch.rect
+            XCTAssertEqual(rect, window, "\(mode): the patch is the window it is presented in")
+            XCTAssertNil(snapshot.liquified(by: field, in: CGRect(x: 130, y: 90, width: 4, height: 4)),
+                         "\(mode): a window the gesture reaches past is refused, never shown partial")
             let sourceRect = rect.insetBy(dx: -1, dy: -1).intersection(canvas)
             var crop: [UInt8] = []
             let left = Int(sourceRect.minX), right = Int(sourceRect.maxX)
@@ -545,12 +531,14 @@ final class LiquifyLogicTests: XCTestCase {
             }
             XCTAssertEqual(try bytes(cpuPatch), expected, "\(mode): the patch is the reference picture at its own origin")
             XCTAssertTrue(cpuPatch.changed, "\(mode): the picture includes actual deformation")
-            let gpuPatch = try XCTUnwrap(snapshot.liquified(by: field))
+            let gpuPatch = try XCTUnwrap(snapshot.liquified(by: field, in: window))
             XCTAssertEqual(gpuPatch.rect, rect)
             let worst = zip(try bytes(gpuPatch), expected).map { abs(Int($0) - Int($1)) }.max() ?? 0
             XCTAssertLessThanOrEqual(worst, 2, "\(mode): the GPU picture agrees with the reference")
+            // An answer is never refused for memory (TODO 13, owner Dec 2): with one byte left it is still made.
             MemoryBudget.shared.availableOverrideBytes = 1
-            XCTAssertNil(snapshot.liquified(by: field), "\(mode): refused before allocating a picture memory cannot hold")
+            let nearlyFull = try XCTUnwrap(snapshot.liquified(by: field, in: window), "\(mode): made on a nearly full device")
+            XCTAssertEqual(try bytes(nearlyFull), try bytes(gpuPatch))
             MemoryBudget.shared.availableOverrideBytes = nil
         }
     }

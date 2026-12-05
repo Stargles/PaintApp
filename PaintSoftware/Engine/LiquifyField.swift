@@ -89,11 +89,13 @@ nonisolated final class LiquifyField {
                 self.last = site; path = [site]; lengths = [0]
                 return (site, site)
             }
+            // At full power the follower is the pen: no path is kept.
+            if power >= 1 { self.last = site; return (last, site) }
             let previous = path[path.count - 1]
             path.append(site)
             lengths.append(lengths[lengths.count - 1] + hypot(site.x - previous.x, site.y - previous.y))
             let to: CGPoint
-            if power >= 1 { to = site } else {
+            do {
                 let target = power * lengths[lengths.count - 1]
                 while segment + 2 < path.count, lengths[segment + 1] <= target { segment += 1 }
                 let span = lengths[segment + 1] - lengths[segment]
@@ -232,7 +234,7 @@ nonisolated final class LiquifyField {
         let tipGradient: CGFloat
         switch tip {
         case .round(let hardness):
-            tipGradient = 1 / max(radius * (1 - hardness), min(1, radius))
+            tipGradient = 1 / max(radius * (1 - hardness), min(1, radius)) + (mode == .push ? 1 / Self.grabCore(radius: radius) : 0)
         case .image(let mask, _, _, let centre):
             let shape = (mask.map { masks[$0].gradientBound } ?? 0) / (2 * radius) + 1
             tipGradient = mode == .push ? (centre > 0 ? shape / centre : 0) + 1 / Self.grabCore(radius: radius) : shape
@@ -301,21 +303,24 @@ nonisolated final class LiquifyField {
         return 1 - paper.depth * (1 - masks[paper.mask].sample(x: x, y: y, repeating: true))
     }
 
-    /// A grab's weight: the tip normalised so its centre is exactly 1, the grain shaping only the surroundings. An
-    /// image tip is normalised by its middle and blended to 1 over `grabCore` of the centre, so a pattern with a
-    /// hole in its middle still holds the ink under the pen.
+    /// A grab's weight: exactly 1 over a flat core of `grabCore` around the centre, blended to the tip over the
+    /// next `grabCore`, the grain shaping only the surroundings. An image tip is first normalised by its middle.
+    ///
+    /// The core is flat because a weight that peaks in a point (a soft round tip's linear cone, a pattern's
+    /// middle) is unstable under a grab: a point a hair off the centre moves a little slower than the pen, falls
+    /// further off, slower still — its lag grows by a factor `e` every `core`-width of travel, so the texel under
+    /// the pen ends up reading ink from far ahead of it (MEASURED: 44 px for Round Soft, 265 px for Streaky over a
+    /// 300 px drag, before the core). Inside a flat core every point moves exactly with the pen.
     private func grabWeight(_ step: Step, radial: CGPoint, at point: CGPoint) -> CGFloat {
         var tip = tipCoverage(step.tip, radius: step.radius, radial: radial)
-        if case .image(_, _, _, let centre) = step.tip {
-            tip = centre > 0 ? min(1, tip / centre) : 0
-            let core = max(0, 1 - hypot(radial.x, radial.y) / Self.grabCore(radius: step.radius))
-            tip += (1 - tip) * core
-        }
+        if case .image(_, _, _, let centre) = step.tip { tip = centre > 0 ? min(1, tip / centre) : 0 }
+        let core = Self.grabCore(radius: step.radius)
+        tip += (1 - tip) * min(1, max(0, 2 - hypot(radial.x, radial.y) / core))
         guard tip > 0 else { return 0 }
         return tip * (1 - (1 - grain(at: point)) * (1 - tip))
     }
 
-    /// The radius over which an image tip's grab weight is blended to exactly 1 at its centre.
+    /// The radius of a grab's flat core — where its weight is exactly 1 — and of the blend beyond it.
     static func grabCore(radius: CGFloat) -> CGFloat { max(2, radius * 0.1) }
 
     private func coverage(_ step: Step, radial: CGPoint, at point: CGPoint) -> CGFloat {

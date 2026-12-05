@@ -1582,8 +1582,8 @@ final class RasterResidencyLogicTests: XCTestCase {
             let deformation = LiquifyDeformation(brush: TestBrushes.hardRound, size: 40, power: 1,
                 mode: .push, seed: 7, samples: StrokeSamples([
                     VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly))
-            let patch = try XCTUnwrap(snapshot.liquified(by: LiquifyField(deformation)))
-            let window = patch.rect
+            let window = CGRect(x: 0, y: 0, width: 60, height: 48)
+            let patch = try XCTUnwrap(snapshot.liquified(by: LiquifyField(deformation), in: window))
             let w = Int(window.width), h = Int(window.height)
             XCTAssertTrue(patch.changed)
             let final = try XCTUnwrap(snapshot.committing(patch))

@@ -41,9 +41,11 @@ enum VectorGeometryMap {
     }
 
     static func fill(_ fill: VectorFillElement, densify: Bool = false, region: CGRect? = nil,
+                     keepingUnreachedCurves: Bool = false,
                      by map: ([CGPoint]) -> [CGPoint]) -> VectorFillElement {
         guard let path = fill.cgPath else { return fill }
-        let moved = densify ? densePath(path, region: region, by: map) : self.path(path, by: map)
+        let moved = densify ? densePath(path, region: region, by: map)
+            : keepingUnreachedCurves ? pointPath(path, by: map) : self.path(path, by: map)
         if densify, moved === path { return fill }
         return fill.reshaped(to: moved, paint: fill.paint.mapped(by: { map([$0]).first }) ?? fill.paint)
     }
@@ -135,6 +137,57 @@ enum VectorGeometryMap {
             }
         }
         return result
+    }
+
+    /// **A path's own points moved, and no point added** (Liquify, owner Dec 4): every command keeps its kind
+    /// and count. A curve whose actual line the map leaves where it was keeps its control points exactly, even
+    /// where they lie in the moved region — a control point inside the field does not mean its curve enters it.
+    static func pointPath(_ path: CGPath, by map: ([CGPoint]) -> [CGPoint]) -> CGPath {
+        let result = CGMutablePath()
+        var current = CGPoint.zero, start = CGPoint.zero, changed = false
+        func moved(_ points: [CGPoint]) -> [CGPoint] {
+            let out = map(points)
+            guard out.count == points.count else { return points }
+            changed = changed || out != points
+            return out
+        }
+        func reached(_ segment: CGPath) -> Bool {
+            guard let flat = StrokeGeometry.flattened(segment) else { return true }
+            var points: [CGPoint] = []
+            flat.applyWithBlock { raw in
+                if raw.pointee.type == .moveToPoint || raw.pointee.type == .addLineToPoint { points.append(raw.pointee.points[0]) }
+            }
+            return map(points) != points
+        }
+        path.applyWithBlock { raw in
+            let item = raw.pointee
+            switch item.type {
+            case .moveToPoint:
+                let p = moved([item.points[0]])[0]
+                result.move(to: p); current = item.points[0]; start = current
+            case .addLineToPoint:
+                let p = moved([item.points[0]])[0]
+                result.addLine(to: p); current = item.points[0]
+            case .addQuadCurveToPoint:
+                let segment = CGMutablePath(); segment.move(to: current)
+                segment.addQuadCurve(to: item.points[1], control: item.points[0])
+                let points = reached(segment) ? moved([item.points[0], item.points[1]]) : [item.points[0], item.points[1]]
+                result.addQuadCurve(to: points[1], control: points[0])
+                current = item.points[1]
+            case .addCurveToPoint:
+                let segment = CGMutablePath(); segment.move(to: current)
+                segment.addCurve(to: item.points[2], control1: item.points[0], control2: item.points[1])
+                let original = [item.points[0], item.points[1], item.points[2]]
+                let points = reached(segment) ? moved(original) : original
+                result.addCurve(to: points[2], control1: points[0], control2: points[1])
+                current = item.points[2]
+            case .closeSubpath:
+                result.closeSubpath(); current = start
+            @unknown default:
+                break
+            }
+        }
+        return changed ? result : path
     }
 
     static func pointCount(of type: CGPathElementType) -> Int {
