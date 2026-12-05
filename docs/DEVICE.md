@@ -89,6 +89,14 @@ a failure) move only those to Trash through the gallery UI, then verify a fresh 
 Never run a reset-heavy simulator-base harness on the owner's iPad; preserve real settings and brush and
 palette libraries. No product cleanup hook; never delete unowned or general-named scenes.
 
+**Performance A/B on the iPad — `tools/ab-ipad/ab-ipad.sh <branch-tree> <base-tree>`** (TODO (18)). It builds both
+trees in Release as the fixture app `Starg.PaintSoftware.ab18` (its own container: the owner's app, library and
+settings are never touched; only the fixture is ever uninstalled), runs PlaybackProbe at 5000² × 5 layers in each
+mode with base and branch interleaved, and `summarize.py` writes the axis table. The probe patches beside it are
+scratch fields cut against TODO (18)'s commits — refresh them when they stop applying. Bracket a run with
+`inventory.sh before` / `after` (the owner's read-only gallery index) and compare. Counts must mean the same in
+both builds: a refusal at an ask base never made is reported apart, not added or hidden.
+
 ## Action recorder — get the bug off the owner's iPad instead of guessing at a simulator
 
 `PaintSoftware/Debug/ActionRecorder.swift` turns the owner's four-second reproduction into one greppable

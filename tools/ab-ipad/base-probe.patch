@@ -1,0 +1,171 @@
+diff --git a/PaintSoftware/Debug/PlaybackProbe.swift b/PaintSoftware/Debug/PlaybackProbe.swift
+index 767f6ae0..48787aef 100644
+--- a/PaintSoftware/Debug/PlaybackProbe.swift
++++ b/PaintSoftware/Debug/PlaybackProbe.swift
+@@ -166,11 +166,26 @@ enum PlaybackProbe {
+         // died (BUGS.md, 2026-09-09) and a peak taken after it would have missed the death.
+         var footprint = FootprintTrack()
+         footprint.sample()
++        // Scratch only (TODO 18 A/B): `-abBakeTrace` traces the bake too, for where its time goes.
++        let abBakeTrace = ProcessInfo.processInfo.arguments.contains("-abBakeTrace")
++        if abBakeTrace { PlaybackTrace.shared.start() }
+         let bakeStart = CACurrentMediaTime()
+         let baked = await waitForBake(canvasManager, frames: frameCount, timeout: Double(bakeTimeout),
+                                       sampling: { footprint.sample() })
+         let bakeSeconds = CACurrentMediaTime() - bakeStart
+         let bakePeak = footprint.peak
++        // Scratch only (TODO 18 A/B, never committed): identical in both builds.
++        let abBakeSampleCount = footprint.samples.count
++        let abPeakAfterBake = abKernelPeak()
++        var abBakePhases: [[String: Any]] = []
++        if abBakeTrace {
++            PlaybackTrace.shared.stop()
++            abBakePhases = PlaybackTrace.shared.report().phases.map {
++                ["phase": $0.phase, "count": $0.count, "totalMs": $0.totalMs, "maxMs": $0.maxMs] as [String: Any]
++            }
++        }
++        let abMemosAfterBake = abMemoHolders(canvasManager)
++        let abRefusalsAfterBake = MemoryBudget.shared.refusals
+ 
+         let rasterizesBefore = VectorCanvas.totalRasterizations
+         let engagedBeforePlay = canvasManager.sandwichEngagesOnCanvas(
+@@ -351,6 +366,22 @@ enum PlaybackProbe {
+              "spans": burst.spans.map { ["phase": $0.phase, "at": $0.atMs, "ms": $0.ms] }]
+         }
+ 
++        // Scratch only (TODO 18 A/B, never committed): identical in both builds.
++        UIDevice.current.isBatteryMonitoringEnabled = true   // device A/B: was it on charge, how hot
++        let abThermal = ProcessInfo.processInfo.thermalState.rawValue
++        let abBattery = UIDevice.current.batteryState.rawValue, abBatteryLevel = UIDevice.current.batteryLevel
++        json["ab"] = ["notices": CanvasManager.abNoticesRaised,
++                      "thermalState": abThermal, "batteryState": abBattery, "batteryLevel": abBatteryLevel,
++                      "refusals": MemoryBudget.shared.refusals,
++                      "evictions": MemoryBudget.shared.evictions,
++                      "bakeSampleCount": abBakeSampleCount,
++                      "kernelPeakAfterBakeBytes": abPeakAfterBake,
++                      "kernelPeakBytes": abKernelPeak(),
++                      "bakePhases": abBakePhases,
++                      "memosAfterBake": abMemosAfterBake, "memosAtEnd": abMemoHolders(canvasManager),
++                      "refusalsAfterBake": abRefusalsAfterBake,
++                      "refusedBy": MemoryBudget.abRefusedBy,
++                      "frameAtEnd": canvasManager.currentFrame] as [String: Any]
+         write(json)
+         // The process ending is the caller's completion signal — see this type's header.
+         exit(0)
+@@ -817,6 +848,33 @@ enum PlaybackProbe {
+         return result == KERN_SUCCESS ? UInt64(info.phys_footprint) : 0
+     }
+ 
++    /// Scratch only (TODO 18 A/B): every cel holding a memoized picture — layer, frame, MiB, `p` when pinned.
++    @MainActor
++    static func abMemoHolders(_ manager: CanvasManager) -> [String] {
++        var held: [String] = []
++        for (index, layer) in manager.layers.enumerated() {
++            for cel in layer.cels {
++                guard let vector = cel.vector, vector.cachedImageBytes > 0 else { continue }
++                held.append("L\(index)F\(cel.startFrame)=\(vector.cachedImageBytes >> 20)"
++                            + (VectorRenderCache.isPinned(vector) ? "p" : ""))
++            }
++        }
++        return held
++    }
++
++    /// Scratch only (TODO 18 A/B): the kernel's own peak footprint, which 250 ms samples can miss.
++    static func abKernelPeak() -> Int64 {
++        var info = task_vm_info_data_t()
++        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size
++                                           / MemoryLayout<natural_t>.size)
++        let result = withUnsafeMutablePointer(to: &info) {
++            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
++                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
++            }
++        }
++        return result == KERN_SUCCESS ? info.ledger_phys_footprint_peak : 0
++    }
++
+     /// Peak and final footprint across a run, sampled once per operation.
+     ///
+     /// Per operation rather than continuously, and the sample is taken **at the top of an operation's
+diff --git a/PaintSoftware/Engine/MemoryBudget.swift b/PaintSoftware/Engine/MemoryBudget.swift
+index 9ab5f330..6418e4df 100644
+--- a/PaintSoftware/Engine/MemoryBudget.swift
++++ b/PaintSoftware/Engine/MemoryBudget.swift
+@@ -165,6 +165,8 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
+     private var grantedBytes = 0
+     private var clock: UInt64 = 0
+     private var refusalCount = 0
++    /// Scratch only (TODO 18 A/B): refusals by lane and kind of ask (a failed wait, an admit, a makeRoom).
++    nonisolated(unsafe) static var abRefusedBy: [String: Int] = [:]
+     private var evictionCount = 0
+ 
+     private nonisolated struct Weak { weak var entry: Entry? }
+@@ -378,6 +380,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
+             }
+             if !mayWait || cancelled() || Date() >= deadline {
+                 refusalCount += 1
++                Self.abRefusedBy["\(lane.rawValue)/\(waiting ? "wait" : holding ? "admit" : "makeRoom")", default: 0] += 1
+                 let state = "held \(residentBytes >> 20)+\(grantedBytes >> 20) of \(total >> 20) MiB"
+                 condition.unlock()
+                 Self.log.notice("refused \(bytes >> 20, privacy: .public) MiB in lane \(lane.rawValue, privacy: .public): \(state, privacy: .public)")
+diff --git a/PaintSoftware/Models/CanvasManager.swift b/PaintSoftware/Models/CanvasManager.swift
+index 5b1d96db..7f78fd54 100644
+--- a/PaintSoftware/Models/CanvasManager.swift
++++ b/PaintSoftware/Models/CanvasManager.swift
+@@ -2188,9 +2188,13 @@ final class CanvasManager: ObservableObject {
+     /// Re-raising while one is already up is therefore a restart rather than a no-op, which is the
+     /// behaviour that matches what the artist did: they asked again.
+     func raise(_ kind: CanvasNotice.Kind) {
++        Self.abNoticesRaised[CanvasNotice(kind).code, default: 0] += 1
+         notice = CanvasNotice(kind)
+     }
+ 
++    /// Scratch only (TODO 18 A/B, never committed): every notice raised since launch, by code.
++    static var abNoticesRaised: [String: Int] = [:]
++
+     /// A pinch-to-merge the layer panel is holding for confirmation rather than applying — set when
+     /// `mergeLossKind` says the pair would lose something `mergeLayers` cannot preserve.
+     ///
+diff --git a/PaintSoftwareUITests/GuideOverStrokeUITests.swift b/PaintSoftwareUITests/GuideOverStrokeUITests.swift
+index 2d483869..cdd1baad 100644
+--- a/PaintSoftwareUITests/GuideOverStrokeUITests.swift
++++ b/PaintSoftwareUITests/GuideOverStrokeUITests.swift
+@@ -127,3 +127,39 @@ final class GuideOverStrokeUITests: PaintUITestCase {
+         XCTAssertTrue(isRed(readScreenNow([crossing]).first ?? nil), "and the red line is over the stroke at rest")
+     }
+ }
++
++/// Scratch only (TODO 18 A/B, never committed): identical in both builds. First ink after the press on the
++/// owner's 5000² scene, three strokes down the paper's margins, each on a baked scene at rest. The figure
++/// holds XCUITest's own synthesis latency: only the difference between two builds means anything.
++extension GuideOverStrokeUITests {
++    func testABFirstInk() throws {
++        let (app, canvas) = launchOwnersScene()
++        for (index, x) in [0.07, 0.93, 0.03].enumerated() {
++            waitForEveryFrameBaked(app)
++            Thread.sleep(forTimeInterval: 3)
++            let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
++            let frame = canvas.frame
++            let probes = stride(from: 0.30, through: 0.34, by: 0.005).flatMap { y in
++                [-0.004, 0.0, 0.004].map { dx -> CGPoint in
++                    let v = onHost(paper, x + dx, y)
++                    return CGPoint(x: frame.minX + frame.width * v.dx, y: frame.minY + frame.height * v.dy)
++                }
++            }
++            let before = readScreenNow(probes)
++            XCTAssertEqual(before.filter(isInk).count, 0, "PREMISE: the margin is paper where stroke \(index) begins")
++            let start = canvas.coordinate(withNormalizedOffset: onHost(paper, x, 0.30))
++            let end = canvas.coordinate(withNormalizedOffset: onHost(paper, x, 0.60))
++            let sampler = MidGestureSampler(points: probes, interval: 0.02)
++            sampler.start()
++            let pressed = CFAbsoluteTimeGetCurrent()
++            start.press(forDuration: 0.3, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
++            let samples = sampler.stop()
++            let first = samples.first { $0.pixels.contains(where: isInk) }
++            let period = samples.count > 1
++                ? (samples.last!.finished - samples.first!.finished) * 1000 / Double(samples.count - 1) : 0
++            print(String(format: "ABFIRSTINK stroke=%d ms=%.0f period=%.0f samples=%d", index,
++                         first.map { ($0.finished - pressed) * 1000 } ?? -1, period, samples.count))
++            XCTAssertNotNil(first, "stroke \(index) never showed under the pen")
++        }
++    }
++}
