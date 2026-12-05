@@ -158,7 +158,7 @@ nonisolated final class PuppetRig {
 
     /// Solve until settled, in calls of `iterations`, at most `limit` steps in all — the commit's solve.
     @discardableResult
-    func settle(iterations: Int = 64, limit: Int = 8192) -> Lattice {
+    func settle(iterations: Int = 64, limit: Int = 6000) -> Lattice {
         var spent = 0
         repeat {
             solve(iterations: iterations)
