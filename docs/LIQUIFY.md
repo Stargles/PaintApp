@@ -1,6 +1,6 @@
 # LIQUIFY — real time, and a true grab (TODO 11)
 
-Status: **spec, 2026-12-04; L1 (the shared warp stage, `Engine/Warp/`) built 2026-12-05; L2 (the grab, `LiquifyDabs`) built 2026-12-05 — §8.1.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
+Status: **spec, 2026-12-04; L1 (the shared warp stage, `Engine/Warp/`) built 2026-12-05; L2 (the grab, `LiquifyDabs`) built 2026-12-05 — §8.1; L3 (real time, wired into the app) built 2026-12-05 — §8.2.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
 Shares its raster warp stage with [PUPPET_WARP.md](PUPPET_WARP.md) (§4 here is that stage; Puppet adds a second
 map producer, never a second sampler). Every figure is labelled **MEASURED** (with its source) or **INFERRED**
 (arithmetic or reading of code, to be measured by the build step that names it).
@@ -154,8 +154,8 @@ Deleted when this lands (whole, per "remove cleanly"): `LiquifyField.inverseSolu
 | each touch sample | append to the gesture's sample ring; move the nib ring (`CALayer` path) | main, R0 | pointer work, ≤ 4 ms main budget untouched |
 | each display frame while down | drain samples → brush walk → new dabs; GPU: `liquifyDabs` on the live map, `warpThroughMap` over the new dabs' dirty rect into the live picture; vector: apply the new dabs forward to the touched points, re-render the changed strokes; hand the finished picture to `CanvasPresenter` | the live-ink lane (`StrokeScratch.renderQueue` today, R0 feed per SCHEDULER_DESIGN.md §1), off main | ≤ 1 frame behind the pen; if a frame's work is late the next frame **coalesces** all pending dabs into one encode (dabs accumulate, so none is dropped) |
 | lift | full-resolution replay: per 512² tile, the dabs whose boxes touch it (today's 64-px bins), build the map tile, resample from the original, write the tile; vector: apply the whole gesture to the original points once (the live points are discarded, not committed, so the saved result is exact); recipe cel: append the deformation and evaluate once | R1 job, tiles across cores/GPU, checkpoint per tile | firm ≤ 100 ms on the iPad 9 at 5000² for an ordinary stroke (see §6); late shows the live picture meanwhile (rule 10), never a freeze |
-| Undo / tool switch / Move during the lift's job | queued behind it, like a fill tap behind a fill still drawing | R1 order | main never resolves the procedure (deletes today's main-thread `settlePending`) |
-| a new gesture before the lift lands | waits for the lift (it starts from the committed cel) — queued input, not a main wait | R1 order | — |
+| Undo / tool switch / Move during the lift's job | **as built (§8.2):** Undo takes the stroke back; any other edit is refused out loud | R1 order | main never resolves the procedure (`settlePending` deleted) |
+| a new gesture before the lift lands | **as built (§8.2):** refused out loud; a queue is L4's or the owner's call | — | — |
 
 **In-betweens.** At touch-down the recipe is evaluated once *without* the new gesture (R1); the live preview applies
 the live field to that evaluated ink in shown space. The lift appends the gesture to the recipe and evaluates once.
@@ -209,7 +209,7 @@ cancel. Rename it for what it now is (`nibRing`); the raster eraser does not gai
 | **L1** | `Engine/Warp/`: `WarpMap`, `warpThroughMap` (+ CPU oracle = `ImageWarp.warp`), completion-based dispatch, `PointWarp` + `VectorWarp.mapping` | `LiquifyField.mapping` (moved, not copied) | agreement tests GPU vs CPU (exact bytes where today's are exact, else ≤ 1 level); existing Liquify tests green | ~700; Opus; medium |
 | **L2** | Grab model in `LiquifyField` (rules 1–3), `liquifyDabs` producer + CPU reference; raster commit through the map at full resolution, still per tick for now | inverse solver, `liquifiedPatch`, `liquifyWorkingBytes`, `pushClamp` | grab invariant tests (§9.1); Pinch/Expand/Twirl pictures unchanged within 1 level; Q2's answer applied | ~900; Opus; high (numerics) |
 | **L3** | Real time: incremental live lane at display resolution, screen-bounded admission at touch-down, coalescing, presenter hand-off; in-between base evaluated once; edit boundaries queue instead of settling on main | per-tick `LiquifyProcedure` rebuild; `settlePendingLiquifyProcedure` on main; the `NSCondition` wait | §9.2 | ~1,200; Opus; high |
-| **L4** | Lift as a tiled R1 replay with per-tile checkpoints; notice text names the cause ("not enough memory for Liquify on this screen") | the whole-window lift path | §9.3 | ~500; Sonnet; medium |
+| **L4** | Lift as a tiled R1 replay with per-tile checkpoints; notice text names the cause ("not enough memory for Liquify on this screen") | the whole-window lift path (L3 put it on its own lane, §8.2) | §9.3 | ~500; Sonnet; medium |
 | **L5** | Nib ring for Liquify (raster + vector) | `eraserFootprintLayer` name | §9.4 | ~150; Sonnet; low |
 | **L6** | Gates: playcheck assertion, scheduler trace assertion, device bench when the iPad is already connected | — | §9.5 | ~400; Sonnet; low |
 
@@ -280,20 +280,78 @@ must merge first; L5 needs nothing else and can go any time.
   this stroke. L3's live lane (an incremental map, one batch per tick) is what brings it back under a frame. INFERRED: the
   iPad 9's A13 GPU is slower than this Mac's, so the crossover comes sooner there.
 
-### 8.2 L3 so far (2026-12-05) — the live lane's core, measured; not yet wired into the app
+### 8.2 L3 as built (2026-12-05) — real time in the app
 
 - **`LiquifyLive`** (`Engine/Warp/LiquifyLive.swift`) is rule 5–6's lane:
   - one map and one picture over the visible canvas at touch-down, at `min(1, screen px/pt)`;
   - memory admitted once (`liveBytes`): 90 MiB on the iPad 9 screen, 144 MiB on a 2732×2048 screen, 46 MiB on a phone, the same for a 5000² and a 10000² canvas;
   - each tick takes only the dabs offered since the last, as one batch (a late tick's dabs coalesce into the next; none dropped);
   - it resamples only their footprint.
-- **The pinned core (binds §3 rule 4 for any incremental map).** Reading the old map once a tick wears in the exactly translated zone around the pen by about a texel a tick, and the error then compounds. MEASURED: 1 dab a tick, half resolution, a dot 114 texels behind the pen after 126 ticks, CPU and GPU alike. Widening the core alone changed nothing. Each tick now writes the core exactly from the grab invariant: the ink in the core is the touch-down core's ink carried by the follower's whole travel, so `M(y) = y − T` over the narrowest core seen. The live core is at least 4 grid texels (`minimumCore`). Result: 6×10⁻¹⁴ texels, fully opaque. Not applied under a selection, where the wall can stop part of the core (open).
-- **Per tick at 5000² — MEASURED.**
+- **The pinned core (binds §3 rule 4 for any incremental map).** Reading the old map once a tick wears in the exactly translated zone around the pen by about a texel a tick, and the error then compounds. MEASURED: 1 dab a tick, half resolution, a dot 114 texels behind the pen after 126 ticks, CPU and GPU alike. Widening the core alone changed nothing. Each tick now writes the core exactly from the grab invariant: the ink in the core is the touch-down core's ink carried by the follower's whole travel, so `M(y) = y − T` over the narrowest core seen. The live core is at least 4 grid texels (`minimumCore`). Result: 6×10⁻¹⁴ texels, fully opaque. Under a selection, see the wall ruling below.
+- **The core's tick at 5000², alone — MEASURED.**
   - Conditions: `LiquifyBench.testLiveTickAt5000Squared`, Release, iPad (9th generation) simulator on this Mac's GPU, 2026-12-05, CPU 77–79 % idle. The stroke is §8.1's: Round Soft 300, a 100 % grab over 1,500 px, 2 dabs a tick. The grid is 1620² (the iPad 9 screen at fit). A tick = offer + batch + pinned core + dirty resample and readback + the presenter's image copy.
   - Results: median 3.55 / 3.17 / 3.07 ms over the first / middle / last third (pass A) and 3.04 / 2.91 / 3.09 ms (pass B). That is flat in the stroke's length and under a frame; at most 4.75 ms after the first tick.
   - The first tick, 10–22 ms, makes and uploads the textures: the app does that at touch-down, on the lane.
   - Compare L2's per-tick commit of the same stroke: 14.6 → 62.2 ms and rising.
-- **Still to do for L3:** wiring into the session, presenter and procedure, with edit boundaries off main. See NOTES.md on the branch.
+- **Wired into the app.**
+  - **Touch-down** (`StrokeCanvasView.beginLiquifyGesture` → `CanvasManager.beginLiquify(screen:)`): on main, the
+    grid's geometry only — the visible canvas plus one brush size, at the screen's pixels per point
+    (`liquifyScreen()`). The touch-down picture (`LiquifySession.touchDownPicture`, the cel as shown through its ink
+    and backing poses) and `liveBytes`' admission (`LiquifyLive.prepare`) run on the live lane before its first tick;
+    a refusal raises the notice and ends the stroke before any ink moves.
+  - **Each sample** (`holdLiquify`): main offers the dabs (`LiquifyLive.offer`) and asks `liquifyPictures`
+    (`LatestWins`) for a tick; the tick advances, makes the image and lands a `LiquifyFrame` the presenter draws on a
+    grid-sized surface scaled by `1/scale` (`presentHeldEdit`). Ticks asked for while one is in flight run as one.
+  - **Lift** (`commitLiquify`): main packs the samples and asks `liquifyLift` (its own `LatestWins`) for
+    `LiquifyProcedure.lift` — the full-resolution replay and the new cel picture (`committing`), both on the lane. The
+    landing on main checks the cel is still the one the gesture began on and registers **one undo step**; the
+    presenter keeps the last live picture until it lands. The lift is still L2's whole-window replay (L4 tiles it).
+  - **Deleted:** the per-tick procedure rebuild, `settlePendingLiquifyProcedure`, the `NSCondition` wait and the
+    `finishWhenPresented`/`didPresent` commit driving.
+- **Edit boundaries while a Liquify is held or lifting (ruling).** Main never waits for the lift. **Undo** takes the
+  Liquify back and the press is spent (the fill's rule, `takeBackDrawingFill`); its late answer cannot land. **Every
+  other edit** — a new stroke, a save, a video insert — is **refused out loud** (`.drawingSourceUnavailable`) and the
+  lift still lands; nothing is lost silently. A true input queue behind the lift is L4's or the owner's call. One
+  consequence: a save asked for by the app going to the background during a lift is refused and retried later.
+- **The pinned core under a selection (ruling; the owner's "the lasso edge is a wall").** The core is pinned only
+  while every dab's swept core (its core radius plus its travel) has stayed inside the selection clear of the wall's
+  1-point ramp (`LiquifyField.isClearOfWall`) — there the selection changes nothing, so pinning moves nothing the wall
+  holds. The first dab whose sweep reaches the ramp ends pinning for the gesture; from then on the batch, which
+  respects the wall, carries the grab. Tested both ways: inside a selection the dot stays under the pen exactly as
+  without one; dragged on past the wall, nothing reaches past it. **Open (field, L2's):** ink pushed into the wall
+  is squeezed into the 1-point ramp; on the half-resolution live grid no texel of the dot is left — the lift's
+  full-resolution picture is not yet compared (§9.3).
+- **Live vector ink is warped as pixels; the lift maps its points (decision, visible).** The live picture is the cel's
+  whole content in the region — vector ink included — warped as pixels, so the per-tick cost does not grow with the
+  ink. Consequence: until the lift, a vector line in the field's soft falloff stretches with the pixels (its edge
+  nearer the pen moves more), showing as a grey ghost a few pixels wide; the lift forward-maps the points and redraws
+  the line at its own width, crisp. Seen in `LiquifyUITests`' vector push (a line at 0.92 of the touch-down radius,
+  Release, simulator, Dec 5). If the owner objects, the per-tick vector path is: keep the live elements, apply each
+  tick's `field.slice` to the points its bounds touch and redraw that ink over the dirty rect on the warped backing.
+- **The nib ring (§7, L5 folded in).** `updateEraserFootprint` → `updateNibRing`, `eraserFootprintLayer` →
+  `nibRingLayer`; shown while a Liquify stroke is live on any layer, moved with each sample, hidden at lift and
+  cancel; the gesture trace (`liquify,<live frames>,0,0,<ring diameter>`) reports it.
+- **In the app, per tick at 5000² — MEASURED** (`LiquifyBench.testLiveTickThroughTheManagerAt5000Squared`, Release,
+  iPad (9th generation) simulator on this Mac, 2026-12-05; four runs of two passes each, at `cade829b` (runs 1–2) and
+  `941b1f39` (runs 3–4, which also time main's brush walk apart and the lift's landing by its callback); CPU 52 / 57 /
+  58 / 17 % idle at the runs' starts — the Mac was not quiet). The same stroke as above, fed a sample at a time at
+  120 Hz through `beginLiquify` → `holdLiquify` → `commitLiquify` on a 5000² raster cel seen whole (grid 1620²):
+  - **A picture, on the live lane** (the scheduler's own measure, whole ms): median per third of the stroke **5–10 ms
+    in every pass, flat in the stroke's length** (run 4: 6/6/6 and 6/6/6); means 6–13 ms. Single pictures reached
+    14–139 ms on the busy Mac; the dabs behind a late picture coalesce into the next, none is dropped. 82–83 pictures
+    for 84 dabs.
+  - **The first picture** — the touch-down picture, `liveBytes`' admission and the texture upload — is 84–229 ms, on
+    the lane; main does not wait for it.
+  - **Main, per sample** (`holdLiquify`): median **0.06–0.10 ms**. The worst sample of a second pass is 0.9–22 ms
+    (0–4 of 501 samples over 2 ms, inside the scheduler's submit, one-offs). The worst of a process's first pass,
+    74–128 ms, is `beginLiveEdit`'s `objectWillChange.send()` the first time anything publishes in the test process
+    (70 ms, then 0.7 ms — found with temporary probes in Debug); the app has published long before its first
+    Liquify.
+  - **Lift:** main's `commitLiquify` 0.3–1.2 ms; the replay and new cel picture on the lift's lane 102–141 ms; it
+    lands **106–117 ms** after the commit (runs 3–4), as **one undo step**.
+  - The core alone (`testLiveTickAt5000Squared`, interleaved with runs 1–2): median 3.4–5.9 ms. The rest of the
+    in-app tick is the image the presenter draws and the scheduler's hand-off.
+
 
 ## 9. Test plan
 
