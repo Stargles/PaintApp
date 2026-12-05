@@ -280,6 +280,21 @@ must merge first; L5 needs nothing else and can go any time.
   this stroke. L3's live lane (an incremental map, one batch per tick) is what brings it back under a frame. INFERRED: the
   iPad 9's A13 GPU is slower than this Mac's, so the crossover comes sooner there.
 
+### 8.2 L3 so far (2026-12-05) — the live lane's core, measured; not yet wired into the app
+
+- **`LiquifyLive`** (`Engine/Warp/LiquifyLive.swift`) is rule 5–6's lane:
+  - one map and one picture over the visible canvas at touch-down, at `min(1, screen px/pt)`;
+  - memory admitted once (`liveBytes`): 90 MiB on the iPad 9 screen, 144 MiB on a 2732×2048 screen, 46 MiB on a phone, the same for a 5000² and a 10000² canvas;
+  - each tick takes only the dabs offered since the last, as one batch (a late tick's dabs coalesce into the next; none dropped);
+  - it resamples only their footprint.
+- **The pinned core (binds §3 rule 4 for any incremental map).** Reading the old map once a tick wears in the exactly translated zone around the pen by about a texel a tick, and the error then compounds. MEASURED: 1 dab a tick, half resolution, a dot 114 texels behind the pen after 126 ticks, CPU and GPU alike. Widening the core alone changed nothing. Each tick now writes the core exactly from the grab invariant: the ink in the core is the touch-down core's ink carried by the follower's whole travel, so `M(y) = y − T` over the narrowest core seen. The live core is at least 4 grid texels (`minimumCore`). Result: 6×10⁻¹⁴ texels, fully opaque. Not applied under a selection, where the wall can stop part of the core (open).
+- **Per tick at 5000² — MEASURED.**
+  - Conditions: `LiquifyBench.testLiveTickAt5000Squared`, Release, iPad (9th generation) simulator on this Mac's GPU, 2026-12-05, CPU 77–79 % idle. The stroke is §8.1's: Round Soft 300, a 100 % grab over 1,500 px, 2 dabs a tick. The grid is 1620² (the iPad 9 screen at fit). A tick = offer + batch + pinned core + dirty resample and readback + the presenter's image copy.
+  - Results: median 3.55 / 3.17 / 3.07 ms over the first / middle / last third (pass A) and 3.04 / 2.91 / 3.09 ms (pass B). That is flat in the stroke's length and under a frame; at most 4.75 ms after the first tick.
+  - The first tick, 10–22 ms, makes and uploads the textures: the app does that at touch-down, on the lane.
+  - Compare L2's per-tick commit of the same stroke: 14.6 → 62.2 ms and rising.
+- **Still to do for L3:** wiring into the session, presenter and procedure, with edit boundaries off main. See NOTES.md on the branch.
+
 ## 9. Test plan
 
 Every assertion mutation-tested (break it, see red, restore), per AGENTS.md "the bar for done".
