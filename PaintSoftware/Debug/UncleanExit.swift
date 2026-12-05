@@ -82,14 +82,18 @@ struct UncleanExitWatch {
 
     static let queue = DispatchQueue(label: "paintapp.unclean-exit", qos: .utility)
 
+    /// **On the iPad always; on a simulator only under `-uiTestCrashWatch`** — a simulator run kills the app
+    /// on purpose all the time (every XCUITest that relaunches). One switch for the launch check *and* the
+    /// marks: an unarmed run that still wrote `foreground` left it for the next armed launch, which then
+    /// reported the other test's kill as this run's crash.
+    static let isArmed = !ProjectBackupManager.isSimulator
+        || ProcessInfo.processInfo.arguments.contains("-uiTestCrashWatch")
+
     /// Called once from `PaintApp.init`. Nothing touches disk on the caller; `reported` is called on main
     /// with the promoted file's URL after an unclean end.
     static func checkLaunch(watch: UncleanExitWatch = .standard, recordings: URL = ActionRecorder.directory,
                             reported: @escaping (URL) -> Void) {
-        // A simulator run kills the app on purpose all the time (every XCUITest that relaunches), so there
-        // it is armed only by `-uiTestCrashWatch`; on the iPad it is always on.
-        guard !ProjectBackupManager.isSimulator || ProcessInfo.processInfo.arguments.contains("-uiTestCrashWatch")
-        else { return }
+        guard isArmed else { return }
         queue.async {
             guard let url = watch.consumeLaunch(into: recordings) else { return }
             DispatchQueue.main.async { reported(url) }
@@ -109,7 +113,7 @@ struct UncleanExitWatch {
     }
 
     static func scenePhaseChanged(to phase: ScenePhase, watch: UncleanExitWatch = .standard) {
-        guard let mark = mark(for: phase) else { return }
+        guard isArmed, let mark = mark(for: phase) else { return }
         let app = UIApplication.shared
         var task = UIBackgroundTaskIdentifier.invalid
         task = app.beginBackgroundTask(withName: "unclean-exit-marker") {

@@ -15,14 +15,21 @@ import XCTest
 /// full-screen editor for every step).
 final class GuideUITests: PaintUITestCase {
 
-    /// An 11×11 patch of probes over the middle fifth of the paper — two-dimensional rather than a
-    /// single row, because a row that happens to lie along one of the grid's own horizontals reads
-    /// the line's colour end to end (which is exactly what the first version of this test did).
+    /// An 11×11 patch of probes over the middle of the paper no chrome covers — two-dimensional rather
+    /// than a single row, because a row that happens to lie along one of the grid's own horizontals
+    /// reads the line's colour end to end (which is exactly what the first version of this test did).
     /// The patch spans several 64 px cells on any canvas this app makes, and its step is well under
     /// a cell, so it lands both on lines and in the paper between them.
-    private func patch(_ canvas: XCUIElement) -> [RGB] {
-        stride(from: 0.4, through: 0.6, by: 0.02).flatMap { dy in
-            stride(from: 0.4, through: 0.6, by: 0.02).map { dx in probe(canvas, dx: dx, dy: dy) }
+    ///
+    /// **Measured, not the host's middle fifth**: upright on an iPad 9 the effect bar stands over the
+    /// host from about 0.36 down, so a fixed patch there read the bar's dark panel, not the paper.
+    private func patch(_ app: XCUIApplication, _ canvas: XCUIElement) -> [RGB] {
+        let visible = visiblePaperRect(app, in: canvas)
+        let top = visible.minY + visible.height * 0.1, bottom = visible.maxY - visible.height * 0.1
+        return (0...10).flatMap { yi in
+            (0...10).map { xi in
+                probe(canvas, dx: visible.midX - 0.1 + 0.02 * Double(xi), dy: top + (bottom - top) * Double(yi) / 10)
+            }
         }
     }
 
@@ -47,7 +54,7 @@ final class GuideUITests: PaintUITestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The canvas host")
 
         // 1.
-        let before = patch(canvas)
+        let before = patch(app, canvas)
         XCTAssertTrue(before.allSatisfy(\.isPaper), "PREMISE: bare paper over the middle before any effect: \(before)")
 
         // 2.
@@ -86,11 +93,11 @@ final class GuideUITests: PaintUITestCase {
         attachScreenshot(app, "1-grid-settings")
 
         // 5.
-        var after = patch(canvas)
+        var after = patch(app, canvas)
         let deadline = Date().addingTimeInterval(4)
         while Date() < deadline && !after.contains(where: \.isGuideBlue) {
             usleep(200_000)
-            after = patch(canvas)
+            after = patch(app, canvas)
         }
         let blue = after.filter(\.isGuideBlue).count, paper = after.filter(\.isPaper).count
         XCTAssertGreaterThan(blue, 0, "A grid line's blue must be on the paper somewhere in the patch: \(after)")
