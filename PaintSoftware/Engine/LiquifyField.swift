@@ -297,6 +297,16 @@ nonisolated final class LiquifyField {
     /// rasterises its wall from.
     var selectionSegments: [(a: CGPoint, b: CGPoint, error: CGFloat)] { selectionEdges.map { ($0.a, $0.b, $0.error) } }
 
+    /// **Whether the disc of `radius` about `center` lies inside the selection, clear of the wall's one-point ramp** —
+    /// where a dab moves points exactly as it would with no selection. True with no selection.
+    func isClearOfWall(_ center: CGPoint, radius: CGFloat) -> Bool {
+        guard selection != nil else { return true }
+        guard permits(center) else { return false }
+        return selectionEdges.allSatisfy { edge in
+            sqrt(StrokeGeometry.distanceSquared(from: center, toSegment: edge.a, edge.b)) - edge.error >= radius + 1
+        }
+    }
+
     private func selectionCoverage(_ point: CGPoint) -> CGFloat {
         guard selection != nil, let nearby = selectionBins[bin(point)] else { return 1 }
         let distance = nearby.reduce(CGFloat(1)) { value, index in

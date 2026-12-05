@@ -2420,7 +2420,7 @@ struct CanvasView: UIViewRepresentable {
             for overlay in orderedChrome { container.bringSubviewToFront(overlay) }
         }
 
-        private typealias StreamLiquifySource = (procedure: LiquifyProcedure, layerIndex: Int, layerID: UUID, celID: UUID)
+        private typealias StreamLiquifySource = (gesture: UUID, layerIndex: Int, layerID: UUID, celID: UUID)
 
         /// Transient sources enter at their layer before every blend, mask, effect and Guide.
         /// These values are frozen at mint time; no view or mutable cel crosses to the worker.
@@ -2435,7 +2435,7 @@ struct CanvasView: UIViewRepresentable {
                     bounds = bounds.union(source.bounds)
                 }
             }
-            for edit in canvasManager.liveCelContentEdits where edit.procedure?.isResolved != false {
+            for edit in canvasManager.liveCelContentEdits {
                 guard let index = canvasManager.layers.firstIndex(where: { $0.id == edit.layerID }),
                       let celIndex = canvasManager.displayedCelIndex(inLayer: index, atFrame: canvasManager.currentFrame),
                       canvasManager.layers[index].cels[celIndex].id == edit.celID else { continue }
@@ -2444,7 +2444,7 @@ struct CanvasView: UIViewRepresentable {
                 value.drawOverlays = edit.displaySource(placement: placement, canvasSize: size)
                 values[edit.layerID] = value
                 bounds = bounds.union(edit.displayedBounds(placement: placement))
-                if let procedure = edit.procedure { liquify = (procedure, index, edit.layerID, edit.celID) }
+                if let frame = edit.liquify { liquify = (frame.gesture, index, edit.layerID, edit.celID) }
             }
             if let fill = canvasManager.liveFill, let render = fill.render {
                 var value = values[fill.layerID] ?? PixelOps.CelDisplay()
@@ -2526,42 +2526,38 @@ struct CanvasView: UIViewRepresentable {
             let scale = CGAffineTransform(scaleX: size.width / (display.recipe.window?.frameSize.width ?? size.width),
                                           y: size.height / (display.recipe.window?.frameSize.height ?? size.height))
             let budget = canvasManager.frameBaker.budgetBytes
-            let procedure: LiquifyProcedure?
             let canPresent: (@MainActor () -> Bool)?
             if let source = sources.liquify,
                let sourceDisplay = sources.values[source.layerID],
                case .cel(let cel)? = display.recipe.leaves[source.layerIndex]?.content,
                cel.identity.celID == source.celID, cel.display?.identity == sourceDisplay.identity {
-                procedure = source.procedure
                 let project = canvasManager.projectID
                 let frame = display.recipe.frame
                 let layerID = source.layerID, celID = source.celID
-                let gesture = source.procedure.deformation.id
+                let gesture = source.gesture
                 // A prepared tick can show while the same gesture requests a newer one.
                 canPresent = { [weak self] in
                     guard let manager = self?.canvasManager, manager.projectID == project,
                           manager.currentFrame == frame,
-                          let edit = manager.requestedLiquifyEdit, edit.layerID == layerID, edit.celID == celID,
-                          edit.procedure?.deformation.id == gesture,
+                          let held = manager.heldLiquify, held.layerID == layerID, held.celID == celID,
+                          held.gesture == gesture,
                           let layer = manager.layers.firstIndex(where: { $0.id == layerID }),
                           let index = manager.displayedCelIndex(inLayer: layer, atFrame: frame) else { return false }
                     return manager.layers[layer].cels[index].id == celID
                 }
             } else {
-                procedure = nil
                 canPresent = nil
             }
             return WindowSurfaceView.Frame(window: display.core, placement: scale, draw: { cg in
-                guard let image = display.recipe.composite(budgetBytes: budget), procedure?.hasFailed != true else { return nil }
+                guard let image = display.recipe.composite(budgetBytes: budget) else { return nil }
                 PaddingCoverView.marginGrey.setFill()
                 cg.fill(CGRect(origin: .zero, size: display.core.size))
                 UIImage(cgImage: image, scale: 1, orientation: .up).draw(in:
                     display.buffer.offsetBy(dx: -display.core.minX, dy: -display.core.minY))
                 return display.core
             }, canPresent: canPresent, finished: { [weak self] shown in
-                guard shown else { procedure?.didReject(); return }
+                guard shown else { return }
                 self?.frontStreamDisplay()
-                procedure?.didPresent()
             })
         }
 

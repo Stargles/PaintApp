@@ -28,7 +28,8 @@ enum HeldEdit {
     /// window per cel the edit is on: a spanning Select (TODO (15)) holds one for every taken vector
     /// cel. Each cel's host draws its own over the base, punched out underneath.
     case celContent([LiveCelContentEdit])
-    /// A Liquify stroke prepares the next replacement while the host keeps its last ready picture.
+    /// A Liquify stroke: the live lane's last finished picture, shown while the next is made and while the lift
+    /// computes.
     case liquify(HeldLiquify)
     /// The adjustable fill's picture (TODO (157)), drawn by the cel's host over its own.
     case fill(CanvasManager.LiveFill)
@@ -155,7 +156,7 @@ enum HeldEdit {
         switch self {
         case .pose, .grade, .mask, .channel, .valueFill: return []
         case .celContent(let edits): return edits.map(\.layerID)
-        case .liquify(let held): return [held.requested.layerID]
+        case .liquify(let held): return [held.layerID]
         case .fill(let fill): return [fill.layerID]
         case .interpolation(let held): return [held.layerID]
         case .channelCurves, .groupPose: return []
@@ -333,8 +334,6 @@ extension CanvasManager {
     func liveCelContentEdit(onLayer layerID: UUID) -> LiveCelContentEdit? {
         liveCelContentEdits.first { $0.layerID == layerID }
     }
-    /// The exact Liquify request to settle at lift or an explicit edit boundary.
-    var requestedLiquifyEdit: LiveCelContentEdit? { liveEdit?.liquify?.requested }
 
     /// **Opens a hold the canvas has to cut its live picture around** — a fill's or an element edit's,
     /// whose host must keep drawing (`heldHostLayerIndices`). Publishes once, so the cut is made before
@@ -358,9 +357,8 @@ extension CanvasManager {
     /// which takes the picture down, and publishes once so it re-cuts without the hold's host.
     func endLiveEdit(beforeNotify: () -> Void = {}) {
         guard liveEdit != nil else { return }
-        if let procedure = requestedLiquifyEdit?.procedure {
-            MainActor.assumeIsolated { liquifyPictures.cancel() }
-            procedure.cancel()
+        if liveEdit?.liquify != nil {
+            MainActor.assumeIsolated { liquifyPictures.cancel(); liquifyLift.cancel() }
         }
         liveEdit = nil
         mirrorLiveEdit()

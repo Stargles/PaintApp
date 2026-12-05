@@ -226,6 +226,8 @@ final class VideoImportLogicTests: XCTestCase {
                 VideoImportStore.directoryOverride = staging
                 let manager = CanvasFixture.manager(layerCount: 1)
                 var allowsPixels = true
+                let liftGate = DispatchSemaphore(value: 0)
+                defer { liftGate.signal() }
                 if reason == "capacity" {
                     XCTAssertTrue(manager.addLayer())
                     let node = try XCTUnwrap(manager.addCompositorNode(op: .mix(.normal)))
@@ -257,12 +259,12 @@ final class VideoImportLogicTests: XCTestCase {
                                                         channels: .pressureOnly)
                         session.window = CGRect(x: 0, y: 0, width: 60, height: 48)
                         manager.holdLiquify(&session)
-                        let procedure = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-                        _ = procedure.resolve(session.elementsBefore)
-                        XCTAssertFalse(procedure.hasFailed, "PREMISE: the actual finish is ready before admission refuses")
-                        allowsPixels = false
+                        // The lift's lane is held, so the stroke is still lifting when the video is picked.
+                        let queue = DispatchQueue(label: "VideoImportLogicTests.lift")
+                        manager.liquifyLift = LatestWins(queue: queue)
+                        queue.async { liftGate.wait() }
                         manager.commitLiquify(session)
-                        XCTAssertTrue(procedure.isPending, "PREMISE: there is a real pending canvas edit")
+                        XCTAssertEqual(manager.heldLiquify?.lifting, true, "PREMISE: there is a real Liquify lift in flight")
                     }
                 } else {
                     try Data("ordinary file blocks the staging directory".utf8).write(to: staging)
@@ -287,7 +289,7 @@ final class VideoImportLogicTests: XCTestCase {
                 XCTAssertEqual(CelContentIdentity(manager.layers[active].cels[0]), identity)
                 XCTAssertTrue(manager.history.undoStack.isEmpty, "No failed creation consumes an undo step")
                 if reason == "settlement" {
-                    XCTAssertTrue(try XCTUnwrap(manager.requestedLiquifyEdit?.procedure).isPending)
+                    XCTAssertEqual(manager.heldLiquify?.lifting, true, "the refused insert leaves the lift alone")
                 } else if reason == "float" {
                     XCTAssertEqual(manager.floatingPiece?.kind, .move)
                     XCTAssertEqual(manager.floatingPiece?.targetLayerID, layers[active])

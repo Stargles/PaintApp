@@ -21,6 +21,11 @@ final class LiquifyRasterLogicTests: XCTestCase {
         manager.holdLiquify(&session)
         return session
     }
+    /// Waits on the main run loop until no Liquify stroke is held — its lift landed or was dropped.
+    private func waitForLift(_ manager: CanvasManager) {
+        let landed = NSPredicate { _, _ in manager.heldLiquify == nil }
+        wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 20)
+    }
     func testRasterGestureHoldsThenMovesBothPixelTiersAsOneUndo() throws {
         let manager = CanvasFixture.manager()
         let rasterImage = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
@@ -39,6 +44,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertTrue(manager.layers[0].cels[0].raster === sourceRaster, "preview leaves saved pixel tiers alone")
         XCTAssertTrue(manager.layers[0].cels[0].bakedImage === bakedSource)
         manager.commitLiquify(session)
+        waitForLift(manager)
         let after = try bytes(manager.layers[0].cels[0].raster.renderToUIImage().get())
         XCTAssertNotEqual(after, before, "the drawn rectangle moves")
         let green = stride(from: 0, to: after.count, by: 4).filter { after[$0 + 1] > 180 && after[$0] < 60 && after[$0 + 2] < 60 }.count
@@ -67,6 +73,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         manager.history.removeAll()
         let session = try held(manager, layer: 1)
         manager.commitLiquify(session)
+        waitForLift(manager)
         guard case .stroke(let moved) = canvas.elements[0], case .image(let kept) = canvas.elements[1] else { return XCTFail("typed objects remain editable") }
         XCTAssertNotEqual(moved.samples, ink.samples)
         XCTAssertEqual(kept.id, editable.id); XCTAssertEqual(kept.transform, editable.transform)
@@ -95,7 +102,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         let profile = ToolProfile(preset: TestBrushes.hardRound, size: 40, opacity: 1)
         XCTAssertNil(manager.beginLiquify(layerID: manager.layers[2].id, profile: profile, size: 40, seed: 7))
         XCTAssertEqual(manager.notice?.code, "cannotLiquifyDerivedFrame")
-        XCTAssertNil(manager.requestedLiquifyEdit)
+        XCTAssertNil(manager.heldLiquify)
         XCTAssertEqual(manager.layers[2].cels[0].interpolation?.contentFingerprint, recipe.contentFingerprint)
         XCTAssertTrue(manager.layers[2].cels[0].bakedImage === backingSource)
         XCTAssertNil(manager.history.undo(), "a refused gesture leaves no history")
@@ -103,41 +110,22 @@ final class LiquifyRasterLogicTests: XCTestCase {
                         "PREMISE: a keyframe on the same scene still liquifies")
     }
 
+    /// A lift that cannot be made (here: an under-declared source support the inverse cannot sample) is said, and
+    /// writes nothing — never a partial picture.
     @MainActor
-    func testRejectedPixelWindowKeepsThePresentedPaintAndDoesNotCommitAtLift() throws {
+    func testAFailedLiftIsSaidAndWritesNothing() throws {
         let manager = CanvasFixture.manager()
-        let before = image()
-        let beforeSource = try CanvasFixture.rasterSource(before)
+        let beforeSource = try CanvasFixture.rasterSource(image())
         manager.layers[0].cels[0].bakedImage = beforeSource
         manager.history.removeAll()
-        manager.onHeldPictureMoved = {}
         var session = try held(manager, layer: 0)
-        let good = try XCTUnwrap(manager.requestedLiquifyEdit)
-        let view = WindowSurfaceView(queue: DispatchQueue(label: "LiquifyRasterLogicTests.rejection"))
-        let first = expectation(description: "valid paint shown")
-        view.present(window: good.window, placement: .identity, draw: { good.drawWindow(into: $0) }, finished: { shown in
-            XCTAssertTrue(shown); good.procedure?.didPresent(); first.fulfill()
-        })
-        wait(for: [first], timeout: 10)
-        let priorSurface = try XCTUnwrap(view.layer.contents as? IOSurface)
-        // Deliberately under-declare the source support: an in-canvas inverse cannot be sampled.
         session.window = CGRect(x: 30, y: 20, width: 2, height: 2)
-        manager.holdLiquify(&session)
-        let bad = try XCTUnwrap(manager.requestedLiquifyEdit)
         manager.commitLiquify(session)
-        let rejected = expectation(description: "invalid draw rejected")
-        view.present(window: bad.window, placement: .identity, draw: { bad.drawWindow(into: $0) }, finished: { shown in
-            XCTAssertFalse(shown, "a failed inverse may not replace valid paint with a partial picture")
-            bad.procedure?.didReject(); rejected.fulfill()
-        })
-        wait(for: [rejected], timeout: 10)
-        XCTAssertTrue(bad.procedure?.hasFailed == true, "PREMISE: source support failed")
-        XCTAssertFalse(bad.procedure?.isPresented == true)
-        XCTAssertTrue((view.layer.contents as? IOSurface) === priorSurface, "the prior drawn paint remains on screen")
-        XCTAssertEqual(view.presentedCount, 1)
+        waitForLift(manager)
+        XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable", "the failure is said")
         XCTAssertTrue(manager.layers[0].cels[0].bakedImage === beforeSource)
         XCTAssertFalse(manager.history.canUndo)
-        XCTAssertNil(manager.liveCelContentEdits.first, "a rejected lift completes without waiting for a picture that cannot land")
+        XCTAssertNil(manager.liveCelContentEdits.first)
     }
 
     @MainActor
@@ -168,6 +156,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
                 XCTAssertNotEqual(CelContentIdentity(manager.layers[1].cels[0]), identity)
             }
             manager.commitLiquify(session)
+            waitForLift(manager)
             if change == "pixels" {
                 XCTAssertTrue(manager.history.canUndo, "a live frame must not reject a genuine pixel edit")
                 XCTAssertNotEqual(try bytes(try XCTUnwrap(manager.layers[1].cels[0].bakedImage?.resolveImage().get())), try bytes(try XCTUnwrap(original.bakedImage?.resolveImage().get())))
@@ -180,13 +169,13 @@ final class LiquifyRasterLogicTests: XCTestCase {
     }
 
     @MainActor
-    func testPosedHeldBackingMatchesCommittedPixelsThroughTheStreamRecipe() throws {
+    func testTheLivePictureOfAPosedRasterOrMixedCelIsTheCelAsShown() throws {
         try assertPosedWindow(mixed: false, pixels: true)
         try assertPosedWindow(mixed: true, pixels: true)
     }
 
     @MainActor
-    func testNativeInkWindowMatchesCommittedGeometryPoseThroughTheStreamRecipe() throws {
+    func testTheLivePictureOfPosedInkIsTheInkAsShown() throws {
         try assertPosedWindow(mixed: true, pixels: false)
     }
 
@@ -210,42 +199,6 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertEqual(placed.rect, rest.rect, "patch storage remains in the backing's own coordinates")
         XCTAssertEqual(try bytes(placed.image), try bytes(rest.image),
             "a layer placement changes the field's coordinates without moving the brush away from the backing")
-    }
-
-    func testRasterOnlyTranslatedWindowLeavesPaintOutsideItsActualFootprintUntouched() throws {
-        var cel = CanvasFixture.manager().layers[0].cels[0]
-        let source = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
-            UIColor.yellow.setFill(); ctx.fill(CGRect(x: 0, y: 10, width: 12, height: 12))
-            UIColor.green.setFill(); ctx.fill(CGRect(x: 20, y: 10, width: 12, height: 12))
-        }
-        cel.bakedImage = try CanvasFixture.rasterSource(source)
-        let shift = CGPoint(x: 20, y: 0)
-        let pose = PoseMap.affine(CGAffineTransform(translationX: shift.x, y: shift.y))
-        let placement = CelContentPlacement(ink: pose, backing: pose)
-        let window = CGRect(x: 20, y: 10, width: 12, height: 12)
-        let gesture = LiquifyDeformation(brush: TestBrushes.hardRound, size: 16, power: 0,
-            mode: .push, seed: 4, samples: StrokeSamples([VectorSample(x: 24, y: 16)], channels: .pressureOnly))
-        let procedure = LiquifyProcedure(deformation: gesture, selectedIDs: nil, poses: [:],
-            pixelSnapshot: try XCTUnwrap(CelPixelSnapshot(cel: cel)), window: window,
-            canvasSize: size, placement: placement)
-        let picture = try XCTUnwrap(procedure.contentPicture([]))
-        // Independent full-image translation: the yellow island is at the unposed window, while
-        // the green replacement belongs twenty pixels to its right.
-        let expected = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { _ in
-            source.draw(at: shift)
-        }
-        var accepted = false
-        let actual = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
-            source.draw(at: shift)
-            accepted = picture.draw(into: ctx.cgContext, content: CGRect(origin: .zero, size: size),
-                placement: placement, replacing: true)
-        }
-        XCTAssertTrue(accepted)
-        let a = try bytes(actual), b = try bytes(expected)
-        XCTAssertEqual(a, b, "an unchanged translated raster tick must not erase a second, unposed window")
-        let yellow = (15 * Int(size.width) + 25) * 4
-        XCTAssertEqual(Array(a[yellow..<(yellow + 4)]), [255, 255, 0, 255],
-            "paint outside the actual shown replacement remains visible")
     }
 
     @MainActor
@@ -277,93 +230,18 @@ final class LiquifyRasterLogicTests: XCTestCase {
         let unchanged = try XCTUnwrap(PixelOps.rasterize(cel: initialCel, canvasSize: size, memoize: false,
             derived: manager.derivedCelContent(for: initialCel, atFrame: manager.currentFrame, inheriting: initialPlacement.backing),
             pose: initialPlacement.backing))
-        var session = try held(manager, layer: 0)
-        session.window = CGRect(x: 3, y: 3, width: 57, height: 45)
-        manager.holdLiquify(&session)
-        let edit = try XCTUnwrap(manager.requestedLiquifyEdit)
-        let placement = manager.celContentPlacement(forLayerID: edit.layerID)
-        XCTAssertNotNil(placement.ink)
-        let footprint = edit.displayedBounds(placement: placement)
-        var source = PixelOps.CelDisplay()
-        source.drawOverlays = edit.displaySource(placement: placement, canvasSize: size)
-        let preview = try XCTUnwrap(manager.makeStreamDisplayRecipe(display: [edit.layerID: source], transientBounds: footprint))
-        let heldImage = try XCTUnwrap(preview.recipe.composite())
-        manager.commitLiquify(session)
-        let committed = try XCTUnwrap(manager.makeStreamDisplayRecipe(transientBounds: footprint))
-        XCTAssertEqual(preview.buffer, committed.buffer)
-        let committedImage = try XCTUnwrap(committed.recipe.composite())
-        let shown = try XCTUnwrap(edit.presentation(placement: placement))
-        let cel = manager.layers[0].cels[0]
-        let independent = try XCTUnwrap(PixelOps.rasterize(cel: cel, canvasSize: size, memoize: false,
-            derived: manager.derivedCelContent(for: cel, atFrame: manager.currentFrame, inheriting: placement.backing),
-            pose: placement.backing))
-        let actual = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
-            unchanged.draw(at: .zero)
-            shown.draw(into: ctx.cgContext, content: CGRect(origin: .zero, size: size), canvasSize: size)
-        }
-        for (name, image) in [("posed-host-held", actual), ("posed-host-committed", independent)] {
-            let attachment = XCTAttachment(image: image)
-            attachment.name = name + (mixed ? "-mixed" : "-raster")
-            attachment.lifetime = .keepAlways; add(attachment)
-        }
-        let hostA = try bytes(actual), hostB = try bytes(independent)
-        XCTAssertTrue(hostA == hostB,
-            "the actual held replacement over unchanged backing must equal the committed cel; differing channels: \(zip(hostA, hostB).filter { $0 != $1 }.count)")
-        let heldPicture = UIImage(cgImage: heldImage), committedPicture = UIImage(cgImage: committedImage)
-        for (name, picture) in [("posed-stream-held", heldPicture), ("posed-stream-committed", committedPicture)] {
-            let attachment = XCTAttachment(image: picture)
-            attachment.name = name + (mixed ? "-mixed" : "-raster"); attachment.lifetime = .keepAlways; add(attachment)
-        }
-        let a = try bytes(heldPicture), b = try bytes(committedPicture)
-        let differences = a.indices.filter { a[$0] != b[$0] }
-        XCTAssertTrue(differences.isEmpty,
-                      "the posed \(mixed ? "mixed" : "raster") stream picture must land exactly; differing channels: \(differences.count), first: \(differences.prefix(12)), max delta: \(differences.map { abs(Int(a[$0]) - Int(b[$0])) }.max() ?? 0)")
-    }
-
-    @MainActor
-    func testNewVectorPanelReplacementKeepsBackingFromAnOlderMixedWindow() throws {
-        let manager = CanvasFixture.manager(); manager.addVectorLayer()
-        let canvas = try XCTUnwrap(manager.layers[1].cels[0].vector)
-        let ink = VectorStroke(brush: TestBrushes.hardRound, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 4, opacity: 1,
-            samples: StrokeSamples([VectorSample(x: 18, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly))
-        canvas.addStroke(ink)
-        manager.layers[1].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
-        let original = try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[1].cels[0], canvasSize: size, memoize: false))
-        let session = try held(manager, layer: 1)
-        // This headless fixture prepares the requested window itself before compositing it.
-        let old = try XCTUnwrap(manager.requestedLiquifyEdit)
-        let oldRendered = try XCTUnwrap(old.presentation(placement: .identity))
-        manager.commitLiquify(session)
-        let beforePanel = canvas.elements
-        var afterPanel = beforePanel
-        guard case .stroke(var recolored) = afterPanel[0] else { return XCTFail("ink") }
-        recolored.color = CodableColor(red: 0, green: 0, blue: 1, alpha: 1)
-        afterPanel[0] = .stroke(recolored)
-        var panel = manager.beginElementEdit(layerID: manager.layers[1].id, celID: manager.layers[1].cels[0].id,
-            vectorCanvas: canvas, elementsBefore: beforePanel, rewriting: [ink.id], extreme: afterPanel)
-        manager.holdElementEdit(afterPanel, in: &panel)
-        let newer = try XCTUnwrap(manager.liveCelContentEdits.first)
-        let newRendered = try XCTUnwrap(newer.presentation(placement: .identity))
-        manager.recordElementEdit(panel, finalElements: afterPanel, label: .liquify)
-        let truth = try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[1].cels[0], canvasSize: size, memoize: false))
-        var pending = UnlandedInk()
-        pending.hold(.init(id: 1, version: 1, windowRect: oldRendered.window, replacing: oldRendered.footprint,
-            contents: .image(oldRendered.image)))
-        pending.hold(.init(id: 2, version: 2, windowRect: newRendered.window, replacing: newRendered.footprint,
-            contents: .image(newRendered.image)))
-        let plan = pending.displayPlan()
-        let root = UIView(frame: CGRect(origin: .zero, size: size))
-        let base = UIImageView(image: original); base.frame = root.bounds
-        let path = CGMutablePath(); path.addRect(root.bounds)
-        if let hole = plan.baseHole { path.addPath(hole) }
-        let mask = CAShapeLayer(); mask.frame = root.bounds; mask.fillRule = .evenOdd; mask.path = path
-        base.layer.mask = mask; root.addSubview(base)
-        for visible in plan.pictures {
-            let view = visible.picture.makeCanvasView(size: size, placement: .identity, level: 0)
-            visible.applyClip(to: view); root.addSubview(view)
-        }
-        let shown = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { root.layer.render(in: $0.cgContext) }
-        XCTAssertEqual(try bytes(shown), try bytes(truth), "newer vector-only replacement must carry the already-moved backing under its transparent areas")
+        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 40, opacity: 1)
+        let session = try XCTUnwrap(manager.beginLiquify(layerID: manager.layers[0].id, profile: profile, size: 40, seed: 7,
+            screen: (visible: CGRect(origin: .zero, size: size), pixelsPerPoint: 1)))
+        XCTAssertNotNil(session.placement.ink, "PREMISE: the layer is posed")
+        let live = try XCTUnwrap(session.live)
+        XCTAssertEqual(live.region, CGRect(origin: .zero, size: size))
+        let picture = try XCTUnwrap(session.touchDownPicture(for: live))
+        let expected = try bytes(unchanged)
+        XCTAssertEqual(picture.count, expected.count)
+        let worst = zip(picture, expected).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        XCTAssertLessThanOrEqual(worst, 1,
+            "the live lane starts from the \(mixed ? "mixed" : "raster") cel as the artist sees it through its pose")
     }
 
     func testPanelReplacementRedrawsBothTiersAcrossIndependentPoseWindows() throws {
@@ -572,20 +450,6 @@ final class LiquifyRasterLogicTests: XCTestCase {
     }
 
     @MainActor
-    func testPosedRasterRefusalPreservesLiquifyPixelsAndHistory() throws {
-        defer { CompositorBudget.budgetOverrideBytes = nil; PixelOps.clearRasterizeCache() }
-        let manager = try posedRasterRefusalFixture()
-        let original = manager.layers[0].cels[0]
-        let session = try held(manager, layer: 0)
-        XCTAssertNotNil(session.placement.backing, "PREMISE: the completed Liquify picture needs a posed raster window")
-        CompositorBudget.budgetOverrideBytes = 1
-        manager.commitLiquify(session)
-        XCTAssertTrue(manager.layers[0].cels[0].raster === original.raster)
-        XCTAssertTrue(manager.layers[0].cels[0].bakedImage === original.bakedImage)
-        XCTAssertEqual(manager.history.currentCost, 0, "a refused private replacement never lands pixels or an undo record")
-    }
-
-    @MainActor
     func testNestedBakeRefusalRestoresItsEntryStateAndPreservesPendingCrop() throws {
         defer { CompositorBudget.budgetOverrideBytes = nil; PixelOps.clearRasterizeCache() }
         let manager = try posedBakeRefusalFixture()
@@ -758,23 +622,6 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertTrue(manager.floatingPiece?.pieceImage === piece.pieceImage)
         XCTAssertEqual(manager.floatingPiece?.transform, piece.transform)
-    }
-
-    @MainActor
-    func testLiquifyFinalAllocationRefusalPreservesSourceAndHistory() throws {
-        defer { MemoryBudget.shared.availableOverrideBytes = nil }
-        let manager = CanvasFixture.manager()
-        manager.layers[0].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
-        manager.history.removeAll()
-        let source = manager.layers[0].cels[0]
-        let session = try held(manager, layer: 0)
-        XCTAssertNil(session.placement.backing, "PREMISE: the final allocation follows an unposed pixel picture")
-        MemoryBudget.shared.availableOverrideBytes = 1
-        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
-        JobClass.$outsideAJob.withValue(.later) { manager.commitLiquify(session) }
-        XCTAssertTrue(manager.layers[0].cels[0].raster === source.raster)
-        XCTAssertTrue(manager.layers[0].cels[0].bakedImage === source.bakedImage)
-        XCTAssertEqual(manager.history.currentCost, 0)
     }
 
     func testFrozenReplacementStampsOnlyRewrittenInkInsideTheWindow() throws {

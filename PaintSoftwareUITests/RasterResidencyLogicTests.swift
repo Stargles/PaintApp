@@ -1353,8 +1353,10 @@ final class RasterResidencyLogicTests: XCTestCase {
         XCTAssertEqual(manager.layers[layer].cels.map(CelContentIdentity.init), beforeIdentity)
     }
 
+    /// The lift's new cel picture refused by the pixels' owner (LIQUIFY.md §5): said, nothing written, nothing charged
+    /// past the refusal — and the next stroke, with room, lands as one undo step.
     @MainActor
-    func testRefusedLiquifyFinalSourceKeepsItsFinishAndPictureUntilOneSuccessfulRetry() throws {
+    func testARefusedLiftSourceIsSaidAndTheNextLiftWithRoomLands() throws {
         let size = CGSize(width: 64, height: 64)
         let bytes = 64 * 64 * 4
         var refusing = false
@@ -1372,42 +1374,27 @@ final class RasterResidencyLogicTests: XCTestCase {
         let before = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(
             XCTUnwrap(source.resolveImage().get().cgImage), width: 64, height: 64))
         let profile = ToolProfile(preset: TestBrushes.hardRound, size: 40, opacity: 1)
-        var session = try XCTUnwrap(manager.beginLiquify(layerID: manager.layers[0].id,
-            profile: profile, size: 40, seed: 7))
-        session.samples = StrokeSamples([VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly)
-        session.window = CGRect(x: 0, y: 0, width: 60, height: 48)
-        manager.holdLiquify(&session)
-        let procedure = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-        _ = procedure.resolve(session.elementsBefore)
-        XCTAssertFalse(procedure.hasFailed)
-        refusing = true
-        manager.commitLiquify(session)
-        XCTAssertTrue(procedure.isPending)
-        let refusedBytes = owner.usage.chargedBytes
-        for _ in 0..<3 {
-            XCTAssertFalse(manager.beginCanvasEdit())
-            XCTAssertTrue(procedure.isPending)
-            XCTAssertTrue(manager.requestedLiquifyEdit?.procedure === procedure)
-            XCTAssertEqual(CelContentIdentity(manager.layers[0].cels[0]), original)
-            XCTAssertTrue(manager.history.undoStack.isEmpty && manager.history.redoStack.isEmpty)
-            XCTAssertEqual(owner.usage.chargedBytes, refusedBytes)
+        func lift() throws {
+            var session = try XCTUnwrap(manager.beginLiquify(layerID: manager.layers[0].id,
+                profile: profile, size: 40, seed: 7))
+            session.samples = StrokeSamples([VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly)
+            session.window = CGRect(x: 0, y: 0, width: 60, height: 48)
+            manager.holdLiquify(&session)
+            manager.commitLiquify(session)
+            let landed = NSPredicate { _, _ in manager.heldLiquify == nil }
+            wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 20)
         }
-        XCTAssertEqual(procedure.resolutionCount, 1, "Refusal must retain the same completed picture")
-        XCTAssertEqual(manager.notice?.kind, .drawingSourceUnavailable)
+        refusing = true
+        try lift()
+        XCTAssertEqual(manager.notice?.kind, .drawingSourceUnavailable, "a refused lift is said")
+        XCTAssertEqual(CelContentIdentity(manager.layers[0].cels[0]), original, "and writes nothing")
+        XCTAssertTrue(manager.history.undoStack.isEmpty && manager.history.redoStack.isEmpty)
         refusing = false
-        let prepared = try XCTUnwrap(manager.prepareCanvasEdit())
-        XCTAssertEqual(CelContentIdentity(manager.layers[0].cels[0]), original)
-        XCTAssertTrue(procedure.isPending)
-        XCTAssertTrue(prepared.commit())
-        XCTAssertFalse(procedure.isPending)
-        XCTAssertNil(manager.liveCelContentEdits.first)
+        try lift()
         XCTAssertEqual(manager.history.undoStack.map(\.label), [.liquify])
         let after = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(
             XCTUnwrap(manager.layers[0].cels[0].raster.renderToUIImage().get().cgImage), width: 64, height: 64))
-        XCTAssertNotEqual(after, before, "The successful retry must land the actual moved red picture")
-        procedure.didPresent()
-        procedure.didPresent()
-        XCTAssertEqual(manager.history.undoStack.count, 1)
+        XCTAssertNotEqual(after, before, "the lift with room lands the actual moved red picture")
         XCTAssertEqual(manager.history.undo(), .liquify)
         XCTAssertEqual(try CoreGraphicsCompositor.premultipliedBytes(
             XCTUnwrap(manager.layers[0].cels[0].raster.renderToUIImage().get().cgImage), width: 64, height: 64), before)
@@ -1417,32 +1404,12 @@ final class RasterResidencyLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(owner.usage.admittedBytes, owner.budgetBytes)
     }
 
-    func testUnchangedLiquifyFinishesOnceAndCancelledPreparedGenerationCannotLand() throws {
+    func testAGestureThatMovesNothingLiftsToNothing() throws {
         let deformation = LiquifyDeformation(brush: TestBrushes.hardRound, size: 16, power: 0,
             mode: .push, seed: 1, samples: StrokeSamples(channels: .captured))
         let procedure = LiquifyProcedure(deformation: deformation, selectedIDs: nil, poses: [:])
-        var finishes = 0
-        procedure.finishWhenPresented { resolved, _ in
-            XCTAssertTrue(resolved.changed.isEmpty)
-            XCTAssertTrue(resolved.fieldIsEmpty)
-            return { finishes += 1 }
-        }
-        XCTAssertTrue(procedure.settlePending([]))
-        XCTAssertFalse(procedure.isPending, "An unchanged gesture still releases its finish owner")
-        XCTAssertEqual(finishes, 1)
-        procedure.didPresent()
-        XCTAssertEqual(finishes, 1)
-        let cancelled = LiquifyProcedure(deformation: deformation, selectedIDs: nil, poses: [:])
-        cancelled.finishWhenPresented { _, _ in { finishes += 10 } }
-        var staged: [UUID: Cel] = [:]
-        let prepared = try XCTUnwrap(cancelled.preparePending([], staging: &staged))
-        XCTAssertTrue(prepared.isCurrent())
-        cancelled.cancel()
-        XCTAssertFalse(prepared.isCurrent())
-        prepared.commit()
-        cancelled.didPresent()
-        XCTAssertEqual(finishes, 1, "A prepared finish cannot land after cancellation changes its generation")
-        XCTAssertFalse(cancelled.isPending)
+        guard case .unchanged = procedure.lift([], oldRaster: CanvasFixture.manager().layers[0].cels[0].raster, holdsInk: false)
+        else { return XCTFail("an empty field writes nothing and makes no history") }
     }
 
     @MainActor

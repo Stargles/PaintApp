@@ -40,6 +40,9 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
     /// Push: where the follower stood at touch-down, and the narrowest grab core it has had since (field space).
     private var touchDown: CGPoint?
     private var narrowestCore = CGFloat.infinity
+    /// Push with a selection: a dab's swept core has touched the wall's ramp, so the core is no longer a pure
+    /// translation of the touch-down ink and is left to the batch for the rest of the gesture.
+    private var wallReached = false
 
     private let lock = NSLock()
     private var pending: (field: LiquifyField, range: Range<Int>)?
@@ -47,11 +50,13 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
 
     private let engine: MetalWarpEngine?
     private let map: WarpMap
-    private var source: [UInt8]
+    private var source: [UInt8] = []
     private var sourceTexture: MTLTexture?
     private var output: MTLTexture?
-    private var picture: [UInt8]
-    private let grant: MemoryBudget.Grant
+    private var picture: [UInt8] = []
+    /// The live peak, admitted once by `prepare` on the lane (SCHEDULER.md rule 5); held for the gesture's life by
+    /// this object and by every picture it hands the presenter.
+    private(set) var grant: MemoryBudget.Grant?
 
     /// Bytes a live gesture holds on a grid of `texels`: the touch-down picture (bytes and texture), the result
     /// (texture and bytes), the image a tick hands the presenter and the presenter's two surfaces (4 bytes a texel
@@ -65,29 +70,47 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
         return (region, min(1, pixelsPerPoint))
     }
 
-    /// `picture` is the cel's content over `region` at `scale` (premultiplied RGBA8, `width`×`height`); `bridge`
-    /// carries a canvas point to the field. Nil when the memory manager refuses the live peak or the bridge cannot
-    /// be inverted — the caller says so before any ink moves.
-    init?(region: CGRect, scale: CGFloat, picture: [UInt8], bridge: PoseMap?,
-          engine: MetalWarpEngine? = MetalWarpEngine.shared) {
+    /// **The gesture's geometry, at touch-down on main**: the grid over `region` at `scale` and how a grid texel
+    /// reaches the field (`bridge` carries a canvas point to the field). Pointer work only — nothing is admitted or
+    /// allocated for the picture until `prepare` runs on the lane. Nil when the region is empty or the bridge cannot
+    /// be inverted.
+    init?(region: CGRect, scale: CGFloat, bridge: PoseMap?, engine: MetalWarpEngine? = MetalWarpEngine.shared) {
         let width = max(1, Int((region.width * scale).rounded(.up)))
         let height = max(1, Int((region.height * scale).rounded(.up)))
-        guard picture.count == width * height * 4,
-              let grant = MemoryBudget.shared.admit(Self.liveBytes(texels: width * height)) else { return nil }
         let toCanvas = CGAffineTransform(a: 1 / scale, b: 0, c: 0, d: 1 / scale, tx: region.minX, ty: region.minY)
         let carry = PoseMap(toCanvas).concatenating(bridge ?? .identity)
-        guard let space = LiquifyDabs.Space(bridge: carry),
+        guard !region.isNull, !region.isEmpty, scale > 0, let space = LiquifyDabs.Space(bridge: carry),
               let map = WarpMap(rect: CGRect(x: 0, y: 0, width: width, height: height)) else { return nil }
         let o = space.field(.zero) ?? .zero
         let ax = space.field(CGPoint(x: 1, y: 0)) ?? o, ay = space.field(CGPoint(x: 0, y: 1)) ?? o
         self.fieldPerTexel = max(hypot(ax.x - o.x, ax.y - o.y), hypot(ay.x - o.x, ay.y - o.y))
         self.region = region; self.scale = scale; self.width = width; self.height = height
         self.space = space
-        self.grant = grant
         self.engine = engine
+        self.map = map
+    }
+
+    /// The geometry and the touch-down picture at once (tests and the bench). Nil when either is refused.
+    convenience init?(region: CGRect, scale: CGFloat, picture: [UInt8], bridge: PoseMap?,
+                      engine: MetalWarpEngine? = MetalWarpEngine.shared) {
+        self.init(region: region, scale: scale, bridge: bridge, engine: engine)
+        guard prepare(picture: picture) else { return nil }
+    }
+
+    /// Whether `prepare` has admitted the live peak and holds the touch-down picture.
+    var isPrepared: Bool { grant != nil }
+
+    /// **The touch-down picture, on the lane** — the first tick's work: admits the live peak once from the memory
+    /// manager and keeps `picture` (the cel's content over `region` at `scale`, premultiplied RGBA8,
+    /// `width`×`height`) as the source every tick resamples. False when the manager refuses the peak or the bytes
+    /// are the wrong size — the caller says so before any ink moves.
+    func prepare(picture: [UInt8]) -> Bool {
+        guard grant == nil, picture.count == width * height * 4,
+              let grant = MemoryBudget.shared.admit(Self.liveBytes(texels: width * height)) else { return false }
+        self.grant = grant
         self.source = picture
         self.picture = picture
-        self.map = map
+        return true
     }
 
     // MARK: The touch side
@@ -120,6 +143,7 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
     /// the GPU nor the CPU path could apply them (the picture is then as it was).
     @discardableResult
     func advance() -> CGRect? {
+        guard isPrepared else { return nil }
         lock.lock()
         let next = pending
         pending = nil
@@ -144,6 +168,7 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
 
     /// The picture as the last tick left it: premultiplied RGBA8, `width`×`height`, a copy the presenter owns.
     func image() -> CGImage? {
+        guard isPrepared else { return nil }
         let data = picture.withUnsafeBytes { Data($0) } as CFData
         guard let provider = CGDataProvider(data: data) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
@@ -205,14 +230,23 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
     /// The batch reaches the same value by reading the old map bilinearly, which is exact only where the old map is a
     /// translation across the read's stencil — so each read wears the exact zone in by about a texel, and after a few
     /// ticks the error reaches the pen and compounds (MEASURED: 114 texels over 126 ticks, `LiquifyLiveLogicTests`).
-    /// Writing the core from `T` each tick restores it. A selection's wall can stop part of the core, so with a
-    /// selection the core is left to the batch.
+    /// Writing the core from `T` each tick restores it.
+    ///
+    /// **With a selection the lasso edge is a wall** (owner, Dec 4, Q3): the core is pinned only while every dab's swept
+    /// core has stayed inside the selection clear of the wall's ramp — there the selection changes nothing, so the core
+    /// is exactly the touch-down ink translated by `T`, and pinning it moves nothing the wall holds. The first dab whose
+    /// core reaches the ramp ends pinning for the gesture: from then on the wall stops part of the grab, and the batch
+    /// alone (which respects the wall) carries it.
     private func pinCore(_ field: LiquifyField) -> Bool {
-        guard field.mode == .push, field.selection == nil, let first = field.steps.first, let last = field.steps.last
+        guard field.mode == .push, !wallReached, let first = field.steps.first, let last = field.steps.last
         else { return true }
         if touchDown == nil { touchDown = first.center }
-        for step in field.steps { narrowestCore = min(narrowestCore, field.core(radius: step.radius)) }
-        guard let touchDown else { return true }
+        for step in field.steps {
+            let core = field.core(radius: step.radius)
+            narrowestCore = min(narrowestCore, core)
+            if !field.isClearOfWall(step.center, radius: core + hypot(step.travel.x, step.travel.y)) { wallReached = true }
+        }
+        guard !wallReached, let touchDown else { return true }
         let pen = CGPoint(x: last.center.x + last.travel.x, y: last.center.y + last.travel.y)
         let travel = CGPoint(x: pen.x - touchDown.x, y: pen.y - touchDown.y)
         let radius = narrowestCore - fieldPerTexel

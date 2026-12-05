@@ -93,14 +93,13 @@ struct LiveCelContentEdit {
     var elements: [VectorElement]
     /// Moves on every tick, so a host can tell a picture it has shown from one it has not.
     var tick = 0
-    /// One complete procedural value owns the matching field, selection and shown-space poses.
-    /// The window host asks for a picture; it does not interpret brush displacement data.
-    var procedure: LiquifyProcedure? = nil
+    /// A Liquify tick's finished picture (`LiquifyFrame`): the window is the live region and the picture is ready —
+    /// the host draws it and never computes it.
+    var liquify: LiquifyFrame? = nil
 
     /// A complete cel value shared by the host and composite; each renderer keeps native ink
     /// separate from sampled backing until the final window draw.
     func contentPicture() -> CelContentPicture? {
-        if let procedure { return procedure.contentPicture(elements) }
         let shown = picture()
         let references = Set(shown.elements.compactMap { $0.stream }.filter(\.rendersInPlace).map(\.id))
         let frozen = vectorCanvas?.freezeDisplay(referenceIDs: references,
@@ -111,7 +110,7 @@ struct LiveCelContentEdit {
     }
 
     func presentation(placement: CelContentPlacement) -> CelContentPicture.RenderedWindow? {
-        if let procedure { return procedure.presentation(elements, placement: placement) }
+        if let liquify { return liquify.placement == placement ? liquify.picture : nil }
         return contentPicture()?.rendered(placement: placement, scale: 1)
     }
 
@@ -123,8 +122,9 @@ struct LiveCelContentEdit {
     }
 
     func replacementFootprint(placement: CelContentPlacement) -> CGPath {
-        CelContentPicture.footprint(inkWindow: vectorCanvas == nil ? nil : procedure?.resolvedWindow ?? window, inkPose: placement.ink,
-            backingWindow: pixelSnapshot == nil ? nil : procedure?.backingWindow ?? window,
+        if let liquify { return liquify.picture.footprint }
+        return CelContentPicture.footprint(inkWindow: vectorCanvas == nil ? nil : window, inkPose: placement.ink,
+            backingWindow: pixelSnapshot == nil ? nil : window,
             backingPose: placement.backing)
     }
 
@@ -141,8 +141,7 @@ struct LiveCelContentEdit {
     }
 
     func picture() -> (elements: [VectorElement], rewriting: Set<UUID>) {
-        let shown = procedure?.picture(elements) ?? elements
-        return (shown, procedure?.poses.isEmpty == false ? Set(shown.map(\.id)) : rewriting)
+        (elements, rewriting)
     }
 }
 

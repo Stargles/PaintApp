@@ -8,10 +8,11 @@ import UIKit
 /// own dabs', coalescing drops nothing, the memory is the screen's — and the risk §11 names: a map read once a tick
 /// must still keep the grabbed ink under the pen over a long stroke.
 final class LiquifyLiveLogicTests: XCTestCase {
-    private func gesture(_ brush: Brush = BrushLibrary.roundSoft, size: CGFloat, points: [CGPoint]) -> LiquifyDeformation {
+    private func gesture(_ brush: Brush = BrushLibrary.roundSoft, size: CGFloat, points: [CGPoint],
+                         selection: CGPath? = nil) -> LiquifyDeformation {
         LiquifyDeformation(brush: brush, size: size, power: 1, mode: .push, seed: 11,
                            samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly),
-                           selection: nil)
+                           selection: selection)
     }
 
     private func dabs(_ gesture: LiquifyDeformation) -> [(BrushStamper.BakedDab, CGPoint)] {
@@ -25,7 +26,7 @@ final class LiquifyLiveLogicTests: XCTestCase {
     }
 
     private func emptyField(_ gesture: LiquifyDeformation) -> LiquifyField {
-        LiquifyField(mode: gesture.mode, power: gesture.power, selection: nil, texture: gesture.brush.texture)
+        LiquifyField(mode: gesture.mode, power: gesture.power, selection: gesture.selectionPath, texture: gesture.brush.texture)
     }
 
     private func line(from a: CGPoint, to b: CGPoint, every spacing: CGFloat = 2) -> [CGPoint] {
@@ -141,22 +142,54 @@ final class LiquifyLiveLogicTests: XCTestCase {
     /// texel still at least half opaque. MEASURED with `LiquifyLive.pinCore`: 6×10⁻¹⁴ texels, fully opaque; without
     /// it, 114 texels by tick 126 (the bilinear read wears the exact zone in a texel a tick).
     func testLiveGrabKeepsTheDotUnderThePenOverALongStroke() throws {
+        for (name, run) in try dragDot(selection: nil) {
+            XCTAssertLessThan(run.trail, 0.5, "\(name): the grabbed dot slipped off the pen")
+            XCTAssertGreaterThanOrEqual(run.weakest, 128, "\(name): the grabbed dot faded under the pen")
+        }
+    }
+
+    /// The lasso edge is a wall (owner, Dec 4, Q3): inside a selection whose wall the grab never reaches, the core is
+    /// pinned exactly as without one — the dot stays under the pen.
+    func testLiveGrabInsideASelectionKeepsTheDotUnderThePen() throws {
+        let selection = CGPath(rect: CGRect(x: 60, y: 40, width: 1060, height: 270), transform: nil)
+        for (name, run) in try dragDot(selection: selection) {
+            XCTAssertLessThan(run.trail, 0.5, "\(name): the grabbed dot slipped off the pen inside the selection")
+            XCTAssertGreaterThanOrEqual(run.weakest, 128, "\(name): the grabbed dot faded under the pen")
+        }
+    }
+
+    /// …and where the pen drags the dot at the wall, the wall holds it: nothing reaches past the selection's edge, so
+    /// the live picture outside the selection stays exactly as it was (clear).
+    func testLiveGrabStopsAtTheSelectionWall() throws {
+        let wall: CGFloat = 600
+        let selection = CGPath(rect: CGRect(x: 60, y: 40, width: wall - 60, height: 270), transform: nil)
+        for (name, run) in try dragDot(selection: selection) {
+            XCTAssertEqual(run.inkPastWall, 0, "\(name): ink crossed the lasso edge")
+            XCTAssertLessThan(run.lastDot.x, wall, "\(name): the dot was held inside the selection")
+        }
+    }
+
+    /// Drags a dot 900 points with a 120-point Round Soft push, one dab a tick, on the CPU reference and the GPU; for
+    /// each, the dot's worst distance off the pen (grid texels), its weakest peak, where it ended (canvas points) and
+    /// how much alpha lies right of x = 600 (canvas) in the final picture.
+    private func dragDot(selection: CGPath?) throws
+        -> [(String, (trail: CGFloat, weakest: Int, lastDot: CGPoint, inkPastWall: Int))] {
         let region = CGRect(x: 40, y: 20, width: 1100, height: 300)
         let scale: CGFloat = 0.5
         let start = CGPoint(x: 141, y: 171), end = CGPoint(x: 1041, y: 171)
-        let definition = gesture(size: 120, points: line(from: start, to: end))
+        let definition = gesture(size: 120, points: line(from: start, to: end), selection: selection)
         let all = dabs(definition)
         let width = 550, height = 150
         func grid(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - region.minX) * scale, y: (p.y - region.minY) * scale) }
         let at = grid(start)
         let picture = dot(width: width, height: height, at: Int(at.x), Int(at.y))
+        var runs: [(String, (trail: CGFloat, weakest: Int, lastDot: CGPoint, inkPastWall: Int))] = []
         for (name, engine) in engines {
             let live = try XCTUnwrap(LiquifyLive(region: region, scale: scale, picture: picture, bridge: nil, engine: engine))
             XCTAssertEqual(live.width, width); XCTAssertEqual(live.height, height)
             let field = emptyField(definition)
-            var worst: CGFloat = 0, trail: CGFloat = 0, weakest = 255
-            var trace: [String] = [] // printed for a failing run
-            for (k, dab) in all.enumerated() {
+            var trail: CGFloat = 0, weakest = 255
+            for dab in all {
                 field.append([dab])
                 live.offer(field)
                 XCTAssertNotNil(live.advance())
@@ -164,23 +197,22 @@ final class LiquifyLiveLogicTests: XCTestCase {
                 let pen = grid(CGPoint(x: last.center.x + last.travel.x, y: last.center.y + last.travel.y))
                 let bytes = live.pictureBytes
                 let c = centroid(bytes, width: width, height: height)
-                var peak = (alpha: UInt8(0), at: CGPoint.zero)
-                for y in 0..<height { for x in 0..<width where bytes[(y * width + x) * 4 + 3] > peak.alpha {
-                    peak = (bytes[(y * width + x) * 4 + 3], CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5))
-                } }
-                worst = max(worst, hypot(peak.at.x - pen.x, peak.at.y - pen.y))
-                weakest = min(weakest, Int(peak.alpha))
+                var peak = UInt8(0)
+                for k in stride(from: 3, to: bytes.count, by: 4) where bytes[k] > peak { peak = bytes[k] }
+                weakest = min(weakest, Int(peak))
                 trail = max(trail, hypot(c.x - pen.x, c.y - pen.y))
-                if k < 4 || k % 20 == 0 {
-                    trace.append(String(format: "k=%d site=(%.1f,%.1f) from=(%.1f,%.1f) pen=(%.2f,%.2f) dot=(%.2f,%.2f)", k,
-                                        dab.1.x, dab.1.y, last.center.x, last.center.y, pen.x, pen.y, c.x, c.y))
-                }
             }
-            print("LIQUIFY LIVE TRACE \(name) start=\(start) dotAt=\(at)\n" + trace.joined(separator: "\n"))
-            print("LIQUIFY LIVE PEN \(name) ticks=\(all.count) peakOffPenTexels=\(worst) weakestPeakAlpha=\(weakest) centroidOffPenTexels=\(trail)")
-            XCTAssertLessThan(trail, 0.5, "\(name): the grabbed dot slipped off the pen")
-            XCTAssertGreaterThanOrEqual(weakest, 128, "\(name): the grabbed dot faded under the pen")
+            let bytes = live.pictureBytes
+            let c = centroid(bytes, width: width, height: height)
+            let wallTexel = Int(((600 - region.minX) * scale).rounded(.up))
+            var past = 0
+            for y in 0..<height { for x in wallTexel..<width { past += Int(bytes[(y * width + x) * 4 + 3]) } }
+            let lastDot = CGPoint(x: c.x / scale + region.minX, y: c.y / scale + region.minY)
+            print("LIQUIFY LIVE PEN \(name) selection=\(selection != nil) ticks=\(all.count) centroidOffPenTexels=\(trail) "
+                  + "weakestPeakAlpha=\(weakest) lastDot=\(lastDot) alphaPast600=\(past)")
+            runs.append((name, (trail, weakest, lastDot, past)))
         }
+        return runs
     }
 
     // MARK: Memory follows the screen

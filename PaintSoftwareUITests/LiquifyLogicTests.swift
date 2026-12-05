@@ -190,45 +190,6 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(try encoder.encode(unchanged), try encoder.encode(distant), "distant geometry and brush phase must remain identical")
     }
 
-    func testLocalReshapePreviewWindowCoversAllChangedPaintedPixels() throws {
-        var brush = BrushLibrary.streaky
-        brush.modulations = BrushModulations(); brush.dab.spacing = 0.8
-        let ink = VectorStroke(brush: brush, color: CodableColor(red: 1, green: 0.2, blue: 0.1, alpha: 1), size: 24, opacity: 1,
-            samples: StrokeSamples(points: dense(CGPoint(x: 32, y: 96), CGPoint(x: 992, y: 96))))
-        let original: [VectorElement] = [.stroke(ink)]
-        let definition = gesture(points: [CGPoint(x: 300, y: 96), CGPoint(x: 300, y: 128)])
-        let field = LiquifyField(definition)
-        let moved = VectorWarp.mapping(original, through: field)
-        let size = CGSize(width: 1024, height: 256)
-        let beforeImage = (try XCTUnwrap(VectorCanvas(size: size, elements: original).render()))
-        let afterImage = (try XCTUnwrap(VectorCanvas(size: size, elements: moved).render()))
-        let before = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(beforeImage.cgImage)))
-        let after = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(afterImage.cgImage)))
-        // Even a correctly padded local spine window cannot cover a later native-dab phase change.
-        let local = field.bounds.insetBy(dx: -40, dy: -40)
-        var outside = 0
-        for y in 0..<256 { for x in 0..<1024 where !local.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)) {
-            let i = (y * 1024 + x) * 4
-            if before[i + 3] != after[i + 3] { outside += 1 }
-        } }
-        print("LIQUIFY PAINTED PHASE outsideLocalChanged=\(outside) fieldBounds=\(field.bounds)")
-        for (name, image) in [("before", beforeImage), ("after", afterImage)] {
-            let attachment = XCTAttachment(image: image); attachment.name = "liquify-long-patterned-target-" + name
-            attachment.lifetime = .keepAlways; add(attachment)
-        }
-        XCTAssertGreaterThan(outside, 0, "PREMISE: normal brush rewalking changes ink beyond the field window")
-        let procedure = LiquifyProcedure(deformation: definition, selectedIDs: nil, poses: [:],
-            window: field.bounds, canvasSize: size)
-        let preview = try XCTUnwrap(procedure.presentation(original, placement: .identity))
-        XCTAssertGreaterThan(preview.window.width, local.width, "the held window must cover the whole changed stroke")
-        let reconstructed = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { context in
-            beforeImage.draw(at: .zero)
-            preview.draw(into: context.cgContext, content: CGRect(origin: .zero, size: size), canvasSize: size)
-        }
-        XCTAssertEqual(try CanvasFixture.rgbaBytes(XCTUnwrap(reconstructed.cgImage)), after,
-            "the actually presented replacement must equal the complete normal-rendered committed stroke")
-    }
-
     private func rendered(_ stroke: VectorStroke, size: CGSize = CGSize(width: 192, height: 160)) throws -> [UInt8] {
         let image = try XCTUnwrap(VectorCanvas(size: size, elements: [.stroke(stroke)]).render())
         return try XCTUnwrap(CanvasFixture.rgbaBytes(XCTUnwrap(image.cgImage)))
@@ -306,19 +267,6 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertNotEqual(moved.effectiveWalk?.samples, baked.effectiveWalk?.samples)
         let restored = try JSONDecoder().decode(VectorStroke.self, from: JSONEncoder().encode(moved))
         XCTAssertEqual(try rendered(restored), try rendered(moved))
-    }
-
-    /// A live preview is an answer (TODO 13): a full-stroke rewalk window larger than the compositor's
-    /// texture budget is still made — charged to `MemoryBudget`, never refused by a side cap.
-    func testExpandedNormalStrokePreviewIsMadePastTheTextureBudget() throws {
-        let ink = stroke([CGPoint(x: 20, y: 64), CGPoint(x: 900, y: 64)])
-        let definition = gesture(points: [CGPoint(x: 64, y: 64), CGPoint(x: 64, y: 94)])
-        let procedure = LiquifyProcedure(deformation: definition, selectedIDs: nil, poses: [:],
-            window: CGRect(x: 40, y: 40, width: 60, height: 60), canvasSize: CGSize(width: 1024, height: 256))
-        CompositorBudget.budgetOverrideBytes = 1
-        defer { CompositorBudget.budgetOverrideBytes = nil }
-        XCTAssertNotNil(procedure.presentation([.stroke(ink)], placement: .identity), "the preview is made")
-        XCTAssertFalse(procedure.hasFailed, "and the procedure has not failed")
     }
 
     func testNonlinearMappingCarriesEverySensorAndParentDabWalk() {
@@ -556,302 +504,211 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(decoded, tools, "the selected tool, mode, size and power are per-scene settings")
     }
 
-    func testOrdinaryVectorGestureIsHeldAndCommitsExactlyOneUndoStep() throws {
-        let manager = CanvasFixture.manager(); manager.addVectorLayer()
-        let layer = manager.layers[1], cel = layer.cels[0]
-        let canvas = try XCTUnwrap(cel.vector)
-        let ink = stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)])
-        canvas.addStroke(ink); manager.history.removeAll()
-        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
-        var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 50, seed: 7))
-        session.samples = StrokeSamples([VectorSample(x: 32, y: 24), VectorSample(x: 32, y: 48)], channels: .pressureOnly)
-        session.window = CGRect(x: 0, y: 0, width: 64, height: 64)
-        manager.holdLiquify(&session)
-        XCTAssertEqual(canvas.elements.count, 1)
-        guard case .stroke(let heldBase) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertEqual(heldBase.samples, ink.samples, "a preview must not write the cel")
-        manager.commitLiquify(session)
-        guard case .stroke(let changed) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertNotEqual(changed.samples, ink.samples)
-        XCTAssertEqual(manager.history.undo(), .liquify)
-        guard case .stroke(let undone) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertEqual(undone.samples, ink.samples)
-        XCTAssertNil(manager.history.undo(), "the whole stroke must be one undo step")
-        XCTAssertEqual(manager.history.redo(), .liquify)
-        guard case .stroke(let redone) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertEqual(redone.samples, changed.samples)
+    // MARK: The lifecycle (LIQUIFY.md §5, L3): live ticks on their lane, the lift on its own, nothing resolved on main
+
+    /// Waits on the main run loop until no Liquify stroke is held — its lift landed or was dropped.
+    private func waitForLift(_ manager: CanvasManager) {
+        let landed = NSPredicate { _, _ in manager.heldLiquify == nil }
+        wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 20)
     }
 
-    private func pendingGesture(inkCopies: Int = 1) throws -> (CanvasManager, VectorCanvas, VectorStroke, LiquifySession, LiquifyProcedure) {
+    /// Feeds `points` through the brush walk into `session`, as the stroke view does a sample at a time, and holds.
+    private func drag(_ session: inout LiquifySession, _ manager: CanvasManager, through points: [CGPoint],
+                      walk: inout BrushStamper.LiveWalk) {
+        let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
+        for point in points {
+            let sample = VectorSample(point: point)
+            session.samples.append(sample)
+            walk.stamp(to: sample, into: collector, brush: session.gesture.brush, color: .white, brushSize: session.gesture.size)
+            session.include(collector.drain(), canvasSize: CGSize(width: 64, height: 64))
+            manager.holdLiquify(&session)
+        }
+    }
+
+    /// A vector cel holding one line and a Liquify push across it, held. With `gated`, the lift's lane is blocked
+    /// until `gate` is signalled; `prior` puts one undoable step in the history first.
+    @MainActor
+    private func heldGesture(gated: Bool, prior: Bool = false) throws
+        -> (manager: CanvasManager, canvas: VectorCanvas, ink: VectorStroke, session: LiquifySession, gate: DispatchSemaphore) {
         let manager = CanvasFixture.manager(); manager.addVectorLayer()
         let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
         let ink = stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)])
         canvas.addStroke(ink)
-        for _ in 1..<inkCopies { canvas.addStroke(stroke(ink.samples.positions)) }
         manager.history.removeAll()
-        manager.onHeldPictureMoved = {} // A hosted gesture whose last draw has not landed.
+        if prior { manager.addVectorLayer() }
+        let gate = DispatchSemaphore(value: 0)
+        if gated {
+            let queue = DispatchQueue(label: "LiquifyLogicTests.lift")
+            manager.liquifyLift = LatestWins(queue: queue)
+            queue.async { gate.wait() }
+            addTeardownBlock { gate.signal() }
+        }
         let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
         var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 50, seed: 7))
         session.samples = StrokeSamples([VectorSample(x: 32, y: 24), VectorSample(x: 32, y: 48)], channels: .pressureOnly)
         session.window = CGRect(x: 0, y: 0, width: 64, height: 64)
         manager.holdLiquify(&session)
-        let procedure = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
+        return (manager, canvas, ink, session, gate)
+    }
+
+    @MainActor
+    func testTheLiftIsComputedOffMainAndLandsAsExactlyOneUndoStep() throws {
+        let (manager, canvas, ink, session, gate) = try heldGesture(gated: true)
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples, "a held stroke must not write the cel")
         manager.commitLiquify(session)
-        return (manager, canvas, ink, session, procedure)
-    }
-
-    func testLiftWaitsForMatchingPictureAndReusesItsResolvedGeometryOnce() throws {
-        let (manager, canvas, ink, session, procedure) = try pendingGesture()
-        XCTAssertTrue(procedure.isPending)
-        XCTAssertLessThanOrEqual(procedure.resolutionCount, 1, "the preparing worker may already own the one final value")
+        XCTAssertEqual(manager.heldLiquify?.lifting, true, "the lift is computing")
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples,
+                       "main never computes the lift: the cel is untouched while its lane is blocked")
         XCTAssertTrue(manager.history.undoStack.isEmpty)
-        let picture = try XCTUnwrap(manager.requestedLiquifyEdit).picture()
-        _ = try XCTUnwrap(manager.requestedLiquifyEdit).picture()
-        XCTAssertEqual(procedure.resolutionCount, 1, "repeated presentation reads reuse one resolved tick")
-        XCTAssertNotEqual(procedure.resolve(session.elementsBefore).first?.id, nil)
-        procedure.didPresent()
-        XCTAssertNil(manager.liveCelContentEdits.first)
-        XCTAssertEqual(manager.history.undoStack.count, 1)
-        XCTAssertEqual(procedure.resolutionCount, 1, "landing and committing reuse the worker value")
-        guard case .stroke(let changed) = canvas.elements[0], case .stroke(let shown) = picture.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertNotEqual(changed.samples, ink.samples)
-        XCTAssertEqual(changed.samples, shown.samples)
-        procedure.didPresent()
-        XCTAssertEqual(manager.history.undoStack.count, 1, "a late landing cannot duplicate the write")
+        gate.signal()
+        waitForLift(manager)
+        let changed = try XCTUnwrap(canvas.elements.first?.stroke?.samples)
+        XCTAssertNotEqual(changed, ink.samples)
+        XCTAssertEqual(manager.history.undo(), .liquify)
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples)
+        XCTAssertNil(manager.history.undo(), "the whole stroke must be one undo step")
+        XCTAssertEqual(manager.history.redo(), .liquify)
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, changed)
     }
 
-    func testUndoSettlesCompletedPendingGestureThenUndoesItBeforeLateLanding() throws {
-        let (manager, canvas, ink, _, procedure) = try pendingGesture()
+    @MainActor
+    func testUndoDuringTheLiftTakesTheStrokeBackAndItsLateAnswerCannotLand() throws {
+        let (manager, canvas, ink, session, gate) = try heldGesture(gated: true, prior: true)
+        XCTAssertEqual(manager.history.undoStack.count, 1, "PREMISE: one step before the stroke")
+        let layers = manager.layers.count
+        manager.commitLiquify(session)
         manager.undo()
-        guard case .stroke(let undone) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertEqual(undone.samples, ink.samples)
-        XCTAssertTrue(manager.history.undoStack.isEmpty)
-        XCTAssertEqual(manager.history.redoStack.count, 1)
-        procedure.didPresent()
-        XCTAssertEqual(canvas.elements.count, 1)
-        XCTAssertTrue(manager.history.undoStack.isEmpty, "late rendering cannot resurrect an undone gesture")
-    }
-
-    func testSecondEditSettlesPendingGestureBeforeCapturingItsStartingInk() throws {
-        let (manager, canvas, ink, first, procedure) = try pendingGesture()
-        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
-        let next = try XCTUnwrap(manager.beginLiquify(layerID: first.layerID, profile: profile, size: 50, seed: 8))
-        guard case .stroke(let starting) = next.elementsBefore[0], case .stroke(let committed) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertNotEqual(starting.samples, ink.samples)
-        XCTAssertEqual(starting.samples, committed.samples, "the second edit starts after the first completed write")
+        XCTAssertNil(manager.heldLiquify, "Undo takes the lifting stroke back")
+        XCTAssertEqual(manager.layers.count, layers, "and the press is spent: the step before the stroke stays")
         XCTAssertEqual(manager.history.undoStack.count, 1)
-        let newInk = stroke([CGPoint(x: 4, y: 4), CGPoint(x: 20, y: 4)])
-        canvas.addStroke(newInk)
-        procedure.didPresent()
-        XCTAssertEqual(canvas.elements.count, 2, "a late first draw cannot replace ink from the following edit")
+        gate.signal()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples, "the late lift cannot resurrect the stroke")
         XCTAssertEqual(manager.history.undoStack.count, 1)
     }
 
     @MainActor
-    func testNewestWaitingTickIsTheOnlyQueuedTickThatGetsPrepared() throws {
-        let manager = CanvasFixture.manager(); manager.addVectorLayer()
-        let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
-        canvas.addStroke(stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)]))
-        manager.history.removeAll()
-        let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
-        manager.liquifyPictures.request { { entered.signal(); release.wait(); return {} } }
-        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
-        defer { release.signal() }
-        let shown = expectation(description: "newest complete normal stroke picture")
-        var presented: [Int] = []
-        manager.onHeldPictureMoved = { [weak manager] in
-            guard let edit = manager?.liveCelContentEdits.first, let procedure = edit.procedure else { return }
-            presented.append(edit.tick)
-            procedure.didPresent()
-            shown.fulfill()
-        }
-        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
-        var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 50, seed: 7))
-        session.samples = StrokeSamples(points: [CGPoint(x: 32, y: 24), CGPoint(x: 32, y: 32)])
-        session.window = CGRect(x: 0, y: 0, width: 64, height: 64)
-        manager.holdLiquify(&session)
-        let stale = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-        session.samples.append(VectorSample(x: 32, y: 48))
-        manager.holdLiquify(&session)
-        let newest = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-        XCTAssertFalse(newest === stale)
+    func testAnotherEditDuringTheLiftIsRefusedOutLoudAndTheLiftStillLands() throws {
+        let (manager, canvas, ink, session, gate) = try heldGesture(gated: true)
         manager.commitLiquify(session)
-        XCTAssertTrue(newest.isPending)
-        XCTAssertTrue(presented.isEmpty, "a not-yet-prepared tick must preserve the previous presented picture")
-        release.signal()
-        wait(for: [shown], timeout: 15)
-        XCTAssertEqual(stale.resolutionCount, 0, "superseded queued geometry never allocates a picture")
-        XCTAssertEqual(newest.resolutionCount, 1)
-        XCTAssertEqual(presented, [2])
+        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
+        XCTAssertNil(manager.beginLiquify(layerID: session.layerID, profile: profile, size: 50, seed: 8),
+                     "a new stroke never starts from a cel whose lift has not landed")
+        XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable", "the refusal is said")
+        XCTAssertFalse(manager.beginCanvasEdit())
+        XCTAssertEqual(manager.heldLiquify?.lifting, true, "a refused edit leaves the lift alone")
+        gate.signal()
+        waitForLift(manager)
         XCTAssertEqual(manager.history.undoStack.count, 1)
-        XCTAssertNil(manager.liveCelContentEdits.first)
+        let next = try XCTUnwrap(manager.beginLiquify(layerID: session.layerID, profile: profile, size: 50, seed: 8))
+        XCTAssertNotEqual(next.elementsBefore.first?.stroke?.samples, ink.samples)
+        XCTAssertEqual(next.elementsBefore.first?.stroke?.samples, canvas.elements.first?.stroke?.samples,
+                       "the next stroke starts from the landed ink")
     }
 
     @MainActor
-    func testCompletedTickShowsWhileNewerInputWaitsAndOnlyTheFinalTickCommits() throws {
-        let manager = CanvasFixture.manager(); manager.addVectorLayer()
-        let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
-        let original = stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)])
-        canvas.addStroke(original)
-        manager.history.removeAll()
-        let queue = DispatchQueue(label: "LiquifyLogicTests.heldPreview")
-        let firstGate = DispatchSemaphore(value: 0), finalGate = DispatchSemaphore(value: 0)
-        manager.liquifyPictures = LatestWins(queue: queue)
-        queue.async { firstGate.wait() }
-        defer { firstGate.signal(); finalGate.signal() }
-
-        let firstShown = expectation(description: "show the in-flight tick while a newer tick waits")
-        let finalShown = expectation(description: "show the final tick before its single commit")
-        var shownTicks: [Int] = []
-        manager.onHeldPictureMoved = { [weak manager] in
-            guard let edit = manager?.liveCelContentEdits.first, let procedure = edit.procedure else { return }
-            shownTicks.append(edit.tick)
-            procedure.didPresent()
-            if edit.tick == 1 { firstShown.fulfill() }
-            if edit.tick == 2 { finalShown.fulfill() }
-        }
-        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
-        var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 50, seed: 7))
-        session.samples = StrokeSamples(points: [CGPoint(x: 32, y: 24), CGPoint(x: 32, y: 34)])
-        session.window = CGRect(x: 0, y: 0, width: 64, height: 64)
-        manager.holdLiquify(&session)
-        let first = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-        XCTAssertTrue(manager.liquifyPictures.isBusy, "the first tick has been minted")
-        XCTAssertFalse(first.isResolved)
-        queue.async { finalGate.wait() }
-        session.samples.append(VectorSample(x: 32, y: 48))
-        manager.holdLiquify(&session)
-        let final = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-        XCTAssertFalse(first === final)
-        XCTAssertNil(manager.liveCelContentEdits.first, "an unresolved tick has no display picture")
-
-        firstGate.signal()
-        wait(for: [firstShown], timeout: 10)
-        let visible = try XCTUnwrap(manager.liveCelContentEdits.first)
-        XCTAssertTrue(visible.procedure === first)
-        XCTAssertTrue(manager.requestedLiquifyEdit?.procedure === final)
-        XCTAssertFalse(final.isResolved, "the newer input is still waiting while the older picture is visible")
-        let heldSamples = try XCTUnwrap(visible.picture().elements.first?.stroke?.samples)
-        XCTAssertNotEqual(heldSamples, original.samples)
-        XCTAssertEqual(canvas.elements.first?.stroke?.samples, original.samples)
-
+    func testACelChangedUnderTheLiftDropsItRatherThanReplacingNewInk() throws {
+        let (manager, canvas, ink, session, gate) = try heldGesture(gated: true)
         manager.commitLiquify(session)
-        XCTAssertTrue(final.isPending)
-        XCTAssertTrue(manager.history.undoStack.isEmpty, "showing an intermediate tick cannot commit the lift")
-        finalGate.signal()
-        wait(for: [finalShown], timeout: 10)
-        XCTAssertEqual(shownTicks, [1, 2])
-        let committed = try XCTUnwrap(canvas.elements.first?.stroke?.samples)
-        XCTAssertNotEqual(committed, heldSamples)
-        XCTAssertEqual(committed, final.resolve(session.elementsBefore).first?.stroke?.samples)
-        XCTAssertEqual(manager.history.undoStack.map(\.label), [.liquify])
-        XCTAssertNil(manager.requestedLiquifyEdit)
-    }
-
-    @MainActor
-    func testCancellingTheHeldEditDropsQueuedPreparationBeforeItCanNotifyAnotherScene() throws {
-        let manager = CanvasFixture.manager(); manager.addVectorLayer()
-        let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
-        let original = stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)])
-        canvas.addStroke(original); manager.history.removeAll()
-        let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
-        manager.liquifyPictures.request { { entered.signal(); release.wait(); return {} } }
-        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
-        defer { release.signal() }
-        manager.onHeldPictureMoved = {}
-        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
-        var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 50, seed: 7))
-        session.samples = StrokeSamples(points: [CGPoint(x: 32, y: 24), CGPoint(x: 32, y: 48)])
-        session.window = CGRect(x: 0, y: 0, width: 64, height: 64)
-        manager.holdLiquify(&session)
-        let abandoned = try XCTUnwrap(manager.requestedLiquifyEdit?.procedure)
-        manager.endLiveEdit()
-        var latePictures = 0
-        manager.onHeldPictureMoved = { latePictures += 1 }
-        let drained = NSPredicate { _, _ in !manager.liquifyPictures.isBusy }
-        release.signal()
-        wait(for: [XCTNSPredicateExpectation(predicate: drained, object: nil)], timeout: 10)
-        XCTAssertEqual(abandoned.resolutionCount, 0)
-        XCTAssertEqual(latePictures, 0, "cancelled work must not notify a later scene")
-        XCTAssertEqual(canvas.elements.first?.stroke?.samples, original.samples)
-        XCTAssertTrue(manager.history.undoStack.isEmpty)
-    }
-
-    func testCancellingUnwrittenGestureDropsLatePresentationWithoutHistory() throws {
-        let (manager, canvas, ink, _, procedure) = try pendingGesture()
-        manager.endLiveEdit()
-        _ = procedure.resolve(canvas.elements)
-        procedure.didPresent()
-        guard case .stroke(let unchanged) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertEqual(unchanged.samples, ink.samples)
-        XCTAssertTrue(manager.history.undoStack.isEmpty)
-    }
-
-    func testSourceVersionChangeRejectsStaleFinalValueRatherThanReplacingNewInk() throws {
-        let (manager, canvas, ink, _, procedure) = try pendingGesture()
         let fresh = stroke([CGPoint(x: 4, y: 4), CGPoint(x: 20, y: 4)])
-        canvas.addStroke(fresh) // Simulate an external writer bypassing the common edit boundary.
-        _ = procedure.resolve([.stroke(ink)])
-        procedure.didPresent()
+        canvas.addStroke(fresh) // An external writer bypassing the edit boundary.
+        gate.signal()
+        waitForLift(manager)
         XCTAssertEqual(canvas.elements.map(\.id), [ink.id, fresh.id])
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples)
         XCTAssertTrue(manager.history.undoStack.isEmpty)
-        XCTAssertNil(manager.liveCelContentEdits.first)
-    }
-
-    private func startInFlightResolve(_ procedure: LiquifyProcedure, original: [VectorElement]) throws -> DispatchSemaphore {
-        let finished = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .userInitiated).async {
-            _ = procedure.resolve(original)
-            finished.signal()
-        }
-        let deadline = Date().addingTimeInterval(5)
-        while !procedure.isResolving && Date() < deadline { Thread.sleep(forTimeInterval: 0.001) }
-        XCTAssertTrue(procedure.isResolving, "PREMISE: the geometry worker is still producing the pending final tick")
-        return finished
-    }
-
-    func testEditBoundaryRacingTheWorkerUsesOneProducerAndCommitsOnce() throws {
-        let (manager, _, _, session, procedure) = try pendingGesture(inkCopies: 64)
-        let finished = try startInFlightResolve(procedure, original: session.elementsBefore)
-        manager.beginCanvasEdit()
-        XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
-        XCTAssertEqual(procedure.resolutionCount, 1, "the explicit boundary waits for the in-flight value instead of remapping it")
-        XCTAssertEqual(manager.history.undoStack.count, 1)
-        XCTAssertNil(manager.liveCelContentEdits.first)
     }
 
     @MainActor
-    func testSnapshotBoundaryRacingTheWorkerUsesOneProducerAndCommitsOnce() throws {
-        let (manager, _, _, session, procedure) = try pendingGesture(inkCopies: 64)
-        let finished = try startInFlightResolve(procedure, original: session.elementsBefore)
+    func testASaveDuringTheLiftIsRefusedAndTheLandedInkIsWhatIsSaved() throws {
+        let (manager, canvas, ink, session, gate) = try heldGesture(gated: true)
+        manager.commitLiquify(session)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".paintproj")
         defer { try? FileManager.default.removeItem(at: url) }
-        let saved = expectation(description: "in-flight gesture snapshot saved")
+        XCTAssertEqual(ProjectStore.save(manager, to: url), .refused, "a save never waits for the lift on main")
+        gate.signal()
+        waitForLift(manager)
+        let saved = expectation(description: "saved after the lift landed")
         ProjectStore.save(manager, to: url) { _ in saved.fulfill() }
         wait(for: [saved], timeout: 30)
-        XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
-        XCTAssertEqual(procedure.resolutionCount, 1, "snapshot capture shares the already-running geometry producer")
-        XCTAssertEqual(manager.history.undoStack.count, 1)
-        XCTAssertNil(manager.liveCelContentEdits.first)
-    }
-
-    @MainActor
-    func testSnapshotSettlesCompletedPendingGestureAndPreservesItsSavedInk() throws {
-        let (manager, canvas, ink, session, procedure) = try pendingGesture()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".paintproj")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let saved = expectation(description: "pending gesture snapshot saved")
-        ProjectStore.save(manager, to: url) { _ in saved.fulfill() }
-        wait(for: [saved], timeout: 30)
-        XCTAssertNil(manager.liveCelContentEdits.first)
-        XCTAssertEqual(manager.history.undoStack.count, 1)
         let reopened = try XCTUnwrap(ProjectStore.load(from: url))
         let savedCanvas = try XCTUnwrap(reopened.layers.first { $0.id == session.layerID }?.cels.first { $0.id == session.celID }?.vector)
-        guard case .stroke(let written) = savedCanvas.elements[0], case .stroke(let current) = canvas.elements[0] else { return XCTFail("expected ink") }
-        XCTAssertNotEqual(written.samples, ink.samples)
-        XCTAssertEqual(written.samples.positions[0].x, current.samples.positions[0].x, accuracy: 0.0001)
-        XCTAssertEqual(written.samples.positions[0].y, current.samples.positions[0].y, accuracy: 0.0001)
-        procedure.didPresent()
-        XCTAssertEqual(manager.history.undoStack.count, 1, "late rendering after snapshot cannot add another write")
+        let written = try XCTUnwrap(savedCanvas.elements.first?.stroke?.samples)
+        XCTAssertNotEqual(written, ink.samples)
+        let current = try XCTUnwrap(canvas.elements.first?.stroke?.samples)
+        XCTAssertEqual(written.positions[0].x, current.positions[0].x, accuracy: 0.0001)
+        XCTAssertEqual(written.positions[0].y, current.positions[0].y, accuracy: 0.0001)
+    }
+
+    /// The live lane: ticks offered while one is in flight are coalesced into the next — every dab applied once, none
+    /// dropped — the shown picture is the screen-sized grid, and no tick writes the cel.
+    @MainActor
+    func testLiveTicksCoalesceIntoOneScreenSizedPictureAndNeverWriteTheCel() throws {
+        let manager = CanvasFixture.manager(); manager.addVectorLayer()
+        let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
+        let ink = stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)])
+        canvas.addStroke(ink); manager.history.removeAll()
+        let queue = DispatchQueue(label: "LiquifyLogicTests.live")
+        let gate = DispatchSemaphore(value: 0)
+        manager.liquifyPictures = LatestWins(queue: queue)
+        queue.async { gate.wait() }
+        defer { gate.signal() }
+        let shown = expectation(description: "the first live picture lands")
+        var pictures = 0
+        manager.onHeldPictureMoved = { [weak manager] in
+            guard manager?.liveCelContentEdits.first?.liquify != nil else { return }
+            pictures += 1
+            if pictures == 1 { shown.fulfill() }
+        }
+        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 30, opacity: 1)
+        var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 30, seed: 7,
+            screen: (visible: CGRect(x: 0, y: 0, width: 64, height: 64), pixelsPerPoint: 0.5)))
+        let live = try XCTUnwrap(session.live)
+        XCTAssertEqual(live.scale, 0.5, "the grid is the screen's resolution, not the canvas's")
+        var walk = BrushStamper.LiveWalk(seed: 7)
+        drag(&session, manager, through: dense(CGPoint(x: 32, y: 20), CGPoint(x: 32, y: 34), every: 2), walk: &walk)
+        drag(&session, manager, through: dense(CGPoint(x: 32, y: 36), CGPoint(x: 32, y: 48), every: 2), walk: &walk)
+        XCTAssertTrue(manager.liveCelContentEdits.isEmpty, "no picture before a tick finishes")
+        gate.signal()
+        wait(for: [shown], timeout: 15)
+        let frame = try XCTUnwrap(manager.liveCelContentEdits.first?.liquify)
+        XCTAssertEqual(live.ticks, 1, "the ticks asked for while one was in flight ran as one")
+        XCTAssertEqual(live.appliedCount, session.field.steps.count, "and it applied every dab offered")
+        XCTAssertEqual(frame.picture.window, live.region)
+        XCTAssertEqual(frame.surfaceWindow.size, CGSize(width: live.width, height: live.height),
+                       "the presenter's surface is the grid")
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples, "a live tick never writes the cel")
+        manager.commitLiquify(session)
+        waitForLift(manager)
+        XCTAssertEqual(manager.history.undoStack.map(\.label), [.liquify])
+        XCTAssertNotEqual(canvas.elements.first?.stroke?.samples, ink.samples)
+    }
+
+    @MainActor
+    func testCancellingTheHeldStrokeDropsItsQueuedTickBeforeItCanNotify() throws {
+        let manager = CanvasFixture.manager(); manager.addVectorLayer()
+        let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
+        let ink = stroke([CGPoint(x: 10, y: 24), CGPoint(x: 50, y: 24)])
+        canvas.addStroke(ink); manager.history.removeAll()
+        let queue = DispatchQueue(label: "LiquifyLogicTests.cancel")
+        let gate = DispatchSemaphore(value: 0)
+        manager.liquifyPictures = LatestWins(queue: queue)
+        queue.async { gate.wait() }
+        defer { gate.signal() }
+        manager.onHeldPictureMoved = {}
+        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 30, opacity: 1)
+        var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 30, seed: 7,
+            screen: (visible: CGRect(x: 0, y: 0, width: 64, height: 64), pixelsPerPoint: 1)))
+        var walk = BrushStamper.LiveWalk(seed: 7)
+        drag(&session, manager, through: dense(CGPoint(x: 32, y: 20), CGPoint(x: 32, y: 48), every: 2), walk: &walk)
+        manager.endLiveEdit()
+        var late = 0
+        manager.onHeldPictureMoved = { late += 1 }
+        gate.signal()
+        queue.sync {}
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(late, 0, "cancelled work must not notify a later scene")
+        XCTAssertEqual(canvas.elements.first?.stroke?.samples, ink.samples)
+        XCTAssertTrue(manager.history.undoStack.isEmpty)
     }
 }

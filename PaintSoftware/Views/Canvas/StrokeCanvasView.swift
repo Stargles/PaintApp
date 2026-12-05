@@ -214,7 +214,7 @@ final class StrokeCanvasView: CanvasPlaneView {
 
     /// The vector eraser's nib, outlined on the canvas under the finger while the gesture is live.
     /// Created on first use, so every other tool pays nothing for it. See `updateEraserFootprint`.
-    private var eraserFootprintLayer: CAShapeLayer?
+    private var nibRingLayer: CAShapeLayer?
     /// **The live tier's walk for the gesture in flight** — `BrushStamper.LiveWalk`, which lays down
     /// evenly-spaced dabs between input samples rather than one dot per sample (otherwise a fast
     /// drag draws a gappy line that a bucket fill can leak through) and carries its rhythm, its
@@ -932,8 +932,6 @@ final class StrokeCanvasView: CanvasPlaneView {
               edit.vectorCanvas === vectorCanvas, !hostIsBlanked else {
             return takeDownHeldEdit(landing: edit == nil)
         }
-        // Geometry edits prepare their complete stroke footprint before allocating a surface.
-        guard edit.procedure?.isResolved != false else { return false }
         if heldEditSurface != nil, heldEdit?.tick == edit.tick { return false }
         if heldEdit == nil { heldEditBaseRevision = contentRevisions.current }
         heldEdit = edit
@@ -952,21 +950,34 @@ final class StrokeCanvasView: CanvasPlaneView {
             heldEditSurface = surface
         }
         let placement = contentPlacement
-        let canvas = CGRect(origin: .zero, size: vectorCanvas?.size ?? raster?.size ?? bounds.size)
-        let window = edit.displayedBounds(placement: placement).integral.intersection(canvas)
         let footprint = edit.replacementFootprint(placement: placement)
-        surface.present(window: window, placement: .identity, draw: { cg in
-            edit.drawWindow(into: cg, placement: placement)
-        }, finished: { [weak self] shown in
-            guard let self, self.heldEditSurface === surface else { return }
-            guard shown else { edit.procedure?.didReject(); return }
+        let finished = { [weak self] (shown: Bool) in
+            guard let self, shown, self.heldEditSurface === surface else { return }
             self.heldEditPresentedTick = edit.tick
+            if edit.liquify != nil { self.livePreviewFrames += 1 }
             if self.heldEditHole != footprint {
                 self.heldEditHole = footprint
                 self.showOverlays(self.scratch)
             }
-            edit.procedure?.didPresent()
-        })
+        }
+        // A Liquify tick's picture is screen-sized (LIQUIFY.md §3 rule 6): the surface is its grid, placed back over
+        // the region by `1 / scale`, so its size never follows the canvas.
+        if let liquify = edit.liquify {
+            guard liquify.placement == placement else { return }
+            let window = liquify.surfaceWindow
+            let image = liquify.picture.image
+            surface.present(window: window, placement: CGAffineTransform(scaleX: 1 / liquify.scale, y: 1 / liquify.scale),
+                            draw: { _ in
+                image.draw(in: CGRect(origin: .zero, size: window.size))
+                return window
+            }, finished: finished)
+            return
+        }
+        let canvas = CGRect(origin: .zero, size: vectorCanvas?.size ?? raster?.size ?? bounds.size)
+        let window = edit.displayedBounds(placement: placement).integral.intersection(canvas)
+        surface.present(window: window, placement: .identity, draw: { cg in
+            edit.drawWindow(into: cg, placement: placement)
+        }, finished: finished)
     }
 
     @discardableResult
@@ -974,7 +985,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         guard heldEdit != nil || heldEditSurface != nil || committedEdit != nil else { return false }
         // Only an explicit Liquify landing can name the picture written to the cel. A
         // cancellation or unrelated cel revision must never promote the last preview.
-        let edit = committedEdit ?? heldEdit.flatMap { $0.procedure == nil ? $0 : nil }
+        let edit = committedEdit ?? heldEdit.flatMap { $0.liquify == nil ? $0 : nil }
         let surface = heldEditSurface
         let footprint = heldEditHole
         let presentedTick = heldEditPresentedTick
@@ -986,14 +997,15 @@ final class StrokeCanvasView: CanvasPlaneView {
         if landing, let edit, edit.celID == contentRevisions.celID,
            committedEdit != nil || contentRevisions.current > heldEditBaseRevision {
             let revision = contentRevisions.current
-            if edit.procedure != nil, presentedTick == edit.tick, let frozen = surface?.freezePresented(),
+            if edit.liquify != nil, presentedTick == edit.tick, let frozen = surface?.freezePresented(),
                let footprint {
+                // In canvas points: a Liquify surface is its grid, placed back by its own placement.
                 unlandedInk.hold(UnlandedInk.Picture(id: nextUnlandedInkID, version: revision,
-                    windowRect: frozen.window, replacing: footprint, contents: .surface(frozen)))
+                    windowRect: frozen.window.applying(frozen.placement), replacing: footprint, contents: .surface(frozen)))
                 nextUnlandedInkID += 1
             } else {
                 var final = edit
-                if edit.procedure == nil {
+                if edit.liquify == nil {
                     final.elements = vectorCanvas?.elements ?? []
                     final.pixelSnapshot = celPixelSnapshot
                 }
@@ -1852,10 +1864,12 @@ final class StrokeCanvasView: CanvasPlaneView {
         beginGesture(inCanvasPoints: false, at: touch.location(in: self))
         guard let manager = canvasManager, let layerID,
               let session = manager.beginLiquify(layerID: layerID, profile: profile,
-                  size: gestureBrushSize, seed: strokeSeed) else {
+                  size: gestureBrushSize, seed: strokeSeed, screen: liquifyScreen()) else {
             endGesture(); onStrokeCancelled?(); return
         }
         liquifySession = session
+        livePreviewFrames = 0
+        gestureRingDiameter = 0
         let input = StrokeInput(touch: touch, in: poseSpace)
         appendLiquifySample(liveSample(input, at: input.position))
     }
@@ -1867,8 +1881,18 @@ final class StrokeCanvasView: CanvasPlaneView {
         }
     }
 
+    /// **What the artist sees at touch-down** — the window's bounds in canvas points and how many screen pixels a
+    /// canvas point covers, read from the machine (LIQUIFY.md §3 rule 6). Nil off screen.
+    private func liquifyScreen() -> (visible: CGRect, pixelsPerPoint: CGFloat)? {
+        guard let window else { return nil }
+        let origin = convert(CGPoint.zero, to: nil), unit = convert(CGPoint(x: 1, y: 0), to: nil)
+        return (convert(window.bounds, from: nil),
+                hypot(unit.x - origin.x, unit.y - origin.y) * window.screen.scale)
+    }
+
     private func appendLiquifySample(_ sample: VectorSample) {
         guard var session = liquifySession else { return }
+        updateNibRing(at: sample.point, pressure: sample.pressure)
         session.samples.append(sample)
         liveWalk.stamp(to: sample, into: liquifyCollector, brush: profile.preset,
                        color: .white, brushSize: gestureBrushSize)
@@ -1893,6 +1917,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         canvasManager?.holdLiquify(&session)
         liquifySession = nil
         canvasManager?.commitLiquify(session)
+        Self.lastVectorGestureTrace = "liquify,\(livePreviewFrames),0,0,\(Int(gestureRingDiameter.rounded()))"
+        updateNibRing(at: nil)
         endGesture(); refreshDisplay(); onStrokeEnded?()
     }
 
@@ -2108,7 +2134,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// the next one.
     private func handleCancel() {
         if liquifySession != nil {
-            liquifySession = nil; _ = liquifyCollector.drain()
+            liquifySession = nil; _ = liquifyCollector.drain(); updateNibRing(at: nil)
             canvasManager?.endLiveEdit(); endGesture(); onStrokeCancelled?(); return
         }
         if shapeFollowingTouch {
@@ -2890,12 +2916,13 @@ final class StrokeCanvasView: CanvasPlaneView {
         lastPreviewSample = nil
         previewCuts = [:]
         previewDoomed = []
-        updateEraserFootprint(at: nil)
+        updateNibRing(at: nil)
         endGesture()
     }
 
-    /// Shows the vector eraser's footprint ring at `point` in canvas space, or hides it — **one ring
-    /// for every mode** (owner, 2026-11-18: Cut and Erase drew none, To Cross did).
+    /// Shows the nib ring at `point` in canvas space, or hides it — the vector eraser's, **one ring for every mode**
+    /// (owner, 2026-11-18: Cut and Erase drew none, To Cross did), and Liquify's on any layer (owner, Nov 26:
+    /// *"same circle thing as the eraser"*, LIQUIFY.md §7), whose radius is the field's dab at this pressure.
     ///
     /// Each mode removes ink by a different rule, but every rule starts from the same nib, and an
     /// unseen nib turns the tool into guesswork: To Cross acts at a distance from it (every stroke
@@ -2912,12 +2939,12 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// canvas transform and the layer's pose scale the ring with the artwork and the circle shown is
     /// exactly the circle used. Only the outline width is divided back out, measured against the
     /// window rather than read off a transform, so it stays a hairline at any zoom.
-    private func updateEraserFootprint(at point: CGPoint?, pressure: CGFloat = 1) {
-        guard let point, strokeTool == .eraser, vectorCanvas != nil else {
-            eraserFootprintLayer?.isHidden = true
+    private func updateNibRing(at point: CGPoint?, pressure: CGFloat = 1) {
+        guard let point, strokeTool == .liquify || (strokeTool == .eraser && vectorCanvas != nil) else {
+            nibRingLayer?.isHidden = true
             return
         }
-        let ring = eraserFootprintLayer ?? {
+        let ring = nibRingLayer ?? {
             let created = CAShapeLayer()
             created.fillColor = nil
             created.strokeColor = UIColor.systemBlue.withAlphaComponent(0.85).cgColor
@@ -2926,11 +2953,12 @@ final class StrokeCanvasView: CanvasPlaneView {
             // No implicit animation: the ring must sit under the finger, not chase it.
             created.actions = ["path": NSNull(), "hidden": NSNull(), "lineWidth": NSNull()]
             poseSpace.layer.addSublayer(created)
-            eraserFootprintLayer = created
+            nibRingLayer = created
             return created
         }()
         let modeInForce = inBetweenCelID != nil ? VectorEraserMode.erase : vectorEraserMode
-        let radius = StrokeGeometry.stampRadius(forPressure: modeInForce == .cutToIntersection ? 1 : pressure,
+        let fixedRadius = strokeTool == .eraser && modeInForce == .cutToIntersection
+        let radius = StrokeGeometry.stampRadius(forPressure: fixedRadius ? 1 : pressure,
                                                 brush: profile.preset, size: gestureBrushSize)
         let origin = poseSpace.convert(CGPoint.zero, to: nil)
         let unit = poseSpace.convert(CGPoint(x: 1, y: 0), to: nil)
@@ -2955,7 +2983,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// the *pen*, which was half a dab spacing and so 3 pt on a 60 pt brush.
     private func recordVectorSample(_ input: StrokeInput, at point: CGPoint, force: Bool = false) {
         // The ring is where the finger is, not where the last stored knot was.
-        updateEraserFootprint(at: point, pressure: input.pressure)
+        updateNibRing(at: point, pressure: input.pressure)
         // Δt is measured between *offered* samples here; `StrokePathFit` re-bases it onto stored ones
         // by absorbing the intervals of the samples it drops. See `StrokePathFit.offer`.
         let seconds = lastSampleTime.map { input.timestamp - $0 } ?? 0

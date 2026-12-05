@@ -1133,7 +1133,8 @@ final class CanvasManager: ObservableObject {
     /// timeline rebuild — for a picture only the canvas draws. MEASURED in PERFORMANCE.md §24.3,
     /// §24.4, §28 and §29. The vector float's live pose is the same rule
     /// (`CanvasView.Coordinator.liveVectorFloatPose`).
-    /// Geometry and its complete preview are prepared together before a held surface is sized.
+    /// A Liquify stroke's live ticks (LIQUIFY.md §5): one in flight, the newest wins, and a tick takes every dab
+    /// offered since the last.
     lazy var liquifyPictures: LatestWins = MainActor.assumeIsolated {
         LatestWins(scheduler: .shared, key: JobKey("liquify", ObjectIdentifier(self)), name: "liquify picture")
     }
@@ -1142,6 +1143,10 @@ final class CanvasManager: ObservableObject {
     /// Puppet's lane: the rig lives in its jobs, one at a time, newest request wins.
     lazy var puppetPictures: LatestWins = MainActor.assumeIsolated {
         LatestWins(scheduler: .shared, key: JobKey("puppet", ObjectIdentifier(self)), name: "puppet bend")
+    }
+    /// A Liquify stroke's lift: the full-resolution replay and the new cel picture, off main (R1).
+    lazy var liquifyLift: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("liquify lift", ObjectIdentifier(self)), name: "liquify lift")
     }
     var liveEdit: HeldEdit?
 
@@ -2015,15 +2020,10 @@ final class CanvasManager: ObservableObject {
         guard canvasEditDepth == 0 else { return ({ true }, [:]) }
         var cels: [UUID: Cel] = [:]
         var actions: [() -> Void] = []
-        var liquifyIsCurrent: () -> Bool = { true }
-        let procedure = requestedLiquifyEdit?.procedure
-        if let edit = requestedLiquifyEdit, let procedure {
-            guard let prepared = procedure.preparePending(edit.elements, staging: &cels) else {
-                raise(.drawingSourceUnavailable); return nil
-            }
-            actions.append(prepared.commit)
-            liquifyIsCurrent = prepared.isCurrent
-        }
+        // **A Liquify stroke held — live or its lift computing — is never resolved here** (SCHEDULER.md rules 1–2: its
+        // lift is canvas-sized and runs on its own lane). The edit is refused, out loud, until it lands; Undo takes the
+        // stroke back before it reaches here (`takeBackLiquify`). LIQUIFY.md §8.2.
+        if heldLiquify != nil { raise(.drawingSourceUnavailable); return nil }
         let fill: (() -> Void)?
         if cancellingFingerDrafts && fillFingerDown { fill = { [weak self] in self?.cancelInteractiveFill() } }
         else { fill = prepareInteractiveFill(staging: &cels) }
@@ -2045,13 +2045,12 @@ final class CanvasManager: ObservableObject {
             layers.lazy.flatMap(\.cels).first(where: { $0.id == id }).map { (id, CelContentIdentity($0)) }
         })
         let commit: () -> Bool = { [weak self] in
-            guard let self, self.projectID == project, liquifyIsCurrent(),
+            guard let self, self.projectID == project, self.heldLiquify == nil,
                   self.fillGestureActive == fillState.0, self.fillGeneration == fillState.1,
                   self.shapeGestureActive == shapeState.0, self.shapeGestureLayerID == shapeState.1,
                   self.shapeGestureCelID == shapeState.2,
                   self.textGestureActive == textState.0, self.textGestureLayerID == textState.1,
                   self.textGestureCelID == textState.2,
-                  self.requestedLiquifyEdit?.procedure === procedure,
                   identities.allSatisfy({ id, identity in
                       self.layers.lazy.flatMap(\.cels).first(where: { $0.id == id }).map(CelContentIdentity.init) == identity
                   }) else { return false }
@@ -2073,7 +2072,7 @@ final class CanvasManager: ObservableObject {
     /// editor's channel list stays up through a whole keying session, and an autosave held for as long
     /// as it was up would leave that session's keys out of every saved version.
     var hasInteractiveStatePending: Bool {
-        requestedLiquifyEdit != nil || fillGestureActive || shapeGestureActive || textGestureActive || selectionEdit != nil
+        heldLiquify != nil || fillGestureActive || shapeGestureActive || textGestureActive || selectionEdit != nil
             || gradientEdit != nil || floatingPieceHoldsUnsettledEdit || vectorFloat != nil
     }
 
@@ -4811,8 +4810,9 @@ final class CanvasManager: ObservableObject {
             cancelVectorFloat()
             return
         }
-        // A fill still drawing is the newest thing too, and is in no step yet: the press takes it back.
-        if takeBackDrawingFill() { return }
+        // A fill still drawing is the newest thing too, and is in no step yet: the press takes it back. So is a Liquify
+        // stroke held or lifting.
+        if takeBackDrawingFill() || takeBackLiquify() { return }
         guard finalizePendingGesturesForHistoryAction() else { return }
         // `history.undo()` returns nil (and does nothing) on an empty stack — that is the "silent
         // when nothing happened" case `raise` must not be called for. `finalizePendingGesturesFor-
