@@ -66,7 +66,13 @@ Paths (TODO 40). This supersedes `InterpolateBar`'s Nov layout note "pinned dire
 After TODO 40's R8 engine work merges (same area). **Owner, Dec 6 — one name for "make it plain drawings":** the interpolate bar's
 Commit, "Bake Animation" (keyframes) and a video's "Bake to Images" all become **Convert to Drawings** (and the 3D
 layer's, later); done in 191's pass since it rewrites the bar and `AnimationTimeline`. "Bake" stays for the frame
-cache — *"Bake can mean multiple things but I dont think theres a circumstance where they can be mixed up"*.
+cache — *"Bake can mean multiple things but I dont think theres a circumstance where they can be mixed up"*. **Built on
+`tmp/dec6-dock`** (Dec 6, not merged): the bar is a `bottomDockCard` in `DrawingView.bottomDock`, one card on the dock —
+Move, Select, Add Text, a gradient or a rail-raised bar replaces it and gives it back; an effect layer's or a stream's
+bar gives the dock to it; its strip, chrome and `CommandRowLayout` are gone (product code −251/+176). Path / Clear
+Paths (the code keeps `guide`); Commit → Convert to Drawing; a block's Bake to Images and Bake Animation → one Convert
+to Drawings row and alert; the stream bar's Bake Frame → Convert to Drawing. The layer's Bake (TODO 131) kept — owner
+to confirm.
 
 **Owner, Dec 6 — TODO 192, cheaper compositing and baking:** *"it takes a lot of effort to build every single pixel on
 every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
@@ -161,7 +167,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    checked; Generate 1.33–1.50× origin/main on the bench scenes in Release (ball 10.4 → 14.2 ms), scrub unchanged
    (MEASURED). Open: the bench arm's fingers trade partners at 1024 (as before); Generate at 1,000 strokes a key
    is 7.3 s (6.4 s before R8) — against the owner's "generation should ideally be fast and not scale much with stroke
-   amount". **Next: TODO 191** (dock menu, Path, Convert to Drawings), **then step 8** (polish from the owner's iPad test).
+   amount". **TODO 191 built on `tmp/dec6-dock`** (dock menu, Path, Convert to Drawings), **then step 8** (polish from the owner's iPad test).
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
