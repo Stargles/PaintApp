@@ -21,6 +21,9 @@ final class Engine3DSkinLogicTests: XCTestCase {
         let pulled = try E.Skin.deform(uneven, matrices: [.identity, .translation(E.Vec3(2, 0, -4))])
         assertNear(pulled.positions[0], E.Vec3(0.5, 1, -1), accuracy: 1e-6)
         assertNear(pulled.positions[1], E.Vec3(1.5, 1, -3), accuracy: 1e-6)
+        // Normals blend by the same weights: (0, 0, 1) at rest and (0, −1, 0) bent 90° about +X, 3 : 1.
+        let bent = try E.Skin.deform(uneven, matrices: [.identity, E.Quat(axis: E.Vec3(1, 0, 0), degrees: 90).matrix])
+        assertNear(bent.normals[0], E.normalize(E.Vec3(0, -0.25, 0.75)), accuracy: 1e-6)
     }
 
     /// The same through a posed skeleton: two joints at the origin, the second twisted 90° about +Y.
