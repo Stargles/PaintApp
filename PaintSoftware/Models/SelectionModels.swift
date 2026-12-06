@@ -609,6 +609,14 @@ struct FloatingPiece {
 enum FloatingAntsMap: Equatable {
     case affine(CGAffineTransform)
     case warped(Homography)
+
+    /// Where a point of the lifted outline is now.
+    func point(_ p: CGPoint) -> CGPoint {
+        switch self {
+        case .affine(let t): return p.applying(t)
+        case .warped(let h): return h.map(p) ?? p
+        }
+    }
 }
 
 // MARK: - One corner of a distorted box, dragged
@@ -2027,7 +2035,7 @@ extension CanvasManager {
     func setTransformMode(_ mode: TransformMode) {
         // Leaving Puppet keeps what the pins did: the bend is written as its one step and the piece stays
         // up for the mode picked, as every other mode change leaves it.
-        if mode != .puppet { landPuppetNow() }
+        if mode != .puppet { leavePuppetMode() }
         transformMode = mode
         floatingPiece?.mode = mode
     }
@@ -2261,6 +2269,9 @@ extension CanvasManager {
             stopRecording()
             if floatingPiece == nil { return true }
         }
+        // Pins out on a raster piece and a door that cannot wait (a save, a tool switch): the newest bend the
+        // lane drew becomes the piece first.
+        if puppet?.bendsRaster == true { landPuppetNow() }
         guard var piece = floatingPiece, let canvasSize else { return false }
         // **The two boxes bake nothing and return here**, before a single line of the pixel path
         // below. Neither has a `pieceImage` worth rendering, a remainder to composite against or a cel

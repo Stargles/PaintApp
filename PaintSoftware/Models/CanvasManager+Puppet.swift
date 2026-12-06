@@ -1,7 +1,13 @@
 import CoreGraphics
 import Foundation
+import UIKit
 
-// MARK: - Puppet on a vector float (TODO 12, PUPPET_WARP.md P2)
+// MARK: - Puppet on a vector float (TODO 12, PUPPET_WARP.md P2) and on a raster piece (P3)
+//
+// A raster piece (the raster Move's `FloatingPiece`) bends the same way: the same pins, rig and lane; the
+// job also writes the lattice as a map and resamples the lifted picture once (`PuppetRasterBend`) — at
+// display resolution while the pins move (the floating overlay shows it in the piece's place), at canvas
+// resolution for the commit, which becomes the piece's picture and is set down with the raster Move's one step.
 //
 // The pins live on the main thread as ids and targets, so a pin is drawn the moment it is tapped; the rig
 // (`PuppetRig`, the lattice and its factorisation) lives on one latest-wins lane and is touched by nothing
@@ -55,6 +61,8 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         let outline: CGPath?
         /// A raster piece's bent picture (§3.5), when the job was asked for one.
         var picture: PuppetRasterBend.Picture? = nil
+        /// The texels per shown point `picture` was made at.
+        var pictureScale: CGFloat? = nil
     }
 
     /// A lifted raster picture to bend (the raster Move's `FloatingPiece`): the picture and the four corners
@@ -121,7 +129,8 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         }
         let picture = pictureScale.flatMap { scale in raster?.picture(rest: rig.rest, bent: bent, scale: scale) }
         return Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled,
-                    outline: outlineCarrier?.carried(by: bent), picture: picture)
+                    outline: outlineCarrier?.carried(by: bent), picture: picture,
+                    pictureScale: picture == nil ? nil : pictureScale)
     }
 
     /// The mesh over the carried ink as it is shown: each stroke sample and fill box, padded by the
@@ -194,6 +203,11 @@ struct PuppetSession {
     static let settlingPictureInterval: TimeInterval = 0.25
     /// The commit is waiting for the lane's answer to the last edit.
     var committing = false
+    /// The commit writes the bend into the piece and leaves it up — a raster piece leaving Puppet for another
+    /// mode (§8 Q6), whose canvas-resolution picture the lane makes first.
+    var keepsFloating = false
+    /// Whether the session bends a raster piece (`FloatingPiece`) rather than a vector float.
+    var bendsRaster: Bool { work.rasterInput != nil }
     private var nextPinID: PuppetRig.PinID = 0
 
     /// Whether any drag stands in the actions taken: a session with none commits nothing (Puppet with no
@@ -240,11 +254,9 @@ extension CanvasManager {
     var puppetUnavailableReason: String? {
         guard let float = vectorFloat else {
             switch floatingPiece?.kind {
-            case nil: return nil
+            case nil, .move?, .duplicate?: return nil
             case .containerPose?, .effectBox?:
                 return "Puppet bends drawn ink — this box poses what is below it and has no ink to bend."
-            case .move?, .duplicate?:
-                return "Puppet bends drawn ink — a picture lifted from a raster layer comes in a later build."
             }
         }
         // Owner, Dec 4 (Q5): text, a placed picture or a video makes the piece unavailable, with a note.
@@ -254,7 +266,7 @@ extension CanvasManager {
             }
         }
         if carriesObject { return "Puppet bends drawn lines and fills — leave text, pictures and videos out of the selection." }
-        if !float.rasterParts.isEmpty { return "Puppet bends drawn ink — a raster layer in the Move comes in a later build." }
+        if !float.rasterParts.isEmpty { return "Puppet bends one layer's ink — move the raster layer on its own to bend it." }
         if float.folder?.scope == .allFrames { return "Puppet bends the frame you see — switch the folder Move to This Frame." }
         return nil
     }
@@ -263,7 +275,9 @@ extension CanvasManager {
     /// work; the lane builds the mesh on the first pin. False, and nothing opened, when Puppet is refused.
     @discardableResult
     func beginPuppet() -> Bool {
-        guard puppet == nil, let float = vectorFloat, puppetUnavailableReason == nil else { return false }
+        guard puppet == nil, puppetUnavailableReason == nil else { return false }
+        if vectorFloat == nil, let piece = floatingPiece { return beginRasterPuppet(piece) }
+        guard let float = vectorFloat else { return false }
         var parts: [PuppetWarpWork.Part] = []
         var specs: [(spec: ElementEditSpec, window: CGRect)] = []
         for part in float.parts where part.isShown {
@@ -287,11 +301,43 @@ extension CanvasManager {
         return true
     }
 
-    /// Whether the Puppet pins own the touches on the piece now: Puppet is the Move's mode, a vector piece
-    /// floats, nothing refuses it and no commit is waiting on the lane.
+    /// A raster piece Puppet can bend floats (the raster Move's lifted picture).
+    var puppetBendsRasterPiece: Bool {
+        vectorFloat == nil && floatingPiece?.kind.carriesPixels == true
+    }
+
+    /// Whether the Puppet pins own the touches on the piece now: Puppet is the Move's mode, a piece floats,
+    /// nothing refuses it and no commit is waiting on the lane.
     var puppetIsLive: Bool {
-        transformMode == .puppet && vectorFloat != nil && puppetUnavailableReason == nil
+        transformMode == .puppet && (vectorFloat != nil || puppetBendsRasterPiece) && puppetUnavailableReason == nil
             && puppet?.committing != true
+    }
+
+    /// Enters Puppet on a raster piece: nothing is read on main — the lane reads the picture into pixels and
+    /// builds the mesh over its ink on the first pin. The ants are carried as the artist sees them.
+    private func beginRasterPuppet(_ piece: FloatingPiece) -> Bool {
+        guard piece.kind.carriesPixels, let image = piece.pieceImage.cgImage else { return false }
+        let input = PuppetWarpWork.RasterInput(image: image, shownQuad: piece.canvasQuad)
+        let outline = selection.map { Self.path($0.path, mappedBy: piece.antsMap.point) }
+        puppet = PuppetSession(work: PuppetWarpWork(parts: [], raster: input, selectionOutline: outline), edits: [])
+        return true
+    }
+
+    /// `path` with every point carried by `map` — a lasso's straight edges, a curve's control points.
+    static func path(_ path: CGPath, mappedBy map: (CGPoint) -> CGPoint) -> CGPath {
+        let out = CGMutablePath()
+        path.applyWithBlock { element in
+            let e = element.pointee
+            switch e.type {
+            case .moveToPoint: out.move(to: map(e.points[0]))
+            case .addLineToPoint: out.addLine(to: map(e.points[0]))
+            case .addQuadCurveToPoint: out.addQuadCurve(to: map(e.points[1]), control: map(e.points[0]))
+            case .addCurveToPoint: out.addCurve(to: map(e.points[2]), control1: map(e.points[0]), control2: map(e.points[1]))
+            case .closeSubpath: out.closeSubpath()
+            @unknown default: break
+            }
+        }
+        return out
     }
 
     /// **A touch landed on the piece in Puppet** — opens the session on the first one (`beginPuppet`) and
@@ -414,11 +460,12 @@ extension CanvasManager {
 
     /// Leaves Puppet with nothing written — the windows go and the float is as it was.
     func cancelPuppet() {
-        guard puppet != nil else { return }
+        guard let session = puppet else { return }
         MainActor.assumeIsolated { puppetPictures.cancel() }
         puppet = nil
         puppetAnts = nil
-        endLiveCelContentEdit()
+        puppetPicture = nil
+        if !session.bendsRaster { endLiveCelContentEdit() }
     }
 
     private func openPuppetWindows(_ specs: [(spec: ElementEditSpec, window: CGRect)]) -> [ElementEditSession] {
@@ -455,13 +502,16 @@ extension CanvasManager {
                 let targets = Dictionary(uniqueKeysWithValues: session.pins.map { ($0.id, $0.point) })
                 let commits = session.committing
                 let rigidity = self.puppetStiffness
+                // A raster piece's picture: canvas resolution for the commit, the screen's while the pins move.
+                let pictureScale: CGFloat? = session.bendsRaster
+                    ? (commits ? 1 : min(1, max(self.puppetPicturePixelsPerPoint, 0.05))) : nil
                 session.pendingEdits = []
                 self.puppet = session
                 return {
                     // Admitted whole for the job's life, as every R1 job is (SCHEDULER.md rule 5).
                     let grant = MemoryBudget.shared.admit(PuppetWarpWork.peakBytes, as: .answer)
                     let step = grant.map { _ in work.step(edits: edits, targets: targets, rigidity: rigidity,
-                                                          settling: commits) }
+                                                          settling: commits, pictureScale: pictureScale) }
                     withExtendedLifetime(grant) {}
                     return { [weak self] in
                         guard let self, var session = self.puppet, session.work === work else { return }
@@ -487,8 +537,14 @@ extension CanvasManager {
                         // Not converged: ask again with nothing changed; a newer edit's request replaces it.
                         if !step.settled { self.requestPuppetStep(fresh: false) }
                         guard holds else { return }
-                        self.holdElementEdits(step.lists, in: &session.edits)
-                        self.puppet?.edits = session.edits
+                        if session.bendsRaster {
+                            self.puppetPicture = step.picture.flatMap { picture in
+                                picture.image.map { (image: $0, frame: picture.frame) }
+                            }
+                        } else {
+                            self.holdElementEdits(step.lists, in: &session.edits)
+                            self.puppet?.edits = session.edits
+                        }
                         // The ants go with the picture they outline (§5).
                         self.puppetAnts = step.outline
                     }
@@ -499,7 +555,22 @@ extension CanvasManager {
 
     private func finishPuppetCommit(_ session: PuppetSession) {
         landPuppet(session)
-        commitVectorFloatIfNeeded()
+        if session.keepsFloating { return }
+        if session.bendsRaster { commitFloatingPieceIfNeeded() } else { commitVectorFloatIfNeeded() }
+    }
+
+    /// **Leaving Puppet for another mode** (§8 Q6): a vector bend is written now; a raster piece's bend waits
+    /// for the lane's canvas-resolution picture (the live one is at the screen's), and the piece stays up
+    /// showing the live picture meanwhile.
+    func leavePuppetMode() {
+        guard var session = puppet else { return }
+        guard session.bendsRaster else { return landPuppetNow() }
+        guard !session.committing else { return }
+        session.touchStart = nil
+        session.committing = true
+        session.keepsFloating = true
+        puppet = session
+        requestPuppetStep()
     }
 
     /// The bend written as the one "Puppet Warp" step, when a drag stands — the selection with it, as the
@@ -508,10 +579,38 @@ extension CanvasManager {
     /// keep the bent outline until the written selection replaces it.
     private func landPuppet(_ session: PuppetSession) {
         puppet = nil
+        if session.bendsRaster {
+            if session.bent, let latest = session.latest, let picture = latest.picture { bendFloatingPiece(to: picture, outline: latest.outline) }
+            puppetAnts = nil
+            puppetPicture = nil
+            return
+        }
         if session.bent, let latest = session.latest, let warp = latest.warp {
             warpVectorFloat(through: warp, label: .puppetWarp, outline: latest.outline)
         }
         puppetAnts = nil
         endLiveCelContentEdit()
+    }
+
+    /// **The bent picture becomes the raster piece** (§3.8): the piece is the picture, upright and unscaled
+    /// over the bent bounds, and its lift is rebased there, so the ants are the bent outline with no map and
+    /// the next mode's box hugs the bent piece. Nothing is written to a cel: the raster Move's set-down is
+    /// the one undo step. A picture made at the screen's resolution (a door that could not wait for the
+    /// lane's canvas-resolution answer) is drawn at the bent bounds' size.
+    private func bendFloatingPiece(to picture: PuppetRasterBend.Picture, outline: CGPath?) {
+        guard var piece = floatingPiece, let image = picture.image else { return }
+        let frame = picture.frame
+        let placed = FloatingTransform(position: CGPoint(x: frame.midX, y: frame.midY), scaleX: 1, scaleY: 1, rotation: 0)
+        piece.pieceImage = UIImage(cgImage: image, scale: CGFloat(picture.width) / max(frame.width, 1), orientation: .up)
+        piece.baseSize = frame.size
+        piece.transform = placed
+        piece.liftTransform = placed
+        piece.distortQuad = nil
+        floatingPiece = piece
+        if let outline, var shown = selection {
+            shown.path = outline
+            shown.bounds = outline.boundingBoxOfPath
+            selection = shown
+        }
     }
 }

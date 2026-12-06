@@ -64,6 +64,15 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
     var pencilOnlyDrawing: Bool = false
 
     private var piece: FloatingPiece?
+    /// A raster Puppet bend drawn in the piece's place (`CanvasManager.puppetPicture`), or nil.
+    private var bent: (image: CGImage, frame: CGRect)?
+
+    /// **The piece as Puppet bends it** (PUPPET_WARP.md §3.5): the lane's picture over the shown rectangle it
+    /// covers, in place of the lifted picture under its pose; nil gives the piece back. One layer's contents.
+    func setBentPicture(_ picture: (image: CGImage, frame: CGRect)?) {
+        bent = picture
+        layoutFromPiece()
+    }
 
     private let pieceImageView = UIImageView()
     /// Keep the grips and outline while the In Place display draws the bitmap at its layer.
@@ -231,6 +240,9 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
         pieceImageView.image = piece.pieceImage
         let t = piece.transform
         let quad = piece.canvasQuad
+        // **In Puppet the pins have the piece** (PUPPET_WARP.md §3.6): no grips, no rotate knob, no band.
+        let puppet = piece.mode == .puppet
+        for view in corners + edges + [rotateHandle, rotateLine, outlineView] as [UIView] { view.alpha = puppet ? 0 : 1 }
 
         // **The whole of the live Distort preview, and it rasterizes nothing** — LASSO_MOVE.md §4
         // rule 2, which a re-warp per touch-move would break outright. A 2D homography *is* what a
@@ -310,6 +322,16 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
         for (i, local) in edgeLocal.enumerated() {
             edges[i].center = t.projected(local)
             edges[i].isHidden = !showEdgeHandles
+        }
+        for grip in corners + [rotateHandle] as [UIView] { grip.isHidden = puppet }
+        rotateLine.isHidden = puppet
+        if let bent {
+            pieceImageView.layer.transform = CATransform3DIdentity
+            pieceImageView.layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            pieceImageView.transform = .identity
+            pieceImageView.image = UIImage(cgImage: bent.image)
+            pieceImageView.bounds = CGRect(origin: .zero, size: bent.frame.size)
+            pieceImageView.center = CGPoint(x: bent.frame.midX, y: bent.frame.midY)
         }
 
         // Midway along the quad's own top edge, so the knob stays over the edge it belongs to under

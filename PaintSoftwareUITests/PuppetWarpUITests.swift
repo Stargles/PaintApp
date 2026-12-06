@@ -275,25 +275,69 @@ final class PuppetWarpUITests: PaintUITestCase {
         XCTAssertNil(pins(app), "the tap away ended the Move")
     }
 
-    /// **A piece Puppet cannot bend says so**: a raster layer's piece, in this build (P3 brings raster).
-    func testPuppetOnARasterPieceShowsTheCaption() throws {
+    /// **Raster Puppet (P3)**: an arm drawn on a raster layer, Move → Puppet, three pins, the end one dragged —
+    /// the pixels bend on screen while the pins are out (the live picture off main), Undo steps the drag back,
+    /// Done writes the bend, and one Undo gives back the straight arm.
+    func testThreePinsBendARasterArmLiveAndTheCommitIsOneUndoStep() throws {
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app))
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         addRasterLayer(app)
         let row = rowAboveTheDock(canvas)
+        let left = CGVector(dx: 0.25, dy: row), middle = CGVector(dx: 0.50, dy: row)
+        let end = CGVector(dx: 0.74, dy: row)
         dragOnCanvas(app, from: CGVector(dx: 0.22, dy: row), to: CGVector(dx: 0.77, dy: row))
+        let drawn = try settledProbe(canvas)
+        XCTAssertTrue(inked(drawn, near: end), "setup: the raster arm reaches its end")
+        let bentEnd = CGVector(dx: end.dx, dy: row + 0.14)
+        let arm = CGRect(x: 0.18, y: row - 0.06, width: 0.64, height: 0.24)
+        XCTAssertFalse(inked(drawn, near: bentEnd), "setup: nothing is where the end will be pulled")
+
         app.buttons["toolbar.moveButton"].tap()
-        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5))
-        let caption = app.staticTexts["moveBar.modeCaption"]
-        XCTAssertFalse(caption.exists)
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifts the raster drawing")
         app.buttons["Puppet"].tap()
-        XCTAssertTrue(caption.waitForExistence(timeout: 5), "Puppet on a raster piece is refused with a note")
-        XCTAssertTrue(caption.label.contains("Puppet"), caption.label)
-        XCTAssertNil(pins(app), "no pins on a refused piece")
-        // The raster piece's own box still takes a drag: the refusal took nothing else away.
-        XCTAssertTrue(app.buttons["moveBar.doneButton"].isHittable)
+        XCTAssertFalse(app.staticTexts["moveBar.modeCaption"].waitForExistence(timeout: 1), "a raster piece is not refused")
+        XCTAssertTrue(app.sliders["sideToolbar.puppetStiffnessSlider"].waitForExistence(timeout: 5),
+                      "the left rail is the one Stiffness slider (Q4)")
+
+        for point in [left, middle, end] { tap(canvas, at: point) }
+        XCTAssertNotNil(waitForPins(app, count: 3), "three taps on the raster arm are three pins")
+        canvas.coordinate(withNormalizedOffset: end)
+            .press(forDuration: 0.15, thenDragTo: canvas.coordinate(withNormalizedOffset: bentEnd),
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
+        let dragged = try XCTUnwrap(waitForPins(app, count: 3))
+        XCTAssertTrue(dragged.contains { abs($0.dx - bentEnd.dx) < 0.02 && abs($0.dy - bentEnd.dy) < 0.02 },
+                      "the end pin went with the finger: \(dragged)")
+        let bent = try settledProbe(canvas, window: arm)
+        attachScreenshot(app, "puppet-raster-live")
+        XCTAssertTrue(inked(bent, near: bentEnd, reach: pinReach), "the raster arm's end is drawn where the pin was pulled")
+        XCTAssertFalse(inked(bent, near: end), "and not where it was — neither the unbent piece nor the hole shows ink")
+        XCTAssertTrue(inked(bent, near: left, reach: pinReach), "the held end stayed")
+
+        // Undo steps the drag back (Q3).
+        let undo = app.buttons["sideToolbar.undoButton"], redo = app.buttons["sideToolbar.redoButton"]
+        undo.tap()
+        let unbent = try settledProbe(canvas, window: arm)
+        XCTAssertTrue(inked(unbent, near: end, reach: pinReach), "Undo straightened the raster arm")
+        redo.tap()
+        XCTAssertTrue(inked(try settledProbe(canvas, window: arm), near: bentEnd, reach: pinReach), "Redo bent it again")
+
+        // Done writes the bend at canvas resolution and puts the piece down (Q1).
+        app.buttons["moveBar.doneButton"].tap()
+        let deadline = Date().addingTimeInterval(5)
+        while pins(app) != nil, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertNil(pins(app), "the commit closed the session")
+        let committed = try settledProbe(canvas, window: arm)
+        attachScreenshot(app, "puppet-raster-committed")
+        XCTAssertTrue(inked(committed, near: bentEnd), "the committed raster arm is bent")
+        XCTAssertFalse(inked(committed, near: end))
+
+        // One Undo: the straight arm.
+        undo.tap()
+        let straight = try settledProbe(canvas, window: arm)
+        XCTAssertTrue(inked(straight, near: end), "one Undo straightens the raster arm")
+        XCTAssertFalse(inked(straight, near: bentEnd))
     }
 
     /// **The owner's iPad 9 in landscape**: the four-segment picker and the bar fit, and the evidence

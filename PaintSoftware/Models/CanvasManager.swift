@@ -1047,6 +1047,8 @@ final class CanvasManager: ObservableObject {
             // stop capturing gestures (`DrawingView`, `CanvasView.updateSelectionOverlay`), and
             // "there is one now" / "there isn't any more" is the whole of what a reader needs.
             guard (oldValue == nil) != (floatingPiece == nil) else { return }
+            // A raster Puppet session never outlives the piece it bends.
+            if floatingPiece == nil, puppet?.bendsRaster == true { cancelPuppet() }
             ActionRecorder.ifRecording { $0.model("floatingPiece", floatingPiece == nil ? "nil" : "active") }
         }
     }
@@ -1169,6 +1171,16 @@ final class CanvasManager: ObservableObject {
         didSet { if puppetAnts !== oldValue { onPuppetAnts?(puppetAnts) } }
     }
     var onPuppetAnts: ((CGPath?) -> Void)?
+    /// **A raster piece's bend as the lane last drew it** (PUPPET_WARP.md §3.5) — a picture made off main at
+    /// the screen's resolution and the shown rectangle it covers — or nil when the piece shows unbent. Not
+    /// published: the floating overlay takes it through `onPuppetPicture`, one layer's contents a frame.
+    var puppetPicture: (image: CGImage, frame: CGRect)? {
+        didSet { if puppetPicture?.image !== oldValue?.image { onPuppetPicture?(puppetPicture) } }
+    }
+    var onPuppetPicture: (((image: CGImage, frame: CGRect)?) -> Void)?
+    /// The screen pixels a canvas point covers now (zoom × screen scale), pushed by the canvas — the
+    /// resolution a raster piece's live bend is drawn at, capped at the canvas's own.
+    var puppetPicturePixelsPerPoint: CGFloat = 1
     /// The open Puppet session's pins, by id, or nil when none is open — the pin overlay's and the Move
     /// bar's cue to redraw.
     @Published private(set) var puppetPinIDs: [PuppetRig.PinID]?

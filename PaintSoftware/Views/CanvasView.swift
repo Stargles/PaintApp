@@ -395,6 +395,11 @@ struct CanvasView: UIViewRepresentable {
         puppetOverlay.onRemove = { [weak coordinator = context.coordinator] id in
             coordinator?.canvasManager.removePuppetPin(id)
         }
+        // A raster piece's Puppet bend, as each one lands (PUPPET_WARP.md §3.5): one layer's contents, no pass.
+        context.coordinator.canvasManager.onPuppetPicture = { [weak coordinator = context.coordinator] picture in
+            coordinator?.floatingOverlay?.setBentPicture(picture)
+            coordinator?.publishCanvasState()
+        }
         // The ants follow a Puppet bend as each one lands (PUPPET_WARP.md §5): two layer paths, no pass.
         context.coordinator.canvasManager.onPuppetAnts = { [weak coordinator = context.coordinator] outline in
             coordinator?.selectionOverlay?.setBentOutline(outline)
@@ -3771,7 +3776,13 @@ struct CanvasView: UIViewRepresentable {
 
         private func deactivateTransformOverlay() {
             transformOverlay?.deactivate()
-            puppetOverlay?.deactivate()
+            if !rasterPuppetIsUp { puppetOverlay?.deactivate() }
+        }
+
+        /// Puppet is the Move's mode over a raster piece it can bend: the pins are up over the floating overlay.
+        private var rasterPuppetIsUp: Bool {
+            canvasManager.transformMode == .puppet && canvasManager.puppetBendsRasterPiece
+                && canvasManager.puppetUnavailableReason == nil
         }
 
         // MARK: - The Move tool's floating piece
@@ -4274,6 +4285,15 @@ struct CanvasView: UIViewRepresentable {
             floatingOverlay?.update(canvasManager.shownFloatingPiece,
                                     isInteractive: canvasTouchInputs().floatingOverlayIsInteractive)
             guard let overlay = floatingOverlay, let container = containerView else { return }
+            // **Puppet on a raster piece** (PUPPET_WARP.md P3): the pins over the piece, the box's grips down
+            // (the overlay hides them in Puppet), and the live bend drawn at the screen's pixels per point.
+            if rasterPuppetIsUp, let piece = canvasManager.floatingPiece {
+                canvasManager.puppetPicturePixelsPerPoint = canvasContentScale * (container.window?.screen.scale ?? 2)
+                puppetOverlay?.update(isActive: true, pieceCorners: piece.canvasQuad.points,
+                                      pins: canvasManager.puppet?.pins ?? [], canvasScale: canvasContentScale)
+            } else if canvasManager.vectorFloat == nil {
+                puppetOverlay?.deactivate()
+            }
 
             // A piece lifted by the Move tool still belongs to its source layer, so it renders just
             // over that layer's host — the hole it came out of — rather than floating above everything
@@ -4286,6 +4306,8 @@ struct CanvasView: UIViewRepresentable {
             } else {
                 container.bringSubviewToFront(overlay)
             }
+            // The pins over the piece and its tap-away band, so a touch on the piece is the pins'.
+            if rasterPuppetIsUp, let pins = puppetOverlay { container.bringSubviewToFront(pins) }
         }
 
         func updateShapeOverlay() {
