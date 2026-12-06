@@ -14,8 +14,9 @@ costs, screenshot paths.
 ## 2. State
 Worktree `~/PaintWork/PaintApp-dec6-liq4`, branch `tmp/dec6-liq4`, head `7cde7a73` (+ this NOTES commit). Simulator:
 UDID in `~/PaintWork/dec6-liq4-udid` (iPad 9 "dec6-liq4"; delete when done). Logs: `~/PaintWork/dec6-liq4-evidence/`.
-**Running when I stopped:** a background run queued on simlock (both slots held by other sessions; the machine was
-0.7 % idle): the two new UI tests → `~/PaintWork/dec6-liq4-evidence/run-ruling4.log` (it builds the committed tree).
+**Running when I stopped:** run-ruling4 failed to *compile* (`beginVectorFloat`'s `showHeldInk(covering: [])` lacked
+the new argument; fixed to `heldEdit: nil`, the old behaviour). Re-queued as run-ruling5 (the two new UI tests) →
+`~/PaintWork/dec6-liq4-evidence/run-ruling5.log`; simlock slots were held by other sessions, machine 0.7 % idle.
 Results so far: Debug `LiquifyRasterLogicTests` 28/28 green incl. the new
 `testAStrokeDrawnDuringTheLiftLandsAfterItAndUndoTakesItThenTheLiquify` (run-ruling1.log). The brush UI test FAILED
 twice before the display fix in `7cde7a73` (stroke invisible after pen-up; no notice; tool switch + stroke were
@@ -69,7 +70,7 @@ pbxproj dup check `[]`, check-ui-identifiers / check-ui-helpers clean (at `7cde7
 - `PaintUITestCase.drawLine` uses the current tool; `toolbar.brushButton` / `toolbar.eraserButton` select tools.
 
 ## 7. Next step
-1. Read `run-ruling4.log` (and the xcresult attachments) — if the brush test is still red, find out why with temporary
+1. Read `run-ruling5.log` (and the xcresult attachments) — if the brush test is still red, find out why with temporary
    NSLogs + `xcrun simctl spawn <udid> log show --last 10m --predicate 'eventMessage CONTAINS "X"'`.
 2. Mutation checks (commit first): `takeBackLiquify` queue branch removed → logic test red; `landAfterLiquify` runs the
    landing at once → red; `prepareCanvasEdit` refuses `strokeBehindLift` → red; no `holdWaitingStroke` → brush UI red;

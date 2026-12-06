@@ -1470,7 +1470,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         guard refreshDisplayIfStale(waitingForTheRender: true) else { return false }
         // The current hole and the isolated picture are both ready before held ink is retired.
         dropUnlandedInk("move float latched")
-        _ = showHeldInk(covering: [])
+        _ = showHeldInk(covering: [], heldEdit: nil)
         vectorFloatBase = base
         floatView.transform = .identity
         floatView.image = image
