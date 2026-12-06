@@ -199,15 +199,24 @@ enum LivePairFit: Equatable {
 struct LivePairRebuild {
     let frame: Int
     let key: SandwichKey
+    let cut: LivePairCut
     /// A transform edit's bands: the frame flips under a take's every mint, and the bands keep the newest
     /// they have, so they are never stale.
     let isBands: Bool
 
-    /// **Stale once the canvas has left its frame or its key** — a step, or an edit made while it runs. A
-    /// pair nobody will show is not finished: a selection's, made under the bake, walked a 4,142-stroke
-    /// layer for 7 s while the hide that followed it waited its turn (TODO 190, `HideSceneUITests`).
-    func isStale(atFrame frame: Int, key: SandwichKey?) -> Bool {
-        !isBands && (frame != self.frame || key != self.key)
+    /// **Stale exactly when its landing would show nothing**, which is the landing rule read backwards
+    /// (`finishSandwichRebuild`): a pair is kept for the cut the canvas wants however the key has moved,
+    /// and an older key's pair is shown only while something live is up (`LivePairFit.stale`). So it is
+    /// stale once the canvas has left its frame or its cut, or — with nothing live to show it — its key.
+    /// A pair nobody will show is not finished: a selection's, made under the bake, walked a 4,142-stroke
+    /// layer for 7 s while the hide that followed it waited its turn (TODO 190, `HideSceneUITests`). But a
+    /// stroke moves the key with its own ink, and the pair its touch-down asked for is the one it shows:
+    /// cancelled on the key, the stroke after the budget took the pair showed no layer below it for the
+    /// whole hold (`GuideOverStrokeUITests`).
+    func isStale(atFrame frame: Int, key: SandwichKey?, wantedCut: LivePairCut?, somethingLiveShowsIt: Bool) -> Bool {
+        guard !isBands else { return false }
+        if frame != self.frame || wantedCut != cut { return true }
+        return key != self.key && !somethingLiveShowsIt
     }
 }
 

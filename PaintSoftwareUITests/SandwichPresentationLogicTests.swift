@@ -406,12 +406,22 @@ final class SandwichPresentationLogicTests: XCTestCase {
     /// under the bake where nobody sees it, ran to the end — 7 s of walks — while the hide after it waited.
     /// A step cancels it too; a transform edit's bands never are (a take flips the frame under each mint).
     func testALivePairIsStaleOnceTheCanvasHasLeftItsKeyOrFrame() {
-        let pair = LivePairRebuild(frame: 3, key: key(0), isBands: false)
-        XCTAssertFalse(pair.isStale(atFrame: 3, key: key(0)), "the pair of the key the canvas is on is wanted")
-        XCTAssertTrue(pair.isStale(atFrame: 3, key: key(1)), "an edit moved the key: the pair is nobody's")
-        XCTAssertTrue(pair.isStale(atFrame: 4, key: key(0)), "a step left its frame")
-        XCTAssertTrue(pair.isStale(atFrame: 3, key: nil), "no key at all: nothing wants it")
-        let bands = LivePairRebuild(frame: 3, key: key(0), isBands: true)
-        XCTAssertFalse(bands.isStale(atFrame: 4, key: key(1)), "a take's bands keep the newest they have")
+        let cut = LivePairCut.aroundHost(frame: 3, layerIDs: [layerA])
+        let pair = LivePairRebuild(frame: 3, key: key(0), cut: cut, isBands: false)
+        let stale = { (frame: Int, key: SandwichKey?, wanted: LivePairCut?, live: Bool) in
+            pair.isStale(atFrame: frame, key: key, wantedCut: wanted, somethingLiveShowsIt: live)
+        }
+        XCTAssertFalse(stale(3, key(0), cut, false), "the pair of the key the canvas is on is wanted")
+        XCTAssertTrue(stale(3, key(1), cut, false), "an edit at rest moved the key: the pair is nobody's")
+        XCTAssertFalse(stale(3, key(1), cut, true),
+                       "a stroke moves the key with its own ink, and its touch-down's pair is the one it shows")
+        XCTAssertTrue(stale(3, key(0), LivePairCut.aroundHost(frame: 3, layerIDs: [UUID()]), true),
+                      "another layer selected: the cut it was made for is gone, live or not")
+        XCTAssertTrue(stale(3, key(0), nil, false), "no cut wanted: nothing shows a pair")
+        XCTAssertTrue(stale(4, key(0), LivePairCut.aroundHost(frame: 4, layerIDs: [layerA]), true), "a step left its frame")
+        XCTAssertTrue(stale(3, nil, cut, false), "no key at all: nothing wants it")
+        let bands = LivePairRebuild(frame: 3, key: key(0), cut: .aroundRuns([[layerA]]), isBands: true)
+        XCTAssertFalse(bands.isStale(atFrame: 4, key: key(1), wantedCut: nil, somethingLiveShowsIt: false),
+                       "a take's bands keep the newest they have")
     }
 }

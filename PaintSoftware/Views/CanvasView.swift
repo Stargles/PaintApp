@@ -2022,7 +2022,7 @@ struct CanvasView: UIViewRepresentable {
                 // 3–14 s for the R3 bake because the budget had once taken the hidden pair).
                 if liveRebuildIsDue(key: key, cut: cut),
                    !(pairWaitsForTheBake && canvasManager.frameBaker.holdsPictureOfTheDocument(atFrame: canvasManager.currentFrame)) {
-                    requestSandwichRebuild()
+                    requestSandwichRebuild(wanting: cut)
                 }
             } else {
                 livePicture = nil
@@ -3567,11 +3567,12 @@ struct CanvasView: UIViewRepresentable {
         /// a rebuild per display frame and hand the artist a minutes-long backlog of pictures nobody
         /// will see; and a request arriving mid-rebuild is not lost either, which §3.6's *"reorders, it
         /// never discards"* asks of every producer here.
-        private func requestSandwichRebuild() {
+        private func requestSandwichRebuild(wanting cut: LivePairCut) {
             // SCHEDULER.md rule 4: a step or an edit cancels the pair it made stale (latest wins), at the
             // rebuild's next leaf or strip — `LivePairRebuild.isStale`.
             if let running = sandwichRebuildInFlight,
-               running.rebuild.isStale(atFrame: canvasManager.currentFrame, key: sandwichKey) {
+               running.rebuild.isStale(atFrame: canvasManager.currentFrame, key: sandwichKey, wantedCut: cut,
+                                       somethingLiveShowsIt: somethingLiveShowsThePair) {
                 running.token.cancel()
             }
             sandwichRebuilds.request { [weak self] in self?.mintSandwichRebuild() }
@@ -3653,7 +3654,7 @@ struct CanvasView: UIViewRepresentable {
 
             sandwichRebuildCount += 1
             let token = CancelToken(seam: .pairRebuild)
-            sandwichRebuildInFlight = (LivePairRebuild(frame: frame, key: key, isBands: mint.edit != nil), token)
+            sandwichRebuildInFlight = (LivePairRebuild(frame: frame, key: key, cut: mint.cut, isBands: mint.edit != nil), token)
             publishCanvasState()
             return {
                 // **The flatten happens here, not on the main actor before the hop** — RENDER.md §3.2.
