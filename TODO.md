@@ -607,6 +607,7 @@ None is designed; each needs its own conversation with the owner before it start
   govern it; the engine is live only while its layer is selected and being edited, and on leaving it *"offloads itself
   leaving behind an image"* (baked). Later: import from Blender, assign rigs to imported objects and pose them, or use
   them as plain reference; shadows, a rotatable sun, and added lights. The design must leave room for all of these.
+  **E1 built on `tmp/dec6-e1`** (the engine core, `PaintSoftware/Engine3D/Core`; nothing in the app calls it yet).
 
   Large. Starts after the current queue is done.
 - **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29, Queue 9's note (i)).** Render
