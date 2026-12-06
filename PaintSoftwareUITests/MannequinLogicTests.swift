@@ -225,13 +225,14 @@ final class MannequinLogicTests: XCTestCase {
 
     // MARK: Through the renderer
 
-    /// §5.7: a new figure stands in the middle, framed head to toe. Rendered by the CPU renderer at an
-    /// eighth of the owner's 1080×810, it fills most of the height with a margin above and below, and
-    /// sits across the middle.
+    /// §5.7: a new figure stands in the middle, framed head to toe. Rendered by the CPU renderer at half
+    /// the owner's 1080×810, it fills most of the height with a margin above and below, no part reaches
+    /// past `fill` of the frame, and it sits across the middle.
     func testTheShotFramesTheFigureHeadToToe() throws {
-        let canvas = E.CanvasSize(width: 135, height: 101)
+        // Big enough that the step-back's few percent show in whole pixels; shaded, so no outline widens it.
+        let canvas = E.CanvasSize(width: 540, height: 405), fill: Float = 0.86
         for body in M.Body.allCases {
-            let (scene, meshes) = M.shot([(E.NodeID("fig1"), M.Figure(body: body))], canvas: canvas)
+            let (scene, meshes) = M.shot([(E.NodeID("fig1"), M.Figure(body: body, style: .shaded))], canvas: canvas, fill: fill)
             let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
             let image = try E.CPURenderer().render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false })
             let rows = (0..<image.height).filter { y in (0..<image.width).contains { image.bytes[(y * image.width + $0) * 4 + 3] > 0 } }
@@ -240,6 +241,9 @@ final class MannequinLogicTests: XCTestCase {
             XCTAssertGreaterThan(top, 2, "\(body): a margin above the head")
             XCTAssertLessThan(bottom, image.height - 3, "\(body): a margin below the feet")
             XCTAssertGreaterThan(Float(bottom - top + 1), 0.78 * Float(image.height), "\(body) fills the height")
+            let half = Float(image.height) / 2
+            XCTAssertLessThanOrEqual(max(half - Float(top), Float(bottom + 1) - half), fill * half + 1,
+                                     "\(body): no part reaches past `fill` of the frame (the bounds' nearer corners included)")
             let middle = Float(columns.first! + columns.last!) / 2
             XCTAssertEqual(middle, Float(image.width) / 2, accuracy: 4, "\(body) stands in the middle")
         }
