@@ -504,7 +504,14 @@ turned off and on mid-session; *"stream layers actively moving do not have to be
 None is designed; each needs its own conversation with the owner before it starts.
 
 - **(28) Audio.** Its blocker is gone (`PlaybackClock` shipped); no audio playback code exists.
+  **Owner, Dec 6 (scope):** *"basically like sound in video editing. we may be able to use the current timeline for it
+  … try to replicate most standard video editing workflows. Maybe sound layers that only appear on the timeline"* —
+  sound layers (tracks) that live only on the timeline, with clips handled the way a video editor does. Designed
+  together with (30); research pass next (docs only).
 - **(30) Video editor.** Its RENDER dependency is met.
+  **Owner, Dec 6 (scope):** assemble a finished film (cut and arrange scenes and clips, with sound, into one movie)
+  and export as video with sound. Not chosen: video imported as a reference layer. One media research pass covers (28)
+  and (30).
 - **(31) 3D model layers (owner, Dec 3).** Like Clip Studio Paint's, with several kinds. Two he named:
   - **A hand:** take a photo of your own hand and the model copies its pose.
   - **Posable human figures.**
@@ -516,12 +523,20 @@ None is designed; each needs its own conversation with the owner before it start
     - snap the view back to the camera view;
     - snap the camera to the current view.
 
+  **Owner, Dec 6:** the posable human figure comes first (a figure we build, no licensed models). Hand from a photo may
+  use Apple's on-device hand-pose recognizer — *"that works. If we ever have an android or windows version we would need
+  to code it in too, so make sure architecture is modular"*: the pose source sits behind an interface, nothing
+  Apple-only in the 3D core. Design research pass next (docs only).
+
   Large. Starts after the current queue is done.
 - **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29, Queue 9's note (i)).** Render
   only what the viewport shows, not the whole 5k canvas, so memory no longer grows with canvas size and canvases can
   reach about 16k. It must stay real time. His idea, since compositing every layer live may be impossible:
   - keep the whole render on disk;
   - pull only the part in the viewport into memory, as the view moves.
+
+  **Dec 6:** owner asked to start the planned features in parallel; design research (docs only) running on
+  `tmp/dec6-viewport` → docs/VIEWPORT_RENDER.md. Implementation waits for 190 merged and the timed sweep green.
 
   Large. Starts after the current queue is done.
 
