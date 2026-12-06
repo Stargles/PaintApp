@@ -107,7 +107,10 @@ final class VideoBakeUITests: PaintUITestCase {
 
         // What the artist sees afterward: one cel per document frame the block covered, each
         // findable at its own index and one frame long — the drawing's own timeline, not merely a
-        // model that says so underneath it.
+        // model that says so underneath it. The conversion decodes off main behind "Updating canvas…"
+        // (`prepareCanvasUpdate`), so wait for its last block before reading any of them.
+        XCTAssertTrue(app.otherElements["timeline.cel.1.\(seeded.length - 1)"].waitForExistence(timeout: 30),
+                      "Convert to Drawings should land as \(seeded.length) blocks within 30 s.")
         for frame in 0..<seeded.length {
             guard let cel = readCel(app, layerIndex: 1, celIndex: frame) else {
                 return XCTFail("Expected a baked cel at index \(frame) after Convert to Drawings.")
