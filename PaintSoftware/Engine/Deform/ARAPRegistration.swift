@@ -129,6 +129,12 @@ struct Similarity: Equatable {
     }
 
     var isFinite: Bool { angle.isFinite && scale.isFinite && translation.x.isFinite && translation.y.isFinite }
+
+    /// The motion that undoes this one.
+    var inverse: Similarity {
+        let back = Similarity(angle: -angle, scale: 1 / scale, translation: .zero).applied(to: translation)
+        return Similarity(angle: -angle, scale: 1 / scale, translation: CGPoint(x: -back.x, y: -back.y))
+    }
 }
 
 /// Fitting a lattice to a target drawing.

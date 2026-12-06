@@ -44,20 +44,24 @@ extension Inbetween {
         /// cube's edge turning in depth) is matched whole, so its corners stay joined (R8), while a line
         /// that lost much of itself still matches a stretch.
         static let cutWeight: CGFloat = 0.45
-        /// Added to `cut` for each end cut off that meets another line.
+        /// Added to `cut` for each end cut off short of a corner, away from any junction.
         static let joinedEndPrice: CGFloat = 0.6
 
-        /// For each open line, whether its start and its end meet another line of the key (within
-        /// three footprint cells of its ink): a corner, a joint.
-        static func joinedEnds(_ lines: [InkLine]) -> [(start: Bool, end: Bool)] {
-            var all: [CGPoint] = [], owner: [Int] = []
-            for (i, l) in lines.enumerated() { all += l.footprint.pts; owner += Array(repeating: i, count: l.footprint.pts.count) }
-            let cell = lines.first?.footprint.cell ?? 1
-            let g = Grid(all, cell: cell * 3)
-            return lines.enumerated().map { i, l in
-                guard !l.closed, let s = l.curve.first, let e = l.curve.last else { return (false, false) }
-                func meets(_ p: CGPoint) -> Bool { g.within(p, cell * 3).contains { owner[$0] != i } }
-                return (meets(s), meets(e))
+        /// Where the lines of one key meet each other: whether another line's ink lies within three
+        /// footprint cells of a point along a line.
+        struct Junctions {
+            let lines: [InkLine], grid: Grid, owner: [Int], reach: CGFloat
+
+            init(_ lines: [InkLine]) {
+                var all: [CGPoint] = [], owner: [Int] = []
+                for (i, l) in lines.enumerated() { all += l.footprint.pts; owner += Array(repeating: i, count: l.footprint.pts.count) }
+                self.lines = lines; self.owner = owner
+                reach = 3 * (lines.first?.footprint.cell ?? 1)
+                grid = Grid(all, cell: reach)
+            }
+
+            func meets(_ i: Int, at s: CGFloat) -> Bool {
+                grid.within(lines[i].at(s), reach).contains { owner[$0] != i }
             }
         }
 
@@ -102,7 +106,7 @@ extension Inbetween {
         static func candidates(_ la: [InkLine], _ lc: [InkLine], prior: (Int, CGPoint) -> CGPoint,
                                diag: CGFloat) -> [LinePair] {
             let m = samples
-            let joinedA = joinedEnds(la), joinedC = joinedEnds(lc)
+            let meetsA = Junctions(la), meetsC = Junctions(lc)
             var cands: [LinePair] = []
             for (i, A) in la.enumerated() {
                 for (j, C) in lc.enumerated() {
@@ -148,23 +152,28 @@ extension Inbetween {
                     } else {
                         // Whole to whole, and the shorter against stretches of the longer.
                         eval(0, 1, 0, 1); eval(0, 1, 1, 0)
-                        // Cutting a little off an end where the line meets another (a corner) costs more:
-                        // an edge that only got shorter keeps its corners. A line that lost a third or
-                        // more of itself (turned partly out of view) is cut at the ordinary price.
-                        func cut(_ f: CGFloat, _ o: CGFloat, _ joined: (start: Bool, end: Bool)) -> CGFloat {
-                            guard f >= 0.7 else { return abs(log(f)) }
-                            return abs(log(f)) + (o > 0.02 && joined.start ? joinedEndPrice : 0) + (o + f < 0.98 && joined.end ? joinedEndPrice : 0)
+                        // A stretch stops where its line ends or meets another line. Cutting a line short
+                        // of an end where it meets another (a corner), anywhere but at a junction, costs
+                        // more: an edge that only got shorter or longer in depth keeps its corners (R8),
+                        // while a sketch that overshoots a corner is cut there at the ordinary price. A line
+                        // cut to less than half of itself (turned partly out of view) is cut freely.
+                        func cut(_ f: CGFloat, _ o: CGFloat, _ k: Int, _ junctions: Junctions) -> CGFloat {
+                            guard f >= 0.5 else { return abs(log(f)) }
+                            func dangling(_ s: CGFloat, end: CGFloat) -> Bool {
+                                abs(s - end) > 0.02 && junctions.meets(k, at: end) && !junctions.meets(k, at: s)
+                            }
+                            return abs(log(f)) + (dangling(o, end: 0) ? joinedEndPrice : 0) + (dangling(o + f, end: 1) ? joinedEndPrice : 0)
                         }
                         if A.length > 1.1 * C.length {
                             let f = C.length / A.length
                             for k in 0...8 {
-                                let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, joinedA[i])
+                                let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, i, meetsA)
                                 eval(o, o + f, 0, 1, cut: c); eval(o, o + f, 1, 0, cut: c)
                             }
                         } else if C.length > 1.1 * A.length {
                             let f = A.length / C.length
                             for k in 0...8 {
-                                let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, joinedC[j])
+                                let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, j, meetsC)
                                 eval(0, 1, o, o + f, cut: c); eval(0, 1, o + f, o, cut: c)
                             }
                         }
@@ -207,6 +216,51 @@ extension Inbetween {
                 for b in ba { covA[p.a][b] = true }
                 for b in bc { covC[p.c][b] = true }
                 out.append(p)
+            }
+            return exchanged(out, cands, countA: la.count, countC: lc.count)
+        }
+
+        /// What leaving a line unmatched is priced at when trading partners, per line: about the
+        /// dearest match the second pass still takes.
+        static let unmatchedPrice: CGFloat = 1
+
+        /// Trades of partners, repeated until none pays, among lines that matched once or not at all.
+        /// Cheapest-first can take a partner a hair cheaper than the right one and leave the line it
+        /// belonged to a contorted match or none (a cube's edge reversed end for end). Two matches swap
+        /// partners when the two trades cost less together; a match gives its partner to an unmatched
+        /// line of its partner's key and takes an unmatched line of the other key itself when the two
+        /// cost less than it plus the two lines left unmatched. `cands` is cheapest first.
+        static func exchanged(_ pairs: [LinePair], _ cands: [LinePair], countA: Int, countC: Int) -> [LinePair] {
+            struct Key: Hashable { let a: Int, c: Int }
+            var best: [Key: LinePair] = [:]
+            for p in cands where p.pos < 0.4 && p.len < 0.7 && p.shp < 0.9 && best[Key(a: p.a, c: p.c)] == nil {
+                best[Key(a: p.a, c: p.c)] = p
+            }
+            var out = pairs
+            for _ in 0..<(countA + countC) {
+                let timesA = Dictionary(grouping: out, by: \.a).mapValues(\.count)
+                let timesC = Dictionary(grouping: out, by: \.c).mapValues(\.count)
+                let freeA = (0..<countA).filter { timesA[$0] == nil }, freeC = (0..<countC).filter { timesC[$0] == nil }
+                var trade: (i: Int, j: Int?, x: LinePair, y: LinePair, gain: CGFloat)?
+                func offer(_ i: Int, _ j: Int?, _ x: LinePair?, _ y: LinePair?, _ before: CGFloat) {
+                    guard let x, let y else { return }
+                    let gain = before - x.cost - y.cost
+                    if gain > 1e-6 && gain > trade?.gain ?? 0 { trade = (i, j, x, y, gain) }
+                }
+                for i in out.indices where timesA[out[i].a] == 1 && timesC[out[i].c] == 1 {
+                    let p = out[i]
+                    for j in out.indices where j > i && timesA[out[j].a] == 1 && timesC[out[j].c] == 1 {
+                        let q = out[j]
+                        guard p.a != q.a, p.c != q.c else { continue }
+                        offer(i, j, best[Key(a: p.a, c: q.c)], best[Key(a: q.a, c: p.c)], p.cost + q.cost)
+                    }
+                    for a in freeA { for c in freeC {
+                        offer(i, nil, best[Key(a: p.a, c: c)], best[Key(a: a, c: p.c)], p.cost + 2 * unmatchedPrice)
+                    } }
+                }
+                guard let t = trade else { break }
+                out[t.i] = t.x
+                if let j = t.j { out[j] = t.y } else { out.append(t.y) }
             }
             return out
         }

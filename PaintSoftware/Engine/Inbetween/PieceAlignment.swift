@@ -55,31 +55,39 @@ extension Inbetween {
             let shapes = ptsOf.map { Shape($0, colour: nil) }
             let linesOfC = linesC.map { Shape($0.footprint.pts, colour: $0.colour) }
             let order = shapes.indices.sorted { (shapes[$0].size, -$0) > (shapes[$1].size, -$1) }
+            /// A chosen fit slid into place with all of the piece's ink (the scan compares a sample).
+            func settle(_ pi: Int, _ s: Similarity) -> Similarity {
+                slide(s, source: ptsOf[pi], target: targets[colourOf[pi]] ?? targets[nil]!, iterations: 20)
+            }
             var fitted = [Similarity?](repeating: nil, count: pieces.count)
             var options = [[Option]](repeating: [], count: pieces.count)
+            var parent = [Int?](repeating: nil, count: pieces.count)
             for pi in order {
                 let me = shapes[pi], src = ptsOf[pi]
                 guard !src.isEmpty else { fitted[pi] = whole; continue }
-                let reference = order.lazy.filter { fitted[$0] != nil && shapes[$0].size > me.size
+                parent[pi] = order.lazy.filter { fitted[$0] != nil && shapes[$0].size > me.size
                     && shapes[$0].box.contains(me.centre) }
-                    .min { shapes[$0].size < shapes[$1].size }.map { fitted[$0]! } ?? whole
+                    .min { shapes[$0].size < shapes[$1].size }
+                let reference = parent[pi].map { fitted[$0]! } ?? whole
                 let target = targets[colourOf[pi]] ?? targets[nil]!
                 let cap = max(0.25 * me.size, 4 * h)
                 /// The ink left off key C (mean distance to it, as a share of the piece's size), plus a
                 /// price for leaving the reference.
-                func score(_ s: Similarity, _ pts: [CGPoint], turnPrice: CGFloat) -> CGFloat {
+                func score(_ s: Similarity, _ pts: Cloud, turnPrice: CGFloat) -> CGFloat {
                     // Both ways: the piece's ink onto key C, and key C's ink where the piece lands onto
-                    // the piece. A short stroke turned sideways lies on some other ink well, but leaves
-                    // the ink it should have explained bare.
+                    // the piece (taken back into key A, where the piece's own index is). A short stroke
+                    // turned sideways lies on some other ink well, but leaves the ink it should have
+                    // explained bare.
                     var off: CGFloat = 0
-                    let mapped = pts.map(s.applied(to:))
-                    for p in mapped { off += min(target.nearest(to: p).map { $0.distanceSquared.squareRoot() } ?? cap, cap) }
-                    let mine = Grid(mapped, cell: max(cap / 2, 2 * h))
+                    for p in pts.points { off += min(target.nearest(to: s.applied(to: p)).map { $0.distanceSquared.squareRoot() } ?? cap, cap) }
+                    let undo = s.inverse
                     var back: CGFloat = 0, n: CGFloat = 0
-                    for k in gridC(colourOf[pi]).within(s.applied(to: me.centre), 0.6 * me.size + 2 * h) {
-                        back += min(mine.nearest(gridC(colourOf[pi]).points[k])?.distance ?? cap, cap); n += 1
+                    let gc = gridC(colourOf[pi])
+                    let near = gc.within(s.applied(to: me.centre), 0.6 * me.size + 2 * h)
+                    for k in stride(from: 0, to: near.count, by: max(1, near.count / max(pts.points.count, 1))).map({ near[$0] }) {
+                        back += min(pts.index.nearest(to: undo.applied(to: gc.points[k])).map { $0.distanceSquared.squareRoot() } ?? cap, cap); n += 1
                     }
-                    let fit = (off / CGFloat(max(pts.count, 1)) + back / max(n, 1)) / 2 / max(me.size, 4 * h)
+                    let fit = (off / CGFloat(max(pts.points.count, 1)) + back / max(n, 1)) / 2 / max(me.size, 4 * h)
                     let moved = Inbetween.dist(s.applied(to: me.centre), reference.applied(to: me.centre)) / diag
                     var turn = abs(s.angle - reference.angle).truncatingRemainder(dividingBy: 2 * .pi)
                     if turn > .pi { turn = 2 * .pi - turn }
@@ -102,36 +110,44 @@ extension Inbetween {
                 }.sorted { k, l in
                     (abs(log(places[k].size / me.size)), k) < (abs(log(places[l].size / me.size)), l)
                 }.prefix(seedsPerPiece).map { places[$0].centre }
-                let probe = stride(from: 0, to: src.count, by: max(1, src.count / 120)).map { src[$0] }
+                let probe = Cloud(stride(from: 0, to: src.count, by: max(1, src.count / probeSize)).map { src[$0] })
+                let all = Cloud(src)
+                let sketch = Cloud(stride(from: 0, to: probe.points.count, by: max(1, probe.points.count / sketchSize)).map { probe.points[$0] })
                 var mine: [Option] = []
                 for at in landings {
                     // The turn, scanned every 15° from the reference's and slid into place at each. A turn
                     // has to earn its place: a round shape fits any turn of itself, and its sketch noise
                     // or a small mark inside it would otherwise spin the whole piece. It is kept only when
                     // it leaves less ink off key C than no turn, by a stated share of the piece's size.
-                    func placed(_ angle: CGFloat, _ pts: [CGPoint], iterations: Int) -> Similarity {
+                    func placed(_ angle: CGFloat, _ pts: Cloud, iterations: Int) -> Similarity {
                         let r = Similarity(angle: angle, scale: 1, translation: .zero)
                         return slide(Similarity(angle: angle, scale: 1, translation: at - r.applied(to: me.centre)),
-                                     source: pts, target: target, iterations: iterations)
+                                     source: pts.points, target: target, iterations: iterations, settled: 0.05 * h)
+                    }
+                    // Every 15° roughly (few points, few slides), then the best of those finely.
+                    var coarseBest = 0, coarseScore = CGFloat.infinity
+                    for k in 0..<turnSteps {
+                        let a = reference.angle + 2 * .pi * CGFloat(k) / CGFloat(turnSteps)
+                        let sc = score(placed(a, sketch, iterations: 3), sketch, turnPrice: 0)
+                        if sc < coarseScore { coarseBest = k; coarseScore = sc }
                     }
                     let flat = placed(reference.angle, probe, iterations: 8)
-                    var turn = flat, turnScore = score(flat, probe, turnPrice: 0)
-                    for k in 1..<turnSteps {
-                        let a = reference.angle + 2 * .pi * CGFloat(k) / CGFloat(turnSteps)
-                        let f = placed(a, probe, iterations: 8), sc = score(f, probe, turnPrice: 0)
-                        if sc < turnScore { turn = f; turnScore = sc }
-                    }
+                    let flatScore = score(flat, probe, turnPrice: 0)
                     var angle = reference.angle
-                    if turnScore + turnEvidence(turn.angle - reference.angle) < score(flat, probe, turnPrice: 0) {
-                        angle = turn.angle
-                        for k in -3...3 where k != 0 {
-                            let a = turn.angle + CGFloat(k) * .pi / 72
-                            let f = placed(a, probe, iterations: 8), sc = score(f, probe, turnPrice: 0)
-                            if sc < turnScore { angle = a; turnScore = sc }
+                    if coarseBest != 0 {
+                        var turn = reference.angle + 2 * .pi * CGFloat(coarseBest) / CGFloat(turnSteps)
+                        var turnScore = score(placed(turn, probe, iterations: 8), probe, turnPrice: 0)
+                        for step in [CGFloat.pi / 24, .pi / 72] {
+                            let centre = turn
+                            for a in [centre - step, centre + step] {
+                                let sc = score(placed(a, probe, iterations: 8), probe, turnPrice: 0)
+                                if sc < turnScore { turn = a; turnScore = sc }
+                            }
                         }
+                        if turnScore + turnEvidence(turn - reference.angle) < flatScore { angle = turn }
                     }
-                    let s = placed(angle, src, iterations: 20)
-                    let o = Option(fit: s, score: score(s, src, turnPrice: 0.03), landing: landing(s))
+                    let s = placed(angle, all, iterations: 20)
+                    let o = Option(fit: s, score: score(s, all, turnPrice: 0.03), landing: landing(s))
                     // The best way onto each landing place.
                     if let k = mine.firstIndex(where: { $0.landing == o.landing }) {
                         if o.score < mine[k].score { mine[k] = o }
@@ -139,15 +155,16 @@ extension Inbetween {
                 }
                 mine.sort { $0.score < $1.score }
                 options[pi] = mine
-                fitted[pi] = mine.first?.fit ?? whole
+                fitted[pi] = mine.first.map { settle(pi, $0.fit) } ?? whole
             }
-            // The layout (R8): two pieces of key A never land on the same key-C line. A head turning
-            // slides each eye further than the gap between the eyes, so each eye alone lands on the
-            // nearer eye of key C — both on the same one. Pieces that collide take, together, the
-            // combination of distinct landings with the least total misfit and drift, plus what it
-            // changes in how they sit relative to each other (the eyes must not cross).
-            var chosen = options.map { $0.isEmpty ? nil : 0 as Int? }
-            for group in collisions(options, chosen) {
+            // The layout (R8): two pieces of key A never land on the same key-C line, and pieces drawn
+            // inside one piece keep how they sit relative to each other. A head turning slides each eye
+            // further than the gap between the eyes, so each eye alone lands on the nearer eye of key C
+            // (both on the same one), or on the one nearer its own shape (the far eye narrows): the eyes
+            // cross. Such pieces take, together, the combination of distinct landings with the least
+            // total misfit and drift, plus what it changes in how they sit relative to each other.
+            let chosen = options.map { $0.isEmpty ? nil : 0 as Int? }
+            for group in groups(options, chosen, parent: parent, order: order) {
                 var best: [Int]? = nil, bestTotal = CGFloat.infinity
                 func walk(_ g: Int, _ picks: [Int], _ total: CGFloat, _ used: Set<Int>) {
                     if total >= bestTotal { return }
@@ -167,7 +184,7 @@ extension Inbetween {
                     }
                 }
                 walk(0, [], 0, [])
-                if let best { for (g, k) in best.enumerated() { chosen[group[g]] = k; fitted[group[g]] = options[group[g]][k].fit } }
+                if let best { for (g, k) in best.enumerated() { fitted[group[g]] = settle(group[g], options[group[g]][k].fit) } }
             }
             return fitted.map { $0 ?? whole }
         }
@@ -177,18 +194,32 @@ extension Inbetween {
             let fit: Similarity, score: CGFloat, landing: Int?
         }
 
-        /// Groups of pieces whose chosen landings collide (each piece's first option), joined
-        /// transitively, at most six pieces a group (the rest keep their own best).
-        static func collisions(_ options: [[Option]], _ chosen: [Int?]) -> [[Int]] {
-            var byLanding = [Int: [Int]]()
+        /// Pieces whose landings are chosen together: the pieces drawn inside one piece (a face's eyes,
+        /// nose and mouth), and any others whose first choices land on the same key-C line, joined
+        /// transitively; at most six a group, largest first (the rest keep their own best).
+        static func groups(_ options: [[Option]], _ chosen: [Int?], parent: [Int?], order: [Int]) -> [[Int]] {
+            var link = Array(options.indices)
+            func find(_ x: Int) -> Int { link[x] == x ? x : find(link[x]) }
+            func join(_ x: Int, _ y: Int) { let a = find(x), b = find(y); if a != b { link[a] = b } }
+            var byLanding = [Int: Int](), byParent = [Int: Int]()
             for (pi, k) in chosen.enumerated() {
-                if let k, let l = options[pi][k].landing { byLanding[l, default: []].append(pi) }
+                guard let k else { continue }
+                if let l = options[pi][k].landing { if let o = byLanding[l] { join(pi, o) } else { byLanding[l] = pi } }
+                if let p = parent[pi] { if let o = byParent[p] { join(pi, o) } else { byParent[p] = pi } }
             }
-            return byLanding.sorted { $0.key < $1.key }.map(\.value).filter { $0.count > 1 }.map { Array($0.prefix(6)) }
+            var out = [Int: [Int]]()
+            for pi in order where chosen[pi] != nil { out[find(pi), default: []].append(pi) }
+            return out.values.filter { $0.count > 1 }.map { Array($0.prefix(6)) }.sorted { $0[0] < $1[0] }
         }
 
-        /// The price, per drawing size, of moving colliding pieces relative to each other.
+        /// The price, per drawing size, of moving grouped pieces relative to each other.
         static let layoutPrice: CGFloat = 0.5
+
+        /// Points of a piece, and of key C around where it lands, compared while scanning turns.
+        static let probeSize = 120
+
+        /// Points of a piece compared in the first, rough pass over the turns.
+        static let sketchSize = 40
 
         /// Turns tried per landing place (every 15°).
         static let turnSteps = 24
@@ -204,7 +235,8 @@ extension Inbetween {
         }
 
         /// `start` moved, not turned, by closest-point fitting of `source` onto `target`.
-        static func slide(_ start: Similarity, source: [CGPoint], target: PointCloudIndex, iterations: Int = 20) -> Similarity {
+        static func slide(_ start: Similarity, source: [CGPoint], target: PointCloudIndex, iterations: Int = 20,
+                          settled: CGFloat = 1e-6) -> Similarity {
             var s = start
             for _ in 0..<iterations {
                 var d = CGPoint.zero, n: CGFloat = 0
@@ -216,9 +248,15 @@ extension Inbetween {
                 guard n > 0 else { break }
                 let step = d * (1 / n)
                 s.translation = s.translation + step
-                if Inbetween.len(step) < 1e-6 { break }
+                if Inbetween.len(step) < settled { break }
             }
             return s
+        }
+
+        /// Points and their index.
+        struct Cloud {
+            let points: [CGPoint], index: PointCloudIndex
+            init(_ points: [CGPoint]) { self.points = points; index = PointCloudIndex(points) }
         }
 
         /// A set of ink points as a landing place: its centre, size and box.
