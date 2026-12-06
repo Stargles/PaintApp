@@ -135,12 +135,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    (MEASURED, iPad simulator on the Mac, Debug, ball/cube/arm): engine build +0–3 % (ball 334→335 ms), engine frame
    +0.03–0.2 ms, a drawn guide's rebuild 0.27–1.0 s off main with ≤ 0.7 ms on it, a guided scrub step 0.03 ms on main and
    2.4–4.0 ms off it. **Owner to confirm**: the Guide button and its tool swap, per-span guides, no guide editing, Clear
-   Guides. **R8 (rigid first) built on `tmp/dec5-rigid`, Dec 5**: each piece is laid onto key C turned and moved before
+   Guides. **R8 (rigid first) merged Dec 6 (`0b4d6fc0`)**: each piece is laid onto key C turned and moved before
    lines are matched (INTERPOLATION_V2 §12 R8 as built); the ball is closed and round at every *t* at 1024–5000 (the 2048
    drop is fixed), the eyes keep their sides, the cube's corners stay joined; 7 `InbetweenRigidLogicTests`, mutation-
    checked; Generate 1.33–1.50× origin/main on the bench scenes in Release (ball 10.4 → 14.2 ms), scrub unchanged
-   (MEASURED). Open: the bench arm's fingers trade partners at 1024 (as before). **Next: step 8** (polish from
-   the owner's iPad test).
+   (MEASURED). Open: the bench arm's fingers trade partners at 1024 (as before); Generate at 1,000 strokes a key
+   is 7.3 s (6.4 s before R8) — against the owner's "generation should ideally be fast and not scale much with stroke
+   amount". **Next: TODO 191** (dock menu, Path, Convert to Drawings), **then step 8** (polish from the owner's iPad test).
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
