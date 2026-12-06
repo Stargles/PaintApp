@@ -64,7 +64,9 @@ nonisolated struct FilmTimeMap {
             let mid = (low + high) / 2
             if spans[mid].end <= frame { low = mid + 1 } else { high = mid }
         }
-        guard low < spans.count, spans[low].start <= frame else { return nil }
+        // The spans tile [0, duration) end to end, so the first span ending after a frame ≥ 0 starts at or
+        // before it.
+        guard low < spans.count else { return nil }
         return spans[low]
     }
 

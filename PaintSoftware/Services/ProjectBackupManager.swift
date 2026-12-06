@@ -608,7 +608,9 @@ nonisolated enum ProjectBackupManager {
         let fm = FileManager.default
         let directory = trashFolder(mirroring: url.deletingLastPathComponent())
         let base = url.deletingPathExtension().lastPathComponent
-        let ext = url.pathExtension
+        // A film keeps its own extension; everything else (a project, or a save stage that has none) is
+        // trashed as a project package, as it always was.
+        let ext = url.pathExtension == filmExtension ? filmExtension : projectExtension
         var candidate = directory.appendingPathComponent("\(base)__\(tag)__\(timestampString()).\(ext)")
         if fm.fileExists(atPath: candidate.path) {
             candidate = directory.appendingPathComponent("\(base)__\(tag)__\(timestampString())-\(UUID().uuidString.prefix(4)).\(ext)")
