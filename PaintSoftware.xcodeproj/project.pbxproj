@@ -456,6 +456,7 @@
 		DEC0DE000000000000000026 /* PaintSoftware/Utilities/ColorConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE000000000000000025 /* PaintSoftware/Utilities/ColorConversion.swift */; };
 		DEC0DE000000000000000028 /* PaintSoftware/Utilities/ColorMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE000000000000000027 /* PaintSoftware/Utilities/ColorMath.swift */; };
 		DEC0DE00000000000000002A /* PaintSoftware/Utilities/ThumbnailRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE000000000000000029 /* PaintSoftware/Utilities/ThumbnailRenderer.swift */; };
+		3FBF4E704A9F5A071673810B /* PerfSamplerLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53EAE49BFD7CCE043A04B2A7 /* PerfSamplerLogicTests.swift */; };
 		DEC0DE0000000000000000F2 /* PerfBaselineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE0000000000000000F1 /* PerfBaselineTests.swift */; };
 		65998A23D7249459B07A3055 /* StrokeDensityBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19720D7965998A23D7249459 /* StrokeDensityBench.swift */; };
 		4EA7076DF68F8DFA9FCB6BF5 /* PlaybackTickBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = C826C71CD517E9C9DED43480 /* PlaybackTickBench.swift */; };
@@ -1302,6 +1303,7 @@
 		DEC0DE000000000000000025 /* PaintSoftware/Utilities/ColorConversion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Utilities/ColorConversion.swift; sourceTree = "<group>"; };
 		DEC0DE000000000000000027 /* PaintSoftware/Utilities/ColorMath.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Utilities/ColorMath.swift; sourceTree = "<group>"; };
 		DEC0DE000000000000000029 /* PaintSoftware/Utilities/ThumbnailRenderer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Utilities/ThumbnailRenderer.swift; sourceTree = "<group>"; };
+		53EAE49BFD7CCE043A04B2A7 /* PerfSamplerLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PerfSamplerLogicTests.swift; sourceTree = "<group>"; };
 		DEC0DE0000000000000000F1 /* PerfBaselineTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PerfBaselineTests.swift; sourceTree = "<group>"; };
 		19720D7965998A23D7249459 /* StrokeDensityBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StrokeDensityBench.swift; sourceTree = "<group>"; };
 		C826C71CD517E9C9DED43480 /* PlaybackTickBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaybackTickBench.swift; sourceTree = "<group>"; };
@@ -2156,6 +2158,7 @@
 				DEC0DE000000000000000005 /* LayerTreeCharacterizationTests.swift */,
 				DEC0DE000000000000000007 /* ViewPresetCharacterizationTests.swift */,
 				DEC0DE0000000000000000F1 /* PerfBaselineTests.swift */,
+				53EAE49BFD7CCE043A04B2A7 /* PerfSamplerLogicTests.swift */,
 				19720D7965998A23D7249459 /* StrokeDensityBench.swift */,
 				C826C71CD517E9C9DED43480 /* PlaybackTickBench.swift */,
 				7D841402ECAFFA26E9E06176 /* DabCostBench.swift */,
@@ -3236,6 +3239,7 @@
 				DCC20B0EA3AFE8B4DA09D2E6 /* EditorStateRoundTripUITests.swift in Sources */,
 				8CD2BDEEAC05C1A9C4B5AA83 /* SceneToolsUITests.swift in Sources */,
 				DEC0DE0000000000000000F2 /* PerfBaselineTests.swift in Sources */,
+				3FBF4E704A9F5A071673810B /* PerfSamplerLogicTests.swift in Sources */,
 				65998A23D7249459B07A3055 /* StrokeDensityBench.swift in Sources */,
 				4EA7076DF68F8DFA9FCB6BF5 /* PlaybackTickBench.swift in Sources */,
 				A2197A2D31E7E6822CA563C6 /* DabCostBench.swift in Sources */,

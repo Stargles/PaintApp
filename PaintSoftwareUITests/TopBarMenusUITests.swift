@@ -352,7 +352,17 @@ final class TopBarMenusUITests: PaintUITestCase {
         wait(for: [runningFPS], timeout: 5)
         XCTAssertGreaterThan(Double(fps.label.replacingOccurrences(of: " fps", with: "")) ?? 0, 0,
                              "the displayed frame-rate value updates while the HUD is enabled")
+        // The profiler's lines: memory, budget, scheduler, bake and disk, sampled while the HUD shows.
+        let profile = app.staticTexts.matching(identifier: "perfHUD.profile")
+        for prefix in ["mem ", "budget ", "R1 late ", "bake ", "disk "] {
+            XCTAssertTrue(profile.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+                .waitForExistence(timeout: 5), "the HUD's profiler shows its \(prefix)line")
+        }
         attachScreenshot(XCUIScreen.main, "perf-hud-enabled-before-gallery")
+        toggle.tap()
+        XCTAssertFalse(profile.firstMatch.waitForExistence(timeout: 1), "the profiler is gone with the HUD")
+        toggle.tap()
+        XCTAssertTrue(profile.firstMatch.waitForExistence(timeout: 5), "and back when it is turned on again")
 
         let tile = saveEditorAndReturnToGallery(app)
         tile.tap()
