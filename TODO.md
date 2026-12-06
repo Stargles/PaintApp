@@ -38,6 +38,18 @@ no run waits for a quiet machine (interleave and sample more instead); TODO 18 m
 green (playcheck ×2, fast tier, full UI suite with no branch regression); the A/B against 5e5bf15a then gates **staging for
 the iPad**, not the merge. A loss it finds is fixed on main before anything is installed.
 
+**Owner, Dec 5 ~7:30 pm, first minute on the installed 18 (`c7cbdde9`), Test1:** *"i tried going in the canvas, hiding
+a layer, and it took a few seconds to render and then it displayed the current layer on top for a second and then
+rendered properly … Clicking the hide button is a user action that changes something on the canvas so it should be
+classified into high priority, so why is it like this? Are you really sure this scheduler actually works? … I am scared
+there will be several more bugs."* Recording `~/PaintWork/dec5-hide-evidence/recording-20261205-192351-…jsonl`: hiding
+Layer 7 (HSV Shift, in a folder above the active Layer 3) at 2.29 s; the canvas stays on the old picture until 10.76 s,
+then shows the live pair with the active layer on top (TODO 20's symptom), and is right at 13.48 s; memory held ≈ budget
+(888 MiB) with refusals 12 → 18 meanwhile. **Item 57, top of the queue:** a visibility toggle (any one-tap edit of the
+layer stack) must present the right picture at R1 priority — fix it, and gate every one-tap stack edit on a Test1-sized
+scene with a measured edit-to-correct-picture time against the pre-scheduler build. TODO 20 is re-opened under it (the
+recording now has the stack). The sweep (18 (d)) must time edits, not only compare pictures.
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); staging next; **40** steps 1–5 merged, step 6 next; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order paused per the ruling.
