@@ -159,29 +159,24 @@ final class MannequinLogicTests: XCTestCase {
 
     // MARK: Mesh
 
-    /// The skin is rigid: bending the left elbow moves the forearm, hand and fingers, and not one vertex
-    /// of anything else.
-    func testBendingAnElbowMovesOnlyWhatHangsFromIt() throws {
+    /// The skin is rigid and the skeleton wired as a body: bending the left elbow moves the vertices on
+    /// the left elbow, wrist and fingers — named here, not walked from the skeleton — and not one other.
+    func testBendingAnElbowMovesOnlyTheForearmAndHand() throws {
         let skeleton = M.skeleton(.man)
-        let elbow = skeleton.index(named: M.J.elbow(.left))!
-        var below = Set([elbow])
-        for (i, joint) in skeleton.joints.enumerated() where joint.parent.map(below.contains) ?? false { below.insert(i) }
+        var expected: Set<String> = [M.J.elbow(.left), M.J.wrist(.left)]
+        for finger in M.Finger.allCases { for segment in 1...3 { expected.insert(M.J.finger(finger, segment, .left)) } }
         let mesh = M.mesh(.man, .wooden)
         try mesh.validate()
         guard case .rigid(let joints) = mesh.skin else { return XCTFail("rigid") }
         let rest = try deformed(mesh, skeleton, [:])
         let bent = try deformed(mesh, skeleton, [M.J.elbow(.left): E.JointAngles(bend: 80)])
-        var moved = 0, still = 0
+        var moved = Set<String>(), still = 0
         for i in mesh.positions.indices {
-            if below.contains(Int(joints[i])) {
-                if E.length(bent[i] - rest[i]) > 1e-3 { moved += 1 }
-            } else {
-                XCTAssertEqual(bent[i], rest[i], "vertex \(i) on \(skeleton.joints[Int(joints[i])].name)")
-                still += 1
-            }
+            let name = skeleton.joints[Int(joints[i])].name
+            if bent[i] != rest[i] { moved.insert(name) } else { still += 1 }
         }
-        XCTAssertGreaterThan(moved, 500)
-        XCTAssertGreaterThan(still, 5000)
+        XCTAssertEqual(moved, expected)
+        XCTAssertGreaterThan(still, mesh.positions.count / 2)
     }
 
     private func deformed(_ mesh: E.Mesh, _ skeleton: E.Skeleton, _ angles: [String: E.JointAngles]) throws -> [E.Vec3] {
