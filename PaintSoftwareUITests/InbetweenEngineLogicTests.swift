@@ -31,28 +31,30 @@ final class InbetweenEngineLogicTests: XCTestCase {
     // MARK: - Distance to the truth
 
     /// docs/interpolation-v2/scores.tsv, "L: matched lines" rows: mean px off over t = 0.2 … 0.8.
-    /// The arm is 4.5 here against the prototype's 4.8: keys being exact (a stroke taken apart and put
-    /// back in one frame) moved it closer to the truth.
+    /// The arm is 4.3 here against the prototype's 4.8: keys being exact (a stroke taken apart and put
+    /// back in one frame) moved it closer to the truth. Rigid first (R8) took the ball 3.4 → 1.4 and the
+    /// face 3.4 → 1.2; the sketchy cube, turning far in depth, 11.7 → 12.8 (its top edges trade partners
+    /// on a near tie), the price of keeping a clean cube's corners joined.
     func testSceneScoresMatchTheRecordedOnes() {
-        for (name, recorded) in [("thick", 2.4), ("arm", 4.5), ("ball", 3.4), ("face", 3.4), ("cube", 11.9)] as [(String, CGFloat)] {
+        for (name, recorded) in [("thick", 2.4), ("arm", 4.3), ("ball", 1.4), ("face", 1.2), ("cube", 12.8)] as [(String, CGFloat)] {
             let s = F.scene(name)
             XCTAssertEqual(F.meanScore(engine(s).frame(at:), truth: s.truth), recorded, accuracy: 0.3, name)
         }
         let face = F.faceColoured()
-        XCTAssertEqual(F.meanScore(engine(face).frame(at:), truth: face.truth), 1.4, accuracy: 0.3,
+        XCTAssertEqual(F.meanScore(engine(face).frame(at:), truth: face.truth), 1.2, accuracy: 0.3,
                        "face with each eye in its own colour")
     }
 
     /// The cube's two keys are two valid turns: the engine reads the shorter one, and a drawn middle
-    /// key is how the artist says the longer (§12 R3). 2.55 against the prototype's 2.9: a top edge that
-    /// slides along itself partly reads as still (R7), and the rest of its match now stays matched.
+    /// key is how the artist says the longer (§12 R3). 4.2 against the prototype's 2.9: rigid first (R8)
+    /// trades the top edges' partners on a near tie.
     func testCubeReadsAsTheShorterTurnAndAMiddleKeySaysOtherwise() {
         let cube = F.scene("cube")
-        XCTAssertEqual(F.meanScore(engine(cube).frame(at:), truth: F.cubeLinesShortWay), 2.55, accuracy: 0.3)
+        XCTAssertEqual(F.meanScore(engine(cube).frame(at:), truth: F.cubeLinesShortWay), 4.2, accuracy: 0.3)
         let mid = F.cubeMiddleKey()
         let first = Inbetween.Engine(keyA: cube.keyA, keyC: mid), second = Inbetween.Engine(keyA: mid, keyC: cube.keyC)
         let score = F.meanScore({ t in t < 0.5 ? first.frame(at: t * 2) : second.frame(at: (t - 0.5) * 2) }, truth: cube.truth)
-        XCTAssertEqual(score, 5.3, accuracy: 0.3)
+        XCTAssertEqual(score, 5.5, accuracy: 0.3)
     }
 
     // MARK: - Keys
