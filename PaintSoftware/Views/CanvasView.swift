@@ -606,12 +606,13 @@ struct CanvasView: UIViewRepresentable {
         /// The eyedropper's tap. A third `TouchTypePressRecognizer` rather than a third mechanism —
         /// see `setUpGestures`.
         weak var eyedropperTapRecognizer: TouchTypePressRecognizer?
-        /// **The picks, one composite in flight** — on `sandwichQueue`, beside the live pair, so a pick
+        /// **The picks, one composite in flight** — answers taking turns with the live pair, so a pick
         /// and a rebuild are never two canvas-sized composites held at once. A press made while one is
         /// compositing waits, replaced by any newer press, and is picked when it lands; the tool is
         /// reverted only once nothing is in flight or waiting (`finishEyedropperIfSettled`), so no pick
         /// lands after the revert.
-        private let eyedropperPicks = LatestWins(queue: Coordinator.sandwichQueue)
+        private lazy var eyedropperPicks = LatestWins(scheduler: .shared, key: JobKey("canvas.eyedropper", ObjectIdentifier(self)),
+                                                      name: "eyedropper pick", group: Self.compositeGroup)
         /// True from the moment the eyedropper's recognizer begins until it ends or is cancelled —
         /// "a touch that came in through the eyedropper is still on the glass". Half of the join in
         /// `finishEyedropperIfSettled`; see `handleEyedropperPress` for what the join is for.
@@ -1416,6 +1417,9 @@ struct CanvasView: UIViewRepresentable {
                 + " draws:\(WindowSurfaceView.presentedTotal)"
                 + " r1late:\(Scheduler.shared.stats.lateAnswers)"
                 + " r1lateBy:\(Scheduler.shared.stats.lateField)"
+                // The last answer to land, `name,waitedMs,ranMs` (spaces as underscores) — what a timed
+                // edit reads to say where its time went (TODO 190).
+                + " r1last:\(Scheduler.shared.stats.lastAnswerField)"
                 // **Fill taps queued behind a fill still drawing** (owner ruling, Nov 26) — monotonic.
                 + " fillsQueued:\(canvasManager.fillsQueued)"
                 // **Canvas-sized mask work done on the main thread** (TODO (18), rule 1) — monotonic.
@@ -1728,7 +1732,13 @@ struct CanvasView: UIViewRepresentable {
         private var wholeShowsFrame: Int?
 
         /// The rebuilds of the live picture, one in flight at a time — see `requestSandwichRebuild`.
-        private let sandwichRebuilds = LatestWins(queue: Coordinator.sandwichQueue)
+        /// **An answer on the scheduler** (SCHEDULER.md R1, TODO 190): the picture an edit is shown in.
+        /// On a queue of its own it was invisible to the scheduler, so the frame's bake (R3) walked the
+        /// same layers beside it — the owner's hide took 8.45 s. As an answer, later work parks at its
+        /// next checkpoint until it has landed (`Scheduler.parkWhileOutranked`). It takes turns with the
+        /// eyedropper's pick (`compositeGroup`), as the two did on one queue.
+        private lazy var sandwichRebuilds = LatestWins(scheduler: .shared, key: JobKey("canvas.livePair", ObjectIdentifier(self)),
+                                                       name: "live pair", group: Self.compositeGroup)
 
         /// **The whole frame as the finger holds it** (TODO (179)), over everything the
         /// canvas draws and under the onion skin and the chrome — see `requestHeldFrame`. Made at the
@@ -2671,8 +2681,7 @@ struct CanvasView: UIViewRepresentable {
         /// presenting into surfaces the render server has already mapped hands Core Animation nothing
         /// new per picture, which is what bounds `backboardd` (PERFORMANCE.md §29).
         ///
-        /// On `sandwichQueue`, beside the live pair and the eyedropper's pick, so two canvas-sized
-        /// composites are never held at once.
+        /// On `sandwichQueue`, one draw at a time.
         private func requestHeldFrame() {
             guard let container = containerView else { return }
             let surface: WindowSurfaceView
@@ -2807,7 +2816,7 @@ struct CanvasView: UIViewRepresentable {
         /// The last coverage turned into an image, and the coverage it came from.
         ///
         /// **The cache is here rather than on `ResolvedMask`, deliberately.** One `ResolvedMask` is
-        /// shared by every layer using it and is read from `sandwichQueue`'s off-main rebuild, so a
+        /// shared by every layer using it and is read from the pair's off-main rebuild, so a
         /// `lazy var` filled in on first access there is a data race — which is why
         /// `makeMaskImage()` is a method, and it must stay one.
         ///
@@ -3000,13 +3009,16 @@ struct CanvasView: UIViewRepresentable {
 
         // MARK: Rebuilding
 
-        /// Serialises the **whole** of every rebuild off the main thread — since RENDER.md stage 2
-        /// that includes resolving the recipe's pixels, not only compositing them. `RenderRequest` is
-        /// a pure value (§9.1 point 3 designed it to be exactly this) and `SandwichRecipe` is the
-        /// instruction for building one, so the only main-thread work left is minting the recipe —
-        /// O(layers), no pixel — and the assignment on the way back.
+        /// The window surfaces' draws that are not the baked frame's — the stream display and the held
+        /// frame — off the main thread, one at a time. The live pair's rebuilds are scheduler answers
+        /// (`sandwichRebuilds`), the whole of each off the main thread: `RenderRequest` is a pure value
+        /// and `SandwichRecipe` the instruction for building one, so the only main-thread work left is
+        /// minting the recipe — O(layers), no pixel — and the assignment on the way back.
         private static let sandwichQueue = DispatchQueue(label: "com.paintapp.CanvasView.sandwich",
                                                          qos: .userInitiated)
+        /// The live pair's rebuilds and the eyedropper's picks take turns (`LatestWins`' group): two
+        /// canvas-sized composites of one canvas are never in flight at once.
+        static let compositeGroup = AnyHashable("canvas.composite")
 
         /// Asks the baker for this frame's finished picture, and holds it.
         ///
@@ -3192,7 +3204,7 @@ struct CanvasView: UIViewRepresentable {
         /// The playhead's frame at the end of the last `updateSandwich` — the frame a step is leaving.
         private var frameOfTheLastPass: Int?
         /// The baked frame's own lane: a draw is a window-sized resample, and must never queue behind
-        /// a canvas-sized composite on `sandwichQueue`.
+        /// a canvas-sized composite.
         private static let bakedFrameQueue = DispatchQueue(label: "com.paintapp.CanvasView.bakedFrame",
                                                            qos: .userInitiated)
 
@@ -3562,7 +3574,7 @@ struct CanvasView: UIViewRepresentable {
             sandwichRebuilds.request { [weak self] in self?.mintSandwichRebuild() }
         }
 
-        /// The pair rebuild on `sandwichQueue` now: its frame, whether it is a take's bands, its cancel switch.
+        /// The pair rebuild running now: its frame, whether it is a take's bands, its cancel switch.
         private var sandwichRebuildInFlight: (frame: Int, isTake: Bool, token: CancelToken)?
         /// Pair rebuilds a step cancelled, and pairs of a frame the canvas had left that landed — `pairStale:`.
         private var pairRebuildsCancelled = 0
@@ -5970,14 +5982,12 @@ struct CanvasView: UIViewRepresentable {
             let canvasPoint = recognizer.location(in: container)
             guard CanvasTouchOwner.owner(in: canvasTouchInputs(chrome: canvasChrome(at: canvasPoint))) == .eyedropper else { return }
 
-            // **`sandwichQueue`, not a global queue** (`eyedropperPicks`). That queue is serial and its
-            // stated job is to serialise "the composite half of every rebuild off the main thread" — a
-            // pick is one more of those. On a global queue a pick landing just after an edit would
-            // composite the whole stack *concurrently* with the sandwich rebuild doing the same,
-            // holding two canvas-sized results at once on a canvas where `CompositorBudget` is already
-            // cutting one composite into strips to fit. The cost of sharing it is that a pick can wait
-            // a rebuild out, which is tens of milliseconds on a deliberate tap. The probe is minted when
-            // the queue frees, so a press made during a pick samples the picture as it is then.
+            // **In the live pair's group, not on a lane of its own** (`eyedropperPicks`, `compositeGroup`):
+            // a pick is one more composite of the whole stack. Beside the pair's rebuild it would hold
+            // two canvas-sized results at once on a canvas where `CompositorBudget` is already cutting
+            // one composite into strips to fit. The cost of taking turns is that a pick can wait a
+            // rebuild out, which is tens of milliseconds on a deliberate tap. The probe is minted when
+            // the group frees, so a press made during a pick samples the picture as it is then.
             eyedropperPicks.request { [weak self] in
                 guard let self else { return nil }
                 guard let probe = self.canvasManager.eyedropperProbe(atCanvasPoint: canvasPoint) else {

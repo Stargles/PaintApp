@@ -83,6 +83,7 @@ final class HideSceneUITests: PaintUITestCase {
     /// screen until it is shown and settled, or `limit` seconds.
     private func timeEdit(_ app: XCUIApplication, _ canvas: XCUIElement, paper: CGRect, _ name: String,
                           expect: Reading, limit: TimeInterval = 40, act: () -> Void) -> Timing {
+        let walksBefore = readField(app, "walks:")
         act()
         let tapped = Date()
         var shown: Double?, settled: Double?
@@ -105,9 +106,12 @@ final class HideSceneUITests: PaintUITestCase {
                 break
             }
         }
-        print(String(format: "HIDESCENE %@ shown %@ s settled %@ s wrong %d; samples %@; budget %@ refusedBy %@",
+        // `walks:` all,pairStarted,pairCompleted,bake — before and after: a walk of the ~7k strokes done
+        // twice for one edit shows here. `r1last:` the last answer's name, wait and run in ms.
+        print(String(format: "HIDESCENE %@ shown %@ s settled %@ s wrong %d; walks %@ -> %@ r1last %@; samples %@; budget %@ refusedBy %@",
                      name, shown.map { String(format: "%.2f", $0) } ?? "never",
                      settled.map { String(format: "%.2f", $0) } ?? "never", wrong.count,
+                     walksBefore, readField(app, "walks:"), readField(app, "r1last:"),
                      samples.joined(separator: " "), readField(app, "budget:"), readField(app, "refusedBy:")))
         attachScreenshot(XCUIScreen.main, "\(name)-end")
         return Timing(name: name, shown: shown, settled: settled, wrong: wrong)
@@ -169,6 +173,10 @@ final class HideSceneUITests: PaintUITestCase {
         edit("opacity-down", markHidden) { slide(from: 0.97, to: -0.05) }
         edit("opacity-up", rest) { slide(from: 0.03, to: 1.05) }
         // A blend mode on the top layer: the blue post multiplied over the red band.
+        func closeOptions() {
+            let close = app.buttons["layerOptions.close"].firstMatch
+            if close.waitForExistence(timeout: 3) { close.tap() }
+        }
         func blend(_ layer: Int, _ item: String) {
             if !row(layer).exists { openLayerPanel(app) }
             let r = exists(row(layer), "row \(layer)")
@@ -176,24 +184,19 @@ final class HideSceneUITests: PaintUITestCase {
             r.tap()
             exists(app.buttons["layerOptions.blendModeButton"], "the Blend Mode menu").tap()
             exists(app.buttons["layerOptions.blendMode.\(item)"], "the menu's \(item)").tap()
-        }
-        func closeOptions() {
-            let close = app.buttons["layerOptions.close"].firstMatch
-            if close.waitForExistence(timeout: 3) { close.tap() }
+            // The options panel covers the paper: closed inside the edit, so its time includes the close.
+            closeOptions()
         }
         var multiplied = rest
         multiplied.post = .dark
         edit("blend-multiply", multiplied) { blend(Scene.postLayer, "multiply") }
-        closeOptions()
         edit("blend-normal", rest) { blend(Scene.postLayer, "normal") }
-        closeOptions()
         // The grade's effect off (Normal) and on again — TODO 18's switch.
         var ungraded = rest
         ungraded.grade = .grey
         edit("effect-off", ungraded) { blend(Scene.gradedLayer, "normal") }
-        closeOptions()
-        edit("effect-on", rest) { blend(Scene.gradedLayer, "hsvshift") }
-        closeOptions()
+        // Back on by Undo: picking HSV Shift again would start it from its defaults, not the half turn.
+        edit("effect-on-undo", rest) { exists(app.buttons["sideToolbar.undoButton"], "Undo").tap() }
 
         let table = timings.map { t in
             "\(t.name)=\(t.shown.map { String(format: "%.2f", $0) } ?? "never")/\(t.settled.map { String(format: "%.2f", $0) } ?? "never")"

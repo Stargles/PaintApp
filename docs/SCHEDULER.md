@@ -43,7 +43,11 @@ of these rules being broken somewhere.
    lifts, R3 pauses at its next checkpoint and R2 runs only on what is visible. Long work (a bake, an
    export, a flatten) is cut into checkpoints of ≤ 50 ms on the iPad 9 so it can stop; the striped
    composite (RENDER.md §3.8) is the existing shape for that. **R1 is never held by the touch flag** —
-   the touch is usually what asked for it (a frame step's read waited 250–500 ms for its own tap).
+   the touch is usually what asked for it (a frame step's read waited 250–500 ms for its own tap). **And an
+   answer outranks later work the same way**: while an R1 job is waiting or running, R3 parks at its next
+   checkpoint and no bake starts (TODO 190: a layer hide's live pair took 8.45 s with the frame's bake
+   walking the same layers beside it). Every answer is a scheduler job for that reason — work on a queue
+   of its own is invisible to this rule.
 4. **Latest wins.** Work made stale by a newer edit is cancelled, not finished: a second stroke cancels the
    first stroke's pending re-render of the same cel, a scrub cancels the bake of the frame it left.
    Cancelling stale work is also the main way this design saves memory.

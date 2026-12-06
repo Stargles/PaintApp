@@ -32,6 +32,11 @@ final class Scheduler: @unchecked Sendable {
         /// The last answer to land: its name, and how long it waited and ran, in ms.
         var lastAnswer: (name: String, waitedMs: Int, ranMs: Int)?
 
+        /// `name,waitedMs,ranMs` of the last answer, or `none` — a trace field (spaces become underscores).
+        var lastAnswerField: String {
+            guard let last = lastAnswer else { return "none" }
+            return "\(last.name.replacingOccurrences(of: " ", with: "_")),\(last.waitedMs),\(last.ranMs)"
+        }
         /// `name=count,…` of the late answers, or `none` — a trace field (spaces become underscores).
         var lateField: String {
             let parts = lateByName.sorted { $0.key < $1.key }
@@ -160,11 +165,22 @@ final class Scheduler: @unchecked Sendable {
         return touch.isHeld(at: executor.now)
     }
 
-    /// **The R3 checkpoint's wait**: returns at once while no touch holds later work, and otherwise
-    /// holds the calling worker until none does. Later work outside a job — the bake's strips, until
-    /// S6 puts the bake on a lane — parks here too.
-    func parkWhileTouchHeld() {
-        while touchHeld { executor.park(Self.parkInterval) }
+    /// **The R3 checkpoint's wait**: returns at once while nothing outranks later work, and otherwise
+    /// holds the calling worker until nothing does — a touch down or just lifted (rule 3), or **an answer
+    /// waiting or running** (TODO 190: an answer outranks the bake). The owner hid a layer and the answer
+    /// that shows it — the live pair, walking the same ~7k strokes as the frame's bake beside it — took
+    /// 8.45 s; parked here, the bake leaves the answer every core and the memory it is asking for, and
+    /// goes on where it stopped once the answer has landed. Later work outside a job — the bake's strips,
+    /// until S6 puts the bake on a lane — parks here too.
+    func parkWhileOutranked() {
+        while laterWorkIsOutranked { executor.park(Self.parkInterval) }
+    }
+
+    /// Whether later work must hold at its checkpoint now (`parkWhileOutranked`).
+    var laterWorkIsOutranked: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return touch.isHeld(at: executor.now) || running[.answer, default: 0] > 0
+            || !waiting[.answer, default: []].isEmpty
     }
 
     // MARK: - The lanes

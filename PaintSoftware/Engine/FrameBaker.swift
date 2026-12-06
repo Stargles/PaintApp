@@ -643,10 +643,11 @@ final class FrameBaker {
     /// dirty queue still owns every frame; coalescing requests to inspect it discards no frame.
     private func nextWork() -> LatestWins.Work? {
         guard !isSuspended, let manager else { return nil }
-        // **SCHEDULER.md rule 3: no bake starts while a touch is down or just lifted.** A bake is a
-        // whole-frame composite (5.3–8.8 s at the owner's 5000² on the iPad 9) of a picture the
-        // canvas is not showing while the artist edits; it looks again when the gate has settled.
-        guard !Scheduler.shared.touchHeld else {
+        // **SCHEDULER.md rule 3: no bake starts while a touch is down or just lifted, nor while an
+        // answer is waiting or running** (TODO 190: the answer outranks it). A bake is a whole-frame
+        // composite (5.3–8.8 s at the owner's 5000² on the iPad 9) of a picture the canvas is not
+        // showing while the artist edits; it looks again when the gate has settled.
+        guard !Scheduler.shared.laterWorkIsOutranked else {
             noteStep("gate")
             lookAgainWhenTheGateSettles()
             return nil

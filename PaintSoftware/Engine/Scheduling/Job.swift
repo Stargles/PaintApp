@@ -91,10 +91,11 @@ struct JobContext: Sendable {
     }
 
     /// **Where a job may stop.** Throws `JobCancelled` once it is cancelled; a later (R3) job parks
-    /// here while a touch is down or just lifted (rule 3). Call it at least every 10 ms of work.
+    /// here while a touch is down or just lifted (rule 3), or an answer is waiting or running
+    /// (`Scheduler.parkWhileOutranked`). Call it at least every 10 ms of work.
     func checkpoint() throws {
         if token.isCancelled { throw JobCancelled() }
-        if jobClass == .later { scheduler.parkWhileTouchHeld() }
+        if jobClass == .later { scheduler.parkWhileOutranked() }
         if token.isCancelled { throw JobCancelled() }
     }
 }

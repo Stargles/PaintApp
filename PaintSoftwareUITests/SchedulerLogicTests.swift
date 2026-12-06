@@ -117,6 +117,33 @@ final class SchedulerLogicTests: XCTestCase {
         XCTAssertEqual(passed, 2)
     }
 
+    /// **An answer outranks later work at its checkpoint** (TODO 190): a bake running when an answer is
+    /// asked for parks at its next checkpoint until the answer has run, so the two never walk the same
+    /// layers side by side — the owner's hide waited 8.45 s for a live pair the bake ran beside. Watched
+    /// failing with `laterWorkIsOutranked` asking only the touch flag: the bake passed its checkpoint
+    /// with the answer still unrun.
+    func testARunningLaterJobParksWhileAnAnswerIsWaitingOrRunning() {
+        var order: [String] = []
+        scheduler.submit(job(JobKey("bake"), .later, work: { context in
+            try context.checkpoint()
+            order.append("bake leaf 1")
+            self.scheduler.submit(self.job(JobKey("pair"), .answer, work: { _ in order.append("answer"); return 0 }))
+            XCTAssertTrue(self.scheduler.laterWorkIsOutranked, "an answer in flight outranks the bake")
+            try context.checkpoint()
+            order.append("bake leaf 2")
+            return 0
+        }))
+        executor.onPark = { [unowned self] in
+            // The answer's worker runs while the bake is parked; its slot frees as it ends.
+            if let index = self.executor.workers.firstIndex(where: { $0.jobClass == .answer }) {
+                self.executor.runWorker(index)
+            }
+        }
+        executor.runWorker()
+        XCTAssertEqual(order, ["bake leaf 1", "answer", "bake leaf 2"], "the bake went on only once the answer had run")
+        XCTAssertFalse(scheduler.laterWorkIsOutranked, "nothing outranks it once the answer is done")
+    }
+
     // MARK: - Latest wins (rule 4)
 
     func testANewerJobOfTheSameKeyCancelsTheOneRunningAndOnlyTheNewerLands() {

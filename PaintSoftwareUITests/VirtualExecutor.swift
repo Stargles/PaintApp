@@ -32,8 +32,13 @@ final class VirtualExecutor: Executor, @unchecked Sendable {
         mains.append((clock + seconds, order, body))
     }
 
+    /// Called each time a worker parks — where a test runs the work the parked one is waiting for.
+    var onPark: (() -> Void)?
     /// A parked worker's time passes on the test's clock.
-    func park(_ seconds: Double) { clock += seconds }
+    func park(_ seconds: Double) {
+        clock += seconds
+        onPark?()
+    }
 
     /// Runs the `index`th started worker to its end.
     func runWorker(_ index: Int = 0) {

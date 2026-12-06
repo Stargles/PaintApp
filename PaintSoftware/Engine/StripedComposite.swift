@@ -207,7 +207,7 @@ enum StripedCompositor {
                 while start < visible.count, !declined {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
                     // leaves. An answer composited through this path is never held.
-                    if JobClass.current == .later { Scheduler.shared.parkWhileTouchHeld() }
+                    if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
                     // Rule 4: a bake made stale while it waited stops here (`FrameBaker.cancelStaleBake`).
                     if JobContext.current?.token.isCancelled == true { declined = true; break }
                     let room = max(MemoryBudget.shared.peakRoom, MemoryBudget.shared.freeBytes)
@@ -385,7 +385,7 @@ enum StripedCompositor {
                 for strip in strips where !declined {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
                     // strips. An answer composited through this path is never held.
-                    if JobClass.current == .later { Scheduler.shared.parkWhileTouchHeld() }
+                    if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
                     // Rule 4: a bake made stale while it waited stops here (`FrameBaker.cancelStaleBake`).
                     if JobContext.current?.token.isCancelled == true { declined = true; break }
                     autoreleasepool {
