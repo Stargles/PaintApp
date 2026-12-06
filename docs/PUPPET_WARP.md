@@ -1,9 +1,10 @@
 # PUPPET_WARP — a Move mode with pins (TODO 12)
 
-Status: **spec, 2026-12-04; P1, P2 and P4 built 2026-12-05** (`Engine/Deform/ARAPSolve.swift`, `PuppetRig.swift`,
-`Engine/Warp/LatticeWarp.swift`, `Models/CanvasManager+Puppet.swift`, `Views/PuppetOverlayView.swift`), with the hollow
-pins (Q7), the mode switch (Q6) proved by a UI test and the ants bending live (§5, `Engine/Warp/LatticeOutline.swift`).
-**P3 (raster) and P5 (gates) are next.** Owner order: after the scheduler, beside Liquify (TODO 11). Builds on
+Status: **spec, 2026-12-04; P1–P5 built 2026-12-05** (`Engine/Deform/ARAPSolve.swift`, `PuppetRig.swift`,
+`Engine/Warp/LatticeWarp.swift`, `LatticeWarpMap.swift`, `PuppetRasterBend.swift`, `Models/CanvasManager+Puppet.swift`,
+`Views/PuppetOverlayView.swift`): vector and raster, hollow pins (Q7), the mode switch (Q6) and the ants bending live (§5),
+each proved by a UI test; P5's figures in §4 (MEASURED on the iPad 9 simulator; the device bench is still to run). Open
+items: §10. Owner order: after the scheduler, beside Liquify (TODO 11). Builds on
 [LIQUIFY.md](LIQUIFY.md) §4's shared warp stage and on the ARAP solver of vector interpolation
 ([VECTOR_INTERPOLATION.md](VECTOR_INTERPOLATION.md), `Engine/Deform/`). It adds **no second deformer**: the bend
 is the existing lattice + ARAP; the pixels go through Liquify's map-and-resample stage; the vector points go
@@ -86,12 +87,17 @@ a session from the start.
    so a size change would be a new decision, not a consequence). Existing Distort placements on strokes keep their
    projective map, as for Liquify. Keep Full Precision marks what it wrote, as every Move nudge does.
 5. **Raster: one resample of the lifted picture.** The lattice producer writes the `WarpMap` over the bent piece's
-   bounds: each active deformed cell is drawn as two triangles, and the fragment solves the cell's inverse bilinear
-   (`Lattice.inverseBilinear`, ported) to its rest point — so raster pixels and vector points in the same cel land on
-   the identical map (a triangle rasteriser alone would disagree with `Lattice.warp`'s bilinear by a fraction of a
-   pixel inside every cell). `warpThroughMap` then samples the float's `pieceImage` with the Move's Lanczos3 filter
-   (the quality Freeform/Distort already use on raster), footprint from the map's per-texel Jacobian. Pixels are
-   always resampled from the lifted picture, never from the previous bend.
+   bounds: for each texel, the bent active cell holding its centre and that cell's inverse bilinear
+   (`Lattice.inverseBilinear`) to its rest point — so raster pixels and vector points in the same cel land on the
+   identical map. `warpThroughMap` then samples the lifted picture with the Move's Lanczos3 filter
+   (`MapWarpParams.filter`, one kernel), footprint per source axis from the map's neighbour differences. Texels off
+   every bent active cell hold `WarpMap.noSource` over the whole tile, past the rect too (the footprint reads
+   neighbours). Pixels are always resampled from the lifted picture, through the piece's pose (`toSource`), never from
+   the previous bend. **As built the producer is on the CPU** (`LatticeWarpMap`, bands of 32 rows in
+   `concurrentPerform`), not the GPU fragment pass this paragraph first named: MEASURED (§4) the map is about a third
+   of the live tick (5.7 of ~17 ms) and the tick is about one 60 Hz frame on the lane, and the commit is inside R1's
+   100 ms for an arm-sized piece — so a GPU producer would save at most that third. Revisit on the device figure (§10).
+   The bent picture's `CGImage` is made on the lane with it (`PuppetRasterBend.Picture`); main only hands it on.
 6. **Mode boundaries.** Puppet acts on the piece *as it is shown* — whatever Freeform/Uniform/Distort already did is
    the rest shape. The box handles and the rotate knob are hidden while Puppet is the mode (owner: no rotate handle);
    the move band does nothing in Puppet (pins own the touches inside the piece). What the commit does, what a drag
@@ -113,7 +119,7 @@ a session from the start.
 | enter Puppet | build lattice, embed the lifted points once, find active cells; factorise with no pins | R1 job | INFERRED: embedding is linear in lifted points; factorising ≤ 1,089 vertices is milliseconds |
 | tap (drop / remove pin) | main records the tap and draws the pin (`CALayer`); R1 re-factorises | main pointer work; R1 | the pin appears at once; the solve is not needed until a drag |
 | pin drag, each frame | main updates the target and moves the pin layer; the lane runs warm-started iterations, maps the vector points (or writes the map + resamples the raster piece) at display resolution, hands the picture to `CanvasPresenter` | the live-edit lane, **latest wins** — each solve is absolute, so a newer target cancels an older picture (rule 4) | ≤ 1 frame behind the finger; the previous picture stays meanwhile (rule 10) |
-| commit | final solve; vector: map the lifted elements once at full precision; raster: full-resolution map + resample in 512² tiles | R1, checkpoint per tile | firm ≤ 100 ms for an ordinary piece; late keeps the live picture up |
+| commit | final solve; vector: map the lifted elements once at full precision; raster: full-resolution map + resample in 512² tiles (as built: one job, §10) | R1, checkpoint per tile | firm ≤ 100 ms for an ordinary piece; late keeps the live picture up |
 
 Memory (INFERRED): the live raster map and picture are bounded by the piece's on-screen bounds at display resolution,
 so ≤ the Liquify live peak for the same screen (LIQUIFY.md §6: ≤ 84 MiB on the iPad 9, typically far less because a
@@ -126,6 +132,29 @@ lattice, so a 64-iteration lane call is ~3 ms and a full settle after a pin remo
 lattice is ~4× (INFERRED). Per-drag cost (INFERRED; measured in step P5): 4–8 local–global iterations × (≤ 2,100 polar decompositions + two
 back-substitutions) ≈ well under 1 ms CPU; vector mapping is linear in lifted points (one bilinear blend each, the
 embedding being held); raster is one map pass + one resample over the piece's display-resolution bounds on the GPU.
+
+**P5, MEASURED** (`PuppetBench`, `TEST_RUNNER_PAINTAPP_BENCH=1`, Release, iPad 9 simulator on the Mac, 2026-12-05; CPU
+idle 0 % at the start of the run and 65 % at its end — another worker was building, so these are upper bounds). The owner's
+5000² canvas, an arm 3000 × 300 pt held at its left end and pulled 1000 pt up over 3 s at 120 Hz (360 drag calls), two
+passes each:
+
+| | raster (3000 × 300 lifted, live at 0.324 px/pt) | vector (300 strokes, 18,300 points) |
+|---|---|---|
+| main, per `dragPuppetPin` call | median 0.007–0.012 ms, max 0.25 ms | median 0.004 ms, max 0.04 ms |
+| main, longest span while answers land | 0.19 ms (pass B); pass A one cold 100 ms span | 0.26–1.2 ms |
+| lane, per answer | median 16–17 ms, p90 18–20, max 21–23 | median 8 ms, p90 9, max 10–11 |
+| answers / drag calls (latest wins coalesces the rest) | 216–230 / 360; late 0–1 | 357–361 / 360; late 0 |
+| entering Puppet (the session's first job: pixels read, mesh) | 27–73 ms warm (728 ms the first in a process) | 2 ms |
+| commit: the lane's job | 66–81 ms (settle + canvas-resolution picture, 5.06 M texels) | 5 ms |
+| commit: to the piece down, wall | 106–185 ms | 19–21 ms |
+| commit: main's longest span | 40–104 ms — the raster Move's own set-down (`commitFloatingPieceIfNeeded` renders and composites on main; not Puppet's, §10) | 14–16 ms (`warpVectorFloat` maps every point on main, §10) |
+
+The raster tick split (same bend, on the test thread): at the screen's 0.324 px/pt, 533,610 texels — the CPU map
+5.7 ms, map + GPU Lanczos resample + readback 14 ms; at canvas resolution, 5.06 M texels — map 50 ms, whole picture
+72 ms. Latest wins shows as coalesced requests, not as scheduler cancellations (`cancelled` stays 0: `LatestWins`
+replaces the waiting request before a job is minted). The iPad 9 is slower than the Mac's cores (INFERRED 2–3×), so
+on the device the live raster tick is likely 2–3 frames behind the finger and the commit of a piece this size near or
+past 100 ms; the device bench decides (§10).
 
 ## 5. What the artist sees (the parts already decided)
 
@@ -147,8 +176,11 @@ embedding being held); raster is one map pass + one resample over the piece's di
   mode (§8 Q6; `PuppetWarpUITests` proves it). **The step rebases the float's lift** (`VectorFloat.Lift`): every
   nudge maps the lifted ink absolutely and the box is fitted to it, so without this the box hugged the straight piece
   and the next Freeform drag straightened it. The bent piece is re-expressed in the lift's space (the bend conjugated
-  by `liftToNow`), the box's ink re-measured, and the step's Undo/Redo swap the lift with the elements. Not checked
-  (INFERRED): on a keyframed cel `commitPoseFromFloat` keys the box's map, which a bend is not.
+  by `liftToNow`), the box's ink re-measured, and the step's Undo/Redo swap the lift with the elements. **On a keyframed cel**
+  (checked, P5): the commit on a key frame takes a Move's bake back and keys the box's map (`commitPoseFromFloat`,
+  KEYFRAMES.md §2.5's `.key` arm) — which took the bend back too. A bend is geometry, not a pose: once a bend rebased
+  the lift (`VectorFloat.liftIsBent`, swapped with the lift by Undo/Redo) the drawing kept at rest is the bent lift, and
+  the key holds the box's move alone (`PuppetWarpLogicTests.testABendOnAKeyframedCelIsKeptAsGeometryAndTheKeyHoldsTheBoxMove`).
 - After commit, vector strokes are still separate, editable strokes: recolour, Apply Brush, the eraser and lasso
   all address them as before.
 
@@ -223,3 +255,25 @@ which part shows on top. ARAP resists folds, so this needs pins dragged across e
   (`VectorGeometryMap`), measured there, not new.
 - **Touch arbitration** is the area that has hidden silent refusals before (LASSO_MOVE.md §5.12's 122 unowned
   combinations); the enumeration in `CanvasTouchOwnerLogicTests` must gain Puppet's rows.
+
+## 10. As built — the doors, and what is open (P3/P5, 2026-12-05)
+
+- **A door that cannot wait sets a bent raster piece down at canvas resolution.** The pins show the bend at the
+  screen's resolution; a save, a tool, layer or frame switch, or any edit that needs the canvas starts the lane's
+  canvas-resolution set-down (`setDownRasterPuppet`) and, like a Liquify lift, is refused out loud until it lands
+  (`prepareCanvasEdit`); a save waits for it instead (`whenHeldEditsLand`, ContentView's save). Done, a tap away and a
+  mode switch go through the same lane answer. A refused canvas-resolution picture (memory) is said, and the bend stays
+  on the pins. `landPuppetNow` is vector-only.
+- **The ants of a raster piece moved before Puppet** are drawn where the piece is: the bent outline is in shown space,
+  so the ants layers carry no transform under it (`SelectionOverlayView.applyAntsTransform`).
+- `CanvasTouchOwnerLogicTests` holds raster Puppet's rows: the pins over the raster piece, the floating overlay's own
+  tap-away off it.
+- Open: **the device bench** (`PuppetBench` on the iPad 9 when it is connected) decides CPU vs GPU map producer and
+  whether the commit needs §4's tiled, checkpointed form — as built the canvas-resolution picture is one job, admitted
+  whole (16 B a texel), so a piece bent across most of a 5000² canvas (~25 M texels, INFERRED ~250 ms on the simulator)
+  is past R1 and may be refused memory. **Main-thread work that is not Puppet's**, seen by the bench: the raster Move's
+  lift (~100 ms) and set-down (40–104 ms) render on main at 5000² (SCHEDULER.md rule 2); the vector commit re-maps
+  every point on main in `warpVectorFloat` (14–16 ms for 18,300 points) though the lane already mapped them.
+  **Undo while a raster set-down is on the lane** steps back a pin action and the set-down writes the pins as they then
+  stand (not tested). A folder Move holding a raster layer stays refused in Puppet ("move the raster layer on its own").
+
