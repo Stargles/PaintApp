@@ -7,7 +7,7 @@
 #
 # Any argument is passed to `xcodebuild test-without-building` (selectors, -skip-testing, -test-iterations …). With no
 # -only-testing the fast tier runs: the LogicTests, CharacterizationTests and PerfBaselineTests classes, from file names.
-# Prints the xcresult counts (and, for the fast tier, the static `func test` count to reconcile them against) and the
+# Prints the xcresult counts (and, for the fast tier or whole-class selectors, the static `func test` count to reconcile them against) and the
 # failing tests. Result bundle and log: build/ipad-test/ in this tree, replaced on every run.
 #
 # **The owner's app is never touched.** The app under test is built as APP_ID (Starg.PaintSoftware.tests) through
@@ -65,6 +65,15 @@ if [ "$FAST_TIER" = 1 ]; then
     FILES=$(ls "$TREE"/PaintSoftwareUITests/*.swift | grep -E "LogicTests\.swift$|CharacterizationTests\.swift$|/PerfBaselineTests\.swift$")
     for f in $FILES; do ARGS+=("-only-testing:PaintSoftwareUITests/$(basename "$f" .swift)"); done
     STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
+else   # whole-class selectors only (one class per file, named after it): count their tests too
+    FILES=""
+    for a in "$@"; do case $a in
+        -only-testing:PaintSoftwareUITests/*/*) FILES=""; break ;;
+        -only-testing:PaintSoftwareUITests/*) f=$TREE/PaintSoftwareUITests/${a##*/}.swift
+            [ -f "$f" ] || { say "no file for ${a##*/} — resolve the class (docs/TESTING.md)"; exit 64; }
+            FILES="$FILES $f" ;;
+    esac; done
+    [ -n "$FILES" ] && STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
 fi
 
 HELD=0
@@ -184,7 +193,7 @@ keys = ['result', 'totalTestCount', 'passedTests', 'failedTests', 'skippedTests'
 print('xcresult: ' + '  '.join(f'{k}={s.get(k)}' for k in keys))
 if sys.argv[2]:
     n = int(sys.argv[2]); t = s.get('totalTestCount')
-    print(f'static func test count (fast tier): {n} — {"matches" if t == n else "DOES NOT MATCH"} the xcresult')
+    print(f'static func test count: {n} — {"matches" if t == n else "DOES NOT MATCH"} the xcresult')
 for f in s.get('testFailures', []):
     text = (f.get('failureText') or '').strip().splitlines()
     print(f"FAILED {f.get('testIdentifierString')}: {text[0][:200] if text else ''}")

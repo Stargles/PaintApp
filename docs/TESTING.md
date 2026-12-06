@@ -177,6 +177,30 @@ refusal with no notice). For any change with a visible surface:
   measurement loops in `autoreleasepool { }` and prefer counting your own allocations (cache bytes,
   `MTLBuffer.length`) over `phys_footprint`; say so if you use the proxy.
 
+# On the iPad — a third test slot ([tools/ipad-test.sh](../tools/ipad-test.sh))
+
+The owner's iPad runs logic classes beside simlock's two simulator slots, when it is already connected and unlocked
+(never wait or ask for it). Sandbox off; one run at a time (`/tmp/paintapp-ipadlock`, a dead owner's lock reclaimed):
+
+```bash
+CONFIG=Debug tools/ipad-test.sh -only-testing:PaintSoftwareUITests/FooLogicTests [-only-testing:…]
+tools/ipad-test.sh            # no selector: the whole fast tier, Release (the default CONFIG)
+```
+- **The owner's app is never touched.** The app under test is `Starg.PaintSoftware.tests` (the project-level
+  `APP_BUNDLE_IDENTIFIER`, read only by the app target), so no test reaches his gallery, settings or libraries. The
+  script checks the built ids and the `.xctestrun` before installing, reads his app's version before and after (exit 3
+  on a change), and uninstalls only the test app and runner at exit.
+- It compiles for `generic/platform=iOS` under `tools/buildlock.sh`, then holds the iPad lock for the run only.
+  Prints the xcresult counts (and the static `func test` count for the fast tier or whole-class selectors), failures and wall time. Result and
+  log: `build/ipad-test/` in your tree, replaced every run. Exit 0 green, 1 build/test failure, 2 locked or unavailable
+  (at once, no retry), 3 owner's app changed, 75 iPad-lock timeout (`IPADLOCK_TIMEOUT`).
+- **What it cannot do:** UI classes are refused unless `IPADTEST_ALLOW_UI=1` (some write to the iPad's shared Photos
+  library, which is his); no parallel clones; a lock screen mid-run fails the run (exit 2) — keep it awake. Timing
+  assertions are A13 numbers, not the simulator's. It does not replace the install gate (`tools/playcheck.sh`).
+- **The runner needs UI automation even for logic classes** (`PaintSoftwareUITests` is a UI-test bundle). Dec 6:
+  `lockState` said `passcodeRequired=false` and the run still failed with *"Timed out while enabling automation mode"*
+  — a dark screen or an on-iPad automation prompt is not caught by the pre-check. Not yet proven green end to end.
+
 # Triaging a failed XCUITest — do this before suspecting your change
 
 A one-off XCUITest failure is environmental far more often than real; the isolated re-run (30 s, against
