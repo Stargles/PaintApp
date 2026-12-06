@@ -18,9 +18,8 @@ PERFORMANCE §40. Do not merge or push. Report to the parent (`local_67cea0ce-�
 - Release build of the tip: `build/DD-Release` (`build/DerivedData` is a symlink to it, for playcheck). Debug: `build/DD-Debug`.
 - Main measuring tree: `~/PaintWork/PaintApp-dec6-pair-main` (detached 0f2b366f, Release in `build/DD-Release`).
 - `.soon` tree: `~/PaintWork/PaintApp-dec6-pair-soon` (detached 75409501 + `soon.py` applied, uncommitted — keep so).
-  **Its Release build is running: xcodebuild PID 94051**, log `~/PaintWork/dec6-pair-evidence/soon-build.log`, started ~15:18.
-- `post.sh` (PIDs 76226/94049) waits on that build, then runs HideScene soon1, branch3, soon2, branch4 and writes
-  `ALLDONE` (or `SOONFAIL`) to `measure.idle`. A swap logger (PID 96409, `tail -F`) appends to `swap.log` at each start.
+  Its Release build finished (exit 0); `post.sh` then ran HideScene soon1, branch3, soon2, branch4 — ALLDONE 17:27.
+  Swap 5.2–7.7 GiB used, 39–43 % memory free, idle 13/48/65/70 % (`swap.log`, `measure.idle`). Nothing running now.
 - Simulator "dec6-pair" `A1FD5C3C-97F3-4ACE-941E-8646596D8C8A` (mine; delete at the end).
 - Evidence `~/PaintWork/dec6-pair-evidence/`: `measure.idle` (idle at starts), `hide-{branch1,main1,branch2,main2}.log`,
   `ui.log`/`ui.xcresult`, `playcheck/`, scripts `post.sh measure.sh fast.sh soon.py`.
@@ -50,6 +49,14 @@ PERFORMANCE §40. Do not merge or push. Report to the parent (`local_67cea0ce-�
   6.7/7.4, reorder 7.0/3.2; selections and undos 0.3–1.4 s. None near 100 ms.
 - `.soon`: expected to remove the re-walks (~95 MiB a leaf at 5000²; would raise resting memory). **Measure only; owner's call.**
 
+- **`.soon` measured (Release, all 4 PASSED, `wrong 0` everywhere; shown/settled s, MEASURED):** soon1, branch3, soon2,
+  branch4 — effect-off 0.27/8.07, 4.63/6.80, 0.28/7.65, 5.31/25.68; reorder 1.03/never, 6.08/16.02, 1.01/never,
+  7.20/13.95; hide-layer 2.04/16.49, 1.67/5.46, 1.31/4.05, 4.68/6.86; hide-grade 4.44, 4.04, 4.34, 3.88; opacity-down
+  1.37, 2.22, 1.39, 1.85; the rest ≤ 0.7 s shown on both. So `.soon` takes effect-off and reorder from 5–7 s to 0.3–1 s
+  shown, but reorder never settled in 40 s with it (the bake starved?) and hide-layer settled 16.5 s once. Memory
+  (`budget` field of each HIDESCENE line) not yet extracted. Owner's call; not shipped.
+- Branch3/4 are the least-loaded branch timings so far (idle 48/70 %) — usable; main still needs a quiet pair.
+
 ## 6. Gotchas
 - Never patch the branch tree while a run uses its DD-Release; the `.soon` patch lives only in the -soon tree.
 - `memory_pressure -Q` output is logged with swap; HideScene "settled never" is not asserted, `wrong` is.
@@ -57,8 +64,8 @@ PERFORMANCE §40. Do not merge or push. Report to the parent (`local_67cea0ce-�
 - Release sim builds now pass `ONLY_ACTIVE_ARCH=YES` (main 6aa50298) and go under `tools/buildlock.sh`.
 
 ## 7. Next step
-When `measure.idle` shows ALLDONE/SOONFAIL: tabulate soon vs branch3/4 from `hide-*.log` (python regex on
-`^HIDESCENE (\S+) shown (\S+) s settled (\S+) s wrong (\d+)`, plus the `budget` field). Then, with swap low, one script:
-branch/main pairs re-taken (`measure.sh "3 4"` after renaming labels), one batched hold of the 6 classes on DD-Release,
+Extract the `budget` field for soon vs branch3/4 from `hide-*.log` (regex
+`^HIDESCENE (\S+) shown (\S+) s settled (\S+) s wrong (\d+).*?budget (\S+)`). Then, with swap low, one script:
+main pairs re-taken interleaved with branch (new labels, e.g. `measure.sh "5 6"`), one batched hold of the 6 classes on DD-Release,
 playcheck (`PLAYCHECK_OUT=…/playcheck tools/playcheck.sh A1FD… -configuration Release`). Then docs, commit, delete
 NOTES.md, clean up (simulator, -main and -soon worktrees, evidence), report to the parent.
