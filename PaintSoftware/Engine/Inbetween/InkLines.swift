@@ -157,7 +157,7 @@ extension Inbetween {
             // Cut across the line at `a`: opens a loop there; an open line, whose end `a` is, loses nothing.
             // The cut runs across the line's own course there, read from where its ink lies over a few
             // cells: one cell's stroke direction is the pen's jitter, and a cut along the line instead of
-            // across it left a closed outline read as a short open line (BUGS.md, Dec 5).
+            // across it left a 2048² ball's outline read as a short open line, gone mid-way (R8).
             let pa = fp.pts[a], ta = Self.course(of: fp.pts, near: pa, radius: h * 3) ?? fp.dirs[a]
             func side(_ k: Int) -> Bool { Inbetween.dot(fp.pts[k] - pa, ta) >= 0 }
             let fwd = nb[a].filter { side($0) }.count >= nb[a].filter { !side($0) }.count

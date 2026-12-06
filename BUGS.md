@@ -4,15 +4,6 @@ Open issues only. A fixed entry is deleted — the fix lives in its commit, test
 holds the old text. **(status unverified)** = no fix was found, but the entry has not been re-run since it was filed.
 The last section keeps stubs of closed entries that source comments still cite.
 
-## The new engine drops a closed outline from every in-between on a 2048 canvas — December5
-Found building TODO 40 step 6. `InbetweenBenchScenes` "ball" (a 73-point closed outline, a highlight, a ground line) on a
-**2048²** canvas: at *t* = 0.5 both keys' copies of the outline get per-sample opacity **0 everywhere**, so the in-between
-draws the highlight and the ground and no ball — guided or not, at line width 6, 12 or 21 px. On 1024² and 1536² the
-same scene wipes from key A's half to key C's as designed. So a length or distance in canvas pixels, not the line width,
-decides it (the outline is ~700 px round at 2048, ~530 at 1536); the owner's documents are 2048 and up. Not fixed:
-`InterpolationGuideUITests` runs the ball at 1024 meanwhile. Next: a logic test at 2048 asserting the outline's opacity is
-not all zero at 0.5, then find the absolute threshold in `Engine/Inbetween/` (the wipe, or `InkLines`' closed-line test).
-
 ## A popover whose host view disappears re-presents itself when the host comes back (status unverified)
 Restored Dec 5: pruned as stale in `d249dae6`, but no fix was found — `CanvasPresentationModifier.swift`'s
 registration `onDisappear` still does not clear the site's presented flag, so a popover open when its host left

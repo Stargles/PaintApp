@@ -21,9 +21,8 @@ final class InterpolationGuideUITests: PaintUITestCase {
     func testAGuideDrawnOnTheCanvasMovesTheInBetweenAlongItAtThePensPace() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestSeedInbetween", "ball"]
-        // 1024², the logic tier's size: at 2048 the engine drops the ball's outline from every
-        // in-between, guided or not (reported with TODO 40), which leaves only the highlight to read.
-        let side = CGSize(width: 1024, height: 1024)
+        // 2048², the owner's document size, where the ball's outline once vanished mid-way (R8).
+        let side = CGSize(width: 2048, height: 2048)
         XCTAssertTrue(launchIntoEditor(app, size: side), "setup: a brand-new document")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))

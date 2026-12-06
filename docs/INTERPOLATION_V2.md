@@ -281,22 +281,40 @@ on all five scenes.
    This is the geometric replacement for colour groups and it is invisible to the artist.
 2. **Centreline.** Each line's ink, counted once on a grid (many strokes over one spot are one spot),
    is ordered along its length by a shortest-path walk cut open at one end (so loops work), and binned
-   into a smooth centreline (`orderLine`).
+   into a smooth centreline (`orderLine`). A loop is cut open across the line's own course there (the
+   main axis of its ink over three cells), never across one cell's pen direction: that cut a 2048² ball's
+   outline along itself and read it as a short open line (R8).
+2a. **Rigid first** (§12 R8, `PieceAlignment`). Before any line is matched, each piece of key A (step 5)
+   is laid onto key C turned and moved, never bent: largest first, a piece drawn inside another (an eye
+   in a head) starting from that one's motion, any other from where the whole drawing went. Each piece
+   tries landing where that reference takes it and on every key-C line or piece of about its size; at
+   each, every 30° of turn is slid onto key C's ink roughly, the best four landings finely (to 2.5°).
+   The fit with the least ink left off key C, both ways, wins; a turn has to earn its place (1.5 % of
+   the piece's size less misfit, 2.5 % more per quarter turn — a round ball fits any turn of itself).
+   Pieces inside one piece, and pieces that would land on the same key-C line, choose together, paying
+   for what their choice changes in how they sit relative to each other: a face's eyes keep their sides.
 3. **Match lines between keys.** Every A line against every C line, whole-to-whole and
    shorter-against-a-stretch-of-the-longer (so one line can become two, and part of a line can have no
    partner), both directions, every start point for loops. Cost = position (after a prior) + shape
    (rigid per half, plus a price for bending at one joint: the owner's "cost for how much they warp") +
    length + a small "didn't spin" term that settles the end-for-end tie a straight line has (the 180°
    flips) + a price for turning away from the direction the prior predicts (a straight edge matches
-   any straight edge on shape alone). Greedy cheapest-first with coverage bookkeeping. Two rounds: the second uses each piece's
-   fitted motion as the prior (`matchLines`).
+   any straight edge on shape alone). Position is read only in step 2a's aligned frame. Shape is
+   compared up to scale (an edge that only got shorter is the same shape); cutting a line short of a
+   corner, anywhere but where it meets another line, costs more, so an edge turning in depth is
+   matched corner to corner and the corners stay joined. Greedy cheapest-first with coverage
+   bookkeeping, then trades: two matches swap partners when that is cheaper together, and a match gives
+   its partner to an unmatched line when both lines then match for less than leaving two unmatched.
+   Two rounds: the first's prior is step 2a's fit, the second uses each piece's fitted motion
+   (`LineMatcher`).
 4. **Colour links, optional** (owner ruling, §12 R3). The artist's own stroke colour is the link:
    strokes of different colours never join into one line, and a line only matches a line of its own
    colour (a hard rule in matching). Each colour drawn in both keys also steers the first round's
    prior: the colour's ink centre in A goes to its centre in C, and nearby lines follow. A drawing in
    one colour has no constraint at all. Colour never means a motion group or its own timing. Two
    coloured eyes fixed the face; on the cube coloured edges help only partly (§3).
-5. **Pieces.** Lines that touch in key A form a piece (the ball, the ground, the arm). Each piece moves
+5. **Pieces.** Lines that touch in key A form a piece (the ball, the ground, the arm): within 4 % of the
+   drawing, or within a fifth of the shorter line's length (an arm's two sides). Each piece moves
    on its own, which is what today's groups were for, found by geometry instead of by motion noise.
 5a. **Still ink stays still** (owner, Dec 4; §12 R7). A stroke that is identical in both keys (same
    points, each within half a pixel) is *held*: drawn as it is, at full strength, on every frame, and
@@ -691,4 +709,20 @@ where their relative positions agree, and moves matched ink as rigid pieces; a c
 strokes stay connected at every *t*. The wipe/cross-fade is the last resort for ink with no counterpart after
 alignment, never for a shape that only moved. The ball scene (translated, slightly redrawn) is the acceptance test,
 at 1024² and at 2048²+ (the closed-outline drop in BUGS.md).
+
+*As built (Dec 5, §4.1 steps 2, 2a, 3):* the garbling had two causes. (1) `InkLines` cut a closed outline at a sharp
+turn measured across the outline's width; at 2048² a hand-drawn ball's turns all read sharp, so it became a short open
+line whose partner could not be found and both copies faded out mid-way — the 2048 drop. The cut now reads the line's
+course (PCA over a window along it). (2) Lines were matched in the whole drawing's frame, so a piece that moved against
+the rest (the ball over a still ground) was paired with whatever ink lay near its old place. Now each piece is laid
+onto key C first (`PieceAlignment`: translation, then a turn only on evidence), pieces inside one piece choose their
+landings together so features keep their sides, and lines are matched in that aligned frame with scale-free shape;
+a partial match that leaves a corner open costs more, and pair and free-line trades undo greedy crossings. Acceptance
+(`InbetweenRigidLogicTests`, 1024² and 2048², *t* ¼ ½ ¾): the ball's outline gap < 6° (origin/main: gone at ½ at 2048
+and for the moved-and-turned ball at 1024), a ball that only moved within 15 % of round and never faint, bending no
+more by *t* than its share of the keys' difference, the turned ball aligned turned within 0.15 rad, the eyes on their
+sides (origin/main crossed them, +94 → −56 px), the cube's edges matched whole with every end within 1 % of the canvas
+of other ink at ½ (origin/main 2.7 %). Open: the bench arm's two fingers still trade partners at 1024 (as on
+origin/main); the sketchy fixture cube scores 12.8 px against 11.7 (two top edges swap on a 0.05 cost difference).
+COSTS_PLACEHOLDER
 

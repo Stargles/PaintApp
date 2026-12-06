@@ -1,10 +1,11 @@
 import XCTest
 import UIKit
 
-/// **What the new in-between engine draws, in the app: a rotating cube and a bending arm** (TODO 40
-/// step 3, docs/INTERPOLATION_V2.md §7). The scenes are seeded (`-uiTestSeedInbetween cube|arm`), then
-/// driven through the interpolate bar's Timing slider the way the artist scrubs, and the canvas is
-/// photographed at `t` 0.25, 0.5 and 0.75.
+/// **What the new in-between engine draws, in the app** (TODO 40, docs/INTERPOLATION_V2.md §7 and §12
+/// R8): the acceptance scenes — the ball squashed, moved and redrawn, moved and turned, a cube turning in
+/// depth, a bending arm, a head turning. Each is seeded (`-uiTestSeedInbetween <scene>`), then driven
+/// through the interpolate bar's Timing slider the way the artist scrubs, and the canvas is photographed
+/// at `t` 0, 0.25, 0.5, 0.75 and 1.
 ///
 /// Opt-in behind `PAINTAPP_INBETWEEN_SHOTS` (a host folder; `TEST_RUNNER_` on the command line) and
 /// named `…Bench`: it makes pictures for someone to look at, and asserts only that each is a drawing.
@@ -20,9 +21,17 @@ final class InbetweenPicturesBench: PaintUITestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
+    func testTheBallSquashes() throws { try photograph("ball") }
+
+    func testTheBallMovesRedrawn() throws { try photograph("ballMoved") }
+
+    func testTheBallMovesAndTurns() throws { try photograph("ballTurned") }
+
     func testTheCubeTurns() throws { try photograph("cube") }
 
     func testTheArmBends() throws { try photograph("arm") }
+
+    func testTheHeadTurns() throws { try photograph("face") }
 
     private func photograph(_ scene: String) throws {
         let app = XCUIApplication()
@@ -34,7 +43,7 @@ final class InbetweenPicturesBench: PaintUITestCase {
         XCTAssertTrue(slider.waitForExistence(timeout: 10), "PREMISE: the interpolate bar is up on the in-between")
         // The skin draws every reference; the picture is the in-between alone.
         app.buttons["timeline.onionSkinToggle"].tap()
-        for t in [0.25, 0.5, 0.75] {
+        for t in [0, 0.25, 0.5, 0.75, 1] {
             slider.adjust(toNormalizedSliderPosition: CGFloat(t))
             // The frame lands off the main thread a moment after the slider moves: two reads that agree.
             let png = settled(timeout: 15) { canvas.screenshot().pngRepresentation }

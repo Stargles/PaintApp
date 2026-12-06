@@ -614,9 +614,9 @@ enum UITestSeeds {
         canvasManager.currentFrame = 12
     }
 
-    /// **A rotating wire cube, a bending arm or a ball to guide, generated** — `-uiTestSeedInbetween
-    /// cube|arm|ball`, the pictures TODO 40's new engine is judged by (docs/INTERPOLATION_V2.md §7 steps 3
-    /// and 6), drawn from
+    /// **One of the in-between bench scenes, generated** — `-uiTestSeedInbetween <scene>`, any of
+    /// `InbetweenBenchScenes.names`: the pictures TODO 40's new engine is judged by (docs/INTERPOLATION_V2.md
+    /// §7 and §12 R8), drawn from
     /// `InbetweenBenchScenes` (the same points `InbetweenEngineLogicTests` feeds the engine). The keys
     /// are on the drawing layer, one cel each at frames 0, 8 (and 16 for the cube); the in-between is
     /// one cel spanning the scene on a second vector layer, generated, with the playhead on it and the
