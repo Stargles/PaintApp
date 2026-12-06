@@ -293,6 +293,56 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         XCTAssertLessThan(Int(over[crossing]), 64, "the layer above is drawn over the active layer")
     }
 
+    /// **An active layer that blends or is clipped goes over a picture that holds it exactly** (TODO 190).
+    /// A host draws its layer plain — no blend mode, no clip — so between the halves a selected Multiply
+    /// layer showed its blue post unmultiplied for as long as the bake took, 40 s on the owner-sized scene
+    /// (`HideSceneUITests`). Over the picture with its leaf kept in, the picture is the frame and the host
+    /// draws only the ink no picture holds yet. A plain active layer under plain layers keeps the halves;
+    /// so does an eraser stroke in flight, whose host must draw the committed ink, at its place in the
+    /// stack. Watched failing with the predicate asking only the band above.
+    func testAnActiveLayerThatBlendsGoesOverAPictureThatHoldsIt() throws {
+        let manager = CanvasFixture.manager(layerCount: 2)
+        CanvasFixture.setBakedContent(manager, layerIndex: 0,
+                                      CanvasFixture.solidImage(.red, rect: CGRect(x: 8, y: 8, width: 40, height: 12)))
+        CanvasFixture.setBakedContent(manager, layerIndex: 1,
+                                      CanvasFixture.solidImage(.blue, rect: CGRect(x: 20, y: 4, width: 8, height: 20)))
+        manager.currentLayerIndex = 1
+        func sitsBetween() -> Bool {
+            let tree = manager.renderTree(atFrame: 0)
+            return manager.liveHostsSitBetweenTheHalves(manager.liveHostRun(tree: tree), in: tree)
+        }
+        XCTAssertEqual(manager.liveHostRun(tree: manager.renderTree(atFrame: 0)), [1],
+                       "PREMISE: the active layer alone draws itself")
+        XCTAssertTrue(sitsBetween(), "PREMISE: plain, nothing above")
+
+        manager.setLayerBlendMode(layerIndex: 1, to: .multiply)
+        XCTAssertFalse(sitsBetween(), "a host draws its layer plain: a Multiply active layer between the halves is unmultiplied")
+        let hidden = manager.leavesLeftOutOfThePicture(run: [1])
+        XCTAssertEqual(hidden, [], "its ink stays in the picture, multiplied")
+        let recipe = try XCTUnwrap(manager.makeSandwichRecipe(atFrame: 0, over: hidden))
+        let over = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(recipe.compositeBands()?.first ?? nil)))
+        let whole = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(
+            manager.makeRenderRequest(atFrame: 0, includeBackground: true).flatMap(Compositor.composite))))
+        XCTAssertEqual(over.count, whole.count, "one size")
+        XCTAssertLessThanOrEqual(zip(over, whole).map { abs(Int($0) - Int($1)) }.max() ?? 255, 1,
+                                 "the picture is the whole frame")
+        // Where the blue crosses the red the frame is dark: multiplied, not the plain blue a host draws.
+        let width = Int(try XCTUnwrap(manager.canvasSize).width)
+        let crossing = (14 * width + 24) * 4
+        XCTAssertLessThan(Int(over[crossing + 2]), 64, "the post is multiplied over the band")
+
+        manager.selectedTool = .eraser
+        manager.strokeIsLive = true
+        XCTAssertTrue(sitsBetween(), "an eraser stroke in flight keeps the halves: its host draws the ink at its place")
+        manager.strokeIsLive = false
+        manager.selectedTool = .pen
+
+        manager.setLayerBlendMode(layerIndex: 1, to: .clipToBelow)
+        XCTAssertFalse(sitsBetween(), "a host draws its layer unclipped: a clipped active layer goes over the picture too")
+        manager.setLayerBlendMode(layerIndex: 1, to: .normal)
+        XCTAssertTrue(sitsBetween(), "back to plain")
+    }
+
     /// **Left out only where a host must draw its committed ink itself** — an eraser stroke in flight on
     /// the active layer (its window replaces the ink beneath it, which a picture holding that ink would
     /// show through the erase), or a host besides it (a lasso float's hole). The eraser merely selected,

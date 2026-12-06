@@ -1075,11 +1075,19 @@ extension CanvasManager {
     /// drawing and draw, it again disappears"*). Re-compositing them on every dab is what the owner
     /// ruled out, so there the rest of the frame is composited once and the hosts draw over it.
     ///
+    /// **And where the active layer alone is the run and its own node blends, grades or is masked**
+    /// (TODO 190): a host draws its layer plain, so between the halves a selected Multiply or clipped
+    /// layer is drawn unmultiplied or unclipped for as long as the bake takes. Over the picture its leaf
+    /// stays in (`leavesLeftOutOfThePicture`), so the picture is the frame and the host draws only the ink
+    /// no picture holds yet. Where its leaf is left out anyway — an eraser stroke in flight, or another
+    /// host — the halves keep the hosts at their place in the stack, plain, which is the nearer picture.
+    ///
     /// `run` is `liveHostRun(tree:)`, handed in because every caller has just asked for it.
     @MainActor
     func liveHostsSitBetweenTheHalves(_ run: [Int], in tree: [RenderNode]) -> Bool {
         guard !run.isEmpty, let bands = tree.cut(around: [run]), let above = bands.last else { return true }
-        return !above.needsCompositorOnCanvas
+        if above.needsCompositorOnCanvas { return false }
+        return !(bands[1].needsCompositorOnCanvas && leavesLeftOutOfThePicture(run: run).isEmpty)
     }
 
     /// **The leaves of the hosts' run that an over-the-picture cut leaves out of its one picture**
