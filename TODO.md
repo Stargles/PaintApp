@@ -85,6 +85,12 @@ compositor sits on TODO 190's merge and passes the timed sweep (bar 7).
 be beneficial to show a little profiler, like memory usage etc."* `PerfHUD` (speedometer toggle at the rail's head) shows
 fps, ms/frame, layers and cels today. Add memory and the app's own health numbers, sampled only while it is shown.
 
+**Owner, Dec 6 — TODO 194, brush size limits in pixels:** *"on larger canvases, the minimum size of a brush may be too
+big, so i think its best to fix the minimum size of the brush to something like 1px, while we have the maximum size be
+something like canvas size."* Today `BrushSizeCurve.minPercent` is 0.1 % of the shorter side (5 px at 5000², 16 px at
+16k); the maximum (100 % of the shorter side) already matches. So: the slider's floor is 1 canvas pixel on every canvas,
+the log curve runs from there to the shorter side, for every stroke tool (one curve, TODO 79).
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); installed on the iPad Dec 5 (`c7cbdde9`); the owner's first minute found TODO 190 (hide = 11 s); **40** steps 1–6 merged; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order re-opened under 190.
