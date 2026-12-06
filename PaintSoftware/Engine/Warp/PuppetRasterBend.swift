@@ -10,19 +10,27 @@ import Metal
 /// Freeform, Uniform or Distort already did (`toSource`, the piece's pose inverted), so the box's pose and
 /// the bend are one resample with the Move's Lanczos3 filter.
 nonisolated final class PuppetRasterBend {
-    /// A bent picture: premultiplied RGBA8, `width`×`height`, covering `frame` in shown space.
+    /// A bent picture covering `frame` in shown space. The `CGImage` is made where the picture is — the lane —
+    /// so main only hands it on (SCHEDULER.md rule 2): a commit's picture is the piece at canvas resolution.
     struct Picture {
-        let pixels: [UInt8]
-        let width: Int, height: Int
+        /// Premultiplied RGBA8, `width × 4` bytes a row.
+        let image: CGImage
         let frame: CGRect
+        var width: Int { image.width }
+        var height: Int { image.height }
+        /// The bytes, read back out of the image — what a test compares.
+        var pixels: [UInt8] { image.dataProvider?.data.map { [UInt8]($0 as Data) } ?? [] }
 
-        var image: CGImage? {
+        init?(pixels: [UInt8], width: Int, height: Int, frame: CGRect) {
             let data = pixels.withUnsafeBytes { Data($0) } as CFData
-            guard let provider = CGDataProvider(data: data) else { return nil }
-            return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                           bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                           provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+            guard let provider = CGDataProvider(data: data),
+                  let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                      provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+            else { return nil }
+            self.image = image
+            self.frame = frame
         }
     }
 
@@ -101,7 +109,7 @@ nonisolated final class PuppetRasterBend {
         let sourceRect = CGRect(x: 0, y: 0, width: width, height: height)
         guard let engine, engine.mapState != nil else {
             return map.referenceWarp(source: pixels, sourceRect: sourceRect, destination: rect)
-                .map { Picture(pixels: $0, width: dw, height: dh, frame: frame) }
+                .flatMap { Picture(pixels: $0, width: dw, height: dh, frame: frame) }
         }
         if sourceTexture == nil {
             guard let input = engine.makeTexture(width: width, height: height, usage: [.shaderRead]) else { return nil }

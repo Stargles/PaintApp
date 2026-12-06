@@ -755,6 +755,7 @@
 		79DEB415DFE7611A2BE28E09 /* LiquifyLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFA768F451DB7C3308F73DB4 /* LiquifyLogicTests.swift */; };
 		786AF213DEAB41406ABC1781 /* LiquifyUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786AF213DEAB41406ABC1780 /* LiquifyUITests.swift */; };
 		786AF213DEAB41406ABC1783 /* LiquifyBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786AF213DEAB41406ABC1782 /* LiquifyBench.swift */; };
+		D03D5EA26CA8893E3E03D424 /* PuppetBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B095F26B3597193F56630E5 /* PuppetBench.swift */; };
 		5B74E61948504D11B601E202 /* RasterSamplingLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B74E61948504D11B601E201 /* RasterSamplingLogicTests.swift */; };
 		83A52AB211004A949CCFB502 /* RasterSamplingBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83A52AB211004A949CCFB501 /* RasterSamplingBench.swift */; };
 		298D10B1B716D5A4AA91B7B6 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj in Resources */ = {isa = PBXBuildFile; fileRef = A4DA995B352E329F0A543649 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj */; };
@@ -1528,6 +1529,7 @@
 		AFA768F451DB7C3308F73DB4 /* LiquifyLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiquifyLogicTests.swift; sourceTree = "<group>"; };
 		786AF213DEAB41406ABC1780 /* LiquifyUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiquifyUITests.swift; sourceTree = "<group>"; };
 		786AF213DEAB41406ABC1782 /* LiquifyBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiquifyBench.swift; sourceTree = "<group>"; };
+		8B095F26B3597193F56630E5 /* PuppetBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PuppetBench.swift; sourceTree = "<group>"; };
 		5B74E61948504D11B601E201 /* RasterSamplingLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RasterSamplingLogicTests.swift; sourceTree = "<group>"; };
 		83A52AB211004A949CCFB501 /* RasterSamplingBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RasterSamplingBench.swift; sourceTree = "<group>"; };
 		A4DA995B352E329F0A543649 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj; sourceTree = "<group>"; };
@@ -1715,6 +1717,7 @@
 				83948202EDBA65AEB06FD0A5 /* BrushTableLogicTests.swift */,
 				AFA768F451DB7C3308F73DB4 /* LiquifyLogicTests.swift */,
 				786AF213DEAB41406ABC1782 /* LiquifyBench.swift */,
+				8B095F26B3597193F56630E5 /* PuppetBench.swift */,
 				786AF213DEAB41406ABC1780 /* LiquifyUITests.swift */,
 				4A8D6B2E100149CF26D6D145 /* ProjectStorageIntegrityLogicTests.swift */,
 				355D8621D62995F96B9EB84C /* DabRandomLogicTests.swift */,
@@ -3130,6 +3133,7 @@
 				8F189E49ABEBCAC48B277EFF /* PaintSoftware/Models/ToolProfile.swift in Sources */,
 				79DEB415DFE7611A2BE28E09 /* LiquifyLogicTests.swift in Sources */,
 				786AF213DEAB41406ABC1783 /* LiquifyBench.swift in Sources */,
+				D03D5EA26CA8893E3E03D424 /* PuppetBench.swift in Sources */,
 				786AF213DEAB41406ABC1781 /* LiquifyUITests.swift in Sources */,
 				272CF5CA8849A3D5E5825C25 /* ProjectStorageIntegrityLogicTests.swift in Sources */,
 				9438DE76ADDC619F94525E45 /* PaintSoftware/Models/LiquifyDeformation.swift in Sources */,

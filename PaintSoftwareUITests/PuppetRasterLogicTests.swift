@@ -110,6 +110,7 @@ final class PuppetRasterLogicTests: XCTestCase {
         let bend = try bend(engine: engine)
         let rig = rig(bend)
         let picture = try XCTUnwrap(bend.picture(rest: rig.rest, bent: rig.rest, scale: 1))
+        let bytes = picture.pixels
         let source = armPicture()
         var compared = 0
         for y in 0..<picture.height {
@@ -118,7 +119,7 @@ final class PuppetRasterLogicTests: XCTestCase {
                 let inside = sx >= 0 && sy >= 0 && sx < size.width && sy < size.height
                 for c in 0..<4 {
                     let want = inside ? source[(sy * size.width + sx) * 4 + c] : 0
-                    let got = picture.pixels[(y * picture.width + x) * 4 + c]
+                    let got = bytes[(y * picture.width + x) * 4 + c]
                     if got != want { return XCTFail("texel (\(sx), \(sy)) channel \(c): \(got), lifted \(want)") }
                 }
                 compared += 1
@@ -140,6 +141,7 @@ final class PuppetRasterLogicTests: XCTestCase {
         rig.solve(targets: [0: CGPoint(x: pin.x + shift.x, y: pin.y + shift.y)])
         let bentLattice = rig.settle()
         let picture = try XCTUnwrap(bend.picture(rest: rig.rest, bent: bentLattice, scale: 1))
+        let bytes = picture.pixels
         let source = armPicture()
         func lanczos(_ x: Double) -> Double {
             let x = abs(x)
@@ -167,7 +169,7 @@ final class PuppetRasterLogicTests: XCTestCase {
                 let a = min(255, max(0, (sum[3] / norm).rounded()))
                 for c in 0..<4 {
                     let want = c == 3 ? a : min(a, min(255, max(0, (sum[c] / norm).rounded())))
-                    let got = Double(picture.pixels[(y * picture.width + x) * 4 + c])
+                    let got = Double(bytes[(y * picture.width + x) * 4 + c])
                     worst = max(worst, Int(abs(got - want)))
                     // What a bilinear sampler would give, to prove this case tells the two apart.
                     let i0 = Int(floor(u)), j0 = Int(floor(v)), fx = Double(u) - Double(i0), fy = Double(v) - Double(j0)
@@ -193,6 +195,7 @@ final class PuppetRasterLogicTests: XCTestCase {
         let rig = rig(bend)
         let scale: CGFloat = 0.25
         let picture = try XCTUnwrap(bend.picture(rest: rig.rest, bent: rig.rest, scale: scale))
+        let bytes = picture.pixels
         let source = armPicture()
         func lanczos(_ x: Double) -> Double {
             let x = abs(x)
@@ -221,7 +224,7 @@ final class PuppetRasterLogicTests: XCTestCase {
                 let a = min(255, max(0, (sum[3] / (nx * ny)).rounded()))
                 for c in 0..<4 {
                     let want = c == 3 ? a : min(a, min(255, max(0, (sum[c] / (nx * ny)).rounded())))
-                    worst = max(worst, Int(abs(Double(picture.pixels[(y * picture.width + x) * 4 + c]) - want)))
+                    worst = max(worst, Int(abs(Double(bytes[(y * picture.width + x) * 4 + c]) - want)))
                     let point = Double(source[(Int(v.rounded()) * size.width + Int(u.rounded())) * 4 + c])
                     pointWorst = max(pointWorst, Int(abs(point - want)))
                 }
@@ -241,10 +244,11 @@ final class PuppetRasterLogicTests: XCTestCase {
         let rig = rig(bend)
         let bentLattice = try bent(rig)
         let picture = try XCTUnwrap(bend.picture(rest: rig.rest, bent: bentLattice, scale: 1))
+        let bytes = picture.pixels
         func alpha(at shown: CGPoint) -> UInt8 {
             let x = Int(shown.x - picture.frame.minX), y = Int(shown.y - picture.frame.minY)
             guard x >= 0, y >= 0, x < picture.width, y < picture.height else { return 0 }
-            return picture.pixels[(y * picture.width + x) * 4 + 3]
+            return bytes[(y * picture.width + x) * 4 + 3]
         }
         XCTAssertGreaterThan(alpha(at: CGPoint(x: origin.x + 170, y: origin.y - 30)), 0, "ink at the dragged pin")
         XCTAssertGreaterThan(alpha(at: CGPoint(x: origin.x + 30, y: origin.y + 40)), 0, "ink at the held pin")

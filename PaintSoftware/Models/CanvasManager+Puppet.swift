@@ -591,9 +591,7 @@ extension CanvasManager {
                         if !step.settled { self.requestPuppetStep(fresh: false) }
                         guard holds else { return }
                         if session.bendsRaster {
-                            self.puppetPicture = step.picture.flatMap { picture in
-                                picture.image.map { (image: $0, frame: picture.frame) }
-                            }
+                            self.puppetPicture = step.picture.map { (image: $0.image, frame: $0.frame) }
                         } else {
                             self.holdElementEdits(step.lists, in: &session.edits)
                             self.puppet?.edits = session.edits
@@ -650,7 +648,8 @@ extension CanvasManager {
     /// the next mode's box hugs the bent piece. Nothing is written to a cel: the raster Move's set-down is
     /// the one undo step. The picture is the commit's, at canvas resolution (`pictureScale` 1).
     private func bendFloatingPiece(to picture: PuppetRasterBend.Picture, outline: CGPath?) {
-        guard var piece = floatingPiece, let image = picture.image else { return }
+        guard var piece = floatingPiece else { return }
+        let image = picture.image
         let frame = picture.frame
         let placed = FloatingTransform(position: CGPoint(x: frame.midX, y: frame.midY), scaleX: 1, scaleY: 1, rotation: 0)
         piece.pieceImage = UIImage(cgImage: image, scale: CGFloat(picture.width) / max(frame.width, 1), orientation: .up)
