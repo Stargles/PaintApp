@@ -2137,6 +2137,20 @@ extension Effect {
     /// is still ~2,401 reads/pixel, already two orders of magnitude past a same-radius blur.
     static let maxOutlineRadius = 24.0
 
+    /// **Whether every output pixel reads its own input pixel and no other** — no reach in any direction, so
+    /// a picture cut in columns as well as rows is exact (`FrameTileKeys`). `verticalKernelRadius` cannot say
+    /// it: a sideways offset reaches no row. Exhaustive, so a new effect is a compile error here.
+    var readsOnlyItsOwnPixel: Bool {
+        switch self {
+        case .levels, .curves, .brightnessContrast, .hsvShift, .gradientMap, .posterize, .noise, .recolor,
+             .colorWheels, .guide:
+            return true
+        case .blur, .bloom, .sharpen, .sobel, .outline, .chromaticAberration, .crtScreen, .duplicateOffset,
+             .glare, .lensBlur:
+            return false
+        }
+    }
+
     /// **How many rows above and below a pixel this effect's kernels reach** — the number RENDER.md
     /// §3.8's strip apron is summed from.
     ///

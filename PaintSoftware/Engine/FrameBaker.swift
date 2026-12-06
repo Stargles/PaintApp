@@ -273,6 +273,8 @@ final class FrameBaker {
     private(set) var failedCount = 0
     /// Bakes the one budget turned back to be tried again (`Outcome.deferred`).
     private(set) var deferredCount = 0
+    /// Tiles a bake took from files already stored instead of compositing them (PERFORMANCE §39.3 win 2).
+    private(set) var takenTileCount = 0
 
     /// **The strips are cut to the room there is** (rule: limits are read from the machine): the frame
     /// itself, and **every source it is still to resolve, whole** — a strip draws its band of each cel's
@@ -348,6 +350,76 @@ final class FrameBaker {
             : 4 * (sources + 1 + CoreGraphicsCompositor.workingFrames(of: tree, paperInBackdrop: recipe.background != nil))
                 + 10 * masks
         return (max(held, planned), planned)
+    }
+
+    /// **A frame whose stored tiles are taken and only the rest composited** — PERFORMANCE §39.3 win 2. The
+    /// tiles no file holds are composited a run at a time along each row of tiles (the whole row when an effect
+    /// reaches sideways, `FrameTileKeys.cutsColumns`), each through the strip driver over a window grown by the
+    /// apron, exactly as a strip of the whole frame is — so each made tile is the whole frame's, byte for byte.
+    /// Under a half-level tile the file makes, the taken tiles' pixels are unpacked, since the half level is
+    /// filtered from them; elsewhere a taken tile's pixels are never needed (`BakeFile.encode` copies it).
+    /// Nil when a window cannot be made: the bake is then deferred or failed like a whole frame.
+    nonisolated static func frame(_ recipe: FrameRecipe, taking taken: [Int: BakeFile.StoredTile],
+                                  of tiles: FrameTileKeys, budgetBytes: Int) -> (bytes: [UInt8], width: Int, height: Int)? {
+        let width = Int(recipe.canvasSize.width.rounded()), height = Int(recipe.canvasSize.height.rounded())
+        let header = BakeFile.Header(fullWidth: width, fullHeight: height, digest: Data(count: 32))
+        let columns = header.columns(of: .full), fullCount = header.tileCount(of: .full)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let made: Bool = bytes.withUnsafeMutableBytes { frame in
+            guard let base = frame.baseAddress else { return false }
+            for row in 0..<header.rows(of: .full) {
+                var column = 0
+                while column < columns {
+                    let first = row * columns + column
+                    guard taken[first] == nil else { column += 1; continue }
+                    var last = first
+                    while last + 1 < (row + 1) * columns, taken[last + 1] == nil { last += 1 }
+                    let a = header.tileRect(first, of: .full), b = header.tileRect(last, of: .full)
+                    let core = tiles.cutsColumns
+                        ? CGRect(x: a.x, y: a.y, width: b.x + b.width - a.x, height: a.height)
+                        : CGRect(x: 0, y: a.y, width: width, height: a.height)
+                    column = tiles.cutsColumns ? last - row * columns + 1 : columns
+                    guard composite(recipe, core: core, apron: tiles.apron, budgetBytes: budgetBytes,
+                                    into: base, width: width) else { return false }
+                }
+            }
+            for half in 0..<header.tileCount(of: .half) where taken[fullCount + half] == nil {
+                for child in header.fullTiles(under: half) {
+                    guard let stored = taken[child] else { continue }
+                    guard BakeFile.unpack(stored, rect: header.tileRect(child, of: .full), stride: width * 4,
+                                          into: base) else { return false }
+                }
+            }
+            return true
+        }
+        return made ? (bytes, width, height) : nil
+    }
+
+    /// `core` of the frame, composited over a window grown by `apron` rows and written into `frame`.
+    private nonisolated static func composite(_ recipe: FrameRecipe, core: CGRect, apron: Int, budgetBytes: Int,
+                                              into frame: UnsafeMutableRawPointer, width: Int) -> Bool {
+        // SCHEDULER.md rules 3 and 4, at the same checkpoint as a strip's.
+        if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
+        if JobContext.current?.token.isCancelled == true { return false }
+        let window = core.insetBy(dx: 0, dy: -CGFloat(apron))
+            .intersection(CGRect(origin: .zero, size: recipe.canvasSize))
+        return autoreleasepool {
+            guard let image = StripedCompositor.composite(recipe.windowed(to: window), budgetBytes: budgetBytes) else {
+                return false
+            }
+            let top = Int(core.minY - window.minY), rowBytes = Int(core.width) * 4
+            let copy = { (source: UnsafeBufferPointer<UInt8>) in
+                guard let from = source.baseAddress else { return }
+                for row in 0..<Int(core.height) {
+                    memcpy(frame + ((Int(core.minY) + row) * width + Int(core.minX)) * 4,
+                           from + (top + row) * Int(window.width) * 4, rowBytes)
+                }
+            }
+            if FrameBakeStore.withBGRABytes(of: image, copy) != nil { return true }
+            guard let converted = FrameBakeStore.bgraBytes(image) else { return false }
+            converted.bytes.withUnsafeBufferPointer(copy)
+            return true
+        }
     }
 
     /// **Where the loop is, for `canvas.host`'s census** (`bake:`): the last step it took and the
@@ -735,7 +807,8 @@ final class FrameBaker {
         // SCHEDULER.md rule 4: an edit that moves this frame's key while the composite runs cancels it
         // (`cancelStaleBake`), and the work stops at its next checkpoint or element.
         let token = CancelToken(seam: .bake)
-        let bakeKey = FrameBakeKey(recipe: recipe, renderResolution: resolution)
+        let backend = Compositor.backend
+        let bakeKey = FrameBakeKey(recipe: recipe, renderResolution: resolution, backend: backend)
         inFlight = InFlight(frame: frame, key: bakeKey, token: token)
         // Let go of as soon as the composite is made (`RecipeHold`).
         let hold = RecipeHold(recipe)
@@ -757,6 +830,9 @@ final class FrameBaker {
             // alone — asking for two evicted a layer's memo per bake that the next bake walked again.
             let roomBytes = frameBytes * (StripedCompositor.coldLeafCount(hold.recipe!) > 0 ? 2 : 1)
             var refusedPartWay = false
+            // The frame's tiles by what reaches each, and those other files already hold (win 2).
+            var tiles: FrameTileKeys?
+            var taken: [Int: BakeFile.StoredTile] = [:]
             let cached = wantsRing ? store.read(key, level: level) : nil
             var decoded = cached?.frame
             let outcome: Outcome
@@ -773,6 +849,26 @@ final class FrameBaker {
             } else if let converted = PlaybackTrace.span(.bakeComposite, { () -> BakePixels? in
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
                 let refusedBefore = MemoryBudget.shared.refusals
+                if !fails, let recipe = hold.recipe {
+                    let keys = FrameTileKeys(recipe: recipe, renderResolution: resolution, backend: backend)
+                    tiles = keys
+                    taken = store.reusableTiles(keys)
+                    // **Only the tiles no file holds are composited** (PERFORMANCE §39.3 win 2): a mover over a
+                    // still scene is the few tiles it crosses, the rest copied as they are stored.
+                    if !taken.isEmpty {
+                        let size = recipe.canvasSize
+                        let grant = MemoryBudget.shared.admit(Int(size.width.rounded()) * Int(size.height.rounded()) * 4)
+                        guard let grant, let pixels = Self.frame(recipe, taking: taken, of: keys,
+                                                                 budgetBytes: Self.stripBudget(for: recipe, ceiling: budget)) else {
+                            grant?.release()
+                            refusedPartWay = MemoryBudget.shared.refusals != refusedBefore
+                            FrameBaker.noteStep("tilesnil\(frame),refused\(refusedPartWay)")
+                            return nil
+                        }
+                        hold.recipe = nil
+                        return .copied(pixels, grant)
+                    }
+                }
                 // The composite is converted and let go here, before the encode allocates.
                 let made = fails ? nil : hold.recipe.flatMap { Self.composite($0, ceiling: budget) }
                 // The leaves' pictures the recipe froze go with it, before the copy below asks for room:
@@ -800,10 +896,11 @@ final class FrameBaker {
                 switch PlaybackTrace.span(.bakeWrite, { () -> Result<Int, FrameBakeStore.WriteFailure> in
                     switch converted {
                     case .copied(let pixels, _):
-                        return store.store(pixels: pixels, for: key, playhead: playhead, frames: frames)
+                        return store.store(pixels: pixels, for: key, tiles: tiles, reusing: taken,
+                                           playhead: playhead, frames: frames)
                     case .inPlace(let image):
                         return FrameBakeStore.withBGRABytes(of: image) {
-                            store.store(bgra: $0, width: image.width, height: image.height, for: key,
+                            store.store(bgra: $0, width: image.width, height: image.height, for: key, tiles: tiles,
                                         playhead: playhead, frames: frames)
                         } ?? .failure(.unreadableImage)
                     }
@@ -827,11 +924,13 @@ final class FrameBaker {
             if wantsRing, outcome.isOnDisk, decoded == nil, cached?.isUnavailable != false {
                 decoded = store.loadDecoded(key, level: level)
             }
+            let takenCount = taken.count
             return {
                 PlaybackTrace.span(.renderLanded) {
                     guard let self else { return }
                     if self.inFlight?.token === token { self.inFlight = nil }
                     if let decoded { self.ring.insert(decoded, for: self.ringName(key, level)) }
+                    if case .baked = outcome { self.takenTileCount += takenCount }
                     self.finish(frame: frame, key: key, outcome: outcome)
                 }
             }

@@ -6049,6 +6049,15 @@ nonisolated final class VectorCanvas {
             }
         }
 
+        /// **Where these values paint, in the canvas's own points** — what a bake asks to learn which of a
+        /// frame's tiles this cel reaches (`FrameTileKeys`). The bound the live repair trusts
+        /// (`inkBounds(of:known:)`): a stroke by its measured footprint or its dab walk's geometry, anything
+        /// else by the footprint that proves containment; `.unknown` when one element cannot be bounded.
+        var paintedExtent: PaintedExtent {
+            guard !elements.isEmpty else { return .nothing }
+            return VectorCanvas.inkBounds(of: elements, known: known).map(PaintedExtent.within) ?? .unknown
+        }
+
         /// A held replacement reuses untouched footprints while invalidating only rewritten ink.
         /// Stream frames cross the worker boundary by value, exactly as live display freezing does.
         func replacingDisplayElements(_ replacement: [VectorElement], rewriting: Set<UUID>,

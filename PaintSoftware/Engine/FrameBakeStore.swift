@@ -188,6 +188,7 @@ nonisolated final class FrameBakeStore {
             revision &+= 1
             files = sizes.mapValues { Entry(size: $0, revision: revision) }
             bytes = sizes.values.reduce(0, +)
+            for file in tilesOfFile.keys where files[.bake(file)] == nil { forgetTilesLocked(of: file) }
         }
 
         func record(_ name: FileID, size: Int?) {
@@ -199,6 +200,43 @@ nonisolated final class FrameBakeStore {
                 bytes += size
             } else {
                 files[name] = nil
+                if case .bake(let key) = name { forgetTilesLocked(of: key) }
+            }
+        }
+
+        // MARK: Where each stored tile lives (PERFORMANCE §39.3 win 2)
+
+        /// A tile's key (`FrameTileKeys`) → a file on disk holding that tile, and its directory entry.
+        /// Kept for this session's writes only: a file it does not name is never read for a tile.
+        private var tileHomes: [Data: (file: FrameBakeKey, entry: Int)] = [:]
+        private var tilesOfFile: [FrameBakeKey: [Data]] = [:]
+
+        /// `file` now holds a tile under each of `tiles`, in directory order.
+        func registerTiles(_ tiles: FrameTileKeys, in file: FrameBakeKey) {
+            metadata.lock(); defer { metadata.unlock() }
+            forgetTilesLocked(of: file)
+            for (entry, digest) in tiles.digests.enumerated() { tileHomes[digest] = (file, entry) }
+            tilesOfFile[file] = tiles.digests
+        }
+
+        /// Where each of `tiles` is already stored, by directory entry — files still in the inventory only.
+        func homes(of tiles: FrameTileKeys) -> [Int: (file: FrameBakeKey, entry: Int)] {
+            metadata.lock(); defer { metadata.unlock() }
+            var found: [Int: (file: FrameBakeKey, entry: Int)] = [:]
+            for (entry, digest) in tiles.digests.enumerated() {
+                if let home = tileHomes[digest], files[.bake(home.file)] != nil { found[entry] = home }
+            }
+            return found
+        }
+
+        var registeredTileCount: Int {
+            metadata.lock(); defer { metadata.unlock() }
+            return tileHomes.count
+        }
+
+        private func forgetTilesLocked(of file: FrameBakeKey) {
+            for digest in tilesOfFile.removeValue(forKey: file) ?? [] where tileHomes[digest]?.file == file {
+                tileHomes[digest] = nil
             }
         }
     }
@@ -295,17 +333,25 @@ nonisolated final class FrameBakeStore {
     /// whatever the frame compressed to (about 1 MiB at the owner's 5000²).
     func store(pixels: (bytes: [UInt8], width: Int, height: Int),
                for key: FrameBakeKey,
+               tiles: FrameTileKeys? = nil,
+               reusing: [Int: BakeFile.StoredTile] = [:],
                playhead: Int = 0,
                frames: [String: Set<Int>] = [:]) -> Result<Int, WriteFailure> {
         pixels.bytes.withUnsafeBufferPointer {
-            store(bgra: $0, width: pixels.width, height: pixels.height, for: key, playhead: playhead, frames: frames)
+            store(bgra: $0, width: pixels.width, height: pixels.height, for: key, tiles: tiles, reusing: reusing,
+                  playhead: playhead, frames: frames)
         }
     }
 
     /// `store(pixels:)` over bytes the caller holds — the bake's composite, read in place
     /// (`withBGRABytes`), so a frame costs one picture rather than the picture and its copy.
+    ///
+    /// `tiles` names the file's tiles for a later frame to take (`reusableTiles`); `reusing` are tiles taken
+    /// from files already stored, written as they are (`BakeFile.encode`).
     func store(bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int,
                for key: FrameBakeKey,
+               tiles: FrameTileKeys? = nil,
+               reusing: [Int: BakeFile.StoredTile] = [:],
                playhead: Int = 0,
                frames: [String: Set<Int>] = [:]) -> Result<Int, WriteFailure> {
         let pixels = (bytes: bgra, width: width, height: height)
@@ -332,7 +378,7 @@ nonisolated final class FrameBakeStore {
             defer { try? handle.close() }
             var sink = FileSink(handle: handle)
             size = try BakeFile.encode(bgra: pixels.bytes, width: pixels.width, height: pixels.height,
-                                       digest: key.digest, into: &sink)
+                                       digest: key.digest, reusing: reusing, into: &sink)
         } catch is BakeFile.Unencodable {
             return .failure(.unreadableImage)
         } catch {
@@ -359,8 +405,39 @@ nonisolated final class FrameBakeStore {
             return .failure(.couldNotWrite)
         }
         owner.record(.bake(key), size: size)
+        if let tiles { owner.registerTiles(tiles, in: key) }
         return .success(size)
     }
+
+    /// **The tiles of a frame already stored in other files** (PERFORMANCE §39.3 win 2), by directory entry:
+    /// each read whole from a file this session wrote, its header checked against the file's key. A file that
+    /// is gone or does not read gives none — those tiles are made again.
+    func reusableTiles(_ tiles: FrameTileKeys) -> [Int: BakeFile.StoredTile] {
+        let homes = owner.homes(of: tiles)
+        guard !homes.isEmpty else { return [:] }
+        owner.io.lock()
+        defer { owner.io.unlock() }
+        var found: [Int: BakeFile.StoredTile] = [:]
+        for (file, wanted) in Dictionary(grouping: homes, by: { $0.value.file }) {
+            guard let handle = try? FileHandle(forReadingFrom: url(for: file)) else { continue }
+            defer { try? handle.close() }
+            guard let head = try? handle.read(upToCount: Self.headerBytes),
+                  let header = BakeFile.Header.parse(head), header.digest == file.digest,
+                  let directoryData = try? handle.read(upToCount: header.directoryBytes),
+                  let directory = BakeFile.Directory(header: header, data: directoryData), directory.isConsistent,
+                  directory.entries.count == tiles.digests.count else { continue }
+            for (entry, home) in wanted {
+                let range = directory.fileRange(ofEntry: home.entry)
+                guard (try? handle.seek(toOffset: UInt64(range.lowerBound))) != nil,
+                      let bytes = try? handle.read(upToCount: range.count), bytes.count == range.count else { continue }
+                found[entry] = BakeFile.StoredTile(bytes: bytes, raw: directory.entries[home.entry] & Self.rawTileBit != 0)
+            }
+        }
+        return found
+    }
+
+    /// How many tiles this store can hand on — for tests.
+    var registeredTileCount: Int { owner.registeredTileCount }
 
     /// The staging file an encode writes into: appended at the end, the directory written in place.
     private struct FileSink: BakeFile.Sink {

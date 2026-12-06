@@ -57,6 +57,14 @@ nonisolated enum BakeFile {
             return (x, y, min(side, whole.width - x), min(side, whole.height - y))
         }
 
+        /// The full-level tiles a half-level tile is filtered from (`halfTile`): 2x2, fewer at an odd edge.
+        func fullTiles(under halfTile: Int) -> [Int] {
+            let r = tileRect(halfTile, of: .half), side = FrameBakeStore.tileSide
+            let rows = (2 * r.y / side)...min(rows(of: .full) - 1, (2 * (r.y + r.height) - 1) / side)
+            let columns = (2 * r.x / side)...min(columns(of: .full) - 1, (2 * (r.x + r.width) - 1) / side)
+            return rows.flatMap { row in columns.map { row * self.columns(of: .full) + $0 } }
+        }
+
         /// Entries before this level's in the directory.
         func firstEntry(of level: BakeLevel) -> Int { level == .full ? 0 : tileCount(of: .full) }
 
@@ -133,6 +141,12 @@ nonisolated enum BakeFile {
             return start..<(start + count)
         }
 
+        /// Where directory entry `index` (the full level's tiles, then the half level's) is stored in the file.
+        func fileRange(ofEntry index: Int) -> Range<Int> {
+            let start = header.prefixBytes + entries[..<index].reduce(0) { $0 + Int($1 & ~FrameBakeStore.rawTileBit) }
+            return start..<(start + Int(entries[index] & ~FrameBakeStore.rawTileBit))
+        }
+
         /// The size the whole file must be: a file that is not exactly this is truncated or padded.
         var fileLength: Int { header.prefixBytes + payload(of: .full).count + payload(of: .half).count }
 
@@ -148,6 +162,24 @@ nonisolated enum BakeFile {
             }
             return true
         }
+    }
+
+    /// **One tile as a file stores it** — LZ4, or its pixels where LZ4 did not shrink them (`TileCodec`).
+    struct StoredTile: Equatable {
+        let bytes: Data
+        let raw: Bool
+    }
+
+    /// Unpacks a stored tile into its place `rect` of a tightly packed frame of `stride` bytes a row.
+    static func unpack(_ tile: StoredTile, rect: (x: Int, y: Int, width: Int, height: Int),
+                       stride: Int, into frame: UnsafeMutableRawPointer) -> Bool {
+        var pixels = [UInt8](repeating: 0, count: rect.width * rect.height * 4)
+        let ok = tile.bytes.withUnsafeBytes { stored in
+            pixels.withUnsafeMutableBytes { TileCodec.unpack(stored, raw: tile.raw, into: $0) }
+        }
+        guard ok else { return false }
+        pixels.withUnsafeBytes { scatter($0, rect: rect, stride: stride, to: frame) }
+        return true
     }
 
     // MARK: - Encoding
@@ -206,8 +238,13 @@ nonisolated enum BakeFile {
 
     /// The same, over bytes the caller holds — a composite's own buffer (`FrameBakeStore.withBGRABytes`).
     @discardableResult
+    ///
+    /// **`reusing` names tiles already stored elsewhere** (directory entry → its stored bytes,
+    /// `FrameTileKeys`): those go to the file as they are, and `bgra` need not hold their pixels — except
+    /// under a half-level tile that is made here, which reads the full pixels beneath it.
     static func encode(bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int, digest: Data,
-                       lanes laneCount: Int = encodeLanes, into sink: inout some Sink) throws -> Int {
+                       lanes laneCount: Int = encodeLanes, reusing: [Int: StoredTile] = [:],
+                       into sink: inout some Sink) throws -> Int {
         guard width > 0, height > 0, width <= maxSide, height <= maxSide,
               bgra.count == width * height * 4, digest.count == 32 else { throw Unencodable() }
         let header = Header(fullWidth: width, fullHeight: height, digest: digest)
@@ -227,17 +264,24 @@ nonisolated enum BakeFile {
                 var made = [Bool](repeating: false, count: batch)
                 made.withUnsafeMutableBufferPointer { made in
                     Scheduler.fanOut(iterations: batch) { lane in
+                        guard reusing[header.firstEntry(of: level) + start + lane] == nil else { return made[lane] = true }
                         made[lane] = lanes[lane].make(level, rect: header.tileRect(start + lane, of: level), from: bgra,
                                                       width: width, height: height)
                     }
                 }
                 guard made.allSatisfy({ $0 }) else { throw Unencodable() }
-                for lane in lanes.prefix(batch) {
-                    let stored = lane.stored
-                    try sink.append(stored.bytes)
-                    entries.append(stored.raw ? UInt32(stored.bytes.count) | FrameBakeStore.rawTileBit
-                                              : UInt32(stored.bytes.count))
-                    length += stored.bytes.count
+                for (offset, lane) in lanes.prefix(batch).enumerated() {
+                    let count: Int, raw: Bool
+                    if let reused = reusing[header.firstEntry(of: level) + start + offset] {
+                        try reused.bytes.withUnsafeBytes { try sink.append($0) }
+                        (count, raw) = (reused.bytes.count, reused.raw)
+                    } else {
+                        let stored = lane.stored
+                        try sink.append(stored.bytes)
+                        (count, raw) = (stored.bytes.count, stored.raw)
+                    }
+                    entries.append(raw ? UInt32(count) | FrameBakeStore.rawTileBit : UInt32(count))
+                    length += count
                 }
                 start += batch
             }
@@ -276,11 +320,10 @@ nonisolated enum BakeFile {
                 guard BakeFile.halfTile(of: full, width: width, height: height, rect: rect,
                                         into: destination) else { return false }
             }
-            let written = LZ4Block.encode(UnsafeRawBufferPointer(rebasing: tile[0..<count]),
-                                          into: UnsafeMutableRawBufferPointer(rebasing: packed[0..<count]))
-            stored = written > 0 && written < count
-                ? (UnsafeRawBufferPointer(rebasing: packed[0..<written]), false)
-                : (UnsafeRawBufferPointer(rebasing: tile[0..<count]), true)
+            let written = TileCodec.pack(UnsafeRawBufferPointer(rebasing: tile[0..<count]),
+                                         into: UnsafeMutableRawBufferPointer(rebasing: packed[0..<count]))
+            stored = written.map { (UnsafeRawBufferPointer(rebasing: packed[0..<$0]), false) }
+                ?? (UnsafeRawBufferPointer(rebasing: tile[0..<count]), true)
             return true
         }
     }
@@ -331,13 +374,9 @@ nonisolated enum BakeFile {
             let count = rect.width * rect.height * 4
             let ok: Bool = payload.withUnsafeBytes { all in
                 let stored = UnsafeRawBufferPointer(rebasing: all[offset..<(offset + length)])
-                if directory.isRaw(index, in: level) {
-                    guard length == count else { return false }
-                    scatter(stored, rect: rect, stride: whole.width * 4, to: base)
-                    return true
-                }
                 return scratch.withUnsafeMutableBytes { out in
-                    guard LZ4Block.decode(stored, into: UnsafeMutableRawBufferPointer(rebasing: out[0..<count])) else {
+                    guard TileCodec.unpack(stored, raw: directory.isRaw(index, in: level),
+                                           into: UnsafeMutableRawBufferPointer(rebasing: out[0..<count])) else {
                         return false
                     }
                     scatter(UnsafeRawBufferPointer(rebasing: out[0..<count]), rect: rect,

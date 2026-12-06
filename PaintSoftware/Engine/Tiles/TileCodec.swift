@@ -3,11 +3,9 @@ import Foundation
 /// **The bytes of one stored tile** — LZ4 (`LZ4Block`), or the pixels themselves where LZ4 did not
 /// shrink them, which is the rule `BakeFile` already writes by.
 ///
-/// **Written to be absorbed by `BakeFile`.** `pack` and `unpack` are that file's per-tile rule and nothing
-/// more — no header, no tile side, no file — so when TODO 190 has merged, `BakeFile`'s `Lane.make` and
-/// `decode` call these two and the bake's tiles are byte-identical to today's (VIEWPORT_RENDER.md §4, V1:
-/// "one codec, two sides"). Until then `BakeFile` keeps its own copy and this one has no caller but the
-/// store. `encode`/`decode` wrap a tile in the 16-byte header a one-file-a-tile store needs.
+/// **One codec, two sides** (VIEWPORT_RENDER.md §4, V1): `pack` and `unpack` are the per-tile rule alone —
+/// no header, no tile side, no file — and both `BakeFile`'s tiles and the tile store's are made by them.
+/// `encode`/`decode` wrap a tile in the 16-byte header a one-file-a-tile store needs.
 nonisolated enum TileCodec {
 
     /// LZ4 of `pixels` into `packed` (at least `pixels.count` bytes), answering the packed length, or nil

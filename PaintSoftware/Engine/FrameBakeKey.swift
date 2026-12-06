@@ -200,10 +200,14 @@ struct FrameBakeKey: Hashable {
     /// encoding itself rather than only over its hash, and so a future divergence can be diffed.
     ///
     /// **`frame` is not in here.** See this file's header; it is the design.
+    ///
+    /// `drawsHere`, when given, names the leaves that reach one tile (`FrameTileKeys`): any other leaf is
+    /// written as drawing nothing there, so a tile no edit reached keeps its bytes whatever moved elsewhere.
     static func canonicalBytes(recipe: FrameRecipe,
                                renderResolution: RenderResolution,
                                backend: CompositorBackend,
-                               formatVersion: UInt16) -> Data {
+                               formatVersion: UInt16,
+                               drawsHere: ((Int) -> Bool)? = nil) -> Data {
         var e = BakeKeyEncoder()
         // A version byte for the *encoding*, distinct from the store's file format version: changing
         // how a field is written must invalidate every digest even if the file layout is unchanged.
@@ -234,7 +238,11 @@ struct FrameBakeKey: Hashable {
         }
 
         e.encode(tree: recipe.tree)
-        e.array(recipe.leaves) { e, leaf in e.encode(leaf: leaf) }
+        e.array(Array(recipe.leaves.enumerated())) { e, leaf in
+            // A third state beside absent (0) and present (1): present in the frame, nothing in this tile.
+            if leaf.element != nil, let drawsHere, !drawsHere(leaf.offset) { return e.tag(2) }
+            e.encode(leaf: leaf.element)
+        }
 
         // A dictionary has no order, so it is sorted into one before it is encoded — by source kind
         // and then by the id's bytes. Two documents whose mask stacks differ only in dictionary
@@ -246,6 +254,134 @@ struct FrameBakeKey: Hashable {
             e.encode(tree: nodes)
         }
         return e.bytes
+    }
+}
+
+// MARK: - The key of one tile (PERFORMANCE §39.3 win 2)
+
+/// **Where a cel paints** — a bound proven to contain every pixel it draws, nothing at all, or not known.
+nonisolated enum PaintedExtent: Equatable {
+    case nothing
+    case within(CGRect)
+    case unknown
+}
+
+extension PixelOps.FrozenCel {
+    /// **Where this cel paints in a frame of `frameSize` pixels** — only for a cel that shows its vector
+    /// tier alone (no derivation, pose, display, raster or baked tier: those are `.unknown`), its ink drawn
+    /// across the frame as `rasterizeUncached` draws it, grown by a resample's reach and two pixels.
+    func paintedExtent(inFrameOf frameSize: CGSize) -> PaintedExtent {
+        guard derived == nil, display == nil, bakedImage == nil, strokesImage == nil, pose == nil,
+              let vector, size.width > 0, size.height > 0 else { return .unknown }
+        guard case .within(let ink) = vector.paintedExtent else { return vector.paintedExtent }
+        let sx = frameSize.width / size.width, sy = frameSize.height / size.height
+        let reach = 2 + 2 * max(1, sx, sy)
+        return .within(CGRect(x: ink.minX * sx, y: ink.minY * sy, width: ink.width * sx, height: ink.height * sy)
+            .insetBy(dx: -reach, dy: -reach).integral)
+    }
+}
+
+/// **The bake key of each tile of a frame's file** — PERFORMANCE §39.3 win 2: a tile whose key a stored file
+/// already holds is that file's tile, byte for byte, and is copied rather than composited. One digest a tile, in
+/// `BakeFile`'s directory order (the full level row by row, then the half level).
+///
+/// A full-level tile's key is the frame's key (`FrameBakeKey.canonicalBytes`) with every leaf that cannot
+/// reach the tile written as drawing nothing there, and the tile's place. A leaf may be left out only where
+/// leaving it out cannot change a pixel of the tile: a vector-only cel (`paintedExtent`) whose own node draws
+/// it plainly — normal blend, no effect — and whose ink misses the tile. Every other leaf is in every tile's
+/// key. Where every effect in the tree reads only its own pixel the ink is taken as it is and tiles are cut
+/// both ways; otherwise the ink reaches the tree's apron up and down (the summed vertical reach of every
+/// effect and mask, `StripedCompositor.apron`) and **the whole width of the frame**, since no effect states a
+/// sideways reach — and tiles are made a whole row at a time, as strips are. A half-level tile is the box
+/// filter of the full tiles under it, so its key is theirs.
+nonisolated struct FrameTileKeys: Equatable {
+    let digests: [Data]
+    /// Whether a tile may be made with a window cut across as well as down: every effect is pointwise.
+    let cutsColumns: Bool
+    /// `StripedCompositor.apron` of the frame: the rows of context a window needs above and below.
+    let apron: Int
+
+    init(recipe: FrameRecipe, renderResolution: RenderResolution,
+         backend: CompositorBackend = Compositor.backend,
+         formatVersion: UInt16 = FrameBakeStore.formatVersion) {
+        let width = Int(recipe.canvasSize.width.rounded()), height = Int(recipe.canvasSize.height.rounded())
+        let header = BakeFile.Header(fullWidth: max(1, width), fullHeight: max(1, height), digest: Data(count: 32))
+        let apron = StripedCompositor.apron(of: recipe.tree, maskStacks: recipe.maskStacks, frameSize: (width, height))
+        let cutsColumns = Self.effects(recipe).allSatisfy(\.readsOnlyItsOwnPixel)
+        let plain = Self.plainlyDrawnLeaves(recipe)
+        let reach: [CGRect?] = recipe.leaves.enumerated().map { index, leaf in
+            // nil: reaches every tile. `.null`: reaches none.
+            guard plain.contains(index), case .cel(let cel)? = leaf?.content else { return nil }
+            switch cel.paintedExtent(inFrameOf: recipe.canvasSize) {
+            case .nothing: return .null
+            case .within(let ink):
+                return cutsColumns ? ink : CGRect(x: 0, y: ink.minY - CGFloat(apron), width: CGFloat(width),
+                                                  height: ink.height + 2 * CGFloat(apron))
+            case .unknown: return nil
+            }
+        }
+        var setBytes: [[Bool]: Data] = [:]
+        var digests: [Data] = []
+        digests.reserveCapacity(header.tileCount(of: .full) + header.tileCount(of: .half))
+        for tile in 0..<header.tileCount(of: .full) {
+            let r = header.tileRect(tile, of: .full)
+            let rect = CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
+            let here = reach.map { $0.map { $0.intersects(rect) } ?? true }
+            if setBytes[here] == nil {
+                setBytes[here] = FrameBakeKey.canonicalBytes(recipe: recipe, renderResolution: renderResolution,
+                                                             backend: backend, formatVersion: formatVersion,
+                                                             drawsHere: { here[$0] })
+            }
+            var e = BakeKeyEncoder()
+            e.tag(0x50)
+            e.array(Array(setBytes[here]!)) { $0.tag($1) }
+            e.int(r.x); e.int(r.y); e.int(r.width); e.int(r.height)
+            digests.append(Data(SHA256.hash(data: e.bytes)))
+        }
+        for tile in 0..<header.tileCount(of: .half) {
+            let r = header.tileRect(tile, of: .half)
+            var e = BakeKeyEncoder()
+            e.tag(0x51)
+            e.int(r.x); e.int(r.y); e.int(r.width); e.int(r.height)
+            e.array(header.fullTiles(under: tile)) { e, child in e.array(Array(digests[child])) { $0.tag($1) } }
+            digests.append(Data(SHA256.hash(data: e.bytes)))
+        }
+        self.digests = digests
+        self.apron = apron
+        self.cutsColumns = cutsColumns
+    }
+
+    /// Every effect the frame applies, in its tree and its masks' stacks.
+    private static func effects(_ recipe: FrameRecipe) -> [Effect] {
+        var found: [Effect] = []
+        func walk(_ nodes: [RenderNode]) {
+            for node in nodes {
+                if let effect = node.effect { found.append(effect) }
+                if case .node(_, let inputs) = node.content { inputs.forEach(walk) }
+            }
+        }
+        walk(recipe.tree)
+        recipe.maskStacks.values.forEach(walk)
+        return found
+    }
+
+    /// The leaves every node drawing them draws plainly — normal blend, no effect — at the root, in a folder
+    /// or in a mask's stack. A leaf one node draws otherwise is in every tile's key.
+    private static func plainlyDrawnLeaves(_ recipe: FrameRecipe) -> Set<Int> {
+        var plain: Set<Int> = [], other: Set<Int> = []
+        func walk(_ nodes: [RenderNode]) {
+            for node in nodes {
+                switch node.content {
+                case .leaf(let index):
+                    if node.blendMode == .normal, node.effect == nil { plain.insert(index) } else { other.insert(index) }
+                case .node(_, let inputs):
+                    inputs.forEach(walk)
+                }
+            }
+        }
+        walk(recipe.tree)
+        recipe.maskStacks.values.forEach(walk)
+        return plain.subtracting(other)
     }
 }
 
