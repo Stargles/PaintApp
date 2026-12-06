@@ -48,14 +48,14 @@ nonisolated enum SoundDecodePlanner {
         let minimum = Int64(windows.minimumRequest * Double(sampleRate))
         let horizon = playhead + window
         var requests: [Request] = []
-        for span in spans where span.length > 0 && span.timelineStart < horizon && span.timelineEnd > playhead {
+        for span in spans {
             let first = max(playhead, span.timelineStart) - span.timelineStart
             let last = min(horizon, span.timelineEnd) - span.timelineStart
             var from = first
             if let held = buffered.first(where: { $0.clip == span.id })?.offsets, held.contains(first) {
                 from = held.upperBound
             }
-            guard from < last else { continue }
+            guard from < last else { continue }   // behind the playhead, past the window, or held
             guard last - from >= minimum || last == span.length else { continue }
             requests.append(Request(clip: span.id, offsets: from..<last, neededAt: span.timelineStart + from,
                                     isPlaying: isPlaying,
