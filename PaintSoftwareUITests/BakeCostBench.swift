@@ -394,6 +394,7 @@ final class BakeCostBench: XCTestCase {
         let idle = expectation(description: label)
         baker.onIdle = { if !settled { settled = true; idle.fulfill() } }
         let baked = baker.bakedCount, deduped = baker.dedupedCount, failed = baker.failedCount, deferred = baker.deferredCount
+        let taken = baker.takenTileCount
         WalkProbe.reset()
         CompositeProbe.begin()
         PlaybackTrace.shared.start()
@@ -409,7 +410,8 @@ final class BakeCostBench: XCTestCase {
             .filter { ["bakeComposite", "bakeWrite", "bakeKeyMint"].contains($0.phase) }
             .map { "\($0.phase) \($0.count)× \(f($0.totalMs)) ms" }.joined(separator: ", ")
         say("\(label): \(f(total)) ms; baked \(baker.bakedCount - baked), deduped \(baker.dedupedCount - deduped), "
-            + "failed \(baker.failedCount - failed), deferred \(baker.deferredCount - deferred); walks \(WalkProbe.walks), "
+            + "failed \(baker.failedCount - failed), deferred \(baker.deferredCount - deferred), "
+            + "tiles taken \(baker.takenTileCount - taken); walks \(WalkProbe.walks), "
             + "chunk composites \(composites), refusals \(MemoryBudget.shared.refusals - refusals); \(phases)"
             + (outcome == .completed ? "" : " — NOT SETTLED in \(Int(timeout)) s, \(FrameBaker.censusLine)"))
         if outcome != .completed { manager.syncFrameBake(suspended: true) }
