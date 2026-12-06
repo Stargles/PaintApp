@@ -155,6 +155,14 @@ final class Engine3DMetalRendererLogicTests: XCTestCase {
                 assertParity(try cpu(scene, sampling: .single), try gpu(single, scene), "\(name), camera \(c), one sample")
             }
         }
+        // Two suns of different brightness: the toon terminator weighs each by it, shaded light sums them.
+        let suns: [E.Light] = [.ambient(E.Light.Ambient(strength: 0.15)),
+                               .sun(E.Light.Sun(azimuth: 70, elevation: 20, color: E.RGB(r: 1, g: 0.8, b: 0.5), strength: 1.2)),
+                               .sun(E.Light.Sun(azimuth: -60, elevation: 50, color: E.RGB(r: 0.4, g: 0.5, b: 1), strength: 0.4))]
+        for material in [F.material(.toon, line: 1, bands: 3), F.material(.toon), F.material(.shaded)] {
+            let scene = try F.renderScene([(F.sphere(0.9), material), (F.cube(0.4), material)], camera: cameras[0], canvas: canvas, lights: suns)
+            assertParity(try cpu(scene), try gpu(renderer, scene), "\(material.shading) under two suns")
+        }
     }
 
     /// The owner's figure (§13 Q1/Q2: Clip Studio's look) at his 1080×810: the smooth man Shaded and in

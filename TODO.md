@@ -631,7 +631,8 @@ None is designed; each needs its own conversation with the owner before it start
   them as plain reference; shadows, a rotatable sun, and added lights. The design must leave room for all of these.
   **E1 merged** (the engine core, `PaintSoftware/Engine3D/Core`). **E2 (CPU renderer) and C1 (the mannequin: four bodies,
   three looks, pose and hand presets) built on `tmp/dec6-e2`**; **E3 (the rig: two-bone IK, FABRIK, pins, root moves; §5.2's
-  limits tuned with pictures) and H1 (`Content/Hand`, the figure's hands and a hand alone) built on `tmp/dec6-e3`**; nothing in
+  limits tuned with pictures) and H1 (`Content/Hand`, the figure's hands and a hand alone) built on `tmp/dec6-e3`**; **E4 (the Metal backend: tiled, memoryless MSAA, per-tile checkpoints, admitted at its peak; parity
+  with E2) built on `tmp/dec6-e4`**, its q12 sheet through E2 and E4 side by side in `~/PaintWork/dec6-e4-evidence/`; nothing in
   the app calls the engine yet. **Q1/Q2 pictures for
   the owner** (three looks, three draw styles, the four bodies; contact sheet): `~/PaintWork/dec6-3d-evidence/`.
 
