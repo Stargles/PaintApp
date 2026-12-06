@@ -3,9 +3,10 @@
 // Engine3D.
 //   looks (default)  Q1/Q2: the three looks and the three draw styles, a contact sheet, the four bodies (Q8)
 //   rig              E3: the mannequin posed by the rig, each limb dragged past its reach, for tuning §5.2's limits
+//   hands            H1: each hand preset on a hand of its own, smooth and blocks, and on the figure
 //
 //   swiftc -O -parse-as-library $(find PaintSoftware/Engine3D -name '*.swift') tools/figure3d-pictures.swift \
-//     -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig]
+//     -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig|hands]
 
 import CoreGraphics
 import CoreText
@@ -28,6 +29,7 @@ struct Figure3DPictures {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         switch CommandLine.arguments.dropFirst(2).first ?? "looks" {
         case "rig": try rigPoses(folder)
+        case "hands": try handPresets(folder)
         default: try looksAndStyles(folder)
         }
     }
@@ -203,6 +205,56 @@ struct Figure3DPictures {
         }
         try write(grid(images, labels: poses.map(\.label), columns: 4, title: "E3 — the rig at its limits (man, wooden, two-tone)"),
                   to: folder.appendingPathComponent("e3-contact-sheet.png"))
+    }
+
+    /// FIGURE_3D H1: each preset (§5.3, owner Q7) on a left hand standing alone — smooth and blocks side
+    /// by side, seen from the palm side and a little from the thumb — then the man's own hands in it, close
+    /// up, so the figure is seen to hold the same hand.
+    static func handPresets(_ folder: URL) throws {
+        typealias E = Engine3D
+        let size = Mannequin.Body.man.proportions.hand
+        let material = Mannequin.Style.twoTone.material(lineWidth: 2.5)
+        let lights = [E.Node(id: E.NodeID("sun"), light: .sun(E.Light.Sun(azimuth: -60, elevation: 40))),
+                      E.Node(id: E.NodeID("amb"), light: .ambient(E.Light.Ambient(strength: 0.35)))]
+        var meshes = [E.MeshID: E.Mesh]()
+        for blocky in [false, true] { meshes[Hand.meshID(size, .left, blocky: blocky)] = Hand.mesh(size, .left, blocky: blocky) }
+        var images = [CGImage](), labels = [String]()
+        for preset in Hand.Preset.allCases {
+            let shape = Hand.Shape(preset)
+            var nodes = lights
+            nodes.append(E.Node(id: E.NodeID("cam"), camera: E.Camera(pivot: E.Vec3(0, -0.1, 0), yaw: -70, pitch: 8, distance: 0.8, lens: 50)))
+            for (k, blocky) in [false, true].enumerated() {
+                nodes.append(Hand.node(E.NodeID("hand\(k)"), size, .left, shape: shape, blocky: blocky, material: material,
+                                       placement: E.Placement(position: E.Vec3(0, 0, k == 0 ? -0.09 : 0.09))))
+            }
+            let scene = E.Scene(nodes: nodes, camera: E.NodeID("cam"))
+            let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
+            let image = onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false }))
+            try write(image, to: folder.appendingPathComponent("h1-\(preset.rawValue).png"))
+            images.append(image)
+            labels.append("\(preset.rawValue) — smooth (left), blocks (right)")
+            print("h1-\(preset.rawValue).png")
+        }
+        // The man's hands in point and fist, framed on the right hand from the front.
+        for (preset, look) in [(Hand.Preset.point, Mannequin.Look.wooden), (.fist, .smooth)] {
+            let figure = Mannequin.Figure(look: look, style: .twoTone, pose: .stand, hands: preset, placement: E.Placement(yaw: 20))
+            var (scene, figureMeshes) = Mannequin.shot([(E.NodeID("fig1"), figure)], canvas: canvas)
+            let i = scene.index(of: E.NodeID("fig1"))!
+            let model = scene.nodes[i].skeleton!.skeleton.forwardKinematics(scene.nodes[i].skeleton!.pose)
+            let wrist = model[scene.nodes[i].skeleton!.skeleton.index(named: Hand.wrist(.right))!].transformPoint(.zero)
+            let c = scene.index(of: scene.camera)!
+            scene.nodes[c].camera = E.Camera(pivot: figure.placement.matrix.transformPoint(wrist - E.Vec3(0, 0.08, 0)), yaw: 20, pitch: 5,
+                                              distance: 0.9, lens: 50)
+            let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: figureMeshes)
+            let image = onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false }))
+            let file = "h1-figure-\(preset.rawValue)-\(look.rawValue).png"
+            try write(image, to: folder.appendingPathComponent(file))
+            images.append(image)
+            labels.append("the man's right hand: \(preset.rawValue), \(look.rawValue)")
+            print(file)
+        }
+        try write(grid(images, labels: labels, columns: 4, title: "H1 — the hand presets (two-tone)"),
+                  to: folder.appendingPathComponent("h1-contact-sheet.png"))
     }
 
     /// The body joints whose angles sit on a limit, for the picture's log.
