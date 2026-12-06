@@ -186,6 +186,22 @@ enum OnionSkinClip {
     /// The combined image is built at `size` — the *skin's* resolution, not the canvas's. The thing
     /// being masked is already soft at that size (`OnionSkinBudget` argues why a ghost may be), so a
     /// cut edge sharper than the ghost it cuts would buy nothing and cost the square of the ratio.
+    /// **The ghost and the cut it is shown through, both or neither** — what `CanvasView`'s onion rebuild
+    /// puts on screen, off the main thread. Nil when the one budget refused either (R2, asked again).
+    ///
+    /// **A refused cut is not "no cut"** (TODO 190): `mask` answers nil for both, and a ghost shown with
+    /// that nil was drawn whole — the neighbouring drawings' tinted ink over the artist's own and over
+    /// every layer above it, settled on screen until something moved the onion's key (`HideSceneUITests`
+    /// with the live pair asked for an edit: a selected Multiply layer's post, the active band over the
+    /// posts above it).
+    static func ghost(_ frames: [OnionSkinFrame], size: CGSize, layerMask: CGImage?,
+                      subtracting ink: UIImage?, opacity: CGFloat) -> (ghost: UIImage, clip: CGImage?)? {
+        guard let ghost = OnionSkinFrame.composite(frames, size: size) else { return nil }
+        let clip = mask(layerMask: layerMask, subtracting: ink, size: size, opacity: opacity)
+        guard clip != nil || ink == nil else { return nil }
+        return (ghost, clip)
+    }
+
     static func mask(layerMask: CGImage?, subtracting ink: UIImage?, size: CGSize,
                      opacity: CGFloat = 1) -> CGImage? {
         PlaybackTrace.span(.onionClip) { maskNow(layerMask: layerMask, subtracting: ink,

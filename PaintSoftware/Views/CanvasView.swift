@@ -4903,16 +4903,16 @@ struct CanvasView: UIViewRepresentable {
                 return {
                     // R2 (SCHEDULER.md): the ghost's pictures ask the one budget in the `.soon` lane, which
                     // evicts only what is kept in case — a refusal draws nothing and the next pass asks again.
-                    let (composite, clip) = JobClass.$outsideAJob.withValue(.soon) { () -> (UIImage?, CGImage?) in
+                    let picture = JobClass.$outsideAJob.withValue(.soon) { () -> (ghost: UIImage, clip: CGImage?)? in
                         // The ghosts' own pixels too are made here, never on the main thread (rule 2).
-                        guard let frames = OnionSkinGhost.draw(ghosts) else { return (nil, nil) }
+                        guard let frames = OnionSkinGhost.draw(ghosts) else { return nil }
+                        // Behind's ink refused is no ghost either: shown without its cut it covers the drawing.
                         let inkImage = ink?.render()
-                        let composite = ink == nil || inkImage != nil ? OnionSkinFrame.composite(frames, size: size) : nil
-                        let clip = composite.flatMap { _ in
-                            OnionSkinClip.mask(layerMask: mask, subtracting: inkImage, size: size, opacity: inkOpacity)
-                        }
-                        return (composite, clip)
+                        guard ink == nil || inkImage != nil else { return nil }
+                        return OnionSkinClip.ghost(frames, size: size, layerMask: mask, subtracting: inkImage,
+                                                   opacity: inkOpacity)
                     }
+                    let composite = picture?.ghost, clip = picture?.clip
                     return { [weak self] in
                         PlaybackTrace.span(.renderLanded) {
                             self?.finishOnionRebuild(key: key, composite: composite, clip: clip)

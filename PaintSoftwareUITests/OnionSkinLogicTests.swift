@@ -1193,6 +1193,32 @@ final class OnionSkinLogicTests: XCTestCase {
         }
     }
 
+    /// **A cut the budget refused is not "no cut"** (TODO 190). `mask` answers nil for both, and the
+    /// onion rebuild showed the ghost with nil — drawn whole over the artist's own ink and every layer
+    /// above it: the neighbouring drawings' tinted ink over the selected layer, settled on screen until
+    /// something moved the key (`HideSceneUITests`: `onionDIAG` read the ghost up with no clip, the
+    /// refusal at `OnionSkinSource`'s cut). With room for the ghost and not its cut, nothing is shown and
+    /// the ghost is asked for again.
+    func testAGhostWhoseCutWasRefusedIsNotShownUncut() throws {
+        let manager = twoCelManager()
+        manager.currentFrame = 8
+        let size = CanvasFixture.canvasSize, bytes = Int(size.width) * Int(size.height) * 4
+        let ink = try XCTUnwrap(manager.onionSkinInkToSubtract(at: size), "PREMISE: Behind subtracts the drawing")
+        let frames = [OnionSkinFrame(image: CanvasFixture.solidImage(.red, rect: CGRect(origin: .zero, size: size)),
+                                     opacity: 0.3, tint: nil)]
+        autoreleasepool {
+            let shown = OnionSkinClip.ghost(frames, size: size, layerMask: nil, subtracting: ink, opacity: 1)
+            XCTAssertNotNil(shown?.clip, "PREMISE: with room, the ghost comes with its cut")
+        }
+        defer { MemoryBudget.shared.totalBytes = MemoryBudget.deviceTotalBytes }
+        // R2 is never granted the answers' reserve: room past it for the ghost and half a cut.
+        MemoryBudget.shared.leaveRoom(for: MemoryBudget.shared.answerReserveBytes + bytes + bytes / 2)
+        JobClass.$outsideAJob.withValue(.soon) {
+            let refused = OnionSkinClip.ghost(frames, size: size, layerMask: nil, subtracting: ink, opacity: 1)
+            XCTAssertNil(refused, "room for the ghost and not its cut: nothing — got a ghost with clip \(String(describing: refused?.clip))")
+        }
+    }
+
     // MARK: - Placement: the clip that IS "Behind" (TODO (40))
 
     /// Alpha per pixel, row-major from the top-left — the channel `CALayer.mask` reads and the only
