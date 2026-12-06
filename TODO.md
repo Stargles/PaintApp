@@ -545,7 +545,8 @@ None is designed; each needs its own conversation with the owner before it start
   **Owner, Dec 6 (scope):** *"basically like sound in video editing. we may be able to use the current timeline for it
   … try to replicate most standard video editing workflows. Maybe sound layers that only appear on the timeline"* —
   sound layers (tracks) that live only on the timeline, with clips handled the way a video editor does. Designed
-  together with (30); research pass next (docs only).
+  together with (30). **Design merged Dec 6: [docs/FILM_AND_SOUND.md](docs/FILM_AND_SOUND.md)** — owner questions §8
+  open; F1 (headless sound core) started Dec 6 on `tmp/dec6-f1`.
 - **(30) Video editor.** Its RENDER dependency is met.
   **Owner, Dec 6 (scope):** assemble a finished film (cut and arrange scenes and clips, with sound, into one movie)
   and export as video with sound. Not chosen: video imported as a reference layer. One media research pass covers (28)
@@ -570,7 +571,8 @@ None is designed; each needs its own conversation with the owner before it start
   **Owner, Dec 6:** the posable human figure comes first (a figure we build, no licensed models). Hand from a photo may
   use Apple's on-device hand-pose recognizer — *"that works. If we ever have an android or windows version we would need
   to code it in too, so make sure architecture is modular"*: the pose source sits behind an interface, nothing
-  Apple-only in the 3D core. Design research running (`tmp/dec6-3d` → docs/FIGURE_3D.md).
+  Apple-only in the 3D core. **Design merged Dec 6: [docs/FIGURE_3D.md](docs/FIGURE_3D.md)** — owner questions §13 open;
+  E1 (engine core) started Dec 6 on `tmp/dec6-e1`.
   **Owner, Dec 6, the engine:** the figure sits on a general 3D engine, not one built for the poser — *"all the 3d stuff
   is based on an engine … should not be specifically for that feature and should be moduler"*. Resources: *"the ipad is
   limited … if implemented naively would just add even more memory and compute time"* — the scheduler and memory manager
@@ -585,8 +587,8 @@ None is designed; each needs its own conversation with the owner before it start
   - keep the whole render on disk;
   - pull only the part in the viewport into memory, as the view moves.
 
-  **Dec 6:** owner asked to start the planned features in parallel; design research (docs only) running on
-  `tmp/dec6-viewport` → docs/VIEWPORT_RENDER.md. Implementation waits for 190 merged and the timed sweep green.
+  **Design merged Dec 6: [docs/VIEWPORT_RENDER.md](docs/VIEWPORT_RENDER.md)** — owner questions §6 open (Q7: start
+  after 190, replacing S6). Implementation waits for 190 merged and the timed sweep green; V0/V1 could start now.
 
   Large. Starts after the current queue is done.
 
