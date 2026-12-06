@@ -155,7 +155,7 @@ refusal with no notice). For any change with a visible surface:
   ```
   It holds one of `SIMLOCK_SLOTS` (default 2) for the command's life and reclaims a dead owner's slot.
 - **Build first, under [tools/buildlock.sh](tools/buildlock.sh); test after, under simlock.** Compile with
-  `tools/buildlock.sh xcodebuild build-for-testing …` (three builds at a time), then run
+  `tools/buildlock.sh xcodebuild build-for-testing …` (two builds at a time: this Mac has 16 GiB, and two Release builds already fill it), then run
   `tools/simlock.sh xcodebuild test-without-building …` against the same `-derivedDataPath`. Dec 6: nine Release
   builds at once left 5 % idle and 13 GiB swapped. A worker's own-class run builds **Debug** (incremental); Release
   is the orchestrator's batched run. A Release simulator build compiles x86_64 too unless given `ONLY_ACTIVE_ARCH=YES`: pass it.
