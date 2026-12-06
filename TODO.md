@@ -84,8 +84,9 @@ cache — *"Bake can mean multiple things but I dont think theres a circumstance
 Move, Select, Add Text, a gradient or a rail-raised bar replaces it and gives it back; an effect layer's or a stream's
 bar gives the dock to it; its strip, chrome and `CommandRowLayout` are gone (product code −251/+176). Path / Clear
 Paths (the code keeps `guide`); Commit → Convert to Drawing; a block's Bake to Images and Bake Animation → one Convert
-to Drawings row and alert; the stream bar's Bake Frame → Convert to Drawing. The layer's Bake (TODO 131) kept — owner
-to confirm.
+to Drawings row and alert; the stream bar's Bake Frame → Convert to Drawing. **Owner, Dec 6: the layer's Bake (TODO 131) becomes
+Convert to Drawings too** (rename to do: `LayerPanel` row and alert, `CanvasManager+Bake` title, the "Baked." notice;
+identifiers stay).
 
 **Owner, Dec 6 — TODO 192, cheaper compositing and baking:** *"it takes a lot of effort to build every single pixel on
 every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
@@ -182,8 +183,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Dec 6**: 7.6 s → 0.29 s engine build (8.2 → 0.29 s through the manager), 100 strokes 494 → 107 ms, bench scenes
    1.2–1.6× faster, every result unchanged (INTERPOLATION_V2 §5 "As built, Dec 6"; MEASURED Release, iPad simulator); a
    growth test (400 vs 100 strokes under 4×) guards it. **TODO 191 merged Dec 6 (`071e6b16`)** (dock menu, Path, Convert
-   to Drawings; open for the owner: the layer panel's "Bake" — TODO 131's apply-an-effect-layer-into-the-layers-below —
-   kept its name), **then step 8** (polish from the owner's iPad test).
+   to Drawings; the layer panel's "Bake" → Convert to Drawings too, owner Dec 6), **then step 8** (polish from the owner's iPad test).
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
