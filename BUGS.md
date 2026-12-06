@@ -4,6 +4,17 @@ Open issues only. A fixed entry is deleted — the fix lives in its commit, test
 holds the old text. **(status unverified)** = no fix was found, but the entry has not been re-run since it was filed.
 The last section keeps stubs of closed entries that source comments still cite.
 
+## `tools/check-scheduling-seam.py` fails on main
+Found Dec 6 by the F1 worker. Three files fan out with `DispatchQueue.concurrentPerform`, which the seam check
+forbids:
+- `BakeFile.swift:229`, from `729b7597`
+- `CanvasFilter.swift:383`, from `ea3e2dc3`
+- `LatticeWarpMap.swift:47`, from `244b9574`
+
+Each runs inside work that is already scheduled, so the open question is whether a fan-out inside a lane job is
+allowed. If it is, the script needs that rule. If not, each file needs its own fix. Nothing runs either seam check
+automatically yet, `check-media-seam.py` included.
+
 ## Raster Move's lift and set-down, and the vector commit's re-map, run on main
 MEASURED Dec 6 by the Puppet P5 bench (Release, iPad 9 simulator, 5000², Mac loaded): a raster Move lift ~100 ms on
 main, its set-down 40–104 ms, and the vector commit re-mapping points on main 14–16 ms. Not Puppet's code, and older
