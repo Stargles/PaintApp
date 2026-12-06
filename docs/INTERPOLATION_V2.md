@@ -415,6 +415,24 @@ only ~1.4× (PERFORMANCE.md §10, MEASURED). Matching and solving take ~19 ms wh
 because they work on lines. Generate runs off main as one cancellable job (§4.4), so even the
 iPad's half second never blocks a touch.
 
+**As built, Dec 6 (TODO 40, `tmp/dec6-gen`).** By R8 the built engine took 7.3 s at 1,000 strokes a key: line
+matching scored every same-colour pair of lines (522k candidates a round at 1,000), partner trades re-scanned every
+pair each round, and the rigid graph sorted every sample against every other. Now matching scores a pair only when
+its cheapest-first order reaches it — a lower bound on each pair's cost from boxes (the prior's reach of an A line
+against a C line's box) orders them, and a pair is scored only once no scored pair can be cheaper, so the same pairs
+are taken in the same order; trades re-check only pairs whose bounds allow a gain; the rigid graph finds its nearest
+samples by rings of a grid; round 2's sheets are fitted only when free ink needs them. Results unchanged: same
+lines, pieces, pairings and held strokes on 46 scenes, points within 6e-12 px (two runs of the old engine differ by
+1e-11, Accelerate's factorisation), and each engine's frame at *t* 0, ¼, ½, ¾, 1 on the six bench scenes is
+pixel-identical. MEASURED, Release, iPad 9 simulator on the Mac, wall clock, least of four interleaved readings
+under 2–68 % idle: engine build 30 → 17 ms / 494 → 107 ms / **7.6 s → 0.29 s** at 8 / 100 / 1,000 strokes;
+Generate through the manager 0.65 → 0.11 s at 100 and **8.2 → 0.29 s** at 1,000; ball 14.1 → 11.9 ms, ball moved
+14.8 → 11.7, ball turned 15.1 → 11.8, cube 47.7 → 30.5, arm 15.6 → 12.4, face 29.1 → 23.2; scrub unchanged. iPad 9
+INFERRED ×1.3–2: ~0.4–0.6 s at 1,000 strokes. What is left grows about linearly (footprint, lines, carries); the
+matcher still compares nearby lines pairwise, so very dense drawing costs it more, bounded by the footprint cap.
+`InbetweenEngineLogicTests.testGenerateGrowsNoFasterThanItsStrokes` fails if 400 strokes cost 4× what 100 did
+(origin/main 9.4× in Debug, this engine 1.1× Debug, 1.7× Release).
+
 **Memory.** Per stroke point, a carry record (pair index, *u*, *d*, *ext*: 4 numbers); per matched
 sample, two points, an angle and a scale; one sparse factorisation of a few hundred vertices. At 1000
 strokes that is ~2.5 MB (INFERRED from the counts above), against today's per-group lattices plus two
@@ -734,7 +752,7 @@ of other ink at ½ (origin/main 2.7 %). Open: the bench arm's two fingers still 
 origin/main); the sketchy fixture cube scores 12.8 px against 11.7 (two top edges swap on a 0.05 cost difference).
 Cost (MEASURED Dec 6, `InbetweenScrubBench`, iPad simulator on the Mac, Release, best of two passes, origin/main's
 engine → R8): engine build ball 10.4 → 14.2 ms, ball moved 10.9 → 14.7, ball turned 10.3 → 15.0, cube 35.4 → 47.3,
-arm 10.1 → 15.1, face 19.0 → 28.1 (1.33–1.50×); 100 strokes a key 428 → 485 ms, 1,000 strokes 6.4 → 7.3 s (1.13×).
+arm 10.1 → 15.1, face 19.0 → 28.1 (1.33–1.50×); 100 strokes a key 428 → 485 ms, 1,000 strokes 6.4 → 7.3 s (1.13×). (Since made faster with identical results: §5, "As built, Dec 6".)
 A scrub step is unchanged: engine frame 0.03–0.08 ms, mint on main 0.012–0.019 ms (0.013–0.015 before). In Debug
 the fit is relatively dearer (ball 337 → 686 ms). The fit's cost is the rough turn scan (`turnSteps`).
 

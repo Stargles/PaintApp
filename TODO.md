@@ -165,9 +165,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    lines are matched (INTERPOLATION_V2 §12 R8 as built); the ball is closed and round at every *t* at 1024–5000 (the 2048
    drop is fixed), the eyes keep their sides, the cube's corners stay joined; 7 `InbetweenRigidLogicTests`, mutation-
    checked; Generate 1.33–1.50× origin/main on the bench scenes in Release (ball 10.4 → 14.2 ms), scrub unchanged
-   (MEASURED). Open: the bench arm's fingers trade partners at 1024 (as before); Generate at 1,000 strokes a key
-   is 7.3 s (6.4 s before R8) — against the owner's "generation should ideally be fast and not scale much with stroke
-   amount". **TODO 191 merged Dec 6 (`071e6b16`)** (dock menu, Path, Convert to Drawings; open for the owner: the layer panel's "Bake" — TODO 131's apply-an-effect-layer-into-the-layers-below — kept its name), **then step 8** (polish from the owner's iPad test).
+   (MEASURED). Open: the bench arm's fingers trade partners at 1024 (as before). **Generate at 1,000 strokes merged
+   Dec 6**: 7.6 s → 0.29 s engine build (8.2 → 0.29 s through the manager), 100 strokes 494 → 107 ms, bench scenes
+   1.2–1.6× faster, every result unchanged (INTERPOLATION_V2 §5 "As built, Dec 6"; MEASURED Release, iPad simulator); a
+   growth test (400 vs 100 strokes under 4×) guards it. **TODO 191 merged Dec 6 (`071e6b16`)** (dock menu, Path, Convert
+   to Drawings; open for the owner: the layer panel's "Bake" — TODO 131's apply-an-effect-layer-into-the-layers-below —
+   kept its name), **then step 8** (polish from the owner's iPad test).
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
