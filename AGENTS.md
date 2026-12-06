@@ -85,14 +85,8 @@ own branch, so `main`'s HANDOFF.md can be behind.
 
 ## Words (owner, Dec 6)
 
-Two features both in-between, and they must never be confused in docs, UI or reports:
-- **Drawing interpolation** (the Interpolate bar, TODO 40) makes new drawings between two **key drawings**; what it
-  makes are **in-betweens**.
-- **Keyframe animation** (the timeline's graph editor, KEYFRAMES.md) eases a transform or pose between **keyframes**;
-  the frames between are **tweened frames**.
-- Never a bare "key" or "in-between" in new text. Older docs are corrected when touched.
-- Every action that turns something live (an in-between, a keyframed animation, a video, later a 3D layer) into plain
-  drawings is called **Convert to Drawings**. "Bake" is the frame cache's word.
+**Key drawings → in-betweens** (Interpolate, TODO 40); **keyframes → tweened frames** (graph editor). Never a bare
+"key" or "in-between". Turning anything live into plain drawings is **Convert to Drawings**; "bake" is the frame cache.
 
 ## Standing engineering rules
 
