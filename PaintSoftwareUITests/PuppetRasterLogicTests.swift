@@ -87,8 +87,18 @@ final class PuppetRasterLogicTests: XCTestCase {
         let bentLattice = try bent(rig)
         let map = try XCTUnwrap(LatticeWarpMap.make(rest: rig.rest, bent: bentLattice, scale: 1, toSource: bend.toSource))
         // The arm's unbent right end, which the drag carried up and away.
-        let s = map.source(at: CGPoint(x: origin.x + 215.5, y: origin.y + 50.5))
-        XCTAssertLessThan(s.x, -1e8, "where the arm was before the bend nothing is drawn")
+        // The arm's unbent right end, which the drag carried up and away: its texels inside the map's rect.
+        var inside = 0, clear = 0
+        for y in Int(origin.y) + 45..<Int(origin.y) + 55 {
+            for x in Int(origin.x) + 180..<Int(origin.x) + 215 {
+                let centre = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+                guard map.rect.contains(centre) else { continue }
+                inside += 1
+                if map.source(at: centre).x < -1e8 { clear += 1 }
+            }
+        }
+        XCTAssertGreaterThan(inside, 50, "the bent arm's bounds still cover where its end was")
+        XCTAssertGreaterThan(Double(clear), Double(inside) * 0.9, "where the arm was before the bend nothing is drawn")
     }
 
     // MARK: The picture (GPU, Lanczos3)
@@ -171,6 +181,55 @@ final class PuppetRasterLogicTests: XCTestCase {
         XCTAssertGreaterThan(compared, 4000)
         XCTAssertLessThanOrEqual(worst, 2, "the GPU's Lanczos3 through the map agrees with the reference")
         XCTAssertGreaterThan(bilinearWorst, 8, "a bilinear sampler would not pass this test")
+    }
+
+    /// **The footprint follows the map's Jacobian**: at a quarter of canvas resolution (a live picture at fit
+    /// zoom) each texel covers four source texels a side, and the Lanczos3 widens to match — within 2 levels of a
+    /// reference whose footprint is the known scale. A fixed footprint would alias the checker by far more.
+    func testMinifiedPictureWidensTheFootprintFromTheMap() throws {
+        let engine = try XCTUnwrap(MetalWarpEngine.shared, "the simulator has Metal")
+        let bend = try bend(engine: engine)
+        let rig = rig(bend)
+        let scale: CGFloat = 0.25
+        let picture = try XCTUnwrap(bend.picture(rest: rig.rest, bent: rig.rest, scale: scale))
+        let source = armPicture()
+        func lanczos(_ x: Double) -> Double {
+            let x = abs(x)
+            if x < 1e-6 { return 1 }
+            if x >= 3 { return 0 }
+            let p = Double.pi * x
+            return sin(p) * sin(p / 3) / (p * p / 3)
+        }
+        let k = 1 / Double(scale)
+        var worst = 0, pointWorst = 0, compared = 0
+        for y in 0..<picture.height {
+            for x in 0..<picture.width {
+                let u = (Double(picture.frame.minX) + (Double(x) + 0.5) * k) - Double(origin.x) - 0.5
+                let v = (Double(picture.frame.minY) + (Double(y) + 0.5) * k) - Double(origin.y) - 0.5
+                guard u > 3 * k, v > 3 * k, u < Double(size.width) - 3 * k - 1, v < Double(size.height) - 3 * k - 1
+                else { continue }
+                var sum = [Double](repeating: 0, count: 4), nx = 0.0, ny = 0.0
+                for i in Int(ceil(u - 3 * k))...Int(floor(u + 3 * k)) { nx += lanczos((u - Double(i)) / k) }
+                for j in Int(ceil(v - 3 * k))...Int(floor(v + 3 * k)) {
+                    ny += lanczos((v - Double(j)) / k)
+                    for i in Int(ceil(u - 3 * k))...Int(floor(u + 3 * k)) {
+                        let w = lanczos((u - Double(i)) / k) * lanczos((v - Double(j)) / k)
+                        for c in 0..<4 { sum[c] += Double(source[(j * size.width + i) * 4 + c]) * w }
+                    }
+                }
+                let a = min(255, max(0, (sum[3] / (nx * ny)).rounded()))
+                for c in 0..<4 {
+                    let want = c == 3 ? a : min(a, min(255, max(0, (sum[c] / (nx * ny)).rounded())))
+                    worst = max(worst, Int(abs(Double(picture.pixels[(y * picture.width + x) * 4 + c]) - want)))
+                    let point = Double(source[(Int(v.rounded()) * size.width + Int(u.rounded())) * 4 + c])
+                    pointWorst = max(pointWorst, Int(abs(point - want)))
+                }
+                compared += 1
+            }
+        }
+        XCTAssertGreaterThan(compared, 50)
+        XCTAssertLessThanOrEqual(worst, 2, "the footprint is the map's scale")
+        XCTAssertGreaterThan(pointWorst, 20, "a one-texel footprint would not pass this test")
     }
 
     /// **A bent picture moves the ink**: after the bend the dragged end's ink is where its pin went, and the

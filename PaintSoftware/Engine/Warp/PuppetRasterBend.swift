@@ -37,7 +37,7 @@ nonisolated final class PuppetRasterBend {
 
     /// `image` is the lifted picture; `shownQuad` the four corners it is shown on (the piece's `canvasQuad`).
     /// Nil for a picture that cannot be read or a quad no homography goes through.
-    init?(image: CGImage, shownQuad: Quad, engine: MetalWarpEngine? = MetalWarpEngine.shared) {
+    convenience init?(image: CGImage, shownQuad: Quad, engine: MetalWarpEngine? = MetalWarpEngine.shared) {
         let w = image.width, h = image.height
         guard w > 0, h > 0,
               let fromSource = Homography(rect: CGRect(x: 0, y: 0, width: w, height: h), to: shownQuad),

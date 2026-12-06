@@ -36,8 +36,11 @@ nonisolated enum LatticeWarpMap {
         let rect = bounds.integral
         guard let map = WarpMap(rect: rect), map.writeDisplacements(over: rect, { _, _ in WarpMap.noSource })
         else { return nil }
-        // Every tile is allocated by the fill above, so bands of rows write disjoint texels in parallel.
+        // Every tile is allocated by the fill above, so bands of rows write disjoint texels in parallel. A tile's
+        // texels past the rect are clear too: the Lanczos filter reads a texel's neighbours for its footprint,
+        // and a zero there would read as the identity.
         let tiles = map.tiles
+        for tile in tiles.values { tile.displacements.update(repeating: WarpMap.noSource) }
         let minY = Int(rect.minY), height = Int(rect.height)
         let bandHeight = 32
         let bands = (height + bandHeight - 1) / bandHeight
