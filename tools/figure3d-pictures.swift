@@ -4,6 +4,8 @@
 //   looks (default)  Q1/Q2: the three looks and the three draw styles, a contact sheet, the four bodies (Q8)
 //   rig              E3: the mannequin posed by the rig, each limb dragged past its reach, for tuning §5.2's limits
 //   hands            H1: each hand preset on a hand of its own, smooth and blocks, and on the figure
+//   csp              Q1/Q2 as answered (Clip Studio's look): the smooth man, Shaded and Toon, each with and
+//                    without an outline, standing, running and from above — q12-csp-style.png
 //
 //   swiftc -O -parse-as-library $(find PaintSoftware/Engine3D -name '*.swift') tools/figure3d-pictures.swift \
 //     -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig|hands]
@@ -30,6 +32,7 @@ struct Figure3DPictures {
         switch CommandLine.arguments.dropFirst(2).first ?? "looks" {
         case "rig": try rigPoses(folder)
         case "hands": try handPresets(folder)
+        case "csp": try clipStudioLook(folder)
         default: try looksAndStyles(folder)
         }
     }
@@ -205,6 +208,45 @@ struct Figure3DPictures {
         }
         try write(grid(images, labels: poses.map(\.label), columns: 4, title: "E3 — the rig at its limits (man, wooden, two-tone)"),
                   to: folder.appendingPathComponent("e3-contact-sheet.png"))
+    }
+
+    /// The owner's Q1/Q2 answer (Dec 6, §13): "look at how clip studio paint does the 3d look" — a light grey
+    /// smooth body, Shaded by default, Toon and an outline as switches. Four columns (Shaded; Shaded with a
+    /// thin outline; Toon with an outline; Toon without) by three rows (standing, running, three-quarter
+    /// from above), the man in the smooth look on white.
+    static func clipStudioLook(_ folder: URL) throws {
+        typealias E = Engine3D
+        let srgb = E.linearRGB, line = srgb(38, 38, 44)
+        let shaded = Mannequin.Style.shaded.material(lineWidth: 0)
+        var shadedLined = shaded
+        shadedLined.line = line; shadedLined.lineWidthPixels = 1.5
+        let toonLined = Mannequin.Style.twoTone.material(lineWidth: 2.5)
+        var toon = toonLined
+        toon.lineWidthPixels = 0
+        let columns: [(String, E.Material)] = [("Shaded", shaded), ("Shaded + thin outline", shadedLined),
+                                                ("Toon + outline", toonLined), ("Toon, no outline", toon)]
+        let rows: [(String, Mannequin.PosePreset, Float, Float)] = [("stand", .stand, -28, 4), ("run", .run, 38, 4),
+                                                                    ("¾ from above", .stand, -40, 32)]
+        var images = [CGImage](), labels = [String]()
+        for (row, pose, yaw, pitch) in rows {
+            for (column, material) in columns {
+                let figure = Mannequin.Figure(look: .smooth, style: .shaded, pose: pose, hands: .relaxed, placement: E.Placement(yaw: yaw))
+                var (scene, meshes) = Mannequin.shot([(E.NodeID("fig1"), figure)], canvas: canvas)
+                let i = scene.index(of: E.NodeID("fig1"))!
+                scene.nodes[i].meshes[0].material = material
+                if pitch > 10 {
+                    let c = scene.index(of: scene.camera)!
+                    scene.nodes[c].camera!.pitch = pitch
+                    scene.nodes[c].camera!.distance *= 1.12
+                }
+                let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
+                images.append(onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false })))
+                labels.append("\(column) — \(row)")
+            }
+        }
+        try write(grid(images, labels: labels, columns: 4, title: "Q1/Q2 as answered: Clip Studio's look — smooth body, light grey"),
+                  to: folder.appendingPathComponent("q12-csp-style.png"))
+        print("q12-csp-style.png")
     }
 
     /// FIGURE_3D H1: each preset (§5.3, owner Q7) on a left hand standing alone — smooth and blocks side
