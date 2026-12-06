@@ -83,6 +83,17 @@ own branch, so `main`'s HANDOFF.md can be behind.
 - **A real scene is 300–1000 drawn cels.** Design memory around a window or budget, never "load it
   all" (he named the YouTube-buffer shape himself).
 
+## Words (owner, Dec 6)
+
+Two features both in-between, and they must never be confused in docs, UI or reports:
+- **Drawing interpolation** (the Interpolate bar, TODO 40) makes new drawings between two **key drawings**; what it
+  makes are **in-betweens**.
+- **Keyframe animation** (the timeline's graph editor, KEYFRAMES.md) eases a transform or pose between **keyframes**;
+  the frames between are **tweened frames**.
+- Never a bare "key" or "in-between" in new text. Older docs are corrected when touched.
+- Every action that turns something live (an in-between, a keyframed animation, a video, later a 3D layer) into plain
+  drawings is called **Convert to Drawings**. "Bake" is the frame cache's word.
+
 ## Standing engineering rules
 
 - **Clean modular architecture is the top priority.** No clutter, no zombie, unused or legacy code.

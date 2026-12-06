@@ -31,7 +31,7 @@ in-between is a rest-space gesture on the recipe, never per-vertex offsets and n
   instead). This supersedes the rest-space-gesture-on-the-recipe rule above (VECTOR_INTERPOLATION.md §2.8) for new
   gestures. Existing in-betweens that already carry a Liquify gesture: L0 checks the owner's projects (from a backup);
   if there are none, delete the recipe-gesture path entirely; if there are some, ask him before deciding.
-  (Owner, Dec 6: the Dec 4 refusal was meant for the **old** engine's in-betweens (lattice + ARAP, VECTOR_INTERPOLATION.md, removed). He wants Liquify and Puppet on the new engine's unbaked in-betweens — TODO 40, once TODO 11 and 12 are mature. Until that step is built, the app keeps refusing.)
+  (Owner, Dec 6: *"on dec 4 i meant on inbetweens from the other interpolation"* — the refusal is for keyframe animation's **tweened frames** (the graph editor's eased transforms and poses), and it stands there. On drawing interpolation's **in-betweens** (TODO 40) he wants Liquify and Puppet, once TODO 11 and 12 are mature; until that step is built, the app keeps refusing both.)
 - Q3: **the lasso edge is a wall** — nothing outside the selection changes (today's rule).
 - Q1, answered from L0's pictures (contact sheet sent Dec 4): **A — carried along the path** (Forward Warp: the ink
   under the brush rides with the pen through every turn). B is not built (its formula also folds past 0.88 × radius).

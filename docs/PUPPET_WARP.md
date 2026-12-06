@@ -37,7 +37,7 @@ Freeform/Uniform/Distort before entering Puppet keep their own steps. Nothing in
 - Q4: *"replace the left sliders with the single slider, default as rigid as possible"* — in Puppet mode the left
   sidebar's sliders are replaced by one Stiffness slider, rigid (as-rigid-as-possible) by default.
 - Q5: a piece containing text, a placed picture or a video: **Puppet is unavailable, with a note** (as Distort).
-- Liquify's ruling applies here too: Puppet moves points/pixels and stores nothing extra; not on in-betweens unless (Owner, Dec 6: the Dec 4 refusal was meant for the **old** engine's in-betweens (lattice + ARAP, VECTOR_INTERPOLATION.md, removed). He wants Liquify and Puppet on the new engine's unbaked in-betweens — TODO 40, once TODO 11 and 12 are mature. Until that step is built, the app keeps refusing.)
+- Liquify's ruling applies here too: Puppet moves points/pixels and stores nothing extra; not on in-betweens unless (Owner, Dec 6: *"on dec 4 i meant on inbetweens from the other interpolation"* — the refusal is for keyframe animation's **tweened frames** (the graph editor's eased transforms and poses), and it stands there. On drawing interpolation's **in-betweens** (TODO 40) he wants Liquify and Puppet, once TODO 11 and 12 are mature; until that step is built, the app keeps refusing both.)
   the owner says otherwise (follows from his Liquify answer — confirm when P4 starts).
 
 ## 2. What exists to reuse

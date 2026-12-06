@@ -63,7 +63,10 @@ the interpolate menu that appears above the timeline to be the same type of menu
 its own chrome, mounted in `AnimationTimeline`. So: move it onto the bottom dock with the same card, the same replace-not-
 stack rule as Move over Select, delete its bespoke chrome and placement code, carry the rename Guide → **Path** / Clear
 Paths (TODO 40). This supersedes `InterpolateBar`'s Nov layout note "pinned directly above the animation timeline".
-After TODO 40's R8 engine work merges (same area).
+After TODO 40's R8 engine work merges (same area). **Owner, Dec 6 — one name for "make it plain drawings":** the interpolate bar's
+Commit, "Bake Animation" (keyframes) and a video's "Bake to Images" all become **Convert to Drawings** (and the 3D
+layer's, later); done in 191's pass since it rewrites the bar and `AnimationTimeline`. "Bake" stays for the frame
+cache — *"Bake can mean multiple things but I dont think theres a circumstance where they can be mixed up"*.
 
 **Owner, Dec 6 — TODO 192, cheaper compositing and baking:** *"it takes a lot of effort to build every single pixel on
 every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
@@ -138,8 +141,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
    features are mature though."* And: *"on dec 4 i meant on inbetweens from the other interpolation"* — the Dec 4 refusal
-   (LIQUIFY.md §1) was about the old engine's in-betweens; this is wanted for the new engine once 11 and 12 are done;
-   until it is built the app keeps refusing. Open at design time: the correction has to be kept somewhere to survive re-evaluation (against the
+   (LIQUIFY.md §1) is for keyframe animation's tweened frames and stays; on drawing in-betweens this is wanted once 11
+   and 12 are done; until it is built the app keeps refusing both. Open at design time: the correction has to be kept somewhere to survive re-evaluation (against the
    Dec 4 "never add data" ruling) and has to ride the motion when a key changes, as local edits do (step 5).
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
