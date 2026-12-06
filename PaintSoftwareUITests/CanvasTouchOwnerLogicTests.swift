@@ -65,8 +65,9 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // which *did* ask; it went with the flag (TODO item (12) stage 2).
             return i.hasVectorFloat
         case .puppetPinOrPiece:
-            // Puppet's pins are up in the box's place, on the same state (`updateTransformOverlay`).
-            return i.hasVectorFloat
+            // Puppet's pins are up in the box's place, on the same state (`updateTransformOverlay`), and over
+            // a raster piece above the floating overlay (`updateFloatingOverlay`, PUPPET_WARP.md P3).
+            return i.hasVectorFloat || i.hasFloatingPiece
         case .shapeHandleOrOutline, .textBoxOrBand, .textHandle:
             // A pending shape and a live text session are both baked by
             // `commitAllInteractiveState()`, which every route into Move and every toolbar toggle
@@ -177,8 +178,9 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
                            + "`CanvasActiveLayer` or `CanvasTouchChrome`")
         }
         for (pair, count) in reachableByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 31 reachable combinations, independent of tool/fill mode.
-            XCTAssertEqual(count, 403,
+            // Thirteen panels × 37 reachable combinations, independent of tool/fill mode — 31, and the six of
+            // Puppet's pins over a raster piece (one per existing layer kind and visibility; PUPPET_WARP.md P3).
+            XCTAssertEqual(count, 481,
                            "\(pair): the reachability rules changed; re-read `isReachable`'s clauses. "
                            + "A figure that differs *between* pairs means a clause has started reading "
                            + "the tool, which this file's per-pair counting assumes it does not.")
@@ -667,6 +669,28 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         }
         let offPiece = CanvasTouchInputs(tool: .pen, hasVectorFloat: true, activeLayer: .vector)
         XCTAssertEqual(CanvasTouchOwner.owner(in: offPiece), .moveBoxCommit)
+    }
+
+    /// **Raster Puppet (P3): the same rows over a raster piece.** The pins are raised above the floating
+    /// overlay, so a touch on a pin or inside the piece is the pins' and nothing under it also acts — no tool,
+    /// and not the overlay's own tap-away; a touch off the piece is the overlay's, which puts the piece down.
+    func testInRasterPuppetThePiecesTouchIsThePinsAndATouchOffItIsTheFloatingOverlays() {
+        for tool in Tool.allCases {
+            for fillMode in FillMode.allCases {
+                for onScreen in [false, true] {
+                    let onPiece = CanvasTouchInputs(tool: tool, fillMode: fillMode, hasFloatingPiece: true,
+                                                    activeLayer: .raster, activeLayerIsOnScreen: onScreen,
+                                                    chrome: .puppetPinOrPiece)
+                    XCTAssertEqual(CanvasTouchOwner.actors(in: onPiece), [.puppetPins],
+                                   "\(tool)/\(fillMode.rawValue) on the raster piece in Puppet, on screen \(onScreen)")
+                    XCTAssertFalse(CanvasTouchOwner.contenders(in: onPiece).contains(.floatingPiece),
+                                   "a pin tap never reaches the overlay's tap-away")
+                }
+                let offPiece = CanvasTouchInputs(tool: tool, fillMode: fillMode, hasFloatingPiece: true,
+                                                 activeLayer: .raster)
+                XCTAssertEqual(CanvasTouchOwner.owner(in: offPiece), .floatingPiece, "\(tool)/\(fillMode.rawValue) off the piece")
+            }
+        }
     }
 
     /// **Family F2: the catch-all must not speak over something that worked.** A Move piece dragged

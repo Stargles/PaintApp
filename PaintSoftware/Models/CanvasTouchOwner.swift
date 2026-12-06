@@ -115,7 +115,8 @@ enum CanvasTouchOwner: String, CaseIterable, Hashable {
     /// `PuppetOverlayView`, on a touch that landed on a pin or inside the piece while Puppet is the Move's
     /// mode (TODO 12): it drops, drags or removes a pin. **Pins first, then §5.12's tap-away** — the box's
     /// grips are down in Puppet (no rotate handle, no corners), so the touch inside the piece is the pins'
-    /// and the touch outside it is still `.moveBoxCommit`'s.
+    /// and the touch outside it is still `.moveBoxCommit`'s — or, over a raster piece (P3), the floating
+    /// overlay's own tap-away (`.floatingPiece`), the pins being raised above it.
     case puppetPins
 
     /// The tap **away** from that same Move box, which settles it — `moveBoxCommitRecognizer` on the
