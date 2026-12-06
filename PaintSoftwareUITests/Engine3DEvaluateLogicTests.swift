@@ -40,8 +40,7 @@ final class Engine3DEvaluateLogicTests: XCTestCase {
         XCTAssertEqual([sun.azimuth, sun.elevation, sun.strength], [9, 10, 11])
     }
 
-    /// A channel the source has no value for keeps the stored number; one it has replaces it, at that
-    /// frame only.
+    /// A source with a value for one channel from frame 10 on.
     private struct Ramp: E.ChannelSource {
         let id: E.ChannelID
         init(_ id: E.ChannelID) { self.id = id }
@@ -50,6 +49,8 @@ final class Engine3DEvaluateLogicTests: XCTestCase {
         }
     }
 
+    /// A channel the source has no value for keeps the stored number; one it has replaces it, at that
+    /// frame only.
     func testTheSourceWinsAndNilKeepsTheStoredValue() throws {
         let scene = Engine3DFixtures.scene()
         let bend = E.ChannelID.joint(f, "upper", .bend)
