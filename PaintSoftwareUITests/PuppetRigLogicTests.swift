@@ -204,4 +204,72 @@ final class PuppetRigLogicTests: XCTestCase {
         XCTAssertFalse(rig.dropPin(at: CGPoint(x: 900, y: 15), id: 1), "outside the mesh")
         XCTAssertEqual(rig.factorizationCount, 1)
     }
+
+    // MARK: - The ants (LatticeOutline, PUPPET_WARP.md §5)
+
+    /// A loop drawn 20 pt clear of the arm all round — outside the lattice the arm's ink makes.
+    private var loopAroundTheArm: CGPath { CGPath(rect: arm.insetBy(dx: -20, dy: -20), transform: nil) }
+
+    private func points(_ path: CGPath) -> [CGPoint] {
+        var out: [CGPoint] = []
+        path.applyWithBlock { raw in
+            let e = raw.pointee
+            if e.type == .moveToPoint || e.type == .addLineToPoint { out.append(e.points[0]) }
+        }
+        return out
+    }
+
+    func testAnUnbentMeshLeavesTheOutlineWhereItWasAndDensifiesItsEdges() throws {
+        let rig = rig([arm])
+        let outline = LatticeOutline(loopAroundTheArm, rest: rig.rest)
+        let carried = points(outline.carried(by: rig.current))
+        XCTAssertEqual(carried, outline.restPoints)
+        let box = loopAroundTheArm.boundingBoxOfPath
+        XCTAssertEqual(outline.carried(by: rig.current).boundingBoxOfPath, box)
+        // Half a cell apart at most, so a straight edge bends rather than staying a chord.
+        let longest = zip(carried, carried.dropFirst()).map { distance($0, $1) }.max() ?? .infinity
+        XCTAssertLessThanOrEqual(longest, rig.rest.restCellSize / 2 + 1e-9)
+        for p in carried {
+            XCTAssertLessThan(min(abs(p.x - box.minX), abs(p.x - box.maxX), abs(p.y - box.minY), abs(p.y - box.maxY)),
+                              1e-9, "\(p) is on the loop")
+        }
+    }
+
+    func testOnePinDraggedCarriesTheWholeOutlineWithThePiece() throws {
+        let rig = rig([arm])
+        let pin = try drop(rig, at: end)
+        let delta = CGPoint(x: 40, y: -25)
+        rig.solve(targets: [pin: CGPoint(x: end.x + delta.x, y: end.y + delta.y)])
+        let outline = LatticeOutline(loopAroundTheArm, rest: rig.rest)
+        for (now, was) in zip(points(outline.carried(by: rig.current)), outline.restPoints) {
+            XCTAssertEqual(now.x - was.x, delta.x, accuracy: 0.01, "the loop, 20 pt off the ink, went with it")
+            XCTAssertEqual(now.y - was.y, delta.y, accuracy: 0.01)
+        }
+    }
+
+    func testTheOutlineBendsWithTheArmHeldEndStillDraggedEndAlong() throws {
+        let rig = rig([arm])
+        _ = try drop(rig, at: held)
+        let pin = try drop(rig, at: end)
+        let target = CGPoint(x: end.x, y: end.y + 120)
+        drag(rig, pin, from: end, to: target)
+        rig.settle()
+        let outline = LatticeOutline(loopAroundTheArm, rest: rig.rest)
+        let carried = points(outline.carried(by: rig.current))
+        // The loop's corner by the held end stays; the one by the dragged end goes most of the way down.
+        func nearest(_ q: CGPoint) -> Int {
+            outline.restPoints.indices.min { distance(outline.restPoints[$0], q) < distance(outline.restPoints[$1], q) }!
+        }
+        let heldCorner = nearest(CGPoint(x: -20, y: -20)), endCorner = nearest(CGPoint(x: 220, y: 50))
+        XCTAssertLessThan(distance(carried[heldCorner], outline.restPoints[heldCorner]), 3, "the held end's corner stayed")
+        XCTAssertGreaterThan(carried[endCorner].y - outline.restPoints[endCorner].y, 90,
+                             "the dragged end's corner went down with the arm")
+        // A point on the ink moves exactly as the lattice moves it.
+        let onArm = LatticeOutline(CGPath(rect: CGRect(x: 60, y: 10, width: 80, height: 10), transform: nil),
+                                   rest: rig.rest)
+        let warp = LatticeWarp(rest: rig.rest, bent: rig.current)
+        for (now, was) in zip(points(onArm.carried(by: rig.current)), onArm.restPoints) {
+            XCTAssertLessThan(distance(now, warp.map(was)), 1e-9)
+        }
+    }
 }

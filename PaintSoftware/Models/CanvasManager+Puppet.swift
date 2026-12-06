@@ -51,12 +51,21 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         let refused: [PuppetRig.PinID]
         /// Whether the mesh has converged; if not, the lane is asked again with nothing changed.
         let settled: Bool
+        /// The selection's outline as the bend carries it — the marching ants (§5); nil with no selection.
+        let outline: CGPath?
     }
 
     let parts: [Part]
+    /// The selection's outline as the session began, in shown space; nil when nothing is selected.
+    let selectionOutline: CGPath?
     private(set) var rig: PuppetRig?
+    /// The outline embedded in the rest mesh, made with the rig.
+    private var outlineCarrier: LatticeOutline?
 
-    init(parts: [Part]) { self.parts = parts }
+    init(parts: [Part], selectionOutline: CGPath? = nil) {
+        self.parts = parts
+        self.selectionOutline = selectionOutline
+    }
 
     /// The bytes one session holds on the lane — the lattice, its edge terms and the sparse factor, all
     /// bounded by `PuppetRig.cellsAcrossLongSide` (≤ 35² vertices). INFERRED; a generous ceiling.
@@ -66,15 +75,18 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     /// `settling` (the commit) — and bend every part.
     func step(edits: [PinEdit], targets: [PuppetRig.PinID: CGPoint], rigidity: CGFloat = 1,
               settling: Bool = false) -> Step {
-        let rig = self.rig ?? makeRig()
-        self.rig = rig
+        if self.rig == nil, let rig = makeRig() {
+            self.rig = rig
+            outlineCarrier = selectionOutline.map { LatticeOutline($0, rest: rig.rest) }
+        }
+        let rig = self.rig
         rig?.rigidity = rigidity
         guard let rig else {
             let dropped = edits.compactMap { edit -> PuppetRig.PinID? in
                 if case .drop(let id, _) = edit { return id }
                 return nil
             }
-            return Step(warp: nil, lists: [:], refused: dropped, settled: true)
+            return Step(warp: nil, lists: [:], refused: dropped, settled: true, outline: nil)
         }
         var refused: [PuppetRig.PinID] = []
         for edit in edits {
@@ -92,7 +104,8 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
             lists[part.celID] = VectorWarp.mapping(part.elements, through: warp, selectedIDs: part.insideIDs,
                                                    poses: part.poses)
         }
-        return Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled)
+        return Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled,
+                    outline: outlineCarrier?.carried(by: bent))
     }
 
     /// The mesh over the carried ink as it is shown: each stroke sample and fill box, padded by the
@@ -254,7 +267,7 @@ extension CanvasManager {
         }
         guard !parts.isEmpty else { return false }
         let edits = openPuppetWindows(specs)
-        puppet = PuppetSession(work: PuppetWarpWork(parts: parts), edits: edits)
+        puppet = PuppetSession(work: PuppetWarpWork(parts: parts, selectionOutline: selection?.path), edits: edits)
         return true
     }
 
@@ -388,6 +401,7 @@ extension CanvasManager {
         guard puppet != nil else { return }
         MainActor.assumeIsolated { puppetPictures.cancel() }
         puppet = nil
+        puppetAnts = nil
         endLiveCelContentEdit()
     }
 
@@ -459,6 +473,8 @@ extension CanvasManager {
                         guard holds else { return }
                         self.holdElementEdits(step.lists, in: &session.edits)
                         self.puppet?.edits = session.edits
+                        // The ants go with the picture they outline (§5).
+                        self.puppetAnts = step.outline
                     }
                 }
             }
@@ -470,14 +486,16 @@ extension CanvasManager {
         commitVectorFloatIfNeeded()
     }
 
-    /// The bend written as the one "Puppet Warp" step, when a drag stands; then the windows go and the
-    /// session with them. The write lands first: the host keeps the bent picture over the cel until a
-    /// render of the written list replaces it.
+    /// The bend written as the one "Puppet Warp" step, when a drag stands — the selection with it, as the
+    /// ants showed it — then the windows go and the session with them. The write lands first: the host
+    /// keeps the bent picture over the cel until a render of the written list replaces it, and the ants
+    /// keep the bent outline until the written selection replaces it.
     private func landPuppet(_ session: PuppetSession) {
         puppet = nil
-        if session.bent, let warp = session.latest?.warp {
-            warpVectorFloat(through: warp, label: .puppetWarp)
+        if session.bent, let latest = session.latest, let warp = latest.warp {
+            warpVectorFloat(through: warp, label: .puppetWarp, outline: latest.outline)
         }
+        puppetAnts = nil
         endLiveCelContentEdit()
     }
 }

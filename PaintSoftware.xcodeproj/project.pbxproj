@@ -538,6 +538,7 @@
 		535D48209EDCDEB9D5FD1DB5 /* PaintSoftware/Engine/Warp/PointWarp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F9998CE1770B58A3FD27762 /* PaintSoftware/Engine/Warp/PointWarp.swift */; };
 		652F06FDB21A134CDE12D728 /* PaintSoftware/Models/CanvasManager+Puppet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2D559E08090AE798905B149 /* PaintSoftware/Models/CanvasManager+Puppet.swift */; };
 		12726221481008B9F9E5A362 /* PaintSoftware/Engine/Warp/LatticeWarp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45818D38A6C4A26B13038F92 /* PaintSoftware/Engine/Warp/LatticeWarp.swift */; };
+		CF9781D5B4F18E8EBE7E1D28 /* PaintSoftware/Engine/Warp/LatticeOutline.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84C9E1422A1E62A84BE7338 /* PaintSoftware/Engine/Warp/LatticeOutline.swift */; };
 		D47C9AC205BF639C776C9B1D /* PaintSoftware/Engine/Deform/PuppetRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC12316FA8F00DCFB426D331 /* PaintSoftware/Engine/Deform/PuppetRig.swift */; };
 		F3F662071314D7789443FCB1 /* PaintSoftware/Engine/Deform/ARAPSolve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32603E68A05066F1EB124893 /* PaintSoftware/Engine/Deform/ARAPSolve.swift */; };
 		526F5263C2B95D24E7C09473 /* PaintSoftware/Engine/Warp/WarpMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */; };
@@ -1306,6 +1307,7 @@
 		2F9998CE1770B58A3FD27762 /* PaintSoftware/Engine/Warp/PointWarp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/PointWarp.swift; sourceTree = "<group>"; };
 		A2D559E08090AE798905B149 /* PaintSoftware/Models/CanvasManager+Puppet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Puppet.swift"; sourceTree = "<group>"; };
 		45818D38A6C4A26B13038F92 /* PaintSoftware/Engine/Warp/LatticeWarp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/LatticeWarp.swift; sourceTree = "<group>"; };
+		E84C9E1422A1E62A84BE7338 /* PaintSoftware/Engine/Warp/LatticeOutline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/LatticeOutline.swift; sourceTree = "<group>"; };
 		DC12316FA8F00DCFB426D331 /* PaintSoftware/Engine/Deform/PuppetRig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/PuppetRig.swift; sourceTree = "<group>"; };
 		32603E68A05066F1EB124893 /* PaintSoftware/Engine/Deform/ARAPSolve.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/ARAPSolve.swift; sourceTree = "<group>"; };
 		0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/WarpMap.swift; sourceTree = "<group>"; };
@@ -2063,6 +2065,7 @@
 				2F9998CE1770B58A3FD27762 /* PaintSoftware/Engine/Warp/PointWarp.swift */,
 				A2D559E08090AE798905B149 /* PaintSoftware/Models/CanvasManager+Puppet.swift */,
 				45818D38A6C4A26B13038F92 /* PaintSoftware/Engine/Warp/LatticeWarp.swift */,
+				E84C9E1422A1E62A84BE7338 /* PaintSoftware/Engine/Warp/LatticeOutline.swift */,
 				DC12316FA8F00DCFB426D331 /* PaintSoftware/Engine/Deform/PuppetRig.swift */,
 				32603E68A05066F1EB124893 /* PaintSoftware/Engine/Deform/ARAPSolve.swift */,
 				0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */,
@@ -2568,6 +2571,7 @@
 				535D48209EDCDEB9D5FD1DB5 /* PaintSoftware/Engine/Warp/PointWarp.swift in Sources */,
 				652F06FDB21A134CDE12D728 /* PaintSoftware/Models/CanvasManager+Puppet.swift in Sources */,
 				12726221481008B9F9E5A362 /* PaintSoftware/Engine/Warp/LatticeWarp.swift in Sources */,
+				CF9781D5B4F18E8EBE7E1D28 /* PaintSoftware/Engine/Warp/LatticeOutline.swift in Sources */,
 				D47C9AC205BF639C776C9B1D /* PaintSoftware/Engine/Deform/PuppetRig.swift in Sources */,
 				F3F662071314D7789443FCB1 /* PaintSoftware/Engine/Deform/ARAPSolve.swift in Sources */,
 				526F5263C2B95D24E7C09473 /* PaintSoftware/Engine/Warp/WarpMap.swift in Sources */,

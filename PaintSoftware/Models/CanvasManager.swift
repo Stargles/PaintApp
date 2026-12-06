@@ -1162,6 +1162,13 @@ final class CanvasManager: ObservableObject {
             }
         }
     }
+    /// **The marching ants as the Puppet bend carries them** (PUPPET_WARP.md §5), or nil when they show
+    /// the selection as written. Made on the lane with each bend; not published — a pin drag lands one a
+    /// frame — so the canvas takes it through `onPuppetAnts`, two layer paths and no SwiftUI pass.
+    var puppetAnts: CGPath? {
+        didSet { if puppetAnts !== oldValue { onPuppetAnts?(puppetAnts) } }
+    }
+    var onPuppetAnts: ((CGPath?) -> Void)?
     /// The open Puppet session's pins, by id, or nil when none is open — the pin overlay's and the Move
     /// bar's cue to redraw.
     @Published private(set) var puppetPinIDs: [PuppetRig.PinID]?

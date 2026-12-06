@@ -1637,8 +1637,11 @@ extension CanvasManager {
     /// Points move and nothing else does: ids, order, colour, brush and `VectorStroke.size` are kept,
     /// and Keep Full Precision marks what it wrote, as every nudge does. A warp that moves no point
     /// records nothing. Returns whether a step was recorded.
+    ///
+    /// `outline` is the selection's path as the warp carried it (Puppet's `LatticeOutline`): the step
+    /// writes it as the selection, as every nudge writes the moved path, and Undo gives the old one back.
     @discardableResult
-    func warpVectorFloat(through warp: PointWarp, label: HistoryActionLabel) -> Bool {
+    func warpVectorFloat(through warp: PointWarp, label: HistoryActionLabel, outline: CGPath? = nil) -> Bool {
         guard let float = vectorFloat, !warp.isIdentity else { return false }
         var canvases: [VectorCanvas] = []
         for part in float.parts {
@@ -1674,9 +1677,16 @@ extension CanvasManager {
             updated.parts[index].sourceVersion = canvases[index].contentVersion
         }
         vectorFloat = updated
+        let oldSelection = selection
+        if var carried = selection, let outline {
+            carried.path = outline
+            carried.bounds = outline.boundingBoxOfPath
+                .intersection(CGRect(origin: .zero, size: canvasSize ?? .zero))
+            selection = carried
+        }
         let frame = float.frame
         registerVectorFloatNudgeUndo(swaps: swaps,
-                                     oldSelection: selection, newSelection: selection,
+                                     oldSelection: oldSelection, newSelection: selection,
                                      oldFrameTransform: frame.transform, newFrameTransform: frame.transform,
                                      oldAspect: frame.aspect, newAspect: frame.aspect,
                                      oldStretchAxis: frame.stretchAxis, newStretchAxis: frame.stretchAxis,

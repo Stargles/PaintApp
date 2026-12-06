@@ -395,6 +395,11 @@ struct CanvasView: UIViewRepresentable {
         puppetOverlay.onRemove = { [weak coordinator = context.coordinator] id in
             coordinator?.canvasManager.removePuppetPin(id)
         }
+        // The ants follow a Puppet bend as each one lands (PUPPET_WARP.md §5): two layer paths, no pass.
+        context.coordinator.canvasManager.onPuppetAnts = { [weak coordinator = context.coordinator] outline in
+            coordinator?.selectionOverlay?.setBentOutline(outline)
+            coordinator?.publishCanvasState()
+        }
         // One lasso gesture, two destinations. `SelectionOverlayView` already captures a lasso with
         // the right touch-type gating, the right coordinate space and a live preview, so the fill
         // tool's lasso mode borrows it whole rather than growing a fourth lasso implementation —
@@ -1392,6 +1397,8 @@ struct CanvasView: UIViewRepresentable {
                 // **Puppet's pins on the glass** (TODO 12): `none` with no session open, else the pins'
                 // centres in the host's unit square, `x,y` joined by `;` (empty when every pin is gone).
                 + " pins:\(puppetPinsInHost())"
+                // **The marching ants as drawn** — a Puppet bend carries them (PUPPET_WARP.md §5).
+                + " ants:\(antsHull())"
                 + " textbox:\(textBoxHull())"
                 // **The angle readout as it is drawn** (TODO (151)): the pill's own text, `none`
                 // while it is hidden — the host hides the pill from XCUITest like every descendant.
@@ -1520,9 +1527,6 @@ struct CanvasView: UIViewRepresentable {
                           pill.frame.height / host.bounds.height)
         }
 
-        /// The Move box's four corners' axis-aligned hull in the host's unit square, as `x,y,w,h` —
-        /// or `none` when no box is up. Corners rather than the frame's size, so a turned or
-        /// re-fitted box reads as the rectangle on the glass and not as a number in its own axes.
         private func puppetPinsInHost() -> String {
             guard let pins = canvasManager.puppet?.pins, let overlay = puppetOverlay, let host = hostView,
                   host.bounds.width > 0, host.bounds.height > 0 else { return "none" }
@@ -1532,6 +1536,16 @@ struct CanvasView: UIViewRepresentable {
             }.joined(separator: ";")
         }
 
+        /// The marching ants as drawn, their box in the host's unit square as `x,y,w,h`, or `none`.
+        private func antsHull() -> String {
+            guard let overlay = selectionOverlay, let box = overlay.shownAntsBounds else { return "none" }
+            return hullInHost(of: [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY),
+                                   CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)])
+        }
+
+        /// The Move box's four corners' axis-aligned hull in the host's unit square, as `x,y,w,h` —
+        /// or `none` when no box is up. Corners rather than the frame's size, so a turned or
+        /// re-fitted box reads as the rectangle on the glass and not as a number in its own axes.
         private func moveBoxHull() -> String {
             guard let overlay = transformOverlay, overlay.isActive, let frame = overlay.frameModel else { return "none" }
             return hullInHost(of: frame.corners)

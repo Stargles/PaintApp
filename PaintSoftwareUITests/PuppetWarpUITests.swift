@@ -151,6 +151,89 @@ final class PuppetWarpUITests: PaintUITestCase {
         XCTAssertTrue(inked(redone, near: bentEnd), "Redo bends it again")
     }
 
+    /// The marching ants as drawn, their box in `canvas.host`'s unit square — nil while none show.
+    private func ants(_ app: XCUIApplication) -> CGRect? {
+        let parts = readField(app, "ants:").split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 4 else { return nil }
+        return CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
+    }
+
+    /// The ants once `holds` is true of them, or as they are when `timeout` runs out.
+    private func waitForAnts(_ app: XCUIApplication, timeout: TimeInterval = 5,
+                             until holds: (CGRect) -> Bool) -> CGRect? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let now = ants(app), holds(now) { return now }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return ants(app)
+    }
+
+    /// **The ants bend with the piece while the pins are out** (§5), and **switching Move mode mid-bend
+    /// writes the bend as one undo step and keeps the piece selected in the new mode** (owner, Dec 5, Q6:
+    /// *"Write the bend, stay up"*): a rectangle round the arm, Puppet, a drag — the outline bends before
+    /// any commit; Freeform — the box is up round the bent arm, the pins gone; one Undo, the arm is straight.
+    func testTheAntsBendLiveAndSwitchingModeMidBendWritesOneStepAndStaysUp() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let row = rowAboveTheDock(canvas)
+        let left = CGVector(dx: 0.25, dy: row), end = CGVector(dx: 0.74, dy: row)
+        let bentEnd = CGVector(dx: end.dx, dy: row + 0.14)
+        let arm = CGRect(x: 0.18, y: row - 0.06, width: 0.64, height: 0.24)
+        dragOnCanvas(app, from: CGVector(dx: 0.22, dy: row), to: CGVector(dx: 0.77, dy: row))
+        _ = try settledProbe(canvas, window: arm)
+
+        // A rectangle round the arm, lifted by Move.
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangle = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
+        rectangle.tap()
+        dragOnCanvas(app, from: CGVector(dx: 0.17, dy: row - 0.04), to: CGVector(dx: 0.82, dy: row + 0.04))
+        app.buttons["toolbar.moveButton"].tap()
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the rectangle")
+        let straight = try XCTUnwrap(waitForAnts(app) { _ in true }, "the ants are up round the piece")
+        XCTAssertLessThan(straight.maxY, row + 0.06, "PREMISE: the loop is the thin rectangle: \(straight)")
+
+        app.buttons["Puppet"].tap()
+        tap(canvas, at: left)
+        tap(canvas, at: end)
+        XCTAssertEqual(waitForPins(app, count: 2)?.count, 2)
+        canvas.coordinate(withNormalizedOffset: end)
+            .press(forDuration: 0.15, thenDragTo: canvas.coordinate(withNormalizedOffset: bentEnd),
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
+        let bent = try XCTUnwrap(waitForAnts(app) { $0.maxY > straight.maxY + 0.08 },
+                                 "the ants are up while the pins are out")
+        XCTAssertGreaterThan(bent.maxY, straight.maxY + 0.08,
+                             "the ants went down with the arm's end before any commit: \(straight) → \(bent)")
+        XCTAssertLessThan(abs(bent.minY - straight.minY), 0.03, "and stayed where the held end holds them")
+        XCTAssertNotNil(pins(app), "the pins are still out: this is the live bend, not a commit")
+        _ = try settledProbe(canvas, window: arm)
+        attachScreenshot(app, "puppet-ants-bend-live")
+
+        // Freeform mid-bend: the bend is written, the piece stays up in the new mode.
+        app.buttons["Freeform"].tap()
+        let deadline = Date().addingTimeInterval(5)
+        while pins(app) != nil, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertNil(pins(app), "leaving Puppet closed the pins")
+        let box = try XCTUnwrap(settledMoveBox(app), "the piece is still selected, with its box, in Freeform")
+        XCTAssertGreaterThan(box.maxY, row + 0.08, "the box hugs the bent arm: \(box)")
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].isHittable, "the Move is still on")
+        let written = try XCTUnwrap(ants(app), "the ants stay up")
+        XCTAssertGreaterThan(written.maxY, straight.maxY + 0.08, "as the bent outline: \(written)")
+        let switched = try settledProbe(canvas, window: arm)
+        attachScreenshot(app, "puppet-switched-to-freeform")
+        XCTAssertTrue(inked(switched, near: bentEnd, reach: pinReach), "the bend was kept")
+        XCTAssertFalse(inked(switched, near: end))
+
+        // One Undo: the straight arm.
+        app.buttons["sideToolbar.undoButton"].tap()
+        let undone = try settledProbe(canvas, window: arm)
+        XCTAssertTrue(inked(undone, near: end), "one Undo gives back the unbent arm")
+        XCTAssertFalse(inked(undone, near: bentEnd, reach: pinReach))
+    }
+
     /// **A tap on a pin removes it, and Undo puts it back** — the pin count is what the overlay publishes.
     func testATapOnAPinRemovesItAndUndoPutsItBack() throws {
         let app = XCUIApplication()

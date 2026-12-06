@@ -336,6 +336,42 @@ final class PuppetWarpLogicTests: XCTestCase {
         XCTAssertGreaterThan(strokes(vector).first?.samples.positions.last?.y ?? 0, 40)
     }
 
+    /// **The ants bend with the piece while the pins are out** (§5), from the lane, not only at the commit;
+    /// leaving Puppet writes the bent outline as the selection with the bend's one step, and Undo gives
+    /// the straight one back.
+    func testTheAntsBendWithThePieceAndTheModeSwitchWritesThemWithTheBend() throws {
+        let (manager, vector, _) = fixture()
+        let loop = CGRect(x: 4, y: 24, width: 54, height: 16)
+        manager.selection = Selection(path: CGPath(rect: loop, transform: nil), bounds: loop)
+        XCTAssertTrue(manager.beginVectorLassoMove())
+        manager.setTransformMode(.puppet)
+        var shown: [CGPath?] = []
+        manager.onPuppetAnts = { shown.append($0) }
+        tapPin(manager, at: held)
+        let pin = try XCTUnwrap(tapPin(manager, at: end))
+        XCTAssertNil(manager.puppetAnts, "pins alone bend nothing: the ants are the selection's")
+        XCTAssertTrue(manager.puppetGestureBegan())
+        manager.dragPuppetPin(pin, to: CGPoint(x: 54, y: 12))
+        settled(manager)
+        let live = try XCTUnwrap(manager.puppetAnts, "the bend landed with its ants while the finger is down")
+        XCTAssertTrue(shown.last.flatMap { $0 } === live, "and the canvas was handed them")
+        let liveBox = live.boundingBoxOfPath
+        XCTAssertLessThan(liveBox.minY, loop.minY - 10, "the loop's end went up with the arm's: \(liveBox)")
+        XCTAssertEqual(manager.selection?.path.boundingBoxOfPath, loop, "nothing written while the pins are out")
+        manager.puppetGestureEnded()
+
+        manager.setTransformMode(.freeform)
+        XCTAssertNil(manager.puppetAnts, "the ants are the selection's again")
+        XCTAssertNil(shown.last.flatMap { $0 })
+        XCTAssertNotNil(manager.vectorFloat, "the piece is still up")
+        let written = try XCTUnwrap(manager.selection)
+        XCTAssertEqual(written.path.boundingBoxOfPath, liveBox, "the selection is the outline the ants showed")
+        XCTAssertLessThan(strokes(vector).first?.samples.positions.last?.y ?? 32, 16)
+        manager.undo()
+        XCTAssertEqual(manager.selection?.path.boundingBoxOfPath ?? .null, loop, "one Undo gives the straight loop back")
+        XCTAssertEqual(strokes(vector).first?.samples.positions.map(\.y).allSatisfy { $0 == 32 }, true)
+    }
+
     /// **The Stiffness slider re-bends an open session**: the same drag, rubbery, is a different bend.
     func testTheStiffnessSliderRebendsTheOpenSession() throws {
         let (manager, _, _) = fixture()

@@ -355,16 +355,40 @@ final class SelectionOverlayView: CanvasPlaneView {
     /// The live projective warp, or nil while the map is affine — see `refreshAntsPath`.
     private var liveWarp: Homography?
 
-    /// The path in the two ants layers: the selection's own, or its image under `liveWarp`.
+    /// The selection's outline as a Puppet bend carries it (`CanvasManager.puppetAnts`), or nil.
+    private var bentOutline: CGPath?
+
+    /// The path in the two ants layers: a Puppet bend's outline, else the selection's own or its image
+    /// under `liveWarp`.
     ///
     /// **Only the projective case pays this.** An affine map rides the layers' own transform for
     /// free and this leaves the stored path alone, which is what the two-case
     /// `FloatingPiece.antsMap` is for.
     private func refreshAntsPath() {
-        let path = liveWarp.flatMap { warp in currentSelectionPath.flatMap { warp.mapped($0) } }
+        let path = bentOutline.flatMap { currentSelectionPath == nil ? nil : $0 }
+            ?? liveWarp.flatMap { warp in currentSelectionPath.flatMap { warp.mapped($0) } }
             ?? currentSelectionPath
         antsShadowLayer.path = path
         antsLayer.path = path
+    }
+
+    /// **The ants bend with a Puppet piece** (PUPPET_WARP.md §5): `outline` is the selection's path as
+    /// the bend carries it, made off main on Puppet's lane; nil gives the ants back to the selection. The
+    /// box does not move in Puppet, so the layers' transform stays what `setLiveSelectionTransform` made it.
+    func setBentOutline(_ outline: CGPath?) {
+        guard outline !== bentOutline else { return }
+        bentOutline = outline
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        refreshAntsPath()
+        CATransaction.commit()
+    }
+
+    /// The ants as drawn — their path's box under the layers' transform, in this view's points — or nil
+    /// while they are hidden. The canvas publishes it for the UI tests.
+    var shownAntsBounds: CGRect? {
+        guard !antsLayer.isHidden, let path = antsLayer.path else { return nil }
+        return path.boundingBoxOfPath.applying(antsLayer.affineTransform())
     }
 
     /// **The ants travel with a floating piece** (LASSO_MOVE.md §5.6 and its prior art: Photoshop and
