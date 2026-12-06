@@ -206,6 +206,27 @@ final class Engine3DRigLogicTests: XCTestCase {
         }
     }
 
+    /// The kept side gives way only when it cannot reach: a free hinge under a first joint that may bend
+    /// only 0…10°, bent the positive way, reaches a target that needs it bent the negative way.
+    func testTheOtherSideIsTakenOnlyWhenTheKeptOneCannotReach() throws {
+        let arm = E.Skeleton(joints: [
+            E.Joint(name: "upper", parent: nil, rest: .identity,
+                    limits: E.LimitBox(bend: .range(lower: 0, upper: 10), side: .fixed, twist: .fixed)),
+            E.Joint(name: "elbow", parent: 0, rest: E.RigidTransform(translation: E.Vec3(0, 1, 0), rotation: .identity),
+                    limits: E.LimitBox(bend: .free, side: .fixed, twist: .fixed)),
+            E.Joint(name: "hand", parent: 1, rest: E.RigidTransform(translation: E.Vec3(0, 1, 0), rotation: .identity)),
+        ])
+        let rig = E.Rig(arm)
+        let chain = try XCTUnwrap(rig.chain(from: 0, to: 2))
+        let start = [E.JointAngles(), E.JointAngles(bend: 30), E.JointAngles()]
+        let kept = rig.effector(chain, [E.JointAngles(bend: 5), E.JointAngles(bend: 60), E.JointAngles()])
+        XCTAssertGreaterThan(rig.solve(chain, to: kept, from: start)[1].bend, 0, "reachable on its side: kept")
+        let other = rig.effector(chain, [E.JointAngles(bend: 5), E.JointAngles(bend: -60), E.JointAngles()])
+        let solved = rig.solve(chain, to: other, from: start)
+        XCTAssertLessThan(E.length(rig.effector(chain, solved) - other), 0.01)
+        XCTAssertEqual(solved[1].bend, -60, accuracy: 0.01)
+    }
+
     /// The elbow dot (§5.3) swings the arm's plane about the shoulder–hand line: the hand does not move,
     /// and the elbow comes round toward the dot's point.
     func testTheElbowDotSwingsThePlaneAndLeavesTheHand() throws {
@@ -248,8 +269,8 @@ final class Engine3DRigLogicTests: XCTestCase {
         XCTAssertLessThan(worst, 0.01)
     }
 
-    /// The head and chest dots bend the trunk through its tight boxes (§5.2's ±15…25°): reachable targets
-    /// are reached within 0.01, and the spine stays inside its boxes.
+    /// The head and chest dots bend the trunk through its tight boxes (§5.2): reachable targets are
+    /// reached within 0.01, and the spine stays inside its boxes.
     func testTheTrunkChainsReachWithinTheirBoxes() throws {
         var generator = Engine3DFixtures.Seeded(seed: 7)
         for role in [E.RoleChain.spine, .head] {
@@ -262,6 +283,17 @@ final class Engine3DRigLogicTests: XCTestCase {
                 assertInsideBoxes(solved, skeleton, "\(role)")
             }
             XCTAssertLessThan(worst, 0.01, "\(role)")
+        }
+        // A drag of the head dot round a loop never winds a twist into the back: the trunk bends and
+        // leans, and every joint keeps the turn it started with.
+        let head = try XCTUnwrap(rig.chain(.head))
+        let start = Array(repeating: E.JointAngles.zero, count: skeleton.joints.count)
+        let top = rig.effector(head, start)
+        var pose = start
+        for step in 0...100 {
+            let t = Float(step) / 100 * 2 * .pi
+            pose = rig.solve(head, to: top + E.Vec3(0.35 * sin(t), -0.1, 0.35 * cos(t)), from: pose)
+            for j in head.joints { XCTAssertEqual(pose[j].twist, 0, accuracy: 1e-3, "step \(step): \(skeleton.joints[j].name) twisted") }
         }
     }
 
@@ -289,7 +321,7 @@ final class Engine3DRigLogicTests: XCTestCase {
         // FK: the sliders clamp; an out-of-box start is clamped before any solve uses it.
         let shoulder = try XCTUnwrap(skeleton.index(named: M.J.shoulder(.left)))
         let set = rig.setting(shoulder, to: E.JointAngles(bend: 999, side: -999, twist: 45), in: pose)
-        XCTAssertEqual(set[shoulder], E.JointAngles(bend: 180, side: -30, twist: 45))
+        XCTAssertEqual(set[shoulder], E.JointAngles(bend: 180, side: -45, twist: 45))
         let wild = Array(repeating: E.JointAngles(bend: 500, side: 500, twist: 500), count: skeleton.joints.count)
         assertInsideBoxes(rig.solve(chains[0], to: E.Vec3(0, 1, 1), from: wild), skeleton, "wild start")
     }

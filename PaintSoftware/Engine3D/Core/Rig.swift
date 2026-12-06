@@ -110,16 +110,7 @@ nonisolated extension Engine3D {
         /// the side its hinge bends to (§12 "IK pops"); any other chain by FABRIK with the boxes kept.
         func solve(_ chain: Chain, to target: Vec3, from pose: [JointAngles]) -> [JointAngles] {
             let pose = skeleton.clamped(pose)
-            if isTwoBone(chain) {
-                let solved = twoBone(chain, target, pose)
-                // A target in reach that the closed form missed — the first joint's box stopped its aim —
-                // is finished by FABRIK from there (which returns its start unless it does better). Out of
-                // reach the closed form is already the nearest point.
-                let base = skeleton.forwardKinematics(solved)[chain.joints[0]].transformPoint(.zero)
-                let inReach = reach(chain, solved).contains(length(target - base))
-                return inReach && error(chain, solved, target) > Self.tolerance * 10 ? fabrik(chain, target, solved) : solved
-            }
-            return fabrik(chain, target, pose)
+            return isTwoBone(chain) ? twoBone(chain, target, pose) : fabrik(chain, target, pose)
         }
 
         /// Every goal solved, in a fixed order — chains nearer the root first, so a spine settles before
@@ -308,37 +299,46 @@ nonisolated extension Engine3D {
             var pose = pose
             let frame = restFrame(u, skeleton.forwardKinematics(pose))
             let d = frame.inverse.transformPoint(target)
-            // The middle joint's Bend: the solution nearest the current bend that puts the effector at the
-            // target's distance, or — out of reach — the legal bend whose distance is nearest it. A tie
-            // (a straight limb) keeps the positive side, the way the body bends (§12 "IK pops").
+            // The middle joint's Bend: a solution that puts the effector at the target's distance, or — out
+            // of reach — the legal bend whose distance is nearest it. Of two, the one nearer the current
+            // bend comes first, and a tie (a straight limb) the positive side, the way the body bends
+            // (§12 "IK pops"); the other is taken only if the first joint cannot aim the first legally.
             let h = hinge(chain, pose)
             let current = pose[l].bend
-            let options = h.solutions(length(d), hint: current) + h.candidates(hint: current)
-            let best = options.min { x, y in
-                let ex = abs(h.distance(x) - length(d)), ey = abs(h.distance(y) - length(d))
-                if abs(ex - ey) > 1e-6 { return ex < ey }
+            func miss(_ bend: Float) -> Float { abs(h.distance(bend) - length(d)) }
+            let options = (h.solutions(length(d), hint: current) + h.candidates(hint: current)).sorted { x, y in
+                if abs(miss(x) - miss(y)) > 1e-6 { return miss(x) < miss(y) }
                 if abs(abs(x - current) - abs(y - current)) > 1e-4 { return abs(x - current) < abs(y - current) }
                 return x > y
-            } ?? current
-            pose[l].bend = h.keepingSide(best, of: current)
-            // The first joint aims the effector at the target with the least turn from where it is, so the
-            // limb's plane does not jump; if that turn leaves the box, the legal swivel nearest it.
-            pose[u] = aim(u, chain, pose, at: d, frame: frame)
-            return pose
+            }
+            guard let first = options.first else { return pose }
+            var best: (pose: [JointAngles], violation: Float)?
+            for bend in options where miss(bend) <= miss(first) + 1e-6 {
+                var tried = pose
+                tried[l].bend = h.keepingSide(bend, of: current)
+                // The first joint aims the effector at the target with the least turn from where it is, so
+                // the limb's plane does not jump; if that turn leaves the box, the legal swivel nearest it.
+                let aimed = aim(u, chain, tried, at: d, frame: frame)
+                tried[u] = skeleton.joints[u].limits.clamp(aimed.angles)
+                if aimed.violation == 0 { return tried }
+                if best == nil || aimed.violation < best!.violation { best = (tried, aimed.violation) }
+            }
+            return best!.pose
         }
 
         /// The first joint's angles that turn the chain's effector toward `d` (in the joint's frame before
-        /// its own rotation): the least turn from the current one, else the nearest legal swivel about `d`.
-        private func aim(_ u: Int, _ chain: Chain, _ pose: [JointAngles], at d: Vec3, frame: Mat4) -> JointAngles {
+        /// its own rotation): the least turn from the current one, else the nearest legal swivel about `d`,
+        /// with how far outside its box that still is.
+        private func aim(_ u: Int, _ chain: Chain, _ pose: [JointAngles], at d: Vec3, frame: Mat4) -> (angles: JointAngles, violation: Float) {
             let model = skeleton.forwardKinematics(pose)
             let current = pose[u].rotation
             let reach = frame.inverse.transformPoint(model[chain.effector].transformPoint(chain.offset))
-            guard length(d) > 1e-6, length(reach) > 1e-6 else { return pose[u] }
+            guard length(d) > 1e-6, length(reach) > 1e-6 else { return (pose[u], 0) }
             let turned = Self.arc(reach, d) * current
             let limits = skeleton.joints[u].limits
             let axis = normalize(d)
             var best = Self.legalReading(turned, limits, near: pose[u])
-            guard best.violation > 0 else { return best.angles }
+            guard best.violation > 0 else { return best }
             for step in 1...180 {
                 for psi in [Float(step), -Float(step)] {
                     let reading = Self.legalReading(Quat(axis: axis, degrees: psi) * turned, limits, near: pose[u])
@@ -346,7 +346,7 @@ nonisolated extension Engine3D {
                 }
                 if best.violation == 0 { break }
             }
-            return limits.clamp(best.angles)
+            return best
         }
 
         // MARK: FABRIK
@@ -382,21 +382,17 @@ nonisolated extension Engine3D {
                     let frame = restFrame(j, now)
                     let next = i + 1 < chain.joints.count ? now[chain.joints[i + 1]].transformPoint(.zero)
                         : now[chain.effector].transformPoint(chain.offset)
-                    let from = frame.inverse.transformDirection(next - now[j].transformPoint(.zero))
                     let to = frame.inverse.transformDirection(points[i + 1] - now[j].transformPoint(.zero))
-                    let reading = Self.legalReading(Self.arc(from, to) * pose[j].rotation, skeleton.joints[j].limits, near: pose[j])
-                    pose[j] = skeleton.joints[j].limits.clamp(reading.angles)
+                    pose[j] = skeleton.joints[j].limits.clamp(pointing(j, now[j].inverse.transformPoint(next), to, pose[j]))
                 }
                 // A sweep from the tip back (CCD): each joint turns the effector toward the target, inside
                 // its box. Tight boxes stall FABRIK's point passes alone; the sweep carries it on.
                 for j in chain.joints.reversed() {
                     let now = skeleton.forwardKinematics(pose)
                     let frame = restFrame(j, now), origin = now[j].transformPoint(.zero)
-                    let from = frame.inverse.transformDirection(now[chain.effector].transformPoint(chain.offset) - origin)
                     let to = frame.inverse.transformDirection(target - origin)
-                    guard length(from) > 1e-6, length(to) > 1e-6 else { continue }
-                    let reading = Self.legalReading(Self.arc(from, to) * pose[j].rotation, skeleton.joints[j].limits, near: pose[j])
-                    pose[j] = skeleton.joints[j].limits.clamp(reading.angles)
+                    let point = now[j].inverse.transformPoint(now[chain.effector].transformPoint(chain.offset))
+                    pose[j] = skeleton.joints[j].limits.clamp(pointing(j, point, to, pose[j]))
                 }
                 let e = error(chain, pose, target)
                 if e < best.error { best = (pose, e) }
@@ -405,6 +401,30 @@ nonisolated extension Engine3D {
         }
 
         // MARK: Shared
+
+        /// Joint `j`'s angles, nearest `current` inside its box, that turn `point` (in the joint's own
+        /// frame) toward direction `to` (in its frame before its rotation) by Bend and Side alone, Twist
+        /// held: a bone pointed at a point is not turned about itself, so repeated passes do not wind a
+        /// twist into a spine. A direction Bend and Side cannot give with that Twist takes the least turn.
+        private func pointing(_ j: Int, _ point: Vec3, _ to: Vec3, _ current: JointAngles) -> JointAngles {
+            guard length(point) > 1e-6, length(to) > 1e-6 else { return current }
+            let limits = skeleton.joints[j].limits
+            // Rz(side) must give the point the target's x (Rx(bend) keeps x); Rx(bend) then turns its
+            // (y, z) onto the target's.
+            let p = normalize(JointAngles(twist: current.twist).rotation.rotate(point)), q = normalize(to)
+            let r = (p.x * p.x + p.y * p.y).squareRoot()
+            if r > 1e-6, abs(q.x) <= r {
+                let alpha = atan2(p.y, p.x), spread = acos(min(max(q.x / r, -1), 1))
+                let readings = [spread - alpha, -spread - alpha].map { side -> JointAngles in
+                    let y = sin(side) * p.x + cos(side) * p.y
+                    let bend = atan2(q.z, q.y) - atan2(p.z, y)
+                    return JointAngles(bend: bend * 180 / .pi, side: side * 180 / .pi, twist: current.twist)
+                }
+                return Self.best(of: readings, limits, near: current).angles
+            }
+            let from = current.rotation.rotate(point)
+            return Self.legalReading(Self.arc(from, to) * current.rotation, limits, near: current).angles
+        }
 
         /// A joint's frame at zero angles: its parent's posed frame times its rest.
         private func restFrame(_ joint: Int, _ model: [Mat4]) -> Mat4 {
@@ -431,8 +451,14 @@ nonisolated extension Engine3D {
         /// The reading of `rotation` as Bend · Side · Twist that is inside `limits`, or nearest it (its
         /// `violation` is how many degrees it lies outside), and among equals the one nearest `near`.
         static func legalReading(_ rotation: Quat, _ limits: LimitBox, near: JointAngles) -> (angles: JointAngles, violation: Float) {
+            best(of: JointAngles.readings(of: rotation, near: near), limits, near: near)
+        }
+
+        /// Of `readings` (each moved by whole turns into the box), the one inside `limits` or nearest it,
+        /// and among equals the one nearest `near`.
+        static func best(of readings: [JointAngles], _ limits: LimitBox, near: JointAngles) -> (angles: JointAngles, violation: Float) {
             var best: (angles: JointAngles, violation: Float, distance: Float)?
-            for reading in JointAngles.readings(of: rotation, near: near) {
+            for reading in readings {
                 var angles = JointAngles(), violation: Float = 0, distance: Float = 0
                 for (axis, limit) in [(\JointAngles.bend, limits.bend), (\JointAngles.side, limits.side), (\JointAngles.twist, limits.twist)] {
                     let (value, outside) = fit(reading[keyPath: axis], limit, near: near[keyPath: axis])

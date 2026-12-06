@@ -1,9 +1,11 @@
-// Renders FIGURE_3D.md's Q1/Q2 pictures for the owner through the engine's CPU renderer (E2): the three
-// looks and the three draw styles at his 1080×810, on white paper as the canvas shows them, a contact
-// sheet of those, and the four bodies (Q8) side by side. A macOS tool — CoreGraphics only writes the PNGs; every pixel comes from Engine3D.
+// Renders FIGURE_3D.md's pictures through the engine's CPU renderer (E2) at the owner's 1080×810, on white
+// paper as the canvas shows them. A macOS tool — CoreGraphics only writes the PNGs; every pixel comes from
+// Engine3D.
+//   looks (default)  Q1/Q2: the three looks and the three draw styles, a contact sheet, the four bodies (Q8)
+//   rig              E3: the mannequin posed by the rig, each limb dragged past its reach, for tuning §5.2's limits
 //
 //   swiftc -O -parse-as-library $(find PaintSoftware/Engine3D -name '*.swift') tools/figure3d-pictures.swift \
-//     -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder>
+//     -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig]
 
 import CoreGraphics
 import CoreText
@@ -24,6 +26,14 @@ struct Figure3DPictures {
     static func main() throws {
         let folder = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        switch CommandLine.arguments.dropFirst(2).first ?? "looks" {
+        case "rig": try rigPoses(folder)
+        default: try looksAndStyles(folder)
+        }
+    }
+
+    /// The owner's Q1/Q2 pictures: three looks and three draw styles, a contact sheet, the four bodies.
+    static func looksAndStyles(_ folder: URL) throws {
         let poses: [(Mannequin.PosePreset, Float, Mannequin.HandPreset)] = [(.stand, -28, .relaxed), (.run, 38, .fist)]
         let looks: [(Mannequin.Look, String)] = [(.wooden, "Wooden mannequin"), (.smooth, "Smooth body"), (.blocks, "Blocks")]
         let styles: [(Mannequin.Style, String)] = [(.twoTone, "Grey two-tone + outline"), (.blueLine, "Blue outline only"),
@@ -55,7 +65,11 @@ struct Figure3DPictures {
             print(shot.file, String(format: "%.2f s", Date().timeIntervalSince(start)),
                   "\(render.draws.map { $0.indices.count / 3 }.reduce(0, +)) triangles")
         }
-        try write(contactSheet(images, labels: shots.map(\.label)), to: folder.appendingPathComponent("contact-sheet.png"))
+        // Q1's two poses in the left two columns, Q2's in the right two.
+        let order = (0..<3).flatMap { row in (0..<4).map { column in (column / 2) * 6 + row * 2 + column % 2 } }
+        try write(grid(order.map { images[$0] }, labels: order.map { shots[$0].label }, columns: 4,
+                       title: "Q1 — which look?  (left two columns)          Q2 — which draw style?  (right two columns)"),
+                  to: folder.appendingPathComponent("contact-sheet.png"))
         try write(onPaper(bodies()), to: folder.appendingPathComponent("q8-four-bodies.png"))
     }
 
@@ -91,25 +105,117 @@ struct Figure3DPictures {
                        provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }
 
-    /// Four columns (Q1's two poses, then Q2's) by three rows, each at half size under its label.
-    static func contactSheet(_ images: [CGImage], labels: [String]) -> CGImage {
+    /// The pictures in rows of `columns`, each at half size under its label, under a title.
+    static func grid(_ images: [CGImage], labels: [String], columns: Int, title: String) -> CGImage {
         let cellW = 540, cellH = 405, labelH = 34, gap = 12, header = 56
-        let width = 4 * cellW + 5 * gap, height = header + 3 * (cellH + labelH) + 4 * gap
+        let rows = (images.count + columns - 1) / columns
+        let width = columns * cellW + (columns + 1) * gap, height = header + rows * (cellH + labelH) + (rows + 1) * gap
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         context.setFillColor(CGColor(gray: 0.93, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        text("Q1 — which look?  (left two columns)          Q2 — which draw style?  (right two columns)",
-             at: CGPoint(x: gap, y: height - 38), size: 22, in: context)
+        text(title, at: CGPoint(x: gap, y: height - 38), size: 22, in: context)
         for (i, image) in images.enumerated() {
-            let section = i / 6, row = (i % 6) / 2, pose = i % 2
-            let column = section * 2 + pose
-            let x = gap + column * (cellW + gap)
-            let top = height - header - row * (cellH + labelH + gap)
+            let x = gap + (i % columns) * (cellW + gap)
+            let top = height - header - (i / columns) * (cellH + labelH + gap)
             context.draw(image, in: CGRect(x: x, y: top - labelH - cellH, width: cellW, height: cellH))
             text(labels[i], at: CGPoint(x: x + 4, y: top - labelH + 10), size: 15, in: context)
         }
         return context.makeImage()!
+    }
+
+    // MARK: E3 — the rig at its limits
+
+    /// One IK-driven pose: the figure's angles and placement after the rig's solves, and the view.
+    struct RigPose {
+        var file: String
+        var label: String
+        var placement = Engine3D.Placement.identity
+        var angles: [Engine3D.JointAngles]
+        var yaw: Float
+    }
+
+    /// FIGURE_3D E3: the man posed by `Engine3D.Rig` alone — targets dragged past what each limb can
+    /// reach, so every picture shows §5.2's limit boxes doing the stopping — for tuning those boxes by eye.
+    static func rigPoses(_ folder: URL) throws {
+        typealias E = Engine3D
+        let skeleton = Mannequin.skeleton(.man), rig = E.Rig(skeleton)
+        let stand = Mannequin.Figure(pose: .stand).angles(for: skeleton)
+        func chain(_ role: E.RoleChain) -> E.Chain { rig.chain(role)! }
+        func joint(_ name: String) -> E.Vec3 { skeleton.forwardKinematics(stand)[skeleton.index(named: name)!].transformPoint(.zero) }
+        let J = Mannequin.J.self
+        let shoulderR = joint(J.shoulder(.right)), shoulderL = joint(J.shoulder(.left)), hipR = joint(J.hip(.right))
+        let headJoint = joint(J.head)
+
+        var poses = [RigPose]()
+        // 1. The right hand dragged far overhead: full stretch, the shoulder at its 180° raise.
+        poses.append(RigPose(file: "e3-1-reach-up.png", label: "1  Right hand dragged far overhead",
+                             angles: rig.solve(chain(.armR), to: shoulderR + E.Vec3(0, 3, 0.2), from: stand), yaw: -30))
+        // 2. The left hand dragged behind the back, past the small of the back.
+        poses.append(RigPose(file: "e3-2-behind-back.png", label: "2  Left hand dragged behind the back",
+                             angles: rig.solve(chain(.armL), to: shoulderL + E.Vec3(-0.25, -0.55, -0.6), from: stand), yaw: 125))
+        // 3. The right hand dragged across to the far side of the left shoulder.
+        poses.append(RigPose(file: "e3-3-across.png", label: "3  Right hand dragged across past the left shoulder",
+                             angles: rig.solve(chain(.armR), to: shoulderL + E.Vec3(0.5, 0, 0.15), from: stand), yaw: -20))
+        // 4. A kick: the right foot dragged far forward and up.
+        poses.append(RigPose(file: "e3-4-kick.png", label: "4  Right foot dragged far forward and up",
+                             angles: rig.solve(chain(.legR), to: hipR + E.Vec3(0, 1.2, 1.5), from: stand), yaw: -80))
+        // 5. The left knee to the chest: the ankle dragged up to the hip.
+        let kneeUp = rig.solve(chain(.legL), to: joint(J.hip(.left)) + E.Vec3(0, 0.05, 0.12), from: stand)
+        poses.append(RigPose(file: "e3-5-knee-up.png", label: "5  Left ankle dragged up to the hip", angles: kneeUp, yaw: 70))
+        // 6. A bow: the head dot dragged far forward and down.
+        poses.append(RigPose(file: "e3-6-bow.png", label: "6  Head dragged far forward and down",
+                             angles: rig.solve(chain(.head), to: headJoint + E.Vec3(0, -1, 1.2), from: stand), yaw: -85))
+        // 7. A lean back: the head dot dragged far back.
+        poses.append(RigPose(file: "e3-7-lean-back.png", label: "7  Head dragged far back",
+                             angles: rig.solve(chain(.head), to: headJoint + E.Vec3(0, -0.4, -1.2), from: stand), yaw: -85))
+        // 8. A side bend: the chest dot dragged far to the figure's right, the head with it.
+        let sideBend = rig.solve(chain(.head), to: headJoint + E.Vec3(-1.2, -0.4, 0), from: stand)
+        poses.append(RigPose(file: "e3-8-side-bend.png", label: "8  Head dragged far to the right", angles: sideBend, yaw: 0))
+        // 9. A crouch: both feet pinned, the pelvis dragged down 0.45 m, the hands reaching forward.
+        let feet = [chain(.legL), chain(.legR)].map { E.Pin(chain: $0, point: rig.effector($0, stand)) }
+        var (low, crouch) = rig.movingRoot(.identity, to: E.Vec3(0, -0.45, 0), pose: stand, pins: feet)
+        for side in [E.RoleChain.armL, .armR] {
+            let base = skeleton.forwardKinematics(crouch)[chain(side).joints[0]].transformPoint(.zero)
+            crouch = rig.solve(chain(side), to: base + E.Vec3(0, -0.1, 0.6), from: crouch)
+        }
+        poses.append(RigPose(file: "e3-9-crouch.png", label: "9  Feet pinned, pelvis dragged down 45 cm", placement: low,
+                             angles: crouch, yaw: -60))
+        // 10. The same pins, the pelvis dragged up a metre: it stops when a leg is straight.
+        let bent = rig.solve(feet.map { E.Goal(chain: $0.chain, target: $0.point - E.Vec3(0, 0.2, 0)) }, from: stand)
+        let (high, stretched) = rig.movingRoot(E.Placement(position: E.Vec3(0, -0.2, 0)), to: E.Vec3(0, 0.8, 0), pose: bent, pins: feet)
+        poses.append(RigPose(file: "e3-10-full-stretch.png",
+                             label: String(format: "10  Feet pinned, pelvis dragged up 1 m: stops after %.0f cm", (high.position.y + 0.2) * 100),
+                             placement: high, angles: stretched, yaw: -60))
+
+        var images = [CGImage]()
+        for pose in poses {
+            let figure = Mannequin.Figure(placement: E.Placement(yaw: pose.yaw))
+            var (scene, meshes) = Mannequin.shot([(E.NodeID("fig1"), figure)], canvas: canvas, fill: 0.62)
+            let i = scene.index(of: E.NodeID("fig1"))!
+            scene.nodes[i].skeleton!.pose = pose.angles
+            scene.nodes[i].placement.position = pose.placement.position
+            let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
+            let image = onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false }))
+            try write(image, to: folder.appendingPathComponent(pose.file))
+            images.append(image)
+            print(pose.file, describe(pose.angles, skeleton))
+        }
+        try write(grid(images, labels: poses.map(\.label), columns: 4, title: "E3 — the rig at its limits (man, wooden, two-tone)"),
+                  to: folder.appendingPathComponent("e3-contact-sheet.png"))
+    }
+
+    /// The body joints whose angles sit on a limit, for the picture's log.
+    static func describe(_ angles: [Engine3D.JointAngles], _ skeleton: Engine3D.Skeleton) -> String {
+        var notes = [String]()
+        for (joint, a) in zip(skeleton.joints, angles) where !joint.name.contains("1") && !joint.name.contains("2") && !joint.name.contains("3") {
+            for (axis, value, limit) in [("bend", a.bend, joint.limits.bend), ("side", a.side, joint.limits.side), ("twist", a.twist, joint.limits.twist)] {
+                if case .range(let lower, let upper) = limit, lower != upper, abs(value - lower) < 0.05 || abs(value - upper) < 0.05 {
+                    notes.append("\(joint.name).\(axis)=\(Int(value.rounded()))")
+                }
+            }
+        }
+        return notes.isEmpty ? "(no limit reached)" : "at limits: " + notes.joined(separator: " ")
     }
 
     static func text(_ string: String, at point: CGPoint, size: CGFloat, in context: CGContext) {

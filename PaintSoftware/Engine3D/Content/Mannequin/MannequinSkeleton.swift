@@ -20,10 +20,13 @@ nonisolated extension Mannequin {
             specs.append(JointSpec(name: name, parent: parent, frame: frame(origin: at, y: end - at, toward: toward),
                                    limits: limits, role: Engine3D.JointRole(rawValue: role)!, end: end))
         }
-        let trunk = limits((-15, 25), (-15, 15), (-20, 20)), neck = limits((-20, 25), (-20, 20), (-35, 35))
+        // Tuned in E3 with pictures (§5.2): the lower back bends more and turns little, the chest turns
+        // more; the neck and head each take half the neck's range.
+        let lowerBack = limits((-25, 40), (-20, 20), (-10, 10)), upperBack = limits((-20, 30), (-20, 20), (-30, 30))
+        let neck = limits((-30, 25), (-20, 20), (-40, 40))
         add(J.pelvis, nil, at: v(0, hipY + 0.1, 0), end: v(0, spineY, 0), toward: forward, .free, "hips")
-        add(J.spine, J.pelvis, at: v(0, spineY, 0), end: v(0, chestY, 0), toward: forward, trunk, "spine")
-        add(J.chest, J.spine, at: v(0, chestY, 0), end: v(0, neckY, 0), toward: forward, trunk, "chest")
+        add(J.spine, J.pelvis, at: v(0, spineY, 0), end: v(0, chestY, 0), toward: forward, lowerBack, "spine")
+        add(J.chest, J.spine, at: v(0, chestY, 0), end: v(0, neckY, 0), toward: forward, upperBack, "chest")
         add(J.neck, J.chest, at: v(0, neckY, 0), end: v(0, headY, 0), toward: forward, neck, "neck")
         add(J.head, J.neck, at: v(0, headY, 0), end: v(0, headY + Proportions.crownAboveHeadJoint, 0), toward: forward,
             neck, "head")
@@ -35,7 +38,7 @@ nonisolated extension Mannequin {
             add(J.clavicle(side), J.chest, at: v(s * 0.1, neckY - 0.12, 0.04), end: shoulder, toward: up,
                 limits((-10, 30), (-20, 20), nil, mirrored: m), "shoulder" + r)
             add(J.shoulder(side), J.clavicle(side), at: shoulder, end: elbow, toward: forward,
-                limits((-50, 180), (-30, 180), (-90, 90), mirrored: m), "upperArm" + r)
+                limits((-50, 180), (-45, 180), (-90, 90), mirrored: m), "upperArm" + r)
             add(J.elbow(side), J.shoulder(side), at: elbow, end: wrist, toward: forward,
                 limits((0, 150), nil, (-90, 90), mirrored: m), "lowerArm" + r)
             let palmar = Vec3(-s, 0, 0)
