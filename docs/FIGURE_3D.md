@@ -329,7 +329,8 @@ Yes, through the normal machinery, in two stages:
    whose 3D picture is not ready yet is simply a not-yet-baked frame: the timeline's bake bar shows it, and
    playback is visibly stale until it catches up (RENDER.md §2.10, unchanged).
 
-Cost (INFERRED; E4 measures):
+Cost (INFERRED; E4 measured a 5000² picture at ~180–230 ms on the Mac's GPU through the simulator, Debug — over the
+estimate below; the iPad 9 is not measured: PERFORMANCE.md §41):
 - **Render**: one 5000² picture is 20–60 ms of GPU and read-back on an iPad 9. The comparator: one Metal composite
   at 2048² has a fixed cost of **7.3 ms** per call (MEASURED, PERFORMANCE.md "per-composite intercept", iPad 9
   Release).

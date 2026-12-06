@@ -3096,3 +3096,33 @@ twelve times (81 s of a core) before it landed (BUGS.md).
 **The install gate (Release, `tools/playcheck.sh`, GREEN, MEASURED Dec 6):** after its routine and a hide and show of a
 layer, 48 live pairs had walked 137 layer pictures (2.9 a pair for 5 layers; the gate asserts at most 5), the hide's
 bars settled in 1.1 s, app peak 1,137 MiB.
+
+## 41. The 3D Metal backend's cost — FIGURE_3D E4 (2026-12-06)
+
+`Engine3DMetalRendererLogicTests.testTheCostOfARender` (attachment `e4-cost`, never asserted): the q12 mannequin (run
+pose, smooth look, shaded, 27,048 triangles) through E2 (CPU) and E4 (Metal), 4× MSAA, each E4 row the best and median
+of three renders after one warm-up. **Debug build, the Mac's iPad 9 simulator, one run, the Mac loaded (36 % CPU idle at
+the start).** The simulator renders on the **host's GPU** (it reports "Apple iOS simulator GPU", memoryless attachments)
+and reads the **host's 16 GiB**, so its own tile is 2048²; the "1024²" rows force the tile the iPad 9's 3 GiB gives.
+
+| render | tiles | best / median | slowest tile (checkpoint gap) | admitted peak |
+|---|---|---|---|---|
+| E2 1080×810 | — | 2,339 ms (one) | — | — |
+| E4 1080×810, own tile | 1 | 19.9 / 23.4 ms | 14.6 ms | 14.4 MiB |
+| E4 1080×810, 1024² | 2 | 21.5 / 21.7 ms | 11.2 ms | 13.9 MiB |
+| E4 5000², own tile | 9 | 209.3 / 211.2 ms | 74.7 ms | 144.4 MiB |
+| E4 5000², 1024² | 25 | 181.7 / 230.3 ms | 48.4 ms | 108.4 MiB |
+
+All MEASURED as above. What they say, and what they do not:
+- **The peaks are exact** (they are the ledger's arithmetic — picture + geometry + one tile — not a timing): a 5000²
+  render is admitted at 108 MiB with the iPad 9's tile.
+- **E4 is ~100× E2 at 1080×810 here**, but E2's figure is Debug (−Onone) Swift: the Mac's −O figure is ~80 ms
+  (FIGURE_3D §10's E2 row). Debug inflates E4's CPU part too (the hull offsets, `Core/Outline.swift`, ~10 ms of a
+  1080×810 render at −O on the Mac); the shaders are compiled the same in Debug and Release.
+- **A 5000² picture costs ~180–230 ms on this Mac's GPU, not FIGURE_3D §4.4's INFERRED 20–60 ms on an iPad 9.** It is
+  background R3 work (the bake absorbs it; §4.4's 120-identity animation becomes ~25 s of background render at these
+  rates, INFERRED), and the checkpoint gap at the iPad's tile (≤ 48 ms) stays under R1's 100 ms on this machine.
+- **The iPad 9 is not measured.** Its A13 GPU is slower than the host's, so its 5000² render and its tile gap are
+  INFERRED **higher** than the rows above, by an unmeasured factor; whether the 1024² tile still keeps the gap under
+  100 ms there is open. **Pending:** a Release run of this test (the CPU share at −O) and an iPad 9 run (the device
+  figure, and whether its GPU reports memoryless) — both outside E4's own-class gate.
