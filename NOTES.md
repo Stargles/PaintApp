@@ -1,75 +1,81 @@
-# NOTES — TODO 11 Liquify L4–L6 (worker hand-off, delete before merge)
+# NOTES — TODO 11 Liquify L4–L6, second successor's hand-off (delete before merge)
 
 ## 1. Goal and done-bar
-Brief: build LIQUIFY.md §8 steps L4 (lift as a tiled R1 replay with per-tile checkpoints; notice names the cause),
-L5 (nib ring), L6 (gates: playcheck assertion, scheduler trace assertion, device bench). Per step: mutation-checked
-logic tests, a UI test driving it the artist's way, per-tick and lift cost MEASURED (iPad 9 sim, Release, CPU idle
-recorded), fast tier Debug + Release green (xcresult count = static `func test` count), Liquify/Puppet/Move UI
-classes green, pbxproj dup-id check `[]`, LIQUIFY.md + TODO 11 updated (prune). Commit on `tmp/dec6-liq4`, no merge,
-no push. Evidence in `~/PaintWork/dec6-liq4-evidence/` (2–3 screenshots for the owner). Report to the orchestrator.
+Brief (Dec 6): (1) owner's ruling — a stroke started while a raster lift computes is drawn at once and lands after
+it, never refused; live picture shows it over the lifted result; undo = Liquify step then stroke step; main never
+waits; logic test + UI test (liquify, lift, draw at once, both land, undo twice). (2) mutation checks; Release lift
+bench (`LiquifyBench.testTiledLiftAt5000Squared`, `TEST_RUNNER_PAINTAPP_BENCH=1`, iPad 9 sim, CPU idle noted; fix the
+whole-canvas flatten only if it dominates and the fix is small); fast tier Debug + Release (xcresult count = static
+`func test` count); UI classes LiquifyUITests, LiquifyRasterUITests, Puppet*, Move*; `tools/playcheck.sh <udid>`;
+pbxproj dup check `[]`; LIQUIFY.md + TODO 11 updated (prune); 2–3 screenshots in `~/PaintWork/dec6-liq4-evidence/`.
+(3) rebase on origin/main, delete NOTES.md, commit. **No merge, no push.** Report: what changed, gate counts, measured
+costs, screenshot paths.
 
 ## 2. State
-Worktree `~/PaintWork/PaintApp-dec6-liq4`, branch `tmp/dec6-liq4` off `aae8f869`. See `git log origin/main..`.
-Own simulator: UDID in `~/PaintWork/dec6-liq4-udid` (iPad 9, "dec6-liq4") — delete it when done.
-Logs: `~/PaintWork/dec6-liq4-evidence/` (build-debug.log, logic1.log).
+Worktree `~/PaintWork/PaintApp-dec6-liq4`, branch `tmp/dec6-liq4`, head `7cde7a73` (+ this NOTES commit). Simulator:
+UDID in `~/PaintWork/dec6-liq4-udid` (iPad 9 "dec6-liq4"; delete when done). Logs: `~/PaintWork/dec6-liq4-evidence/`.
+**Running when I stopped:** a background run queued on simlock (both slots held by other sessions; the machine was
+0.7 % idle): the two new UI tests → `~/PaintWork/dec6-liq4-evidence/run-ruling4.log` (it builds the committed tree).
+Results so far: Debug `LiquifyRasterLogicTests` 28/28 green incl. the new
+`testAStrokeDrawnDuringTheLiftLandsAfterItAndUndoTakesItThenTheLiquify` (run-ruling1.log). The brush UI test FAILED
+twice before the display fix in `7cde7a73` (stroke invisible after pen-up; no notice; tool switch + stroke were
+within the 4 s hold) — the fix is unverified until run-ruling4.log reads.
+pbxproj dup check `[]`, check-ui-identifiers / check-ui-helpers clean (at `7cde7a73`, no pbxproj change on branch).
 
 ## 3. Decisions and why
-- **L4 lift = map once, then per-tile resample** (`CelPixelSnapshot.liquified(by:through:engine:isCancelled:)` →
-  `.unchanged/.moved(RasterSource)/.cancelled/.refused/.failed`). The map cannot be built per output tile: L2's
-  batch-read rule (§8.1) makes batch k read the map batch k−1 wrote, anywhere in the batch's union. So: fill the whole
-  sparse map (`LiquifyDabs.fill`, GPU else CPU), flatten the tiers once into the new canvas (the one canvas allocation
-  the commit needed anyway), resample each *written* map tile (`WarpMap.sourceBounds(of:)` = the source it reads),
-  checkpoint `isCancelled` between tiles, hold the moved tiles and write them only after all are made (a tile's source
-  can lie under another tile — a grab carries ink across tile edges).
-- Deleted whole: `CelPixelSnapshot.Patch`, `liquified(by:in:…)`, `committing`, the `patch` field/param of
-  `CelContentPicture` (every caller passed nil), `LiquifyProcedure.window/backingWindow`, `LiquifyDabs.picture` /
-  `referencePicture` (moved to `LiquifyGrabLogicTests.swift` as a test-only extension — no product caller left).
-- **Cancel**: `HeldLiquify.liftCancel` (a `CancelToken`), set by `takeBackLiquify` (Undo mid-lift); the lane job's
-  own scheduler token is discarded by `LatestWins`, hence our own.
-- **Notice names the cause**: new `CanvasNotice.Kind.liquifyNeedsMemory` ("Not enough memory for Liquify on this
-  screen — nothing was changed…"), raised when `LiquifyLive.prepare` is refused (`wasRefused`) or the lift answers
-  `.refused`. Unreadable pixels keep `.drawingSourceUnavailable`.
-- **L5 was already built in L3** (§8.2, `updateNibRing`); L5 here = §9.4's proof added to
-  `LiquifyRasterUITests.testColdRasterPaint…`: ring pixels seen around the held finger at the dab's size, trace
-  diameter = dab × screen scale ±1.5, no ring pixels after lift.
-- **L6 playcheck**: a Liquify grab on the end point of frame 5's stroke (vector Liquify moves points only, and the
-  seeded strokes are two-point lines — grab an end point), asserts ink at the lift point and no new `liquify*` entry
-  in `r1lateBy:`; the routine's final no-notice check covers `liquifyNeedsMemory`.
-- Owner-facing choice left open by the spec, picked simplest: **a new gesture while the lift computes stays refused
-  out loud** (no input queue). Report it for the owner to confirm.
+- **Scope: raster-layer strokes (brush and eraser).** `CanvasView.prepareStroke` passes `strokeBehindLift` for
+  `.raster` layers only. Vector-layer strokes and a second Liquify during a lift stay refused out loud: a vector stroke
+  registers at pen-up and Mode 3 cuts during the drag (either breaks the Liquify's `celIdentity` check → Liquify
+  dropped); a second Liquify needs the first's lifted pixels as source. **Owner question for the report.**
+- **The commit waits, not the stroke**: `commitRasterStroke` → `holdWaitingStroke` (picture in `unlandedInk` at
+  `UnlandedInk.Picture.landsByID` = Int.max, removed by `remove(id:)`) + `CanvasManager.landAfterLiquify` (FIFO in
+  `liquifyEndWaiters`; `landingsBehindLiquify` counts). Landing resolves the cel's raster **from the model** (the
+  Liquify swaps the raster object) and the tool captured at pen-up; `landRasterStroke` split out of
+  `commitRasterStroke`; `registerRasterUndo` takes `tool`. `onStrokeEnded` at landing only when the view has no live or
+  waiting stroke (keeps the host live/unblanked meanwhile).
+- **Undo with strokes waiting queues behind them** (`takeBackLiquify`): #1 stroke, #2 Liquify. None waiting → old
+  take-back with cancel.
+- **Tool switch during a lift passes** (`commitAllInteractiveState` early `true` while lifting) — otherwise tapping the
+  brush after a Liquify was itself refused (found reading TopToolbar).
+- **Display**: Liquify held surface now inserted beneath `heldInkView` (`presentHeldEdit`; the held-*derivation* surface
+  is unchanged). `UnlandedInk.displayPlan(placement:coveringPaths:heldEdit:)`: the edit hole covers only pictures that
+  wait on a base, not `landsByID` ones; returns `heldEditHole` (newer replacements) → `punchHeldEdit` masks the surface
+  (mask mapped into the surface layer's own space: it is positioned at the window origin and scaled by 1/scale).
+- **Eraser backdrop**: `prepareStroke`'s third value is now `CelContentPicture?`; `CanvasView.eraserBackdrop` uses the
+  held Liquify frame during a lift on that layer (unposed only); `installContent` rebases a live scratch when the raster
+  object changes (`StrokeScratch.rebase`, `role` now `private(set) var`). `.rendered(image)` now draws into `window`
+  (the one old caller passed a full-canvas window — same pixels).
+- **UI-test hook** `-uiTestHoldLiquifyLift <s>` read from UserDefaults inside `#if targetEnvironment(simulator)` in
+  `commitLiquify`'s lane job (no new file → no pbxproj edit).
+- Bench: `testTiledLiftAt5000Squared` now also prints `cancelledBeforeFlattenMs` (map only). Flatten + one tile ≈
+  `cancelledAfterFirstTileMs − cancelledBeforeFlattenMs`.
 
-## 4. Dead ends (and first results)
-- First logic run (logic1.log, 89 tests, 87 green): `testTheLiftLandsWhereTheLivePictureShowedIt` green — lift dot
-  1041.008 vs live 1041.0 (canvas pt); with the wall, nothing past it (both live and lift squeeze the dot away, §8.2).
-- GPU tiled lift vs the CPU *reference* differed by 213 levels at a few texels of a hard 100-pt push: the known
-  squeezed-band aliasing (§8.1), not tiling — the test now asserts GPU tiled == GPU whole picture exactly, and fewer
-  than 0.1 % of texels off the reference by > 2. CPU tiled == CPU reference exactly (push, twirl).
-- `testALiftRefused…`: XCTest garbled its thrown error into a bogus "library.json" Cocoa error ("Exception attempting
-  to serialize sanitized error"). Real cause: `RasterResidency.admit` asks `makeRoom` on *every* allocation, so
-  `makeRoom: { _ in false }` refuses even the source. Now a valve: open while the source is made, shut before the lift.
-- The tiled test took 278 s in Debug with CPU checks on all four modes; now CPU only for push and twirl.
+## 4. Dead ends
+- Brush UI test v1/v2: stroke invisible after pen-up — the held Liquify surface sat above `heldInkView` and its hole
+  clipped all held ink. Fixed in `7cde7a73` (not yet seen green).
+- Don't stack `until` waiters on one log (I did; stopped them). Foreground waits cap at 600 s.
 
-## 5. Live hypotheses / open problems
-- The lift's dominant raster cost is probably the whole-canvas CG flatten (95 MiB at 5000²), not the tiles. If the
-  bench shows it over 100 ms, a single-tier cel could copy the lease's bytes instead of a CG draw. MEASURE first
-  (`LiquifyBench.testTiledLiftAt5000Squared`, `TEST_RUNNER_PAINTAPP_BENCH=1`, Release).
-- GPU waits (`waitUntilCompleted`) on the lift lane per tile — rule 1 is main only; §4's "lane holds no R1 slot while
-  the GPU runs" is still open (LatestWins has no async-completion job).
-- `testUndoDuringTheLiftCancelsTheReplayAndNothingLands` may race (the lift may finish before the take-back); it
-  asserts the token and the outcome, not that a tile was skipped.
+## 5. Open / hypotheses
+- Eraser UI test (`testAnEraseWhileTheLiftComputes…`) is new and unrun; tolerances (≤3 probe differences) are guesses.
+- `punchHeldEdit` mask is applied only when `showHeldInk` recomputes; a surface re-placement while a hole is up would
+  leave it stale (only reachable with a live eraser over a *live* Liquify — impossible).
+- Predecessor's: GPU `waitUntilCompleted` per tile on the lift lane (rule 1 is main only; §4 R1-slot point still open).
+  `testUndoDuringTheLiftCancelsTheReplayAndNothingLands` may race.
 
 ## 6. Gotchas
-- Build only from `~/PaintWork`; xcodebuild needs the sandbox disabled. Machine was 0 % idle (other workers):
-  a Debug build took ~15 min.
-- `PaintSoftwareUITests` compiles app sources, so UI tests may use `StrokeGeometry`, `BrushLibrary`, `ToolProfiles`.
-- `paperRect(in:)` default canvas 2048 is fine for any square canvas.
+- Build only from `~/PaintWork`; xcodebuild needs the sandbox disabled. simlock is not FIFO; other sessions held both
+  slots for 1 h+. Export xcresult attachments: `xcrun xcresulttool export attachments --path <xcresult> --output-path
+  <dir>` then read `manifest.json` for names.
+- `PaintUITestCase.drawLine` uses the current tool; `toolbar.brushButton` / `toolbar.eraserButton` select tools.
 
 ## 7. Next step
-Status: Debug logic classes LiquifyLogic, LiquifyRasterLogic, LiquifyLiveLogic, LiquifyGrabLogic, WarpMapLogic and the
-4096 residency test are all green (logic1–3.log; tiled test prints `LIQUIFY TILED LIFT … mapTiles=2`). Nothing else
-was run: no mutation checks, no Release, no bench, no fast tier, no UI classes, no playcheck, no docs.
-First: mutation-check the new assertions
-(write tiles immediately in `liquified` → `testTheTiledLiftIsTheReferencePictureAcrossTileEdges` red; shrink
-`sourceBounds` by 1 → red; drop `held.liftCancel.cancel()` → undo test red; drop `updateNibRing(at: nil)` at lift →
-raster UI test red). Then Release bench, fast tier Debug+Release, UI classes LiquifyUITests, LiquifyRasterUITests,
-Puppet*, Move*, playcheck (`tools/playcheck.sh <udid>`), docs.
+1. Read `run-ruling4.log` (and the xcresult attachments) — if the brush test is still red, find out why with temporary
+   NSLogs + `xcrun simctl spawn <udid> log show --last 10m --predicate 'eventMessage CONTAINS "X"'`.
+2. Mutation checks (commit first): `takeBackLiquify` queue branch removed → logic test red; `landAfterLiquify` runs the
+   landing at once → red; `prepareCanvasEdit` refuses `strokeBehindLift` → red; no `holdWaitingStroke` → brush UI red;
+   no `punchHeldEdit` → eraser UI red; plus predecessor's list (tiles written immediately in `liquified` →
+   `testTheTiledLiftIsTheReferencePictureAcrossTileEdges` red; `sourceBounds` shrunk by 1 → red; drop
+   `held.liftCancel.cancel()` → undo test red; drop `updateNibRing(at: nil)` at lift → raster UI test red).
+3. Release bench, fast tier Debug + Release, UI classes, playcheck, fill LIQUIFY.md §8.3 "FILL" + TODO 11 text
+   (replace "(the branch refuses it; change that)"), screenshots (`liquify-stroke-during-lift`, `liquify-erase-during-lift`
+   attachments are good candidates), rebase, delete this file, commit.
