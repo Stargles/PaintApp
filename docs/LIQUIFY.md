@@ -385,9 +385,15 @@ must merge first; L5 needs nothing else and can go any time.
     (`StrokeScratch.rebase`).
   - **Not covered (refused out loud as before):** a stroke on a vector layer (its geometry registers at pen-up, and a
     cutting eraser writes during the drag), and a second Liquify (its source is the first one's lifted pixels).
-  - UI tests hold the lift with `-uiTestHoldLiquifyLift <seconds>` (simulator only).
+  - UI tests hold the lift with `-uiTestHoldLiquifyLift <seconds>` (simulator only), and compare reads as ink per probe
+    row: a probe row on an anti-aliased edge's step reads that edge a pixel either way from read to read (MEASURED: two
+    identical screenshots, eight probes flipped on one row).
 - **The nib ring's proof (L5)**: `LiquifyRasterUITests`' cold raster test sees the ring around the held finger at the
-  dab's size, the trace's diameter = dab × screen scale ± 1.5, and no ring after the lift.
+  dab's size, the trace's diameter = dab × screen scale ± 1.5, and no ring after the lift. Its probes are centred in
+  the app's landscape points: `XCUICoordinate.screenPoint` is in the device's portrait frame, and probes around it read
+  another part of the screenshot (the ring check failed on every run until Dec 6). The after-lift check holds even with
+  the ring's hide removed (MEASURED: mutant green; something else takes the ring down at the lift), so it proves the
+  outcome, not `updateNibRing(at: nil)`.
 - **Playcheck (L6)**: a grab on the end point of frame 5's stroke; ink at the lift point, no new `liquify*` entry in
   `r1lateBy:`, and the routine's closing no-notice check covers `liquifyNeedsMemory`.
 - **Lift cost at 5000² — MEASURED**: FILL.
