@@ -343,7 +343,7 @@ final class TopBarMenusUITests: PaintUITestCase {
             XCTAssertTrue(profile.matching(NSPredicate(format: "label BEGINSWITH %@", "disk ")).firstMatch
                 .waitForExistence(timeout: 5), "the profiler's last line is up \(name)")
             let window = app.windows.firstMatch.frame
-            let lines = [app.descendants(matching: .any)["perfHUD.stats"]] + profile.allElementsBoundByIndex
+            let lines = app.staticTexts.matching(identifier: "perfHUD.stats").allElementsBoundByIndex + profile.allElementsBoundByIndex
             for line in lines {
                 XCTAssertGreaterThan(line.frame.minX, toggle.frame.maxX,
                                      "\(name): the readout's \(line.label) at \(line.frame) is over the side rail")
