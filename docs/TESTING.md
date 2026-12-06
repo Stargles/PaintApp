@@ -132,7 +132,7 @@ refusal with no notice). For any change with a visible surface:
     `pgrep -x xcodebuild` first; if one is live, wait or use a device of your own, deleted afterwards:
 
     ```bash
-    UDID=$(xcrun simctl create "<slug>" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB \
+    UDID=$(xcrun simctl create "<slug>" com.apple.CoreSimulator.SimDeviceType.iPad-9th-generation \
       com.apple.CoreSimulator.SimRuntime.iOS-26-5) && xcrun simctl boot "$UDID"
     # ... run with -destination "platform=iOS Simulator,id=$UDID" ...
     xcrun simctl delete "$UDID"
