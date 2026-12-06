@@ -174,7 +174,9 @@ enum ProjectStore {
         return destination
     }
 
-    /// **Deleting a folder trashes the projects in it one by one, then removes the empty shell.**
+    /// **Deleting a folder trashes the projects in it one by one, then removes the empty shell.** A film
+    /// filed anywhere inside goes to Recently Deleted the same way (`FilmStore`), so the shell can empty;
+    /// the count and the message are about projects, the artist's canvases.
     ///
     /// A refused move leaves its original package and folder available. Successful moves stay in
     /// Recently Deleted even if another move or the empty-shell removal refuses; the error reports
@@ -183,13 +185,17 @@ enum ProjectStore {
     static func deleteFolder(at url: URL) throws -> Int {
         try serializingPackageMutation {
             let packages: [URL]
-            do { packages = try ProjectBackupManager.projectPackages(in: url) }
+            do {
+                packages = try ProjectBackupManager.projectPackages(in: url)
+                    + ProjectBackupManager.projectPackages(in: url, pathExtension: ProjectBackupManager.filmExtension)
+            }
             catch {
                 throw FolderError.failed("The folder could not be checked completely. No projects were moved.")
             }
             var moved = 0, refused = 0
             for package in packages {
-                if ProjectBackupManager.moveToTrash(package, tag: "deleted") != nil { moved += 1 }
+                let isProject = package.pathExtension == ProjectBackupManager.projectExtension
+                if ProjectBackupManager.moveToTrash(package, tag: "deleted") != nil { moved += isProject ? 1 : 0 }
                 else { refused += 1 }
             }
             let summary = "Moved \(moved) project\(moved == 1 ? "" : "s") to Recently Deleted."

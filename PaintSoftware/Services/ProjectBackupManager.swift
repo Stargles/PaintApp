@@ -77,6 +77,16 @@ nonisolated enum ProjectBackupManager {
 
     // MARK: - Walking the tree
 
+    /// **The package types the library holds**: a project (one canvas — a shot) and a folder's film
+    /// (`FilmStore`, FILM_AND_SOUND.md §2.6). Both are directories, and neither is a folder the artist
+    /// made: no walker descends into one, and `subfolders` never lists one as a folder tile.
+    static let projectExtension = "paintproj"
+    static let filmExtension = "paintfilm"
+
+    static func isPackage(_ url: URL) -> Bool {
+        url.pathExtension == projectExtension || url.pathExtension == filmExtension
+    }
+
     /// **Every project package under `Projects/`, however deeply the artist has filed it** — TODO
     /// (36)'s sub-folders, seen from the safety net's side.
     ///
@@ -96,15 +106,20 @@ nonisolated enum ProjectBackupManager {
     /// (36)'s last line. A trash entry is filed under the same folder path its project had, so the
     /// two trees have exactly one shape between them and exactly one walker for it.
     static func allProjectPackages(in directory: URL? = nil) -> [URL] {
-        let root = directory ?? projectsDirectory
+        allPackages(in: directory ?? projectsDirectory, pathExtension: projectExtension)
+    }
+
+    /// Every package of one type under `directory`, the same tolerant walk (a film's is
+    /// `filmExtension`).
+    static func allPackages(in directory: URL, pathExtension: String) -> [URL] {
         guard let items = try? FileManager.default.contentsOfDirectory(
-                at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
+                at: directory, includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
         var out: [URL] = []
         for item in items {
-            if item.pathExtension == "paintproj" {
+            if item.pathExtension == pathExtension {
                 out.append(item)
-            } else if isDirectory(item), !item.lastPathComponent.hasPrefix(".") {
-                out.append(contentsOf: allProjectPackages(in: item))
+            } else if !isPackage(item), isDirectory(item), !item.lastPathComponent.hasPrefix(".") {
+                out.append(contentsOf: allPackages(in: item, pathExtension: pathExtension))
             }
         }
         return out
@@ -116,7 +131,7 @@ nonisolated enum ProjectBackupManager {
         guard let items = try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
         return items.filter {
-            $0.pathExtension != "paintproj" && !$0.lastPathComponent.hasPrefix(".") && isDirectory($0)
+            !isPackage($0) && !$0.lastPathComponent.hasPrefix(".") && isDirectory($0)
         }
         .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
     }
@@ -233,6 +248,7 @@ nonisolated enum ProjectBackupManager {
         ProjectPackageLayout.tidyEveryProject()
 
         purgeExpiredTrash()
+        FilmStore.purgeExpiredTrash()
         pruneToSizeCap()
     }
 
@@ -253,7 +269,7 @@ nonisolated enum ProjectBackupManager {
         for url in urls {
             if url.lastPathComponent.hasPrefix(".saving-") {
                 try? fm.removeItem(at: url)
-            } else if url.pathExtension != "paintproj", !url.lastPathComponent.hasPrefix("."),
+            } else if !isPackage(url), !url.lastPathComponent.hasPrefix("."),
                       isDirectory(url) {
                 cleanupStaleSaveDirectories(in: url)
             }
@@ -327,7 +343,7 @@ nonisolated enum ProjectBackupManager {
             guard validator(url), let id = manifestID(at: url) else { continue }
             let dir = backupsDirectory(projectID: id)
             writeOriginMarker(directory: dir, projectFileName: url.lastPathComponent)
-            let slot = uniqueSlotURL(directory: dir, prefix: "preupdate-\(sig)")
+            let slot = uniqueSlotURL(directory: dir, prefix: "preupdate-\(sig)", pathExtension: projectExtension)
             guard cloneItem(at: url, to: slot) else {
                 try? FileManager.default.removeItem(at: slot)
                 return false
@@ -366,7 +382,10 @@ nonisolated enum ProjectBackupManager {
         case rolling
     }
 
-    static let rollingSlotName = "before-last-save.paintproj"
+    static let rollingSlotName = rollingSlotFileName(pathExtension: projectExtension)
+
+    /// The rolling slot for a package of `pathExtension` — a film's is `before-last-save.paintfilm`.
+    static func rollingSlotFileName(pathExtension: String) -> String { "before-last-save.\(pathExtension)" }
 
     /// Stashes the current on-disk package into the restore point `stash` names (a rename — free)
     /// and frees `projectURL` for the freshly staged package. Returns false only if the old package
@@ -379,9 +398,9 @@ nonisolated enum ProjectBackupManager {
         let slot: URL
         switch stash {
         case .sessionStart:
-            slot = uniqueSlotURL(directory: dir, prefix: "auto")
+            slot = uniqueSlotURL(directory: dir, prefix: "auto", pathExtension: projectURL.pathExtension)
         case .rolling:
-            slot = dir.appendingPathComponent(rollingSlotName)
+            slot = dir.appendingPathComponent(rollingSlotFileName(pathExtension: projectURL.pathExtension))
             // The previous rolling stash goes before the live package moves, never after: a kill
             // between the two lines loses a restore point, and the other order would lose the
             // project.
@@ -400,11 +419,11 @@ nonisolated enum ProjectBackupManager {
         guard FileManager.default.fileExists(atPath: projectURL.path) else { return }
         let dir = backupsDirectory(projectID: projectID)
         writeOriginMarker(directory: dir, projectFileName: projectURL.lastPathComponent)
-        _ = cloneItem(at: projectURL, to: latestSnapshotURL(directory: dir))
+        _ = cloneItem(at: projectURL, to: latestSnapshotURL(directory: dir, pathExtension: projectURL.pathExtension))
     }
 
-    static func latestSnapshotURL(directory: URL) -> URL {
-        directory.appendingPathComponent("latest.paintproj")
+    static func latestSnapshotURL(directory: URL, pathExtension: String = projectExtension) -> URL {
+        directory.appendingPathComponent("latest.\(pathExtension)")
     }
 
     /// A fresh slot for a save that must **not** touch the live project package.
@@ -422,7 +441,7 @@ nonisolated enum ProjectBackupManager {
     static func unsavedChangesSlotURL(projectURL: URL, projectID: UUID) -> URL {
         let dir = backupsDirectory(projectID: projectID)
         writeOriginMarker(directory: dir, projectFileName: projectURL.lastPathComponent)
-        return uniqueSlotURL(directory: dir, prefix: "unsaved")
+        return uniqueSlotURL(directory: dir, prefix: "unsaved", pathExtension: projectExtension)
     }
 
     /// The slots that carry their own date: one per session (`auto-`), per app update (`preupdate-`)
@@ -438,7 +457,7 @@ nonisolated enum ProjectBackupManager {
         let fm = FileManager.default
         guard let urls = try? fm.contentsOfDirectory(at: backupsDirectory(projectID: id), includingPropertiesForKeys: nil) else { return }
         let slots = urls.filter { url in
-            url.pathExtension == "paintproj" && datedSlotPrefixes.contains { url.lastPathComponent.hasPrefix($0) }
+            isPackage(url) && datedSlotPrefixes.contains { url.lastPathComponent.hasPrefix($0) }
         }
         let kept = VersionRetention.keep(
             slots.map { VersionRetention.Version(id: $0.deletingPathExtension().lastPathComponent, date: slotDate($0)) },
@@ -589,9 +608,10 @@ nonisolated enum ProjectBackupManager {
         let fm = FileManager.default
         let directory = trashFolder(mirroring: url.deletingLastPathComponent())
         let base = url.deletingPathExtension().lastPathComponent
-        var candidate = directory.appendingPathComponent("\(base)__\(tag)__\(timestampString()).paintproj")
+        let ext = url.pathExtension
+        var candidate = directory.appendingPathComponent("\(base)__\(tag)__\(timestampString()).\(ext)")
         if fm.fileExists(atPath: candidate.path) {
-            candidate = directory.appendingPathComponent("\(base)__\(tag)__\(timestampString())-\(UUID().uuidString.prefix(4)).paintproj")
+            candidate = directory.appendingPathComponent("\(base)__\(tag)__\(timestampString())-\(UUID().uuidString.prefix(4)).\(ext)")
         }
         return (try? fm.moveItem(at: url, to: candidate)).map { candidate }
     }
@@ -710,7 +730,7 @@ nonisolated enum ProjectBackupManager {
 
     static func pruneEmptyFolders(under directory: URL) {
         guard let items = try? ProjectFileTree.children(of: directory) else { return }
-        for item in items where item.pathExtension != "paintproj"
+        for item in items where !isPackage(item)
             && (try? ProjectFileTree.entry(at: item)) == .directory {
             pruneEmptyFolders(under: item)
             _ = item.withUnsafeFileSystemRepresentation { path -> Int32 in
@@ -754,15 +774,15 @@ nonisolated enum ProjectBackupManager {
         try Set(projectPackages(in: directory).map { try projectID(at: $0) })
     }
 
-    static func projectPackages(in directory: URL) throws -> [URL] {
+    static func projectPackages(in directory: URL, pathExtension: String = projectExtension) throws -> [URL] {
         var packages: [URL] = []
         for item in try ProjectFileTree.children(of: directory) where !item.lastPathComponent.hasPrefix(".") {
             let entry = try ProjectFileTree.entry(at: item)
-            if item.pathExtension == "paintproj" {
+            if item.pathExtension == pathExtension {
                 guard entry == .directory else { throw CocoaError(.fileReadCorruptFile) }
                 packages.append(item)
-            } else if entry == .directory {
-                packages.append(contentsOf: try projectPackages(in: item))
+            } else if entry == .directory, !isPackage(item) {
+                packages.append(contentsOf: try projectPackages(in: item, pathExtension: pathExtension))
             }
         }
         return packages
@@ -1021,13 +1041,13 @@ nonisolated enum ProjectBackupManager {
         return total
     }
 
-    private static func uniqueSlotURL(directory: URL, prefix: String) -> URL {
+    private static func uniqueSlotURL(directory: URL, prefix: String, pathExtension: String) -> URL {
         let fm = FileManager.default
         let base = "\(prefix)-\(timestampString())"
-        var candidate = directory.appendingPathComponent("\(base).paintproj")
+        var candidate = directory.appendingPathComponent("\(base).\(pathExtension)")
         var n = 2
         while fm.fileExists(atPath: candidate.path) {
-            candidate = directory.appendingPathComponent("\(base)-\(n).paintproj")
+            candidate = directory.appendingPathComponent("\(base)-\(n).\(pathExtension)")
             n += 1
         }
         return candidate
@@ -1088,7 +1108,7 @@ nonisolated enum ProjectBackupManager {
     }
 
     /// "<base>__<tag>__<yyyyMMdd-HHmmss>" -> (base, tag, date). The base may itself contain "__".
-    private static func parseTrashName(_ name: String) -> (base: String, tag: String, date: Date)? {
+    static func parseTrashName(_ name: String) -> (base: String, tag: String, date: Date)? {
         guard let regex = try? NSRegularExpression(pattern: "^(.*)__([a-z]+)__([0-9]{8}-[0-9]{6})(?:-[0-9A-Fa-f]{4})?$"),
               let match = regex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)),
               match.numberOfRanges == 4,
@@ -1099,7 +1119,7 @@ nonisolated enum ProjectBackupManager {
         return (String(name[baseRange]), String(name[tagRange]), date)
     }
 
-    private static func slotDate(_ url: URL) -> Date {
+    static func slotDate(_ url: URL) -> Date {
         timestampFromName(url.deletingPathExtension().lastPathComponent) ?? fileDate(url)
     }
 
@@ -1114,7 +1134,7 @@ nonisolated enum ProjectBackupManager {
         return parseTimestamp(String(name[range]))
     }
 
-    private static func fileDate(_ url: URL) -> Date {
+    static func fileDate(_ url: URL) -> Date {
         let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
         return (attrs?[.modificationDate] as? Date) ?? Date.distantPast
     }

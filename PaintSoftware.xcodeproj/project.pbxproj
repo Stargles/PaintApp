@@ -7,6 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		352CBC2DBA05248DDE7E34A7 /* PaintSoftware/Models/Film/FilmEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BDAA15E6AFBF2A3FC4DE8FF /* PaintSoftware/Models/Film/FilmEdit.swift */; };
+		F43FF62ACFAA0EE285C709AF /* PaintSoftware/Models/Film/FilmEditOperations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92BF6A72019B65F2E72E7D93 /* PaintSoftware/Models/Film/FilmEditOperations.swift */; };
+		AC4EDDDC5158CC392B41F734 /* PaintSoftware/Models/Film/FilmTimeMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9C3B16CF61EEFAE0F477398 /* PaintSoftware/Models/Film/FilmTimeMap.swift */; };
+		F3B574F80E047ED59D0F31D6 /* PaintSoftware/Models/Film/FilmHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15EDFAED0177D8A9BD77A084 /* PaintSoftware/Models/Film/FilmHistory.swift */; };
+		D96946707E98E9C2439C8FBC /* PaintSoftware/Services/FilmStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4F6C4639B1812AEF50354E /* PaintSoftware/Services/FilmStore.swift */; };
+		9DA0591BDFDE6C8DB209A59B /* PaintSoftware/Services/LibraryIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6F03F98FCE90D89E87E2395 /* PaintSoftware/Services/LibraryIndex.swift */; };
+		B5CBA2006C292C37FC128B89 /* FilmFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9808FDE46372598570ECE866 /* FilmFixtures.swift */; };
+		01E742145941ED17B788C9C5 /* FilmEditLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB29A42D0A6DC4C3AE3117EE /* FilmEditLogicTests.swift */; };
+		724E15239504C93EA6CF0209 /* FilmTimeMapLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E63DAF71E7C0D290011A06B /* FilmTimeMapLogicTests.swift */; };
+		B0423A7E850AC9C51120ABF6 /* FilmHistoryLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B3927B085B42B9F8C0C0687 /* FilmHistoryLogicTests.swift */; };
+		5C40CFBF7F12A8452E61EAD8 /* FilmStoreLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B06D1F597A7B317717F85C4 /* FilmStoreLogicTests.swift */; };
 		218AF975830DE69EA9E6BEA9 /* PaintSoftware/Engine/Audio/SoundClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ED98E014CB14D50DC1F2D48 /* PaintSoftware/Engine/Audio/SoundClip.swift */; };
 		526614132BC54F07F534990D /* PaintSoftware/Engine/Audio/SoundRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C60217573C940F73118799D /* PaintSoftware/Engine/Audio/SoundRing.swift */; };
 		F63DFF2C199F2FFAC00DD9D5 /* PaintSoftware/Engine/Audio/SoundMixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AED340716A6A759AE8C42F8 /* PaintSoftware/Engine/Audio/SoundMixer.swift */; };
@@ -817,6 +828,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0BDAA15E6AFBF2A3FC4DE8FF /* PaintSoftware/Models/Film/FilmEdit.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/Film/FilmEdit.swift; sourceTree = "<group>"; };
+		92BF6A72019B65F2E72E7D93 /* PaintSoftware/Models/Film/FilmEditOperations.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/Film/FilmEditOperations.swift; sourceTree = "<group>"; };
+		D9C3B16CF61EEFAE0F477398 /* PaintSoftware/Models/Film/FilmTimeMap.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/Film/FilmTimeMap.swift; sourceTree = "<group>"; };
+		15EDFAED0177D8A9BD77A084 /* PaintSoftware/Models/Film/FilmHistory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/Film/FilmHistory.swift; sourceTree = "<group>"; };
+		BB4F6C4639B1812AEF50354E /* PaintSoftware/Services/FilmStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Services/FilmStore.swift; sourceTree = "<group>"; };
+		B6F03F98FCE90D89E87E2395 /* PaintSoftware/Services/LibraryIndex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Services/LibraryIndex.swift; sourceTree = "<group>"; };
+		9808FDE46372598570ECE866 /* FilmFixtures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilmFixtures.swift; sourceTree = "<group>"; };
+		AB29A42D0A6DC4C3AE3117EE /* FilmEditLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilmEditLogicTests.swift; sourceTree = "<group>"; };
+		3E63DAF71E7C0D290011A06B /* FilmTimeMapLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilmTimeMapLogicTests.swift; sourceTree = "<group>"; };
+		3B3927B085B42B9F8C0C0687 /* FilmHistoryLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilmHistoryLogicTests.swift; sourceTree = "<group>"; };
+		5B06D1F597A7B317717F85C4 /* FilmStoreLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilmStoreLogicTests.swift; sourceTree = "<group>"; };
 		6ED98E014CB14D50DC1F2D48 /* PaintSoftware/Engine/Audio/SoundClip.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundClip.swift; sourceTree = "<group>"; };
 		1C60217573C940F73118799D /* PaintSoftware/Engine/Audio/SoundRing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundRing.swift; sourceTree = "<group>"; };
 		3AED340716A6A759AE8C42F8 /* PaintSoftware/Engine/Audio/SoundMixer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundMixer.swift; sourceTree = "<group>"; };
@@ -1684,6 +1706,11 @@
 		7DD8CAB96CBC75B388C33457 /* PaintSoftwareUITests */ = {
 			isa = PBXGroup;
 			children = (
+				9808FDE46372598570ECE866 /* FilmFixtures.swift */,
+				AB29A42D0A6DC4C3AE3117EE /* FilmEditLogicTests.swift */,
+				3E63DAF71E7C0D290011A06B /* FilmTimeMapLogicTests.swift */,
+				3B3927B085B42B9F8C0C0687 /* FilmHistoryLogicTests.swift */,
+				5B06D1F597A7B317717F85C4 /* FilmStoreLogicTests.swift */,
 				9EF4BA3DEC9041146002F4E2 /* SoundMediaFakes.swift */,
 				C9AD58E34ED0AAF7EDBAE565 /* SoundClipLogicTests.swift */,
 				E020F7956E41CEE104C27A27 /* SoundMixerLogicTests.swift */,
@@ -2133,6 +2160,12 @@
 		C3D4E5F6001122334455A1B2 /* App sources shared with PaintSoftwareUITests */ = {
 			isa = PBXGroup;
 			children = (
+				0BDAA15E6AFBF2A3FC4DE8FF /* PaintSoftware/Models/Film/FilmEdit.swift */,
+				92BF6A72019B65F2E72E7D93 /* PaintSoftware/Models/Film/FilmEditOperations.swift */,
+				D9C3B16CF61EEFAE0F477398 /* PaintSoftware/Models/Film/FilmTimeMap.swift */,
+				15EDFAED0177D8A9BD77A084 /* PaintSoftware/Models/Film/FilmHistory.swift */,
+				BB4F6C4639B1812AEF50354E /* PaintSoftware/Services/FilmStore.swift */,
+				B6F03F98FCE90D89E87E2395 /* PaintSoftware/Services/LibraryIndex.swift */,
 				6ED98E014CB14D50DC1F2D48 /* PaintSoftware/Engine/Audio/SoundClip.swift */,
 				1C60217573C940F73118799D /* PaintSoftware/Engine/Audio/SoundRing.swift */,
 				3AED340716A6A759AE8C42F8 /* PaintSoftware/Engine/Audio/SoundMixer.swift */,
@@ -2637,6 +2670,17 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				352CBC2DBA05248DDE7E34A7 /* PaintSoftware/Models/Film/FilmEdit.swift in Sources */,
+				F43FF62ACFAA0EE285C709AF /* PaintSoftware/Models/Film/FilmEditOperations.swift in Sources */,
+				AC4EDDDC5158CC392B41F734 /* PaintSoftware/Models/Film/FilmTimeMap.swift in Sources */,
+				F3B574F80E047ED59D0F31D6 /* PaintSoftware/Models/Film/FilmHistory.swift in Sources */,
+				D96946707E98E9C2439C8FBC /* PaintSoftware/Services/FilmStore.swift in Sources */,
+				9DA0591BDFDE6C8DB209A59B /* PaintSoftware/Services/LibraryIndex.swift in Sources */,
+				B5CBA2006C292C37FC128B89 /* FilmFixtures.swift in Sources */,
+				01E742145941ED17B788C9C5 /* FilmEditLogicTests.swift in Sources */,
+				724E15239504C93EA6CF0209 /* FilmTimeMapLogicTests.swift in Sources */,
+				B0423A7E850AC9C51120ABF6 /* FilmHistoryLogicTests.swift in Sources */,
+				5C40CFBF7F12A8452E61EAD8 /* FilmStoreLogicTests.swift in Sources */,
 				218AF975830DE69EA9E6BEA9 /* PaintSoftware/Engine/Audio/SoundClip.swift in Sources */,
 				526614132BC54F07F534990D /* PaintSoftware/Engine/Audio/SoundRing.swift in Sources */,
 				F63DFF2C199F2FFAC00DD9D5 /* PaintSoftware/Engine/Audio/SoundMixer.swift in Sources */,
