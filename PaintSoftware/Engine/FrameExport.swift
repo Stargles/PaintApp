@@ -22,7 +22,7 @@ import UniformTypeIdentifiers
 ///
 /// Every member is a free function over values, so the whole of it runs headless in the logic tier
 /// with no canvas, no baker and no simulator UI.
-enum FrameExport {
+nonisolated enum FrameExport {
 
     // MARK: - How long is this?
 
