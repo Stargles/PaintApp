@@ -442,27 +442,25 @@ extension Array where Element == RenderNode {
         return differing
     }
 
-    /// **Whether Core Animation's flat row of sibling views can still express this tree**, which is
-    /// the containment for the whole of phase 5b rather than an optimisation.
-    ///
-    /// False for every document that could exist before phase 5a, and false is what keeps the live
-    /// canvas on today's exact code path — one host view per layer, `effectiveOpacity(ofLayer:)`
-    /// folded in, no compositor and no cached textures. So §5.2's sandwich is reachable only from
-    /// documents Core Animation was already drawing wrongly, and a document with no blend modes
-    /// anywhere cannot regress no matter what the sandwich does.
+    /// **Whether these nodes, drawn one over another onto transparency, are not the picture they make**
+    /// — whether anything in them blends, grades, masks or buffers. Where nothing does, source-over is
+    /// associative and the band can be composited alone and laid over what is beneath it: what decides
+    /// whether the live hosts sit between two halves (`CanvasManager.liveHostsSitBetweenTheHalves`) and
+    /// whether a stream's host draws plain (`activeStreamNote`).
     ///
     /// **The blend clause is not a restatement of the buffer clause**, which is the easy mistake:
     /// `needsOwnBuffer` is deliberately false for a blending *leaf*, because a leaf blends as it is
-    /// drawn rather than as an assembled composite — and a blending leaf is precisely the case the
-    /// sandwich was built for. Asking only about buffers would answer false for a Multiply layer in
-    /// a flat stack and leave the feature showing nothing again.
+    /// drawn rather than as an assembled composite. Asking only about buffers would answer false for a
+    /// Multiply layer in a flat stack.
     ///
-    /// Visibility is deliberately not consulted. A hidden blending group answers true and buys a
-    /// composite that draws nothing; the alternative is a predicate that flips as the artist toggles
-    /// an eye, swapping the live canvas between two rendering paths mid-session for no visible
-    /// difference.
+    /// **A hidden node answers for nothing** (TODO 190): both compositors skip it whole (`Compositor`,
+    /// `MetalCompositor`: `guard node.isVisible`), so a hidden effect grades nothing and a hidden blend
+    /// blends nothing. Counting it sent the hosts over one picture of the frame
+    /// (`LivePairCut.overHost`) when the owner hid the HSV Shift above his active layer, and the active
+    /// layer was drawn over the layers above it until the bake landed.
     var needsCompositorOnCanvas: Bool {
         contains { node in
+            guard node.isVisible else { return false }
             // The mask clause is the same shape as the blend one and is there for the same reason:
             // Core Animation draws a flat row of hosts and cannot clip one sibling to another, so a
             // masked document that stayed on that path would show the mask nowhere but the
@@ -605,8 +603,7 @@ extension Array where Element == RenderNode {
     /// halves are the ones that reach that gate whole; the bake, the thumbnail and the eyedropper all
     /// go through `StripedCompositor` and are cut to fit instead.
     ///
-    /// **Visibility is not consulted, here or in `uploadableLeafCount`, for the reason
-    /// `needsCompositorOnCanvas` gives for the same choice.** A hidden layer costs the walk nothing,
+    /// **Visibility is not consulted, here or in `uploadableLeafCount`.** A hidden layer costs the walk nothing,
     /// so honouring the flag would be more accurate — and would make toggling an eye re-cut the whole
     /// frame, because what this feeds is the strip and chunk plan. A
     /// number that only moves when the document's *structure* does is worth more than a number that

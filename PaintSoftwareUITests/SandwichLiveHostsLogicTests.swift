@@ -158,6 +158,34 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         XCTAssertFalse(sitsBetween(s))
     }
 
+    /// **A hidden grade or blend above grades and blends nothing** (TODO 190) — both compositors skip a
+    /// hidden node whole — so the hosts sit between the halves, under every layer above them. The owner
+    /// hid the HSV Shift above his active layer and the canvas drew the active layer over the layers
+    /// above it until the bake landed: the cut went over the hosts for an effect nobody could see.
+    func testAHiddenEffectOrBlendAboveKeepsTheHostsBetweenTheHalves() throws {
+        let s = guideStack()
+        s.manager.addValueLayer(effect: .brightnessContrast(.init(brightness: 1.2, contrast: 1.5)))
+        let effect = s.manager.currentLayerIndex
+        s.manager.currentLayerIndex = s.drawing
+        XCTAssertFalse(sitsBetween(s), "PREMISE: a shown effect above sends the hosts over")
+        s.manager.toggleLayerVisibility(layerIndex: effect)
+        XCTAssertTrue(sitsBetween(s), "a hidden effect above grades nothing")
+
+        s.manager.setLayerBlendMode(layerIndex: s.above, to: .multiply)
+        XCTAssertFalse(sitsBetween(s), "PREMISE: a shown blend above sends the hosts over")
+        s.manager.toggleLayerVisibility(layerIndex: s.above)
+        XCTAssertTrue(sitsBetween(s), "a hidden blend above blends nothing")
+
+        // A hidden folder gates its subtree: a blend inside it blends nothing either.
+        s.manager.toggleLayerVisibility(layerIndex: s.above)
+        let folder = try XCTUnwrap(s.manager.addFolder(name: "Shut"))
+        s.manager.layers[s.above].parentFolderID = folder
+        s.manager.currentLayerIndex = s.drawing
+        XCTAssertFalse(sitsBetween(s), "PREMISE: a blend inside a shown folder above sends the hosts over")
+        s.manager.toggleFolderVisibility(folder)
+        XCTAssertTrue(sitsBetween(s), "a blend inside a hidden folder blends nothing")
+    }
+
     /// **Only what is above matters.** A blended or graded layer *below* is in the lower half, which is
     /// composited over the paper exactly; a transformation layer above poses and draws nothing.
     func testWhatIsBelowTheHostsAndAPoseAboveThemDoNotMoveThem() {
