@@ -208,7 +208,7 @@ struct Figure3DPictures {
     }
 
     /// FIGURE_3D H1: each preset (§5.3, owner Q7) on a left hand standing alone — smooth and blocks side
-    /// by side, seen from the thumb side and a little from the palm — then the man's own hands in it, close
+    /// by side, seen from the thumb side and straight at the palm — then the man's own hands in it, close
     /// up, so the figure is seen to hold the same hand.
     static func handPresets(_ folder: URL) throws {
         typealias E = Engine3D
@@ -219,22 +219,27 @@ struct Figure3DPictures {
         var meshes = [E.MeshID: E.Mesh]()
         for blocky in [false, true] { meshes[Hand.meshID(size, .left, blocky: blocky)] = Hand.mesh(size, .left, blocky: blocky) }
         var images = [CGImage](), labels = [String]()
-        for preset in Hand.Preset.allCases {
-            let shape = Hand.Shape(preset)
-            var nodes = lights
-            let yaw: Float = -40, across = E.Vec3(cos(yaw * .pi / 180), 0, -sin(yaw * .pi / 180))
-            nodes.append(E.Node(id: E.NodeID("cam"), camera: E.Camera(pivot: E.Vec3(0, -0.1, 0), yaw: yaw, pitch: 8, distance: 0.8, lens: 50)))
-            for (k, blocky) in [false, true].enumerated() {
-                nodes.append(Hand.node(E.NodeID("hand\(k)"), size, .left, shape: shape, blocky: blocky, material: material,
-                                       placement: E.Placement(position: across * (k == 0 ? -0.1 : 0.1))))
+        // Each preset twice: from the thumb side, smooth and blocks; then straight at the palm, so the
+        // thumb's root and splay can be judged.
+        for (view, yaw, pitch) in [("thumb side", Float(-40), Float(8)), ("palm", -90, 0)] {
+            for preset in Hand.Preset.allCases {
+                let shape = Hand.Shape(preset)
+                var nodes = lights
+                let across = E.Vec3(cos(yaw * .pi / 180), 0, -sin(yaw * .pi / 180))
+                nodes.append(E.Node(id: E.NodeID("cam"), camera: E.Camera(pivot: E.Vec3(0, -0.1, 0), yaw: yaw, pitch: pitch, distance: 0.8, lens: 50)))
+                for (k, blocky) in [false, true].enumerated() {
+                    nodes.append(Hand.node(E.NodeID("hand\(k)"), size, .left, shape: shape, blocky: blocky, material: material,
+                                           placement: E.Placement(position: across * (k == 0 ? -0.1 : 0.1))))
+                }
+                let scene = E.Scene(nodes: nodes, camera: E.NodeID("cam"))
+                let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
+                let image = onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false }))
+                let file = "h1-\(preset.rawValue)\(view == "palm" ? "-palm" : "").png"
+                try write(image, to: folder.appendingPathComponent(file))
+                images.append(image)
+                labels.append("\(preset.rawValue), \(view) — smooth (left), blocks (right)")
+                print(file)
             }
-            let scene = E.Scene(nodes: nodes, camera: E.NodeID("cam"))
-            let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
-            let image = onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false }))
-            try write(image, to: folder.appendingPathComponent("h1-\(preset.rawValue).png"))
-            images.append(image)
-            labels.append("\(preset.rawValue) — smooth (left), blocks (right)")
-            print("h1-\(preset.rawValue).png")
         }
         // The man's hands in point and fist, framed on the right hand from the front.
         for (preset, look) in [(Hand.Preset.point, Mannequin.Look.wooden), (.fist, .smooth)] {
@@ -254,7 +259,7 @@ struct Figure3DPictures {
             labels.append("the man's right hand: \(preset.rawValue), \(look.rawValue)")
             print(file)
         }
-        try write(grid(images, labels: labels, columns: 4, title: "H1 — the hand presets (two-tone)"),
+        try write(grid(images, labels: labels, columns: 5, title: "H1 — the hand presets (two-tone): thumb side, then palm, then on the figure"),
                   to: folder.appendingPathComponent("h1-contact-sheet.png"))
     }
 

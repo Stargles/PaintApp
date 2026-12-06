@@ -177,6 +177,26 @@ final class HandLogicTests: XCTestCase {
         }
     }
 
+    /// Open and relaxed, the thumb splays out from the palm's side: seen straight at the palm it stands
+    /// 40–60° off the index finger, its tip well clear of the index, so the web between them shows.
+    func testAnOpenHandSplaysItsThumb() {
+        let radius = size.fingerRadius * size.unit
+        for side in Hand.Side.allCases {
+            for preset in [Hand.Preset.open, .relaxed] {
+                let bone = bones(size, side, Hand.Shape(preset))
+                let root = bone[Hand.joint(.thumb, 1, side)]!.0, tip = bone[Hand.joint(.thumb, 3, side)]!.1
+                let knuckle = bone[Hand.joint(.index, 1, side)]!.0, indexTip = bone[Hand.joint(.index, 3, side)]!.1
+                // Straight at the palm: drop the palm-normal (x) part.
+                let thumb = E.normalize(E.Vec3(0, tip.y - root.y, tip.z - root.z))
+                let index = E.normalize(E.Vec3(0, indexTip.y - knuckle.y, indexTip.z - knuckle.z))
+                let splay = acos(min(max(E.dot(thumb, index), -1), 1)) * 180 / .pi
+                XCTAssertTrue((40...60).contains(splay), "\(preset) \(side): the thumb \(splay)° off the index")
+                let gap = (1...3).map { distance(tip, bone[Hand.joint(.index, $0, side)]!) }.min()! / radius
+                XCTAssertGreaterThan(gap, 6, "\(preset) \(side): the thumb's tip clear of the index (web)")
+            }
+        }
+    }
+
     // MARK: Presets
 
     /// Every preset, and both ends of every curl slider, names the hand's joints and sits inside every
@@ -291,8 +311,8 @@ final class HandLogicTests: XCTestCase {
     /// each of them.
     func testTheMeshIsRigidOnTheHandAndPinned() throws {
         XCTAssertEqual(Hand.geometryVersion, 2, "re-pin the hashes below for the new version")
-        let pins = ["L.smooth": "d84519b9b4465768de64388bd81878dd", "R.smooth": "e69ae9db83e868348625c4d2efe84820",
-                    "L.blocks": "dfecaabe1db941ffb25fc9be3db7fa2e", "R.blocks": "279e09d3f9e3cc79497074d8a7b89882"]
+        let pins = ["L.smooth": "039f8fac7f6f3d96baaa8594f1239ae2", "R.smooth": "2695bb1203adeadb88a9522e70b07e18",
+                    "L.blocks": "bf4fd9ad5142a81f9ab7254f449e53d6", "R.blocks": "1c14c5d50fda5e6139283af11193adc2"]
         var ids = Set<String>()
         for side in Hand.Side.allCases {
             for blocky in [false, true] {

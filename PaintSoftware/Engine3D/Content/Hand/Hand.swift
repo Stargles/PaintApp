@@ -30,7 +30,7 @@ nonisolated extension Hand {
         /// its root by the wrist, inside the palm's thumb side, and its segments are `thumbSegments`.
         var layout: (across: Float, knuckle: Float, length: Float) {
             switch self {
-            case .thumb: return (0.3, 0.1, 1)
+            case .thumb: return (0.42, 0.1, 1)
             case .index: return (0.375, 0.97, 0.93)
             case .middle: return (0.125, 1, 1)
             case .ring: return (-0.125, 0.97, 0.95)
@@ -78,10 +78,11 @@ nonisolated extension Hand {
             let l = finger.layout
             var at: Vec3, direction: Vec3, toward: Vec3, lengths: [Float], boxes: [Engine3D.LimitBox]
             if finger == .thumb {
-                // Rooted low on the palm's thumb side, in front of it; turned 30° palmward off the palm's
-                // plane and 30° out from the index. It bends across the palm toward the little finger.
-                at = wrist + v(-s * 0.35 * d.palmThickness, -d.palm * l.knuckle, l.across * d.palmWidth)
-                direction = Engine3D.normalize(Vec3(-s * 0.5, -0.75, 0.45))
+                // Rooted low on the palm's thumb side, a little in front of it; open, it splays 40–60° out
+                // from the index with the web between them, turned 30° palmward off the palm's plane. It
+                // bends across the palm toward the little finger.
+                at = wrist + v(-s * 0.25 * d.palmThickness, -d.palm * l.knuckle, l.across * d.palmWidth)
+                direction = Engine3D.normalize(Vec3(-s * 0.5, -0.45, 0.75))
                 toward = Vec3(s * 0.3, 0, -1)
                 lengths = Finger.thumbSegments.map { $0 * d.palm }
                 boxes = [limits((-20, 50), (-30, 30), nil, m), limits((0, 60), nil, nil, false),
@@ -120,23 +121,23 @@ nonisolated extension Hand {
         init(_ preset: Preset) {
             switch preset {
             case .open: self.init(thumb: 0, index: 0, middle: 0, ring: 0, little: 0, spread: 0.6)
-            case .relaxed: self.init(thumb: 0.25, index: 0.22, middle: 0.3, ring: 0.36, little: 0.42, spread: 0.15)
+            case .relaxed: self.init(thumb: 0.05, index: 0.22, middle: 0.3, ring: 0.36, little: 0.42, spread: 0.15)
             case .fist: self.init(thumb: 1, index: 1, middle: 1, ring: 1, little: 1, spread: 0)
             case .point: self.init(thumb: 1, index: 0, middle: 1, ring: 1, little: 1, spread: 0)
-            case .grip: self.init(thumb: 0.6, index: 0.6, middle: 0.6, ring: 0.6, little: 0.6, spread: 0.1)
+            case .grip: self.init(thumb: 0.7, index: 0.6, middle: 0.6, ring: 0.6, little: 0.6, spread: 0.1)
             }
         }
 
         /// Each finger joint's angles on `side`. A finger curls at all three joints together, the last
-        /// joint ⅔ of the middle one as real fingers do (§8). The thumb swings in at its base and bends at
-        /// both its joints: fully curled it lies over the index and middle fingers' middle segments.
+        /// joint ⅔ of the middle one as real fingers do (§8). The thumb swings in from its splay at the base
+        /// and curls its tip: fully curled it lies over the index and middle fingers' middle segments.
         func angles(_ side: Side) -> [String: Angles] {
             var a = [String: Angles]()
             for finger in Finger.allCases {
                 let c = min(max(curl[finger] ?? 0, 0), 1)
                 let joints: [Angles]
                 if finger == .thumb {
-                    joints = [Angles(side: 25 * c), Angles(bend: 60 * c), Angles(bend: 60 * c)]
+                    joints = [Angles(bend: 45 * c, side: 20 * c), Angles(bend: 30 * c), Angles(bend: 70 * c)]
                 } else {
                     let fan: Float = [.index: 1, .middle: 0.25, .ring: -0.5, .little: -1][finger]!
                     joints = [Angles(bend: 85 * c, side: 15 * fan * spread), Angles(bend: 100 * c), Angles(bend: 100 * c * 2 / 3)]

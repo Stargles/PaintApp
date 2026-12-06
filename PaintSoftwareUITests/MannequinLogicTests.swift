@@ -155,18 +155,18 @@ final class MannequinLogicTests: XCTestCase {
     func testMeshBytesArePinnedToTheGeometryVersion() {
         XCTAssertEqual(M.geometryVersion, 2, "re-pin the hashes below for the new version")
         let pins: [String: String] = [
-            "man.wooden": "e6558e33896f2fbf3e4d368e582706ff",
-            "man.smooth": "ade000b19b346be52859431872dc6efa",
-            "man.blocks": "7698ca736871385149641243d3540dbb",
-            "woman.wooden": "76a4c516a894aada24390ea07d675f7d",
-            "woman.smooth": "173c30bd7d187c293e2ca58b8416ac7b",
-            "woman.blocks": "bbe1349ad5f3d57b9b1659f7a9a07942",
-            "child.wooden": "06bd805a5e857c8c5c592be84d853ced",
-            "child.smooth": "282321e1f1530f1e7a05343e47de4f91",
-            "child.blocks": "63162cbe3a4d52f76fd233a179350b71",
-            "stylised.wooden": "b35ff12c050ab968cddb201da2f83919",
-            "stylised.smooth": "09e9b7332c4a0bb0da3378ad28a1ce5d",
-            "stylised.blocks": "7e034c75e60c8c87777de8d1c18014b3",
+            "man.wooden": "810f8459f7f1c333a03e210726912535",
+            "man.smooth": "6d3aca511511f14cc34a3308bce27d50",
+            "man.blocks": "50e7be61985a56597c51c8e527e000d3",
+            "woman.wooden": "e5b2603ecf12e101f1ba744d71c9cdc0",
+            "woman.smooth": "21d9f1013762b261d76540451b20b632",
+            "woman.blocks": "88394af8bc5302a02cac915aff02312a",
+            "child.wooden": "898b3cd166720b7928bc5d61eebbc88b",
+            "child.smooth": "dd39604ae39c590b2d35558824e7889f",
+            "child.blocks": "dfd69d3815a62f487539735b008d1389",
+            "stylised.wooden": "56d015d72e4f663ab4ea67e06b70e2b0",
+            "stylised.smooth": "e30efe0ab9a06d17eb0ad561528aa274",
+            "stylised.blocks": "aeb7475bb0d60b110f6c2abc89e753fb",
         ]
         for body in M.Body.allCases {
             for look in M.Look.allCases {
