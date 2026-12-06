@@ -55,26 +55,31 @@ extension Inbetween {
             let pieces = Pieces(linesA, cell: h, diag: diag)
             self.pieces = pieces
 
-            // Round 1: the whole drawing's similarity, steered by the colours drawn in both keys (each
-            // point moves like the colour centres near it, R3). Round 2: each piece's own sheet.
+            // Round 1, rigid first (R8): each piece laid onto key C as rigidly as it fits, so lines are
+            // matched where their places relative to each other agree; steered by the colours drawn in
+            // both keys (each point moves like the colour centres near it, R3). Round 2: each piece's
+            // own sheet, fitted from round 1's matches.
             let sim = ARAPRegistration.similarityICP(source: fa.pts, target: PointCloudIndex(fc.pts), restarts: 1, allowScale: false)
-            let hints = LineMatcher.colourHints(linesA, linesC).map { ($0.a, $0.c - sim.applied(to: $0.a)) }
-            var prior: (Int, CGPoint) -> CGPoint = { _, p in
-                guard !hints.isEmpty else { return sim.applied(to: p) }
+            let aligned = PieceAlignment.fit(linesA: linesA, pieces: pieces, linesC: linesC, whole: sim, cell: h, diag: diag)
+            let hints = LineMatcher.colourHints(linesA, linesC)
+            let pieceOfLine = pieces.pieceOfLine
+            var prior: (Int, CGPoint) -> CGPoint = { i, p in
+                let s = aligned[pieceOfLine[i]]
+                guard !hints.isEmpty else { return s.applied(to: p) }
                 var w: CGFloat = 0, d = CGPoint.zero
-                for (q, r) in hints {
+                for (q, c) in hints {
                     let wk = 1 / max(Inbetween.dist(q, p) * Inbetween.dist(q, p), 25)
-                    w += wk; d = d + r * wk
+                    w += wk; d = d + (c - s.applied(to: q)) * wk
                 }
-                return sim.applied(to: p) + d * (1 / w)
+                return s.applied(to: p) + d * (1 / w)
             }
             var pairs: [LinePair] = []
             var sheets: [PieceSheet] = []
             for _ in 0..<2 {
                 try checkpoint()
                 pairs = LineMatcher.match(linesA, linesC, prior: prior, diag: diag)
-                sheets = Self.sheets(pairs, linesA: linesA, linesC: linesC, pieces: pieces, fallback: sim)
-                let pieceOfLine = pieces.pieceOfLine, fitted = sheets
+                sheets = Self.sheets(pairs, linesA: linesA, linesC: linesC, pieces: pieces, aligned: aligned)
+                let fitted = sheets
                 prior = { i, p in fitted[pieceOfLine[i]].map(p) }
             }
             pairs = RigidInk.repairStill(pairs, linesA: linesA, linesC: linesC, samples: m, diag: diag, cell: h)
@@ -89,7 +94,7 @@ extension Inbetween {
             let carryC = StrokeCarrier.carries(c, lineOfStroke: lineOfStrokeC, lines: linesC, pairs: pairs, inA: false, samples: m, cell: h)
             let needsFree = !(carryA + carryC).allSatisfy { $0 != nil }
             freeMotion = needsFree ? sheets.map { ($0, ARAPInterpolation.Interpolator(from: $0.rest, to: $0.fitted)) } : []
-            let fm = freeMotion, lineOfA = lineOfStrokeA, pieceOfLine = pieces.pieceOfLine
+            let fm = freeMotion, lineOfA = lineOfStrokeA
             func ride(_ s: Stroke, _ i: Int, _ carry: [Carry]?, isHeld: Bool, inA: Bool) -> Ride {
                 if isHeld { return .held }
                 if let carry { return .carried(carry) }
@@ -113,7 +118,7 @@ extension Inbetween {
 
         /// Each piece's smooth sheet, fitted from its matched stretches (16 samples each).
         private static func sheets(_ pairs: [LinePair], linesA: [InkLine], linesC: [InkLine], pieces: Pieces,
-                                   fallback: Similarity) -> [PieceSheet] {
+                                   aligned: [Similarity]) -> [PieceSheet] {
             (0..<pieces.count).map { pi in
                 var src: [CGPoint] = [], dst: [CGPoint] = []
                 for p in pairs where pieces.pieceOfLine[p.a] == pi {
@@ -123,7 +128,7 @@ extension Inbetween {
                     }
                 }
                 let ink = linesA.indices.filter { pieces.pieceOfLine[$0] == pi }.flatMap { linesA[$0].curve }
-                return PieceSheet(ink: ink, src: src, dst: dst, fallback: fallback)
+                return PieceSheet(ink: ink, src: src, dst: dst, fallback: aligned[pi])
             }
         }
 

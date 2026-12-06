@@ -7,7 +7,8 @@ import Foundation
 
 extension Inbetween {
 
-    /// Lines of key A that touch each other form a piece (the ball, the ground, the arm). Each piece
+    /// Lines of key A that touch each other form a piece (the ball, the ground, the arm): within 4 % of
+    /// the drawing, or within a fifth of the shorter line's own length. Each piece
     /// moves on its own: what today's motion groups were for, found by geometry instead of by noise.
     struct Pieces {
         let pieceOfLine: [Int]
@@ -25,10 +26,14 @@ extension Inbetween {
                 all += l.footprint.pts
                 lineOf += Array(repeating: i, count: l.footprint.pts.count)
             }
-            let g = Grid(all, cell: h * 2)
+            // Touching is near for the drawing, or near for the two lines themselves: the two sides of
+            // an arm run a fifth of their length apart and are one arm.
             let touch = max(h * 3.5, diag * 0.04)
+            let reach = linesA.map { max(touch, 0.2 * $0.length) }
+            let g = Grid(all, cell: max(touch, (reach.max() ?? touch) / 4))
             for (k, p) in all.enumerated() {
-                for q in g.within(p, touch) where lineOf[q] != lineOf[k] {
+                for q in g.within(p, reach[lineOf[k]]) where lineOf[q] != lineOf[k]
+                    && Inbetween.dist(p, all[q]) <= max(touch, 0.2 * min(linesA[lineOf[k]].length, linesA[lineOf[q]].length)) {
                     let x = find(lineOf[k]), y = find(lineOf[q])
                     if x != y { parent[x] = y }
                 }

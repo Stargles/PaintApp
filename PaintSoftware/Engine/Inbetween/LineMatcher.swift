@@ -39,24 +39,48 @@ extension Inbetween {
 
         /// Weight of the price for a stretch turning away from where the prior says it points.
         static let turnWeight: CGFloat = 0.3
+        /// Weight of the price for leaving part of a line unmatched (per log of the share left out), a
+        /// little above the price for stretching a whole line (0.35): an edge that only got shorter (a
+        /// cube's edge turning in depth) is matched whole, so its corners stay joined (R8), while a line
+        /// that lost much of itself still matches a stretch.
+        static let cutWeight: CGFloat = 0.45
+        /// Added to `cut` for each end cut off that meets another line.
+        static let joinedEndPrice: CGFloat = 0.6
+
+        /// For each open line, whether its start and its end meet another line of the key (within
+        /// three footprint cells of its ink): a corner, a joint.
+        static func joinedEnds(_ lines: [InkLine]) -> [(start: Bool, end: Bool)] {
+            var all: [CGPoint] = [], owner: [Int] = []
+            for (i, l) in lines.enumerated() { all += l.footprint.pts; owner += Array(repeating: i, count: l.footprint.pts.count) }
+            let cell = lines.first?.footprint.cell ?? 1
+            let g = Grid(all, cell: cell * 3)
+            return lines.enumerated().map { i, l in
+                guard !l.closed, let s = l.curve.first, let e = l.curve.last else { return (false, false) }
+                func meets(_ p: CGPoint) -> Bool { g.within(p, cell * 3).contains { owner[$0] != i } }
+                return (meets(s), meets(e))
+            }
+        }
+
         /// Samples per stretch when comparing.
         static let samples = 16
 
-        /// Mean distance between two sample runs after the best rotation about their centroids, as a
-        /// fraction of their size (shape only, not position), and that rotation.
+        /// Mean distance between two sample runs after the best rotation and uniform scale about their
+        /// centroids, as a fraction of their size (shape only: position and length are priced on their
+        /// own, and an edge that only got shorter is the same shape), and that rotation.
         static func shapeFit(_ p: ArraySlice<CGPoint>, _ q: ArraySlice<CGPoint>) -> (error: CGFloat, angle: CGFloat) {
             let n = CGFloat(p.count)
             let cp = p.reduce(CGPoint.zero, +) * (1 / n), cq = q.reduce(CGPoint.zero, +) * (1 / n)
-            var sxx: CGFloat = 0, sxy: CGFloat = 0
+            var sxx: CGFloat = 0, sxy: CGFloat = 0, norm: CGFloat = 0
             for (a, b) in zip(p, q) {
                 let x = a - cp, y = b - cq
-                sxx += Inbetween.dot(x, y); sxy += Inbetween.cross(x, y)
+                sxx += Inbetween.dot(x, y); sxy += Inbetween.cross(x, y); norm += Inbetween.dot(x, x)
             }
             let th = atan2(sxy, sxx)
+            let k = norm > 1e-9 ? (sxx * sxx + sxy * sxy).squareRoot() / norm : 1
             var e: CGFloat = 0, size: CGFloat = 0
             for (a, b) in zip(p, q) {
-                let x = Inbetween.rotated(a - cp, by: th), y = b - cq
-                e += Inbetween.dist(x, y); size += Inbetween.len(y) + Inbetween.len(x)
+                let x = Inbetween.rotated(a - cp, by: th) * k, y = b - cq
+                e += Inbetween.dist(x, y); size += 2 * Inbetween.len(y)
             }
             return (e / max(size / 2, 1), th)
         }
@@ -78,6 +102,7 @@ extension Inbetween {
         static func candidates(_ la: [InkLine], _ lc: [InkLine], prior: (Int, CGPoint) -> CGPoint,
                                diag: CGFloat) -> [LinePair] {
             let m = samples
+            let joinedA = joinedEnds(la), joinedC = joinedEnds(lc)
             var cands: [LinePair] = []
             for (i, A) in la.enumerated() {
                 for (j, C) in lc.enumerated() {
@@ -85,7 +110,7 @@ extension Inbetween {
                     if A.colour != C.colour { continue }
                     let ratio = A.length / max(C.length, 1e-3)
                     if ratio > 6 || ratio < 1 / 6 { continue }
-                    func eval(_ a0: CGFloat, _ a1: CGFloat, _ c0: CGFloat, _ c1: CGFloat) {
+                    func eval(_ a0: CGFloat, _ a1: CGFloat, _ c0: CGFloat, _ c1: CGFloat, cut: CGFloat = 0) {
                         let pa = (0..<m).map { A.at(a0 + (a1 - a0) * CGFloat($0) / CGFloat(m - 1)) }
                         let pc = (0..<m).map { C.at(c0 + (c1 - c0) * CGFloat($0) / CGFloat(m - 1)) }
                         let pp = pa.map { prior(i, $0) }
@@ -93,11 +118,12 @@ extension Inbetween {
                         for k in 0..<m { posPrior += Inbetween.dist(pp[k], pc[k]); raw += Inbetween.dist(pa[k], pc[k]) }
                         posPrior /= CGFloat(m) * diag
                         // Where the stretches sit with no prior at all: breaks the end-for-end tie a
-                        // straight line has (it matches itself reversed exactly) towards "did not spin",
-                        // and lets a part that stayed put be found without a prior.
+                        // straight line has (it matches itself reversed exactly) towards "did not spin".
+                        // Position itself is read only in the rigidly aligned frame (R8): a part that
+                        // stayed put was aligned where it is, and the page's nearest ink is not a match.
                         raw /= CGFloat(m) * diag
                         let shp = shapeCost(pa, pc)
-                        let pos = min(posPrior, raw * 1.1)
+                        let pos = posPrior
                         let lA = A.length * abs(a1 - a0), lC = C.length * abs(c1 - c0)
                         let len = abs(log(max(lA, 1) / max(lC, 1)))
                         // Prefer explaining more ink: long stretches are cheaper per unit of what they explain.
@@ -109,7 +135,7 @@ extension Inbetween {
                         let cosT = Inbetween.dot(dp, dc) / max(Inbetween.len(dp) * Inbetween.len(dc), 1e-9)
                         let turnCost = turnWeight * (1 - cosT) / 2
                         cands.append(LinePair(a: i, c: j, a0: a0, a1: a1, c0: c0, c1: c1,
-                                              cost: 2.5 * pos + 0.4 * raw + 1.2 * shp + 0.35 * len + 0.15 * cover + turnCost,
+                                              cost: 2.5 * pos + 0.4 * raw + 1.2 * shp + 0.35 * len + cutWeight * cut + 0.15 * cover + turnCost,
                                               pos: pos, shp: shp, len: len))
                     }
                     if A.closed && C.closed {
@@ -122,12 +148,25 @@ extension Inbetween {
                     } else {
                         // Whole to whole, and the shorter against stretches of the longer.
                         eval(0, 1, 0, 1); eval(0, 1, 1, 0)
+                        // Cutting a little off an end where the line meets another (a corner) costs more:
+                        // an edge that only got shorter keeps its corners. A line that lost a third or
+                        // more of itself (turned partly out of view) is cut at the ordinary price.
+                        func cut(_ f: CGFloat, _ o: CGFloat, _ joined: (start: Bool, end: Bool)) -> CGFloat {
+                            guard f >= 0.7 else { return abs(log(f)) }
+                            return abs(log(f)) + (o > 0.02 && joined.start ? joinedEndPrice : 0) + (o + f < 0.98 && joined.end ? joinedEndPrice : 0)
+                        }
                         if A.length > 1.1 * C.length {
                             let f = C.length / A.length
-                            for k in 0...8 { let o = (1 - f) * CGFloat(k) / 8; eval(o, o + f, 0, 1); eval(o, o + f, 1, 0) }
+                            for k in 0...8 {
+                                let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, joinedA[i])
+                                eval(o, o + f, 0, 1, cut: c); eval(o, o + f, 1, 0, cut: c)
+                            }
                         } else if C.length > 1.1 * A.length {
                             let f = A.length / C.length
-                            for k in 0...8 { let o = (1 - f) * CGFloat(k) / 8; eval(0, 1, o, o + f); eval(0, 1, o + f, o) }
+                            for k in 0...8 {
+                                let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, joinedC[j])
+                                eval(0, 1, o, o + f, cut: c); eval(0, 1, o + f, o, cut: c)
+                            }
                         }
                     }
                 }

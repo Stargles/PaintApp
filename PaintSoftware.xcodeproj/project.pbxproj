@@ -498,6 +498,7 @@
 		DEC0DE00000000000000004C /* PaintSoftware/Engine/Deform/DeformFactorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004B /* PaintSoftware/Engine/Deform/DeformFactorization.swift */; };
 		2B27E9792382004E81B1CA0B /* PaintSoftware/Debug/InbetweenBenchScenes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */; };
 		0639F5C2CC046BC811B84F71 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = B278A60CBEC3DE56784A25A2 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift */; };
+		9BF00F858B21D4E0F402D98C /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 016B7D6978A8FF15B36960C9 /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift */; };
 		53C10FA1031AE5CB1F959DF7 /* PaintSoftware/Engine/Inbetween/InkLines.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2863B91701B137DA03156A2 /* PaintSoftware/Engine/Inbetween/InkLines.swift */; };
 		1D583AFFD005516F3D3E9672 /* PaintSoftware/Engine/Inbetween/LineMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6AD38350BE0CA9BB6030485 /* PaintSoftware/Engine/Inbetween/LineMatcher.swift */; };
 		06988466BB9FB49502BA511D /* PaintSoftware/Engine/Inbetween/RigidInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF25B052D51542B3C365F3EA /* PaintSoftware/Engine/Inbetween/RigidInk.swift */; };
@@ -1267,6 +1268,7 @@
 		DEC0DE00000000000000004B /* PaintSoftware/Engine/Deform/DeformFactorization.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/DeformFactorization.swift; sourceTree = "<group>"; };
 		27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Debug/InbetweenBenchScenes.swift; sourceTree = "<group>"; };
 		B278A60CBEC3DE56784A25A2 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift; sourceTree = "<group>"; };
+		016B7D6978A8FF15B36960C9 /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/PieceAlignment.swift; sourceTree = "<group>"; };
 		F2863B91701B137DA03156A2 /* PaintSoftware/Engine/Inbetween/InkLines.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/InkLines.swift; sourceTree = "<group>"; };
 		C6AD38350BE0CA9BB6030485 /* PaintSoftware/Engine/Inbetween/LineMatcher.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/LineMatcher.swift; sourceTree = "<group>"; };
 		EF25B052D51542B3C365F3EA /* PaintSoftware/Engine/Inbetween/RigidInk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/RigidInk.swift; sourceTree = "<group>"; };
@@ -2330,6 +2332,7 @@
 				27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */,
 				B278A60CBEC3DE56784A25A2 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift */,
 				F2863B91701B137DA03156A2 /* PaintSoftware/Engine/Inbetween/InkLines.swift */,
+				016B7D6978A8FF15B36960C9 /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift */,
 				C6AD38350BE0CA9BB6030485 /* PaintSoftware/Engine/Inbetween/LineMatcher.swift */,
 				EF25B052D51542B3C365F3EA /* PaintSoftware/Engine/Inbetween/RigidInk.swift */,
 				E0AB963C04C25507DF0E15BB /* PaintSoftware/Engine/Inbetween/StrokeCarrier.swift */,
@@ -3199,6 +3202,7 @@
 				2B27E9792382004E81B1CA0B /* PaintSoftware/Debug/InbetweenBenchScenes.swift in Sources */,
 				0639F5C2CC046BC811B84F71 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift in Sources */,
 				53C10FA1031AE5CB1F959DF7 /* PaintSoftware/Engine/Inbetween/InkLines.swift in Sources */,
+				9BF00F858B21D4E0F402D98C /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift in Sources */,
 				1D583AFFD005516F3D3E9672 /* PaintSoftware/Engine/Inbetween/LineMatcher.swift in Sources */,
 				06988466BB9FB49502BA511D /* PaintSoftware/Engine/Inbetween/RigidInk.swift in Sources */,
 				A03603F5526609FC1616B3CA /* PaintSoftware/Engine/Inbetween/StrokeCarrier.swift in Sources */,

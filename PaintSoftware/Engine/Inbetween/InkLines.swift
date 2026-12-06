@@ -155,7 +155,10 @@ extension Inbetween {
             let d0 = dijkstra(0)
             let a = d0.indices.filter { d0[$0].isFinite }.max { d0[$0] < d0[$1] } ?? 0
             // Cut across the line at `a`: opens a loop there; an open line, whose end `a` is, loses nothing.
-            let pa = fp.pts[a], ta = fp.dirs[a]
+            // The cut runs across the line's own course there, read from where its ink lies over a few
+            // cells: one cell's stroke direction is the pen's jitter, and a cut along the line instead of
+            // across it left a closed outline read as a short open line (BUGS.md, Dec 5).
+            let pa = fp.pts[a], ta = Self.course(of: fp.pts, near: pa, radius: h * 3) ?? fp.dirs[a]
             func side(_ k: Int) -> Bool { Inbetween.dot(fp.pts[k] - pa, ta) >= 0 }
             let fwd = nb[a].filter { side($0) }.count >= nb[a].filter { !side($0) }.count
             for k in 0..<n where Inbetween.dist(fp.pts[k], pa) < h * 4 {
@@ -201,6 +204,18 @@ extension Inbetween {
             }
             return InkLine(curve: curve, closed: closed, length: len, members: members,
                            footprint: fp, sOf: sOf, colour: colour)
+        }
+
+        /// The sign-free direction the ink runs near `p`: the main axis of the points within `radius`
+        /// (nil with fewer than three).
+        static func course(of pts: [CGPoint], near p: CGPoint, radius: CGFloat) -> CGPoint? {
+            let near = pts.filter { Inbetween.dist($0, p) <= radius }
+            guard near.count >= 3 else { return nil }
+            let c = Inbetween.centroid(near)
+            var sxx: CGFloat = 0, sxy: CGFloat = 0, syy: CGFloat = 0
+            for q in near { let d = q - c; sxx += d.x * d.x; sxy += d.x * d.y; syy += d.y * d.y }
+            let angle = atan2(2 * sxy, sxx - syy) / 2
+            return CGPoint(x: cos(angle), y: sin(angle))
         }
 
         /// A binary min-heap of (distance, vertex) for the walk.
