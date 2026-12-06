@@ -103,7 +103,7 @@ those two to mean "crop" when the cel holds a video.
 LayerTransform` plus `aspect` / `stretchAxis` / `mirrored`, read back through the computed `placement`. A video
 element reuses that geometry verbatim; the only new state is which source frame to show.
 
-**The export path already establishes the codec conventions a reader must mirror.** `VideoFrameWriter`
+**The export path already establishes the codec conventions a reader must mirror.** `AppleMovieWriter`
 (`Engine/FrameExport.swift`) writes H.264 in `.mp4`, `kCVPixelFormatType_32BGRA`, timing as
 `CMTime(value: index, timescale: fps)` — an exact rational, deliberately not seconds, to avoid drift on long
 exports — and tags no colour space, inheriting `PixelOps.deviceRGBColorSpace`. `import AVFoundation` appears
@@ -377,7 +377,7 @@ Nothing decodes or plays audio. What is built now is that **nothing makes it har
    `VideoFrameSource`, `VideoCelIdentity` as the `FrameBakeKey` component, and `videoCelContent` as
    `derivedCelContent`'s third branch. A video plays. `VideoFrameMapLogicTests` and
    `VideoFrameReaderLogicTests` are its suites, and their clips are generated at test time with the app's
-   own `VideoFrameWriter` so a test can say *which* frame came back.
+   own `AppleMovieWriter` so a test can say *which* frame came back.
 4. ~~**Import.**~~ **Built.** `matching: .videos` beside the existing picker in `ActionsMenu`, calling
    `CanvasManager.insertVideo` (primed by `AddMenu`, placed where the pen drags it — TODO (149)) — its own
    new vector layer per §2.1 (**always**, unlike `insertImage`, which joins an active vector layer), clipped to the scene per §2.4 with `sourceEnd` written to
@@ -457,7 +457,7 @@ Nothing decodes or plays audio. What is built now is that **nothing makes it har
    first two. **The "nothing decodable" case has no test proving it fires against a real file.**
    `VideoFrameReader`'s graceful past-the-end behavior means a crop pushed arbitrarily far past a
    clip's own duration still decodes — the clip's *last* frame, repeatedly, never nothing — and
-   `VideoFrameWriter.finish()` itself throws on a zero-frame file, so the only asset that would reach
+   `AppleMovieWriter.finish()` itself throws on a zero-frame file, so the only asset that would reach
    this refusal in practice is one that opens its container but fails on every sample read, which
    nothing at hand can manufacture. The guard stays as a safety net for that case;
    `VideoBakeLogicTests.testACropFarPastTheClipsDurationBakesTheLastFrameRatherThanRefusing` pins the
@@ -504,7 +504,7 @@ Nothing decodes or plays audio. What is built now is that **nothing makes it har
   Close/pressure use a separate ownership lock and do not wait behind that seek.
 - **A quarter-turn clip stands up through its placement, and nothing has tested that it does.** Stage 4
   folds `VideoFrameReader.info.rotation` into `LayerTransform.rotation` and the transform's sign into
-  `mirrored`, so no pixel is resampled — but `VideoFrameWriter` writes no `preferredTransform`, so the
+  `mirrored`, so no pixel is resampled — but `AppleMovieWriter` writes no `preferredTransform`, so the
   generated fixtures cannot exercise it and only a phone-shot clip on the device can.
 - **Nothing sweeps `VideoImportStore`.** A clip imported and then undone leaves its bytes in Application
   Support for good. The safe sweep is not "delete what is old" but "delete what no open document and no

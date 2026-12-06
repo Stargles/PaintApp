@@ -1,7 +1,7 @@
 # Film and sound — TODO (28) audio and (30) the film editor, designed together
 
 Status: **design (2026-12-06), §8 answered by the owner Dec 6; F1, the headless sound core, built on `tmp/dec6-f1`; F5,
-the film model and package, built on `tmp/dec6-f5`** (§6).
+the film model and package, built on `tmp/dec6-f5`; F2, the Apple media answers, built on `tmp/dec6-f2`** (§6).
 Nothing here re-opens a ruling in RENDER.md, SCHEDULER.md, KEYFRAMES.md §2 or VIDEO.md §2 — where this design leans on
 one, it names it.
 
@@ -88,12 +88,13 @@ audio sync needs** (§4.2).
 
 ### 1.5 Export
 
-`Engine/FrameExport.swift` (pure: frame range, BGRA/PNG conversions, `Kind`) and `VideoFrameWriter` in the same
-file — the only `AVAssetWriter`: H.264 `.mp4`, `kCVPixelFormatType_32BGRA`, `CMTime(value: index, timescale: fps)`,
-**no audio input**. `Engine/FrameExportSession.swift` walks `playbackStartFrame…playbackEndFrame`, reads only
+`Engine/FrameExport.swift` (pure: frame range, BGRA/PNG conversions, `Kind`). The container was `VideoFrameWriter` in
+the same file, with no audio input; since F2 it is `Platform/AppleMovieWriter` (`MovieWriter`) — the only
+`AVAssetWriter`: H.264 `.mp4`, `kCVPixelFormatType_32BGRA`, `CMTime(value: index, timescale: fps)`, AAC sound by sample
+count. `Engine/FrameExportSession.swift` walks `playbackStartFrame…playbackEndFrame`, reads only
 `FrameBakeStore.loadDecoded` (RENDER §2.1: export re-renders nothing), steers the baker with `exportFocus`, delivers
 through `PhotosDestination` (a protocol — Photos is a seam already), the share sheet and Send to Computer.
-`Views/ExportSheet.swift` is the sheet. VideoToolbox refusing a size is reported, never faked (`VideoFrameWriter.Failure`).
+`Views/ExportSheet.swift` is the sheet. VideoToolbox refusing a size is reported, never faked (`MovieWriteFailure`).
 
 ### 1.6 Video in a shot, and the audio seam it left
 
@@ -355,7 +356,7 @@ follows real time. A shot whose rate differs is marked on its clip; Q8b.
 - **Sound**: the *same* mixer code as playback, run offline block by block in sample time (AAC 48 kHz stereo), so
   what plays is what exports (RENDER §2.9's "one renderer", for sound).
 - **Mux**: `MovieWriter` (§5) with a video and an audio input; video timestamps stay the exact rational
-  `CMTime(value: frame, timescale: rate)` `VideoFrameWriter` uses, audio by sample count — no drift over an
+  `CMTime(value: frame, timescale: rate)` `AppleMovieWriter` uses, audio by sample count — no drift over an
   episode.
 - **Size**: H.264 encoders cap frame size (around 4096 wide on many devices, INFERRED; MEASURE on the iPad 9 before
   promising one). The owner's 5000² canvas cannot be an H.264 movie at full size; a delivery size (1080p / 4K) is
@@ -380,9 +381,9 @@ Three interfaces, each answered on Apple platforms by one file in `Platform/`, m
   `CMTime`, `AVAudioPCMBuffer` or `URL` resolution in the model.
 - **A seam check, `tools/check-media-seam.py`**: only `Platform/` may import a media framework (AVFoundation, AVFAudio,
   AVKit, AudioToolbox, CoreAudio, CoreMedia, VideoToolbox), and `Engine/Audio/` + `Engine/Media/` import only Foundation
-  and Synchronization and spell no queue, thread or lock. Today's three importers (`FrameExport`, `VideoFrameReader`,
-  `ScreenStream/H264StreamDecoder` — not `VectorLayer`, which imports none) start on
-  `tools/media-seam-allowlist.txt`, which only shrinks, like the scheduling seam's.
+  and Synchronization and spell no queue, thread or lock. The importers that predate the seam started on
+  `tools/media-seam-allowlist.txt`, which only shrinks, like the scheduling seam's: F2 took `FrameExport` off it;
+  `VideoFrameReader` and `ScreenStream/H264StreamDecoder` remain.
 - The Files picker (`fileImporter`) and the film screen are UI and stay in `Views/`.
 
 ---
@@ -397,7 +398,7 @@ AGENTS bar 7's timed sweep, and the full UI suite before any install.
 |---|---|---|---|
 | **F0** | Owner rulings on §8 | — | **now** |
 | **F1** | Headless sound core: `SoundClip`/`SoundTrack`, `SourceTime` reuse, the mixer, peak builder, SPSC ring, decode-ahead planner, the three protocols with test fakes, `check-media-seam.py` + allowlist | fast tier; mixer mutation-tested (fade, gain, sum, clip, sample-exact start) | **F1 built on `tmp/dec6-f1`** (2026-12-06). As built: `Engine/Audio/` — `SoundClip`/`SoundTrack` (`span` → `SoundSpan`, every instant to the first sample at or after it, Int128 exact), `SoundMixer` (+ `SoundVoice`, ring reached unretained), `SoundRing`, `SoundPeakBuilder`, `SoundDecodePlanner` (4 s R1 playing, 2 s R2 parked, 0.5 s minimum top-up); `Engine/Media/` — `SoundOutput`, `SoundDecoder`/`SoundSource`, `MovieWriter`; fakes in `PaintSoftwareUITests/SoundMediaFakes.swift`. Pan is not built (no model field yet); the loop-seam crossfade and the voice-table handoff to the device thread are F3's |
-| **F2** | Apple answers: `AppleSoundOutput`, `AppleSoundDecoder`, `AppleMovieWriter` (move `VideoFrameWriter`, add an audio input; `FrameExportSession` switches to the protocol) | fast tier; a logic test decodes bundled 1 s wav/m4a fixtures (duration, samples) and round-trips a movie with sound through `AVAssetReader` (frame count, audio duration within one frame); the existing export UI test | **now, in parallel** for the two new files; the writer move touches `FrameExport*.swift`, which no live branch touches (checked: `tmp/dec5-hide`, `dec5-rigid`, `dec5-puppet6`, `dec6-liq4`) |
+| **F2** | Apple answers: `AppleSoundOutput`, `AppleSoundDecoder`, `AppleMovieWriter` (move `VideoFrameWriter`, add an audio input; `FrameExportSession` switches to the protocol) | fast tier; a logic test decodes bundled 1 s wav/m4a fixtures (duration, samples) and round-trips a movie with sound through `AVAssetReader` (frame count, audio duration within one frame); the existing export UI test | **F2 built on `tmp/dec6-f2`** (2026-12-06). As built: `Platform/AppleSoundOutput` (`AVAudioEngine` + `AVAudioSourceNode`, `.playback` session; the engine refuses an interleaved source node, so the mixer renders into a scratch buffer made at `start` and the callback spreads it per channel; presented time = frames pulled (one atomic) − `outputLatency`; route, interruption and engine-configuration events on main), `Platform/AppleSoundDecoder` (`AVAudioFile` + `AVAudioConverter` to interleaved float at the device's rate and channels, AAC priming dropped, mono to both ears, sequential reads keep the resampler, any other read seeks), `Platform/AppleMovieWriter` (was `VideoFrameWriter`: `begin` starts the writer so a refused size throws there, AAC by sample count, every wait bounded — `MovieWriteFailure.stalled`; callers interleave picture and sound in time order). `MovieWriteFailure` and `SoundOutputFailure` sit in `Engine/Media/`; `FrameExportSession` takes a `makeMovieWriter` (default the Apple one) and names only the protocol; `FrameExport.swift` left the media allowlist. Tests: `AppleMediaLogicTests` (fixtures `sound-sine440-1s.wav/.m4a`), two `FrameExportSessionLogicTests` through the protocol. F1's `SoundAssetID`/`SoundClip`/`SoundTrack`/`SoundLevel`/`SoundSamples` are now `nonisolated` |
 | **F3** | Sound transport: the document player takes sound — `playbackNow` from the sound clock while sound plays, decode-ahead as R1/R2 jobs on the scheduler, stop/hold/loop/interruption | fast tier (simulated device clock: no drift over 10 min, latency offset applied, underrun counted); **playcheck**; bar 7's sweep for play/step (frames shown in 10 s of play with and without sound, and edit-to-picture times unchanged) | **waits for TODO 190's merge** — it uses the scheduler lanes 190 changes (`Scheduling/Job.swift`, `Scheduler.swift`) and touches `CanvasManager`'s playback beside `dec5-puppet6`'s `CanvasManager.swift` edits |
 | **F4a** | Shot sound, model and play: `ProjectManifest.soundTracks`, `Role.sound` → `audio/`, import from Files, play; recorder (by reflection) and `recording-scene.py`; the "sound dirties no frame" pin | fast tier; round-trip against a package the previous build wrote; UI test seeds a sound (`-uiTestSeedSound`), plays, asserts presented samples advance (exposed on an accessibility value); playcheck + one new playcheck assertion (bar 6) | waits for **F3** |
 | **F4b** | Shot sound rows in the timeline: `LayerStackRow.sound`, waveform drawing, move/crop/split/delete, volume and fades in the dock card | fast tier; cold-start XCUITest that imports, trims and plays, screenshot at 1080×810; the timeline's existing UI classes; bar 7 sweep (timeline edits) | waits for **F4a, TODO 191** (dock and `AnimationTimeline`) **and TODO 40 R8** (same files) |
@@ -408,8 +409,8 @@ AGENTS bar 7's timed sweep, and the full UI suite before any install.
 | **F9** | Shot ↔ film views: film rows greyed in a shot's timeline (Q5), the shot's own sound strip on its film clip | fast tier; UI test: a film sound under shot 2 is heard and drawn when shot 2 is opened | waits for **F4b, F7** |
 | **F10** | Later, each its own step after a ruling: nested films (episode), volume keys, scrub audio, voice recording, transitions, imported video's sound (Q11), audio-only export | per step | after F9 |
 
-**What can run now, side by side, without a simulator fight:** F1, F2 (new files) and F5 — three workers, all
-headless, all in new folders. Everything that touches playback, the timeline, the dock or the bake waits for the merge
+**What could run side by side, without a simulator fight:** F1, F2 (new files) and F5 — three workers, all headless,
+all in new folders; all three are built. Everything that touches playback, the timeline, the dock or the bake waits for the merge
 it names.
 
 ---
@@ -431,7 +432,7 @@ it names.
 4. **Output latency.** Bluetooth adds 150–300 ms (INFERRED); if a route reports it wrong, lips drift by that much.
    Compensate by the reported figure, log it, and keep a manual offset as the fallback only if measurement shows need.
 5. **H.264 size caps** (INFERRED ~4096 wide): the delivery size answers it for the film; single-shot export of a
-   5000² canvas already depends on VideoToolbox accepting it — check `VideoFrameWriter.Failure` on the device.
+   5000² canvas already depends on VideoToolbox accepting it — check `MovieWriteFailure.couldNotStart` on the device.
 6. **References across the Files app.** A folder duplicated in Files duplicates manifest ids; a shot moved outside the
    app loses its path hint. Path-hint-first, id-second resolution and a visible *missing shot* card handle both, but
    the library-wide id index costs a manifest read per package at launch (the existing walk already does it).

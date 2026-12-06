@@ -811,7 +811,7 @@ running view, `ShareLink`, `ActivityListView`.
 only *asks* — `withCheckedContinuation` is not interrupted by cancellation, so a walk suspended inside `offMain`
 finishes what it is doing and only then unwinds through `run` into `endFocus()`, which dereferences the manager;
 `ContentView` **replaces** its `@State` `CanvasManager` on `openProject`/`startNewProject`, two taps from the
-sheet the artist just dismissed, against a `VideoFrameWriter.finish()` that is seconds long on a real document.
+sheet the artist just dismissed, against an `AppleMovieWriter.finish()` that is seconds long on a real document.
 It is `weak` now, and a vanished document ends the walk the way a cancel does, through one `liveDocument()` that
 throws `CancellationError` and is read afresh at each use. **Strong was rejected**: it would keep a closed
 document's cels, its store bookkeeping and a 96 MiB decoded ring resident on the device this feature exists to
@@ -825,7 +825,7 @@ counts frames complete in both phases now and a frame is two steps of `1/2N`.
 **Still owed**: `unreadableFrame` (which may be unreachable — `FrameBakeStore.loadDecoded` rejects every
 malformed file as a *miss* by design, so proving it either way is a reading exercise rather than a fixture), the
 PNG write refusal, `bakeFailed(.exceedsCeiling)` (no seam — `manager.frameBaker` is a `private(set) lazy var` and
-the store's ceiling has no override), the five `VideoFrameWriter.Failure` sentences, §3.9's two "free"
+the store's ceiling has no override), the `MovieWriteFailure` sentences, §3.9's two "free"
 consequences of the focus — that eviction drops what the export has written and that `fillRingAhead` warms ahead
 of the cursor — and **nothing has run on the device**.
 

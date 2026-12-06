@@ -595,12 +595,13 @@ None is designed; each needs its own conversation with the owner before it start
   sound layers (tracks) that live only on the timeline, with clips handled the way a video editor does. Designed
   together with (30). **Design merged Dec 6: [docs/FILM_AND_SOUND.md](docs/FILM_AND_SOUND.md)** — owner questions §8
   answered Dec 6 (recorded in §8); **F1 (headless sound core) built on `tmp/dec6-f1`; F5 (film model and package) built
-  on `tmp/dec6-f5`.**
+  on `tmp/dec6-f5`; F2 (Apple sound output, decoder and movie writer with sound) built on `tmp/dec6-f2`.**
 - **(30) Video editor.** Its RENDER dependency is met.
   **Owner, Dec 6 (scope):** assemble a finished film (cut and arrange scenes and clips, with sound, into one movie)
   and export as video with sound. Not chosen: video imported as a reference layer. One media research pass covers (28)
   and (30). **F1 built on `tmp/dec6-f1`** (headless sound core; FILM_AND_SOUND.md §6). **F5 built on `tmp/dec6-f5`**
-  (film model, edit operations, undo, `Film.paintfilm`, id index).
+  (film model, edit operations, undo, `Film.paintfilm`, id index). **F2 built on `tmp/dec6-f2`** (`Platform/`'s
+  `AppleSoundOutput`, `AppleSoundDecoder`, `AppleMovieWriter` — a movie with sound; export writes through `MovieWriter`).
   **Owner, Dec 6, the shape of it:** *"right now we have a gallery and folders, instead the folders would represent stuff
   like scenes and episodes etc."* — the gallery's folders become the film's structure (episode → scene → shot, a
   document being a shot). *"often times a sound needs to be played in between shots so we would need to add support for
