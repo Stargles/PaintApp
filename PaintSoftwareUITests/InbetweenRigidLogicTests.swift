@@ -77,15 +77,24 @@ final class InbetweenRigidLogicTests: XCTestCase {
         }
     }
 
-    /// A ball that only moved is never drawn faint: nothing of it fades out and in again (R2's fade is
-    /// for ink with no partner), so at most a tenth of the visible ink is at part strength mid-way (the
-    /// wipe's seam).
+    /// A ball that only moved is never drawn faint: R2's fade is for ink with no partner, so mid-way at
+    /// least 90 % of the outline's length (the shorter key's) is drawn at full strength — key A's copy on
+    /// one side of the wipe's seam, key C's on the other. Unpartnered, it would be drawn at 0.9 at ¼ and
+    /// not at all at ½.
     func testABallThatOnlyMovedIsNeverFaint() {
+        func length(_ p: [CGPoint]) -> CGFloat { zip(p, p.dropFirst()).map { Inbetween.dist($0, $1) }.reduce(0, +) }
         for size in canvases {
             for scene in ["ballMoved", "ballTurned"] {
-                let (e, _) = engine(scene, size)
+                let (e, a) = engine(scene, size)
+                let shorter = min(length(a[0].points), length(e.keyC[0].points))
                 for t in midTs {
-                    XCTAssertLessThan(InbetweenSceneFixtures.faintShare(e.frame(at: t)), 0.1, "\(scene) at \(Int(size)), t \(t)")
+                    var full: CGFloat = 0
+                    for st in e.frame(at: t) where st.index == 0 {
+                        for k in st.points.indices.dropFirst() where min(st.opacity[k], st.opacity[k - 1]) >= 0.99 {
+                            full += Inbetween.dist(st.points[k], st.points[k - 1])
+                        }
+                    }
+                    XCTAssertGreaterThan(full, 0.9 * shorter, "\(scene) at \(Int(size)), t \(t): full strength along \(full) of \(shorter)")
                 }
             }
         }
