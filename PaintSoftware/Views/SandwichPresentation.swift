@@ -194,6 +194,23 @@ enum LivePairFit: Equatable {
     }
 }
 
+/// **A live pair being made, and whether the canvas still wants it** (SCHEDULER.md rule 4: stale work is
+/// cancelled, not finished).
+struct LivePairRebuild {
+    let frame: Int
+    let key: SandwichKey
+    /// A transform edit's bands: the frame flips under a take's every mint, and the bands keep the newest
+    /// they have, so they are never stale.
+    let isBands: Bool
+
+    /// **Stale once the canvas has left its frame or its key** — a step, or an edit made while it runs. A
+    /// pair nobody will show is not finished: a selection's, made under the bake, walked a 4,142-stroke
+    /// layer for 7 s while the hide that followed it waited its turn (TODO 190, `HideSceneUITests`).
+    func isStale(atFrame frame: Int, key: SandwichKey?) -> Bool {
+        !isBands && (frame != self.frame || key != self.key)
+    }
+}
+
 /// **Where a live picture is cut** — around the hosts that draw, or around a transform edit's runs.
 ///
 /// By id rather than by index, because an index names a different layer after an insert or a delete

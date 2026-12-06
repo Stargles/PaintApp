@@ -6029,6 +6029,9 @@ nonisolated final class VectorCanvas {
         }
         /// Whether these values' picture is already made — a render that costs nothing.
         var hasStandingPicture: Bool { standing != nil }
+        /// The canvas whose memo these values render through, for an answer to keep that memo while it
+        /// runs (`VectorRenderCache.pinning`). Nil for a canvas that holds reference.
+        var memoOwner: VectorCanvas? { source }
 
         // The values themselves. Copy-on-write, so freezing them is a retain rather than a copy —
         // which is the reason `Cel`'s two *class* tiers are the problem and its arrays are not.

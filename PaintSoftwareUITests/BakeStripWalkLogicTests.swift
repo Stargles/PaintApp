@@ -225,6 +225,41 @@ final class BakeStripWalkLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(steps.max() ?? 0, 2, "the bands' bake must be the whole frame within two channel steps")
     }
 
+    /// **An answer's striped composite walks each cel once even when the budget has room for few of their
+    /// pictures** — TODO 190, MEASURED on `HideSceneUITests`: the live pair after a hide composited in four
+    /// strips, each strip's room evicted the layer pictures the first strip had walked (at rest no host
+    /// shows them), and the next strip walked the 4,142-stroke layer again — 3.5 s and then 3.1 s for one
+    /// tap. An answer keeps the pictures it reads until it has its picture (`VectorRenderCache.pinning`).
+    /// Room here for the frame and two of the four pictures, so without that every strip walks again.
+    func testAnAnswersStripedCompositeWalksEachCelOnceWhenItsPicturesDoNotAllFit() throws {
+        let manager = makeDocument()
+        manager.setLayerEffect(layerIndex: 0, to: .hsvShift(Effect.HSVShift(hueDegrees: 120)))
+        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        let budget = stripBudget(rows: 100, recipe: recipe)
+        let strips = StripedCompositor.plan(for: recipe, budgetBytes: budget).count
+        XCTAssertGreaterThan(strips, 2, "Fixture: the budget must cut the frame into several strips")
+        let frame = Int(canvas.width) * Int(canvas.height) * 4
+
+        let shared = MemoryBudget.shared
+        let total = shared.totalBytes, reserve = shared.answerReserveBytes
+        defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
+        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        shared.reserveForAnswers(pictureBytes: 0)
+        shared.trim(for: .background)
+        shared.totalBytes = shared.heldBytes + frame * 3
+        WalkProbe.reset()
+        let made = JobClass.$outsideAJob.withValue(.answer) { recipe.composite(budgetBytes: budget) }
+        let walks = WalkProbe.walks
+        shared.totalBytes = total
+        XCTAssertNotNil(made, "an answer is always made: \(shared.censusField)")
+        XCTAssertLessThanOrEqual(walks, layerCount,
+                                 "an answer's \(strips) strips walked \(layerCount) cels \(walks) times: each strip's "
+                                 + "room evicted the pictures the strips before it had walked")
+        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        let whole = Compositor.composite(recipe.resolve())
+        assertPixelsIdentical(made, whole, "the answer's striped frame must be the whole frame, byte for byte")
+    }
+
     /// The streamed flat stack — what a plain document of normal layers takes.
     func testAFlatStackBakeWalksEachVectorCelOnceAndMatchesTheWholeFrame() throws {
         try bakeAndCompare(streaming: true)

@@ -198,6 +198,20 @@ enum VectorRenderCache {
         return pinned.filter { $0.bytes > 0 }.count
     }
 
+    /// **An answer keeps the pictures it is made from until it has its picture** (SCHEDULER.md rule 5,
+    /// TODO 190). A striped composite asks the budget for each strip as it goes, and the budget evicts the
+    /// least recently used memos first — at rest, with every host blanked under the bake, those are the
+    /// very layer pictures this composite walked for its first strip, so each later strip walked them
+    /// again: MEASURED on `HideSceneUITests`, one hide walked the 4,142-stroke layer twice (3.5 s + 3.1 s)
+    /// and a pair walked the 2,762-stroke layer twice. Pinned for the answer's length they are charged as
+    /// shown, and the room comes from anything else. Later work does not pin: it holds nothing an
+    /// answer could need.
+    static func pinning<T>(_ canvases: [VectorCanvas], _ body: () throws -> T) rethrows -> T {
+        for canvas in canvases { pin(canvas) }
+        defer { for canvas in canvases { unpin(canvas) } }
+        return try body()
+    }
+
     /// How many live canvases are holding a memoized render, shown or not.
     static var entryCount: Int {
         lock.lock()

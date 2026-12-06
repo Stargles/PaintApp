@@ -434,6 +434,14 @@ final class FrameBaker {
         return picture(for: key, atFrame: frame)
     }
 
+    /// **Whether `frame` as the document has it now is already baked** — in the ring or on disk, by the
+    /// store's inventory (no filesystem read, no pixels): what the canvas asks before it makes an edit's
+    /// live pair, which it needs only when the bake has nothing to show for the edit yet.
+    func holdsPictureOfTheDocument(atFrame frame: Int) -> Bool {
+        guard !isClosed, let key = currentKey(atFrame: frame) else { return false }
+        return residentFrame(for: key) != nil || store.contains(key)
+    }
+
     /// `frame`'s picture if it is in memory, asking for nothing — for a picture wanted only if it is
     /// free, such as the frame a step is leaving, whose read must not cancel the new frame's.
     func residentPicture(atFrame frame: Int) -> BakedPicture? {

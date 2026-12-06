@@ -2016,8 +2016,12 @@ struct CanvasView: UIViewRepresentable {
             let cut = wantedLiveCut(for: edit, tree: tree)
             if pairWaitsForTheBake, somethingLiveShowsThePair { pairWaitsForTheBake = false }
             if let cut {
-                // Not while a pair the bake took would only be hidden under its frame again.
-                if liveRebuildIsDue(key: key, cut: cut), !(pairWaitsForTheBake && wholeShowsFrame != nil) {
+                // Not while a pair the bake took would only be hidden under its frame again — that is,
+                // while the bake already holds this frame as it is now. An edit the bake has not caught up
+                // with is answered by its pair (TODO 190: a blend mode, a grade's eye or an opacity waited
+                // 3–14 s for the R3 bake because the budget had once taken the hidden pair).
+                if liveRebuildIsDue(key: key, cut: cut),
+                   !(pairWaitsForTheBake && canvasManager.frameBaker.holdsPictureOfTheDocument(atFrame: canvasManager.currentFrame)) {
                     requestSandwichRebuild()
                 }
             } else {
@@ -3564,18 +3568,17 @@ struct CanvasView: UIViewRepresentable {
         /// will see; and a request arriving mid-rebuild is not lost either, which §3.6's *"reorders, it
         /// never discards"* asks of every producer here.
         private func requestSandwichRebuild() {
-            // SCHEDULER.md rule 4: a step cancels the pair of the frame it left (latest wins), at the
-            // rebuild's next leaf — the frame's pair would land over a frame the canvas no longer shows.
-            // A take's bands are exempt: its frame flips under every mint and it keeps the newest it has.
-            if let running = sandwichRebuildInFlight, !running.isTake,
-               running.frame != canvasManager.currentFrame {
+            // SCHEDULER.md rule 4: a step or an edit cancels the pair it made stale (latest wins), at the
+            // rebuild's next leaf or strip — `LivePairRebuild.isStale`.
+            if let running = sandwichRebuildInFlight,
+               running.rebuild.isStale(atFrame: canvasManager.currentFrame, key: sandwichKey) {
                 running.token.cancel()
             }
             sandwichRebuilds.request { [weak self] in self?.mintSandwichRebuild() }
         }
 
-        /// The pair rebuild running now: its frame, whether it is a take's bands, its cancel switch.
-        private var sandwichRebuildInFlight: (frame: Int, isTake: Bool, token: CancelToken)?
+        /// The pair rebuild running now, and its cancel switch.
+        private var sandwichRebuildInFlight: (rebuild: LivePairRebuild, token: CancelToken)?
         /// Pair rebuilds a step cancelled, and pairs of a frame the canvas had left that landed — `pairStale:`.
         private var pairRebuildsCancelled = 0
         private var pairRebuildsRunStale = 0
@@ -3650,7 +3653,7 @@ struct CanvasView: UIViewRepresentable {
 
             sandwichRebuildCount += 1
             let token = CancelToken(seam: .pairRebuild)
-            sandwichRebuildInFlight = (frame, mint.edit != nil, token)
+            sandwichRebuildInFlight = (LivePairRebuild(frame: frame, key: key, isBands: mint.edit != nil), token)
             publishCanvasState()
             return {
                 // **The flatten happens here, not on the main actor before the hop** — RENDER.md §3.2.

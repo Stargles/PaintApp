@@ -63,6 +63,16 @@ struct FrameRecipe {
     let leaves: [LeafSnapshot?]
 
     let maskStacks: [MaskSource: [RenderNode]]
+
+    /// The canvases whose memos this frame's vector leaves render through, each once.
+    var leafCanvases: [VectorCanvas] {
+        var seen = Set<ObjectIdentifier>()
+        return leaves.compactMap { leaf -> VectorCanvas? in
+            guard case .cel(let cel)? = leaf?.content, let canvas = cel.vector?.memoOwner,
+                  seen.insert(ObjectIdentifier(canvas)).inserted else { return nil }
+            return canvas
+        }
+    }
     let frame: Int
     /// The buffer this frame composites into — a `RenderSizing` already applied and rounded.
     let canvasSize: CGSize

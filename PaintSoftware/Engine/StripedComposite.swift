@@ -108,6 +108,13 @@ enum StripedCompositor {
     /// it took yesterday.
     static func composite(_ recipe: FrameRecipe,
                           budgetBytes: Int = CompositorBudget.textureBudgetBytes) -> CGImage? {
+        // An answer keeps its leaves' memos until it is made, or each strip's room evicts them and the
+        // next strip walks them again (`VectorRenderCache.pinning`).
+        guard JobClass.current == .answer else { return compositeStrips(recipe, budgetBytes: budgetBytes) }
+        return VectorRenderCache.pinning(recipe.leafCanvases) { compositeStrips(recipe, budgetBytes: budgetBytes) }
+    }
+
+    private static func compositeStrips(_ recipe: FrameRecipe, budgetBytes: Int) -> CGImage? {
         guard recipe.canvasSize.width > 0, recipe.canvasSize.height > 0 else { return nil }
         let strips = plan(for: recipe, budgetBytes: budgetBytes)
         guard strips.count > 1 else {

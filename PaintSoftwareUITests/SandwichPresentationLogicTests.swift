@@ -401,4 +401,17 @@ final class SandwichPresentationLogicTests: XCTestCase {
         XCTAssertNil(LivePairCut.aroundRuns([[layerA]]).hostLayerIDs)
         XCTAssertNil(LivePairCut.aroundRuns([[layerA]]).hostFrame)
     }
+
+    /// **An edit cancels the pair it made stale** (SCHEDULER.md rule 4, TODO 190): a selection's pair, made
+    /// under the bake where nobody sees it, ran to the end — 7 s of walks — while the hide after it waited.
+    /// A step cancels it too; a transform edit's bands never are (a take flips the frame under each mint).
+    func testALivePairIsStaleOnceTheCanvasHasLeftItsKeyOrFrame() {
+        let pair = LivePairRebuild(frame: 3, key: key(0), isBands: false)
+        XCTAssertFalse(pair.isStale(atFrame: 3, key: key(0)), "the pair of the key the canvas is on is wanted")
+        XCTAssertTrue(pair.isStale(atFrame: 3, key: key(1)), "an edit moved the key: the pair is nobody's")
+        XCTAssertTrue(pair.isStale(atFrame: 4, key: key(0)), "a step left its frame")
+        XCTAssertTrue(pair.isStale(atFrame: 3, key: nil), "no key at all: nothing wants it")
+        let bands = LivePairRebuild(frame: 3, key: key(0), isBands: true)
+        XCTAssertFalse(bands.isStale(atFrame: 4, key: key(1)), "a take's bands keep the newest they have")
+    }
 }

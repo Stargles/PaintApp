@@ -10,8 +10,8 @@ import XCTest
 ///
 /// The scene is `UITestSeeds.seedHideSceneIfRequested` (`Scene` mirrors its layout). The test makes the
 /// edits the way he does — eyes, a row tap, Undo and Redo, an Opacity tap, a blend mode, an effect off and
-/// on — and after each one watches the screen at four points of the red band: under the grade, under the
-/// top layer's blue post, under the lower heavy layer's green mark, and bare. On **every** screenshot from
+/// on, a row dragged — and after each one watches the screen at four points of the red band: under the
+/// grade, under the top layer's blue post, under the lower heavy layer's green mark, and bare. On **every** screenshot from
 /// the tap on, the post is never red (the active layer drawn over the layers above it) and the bare band
 /// is red (the active layer never missing); the edit is **shown** at the first screenshot where all four
 /// read as the edit leaves them, and **settled** once the canvas is at rest on the current frame's bake.
@@ -31,6 +31,8 @@ final class HideSceneUITests: PaintUITestCase {
         static let postX = 0.38
         static let markX = 0.5
         static let bareX = 0.45
+        /// The frame's layers, each one picture: active, graded and the two heavy ones.
+        static let leaves = 4
     }
 
     /// What a probe reads: the band's red, the grade's turned hue, the grey stroke ungraded, the post's
@@ -77,15 +79,30 @@ final class HideSceneUITests: PaintUITestCase {
         sandwichState(app) == "rest" && !barCovers(bakeBarValue(app), Scene.currentFrame)
     }
 
-    private struct Timing { let name: String; let shown: Double?; let settled: Double?; let wrong: [String] }
+    private struct Timing {
+        let name: String; let shown: Double?; let settled: Double?; let wrong: [String]
+        /// Canvas-sized walks the live pairs made while the edit was watched (`walks:`' third count), and
+        /// how many pairs were asked for (`rebuilds:`).
+        let pairWalks: Int; let pairsAsked: Int
+    }
+
+    /// `walks:` is `all,pairStarted,pairCompleted,bake,…`.
+    private func pairWalksCompleted(_ field: String) -> Int {
+        let counts = field.split(separator: ",").compactMap { Int($0) }
+        return counts.count > 2 ? counts[2] : 0
+    }
 
     /// Makes one edit (`act` ends with the tap that makes it, and the clock starts there) and watches the
     /// screen until it is shown and settled, or `limit` seconds.
+    /// `then` runs after the clock has started — a tap that only clears the screen for the probes.
     private func timeEdit(_ app: XCUIApplication, _ canvas: XCUIElement, paper: CGRect, _ name: String,
-                          expect: Reading, limit: TimeInterval = 40, act: () -> Void) -> Timing {
+                          expect: Reading, limit: TimeInterval = 40, act: () -> Void,
+                          then: (() -> Void)? = nil) -> Timing {
         let walksBefore = readField(app, "walks:")
+        let rebuildsBefore = Int(readField(app, "rebuilds:")) ?? 0
         act()
         let tapped = Date()
+        then?()
         var shown: Double?, settled: Double?
         var wrong: [String] = [], samples: [String] = []
         while Date().timeIntervalSince(tapped) < limit {
@@ -108,13 +125,15 @@ final class HideSceneUITests: PaintUITestCase {
         }
         // `walks:` all,pairStarted,pairCompleted,bake — before and after: a walk of the ~7k strokes done
         // twice for one edit shows here. `r1last:` the last answer's name, wait and run in ms.
-        print(String(format: "HIDESCENE %@ shown %@ s settled %@ s wrong %d; walks %@ -> %@ r1last %@; samples %@; budget %@ refusedBy %@",
+        print(String(format: "HIDESCENE %@ shown %@ s settled %@ s wrong %d; walks %@ -> %@ rebuilds %ld -> %@ r1last %@; samples %@; budget %@ refusedBy %@",
                      name, shown.map { String(format: "%.2f", $0) } ?? "never",
                      settled.map { String(format: "%.2f", $0) } ?? "never", wrong.count,
-                     walksBefore, readField(app, "walks:"), readField(app, "r1last:"),
+                     walksBefore, readField(app, "walks:"), rebuildsBefore, readField(app, "rebuilds:"), readField(app, "r1last:"),
                      samples.joined(separator: " "), readField(app, "budget:"), readField(app, "refusedBy:")))
         attachScreenshot(XCUIScreen.main, "\(name)-end")
-        return Timing(name: name, shown: shown, settled: settled, wrong: wrong)
+        return Timing(name: name, shown: shown, settled: settled, wrong: wrong,
+                      pairWalks: pairWalksCompleted(readField(app, "walks:")) - pairWalksCompleted(walksBefore),
+                      pairsAsked: (Int(readField(app, "rebuilds:")) ?? 0) - rebuildsBefore)
     }
 
     func testEveryOneTapStackEditShowsTheRightPictureInOrder() throws {
@@ -144,8 +163,8 @@ final class HideSceneUITests: PaintUITestCase {
             return element
         }
         var timings: [Timing] = []
-        func edit(_ name: String, _ expect: Reading, _ act: () -> Void) {
-            timings.append(timeEdit(app, canvas, paper: paper, name, expect: expect, act: act))
+        func edit(_ name: String, _ expect: Reading, then: (() -> Void)? = nil, _ act: () -> Void) {
+            timings.append(timeEdit(app, canvas, paper: paper, name, expect: expect, act: act, then: then))
         }
         var graded = rest
         graded.grade = .red
@@ -187,16 +206,39 @@ final class HideSceneUITests: PaintUITestCase {
             // The options panel covers the paper: closed inside the edit, so its time includes the close.
             closeOptions()
         }
+        // Opening a row's options selects it: the owner's active layer is selected again between edits,
+        // untimed, so every edit is made with the stack the scene describes (and the selected graded
+        // layer's settings bar, which opens over the paper, stays closed).
+        func reselectActive() {
+            if !row(Scene.activeLayer).exists { openLayerPanel(app) }
+            tapWhenHittable(row(Scene.activeLayer), "row \(Scene.activeLayer)")
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                self.currentFrameSettled(app) }, object: nil)], timeout: 40)
+        }
         var multiplied = rest
         multiplied.post = .dark
         edit("blend-multiply", multiplied) { blend(Scene.postLayer, "multiply") }
+        reselectActive()
         edit("blend-normal", rest) { blend(Scene.postLayer, "normal") }
+        reselectActive()
         // The grade's effect off (Normal) and on again — TODO 18's switch.
         var ungraded = rest
         ungraded.grade = .grey
         edit("effect-off", ungraded) { blend(Scene.gradedLayer, "normal") }
-        // Back on by Undo: picking HSV Shift again would start it from its defaults, not the half turn.
-        edit("effect-on-undo", rest) { exists(app.buttons["sideToolbar.undoButton"], "Undo").tap() }
+        reselectActive()
+        // Back on by Undo: picking HSV Shift again would start it from its defaults, not the half turn. The
+        // Undo selects the graded layer again, whose settings bar then covers the probes: the active row is
+        // tapped once the clock has started.
+        edit("effect-on-undo", rest, then: { self.tapWhenHittable(row(Scene.activeLayer), "row 0") }) {
+            exists(app.buttons["sideToolbar.undoButton"], "Undo").tap()
+        }
+        // Reorder: the active layer dragged above the graded one leaves the grade only the paper to turn, so
+        // the band under it is red; Undo puts it back. The clock starts at the drop.
+        edit("reorder", graded) {
+            dragRow(layerCell(app, layerIndex: Scene.activeLayer), onto: layerCell(app, layerIndex: Scene.gradedLayer),
+                    dropDY: 0.05)
+        }
+        edit("reorder-undo", rest) { exists(app.buttons["sideToolbar.undoButton"], "Undo").tap() }
 
         let table = timings.map { t in
             "\(t.name)=\(t.shown.map { String(format: "%.2f", $0) } ?? "never")/\(t.settled.map { String(format: "%.2f", $0) } ?? "never")"
@@ -205,6 +247,15 @@ final class HideSceneUITests: PaintUITestCase {
         for t in timings {
             XCTAssertEqual(t.wrong, [], "\(t.name): a wrong picture on screen (the active layer over the layers above it, or missing)")
             XCTAssertNotNil(t.shown, "\(t.name): the edit never showed")
+            // One edit walks each of the frame's four layers at most once: a pair that walked one twice
+            // had its own strips evict the pictures it had just made (`VectorRenderCache.pinning`).
+            XCTAssertLessThanOrEqual(t.pairWalks, Scene.leaves,
+                                     "\(t.name): the live pairs walked \(t.pairWalks) layer pictures for one edit")
+        }
+        // An edit the bake has not caught up with is answered by a live pair, not left to the bake (R3):
+        // these four waited 3–14 s for it once the budget had taken the hidden pair.
+        for t in timings where ["hide-grade", "opacity-down", "blend-multiply", "effect-off"].contains(t.name) {
+            XCTAssertGreaterThan(t.pairsAsked, 0, "\(t.name): no live pair was asked for; the edit waited for the bake")
         }
     }
 }
