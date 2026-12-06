@@ -374,8 +374,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     questions Q1–Q7 all answered (its §1 and §8). **Dec 5:** switching Move mode mid-bend writes the bend as one undo
     step and keeps the piece selected in the new mode (*"Write the bend, stay up"*); pins are hollow rings (see-through
     centre). **P1–P2 merged Dec 5 (`1e5a84a9`)**: `ARAPSolve` (the one ARAP loop), `PuppetRig`, vector Puppet's lane
-    and commit (no UI yet). **P4 merged Dec 5** (integration `6bb6cf30`): the Move mode, pins, Stiffness, pin undo. Next: hollow-ring pins, the
-    marching ants bending live (§5), then P3 (raster) and P5's gates.
+    and commit (no UI yet). **P4 merged Dec 5** (integration `6bb6cf30`): the Move mode, pins, Stiffness, pin undo. Hollow-ring pins, the mode
+    switch's UI test and the ants bending live (§5) built Dec 5 on `tmp/dec5-puppet5`. Next: P3 (raster) and P5's gates.
 
 ## Open reports and asks
 

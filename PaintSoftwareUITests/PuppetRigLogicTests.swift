@@ -256,18 +256,27 @@ final class PuppetRigLogicTests: XCTestCase {
         rig.settle()
         let outline = LatticeOutline(loopAroundTheArm, rest: rig.rest)
         let carried = points(outline.carried(by: rig.current))
-        // The loop's corner by the held end stays; the one by the dragged end goes most of the way down.
+        // Each corner of the loop goes as the arm's nearest corner goes: the held end turns a little about
+        // its pin, the dragged end goes most of the way down.
         func nearest(_ q: CGPoint) -> Int {
             outline.restPoints.indices.min { distance(outline.restPoints[$0], q) < distance(outline.restPoints[$1], q) }!
         }
+        let warp = LatticeWarp(rest: rig.rest, bent: rig.current)
+        func moved(_ p: CGPoint) -> CGPoint { CGPoint(x: warp.map(p).x - p.x, y: warp.map(p).y - p.y) }
         let heldCorner = nearest(CGPoint(x: -20, y: -20)), endCorner = nearest(CGPoint(x: 220, y: 50))
-        XCTAssertLessThan(distance(carried[heldCorner], outline.restPoints[heldCorner]), 3, "the held end's corner stayed")
+        for (slot, inkCorner) in [(heldCorner, CGPoint(x: 0, y: 0)), (endCorner, CGPoint(x: 200, y: 30))] {
+            let went = CGPoint(x: carried[slot].x - outline.restPoints[slot].x, y: carried[slot].y - outline.restPoints[slot].y)
+            XCTAssertLessThan(distance(went, moved(inkCorner)), 6,
+                              "the loop's corner by \(inkCorner) moved \(went), the ink's \(moved(inkCorner))")
+        }
         XCTAssertGreaterThan(carried[endCorner].y - outline.restPoints[endCorner].y, 90,
                              "the dragged end's corner went down with the arm")
+        XCTAssertLessThan(distance(carried[heldCorner], outline.restPoints[heldCorner]),
+                          0.25 * distance(carried[endCorner], outline.restPoints[endCorner]),
+                          "the held end's corner moved far less")
         // A point on the ink moves exactly as the lattice moves it.
         let onArm = LatticeOutline(CGPath(rect: CGRect(x: 60, y: 10, width: 80, height: 10), transform: nil),
                                    rest: rig.rest)
-        let warp = LatticeWarp(rest: rig.rest, bent: rig.current)
         for (now, was) in zip(points(onArm.carried(by: rig.current)), onArm.restPoints) {
             XCTAssertLessThan(distance(now, warp.map(was)), 1e-9)
         }

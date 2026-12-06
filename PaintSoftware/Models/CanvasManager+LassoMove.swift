@@ -202,7 +202,11 @@ struct VectorFloatPart {
     /// lift cannot accumulate rounding across a hundred small drags, and it makes the nudge
     /// idempotent: driving it twice with the same transform is the same document both times, which
     /// is what lets the undo step be a plain whole-array swap.
-    let liftedInside: [UUID: VectorElement]
+    ///
+    /// **A Puppet bend rebases them** (`VectorFloat.Lift`): a bend is no map of the box, so the step
+    /// that writes it re-expresses the bent piece here, in the lift's own space, and the nudges after it
+    /// carry the bend; its undo gives the old lift back.
+    var liftedInside: [UUID: VectorElement]
 
     /// **The pose each lifted element is *displayed* through at the frame it was lifted on** —
     /// KEYFRAMES.md stage 5's transform channels resolved at the accepted source frame, keyed by the ids the
@@ -312,8 +316,8 @@ struct VectorFloat {
     /// but only this one is right *during* a drag, where the model still holds the previous nudge's
     /// geometry and what the artist is looking at is a latched bitmap under the live pose. The box
     /// has to fit what they see, so it is measured from the lift and mapped by the pose, exactly as
-    /// the geometry is.
-    let ink: MoveBoxInk
+    /// the geometry is. Re-measured with `liftedInside` when a Puppet bend rebases the lift.
+    var ink: MoveBoxInk
 
     /// Where the Move box places the lifted geometry now.
     var frame: ObjectTransformFrame
@@ -1670,6 +1674,11 @@ extension CanvasManager {
         }
         var updated = float
         updated.nudges += 1
+        // The nudges after this one carry the bend, and the box hugs it: the lift is rebased on it
+        // (Q6: the piece stays up in the mode picked, bent).
+        let oldLift = float.lift
+        let newLift = float.lift(bentBy: warp, now: Self.liftToNow(of: float))
+        if let newLift { updated.restore(newLift) }
         // The latched bitmap is the unbent piece: the layer shows the bent geometry from here on.
         updated.wantsLatch = false
         for vector in canvases { vector.suppressedElementIDs = [] }
@@ -1692,6 +1701,7 @@ extension CanvasManager {
                                      oldStretchAxis: frame.stretchAxis, newStretchAxis: frame.stretchAxis,
                                      oldDistort: float.distort, newDistort: float.distort,
                                      oldMirror: float.mirror, newMirror: float.mirror,
+                                     oldLift: newLift.map { _ in oldLift }, newLift: newLift,
                                      endsFloat: updated.nudges == 1, label: label)
         for swap in swaps {
             celContentChangedOutsideStroke(layerID: swap.part.layerID, celID: swap.part.celID)
@@ -1863,22 +1873,15 @@ extension CanvasManager {
         // this line the commit rebuilt the *affine* half alone, so a Distort committed on a keyframed
         // cel keyed the drag's translation and rotation and silently dropped the keystone the artist
         // had just pulled — the `.key` arm then took the bake back and left a drawing with no
-        // keystone anywhere. `distortMap` is the identical call `applyToVectorFloat` makes, off the
-        // float's own final state, and it answers nil for every gesture that is not a Distort — so an
-        // ordinary Move takes `PoseMap(localDelta)` and is bit-for-bit the commit it was.
-        let placement = VectorCanvas.affine(from: float.frame.transform, aspect: float.frame.aspect,
-                                            stretchAxis: float.frame.stretchAxis, pivot: float.pivot)
+        // keystone anywhere. `liftToNow` makes the identical `distortMap` call `applyToVectorFloat` makes,
+        // off the float's own final state, and it answers nil for every gesture that is not a Distort —
+        // so an ordinary Move takes the affine map and is bit-for-bit the commit it was.
         let restBox = CGRect(x: float.pivot.x - float.contentSize.width / 2,
                              y: float.pivot.y - float.contentSize.height / 2,
                              width: float.contentSize.width, height: float.contentSize.height)
+        let map = Self.liftToNow(of: float)
         for part in float.parts {
             guard let shown = part.displayed else { continue }
-            let localDelta = float.mirror.concatenating(placement)
-            let projected = Self.distortMap(float.distort, transform: float.frame.transform,
-                                            aspect: float.frame.aspect,
-                                            stretchAxis: float.frame.stretchAxis, placement: placement,
-                                            mirror: float.mirror)
-            let map = projected.map(PoseMap.init) ?? PoseMap(localDelta)
             guard !map.isIdentity else { continue }
             // **Ask before creating anything.** The route is a function of the *existing* channel, and
             // on a document with no keyframes it is `.storedValue` — so minting a group here would tag
@@ -2200,6 +2203,17 @@ extension CanvasManager {
                                     allowedHandles: float.frame.allowedHandles)
     }
 
+    /// **The map every nudge has written the lifted ink through** — lift to now, in shown space: the
+    /// box's placement after the mirror, or its projective form once a corner is pulled.
+    static func liftToNow(of float: VectorFloat) -> PoseMap {
+        let placement = VectorCanvas.affine(from: float.frame.transform, aspect: float.frame.aspect,
+                                            stretchAxis: float.frame.stretchAxis, pivot: float.pivot)
+        let projected = distortMap(float.distort, transform: float.frame.transform, aspect: float.frame.aspect,
+                                   stretchAxis: float.frame.stretchAxis, placement: placement,
+                                   mirror: float.mirror)
+        return projected.map(PoseMap.init) ?? PoseMap(float.mirror.concatenating(placement))
+    }
+
     /// The fitted box for the float as it is *resting* — no drag in flight. What a logic test drives
     /// and what the overlay rebuilds from between gestures; a live drag passes its own pose to
     /// `fittedFrame(of:at:)` instead, since the model does not learn a drag's pose until it ends.
@@ -2239,6 +2253,7 @@ extension CanvasManager {
                                               oldDistort: BoxDistort?, newDistort: BoxDistort?,
                                               oldMirror: CGAffineTransform,
                                               newMirror: CGAffineTransform,
+                                              oldLift: VectorFloat.Lift? = nil, newLift: VectorFloat.Lift? = nil,
                                               endsFloat: Bool,
                                               label: HistoryActionLabel = .move) {
         let undoSelection = endsFloat ? vectorFloat?.selectionBeforeLift : oldSelection
@@ -2282,6 +2297,7 @@ extension CanvasManager {
                 self.vectorFloat?.frame.stretchAxis = oldStretchAxis
                 self.vectorFloat?.distort = oldDistort
                 self.vectorFloat?.mirror = oldMirror
+                if let oldLift { self.vectorFloat?.restore(oldLift) }
                 self.refreshVectorFloatSourceVersions()
             }
             // The raster parts go back with the vector ones, in this same step (owner ruling 1):
@@ -2306,6 +2322,7 @@ extension CanvasManager {
             self.vectorFloat?.frame.stretchAxis = newStretchAxis
             self.vectorFloat?.distort = newDistort
             self.vectorFloat?.mirror = newMirror
+            if let newLift { self.vectorFloat?.restore(newLift) }
             self.refreshVectorFloatSourceVersions()
             for edit in edits {
                 self.celContentChangedOutsideStroke(layerID: edit.layerID, celID: edit.celID)
@@ -2603,3 +2620,63 @@ extension CanvasManager {
         vectorFloat?.rasterParts.first { $0.celID == celID } ?? rasterMoveLandingsPending[celID]?.part
     }
 }
+
+// MARK: - A bend rebases the lift (PUPPET_WARP.md §8 Q6)
+
+extension VectorFloat {
+    /// What every nudge is measured from — each part's lifted elements, and the ink the box is fitted to.
+    struct Lift {
+        let liftedInside: [[UUID: VectorElement]]
+        let ink: MoveBoxInk
+    }
+
+    var lift: Lift { Lift(liftedInside: parts.map(\.liftedInside), ink: ink) }
+
+    mutating func restore(_ lift: Lift) {
+        guard lift.liftedInside.count == parts.count else { return }
+        for index in parts.indices { parts[index].liftedInside = lift.liftedInside[index] }
+        ink = lift.ink
+    }
+
+    /// The lift as it would have been for the bend `warp` (shown space, made at the box's present pose)
+    /// to be what the nudges write: `warp` conjugated by the lift-to-now map `now`, so the next nudge's
+    /// `N′ · N⁻¹ · W · N` is its own move of the bent piece. Nil when `now` has no inverse.
+    func lift(bentBy warp: PointWarp, now: PoseMap) -> Lift? {
+        guard let back = now.inverse else { return nil }
+        let carried = ConjugatedWarp(warp: warp, now: now, back: back)
+        var lifted: [[UUID: VectorElement]] = []
+        var shown: [VectorElement] = []
+        for part in parts {
+            let ids = Array(part.liftedInside.keys)
+            let moved = VectorWarp.mapping(ids.compactMap { part.liftedInside[$0] }, through: carried,
+                                           poses: part.poses)
+            lifted.append(Dictionary(uniqueKeysWithValues: zip(ids, moved).map { ($0, $1) }))
+            shown += CanvasManager.posed(moved, by: part.poses)
+        }
+        return Lift(liftedInside: lifted, ink: MoveBoxInk(of: shown))
+    }
+}
+
+/// `warp` seen from the lift: out through the box's present map, bent, and back.
+private struct ConjugatedWarp: PointWarp {
+    let warp: PointWarp
+    let now: PoseMap
+    let back: PoseMap
+
+    func map(_ point: CGPoint) -> CGPoint {
+        guard let shown = now.applied(to: point), let bent = back.applied(to: warp.map(shown)) else { return point }
+        return bent
+    }
+
+    var changedBounds: CGRect {
+        let box = warp.changedBounds
+        guard !box.isNull else { return .null }
+        let corners = [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY),
+                       CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
+        return corners.compactMap { back.applied(to: $0) }
+            .reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+    }
+
+    var isIdentity: Bool { warp.isIdentity }
+}
+

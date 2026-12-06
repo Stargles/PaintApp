@@ -372,6 +372,55 @@ final class PuppetWarpLogicTests: XCTestCase {
         XCTAssertEqual(strokes(vector).first?.samples.positions.map(\.y).allSatisfy { $0 == 32 }, true)
     }
 
+    /// **The mode picked after a bend moves the bent piece** (Q6, "stay up"): every nudge maps the lift, so
+    /// the bend's step rebases the lift on the bend — a Freeform drag after it carries the bend, the box
+    /// hugs the bent arm, and each Undo goes back one step (the drag, then the bend).
+    func testANudgeAfterTheBendCarriesItAndTheBoxHugsIt() throws {
+        let (manager, vector, _) = fixture()
+        XCTAssertTrue(manager.beginVectorWholeCelMove())
+        // A nudge before Puppet: the bend is made at a pose that is not the lift's.
+        var moved = try XCTUnwrap(manager.vectorFloat?.frame.transform)
+        moved.position.x -= 4
+        manager.nudgeVectorFloat(to: moved)
+        let shifted = held.x - 4
+        manager.setTransformMode(.puppet)
+        tapPin(manager, at: CGPoint(x: shifted, y: 32))
+        let pin = try XCTUnwrap(tapPin(manager, at: CGPoint(x: end.x - 4, y: 32)))
+        dragPin(manager, pin, from: CGPoint(x: end.x - 4, y: 32), to: CGPoint(x: 46, y: 12))
+        settled(manager)
+        manager.setTransformMode(.freeform)
+        let bent = vector.elements
+        let bentEnd = try XCTUnwrap(strokes(vector).first?.samples.positions.last)
+        XCTAssertLessThan(bentEnd.y, 16, "PREMISE: the bend was written")
+
+        let box = try XCTUnwrap(manager.fittedMoveBoxFrame).corners
+        XCTAssertLessThan(box.map(\.y).min() ?? 32, bentEnd.y, "the box hugs the bent arm, not the straight one")
+
+        var further = try XCTUnwrap(manager.vectorFloat?.frame.transform)
+        further.position.x += 6
+        manager.nudgeVectorFloat(to: further)
+        let after = try XCTUnwrap(strokes(vector).first?.samples.positions)
+        let before = try XCTUnwrap(bent.compactMap { element -> VectorStroke? in
+            if case .stroke(let stroke) = element { return stroke }
+            return nil
+        }.first?.samples.positions)
+        XCTAssertEqual(after.count, before.count)
+        for (a, b) in zip(after, before) {
+            XCTAssertEqual(a.x, b.x + 6, accuracy: 1e-6, "the drag moved the bent arm")
+            XCTAssertEqual(a.y, b.y, accuracy: 1e-6, "and kept its bend")
+        }
+        manager.undo()
+        XCTAssertEqual(vector.elements, bent, "Undo takes the drag back")
+        manager.undo()
+        XCTAssertEqual(strokes(vector).first?.samples.positions.map(\.y).allSatisfy { abs($0 - 32) < 1e-9 }, true,
+                       "the next Undo takes the bend back")
+        // And a drag from there is the straight arm's again: the lift came back with the step.
+        var again = try XCTUnwrap(manager.vectorFloat?.frame.transform)
+        again.position.y += 2
+        manager.nudgeVectorFloat(to: again)
+        XCTAssertEqual(strokes(vector).first?.samples.positions.map(\.y).allSatisfy { abs($0 - 34) < 1e-9 }, true)
+    }
+
     /// **The Stiffness slider re-bends an open session**: the same drag, rubbery, is a different bend.
     func testTheStiffnessSliderRebendsTheOpenSession() throws {
         let (manager, _, _) = fixture()

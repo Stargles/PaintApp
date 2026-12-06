@@ -1,7 +1,9 @@
 # PUPPET_WARP — a Move mode with pins (TODO 12)
 
-Status: **spec, 2026-12-04; P1 and P2 built 2026-12-05** (`Engine/Deform/ARAPSolve.swift`, `PuppetRig.swift`,
-`Engine/Warp/LatticeWarp.swift`, `Models/CanvasManager+Puppet.swift`). Owner order: after the scheduler, beside Liquify (TODO 11). Builds on
+Status: **spec, 2026-12-04; P1, P2 and P4 built 2026-12-05** (`Engine/Deform/ARAPSolve.swift`, `PuppetRig.swift`,
+`Engine/Warp/LatticeWarp.swift`, `Models/CanvasManager+Puppet.swift`, `Views/PuppetOverlayView.swift`), with the hollow
+pins (Q7), the mode switch (Q6) proved by a UI test and the ants bending live (§5, `Engine/Warp/LatticeOutline.swift`).
+**P3 (raster) and P5 (gates) are next.** Owner order: after the scheduler, beside Liquify (TODO 11). Builds on
 [LIQUIFY.md](LIQUIFY.md) §4's shared warp stage and on the ARAP solver of vector interpolation
 ([VECTOR_INTERPOLATION.md](VECTOR_INTERPOLATION.md), `Engine/Deform/`). It adds **no second deformer**: the bend
 is the existing lattice + ARAP; the pixels go through Liquify's map-and-resample stage; the vector points go
@@ -129,7 +131,16 @@ embedding being held); raster is one map pass + one resample over the piece's di
 
 - The Move bar's segmented picker reads **Freeform | Uniform | Distort | Puppet**. In Puppet the box handles and the
   rotate knob disappear; the marching ants stay on the piece and bend with it.
-- A tap inside the piece drops a round pin, drawn as a **hollow ring with a see-through centre** (§8 Q7); a tap on a pin removes it; dragging a pin bends the piece live.
+- A tap inside the piece drops a round pin, drawn as a **hollow ring with a see-through centre** (§8 Q7): 20 pt across,
+  a pink band on a white halo, a clear middle 12 pt across; the grab reach (22 pt) is unchanged. A tap on a pin removes
+  it; dragging a pin bends the piece live.
+- **How the ants bend** (`LatticeOutline`): the lattice covers the ink, not the loop drawn round it, and its empty
+  cells carry no bend (§3.2), so the lattice's own map would leave the loop behind. The outline is carried by the ink
+  it surrounds instead — a point on an inked cell by the lattice, any other point by the inverse-distance blend of
+  its eight nearest inked-cell vertices' displacements — densified to half a cell at rest so straight edges bend.
+  Embedded once per session on the lane, mapped with each bend there; the canvas takes it as two layer paths
+  (`onPuppetAnts`), no SwiftUI pass. The bend's step writes it as the selection, so the ants after a mode switch are
+  the ones shown live, and Undo gives the straight loop back.
 - The commit button is on the Move bar (it applies the bend and puts the piece down, §8 Q1). Done, a tap away and tapping Move again also commit,
   as for every Move today (§5.12's three doors stay one behaviour).
 - Switching to another Move mode mid-bend writes the bend as one undo step and keeps the piece selected in the new
