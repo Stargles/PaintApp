@@ -2243,15 +2243,22 @@ struct CanvasView: UIViewRepresentable {
         /// leaves the composite leaves out: its grade stays in the one picture under it and its host
         /// draws only the ink that picture does not hold yet, over it — so with one up the cut is over
         /// the hosts, the owner's *"rendering only the brush stroke without the compositing"*.
-        private func hostCut(in tree: [RenderNode]) -> (cut: LivePairCut, run: [Int])? {
+        ///
+        /// `hidden` is the leaves the picture leaves out: the run around the hosts, and over them only
+        /// those whose hosts draw their committed ink themselves (`CanvasManager.leavesLeftOutOfThePicture`,
+        /// TODO 190) — a plain active layer stays in the picture, under the layers above it.
+        private func hostCut(in tree: [RenderNode]) -> (cut: LivePairCut, run: [Int], hidden: [Int])? {
             let run = canvasManager.liveHostRun(tree: tree)
             let masks = canvasManager.liveMaskHosts(tree: tree)
             guard !run.isEmpty || !masks.isEmpty else { return nil }
             let frame = canvasManager.currentFrame
-            let ids = (run + masks).map { canvasManager.layers[$0].id }
-            return masks.isEmpty && canvasManager.liveHostsSitBetweenTheHalves(run, in: tree)
-                ? (.aroundHost(frame: frame, layerIDs: ids), run)
-                : (.overHost(frame: frame, layerIDs: ids), run)
+            let id = { (index: Int) in self.canvasManager.layers[index].id }
+            let ids = (run + masks).map(id)
+            if masks.isEmpty && canvasManager.liveHostsSitBetweenTheHalves(run, in: tree) {
+                return (.aroundHost(frame: frame, layerIDs: ids), run, run)
+            }
+            let hidden = canvasManager.leavesLeftOutOfThePicture(run: run)
+            return (.overHost(frame: frame, layerIDs: ids, hiding: hidden.map(id)), run, hidden)
         }
 
         /// **A transform edit's bands, on screen and re-posed to where the model has the edit now** —
@@ -2398,6 +2405,16 @@ struct CanvasView: UIViewRepresentable {
             }
         }
 
+        /// **Whether a picture, not this layer's host, draws its committed ink** — an effect layer's always
+        /// (its ink is its grade's mask), and a host's over a live picture that holds its leaf (TODO 190,
+        /// 20: `LivePairCut.inkOnlyLayerIDs`), where the picture draws the ink at its place in the stack,
+        /// under the layers above it. Read off the pair held, not the one wanted, so the host and the
+        /// picture on screen agree.
+        private func pictureDrawsTheCommittedInk(ofLayerAt index: Int) -> Bool {
+            let layer = canvasManager.layers[index]
+            return layer.isAnEffectLayer || (livePicture?.cut.inkOnlyLayerIDs.contains(layer.id) ?? false)
+        }
+
         /// One host's alpha and flat colour — `effectiveOpacity` (with group opacity folded in, and the
         /// mask-edit dim) and `valueFillAsShown`, both as the finger holds them where it holds them.
         private func showAlphaAndFill(on host: LayerHostView, ofLayerAt index: Int, celIndex: Int?) {
@@ -2405,7 +2422,7 @@ struct CanvasView: UIViewRepresentable {
             // EFFECT_BACKDROP.md §2.4): a graded vector layer's ink is only the mask of where its grade
             // applies, which the composite alone draws. What the host still shows is the ink no
             // picture holds yet — the live-stroke and pre-bake previews (owner, Dec 3).
-            host.inkIsOnlyAMask = canvasManager.layers[index].isAnEffectLayer
+            host.inkIsOnlyAMask = pictureDrawsTheCommittedInk(ofLayerAt: index)
                 || (canvasManager.layers[index].id == inkOverTheBakeHostID && inkOverTheBakeIsOverABake
                     && !inkOverTheBakeHandsOver)
             let targetAlpha = CGFloat(canvasManager.effectiveOpacity(ofLayer: index))
@@ -3329,7 +3346,7 @@ struct CanvasView: UIViewRepresentable {
                 return releaseInkOverTheBake()
             }
             inkOverTheBakeHandsOver = true
-            host.inkIsOnlyAMask = canvasManager.layers[index].isAnEffectLayer
+            host.inkIsOnlyAMask = pictureDrawsTheCommittedInk(ofLayerAt: index)
             keepInkOverTheBakeLifted()
         }
 
@@ -3339,7 +3356,7 @@ struct CanvasView: UIViewRepresentable {
             inkOverTheBakeIsOverABake = false
             inkOverTheBakeHandsOver = false
             if let index = canvasManager.layers.firstIndex(where: { $0.id == id }) {
-                layerHosts[id]?.inkIsOnlyAMask = canvasManager.layers[index].isAnEffectLayer
+                layerHosts[id]?.inkIsOnlyAMask = pictureDrawsTheCommittedInk(ofLayerAt: index)
             }
             lastOrderedLayerIDs = []
         }
@@ -3607,14 +3624,15 @@ struct CanvasView: UIViewRepresentable {
                 else { return nil }
                 let recipe: SandwichRecipe?
                 if case .overHost = host.cut {
-                    recipe = canvasManager.makeSandwichRecipe(atFrame: frame, over: host.run)
+                    recipe = canvasManager.makeSandwichRecipe(atFrame: frame, over: host.hidden)
                 } else {
                     recipe = canvasManager.makeSandwichRecipe(atFrame: frame, runs: [host.run])
                 }
                 guard let recipe else { return nil }
+                // A host whose leaf is in the picture draws no committed picture of its own.
                 mint = LivePictureMint(
                     key: key, frame: frame, recipe: recipe, cut: host.cut, edit: nil, mintMaps: [],
-                    active: host.run.compactMap { liveActivePicture(ofLayerAt: $0, in: walk) })
+                    active: host.hidden.compactMap { liveActivePicture(ofLayerAt: $0, in: walk) })
                 reusedHalves = halvesStillCurrent(for: key, cut: host.cut, run: host.run, recipe: recipe)
             }
 

@@ -218,7 +218,11 @@ enum LivePairCut: Equatable {
     /// one pass, exactly, with the hosts' leaves left out (`[RenderNode].hidingLeaves`), and the hosts
     /// draw over it: what the owner ruled, *"rendering only the brush stroke without the compositing,
     /// and once the stroke ends, it joins down"*. The join is the bake landing, as for every pair.
-    case overHost(frame: Int, layerIDs: [UUID])
+    ///
+    /// `hiding` is the hosts whose leaves the picture leaves out (`CanvasManager.leavesLeftOutOfThePicture`)
+    /// and which draw their committed ink themselves; every other host in `layerIDs` draws only the ink no
+    /// picture holds yet (`StrokeCanvasView.inkIsOnlyAMask`), its leaf in the picture at its own place.
+    case overHost(frame: Int, layerIDs: [UUID], hiding: [UUID])
 
     /// A transform edit's bands, around the runs it moves (`CanvasManager.liveTransformRuns`).
     /// **Without a frame**: every band is a picture of one moment, so bands from the previous frame
@@ -228,7 +232,7 @@ enum LivePairCut: Equatable {
     /// The frame a cut around hosts was made at, or nil for a transform edit's bands.
     var hostFrame: Int? {
         switch self {
-        case .aroundHost(let frame, _), .overHost(let frame, _): return frame
+        case .aroundHost(let frame, _), .overHost(let frame, _, _): return frame
         case .aroundRuns: return nil
         }
     }
@@ -237,17 +241,27 @@ enum LivePairCut: Equatable {
     /// bands, where none does.
     var hostLayerIDs: [UUID]? {
         switch self {
-        case .aroundHost(_, let ids), .overHost(_, let ids): return ids
+        case .aroundHost(_, let ids), .overHost(_, let ids, _): return ids
         case .aroundRuns: return nil
         }
     }
 
+    /// **The hosts that draw only the ink no picture holds yet** over this cut's picture — its leaf is in
+    /// the picture (`hiding`'s complement among the hosts of an `overHost` cut). Empty for every other cut.
+    var inkOnlyLayerIDs: Set<UUID> {
+        guard case .overHost(_, let ids, let hiding) = self else { return [] }
+        return Set(ids).subtracting(hiding)
+    }
+
     /// Of one shape both — around hosts, or over them, at any frame — or around the same runs both.
     /// A pair cut one way is never shown as the other: the one's middle is between two halves, the
-    /// other's over a picture that already holds what the first one's upper half does.
+    /// other's over a picture that already holds what the first one's upper half does. **Nor a picture
+    /// over the hosts for one that leaves other leaves out**: shown for it, a host would draw its layer a
+    /// second time over the picture that holds it, or not at all.
     func isSameKind(as other: LivePairCut) -> Bool {
         switch (self, other) {
-        case (.aroundHost, .aroundHost), (.overHost, .overHost): return true
+        case (.aroundHost, .aroundHost): return true
+        case (.overHost(_, _, let a), .overHost(_, _, let b)): return a == b
         case (.aroundRuns(let a), .aroundRuns(let b)): return a == b
         default: return false
         }

@@ -255,6 +255,72 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         XCTAssertGreaterThan(abs(Int(w[line]) - Int(a[line])), 32, "the host's line is not in the picture under it")
     }
 
+    // MARK: - What the picture over the hosts leaves out (TODO 190, 20)
+
+    /// **A plain active layer alone over the picture stays in it, under the layers above it** — the
+    /// owner, Dec 5: *"it displayed the current layer on top for a second and then rendered properly"*,
+    /// after hiding a layer with an HSV Shift above his active one; and Dec 3 (TODO 20): *"it renders the
+    /// bottom layer on top of the layer on top of it"*. The picture the hosts draw over is the whole frame
+    /// — the active layer's ink at its own place, the black line above it on top — and its host draws
+    /// only the ink no picture holds yet. Watched failing with `leavesLeftOutOfThePicture` answering the
+    /// run: the picture was the frame without the red, which the host then drew over the black.
+    func testAPlainActiveLayerStaysInThePictureUnderTheLayersAbove() throws {
+        let manager = CanvasFixture.manager(layerCount: 2)
+        CanvasFixture.setBakedContent(manager, layerIndex: 0,
+                                      CanvasFixture.solidImage(.red, rect: CGRect(x: 8, y: 8, width: 40, height: 12)))
+        CanvasFixture.setBakedContent(manager, layerIndex: 1,
+                                      CanvasFixture.solidImage(.black, rect: CGRect(x: 20, y: 4, width: 8, height: 20)))
+        manager.addValueLayer(effect: .brightnessContrast(.init(brightness: 1.2, contrast: 0.8)))
+        manager.currentLayerIndex = 0
+        let tree = manager.renderTree(atFrame: 0)
+        let run = manager.liveHostRun(tree: tree)
+        XCTAssertEqual(run, [0], "PREMISE: the active layer alone draws itself")
+        XCTAssertFalse(manager.liveHostsSitBetweenTheHalves(run, in: tree), "PREMISE: an effect above: over the picture")
+
+        let hidden = manager.leavesLeftOutOfThePicture(run: run)
+        XCTAssertEqual(hidden, [], "the active layer's ink stays in the picture")
+        let recipe = try XCTUnwrap(manager.makeSandwichRecipe(atFrame: 0, over: hidden))
+        let over = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(recipe.compositeBands()?.first ?? nil)))
+        let whole = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(
+            manager.makeRenderRequest(atFrame: 0, includeBackground: true).flatMap(Compositor.composite))))
+        XCTAssertEqual(over.count, whole.count, "one size")
+        let delta = zip(over, whole).map { abs(Int($0) - Int($1)) }.max() ?? 255
+        XCTAssertLessThanOrEqual(delta, 1, "the picture is the whole frame, in order")
+        // Where the black crosses the red, the picture is dark: the layer above is on top.
+        let width = Int(try XCTUnwrap(manager.canvasSize).width)
+        let crossing = (14 * width + 24) * 4
+        XCTAssertLessThan(Int(over[crossing]), 64, "the layer above is drawn over the active layer")
+    }
+
+    /// **Left out only where a host must draw its committed ink itself** — an eraser stroke in flight on
+    /// the active layer (its window replaces the ink beneath it, which a picture holding that ink would
+    /// show through the erase), or a host besides it (a lasso float's hole). The eraser merely selected,
+    /// or a pen stroke in flight, keeps it in.
+    func testTheActiveLayerIsLeftOutOnlyForAnEraserStrokeOrAnotherHost() {
+        let s = guideStack()
+        s.manager.setLayerBlendMode(layerIndex: s.above, to: .multiply)
+        let run = s.manager.liveHostRun(tree: s.tree)
+        XCTAssertEqual(run, [s.drawing], "PREMISE")
+        s.manager.selectedTool = .pen
+        s.manager.strokeIsLive = true
+        XCTAssertEqual(s.manager.leavesLeftOutOfThePicture(run: run), [], "a pen stroke only adds ink: over it")
+        s.manager.strokeIsLive = false
+        s.manager.selectedTool = .eraser
+        XCTAssertEqual(s.manager.leavesLeftOutOfThePicture(run: run), [], "an eraser at rest erases nothing yet")
+        s.manager.strokeIsLive = true
+        XCTAssertEqual(s.manager.leavesLeftOutOfThePicture(run: run), [s.drawing], "an eraser stroke in flight")
+        s.manager.strokeIsLive = false
+        s.manager.selectedTool = .pen
+
+        s.manager.selection = Selection(path: CGPath(rect: CGRect(x: 4, y: 24, width: 56, height: 16), transform: nil),
+                                        bounds: CGRect(x: 4, y: 24, width: 56, height: 16))
+        XCTAssertTrue(s.manager.beginVectorLassoMove(), "PREMISE: the loop catches the drawing's line")
+        let floating = s.manager.liveHostRun(tree: s.tree)
+        XCTAssertEqual(floating, [s.drawing], "PREMISE: the float's host is the active one")
+        XCTAssertEqual(s.manager.leavesLeftOutOfThePicture(run: floating), [s.drawing],
+                       "a float's host draws the hole its cel does not have yet")
+    }
+
     /// A run that is not in the tree makes no picture rather than one with the run's ink drawn twice.
     func testNoPictureForAHostThatIsNotALeaf() {
         let s = guideStack()

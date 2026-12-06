@@ -1082,6 +1082,26 @@ extension CanvasManager {
         return !above.needsCompositorOnCanvas
     }
 
+    /// **The leaves of the hosts' run that an over-the-picture cut leaves out of its one picture**
+    /// (`LivePairCut.overHost`) — TODO 190 and 20. A leaf left out is drawn by its host *over* the
+    /// picture, so over every layer above it: the owner's *"it displayed the current layer on top for a
+    /// second"*, after every edit that put a live pair on screen until the bake landed.
+    ///
+    /// **A plain active layer alone in the run stays in the picture**, at its place in the stack, and its
+    /// host draws only the ink no picture holds yet — the stroke in flight and the ink held past the lift
+    /// (`StrokeCanvasView.inkIsOnlyAMask`), as an effect layer's host already does (`liveMaskHosts`): the
+    /// owner's TODO (160) ruling, *"rendering only the brush stroke without the compositing, and once the
+    /// stroke ends, it joins down"*. The whole run is left out only where a host must draw its committed
+    /// ink itself: another host in the run (a stream, a floating piece's hole, a live edit —
+    /// `liveHostsBesidesTheActive`), or an eraser stroke in flight on the active layer, whose window
+    /// replaces the ink beneath it — a picture still holding that ink would show it through the erase.
+    @MainActor
+    func leavesLeftOutOfThePicture(run: [Int]) -> [Int] {
+        guard run == [currentLayerIndex], liveHostsBesidesTheActive().isEmpty,
+              !(strokeIsLive && selectedTool == .eraser) else { return run }
+        return []
+    }
+
     /// **Whether a transformation layer anywhere in this document moves anything** — KEYFRAMES §4.4's
     /// container pose, asked of the whole document and without a frame (`LayerPose.movesItsContents`,
     /// through `containerPoseMovesContents` so a Rotate layer with an untouched box and a non-zero speed

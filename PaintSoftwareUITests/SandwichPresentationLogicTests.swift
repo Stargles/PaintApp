@@ -376,20 +376,28 @@ final class SandwichPresentationLogicTests: XCTestCase {
     /// a layer twice or not at all.
     func testAPictureOverTheHostsFitsOnlyAnotherOverThem() {
         let around = LivePairCut.aroundHost(frame: 3, layerIDs: [layerA])
-        let over = LivePairCut.overHost(frame: 3, layerIDs: [layerA])
+        let over = LivePairCut.overHost(frame: 3, layerIDs: [layerA], hiding: [layerA])
         XCTAssertEqual(LivePairFit(held: (key: key(0), cut: around), key: key(0), cut: over), .none)
         XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(0), cut: around), .none)
         XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(0), cut: over), .current)
         XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(1), cut: over), .stale)
         XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(1),
-                                   cut: .overHost(frame: 3, layerIDs: [layerA, layerB])), .regrouped)
+                                   cut: .overHost(frame: 3, layerIDs: [layerA, layerB], hiding: [layerA])), .regrouped)
+        // TODO 190: a picture that holds the host's leaf is not one that leaves it out — shown for it,
+        // the host would draw the layer a second time, or not at all.
+        let holding = LivePairCut.overHost(frame: 3, layerIDs: [layerA], hiding: [])
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(0), cut: holding), .none)
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: holding), key: key(0), cut: over), .none)
+        XCTAssertEqual(holding.inkOnlyLayerIDs, [layerA], "its host draws only the ink no picture holds")
+        XCTAssertEqual(over.inkOnlyLayerIDs, [], "its host draws its committed ink")
+        XCTAssertEqual(LivePairCut.aroundHost(frame: 3, layerIDs: [layerA]).inkOnlyLayerIDs, [])
     }
 
     /// Both host cuts name the hosts that draw themselves and the frame they draw; bands name neither.
     func testBothHostCutsNameTheirHostsAndFrame() {
         XCTAssertEqual(LivePairCut.aroundHost(frame: 2, layerIDs: [layerA]).hostLayerIDs, [layerA])
-        XCTAssertEqual(LivePairCut.overHost(frame: 2, layerIDs: [layerB]).hostLayerIDs, [layerB])
-        XCTAssertEqual(LivePairCut.overHost(frame: 2, layerIDs: [layerB]).hostFrame, 2)
+        XCTAssertEqual(LivePairCut.overHost(frame: 2, layerIDs: [layerB], hiding: [layerB]).hostLayerIDs, [layerB])
+        XCTAssertEqual(LivePairCut.overHost(frame: 2, layerIDs: [layerB], hiding: [layerB]).hostFrame, 2)
         XCTAssertNil(LivePairCut.aroundRuns([[layerA]]).hostLayerIDs)
         XCTAssertNil(LivePairCut.aroundRuns([[layerA]]).hostFrame)
     }
