@@ -126,7 +126,7 @@ extension Inbetween {
                     return slide(Similarity(angle: angle, scale: 1, translation: at - r.applied(to: me.centre)),
                                  source: pts.points, target: target, iterations: iterations, settled: 0.05 * h)
                 }
-                // The turn at each landing, scanned every 30° roughly (few points, few slides); the
+                // The turn at each landing, scanned every 45° roughly (few points, few slides); the
                 // landings that fit best are then placed finely. A turn has to earn its place: a round
                 // shape fits any turn of itself, and its sketch noise or a small mark inside it would
                 // otherwise spin the whole piece. It is kept only when it leaves less ink off key C than
@@ -233,23 +233,26 @@ extension Inbetween {
         static let probeSize = 120
 
         /// Points of a piece compared in the first, rough pass over the turns.
-        static let sketchSize = 40
+        static let sketchSize = 24
 
         /// Landing places placed finely, the best by the rough scan.
         static let finePlacements = 4
 
-        /// Turns tried roughly per landing place (every 30°), each then refined to 2.5°.
-        static let turnSteps = 12
+        /// Turns tried roughly per landing place (every 45°), each then refined to 2.5° (the refining
+        /// reaches 25° either side, so no turn falls between the steps). Most of the fit's cost: 12 steps
+        /// cost the ball's Generate 2.5 ms more and placed nothing differently.
+        static let turnSteps = 8
 
         /// How much less ink a turn must leave off key C than no turn, as a share of the piece's size:
-        /// 1.5 %, and 2.5 % more per quarter turn. Two keys rarely turn a part far in the picture's plane,
+        /// 1.5 %, and 1.5 % more per quarter turn. Two keys rarely turn a part far in the picture's plane,
         /// and a shape that is nearly symmetric (a cube seen turning in depth) fits a quarter turn of
         /// itself almost as well as its true motion; a breakdown key settles a big turn. Measured on the
-        /// bench scenes (1024–5000): a ball turned 52° gains 3.1 %, false turns at most 0.8 %.
+        /// bench scenes (1024–5000): a ball turned 52° gains about 3 % (at 1536² under the 3 % a steeper
+        /// bar of 2.5 % per quarter asked, and lost its turn), false turns at most 0.8 %.
         static func turnEvidence(_ turn: CGFloat) -> CGFloat {
             var a = abs(turn).truncatingRemainder(dividingBy: 2 * .pi)
             if a > .pi { a = 2 * .pi - a }
-            return 0.015 + 0.025 * a / (.pi / 2)
+            return 0.015 + 0.015 * a / (.pi / 2)
         }
 
         /// `start` moved, not turned, by closest-point fitting of `source` onto `target`.

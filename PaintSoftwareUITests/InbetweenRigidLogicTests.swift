@@ -9,7 +9,7 @@ final class InbetweenRigidLogicTests: XCTestCase {
 
     private typealias Frame = [Inbetween.Engine.PlacedStroke]
     private let midTs: [CGFloat] = [0.25, 0.5, 0.75]
-    private let canvases: [CGFloat] = [1024, 2048]
+    private let canvases: [CGFloat] = [1024, 1536, 2048]
 
     private func engine(_ scene: String, _ size: CGFloat) -> (Inbetween.Engine, [Inbetween.Stroke]) {
         let keys = InbetweenBenchScenes.keys(scene, canvas: CGSize(width: size, height: size))!

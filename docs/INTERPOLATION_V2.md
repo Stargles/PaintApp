@@ -288,9 +288,9 @@ on all five scenes.
    is laid onto key C turned and moved, never bent: largest first, a piece drawn inside another (an eye
    in a head) starting from that one's motion, any other from where the whole drawing went. Each piece
    tries landing where that reference takes it and on every key-C line or piece of about its size; at
-   each, every 30° of turn is slid onto key C's ink roughly, the best four landings finely (to 2.5°).
+   each, every 45° of turn is slid onto key C's ink roughly, the best four landings finely (to 2.5°).
    The fit with the least ink left off key C, both ways, wins; a turn has to earn its place (1.5 % of
-   the piece's size less misfit, 2.5 % more per quarter turn — a round ball fits any turn of itself).
+   the piece's size less misfit, 1.5 % more per quarter turn — a round ball fits any turn of itself).
    Pieces inside one piece, and pieces that would land on the same key-C line, choose together, paying
    for what their choice changes in how they sit relative to each other: a face's eyes keep their sides.
 3. **Match lines between keys.** Every A line against every C line, whole-to-whole and
@@ -718,7 +718,7 @@ the rest (the ball over a still ground) was paired with whatever ink lay near it
 onto key C first (`PieceAlignment`: translation, then a turn only on evidence), pieces inside one piece choose their
 landings together so features keep their sides, and lines are matched in that aligned frame with scale-free shape;
 a partial match that leaves a corner open costs more, and pair and free-line trades undo greedy crossings. Acceptance
-(`InbetweenRigidLogicTests`, 1024² and 2048², *t* ¼ ½ ¾): the ball's outline gap < 6° (origin/main: gone at ½ at 2048
+(`InbetweenRigidLogicTests`, 1024², 1536² and 2048², *t* ¼ ½ ¾): the ball's outline gap < 6° (origin/main: gone at ½ at 2048
 and for the moved-and-turned ball at 1024), a ball that only moved within 15 % of round and never faint, bending no
 more by *t* than its share of the keys' difference, the turned ball aligned turned within 0.15 rad, the eyes on their
 sides (origin/main crossed them, +94 → −56 px), the cube's edges matched whole with every end within 1 % of the canvas
