@@ -26,11 +26,11 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 - **11** Liquify L4–L6 successor: `tmp/dec6-liq4` (owner: a stroke during the lift draws at once and lands after).
 - **193** perf-HUD profiler: `tmp/dec6-hud`, finishing its gate.
 - **192** compositing/bake survey (measure, rank into PERFORMANCE.md): `tmp/dec6-bake`.
-- **31 E1** 3D engine core (Agent): `tmp/dec6-e1`. **28/30 F1** sound core (Agent): `tmp/dec6-f1`.
+- **31 E1** 3D engine core (Agent): `tmp/dec6-e1`. **28/30 F1** sound core (Agent): `tmp/dec6-f1`. **F5** film model
+  (Agent): `tmp/dec6-f5`. **32 V1** tile store (Agent, sonnet): `tmp/dec6-v1`.
 
-**Waiting on the owner (ask at 1 pm, AskUserQuestion):** VIEWPORT_RENDER §6 Q1–Q7, FILM_AND_SOUND §8 Q1–Q12,
-FIGURE_3D §13 Q1–Q13 (Q1/Q2 answered from C1's pictures; Q11's "Rasterize" is "Convert to Drawings" per AGENTS
-"Words"). Steps that wait on no answer: viewport V0/V1, film F1/F2, 3D E1–E4/H1/H2.
+**Owner answered** all design questions Dec 6 (recorded in each spec); FIGURE_3D Q1/Q2 wait for C1's pictures. Owner's
+viewport sampling idea is measured against the pyramid in V0 (VIEWPORT_RENDER §2.2).
 
 **Open, not started:** Puppet's playcheck phase (failed once, "pin dragged the piece down", cause unseen); BUGS: raster
 Move lift/set-down and vector re-map on main; the paused bug items (2, 3, 3b, 6, 7, 9) re-checked after 190's install.
