@@ -756,8 +756,16 @@ base.
 two-finger drag pans and pinch moves the 3D view. Q5 (1) a drag from a joint dot poses, elsewhere orbits. Q6 (1) pins.
 Q7 (1) full fingers posed by preset plus a curl slider each. Q8 (1) four ready-made bodies. Q9 (1) keyframes per joint,
 like a Move. Q10 (1) one 3D layer holds several figures. Q11 (1) **Convert to Drawings** (AGENTS "Words"; was
-"Rasterize"). Q12 (1) a new hand in the 3D layer, the photo not kept. Q13 (1) pictures redrawn on open. **Q1 and Q2
-wait for the owner: C1's pictures are rendered (`~/PaintWork/dec6-3d-evidence/`).**
+"Rasterize"). Q12 (1) a new hand in the 3D layer, the photo not kept. Q13 (1) pictures redrawn on open. **Q1 and Q2 (owner,
+Dec 6): *"just look at how clip studio paint does the 3d look."*** Clip Studio's drawing figure is a smooth one-piece light-grey body,
+drawn with soft light-source shading. Its per-object Rendering settings offer Toon shading and an "Add outline" toggle
+with a width. Read that way:
+- **Q1 is (2), the smooth body.**
+- **Q2's default is Shaded** (soft shading from the sun).
+- Toon and outline are per-figure switches on the bar, beside Line only and Silhouette.
+
+Our own figure and meshes are built in that genre; nothing of Clip Studio's is copied. A smooth-body Shaded render
+goes to the owner to confirm the reading.
 
 
 Each is answerable without reading anything in this repo; the first option is the recommendation.

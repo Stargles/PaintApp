@@ -619,7 +619,7 @@ None is designed; each needs its own conversation with the owner before it start
   **Owner, Dec 6:** the posable human figure comes first (a figure we build, no licensed models). Hand from a photo may
   use Apple's on-device hand-pose recognizer — *"that works. If we ever have an android or windows version we would need
   to code it in too, so make sure architecture is modular"*: the pose source sits behind an interface, nothing
-  Apple-only in the 3D core. **Design merged Dec 6: [docs/FIGURE_3D.md](docs/FIGURE_3D.md)** — owner answered Q3–Q13 Dec 6 (§13); Q1/Q2 wait for C1's pictures;
+  Apple-only in the 3D core. **Design merged Dec 6: [docs/FIGURE_3D.md](docs/FIGURE_3D.md)** — owner answered Q3–Q13 Dec 6 (§13); Q1/Q2 (Dec 6): *"just look at how clip studio paint does the 3d look"*, so smooth body and Shaded by default, with toon and outline as switches; a render goes to him to confirm;
   E1 (engine core) merged Dec 6.
   **Owner, Dec 6, the engine:** the figure sits on a general 3D engine, not one built for the poser — *"all the 3d stuff
   is based on an engine … should not be specifically for that feature and should be moduler"*. Resources: *"the ipad is
