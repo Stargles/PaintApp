@@ -147,14 +147,15 @@ final class InbetweenScrubBench: XCTestCase {
 
 
     /// **What a guide costs (TODO 40 step 6, §12 R4), on the bench scenes**: the ball with its hand-drawn
-    /// arc; the cube and the arm with an arc from key A's middle to key C's, bowed up. For each: the
+    /// arc; every other scene (`InbetweenBenchScenes.names`) with an arc from key A's middle to key C's,
+    /// bowed up. For each: the
     /// engine's build without and with the guide, a scrub step's engine frame without and with it (medians
     /// of 20), and through the manager the guide's own Generate — `recordGuide` until the guided span
     /// lands — and a scrub step on the guided in-between (mint on main, render off it). Read the
     /// `INBETWEEN GUIDE |` lines.
     func testGenerateAndScrubWithAGuideOnTheBenchScenes() throws {
         let size = Self.canvas
-        for scene in ["ball", "cube", "arm", "ball", "cube", "arm"] {
+        for scene in InbetweenBenchScenes.names + InbetweenBenchScenes.names {
             let keys = try XCTUnwrap(InbetweenBenchScenes.keys(scene, canvas: size))
             let black = CodableColor(red: 0, green: 0, blue: 0, alpha: 1)
             let strokes = keys.prefix(2).map { key in
