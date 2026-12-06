@@ -38,12 +38,16 @@ extension Inbetween {
             let allC = linesC.flatMap(\.footprint.pts)
             guard !allC.isEmpty else { return Array(repeating: whole, count: pieces.count) }
             var targets: [Int?: PointCloudIndex] = [nil: PointCloudIndex(allC)]
-            var grids: [Int?: Grid] = [nil: Grid(allC, cell: 4 * h)]
+            // Key C's ink as the back check reads it: a few hundred points, scanned in a line (a grid
+            // query over a piece the size of the page visits thousands of empty cells).
+            func sample(_ ink: [CGPoint]) -> [CGPoint] {
+                stride(from: 0, to: ink.count, by: max(1, ink.count / (4 * probeSize))).map { ink[$0] }
+            }
+            var samples: [Int?: [CGPoint]] = [nil: sample(allC)]
             for col in Set(linesC.map(\.colour)) where linesA.contains(where: { $0.colour == col }) {
                 let ink = linesC.filter { $0.colour == col }.flatMap(\.footprint.pts)
-                targets[col] = PointCloudIndex(ink); grids[col] = Grid(ink, cell: 4 * h)
+                targets[col] = PointCloudIndex(ink); samples[col] = sample(ink)
             }
-            let gridC = { (colour: Int?) -> Grid in grids[colour] ?? grids[nil]! }
             // Landing places in key C: every line, and every piece of more than one line.
             let piecesC = Pieces(linesC, cell: h, diag: diag)
             var places: [Shape] = linesC.map { Shape($0.footprint.pts, colour: $0.colour) }
@@ -70,6 +74,7 @@ extension Inbetween {
                     .min { shapes[$0].size < shapes[$1].size }
                 let reference = parent[pi].map { fitted[$0]! } ?? whole
                 let target = targets[colourOf[pi]] ?? targets[nil]!
+                let backC = samples[colourOf[pi]] ?? samples[nil]!
                 let cap = max(0.25 * me.size, 4 * h)
                 /// The ink left off key C (mean distance to it, as a share of the piece's size), plus a
                 /// price for leaving the reference.
@@ -82,10 +87,10 @@ extension Inbetween {
                     for p in pts.points { off += min(target.nearest(to: s.applied(to: p)).map { $0.distanceSquared.squareRoot() } ?? cap, cap) }
                     let undo = s.inverse
                     var back: CGFloat = 0, n: CGFloat = 0
-                    let gc = gridC(colourOf[pi])
-                    let near = gc.within(s.applied(to: me.centre), 0.6 * me.size + 2 * h)
-                    for k in stride(from: 0, to: near.count, by: max(1, near.count / max(pts.points.count, 1))).map({ near[$0] }) {
-                        back += min(pts.index.nearest(to: undo.applied(to: gc.points[k])).map { $0.distanceSquared.squareRoot() } ?? cap, cap); n += 1
+                    let at = s.applied(to: me.centre), r = 0.6 * me.size + 2 * h
+                    let near = backC.filter { q in let d = q - at; return d.x * d.x + d.y * d.y <= r * r }
+                    for k in stride(from: 0, to: near.count, by: max(1, near.count / max(pts.points.count, 1))) {
+                        back += min(pts.index.nearest(to: undo.applied(to: near[k])).map { $0.distanceSquared.squareRoot() } ?? cap, cap); n += 1
                     }
                     let fit = (off / CGFloat(max(pts.points.count, 1)) + back / max(n, 1)) / 2 / max(me.size, 4 * h)
                     let moved = Inbetween.dist(s.applied(to: me.centre), reference.applied(to: me.centre)) / diag
@@ -110,44 +115,53 @@ extension Inbetween {
                 }.sorted { k, l in
                     (abs(log(places[k].size / me.size)), k) < (abs(log(places[l].size / me.size)), l)
                 }.prefix(seedsPerPiece).map { places[$0].centre }
+                // One landing for places that coincide (a line and the piece it is all of).
+                landings = landings.enumerated().filter { k, p in
+                    !landings.prefix(k).contains { Inbetween.dist($0, p) < 0.05 * me.size }
+                }.map(\.element)
                 let probe = Cloud(stride(from: 0, to: src.count, by: max(1, src.count / probeSize)).map { src[$0] })
-                let all = Cloud(src)
                 let sketch = Cloud(stride(from: 0, to: probe.points.count, by: max(1, probe.points.count / sketchSize)).map { probe.points[$0] })
-                var mine: [Option] = []
-                for at in landings {
-                    // The turn, scanned every 15° from the reference's and slid into place at each. A turn
-                    // has to earn its place: a round shape fits any turn of itself, and its sketch noise
-                    // or a small mark inside it would otherwise spin the whole piece. It is kept only when
-                    // it leaves less ink off key C than no turn, by a stated share of the piece's size.
-                    func placed(_ angle: CGFloat, _ pts: Cloud, iterations: Int) -> Similarity {
-                        let r = Similarity(angle: angle, scale: 1, translation: .zero)
-                        return slide(Similarity(angle: angle, scale: 1, translation: at - r.applied(to: me.centre)),
-                                     source: pts.points, target: target, iterations: iterations, settled: 0.05 * h)
-                    }
-                    // Every 15° roughly (few points, few slides), then the best of those finely.
-                    var coarseBest = 0, coarseScore = CGFloat.infinity
+                func placed(_ at: CGPoint, _ angle: CGFloat, _ pts: Cloud, iterations: Int) -> Similarity {
+                    let r = Similarity(angle: angle, scale: 1, translation: .zero)
+                    return slide(Similarity(angle: angle, scale: 1, translation: at - r.applied(to: me.centre)),
+                                 source: pts.points, target: target, iterations: iterations, settled: 0.05 * h)
+                }
+                // The turn at each landing, scanned every 30° roughly (few points, few slides); the
+                // landings that fit best are then placed finely. A turn has to earn its place: a round
+                // shape fits any turn of itself, and its sketch noise or a small mark inside it would
+                // otherwise spin the whole piece. It is kept only when it leaves less ink off key C than
+                // no turn, by a stated share of the piece's size.
+                let rough = landings.map { at -> (at: CGPoint, turn: Int, score: CGFloat) in
+                    var best = (at: at, turn: 0, score: CGFloat.infinity), flat = CGFloat.infinity
                     for k in 0..<turnSteps {
                         let a = reference.angle + 2 * .pi * CGFloat(k) / CGFloat(turnSteps)
-                        let sc = score(placed(a, sketch, iterations: 3), sketch, turnPrice: 0)
-                        if sc < coarseScore { coarseBest = k; coarseScore = sc }
+                        let sc = score(placed(at, a, sketch, iterations: 3), sketch, turnPrice: 0)
+                        if k == 0 { flat = sc }
+                        if sc < best.score { best = (at, k, sc) }
                     }
-                    let flat = placed(reference.angle, probe, iterations: 8)
+                    // A turn not even half way to earning its place roughly is not looked at finely.
+                    if best.score + turnEvidence(2 * .pi * CGFloat(best.turn) / CGFloat(turnSteps)) / 2 >= flat { best.turn = 0 }
+                    return best
+                }
+                var mine: [Option] = []
+                for r in rough.sorted(by: { $0.score < $1.score }).prefix(finePlacements) {
+                    let flat = placed(r.at, reference.angle, probe, iterations: 8)
                     let flatScore = score(flat, probe, turnPrice: 0)
                     var angle = reference.angle
-                    if coarseBest != 0 {
-                        var turn = reference.angle + 2 * .pi * CGFloat(coarseBest) / CGFloat(turnSteps)
-                        var turnScore = score(placed(turn, probe, iterations: 8), probe, turnPrice: 0)
-                        for step in [CGFloat.pi / 24, .pi / 72] {
+                    if r.turn != 0 {
+                        var turn = reference.angle + 2 * .pi * CGFloat(r.turn) / CGFloat(turnSteps)
+                        var turnScore = score(placed(r.at, turn, probe, iterations: 8), probe, turnPrice: 0)
+                        for step in [CGFloat.pi / 12, .pi / 24, .pi / 72] {
                             let centre = turn
                             for a in [centre - step, centre + step] {
-                                let sc = score(placed(a, probe, iterations: 8), probe, turnPrice: 0)
+                                let sc = score(placed(r.at, a, probe, iterations: 8), probe, turnPrice: 0)
                                 if sc < turnScore { turn = a; turnScore = sc }
                             }
                         }
                         if turnScore + turnEvidence(turn - reference.angle) < flatScore { angle = turn }
                     }
-                    let s = placed(angle, all, iterations: 20)
-                    let o = Option(fit: s, score: score(s, all, turnPrice: 0.03), landing: landing(s))
+                    let s = angle == reference.angle ? flat : placed(r.at, angle, probe, iterations: 8)
+                    let o = Option(fit: s, score: score(s, probe, turnPrice: 0.03), landing: landing(s))
                     // The best way onto each landing place.
                     if let k = mine.firstIndex(where: { $0.landing == o.landing }) {
                         if o.score < mine[k].score { mine[k] = o }
@@ -221,17 +235,21 @@ extension Inbetween {
         /// Points of a piece compared in the first, rough pass over the turns.
         static let sketchSize = 40
 
-        /// Turns tried per landing place (every 15°).
-        static let turnSteps = 24
+        /// Landing places placed finely, the best by the rough scan.
+        static let finePlacements = 4
+
+        /// Turns tried roughly per landing place (every 30°), each then refined to 2.5°.
+        static let turnSteps = 12
 
         /// How much less ink a turn must leave off key C than no turn, as a share of the piece's size:
-        /// 3 %, and 2.5 % more per quarter turn. Two keys rarely turn a part far in the picture's plane,
+        /// 1.5 %, and 2.5 % more per quarter turn. Two keys rarely turn a part far in the picture's plane,
         /// and a shape that is nearly symmetric (a cube seen turning in depth) fits a quarter turn of
-        /// itself almost as well as its true motion; a breakdown key settles a big turn.
+        /// itself almost as well as its true motion; a breakdown key settles a big turn. Measured on the
+        /// bench scenes (1024–5000): a ball turned 52° gains 3.1 %, false turns at most 0.8 %.
         static func turnEvidence(_ turn: CGFloat) -> CGFloat {
             var a = abs(turn).truncatingRemainder(dividingBy: 2 * .pi)
             if a > .pi { a = 2 * .pi - a }
-            return 0.03 + 0.025 * a / (.pi / 2)
+            return 0.015 + 0.025 * a / (.pi / 2)
         }
 
         /// `start` moved, not turned, by closest-point fitting of `source` onto `target`.
