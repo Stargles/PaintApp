@@ -672,6 +672,18 @@
 		CF256CF62FAF03EE942D7B6D /* PaintSoftware/Engine/KeptBakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 007014361AA7A556B51E31D7 /* PaintSoftware/Engine/KeptBakes.swift */; };
 		993BF36E7D0642C76CD6AA08 /* PaintSoftware/Platform/AppleDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683611676A9B4C41CF7011C4 /* PaintSoftware/Platform/AppleDisk.swift */; };
 		63CB9651A2E5D244D30C7F0B /* PaintSoftware/Engine/BakeDiskLimit.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90C82FBDF47B8F1D45B1FA9 /* PaintSoftware/Engine/BakeDiskLimit.swift */; };
+		D51B1A7FB9799A9760975D1E /* PaintSoftware/Engine/Tiles/Tile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D2D4C797369FA49D2835C1E /* PaintSoftware/Engine/Tiles/Tile.swift */; };
+		1975AAF918581F409F0D1699 /* PaintSoftware/Engine/Tiles/TileKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97C6341FA00C92DF689A2C58 /* PaintSoftware/Engine/Tiles/TileKey.swift */; };
+		6938B03D3077EB46F016AF1F /* PaintSoftware/Engine/Tiles/TilePyramid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51D5F00D6C2DF170849A0FE1 /* PaintSoftware/Engine/Tiles/TilePyramid.swift */; };
+		338D6F632515383DBC6AD2F3 /* PaintSoftware/Engine/Tiles/TileCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */; };
+		FBC98B11D5D796E70D003629 /* PaintSoftware/Engine/Tiles/TileFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */; };
+		D94B7D52AACF8CF763644A94 /* PaintSoftware/Engine/Tiles/TileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */; };
+		14904B95FC99CB758CF6CC58 /* TileKeyLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F31AE9E75EFC03EC8BEFE11 /* TileKeyLogicTests.swift */; };
+		FD80D68E0AE5EA062B2693BC /* TilePyramidLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E32C568E8E3C81EB87EDC5 /* TilePyramidLogicTests.swift */; };
+		56B1FC9729826238A0DF5F7C /* TileCodecLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3FF665D2027430877B1CE0 /* TileCodecLogicTests.swift */; };
+		13FE78567F116C7794AD2F71 /* TileStoreLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A8A2A429A43F2F289232AC9 /* TileStoreLogicTests.swift */; };
+		AA909DD1DA8B57015F013AFE /* TileTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7786C53E3367CA9527816F /* TileTestSupport.swift */; };
+		89C86B03FAF44B037E47014D /* TileContentLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F84B65C7839AE6DF6220B4D /* TileContentLogicTests.swift */; };
 		82E3265B7DB89F98BF071A05 /* PaintSoftware/Engine/BakeFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4503FEC675B779A4246D5B6D /* PaintSoftware/Engine/BakeFile.swift */; };
 		057907A57C18B12F87D5C280 /* PaintSoftware/Engine/FrameBaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A233D4C1984B6E4C5A647F44 /* PaintSoftware/Engine/FrameBaker.swift */; };
 		04D45228B568045D27D9876A /* FrameBakeKeyLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ED6628CDA095F19E3706F1B /* FrameBakeKeyLogicTests.swift */; };
@@ -1496,6 +1508,18 @@
 		007014361AA7A556B51E31D7 /* PaintSoftware/Engine/KeptBakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/KeptBakes.swift; sourceTree = "<group>"; };
 		683611676A9B4C41CF7011C4 /* PaintSoftware/Platform/AppleDisk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Platform/AppleDisk.swift; sourceTree = "<group>"; };
 		F90C82FBDF47B8F1D45B1FA9 /* PaintSoftware/Engine/BakeDiskLimit.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/BakeDiskLimit.swift; sourceTree = "<group>"; };
+		1D2D4C797369FA49D2835C1E /* PaintSoftware/Engine/Tiles/Tile.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/Tile.swift; sourceTree = "<group>"; };
+		97C6341FA00C92DF689A2C58 /* PaintSoftware/Engine/Tiles/TileKey.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileKey.swift; sourceTree = "<group>"; };
+		51D5F00D6C2DF170849A0FE1 /* PaintSoftware/Engine/Tiles/TilePyramid.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TilePyramid.swift; sourceTree = "<group>"; };
+		4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileCodec.swift; sourceTree = "<group>"; };
+		27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileFiles.swift; sourceTree = "<group>"; };
+		C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileStore.swift; sourceTree = "<group>"; };
+		0F31AE9E75EFC03EC8BEFE11 /* TileKeyLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileKeyLogicTests.swift; sourceTree = "<group>"; };
+		47E32C568E8E3C81EB87EDC5 /* TilePyramidLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TilePyramidLogicTests.swift; sourceTree = "<group>"; };
+		3D3FF665D2027430877B1CE0 /* TileCodecLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileCodecLogicTests.swift; sourceTree = "<group>"; };
+		5A8A2A429A43F2F289232AC9 /* TileStoreLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileStoreLogicTests.swift; sourceTree = "<group>"; };
+		CB7786C53E3367CA9527816F /* TileTestSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileTestSupport.swift; sourceTree = "<group>"; };
+		6F84B65C7839AE6DF6220B4D /* TileContentLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileContentLogicTests.swift; sourceTree = "<group>"; };
 		4503FEC675B779A4246D5B6D /* PaintSoftware/Engine/BakeFile.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/BakeFile.swift; sourceTree = "<group>"; };
 		A233D4C1984B6E4C5A647F44 /* PaintSoftware/Engine/FrameBaker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/FrameBaker.swift; sourceTree = "<group>"; };
 		1ED6628CDA095F19E3706F1B /* FrameBakeKeyLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrameBakeKeyLogicTests.swift; sourceTree = "<group>"; };
@@ -1961,6 +1985,12 @@
 				57085C9FFB469158552A0FAB /* BakeQueueLogicTests.swift */,
 				58758B5253CE4D8AF95D8311 /* DecodedFrameRingLogicTests.swift */,
 				98FF1F362304A853093BCCC3 /* ChunkedCompositeMetalLogicTests.swift */,
+				0F31AE9E75EFC03EC8BEFE11 /* TileKeyLogicTests.swift */,
+				47E32C568E8E3C81EB87EDC5 /* TilePyramidLogicTests.swift */,
+				3D3FF665D2027430877B1CE0 /* TileCodecLogicTests.swift */,
+				5A8A2A429A43F2F289232AC9 /* TileStoreLogicTests.swift */,
+				CB7786C53E3367CA9527816F /* TileTestSupport.swift */,
+				6F84B65C7839AE6DF6220B4D /* TileContentLogicTests.swift */,
 				1ED6628CDA095F19E3706F1B /* FrameBakeKeyLogicTests.swift */,
 				D8B087F472D49C2E12E6EFEB /* FrameBakeStoreLogicTests.swift */,
 				9E546501746C17C5ABC6678B /* KeepBakedFramesUITests.swift */,
@@ -2298,6 +2328,12 @@
 				007014361AA7A556B51E31D7 /* PaintSoftware/Engine/KeptBakes.swift */,
 				683611676A9B4C41CF7011C4 /* PaintSoftware/Platform/AppleDisk.swift */,
 				F90C82FBDF47B8F1D45B1FA9 /* PaintSoftware/Engine/BakeDiskLimit.swift */,
+				1D2D4C797369FA49D2835C1E /* PaintSoftware/Engine/Tiles/Tile.swift */,
+				97C6341FA00C92DF689A2C58 /* PaintSoftware/Engine/Tiles/TileKey.swift */,
+				51D5F00D6C2DF170849A0FE1 /* PaintSoftware/Engine/Tiles/TilePyramid.swift */,
+				4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */,
+				27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */,
+				C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */,
 				4503FEC675B779A4246D5B6D /* PaintSoftware/Engine/BakeFile.swift */,
 				A233D4C1984B6E4C5A647F44 /* PaintSoftware/Engine/FrameBaker.swift */,
 				3AD76CAA4B073F1308285DFF /* PaintSoftware/Views/GalleryOpenState.swift */,
@@ -2696,6 +2732,18 @@
 				38E7A34DD2702E624653DC65 /* SoundPeaksLogicTests.swift in Sources */,
 				CCDF8A82D6570D13158BBFBF /* SoundDecodePlannerLogicTests.swift in Sources */,
 				9BA2A4B02D466CD6C2C8B229 /* SoundMediaSeamLogicTests.swift in Sources */,
+				AA909DD1DA8B57015F013AFE /* TileTestSupport.swift in Sources */,
+				89C86B03FAF44B037E47014D /* TileContentLogicTests.swift in Sources */,
+				D51B1A7FB9799A9760975D1E /* PaintSoftware/Engine/Tiles/Tile.swift in Sources */,
+				1975AAF918581F409F0D1699 /* PaintSoftware/Engine/Tiles/TileKey.swift in Sources */,
+				6938B03D3077EB46F016AF1F /* PaintSoftware/Engine/Tiles/TilePyramid.swift in Sources */,
+				338D6F632515383DBC6AD2F3 /* PaintSoftware/Engine/Tiles/TileCodec.swift in Sources */,
+				FBC98B11D5D796E70D003629 /* PaintSoftware/Engine/Tiles/TileFiles.swift in Sources */,
+				D94B7D52AACF8CF763644A94 /* PaintSoftware/Engine/Tiles/TileStore.swift in Sources */,
+				14904B95FC99CB758CF6CC58 /* TileKeyLogicTests.swift in Sources */,
+				FD80D68E0AE5EA062B2693BC /* TilePyramidLogicTests.swift in Sources */,
+				56B1FC9729826238A0DF5F7C /* TileCodecLogicTests.swift in Sources */,
+				13FE78567F116C7794AD2F71 /* TileStoreLogicTests.swift in Sources */,
 				CCC845F2EB659522BE49431E /* PaintSoftware/Debug/ProjectExport.swift in Sources */,
 				EB715D199C9A45858093EE9C /* PaintSoftwareUITests/LiquifyRasterUITests.swift in Sources */,
 				F4063D61B50F41A59228B4FD /* PaintSoftwareUITests/LiquifyRasterLogicTests.swift in Sources */,

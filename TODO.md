@@ -619,7 +619,7 @@ None is designed; each needs its own conversation with the owner before it start
   - pull only the part in the viewport into memory, as the view moves.
 
   **Design merged Dec 6: [docs/VIEWPORT_RENDER.md](docs/VIEWPORT_RENDER.md)** — owner answered Dec 6 (§6): big stills and idea boards
-  to 16k, a big fill spreads in tile by tile; starts after 190, replacing S6. Implementation waits for 190 merged and the timed sweep green; V0/V1 could start now.
+  to 16k, a big fill spreads in tile by tile; starts after 190, replacing S6. Implementation waits for 190 merged and the timed sweep green. **V1 built on `tmp/dec6-v1`** (the tile store, `Engine/Tiles/`; nothing calls it; the `BakeFile` extraction waits for 190); V0 (measurements) could start now.
 
   Large. Starts after the current queue is done.
 
