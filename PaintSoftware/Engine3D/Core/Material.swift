@@ -29,7 +29,9 @@ nonisolated extension Engine3D {
         /// The toon model's shadow tone; the other models ignore it.
         var shadow: RGB
         var line: RGB
-        /// Outline width **in output pixels**, so a line weighs the same at any zoom (§5.5); 0 draws none.
+        /// Outline width in the canvas's pixels (a render at one pixel a canvas point); a render at another
+    /// `pixelsPerPoint` scales it, so the line weighs the same at any camera distance or lens and every
+    /// tile of a frame matches the whole (§5.5). 0 draws none.
         var lineWidthPixels: Float
         /// The toon model's tone count, 2 or 3.
         var toonBands: Int

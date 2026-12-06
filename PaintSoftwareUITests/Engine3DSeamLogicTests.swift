@@ -1,25 +1,32 @@
 import XCTest
 
-/// FIGURE_3D.md §2 ruling 7 and §3.1: `Engine3D/Core` is plain Swift over `Foundation` — it imports
-/// nothing else and names no Apple platform type — so it builds with any Swift toolchain and lifts into
-/// a package with no edits.
+/// FIGURE_3D.md §2 ruling 7, §3.1 and §7: `Engine3D/Core` and the content built on it (`Engine3D/Content`)
+/// are plain Swift over `Foundation` — they import nothing else and name no Apple platform type — so they
+/// build with any Swift toolchain, lift into a package with no edits, and a port keeps them.
 final class Engine3DSeamLogicTests: XCTestCase {
 
-    /// Every `.swift` file under `PaintSoftware/Engine3D/Core`, with its code lines (comments stripped).
+    /// Every `.swift` file under `PaintSoftware/Engine3D/Core` and `/Content`, with its code lines
+    /// (comments stripped).
     private func coreSources() throws -> [(name: String, lines: [String])] {
         let repo = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let core = repo.appendingPathComponent("PaintSoftware/Engine3D/Core")
-        let names = try FileManager.default.contentsOfDirectory(atPath: core.path).filter { $0.hasSuffix(".swift") }.sorted()
-        return try names.map { name in
-            let text = try String(contentsOf: core.appendingPathComponent(name), encoding: .utf8)
-            return (name, text.components(separatedBy: "\n").map { $0.components(separatedBy: "//")[0] })
+        var sources = [(name: String, lines: [String])]()
+        for folder in ["Core", "Content"] {
+            let root = repo.appendingPathComponent("PaintSoftware/Engine3D/\(folder)")
+            let files = FileManager.default.enumerator(atPath: root.path)?.compactMap { $0 as? String }
+                .filter { $0.hasSuffix(".swift") }.sorted() ?? []
+            for name in files {
+                let text = try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
+                sources.append(("\(folder)/\(name)", text.components(separatedBy: "\n").map { $0.components(separatedBy: "//")[0] }))
+            }
         }
+        return sources
     }
 
     func testTheCoreImportsOnlyFoundation() throws {
         let sources = try coreSources()
-        XCTAssertGreaterThanOrEqual(sources.count, 13, "the scan must find the core")
+        XCTAssertGreaterThanOrEqual(sources.filter { $0.name.hasPrefix("Core/") }.count, 14, "the scan must find the core")
+        XCTAssertGreaterThanOrEqual(sources.filter { $0.name.hasPrefix("Content/") }.count, 6, "the scan must find the content")
         for (name, lines) in sources {
             let imports = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("import ") || $0.contains(" import ") }
             XCTAssertEqual(imports, ["import Foundation"], name)
