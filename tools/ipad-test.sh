@@ -1,0 +1,197 @@
+#!/bin/bash
+# Run the PaintSoftwareUITests bundle on the owner's iPad — a third test slot beside simlock's two simulator slots.
+#
+#   tools/ipad-test.sh                                  # the fast tier (docs/TESTING.md), Release
+#   tools/ipad-test.sh -only-testing:PaintSoftwareUITests/FooLogicTests [-only-testing:…]
+#   CONFIG=Debug tools/ipad-test.sh …
+#
+# Any argument is passed to `xcodebuild test-without-building` (selectors, -skip-testing, -test-iterations …). With no
+# -only-testing the fast tier runs: the LogicTests, CharacterizationTests and PerfBaselineTests classes, from file names.
+# Prints the xcresult counts (and, for the fast tier, the static `func test` count to reconcile them against) and the
+# failing tests. Result bundle and log: build/ipad-test/ in this tree, replaced on every run.
+#
+# **The owner's app is never touched.** The app under test is built as APP_ID (Starg.PaintSoftware.tests) through
+# the project-level APP_BUNDLE_IDENTIFIER setting, which only the app target reads — a command-line
+# PRODUCT_BUNDLE_IDENTIFIER would rename the test runner too. So the test app has its own container: no test can reach
+# the owner's gallery, settings, brushes or palettes. The built app and the .xctestrun are checked to name APP_ID and
+# never Starg.PaintSoftware before anything is installed; the owner's app (version and build) is read before and
+# after, and a change is reported loudly (exit 3). At exit the test app and the runner are uninstalled — so the iPad
+# never shows a second "PaintSoftware" icon the owner could draw in — and `uninstall_ours` refuses any other id.
+#
+# UI classes (*UITests) are refused unless IPADTEST_ALLOW_UI=1: some write to the iPad's Photos library, which every
+# app shares (export, the BrushMenu photo tip), and the owner's camera roll is his.
+#
+# The iPad must be awake and unlocked: a locked or unavailable iPad exits 2 at once with a message, never a retry.
+# Holds /tmp/paintapp-ipadlock (one run on the iPad at a time; a dead owner's lock is reclaimed). IPADLOCK_TIMEOUT
+# (seconds, default 0 = wait forever) bounds the wait; on timeout it exits 75.
+# Exit: 0 green, 1 build or test failure, 2 iPad unavailable or locked, 3 owner's app changed, 64 usage, 75 lock wait.
+# Needs the Bash sandbox off. bash 3.2.
+set -u -o pipefail
+
+TREE=$(cd "$(dirname "$0")/.." && pwd)
+DEV=E3B83820-DF74-5042-B52B-0D5BA17E4877
+OWNER_ID=Starg.PaintSoftware
+APP_ID=Starg.PaintSoftware.tests
+RUNNER_ID=Starg.PaintSoftwareUITests.xctrunner
+CONFIG=${CONFIG:-Release}
+OUT=$TREE/build/ipad-test
+DD=$TREE/build/DerivedData-ipad
+LOCK=/tmp/paintapp-ipadlock
+LOCK_TIMEOUT=${IPADLOCK_TIMEOUT:-0}
+
+say() { echo "ipad-test: $*" >&2; }
+
+for a in "$@"; do
+    case $a in
+        *BUNDLE_IDENTIFIER=*|-destination|-derivedDataPath|-resultBundlePath|-xctestrun|-configuration)
+            say "refusing $a: the script owns the bundle id, destination, paths and configuration (CONFIG=Debug|Release)"
+            exit 64 ;;
+        -only-testing*/*UITests|-only-testing*/*UITests/*)
+            if [ "${IPADTEST_ALLOW_UI:-0}" != 1 ]; then
+                say "refusing $a: a UI class may write to the iPad's shared Photos library; set IPADTEST_ALLOW_UI=1 if it does not"
+                exit 64
+            fi ;;
+    esac
+done
+case $CONFIG in Debug|Release) ;; *) say "CONFIG must be Debug or Release"; exit 64 ;; esac
+
+# ---------------------------------------------------------------- selectors
+ARGS=("$@")
+FAST_TIER=1
+for a in "$@"; do case $a in -only-testing*) FAST_TIER=0 ;; esac; done
+STATIC=""
+if [ "$FAST_TIER" = 1 ]; then
+    FILES=$(ls "$TREE"/PaintSoftwareUITests/*.swift | grep -E "LogicTests\.swift$|CharacterizationTests\.swift$|/PerfBaselineTests\.swift$")
+    for f in $FILES; do ARGS+=("-only-testing:PaintSoftwareUITests/$(basename "$f" .swift)"); done
+    STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
+fi
+
+# ---------------------------------------------------------------- the iPad lock
+mkdir -p "$(dirname "$LOCK")"
+HELD=0
+waited=0
+while :; do
+    if mkdir "$LOCK" 2>/dev/null; then echo $$ > "$LOCK/pid"; date +%s > "$LOCK/since"; HELD=1; break; fi
+    pid=$(cat "$LOCK/pid" 2>/dev/null)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then say "reclaiming the iPad lock from dead pid $pid"; rm -rf "$LOCK"; continue; fi
+    if [ "$LOCK_TIMEOUT" -gt 0 ] && [ "$waited" -ge "$LOCK_TIMEOUT" ]; then say "the iPad is busy (pid ${pid:-?}) after ${waited}s"; exit 75; fi
+    [ $((waited % 60)) -eq 0 ] && say "the iPad is in use by pid ${pid:-?}, waiting…"
+    sleep 1; waited=$((waited + 1))
+done
+
+INSTALLED=0
+uninstall_ours() {   # <bundle id> — only the test app and the runner, never the owner's app
+    case $1 in "$APP_ID"|"$RUNNER_ID") ;; *) say "REFUSING to uninstall $1"; return 1 ;; esac
+    [ "$1" != "$OWNER_ID" ] || { say "REFUSING to uninstall $1"; return 1; }
+    xcrun devicectl device uninstall app --device "$DEV" "$1" >> "$OUT/devicectl.log" 2>&1
+}
+cleanup() {
+    if [ "$INSTALLED" = 1 ]; then
+        uninstall_ours "$APP_ID" && say "uninstalled $APP_ID"
+        uninstall_ours "$RUNNER_ID" && say "uninstalled $RUNNER_ID"
+    fi
+    [ "$HELD" = 1 ] && rm -rf "$LOCK"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+caffeinate -i -w $$ >/dev/null 2>&1 &
+
+rm -rf "$OUT"; mkdir -p "$OUT"
+LOG=$OUT/xcodebuild.log
+XCRESULT=$OUT/result.xcresult
+
+# ---------------------------------------------------------------- the iPad: available, unlocked
+device_state() { xcrun devicectl list devices 2>/dev/null | grep "$DEV"; }
+locked_exit() { say "the iPad is LOCKED — unlock it (and keep it awake) and run again. $1"; exit 2; }
+check_unlocked() {
+    local j=$OUT/lockstate.json
+    xcrun devicectl device info lockState --device "$DEV" --json-output "$j" >/dev/null 2>&1 \
+        || { say "could not read the iPad's lock state: $(device_state)"; exit 2; }
+    [ "$(plutil -extract result.passcodeRequired raw "$j" -o - 2>/dev/null)" = false ] || locked_exit ""
+}
+device_state | grep -v unavailable | grep -qE "available \(paired\)|connected" \
+    || { say "the iPad is not available (asleep, locked or off the network): $(device_state)"; exit 2; }
+check_unlocked
+
+owner_app() {   # the owner's app line from the iPad's app list, or "MISSING"
+    local line
+    line=$(xcrun devicectl device info apps --device "$DEV" 2>/dev/null | awk -v id="$OWNER_ID" 'index($0 " ", " " id " ") { print }')
+    echo "${line:-MISSING}" | tr -s ' '
+}
+OWNER_BEFORE=$(owner_app)
+say "owner's app before: $OWNER_BEFORE"
+[ "$OWNER_BEFORE" != MISSING ] || { say "the owner's app $OWNER_ID is not installed — not running"; exit 3; }
+
+# ---------------------------------------------------------------- build (signed for the iPad, as APP_ID)
+source ~/.config/paintapp/.env
+security unlock-keychain -p "$KEYCHAIN_PASSWORD" ~/Library/Keychains/login.keychain-db || { say "keychain"; exit 1; }
+rm -rf "$DD/Build/Products"
+say "building $CONFIG for the iPad as $APP_ID at $(git -C "$TREE" rev-parse --short=8 HEAD) — log $LOG"
+START=$SECONDS
+(cd "$TREE" && xcodebuild build-for-testing -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration "$CONFIG" \
+    -destination "platform=iOS,id=$DEV" -derivedDataPath "$DD" -allowProvisioningUpdates \
+    APP_BUNDLE_IDENTIFIER="$APP_ID") > "$LOG" 2>&1 \
+    || { tail -30 "$LOG" >&2; say "build failed — $LOG"; exit 1; }
+BUILD_S=$((SECONDS - START))
+
+PRODUCTS=$DD/Build/Products
+APP=$PRODUCTS/$CONFIG-iphoneos/PaintSoftware.app
+RUNNER=$PRODUCTS/$CONFIG-iphoneos/PaintSoftwareUITests-Runner.app
+XCTESTRUN=$(ls -t "$PRODUCTS"/*.xctestrun 2>/dev/null | head -1)
+[ -n "$XCTESTRUN" ] || { say "no .xctestrun in $PRODUCTS"; exit 1; }
+[ "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist" -o -)" = "$APP_ID" ] \
+    || { say "REFUSE: the built app is not $APP_ID"; exit 1; }
+[ "$(plutil -extract CFBundleIdentifier raw "$RUNNER/Info.plist" -o -)" = "$RUNNER_ID" ] \
+    || { say "REFUSE: the built runner is not $RUNNER_ID"; exit 1; }
+# Nothing the run installs or launches may name the owner's app: walk every string in the .xctestrun.
+python3 - "$XCTESTRUN" "$OWNER_ID" <<'EOF' || { say "REFUSE: $XCTESTRUN names $OWNER_ID"; exit 1; }
+import plistlib, sys
+def strings(v):
+    if isinstance(v, dict): v = list(v.values())
+    if isinstance(v, list):
+        for x in v: yield from strings(x)
+    elif isinstance(v, str): yield v
+bad = [s for s in strings(plistlib.load(open(sys.argv[1], 'rb'))) if s == sys.argv[2] or s.endswith('/' + sys.argv[2])]
+sys.exit(1 if bad else 0)
+EOF
+
+# ---------------------------------------------------------------- test
+check_unlocked
+say "running on the iPad ($CONFIG, built in ${BUILD_S}s) — result $XCRESULT"
+INSTALLED=1
+START=$SECONDS
+xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS,id=$DEV" \
+    -resultBundlePath "$XCRESULT" -parallel-testing-enabled NO ${ARGS[@]+"${ARGS[@]}"} >> "$LOG" 2>&1
+RC=$?
+TEST_S=$((SECONDS - START))
+
+# ---------------------------------------------------------------- report
+OWNER_AFTER=$(owner_app)
+if grep -qiE "Timed out while enabling automation mode|device is locked|is passcode protected|Unlock .* to Continue" "$LOG"; then
+    say "the iPad was LOCKED during the run (see $LOG) — unlock it, keep it awake and run again"
+    RC_LOCK=1
+fi
+if [ -d "$XCRESULT" ]; then
+    xcrun xcresulttool get test-results summary --path "$XCRESULT" > "$OUT/summary.json" 2>/dev/null
+    python3 - "$OUT/summary.json" "$STATIC" <<'EOF'
+import json, sys
+s = json.load(open(sys.argv[1]))
+keys = ['result', 'totalTestCount', 'passedTests', 'failedTests', 'skippedTests', 'expectedFailures']
+print('xcresult: ' + '  '.join(f'{k}={s.get(k)}' for k in keys))
+if sys.argv[2]:
+    n = int(sys.argv[2]); t = s.get('totalTestCount')
+    print(f'static func test count (fast tier): {n} — {"matches" if t == n else "DOES NOT MATCH"} the xcresult')
+for f in s.get('testFailures', []):
+    text = (f.get('failureText') or '').strip().splitlines()
+    print(f"FAILED {f.get('testIdentifierString')}: {text[0][:200] if text else ''}")
+EOF
+else
+    say "no result bundle — tail of $LOG:"; tail -30 "$LOG" >&2
+fi
+echo "wall: build ${BUILD_S}s, test ${TEST_S}s; xcodebuild exit $RC"
+echo "owner's app before: $OWNER_BEFORE"
+echo "owner's app after:  $OWNER_AFTER"
+if [ "$OWNER_AFTER" != "$OWNER_BEFORE" ]; then say "!!! THE OWNER'S APP CHANGED — report this at once"; exit 3; fi
+[ "${RC_LOCK:-0}" = 1 ] && exit 2
+[ "$RC" = 0 ] || exit 1
+exit 0
