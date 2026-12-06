@@ -330,19 +330,19 @@ final class TopBarMenusUITests: PaintUITestCase {
     /// or its sliders (it is drawn right of the rail, and the switch is in the rail's head) and never off
     /// the window — one box behind every line. The screenshots are read by eye for the box.
     func testThePerfHUDReadoutSitsWhollyRightOfTheRailUprightAndInLandscape() throws {
-        let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
-        let toggle = app.buttons["perfHUD.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.tap()
-        let profile = app.staticTexts.matching(identifier: "perfHUD.profile")
-        XCTAssertTrue(profile.matching(NSPredicate(format: "label BEGINSWITH %@", "disk ")).firstMatch
-            .waitForExistence(timeout: 5), "the profiler's last line is up")
+        // Each orientation is a fresh launch, turned before the canvas is made (as the landscape tests do),
+        // and the window's own shape is asserted — a turn that never lands must not pass as a landscape run.
         for (name, orientation) in [("upright", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
-            rotateDevice(app, to: orientation)
-            XCTAssertTrue(profile.matching(NSPredicate(format: "label BEGINSWITH %@", "disk ")).firstMatch
-                .waitForExistence(timeout: 5), "the profiler's last line is up \(name)")
+            let app = XCUIApplication()
+            XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: orientation), "\(name): the editor opens")
             let window = app.windows.firstMatch.frame
+            XCTAssertEqual(window.width > window.height, orientation.isLandscape, "\(name): the window is \(window)")
+            let toggle = app.buttons["perfHUD.toggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            toggle.tap()
+            let profile = app.staticTexts.matching(identifier: "perfHUD.profile")
+            XCTAssertTrue(profile.matching(NSPredicate(format: "label BEGINSWITH %@", "disk ")).firstMatch
+                .waitForExistence(timeout: 5), "\(name): the profiler's last line is up")
             let lines = app.staticTexts.matching(identifier: "perfHUD.stats").allElementsBoundByIndex + profile.allElementsBoundByIndex
             for line in lines {
                 XCTAssertGreaterThan(line.frame.minX, toggle.frame.maxX,
@@ -350,6 +350,7 @@ final class TopBarMenusUITests: PaintUITestCase {
                 XCTAssertTrue(window.contains(line.frame), "\(name): \(line.label) at \(line.frame) is off the window \(window)")
             }
             attachScreenshot(XCUIScreen.main, "perf-hud-readout-\(name)")
+            app.terminate()
         }
     }
 
