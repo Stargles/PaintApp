@@ -1,6 +1,7 @@
 # Film and sound — TODO (28) audio and (30) the film editor, designed together
 
-Status: **design, not built (2026-12-06).** Docs-only research pass; §8's questions go to the owner before any code.
+Status: **design (2026-12-06); F1, the headless sound core, built on `tmp/dec6-f1`** (§6). §8's questions go to the
+owner before any step they change; none changes F1.
 Nothing here re-opens a ruling in RENDER.md, SCHEDULER.md, KEYFRAMES.md §2 or VIDEO.md §2 — where this design leans on
 one, it names it.
 
@@ -377,9 +378,11 @@ Three interfaces, each answered on Apple platforms by one file in `Platform/`, m
   summing, clipping — pure functions over `Float` buffers, so the fast tier asserts exact samples), the waveform peak
   builder, the SPSC ring, the decode-ahead planner. Times are `SourceTime` rationals and `Int` frames/samples; no
   `CMTime`, `AVAudioPCMBuffer` or `URL` resolution in the model.
-- **A seam check, `tools/check-media-seam.py`**: only `Platform/` may `import AVFoundation`, `AudioToolbox` or
-  `CoreMedia`; today's three files (`VideoFrameReader`, `VectorLayer`, `FrameExport`) start on an allowlist that only
-  shrinks, like the scheduling seam's.
+- **A seam check, `tools/check-media-seam.py`**: only `Platform/` may import a media framework (AVFoundation, AVFAudio,
+  AVKit, AudioToolbox, CoreAudio, CoreMedia, VideoToolbox), and `Engine/Audio/` + `Engine/Media/` import only Foundation
+  and Synchronization and spell no queue, thread or lock. Today's three importers (`FrameExport`, `VideoFrameReader`,
+  `ScreenStream/H264StreamDecoder` — not `VectorLayer`, which imports none) start on
+  `tools/media-seam-allowlist.txt`, which only shrinks, like the scheduling seam's.
 - The Files picker (`fileImporter`) and the film screen are UI and stay in `Views/`.
 
 ---
@@ -393,7 +396,7 @@ AGENTS bar 7's timed sweep, and the full UI suite before any install.
 | Step | What | Gate | Start |
 |---|---|---|---|
 | **F0** | Owner rulings on §8 | — | **now** |
-| **F1** | Headless sound core: `SoundClip`/`SoundTrack`, `SourceTime` reuse, the mixer, peak builder, SPSC ring, decode-ahead planner, the three protocols with test fakes, `check-media-seam.py` + allowlist | fast tier; mixer mutation-tested (fade, gain, sum, clip, sample-exact start) | **now, in parallel** — new folders only (`Engine/Audio/`, `Engine/Media/`); the only shared file is `project.pbxproj` (duplicate-id check) |
+| **F1** | Headless sound core: `SoundClip`/`SoundTrack`, `SourceTime` reuse, the mixer, peak builder, SPSC ring, decode-ahead planner, the three protocols with test fakes, `check-media-seam.py` + allowlist | fast tier; mixer mutation-tested (fade, gain, sum, clip, sample-exact start) | **F1 built on `tmp/dec6-f1`** (2026-12-06). As built: `Engine/Audio/` — `SoundClip`/`SoundTrack` (`span` → `SoundSpan`, every instant to the first sample at or after it, Int128 exact), `SoundMixer` (+ `SoundVoice`, ring reached unretained), `SoundRing`, `SoundPeakBuilder`, `SoundDecodePlanner` (4 s R1 playing, 2 s R2 parked, 0.5 s minimum top-up); `Engine/Media/` — `SoundOutput`, `SoundDecoder`/`SoundSource`, `MovieWriter`; fakes in `PaintSoftwareUITests/SoundMediaFakes.swift`. Pan is not built (no model field yet); the loop-seam crossfade and the voice-table handoff to the device thread are F3's |
 | **F2** | Apple answers: `AppleSoundOutput`, `AppleSoundDecoder`, `AppleMovieWriter` (move `VideoFrameWriter`, add an audio input; `FrameExportSession` switches to the protocol) | fast tier; a logic test decodes bundled 1 s wav/m4a fixtures (duration, samples) and round-trips a movie with sound through `AVAssetReader` (frame count, audio duration within one frame); the existing export UI test | **now, in parallel** for the two new files; the writer move touches `FrameExport*.swift`, which no live branch touches (checked: `tmp/dec5-hide`, `dec5-rigid`, `dec5-puppet6`, `dec6-liq4`) |
 | **F3** | Sound transport: the document player takes sound — `playbackNow` from the sound clock while sound plays, decode-ahead as R1/R2 jobs on the scheduler, stop/hold/loop/interruption | fast tier (simulated device clock: no drift over 10 min, latency offset applied, underrun counted); **playcheck**; bar 7's sweep for play/step (frames shown in 10 s of play with and without sound, and edit-to-picture times unchanged) | **waits for TODO 190's merge** — it uses the scheduler lanes 190 changes (`Scheduling/Job.swift`, `Scheduler.swift`) and touches `CanvasManager`'s playback beside `dec5-puppet6`'s `CanvasManager.swift` edits |
 | **F4a** | Shot sound, model and play: `ProjectManifest.soundTracks`, `Role.sound` → `audio/`, import from Files, play; recorder (by reflection) and `recording-scene.py`; the "sound dirties no frame" pin | fast tier; round-trip against a package the previous build wrote; UI test seeds a sound (`-uiTestSeedSound`), plays, asserts presented samples advance (exposed on an accessibility value); playcheck + one new playcheck assertion (bar 6) | waits for **F3** |
