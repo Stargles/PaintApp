@@ -245,11 +245,14 @@ final class LayerBakeUITests: PaintUITestCase {
         XCTAssertEqual(readVectorMarker(app, layerIndex: 0)?.isVector, true, "Setup: the drawing is a vector layer")
 
         let bake = app.buttons["layerOptions.bake"]
-        XCTAssertTrue(bake.waitForExistence(timeout: 5), "A layer that grades offers Bake")
+        XCTAssertTrue(bake.waitForExistence(timeout: 5), "A layer that grades offers Convert to Drawings")
+        XCTAssertEqual(bake.label, "Convert to Drawings", "the row says the artist's word")
         bake.tap()
 
         let ask = app.alerts.firstMatch
-        XCTAssertTrue(ask.waitForExistence(timeout: 5), "A bake that turns a layer into pixels asks first")
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "A conversion that turns a layer into pixels asks first")
+        XCTAssertTrue(ask.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", " to Drawings?")).firstMatch.exists,
+                      "the alert's title is Convert … to Drawings?")
         let sentence = ask.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
         XCTAssertTrue(sentence.contains("Layer 1"), "It names the layer it will turn into pixels: \(sentence)")
         XCTAssertTrue(sentence.contains("raster layer"), "…and says what it becomes: \(sentence)")
@@ -264,7 +267,7 @@ final class LayerBakeUITests: PaintUITestCase {
         XCTAssertTrue(bake.waitForExistence(timeout: 5), "The layer's menu still offers Bake")
         bake.tap()
         XCTAssertTrue(ask.waitForExistence(timeout: 5))
-        ask.buttons["Bake"].tap()
+        ask.buttons["Convert"].tap()
 
         XCTAssertTrue(app.staticTexts["layerPanel.row.1"].waitForNonExistence(timeout: 5), "The blur layer is gone")
         XCTAssertEqual(readVectorMarker(app, layerIndex: 0)?.isVector, false,

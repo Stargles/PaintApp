@@ -66,7 +66,7 @@ extension CanvasManager {
             raise(.bakeRefused(refusal))
         case .plan(let plan):
             if plan.needsConfirmation {
-                pendingBake = PendingBake(layerID: layerID, title: "Bake \(plan.bakerName)?",
+                pendingBake = PendingBake(layerID: layerID, title: "Convert \(plan.bakerName) to Drawings?",
                                           message: plan.confirmationMessage)
             } else {
                 bakeLayer(id: layerID)

@@ -77,14 +77,14 @@ struct LayerPanel: View {
         }
         // Bake's own prompt (`CanvasManager.pendingBake`) — raised only when the bake would turn a layer
         // into pixels or add drawings, and worded from the plan so it says exactly what a tap will do.
-        .alert(canvasManager.pendingBake?.title ?? "Bake?",
+        .alert(canvasManager.pendingBake?.title ?? "Convert to Drawings?",
                isPresented: Binding(
                    get: { canvasManager.pendingBake != nil },
                    set: { isPresented in if !isPresented { canvasManager.cancelPendingBake() } }
                ),
                presenting: canvasManager.pendingBake) { _ in
             Button("Cancel", role: .cancel) { canvasManager.cancelPendingBake() }
-            Button("Bake") { canvasManager.confirmPendingBake() }
+            Button("Convert") { canvasManager.confirmPendingBake() }
         } message: { pending in
             Text(pending.message)
         }
@@ -413,7 +413,7 @@ struct LayerOptionsPanel: View {
         // or a transformation layer acts on every drawing beneath it in its group, so one verb carries
         // it into all of them and removes it; Merge Down is for a drawing onto the drawing below it.
         if canvasManager.layers[index].kind.bakesIntoLayersBelow {
-            optionsAction("Bake", systemImage: "arrow.down.to.line", identifier: "layerOptions.bake") {
+            optionsAction("Convert to Drawings", systemImage: "arrow.down.to.line", identifier: "layerOptions.bake") {
                 leavingMaskEdit { canvasManager.requestBake(layerID: canvasManager.layers[index].id) }
             }
         } else if let target = mergeTargetIndex, canvasManager.layers[target].kind.holdsPixels {

@@ -307,7 +307,7 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .adjustVideoSpeed: return "adjust video speed"
         case .bakeVideoToImages: return "convert video to drawings"
         case .bakePoseToCels: return "convert animation to drawings"
-        case .bakeLayer: return "bake layer"
+        case .bakeLayer: return "convert layer to drawings"
         case .addText: return "add text"
         case .editText: return "edit text"
         case .addRectangle: return "add rectangle"

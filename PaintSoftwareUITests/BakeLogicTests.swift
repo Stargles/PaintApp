@@ -388,6 +388,7 @@ final class BakeLogicTests: XCTestCase {
 
         XCTAssertEqual(manager.history.undoStack.count, stepsBefore + 1, "One step, whatever it rewrote")
         XCTAssertEqual(manager.history.undoStack.last?.label, .bakeLayer)
+        XCTAssertEqual(HistoryActionLabel.bakeLayer.phrase, "convert layer to drawings", "Undo says it in the artist's word")
         manager.undo()
         XCTAssertEqual(manager.layers.map(\.id), [floor, grade], "The effect layer is back")
         assertColour(colours(of: floor, manager).first, 1, 0, 0, "…and the drawing under it holds its own red again")
@@ -455,6 +456,7 @@ final class BakeLogicTests: XCTestCase {
             return XCTFail("A notice must say what was left, got \(String(describing: manager.notice?.kind))")
         }
         XCTAssertEqual(left.map(\.name), ["Masked"])
+        XCTAssertTrue(manager.notice?.message.hasPrefix("Converted to drawings.") == true, "…in the artist's word for it")
         XCTAssertTrue(manager.notice?.message.contains("Masked") == true, "…and the sentence names it")
     }
 
@@ -493,6 +495,7 @@ final class BakeLogicTests: XCTestCase {
         XCTAssertEqual(manager.bakeLayer(id: floor), .refused(.notABakingLayer), "A drawing layer is merged, not baked")
         XCTAssertEqual(manager.layers.count, 2, "A refusal keeps the layer, and says so")
         guard case .bakeRefused? = manager.notice?.kind else { return XCTFail("The refusal must raise a notice") }
+        XCTAssertTrue(manager.notice?.message.hasPrefix("Couldn't convert to drawings — ") == true, "…in the artist's word for it")
 
         // A layer at the bottom has nothing beneath it.
         let alone = document()
@@ -580,6 +583,8 @@ final class BakeLogicTests: XCTestCase {
         manager.requestBake(layerID: blur)
 
         XCTAssertNotNil(manager.pendingBake, "A bake that changes what a layer *is* asks first")
+        XCTAssertEqual(manager.pendingBake?.title.hasPrefix("Convert "), true, "its title is the artist's word: \(manager.pendingBake?.title ?? "")")
+        XCTAssertEqual(manager.pendingBake?.title.hasSuffix(" to Drawings?"), true)
         XCTAssertTrue(manager.pendingBake?.message.contains("Floor") == true, "…and names the layer it turns into pixels")
         XCTAssertTrue(manager.pendingBake?.message.contains("raster layer") == true)
         XCTAssertEqual(manager.layers.map(\.kind), [.vector, .value], "Nothing changed yet")

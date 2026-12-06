@@ -253,8 +253,8 @@ extension CanvasManager {
             switch self {
             case .videoTiming: return "a video timing cannot be divided; the drawings are unchanged"
             case .renderUnavailable: return "the transformed picture could not be rendered; the drawings and transform are unchanged"
-            case .notABakingLayer: return "this layer holds drawings, so it is merged rather than baked"
-            case .hidden: return "this layer is hidden, so it changes nothing to bake"
+            case .notABakingLayer: return "this layer holds drawings, so it is merged rather than converted to drawings"
+            case .hidden: return "this layer is hidden, so it changes nothing to convert"
             case .partialCoverage: return "this layer has a mask, so it reaches only part of what is beneath it"
             case .insideACombiner: return "a layer inside a combiner acts on nothing"
             case .nothingBeneath: return "there is nothing beneath this layer"

@@ -1121,7 +1121,7 @@ final class TransformLayerModesUITests: PaintUITestCase {
         XCTAssertTrue(sentence.contains("9 drawings"), "It says how many it adds: \(sentence)")
         XCTAssertTrue(sentence.contains("undone"), "…and that it can be undone: \(sentence)")
         attachScreenshot(app, "3-the-prompt")
-        ask.buttons["Bake"].tap()
+        ask.buttons["Convert"].tap()
         XCTAssertTrue(app.staticTexts["layerPanel.row.1"].waitForNonExistence(timeout: 5), "The Repeat layer is gone")
         closeRail(app)
 

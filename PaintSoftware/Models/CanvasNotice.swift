@@ -419,9 +419,9 @@ struct CanvasNotice: Identifiable, Equatable {
         case .repeatPeriodRefused: return "Couldn't choose Repeat — the distance from this bar's start to the drawings' end is too long. Move the bar's start closer, or shorten the drawings beneath it. Nothing was changed."
         case .streamBakeRefused(let refusal): return refusal.phrase
         case .poseBakeRefused(let refusal): return "Couldn't convert to drawings — \(refusal.phrase)."
-        case .bakeRefused(let refusal): return "Couldn't bake — \(refusal.phrase)."
+        case .bakeRefused(let refusal): return "Couldn't convert to drawings — \(refusal.phrase)."
         case .bakedWithLeftovers(let leftovers):
-            return "Baked. Left as they were: \(leftovers.map(\.phrase).joined(separator: ", "))."
+            return "Converted to drawings. Left as they were: \(leftovers.map(\.phrase).joined(separator: ", "))."
         case .mergeNeedsADrawingBelow: return "Can't merge into this layer — it holds no drawing."
         case .recordingRefused(let refusal): return refusal.message
         // **The canvas is named first and the slider second** — KEYFRAMES.md §7, stage 10. The order

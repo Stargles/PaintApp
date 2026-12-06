@@ -2329,7 +2329,7 @@ final class CanvasManager: ObservableObject {
         var confirmationMessage: String {
             switch self {
             case .gradeInLowerPosition:
-                return "The lower layer applies an effect through its own drawing to the layers underneath the pair. Merging cannot bake that in, so it will be discarded."
+                return "The lower layer applies an effect through its own drawing to the layers underneath the pair. Merging cannot convert that to drawings, so it will be discarded."
             case .clipDropped:
                 return "The upper layer is clipped — by an alpha mask, or to the layer below it. Merging cannot keep that, so the clip is discarded and its drawing will show everywhere it was drawn."
             }
