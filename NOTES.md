@@ -15,8 +15,8 @@ with xcresult counts, mutation checks (§ below), tip sha, a `BRANCH: tmp/dec6-f
 - Worktree `~/PaintWork/PaintApp-dec6-f2`, branch `tmp/dec6-f2`, based on 3a1a3071 (NOT yet rebased on
   origin/main 005d84c3, which carries `tools/buildlock.sh`). Everything committed; tip = the commit adding this file.
 - A **Release** `build-for-testing` (derivedDataPath `~/PaintWork/PaintApp-dec6-f2/build/DerivedData`, destination
-  the sim below, log `/private/tmp/claude-501/s/168291990666/scratchpad/f2-build.log`) was SIGSTOPped by the
-  orchestrator. Leave it alone; it is not the gate any more. Its bytes = commit 2 (before docs); fine either way.
+  the sim below, log `/private/tmp/claude-501/s/168291990666/scratchpad/f2-build.log`) was paused, then ended with
+  exit 137 (killed) mid app compile, no errors logged. Nothing is running for this branch; no build has completed.
 - Own simulator created, not booted: `f2-dec6`, UDID `579B64E7-B29D-4DD4-BB82-14E764B9119D`. Delete at the end.
 - macOS xctest copy of `AppleMediaLogicTests`: `/private/tmp/claude-501/s/168291990666/scratchpad/f2h/`
   (`build.sh` = clean run, `mut.sh <file> <old> <new>` = mutate a copy of a Platform file and run). 7/7 green clean.
