@@ -368,6 +368,11 @@ struct VectorFloat {
     /// drawn corners and the baked ink cannot disagree, since nothing re-labels the quad.
     var distort: BoxDistort? = nil
 
+    /// Whether a Puppet bend rebased the lift (`lift(bentBy:now:)`): the lifted ink is then the bent drawing,
+    /// which a keyed commit keeps at rest in place of `elementsBeforeLift` (`commitPoseFromFloat`). Swapped
+    /// with the lift by the bend's Undo and Redo.
+    var liftIsBent = false
+
     /// The selection before the lift — what a cancel or an undo past the first nudge puts back,
     /// verbatim, beside each part's own `elementsBeforeLift`.
     let selectionBeforeLift: Selection?
@@ -1923,8 +1928,13 @@ extension CanvasManager {
             let storedCentre = outerInverse.applied(to: shownCentre) ?? shownCentre
             let channelBox = CGRect(x: storedCentre.x - restBox.width / 2, y: storedCentre.y - restBox.height / 2,
                                     width: restBox.width, height: restBox.height)
+            // **The drawing at rest is the lifted ink** — before the lift, or bent once Puppet rebased the lift
+            // on its bend (PUPPET_WARP.md §5): a bend is geometry, not a pose, so the `.key` arm keeps it and
+            // keys only the box's move.
+            let rest = float.liftIsBent ? (vectorCanvas(of: part)?.elements ?? []).map { part.liftedInside[$0.id] ?? $0 }
+                                        : part.elementsBeforeLift
             commitTransformPose(layerID: part.layerID, celID: part.celID, channel: channel,
-                                restBox: channelBox, map: keyed, restElements: part.elementsBeforeLift,
+                                restBox: channelBox, map: keyed, restElements: rest,
                                 movedIDs: part.insideIDs, atFrame: shown.frame)
         }
     }
@@ -2628,14 +2638,16 @@ extension VectorFloat {
     struct Lift {
         let liftedInside: [[UUID: VectorElement]]
         let ink: MoveBoxInk
+        let isBent: Bool
     }
 
-    var lift: Lift { Lift(liftedInside: parts.map(\.liftedInside), ink: ink) }
+    var lift: Lift { Lift(liftedInside: parts.map(\.liftedInside), ink: ink, isBent: liftIsBent) }
 
     mutating func restore(_ lift: Lift) {
         guard lift.liftedInside.count == parts.count else { return }
         for index in parts.indices { parts[index].liftedInside = lift.liftedInside[index] }
         ink = lift.ink
+        liftIsBent = lift.isBent
     }
 
     /// The lift as it would have been for the bend `warp` (shown space, made at the box's present pose)
@@ -2653,7 +2665,7 @@ extension VectorFloat {
             lifted.append(Dictionary(uniqueKeysWithValues: zip(ids, moved).map { ($0, $1) }))
             shown += CanvasManager.posed(moved, by: part.poses)
         }
-        return Lift(liftedInside: lifted, ink: MoveBoxInk(of: shown))
+        return Lift(liftedInside: lifted, ink: MoveBoxInk(of: shown), isBent: true)
     }
 }
 

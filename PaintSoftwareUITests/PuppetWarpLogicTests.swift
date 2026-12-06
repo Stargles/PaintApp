@@ -421,6 +421,52 @@ final class PuppetWarpLogicTests: XCTestCase {
         XCTAssertEqual(strokes(vector).first?.samples.positions.map(\.y).allSatisfy { abs($0 - 34) < 1e-9 }, true)
     }
 
+    /// **A bend on a keyframed cel stays** (§5, the brief's check): on a frame that is a key, the commit takes a
+    /// Move's bake back and keys the box's map (`commitPoseFromFloat`, KEYFRAMES.md §2.5's `.key` arm). A bend is
+    /// geometry, not a pose, so the drawing the cel keeps in its rest position is the bent one, and the key holds
+    /// the box's move alone.
+    func testABendOnAKeyframedCelIsKeptAsGeometryAndTheKeyHoldsTheBoxMove() throws {
+        let box = CGRect(x: 6, y: 30, width: 48, height: 4)
+        // The same Move and bend on an unkeyed cel bakes both into the drawing — the twin to compare against.
+        let (plain, plainVector, _) = fixture()
+        try nudgeAndBend(plain)
+        let baked = try XCTUnwrap(strokes(plainVector).first?.samples.positions)
+        XCTAssertLessThan(baked.last?.y ?? 32, 16, "PREMISE: the bend was written on the unkeyed cel")
+
+        let (manager, vector, _) = fixture()
+        let layer = manager.layers[manager.currentLayerIndex]
+        CanvasFixture.setPoseTrack(manager, layerID: layer.id, celID: layer.cels[0].id,
+                                   TransformTrack(box: box, curves: [.x: AnimationCurve(keys: [
+                                       .init(frame: 0, value: Double(box.midX))])]))
+        try nudgeAndBend(manager)
+        let track = try XCTUnwrap(manager.layers[manager.currentLayerIndex].cels[0].transformTracks["cel"])
+        XCTAssertEqual(track.curve(.x)?.key(atFrame: 0)?.value ?? 0, Double(box.midX) - 4, accuracy: 1e-6,
+                       "PREMISE: the `.key` arm ran — the box's move is the key")
+        let stored = try XCTUnwrap(strokes(vector).first?.samples.positions)
+        XCTAssertLessThan(stored.last?.y ?? 32, 16, "the bend is kept in the drawing, not taken back with the bake")
+        // At rest: the key holds the box's move, so the drawing plus that move is what the unkeyed cel baked.
+        XCTAssertEqual(stored.count, baked.count)
+        for (index, (s, b)) in zip(stored, baked).enumerated() {
+            XCTAssertEqual(s.x - 4, b.x, accuracy: 1e-6, "sample \(index): the drawing rests where the box was lifted")
+            XCTAssertEqual(s.y, b.y, accuracy: 1e-6, "sample \(index)")
+        }
+    }
+
+    /// A whole-cel Move, a 4 pt drag left, then Puppet: two pins, the end one dragged up, and the commit.
+    private func nudgeAndBend(_ manager: CanvasManager) throws {
+        XCTAssertTrue(manager.beginVectorWholeCelMove())
+        var moved = try XCTUnwrap(manager.vectorFloat?.frame.transform)
+        moved.position.x -= 4
+        manager.nudgeVectorFloat(to: moved)
+        manager.setTransformMode(.puppet)
+        tapPin(manager, at: CGPoint(x: held.x - 4, y: 32))
+        let pin = try XCTUnwrap(tapPin(manager, at: CGPoint(x: end.x - 4, y: 32)))
+        dragPin(manager, pin, from: CGPoint(x: end.x - 4, y: 32), to: CGPoint(x: 46, y: 12))
+        settled(manager)
+        manager.commitPuppet()
+        spin { manager.puppet == nil && manager.vectorFloat == nil }
+    }
+
     /// **The Stiffness slider re-bends an open session**: the same drag, rubbery, is a different bend.
     func testTheStiffnessSliderRebendsTheOpenSession() throws {
         let (manager, _, _) = fixture()
