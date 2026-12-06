@@ -55,6 +55,10 @@ PERFORMANCE.md. Commit on `tmp/dec5-hide`; do not merge or push. Report to the o
   striped? CPU contention with the bake?). Read `canvas.host` fields `budget:` `grantsBy:` `heldBy:` `refusedBy:`
   `bake:` during the wait, and `mainThread` spans (sandwichComposite / bakeComposite) via a recording.
 
+- **Base `5e5bf15a` run (run3-base.log, Release, CPU 69 % idle):** the premise failed: frames 0 and 2 never baked within
+  300 s (bar `0|2`), the toggle was never reached. Main baked all three in ~2–3 min. To time base's toggle, wait only for
+  the *current* frame's bake (`sandwich:` = rest and the pixels graded) instead of `waitForEveryFrameBaked`, in both trees.
+
 ## 4. Dead ends
 - Probes at paper x 0.7: under the layer rail (translucent; blue read 0,0,87). Moved to grade 0.19, post 0.38.
 
