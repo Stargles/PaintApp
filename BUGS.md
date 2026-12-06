@@ -20,6 +20,47 @@ MEASURED Dec 6 by the Puppet P5 bench (Release, iPad 9 simulator, 5000², Mac lo
 main, its set-down 40–104 ms, and the vector commit re-mapping points on main 14–16 ms. Not Puppet's code, and older
 than the scheduler; each breaks SCHEDULER.md rule 1 (main never does canvas-sized work). Next: move each onto its lane
 the way Liquify's lift moved (`whenHeldEditsLand`), timed in the sweep (AGENTS.md bar 7).
+## Two live pairs draw the wrong picture, which keeps one-tap edits waiting for the bake — December6
+Found on TODO 190 by asking the live pair for an edit the bake has not caught up with (the `pairWaitsForTheBake` gate in
+`CanvasView.updateSandwich` let through while the bake held no picture of the document as it is now — reverted, so
+these are not on the branch; evidence `~/PaintWork/dec5-hide-evidence/livepair-wrong/`, `HideSceneUITests`' scene):
+- **A selected Multiply layer** (Layer 4, the top one, selected by its options panel): the live picture draws its blue
+  post as (82,84,137) over white paper and the grey strokes of the layers tinted pink and olive, for the whole 40 s
+  watched (Debug); the bake shows it right (`selected-multiply-live.png`).
+- **The active layer over the layers above it, settled at rest** (Release): effect-off, Undo (which reselects the graded
+  layer), then the active layer reselected — the band (Layer 1) reads (179,84,40) and the blue post above it (82,84,137),
+  and stays so through a reorder and its Undo (`effect-on-undo-settled.png`, `reorder-settled.png`); main at the same
+  step reads pure red and pure blue.
+Whether main draws these when its pair is not taken is not checked (on this scene main's pair is taken, so it shows the
+bake). Until both are fixed, an edit after the budget took the hidden pair waits for the R3 bake (3–25 s on the Mac
+simulator) — the rest of TODO 190's hide time. Next: a logic test per case on `SandwichPresentation`/the hosts, fix, then
+reinstate the gate (`!(pairWaitsForTheBake && <the bake holds this document's frame>)`) and assert `pairsAsked > 0`.
+
+## A frame's bake on a Test1-sized scene fails a dozen times before it lands — December6
+Found on TODO 190 (run7, Release, Mac iPad 9 simulator, `HideSceneUITests`' 5000² four-layer scene with the T190 trace
+since removed; evidence `~/PaintWork/dec5-hide-evidence/run7.t`). Frame 2's R3 bake composite returned nil **12 times
+(2.8–18.7 s each, 81 s in all) before one landed**; frame 1 failed once. Each attempt runs 70-row strips (72 of them)
+because R3 has no room for a whole layer picture, so every strip walks its band of each layer's list (~1 s a strip at
+4,142 strokes). Whether each nil is the budget refusing a strip part-way or the attempt being cancelled by the next edit
+is not proven — the trace did not record which. It costs settled time only (the shown picture is the live pair's), but
+it is ~80 s of a core on an idle canvas. Next: record the reason a bake composite returns nil (refused, cancelled,
+outranked) on canvas.host or the recorder, rerun the scene, and stop retrying a refused frame until room changes.
+
+## The autosave's gallery thumbnail composites as an answer (R1) — December6
+`ProjectStore.renderThumbnail` calls `thumbnailRecipe?.composite()` on `saveQueue` outside any job, so
+`JobClass.current` is `.answer`: it is admitted like an answer and now (TODO 190) pins the leaves it reads for its
+duration. It is small (the recipe is sized to `thumbnailBounds`), so the cost is low (INFERRED), but SCHEDULER.md puts
+autosave writing in R3. Next: bind it `.later` (`JobClass.$outsideAJob`) once the parking of R3 work outside a job is
+checked not to hold a save the main thread waits for.
+
+## The new engine drops a closed outline from every in-between on a 2048 canvas — December5
+Found building TODO 40 step 6. `InbetweenBenchScenes` "ball" (a 73-point closed outline, a highlight, a ground line) on a
+**2048²** canvas: at *t* = 0.5 both keys' copies of the outline get per-sample opacity **0 everywhere**, so the in-between
+draws the highlight and the ground and no ball — guided or not, at line width 6, 12 or 21 px. On 1024² and 1536² the
+same scene wipes from key A's half to key C's as designed. So a length or distance in canvas pixels, not the line width,
+decides it (the outline is ~700 px round at 2048, ~530 at 1536); the owner's documents are 2048 and up. Not fixed:
+`InterpolationGuideUITests` runs the ball at 1024 meanwhile. Next: a logic test at 2048 asserting the outline's opacity is
+not all zero at 0.5, then find the absolute threshold in `Engine/Inbetween/` (the wipe, or `InkLines`' closed-line test).
 
 ## A popover whose host view disappears re-presents itself when the host comes back (status unverified)
 Restored Dec 5: pruned as stale in `d249dae6`, but no fix was found — `CanvasPresentationModifier.swift`'s

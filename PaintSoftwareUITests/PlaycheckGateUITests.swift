@@ -239,31 +239,27 @@ final class PlaycheckGateUITests: PaintUITestCase {
                        "an effect's mask is resolved off the main thread — last at \(readField(app, "maskMainAt:"))")
         phase(app, "effect on and off")
 
-        // TODO 190: a layer's eye is an answer. Hiding a layer the bake has never drawn that way is shown by
-        // the live pair (R1) rather than left to the bake, and the pair walks each layer's picture at most
-        // once — the owner's hide took 10 s while one pair walked the same layers again for every strip.
+        // TODO 190: a live pair walks each layer's picture once. Every pair the routine has made so far
+        // (the strokes' touch-downs, the selections) and a hide and show of a layer: the pairs' walks are
+        // at most one per layer per pair — the owner's hide took 10 s while one pair walked the same
+        // layers again for every strip, the budget evicting what the strip before had walked.
         openLayerPanel(app)
         let eye = app.buttons["layerPanel.row.2.visibility"]
         XCTAssertTrue(eye.waitForExistence(timeout: 5), "setup: layer 3's eye")
-        let walksBefore = readField(app, "walks:"), rebuildsBefore = Int(readField(app, "rebuilds:")) ?? 0
         eye.tap()
         let hiddenAt = Date()
         let hideSettled = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settledBars, object: nil)],
                                          timeout: 30) == .completed
-        let pairWalks = { (field: String) -> Int in
-            let counts = field.split(separator: ",").compactMap { Int($0) }
-            return counts.count > 2 ? counts[2] : 0
-        }
-        let walked = pairWalks(readField(app, "walks:")) - pairWalks(walksBefore)
-        let pairs = (Int(readField(app, "rebuilds:")) ?? 0) - rebuildsBefore
-        print(String(format: "PLAYCHECK hide: bars %@ in %.1f s, %d pairs walked %d layer pictures — walks %@ -> %@",
-                     hideSettled ? "settled" : "NOT settled", Date().timeIntervalSince(hiddenAt), pairs, walked,
-                     walksBefore, readField(app, "walks:")))
-        XCTAssertGreaterThan(pairs, 0, "a hidden layer is answered by the live pair, not left to the bake")
-        XCTAssertLessThanOrEqual(walked, OwnersScene.layers,
-                                 "the live pair walked \(walked) layer pictures for one hide of \(OwnersScene.layers) layers")
+        let hideSeconds = Date().timeIntervalSince(hiddenAt)
         eye.tap()
         _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settledBars, object: nil)], timeout: 30)
+        let walks = readField(app, "walks:")
+        let counts = walks.split(separator: ",").compactMap { Int($0) }
+        let pairWalks = counts.count > 2 ? counts[2] : 0, pairs = Int(readField(app, "rebuilds:")) ?? 0
+        print(String(format: "PLAYCHECK hide: bars %@ in %.1f s; %d pairs so far walked %d layer pictures (walks %@)",
+                     hideSettled ? "settled" : "NOT settled", hideSeconds, pairs, pairWalks, walks))
+        XCTAssertLessThanOrEqual(pairWalks, pairs * OwnersScene.layers,
+                                 "\(pairs) live pairs walked \(pairWalks) layer pictures — more than one walk a layer a pair")
         phase(app, "hide and show a layer")
 
         // TODO.md queue (13): nothing in the routine may raise a notice but an undo's own report.
