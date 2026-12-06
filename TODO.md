@@ -121,6 +121,7 @@ big, so i think its best to fix the minimum size of the brush to something like 
 something like canvas size."* Today `BrushSizeCurve.minPercent` is 0.1 % of the shorter side (5 px at 5000², 16 px at
 16k); the maximum (100 % of the shorter side) already matches. So: the slider's floor is 1 canvas pixel on every canvas,
 the log curve runs from there to the shorter side, for every stroke tool (one curve, TODO 79).
+**Built on `tmp/dec6-brushfloor`** (not merged): `BrushSizeCurve(extent:)`, the Size pop-up reads "N px" below 1 %.
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
