@@ -108,6 +108,9 @@ of in-place repairs makes three of them fit in 888 MiB.
   `BakeFile`'s codec generalised to a tile side parameter: one codec, two sides) → **rebuild** (re-walk or re-composite).
   This is SCHEDULER_DESIGN §3's `PictureStore` — designed in S4, never built — built tiled and viewport-addressed.
 - **Empty tiles are not stored** (a flag in the directory). A sparse 16k idea board costs what is drawn on it.
+  **Single-colour tiles too** (owner, Dec 6: *"most of it is probably going to be just white"*): a tile whose pixels
+  are all one colour is a directory entry holding that colour — no file, no decode, and the compositor fills it
+  instead of reading it. The same for baked frames (paper white). V0 counts how many tiles of the owner's scenes qualify.
 - **Disk**: the existing one disk limit (`BakeDiskLimit`: min(4 GiB, 10 % of free), 2 GiB kept free), shared by bakes,
   spilled leaf tiles and undo — TODO 9 (d)'s one number. Rebuildable tiles in Caches; raster-cel and undo tiles (no
   rebuild) in the session folder, never evicted, only spilled.
