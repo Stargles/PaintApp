@@ -10,8 +10,7 @@ green as classes, pbxproj dup check `[]`, TODO 12 and PUPPET_WARP.md pruned. No 
 
 ## 2. State
 Branch `tmp/dec5-puppet5` in `~/PaintWork/PaintApp-dec5-puppet5`. Steps 1–3 committed and green (see `git log
-origin/main..`), plus a fix step 2's UI test found: the bend now rebases the float's lift. Evidence: `~/PaintWork/dec5-puppet5-evidence/` (run logs, screenshots). Simulator: UDID in
-`~/PaintWork/dec5-puppet5-udid` (delete it when the branch closes). Steps 4–5 not started.
+origin/main..`), plus a fix step 2's UI test found: the bend now rebases the float's lift. Evidence: `~/PaintWork/dec5-puppet5-evidence/` (run logs, screenshots). Simulators: deleted. Steps 4–5 not started.
 
 ## 3. Decisions and why
 - Pins: `CALayer` holding two `CAShapeLayer` bands (white halo 4 pt, pink 2.5 pt), 20 pt across, clear middle
@@ -49,6 +48,9 @@ origin/main..`), plus a fix step 2's UI test found: the bend now rebases the flo
 - `FloatingAntsMap`'s affine arm stays identity in Puppet (box does not move); the bent path rides beside it.
 - `publishCanvasState` is fileprivate; the onPuppetAnts closure lives in `CanvasView.swift` for that reason.
 - Default layer is vector; `addRasterLayer(app)` for raster UI tests.
+- Run UI classes on an **iPad (9th generation)** simulator (TESTING.md line 12). TESTING.md's own `simctl create`
+  snippet makes a 13" iPad Pro, on which FolderMoveScope, ImageMoveBox and SelectionAndMove's deny-outside test fail
+  every time (the 1080×810 premises); all 51 Move/Liquify/Puppet tests pass on the iPad 9.
 
 ## 7. Next step
 `git -C ~/PaintWork/PaintApp-dec5-puppet5 log --oneline origin/main..` then read `Engine/Warp/WarpMap.swift`,
