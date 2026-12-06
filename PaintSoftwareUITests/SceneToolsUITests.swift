@@ -8,14 +8,6 @@ import XCTest
 /// The relaunches pass no arguments, so nothing a test asserts survives because a reset hook let it.
 final class SceneToolsUITests: PaintUITestCase {
 
-    /// The rail's Size slider is a rotated `VerticalSlider`: **0 is the visual top** (maximum) and **1
-    /// the bottom**. A drag has to start on the thumb (`BrushSizeSliderUITests`).
-    private func dragVerticalSlider(_ slider: XCUIElement, fromNormalizedDy from: CGFloat, toNormalizedDy to: CGFloat) {
-        let start = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
-        let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to))
-        start.press(forDuration: 0.4, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
-    }
-
     private func relaunchAsTheArtist(_ app: XCUIApplication) {
         app.terminate()
         app.launchArguments = []
@@ -81,7 +73,7 @@ final class SceneToolsUITests: PaintUITestCase {
         // Scene A.
         let size = app.sliders["sideToolbar.brushSizeSlider"]
         XCTAssertTrue(size.waitForExistence(timeout: 5), "PREMISE: the brush's rail is up")
-        dragVerticalSlider(size, fromNormalizedDy: 1.0, toNormalizedDy: 0.0)
+        adjustSlider(size, to: 1, tolerance: 0.02)
         setBrushColor(app, hex: "1030E0")
         let drawnInA = strokeAndRead(app, canvas)
         XCTAssertTrue(drawnInA.reachedFar, "PREMISE: the ceiling-sized brush reaches the far point")

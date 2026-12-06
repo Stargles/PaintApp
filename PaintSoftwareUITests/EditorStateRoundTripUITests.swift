@@ -44,8 +44,8 @@ final class EditorStateRoundTripUITests: PaintUITestCase {
         let nearPoint = CGVector(dx: 0.5, dy: 0.5)
         let farPoint = CGVector(dx: 0.5, dy: 0.62)
 
-        // 1. Size: the default sits at the bottom of the rail; drag the thumb to the ceiling.
-        dragVerticalSlider(sizeSlider, fromNormalizedDy: 1.0, toNormalizedDy: 0.0)
+        // 1. Size: walk the thumb from where the default 5 pt brush sits up to the ceiling.
+        adjustSlider(sizeSlider, to: 1, tolerance: 0.02)
         // 2. Opacity: 100% sits at the top; drag the thumb down to the middle.
         dragVerticalSlider(opacitySlider, fromNormalizedDy: 0.02, toNormalizedDy: 0.5)
 
