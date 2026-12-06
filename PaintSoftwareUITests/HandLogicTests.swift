@@ -114,7 +114,17 @@ final class HandLogicTests: XCTestCase {
                     guard let i = skeleton.index(named: joint) else { XCTFail("\(name) names no joint \(joint)"); continue }
                     XCTAssertEqual(skeleton.joints[i].limits.clamp(a), a, "\(name) \(side): \(joint)")
                 }
+                // A finger's last joint bends two-thirds of its middle one (§8).
+                for finger in Hand.Finger.allCases where finger != .thumb {
+                    let middle = angles[Hand.joint(finger, 2, side)]!.bend, last = angles[Hand.joint(finger, 3, side)]!.bend
+                    XCTAssertEqual(last, middle * 2 / 3, accuracy: 1e-4, "\(name) \(side): \(finger)")
+                }
             }
+            // A slider past its ends is its end.
+            let over = Hand.Shape(thumb: 1.6, index: 1.6, middle: 1.6, ring: 1.6, little: 1.6, spread: 0)
+            let under = Hand.Shape(thumb: -0.4, index: -0.4, middle: -0.4, ring: -0.4, little: -0.4, spread: 0)
+            XCTAssertEqual(over.angles(side), Hand.Shape(thumb: 1, index: 1, middle: 1, ring: 1, little: 1, spread: 0).angles(side))
+            XCTAssertEqual(under.angles(side), Hand.Shape(thumb: 0, index: 0, middle: 0, ring: 0, little: 0, spread: 0).angles(side))
         }
     }
 
@@ -218,7 +228,10 @@ final class HandLogicTests: XCTestCase {
             }
         }
         ids.insert(Hand.meshID(Mannequin.Body.child.proportions.hand, .left, blocky: false).rawValue)
-        XCTAssertEqual(ids.count, 5, "side, shape and size each name a different mesh")
+        var scaled = size
+        scaled.unit *= 1.1
+        ids.insert(Hand.meshID(scaled, .left, blocky: false).rawValue)
+        XCTAssertEqual(ids.count, 6, "side, shape, size and scale each name a different mesh")
         XCTAssertTrue(Hand.meshID(size, .left, blocky: false).rawValue.hasSuffix(".g1"))
     }
 

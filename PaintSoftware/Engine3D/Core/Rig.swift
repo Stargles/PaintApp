@@ -166,14 +166,21 @@ nonisolated extension Engine3D {
 
         /// The root moved toward `position` — the pelvis dot (§5.3) — as far as every pin can still be
         /// reached, then every pinned chain re-solved to its pin. Out of reach, the root stops at full
-        /// stretch rather than tearing a limb. `placement` is the skeleton node's; pins are in its space.
+        /// stretch (or full fold) rather than tearing a limb. `placement` is the skeleton node's; pins are in
+        /// its space. A pin already out of reach does not hold the root still: it moves as far as no pin
+        /// goes further out.
         func movingRoot(_ placement: Placement, to position: Vec3, pose: [JointAngles],
                         pins: [Pin]) -> (placement: Placement, pose: [JointAngles]) {
             let pose = skeleton.clamped(pose)
             let model = skeleton.forwardKinematics(pose)
-            func shortfall(_ t: Float) -> Float {
+            func moved(_ t: Float) -> Placement {
                 var moved = placement
                 moved.position = placement.position + t * (position - placement.position)
+                return moved
+            }
+            // First the cheap test, each limb's reach as a distance from its first joint.
+            func shortfall(_ t: Float) -> Float {
+                let moved = moved(t)
                 return pins.map { pin in
                     let base = moved.matrix.transformPoint(model[pin.chain.joints[0]].transformPoint(.zero))
                     let reach = self.reach(pin.chain, pose)
@@ -181,26 +188,42 @@ nonisolated extension Engine3D {
                     return max(d - reach.upperBound, reach.lowerBound - d, 0)
                 }.max() ?? 0
             }
-            let allowed = shortfall(0) + Self.tolerance
-            var t: Float = 1
-            if shortfall(1) > allowed {
-                // The first point along the way where a pin goes out of reach, found to float precision.
-                let samples = 64
-                var lo: Float = 0, hi: Float = 1
-                for k in 1...samples where shortfall(Float(k) / Float(samples)) > allowed {
-                    lo = Float(k - 1) / Float(samples); hi = Float(k) / Float(samples)
-                    break
-                }
-                for _ in 0..<40 {
-                    let mid = (lo + hi) / 2
-                    if shortfall(mid) > allowed { hi = mid } else { lo = mid }
-                }
-                t = lo
+            // Then the solve itself, for what a distance cannot see: a limb's first joint unable to aim it
+            // there (a hip pushed down past its foot).
+            func solved(_ t: Float) -> (pose: [JointAngles], miss: Float) {
+                let toModel = moved(t).matrix.inverse
+                let goals = pins.map { Goal(chain: $0.chain, target: toModel.transformPoint($0.point)) }
+                let solved = solve(goals, from: pose)
+                return (solved, goals.map { length(effector($0.chain, solved) - $0.target) }.max() ?? 0)
             }
-            var moved = placement
-            moved.position = placement.position + t * (position - placement.position)
-            let toModel = moved.matrix.inverse
-            return (moved, solve(pins.map { Goal(chain: $0.chain, target: toModel.transformPoint($0.point)) }, from: pose))
+            let reachable = shortfall(0) + Self.tolerance
+            var t = Self.last(upTo: 1, samples: 64, iterations: 40) { shortfall($0) <= reachable }
+            let held = solved(0).miss + Self.pinTolerance
+            var result = solved(t)
+            if result.miss > held {
+                t = Self.last(upTo: t, samples: 16, iterations: 24) { solved($0).miss <= held }
+                result = solved(t)
+            }
+            return (moved(t), result.pose)
+        }
+
+        /// How close a pinned effector must stay to its pin while the root moves.
+        static let pinTolerance: Float = 1e-4
+
+        /// The furthest `t` in 0…`end` up to which `ok` holds: `end` if it holds there, else the last point
+        /// before the first sample where it fails, found by bisection.
+        private static func last(upTo end: Float, samples: Int, iterations: Int, _ ok: (Float) -> Bool) -> Float {
+            if ok(end) { return end }
+            var lo: Float = 0, hi = end
+            for k in 1...samples where !ok(end * Float(k) / Float(samples)) {
+                lo = end * Float(k - 1) / Float(samples); hi = end * Float(k) / Float(samples)
+                break
+            }
+            for _ in 0..<iterations {
+                let mid = (lo + hi) / 2
+                if ok(mid) { lo = mid } else { hi = mid }
+            }
+            return lo
         }
 
         /// How near and how far the chain's effector can be from its first joint, within the boxes of the

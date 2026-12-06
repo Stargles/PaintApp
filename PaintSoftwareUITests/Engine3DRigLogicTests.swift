@@ -204,6 +204,14 @@ final class Engine3DRigLogicTests: XCTestCase {
             XCTAssertLessThan(pose[1].bend, 0, "step \(step): the hinge flipped to the other side")
             XCTAssertLessThan(E.length(rig.effector(chain, pose) - target), max(E.length(target) - 2, 0) + 0.01, "step \(step)")
         }
+        // A knee-like hinge whose box ends a hair past straight: out of reach from just inside that end,
+        // keeping the side would leave the box, so it goes straight instead.
+        var knee = joints
+        knee[1].limits.bend = .range(lower: -150, upper: 0.3)
+        let kneeRig = E.Rig(E.Skeleton(joints: knee))
+        let stretched = kneeRig.solve(chain, to: E.Vec3(0, 3, 0.1), from: [E.JointAngles(), E.JointAngles(bend: 0.2), E.JointAngles()])
+        assertInsideBoxes(stretched, E.Skeleton(joints: knee), "past straight")
+        XCTAssertEqual(stretched[1].bend, 0, accuracy: 1e-3, "straight")
     }
 
     /// The kept side gives way only when it cannot reach: a free hinge under a first joint that may bend
@@ -246,6 +254,11 @@ final class Engine3DRigLogicTests: XCTestCase {
             let newElbow = skeleton.forwardKinematics(after)[chain.joints[1]].transformPoint(.zero)
             XCTAssertLessThanOrEqual(E.length(newElbow - point), E.length(elbow - point) + 1e-4, "the elbow does not go away")
             if E.length(newElbow - elbow) > 0.01 { swung += 1 }
+            // The hand dragged on from there keeps the plane the dot set: the shoulder turns the least
+            // from where it is, not from rest.
+            let dragged = rig.solve(chain, to: hand + E.Vec3(0.002, -0.001, 0.001), from: after)
+            let draggedElbow = skeleton.forwardKinematics(dragged)[chain.joints[1]].transformPoint(.zero)
+            XCTAssertLessThan(E.length(draggedElbow - newElbow), 0.01, "a drag after a swivel keeps the swivel")
         }
         XCTAssertGreaterThan(swung, 20, "most swings are legal and move the elbow")
     }
@@ -267,6 +280,20 @@ final class Engine3DRigLogicTests: XCTestCase {
             assertInsideBoxes(solved, tail, "tail")
         }
         XCTAssertLessThan(worst, 0.01)
+        // An effector off the bone on a joint whose Side turns one way only: pointing it takes the other
+        // of the two Side readings that line it up.
+        let lopsided = E.Skeleton(joints: [
+            E.Joint(name: "j", parent: nil, rest: .identity,
+                    limits: E.LimitBox(bend: .range(lower: -30, upper: 30), side: .range(lower: -150, upper: -60), twist: .fixed)),
+            E.Joint(name: "e", parent: 0, rest: E.RigidTransform(translation: E.Vec3(0, 1, 0), rotation: .identity))])
+        let one = E.Rig(lopsided)
+        let offAxis = try XCTUnwrap(one.chain(from: 0, to: 1, offset: E.Vec3(1, 0, 0)))
+        for _ in 0..<40 {
+            let target = one.effector(offAxis, randomPose([0], &generator, skeleton: lopsided))
+            let solved = one.solve(offAxis, to: target, from: Array(repeating: .zero, count: 2))
+            XCTAssertLessThan(E.length(one.effector(offAxis, solved) - target), 0.01, "off-axis")
+            assertInsideBoxes(solved, lopsided, "off-axis")
+        }
     }
 
     /// The head and chest dots bend the trunk through its tight boxes (§5.2): reachable targets are
@@ -391,6 +418,21 @@ final class Engine3DRigLogicTests: XCTestCase {
         // A move back down from there is free again.
         let lower = placement.position - E.Vec3(0, 0.1, 0)
         XCTAssertEqual(rig.movingRoot(placement, to: lower, pose: pose, pins: pins).placement.position, lower)
+
+        // Down through the floor it stops too, where a knee folds no further, the feet still on their pins.
+        let crouched = rig.movingRoot(placement, to: E.Vec3(0, -2, 0), pose: pose, pins: pins)
+        XCTAssertGreaterThan(crouched.placement.position.y, -0.9, "it stopped before the floor")
+        XCTAssertLessThan(crouched.placement.position.y, -0.3, "after a deep crouch")
+        for (chain, pin) in zip(legs, pins) {
+            assertNear(crouched.placement.matrix.transformPoint(rig.effector(chain, crouched.pose)), pin.point, accuracy: 1e-3, "the foot stays")
+        }
+        assertInsideBoxes(crouched.pose, skeleton, "crouch")
+
+        // A pin already out of reach does not freeze the root: it moves as far as no pin goes further out.
+        let arm = try XCTUnwrap(rig.chain(.armL))
+        let far = E.Pin(chain: arm, point: rig.effector(arm, pose) + E.Vec3(0, 0, 2))
+        let toward = E.Placement.identity.position + E.Vec3(0, 0, 0.2)
+        XCTAssertEqual(rig.movingRoot(.identity, to: toward, pose: pose, pins: [far]).placement.position, toward)
     }
 
     // MARK: Fixtures
