@@ -237,11 +237,11 @@ nonisolated enum BakeFile {
     }
 
     /// The same, over bytes the caller holds — a composite's own buffer (`FrameBakeStore.withBGRABytes`).
-    @discardableResult
     ///
     /// **`reusing` names tiles already stored elsewhere** (directory entry → its stored bytes,
     /// `FrameTileKeys`): those go to the file as they are, and `bgra` need not hold their pixels — except
     /// under a half-level tile that is made here, which reads the full pixels beneath it.
+    @discardableResult
     static func encode(bgra: UnsafeBufferPointer<UInt8>, width: Int, height: Int, digest: Data,
                        lanes laneCount: Int = encodeLanes, reusing: [Int: StoredTile] = [:],
                        into sink: inout some Sink) throws -> Int {

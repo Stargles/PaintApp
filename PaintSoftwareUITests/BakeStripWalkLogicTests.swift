@@ -423,10 +423,14 @@ final class BakeStripWalkLogicTests: XCTestCase {
         XCTAssertEqual(StripedCompositor.coldLeafCount(cold), layerCount, "PREMISE: no picture stands yet")
         let coldBudget = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: cold, ceiling: .max).budgetBytes }
         let held = shared.heldBytes
-        XCTAssertNotNil(JobClass.$outsideAJob.withValue(.later) { FrameBaker.composite(cold, ceiling: .max) })
+        // In a pool of its own, so the composite's buffers are let go and only the pictures stay held.
+        autoreleasepool {
+            XCTAssertNotNil(JobClass.$outsideAJob.withValue(.later) { FrameBaker.composite(cold, ceiling: .max) })
+        }
         let warm = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
         XCTAssertEqual(StripedCompositor.coldLeafCount(warm), 0, "PREMISE: every cel's picture stands")
         XCTAssertGreaterThanOrEqual(shared.heldBytes - held, layerCount * frame, "PREMISE: the pictures are held")
+        print("BAKESTRIPBUDGET | held after the cold composite \((shared.heldBytes - held) / frame) frames + \((shared.heldBytes - held) % frame) B")
         let warmBudget = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: warm, ceiling: .max).budgetBytes }
         let price = FrameBaker.stripRowPrice(of: warm)
         let picture = frame / price.held * price.planned
