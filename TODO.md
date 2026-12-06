@@ -114,6 +114,7 @@ decode run first — that run can start any time, adoption is in V1.
 **Owner, Dec 6 — TODO 193, a small profiler in the perf HUD:** *"in the small tab that when clicked shows fps, it could
 be beneficial to show a little profiler, like memory usage etc."* `PerfHUD` (speedometer toggle at the rail's head) shows
 fps, ms/frame, layers and cels today. Add memory and the app's own health numbers, sampled only while it is shown.
+**Built on `tmp/dec6-hud`** (not merged): five more lines at 2 Hz on a timer that exists only while the HUD shows — footprint / limit and GPU, budget held / total and refusals, late R1 answers and the last one's wait+run, the bake bar's unbaked frames with the baker's state, frame-store disk and thermal state. Left out for want of a cheap source: R1 work pending, the baker's step name, a tap-to-expand view.
 
 **Owner, Dec 6 — TODO 194, brush size limits in pixels:** *"on larger canvases, the minimum size of a brush may be too
 big, so i think its best to fix the minimum size of the brush to something like 1px, while we have the maximum size be
