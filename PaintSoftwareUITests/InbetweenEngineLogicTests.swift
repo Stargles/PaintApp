@@ -290,8 +290,9 @@ final class InbetweenEngineLogicTests: XCTestCase {
     /// turned side, on the same side of it.
     func testForeignInkTravelsAndTurnsWithTheLineItWasDrawnBeside() throws {
         func turned(_ p: CGPoint) -> CGPoint { CGPoint(x: 400 - p.y, y: p.x) }
-        let corner = (0..<41).map { CGPoint(x: 150 + CGFloat($0) * 2.5, y: 200) }
-            + (1..<17).map { CGPoint(x: 250, y: 200 + CGFloat($0) * 2.5) }
+        let long: [CGPoint] = (0..<41).map { (k: Int) -> CGPoint in CGPoint(x: 150 + CGFloat(k) * 2.5, y: 200) }
+        let short: [CGPoint] = (1..<17).map { (k: Int) -> CGPoint in CGPoint(x: 250, y: 200 + CGFloat(k) * 2.5) }
+        let corner: [CGPoint] = long + short
         let e = Inbetween.Engine(keyA: [Inbetween.Stroke(points: corner, colour: F.ink)],
                                  keyC: [Inbetween.Stroke(points: corner.map(turned), colour: F.ink)])
         let drawn = CGPoint(x: 200, y: 190)

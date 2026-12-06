@@ -360,7 +360,11 @@ final class LiquifyGrabLogicTests: XCTestCase {
                 var calmLevels = 0, squeezedLevels = 0
                 for y in 0..<side { for x in 0..<side {
                     let i = (y * side + x) * 4
-                    let d = (0..<4).map { abs(Int(picture[i + $0]) - Int(exactPicture[i + $0])) }.max() ?? 0
+                    var d = 0
+                    for c in 0..<4 {
+                        let got = Int(picture[i + c]), want = Int(exactPicture[i + c])
+                        d = max(d, abs(got - want))
+                    }
                     if stretch(x, y) <= 2 { calmLevels = max(calmLevels, d) } else { squeezedLevels = max(squeezedLevels, d) }
                 } }
                 print("LIQUIFY EXACT \(name) \(mode) dabs=\(field.steps.count) moved=\(calm + squeezed) calmWorstPx=\(calmWorst) calmMeanPx=\(calmTotal / CGFloat(max(1, calm))) squeezed=\(squeezed) squeezedWorstPx=\(squeezedWorst) calmMaxLevels=\(calmLevels) squeezedMaxLevels=\(squeezedLevels)")
