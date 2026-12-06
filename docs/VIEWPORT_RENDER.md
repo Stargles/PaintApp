@@ -139,6 +139,22 @@ up). Predictions (R2, from free room only): the ring of tiles one screen beyond 
 centre while a pinch is zooming in. Budget for a pan/zoom's working set: **≤ 3 pictures' window sets ≈ 60–190 MiB**,
 the R0 pot (S4 reserve) sized from the screen, not the canvas.
 
+**Owner's alternative, Dec 6 — measured in V0 before V1 is fixed.** *"store a full render of the current layer on disk,
+and then you only need to access bits of it at a time based on your current viewport … i dont think we need to store a
+low resolution render because we could just sample from the full render on disk smartly … in a pattern that starts low
+resolution and works up to full … use the previous viewports information too … only the pixels that changed need to be
+updated … if this kind of sampling runs into accuracy issues and aliasing, then we could just have it do its first pass
+like that, and then keep on pulling from the disk to get better information."* Already the design: the full render on
+disk, only the window's part read, only changed tiles re-rendered, the old picture kept while the new arrives, coarse
+first then sharp. The difference is the stored pyramid (+⅓ disk) against sampling level 0 progressively. INFERRED
+against it: tiles are LZ4-compressed, so reading any pixel of a tile decodes the whole tile — at fit zoom on 16k every
+one of 4,096 tiles of a layer is touched by the first pass, and the exact picture needs all of level 0 (1 GiB raw a
+layer) re-read on every zoom-out, where the pyramid's level reads ~16 MiB and is exact (each coarse pixel is the true
+average, so thin lines neither vanish nor flicker). Storing level 0 raw instead would make it ~1 GiB a layer on disk.
+**V0 measures both** on the device shape: time from a zoom-out to the exact picture, bytes read, disk used, and the
+first-pass pictures side by side for the owner; the numbers pick. His progressive order (coarse to fine, centre first,
+reusing the previous window) is adopted either way for the order in which tiles arrive.
+
 ### 2.3 Vector layers, rasterised per tile
 
 A vector cel's leaf tiles at (revision, ℓ, c, r) are rendered by a **tile walk**: `VectorCanvas.walk` clipped to the
