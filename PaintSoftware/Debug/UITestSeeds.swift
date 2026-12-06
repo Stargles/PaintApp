@@ -275,9 +275,10 @@ enum UITestSeeds {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("uitest-seed-video-\(UUID().uuidString).mp4")
         do {
-            let writer = try VideoFrameWriter(url: url, size: CGSize(width: side, height: side), fps: 4)
+            let writer = AppleMovieWriter()
+            try writer.begin(writingTo: url, format: MovieFormat(width: side, height: side, frameRate: 4, sound: nil))
             for (index, level) in levels.enumerated() {
-                try writer.append(Self.flatFrame(level, side: side), at: index)
+                try writer.appendFrame(Self.flatFrame(level, side: side), at: index)
             }
             try writer.finish()
         } catch {

@@ -1,3 +1,2 @@
-PaintSoftware/Engine/FrameExport.swift
 PaintSoftware/Engine/VideoFrameReader.swift
 PaintSoftware/Engine/ScreenStream/H264StreamDecoder.swift

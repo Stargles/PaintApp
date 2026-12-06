@@ -42,7 +42,7 @@ nonisolated final class FrameExportFile: Sendable, Equatable, Identifiable {
 
 // MARK: - The export driver (RENDER.md §3.9)
 //
-// `FrameExport` is the arithmetic and `VideoFrameWriter` is the container; this is the loop that
+// `FrameExport` is the arithmetic and a `MovieWriter` is the container; this is the loop that
 // joins them to the baker, and it is where §3.9's one hard sentence lives: *"Both wait for missing
 // bakes with visible progress and neither composites anything."*
 //
@@ -190,7 +190,7 @@ final class FrameExportSession: ObservableObject {
     /// `start` dispatches a `Task` that outlives the sheet. `ExportSheet.onDisappear` calls
     /// `cancel()`, which only *asks* the walk to stop — a `withCheckedContinuation` is not
     /// interrupted by cancellation, so a task suspended inside `offMain` runs to the end of whatever
-    /// it is doing first, and `VideoFrameWriter.finish()` on a long document is seconds of that.
+    /// it is doing first, and `MovieWriter.finish()` on a long document is seconds of that.
     /// `ContentView` holds the `CanvasManager` in a `@State` it **replaces** on `openProject` and
     /// `startNewProject`, which is two taps from the sheet the artist just dismissed; that drops the
     /// last strong reference, and the unwinding task then reads it in `endFocus`. MEASURED
@@ -215,8 +215,13 @@ final class FrameExportSession: ObservableObject {
     /// suspended, torn down, or without a canvas and will never answer at all.
     var bakeTimeout: TimeInterval = 45
 
-    init(manager: CanvasManager) {
+    /// Makes the container each video export writes into — the platform's (`AppleMovieWriter`) unless a test
+    /// hands in its own (FILM_AND_SOUND.md §5: the export names only the `MovieWriter` protocol).
+    private let makeMovieWriter: () -> any MovieWriter
+
+    init(manager: CanvasManager, makeMovieWriter: @escaping () -> any MovieWriter = { AppleMovieWriter() }) {
         self.manager = manager
+        self.makeMovieWriter = makeMovieWriter
     }
 
     // MARK: - Entry points
@@ -370,7 +375,7 @@ final class FrameExportSession: ObservableObject {
             endFocus()
             switch error {
             case is CancellationError: phase = .idle // The weak document vanished without cancel().
-            case let failure as VideoFrameWriter.Failure: phase = .failed(Self.sentence(for: failure))
+            case let failure as MovieWriteFailure: phase = .failed(Self.sentence(for: failure))
             case let failure as Failure: phase = .failed(failure.sentence)
             default: phase = .failed(error.localizedDescription)
             }
@@ -402,7 +407,7 @@ final class FrameExportSession: ObservableObject {
                                       pathExtension: "mp4")
             let fps = try liveDocument().fps
             let includingPadding = includePadding
-            var writer: VideoFrameWriter?
+            var writer: (any MovieWriter)?
             for (index, frame) in range.enumerated() {
                 try Task.checkCancellation()
                 let decoded = try await bakedFrame(frame, within: range, index: index, of: total)
@@ -414,12 +419,16 @@ final class FrameExportSession: ObservableObject {
                     // the export the knob's resolution, and the store's pixels already *are* that;
                     // recomputing it here would be a second account of one number, which is how the
                     // two come to differ.
-                    writer = try VideoFrameWriter(url: file.url, size: cut.size, fps: fps)
+                    let format = MovieFormat(width: Int(cut.width.rounded()), height: Int(cut.height.rounded()), frameRate: max(fps, 1),
+                                             sound: nil)
+                    let opened = makeMovieWriter()
+                    try await offMain { try opened.begin(writingTo: file.url, format: format) }
+                    writer = opened
                 }
                 guard let live = writer else { throw Failure.couldNotWrite("The movie would not open.") }
                 try await offMain {
                     guard let picture = decoded.cropped(to: cut) else { throw Failure.unreadableFrame(frame) }
-                    try live.append(picture, at: index)
+                    try live.appendFrame(picture, at: index)
                 }
             }
             guard let live = writer else { throw Failure.nothingToExport }
@@ -600,13 +609,17 @@ final class FrameExportSession: ObservableObject {
         }
     }
 
-    private static func sentence(for failure: VideoFrameWriter.Failure) -> String {
+    private static func sentence(for failure: MovieWriteFailure) -> String {
         switch failure {
         case .couldNotStart(let detail):
             return "The video encoder refused this size. \(detail) "
                  + "Lower the Render Resolution and try again."
         case .couldNotAppend(let frame):
             return "Frame \(frame + 1) would not encode."
+        case .couldNotAppendSound:
+            return "The sound would not encode."
+        case .stalled:
+            return "The video encoder stopped answering. Close this and try again."
         case .wrongFrameSize(let expected, let got):
             return "The frame size changed mid-export (\(Int(expected.width))×\(Int(expected.height)) "
                  + "then \(Int(got.width))×\(Int(got.height))). Try again without editing while it runs."

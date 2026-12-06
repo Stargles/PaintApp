@@ -3,7 +3,7 @@ import Foundation
 /// **A sound file the owning package holds** — FILM_AND_SOUND.md §2.3: imported files are copied whole into
 /// the package's `audio/` folder (VIDEO §6's rule), and a clip names one by its file name there. A plain
 /// name, never a `URL`: resolving it to a file is the package layer's job (F4a), not the model's (§5).
-struct SoundAssetID: Codable, Hashable, Sendable {
+nonisolated struct SoundAssetID: Codable, Hashable, Sendable {
     let fileName: String
 
     init(_ fileName: String) { self.fileName = fileName }
@@ -23,7 +23,7 @@ struct SoundAssetID: Codable, Hashable, Sendable {
 /// so a shot changed from 24 to 12 fps keeps the bang on the same drawing, while the sound itself is never
 /// stretched or pitched: `sourceIn`/`sourceOut` are seconds into the file. All four times are `SourceTime`
 /// rationals (VIDEO §4.1), so a split or a trim is exact; samples appear only in `span`.
-struct SoundClip: Codable, Equatable, Identifiable {
+nonisolated struct SoundClip: Codable, Equatable, Identifiable {
     /// Where a film's sound clip hangs — §2.4. A shot's own clips are always `.free`.
     enum Anchor: Codable, Equatable {
         /// Stays at its time on the timeline.
@@ -79,7 +79,7 @@ struct SoundClip: Codable, Equatable, Identifiable {
 }
 
 /// **A row of sound clips** with its own level, mute and solo — FILM_AND_SOUND.md §2.3.
-struct SoundTrack: Codable, Equatable, Identifiable {
+nonisolated struct SoundTrack: Codable, Equatable, Identifiable {
     let id: UUID
     var name: String
     /// The track's level, in dB.
@@ -117,12 +117,12 @@ struct SoundTrack: Codable, Equatable, Identifiable {
 }
 
 /// Decibels to a linear factor: `10^(dB/20)`, so 0 dB is 1, −6.02 dB is ½ and −20 dB is 0.1.
-enum SoundLevel {
+nonisolated enum SoundLevel {
     static func linear(dB: Double) -> Double { pow(10, dB / 20) }
 }
 
 /// **Rational times to sample indices**, exact: the first sample at or after the instant.
-enum SoundSamples {
+nonisolated enum SoundSamples {
     /// `seconds × sampleRate`, rounded up.
     static func ceiling(seconds time: SourceTime, sampleRate: Int) -> Int64 {
         divideRoundingUp(Int128(time.value) * Int128(sampleRate), by: Int128(time.timescale))

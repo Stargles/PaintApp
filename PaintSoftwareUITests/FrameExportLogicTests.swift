@@ -171,9 +171,10 @@ final class FrameExportLogicTests: XCTestCase {
     func testAMovieRoundTripsItsFrameCountAndItsFramesInOrder() async throws {
         let url = directory.appendingPathComponent("three.mp4")
         let levels: [UInt8] = [60, 130, 200]
-        let writer = try VideoFrameWriter(url: url, size: CGSize(width: 32, height: 32), fps: 24)
+        let writer = AppleMovieWriter()
+        try writer.begin(writingTo: url, format: MovieFormat(width: 32, height: 32, frameRate: 24, sound: nil))
         for (index, level) in levels.enumerated() {
-            try writer.append(greyFrame(level), at: index)
+            try writer.appendFrame(greyFrame(level), at: index)
         }
         try writer.finish()
         XCTAssertEqual(writer.frameCount, 3)
@@ -195,8 +196,9 @@ final class FrameExportLogicTests: XCTestCase {
     /// with no error.
     func testAnOddSizedMovieComesBackAtItsOwnDimensions() async throws {
         let url = directory.appendingPathComponent("odd.mp4")
-        let writer = try VideoFrameWriter(url: url, size: CGSize(width: 63, height: 33), fps: 24)
-        try writer.append(greyFrame(120, width: 63, height: 33), at: 0)
+        let writer = AppleMovieWriter()
+        try writer.begin(writingTo: url, format: MovieFormat(width: 63, height: 33, frameRate: 24, sound: nil))
+        try writer.appendFrame(greyFrame(120, width: 63, height: 33), at: 0)
         try writer.finish()
 
         let asset = AVURLAsset(url: url)
@@ -212,9 +214,10 @@ final class FrameExportLogicTests: XCTestCase {
     /// video that changes shape halfway through, with no error.
     func testAFrameOfTheWrongSizeIsRefused() throws {
         let url = directory.appendingPathComponent("mismatch.mp4")
-        let writer = try VideoFrameWriter(url: url, size: CGSize(width: 32, height: 32), fps: 24)
-        XCTAssertThrowsError(try writer.append(greyFrame(100, width: 16, height: 16), at: 0)) { error in
-            guard case VideoFrameWriter.Failure.wrongFrameSize = error else {
+        let writer = AppleMovieWriter()
+        try writer.begin(writingTo: url, format: MovieFormat(width: 32, height: 32, frameRate: 24, sound: nil))
+        XCTAssertThrowsError(try writer.appendFrame(greyFrame(100, width: 16, height: 16), at: 0)) { error in
+            guard case MovieWriteFailure.wrongFrameSize = error else {
                 return XCTFail("Expected a size refusal, got \(error).")
             }
         }

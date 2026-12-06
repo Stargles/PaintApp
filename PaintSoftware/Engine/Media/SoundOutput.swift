@@ -42,6 +42,13 @@ nonisolated protocol SoundOutput: AnyObject {
     /// Route and interruption events, delivered on the main thread.
     var onEvent: ((SoundOutputEvent) -> Void)? { get set }
 
+    /// Starts pulling. Throws `SoundOutputFailure` when the device will not start.
     func start(rendering: @escaping SoundRenderBlock) throws
     func stop()
 }
+
+/// Why the sound device would not start — said to the artist, and playback goes on silent.
+nonisolated enum SoundOutputFailure: Error, Equatable {
+    case couldNotStart(String)
+}
+

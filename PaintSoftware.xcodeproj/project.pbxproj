@@ -26,6 +26,12 @@
 		10FC74D8BEAC8A82BD6E9CE8 /* PaintSoftware/Engine/Media/SoundOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BA82047A2FF6240E6932624 /* PaintSoftware/Engine/Media/SoundOutput.swift */; };
 		73D208292F66B09B1D892A30 /* PaintSoftware/Engine/Media/SoundDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E335392C0496620F186989 /* PaintSoftware/Engine/Media/SoundDecoder.swift */; };
 		952220BAD3751ABF6933F666 /* PaintSoftware/Engine/Media/MovieWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BB784832F468E31A8F36CC3 /* PaintSoftware/Engine/Media/MovieWriter.swift */; };
+		405EC1950F5F9C537E4788BF /* PaintSoftware/Platform/AppleMovieWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A038D8DD59DA5B2FC8F773B /* PaintSoftware/Platform/AppleMovieWriter.swift */; };
+		29F5AE451D2B3CC9520E6533 /* PaintSoftware/Platform/AppleSoundDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F57ACD7BFB731CAC79D62DA /* PaintSoftware/Platform/AppleSoundDecoder.swift */; };
+		31C574C0BED84E4F6D23E7EB /* PaintSoftware/Platform/AppleSoundOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = E36D988012B8AAC5E8FD5501 /* PaintSoftware/Platform/AppleSoundOutput.swift */; };
+		DFFE4689BC2749A17C1F52E1 /* AppleMediaLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E0C840DDFC6CA65B7BB635 /* AppleMediaLogicTests.swift */; };
+		CFC1CBAC06E589139A876467 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.wav in Resources */ = {isa = PBXBuildFile; fileRef = 85A5E29B4EEEC799EC2B41E8 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.wav */; };
+		B8EF247A9338F773743B9B92 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 8C8DBD633B50DB03356BFD72 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.m4a */; };
 		2E009A0C5D0C987911C78652 /* SoundMediaFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EF4BA3DEC9041146002F4E2 /* SoundMediaFakes.swift */; };
 		C37614A8543561CC9E42C1A7 /* SoundClipLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9AD58E34ED0AAF7EDBAE565 /* SoundClipLogicTests.swift */; };
 		E2247274CDB30886C36014DD /* SoundMixerLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E020F7956E41CEE104C27A27 /* SoundMixerLogicTests.swift */; };
@@ -883,6 +889,12 @@
 		9BA82047A2FF6240E6932624 /* PaintSoftware/Engine/Media/SoundOutput.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Media/SoundOutput.swift; sourceTree = "<group>"; };
 		C8E335392C0496620F186989 /* PaintSoftware/Engine/Media/SoundDecoder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Media/SoundDecoder.swift; sourceTree = "<group>"; };
 		8BB784832F468E31A8F36CC3 /* PaintSoftware/Engine/Media/MovieWriter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Media/MovieWriter.swift; sourceTree = "<group>"; };
+		0A038D8DD59DA5B2FC8F773B /* PaintSoftware/Platform/AppleMovieWriter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Platform/AppleMovieWriter.swift; sourceTree = "<group>"; };
+		4F57ACD7BFB731CAC79D62DA /* PaintSoftware/Platform/AppleSoundDecoder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Platform/AppleSoundDecoder.swift; sourceTree = "<group>"; };
+		E36D988012B8AAC5E8FD5501 /* PaintSoftware/Platform/AppleSoundOutput.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Platform/AppleSoundOutput.swift; sourceTree = "<group>"; };
+		B4E0C840DDFC6CA65B7BB635 /* AppleMediaLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppleMediaLogicTests.swift; sourceTree = "<group>"; };
+		85A5E29B4EEEC799EC2B41E8 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.wav */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = audio.wav; path = PaintSoftwareUITests/Fixtures/sound-sine440-1s.wav; sourceTree = "<group>"; };
+		8C8DBD633B50DB03356BFD72 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.m4a */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = PaintSoftwareUITests/Fixtures/sound-sine440-1s.m4a; sourceTree = "<group>"; };
 		9EF4BA3DEC9041146002F4E2 /* SoundMediaFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundMediaFakes.swift; sourceTree = "<group>"; };
 		C9AD58E34ED0AAF7EDBAE565 /* SoundClipLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundClipLogicTests.swift; sourceTree = "<group>"; };
 		E020F7956E41CEE104C27A27 /* SoundMixerLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundMixerLogicTests.swift; sourceTree = "<group>"; };
@@ -1784,6 +1796,7 @@
 				3B3927B085B42B9F8C0C0687 /* FilmHistoryLogicTests.swift */,
 				5B06D1F597A7B317717F85C4 /* FilmStoreLogicTests.swift */,
 				9EF4BA3DEC9041146002F4E2 /* SoundMediaFakes.swift */,
+				B4E0C840DDFC6CA65B7BB635 /* AppleMediaLogicTests.swift */,
 				C9AD58E34ED0AAF7EDBAE565 /* SoundClipLogicTests.swift */,
 				E020F7956E41CEE104C27A27 /* SoundMixerLogicTests.swift */,
 				F788D78F3BBD5E2618CC5A1B /* SoundRingLogicTests.swift */,
@@ -2261,6 +2274,11 @@
 				9BA82047A2FF6240E6932624 /* PaintSoftware/Engine/Media/SoundOutput.swift */,
 				C8E335392C0496620F186989 /* PaintSoftware/Engine/Media/SoundDecoder.swift */,
 				8BB784832F468E31A8F36CC3 /* PaintSoftware/Engine/Media/MovieWriter.swift */,
+				0A038D8DD59DA5B2FC8F773B /* PaintSoftware/Platform/AppleMovieWriter.swift */,
+				4F57ACD7BFB731CAC79D62DA /* PaintSoftware/Platform/AppleSoundDecoder.swift */,
+				E36D988012B8AAC5E8FD5501 /* PaintSoftware/Platform/AppleSoundOutput.swift */,
+				85A5E29B4EEEC799EC2B41E8 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.wav */,
+				8C8DBD633B50DB03356BFD72 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.m4a */,
 				823BB1F863783AA0FF26DAF3 /* PaintSoftware/Debug/ProjectExport.swift */,
 				90438967736E4BB68AB44096 /* PaintSoftwareUITests/LiquifyRasterUITests.swift */,
 				D52B460221794C24B5EDB0E5 /* PaintSoftwareUITests/LiquifyRasterLogicTests.swift */,
@@ -2746,6 +2764,8 @@
 				9731E4DA5B5DFE376F4370A4 /* PaintSoftwareUITests/Fixtures/owner-tuned-library-2026-09-05.json in Resources */,
 				298D10B1B716D5A4AA91B7B6 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj in Resources */,
 				608800FA8E0EEF2A9A6680DB /* PaintSoftwareUITests/Fixtures/stream-testsrc-640x360.h264 in Resources */,
+				CFC1CBAC06E589139A876467 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.wav in Resources */,
+				B8EF247A9338F773743B9B92 /* PaintSoftwareUITests/Fixtures/sound-sine440-1s.m4a in Resources */,
 				A903366A8FF7893CAD8D4F92 /* PaintSoftware/Resources/brushtip-square-bevel-wide.png in Resources */,
 				9D6CE0CE88C71A19D09B6EFA /* PaintSoftware/Resources/brushtip-flat-messy-ends-dirty.png in Resources */,
 				2C7F3821D34D8A34531C0046 /* PaintSoftware/Resources/brushtip-pencil-hard.png in Resources */,
@@ -2797,6 +2817,10 @@
 				10FC74D8BEAC8A82BD6E9CE8 /* PaintSoftware/Engine/Media/SoundOutput.swift in Sources */,
 				73D208292F66B09B1D892A30 /* PaintSoftware/Engine/Media/SoundDecoder.swift in Sources */,
 				952220BAD3751ABF6933F666 /* PaintSoftware/Engine/Media/MovieWriter.swift in Sources */,
+				405EC1950F5F9C537E4788BF /* PaintSoftware/Platform/AppleMovieWriter.swift in Sources */,
+				29F5AE451D2B3CC9520E6533 /* PaintSoftware/Platform/AppleSoundDecoder.swift in Sources */,
+				31C574C0BED84E4F6D23E7EB /* PaintSoftware/Platform/AppleSoundOutput.swift in Sources */,
+				DFFE4689BC2749A17C1F52E1 /* AppleMediaLogicTests.swift in Sources */,
 				2E009A0C5D0C987911C78652 /* SoundMediaFakes.swift in Sources */,
 				C37614A8543561CC9E42C1A7 /* SoundClipLogicTests.swift in Sources */,
 				E2247274CDB30886C36014DD /* SoundMixerLogicTests.swift in Sources */,

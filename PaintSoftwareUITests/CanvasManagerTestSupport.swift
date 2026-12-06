@@ -378,7 +378,7 @@ enum CanvasFixture {
     ///
     /// Every frame is a flat grey at its own level, so a decoded frame names its own index — a real
     /// clip could only ever prove that *something* decoded. It is written with the app's own
-    /// `VideoFrameWriter`, so the fixture and the shipped export path agree about the container, the
+    /// `AppleMovieWriter`, so the fixture and the shipped export path agree about the container, the
     /// codec, the pixel format and the timing by construction: if the reader and the writer ever
     /// stop agreeing, the fixture goes with the writer and the test reddens, which is the direction
     /// that is useful.
@@ -387,9 +387,10 @@ enum CanvasFixture {
     /// back within 14 of what it was handed across one H.264 BT.709 round trip, so a smaller step
     /// would let two frames be mistaken for each other and the test would be asserting nothing.
     static func writeGreyClip(levels: [UInt8], fps: Int, side: Int = 64, to url: URL) throws {
-        let writer = try VideoFrameWriter(url: url, size: CGSize(width: side, height: side), fps: fps)
+        let writer = AppleMovieWriter()
+        try writer.begin(writingTo: url, format: MovieFormat(width: side, height: side, frameRate: fps, sound: nil))
         for (index, level) in levels.enumerated() {
-            try writer.append(greyDecodedFrame(level, side: side), at: index)
+            try writer.appendFrame(greyDecodedFrame(level, side: side), at: index)
         }
         try writer.finish()
     }

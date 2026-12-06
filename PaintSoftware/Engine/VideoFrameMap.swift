@@ -63,7 +63,7 @@ enum VideoFrameMap {
     /// what the map builds on. So at `speed == 1` — every import, and every clip nobody has
     /// retimed — the map is exact and there is nothing to round; a fractional speed rounds *once per
     /// frame* against the formula rather than accumulating, so a clip an hour long is no less
-    /// accurate at its end than at its start. That is `VideoFrameWriter`'s `CMTime(value: index,
+    /// accurate at its end than at its start. That is `AppleMovieWriter`'s `CMTime(value: index,
     /// timescale: fps)` property reached from the other direction.
     ///
     /// **The lcm alone is not fine enough, and that is not obvious until it bites.** `SourceTime`

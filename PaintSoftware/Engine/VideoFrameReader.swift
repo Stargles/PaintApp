@@ -7,7 +7,7 @@ import Foundation
 // MARK: - VIDEO.md §5, the reader
 //
 // **The export path picked the conventions and this file mirrors them rather than inventing any.**
-// `VideoFrameWriter` (`Engine/FrameExport.swift`) writes `kCVPixelFormatType_32BGRA` and times its
+// `AppleMovieWriter` (`Platform/AppleMovieWriter.swift`) writes `kCVPixelFormatType_32BGRA` and times its
 // frames as `CMTime(value: index, timescale: fps)` — an exact rational, deliberately not seconds, to
 // avoid drift on a long clip — and tags no colour space, inheriting `PixelOps.deviceRGBColorSpace`.
 // So this reads 32BGRA, addresses the source by exact rational (`SourceTime`), and hands back a

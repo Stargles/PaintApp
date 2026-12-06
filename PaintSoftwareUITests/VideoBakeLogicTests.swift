@@ -11,7 +11,7 @@ import AVFoundation
 /// which is exactly the shortcut CLAUDE.md's "drive it before you call it done" section names as
 /// the way three earlier features shipped unusable while every test on them stayed green.
 ///
-/// **Every clip is generated at test time** with the app's own `VideoFrameWriter`, mirroring
+/// **Every clip is generated at test time** with the app's own `AppleMovieWriter`, mirroring
 /// `VideoFrameReaderLogicTests`: a flat grey frame names its own index, so a decoded picture can be
 /// told apart from its neighbours by one pixel rather than by trusting that *something* arrived.
 @MainActor
@@ -503,7 +503,7 @@ final class VideoBakeLogicTests: XCTestCase {
     /// applied one level down, inside the reader itself.
     ///
     /// **`.noDecodableFrames` is therefore defensive code with no test proving it fires against a
-    /// real asset.** `VideoFrameWriter.finish()` itself throws on zero appended frames
+    /// real asset.** `AppleMovieWriter.finish()` itself throws on zero appended frames
     /// (`Failure.couldNotFinish("No frames were written.")`), so a *valid, openable* file with
     /// nothing in it is not constructible with the tools at hand — the only asset that reaches
     /// `.noDecodableFrames` in practice would be one that opens its container but fails on every

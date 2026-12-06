@@ -1034,7 +1034,7 @@ struct VectorImageElement: Identifiable, PlacedRectangle, Equatable {
 /// interact and the artist's crop would drift. A crop stored in `Double` seconds would drift a
 /// different way: 1/30 s is not representable, and a clip cut at frame 900 and re-cut there a
 /// hundred saves later would not land on the same source frame. The same argument produced
-/// `VideoFrameWriter`'s `CMTime(value: index, timescale: fps)` on the export side
+/// `AppleMovieWriter`'s `CMTime(value: index, timescale: fps)` on the export side
 /// (`Engine/FrameExport.swift`), which this mirrors deliberately: the two ends of the app should
 /// disagree about nothing.
 ///

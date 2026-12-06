@@ -739,7 +739,7 @@ final class FrameExportSessionLogicTests: XCTestCase {
     /// **One export at a time.** The sheet shows the two product buttons only while the phase is
     /// idle, so this is not reachable by tapping — but `exportVideo()`/`exportFrame(_:)` are the
     /// session's API and a second caller must not be able to repoint a walk that is already
-    /// carrying a `VideoFrameWriter` and the baker's focus.
+    /// carrying a `AppleMovieWriter` and the baker's focus.
     func testASecondExportWhileOneIsRunningIsIgnored() async throws {
         let manager = greyDocument(frames: 4)
         let (session, baker) = await suspendedExport(manager)
