@@ -630,7 +630,9 @@ None is designed; each needs its own conversation with the owner before it start
   leaving behind an image"* (baked). Later: import from Blender, assign rigs to imported objects and pose them, or use
   them as plain reference; shadows, a rotatable sun, and added lights. The design must leave room for all of these.
   **E1 merged** (the engine core, `PaintSoftware/Engine3D/Core`). **E2 (CPU renderer) and C1 (the mannequin: four bodies,
-  three looks, pose and hand presets) built on `tmp/dec6-e2`**; nothing in the app calls the engine yet. **Q1/Q2 pictures for
+  three looks, pose and hand presets) built on `tmp/dec6-e2`**; **E3 (the rig: two-bone IK, FABRIK, pins, root moves; §5.2's
+  limits tuned with pictures) and H1 (`Content/Hand`, the figure's hands and a hand alone) built on `tmp/dec6-e3`**; nothing in
+  the app calls the engine yet. **Q1/Q2 pictures for
   the owner** (three looks, three draw styles, the four bodies; contact sheet): `~/PaintWork/dec6-3d-evidence/`.
 
   Large. Starts after the current queue is done.
