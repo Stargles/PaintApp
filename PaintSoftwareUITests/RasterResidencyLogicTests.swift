@@ -1386,7 +1386,7 @@ final class RasterResidencyLogicTests: XCTestCase {
         }
         refusing = true
         try lift()
-        XCTAssertEqual(manager.notice?.kind, .drawingSourceUnavailable, "a refused lift is said")
+        XCTAssertEqual(manager.notice?.kind, .liquifyNeedsMemory, "a lift refused for memory says so (LIQUIFY.md §8.3)")
         XCTAssertEqual(CelContentIdentity(manager.layers[0].cels[0]), original, "and writes nothing")
         XCTAssertTrue(manager.history.undoStack.isEmpty && manager.history.redoStack.isEmpty)
         refusing = false
