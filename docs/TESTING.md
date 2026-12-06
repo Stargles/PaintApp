@@ -154,6 +154,11 @@ refusal with no notice). For any change with a visible surface:
     -destination "platform=iOS Simulator,id=$UDID" ... -parallel-testing-enabled NO
   ```
   It holds one of `SIMLOCK_SLOTS` (default 2) for the command's life and reclaims a dead owner's slot.
+- **Build first, under [tools/buildlock.sh](tools/buildlock.sh); test after, under simlock.** Compile with
+  `tools/buildlock.sh xcodebuild build-for-testing …` (three builds at a time), then run
+  `tools/simlock.sh xcodebuild test-without-building …` against the same `-derivedDataPath`. Dec 6: nine Release
+  builds at once left 5 % idle and 13 GiB swapped. A worker's own-class run builds **Debug** (incremental); Release
+  is the orchestrator's batched run.
   Machine load: `top -l 2 -n 0 -s 2 | grep "CPU usage" | tail -1` (`uptime` is not usable here).
 - **Waiting: block on one condition inside one command; never poll or queue timers** (polling costs a
   request per check; queued timers left 78 sleeping shells and stale notifications). Background it if you

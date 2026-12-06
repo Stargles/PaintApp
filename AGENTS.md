@@ -120,8 +120,8 @@ own branch, so `main`'s HANDOFF.md can be behind.
    red, restore) — commit first, mutate second.
 2. **Drive it**: a cold-start XCUITest that reaches the feature the way the artist would and asserts
    what is **drawn or exposed**, not only a stored value; plus a screenshot you actually look at.
-3. Your new and changed test classes, plus the classes covering files you edited, green in Release in one
-   slot-hold (owner, Dec 6: the slots were the bottleneck). The orchestrator merges in batches and runs the fast
+3. Your new and changed test classes, plus the classes covering files you edited, green in Debug in one
+   slot-hold (owner, Dec 6: the slots were the bottleneck), built first under `tools/buildlock.sh`. The orchestrator merges in batches and runs the fast
    tier (TESTING.md's command; Debug and Release) **once per batch**, reconciled against a static `func test`
    count, reverting a culprit on red. The iPad is a test machine too (TESTING.md); `tools/check-ui-identifiers.py`
    and `tools/check-ui-helpers.py` clean; the UI classes you touched run by `-only-testing:` (resolve
