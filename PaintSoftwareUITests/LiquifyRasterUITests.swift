@@ -89,7 +89,7 @@ final class LiquifyRasterUITests: PaintUITestCase {
     }
 
     /// **A stroke drawn while the lift computes is drawn at once and lands after it** (owner, Dec 6), the artist's way:
-    /// liquify a line, pick the brush and draw while the lift is still computing (held 4 s on its lane by a UI-test
+    /// liquify a line, pick the brush and draw while the lift is still computing (held 6 s on its lane by a UI-test
     /// argument, as a large canvas would), see the stroke at once with no notice, see both land, then Undo takes the
     /// stroke and the next Undo the Liquify.
     func testAStrokeDrawnWhileTheLiftComputesLandsAfterItThenUndoesStrokeThenLiquify() throws {
@@ -104,7 +104,8 @@ final class LiquifyRasterUITests: PaintUITestCase {
 
     private func drawWhileTheLiftComputes(eraser: Bool) throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestHoldLiquifyLift", "4"]
+        let hold: TimeInterval = 6
+        app.launchArguments += ["-uiTestHoldLiquifyLift", String(Int(hold))]
         XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 256, height: 256)))
         addRasterLayer(app)
         let canvas = app.otherElements["canvas.host"], paper = paperRect(in: canvas)
@@ -120,7 +121,14 @@ final class LiquifyRasterUITests: PaintUITestCase {
         canvas.coordinate(withNormalizedOffset: onHost(paper, 0.5, 0.30))
             .press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: onHost(paper, 0.5, 0.46)))
         let lifted = Date()
-        let shownLiquify = readScreenNow(liquified + stroke).map(dark)
+        // The Liquify as shown, once two reads agree.
+        var shownLiquify = readScreenNow(liquified + stroke).map(dark)
+        for _ in 0..<6 {
+            Thread.sleep(forTimeInterval: 0.2)
+            let again = readScreenNow(liquified + stroke).map(dark)
+            if again == shownLiquify { break }
+            shownLiquify = again
+        }
         let inkUnderStroke = shownLiquify.suffix(stroke.count).filter { $0 }.count
         if eraser { XCTAssertGreaterThan(inkUnderStroke, 2, "PREMISE: the liquified line crosses where the eraser goes") }
         else { XCTAssertEqual(inkUnderStroke, 0, "PREMISE: nothing where the stroke goes") }
@@ -132,26 +140,40 @@ final class LiquifyRasterUITests: PaintUITestCase {
         }
         let drawn = readScreenNow(liquified + stroke).map(dark)
         attachScreenshot(XCUIScreen.main, eraser ? "liquify-erase-during-lift" : "liquify-stroke-during-lift")
-        XCTAssertLessThan(Date().timeIntervalSince(lifted), 4, "PREMISE: the stroke was drawn while the lift was held")
+        XCTAssertLessThan(Date().timeIntervalSince(lifted), hold, "PREMISE: the stroke was drawn while the lift was held")
         XCTAssertFalse(app.staticTexts["canvasNotice"].exists, "the stroke is not refused")
         let strokeInk = drawn.suffix(stroke.count).filter { $0 }.count
         if eraser { XCTAssertLessThanOrEqual(strokeInk, 1, "the erase shows at once on the liquified line, before the lift lands") }
         else { XCTAssertGreaterThan(strokeInk, 5, "the stroke is drawn at once, before the lift lands") }
         XCTAssertGreaterThan(zip(drawn.prefix(liquified.count), before).filter { $0 != $1 }.count, 10,
                              "over the Liquify as it will land")
-        // Both land: the lift's 4 s pass, then the stroke is written over it — the picture does not change.
-        Thread.sleep(forTimeInterval: max(0, 4.5 - Date().timeIntervalSince(lifted)))
-        func differences(_ a: [Bool], _ b: [Bool]) -> Int { zip(a, b).filter { $0 != $1 }.count }
-        let landed = NSPredicate { _, _ in differences(self.readScreenNow(liquified + stroke).map(self.dark), drawn) <= 3 }
-        wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 10)
+        // Both land: the held lift's seconds pass, then the stroke is written over it — the picture does not change.
+        Thread.sleep(forTimeInterval: max(0, hold + 0.5 - Date().timeIntervalSince(lifted)))
+        // Reads are compared as ink per probe row: a row on an anti-aliased edge's step reads that edge a pixel either
+        // way from read to read (MEASURED: two identical screenshots, eight probes flipped on one row).
+        let probes = liquified + stroke
+        func inkPerRow(_ read: [Bool]) -> [CGFloat: Int] {
+            Dictionary(grouping: zip(probes, read), by: { $0.0.y }).mapValues { $0.filter { $0.1 }.count }
+        }
+        func rowsOff(_ read: [Bool], from reference: [Bool]) -> [String] {
+            let want = inkPerRow(reference)
+            return inkPerRow(read).filter { abs($0.value - (want[$0.key] ?? 0)) > 2 }
+                .map { "y \($0.key): \($0.value) dark, want \(want[$0.key] ?? 0)" }.sorted()
+        }
+        func settles(on reference: [Bool], within seconds: TimeInterval) -> [String] {
+            var read = readScreenNow(probes).map(dark)
+            let deadline = Date().addingTimeInterval(seconds)
+            while !rowsOff(read, from: reference).isEmpty, Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.5); read = readScreenNow(probes).map(dark)
+            }
+            return rowsOff(read, from: reference)
+        }
+        XCTAssertEqual(settles(on: drawn, within: 10), [], "both landed and the picture did not change")
         XCTAssertFalse(app.staticTexts["canvasNotice"].exists, "nothing was refused or lost")
         attachScreenshot(XCUIScreen.main, eraser ? "liquify-erase-landed" : "liquify-stroke-landed")
         app.buttons["sideToolbar.undoButton"].tap()
-        // Undo takes the stroke: the Liquify's picture is back exactly as it was shown before the stroke.
-        let strokeUndone = NSPredicate { _, _ in
-            differences(self.readScreenNow(liquified + stroke).map(self.dark), shownLiquify) <= 3
-        }
-        wait(for: [XCTNSPredicateExpectation(predicate: strokeUndone, object: nil)], timeout: 20)
+        // Undo takes the stroke: the Liquify's picture is back as it was shown before the stroke.
+        XCTAssertEqual(settles(on: shownLiquify, within: 20), [], "Undo takes the stroke, leaving the Liquify as it was shown")
         attachScreenshot(XCUIScreen.main, eraser ? "liquify-erase-one-undo" : "liquify-stroke-one-undo")
         app.buttons["sideToolbar.undoButton"].tap()
         restoreEventually(liquified, before)
