@@ -1,7 +1,7 @@
 # Film and sound — TODO (28) audio and (30) the film editor, designed together
 
-Status: **design (2026-12-06); F1, the headless sound core, built on `tmp/dec6-f1`** (§6). §8's questions go to the
-owner before any step they change; none changes F1.
+Status: **design (2026-12-06), §8 answered by the owner Dec 6; F1, the headless sound core, built on `tmp/dec6-f1`**
+(§6).
 Nothing here re-opens a ruling in RENDER.md, SCHEDULER.md, KEYFRAMES.md §2 or VIDEO.md §2 — where this design leans on
 one, it names it.
 
