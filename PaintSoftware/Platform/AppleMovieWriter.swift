@@ -2,8 +2,7 @@ import AVFoundation
 import Foundation
 
 /// **`MovieWriter` on Apple platforms**: H.264 in `.mp4` through `AVAssetWriter`, with an AAC sound track when
-/// the format has sound (FILM_AND_SOUND.md §4.5, §5; RENDER.md §3.9). It was `VideoFrameWriter`, in
-/// `FrameExport.swift`, before the media seam.
+/// the format has sound (FILM_AND_SOUND.md §4.5, §5; RENDER.md §3.9).
 ///
 /// **Not on main, ever.** Every append is canvas-area work — a row copy into a `CVPixelBuffer`, then the
 /// encoder — so an export calls it from its own queue (SCHEDULER.md rule 2).

@@ -1035,7 +1035,7 @@ struct VectorImageElement: Identifiable, PlacedRectangle, Equatable {
 /// different way: 1/30 s is not representable, and a clip cut at frame 900 and re-cut there a
 /// hundred saves later would not land on the same source frame. The same argument produced
 /// `AppleMovieWriter`'s `CMTime(value: index, timescale: fps)` on the export side
-/// (`Engine/FrameExport.swift`), which this mirrors deliberately: the two ends of the app should
+/// (`Platform/AppleMovieWriter.swift`), which this mirrors deliberately: the two ends of the app should
 /// disagree about nothing.
 ///
 /// **Normalised on construction, so `==` means what it says.** `2/4` and `1/2` are the same instant,
@@ -1047,7 +1047,7 @@ struct VectorImageElement: Identifiable, PlacedRectangle, Equatable {
 /// Not `CMTime`: that type is not `Codable`, so it would need this struct as its DTO anyway, and
 /// keeping CoreMedia out of `VectorLayer.swift` keeps the whole model compiling in the test target
 /// without a framework the logic tier has no use for. Stage 3's reader converts at the boundary.
-struct SourceTime: Codable, Equatable {
+nonisolated struct SourceTime: Codable, Equatable {
     /// The numerator: how many `1 / timescale` units from the start of the source.
     let value: Int64
     /// The denominator, and always positive — a non-positive one is a division by zero waiting in

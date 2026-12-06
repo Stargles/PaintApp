@@ -1,7 +1,7 @@
 import Foundation
 
 /// **The platform's media layer, part 3 of 3: writing a movie with sound** — FILM_AND_SOUND.md §4.5, §5.
-/// The Apple answer is `Platform/AppleMovieWriter` (F2: what was `VideoFrameWriter`, given an audio input).
+/// The Apple answer is `Platform/AppleMovieWriter`.
 
 /// What a movie is made of: its frame size and rate, and its sound if it has any.
 nonisolated struct MovieFormat: Equatable, Sendable {

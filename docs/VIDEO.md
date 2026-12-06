@@ -104,7 +104,7 @@ LayerTransform` plus `aspect` / `stretchAxis` / `mirrored`, read back through th
 element reuses that geometry verbatim; the only new state is which source frame to show.
 
 **The export path already establishes the codec conventions a reader must mirror.** `AppleMovieWriter`
-(`Engine/FrameExport.swift`) writes H.264 in `.mp4`, `kCVPixelFormatType_32BGRA`, timing as
+(`Platform/AppleMovieWriter.swift`) writes H.264 in `.mp4`, `kCVPixelFormatType_32BGRA`, timing as
 `CMTime(value: index, timescale: fps)` — an exact rational, deliberately not seconds, to avoid drift on long
 exports — and tags no colour space, inheriting `PixelOps.deviceRGBColorSpace`. `import AVFoundation` appears
 in that one file; there is no reader anywhere.
