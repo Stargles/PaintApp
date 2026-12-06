@@ -136,12 +136,17 @@ final class LiquifyRasterLogicTests: XCTestCase {
     @MainActor
     func testALiftRefusedForMemorySaysSoAndWritesNothing() throws {
         let manager = CanvasFixture.manager()
-        let picture = Int(size.width) * Int(size.height) * 4
-        let tight = RasterResidency(budgetBytes: picture + picture / 2, makeRoom: { _ in false })
-        let beforeSource = try RasterSource.render(size: size, using: tight) { context in
+        // The memory manager is asked on every allocation (`RasterResidency.makeRoom`): it lets the cel's picture be
+        // made, then refuses — so the lift's new picture cannot be admitted.
+        final class Valve { var open = true }
+        let valve = Valve()
+        let tight = RasterResidency(budgetBytes: Int(size.width) * Int(size.height) * 16, makeRoom: { _ in valve.open })
+        let made = RasterSource.render(size: size, using: tight) { context in
             context.setFillColor(UIColor.red.cgColor); context.fill(CGRect(x: 20, y: 18, width: 9, height: 12))
             return true
-        }.get()
+        }
+        guard case .success(let beforeSource) = made else { return XCTFail("PREMISE: the source is made: \(made)") }
+        valve.open = false
         manager.layers[0].cels[0].bakedImage = beforeSource
         manager.history.removeAll()
         let session = try held(manager, layer: 0)

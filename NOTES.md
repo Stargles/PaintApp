@@ -38,8 +38,16 @@ Logs: `~/PaintWork/dec6-liq4-evidence/` (build-debug.log, logic1.log).
 - Owner-facing choice left open by the spec, picked simplest: **a new gesture while the lift computes stays refused
   out loud** (no input queue). Report it for the owner to confirm.
 
-## 4. Dead ends
-- None run yet beyond the first build (Debug `build-for-testing` green before the last test edits).
+## 4. Dead ends (and first results)
+- First logic run (logic1.log, 89 tests, 87 green): `testTheLiftLandsWhereTheLivePictureShowedIt` green — lift dot
+  1041.008 vs live 1041.0 (canvas pt); with the wall, nothing past it (both live and lift squeeze the dot away, §8.2).
+- GPU tiled lift vs the CPU *reference* differed by 213 levels at a few texels of a hard 100-pt push: the known
+  squeezed-band aliasing (§8.1), not tiling — the test now asserts GPU tiled == GPU whole picture exactly, and fewer
+  than 0.1 % of texels off the reference by > 2. CPU tiled == CPU reference exactly (push, twirl).
+- `testALiftRefused…`: XCTest garbled its thrown error into a bogus "library.json" Cocoa error ("Exception attempting
+  to serialize sanitized error"). Real cause: `RasterResidency.admit` asks `makeRoom` on *every* allocation, so
+  `makeRoom: { _ in false }` refuses even the source. Now a valve: open while the source is made, shut before the lift.
+- The tiled test took 278 s in Debug with CPU checks on all four modes; now CPU only for push and twirl.
 
 ## 5. Live hypotheses / open problems
 - The lift's dominant raster cost is probably the whole-canvas CG flatten (95 MiB at 5000²), not the tiles. If the
@@ -57,7 +65,10 @@ Logs: `~/PaintWork/dec6-liq4-evidence/` (build-debug.log, logic1.log).
 - `paperRect(in:)` default canvas 2048 is fine for any square canvas.
 
 ## 7. Next step
-Read `~/PaintWork/dec6-liq4-evidence/logic1.log` / its xcresult; fix reds; mutation-check the new assertions
+Status: Debug logic classes LiquifyLogic, LiquifyRasterLogic, LiquifyLiveLogic, LiquifyGrabLogic, WarpMapLogic and the
+4096 residency test are all green (logic1–3.log; tiled test prints `LIQUIFY TILED LIFT … mapTiles=2`). Nothing else
+was run: no mutation checks, no Release, no bench, no fast tier, no UI classes, no playcheck, no docs.
+First: mutation-check the new assertions
 (write tiles immediately in `liquified` → `testTheTiledLiftIsTheReferencePictureAcrossTileEdges` red; shrink
 `sourceBounds` by 1 → red; drop `held.liftCancel.cancel()` → undo test red; drop `updateNibRing(at: nil)` at lift →
 raster UI test red). Then Release bench, fast tier Debug+Release, UI classes LiquifyUITests, LiquifyRasterUITests,
