@@ -35,7 +35,12 @@ final class LiquifyRasterUITests: PaintUITestCase {
         assertAboveTheDock(app, canvas, dy: Double(onHost(paper, 0, 0.47).dy),
                            "the held raster Push and measurement patch")
         // The nib ring (LIQUIFY.md §7, §9.4): a circle the dab's size at the finger's full pressure, around the finger.
-        let lift = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.5, 0.46))
+        let liftAt = onHost(paper, 0.5, 0.46)
+        let lift = canvas.coordinate(withNormalizedOffset: liftAt)
+        // The ring's centre in the app's own (landscape) points, as the patch is: `XCUICoordinate.screenPoint` is in
+        // the device's portrait frame, so probes around it read another part of a landscape screenshot.
+        let finger = CGPoint(x: canvas.frame.minX + canvas.frame.width * liftAt.dx,
+                             y: canvas.frame.minY + canvas.frame.height * liftAt.dy)
         let screenPerPoint = Double(canvas.frame.width * paper.width) / 256
         let dab = 2 * Double(StrokeGeometry.stampRadius(forPressure: 1, brush: BrushLibrary.roundSoft,
                                                         size: ToolProfiles().liquify.size))
@@ -43,7 +48,7 @@ final class LiquifyRasterUITests: PaintUITestCase {
             let angle = Double(step) * .pi / 48
             return [-0.5, 0, 0.5].map { inset in
                 let r = dab * screenPerPoint / 2 + inset
-                return CGPoint(x: lift.screenPoint.x + r * cos(angle), y: lift.screenPoint.y + r * sin(angle))
+                return CGPoint(x: finger.x + r * cos(angle), y: finger.y + r * sin(angle))
             }
         }
         func ringBlue(_ pixels: ArraySlice<RGBA?>) -> Int {
