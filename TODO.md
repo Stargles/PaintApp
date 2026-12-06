@@ -620,14 +620,16 @@ None is designed; each needs its own conversation with the owner before it start
   use Apple's on-device hand-pose recognizer — *"that works. If we ever have an android or windows version we would need
   to code it in too, so make sure architecture is modular"*: the pose source sits behind an interface, nothing
   Apple-only in the 3D core. **Design merged Dec 6: [docs/FIGURE_3D.md](docs/FIGURE_3D.md)** — owner answered Q3–Q13 Dec 6 (§13); Q1/Q2 wait for C1's pictures;
-  E1 (engine core) started Dec 6 on `tmp/dec6-e1`.
+  E1 (engine core) merged Dec 6.
   **Owner, Dec 6, the engine:** the figure sits on a general 3D engine, not one built for the poser — *"all the 3d stuff
   is based on an engine … should not be specifically for that feature and should be moduler"*. Resources: *"the ipad is
   limited … if implemented naively would just add even more memory and compute time"* — the scheduler and memory manager
   govern it; the engine is live only while its layer is selected and being edited, and on leaving it *"offloads itself
   leaving behind an image"* (baked). Later: import from Blender, assign rigs to imported objects and pose them, or use
   them as plain reference; shadows, a rotatable sun, and added lights. The design must leave room for all of these.
-  **E1 built on `tmp/dec6-e1`** (the engine core, `PaintSoftware/Engine3D/Core`; nothing in the app calls it yet).
+  **E1 merged** (the engine core, `PaintSoftware/Engine3D/Core`). **E2 (CPU renderer) and C1 (the mannequin: four bodies,
+  three looks, pose and hand presets) built on `tmp/dec6-e2`**; nothing in the app calls the engine yet. **Q1/Q2 pictures for
+  the owner** (three looks, three draw styles, the four bodies; contact sheet): `~/PaintWork/dec6-3d-evidence/`.
 
   Large. Starts after the current queue is done.
 - **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29, Queue 9's note (i)).** Render
