@@ -245,22 +245,24 @@ final class HandFitLogicTests: XCTestCase {
 
     // MARK: Confidence
 
-    /// A point below the floor is ignored and its finger takes the relaxed preset; the other fingers are
-    /// still fitted. Fewer than three confident palm points is no fit.
+    /// A point below the floor is ignored — a fingertip, the thumb's MP, a knuckle — and its finger takes
+    /// the relaxed preset; the other fingers are still fitted. Fewer than three confident palm points is no fit.
     func testLowConfidencePointsFallBackToRelaxed() throws {
         var rng = Engine3DFixtures.Seeded(seed: 9)
         let side = Hand.Side.right, truth = gripTruth(side)
         var picture = photo(truth, rng: &rng)
         picture.confidence[HandFit.landmark(.index, 3)] = 0.1
         picture.confidence[HandFit.landmark(.thumb, 1)] = 0.2
+        picture.confidence[HandFit.landmark(.ring, 0)] = 0.25
         // Moved points: were they used, the fit would follow them.
         picture.points[HandFit.landmark(.index, 3)] += E.Vec2(0.2, 0.1)
         picture.points[HandFit.landmark(.thumb, 1)] += E.Vec2(-0.1, 0.2)
+        picture.points[HandFit.landmark(.ring, 0)] += E.Vec2(0.05, -0.08)
         let fit = try XCTUnwrap(HandFit.fit(picture, size: size))
-        XCTAssertEqual(fit.relaxed, [.index, .thumb])
+        XCTAssertEqual(fit.relaxed, [.index, .thumb, .ring])
         let skeleton = Hand.skeleton(size, side), relaxed = Hand.Shape(.relaxed).angles(side)
         for (i, joint) in skeleton.joints.enumerated().dropFirst() {
-            if joint.name.hasPrefix("index") || joint.name.hasPrefix("thumb") {
+            if ["index", "thumb", "ring"].contains(where: { joint.name.hasPrefix($0) }) {
                 XCTAssertEqual(fit.angles[i], relaxed[joint.name], joint.name)
             } else {
                 XCTAssertLessThan(degrees(fit.angles[i].rotation, truth.angles[i].rotation), 1, joint.name)
