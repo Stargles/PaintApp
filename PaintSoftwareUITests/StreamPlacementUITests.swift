@@ -503,7 +503,9 @@ final class StreamPlacementUITests: StreamUITestCase {
         XCTAssertTrue(size.waitForExistence(timeout: 5))
         let curve = BrushSizeCurve(extent: scene.width)
         let target = curve.sliderPosition(forPercent: 11 / Double(scene.width))
-        adjustSlider(size, to: CGFloat(target), tolerance: 0.03)
+        // The short rail slider answers no correction under about 10 pt, so 0.05 is as close as it stands; the
+        // premise below is what holds the brush to 8...14 points.
+        adjustSlider(size, to: CGFloat(target), tolerance: 0.05)
         let diameter = curve.percent(forSliderPosition: Double(size.normalizedSliderPosition))
             * Double(scene.width)
         XCTAssertTrue((8...14).contains(diameter),

@@ -168,14 +168,17 @@ final class BrushSizeSliderUITests: PaintUITestCase {
         let sizeSlider = app.sliders["sideToolbar.brushSizeSlider"]
         XCTAssertTrue(sizeSlider.waitForExistence(timeout: 5))
 
-        // The default 5 pt brush sits at ln 5 / ln 2048 = 0.21 of the way up, so its thumb is at 0.79 of
-        // the rotated frame's height from the top; drag it from there to the bottom and hold.
+        // `adjustSlider` walks the thumb to the true bottom (a plain drag from the default's place answers
+        // only part of the finger's travel and stops short); the next press then starts on the thumb,
+        // which at the bottom is centred one thumb-inset above the frame's lower edge, and holds there.
+        adjustSlider(sizeSlider, to: 0, tolerance: 0.01)
+        let thumbAtFloor = 1 - 18 / sizeSlider.frame.height
         var shots: [(finished: CFAbsoluteTime, screenshot: XCUIScreenshot)] = []
         let sampler = MidGestureSampler(points: [], interval: 0.3) { sample, shot in
             shots.append((sample.finished, shot))
         }
         sampler.start()
-        dragVerticalSlider(sizeSlider, fromNormalizedDy: 0.79, toNormalizedDy: 1.0, hold: 4)
+        dragVerticalSlider(sizeSlider, fromNormalizedDy: thumbAtFloor, toNormalizedDy: 1.0, hold: 4)
         let returned = CFAbsoluteTimeGetCurrent()
         _ = sampler.stop()
         let held = try XCTUnwrap(shots.last { $0.finished < returned - 2.0 },
@@ -243,7 +246,7 @@ final class BrushSizeSliderUITests: PaintUITestCase {
         // brush at the top certainly will not.
         let offPoint = CGVector(dx: 0.5, dy: 0.52)
 
-        dragVerticalSlider(sizeSlider, fromNormalizedDy: 1.0, toNormalizedDy: 1.0)
+        adjustSlider(sizeSlider, to: 0, tolerance: 0.02)
         dragOnCanvas(app, from: CGVector(dx: 0.3, dy: 0.5), to: CGVector(dx: 0.7, dy: 0.5))
         XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, dx: offPoint.dx, dy: offPoint.dy)),
                      "a hairline at the slider's floor should not reach 2% of the canvas away from its own line")
@@ -251,7 +254,7 @@ final class BrushSizeSliderUITests: PaintUITestCase {
         app.buttons["sideToolbar.undoButton"].tap()
         XCTAssertTrue(waitUntilBlank(canvas, dx: offPoint.dx, dy: offPoint.dy), "PREMISE: undo cleared the hairline")
 
-        dragVerticalSlider(sizeSlider, fromNormalizedDy: 1.0, toNormalizedDy: 0.0)
+        adjustSlider(sizeSlider, to: 1, tolerance: 0.02)
         dragOnCanvas(app, from: CGVector(dx: 0.3, dy: 0.5), to: CGVector(dx: 0.7, dy: 0.5))
         XCTAssertFalse(isWhitish(rgbaPixel(of: canvas, dx: offPoint.dx, dy: offPoint.dy)),
                        "a brush as wide as the canvas is short must ink a point 2% away from its line")
