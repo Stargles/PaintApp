@@ -37,7 +37,7 @@ Freeform/Uniform/Distort before entering Puppet keep their own steps. Nothing in
 - Q4: *"replace the left sliders with the single slider, default as rigid as possible"* — in Puppet mode the left
   sidebar's sliders are replaced by one Stiffness slider, rigid (as-rigid-as-possible) by default.
 - Q5: a piece containing text, a placed picture or a video: **Puppet is unavailable, with a note** (as Distort).
-- Liquify's ruling applies here too: Puppet moves points/pixels and stores nothing extra; not on in-betweens unless
+- Liquify's ruling applies here too: Puppet moves points/pixels and stores nothing extra; not on in-betweens unless (Owner, Dec 6: he wants Liquify and Puppet on unbaked in-betweens later — TODO 40, once TODO 11 and 12 are mature. Until that step is designed, the refusal stands.)
   the owner says otherwise (follows from his Liquify answer — confirm when P4 starts).
 
 ## 2. What exists to reuse

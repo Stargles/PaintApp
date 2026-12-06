@@ -367,6 +367,7 @@ engine needs nothing new in the scene:
   through a lattice).
 - **Not kept: Liquify at *t*.** The owner ruled (Dec 4, LIQUIFY.md §1) that Liquify is not allowed on
   in-betweens; Liquify L2 refuses it (`.cannotLiquifyDerivedFrame`). The artist liquifies the keys.
+  (Owner, Dec 6: he wants Liquify and Puppet on unbaked in-betweens later — TODO 40, once TODO 11 and 12 are mature. Until that step is designed, the refusal stands.)
 
 ### 4.4 How scrub stays near real time (SCHEDULER.md)
 

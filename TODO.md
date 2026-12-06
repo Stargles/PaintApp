@@ -134,6 +134,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    2.4–4.0 ms off it. **Owner to confirm**: the Guide button and its tool swap, per-span guides, no guide editing, Clear
    Guides. BUGS: on a 2048 canvas the engine drops a closed outline from every in-between. **Next: step 8** (polish from
    the owner's iPad test).
+   **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
+   puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
+   positions of the points making the lines, should not be hard to implement. Probably should do this for when both
+   features are mature though."* This reverses the Dec 4 refusal (LIQUIFY.md §1) once 11 and 12 are done; until then the
+   refusal stands. Open at design time: the correction has to be kept somewhere to survive re-evaluation (against the
+   Dec 4 "never add data" ruling) and has to ride the motion when a key changes, as local edits do (step 5).
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
    on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
