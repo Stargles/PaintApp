@@ -56,6 +56,15 @@ timed sweep (every tool and one-tap stack edit on a Test1-shaped scene, touch-to
 build and the pre-scheduler base, pictures compared). And on TODO 40's guide screenshots: the in-between ball is
 garbled, its outline does not connect — the engine must be rigid first (INTERPOLATION_V2 §12 R8).
 
+**Owner, Dec 5 ~8:15 pm — TODO 191, the interpolate bar becomes a dock menu:** *"shouldnt it also make more sense for
+the interpolate menu that appears above the timeline to be the same type of menu that appears in the move or select etc?
+… If so then transfer cleanly and remove the bloat code."* Confirmed: Move (`MoveTransformBottomBar`), Select
+(`SelectPanel`) and the stream bar dock through `DrawingView`'s `.bottomDockCard`; `InterpolateBar` is the only bar with
+its own chrome, mounted in `AnimationTimeline`. So: move it onto the bottom dock with the same card, the same replace-not-
+stack rule as Move over Select, delete its bespoke chrome and placement code, carry the rename Guide → **Path** / Clear
+Paths (TODO 40). This supersedes `InterpolateBar`'s Nov layout note "pinned directly above the animation timeline".
+After TODO 40's R8 engine work merges (same area).
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); installed on the iPad Dec 5 (`c7cbdde9`); the owner's first minute found TODO 190 (hide = 11 s); **40** steps 1–6 merged; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order re-opened under 190.
