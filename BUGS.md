@@ -4,6 +4,12 @@ Open issues only. A fixed entry is deleted — the fix lives in its commit, test
 holds the old text. **(status unverified)** = no fix was found, but the entry has not been re-run since it was filed.
 The last section keeps stubs of closed entries that source comments still cite.
 
+## Raster Move's lift and set-down, and the vector commit's re-map, run on main
+MEASURED Dec 6 by the Puppet P5 bench (Release, iPad 9 simulator, 5000², Mac loaded): a raster Move lift ~100 ms on
+main, its set-down 40–104 ms, and the vector commit re-mapping points on main 14–16 ms. Not Puppet's code, and older
+than the scheduler; each breaks SCHEDULER.md rule 1 (main never does canvas-sized work). Next: move each onto its lane
+the way Liquify's lift moved (`whenHeldEditsLand`), timed in the sweep (AGENTS.md bar 7).
+
 ## A popover whose host view disappears re-presents itself when the host comes back (status unverified)
 Restored Dec 5: pruned as stale in `d249dae6`, but no fix was found — `CanvasPresentationModifier.swift`'s
 registration `onDisappear` still does not clear the site's presented flag, so a popover open when its host left
