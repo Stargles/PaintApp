@@ -52,7 +52,7 @@ recording now has the stack). The sweep (18 (d)) must time edits, not only compa
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); staging next; **40** steps 1–5 merged, step 6 next; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order paused per the ruling.
+- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); installed on the iPad Dec 5 (`c7cbdde9`); the owner's first minute found TODO 190 (hide = 11 s); **40** steps 1–6 merged; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order re-opened under 190.
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium. Of main's 35 (Dec 4 full run), **33 fixed**
   (`00cdcae0`, `395d4f64`): app bugs fixed — Select panel and colour wheels layout, the interpolation bar drew Reproject over
@@ -98,7 +98,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    in the app calls it yet. **Steps 3–5 merged Dec 5 (`622ec781`)**: one display list with per-sample opacity; Generate
    and Reproject are cancellable off-main jobs; groups, grouping, tier 0, old guide strokes, the lattice track and
    Liquify at *t* removed (R6, LIQUIFY.md §1); local edits ride the nearest matched sample. Arm fix: `RigidInk.repairStill`
-   kept only the still half of a matched line. **Step 6 (guides, R4) ready on `tmp/dec5-guide`**: the bar's
+   kept only the still half of a matched line. **Step 6 (guides, R4) merged Dec 5 (`1a6a4dce`)**; owner: a guide steers every in-between of its span (as built), and the button becomes **"Path"** ("Clear Paths") — to do with the 2048² outline drop (BUGS.md) before step 8;: the bar's
    Guide button arms a drag on the canvas from the object in key A to where it lands; the pen's timestamps are the timing;
    the guide belongs to the span (both keys), drawn dashed teal; saved, undoable, recorded; Clear Guides. Guide cost
    (MEASURED, iPad simulator on the Mac, Debug, ball/cube/arm): engine build +0–3 % (ball 334→335 ms), engine frame
