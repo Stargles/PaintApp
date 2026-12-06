@@ -22,6 +22,7 @@
 # app shares (export, the BrushMenu photo tip), and the owner's camera roll is his.
 #
 # The iPad must be awake and unlocked: a locked or unavailable iPad exits 2 at once with a message, never a retry.
+# The compile holds a tools/buildlock.sh slot (released before the device run, which holds only the iPad lock).
 # Holds /tmp/paintapp-ipadlock (one run on the iPad at a time; a dead owner's lock is reclaimed). IPADLOCK_TIMEOUT
 # (seconds, default 0 = wait forever) bounds the wait; on timeout it exits 75.
 # Exit: 0 green, 1 build or test failure, 2 iPad unavailable or locked, 3 owner's app changed, 64 usage, 75 lock wait.
@@ -66,19 +67,7 @@ if [ "$FAST_TIER" = 1 ]; then
     STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
 fi
 
-# ---------------------------------------------------------------- the iPad lock
-mkdir -p "$(dirname "$LOCK")"
 HELD=0
-waited=0
-while :; do
-    if mkdir "$LOCK" 2>/dev/null; then echo $$ > "$LOCK/pid"; date +%s > "$LOCK/since"; HELD=1; break; fi
-    pid=$(cat "$LOCK/pid" 2>/dev/null)
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then say "reclaiming the iPad lock from dead pid $pid"; rm -rf "$LOCK"; continue; fi
-    if [ "$LOCK_TIMEOUT" -gt 0 ] && [ "$waited" -ge "$LOCK_TIMEOUT" ]; then say "the iPad is busy (pid ${pid:-?}) after ${waited}s"; exit 75; fi
-    [ $((waited % 60)) -eq 0 ] && say "the iPad is in use by pid ${pid:-?}, waiting…"
-    sleep 1; waited=$((waited + 1))
-done
-
 INSTALLED=0
 uninstall_ours() {   # <bundle id> — only the test app and the runner, never the owner's app
     case $1 in "$APP_ID"|"$RUNNER_ID") ;; *) say "REFUSING to uninstall $1"; return 1 ;; esac
@@ -109,27 +98,37 @@ check_unlocked() {
         || { say "could not read the iPad's lock state: $(device_state)"; exit 2; }
     [ "$(plutil -extract result.passcodeRequired raw "$j" -o - 2>/dev/null)" = false ] || locked_exit ""
 }
-device_state | grep -v unavailable | grep -qE "available \(paired\)|connected" \
-    || { say "the iPad is not available (asleep, locked or off the network): $(device_state)"; exit 2; }
-check_unlocked
+check_available() {
+    device_state | grep -v unavailable | grep -qE "available \(paired\)|connected" \
+        || { say "the iPad is not available (asleep, locked or off the network): $(device_state)"; exit 2; }
+}
+check_available   # fail fast, before a compile nobody can use
+take_ipad_lock() {   # held from here to exit: the device run only, never the compile
+    local waited=0 pid
+    while :; do
+        if mkdir "$LOCK" 2>/dev/null; then echo $$ > "$LOCK/pid"; date +%s > "$LOCK/since"; HELD=1; return 0; fi
+        pid=$(cat "$LOCK/pid" 2>/dev/null)
+        if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then say "reclaiming the iPad lock from dead pid $pid"; rm -rf "$LOCK"; continue; fi
+        if [ "$LOCK_TIMEOUT" -gt 0 ] && [ "$waited" -ge "$LOCK_TIMEOUT" ]; then say "the iPad is busy (pid ${pid:-?}) after ${waited}s"; exit 75; fi
+        [ $((waited % 60)) -eq 0 ] && say "the iPad is in use by pid ${pid:-?}, waiting…"
+        sleep 1; waited=$((waited + 1))
+    done
+}
 
 owner_app() {   # the owner's app line from the iPad's app list, or "MISSING"
     local line
     line=$(xcrun devicectl device info apps --device "$DEV" 2>/dev/null | awk -v id="$OWNER_ID" 'index($0 " ", " " id " ") { print }')
     echo "${line:-MISSING}" | tr -s ' '
 }
-OWNER_BEFORE=$(owner_app)
-say "owner's app before: $OWNER_BEFORE"
-[ "$OWNER_BEFORE" != MISSING ] || { say "the owner's app $OWNER_ID is not installed — not running"; exit 3; }
 
 # ---------------------------------------------------------------- build (signed for the iPad, as APP_ID)
 source ~/.config/paintapp/.env
 security unlock-keychain -p "$KEYCHAIN_PASSWORD" ~/Library/Keychains/login.keychain-db || { say "keychain"; exit 1; }
 rm -rf "$DD/Build/Products"
-say "building $CONFIG for the iPad as $APP_ID at $(git -C "$TREE" rev-parse --short=8 HEAD) — log $LOG"
+say "building $CONFIG for iOS as $APP_ID at $(git -C "$TREE" rev-parse --short=8 HEAD) — log $LOG"
 START=$SECONDS
-(cd "$TREE" && xcodebuild build-for-testing -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration "$CONFIG" \
-    -destination "platform=iOS,id=$DEV" -derivedDataPath "$DD" -allowProvisioningUpdates \
+(cd "$TREE" && tools/buildlock.sh xcodebuild build-for-testing -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration "$CONFIG" \
+    -destination generic/platform=iOS -derivedDataPath "$DD" -allowProvisioningUpdates \
     APP_BUNDLE_IDENTIFIER="$APP_ID") > "$LOG" 2>&1 \
     || { tail -30 "$LOG" >&2; say "build failed — $LOG"; exit 1; }
 BUILD_S=$((SECONDS - START))
@@ -155,8 +154,13 @@ bad = [s for s in strings(plistlib.load(open(sys.argv[1], 'rb'))) if s == sys.ar
 sys.exit(1 if bad else 0)
 EOF
 
-# ---------------------------------------------------------------- test
+# ---------------------------------------------------------------- test (holding the iPad lock)
+take_ipad_lock
+check_available
 check_unlocked
+OWNER_BEFORE=$(owner_app)
+say "owner's app before: $OWNER_BEFORE"
+[ "$OWNER_BEFORE" != MISSING ] || { say "the owner's app $OWNER_ID is not installed — not running"; exit 3; }
 say "running on the iPad ($CONFIG, built in ${BUILD_S}s) — result $XCRESULT"
 INSTALLED=1
 START=$SECONDS
