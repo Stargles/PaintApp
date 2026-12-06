@@ -82,6 +82,12 @@ final class Engine3DRigLogicTests: XCTestCase {
         let walked = try XCTUnwrap(E.Rig(tail).chain(from: 1, to: 4))
         XCTAssertEqual(walked.joints, [1, 2, 3])
         XCTAssertNil(E.Rig(tail).chain(from: 3, to: 1), "the start must be above the effector")
+
+        // Roles that are not one parent line (a forearm hung from the chest) make no chain.
+        var broken = skeleton
+        broken.joints[try XCTUnwrap(broken.index(of: .lowerArmL))].parent = try XCTUnwrap(broken.index(of: .chest))
+        XCTAssertNil(E.Rig(broken).chain(.armL))
+        XCTAssertNotNil(E.Rig(broken).chain(.armR))
     }
 
     // MARK: Two bones
@@ -102,6 +108,23 @@ final class Engine3DRigLogicTests: XCTestCase {
                 assertInsideBoxes(solved, skeleton, "\(role)")
             }
             XCTAssertLessThan(worst, 0.01, "\(role): worst miss")
+        }
+        // A hand whose point is off the forearm's axis (a fingertip), with the forearm turned: the hinge
+        // holds the turn it is given and lands the point anywhere that turn can reach.
+        var joints = Engine3DFixtures.armSkeleton.joints
+        joints[1].limits.twist = .range(lower: -90, upper: 90)
+        joints.append(E.Joint(name: "hand", parent: 1, rest: E.RigidTransform(translation: E.Vec3(0, 1, 0), rotation: .identity)))
+        let arm = E.Skeleton(joints: joints), armRig = E.Rig(arm)
+        let chain = try XCTUnwrap(armRig.chain(from: 0, to: 2, offset: E.Vec3(0.3, 0.2, 0)))
+        XCTAssertTrue(armRig.isTwoBone(chain))
+        for _ in 0..<100 {
+            let goal = randomPose([0, 1], &generator, skeleton: arm)
+            let target = armRig.effector(chain, goal)
+            var start = randomPose([0, 1], &generator, skeleton: arm)
+            start[1].twist = goal[1].twist
+            let solved = armRig.solve(chain, to: target, from: start)
+            XCTAssertLessThan(E.length(armRig.effector(chain, solved) - target), 0.01)
+            XCTAssertEqual(solved[1].twist, start[1].twist, accuracy: 1e-4, "the forearm's turn is held")
         }
     }
 
@@ -170,6 +193,9 @@ final class Engine3DRigLogicTests: XCTestCase {
         let arm = E.Skeleton(joints: joints)
         let rig = E.Rig(arm)
         let chain = try XCTUnwrap(rig.chain(from: 0, to: 2))
+        // From straight there is no side yet: it bends the positive way, the way the body bends.
+        let fromStraight = rig.solve(chain, to: E.Vec3(0, 1.5, 0.3), from: Array(repeating: .zero, count: 3))
+        XCTAssertGreaterThan(fromStraight[1].bend, 1)
         var pose = [E.JointAngles(), E.JointAngles(bend: -40), E.JointAngles()]
         for step in 0...100 {
             // Out past full stretch (2) and back.
@@ -293,6 +319,23 @@ final class Engine3DRigLogicTests: XCTestCase {
         }
         let knee = try XCTUnwrap(skeleton.index(named: M.J.knee(.left)))
         XCTAssertGreaterThan(pose[knee].bend, 30, "the knees bent")
+    }
+
+    /// Several goals solve root first (§5.3): the head pulled forward and the left hand pinned — the
+    /// spine bends, and the arm, which hangs from the chest, is solved after it, so the hand stays on its
+    /// pin, whatever order the goals came in.
+    func testGoalsSolveTheTrunkBeforeTheLimbs() throws {
+        let head = try XCTUnwrap(rig.chain(.head)), arm = try XCTUnwrap(rig.chain(.armL))
+        let rest = Array(repeating: E.JointAngles.zero, count: skeleton.joints.count)
+        var bent = rest
+        bent[arm.joints[1]].bend = 50
+        let pin = E.Goal(chain: arm, target: rig.effector(arm, bent))
+        let lean = E.Goal(chain: head, target: rig.effector(head, rest) + E.Vec3(0, -0.05, 0.25))
+        for goals in [[pin, lean], [lean, pin]] {
+            let solved = rig.solve(goals, from: bent)
+            XCTAssertLessThan(E.length(rig.effector(arm, solved) - pin.target), 1e-4, "the hand stays pinned")
+            XCTAssertGreaterThan(solved[head.joints[0]].bend + solved[head.joints[1]].bend, 10, "the trunk leaned")
+        }
     }
 
     /// Out of reach, the root stops at full stretch rather than tearing a leg: lifted a metre with both
