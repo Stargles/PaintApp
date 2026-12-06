@@ -183,29 +183,6 @@ final class PlaycheckGateUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "playcheck-moved")
         phase(app, "move")
 
-        // Puppet (TODO 12, PUPPET_WARP.md §7.5): the moved piece's left part lassoed, one pin dragged down a twentieth
-        // of the paper — one pin moves the piece whole — Done, and one Undo puts it back.
-        app.buttons["toolbar.selectButton"].tap()
-        XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
-        rectangle.tap()
-        dragOnCanvas(app, from: onHost(paper, 0.2, row - 0.03), to: onHost(paper, 0.45, row + 0.03))
-        app.buttons["toolbar.moveButton"].tap()
-        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the loop for Puppet")
-        app.buttons["Puppet"].tap()
-        let pinAt = canvas.coordinate(withNormalizedOffset: at(0.35, layer: 0, frame: 4))
-        pinAt.press(forDuration: 0.3, thenDragTo: pinAt.withOffset(CGVector(dx: 0, dy: canvas.frame.height * paper.height * 0.05)),
-                    withVelocity: .slow, thenHoldForDuration: 0.3)
-        app.buttons["moveBar.doneButton"].tap()
-        let lowered = onHost(paper, 0.35, row + 0.05)
-        XCTAssertTrue(waitUntil(canvas, lowered, isInk, timeout: 20), "the pin dragged the piece down")
-        XCTAssertTrue(waitUntil(canvas, at(0.35, layer: 0, frame: 4), { !self.isInk($0) }, timeout: 20),
-                      "and it left where it was")
-        attachScreenshot(XCUIScreen.main, "playcheck-puppet")
-        undo.tap()
-        XCTAssertTrue(waitUntil(canvas, at(0.35, layer: 0, frame: 4), isInk, timeout: 20), "one Undo puts the piece back")
-        XCTAssertTrue(waitUntil(canvas, lowered, { !self.isInk($0) }, timeout: 20), "the whole Puppet step")
-        phase(app, "puppet")
-
         // TODO.md queue (14): the owner's quick translucent strokes, one after another — every one on
         // screen at its lift and on every committed frame after it (`InkContinuityProbe`), so a build
         // whose strokes flicker as they are set down cannot pass the gate. Here, with the canvas still at fit

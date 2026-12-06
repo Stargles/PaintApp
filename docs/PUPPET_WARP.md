@@ -276,4 +276,7 @@ which part shows on top. ARAP resists folds, so this needs pins dragged across e
   every point on main in `warpVectorFloat` (14–16 ms for 18,300 points) though the lane already mapped them.
   **Undo while a raster set-down is on the lane** steps back a pin action and the set-down writes the pins as they then
   stand (not tested). A folder Move holding a raster layer stays refused in Puppet ("move the raster layer on its own").
+  **§7.5's playcheck assertion is not built**: a Puppet phase after the playcheck's Move failed once at "the pin
+  dragged the piece down" (cause unseen) and could not be re-run on a saturated Mac (2 % idle; earlier phases flaked),
+  so it was taken out rather than put in front of every install unproven. `PuppetWarpUITests` covers the pin drag.
 

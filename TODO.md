@@ -409,7 +409,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     questions Q1–Q7 all answered (its §1 and §8). **Dec 5:** switching Move mode mid-bend writes the bend as one undo
     step and keeps the piece selected in the new mode (*"Write the bend, stay up"*); pins are hollow rings (see-through
     centre). **P1–P5 built Dec 5** (vector and raster, pins, Stiffness, pin undo, mode switch, ants; P3/P5 on
-    `tmp/dec5-puppet6`). Open (spec §10): the device bench on the iPad 9 (CPU vs GPU map producer, tiled commit).
+    `tmp/dec5-puppet6`). Open (spec §10): the device bench on the iPad 9 (CPU vs GPU map producer, tiled commit); the playcheck's Puppet phase.
 
 ## Open reports and asks
 
