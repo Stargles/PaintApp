@@ -3,8 +3,9 @@
 ## 1. Goal and done-bar (brief's words)
 Register the two keys as rigidly as possible, match in the aligned frame, move matched ink as rigid pieces so a
 closed shape stays closed and its strokes stay connected at every t; wipe/fade only for ink with no counterpart.
-Keep R1–R7. Fix BUGS.md "the engine drops a closed outline at 2048". Rename the interpolate bar's "Guide" →
-"Path", "Clear Guides" → "Clear Paths" (labels + history labels; identifiers stable; UI test text).
+Keep R1–R7. Fix BUGS.md "the engine drops a closed outline at 2048". (The Guide → Path rename was DROPPED from this
+task by the orchestrator, Dec 5: a separate worker moves the interpolate bar onto `bottomDockCard` and renames it
+after this merges. Do not edit `InterpolateBar.swift`, `InterpolatePanel.swift` or `AnimationTimeline.swift`'s bar placement.)
 Done = acceptance scenes (ball moved+redrawn, ball moved+turned, cube, arm, face; 1024² and 2048², one at 5000²)
 + mutation-checked logic tests: outline closed (gap ≤ stated tol) at t .25/.5/.75, matched strokes within a
 rigidity tolerance after similarity, no merely-moved stroke faded, keys exact at 0/1, R7 still ink unmoved;
@@ -74,7 +75,6 @@ face coloured 1.23→1.18. Generate (fixtures, ms) base 14–30 → now 50–145
    ≤ 6 % of shape size + full angular coverage; rigidity = Procrustes residual of each placed stroke vs its key stroke
    ≤ residual at t=1 + 1 % size; merely-moved ball: no opacity < 1 on outline/highlight/seam except the wipe seam;
    keys exact; R7. Update existing ceilings only where improved. Mutation-check (e.g. revert `course`, drop collisions).
-3. Rename Guide→Path (`grep -rn '"Guide"\|Clear Guides' PaintSoftware PaintSoftwareUITests`), run
-   `tools/check-ui-identifiers.py`, `tools/check-ui-helpers.py`.
+3. (No rename — dropped.) Run `tools/check-ui-identifiers.py`, `tools/check-ui-helpers.py` anyway.
 4. Pictures via `InbetweenPicturesBench` (`-uiTestSeedInbetween ball|ballMoved|...`), costs via `InbetweenScrubBench`,
    fast tier Debug+Release per docs/TESTING.md on an own simulator under tools/simlock.sh; docs + TODO 40 + BUGS.md.
