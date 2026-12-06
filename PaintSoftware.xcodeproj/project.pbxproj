@@ -761,6 +761,7 @@
 		298D10B1B716D5A4AA91B7B6 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj in Resources */ = {isa = PBXBuildFile; fileRef = A4DA995B352E329F0A543649 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj */; };
 		35129C2C4F80792746D11C7F /* BakeStripWalkLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADD8EFEAD4ABC09467F9DDC /* BakeStripWalkLogicTests.swift */; };
 		A93AF5CD4C3A8495EF0901CC /* BakeStripWalkBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F320F38B8255478784A772 /* BakeStripWalkBench.swift */; };
+		B93221676DAAFCD5ABEFECED /* BakeCostBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329A54EA448154F32EBA1A70 /* BakeCostBench.swift */; };
 		A3466B14264BDC75612A9FB7 /* HSLShiftLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 286F702599DE28B2F98E3862 /* HSLShiftLogicTests.swift */; };
 		A6D7E15ED04D255D0C075F6F /* HSLShiftUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C197A4AC053612C20ACD7DAC /* HSLShiftUITests.swift */; };
 		637A809C7439860201CC3E93 /* PaintSoftware/Debug/SceneRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CC5B913EFBE12E4FFA32469 /* PaintSoftware/Debug/SceneRecording.swift */; };
@@ -1535,6 +1536,7 @@
 		A4DA995B352E329F0A543649 /* PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = PaintSoftwareUITests/Fixtures/text-old-product-75365af5.paintproj; sourceTree = "<group>"; };
 		3ADD8EFEAD4ABC09467F9DDC /* BakeStripWalkLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BakeStripWalkLogicTests.swift; sourceTree = "<group>"; };
 		91F320F38B8255478784A772 /* BakeStripWalkBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BakeStripWalkBench.swift; sourceTree = "<group>"; };
+		329A54EA448154F32EBA1A70 /* BakeCostBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BakeCostBench.swift; sourceTree = "<group>"; };
 		286F702599DE28B2F98E3862 /* HSLShiftLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HSLShiftLogicTests.swift; sourceTree = "<group>"; };
 		C197A4AC053612C20ACD7DAC /* HSLShiftUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HSLShiftUITests.swift; sourceTree = "<group>"; };
 		7CC5B913EFBE12E4FFA32469 /* PaintSoftware/Debug/SceneRecording.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Debug/SceneRecording.swift; sourceTree = "<group>"; };
@@ -1842,6 +1844,7 @@
 				B87AF22B470D6379F6E590B9 /* PlaybackEngagementLogicTests.swift */,
 				C70989B34DF5634378495B7A /* PlaybackBudgetBench.swift */,
 				91F320F38B8255478784A772 /* BakeStripWalkBench.swift */,
+				329A54EA448154F32EBA1A70 /* BakeCostBench.swift */,
 				3ADD8EFEAD4ABC09467F9DDC /* BakeStripWalkLogicTests.swift */,
 				B15594D42CD2BEE2DF454CD2 /* PlaybackBakeUITests.swift */,
 				0DC3C52DAB88CB9CCEEFC2A4 /* VectorPreviewPlanLogicTests.swift */,
@@ -2789,6 +2792,7 @@
 				16D31DA4BD1FC7197121E9D5 /* PlaybackEngagementLogicTests.swift in Sources */,
 				E60BB146B0C2EB78139BC7ED /* PlaybackBudgetBench.swift in Sources */,
 				A93AF5CD4C3A8495EF0901CC /* BakeStripWalkBench.swift in Sources */,
+				B93221676DAAFCD5ABEFECED /* BakeCostBench.swift in Sources */,
 				35129C2C4F80792746D11C7F /* BakeStripWalkLogicTests.swift in Sources */,
 				348A6846E7C59368E7B805A4 /* PlaybackBakeUITests.swift in Sources */,
 				21F8A43BB9211B69B8F755BA /* VectorPreviewPlanLogicTests.swift in Sources */,

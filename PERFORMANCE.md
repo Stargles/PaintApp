@@ -2865,3 +2865,191 @@ costs the edit however long the cel is (`testAStepOnALongCelCostsTheEditNotTheCe
   the source are priced as the step's own; the figure errs larger, never smaller.
 - **Not counted.** The two id sets a delta keeps (about 40 B an element, so ~160 KB for a 4,000-stroke Clear) stay in
   memory and are not in the step's cost.
+
+## 39. Where a bake's and an edit's time goes, and what to build first — TODO 192 (2026-12-06)
+
+The owner: *"it takes a lot of effort to build every single pixel on every frame and then bake it for each frame … I bet
+you can find a bunch of cheap wins"* — a mover over a still scene should not re-render the scene; an area that does not
+change between frames should not be rendered or stored twice. Harness: `BakeCostBench` (opt-in, `PAINTAPP_BENCH=1`;
+`BAKECOST_BACKEND=coreGraphics|automatic` picks one backend). Scene: 5000², a folder holding a band (the active layer),
+an HSV-graded vector layer above it and two scribble layers of 2,760 and 4,140 strokes (TODO 190's seed), all holds over
+six frames; above the folder a **mover**, one cel a frame, a ~300 px ball stepping 250 px a frame. Release, own iPad 9
+simulator (iOS 26.5), `CompositorBudget` pinned to the iPad 9's 192 MiB, `MemoryBudget` 888 MiB. **Load: the Mac was
+shared with two to three other sessions' suites throughout, 8–60 % idle per run (each log records it); a cold walk of
+the same layer measured 2.5 s and 9.8 s in two runs, so read single walk times as ±3×, and the ratios and counts as the
+finding.** Evidence: `~/PaintWork/dec6-bake-evidence/` (deleted when 192's first step merges).
+
+### 39.1 The end-to-end baker — MEASURED (`testWhatTheBakerPaysForEachEdit`, the real R3 job, store in a temp root)
+
+| step | backend | total | frames composited / deduped | chunk composites | walks | `bakeComposite` | `bakeWrite` |
+|---|---|---|---|---|---|---|---|
+| cold bake, 6 frames | Metal | **74.5 s** | 6 / 0 | 2,433 | 23 | 70.9 s | 1.12 s |
+| | CoreGraphics | **12.5 s** | 6 / 0 | 1,537 | 51 | 11.5 s | 0.37 s |
+| edit one frame (a stroke on the mover, frame 3) | Metal | **12.2 s** | 1 / 0 | 475 | 1 | 11.0 s | 0.18 s |
+| | CoreGraphics | **1.1 s** | 1 / 0 | 300 | 1 | 0.80 s | 0.05 s |
+| edit across the span (one stroke on a heavy hold) | Metal | **51.8 s** | 6 / 0 | 2,850 | 27 | 48.6 s | 1.32 s |
+| | CoreGraphics | **7.1 s** | 6 / 0 | 1,800 | 54 | 4.5 s | 0.34 s |
+| hide the graded layer | Metal | **59.6 s** | 6 / 0 | 2,376 | 33 | 55.7 s | 1.44 s |
+| | CoreGraphics | **2.8 s** | 6 / 0 | 1,026 | 109 | 1.9 s | 0.31 s |
+| show it again | Metal | 3.5 s | 0 / 6 | 0 | 0 | — | — |
+| | CoreGraphics | 3.8 s | 0 / 6 | 0 | 0 | — | — |
+| hide the mover | Metal | 5.1 s | 1 / 5 | 396 | 0 | 4.6 s | 0.06 s |
+| | CoreGraphics | 1.5 s | 1 / 5 | 250 | 0 | 0.8 s | 0.22 s |
+
+Recipe mint and key: 0.2–1.1 ms a frame on main (both backends). Store: 98.7 MB after the cold bake (16.4 MB a frame),
+329 MB at the end — two thirds of the 512 MiB ceiling after five edits of a six-frame scene.
+
+**What it says.**
+
+1. **Compositing is the bake: 90–95 % of every step. Disk is 1.5–3 %** (46–220 ms a frame to write), the main-actor mint
+   is nothing, and walks are a minority once the leaf pictures stand.
+2. **The multiplier is the strip count, on both backends.** In the R3 job one frame is **250–300 chunk composites on
+   CoreGraphics and ~400–475 on Metal** — about 80 strips of ~63 rows, five chunks each. The same frame composited outside
+   the job with the pictures cold plans **7 strips (CoreGraphics) and 10 (Metal)**. Each chunk pays a fixed price
+   (≈7.5 ms CoreGraphics, ≈29 ms Metal here, INFERRED as `bakeComposite` ÷ chunk composites), so the plan, not the
+   pixels, sets the time. `testWhereOneFramesBakeGoes` (Metal): one strip of the 80-strip plan, every leaf standing,
+   **0.66 s with 0 walks** — 52 s a frame at that plan.
+3. **Why 80 strips: `FrameBaker.stripBudget` charges the standing pictures twice.** It plans against
+   `roomForLaterWork − (1 + sources) × frameBytes`, setting aside a whole frame for every source; but a leaf whose memo
+   already stands is **already charged** inside `roomForLaterWork`. MEASURED (Metal): room 792 MiB with the leaves cold
+   → 10 strips; the same frame with the five pictures standing, room 411 MiB → 411 − 6 × 95 < 0 → the floor
+   (`frameBytes / 4`) → **80 strips**. So the warmer the scene, the more strips — the reverse of what the memos are for.
+4. **Metal is ~6× slower than CoreGraphics in the bake on the simulator** (every row above), even though CoreGraphics
+   grades in Swift (the graded layer is 0.92 s of a 1.2 s CoreGraphics composite: 74 ms with the band alone, 990 ms with
+   the graded layer added — `testWhereOneFramesBakeGoes`, MEASURED). **Simulator only**: its Metal is the Mac's GPU
+   through the simulator's translation, and per-command-buffer cost is exactly what that inflates. The iPad picks Metal
+   for this scene (`prefersGPUCompositing`: any grade). **Do not move the backend choice on this number** — measure the
+   chunk price on the device first (39.3, step 1's gate).
+5. **Invalidation is already exact.** A dirtied frame whose key did not move costs a mint and a `contains` (show again:
+   0 composites); six frames with one picture are one composite and one file (hide the mover: 1 baked, 5 deduped). The
+   one cost left in it: **a dedupe-only pass took 3.5–3.8 s for six frames** with 1–5 ms of mints — unattributed by
+   the trace; the dedupe arm still decodes the frame for the ring when it is near the playhead (`store.read`, ~70 ms at
+   5000²) and R3 runs at utility QoS on a loaded Mac. A lead, not a finding.
+6. **Walks repeat between frames.** One stroke on a hold re-walked 27 (Metal) / 54 (CoreGraphics) times for six
+   frames, and hiding the graded layer 109 times on CoreGraphics: in R3, a strip whose leaf picture was evicted (190's
+   fix A, which pins them for answers only) or never fit walks that leaf into its own band (`rasterizeUncached`'s
+   `pictureFits`), once per strip.
+
+### 39.2 Where one frame goes, and what the frames share — MEASURED (`testWhereOneFramesBakeGoes`, `…WhatTheFramesShare…`)
+
+| piece | figure |
+|---|---|
+| cold walk, each layer (CoreGraphics run, 17 % idle) | band 90 ms, graded 27 ms, **heavy 1.88 s and 2.66 s**, mover 6 ms — all five 4.66 s |
+| composite, pictures standing, 7-strip plan (CoreGraphics) | 1.20 s; band alone 74 ms; + graded 990 ms; + both heavy 940–1,043 ms |
+| composite outside R3, Metal (`…FramesShare…`, six frames) | 3.1–3.7 s warm, 6.5–7.5 s with a walk |
+| copy to file layout / LZ4 encode / encode + write / decode full level | 62 / 40 / 49 / 70 ms — 16.4 MB a frame, 6.1× (scribbles; §10's cel art is 54–73×) |
+| 512² tiles identical to the previous frame | **96 of 100** (256²: 98.5 %, 128²: 99.1 %) |
+| distinct 512² tiles over the six frames | **118 of 600** |
+| disk: six files / full level / full level with tiles stored once by content | 98.7 MB / 84.0 MB / **15.7 MB** (half level 14.6 MB, not deduped) |
+| a band re-composited over its rows only (200, 512, 1024 rows; Metal) | **8.6 ms, 1,844 ms, 317 ms** against 3,261 ms whole — **byte-exact** every time |
+| one 512² tile, x and y both cut | **10.5–22.7 ms**, one take 2,634 ms — **byte-exact** every time |
+| the still scene alone (mover hidden) / a frame of one picture + the mover / the whole frame | **2.49 s / 1.03 s / 3.26 s** |
+
+The 1.8–2.6 s outliers in the band and tile rows are unattributed (no walk count in that step; a re-walk of an
+evicted picture fits them, INFERRED). The floor is the point: **a region costs its area when its leaves stand**, and
+it is exact on this scene (HSV has no reach; `StripedCompositor.apron` is 0 here).
+
+### 39.3 The wins, ranked by measured cost against benefit
+
+Every one touches the baker or the compositor, so each **merges after TODO 190** and passes AGENTS.md bar 7's timed
+sweep. "Can build now" below means it can be built in a worktree in parallel; "waits" means it should not be started.
+
+1. **Plan strips against the room that is really free — and keep the frame's pictures for its strips.** *Saves:* the
+   80-strip plan becomes the cold plan's ~10 (INFERRED from 39.1 item 3; ~8× fewer chunk composites, so the R3 Metal
+   frame from ~12 s toward ~1.5 s, and the CoreGraphics frame from ~2 s toward ~0.3 s), and the per-strip re-walks of
+   item 6 go with the pin. *Disk:* none. *Memory:* none new — the strips are sized to what is actually free, and the
+   pinned pictures are the memos the frame already uses. *Traps:* subtract only the leaves that are **not** standing
+   (`StripedCompositor.coldLeafCount` already counts them); a pinned memo cannot be evicted for the strip's peak, so
+   the plan must count it held (it is, once item 3's double charge is gone); masks still resolve per strip.
+   *Code:* `FrameBaker.stripBudget` (one term), R3's use of 190's `VectorRenderCache.pinning` around `assemble`; adds
+   ~10 lines, deletes the double charge. *Verdict:* **build first, right after 190 merges; small.** Gate: the bench's
+   cold-bake and one-frame rows, then `tools/ab-ipad` base vs branch on the iPad — which also answers 39.1 item 4.
+2. **Re-bake only the damaged tiles of a frame (b), and store a tile once by content (c).** *Saves:* an edit on the
+   mover is ~4 tiles of 100: ~0.1 s against 1.1 s (CoreGraphics) / 12.2 s (Metal) for the frame (INFERRED from the
+   10.5–22.7 ms tile); a stroke on a hold is a few tiles on each frame of the span; hiding a small layer is its ink's
+   tiles. Disk: the six-frame scene's full level from 84.0 MB to **15.7 MB (5.4×)**, and the store's ceiling holds
+   ~5× more frames before it evicts and re-bakes. *Memory:* none. *Traps:* the damage rect must be the union of every
+   changed node's ink **plus the apron of every effect above it** (`StripedCompositor.apron`; Outline/Sobel/Bloom
+   reach); a grade or blend above the damage is per-pixel, so it is exact inside the rect (MEASURED exact here); a mask
+   whose source changed damages its whole coverage; an in-between or a keyframed transform damages its old and new
+   bounds; the §3.8 trap — `PixelOps.RasterizeKey`, `MaskResolver.CacheKey` and `UploadCache.Key` are keyed on buffer
+   size, so two equal-sized tile windows collide unless the window's origin is in the key (`UploadCache.Key.window`
+   is; check the other two); the old file must still be on disk (else the whole frame). *Code:* this is VIEWPORT_RENDER
+   V6's per-tile frame bake and V1's content-keyed `TileStore` in all but name — building it on BakeFile v2 now would
+   be the second tiling the brief forbids. *Verdict:* **waits for the viewport design: lands as V6 on V1's tiles**;
+   the bench's band and tile rows are its exactness and price pins.
+3. **The still scene, composited once a span (a).** *Saves:* a frame becomes one picture + the mover, **1.03 s against
+   3.26 s** (MEASURED proxy, Metal outside R3); a six-frame span from 19.6 s to 2.49 + 6 × 1.03 = 8.7 s (INFERRED,
+   2.2×). *Memory/disk:* one frame-sized picture per still run (95 MiB at 5000²) — kept as a bake file (16 MB, 70 ms to
+   decode), not in memory. *Traps:* the run must be a **prefix** of the walk (everything below the first node that
+   changes in the span); a grade, a non-Normal blend or a mask **above** the changing node reads the backdrop and
+   cannot reuse it; a changing node inside the folder breaks the folder's prefix at that node; in-betweens and
+   keyframed transforms change every frame, so the prefix ends below them; the cached prefix is a picture keyed by
+   its subtree's content (the §3.8 trap again — never by size). *Code:* reuses `ChunkedCompositor`'s carried
+   accumulator (a synthetic leaf) and `FrameBakeKey`'s digest restricted to the prefix; adds a prefix lookup to the
+   bake; deletes nothing. *Verdict:* **waits — after 1 and with 2 in view**: once 1 lands and 2 makes a mover edit a
+   few tiles, the prefix only pays on a cold span bake. Re-measure after step 1 before building it.
+4. **The dedupe pass (39.1 item 5).** *Saves:* up to ~0.6 s a frame on every edit that leaves frames' keys unchanged
+   (an Undo back, a show-again). *Code:* none until attributed. *Verdict:* **can start now — a diagnosis**, not a
+   change: add the ring decode and the R3 queue wait to the bake trace and read one run.
+5. **Effects over their input's coverage only (d).** *Saves:* the CoreGraphics grade is ~0.9 s a 5000² frame over the
+   whole canvas, where the graded layer's ink covers ~2 % of it (EFFECT_BACKDROP §2.4: a vector layer's effect grades
+   through its own coverage, so the rest of the mix is the backdrop unchanged). But the iPad grades on Metal, where the
+   grade is one dispatch per chunk and is not separable from item 2's per-chunk price on the simulator. *Code:*
+   `CoreGraphicsCompositor.grade` / the Metal mix bounded to the coverage rect plus the apron. *Verdict:* **waits —
+   after 1, and only if the device run shows the grade's share is real**; CoreGraphics is the oracle and the fallback.
+6. **Tighter invalidation (e).** Nothing to build: 39.1 item 5 — the sweep over-marks on purpose (its tiers 2 and 3)
+   and the key makes every over-marked frame a mint and a `contains`.
+
+7. **A single-colour tile stored as its colour (g).** The owner: *"animation is a lot of cel shading … on 16k canvas
+   most of it is probably going to be just white."* *Saves:* mostly **decode time**, not bytes — LZ4 decodes a run at
+   ~0.85 ms per 1 MiB tile where a fill takes ~0.01 ms (39.4), so the 5000² cel-art frame's full-level decode goes from
+   43.8 ms to ~9 ms (INFERRED: 43.8 − 35.0 + 0.45), and a 16k board's from ~0.7 s to ~10 ms for its 820 white tiles
+   (INFERRED from the same per-tile figures); bytes saved are ~4 KB a tile (LZ4 tops out near 255:1, INFERRED) — ~3 MB on
+   that board. The compositor filling instead of reading or uploading a tile is the larger, later half (INFERRED; it
+   needs readers that ask for tiles — VIEWPORT_RENDER V2). **On the Test1-shaped bench it saves nothing: no 512² tile
+   is one colour** (the scribbles cross every one; 22.5 % of tile rows are). *Disk/memory:* a colour instead of a
+   payload. *Traps:* "uniform" is exact byte equality on premultiplied BGRA (transparent and paper are two different
+   colours); the half level of a uniform tile is the same colour, so it is derived, not stored. *Code:* one directory
+   entry kind (colour, no payload) in the tile codec, read by decode as a fill — VIEWPORT_RENDER §2.1 already names it
+   for the tile store, so it is **one scheme**, not a second. *Verdict:* **waits for V1 and lands in it** (V1 extracts
+   BakeFile's codec into `Engine/Tiles/`; this is a small part of that step, byte-identical otherwise).
+8. **A stronger codec than LZ4 (h).** *Bytes (exact, per 512² tile as stored):* on §10's painted fixture LZ4 is 1.5×;
+   LZBITMAP **3.1×**, LZFSE 3.8×, ZLIB 4.0×, LZMA 6.0× (5000²). *Decode (Mac, 39.4):* LZBITMAP is the only one that
+   is both smaller **and faster** on painted (27 ms against LZ4's 79 ms at 5000²; 4.2 against 13.3 at 2048²) — LZFSE
+   decodes at LZ4's speed there (76 ms) and ZLIB/LZMA are 2–7× slower, outside the 41.6 ms play interval. On cel art
+   LZBITMAP is ~15 % larger than LZ4 and decodes in half the time; LZFSE is 2.4× smaller and decodes in 3 ms. *Encode:*
+   LZBITMAP 2.4–15× LZ4's (80–544 ms a 5000² frame here); after step 1 makes a frame ~0.3–1.5 s to composite (INFERRED),
+   that is a real share of the bake, cut by encoding tiles across cores. *Availability:* LZBITMAP is buffer-API only, iOS
+   15+ (the target is 26.5), which is all the per-tile codec uses. *Recommendation:* **LZBITMAP, if the iPad confirms the
+   decode** — the Mac's LZ4 decode matched §10.2's iPad figures within ~20 % (13.3 vs 15.7 ms painted 2048², 2.6 vs 2.3
+   cel art), so INFERRED inside budget on the device, but the gate is a device run of these four fixtures. One codec for
+   every tile (plus 7's colour), not a per-tile choice. *Verdict:* **the device measurement can start now** (a bench, no
+   app code); **adopting it waits for V1** (the codec lives in `Engine/Tiles/` from then; the bake store is a cache, so old
+   files re-bake rather than migrate).
+
+### 39.4 Single-colour tiles and codecs — MEASURED (Mac, `swiftc -O` probe; Mac 1–22 % idle, so times are ±2×; bytes exact)
+
+Per 512² tile, as BakeFile v2 stores them; decode is the best of three per tile; "uniform" is byte equality. The painted
+fixture is §10's byte for byte (LZ4 11.1 MB per tile against §10.1's 11.3 MB whole-frame at 2048², as it should be);
+cel art is §10's palette regions with CoreGraphics outlines; the bench is `BakeCostBench`'s scene redrawn with
+CoreGraphics lines (25× under LZ4 against the app's real 6.1×, so its *bytes* are optimistic; its tile counts are
+geometry); the board is 16384² paper with 24 sketch clusters (~8 % ink).
+
+| fixture | uniform 512² tiles | uniform tile rows | LZ4 B / decode | LZBITMAP | LZFSE | ZLIB | LZMA |
+|---|---|---|---|---|---|---|---|
+| painted 2048² | 0 / 16 | 0 % | 11,123,019 / 13.3 ms | 6,196,638 / **4.2 ms** | 5,323,105 / 14.8 ms | 5,110,871 / 29.4 ms | 3,226,856 / 139 ms |
+| cel art 2048² | 0 / 16 | 33.0 % | 162,098 / 2.6 ms | 166,239 / 3.3 ms | 95,097 / 0.8 ms | 114,847 / 6.8 ms | 45,072 / 4.3 ms |
+| bench 5000² | **0 / 100** | 22.5 % | 3,989,078 / 19.9 ms | 3,187,328 / 28.6 ms | 2,241,269 / 11.0 ms | 2,336,489 / 35.4 ms | 1,603,876 / 76 ms |
+| painted 5000² | 0 / 100 | 0 % | 65,915,932 / 79.4 ms | 32,639,260 / **27.2 ms** | 26,005,558 / 76.4 ms | 24,893,931 / 148 ms | 16,596,216 / 587 ms |
+| cel art 5000² | **41 / 100** | 62.8 % | 635,981 / 43.8 ms | 733,155 / 19.9 ms | 267,889 / 3.1 ms | 343,217 / 37.8 ms | 108,308 / 15.6 ms |
+| board 16384² | **820 / 1,024** | 87.0 % | — | — | — | — | — |
+
+Encode, 5000² painted / cel art: LZ4 228 / 5.5 ms, LZBITMAP 544 / 80, LZFSE 998 / 256, ZLIB 2,981 / 236, LZMA 35,133 /
+1,249. **The cel-art row is (g)'s case:** of LZ4's 43.8 ms, **35.0 ms is the 41 uniform tiles**, which `memset_pattern4`
+fills in **0.45 ms**. LZ4 is quick on a short match and slow on a megabyte-long run; LZFSE's 3.1 ms on the same frame is
+that difference too.
+
+**Recommended order:** 1 (after 190; with the iPad A/B) → re-run this bench → 4 (diagnosis, any time) and 8's device
+decode run (any time) → 7 and, if the device confirms it, 8's codec, both inside viewport V1 → 2 as V6 on V1 → 3 only
+if a cold span bake still matters after 1 and 2 → 5 only on device evidence.

@@ -77,9 +77,19 @@ only the mover per frame; an area that does not change between two frames is not
 speed is the agent's call: the bake cache is temporary, but several GB on the iPad matters. *"And if there are other
 performance easy wins elsewhere you can work on them too. Just remember solid clean no bloat architecture is a
 priority."* Already built (RENDER.md): content-addressed frame store, so a hold is one file; a 512 MiB store ceiling;
-the live pair keeps below/above for the active layer. Step 1: a measured survey (where a bake's and an edit's time goes on
-a Test1-shaped scene), ranked into PERFORMANCE.md with a parallel/wait verdict per win; code that touches the baker or
-compositor sits on TODO 190's merge and passes the timed sweep (bar 7).
+the live pair keeps below/above for the active layer. Survey done Dec 6 (PERFORMANCE.md §39, `BakeCostBench`):
+compositing is 90–95 % of every bake, disk 1.5–3 %; the R3 bake runs ~80 strips a frame because `stripBudget` charges
+standing pictures twice. **Steps, in order** (each after TODO 190 merges, each passing bar 7's timed sweep):
+(1) plan strips against the room really free and pin the frame's pictures across its strips — small; gate the bench's
+bake rows and `tools/ab-ipad` on the iPad (which also prices Metal's chunk on the device); re-run the bench;
+(2) attribute the 0.6 s a frame a dedupe-only pass costs — a diagnosis, can start any time; (3) damaged-tile re-bake and
+tiles stored once by content — as VIEWPORT_RENDER V6 on V1's tiles, not before; (4) the still scene composited once a
+span — only if a cold span bake still matters after (1) and (3); (5) effects bounded to their coverage — only on
+device evidence. Owner, Dec 6: *"animation is a lot of cel shading … on 16k canvas … most of it is probably going to be
+just white. This also applies to baked frames too."* — §39 items 7–8: a single-colour tile stored as its colour (cel
+art 5000²: 41 % of tiles, 35 of LZ4's 44 ms decode; a 16k board 80 %; Test1-shaped scribbles 0 %) lands inside
+VIEWPORT_RENDER V1; LZBITMAP (2× smaller and ~3× faster to decode than LZ4 on painted content, Mac) needs an iPad
+decode run first — that run can start any time, adoption is in V1.
 
 **Owner, Dec 6 — TODO 193, a small profiler in the perf HUD:** *"in the small tab that when clicked shows fps, it could
 be beneficial to show a little profiler, like memory usage etc."* `PerfHUD` (speedometer toggle at the rail's head) shows
