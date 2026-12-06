@@ -9,6 +9,15 @@ MEASURED Dec 6 by the Puppet P5 bench (Release, iPad 9 simulator, 5000², Mac lo
 main, its set-down 40–104 ms, and the vector commit re-mapping points on main 14–16 ms. Not Puppet's code, and older
 than the scheduler; each breaks SCHEDULER.md rule 1 (main never does canvas-sized work). Next: move each onto its lane
 the way Liquify's lift moved (`whenHeldEditsLand`), timed in the sweep (AGENTS.md bar 7).
+## PerfBaselineTests' gallery-leave test sees the cel walk on one thread under load — December6
+
+`testWhatLeavingToTheGalleryCosts` asserts `encodeThreads > 1`. The Dec 6 batched Release fast tier, on main 1cb8f3a6 plus
+the type-check split, saw 1 at 0.1 % CPU idle. This was the run's only failure: 6095 of 6100 passed, 4 skipped. Run
+alone twice at 0.1–0.3 % idle, it passed both times. `concurrentPerform` can keep every iteration on the calling thread
+when no core is free. The assertion measures the machine, not the code. The fix would be one of two: assert the walk
+*may* fan out (it is dispatched through `concurrentPerform`/`Scheduler.fanOut`), or make the thread count a perf
+figure, not a pass/fail.
+
 ## Two live pairs draw the wrong picture, which keeps one-tap edits waiting for the bake — December6
 Found on TODO 190 by asking the live pair for an edit the bake has not caught up with (the `pairWaitsForTheBake` gate in
 `CanvasView.updateSandwich` let through while the bake held no picture of the document as it is now — reverted, so
