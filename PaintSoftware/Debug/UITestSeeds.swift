@@ -517,6 +517,8 @@ enum UITestSeeds {
         static let bandY: CGFloat = 0.5
         static let bandWidth: CGFloat = 0.06
         static let postX: CGFloat = 0.38
+        /// The lower heavy layer's green mark across the band — what shows that layer is drawn.
+        static let markX: CGFloat = 0.5
     }
 
     /// **TODO 190's scene: the owner's Test1 as his Dec 5 recording holds it** — `-uiTestSeedHideScene`.
@@ -530,7 +532,8 @@ enum UITestSeeds {
     ///
     /// What it shows: the band under the post is blue when the stack is in order and red when the
     /// active layer is drawn over the layers above it (TODO 20); the band under the grade is red once
-    /// the graded layer is hidden, its hue turned when it is shown.
+    /// the graded layer is hidden, its hue turned when it is shown; the band under the lower heavy
+    /// layer's green mark is green while that layer is drawn.
     static func seedHideSceneIfRequested(into canvasManager: CanvasManager) {
         guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedHideScene"),
               let size = canvasManager.canvasSize, let folder = canvasManager.addFolder(name: "Folder") else { return }
@@ -577,6 +580,8 @@ enum UITestSeeds {
                     strokes = [line([at(0.12, HideScene.bandY), at(0.26, HideScene.bandY)], grey, width: band * 2)]
                 case HideScene.gradedLayer + 1:
                     strokes = scribbles(HideScene.upperStrokes * 2 / 5)
+                    strokes.append(line([at(HideScene.markX, HideScene.bandY - 0.1), at(HideScene.markX, HideScene.bandY + 0.1)],
+                                        CodableColor(red: 0, green: 0.8, blue: 0, alpha: 1), width: band / 2))
                 default:
                     strokes = scribbles(HideScene.upperStrokes * 3 / 5)
                     strokes.append(line([at(HideScene.postX, HideScene.bandY - 0.1), at(HideScene.postX, HideScene.bandY + 0.1)],
