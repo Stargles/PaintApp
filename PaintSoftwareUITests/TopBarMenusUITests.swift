@@ -338,13 +338,15 @@ final class TopBarMenusUITests: PaintUITestCase {
     }
 
     /// One orientation per test, turned before the canvas is made (as the landscape tests do): a second
-    /// launch in one test never turned. The window's own shape is asserted, so a turn that does not land
+    /// launch in one test never turned. The screen's own shape is asserted, so a turn that does not land
     /// cannot pass as a landscape run.
     private func assertThePerfHUDReadoutSitsRightOfTheRail(_ orientation: UIDeviceOrientation, _ name: String) throws {
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: orientation), "\(name): the editor opens")
         let window = app.windows.firstMatch.frame
-        XCTAssertEqual(window.width > window.height, orientation.isLandscape, "\(name): the window is \(window)")
+        // The shape is read from the pixels on the glass: the window's own frame stays in portrait terms.
+        let glass = XCUIScreen.main.screenshot().image.size
+        XCTAssertEqual(glass.width > glass.height, orientation.isLandscape, "\(name): the screen is \(glass)")
         let toggle = app.buttons["perfHUD.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         toggle.tap()
