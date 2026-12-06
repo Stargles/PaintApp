@@ -9,9 +9,11 @@
 //   metal            E4: the csp sheet through the Metal backend beside E2's (q12-csp-e2-vs-e4.png, the two sheets
 //                    and an amplified difference), with each cell's parity and timing printed. Run from the
 //                    repository root: the shaders are compiled from PaintSoftware/Engine3D/Metal/Engine3D.metal
+//   handfit          H2: hands photographed synthetically (21 noisy points) and fitted by HandFit, each beside
+//                    its source — from the photo's camera with the points, and from the side
 //
 //   swiftc -O -parse-as-library $(find PaintSoftware/Engine3D -name '*.swift' ! -name 'MetalRenderJob.swift') \
-//     tools/figure3d-pictures.swift -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig|hands|csp|metal]
+//     tools/figure3d-pictures.swift -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig|hands|csp|metal|handfit]
 
 import CoreGraphics
 import CoreText
@@ -38,6 +40,7 @@ struct Figure3DPictures {
         case "hands": try handPresets(folder)
         case "csp": try clipStudioLook(folder)
         case "metal": try clipStudioLookThroughMetal(folder)
+        case "handfit": try handFits(folder)
         default: try looksAndStyles(folder)
         }
     }
@@ -381,6 +384,121 @@ struct Figure3DPictures {
             }
         }
         return notes.isEmpty ? "(no limit reached)" : "at limits: " + notes.joined(separator: " ")
+    }
+
+    // MARK: H2 — the hand from 21 points
+
+    /// FIGURE_3D H2: a few hands posed, photographed as a recognizer would report them (21 points, noise of
+    /// 0.001 image heights, a 4:3 photo whose focal length is one image height) and fitted by `HandFit`.
+    /// Each row: the source and the fit from the photo's camera — the photo's points red, the fit's joints
+    /// blue — then both from the side, where depth shows.
+    static func handFits(_ folder: URL) throws {
+        typealias E = Engine3D
+        let size = Mannequin.Body.man.proportions.hand, aspect = canvas.width / canvas.height
+        let material = Mannequin.Style.twoTone.material(lineWidth: 2.5)
+        var seeded = UInt64(11)
+        func uniform(_ range: ClosedRange<Float>) -> Float {
+            seeded = seeded &* 6364136223846793005 &+ 1442695040888963407
+            return range.lowerBound + Float(seeded >> 40) / Float(1 << 24) * (range.upperBound - range.lowerBound)
+        }
+        func gaussian() -> Float { (-2 * log(max(uniform(0...1), 1e-7))).squareRoot() * cos(2 * .pi * uniform(0...1)) }
+        struct Case { var label: String; var side: Content3D.Side; var angles: [E.JointAngles]; var rotation: E.Quat; var lowIndex = false }
+        func shape(_ preset: Hand.Preset, _ side: Content3D.Side) -> [E.JointAngles] {
+            let named = Hand.Shape(preset).angles(side)
+            return Hand.skeleton(size, side).joints.map { named[$0.name] ?? .zero }
+        }
+        func random(_ side: Content3D.Side) -> [E.JointAngles] {
+            let skeleton = Hand.skeleton(size, side)
+            func value(_ l: E.AxisLimit) -> Float { if case .range(let a, let b) = l, a < b { return uniform(a...b) }; return 0 }
+            var a = skeleton.joints.enumerated().map { i, j in i == 0 ? E.JointAngles.zero : E.JointAngles(bend: value(j.limits.bend), side: value(j.limits.side)) }
+            for f in Hand.Finger.allCases where f != .thumb {
+                let pip = skeleton.index(named: Hand.joint(f, 2, side))!, dip = skeleton.index(named: Hand.joint(f, 3, side))!
+                a[dip].bend = skeleton.joints[dip].limits.bend.clamp(a[pip].bend * 2 / 3 + uniform(-10...10))
+            }
+            return a
+        }
+        let turn = { (yaw: Float, pitch: Float, roll: Float) in E.Quat.yawPitchRoll(yaw, pitch, roll) }
+        let cases = [
+            Case(label: "grip, left, thumb side", side: .left, angles: shape(.grip, .left), rotation: turn(35, -20, 160)),
+            Case(label: "point, right, palm toward the camera", side: .right, angles: shape(.point, .right), rotation: turn(-80, 10, 175)),
+            Case(label: "random legal pose, left", side: .left, angles: random(.left), rotation: turn(-30, 25, 150)),
+            Case(label: "random legal pose, right", side: .right, angles: random(.right), rotation: turn(120, -15, -160)),
+            Case(label: "fist, right; the index tip below the floor", side: .right, angles: shape(.fist, .right), rotation: turn(20, 0, 170), lowIndex: true),
+        ]
+        var images = [CGImage](), labels = [String]()
+        for (n, c) in cases.enumerated() {
+            let skeleton = Hand.skeleton(size, c.side), layout = Hand.layout(size, c.side, wrist: .zero, parent: nil)
+            func joints(_ angles: [E.JointAngles]) -> [E.Vec3] {
+                let model = skeleton.forwardKinematics(angles)
+                var points = [model[0].transformPoint(.zero)]
+                for f in Hand.Finger.allCases {
+                    let ids = (1...3).map { skeleton.index(named: Hand.joint(f, $0, c.side))! }
+                    points += ids.map { model[$0].transformPoint(.zero) }
+                    let d = layout[ids[2]]
+                    points.append(model[ids[2]].transformPoint(E.Vec3(0, E.length(d.end - d.frame.transformPoint(.zero)), 0)))
+                }
+                return points
+            }
+            let source = joints(c.angles)
+            let position = E.Vec3(0, 0, -0.45) - c.rotation.rotate(source[HandFit.landmark(.middle, 0)])
+            func image(_ p: E.Vec3, _ rotation: E.Quat, _ at: E.Vec3) -> E.Vec2 {
+                let q = rotation.rotate(p) + at
+                return E.Vec2(q.x, q.y) / -q.z
+            }
+            var observation = HandObservation(
+                points: source.map { let u = image($0, c.rotation, position); return E.Vec2((u.x + 0.001 * gaussian()) / aspect + 0.5, u.y + 0.001 * gaussian() + 0.5) },
+                confidence: Array(repeating: 0.9, count: 21), chirality: c.side, imageAspect: aspect, focalLength: 1)
+            if c.lowIndex { observation.confidence[HandFit.landmark(.index, 3)] = 0.1 }
+            guard let fit = HandFit.fit(observation, size: size) else { print("no fit:", c.label); continue }
+            let errors = (1..<16).map { i -> Float in
+                let a = c.angles[i].rotation, b = fit.angles[i].rotation
+                return 2 * acos(min(abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w), 1)) * 180 / .pi
+            }
+            let fitted = joints(fit.angles).map { image($0, fit.rotation, fit.position) }
+            let meshes = [Hand.meshID(size, c.side, blocky: false): Hand.mesh(size, c.side, blocky: false)]
+            func render(_ angles: [E.JointAngles], _ placement: E.Placement, yaw: Float, dots: [(E.Vec2, CGColor)]) throws -> CGImage {
+                let camera = E.Camera(pivot: E.Vec3(0, 0, -0.45), yaw: yaw, pitch: 0, distance: 0.45, lens: 24)
+                let nodes = [E.Node(id: E.NodeID("cam"), camera: camera),
+                             E.Node(id: E.NodeID("sun"), light: .sun(E.Light.Sun(azimuth: -40, elevation: 40))),
+                             E.Node(id: E.NodeID("amb"), light: .ambient(E.Light.Ambient(strength: 0.35))),
+                             E.Node(id: E.NodeID("hand"), placement: placement,
+                                    meshes: [E.MeshInstance(mesh: Hand.meshID(size, c.side, blocky: false), material: material, skin: E.NodeID("hand"))],
+                                    skeleton: E.SkeletonInstance(skeleton: skeleton, pose: angles))]
+                let scene = E.Scene(nodes: nodes, camera: E.NodeID("cam"))
+                let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
+                let picture = onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false }))
+                let context = CGContext(data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+                for (u, colour) in dots {
+                    context.setFillColor(colour)
+                    let x = CGFloat((u.x / aspect + 0.5) * canvas.width), y = CGFloat((u.y + 0.5) * canvas.height)
+                    context.fillEllipse(in: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
+                }
+                return context.makeImage()!
+            }
+            let red = CGColor(red: 0.9, green: 0.1, blue: 0.1, alpha: 1), blue = CGColor(red: 0.1, green: 0.3, blue: 0.95, alpha: 1)
+            let photo = observation.points.enumerated().filter { observation.confidence[$0.offset] >= HandFit.confidenceFloor }
+                .map { (E.Vec2(($0.element.x - 0.5) * aspect, $0.element.y - 0.5), red) }
+            let sourcePlacement = E.Placement(position: position, rotation: c.rotation)
+            let row = [try render(c.angles, sourcePlacement, yaw: 0, dots: photo),
+                       try render(fit.angles, fit.placement, yaw: 0, dots: photo + fitted.map { ($0, blue) }),
+                       try render(c.angles, sourcePlacement, yaw: 90, dots: []),
+                       try render(fit.angles, fit.placement, yaw: 90, dots: [])]
+            let summary = String(format: "worst joint %.1f°, mean %.1f°", errors.max()!, errors.reduce(0, +) / 15)
+            for (k, image) in row.enumerated() {
+                let file = "h2-\(n + 1)-\(["source", "fit", "source-side", "fit-side"][k]).png"
+                try write(image, to: folder.appendingPathComponent(file))
+                images.append(image)
+            }
+            labels += ["\(n + 1). \(c.label) — source, photo's points",
+                       "fit (\(fit.side.rawValue)\(fit.relaxed.isEmpty ? "" : ", relaxed: " + fit.relaxed.map(\.rawValue).joined(separator: ","))) — \(summary)",
+                       "source from the side", "fit from the side"]
+            print(c.label, summary, String(format: "error %.4f palm lengths", fit.error))
+        }
+        try write(grid(images, labels: labels, columns: 4,
+                       title: "H2 — HandFit: synthetic photos (red points) and the fitted hand (blue joints); right, both from the side"),
+                  to: folder.appendingPathComponent("h2-contact-sheet.png"))
     }
 
     static func text(_ string: String, at point: CGPoint, size: CGFloat, in context: CGContext) {

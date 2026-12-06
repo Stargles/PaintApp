@@ -198,6 +198,18 @@ nonisolated extension Engine3D {
 
         static let identity = Placement()
 
+        init(position: Vec3 = .zero, yaw: Float = 0, pitch: Float = 0, roll: Float = 0, scale: Float = 1) {
+            self.position = position; self.yaw = yaw; self.pitch = pitch; self.roll = roll; self.scale = scale
+        }
+
+        /// The placement whose turn is `rotation`: its yaw, pitch and roll read off `Ry · Rx · Rz`.
+        init(position: Vec3, rotation: Quat, scale: Float = 1) {
+            let m = rotation.matrix
+            let degrees: (Float) -> Float = { $0 * 180 / .pi }
+            self.init(position: position, yaw: degrees(atan2(m.c2.x, m.c2.z)), pitch: degrees(asin(min(max(-m.c2.y, -1), 1))),
+                      roll: degrees(atan2(m.c0.y, m.c1.y)), scale: scale)
+        }
+
         var matrix: Mat4 {
             Mat4.translation(position) * Quat.yawPitchRoll(yaw, pitch, roll).matrix * Mat4.scale(scale)
         }

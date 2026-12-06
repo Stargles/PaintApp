@@ -34,6 +34,18 @@ final class Engine3DMathLogicTests: XCTestCase {
         assertNear(p.matrix.transformPoint(E.Vec3(1, 0, 0)), E.Vec3(3, 2, 3), accuracy: 1e-5)
     }
 
+    /// A placement made from a turn turns as that turn does: yaw, pitch and roll read back off it, for
+    /// turns all round, pitched past either pole's side.
+    func testAPlacementFromATurnTurnsAsIt() {
+        for (axis, degrees) in [(E.Vec3(1, 2, 3), Float(40)), (E.Vec3(-1, 0.2, 0.5), 170), (E.Vec3(0, 0, 1), -95), (E.Vec3(1, 0, 0), 80)] {
+            let q = E.Quat(axis: axis, degrees: degrees)
+            let p = E.Placement(position: E.Vec3(1, -2, 0.5), rotation: q)
+            for v in [E.Vec3(1, 0, 0), E.Vec3(0, 1, 0), E.Vec3(0.3, -0.4, 2)] {
+                assertNear(p.matrix.transformPoint(v), q.rotate(v) + E.Vec3(1, -2, 0.5), accuracy: 1e-5, "\(axis) \(degrees)")
+            }
+        }
+    }
+
     func testInverseUndoesAPlacement() {
         let m = E.Placement(position: E.Vec3(-4, 0.5, 9), yaw: 33, pitch: -71, roll: 12, scale: 0.7).matrix
         for p in [E.Vec3(1, 2, 3), E.Vec3(-5, 0, 0.25)] {
