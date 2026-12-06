@@ -3053,3 +3053,46 @@ that difference too.
 **Recommended order:** 1 (after 190; with the iPad A/B) → re-run this bench → 4 (diagnosis, any time) and 8's device
 decode run (any time) → 7 and, if the device confirms it, 8's codec, both inside viewport V1 → 2 as V6 on V1 → 3 only
 if a cold span bake still matters after 1 and 2 → 5 only on device evidence.
+
+## 40. A one-tap stack edit on a Test1-sized scene — TODO 190 (2026-12-06)
+
+`HideSceneUITests`: 5000², the current frame's four leaves (the active red band, a vector layer graded HSV over its own
+ink, two heavy layers of ~4,142 and ~2,762 strokes with a green mark and a blue post), 16 edits timed from the tap to the
+first screenshot with the expected picture at four probes (*shown*) and to the bake bar clearing (*settled*). Release,
+the Mac's iPad 9 simulator (texture budget 201,326,592 B). Runs interleaved base `5e5bf15a` (pre-scheduler), main
+`aae8f869`, branch `tmp/dec5-hide` after the revert (`85f1803b`); CPU idle sampled at each start (the Mac is shared).
+**Shown, s (MEASURED); "never" = no right picture in 40 s (base: the wrong order, TODO 20).**
+
+| edit | base ×2 (0 %, 17 % idle) | main ×3 (64 %, 1 %, 56 %) | branch ×2 (63 %, 64 %) |
+|---|---|---|---|
+| select another layer / back | 0.52, 0.63 / 3.43, 3.42 | 0.55, 1.22, 0.60 / 0.46, 0.56, 0.40 | 0.63, 0.63 / 0.37, 0.32 |
+| hide a heavy layer / show | never ×2 / 0.61, 0.60 | 5.97, never, 4.08 / 0.38, never, 0.34 | 4.05, 3.64 / 0.41, 0.45 |
+| hide the grade / Undo / Redo / show | never / 0.66, 0.90 / never / 0.78, 0.98 | 3.02, never, 3.36 / 0.66, never, 0.66 / 0.75, never, 0.65 / 0.35, never, 0.32 | 4.35, 3.44 / 0.57, 0.65 / 0.75, 0.51 / 0.41, 0.41 |
+| opacity down / up | 5.85, never / 1.48, 2.37 | 10.86, 15.51, 10.08 / 0.69, never, 2.30 | 6.22, 5.80 / 2.50, 2.20 |
+| blend Multiply / Normal | never ×2 / 0.65, 0.77 | 16.86, 18.34, 10.27 / 0.82, 0.58, 0.52 | 9.76, 3.73 / 0.67, 0.58 |
+| effect off / its Undo | 0.64, 0.72 / 6.53, 4.86 | never, 18.65, 14.84 / 3.64, 4.16, 3.70 | 14.04, 15.97 / 3.86, 3.71 |
+| reorder / its Undo | never ×2 / 0.59, 0.70 | 14.32, 15.05, 13.58 / 0.65, 0.61, 0.54 | 16.48, 18.51 / 0.55, 0.55 |
+
+Read with the load: main's second run (1 % idle) is most of its "never"s. Both branch runs pass every picture and the
+pair bound; main's third fails it (a selection's pair walked 6 layer pictures for 4 leaves). **The branch is not faster
+than main on most edits** — what it removes is the wrong order and the re-walks; an edit after the budget took the
+hidden pair waits for the R3 bake on both (hide-grade 3.4–4.4 s, effect-off ~15 s, reorder 14–18 s).
+
+**Why one edit walked a layer 6–7 times (MEASURED, a trace since removed, Release, run7):** (A) the pair's striped
+composite (4 strips of 1,258 rows) asked the one budget for each strip's room, and the budget evicted the layer memos
+the strip before had walked (unpinned at rest) — one pair walked the 4,142-stroke layer twice (7.6 s) and another the
+2,762-stroke one twice (9.1 s); (B) a selection's pre-warm pair, stale, ran 7.0 s to its end in the R1 lane while the
+hide's pair queued behind it; (C) the pair was not rebuilt at all while any bake picture showed, so the edit waited for
+R3. A is fixed by pinning an answer's leaves for its length, B by cancelling a pair whose landing would show nothing.
+**Same-build A/B (Debug, sequential, idle not sampled — INFERRED comparable):** with C asked, hide-layer 5.21 s with the
+pins and 30.64 s without; C asked against not asked: hide-layer 5.21 / 18.66 s, hide-grade 10.14 / 16.14 s,
+opacity-down 8.49 / 19.52 s — but asking it showed two wrong live pictures (BUGS.md), so C is reverted.
+
+**What one edit still costs, against SCHEDULER.md's R1 (≤ 100 ms on the iPad 9):** with a pair, one walk of each layer
+whose memo R2/R3 evicted at rest (2.0–3.9 s a layer of ~3–4k strokes on this Mac) plus the composite (~1 s); without
+one, the frame's bake. Neither is near R1. Beyond the two live-picture fixes: keep the shown frame's leaf memos `.soon`
+at rest (~95 MiB each at 5000²; S5 holds three pictures at rest), and a GPU composite. The bake also retried frame 2
+twelve times (81 s of a core) before it landed (BUGS.md).
+**The install gate (Release, `tools/playcheck.sh`, GREEN, MEASURED Dec 6):** after its routine and a hide and show of a
+layer, 48 live pairs had walked 137 layer pictures (2.9 a pair for 5 layers; the gate asserts at most 5), the hide's
+bars settled in 1.1 s, app peak 1,137 MiB.

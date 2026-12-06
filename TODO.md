@@ -49,6 +49,19 @@ then shows the live pair with the active layer on top (TODO 20's symptom), and i
 layer stack) must present the right picture at R1 priority — fix it, and gate every one-tap stack edit on a Test1-sized
 scene with a measured edit-to-correct-picture time against the pre-scheduler build. TODO 20 is re-opened under it (the
 recording now has the stack). The sweep (18 (d)) must time edits, not only compare pictures.
+**State, Dec 6 (`tmp/dec5-hide`, not merged).** Done there: a hidden grade or blend no longer sends the hosts over the
+frame (`aa26f666`) and a plain active layer stays in the picture under the layers above (`c6a248f8`) — the wrong order;
+the live pair is an R1 job that R3 parks behind (`d1cf775d`); **a pair walks each layer once** — an answer pins the memos
+it reads for its length (`VectorRenderCache.pinning`): without it a hide's pair walked the 4,142-stroke layer once per
+strip, 30.6 s against 5.2 s (Debug); and **a stale pair is cancelled** when its landing would show nothing
+(`LivePairRebuild.isStale`). `HideSceneUITests` times all 16 one-tap stack edits (reorder included) and asserts every
+picture and ≤ 4 pair walks an edit. **Not done: the hide on the owner's scene still waits for the R3 bake** whenever
+the budget has taken the hidden pair (it is, at rest under a grade): asking the pair then put two wrong live pictures on
+screen (BUGS.md, "Two live pairs draw the wrong picture") and was reverted. Remaining cost per edit: the bake of the
+frame (3–25 s on the Mac simulator) or, with a pair, one walk of each layer whose memo R2/R3 evicted at rest (2–4 s at
+~4k strokes) plus the composite — not within SCHEDULER.md's R1 bound (100 ms on the iPad 9). Beyond the two live-picture
+fixes it needs the shown frame's layer memos kept `.soon` at rest (~95 MiB each at 5000², an owner question against S5's
+"three pictures at rest") or a GPU composite.
 
 **Owner, Dec 5 ~8 pm: *"the scheduler should not have any regressions and perform better … absolutely no more of this
 where i playtest for 5 minuites and find tens of bugs and regressions. NONE."*** AGENTS.md bar 7: no install without the
@@ -109,7 +122,7 @@ the log curve runs from there to the shorter side, for every stroke tool (one cu
 
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
-- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); installed on the iPad Dec 5 (`c7cbdde9`); the owner's first minute found TODO 190 (hide = 11 s); **40** steps 1–6 merged; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order re-opened under 190.
+- In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); installed on the iPad Dec 5 (`c7cbdde9`); the owner's first minute found TODO 190 (hide = 11 s; `tmp/dec5-hide`: wrong order fixed, pairs walk once, the hide still waits for the bake — see 190's state); **40** steps 1–6 merged; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order fixed on `tmp/dec5-hide` (owner to check on Test1).
 - **3b** raster fill then `saveFailed`, strokes lost (data loss) — re-check first, may already be fixed; small.
 - **Red UI tests**, so the full suite can go green before staging — medium. Of main's 35 (Dec 4 full run), **33 fixed**
   (`00cdcae0`, `395d4f64`): app bugs fixed — Select panel and colour wheels layout, the interpolation bar drew Reproject over
@@ -188,11 +201,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    from a build where it was right), fix the root cause, and add the missing test: cold start, two overlapping layers,
    select the lower one, assert the upper one's pixels are on top — at rest, mid-stroke and after the stroke lands, for
    vector and raster, on a frame that is baked and one that is not.
-   **Owner, Dec 3: it happens always, at rest**, as soon as the lower layer is selected; he saved a recording
-   (`recording-20261203-190159-…`, Test1) and *"stuff like that should be all in there … You should never ask questions
-   like these since the recording should cover them."* The recording has no layer stack (build 5870bc68; from this build on a recording holds it — `tools/recording-scene.py`). Plain layers are green on
-   main; an upper Multiply layer is red mid-stroke only (`LivePairCut.overHost`, b0d95791 — a separate bug, BUGS.md on
-   `tmp/dec3-order`). Next: read Test1's layer manifest from the iPad (read-only copy, orchestrator's call), reproduce.
+   **Owner, Dec 3: it happens always, at rest**, as soon as the lower layer is selected (`recording-20261203-190159-…`,
+   Test1). **Fixed on `tmp/dec5-hide` (TODO 190), not yet merged or checked by the owner.** Cause: with a grade or blend
+   above the active layer, the live cut went over the hosts (`LivePairCut.overHost`), the active layer's leaf was left out
+   of the one picture, and its host drew the whole committed layer over every layer above it — at rest, and in the 190
+   recording until the bake landed. `c6a248f8` keeps a plain active layer in the picture (its host draws only ink no
+   picture holds yet; `CanvasManager.leavesLeftOutOfThePicture`); `aa26f666` stops a hidden grade or blend from forcing
+   that cut (`needsCompositorOnCanvas`). Both mutation-checked by `SandwichLiveHostsLogicTests`; `HideSceneUITests`
+   (Test1-shaped, the active layer under a graded layer) reads zero wrong-order screens over every one-tap stack edit.
+   Not covered yet: a raster lower layer, and the mid-stroke case of the original ask on an unbaked frame. Next: the
+   owner's check on Test1 once installed.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
