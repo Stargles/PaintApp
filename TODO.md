@@ -443,10 +443,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     default power 100 %, lower power linear). **Dec 5:** on a vector layer the live picture during the drag is a pixel
     warp, crisp ink at lift — *"Fine as is"*. **Spec: [docs/LIQUIFY.md](docs/LIQUIFY.md)** (Dec 4). **L1–L3 merged Dec 5**
     (`52aa9f28`; integration `6bb6cf30`): `Engine/Warp/` (sparse warp map, GPU warp with a CPU oracle, point/vector
-    warp), the grab, and the real-time live lane with the lift off main. **L4–L6 code on `tmp/dec6-liq4`** (`feb2af83`;
-    tiled lift cancelled by Undo, `liquifyNeedsMemory`, the ring's proof, playcheck's grab); gates not yet run.
-    **Owner, Dec 6:** a stroke started while a raster lift is still computing is **drawn at once and lands after the
-    lift** — never refused (the branch refuses it; change that).
+    warp), the grab, and the real-time live lane with the lift off main. **L4–L6 built Dec 6 on `tmp/dec6-liq4`**
+    (LIQUIFY.md §8.3): tiled lift cancelled by Undo, `liquifyNeedsMemory`, the ring's proof, playcheck's grab, and the
+    owner's Dec 6 ruling — a raster stroke (brush or eraser) started while the lift computes is **drawn at once over
+    the Liquify and lands after it**; Undo takes the stroke, then the Liquify. **Owner question open:** a vector-layer
+    stroke or a second Liquify during the lift is still refused out loud — allow them too?
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. **Raster and vector** (raster pixels bend like Liquify; vector points move, staying crisp and
