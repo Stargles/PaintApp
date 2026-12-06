@@ -396,7 +396,12 @@ must merge first; L5 needs nothing else and can go any time.
   outcome, not `updateNibRing(at: nil)`.
 - **Playcheck (L6)**: a grab on the end point of frame 5's stroke; ink at the lift point, no new `liquify*` entry in
   `r1lateBy:`, and the routine's closing no-notice check covers `liquifyNeedsMemory`.
-- **Lift cost at 5000² — MEASURED**: FILL.
+- **Lift cost at 5000² — MEASURED under load** (Dec 6; Release, iPad 9 simulator on the Mac, CPU 38 → 23 % idle, swap
+  3.8 → 5.3 GB; `LiquifyBench.testTiledLiftAt5000Squared`, `TEST_RUNNER_PAINTAPP_BENCH=1`). An ordinary 170-dab
+  stroke (map 1097×301): warm median **101 ms** (79–130), the first lift 1,986 ms (first use). Cancelled before the
+  flatten 38.5 ms (the map), after the first tile 73.1 ms, so the whole-canvas flatten plus one tile is ≈ 35 ms — about
+  a third of the lift, not most of it, so it is left as is. A long stroke at 21 / 42 / 84 dabs: 53 / 69 / 112 ms warm.
+  Quiet-machine and iPad figures pending.
 
 ## 9. Test plan
 
