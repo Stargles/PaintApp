@@ -602,8 +602,10 @@
 		5505E531A4C147A1B53A63A5 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6258A2BEA5C4407C866913FC /* PaintSoftware/Engine3D/Content/Mannequin/MannequinPose.swift */; };
 		12746CF1493C44DD837B8341 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinShapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A8A702750C64B15ADB84F38 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinShapes.swift */; };
 		50899F3A767E4E629F0D2E4B /* PaintSoftware/Engine3D/Content/Mannequin/MannequinSkeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F472330A7FA46CABCFA2A8F /* PaintSoftware/Engine3D/Content/Mannequin/MannequinSkeleton.swift */; };
+		81FE5D99CC9C449D93E548A8 /* PaintSoftware/Engine3D/Core/Rig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA20C6A9E9F4AF68B430E90 /* PaintSoftware/Engine3D/Core/Rig.swift */; };
 		02F06DD29D234502ADCCF60F /* Engine3DCPURendererLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD71E9D04464A8CB66A0DF0 /* Engine3DCPURendererLogicTests.swift */; };
 		EBD0B08AEF7F4E2AA8E973DA /* MannequinLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */; };
+		0542B1B6FB154DD79DE90D3C /* Engine3DRigLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B03F37FFC7E14F7481DFA007 /* Engine3DRigLogicTests.swift */; };
 		526F5263C2B95D24E7C09473 /* PaintSoftware/Engine/Warp/WarpMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */; };
 		F773E806465F8444DEEF9D0C /* PaintSoftware/Engine/Warp/WarpThroughMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030BA58ADB70E7BD46D54403 /* PaintSoftware/Engine/Warp/WarpThroughMap.swift */; };
 		6077E4035A1F70AF41100470 /* PaintSoftware/Engine/Warp/LiquifyDabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FEB3544BF072B7E5129AF93 /* PaintSoftware/Engine/Warp/LiquifyDabs.swift */; };
@@ -1449,8 +1451,10 @@
 		6258A2BEA5C4407C866913FC /* PaintSoftware/Engine3D/Content/Mannequin/MannequinPose.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Mannequin/MannequinPose.swift; sourceTree = "<group>"; };
 		6A8A702750C64B15ADB84F38 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinShapes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Mannequin/MannequinShapes.swift; sourceTree = "<group>"; };
 		7F472330A7FA46CABCFA2A8F /* PaintSoftware/Engine3D/Content/Mannequin/MannequinSkeleton.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Mannequin/MannequinSkeleton.swift; sourceTree = "<group>"; };
+		4EA20C6A9E9F4AF68B430E90 /* PaintSoftware/Engine3D/Core/Rig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Core/Rig.swift; sourceTree = "<group>"; };
 		BCD71E9D04464A8CB66A0DF0 /* Engine3DCPURendererLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine3DCPURendererLogicTests.swift; sourceTree = "<group>"; };
 		D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MannequinLogicTests.swift; sourceTree = "<group>"; };
+		B03F37FFC7E14F7481DFA007 /* Engine3DRigLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine3DRigLogicTests.swift; sourceTree = "<group>"; };
 		0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/WarpMap.swift; sourceTree = "<group>"; };
 		030BA58ADB70E7BD46D54403 /* PaintSoftware/Engine/Warp/WarpThroughMap.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/WarpThroughMap.swift; sourceTree = "<group>"; };
 		7FEB3544BF072B7E5129AF93 /* PaintSoftware/Engine/Warp/LiquifyDabs.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Warp/LiquifyDabs.swift; sourceTree = "<group>"; };
@@ -2122,6 +2126,7 @@
 				44B4539950234464B691BF57 /* Engine3DSkinLogicTests.swift */,
 				BCD71E9D04464A8CB66A0DF0 /* Engine3DCPURendererLogicTests.swift */,
 				D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */,
+				B03F37FFC7E14F7481DFA007 /* Engine3DRigLogicTests.swift */,
 				F3C194B941A005A12A8C1B5E /* PuppetWarpLogicTests.swift */,
 				C21ACDEDF4235A70F0DEB9A6 /* PuppetRigLogicTests.swift */,
 				4A2E9C71A1E4FBF19D56A68A /* PuppetRasterLogicTests.swift */,
@@ -2295,6 +2300,7 @@
 				6258A2BEA5C4407C866913FC /* PaintSoftware/Engine3D/Content/Mannequin/MannequinPose.swift */,
 				6A8A702750C64B15ADB84F38 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinShapes.swift */,
 				7F472330A7FA46CABCFA2A8F /* PaintSoftware/Engine3D/Content/Mannequin/MannequinSkeleton.swift */,
+				4EA20C6A9E9F4AF68B430E90 /* PaintSoftware/Engine3D/Core/Rig.swift */,
 				0C80522F7D16E8CB188EC4F8 /* PaintSoftware/Engine/Warp/WarpMap.swift */,
 				030BA58ADB70E7BD46D54403 /* PaintSoftware/Engine/Warp/WarpThroughMap.swift */,
 				8C1A3D1C6DB960232E762DF8 /* PaintSoftware/Engine/CanvasFilter.swift */,
@@ -3499,8 +3505,10 @@
 				5505E531A4C147A1B53A63A5 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinPose.swift in Sources */,
 				12746CF1493C44DD837B8341 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinShapes.swift in Sources */,
 				50899F3A767E4E629F0D2E4B /* PaintSoftware/Engine3D/Content/Mannequin/MannequinSkeleton.swift in Sources */,
+				81FE5D99CC9C449D93E548A8 /* PaintSoftware/Engine3D/Core/Rig.swift in Sources */,
 				02F06DD29D234502ADCCF60F /* Engine3DCPURendererLogicTests.swift in Sources */,
 				EBD0B08AEF7F4E2AA8E973DA /* MannequinLogicTests.swift in Sources */,
+				0542B1B6FB154DD79DE90D3C /* Engine3DRigLogicTests.swift in Sources */,
 				E13BD76132B2E2C564326178 /* PuppetWarpLogicTests.swift in Sources */,
 				86D4BFEF5310F35174DDF6AA /* PuppetRigLogicTests.swift in Sources */,
 				1C8834B4507AD01F898853FF /* PuppetRasterLogicTests.swift in Sources */,
