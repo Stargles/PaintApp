@@ -55,8 +55,8 @@ final class PuppetWarpUITests: PaintUITestCase {
         }
     }
 
-    /// The reach for ink under a pin: the pin's white dot hides the ink it holds out to ~8 pt, so a
-    /// probe there looks past it (a pin's pink ring is not ink to `isInk`).
+    /// The reach for ink where a drag left a pin: XCUITest's drag ends a few points off the coordinate
+    /// it was given, so a probe at the target looks a little wider (a pin's pink ring is not ink to `isInk`).
     private let pinReach = 0.02
 
     private func tap(_ canvas: XCUIElement, at point: CGVector) {
@@ -167,7 +167,18 @@ final class PuppetWarpUITests: PaintUITestCase {
         let a = CGVector(dx: 0.30, dy: row), b = CGVector(dx: 0.65, dy: row)
         tap(canvas, at: a)
         tap(canvas, at: b)
-        XCTAssertEqual(waitForPins(app, count: 2)?.count, 2)
+        let two = try XCTUnwrap(waitForPins(app, count: 2))
+        XCTAssertEqual(two.count, 2)
+
+        // **A pin is a hollow ring** (owner, Dec 5, Q7): the line it holds shows through its middle. The
+        // probe looks within 2 pt of each pin's centre, inside the ring's 12-pt clear middle.
+        let host = canvas.frame.size
+        let held = try settledProbe(canvas, window: CGRect(x: 0.2, y: row - 0.05, width: 0.6, height: 0.1))
+        attachScreenshot(app, "puppet-hollow-pins")
+        for pin in two {
+            XCTAssertTrue(inked(held, near: pin, reach: 2 / Double(host.width)),
+                          "the line shows through the pin at \(pin) — the pin's middle is see-through")
+        }
         tap(canvas, at: b)
         XCTAssertEqual(waitForPins(app, count: 1)?.count, 1, "a tap on a pin removes it")
         app.buttons["sideToolbar.undoButton"].tap()

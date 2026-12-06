@@ -28,8 +28,13 @@ final class PuppetOverlayView: CanvasPlaneView {
 
     // MARK: - Chrome, in screen points
 
-    private static let pinScreenDiameter: CGFloat = 16
-    private static let pinScreenBorderWidth: CGFloat = 2
+    /// 20 pt across with a clear middle 12 pt across — wider than the 16-pt dot it replaced, so a line
+    /// of ordinary width shows whole inside it.
+    private static let pinScreenDiameter: CGFloat = 20
+    /// The ring's width: a pink band over a white one a point wider each side, so the ring reads on dark
+    /// ink and on white paper alike.
+    private static let pinScreenRingWidth: CGFloat = 2.5
+    private static let pinScreenHaloWidth: CGFloat = 4
     /// How far from a pin a finger still grabs it — the box grips' reach.
     private static let pinScreenReach: CGFloat = 22
     /// How far a touch travels before it is a drag rather than a tap.
@@ -125,17 +130,41 @@ final class PuppetOverlayView: CanvasPlaneView {
         }
         let size = Self.pinScreenDiameter / safeScale
         for pin in pins {
-            let dot = pinLayers[pin.id] ?? {
-                let dot = CALayer()
-                dot.backgroundColor = UIColor.white.cgColor
-                dot.borderColor = UIColor.systemPink.cgColor
-                layer.addSublayer(dot)
-                pinLayers[pin.id] = dot
-                return dot
+            let ring = pinLayers[pin.id] ?? {
+                let ring = Self.makePinRing()
+                layer.addSublayer(ring)
+                pinLayers[pin.id] = ring
+                return ring
             }()
-            dot.borderWidth = Self.pinScreenBorderWidth / safeScale
-            dot.cornerRadius = size / 2
-            dot.frame = CGRect(x: pin.point.x - size / 2, y: pin.point.y - size / 2, width: size, height: size)
+            ring.frame = CGRect(x: pin.point.x - size / 2, y: pin.point.y - size / 2, width: size, height: size)
+            Self.layOut(ring: ring, diameter: size, scale: safeScale)
+        }
+    }
+
+    /// **A pin is a hollow ring** (owner, Dec 5, PUPPET_WARP.md §8 Q7): a pink band on a white halo with
+    /// nothing inside it, so the line the pin holds shows through its centre. Only the band is drawn; the
+    /// grab reach (`pinScreenReach`) is unchanged.
+    private static func makePinRing() -> CALayer {
+        let ring = CALayer()
+        for color in [UIColor.white, UIColor.systemPink] {
+            let band = CAShapeLayer()
+            band.fillColor = nil
+            band.strokeColor = color.cgColor
+            ring.addSublayer(band)
+        }
+        return ring
+    }
+
+    private static func layOut(ring: CALayer, diameter: CGFloat, scale: CGFloat) {
+        guard let bands = ring.sublayers as? [CAShapeLayer], bands.count == 2 else { return }
+        // The band's middle sits half the halo in from the edge, so the halo ends at the pin's diameter.
+        let inset = pinScreenHaloWidth / 2 / scale
+        let path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: diameter, height: diameter)
+            .insetBy(dx: inset, dy: inset), transform: nil)
+        for (band, width) in zip(bands, [pinScreenHaloWidth, pinScreenRingWidth]) {
+            band.frame = ring.bounds
+            band.path = path
+            band.lineWidth = width / scale
         }
     }
 
