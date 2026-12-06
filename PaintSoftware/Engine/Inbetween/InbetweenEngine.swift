@@ -62,8 +62,10 @@ extension Inbetween {
             let sim = ARAPRegistration.similarityICP(source: fa.pts, target: PointCloudIndex(fc.pts), restarts: 1, allowScale: false)
             let aligned = PieceAlignment.fit(linesA: linesA, pieces: pieces, linesC: linesC, whole: sim, cell: h, diag: diag)
             let hints = LineMatcher.colourHints(linesA, linesC)
-            let pieceOfLine = pieces.pieceOfLine
-            var prior: (Int, CGPoint) -> CGPoint = { i, p in
+            let pieceOfLine = pieces.pieceOfLine, lines = linesA
+            // Round 1's prior, and where it can take each line: its aligned centreline, moved by any mix
+            // of the colour hints' offsets (each point moves by a weighted mean of them).
+            var prior = LineMatcher.Prior({ i, p in
                 let s = aligned[pieceOfLine[i]]
                 guard !hints.isEmpty else { return s.applied(to: p) }
                 var w: CGFloat = 0, d = CGPoint.zero
@@ -72,16 +74,25 @@ extension Inbetween {
                     w += wk; d = d + (c - s.applied(to: q)) * wk
                 }
                 return s.applied(to: p) + d * (1 / w)
-            }
+            }, reach: { i in
+                let s = aligned[pieceOfLine[i]]
+                guard let line = Box(lines[i].curve.map(s.applied(to:))) else { return nil }
+                guard !hints.isEmpty else { return line }
+                return Box(hints.map { q, c in c - s.applied(to: q) }).map(line.sum)
+            })
             var pairs: [LinePair] = []
-            var sheets: [PieceSheet] = []
-            for _ in 0..<2 {
+            for round in 0..<2 {
                 try checkpoint()
                 pairs = LineMatcher.match(linesA, linesC, prior: prior, diag: diag)
-                sheets = Self.sheets(pairs, linesA: linesA, linesC: linesC, pieces: pieces, aligned: aligned)
-                let fitted = sheets
-                prior = { i, p in fitted[pieceOfLine[i]].map(p) }
+                if round == 0 {
+                    let fitted = Self.sheets(pairs, linesA: linesA, linesC: linesC, pieces: pieces, aligned: aligned)
+                    prior = LineMatcher.Prior({ i, p in fitted[pieceOfLine[i]].map(p) },
+                                              reach: { i in fitted[pieceOfLine[i]].reach(of: lines[i]) })
+                }
             }
+            // Round 2's matches, before still lines are re-paired: what each piece's sheet is fitted to
+            // when some ink rides no match at all (`Ride.free`).
+            let matched = pairs
             pairs = RigidInk.repairStill(pairs, linesA: linesA, linesC: linesC, samples: m, diag: diag, cell: h)
             self.pairs = pairs
             pairPiece = pairs.map { pieces.pieceOfLine[$0.a] }
@@ -93,7 +104,10 @@ extension Inbetween {
             try checkpoint()
             let carryC = StrokeCarrier.carries(c, lineOfStroke: lineOfStrokeC, lines: linesC, pairs: pairs, inA: false, samples: m, cell: h)
             let needsFree = !(carryA + carryC).allSatisfy { $0 != nil }
-            freeMotion = needsFree ? sheets.map { ($0, ARAPInterpolation.Interpolator(from: $0.rest, to: $0.fitted)) } : []
+            freeMotion = needsFree
+                ? Self.sheets(matched, linesA: linesA, linesC: linesC, pieces: pieces, aligned: aligned)
+                    .map { ($0, ARAPInterpolation.Interpolator(from: $0.rest, to: $0.fitted)) }
+                : []
             let fm = freeMotion, lineOfA = lineOfStrokeA
             func ride(_ s: Stroke, _ i: Int, _ carry: [Carry]?, isHeld: Bool, inA: Bool) -> Ride {
                 if isHeld { return .held }

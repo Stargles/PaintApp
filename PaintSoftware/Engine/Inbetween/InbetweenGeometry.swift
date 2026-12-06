@@ -110,6 +110,45 @@ extension Inbetween {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
+    /// An axis-aligned box that bounds where points can be: what lets a pair loop skip pairs too far
+    /// apart to matter without measuring them (`LineMatcher.Scorer.bound`).
+    struct Box {
+        var minX: CGFloat, minY: CGFloat, maxX: CGFloat, maxY: CGFloat
+
+        /// The box of `points` (nil when empty).
+        init?(_ points: [CGPoint]) {
+            guard let f = points.first else { return nil }
+            self.init(minX: f.x, minY: f.y, maxX: f.x, maxY: f.y)
+            for p in points.dropFirst() { add(p) }
+        }
+
+        init(minX: CGFloat, minY: CGFloat, maxX: CGFloat, maxY: CGFloat) {
+            self.minX = minX; self.minY = minY; self.maxX = maxX; self.maxY = maxY
+        }
+
+        mutating func add(_ p: CGPoint) {
+            minX = min(minX, p.x); maxX = max(maxX, p.x); minY = min(minY, p.y); maxY = max(maxY, p.y)
+        }
+
+        func union(_ o: Box) -> Box {
+            Box(minX: min(minX, o.minX), minY: min(minY, o.minY), maxX: max(maxX, o.maxX), maxY: max(maxY, o.maxY))
+        }
+
+        /// Every sum of a point of this box and a point of `o`.
+        func sum(_ o: Box) -> Box {
+            Box(minX: minX + o.minX, minY: minY + o.minY, maxX: maxX + o.maxX, maxY: maxY + o.maxY)
+        }
+
+        /// Grown by `r` every way: covers the rounding of whatever arithmetic put a point inside.
+        func outset(_ r: CGFloat) -> Box { Box(minX: minX - r, minY: minY - r, maxX: maxX + r, maxY: maxY + r) }
+
+        /// The least distance between a point of this box and a point of `o` (0 when they meet).
+        func distance(to o: Box) -> CGFloat {
+            let dx = max(0, max(minX - o.maxX, o.minX - maxX)), dy = max(0, max(minY - o.maxY, o.minY - maxY))
+            return (dx * dx + dy * dy).squareRoot()
+        }
+    }
+
     /// The point `f` of the way along a polyline whose cumulative arc lengths are `arc`.
     static func point(on p: [CGPoint], arc: [CGFloat], at length: CGFloat) -> CGPoint {
         guard p.count > 1 else { return p.first ?? .zero }

@@ -78,8 +78,52 @@ extension Inbetween {
             fitted = cur
         }
 
-        /// Where the sheet takes `p` (a point of this piece in key A).
-        func map(_ p: CGPoint) -> CGPoint { fitted.warp(rest.embedInRest([p]))[0] }
+        /// Where the sheet takes `p` (a point of this piece in key A): `fitted.warp(rest.embedInRest([p]))`
+        /// for one point, with the same arithmetic and no arrays (round 2 of matching asks it per sample).
+        func map(_ p: CGPoint) -> CGPoint {
+            let (cell, u, v) = place(p)
+            let (i00, i10, i11, i01) = fitted.corners(ofCell: cell)
+            let vs = fitted.vertices
+            return Lattice.bilinear(p00: vs[i00], p10: vs[i10], p11: vs[i11], p01: vs[i01], u: u, v: v)
+        }
+
+        /// `p`'s cell of the rest lattice and its place in it, as `Lattice.embedInRest` finds them.
+        private func place(_ p: CGPoint) -> (cell: Int, u: CGFloat, v: CGFloat) {
+            let fx = (p.x - rest.restOrigin.x) / rest.restCellSize
+            let fy = (p.y - rest.restOrigin.y) / rest.restCellSize
+            let col = min(max(Int(fx.rounded(.down)), 0), rest.cols - 1)
+            let row = min(max(Int(fy.rounded(.down)), 0), rest.rows - 1)
+            return (min(max(row * rest.cols + col, 0), rest.cellCount - 1), fx - CGFloat(col), fy - CGFloat(row))
+        }
+
+        /// A box holding everywhere `map` takes `line`'s centreline (every point `at(s)` gives), or nil
+        /// when part of it lies off the lattice. Inside a cell the map is a blend of the cell's four
+        /// fitted corners with weights from 0 to 1, so a stretch of centreline lands inside the box of
+        /// the corners of the cells its own box covers.
+        func reach(of line: InkLine) -> Box? {
+            let curve = line.curve, n = curve.count
+            guard n > 0 else { return nil }
+            let slack: CGFloat = 1e-6, cols = CGFloat(rest.cols), rows = CGFloat(rest.rows)
+            var box: Box?
+            for k in 0..<(line.closed ? n : max(n - 1, 1)) {
+                let p = curve[k], q = curve[(k + 1) % n]
+                let x0 = (min(p.x, q.x) - rest.restOrigin.x) / rest.restCellSize - slack
+                let x1 = (max(p.x, q.x) - rest.restOrigin.x) / rest.restCellSize + slack
+                let y0 = (min(p.y, q.y) - rest.restOrigin.y) / rest.restCellSize - slack
+                let y1 = (max(p.y, q.y) - rest.restOrigin.y) / rest.restCellSize + slack
+                guard x0 >= 0, y0 >= 0, x1 < cols, y1 < rows else { return nil }
+                for row in Int(y0.rounded(.down))...Int(y1.rounded(.down)) {
+                    for col in Int(x0.rounded(.down))...Int(x1.rounded(.down)) {
+                        let (i00, i10, i11, i01) = fitted.corners(ofCell: row * rest.cols + col)
+                        for v in [i00, i10, i11, i01] {
+                            let at = fitted.vertices[v]
+                            if box == nil { box = Box(minX: at.x, minY: at.y, maxX: at.x, maxY: at.y) } else { box!.add(at) }
+                        }
+                    }
+                }
+            }
+            return box
+        }
     }
 
     /// The rigid-ink solve (§4.1 step 6). The matched centreline samples of the whole drawing are the
@@ -119,24 +163,26 @@ extension Inbetween {
                 theta = []; scale = []; residual = []; pinnedPairs = []; factorization = nil
                 return
             }
-            var pieceSize = [CGFloat](repeating: 0, count: pieceCount)
-            for pi in 0..<pieceCount {
-                let pts = A.indices.filter { piece[$0] == pi }.map { A[$0] }
-                if !pts.isEmpty { let b = Inbetween.bounds(pts); pieceSize[pi] = max(b.width, b.height) }
+            // Each piece's samples, in order, and its size.
+            var ofPiece = [[Int]](repeating: [], count: pieceCount)
+            for i in 0..<n { ofPiece[piece[i]].append(i) }
+            let pieceSize = ofPiece.map { ix -> CGFloat in
+                guard let b = Box(ix.map { A[$0] }) else { return 0 }
+                return max(b.maxX - b.minX, b.maxY - b.minY)
             }
             var w: [Edge: CGFloat] = [:]
             for l in 0..<(n - 1) where (l + 1) % m != 0 { w[Edge(l, l + 1)] = 1 }
-            let g = Grid(A, cell: max(diag * 0.1, 4 * h))
+            // Each sample is tied to its ten nearest samples of its own piece within a fifth of the piece
+            // (at full strength) and to its three nearest of other pieces (at a tenth), within 15 % of the
+            // drawing; equally near samples are taken lowest index first.
+            let ties = Neighbours(A, cell: max(0.15 * diag / 8, 1e-3))
+            let otherPieces = ofPiece.filter { !$0.isEmpty }.count > 1
             for l in 0..<n {
                 let rIn = max(0.2 * pieceSize[piece[l]], 4 * h)
-                let near = g.within(A[l], max(rIn, 0.15 * diag)).filter { $0 != l }
-                    .sorted { (Inbetween.dist(A[$0], A[l]), $0) < (Inbetween.dist(A[$1], A[l]), $1) }
-                var inside = 0, outside = 0
-                for j in near {
-                    let same = piece[j] == piece[l], e = Edge(l, j)
-                    if same && inside < 10 && Inbetween.dist(A[j], A[l]) <= rIn { inside += 1; w[e] = max(w[e] ?? 0, 1) }
-                    if !same && outside < 3 { outside += 1; w[e] = max(w[e] ?? 0, 0.1) }
-                }
+                let (inside, outside) = ties.nearest(to: l, within: max(rIn, 0.15 * diag), same: 10, ownWithin: rIn,
+                                                     other: otherPieces ? 3 : 0) { piece[$0] == piece[l] }
+                for j in inside { let e = Edge(l, j); w[e] = max(w[e] ?? 0, 1) }
+                for j in outside { let e = Edge(l, j); w[e] = max(w[e] ?? 0, 0.1) }
             }
             let edges = w.sorted { ($0.key.i, $0.key.j) < ($1.key.i, $1.key.j) }
             var strongAlongLine = [[Int]](repeating: [], count: n)
@@ -145,8 +191,7 @@ extension Inbetween {
             }
             // Each piece's overall turn, to unwrap each sample's angle against.
             var pieceTurn = [CGFloat](repeating: 0, count: pieceCount)
-            for pi in 0..<pieceCount {
-                let ix = A.indices.filter { piece[$0] == pi }
+            for (pi, ix) in ofPiece.enumerated() {
                 guard !ix.isEmpty else { continue }
                 let ca = Inbetween.centroid(ix.map { A[$0] }), cc = Inbetween.centroid(ix.map { C[$0] })
                 var sx: CGFloat = 0, sy: CGFloat = 0
@@ -260,6 +305,79 @@ extension Inbetween {
                 out[k] = (moving(before) ? [before] : []) + [q] + (moving(after) ? [after] : [])
             }
             return out.flatMap { $0 }
+        }
+
+        /// The nearest samples to a sample, by rings of a grid: what sorting every sample within reach
+        /// by distance and taking the first few gives, without the sort.
+        struct Neighbours {
+            let points: [CGPoint], cell: CGFloat
+            private let origin: CGPoint, cols: Int, rows: Int
+            private let buckets: [[Int]]
+
+            init(_ points: [CGPoint], cell: CGFloat) {
+                self.points = points
+                let b = Box(points) ?? Box(minX: 0, minY: 0, maxX: 0, maxY: 0)
+                // At most 256 cells a side.
+                let size = max(cell, (b.maxX - b.minX) / 256, (b.maxY - b.minY) / 256)
+                self.cell = size
+                origin = CGPoint(x: b.minX, y: b.minY)
+                cols = Int((b.maxX - b.minX) / size) + 1
+                rows = Int((b.maxY - b.minY) / size) + 1
+                var lists = [[Int]](repeating: [], count: cols * rows)
+                for (i, p) in points.enumerated() {
+                    let at = Self.slot(p, origin: origin, cell: size, cols: cols, rows: rows)
+                    lists[at.row * cols + at.col].append(i)
+                }
+                buckets = lists
+            }
+
+            private static func slot(_ p: CGPoint, origin: CGPoint, cell: CGFloat, cols: Int, rows: Int) -> (col: Int, row: Int) {
+                (min(max(Int(((p.x - origin.x) / cell).rounded(.down)), 0), cols - 1),
+                 min(max(Int(((p.y - origin.y) / cell).rounded(.down)), 0), rows - 1))
+            }
+
+            /// Among the other samples within `reach` of sample `l` (`Grid.within`'s test), the `same`
+            /// nearest for which `isOwn` holds that also lie within `ownWithin`, and the `other` nearest for
+            /// which it does not; nearest first, equally near lowest index first.
+            func nearest(to l: Int, within reach: CGFloat, same: Int, ownWithin: CGFloat, other: Int,
+                         isOwn: (Int) -> Bool) -> (own: [Int], other: [Int]) {
+                let p = points[l], r2 = reach * reach
+                var own: [(d: CGFloat, j: Int)] = [], far: [(d: CGFloat, j: Int)] = []
+                func keep(_ list: inout [(d: CGFloat, j: Int)], _ x: (d: CGFloat, j: Int), _ cap: Int) {
+                    guard cap > 0 else { return }
+                    if list.count == cap {
+                        guard (x.d, x.j) < (list[cap - 1].d, list[cap - 1].j) else { return }
+                        list.removeLast()
+                    }
+                    let at = list.firstIndex { (x.d, x.j) < ($0.d, $0.j) } ?? list.count
+                    list.insert(x, at: at)
+                }
+                let (c0, r0) = Self.slot(p, origin: origin, cell: cell, cols: cols, rows: rows)
+                for ring in 0... {
+                    // Every sample not yet seen is at least this far (less a hair for rounding).
+                    let unseen = CGFloat(ring - 1) * cell - 1e-6
+                    let ownDone = unseen > ownWithin || (own.count == same && own[same - 1].d < unseen)
+                    let otherDone = other == 0 || unseen > reach || (far.count == other && far[other - 1].d < unseen)
+                    if ownDone && otherDone { break }
+                    if c0 - ring < 0 && r0 - ring < 0 && c0 + ring >= cols && r0 + ring >= rows { break }
+                    for row in max(r0 - ring, 0)...min(r0 + ring, rows - 1) {
+                        let edge = row == r0 - ring || row == r0 + ring
+                        for col in max(c0 - ring, 0)...min(c0 + ring, cols - 1) where edge || col == c0 - ring || col == c0 + ring {
+                            for j in buckets[row * cols + col] where j != l {
+                                let q = points[j] - p
+                                guard q.x * q.x + q.y * q.y <= r2 else { continue }
+                                let d = Inbetween.dist(points[j], p)
+                                if isOwn(j) {
+                                    if d <= ownWithin { keep(&own, (d, j), same) }
+                                } else {
+                                    keep(&far, (d, j), other)
+                                }
+                            }
+                        }
+                    }
+                }
+                return (own.map(\.j), far.map(\.j))
+            }
         }
 
         /// An undirected edge, stored low index first.
