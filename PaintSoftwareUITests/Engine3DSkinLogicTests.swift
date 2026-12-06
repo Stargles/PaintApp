@@ -9,11 +9,18 @@ final class Engine3DSkinLogicTests: XCTestCase {
         E.Mesh(positions: positions, normals: positions.map { _ in E.Vec3(0, 0, 1) }, indices: [], skin: skin)
     }
 
-    /// The E1 gate: a vertex weighted 0.5/0.5 between a joint that stays and one that moves lands halfway.
+    /// The E1 gate: a vertex weighted 0.5/0.5 between a joint that stays and one that moves lands halfway;
+    /// 0.75/0.25 lands a quarter of the way.
     func testAHalfAndHalfVertexLandsHalfway() throws {
         let m = mesh([E.Vec3(0, 1, 0)], .weighted(joints: [SIMD4(0, 1, 0, 0)], weights: [SIMD4(0.5, 0.5, 0, 0)]))
         let moved = try E.Skin.deform(m, matrices: [.identity, .translation(E.Vec3(2, 0, -4))])
         assertNear(moved.positions[0], E.Vec3(1, 1, -2), accuracy: 1e-6)
+        // Uneven weights pull it a quarter or three quarters of the way.
+        let uneven = mesh([E.Vec3(0, 1, 0), E.Vec3(0, 1, 0)],
+                          .weighted(joints: [SIMD4(0, 1, 0, 0), SIMD4(0, 1, 0, 0)], weights: [SIMD4(0.75, 0.25, 0, 0), SIMD4(0.25, 0.75, 0, 0)]))
+        let pulled = try E.Skin.deform(uneven, matrices: [.identity, .translation(E.Vec3(2, 0, -4))])
+        assertNear(pulled.positions[0], E.Vec3(0.5, 1, -1), accuracy: 1e-6)
+        assertNear(pulled.positions[1], E.Vec3(1.5, 1, -3), accuracy: 1e-6)
     }
 
     /// The same through a posed skeleton: two joints at the origin, the second twisted 90° about +Y.

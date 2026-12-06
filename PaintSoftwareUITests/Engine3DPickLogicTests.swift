@@ -62,5 +62,6 @@ final class Engine3DPickLogicTests: XCTestCase {
         XCTAssertEqual(E.Pick.intersect(E.Ray(origin: E.Vec3(0, -2, 0), direction: E.Vec3(0, 1, 0)), a, b, c), 2, "the back face")
         XCTAssertNil(E.Pick.intersect(E.Ray(origin: E.Vec3(0.9, 5, 0.9), direction: E.Vec3(0, -1, 0)), a, b, c))
         XCTAssertNil(E.Pick.intersect(E.Ray(origin: E.Vec3(0, 5, 0), direction: E.Vec3(1, 0, 0)), a, b, c), "parallel")
+        XCTAssertNil(E.Pick.intersect(E.Ray(origin: E.Vec3(0, 5, 0), direction: E.Vec3(0, 1, 0)), a, b, c), "behind the ray")
     }
 }
