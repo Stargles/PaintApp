@@ -153,6 +153,32 @@ nonisolated final class WarpMap {
         return s
     }
 
+    /// **The source texels the destination texels of `rect` read** — each texel's source point (`source(at:)`'s
+    /// arithmetic) and the texel after it a bilinear read takes — as an integral rectangle; nil for an empty
+    /// `rect` or a non-finite source. What a lift tile uploads (`CelPixelSnapshot.liquified`).
+    func sourceBounds(of rect: CGRect) -> CGRect? {
+        guard !rect.isNull, !rect.isEmpty, rect == rect.integral else { return nil }
+        var low = SIMD2<Float>(repeating: .greatestFiniteMagnitude), high = -low
+        let scale = SIMD2<Float>(base.scaleX, base.scaleY), offset = SIMD2<Float>(base.offsetX, base.offsetY)
+        for index in cells(covering: rect) {
+            let part = rect.intersection(cellRect(index))
+            guard !part.isNull, !part.isEmpty else { continue }
+            let tile = tiles[index]
+            for y in Int(part.minY)..<Int(part.maxY) {
+                for x in Int(part.minX)..<Int(part.maxX) {
+                    var s = offset.addingProduct(scale, SIMD2<Float>(Float(x) + 0.5, Float(y) + 0.5))
+                    if let tile { s += tile.displacements[(y - tile.originY) * Self.tileSide + (x - tile.originX)] }
+                    low = pointwiseMin(low, s); high = pointwiseMax(high, s)
+                }
+            }
+        }
+        // A bilinear read at `s` takes texels ⌊s − ½⌋ and the one after.
+        let minX = (low.x - 0.5).rounded(.down), minY = (low.y - 0.5).rounded(.down)
+        let maxX = (high.x - 0.5).rounded(.down) + 2, maxY = (high.y - 0.5).rounded(.down) + 2
+        guard [minX, minY, maxX, maxY].allSatisfy(\.isFinite) else { return nil }
+        return CGRect(x: CGFloat(minX), y: CGFloat(minY), width: CGFloat(maxX - minX), height: CGFloat(maxY - minY))
+    }
+
     /// **The CPU oracle of `warpThroughMap`** — today's sampler, `ImageWarp.warp(…inverseTexelMap:)`, reading
     /// this map. `source` is premultiplied RGBA8 covering `sourceRect` (source texels); the result covers
     /// `destination` (destination texels, integral). Outside the source is transparent, as in the kernel.

@@ -3,7 +3,7 @@ import XCTest
 /// **The owner's playcheck, run before every install without the iPad** (AGENTS.md, "The install gate
 /// runs without the iPad", 2026-11-18): his five-minute routine on Test1's shape — enter the scene,
 /// let it bake, play, step quickly and slowly, erase with To Cross, Cut and Normal, fill, undo, Move, lay six
-/// quick translucent strokes, pan and zoom — on an iPad 9 simulator at his 1080×810 landscape window, **judged on the real memory of
+/// quick translucent strokes, a Liquify grab, pan and zoom — on an iPad 9 simulator at his 1080×810 landscape window, **judged on the real memory of
 /// the two processes the iPad 9 kills**: the simulator's own `backboardd` and the app, as
 /// `phys_footprint` sampled from the Mac (`SimFootprint`). Run it through `tools/playcheck.sh`, which
 /// erases the device so the server's peak is this run's, and starts the sampler; run any other way — the
@@ -191,6 +191,26 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertEqual(strokes.watched, 6, "a stroke was not on screen at its lift: \(strokes.state)")
         XCTAssertEqual(strokes.dips, 0, "a committed frame lacked a lifted stroke, drew it twice, or spilled it: \(strokes.state)")
         phase(app, "6 quick strokes")
+
+        // TODO 11 (LIQUIFY.md §9.5): a short Liquify grab carries the ink under the finger to where it lifts — the
+        // grab at 100 % on the owner's scene, its live lane and its lift — with no answer late (rule 8) and no notice
+        // (checked below). Taken on the end point of frame 5's stroke, a point Liquify can move (it moves points only).
+        let lateBefore = readField(app, "r1lateBy:")
+        app.buttons["toolbar.liquifyButton"].tap()
+        let grabFrom = at(0.85, layer: 0, frame: 4)
+        let grabTo = onHost(paper, 0.85, row + 0.025)
+        XCTAssertTrue(waitUntil(canvas, grabFrom, isInk), "PREMISE: the stroke's end is under the finger")
+        XCTAssertTrue(waitUntil(canvas, grabTo, { !self.isInk($0) }), "PREMISE: no ink where the finger lifts")
+        canvas.coordinate(withNormalizedOffset: grabFrom)
+            .press(forDuration: 0.1, thenDragTo: canvas.coordinate(withNormalizedOffset: grabTo),
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(waitUntil(canvas, grabTo, isInk, timeout: 20), "Liquify carried the grabbed ink to where the finger lifted")
+        attachScreenshot(XCUIScreen.main, "playcheck-liquify")
+        let lateLiquify = readField(app, "r1lateBy:").split(separator: ",").filter { $0.hasPrefix("liquify") }
+        XCTAssertEqual(lateLiquify, lateBefore.split(separator: ",").filter { $0.hasPrefix("liquify") },
+                       "no Liquify picture or lift answered late — r1lateBy: \(readField(app, "r1lateBy:"))")
+        app.buttons["toolbar.brushButton"].tap()
+        phase(app, "liquify grab")
 
         try panAboveTheDock(app, canvas, stagger: 0)
         Thread.sleep(forTimeInterval: 1)

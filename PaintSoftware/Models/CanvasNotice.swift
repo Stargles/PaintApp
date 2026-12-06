@@ -203,6 +203,9 @@ struct CanvasNotice: Identifiable, Equatable {
         /// TODO.md queue (13)), so this is the device failing after the manager made room — a bug to
         /// find, which is why raising it saves a recording (`CanvasManager.raise`).
         case fillNeedsMoreMemory
+        /// **A Liquify stroke was refused for memory** (LIQUIFY.md §8 L4): the live picture over the screen, or the
+        /// lift's new cel picture, could not be admitted. Nothing moved and the drawing is as it was.
+        case liquifyNeedsMemory
 
         /// Results of the vector layer's single, undoable Mend All Fills edit.
         case fillsMended(Int)
@@ -414,6 +417,7 @@ struct CanvasNotice: Identifiable, Equatable {
         case .resizeResampled:  return "Resized. Undo puts it back — drawn strokes exactly, painted layers approximately."
         case .mergedAsPixels:   return "Merged as pixels — the upper layer's blend mode, opacity, mask or eraser marks can't be carried as strokes."
         case .fillNeedsMoreMemory: return "Not enough memory to fill right now — close other apps and try again."
+        case .liquifyNeedsMemory: return "Not enough memory for Liquify on this screen — nothing was changed. Close other apps and try again."
         case .fillsMended(let count): return "Mended \(count) \(count == 1 ? "fill" : "fills")."
         case .noFillGapsToMend: return "No fill gaps could be mended with the current settings and reference layers."
         case .fillMendingExceedsBudget: return "Couldn't mend all fills — this layer is too large for one edit. Nothing was changed."
@@ -544,7 +548,7 @@ struct CanvasNotice: Identifiable, Equatable {
         // Nor this one. Neither of the two fixes it names is a button: "a smaller canvas" is a
         // decision about the document the artist has to make with it in front of them, and "close
         // other apps" is not this app's to do.
-        case .fillNeedsMoreMemory: return nil
+        case .fillNeedsMoreMemory, .liquifyNeedsMemory: return nil
         case .fillsMended, .noFillGapsToMend, .fillMendingExceedsBudget: return nil
         case .drawingSourceUnavailable, .nodeInputLimit, .soundUnavailable: return nil
         // Nor this one. An unreadable file has no fix this app can offer, and a crop with nothing
@@ -594,7 +598,7 @@ struct CanvasNotice: Identifiable, Equatable {
     /// the iPad before anyone asks for it.
     var isFailure: Bool {
         switch kind {
-        case .saveFailed, .resizeRefused, .flipRefused, .fillNeedsMoreMemory, .fillMendingExceedsBudget,
+        case .saveFailed, .resizeRefused, .flipRefused, .fillNeedsMoreMemory, .liquifyNeedsMemory, .fillMendingExceedsBudget,
              .drawingSourceUnavailable, .videoBakeRefused, .videoTimingRefused,
              .repeatPeriodRefused, .poseBakeRefused, .bakeRefused, .mergeNeedsADrawingBelow, .soundUnavailable:
             return true
@@ -638,6 +642,7 @@ struct CanvasNotice: Identifiable, Equatable {
         case .resizeResampled:  return "resizeResampled"
         case .mergedAsPixels:   return "mergedAsPixels"
         case .fillNeedsMoreMemory: return "fillNeedsMoreMemory"
+        case .liquifyNeedsMemory: return "liquifyNeedsMemory"
         case .fillsMended: return "fillsMended"
         case .noFillGapsToMend: return "noFillGapsToMend"
         case .fillMendingExceedsBudget: return "fillMendingExceedsBudget"

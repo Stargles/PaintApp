@@ -773,8 +773,7 @@ final class VectorEraserHybridLogicTests: XCTestCase {
             func liveImage(seed: UInt64) throws -> UIImage {
                 let texture = try CanvasFixture.rasterTexture(before, size: Self.canvasSize)
                 let backdrop = CelContentPicture(size: Self.canvasSize,
-                    window: CGRect(origin: .zero, size: Self.canvasSize), backing: nil, patch: nil,
-                    ink: .rendered(before))
+                    window: CGRect(origin: .zero, size: Self.canvasSize), backing: nil, ink: .rendered(before))
                 let scratch = StrokeScratch(canvasSize: Self.canvasSize, role: .subtractive(backdrop: backdrop),
                                             texture: brush.texture)
                 var walk = BrushStamper.LiveWalk(seed: seed)
@@ -823,7 +822,7 @@ final class VectorEraserHybridLogicTests: XCTestCase {
         let frozen = canvas.freeze(quality: .full)
         XCTAssertTrue(canvas.elements.contains(where: \.isReference), "PREMISE: a live reference crosses the tested crop")
         let picture = CelContentPicture(size: size, window: CGRect(origin: .zero, size: size),
-            backing: nil, patch: nil, ink: .ordinary(source: frozen,
+            backing: nil, ink: .ordinary(source: frozen,
                 elements: canvas.elements.withoutReference, rewriting: []))
         let window = CGRect(x: 43, y: 37, width: 74, height: 69)
         let cropped = try RasterSource.render(size: window.size) { context in
@@ -904,7 +903,7 @@ final class VectorEraserHybridLogicTests: XCTestCase {
                     source: source.freezeDisplay(referenceIDs: references),
                     elements: sourceElements, rewriting: [])
                 let backdrop = CelContentPicture(size: size, window: CGRect(origin: .zero, size: size),
-                    backing: nil, patch: nil, ink: displayInk)
+                    backing: nil, ink: displayInk)
                 let scratch = StrokeScratch(canvasSize: size, role: .subtractive(backdrop: backdrop),
                     celContent: StrokeScratch.CelContent(backing: nil, ink: displayInk, placement: .identity))
                 var liveWalk = BrushStamper.LiveWalk(seed: 9)
@@ -1120,8 +1119,7 @@ final class VectorEraserHybridLogicTests: XCTestCase {
             cg.fill(CGRect(origin: .zero, size: window.size))
             cg.clear(CGRect(x: 12, y: 10, width: 8, height: 8))
         }
-        let picture = CelContentPicture(size: size, window: window, backing: nil, patch: nil,
-            ink: .ordinary(source: frozen, elements: canvas.elements.withoutReference, rewriting: []),
+        let picture = CelContentPicture(size: size, window: window, backing: nil, ink: .ordinary(source: frozen, elements: canvas.elements.withoutReference, rewriting: []),
             inkPatch: patch)
         let output = try RasterSource.render(size: size) { context in
             picture.draw(into: context, content: CGRect(origin: .zero, size: size),

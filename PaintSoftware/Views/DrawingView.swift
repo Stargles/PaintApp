@@ -838,7 +838,7 @@ struct DrawingView: View {
              .nothingWhollyInside, .nothingToSubtractFrom, .nothingTappedToSubtractFrom, .cannotMoveDerivedFrame, .cannotLiquifyDerivedFrame, .cannotEditDerivedSelection, .editShownOnRelease,
              .onlyPartOfAnAnimationGroup,
              .animationGroupNotAlone, .saveFailed, .resizeRefused, .flipRefused, .resizeResampled,
-             .mergedAsPixels, .fillNeedsMoreMemory, .fillsMended, .noFillGapsToMend,
+             .mergedAsPixels, .fillNeedsMoreMemory, .liquifyNeedsMemory, .fillsMended, .noFillGapsToMend,
              .fillMendingExceedsBudget, .drawingSourceUnavailable, .soundUnavailable, .videoBakeRefused, .videoTimingRefused, .repeatPeriodRefused, .streamBakeRefused,
              .poseBakeRefused, .bakeRefused, .bakedWithLeftovers, .mergeNeedsADrawingBelow,
              .recordingRefused,

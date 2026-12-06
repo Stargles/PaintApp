@@ -462,3 +462,41 @@ final class LiquifyGrabLogicTests: XCTestCase {
         }
     }
 }
+
+/// The whole-picture forms these tests compare: the app's lift resamples a tile at a time
+/// (`CelPixelSnapshot.liquified`); these resample one destination rectangle at once through the same map producers.
+extension LiquifyDabs {
+    /// **The picture on the GPU**: `field` filled into `map` (`fill`), then `bytes` (premultiplied RGBA8 over
+    /// `sourceRect`) resampled through it over `destination` in one command buffer. Nil when the GPU path refuses.
+    static func picture(_ bytes: [UInt8], sourceRect: CGRect, through map: WarpMap, field: LiquifyField,
+                        space: Space, destination: CGRect, engine: MetalWarpEngine? = MetalWarpEngine.shared) -> [UInt8]? {
+        let sw = Int(sourceRect.width), sh = Int(sourceRect.height)
+        let width = Int(destination.width), height = Int(destination.height)
+        guard let engine, engine.mapState != nil, fill(map, with: field, in: space, engine: engine) == .made,
+              let input = engine.makeTexture(width: sw, height: sh, usage: [.shaderRead]),
+              let output = engine.makeTexture(width: width, height: height, usage: [.shaderWrite]),
+              let commands = engine.queue.makeCommandBuffer() else { return nil }
+        bytes.withUnsafeBytes { raw in
+            input.replace(region: MTLRegionMake2D(0, 0, sw, sh), mipmapLevel: 0, withBytes: raw.baseAddress!, bytesPerRow: sw * 4)
+        }
+        guard engine.encodeWarpThroughMap(map, source: input, sourceOrigin: (Int(sourceRect.minX), Int(sourceRect.minY)),
+                                          destination: destination, into: output, at: (0, 0), commands: commands) else {
+            return nil
+        }
+        commands.commit()
+        commands.waitUntilCompleted()
+        guard commands.error == nil else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { raw in
+            output.getBytes(raw.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        }
+        return pixels
+    }
+
+    /// **The picture on the CPU** — the oracle: the CPU producer into a fresh map, then `WarpMap.referenceWarp`.
+    static func referencePicture(_ bytes: [UInt8], sourceRect: CGRect, field: LiquifyField,
+                                 space: Space, destination: CGRect) -> [UInt8]? {
+        guard let map = makeMap(for: field, in: space), referenceApply(field, in: space, to: map) else { return nil }
+        return map.referenceWarp(source: bytes, sourceRect: sourceRect, destination: destination)
+    }
+}

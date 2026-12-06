@@ -2037,7 +2037,7 @@ final class BrushEngineLogicTests: XCTestCase {
         let scratch = StrokeScratch(canvasSize: Self.canvasSize,
                                     role: .subtractive(backdrop: CelContentPicture(size: Self.canvasSize,
                                         window: CGRect(origin: .zero, size: Self.canvasSize), backing: nil,
-                                        patch: nil, ink: .rendered(try committed.renderToUIImage().get()))),
+                                        ink: .rendered(try committed.renderToUIImage().get()))),
                                     opacity: 0.5)
         let walk = BrushStamper.bake(samples: samples, brush: eraser, color: .black, brushSize: 8,
                                      brushOpacity: 0.5, isEraser: true, random: DabRandom(seed: 7))

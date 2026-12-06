@@ -171,6 +171,42 @@ final class LiquifyLiveLogicTests: XCTestCase {
         }
     }
 
+    /// §9.3: **the lift lands where the live picture showed** — the full-resolution replay of the same gesture
+    /// (`CelPixelSnapshot.liquified`, a tile at a time) carries the dot to within one display texel of where the live
+    /// lane drew it at lift, and under a selection none of the lift's ink reaches past the wall either (the item
+    /// §8.2 left open: the live grid was checked, the full-resolution picture was not).
+    func testTheLiftLandsWhereTheLivePictureShowedIt() throws {
+        let wall = CGPath(rect: CGRect(x: 60, y: 40, width: 540, height: 270), transform: nil)
+        for selection in [nil, wall] {
+            let runs = try dragDot(selection: selection)
+            let size = CGSize(width: 1200, height: 340)
+            let definition = gesture(size: 120, points: line(from: CGPoint(x: 141, y: 171), to: CGPoint(x: 1041, y: 171)),
+                                     selection: selection)
+            // The live dot is 3×3 grid texels at half resolution around grid texel (50, 75): 6×6 canvas texels there.
+            let image = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
+                UIColor.red.setFill(); ctx.fill(CGRect(x: 138, y: 168, width: 6, height: 6))
+            }
+            let snapshot = try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: image, size: size))
+            for (name, run) in runs where name == (MetalWarpEngine.shared == nil ? "cpu" : "gpu") {
+                guard case .moved(let lifted) = snapshot.liquified(by: LiquifyField(definition), engine: MetalWarpEngine.shared) else {
+                    return XCTFail("\(name): the lift moved the dot")
+                }
+                let bytes = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(
+                    try XCTUnwrap(lifted.resolveImage().get().cgImage), width: 1200, height: 340))
+                let c = centroid(bytes, width: 1200, height: 340)
+                var past = 0
+                for y in 0..<340 { for x in 600..<1200 { past += Int(bytes[(y * 1200 + x) * 4 + 3]) } }
+                print("LIQUIFY LIFT VS LIVE \(name) selection=\(selection != nil) live=\(run.lastDot) lift=\(c) alphaPast600=\(past)")
+                if selection == nil {
+                    XCTAssertLessThanOrEqual(hypot(c.x - run.lastDot.x, c.y - run.lastDot.y), 2,
+                                             "\(name): the lift's dot is within one display texel of the live one")
+                } else {
+                    XCTAssertEqual(past, 0, "\(name): the lift's ink stays inside the lasso's wall")
+                }
+            }
+        }
+    }
+
     /// Drags a dot 900 points with a 120-point Round Soft push, one dab a tick, on the CPU reference and the GPU; for
     /// each, the dot's worst distance off the pen (grid texels), its weakest peak, where it ended (canvas points) and
     /// how much alpha lies right of x = 600 (canvas) in the final picture.

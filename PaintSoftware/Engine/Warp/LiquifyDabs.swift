@@ -149,46 +149,26 @@ nonisolated enum LiquifyDabs {
                        y: (a.y * (1 - fx) + b.y * fx) * (1 - fy) + (c.y * (1 - fx) + d.y * fx) * fy)
     }
 
-    // MARK: Pictures
+    // MARK: Filling a map
 
-    /// **The picture on the GPU**: `bytes` (premultiplied RGBA8 covering `sourceRect`) resampled through `map` once
-    /// the gesture's dabs are in it, over `destination` — the dabs and the resample in one command buffer, waited
-    /// for on the calling (background) lane. Nil when the GPU path refuses; the caller takes `referencePicture`.
-    static func picture(_ bytes: [UInt8], sourceRect: CGRect, through map: WarpMap, field: LiquifyField,
-                             space: Space, destination: CGRect, engine: MetalWarpEngine? = MetalWarpEngine.shared) -> [UInt8]? {
-        let sw = Int(sourceRect.width), sh = Int(sourceRect.height)
-        let width = Int(destination.width), height = Int(destination.height)
-        guard let engine, engine.mapState != nil,
-              let input = engine.makeTexture(width: sw, height: sh, usage: [.shaderRead]),
-              let output = engine.makeTexture(width: width, height: height, usage: [.shaderWrite]),
-              let commands = engine.queue.makeCommandBuffer(),
-              let grant = engine.encodeLiquifyDabs(field, in: space, into: map, commands: commands) else { return nil }
-        defer { grant.release() }
-        bytes.withUnsafeBytes { raw in
-            input.replace(region: MTLRegionMake2D(0, 0, sw, sh), mipmapLevel: 0, withBytes: raw.baseAddress!, bytesPerRow: sw * 4)
-        }
-        guard engine.encodeWarpThroughMap(map, source: input, sourceOrigin: (Int(sourceRect.minX), Int(sourceRect.minY)),
-                                          destination: destination, into: output, at: (0, 0), commands: commands) else {
-            return nil
-        }
-        let done = DispatchSemaphore(value: 0)
-        commands.addCompletedHandler { _ in done.signal() }
-        commands.commit()
-        done.wait()
-        guard commands.error == nil else { return nil }
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        pixels.withUnsafeMutableBytes { raw in
-            output.getBytes(raw.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        }
-        return pixels
-    }
+    /// What `fill` came to.
+    enum Filled { case made, refused, failed }
 
-    /// **The picture on the CPU** — the path with no GPU, and the oracle the GPU path is tested against: the CPU
-    /// producer into a fresh map, then `WarpMap.referenceWarp`.
-    static func referencePicture(_ bytes: [UInt8], sourceRect: CGRect, field: LiquifyField,
-                                 space: Space, destination: CGRect) -> [UInt8]? {
-        guard let map = makeMap(for: field, in: space), referenceApply(field, in: space, to: map) else { return nil }
-        return map.referenceWarp(source: bytes, sourceRect: sourceRect, destination: destination)
+    /// **Every dab of `field` written into `map`** — on the GPU (`encodeLiquifyDabs`, its command buffer waited
+    /// for on the calling background lane), else by the CPU reference (no Metal, or a gesture with more than one
+    /// tip image). `.refused` when the memory manager refused a tile; `.failed` when a point cannot be carried
+    /// between the spaces or the GPU failed part-way — the map is then incomplete and the caller discards it.
+    static func fill(_ map: WarpMap, with field: LiquifyField, in space: Space,
+                     engine: MetalWarpEngine? = MetalWarpEngine.shared) -> Filled {
+        if let engine, engine.mapState != nil, let commands = engine.queue.makeCommandBuffer(),
+           let grant = engine.encodeLiquifyDabs(field, in: space, into: map, commands: commands) {
+            commands.commit()
+            commands.waitUntilCompleted()
+            grant.release()
+            return commands.error == nil ? .made : .failed
+        }
+        if referenceApply(field, in: space, to: map) { return .made }
+        return footprints(of: field, in: space) == nil ? .failed : .refused
     }
 
     // MARK: The selection's wall, for the GPU

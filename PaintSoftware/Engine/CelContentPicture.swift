@@ -44,7 +44,6 @@ nonisolated final class CelContentPicture {
     let size: CGSize
     let window: CGRect
     let backing: CelPixelSnapshot?
-    let patch: CelPixelSnapshot.Patch?
     let ink: Ink?
     /// A vector eraser replaces local ink only; the immutable native source fills the rest of the union.
     let inkPatch: UIImage?
@@ -56,11 +55,10 @@ nonisolated final class CelContentPicture {
         return failed
     }
 
-    init(size: CGSize, window: CGRect, backing: CelPixelSnapshot?, patch: CelPixelSnapshot.Patch?, ink: Ink?, inkPatch: UIImage? = nil) {
+    init(size: CGSize, window: CGRect, backing: CelPixelSnapshot?, ink: Ink?, inkPatch: UIImage? = nil) {
         self.size = size
         self.window = window
         self.backing = backing
-        self.patch = patch
         self.ink = ink
         self.inkPatch = inkPatch
     }
@@ -113,7 +111,7 @@ nonisolated final class CelContentPicture {
         return result
     }
 
-    private var backingWindow: CGRect? { backing == nil && patch == nil ? nil : patch?.rect ?? window }
+    private var backingWindow: CGRect? { backing == nil ? nil : window }
 
     private func inkPose(placement: CelContentPlacement) -> PoseMap? {
         if case .ordinary = ink { return placement.ink }
@@ -140,20 +138,17 @@ nonisolated final class CelContentPicture {
             if let backing {
                 if let pose = placement.backing {
                     completed = PixelOps.drawPosedRaster(canvasSize: size, through: pose, into: cg) {
-                        backing.replacementWindow(in: $0, applying: patch)
+                        backing.replacementWindow(in: $0)
                     }
                 } else {
                     let sourceWindow = footprint.boundingBoxOfPath.integral.intersection(CGRect(origin: .zero, size: size))
                     if !sourceWindow.isEmpty, !sourceWindow.isNull {
-                        guard let image = backing.replacementWindow(in: sourceWindow, applying: patch) else {
+                        guard let image = backing.replacementWindow(in: sourceWindow) else {
                             completed = false; return
                         }
                         image.draw(in: sourceWindow)
                     }
                 }
-            } else if let patch {
-                completed = PixelOps.drawWindow(patch.image, rect: patch.rect, canvasSize: size, through: placement.backing,
-                    into: cg, content: CGRect(origin: .zero, size: size), replacing: false)
             }
             guard completed else { return }
             cg.saveGState()

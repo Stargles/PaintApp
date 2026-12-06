@@ -114,7 +114,7 @@ nonisolated final class StrokeScratch: DabTarget {
         } else {
             guard let window, let image else { return nil }
             picture = CelContentPicture(size: canvasSize, window: windowRect,
-                backing: celContent.backing, patch: nil, ink: celContent.ink, inkPatch: image)
+                backing: celContent.backing, ink: celContent.ink, inkPatch: image)
         }
         guard let rendered = picture.rendered(placement: celContent.placement, scale: 1) else { return nil }
         contentPresentation = (version, rendered)
@@ -156,7 +156,7 @@ nonisolated final class StrokeScratch: DabTarget {
         let updated = CelContent(backing: celContent.backing, ink: ink,
                                  placement: celContent.placement)
         let picture = CelContentPicture(size: canvasSize, window: next,
-            backing: updated.backing, patch: nil, ink: updated.ink)
+            backing: updated.backing, ink: updated.ink)
         self.celContent = updated
         windowRect = next
         requestedRender += 1
@@ -238,7 +238,7 @@ nonisolated final class StrokeScratch: DabTarget {
                                   return completed
                               }) else { return nil }
                         return CelContentPicture(size: size, window: rect, backing: celContent.backing,
-                                                 patch: nil, ink: celContent.ink, inkPatch: punched)
+                                                 ink: celContent.ink, inkPatch: punched)
                             .rendered(placement: celContent.placement, scale: 1)
                     }()
                     return { [weak self] in
@@ -280,7 +280,7 @@ nonisolated final class StrokeScratch: DabTarget {
               !windowRect.isNull else { return }
         MainActor.assumeIsolated { renders?.cancel() }
         let picture = CelContentPicture(size: canvasSize, window: windowRect,
-            backing: celContent.backing, patch: nil, ink: celContent.ink)
+            backing: celContent.backing, ink: celContent.ink)
         Self.renderObserver?(Thread.isMainThread)
         guard let rendered = picture.rendered(placement: celContent.placement, scale: presentation.scale) else {
             failure = picture.hasFailed ? .unreadableBacking : .allocationRefused

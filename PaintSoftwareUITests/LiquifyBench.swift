@@ -53,46 +53,55 @@ final class LiquifyBench: XCTestCase {
         attachment.lifetime = .keepAlways; add(attachment)
     }
 
-    /// **The per-tick commit at 5000²** (LIQUIFY.md §8 L2): each live tick resamples the original pixels through the
-    /// map of every dab so far, so its cost grows with the gesture. Times `liquified(by:)` — the production call the
-    /// tick's resolve makes — at a quarter, half and all of a 100 % grab with a 300-point brush along 1500 points.
-    func testPerTickCommitAt5000Squared() throws {
-        try XCTSkipUnless(bench, "explicit 5000² per-tick commit timing")
+    /// **The lift at 5000²** (LIQUIFY.md §5, §8 L4): the whole gesture replayed once at full resolution — the map
+    /// filled, the cel's tiers flattened into its new picture, each written map tile resampled — timed through
+    /// `CelPixelSnapshot.liquified(by:)`, the production call the lift's lane makes. Two strokes: §6's ordinary one (a
+    /// 100-point Round Soft grab dragged 1,000 points) and §8.1's long one (300 points over 1,500), at a quarter, half
+    /// and all of its dabs. Also the checkpoint: how soon a lift cancelled after its first tile stops.
+    func testTiledLiftAt5000Squared() throws {
+        try XCTSkipUnless(bench, "explicit 5000² lift timing")
         let size = CGSize(width: 5000, height: 5000)
         let snapshot = try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: picture(size), size: size))
-        let definition = deformation(.push, size: 300, points: line(from: CGPoint(x: 1800, y: 2500), to: CGPoint(x: 3300, y: 2500)))
-        // The gesture's dabs with the pen's sites, as the live walk hands them to the session's field.
-        let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
-        var walk = BrushStamper.LiveWalk(seed: definition.seed)
-        for sample in definition.path.samples {
-            walk.stamp(to: sample, into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
-        }
-        walk.finish(into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
-        let all = collector.drain()
-        let steps = all.count
-        for fraction in [0.25, 0.5, 1.0] {
-            let count = max(1, Int(Double(steps) * fraction))
-            var field = LiquifyField(mode: .push, power: 1, selection: nil, texture: definition.brush.texture)
-            field.append(Array(all.prefix(count)))
-            var takes: [Double] = []
-            var rect = CGRect.null
-            for _ in 0..<4 {
-                try autoreleasepool {
-                    let start = CACurrentMediaTime()
-                    let window = field.bounds.insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: size))
-                    let patch = try XCTUnwrap(snapshot.liquified(by: field, in: window))
-                    takes.append(CACurrentMediaTime() - start)
-                    rect = patch.rect
-                }
+        let strokes = [("ordinary", deformation(.push, size: 100, points: line(from: CGPoint(x: 2000, y: 2400), to: CGPoint(x: 3000, y: 2600)))),
+                       ("long", deformation(.push, size: 300, points: line(from: CGPoint(x: 1800, y: 2500), to: CGPoint(x: 3300, y: 2500))))]
+        for (name, definition) in strokes {
+            // The gesture's dabs with the pen's sites, as the live walk hands them to the session's field.
+            let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
+            var walk = BrushStamper.LiveWalk(seed: definition.seed)
+            for sample in definition.path.samples {
+                walk.stamp(to: sample, into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
             }
-            let warm = takes.dropFirst().sorted()
-            print(String(format: "LIQUIFY TICK 5000 dabs=%d/%d window=%dx%d firstMs=%.1f warmMedianMs=%.1f warmRangeMs=%.1f...%.1f",
-                         count, steps, Int(rect.width), Int(rect.height), takes[0] * 1000,
-                         warm[warm.count / 2] * 1000, warm.first! * 1000, warm.last! * 1000))
+            walk.finish(into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
+            let all = collector.drain()
+            for fraction in name == "ordinary" ? [1.0] : [0.25, 0.5, 1.0] {
+                let count = max(1, Int(Double(all.count) * fraction))
+                let field = LiquifyField(mode: .push, power: 1, selection: nil, texture: definition.brush.texture)
+                field.append(Array(all.prefix(count)))
+                let tiles = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity)).rect
+                var takes: [Double] = []
+                for _ in 0..<5 {
+                    try autoreleasepool {
+                        let start = CACurrentMediaTime()
+                        guard case .moved = snapshot.liquified(by: field) else { return XCTFail("\(name): the lift moved pixels") }
+                        takes.append(CACurrentMediaTime() - start)
+                    }
+                }
+                var checks = 0, stopped = 0.0
+                autoreleasepool {
+                    let start = CACurrentMediaTime()
+                    let outcome = snapshot.liquified(by: field, isCancelled: { checks += 1; return checks > 2 })
+                    stopped = CACurrentMediaTime() - start
+                    if case .cancelled = outcome {} else { XCTFail("\(name): a cancelled lift answers cancelled") }
+                }
+                let warm = takes.dropFirst().sorted()
+                print(String(format: "LIQUIFY LIFT 5000 %@ dabs=%d/%d mapRect=%dx%d firstMs=%.1f warmMedianMs=%.1f warmRangeMs=%.1f...%.1f cancelledAfterFirstTileMs=%.1f",
+                             name, count, all.count, Int(tiles.width), Int(tiles.height), takes[0] * 1000,
+                             warm[warm.count / 2] * 1000, warm.first! * 1000, warm.last! * 1000, stopped * 1000))
+            }
         }
     }
 
-    /// **L3's live tick at 5000²** (LIQUIFY.md §5, §9.2): the same stroke as `testPerTickCommitAt5000Squared` — Round
+    /// **L3's live tick at 5000²** (LIQUIFY.md §5, §9.2): the long stroke of `testTiledLiftAt5000Squared` — Round
     /// Soft 300, a 100 % grab over 1,500 px — through `LiquifyLive` on the iPad 9's landscape screen at fit (1620² grid,
     /// 0.324 texels a point), two dabs a tick. A tick is what the live lane does: the touch side's offer, the batch
     /// into the map, the dirty rectangle's resample and readback, and the image the presenter is handed. Two passes,
@@ -242,12 +251,10 @@ final class LiquifyBench: XCTestCase {
             ("twirl", deformation(.twirl, size: 260, points: Array(repeating: CGPoint(x: 756, y: 405), count: 40)))]
         for (name, definition) in cases {
             let field = LiquifyField(definition)
-            let window = field.bounds.insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: size))
-            let patch = try XCTUnwrap(snapshot.liquified(by: field, in: window), name)
-            let source = try XCTUnwrap(snapshot.committing(patch))
+            guard case .moved(let source) = snapshot.liquified(by: field) else { return XCTFail("\(name): moved nothing") }
             let image = try source.resolveImage().get()
             png(image, "after-" + name)
-            print("LIQUIFY EVIDENCE \(name) dabs=\(field.steps.count) window=\(patch.rect) changed=\(patch.changed)")
+            print("LIQUIFY EVIDENCE \(name) dabs=\(field.steps.count)")
         }
     }
 

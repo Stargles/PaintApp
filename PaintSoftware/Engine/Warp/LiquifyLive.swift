@@ -57,6 +57,8 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
     /// The live peak, admitted once by `prepare` on the lane (SCHEDULER.md rule 5); held for the gesture's life by
     /// this object and by every picture it hands the presenter.
     private(set) var grant: MemoryBudget.Grant?
+    /// The memory manager refused the live peak (`prepare`) — the notice names memory as the cause.
+    private(set) var wasRefused = false
 
     /// Bytes a live gesture holds on a grid of `texels`: the touch-down picture (bytes and texture), the result
     /// (texture and bytes), the image a tick hands the presenter and the presenter's two surfaces (4 bytes a texel
@@ -105,8 +107,11 @@ nonisolated final class LiquifyLive: @unchecked Sendable {
     /// `width`×`height`) as the source every tick resamples. False when the manager refuses the peak or the bytes
     /// are the wrong size — the caller says so before any ink moves.
     func prepare(picture: [UInt8]) -> Bool {
-        guard grant == nil, picture.count == width * height * 4,
-              let grant = MemoryBudget.shared.admit(Self.liveBytes(texels: width * height)) else { return false }
+        guard grant == nil, picture.count == width * height * 4 else { return false }
+        guard let grant = MemoryBudget.shared.admit(Self.liveBytes(texels: width * height)) else {
+            wasRefused = true
+            return false
+        }
         self.grant = grant
         self.source = picture
         self.picture = picture

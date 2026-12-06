@@ -34,14 +34,35 @@ final class LiquifyRasterUITests: PaintUITestCase {
         app.buttons["toolbar.liquifyButton"].tap()
         assertAboveTheDock(app, canvas, dy: Double(onHost(paper, 0, 0.47).dy),
                            "the held raster Push and measurement patch")
-        let held = samplesDuring(points, "raster Liquify") {
+        // The nib ring (LIQUIFY.md §7, §9.4): a circle the dab's size at the finger's full pressure, around the finger.
+        let lift = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.5, 0.46))
+        let screenPerPoint = Double(canvas.frame.width * paper.width) / 256
+        let dab = 2 * Double(StrokeGeometry.stampRadius(forPressure: 1, brush: BrushLibrary.roundSoft,
+                                                        size: ToolProfiles().liquify.size))
+        let ring = (0..<96).flatMap { step -> [CGPoint] in
+            let angle = Double(step) * .pi / 48
+            return [-0.5, 0, 0.5].map { inset in
+                let r = dab * screenPerPoint / 2 + inset
+                return CGPoint(x: lift.screenPoint.x + r * cos(angle), y: lift.screenPoint.y + r * sin(angle))
+            }
+        }
+        func ringBlue(_ pixels: ArraySlice<RGBA?>) -> Int {
+            pixels.compactMap { $0 }.filter { Int($0.b) > Int($0.r) + 80 && Int($0.b) > Int($0.g) + 30 }.count
+        }
+        let held = samplesDuring(points + ring, "raster Liquify") {
             canvas.coordinate(withNormalizedOffset: onHost(paper, 0.5, 0.30))
-                .press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: onHost(paper, 0.5, 0.46)),
+                .press(forDuration: 0.05, thenDragTo: lift,
                        withVelocity: XCUIGestureVelocity(100), thenHoldForDuration: 3)
         }
-        XCTAssertTrue(held.contains { zip($0.pixels.map(self.dark), before).filter { $0 != $1 }.count > 10 }, "the drawn raster line must move before lift")
+        XCTAssertTrue(held.contains { zip($0.pixels.prefix(points.count).map(self.dark), before).filter { $0 != $1 }.count > 10 }, "the drawn raster line must move before lift")
+        XCTAssertTrue(held.contains { ringBlue($0.pixels.dropFirst(points.count)) > 24 },
+                      "the size circle is drawn around the held finger at the dab's size (\(dab) points)")
+        let trace = try XCTUnwrap(gestureTrace(canvas), "the raster Liquify left a gesture trace")
+        XCTAssertEqual(Double(trace.ringDiameter), dab * screenPerPoint, accuracy: 1.5,
+                       "the ring's diameter on screen is the dab's")
         let moved = NSPredicate { _, _ in zip(self.readScreenNow(points).map(self.dark), before).filter { $0 != $1 }.count > 10 }
         wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 20)
+        XCTAssertEqual(ringBlue(readScreenNow(ring)[...]), 0, "the size circle is gone once the finger lifts")
         let after = readScreenNow(points).map(dark)
         attachScreenshot(XCUIScreen.main, "liquify-raster-after")
         app.buttons["sideToolbar.undoButton"].tap()

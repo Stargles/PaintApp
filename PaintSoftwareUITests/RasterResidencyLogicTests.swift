@@ -1473,7 +1473,7 @@ final class RasterResidencyLogicTests: XCTestCase {
                 let raster = RasterLayerTexture(size: size, source: red, strokeCount: 1)
                 let backdrop = try red.resolveImage().get()
                 let backdropPicture = CelContentPicture(size: size, window: CGRect(origin: .zero, size: size),
-                    backing: nil, patch: nil, ink: .rendered(backdrop))
+                    backing: nil, ink: .rendered(backdrop))
                 let scratch = StrokeScratch(canvasSize: size,
                     role: erasing ? .subtractive(backdrop: backdropPicture) : .additive, residency: owner)
                 scratch.stampCircle(at: CGPoint(x: 32, y: 32), radius: 4, color: .blue,
@@ -1535,7 +1535,7 @@ final class RasterResidencyLogicTests: XCTestCase {
         }
     }
 
-    func testNormal4096LiquifyKeepsWindowWorkAndFinalOwnedPictureWithinTheConfiguredEnvelope() throws {
+    func testNormal4096LiquifyLiftKeepsTileWorkAndFinalOwnedPictureWithinTheConfiguredEnvelope() throws {
         try autoreleasepool {
             let size = CGSize(width: 4096, height: 4096)
             let budget = CompositorBudget.textureBudgetBytes(physicalMemory: 3 * 1024 * 1024 * 1024) * 2
@@ -1550,10 +1550,10 @@ final class RasterResidencyLogicTests: XCTestCase {
                 mode: .push, seed: 7, samples: StrokeSamples([
                     VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly))
             let window = CGRect(x: 0, y: 0, width: 60, height: 48)
-            let patch = try XCTUnwrap(snapshot.liquified(by: LiquifyField(deformation), in: window))
+            guard case .moved(let final) = snapshot.liquified(by: LiquifyField(deformation)) else {
+                return XCTFail("the lift moves the painted pixels")
+            }
             let w = Int(window.width), h = Int(window.height)
-            XCTAssertTrue(patch.changed)
-            let final = try XCTUnwrap(snapshot.committing(patch))
             let before = try red.cropped(to: window).get()
             let after = try final.cropped(to: window).get()
             let oldRGBA = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(
@@ -1562,8 +1562,6 @@ final class RasterResidencyLogicTests: XCTestCase {
                 XCTUnwrap(after.resolveImage().get().cgImage), width: w, height: h))
             XCTAssertNotEqual(oldRGBA, newRGBA)
             XCTAssertGreaterThan(stride(from: 3, to: newRGBA.count, by: 4).filter { newRGBA[$0] > 0 }.count, 0)
-            XCTAssertEqual(newRGBA, try CoreGraphicsCompositor.premultipliedBytes(
-                XCTUnwrap(patch.image.cgImage), width: w, height: h))
             XCTAssertLessThanOrEqual(owner.usage.admittedBytes, budget)
             XCTAssertLessThanOrEqual(owner.usage.highWaterBytes, budget)
             XCTAssertEqual(owner.usage.workingBytes, 0)

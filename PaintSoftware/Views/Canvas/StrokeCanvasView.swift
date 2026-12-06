@@ -1074,7 +1074,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         }
         let window = CGRect(origin: .zero, size: size)
         let picture = CelContentPicture(size: size, window: window, backing: celPixelSnapshot,
-            patch: nil, ink: .derived(derived, .preview))
+            ink: .derived(derived, .preview))
         let footprint = picture.footprint(placement: placement)
         surface.present(window: window, placement: .identity, draw: { cg in
             guard picture.draw(into: cg, content: window, placement: placement) else { return nil }
@@ -1980,7 +1980,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         // *coverage* (`.subtractive`); a brush's holds ink.
         let backdropPicture = backdrop.map { image in
             CelContentPicture(size: raster.size, window: CGRect(origin: .zero, size: raster.size),
-                              backing: nil, patch: nil, ink: .rendered(image))
+                              backing: nil, ink: .rendered(image))
         }
         let scratch = StrokeScratch(canvasSize: raster.size,
                                     role: strokeTool == .eraser ? .subtractive(backdrop: backdropPicture)
@@ -2627,7 +2627,7 @@ final class StrokeCanvasView: CanvasPlaneView {
                                  elements: elements, rewriting: [])
                 let backdrop = CelContentPicture(size: vectorCanvas.size,
                     window: CGRect(origin: .zero, size: vectorCanvas.size), backing: nil,
-                    patch: nil, ink: displayInk)
+                    ink: displayInk)
                 let celContent = StrokeScratch.CelContent(backing: celPixelSnapshot, ink: displayInk,
                     placement: CelContentPlacement(ink: poseSpacePose, backing: contentPlacement.backing))
                 // Mode 1 holds removal coverage. Modes 2 and 4 present updated ordered native element

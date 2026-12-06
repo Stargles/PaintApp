@@ -12,6 +12,8 @@ struct HeldLiquify {
     /// The pen has lifted and the full-resolution replay is computing (R1). Undo takes the gesture back; every other
     /// edit is refused until it lands (`CanvasManager.prepareCanvasEdit`).
     var lifting = false
+    /// Set when the stroke is taken back or ended before its lift lands: the replay stops at its next tile.
+    let liftCancel = CancelToken()
 }
 
 /// **One Liquify tick's picture, as the live lane left it** (LIQUIFY.md §5): the cel's whole content over the live
@@ -79,7 +81,7 @@ struct LiquifySession {
         let ink = renderSource.map { source -> CelContentPicture.Ink in
             .ordinary(source: source, elements: CanvasManager.posed(elementsBefore, by: poses), rewriting: Set(poses.keys))
         }
-        let picture = CelContentPicture(size: size, window: reach, backing: pixelSnapshot, patch: nil, ink: ink)
+        let picture = CelContentPicture(size: size, window: reach, backing: pixelSnapshot, ink: ink)
         let width = live.width, height = live.height
         guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                  space: CGColorSpaceCreateDeviceRGB(),
@@ -176,10 +178,12 @@ extension CanvasManager {
                 return {
                     if !live.isPrepared {
                         guard let picture = snapshot.touchDownPicture(for: live), live.prepare(picture: picture) else {
-                            // Refused before any ink moved (SCHEDULER.md rule 5): say so and let the gesture go.
+                            // Refused before any ink moved (SCHEDULER.md rule 5): say why and let the gesture go —
+                            // memory when the live peak was refused, otherwise the cel could not be read.
+                            let notice: CanvasNotice.Kind = live.wasRefused ? .liquifyNeedsMemory : .drawingSourceUnavailable
                             return { [weak self] in
                                 guard let self, self.heldLiquify?.gesture == gesture else { return }
-                                self.raise(.drawingSourceUnavailable)
+                                self.raise(notice)
                                 self.endLiveEdit()
                             }
                         }
@@ -219,17 +223,16 @@ extension CanvasManager {
         var gesture = session.gesture
         gesture.path = PackedSampleRun(session.samples, about: session.samples.positions.first ?? .zero, precise: true)
         let procedure = LiquifyProcedure(deformation: gesture, selectedIDs: session.selectedIDs, poses: session.poses,
-                                         pixelSnapshot: session.pixelSnapshot, window: session.window,
-                                         placement: session.placement)
+                                         pixelSnapshot: session.pixelSnapshot, placement: session.placement)
         held.lifting = true
         liveEdit = .liquify(held)
-        let id = gesture.id
+        let id = gesture.id, cancel = held.liftCancel
         MainActor.assumeIsolated {
             liquifyLift.request { [weak self] in
                 guard self?.heldLiquify?.gesture == id else { return nil }
                 return {
                     let lift = procedure.lift(session.elementsBefore, oldRaster: session.oldRaster,
-                                              holdsInk: session.vector != nil)
+                                              holdsInk: session.vector != nil, cancel: cancel)
                     return { [weak self] in self?.landLiquify(lift, session) }
                 }
             }
@@ -247,7 +250,10 @@ extension CanvasManager {
         case .failed:
             raise(.drawingSourceUnavailable)
             endLiveEdit()
-        case .unchanged:
+        case .refused:
+            raise(.liquifyNeedsMemory)
+            endLiveEdit()
+        case .unchanged, .cancelled:
             endLiveEdit()
         case .write(let pixels, let elements, let changed):
             let vector = session.vector.flatMap { canvas -> CelVectorChange? in
@@ -279,7 +285,8 @@ extension CanvasManager {
     /// (`takeBackDrawingFill`): the stroke is the newest thing the artist did and is in no step yet, so the press must
     /// neither wait for its lift (rule 1) nor revert what came before it. True when it took one back.
     func takeBackLiquify() -> Bool {
-        guard heldLiquify != nil else { return false }
+        guard let held = heldLiquify else { return false }
+        held.liftCancel.cancel()
         endLiveEdit()
         refreshUndoRedoState()
         return true

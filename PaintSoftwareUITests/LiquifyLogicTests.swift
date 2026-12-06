@@ -440,54 +440,61 @@ final class LiquifyLogicTests: XCTestCase {
         }
     }
 
-    func testLiquifiedPatchIsTheReferencePictureOfItsWindowAndIsMadeOnANearlyFullDevice() throws {
-        let size = CGSize(width: 320, height: 192)
+    /// **The lift is the reference picture, a tile at a time** (LIQUIFY.md §8 L4). On a canvas wider than two map tiles,
+    /// a gesture that carries ink across tile edges comes out of the tiled lift — CPU and GPU — as the whole-picture
+    /// reference over the whole canvas (a tile reads its source from under other tiles, so none is written before all
+    /// are made); a lift stops at the checkpoint between tiles; it is made on a nearly full device (TODO 13); and a
+    /// gesture over nothing but transparent pixels moves none.
+    func testTheTiledLiftIsTheReferencePictureAcrossTileEdges() throws {
+        let width = 1300, height = 420
+        let size = CGSize(width: width, height: height)
         let image = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
-            for y in stride(from: 0, to: 192, by: 4) {
-                for x in stride(from: 0, to: 320, by: 4) {
+            for y in stride(from: 0, to: height, by: 6) {
+                for x in stride(from: 0, to: width, by: 6) {
                     UIColor(red: CGFloat((x * 7 + y) % 255) / 255,
                             green: CGFloat((x + y * 3) % 255) / 255, blue: 0.7, alpha: 1).setFill()
-                    ctx.fill(CGRect(x: x, y: y, width: 4, height: 4))
+                    ctx.fill(CGRect(x: x, y: y, width: 6, height: 6))
                 }
             }
         }
         let snapshot = try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: image, size: size))
-        let source = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(image.cgImage), width: 320, height: 192))
+        let source = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(image.cgImage), width: width, height: height))
         let canvas = CGRect(origin: .zero, size: size)
+        func bytes(_ picture: RasterSource) throws -> [UInt8] {
+            try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(picture.resolveImage().get().cgImage),
+                                                                    width: width, height: height))
+        }
         defer { MemoryBudget.shared.availableOverrideBytes = nil }
         for mode in LiquifyMode.allCases {
-            let field = LiquifyField(gesture(mode, brush: BrushLibrary.streaky,
-                points: [CGPoint(x: 120, y: 90), CGPoint(x: 160, y: 105)]))
-            let window = field.bounds.insetBy(dx: -1, dy: -1).integral.intersection(canvas)
-            let cpuPatch = try XCTUnwrap(snapshot.liquified(by: field, in: window, engine: nil))
-            let rect = cpuPatch.rect
-            XCTAssertEqual(rect, window, "\(mode): the patch is the window it is presented in")
-            XCTAssertNil(snapshot.liquified(by: field, in: CGRect(x: 130, y: 90, width: 4, height: 4)),
-                         "\(mode): a window the gesture reaches past is refused, never shown partial")
-            let sourceRect = rect.insetBy(dx: -1, dy: -1).intersection(canvas)
-            var crop: [UInt8] = []
-            let left = Int(sourceRect.minX), right = Int(sourceRect.maxX)
-            for y in Int(sourceRect.minY)..<Int(sourceRect.maxY) {
-                let row = y * 320
-                crop.append(contentsOf: source[(row + left) * 4 ..< (row + right) * 4])
+            let points = mode == .push ? dense(CGPoint(x: 150, y: 200), CGPoint(x: 1150, y: 230), every: 8)
+                                       : dense(CGPoint(x: 420, y: 210), CGPoint(x: 700, y: 210), every: 10)
+            let field = LiquifyField(gesture(mode, points: points))
+            let map = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity))
+            XCTAssertGreaterThan(map.rect.width, CGFloat(WarpMap.tileSide), "PREMISE: \(mode) spans more than one map tile")
+            let expected = try XCTUnwrap(LiquifyDabs.referencePicture(source, sourceRect: canvas, field: field,
+                                                                       space: .identity, destination: canvas))
+            XCTAssertNotEqual(expected, source, "PREMISE: \(mode) moves pixels")
+            guard case .moved(let cpu) = snapshot.liquified(by: field, engine: nil) else { return XCTFail("\(mode): CPU lift moved") }
+            XCTAssertEqual(try bytes(cpu), expected, "\(mode): the CPU lift is the whole-picture reference, tile by tile")
+            guard case .moved(let gpu) = snapshot.liquified(by: field) else { return XCTFail("\(mode): GPU lift moved") }
+            let gpuBytes = try bytes(gpu)
+            let worst = zip(gpuBytes, expected).map { abs(Int($0) - Int($1)) }.max() ?? 0
+            XCTAssertLessThanOrEqual(worst, 2, "\(mode): the GPU lift agrees with the reference")
+            var checks = 0
+            guard case .cancelled = snapshot.liquified(by: field, isCancelled: { checks += 1; return checks > 2 }) else {
+                return XCTFail("\(mode): a lift made stale between tiles stops there")
             }
-            let expected = try XCTUnwrap(LiquifyDabs.referencePicture(crop, sourceRect: sourceRect, field: field,
-                                                                       space: .identity, destination: rect))
-            func bytes(_ patch: CelPixelSnapshot.Patch) throws -> [UInt8] {
-                try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(patch.image.cgImage),
-                    width: Int(rect.width), height: Int(rect.height)))
-            }
-            XCTAssertEqual(try bytes(cpuPatch), expected, "\(mode): the patch is the reference picture at its own origin")
-            XCTAssertTrue(cpuPatch.changed, "\(mode): the picture includes actual deformation")
-            let gpuPatch = try XCTUnwrap(snapshot.liquified(by: field, in: window))
-            XCTAssertEqual(gpuPatch.rect, rect)
-            let worst = zip(try bytes(gpuPatch), expected).map { abs(Int($0) - Int($1)) }.max() ?? 0
-            XCTAssertLessThanOrEqual(worst, 2, "\(mode): the GPU picture agrees with the reference")
+            XCTAssertEqual(checks, 3, "\(mode): checked before the tiles, then between them, and stopped at the second tile")
             // An answer is never refused for memory (TODO 13, owner Dec 2): with one byte left it is still made.
             MemoryBudget.shared.availableOverrideBytes = 1
-            let nearlyFull = try XCTUnwrap(snapshot.liquified(by: field, in: window), "\(mode): made on a nearly full device")
-            XCTAssertEqual(try bytes(nearlyFull), try bytes(gpuPatch))
+            guard case .moved(let nearlyFull) = snapshot.liquified(by: field) else { return XCTFail("\(mode): made on a nearly full device") }
+            XCTAssertEqual(try bytes(nearlyFull), gpuBytes)
             MemoryBudget.shared.availableOverrideBytes = nil
+        }
+        let clear = try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: UIGraphicsImageRenderer(size: size,
+            format: PixelOps.transparentFormat()).image { _ in }, size: size))
+        guard case .unchanged = clear.liquified(by: LiquifyField(gesture(.push))) else {
+            return XCTFail("a gesture over transparent pixels moves none")
         }
     }
 

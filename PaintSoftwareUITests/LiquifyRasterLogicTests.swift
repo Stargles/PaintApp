@@ -110,22 +110,69 @@ final class LiquifyRasterLogicTests: XCTestCase {
                         "PREMISE: a keyframe on the same scene still liquifies")
     }
 
-    /// A lift that cannot be made (here: an under-declared source support the inverse cannot sample) is said, and
-    /// writes nothing — never a partial picture.
+    /// A lift whose cel picture cannot be read (its backing file went away after touch-down) is said, and writes
+    /// nothing — never a partial picture.
     @MainActor
     func testAFailedLiftIsSaidAndWritesNothing() throws {
         let manager = CanvasFixture.manager()
-        let beforeSource = try CanvasFixture.rasterSource(image())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("liquify-unreadable-\(UUID()).png")
+        try XCTUnwrap(image().pngData()).write(to: url)
+        let backing = try ProjectStore.RasterBacking.protect(url, using: .shared).get()
+        let beforeSource = RasterSource.backed(by: backing, using: .shared)
         manager.layers[0].cels[0].bakedImage = beforeSource
         manager.history.removeAll()
-        var session = try held(manager, layer: 0)
-        session.window = CGRect(x: 30, y: 20, width: 2, height: 2)
+        let session = try held(manager, layer: 0)
+        try FileManager.default.removeItem(at: backing.url)
         manager.commitLiquify(session)
         waitForLift(manager)
         XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable", "the failure is said")
         XCTAssertTrue(manager.layers[0].cels[0].bakedImage === beforeSource)
         XCTAssertFalse(manager.history.canUndo)
         XCTAssertNil(manager.liveCelContentEdits.first)
+    }
+
+    /// **A lift refused for memory says memory** (LIQUIFY.md §8 L4: the notice names the cause): the cel's pixels live
+    /// in a residency with room for one picture and no way to make more, so the new picture cannot be admitted.
+    @MainActor
+    func testALiftRefusedForMemorySaysSoAndWritesNothing() throws {
+        let manager = CanvasFixture.manager()
+        let picture = Int(size.width) * Int(size.height) * 4
+        let tight = RasterResidency(budgetBytes: picture + picture / 2, makeRoom: { _ in false })
+        let beforeSource = try RasterSource.render(size: size, using: tight) { context in
+            context.setFillColor(UIColor.red.cgColor); context.fill(CGRect(x: 20, y: 18, width: 9, height: 12))
+            return true
+        }.get()
+        manager.layers[0].cels[0].bakedImage = beforeSource
+        manager.history.removeAll()
+        let session = try held(manager, layer: 0)
+        manager.commitLiquify(session)
+        waitForLift(manager)
+        XCTAssertEqual(manager.notice?.code, "liquifyNeedsMemory", "the refusal names memory")
+        XCTAssertEqual(manager.notice?.message.contains("memory for Liquify"), true)
+        XCTAssertTrue(manager.layers[0].cels[0].bakedImage === beforeSource)
+        XCTAssertFalse(manager.history.canUndo)
+    }
+
+    /// **Undo during the lift stops the lift** (SCHEDULER.md rule 4): the press takes the stroke back, its lift's cancel
+    /// token is set so the replay stops at its next tile, and nothing lands.
+    @MainActor
+    func testUndoDuringTheLiftCancelsTheReplayAndNothingLands() throws {
+        let manager = CanvasFixture.manager()
+        let beforeSource = try CanvasFixture.rasterSource(image())
+        manager.layers[0].cels[0].bakedImage = beforeSource
+        manager.history.removeAll()
+        let session = try held(manager, layer: 0)
+        manager.commitLiquify(session)
+        let token = try XCTUnwrap(manager.heldLiquify?.liftCancel)
+        XCTAssertFalse(token.isCancelled, "PREMISE: the lift is running")
+        XCTAssertTrue(manager.takeBackLiquify())
+        XCTAssertTrue(token.isCancelled, "the lift is told to stop")
+        let landed = manager.liquifyLift.landedCount
+        let idle = NSPredicate { _, _ in !manager.liquifyLift.isBusy }
+        wait(for: [XCTNSPredicateExpectation(predicate: idle, object: nil)], timeout: 20)
+        XCTAssertLessThanOrEqual(manager.liquifyLift.landedCount, landed + 1)
+        XCTAssertTrue(manager.layers[0].cels[0].bakedImage === beforeSource, "nothing lands")
+        XCTAssertFalse(manager.history.canUndo)
     }
 
     @MainActor
@@ -179,7 +226,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         try assertPosedWindow(mixed: true, pixels: false)
     }
 
-    func testBackingPatchConjugatesTheGestureThroughItsIndependentPlacement() throws {
+    func testBackingLiftConjugatesTheGestureThroughItsIndependentPlacement() throws {
         var cel = CanvasFixture.manager().layers[0].cels[0]
         cel.bakedImage = try CanvasFixture.rasterSource(image())
         let snapshot = try XCTUnwrap(CelPixelSnapshot(cel: cel))
@@ -189,15 +236,16 @@ final class LiquifyRasterLogicTests: XCTestCase {
             return LiquifyField(LiquifyDeformation(brush: TestBrushes.hardRound, size: 40, power: 1,
                 mode: .push, seed: 7, samples: StrokeSamples(shifted, channels: .pressureOnly)))
         }
-        let window = CGRect(x: 0, y: 0, width: 60, height: 48)
-        let rest = try XCTUnwrap(snapshot.liquified(by: field(offset: .zero), in: window))
+        guard case .moved(let rest) = snapshot.liquified(by: field(offset: .zero)) else {
+            return XCTFail("the reference actually moves painted pixels")
+        }
         let offset = CGPoint(x: 9, y: 4)
         let bridge = PoseMap.affine(CGAffineTransform(translationX: offset.x, y: offset.y))
-        let placed = try XCTUnwrap(snapshot.liquified(by: field(offset: offset),
-            in: window.offsetBy(dx: offset.x, dy: offset.y), through: bridge))
-        XCTAssertTrue(rest.changed, "the reference actually moves painted pixels")
-        XCTAssertEqual(placed.rect, rest.rect, "patch storage remains in the backing's own coordinates")
-        XCTAssertEqual(try bytes(placed.image), try bytes(rest.image),
+        guard case .moved(let placed) = snapshot.liquified(by: field(offset: offset), through: bridge) else {
+            return XCTFail("the placed gesture moves painted pixels")
+        }
+        XCTAssertEqual(placed.size, rest.size, "the new picture stays in the backing's own coordinates")
+        XCTAssertEqual(try bytes(placed.resolveImage().get()), try bytes(rest.resolveImage().get()),
             "a layer placement changes the field's coordinates without moving the brush away from the backing")
     }
 

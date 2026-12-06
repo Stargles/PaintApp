@@ -114,7 +114,7 @@ struct CanvasNoticeBanner: View {
         case .mergedAsPixels:   return "square.on.square"
         // The third case where something genuinely has gone wrong, and it takes the warning triangle
         // for that reason: the artist asked for a fill and did not get one.
-        case .fillNeedsMoreMemory, .drawingSourceUnavailable, .fillMendingExceedsBudget: return "exclamationmark.triangle"
+        case .fillNeedsMoreMemory, .liquifyNeedsMemory, .drawingSourceUnavailable, .fillMendingExceedsBudget: return "exclamationmark.triangle"
         // Sound that cannot play: the speaker, struck through.
         case .soundUnavailable: return "speaker.slash"
         case .fillsMended, .noFillGapsToMend: return "paintbrush.pointed"

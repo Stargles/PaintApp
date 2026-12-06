@@ -218,7 +218,7 @@ final class CanvasFilterLogicTests: XCTestCase {
         let roles: [(String, StrokeScratch.Role)] = [
             ("ink", .additive),
             ("eraser", .subtractive(backdrop: CelContentPicture(size: size, window: CGRect(origin: .zero, size: size),
-                                                                backing: nil, patch: nil, ink: .rendered(backdrop)))),
+                                                                backing: nil, ink: .rendered(backdrop)))),
         ]
         for (name, role) in roles {
             let scratch = StrokeScratch(canvasSize: size, role: role, opacity: 0.7)

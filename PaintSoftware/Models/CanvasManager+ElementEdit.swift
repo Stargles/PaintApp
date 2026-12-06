@@ -109,8 +109,7 @@ struct LiveCelContentEdit {
                                                 replacing: shown.elements, rewriting: shown.rewriting,
                                                 unsuppressing: shown.rewriting)
         guard let size = vectorCanvas?.size ?? pixelSnapshot?.size else { return nil }
-        return CelContentPicture(size: size, window: window, backing: pixelSnapshot, patch: nil,
-            ink: frozen.map { .ordinary(source: $0, elements: shown.elements, rewriting: shown.rewriting) })
+        return CelContentPicture(size: size, window: window, backing: pixelSnapshot, ink: frozen.map { .ordinary(source: $0, elements: shown.elements, rewriting: shown.rewriting) })
     }
 
     func presentation(placement: CelContentPlacement) -> CelContentPicture.RenderedWindow? {

@@ -86,7 +86,7 @@ final class EraserOffMainLogicTests: XCTestCase {
         let ink = CelContentPicture.Ink.ordinary(source: canvas.freezeDisplay(referenceIDs: []),
                                                  elements: canvas.elements, rewriting: [])
         let backdrop = CelContentPicture(size: size, window: CGRect(origin: .zero, size: size),
-                                         backing: nil, patch: nil, ink: ink)
+                                         backing: nil, ink: ink)
         return StrokeScratch(canvasSize: size, role: .subtractive(backdrop: backdrop), opacity: 1,
             celContent: StrokeScratch.CelContent(backing: nil, ink: ink, placement: .identity))
     }
