@@ -207,7 +207,7 @@ final class LiquifyUITests: PaintUITestCase {
                       "the Liquify brush library must close before touching ink")
         adjustSlider(app.sliders["sideToolbar.liquifyPowerSlider"], to: 1, tolerance: 0.01)
         let fieldPosition = app.sliders["sideToolbar.liquifySizeSlider"].normalizedSliderPosition
-        let radius = CGFloat(BrushSizeCurve.percent(forSliderPosition: Double(fieldPosition))) * 0.5
+        let radius = CGFloat(BrushSizeCurve(extent: 256).percent(forSliderPosition: Double(fieldPosition))) * 0.5
         let gestureY = before.bounds.midY + radius - before.bounds.height * 0.25
         // Round Hard resolves to its full diameter at a finger's pressure of 1. Keep the point inside
         // its solid core while the top of the measured painted mark stays outside the field.

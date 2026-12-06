@@ -87,7 +87,7 @@ final class FlightRecorderLogicTests: XCTestCase {
         manager.addVectorLayer()
         manager.selectedTool = .pen
         manager.selectPreset(BrushLibrary.roughInk, for: .brush)
-        manager.setSizeSliderPosition(0, of: .brush) // the slider's bottom: 0.1% of 5000
+        manager.setSizeSliderPosition(0, of: .brush) // the slider's bottom: one pixel of 5000
         recorder.toolSettingsProvider = { [weak manager] in manager?.recorderToolSettings() ?? [] }
         var created: [URL] = []
         defer {
@@ -124,7 +124,7 @@ final class FlightRecorderLogicTests: XCTestCase {
         XCTAssertEqual(settings.count, 2, "once at the start, once when Fill replaced the brush — not per touch: \(settings)")
         let start = try XCTUnwrap(settings.first)
         for expected in ["\"reason\":\"start\"", "\"tool\":\"pen\"", "\"brush\":\"Rough Ink\"",
-                         "0.1% = 5 px", "size<-pressurex1", "flow<-pressurex0.1", "\"opacity\":\"100%\"",
+                         "0.02% = 1 px", "size<-pressurex1", "flow<-pressurex0.1", "\"opacity\":\"100%\"",
                          "\"targetLayer\":\"1 "] {
             XCTAssertTrue(start.contains(expected), "the start line names \(expected): \(start)")
         }
@@ -135,7 +135,7 @@ final class FlightRecorderLogicTests: XCTestCase {
         }
         XCTAssertEqual(atTouch.count, 2, "every canvas touch-began carries a snapshot")
         guard atTouch.count == 2 else { return }
-        XCTAssertTrue(atTouch[0].contains("brush=Rough Ink") && atTouch[0].contains("size=0.1% = 5 px"), "\(atTouch[0])")
+        XCTAssertTrue(atTouch[0].contains("brush=Rough Ink") && atTouch[0].contains("size=0.02% = 1 px"), "\(atTouch[0])")
         XCTAssertTrue(atTouch[1].contains("tool=fill") && atTouch[1].contains("mendGaps=off") && atTouch[1].contains("mendReach=12"),
                       "\(atTouch[1])")
     }

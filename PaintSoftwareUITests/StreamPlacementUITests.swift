@@ -501,9 +501,10 @@ final class StreamPlacementUITests: StreamUITestCase {
         // A one-point brush can straddle two native rows without covering either completely.
         let size = app.sliders["sideToolbar.brushSizeSlider"]
         XCTAssertTrue(size.waitForExistence(timeout: 5))
-        let target = BrushSizeCurve.sliderPosition(forPercent: 11 / Double(scene.width))
+        let curve = BrushSizeCurve(extent: scene.width)
+        let target = curve.sliderPosition(forPercent: 11 / Double(scene.width))
         adjustSlider(size, to: CGFloat(target), tolerance: 0.03)
-        let diameter = BrushSizeCurve.percent(forSliderPosition: Double(size.normalizedSliderPosition))
+        let diameter = curve.percent(forSliderPosition: Double(size.normalizedSliderPosition))
             * Double(scene.width)
         XCTAssertTrue((8...14).contains(diameter),
                       "PREMISE: the brush is \(diameter) canvas points wide on the 128 × 128 scene")

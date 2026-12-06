@@ -1386,6 +1386,18 @@ final class BrushEngineLogicTests: XCTestCase {
         XCTAssertEqual(SizePreviewPercentFormat.string(for: 1), "100%")
     }
 
+    /// **TODO (194): the Size pop-up reads pixels below 1%**, since the slider's one-pixel floor is
+    /// 0.02% of a 5000² canvas and would print as "0.0%". From 1% up it is the percentage as before.
+    func testSizePreviewReadsPixelsBelowOnePercentOfTheCanvas() {
+        XCTAssertEqual(SizePreviewPercentFormat.string(forSize: 1, extent: 5000), "1 px")
+        XCTAssertEqual(SizePreviewPercentFormat.string(forSize: 1, extent: 16383), "1 px")
+        XCTAssertEqual(SizePreviewPercentFormat.string(forSize: 12.4, extent: 5000), "12 px")
+        XCTAssertEqual(SizePreviewPercentFormat.string(forSize: 49, extent: 5000), "49 px", "just under 1%")
+        XCTAssertEqual(SizePreviewPercentFormat.string(forSize: 50, extent: 5000), "1%", "exactly 1% is a percentage")
+        XCTAssertEqual(SizePreviewPercentFormat.string(forSize: 1000, extent: 5000), "20%")
+        XCTAssertEqual(SizePreviewPercentFormat.string(forSize: 5000, extent: 5000), "100%")
+    }
+
     /// Past the ceiling the window stops growing and the stamp is **not** scaled down to fit —
     /// scaling to fit would destroy the only thing the preview communicates, so it is clipped
     /// instead, and `isClipped` is what tells the view to make the crop look deliberate.

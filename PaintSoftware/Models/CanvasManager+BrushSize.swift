@@ -39,6 +39,10 @@ extension CanvasManager {
         return min(size.width, size.height)
     }
 
+    /// The slider's curve for this canvas — one pixel at the bottom, `brushSizeReferenceExtent` at the
+    /// top (TODO 194). Every stroke tool reads this one value.
+    var brushSizeCurve: BrushSizeCurve { BrushSizeCurve(extent: brushSizeReferenceExtent) }
+
     /// `tool`'s size (canvas points) as a fraction of `brushSizeReferenceExtent` — `1.0` means a
     /// stroke as wide as the canvas is short. What the side toolbar's badge multiplies by 100 and
     /// rounds. The reference extent is a property of the *canvas*, not of any tool, so every tool reads
@@ -53,11 +57,11 @@ extension CanvasManager {
     /// conversion happens for the live toolbar slider, so a drag always round-trips through the same
     /// two functions whichever direction it reads or writes the size.
     func sizeSliderPosition(of tool: StrokeTool) -> Double {
-        BrushSizeCurve.sliderPosition(forPercent: sizePercent(of: tool))
+        brushSizeCurve.sliderPosition(forPercent: sizePercent(of: tool))
     }
 
     func setSizeSliderPosition(_ position: Double, of tool: StrokeTool) {
-        let percent = BrushSizeCurve.percent(forSliderPosition: position)
+        let percent = brushSizeCurve.percent(forSliderPosition: position)
         toolProfiles[tool].size = CGFloat(percent) * brushSizeReferenceExtent
     }
 }

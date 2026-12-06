@@ -58,11 +58,18 @@ struct SizePreviewRequest: Equatable {
 /// never rounded two different ways by two different views.
 ///
 /// Below 1% a rounded integer reads as "0%", indistinguishable from the tool having no size at all —
-/// exactly the ambiguity the owner's readout exists to remove — so that one range keeps a decimal.
+/// exactly the ambiguity the owner's readout exists to remove — so a fraction keeps a decimal there
+/// (the Opacity caption), and a brush size reads in pixels (the Size pop-up, `string(forSize:extent:)`).
 enum SizePreviewPercentFormat {
     static func string(for fraction: Double) -> String {
         let scaled = fraction * 100
         return scaled < 1 && scaled > 0 ? String(format: "%.1f%%", scaled) : "\(Int(scaled.rounded()))%"
+    }
+
+    /// A brush size (canvas points) against the shorter side. Below 1% it reads in pixels: the slider's
+    /// floor is one pixel (TODO 194), which on a 5000² canvas is 0.02% and would print as "0.0%".
+    static func string(forSize points: CGFloat, extent: CGFloat) -> String {
+        points < extent / 100 ? "\(max(1, Int(points.rounded()))) px" : string(for: Double(points / extent))
     }
 }
 

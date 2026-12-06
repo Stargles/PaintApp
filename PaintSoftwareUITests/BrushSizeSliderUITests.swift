@@ -27,10 +27,11 @@ final class BrushSizeSliderUITests: PaintUITestCase {
     /// up (`to`), both normalized dy in the rotated frame: **0 is the visual top** (maximum — the
     /// rotation swaps what a plain horizontal `Slider` would call trailing for visual top) and **1 is
     /// the bottom** (minimum).
-    private func dragVerticalSlider(_ slider: XCUIElement, fromNormalizedDy from: CGFloat, toNormalizedDy to: CGFloat) {
+    private func dragVerticalSlider(_ slider: XCUIElement, fromNormalizedDy from: CGFloat, toNormalizedDy to: CGFloat,
+                                    hold: TimeInterval = 0.3) {
         let start = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
         let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to))
-        start.press(forDuration: 0.4, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        start.press(forDuration: 0.4, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: hold)
     }
 
     /// **TODO (144): the left rail is slim, and everything on it still fits.** The owner: *"The left
@@ -155,6 +156,43 @@ final class BrushSizeSliderUITests: PaintUITestCase {
         XCTAssertFalse(window.exists)
 
         attachScreenshot(app, "2-size-slider-at-its-floor")
+    }
+
+    /// **TODO (194): the slider's bottom is one pixel, and the pop-up says so.** Drag the rail's Size to its
+    /// floor on the 2048² canvas and hold: the screen read mid-hold shows the pop-up (attached — it reads
+    /// "1 px", not "0.0%"); a stroke is drawn at that size; and the brush editor, opened on the same
+    /// size, reads 1 — the old 0.1% floor read 2 here. The editor's own range starts at the same pixel.
+    func testTheSizeSliderFloorIsOnePixelAndTheEditorAgrees() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let sizeSlider = app.sliders["sideToolbar.brushSizeSlider"]
+        XCTAssertTrue(sizeSlider.waitForExistence(timeout: 5))
+
+        // The default 5 pt brush sits at ln 5 / ln 2048 = 0.21 of the way up, so its thumb is at 0.79 of
+        // the rotated frame's height from the top; drag it from there to the bottom and hold.
+        var shots: [(finished: CFAbsoluteTime, screenshot: XCUIScreenshot)] = []
+        let sampler = MidGestureSampler(points: [], interval: 0.3) { sample, shot in
+            shots.append((sample.finished, shot))
+        }
+        sampler.start()
+        dragVerticalSlider(sizeSlider, fromNormalizedDy: 0.79, toNormalizedDy: 1.0, hold: 4)
+        let returned = CFAbsoluteTimeGetCurrent()
+        _ = sampler.stop()
+        let held = try XCTUnwrap(shots.last { $0.finished < returned - 2.0 },
+                                 "a screen read with the finger still down")
+        let attachment = XCTAttachment(screenshot: held.screenshot)
+        attachment.name = "brush-size-floor-popup-held"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        dragOnCanvas(app, from: CGVector(dx: 0.3, dy: 0.5), to: CGVector(dx: 0.7, dy: 0.5))
+        attachScreenshot(app, "brush-size-floor-one-pixel-stroke")
+
+        openBrushEditor(app)
+        let value = app.staticTexts["brushPanel.sizeSlider.value"]
+        XCTAssertTrue(value.waitForExistence(timeout: 5), "the editor prints the brush's size")
+        XCTAssertEqual(value.label, "1", "the rail's bottom is one pixel of the 2048² canvas")
+        closeBrushEditor(app)
     }
 
     /// **TODO (79)(b)+(c), and the task's own repro shape**: drag the eraser's Size slider — reachable

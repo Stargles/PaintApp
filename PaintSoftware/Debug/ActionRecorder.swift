@@ -1159,7 +1159,7 @@ extension CanvasManager {
     /// as the toolbar shows it (a percentage of the canvas's shorter side) and in canvas pixels, opacity,
     /// the pressure and every other modulation row, stabilisation and spacing. The Fill tool: its type,
     /// Mend Gaps on or off with Reach, Edge Overlap, Gap Closing, Threshold, which layers are its
-    /// references, and the layer it lands on. Strings for the numbers, so a 0.1% brush is not rounded to 0.
+    /// references, and the layer it lands on. Strings for the numbers, so a 0.02% brush is not rounded to 0.
     func recorderToolSettings() -> ActionRecorder.ToolSettings {
         typealias J = ActionRecorder.JSONValue
         func trimmed(_ value: Double) -> String {

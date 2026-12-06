@@ -29,7 +29,7 @@ struct SizePreviewWindow: View {
     /// number lives now** — beside the pop-up, and only while the pop-up itself is up, since
     /// `SizePreviewWindow` only exists on screen while a size slider is held.
     private var sizePercentText: String {
-        SizePreviewPercentFormat.string(for: canvasManager.sizePercent(of: request.tool))
+        SizePreviewPercentFormat.string(forSize: profile.size, extent: canvasManager.brushSizeReferenceExtent)
     }
 
     var body: some View {

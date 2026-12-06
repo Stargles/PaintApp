@@ -950,6 +950,7 @@ struct BrushEditorScreen: View {
                     Text(valueText)
                         .font(.caption)
                         .foregroundColor(.white)
+                        .accessibilityIdentifier("\(identifier).value")
                 }
                 Spacer(minLength: 0)
             }
