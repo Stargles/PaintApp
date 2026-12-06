@@ -506,6 +506,94 @@ enum UITestSeeds {
         canvasManager.currentFrame = 0
     }
 
+    /// `seedHideSceneIfRequested`'s layout. **Mirrored in `HideSceneUITests.Scene`**, which reads it: the
+    /// UI-test target does not compile this file.
+    enum HideScene {
+        static let frames = 3
+        static let activeLayer = 0
+        static let gradedLayer = 1
+        /// The owner's Vector 3 and Layer 6 together: 2,913 + 3,987.
+        static let upperStrokes = 6_900
+        static let bandY: CGFloat = 0.5
+        static let bandWidth: CGFloat = 0.06
+        static let postX: CGFloat = 0.38
+    }
+
+    /// **TODO 190's scene: the owner's Test1 as his Dec 5 recording holds it** — `-uiTestSeedHideScene`.
+    ///
+    /// One isolated Normal folder holding, bottom to top: the **active** layer, a wide red band across
+    /// the middle of the paper; a **graded** vector layer (HSV Shift, the hue turned half way round)
+    /// whose one wide stroke masks the band's left end; and two **heavy** layers of grey scribbles,
+    /// `HideScene.upperStrokes` between them, in the paper's top and bottom thirds — the owner's Vector 3
+    /// and Layer 6. The top one also draws a blue post across the band left of its middle, clear of the layer rail. Three frames, each
+    /// with a cel of its own on every layer, so a toggle dirties three bakes.
+    ///
+    /// What it shows: the band under the post is blue when the stack is in order and red when the
+    /// active layer is drawn over the layers above it (TODO 20); the band under the grade is red once
+    /// the graded layer is hidden, its hue turned when it is shown.
+    static func seedHideSceneIfRequested(into canvasManager: CanvasManager) {
+        guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedHideScene"),
+              let size = canvasManager.canvasSize, let folder = canvasManager.addFolder(name: "Folder") else { return }
+        for _ in 1..<4 { canvasManager.addVectorLayer() }
+        var brush = canvasManager.toolProfiles.brush.preset
+        brush.size = size.height / 400
+        func line(_ points: [CGPoint], _ colour: CodableColor, width: CGFloat) -> VectorStroke {
+            VectorStroke(id: UUID(), brush: brush, color: colour, size: width, opacity: 1,
+                         samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) },
+                                                channels: .pressureOnly))
+        }
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: size.width * x, y: size.height * y) }
+        // A fixed generator: every run draws the same scribbles, so a timing compares across builds.
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func random() -> CGFloat {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return CGFloat(state >> 11) / CGFloat(UInt64(1) << 53)
+        }
+        let grey = CodableColor(red: 0.45, green: 0.45, blue: 0.45, alpha: 1)
+        func scribbles(_ count: Int) -> [VectorStroke] {
+            (0..<count).map { _ in
+                let top = random() < 0.5
+                var point = at(0.05 + random() * 0.9, top ? 0.04 + random() * 0.30 : 0.66 + random() * 0.30)
+                let points = (0..<12).map { _ -> CGPoint in
+                    point.x += (random() - 0.5) * size.width * 0.02
+                    point.y += (random() - 0.5) * size.height * 0.02
+                    return point
+                }
+                return line(points, grey, width: brush.size)
+            }
+        }
+        let band = size.height * HideScene.bandWidth
+        for layerIndex in 0..<4 {
+            canvasManager.layers[layerIndex].parentFolderID = folder
+            canvasManager.layers[layerIndex].cels = (0..<HideScene.frames).map { frame in
+                let cel = Cel(id: UUID(), startFrame: frame, frameCount: 1,
+                              raster: .empty(size: size), vector: .empty(size: size))
+                var strokes: [VectorStroke]
+                switch layerIndex {
+                case HideScene.activeLayer:
+                    strokes = [line([at(0.1, HideScene.bandY), at(0.9, HideScene.bandY)],
+                                    CodableColor(red: 0.9, green: 0, blue: 0, alpha: 1), width: band)]
+                case HideScene.gradedLayer:
+                    strokes = [line([at(0.12, HideScene.bandY), at(0.26, HideScene.bandY)], grey, width: band * 2)]
+                case HideScene.gradedLayer + 1:
+                    strokes = scribbles(HideScene.upperStrokes * 2 / 5)
+                default:
+                    strokes = scribbles(HideScene.upperStrokes * 3 / 5)
+                    strokes.append(line([at(HideScene.postX, HideScene.bandY - 0.1), at(HideScene.postX, HideScene.bandY + 0.1)],
+                                        CodableColor(red: 0, green: 0, blue: 0.9, alpha: 1), width: band / 2))
+                }
+                // The frame's own mark, so no two frames bake to one picture.
+                let mark = 0.02 + 0.03 * CGFloat(frame)
+                strokes.append(line([at(mark, 0.985), at(mark + 0.01, 0.985)], grey, width: brush.size))
+                for stroke in strokes { cel.vector?.addStroke(stroke) }
+                return cel
+            }
+        }
+        canvasManager.layers[HideScene.gradedLayer].effect = .hsvShift(Effect.HSVShift(hueDegrees: 180))
+        canvasManager.currentLayerIndex = HideScene.activeLayer
+        canvasManager.currentFrame = 1
+    }
+
     /// **TODO (121)'s first repro: a smart-shape line whose far end is off the canvas**, pending and
     /// adjustable, on a fresh document — `-uiTestSeedPendingLine`.
     ///
