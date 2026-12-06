@@ -264,9 +264,12 @@ private struct PerfHUDStats: View {
             }
         }
         .foregroundColor(.white)
-        .padding(6)
-        .background(Color.black.opacity(0.6))
-        .cornerRadius(6)
+        .padding(8)
+        // **Near-opaque with a hairline, so one box holds every line on any ground**: translucent black
+        // vanished over the canvas's black margin and showed grey over white paper, leaving the lines
+        // half on black and half on a grey box.
+        .background(Color(white: 0.08).opacity(0.94), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.3), lineWidth: 1))
         .fixedSize()
     }
 

@@ -326,6 +326,33 @@ final class TopBarMenusUITests: PaintUITestCase {
         }
     }
 
+    /// **The readout sits wholly over the canvas area, upright and in landscape** — never over the side rail
+    /// or its sliders (it is drawn right of the rail, and the switch is in the rail's head) and never off
+    /// the window — one box behind every line. The screenshots are read by eye for the box.
+    func testThePerfHUDReadoutSitsWhollyRightOfTheRailUprightAndInLandscape() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let toggle = app.buttons["perfHUD.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        let profile = app.staticTexts.matching(identifier: "perfHUD.profile")
+        XCTAssertTrue(profile.matching(NSPredicate(format: "label BEGINSWITH %@", "disk ")).firstMatch
+            .waitForExistence(timeout: 5), "the profiler's last line is up")
+        for (name, orientation) in [("upright", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
+            rotateDevice(app, to: orientation)
+            XCTAssertTrue(profile.matching(NSPredicate(format: "label BEGINSWITH %@", "disk ")).firstMatch
+                .waitForExistence(timeout: 5), "the profiler's last line is up \(name)")
+            let window = app.windows.firstMatch.frame
+            let lines = [app.descendants(matching: .any)["perfHUD.stats"]] + profile.allElementsBoundByIndex
+            for line in lines {
+                XCTAssertGreaterThan(line.frame.minX, toggle.frame.maxX,
+                                     "\(name): the readout's \(line.label) at \(line.frame) is over the side rail")
+                XCTAssertTrue(window.contains(line.frame), "\(name): \(line.label) at \(line.frame) is off the window \(window)")
+            }
+            attachScreenshot(XCUIScreen.main, "perf-hud-readout-\(name)")
+        }
+    }
+
     /// The optional readout is off by default, updates while enabled, and belongs to the editor
     /// that showed it. Leaving for Gallery and reopening the saved scene creates a fresh, hidden HUD.
     func testPerfHUDUpdatesAndReturnsToDefaultOffAfterGalleryReopen() throws {
