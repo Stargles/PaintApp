@@ -167,7 +167,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    checked; Generate 1.33–1.50× origin/main on the bench scenes in Release (ball 10.4 → 14.2 ms), scrub unchanged
    (MEASURED). Open: the bench arm's fingers trade partners at 1024 (as before); Generate at 1,000 strokes a key
    is 7.3 s (6.4 s before R8) — against the owner's "generation should ideally be fast and not scale much with stroke
-   amount". **TODO 191 built on `tmp/dec6-dock`** (dock menu, Path, Convert to Drawings), **then step 8** (polish from the owner's iPad test).
+   amount". **TODO 191 merged Dec 6 (`071e6b16`)** (dock menu, Path, Convert to Drawings; open for the owner: the layer panel's "Bake" — TODO 131's apply-an-effect-layer-into-the-layers-below — kept its name), **then step 8** (polish from the owner's iPad test).
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
