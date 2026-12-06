@@ -81,10 +81,13 @@ final class Engine3DIdentityLogicTests: XCTestCase {
                        "a key at the stored value")
 
         var renamed = Engine3DFixtures.scene()
+        let figA = E.NodeID("figA")
+        renamed.nodes[3].id = figA
+        for k in renamed.nodes[3].meshes.indices where renamed.nodes[3].meshes[k].skin != nil { renamed.nodes[3].meshes[k].skin = figA }
         renamed.nodes[3].skeleton!.skeleton.joints[1].name = "forearm"
         renamed.nodes[3].skeleton!.skeleton.joints[1].role = nil
         renamed.nodes[3].skeleton!.skeleton.joints[0].limits.bend = .range(lower: -90, upper: 90)
-        XCTAssertEqual(try identity(renamed), base, "names, roles and limits that do not move a joint")
+        XCTAssertEqual(try identity(renamed), base, "node and joint names, roles and limits that do not move a joint")
 
         let atEdge = try identity(Engine3DFixtures.scene(), [E.ChannelID.joint(f, "elbow", .bend): 150])
         XCTAssertEqual(try identity(Engine3DFixtures.scene(), [E.ChannelID.joint(f, "elbow", .bend): 400]), atEdge,
