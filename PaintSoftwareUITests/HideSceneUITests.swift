@@ -252,8 +252,10 @@ final class HideSceneUITests: PaintUITestCase {
             XCTAssertLessThanOrEqual(t.pairWalks, Scene.leaves,
                                      "\(t.name): the live pairs walked \(t.pairWalks) layer pictures for one edit")
         }
-        // Not asserted: that an edit the bake has not caught up with gets a live pair. Asking it (Dec 6) put two
-        // wrong live pictures on screen (BUGS.md), so once the budget has taken the hidden pair these edits
-        // wait for the bake (R3), as on main; `pairsAsked` is printed for when that is fixed.
+        // An edit the bake has not caught up with is answered by a live pair, not left to the bake (R3):
+        // these four waited 3–14 s for it once the budget had taken the hidden pair.
+        for t in timings where ["hide-grade", "opacity-down", "blend-multiply", "effect-off"].contains(t.name) {
+            XCTAssertGreaterThan(t.pairsAsked, 0, "\(t.name): no live pair was asked for; the edit waited for the bake")
+        }
     }
 }

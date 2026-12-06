@@ -2026,12 +2026,12 @@ struct CanvasView: UIViewRepresentable {
             let cut = wantedLiveCut(for: edit, tree: tree)
             if pairWaitsForTheBake, somethingLiveShowsThePair { pairWaitsForTheBake = false }
             if let cut {
-                // Not while a pair the bake took would only be hidden under its frame again. **Nor for an
-                // edit the bake has not caught up with yet** (TODO 190, tried and reverted Dec 6): asking
-                // the pair then answered a blend, a grade's eye or an opacity at R1 instead of waiting for
-                // the R3 bake, but showed two live pictures that are wrong — a selected Multiply layer's
-                // host, and the active layer drawn over the layers above after an effect's Undo (BUGS.md).
-                if liveRebuildIsDue(key: key, cut: cut), !(pairWaitsForTheBake && wholeShowsFrame != nil) {
+                // Not while a pair the bake took would only be hidden under its frame again — that is,
+                // while the bake already holds this frame as it is now. An edit the bake has not caught up
+                // with is answered by its pair (TODO 190: a blend mode, a grade's eye or an opacity waited
+                // 3–14 s for the R3 bake because the budget had once taken the hidden pair).
+                if liveRebuildIsDue(key: key, cut: cut),
+                   !(pairWaitsForTheBake && canvasManager.frameBaker.holdsPictureOfTheDocument(atFrame: canvasManager.currentFrame)) {
                     requestSandwichRebuild(wanting: cut)
                 }
             } else {
