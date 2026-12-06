@@ -9,8 +9,8 @@ Debug+Release with counts = static `func test` count, `PuppetWarpUITests` + Liqu
 green as classes, pbxproj dup check `[]`, TODO 12 and PUPPET_WARP.md pruned. No merge, no push.
 
 ## 2. State
-Branch `tmp/dec5-puppet5` in `~/PaintWork/PaintApp-dec5-puppet5`. Steps 1–3 committed (see `git log
-origin/main..`). Evidence: `~/PaintWork/dec5-puppet5-evidence/` (run logs, screenshots). Simulator: UDID in
+Branch `tmp/dec5-puppet5` in `~/PaintWork/PaintApp-dec5-puppet5`. Steps 1–3 committed and green (see `git log
+origin/main..`), plus a fix step 2's UI test found: the bend now rebases the float's lift. Evidence: `~/PaintWork/dec5-puppet5-evidence/` (run logs, screenshots). Simulator: UDID in
 `~/PaintWork/dec5-puppet5-udid` (delete it when the branch closes). Steps 4–5 not started.
 
 ## 3. Decisions and why
@@ -22,10 +22,14 @@ origin/main..`). Evidence: `~/PaintWork/dec5-puppet5-evidence/` (run logs, scree
   `CanvasManager.puppetAnts` → `onPuppetAnts` → `SelectionOverlayView.setBentOutline` (no SwiftUI pass).
 - `warpVectorFloat(through:label:outline:)` writes the bent outline as the selection in the bend's step (so the
   ants after a mode switch match the live ones; Undo restores the loop).
+- Lift rebase (`VectorFloat.Lift`, `lift(bentBy:now:)`, `CanvasManager.liftToNow`): nudges map `liftedInside`
+  absolutely and the box fits `ink`, so the bend's step re-expresses the bent piece in lift space and its undo/redo
+  swap the lift. Without it the Q6 box hugged the straight arm and the next Freeform drag straightened the piece.
 - `ants:` field on `canvas.host`'s label = the drawn ants' box (UI tests read it).
 
 ## 4. Dead ends
-- None in steps 1–3.
+- A test premise, not code: the loop's corner by the held pin does move (the arm turns about the pin); the test
+  compares each loop corner with the ink corner beside it instead.
 
 ## 5. Live hypotheses / open problems (P3)
 - Raster entry points: `puppetUnavailableReason` refuses `floatingPiece` (.move/.duplicate) and a vector

@@ -144,7 +144,11 @@ embedding being held); raster is one map pass + one resample over the piece's di
 - The commit button is on the Move bar (it applies the bend and puts the piece down, §8 Q1). Done, a tap away and tapping Move again also commit,
   as for every Move today (§5.12's three doors stay one behaviour).
 - Switching to another Move mode mid-bend writes the bend as one undo step and keeps the piece selected in the new
-  mode (§8 Q6).
+  mode (§8 Q6; `PuppetWarpUITests` proves it). **The step rebases the float's lift** (`VectorFloat.Lift`): every
+  nudge maps the lifted ink absolutely and the box is fitted to it, so without this the box hugged the straight piece
+  and the next Freeform drag straightened it. The bent piece is re-expressed in the lift's space (the bend conjugated
+  by `liftToNow`), the box's ink re-measured, and the step's Undo/Redo swap the lift with the elements. Not checked
+  (INFERRED): on a keyframed cel `commitPoseFromFloat` keys the box's map, which a bend is not.
 - After commit, vector strokes are still separate, editable strokes: recolour, Apply Brush, the eraser and lasso
   all address them as before.
 
