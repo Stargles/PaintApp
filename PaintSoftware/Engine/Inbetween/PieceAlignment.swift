@@ -61,7 +61,7 @@ extension Inbetween {
             let order = shapes.indices.sorted { (shapes[$0].size, -$0) > (shapes[$1].size, -$1) }
             /// A chosen fit slid into place with all of the piece's ink (the scan compares a sample).
             func settle(_ pi: Int, _ s: Similarity) -> Similarity {
-                slide(s, source: ptsOf[pi], target: targets[colourOf[pi]] ?? targets[nil]!, iterations: 20)
+                slide(s, source: ptsOf[pi], target: targets[colourOf[pi]] ?? targets[nil]!, iterations: 20, settled: 0.05 * h)
             }
             var fitted = [Similarity?](repeating: nil, count: pieces.count)
             var options = [[Option]](repeating: [], count: pieces.count)
@@ -161,7 +161,7 @@ extension Inbetween {
                         if turnScore + turnEvidence(turn - reference.angle) < flatScore { angle = turn }
                     }
                     let s = angle == reference.angle ? flat : placed(r.at, angle, probe, iterations: 8)
-                    let o = Option(fit: s, score: score(s, probe, turnPrice: 0.03), landing: landing(s))
+                    let o = Option(fit: s, score: angle == reference.angle ? flatScore : score(s, probe, turnPrice: 0.03), landing: landing(s))
                     // The best way onto each landing place.
                     if let k = mine.firstIndex(where: { $0.landing == o.landing }) {
                         if o.score < mine[k].score { mine[k] = o }
