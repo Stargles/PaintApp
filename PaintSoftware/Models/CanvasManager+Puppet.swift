@@ -53,17 +53,30 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         let settled: Bool
         /// The selection's outline as the bend carries it — the marching ants (§5); nil with no selection.
         let outline: CGPath?
+        /// A raster piece's bent picture (§3.5), when the job was asked for one.
+        var picture: PuppetRasterBend.Picture? = nil
+    }
+
+    /// A lifted raster picture to bend (the raster Move's `FloatingPiece`): the picture and the four corners
+    /// it is shown on. Read into pixels on the lane, with the rig.
+    struct RasterInput {
+        let image: CGImage
+        let shownQuad: Quad
     }
 
     let parts: [Part]
+    let rasterInput: RasterInput?
+    /// The raster half, made from `rasterInput` with the rig.
+    private(set) var raster: PuppetRasterBend?
     /// The selection's outline as the session began, in shown space; nil when nothing is selected.
     let selectionOutline: CGPath?
     private(set) var rig: PuppetRig?
     /// The outline embedded in the rest mesh, made with the rig.
     private var outlineCarrier: LatticeOutline?
 
-    init(parts: [Part], selectionOutline: CGPath? = nil) {
+    init(parts: [Part], raster: RasterInput? = nil, selectionOutline: CGPath? = nil) {
         self.parts = parts
+        self.rasterInput = raster
         self.selectionOutline = selectionOutline
     }
 
@@ -72,9 +85,11 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     static let peakBytes = 4 << 20
 
     /// Apply `edits` in order, move the pins to `targets`, solve — one short call, or to convergence when
-    /// `settling` (the commit) — and bend every part.
+    /// `settling` (the commit) — and bend every part. `pictureScale` asks for a raster piece's bent picture at
+    /// that many texels per shown point (display resolution live, 1 at the commit); nil asks for none.
     func step(edits: [PinEdit], targets: [PuppetRig.PinID: CGPoint], rigidity: CGFloat = 1,
-              settling: Bool = false) -> Step {
+              settling: Bool = false, pictureScale: CGFloat? = nil) -> Step {
+        if raster == nil, let input = rasterInput { raster = PuppetRasterBend(image: input.image, shownQuad: input.shownQuad) }
         if self.rig == nil, let rig = makeRig() {
             self.rig = rig
             outlineCarrier = selectionOutline.map { LatticeOutline($0, rest: rig.rest) }
@@ -104,14 +119,15 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
             lists[part.celID] = VectorWarp.mapping(part.elements, through: warp, selectedIDs: part.insideIDs,
                                                    poses: part.poses)
         }
+        let picture = pictureScale.flatMap { scale in raster?.picture(rest: rig.rest, bent: bent, scale: scale) }
         return Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled,
-                    outline: outlineCarrier?.carried(by: bent))
+                    outline: outlineCarrier?.carried(by: bent), picture: picture)
     }
 
     /// The mesh over the carried ink as it is shown: each stroke sample and fill box, padded by the
     /// stroke's half width, marks the cells it touches.
     private func makeRig() -> PuppetRig? {
-        var ink: [CGRect] = []
+        var ink: [CGRect] = raster?.inkRects() ?? []
         for part in parts {
             for element in part.elements where part.insideIDs.contains(element.id) {
                 let pose = part.poses[element.id]

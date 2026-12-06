@@ -62,6 +62,11 @@ nonisolated final class WarpMap {
         }
     }
 
+    /// **A displacement meaning "no ink comes here"** — a producer writes it where nothing maps (Puppet's
+    /// texels outside every bent cell). The source it names is far outside any picture, so every filter
+    /// reads it as clear; the Lanczos filter also leaves it out of its neighbours' Jacobian.
+    static let noSource = SIMD2<Float>(-1e9, -1e9)
+
     /// The destination texels this map may move, integral. Texels outside it are the base.
     let rect: CGRect
     let base: Base

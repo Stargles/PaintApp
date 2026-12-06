@@ -1448,6 +1448,21 @@ static inline float rasterNormalization(float uv, float scale, int lo, int hi) {
     return sum;
 }
 
+/// The Lanczos3 sum over source texels `start`…`end` (global source coordinates; the texture's first texel
+/// is `origin`), unnormalised — one pixel's whole footprint on one thread. `warpRasterLanczos` and
+/// `warpThroughMap`'s Lanczos filter both sum through this.
+static inline float4 rasterLanczosSum(texture2d<float, access::read> source, float2 uv, float2 scale,
+                                      int2 start, int2 end, int2 origin) {
+    float4 value = 0;
+    for (int y = start.y; y <= end.y; ++y) {
+        float wy = rasterLanczos((uv.y - y) * scale.y);
+        for (int x = start.x; x <= end.x; ++x) {
+            value += source.read(uint2(int2(x, y) - origin)) * (rasterLanczos((uv.x - x) * scale.x) * wy);
+        }
+    }
+    return value;
+}
+
 static inline float4 rasterQuantize(float4 value, float norm) {
     value = clamp(round(value / norm * 255.0f) / 255.0f, float4(0), float4(1));
     value.xyz = min(value.xyz, float3(value.w));
@@ -1483,15 +1498,7 @@ kernel void warpRasterLanczos(texture2d<float, access::read> source [[texture(0)
     // This changes work distribution only, never support or quality. Bounds are global source
     // coordinates, so a full image and every crop choose the same summation for the same pixel.
     bool wide = ink && count > 1024;
-    float4 value = 0;
-    if (ink && !wide) {
-        for (int y = start.y; y <= end.y; ++y) {
-            float wy = rasterLanczos((uv.y - y) * scale.y);
-            for (int x = start.x; x <= end.x; ++x) {
-                value += source.read(uint2(int2(x, y) - origin)) * (rasterLanczos((uv.x - x) * scale.x) * wy);
-            }
-        }
-    }
+    float4 value = (ink && !wide) ? rasterLanczosSum(source, uv, scale, start, end, origin) : float4(0);
     if (output && !wide) { result.write(rasterQuantize(value, norm), gid); }
     if (simd_any(wide)) {
         for (uint owner = 0; owner < lanes; ++owner) {
@@ -1516,8 +1523,9 @@ kernel void warpRasterLanczos(texture2d<float, access::read> source [[texture(0)
 //
 // One destination texel per thread, its source read from an inverse map instead of a matrix: Liquify's
 // dabs and Puppet's lattice write the map, this resamples the picture through it once. The sampler is
-// `sampleBilinearTransparent`, the one `warpHomography` uses — there is no second sampler; Puppet's
-// Lanczos footprint is a filter choice of this kernel when it lands, not another kernel.
+// `sampleBilinearTransparent`, the one `warpHomography` uses, or — Puppet's choice (PUPPET_WARP.md §3.5) — the
+// Move's Lanczos3 (`rasterLanczosSum`, the one `warpRasterLanczos` sums through) with its footprint from the
+// map's own per-texel Jacobian. A filter parameter, not a second kernel or sampler.
 
 /// One map tile's worth of a dispatch. Layout must match `MapWarpParams` in `Engine/Warp/WarpThroughMap.swift`.
 struct MapWarpParams {
@@ -1529,7 +1537,11 @@ struct MapWarpParams {
     int hasTile;                // 0: an unwritten tile, the base alone
     int tileSide;
     float scaleX, scaleY, offsetX, offsetY;  // the map's base
+    int filter;                 // 0: bilinear (Liquify); 1: Lanczos3 with the map's footprint (Puppet)
 };
+
+/// Whether a displacement is a producer's "no source here" (`WarpMap.noSource`): the texel stays clear.
+static inline bool mapHasNoSource(float2 d) { return d.x < -1.0e8f; }
 
 /// The rule, stated as `WarpMap.source(at:)` states it: the destination texel's centre `p`, its source
 /// `s = fma(scale, p, offset) + d` in Float, then bilinear around `s − sourceOrigin − 0.5`, transparent
@@ -1547,9 +1559,43 @@ kernel void warpThroughMap(texture2d<float, access::read>  source [[texture(0)]]
         int2 t = texel - int2(params.tileX, params.tileY);
         s += tile[t.y * params.tileSide + t.x];
     }
-    float2 local = s - float2(float(params.sourceX), float(params.sourceY));
-    result.write(sampleBilinearTransparent(source, local - 0.5f),
-                 uint2(int2(gid) + int2(params.outputX, params.outputY)));
+    uint2 out = uint2(int2(gid) + int2(params.outputX, params.outputY));
+    if (params.filter == 0) {
+        float2 local = s - float2(float(params.sourceX), float(params.sourceY));
+        result.write(sampleBilinearTransparent(source, local - 0.5f), out);
+        return;
+    }
+    // Lanczos3. The footprint per source axis follows the map's local Jacobian — its neighbours' sources,
+    // read in the same tile (one-sided at the tile's edge and beside a texel with no source).
+    int2 t = texel - int2(params.tileX, params.tileY);
+    if (params.hasTile != 0 && mapHasNoSource(tile[t.y * params.tileSide + t.x])) { result.write(float4(0), out); return; }
+    float2 dx = float2(params.scaleX, 0), dy = float2(0, params.scaleY);
+    if (params.hasTile != 0) {
+        int side = params.tileSide;
+        int2 step = int2(t.x + 1 < side ? 1 : -1, t.y + 1 < side ? 1 : -1);
+        for (int axis = 0; axis < 2; ++axis) {
+            int2 o = axis == 0 ? int2(step.x, 0) : int2(0, step.y);
+            float2 n = tile[(t.y + o.y) * side + (t.x + o.x)];
+            if (mapHasNoSource(n)) {
+                int2 back = t - o;
+                if (back.x < 0 || back.y < 0 || back.x >= side || back.y >= side) { continue; }
+                n = tile[back.y * side + back.x];
+                if (mapHasNoSource(n)) { continue; }
+                o = -o;
+            }
+            float2 base = fma(float2(params.scaleX, params.scaleY), p + float2(o), float2(params.offsetX, params.offsetY));
+            float2 derivative = (base + n - s) / float(o.x + o.y);
+            if (axis == 0) { dx = derivative; } else { dy = derivative; }
+        }
+    }
+    float2 scale = 1.0f / max(float2(1), float2(length(float2(dx.x, dy.x)), length(float2(dx.y, dy.y))));
+    float2 uv = s - 0.5f, radius = 3.0f / scale;
+    int2 lo = int2(ceil(uv - radius)), hi = int2(floor(uv + radius));
+    int2 origin(params.sourceX, params.sourceY);
+    int2 start = max(lo, origin), end = min(hi, origin + int2(source.get_width(), source.get_height()) - 1);
+    if (!all(start <= end)) { result.write(float4(0), out); return; }
+    float norm = rasterNormalization(uv.x, scale.x, lo.x, hi.x) * rasterNormalization(uv.y, scale.y, lo.y, hi.y);
+    result.write(rasterQuantize(rasterLanczosSum(source, uv, scale, start, end, origin), norm), out);
 }
 
 // MARK: - liquifyDabs: Liquify's map producer (LIQUIFY.md §3 rule 4, §4)

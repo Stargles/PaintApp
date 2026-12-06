@@ -11,6 +11,16 @@ nonisolated struct MapWarpParams {
     var hasTile: Int32
     var tileSide: Int32
     var scaleX: Float, scaleY: Float, offsetX: Float, offsetY: Float
+    var filter: Int32
+}
+
+/// How `warpThroughMap` samples the source (LIQUIFY.md §4): one kernel, two filters.
+nonisolated enum WarpFilter: Int32 {
+    /// `sampleBilinearTransparent` — Liquify's.
+    case bilinear = 0
+    /// The Move's Lanczos3, its footprint from the map's per-texel Jacobian — Puppet's (PUPPET_WARP.md §3.5).
+    /// A texel holding `WarpMap.noSource` stays clear.
+    case lanczos3 = 1
 }
 
 /// What a warp through a map came to. Delivered once, on whatever thread the GPU's completion runs — the
@@ -36,8 +46,8 @@ extension WarpMap {
     /// The working memory — source and result textures and the readback — is admitted whole before anything
     /// is allocated, in the asking job's class (SCHEDULER.md rule 5), and given back when the result is
     /// delivered. A `cancel` set meanwhile (rule 4) skips the encode or the readback.
-    func warp(source: [UInt8], sourceRect: CGRect, destination: CGRect, cancel: CancelToken? = nil,
-              engine: MetalWarpEngine? = MetalWarpEngine.shared,
+    func warp(source: [UInt8], sourceRect: CGRect, destination: CGRect, filter: WarpFilter = .bilinear,
+              cancel: CancelToken? = nil, engine: MetalWarpEngine? = MetalWarpEngine.shared,
               completion: @escaping (WarpOutcome) -> Void) {
         guard sourceRect == sourceRect.integral, destination == destination.integral,
               !sourceRect.isEmpty, !destination.isEmpty,
@@ -48,14 +58,14 @@ extension WarpMap {
                 .map(WarpOutcome.pixels) ?? .failed)
         }
         engine.warpThroughMap(self, source: source, sourceRect: sourceRect, destination: destination,
-                              cancel: cancel, completion: completion)
+                              filter: filter, cancel: cancel, completion: completion)
     }
 }
 
 extension MetalWarpEngine {
     /// The bytes-in, bytes-out form: upload, encode, and read back in the GPU's completion handler.
     func warpThroughMap(_ map: WarpMap, source: [UInt8], sourceRect: CGRect, destination: CGRect,
-                        cancel: CancelToken?, completion: @escaping (WarpOutcome) -> Void) {
+                        filter: WarpFilter = .bilinear, cancel: CancelToken?, completion: @escaping (WarpOutcome) -> Void) {
         let sw = Int(sourceRect.width), sh = Int(sourceRect.height)
         let dw = Int(destination.width), dh = Int(destination.height)
         // Source texture, result texture, the readback array.
@@ -70,7 +80,8 @@ extension MetalWarpEngine {
             input.replace(region: MTLRegionMake2D(0, 0, sw, sh), mipmapLevel: 0, withBytes: base, bytesPerRow: sw * 4)
         }
         guard encodeWarpThroughMap(map, source: input, sourceOrigin: (Int(sourceRect.minX), Int(sourceRect.minY)),
-                                   destination: destination, into: output, at: (0, 0), commands: commands) else {
+                                   destination: destination, into: output, at: (0, 0), filter: filter,
+                                   commands: commands) else {
             working.release(); return completion(.refused)
         }
         commands.addCompletedHandler { done in
@@ -95,7 +106,7 @@ extension MetalWarpEngine {
     /// `destination` does not fit `result` or a tile's GPU view could not be made.
     func encodeWarpThroughMap(_ map: WarpMap, source: MTLTexture, sourceOrigin: (x: Int, y: Int),
                               destination: CGRect, into result: MTLTexture, at outputOrigin: (x: Int, y: Int),
-                              commands: MTLCommandBuffer) -> Bool {
+                              filter: WarpFilter = .bilinear, commands: MTLCommandBuffer) -> Bool {
         guard let mapState, destination == destination.integral, !destination.isEmpty,
               outputOrigin.x >= 0, outputOrigin.y >= 0,
               outputOrigin.x + Int(destination.width) <= result.width,
@@ -120,7 +131,7 @@ extension MetalWarpEngine {
                 sourceX: Int32(sourceOrigin.x), sourceY: Int32(sourceOrigin.y),
                 hasTile: tile == nil ? 0 : 1, tileSide: Int32(WarpMap.tileSide),
                 scaleX: map.base.scaleX, scaleY: map.base.scaleY,
-                offsetX: map.base.offsetX, offsetY: map.base.offsetY), buffer))
+                offsetX: map.base.offsetX, offsetY: map.base.offsetY, filter: filter.rawValue), buffer))
         }
         guard let encoder = commands.makeComputeCommandEncoder() else { return false }
         encoder.setComputePipelineState(mapState)
