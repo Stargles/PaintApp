@@ -402,6 +402,45 @@ final class BakeStripWalkLogicTests: XCTestCase {
         return manager
     }
 
+    /// **A picture already standing is not set aside twice in a bake's strip budget** — PERFORMANCE §39.1
+    /// item 3, MEASURED on `BakeCostBench`: with a frame's five pictures standing the budget set a whole frame
+    /// aside for each of them again, on top of the room their own grants had already taken, so the warmer the
+    /// scene the more strips (~80 a frame against the cold frame's 10). Standing, the four pictures cost the
+    /// room exactly what they hold, so the strips are the cold frame's. A cold cel in a folder is counted too.
+    func testAPictureAlreadyStandingIsNotSetAsideTwiceInTheStripBudget() throws {
+        let manager = makeDocument()
+        manager.setLayerEffect(layerIndex: 0, to: .hsvShift(Effect.HSVShift(hueDegrees: 120)))
+        let frame = Int(canvas.width) * Int(canvas.height) * 4
+        let shared = MemoryBudget.shared
+        let total = shared.totalBytes, reserve = shared.answerReserveBytes
+        defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
+        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        shared.reserveForAnswers(pictureBytes: 0)
+        shared.trim(for: .background)
+        shared.totalBytes = shared.heldBytes + frame * 40
+
+        let cold = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        XCTAssertEqual(StripedCompositor.coldLeafCount(cold), layerCount, "PREMISE: no picture stands yet")
+        let coldBudget = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: cold, ceiling: .max).budgetBytes }
+        let held = shared.heldBytes
+        XCTAssertNotNil(JobClass.$outsideAJob.withValue(.later) { FrameBaker.composite(cold, ceiling: .max) })
+        let warm = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        XCTAssertEqual(StripedCompositor.coldLeafCount(warm), 0, "PREMISE: every cel's picture stands")
+        XCTAssertGreaterThanOrEqual(shared.heldBytes - held, layerCount * frame, "PREMISE: the pictures are held")
+        let warmBudget = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: warm, ceiling: .max).budgetBytes }
+        let price = FrameBaker.stripRowPrice(of: warm)
+        let picture = frame / price.held * price.planned
+        XCTAssertEqual(Double(warmBudget), Double(coldBudget), accuracy: Double(picture) / 2,
+                       "standing pictures were set aside again: \(warmBudget >> 10) KiB warm against \(coldBudget >> 10) KiB cold")
+
+        // A cold cel inside a folder is a source the composite is still to resolve.
+        let ids = manager.layers.prefix(2).map(\.id)
+        XCTAssertNotNil(manager.groupLayers(ids[0], with: ids[1]))
+        VectorRenderCache.removeAll()
+        let folded = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        XCTAssertEqual(StripedCompositor.coldLeafCount(folded), layerCount, "the cels in a folder are counted")
+    }
+
     /// The streamed flat stack — what a plain document of normal layers takes.
     func testAFlatStackBakeWalksEachVectorCelOnceAndMatchesTheWholeFrame() throws {
         try bakeAndCompare(streaming: true)

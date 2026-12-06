@@ -275,15 +275,19 @@ final class FrameBaker {
     private(set) var deferredCount = 0
 
     /// **The strips are cut to the room there is** (rule: limits are read from the machine): the frame
-    /// itself, and **every source it resolves, whole** — a strip draws its band of each cel's one
-    /// full-frame picture (the vector memo, `PixelOps.rasterizeUncached`), and those pictures stay for
+    /// itself, and **every source it is still to resolve, whole** — a strip draws its band of each cel's
+    /// one full-frame picture (the vector memo, `PixelOps.rasterizeUncached`), and those pictures stay for
     /// the next strip so no cel is walked twice — come first; the strips' working set (a graded frame's
     /// GPU textures above all) takes what is left, never more than `ceiling`, never less than a quarter
     /// frame. Priced as the frame and one leaf, a graded 5000² frame of five layers asked for 192 MiB of
     /// strip textures over 476 MiB of memos and was refused part-way through every strip, retried for
     /// ever (TODO (18), MEASURED: 100 retries in 30 s under HSV; `BakeStripWalkLogicTests`). Same
-    /// bytes whatever the strips (`StripedCompositeLogicTests`). A source already in memory is counted
-    /// again — the strips come out shorter than they could, never refused for it.
+    /// bytes whatever the strips (`StripedCompositeLogicTests`).
+    ///
+    /// **A picture already standing is not set aside again**: it is held in the one budget, so
+    /// `roomForLaterWork` is already short of it. Set aside twice, the warmer the scene the more strips —
+    /// MEASURED (PERFORMANCE §39.1 item 3): five standing pictures left 411 MiB, 411 − 6 × 95 < 0, the
+    /// quarter-frame floor and ~80 strips a frame where the cold frame planned 10.
     ///
     /// **When the whole pictures and a quarter-frame strip do not both fit, the strips walk bands
     /// instead** (`keepsWholePictures` false, read by `PixelOps.rasterizeUncached`): the frame alone is
@@ -295,7 +299,7 @@ final class FrameBaker {
     /// every time, never landing. Pinned through the bake loop by `BakeStripWalkLogicTests`.
     nonisolated static func stripPlan(for recipe: FrameRecipe, ceiling: Int) -> StripPlan {
         let frameBytes = CompositorBudget.textureBytes(for: recipe.canvasSize)
-        let wholes = 1 + ChunkedCompositor.sourceIndices(of: recipe.tree, maskStacks: recipe.maskStacks).count
+        let wholes = 1 + StripedCompositor.coldLeafCount(recipe)
         let room = MemoryBudget.shared.roomForLaterWork
         let besideTheWholes = room - wholes * frameBytes
         let keepsWholePictures = besideTheWholes >= frameBytes / 4

@@ -183,12 +183,12 @@ enum StripedCompositor {
         }
     }
 
-    /// How many visible leaves of `recipe` resolving would make a picture for — the leaves not standing.
+    /// How many of the sources `recipe` resolves would make a picture — the leaves not standing, in a
+    /// folder or read by a mask as much as at the root (`ChunkedCompositor.sourceIndices`). A standing
+    /// picture is already held in the one budget, so only these are memory the composite is still to ask for.
     static func coldLeafCount(_ recipe: FrameRecipe) -> Int {
-        recipe.tree.reduce(0) { count, node in
-            guard node.isVisible, case .leaf(let index) = node.content else { return count }
-            return count + (Self.leafIsStanding(recipe.leaves[index]) ? 0 : 1)
-        }
+        ChunkedCompositor.sourceIndices(of: recipe.tree, maskStacks: recipe.maskStacks)
+            .reduce(0) { $0 + (leafIsStanding(recipe.leaves[$1]) ? 0 : 1) }
     }
 
     /// Whether a leaf's picture is already made, so that resolving it allocates nothing: a vector-only cel
