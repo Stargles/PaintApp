@@ -9,11 +9,8 @@ nonisolated extension Engine3D {
     /// - **the fill**: front faces only (counter-clockwise seen from the front), through a z-buffer, shaded
     ///   by the material's model (`shade`). A `lineOnly` fill writes depth and leaves the pixel clear, so it
     ///   hides what is behind it without drawing anything itself;
-    /// - **the outline**, by the inverted hull: the mesh again, back faces only, each vertex pushed out on
-    ///   the screen along its normal by `lineWidthPixels × pixelsPerPoint` pixels. Only the band outside
-    ///   the part's own silhouette survives the depth test, so the line is the same weight at any camera
-    ///   distance or lens, and where a part passes in front of another its band lands on that one: the
-    ///   inner contour lines.
+    /// - **the outline**, by the inverted hull (`Outline`): the mesh again, back faces only, each vertex
+    ///   pushed out on the screen by `lineWidthPixels × pixelsPerPoint` pixels, depth-tested.
     ///
     /// Sampling: `.single` takes each pixel's centre (exact coverage, what the silhouette tests pin);
     /// `.four` takes Metal's standard 4× MSAA positions and shades each sample, then averages — the edges
@@ -65,8 +62,9 @@ nonisolated extension Engine3D {
                 }
                 let linePixels = material.lineWidthPixels * pixelsPerPoint
                 guard linePixels > 0 else { continue }
-                let hull = Self.hull(clip: clip, positions: draw.positions, normals: draw.normals,
-                                     viewProjection: viewProjection, pixels: linePixels, width: width, height: height)
+                let offsets = Outline.offsets(clip: clip, positions: draw.positions, normals: draw.normals,
+                                              viewProjection: viewProjection, pixels: linePixels, width: width, height: height)
+                let hull = Outline.hull(clip: clip, offsets: offsets, width: width, height: height)
                 let line = Vec4(material.line.r, material.line.g, material.line.b, 1)
                 try target.draw(clip: hull, normals: draw.normals, indices: draw.indices, keep: .back, cancel: cancel) { _ in line }
             }
@@ -126,49 +124,6 @@ nonisolated extension Engine3D {
                     weight += w
                 }
                 return weight > 0 ? sum / weight : 1
-            }
-        }
-
-        /// The inverted hull's vertices: each clip-space vertex moved on the screen by `pixels` outward.
-        /// Every copy of one position moves alike, so a hard edge — a cube's, a cylinder's rim — opens no
-        /// crack. Where faces with different normals meet, the move is mitred: along the mean of their
-        /// directions on screen, long enough that each face's own edge moves the full width (faces turned
-        /// almost to the camera, whose direction on screen means little, are left out; the mitre is capped).
-        static func hull(clip: [Vec4], positions: [Vec3], normals: [Vec3], viewProjection: Mat4,
-                         pixels: Float, width: Int, height: Int) -> [Vec4] {
-            let key = { (p: Vec3) in SIMD3<UInt32>((p.x + 0).bitPattern, (p.y + 0).bitPattern, (p.z + 0).bitPattern) }
-            var faces = [SIMD3<UInt32>: [Vec3]]()
-            for (p, n) in zip(positions, normals) where !(faces[key(p)]?.contains(n) ?? false) { faces[key(p), default: []].append(n) }
-            let halfW = Float(width) / 2, halfH = Float(height) / 2
-            var offsets = [SIMD3<UInt32>: Vec2]()
-            return clip.indices.map { i in
-                let c = clip[i]
-                guard c.w > 0 else { return c }
-                let k = key(positions[i])
-                let offset: Vec2
-                if let known = offsets[k] {
-                    offset = known
-                } else {
-                    // Each normal's direction on screen, in pixels (y down): d(ndc)/ds along it.
-                    let directions = faces[k]!.map { n -> Vec2 in
-                        let nc = viewProjection * Vec4(n.x, n.y, n.z, 0)
-                        return Vec2((nc.x * c.w - c.x * nc.w) * halfW, -(nc.y * c.w - c.y * nc.w) * halfH)
-                    }
-                    let lengths = directions.map { ($0 * $0).sum().squareRoot() }
-                    let longest = lengths.max() ?? 0
-                    if longest > 0, longest.isFinite {
-                        let kept = zip(directions, lengths).filter { $0.1 >= 0.3 * longest }.map { $0.0 / $0.1 }
-                        var mean = kept.reduce(Vec2.zero, +)
-                        let meanLength = (mean * mean).sum().squareRoot()
-                        mean = meanLength > 1e-6 ? mean / meanLength : kept[0]
-                        let narrowest = kept.map { ($0 * mean).sum() }.min()!
-                        offset = mean * (pixels / max(narrowest, 0.6))
-                    } else {
-                        offset = .zero
-                    }
-                    offsets[k] = offset
-                }
-                return Vec4(c.x + offset.x / halfW * c.w, c.y - offset.y / halfH * c.w, c.z, c.w)
             }
         }
 

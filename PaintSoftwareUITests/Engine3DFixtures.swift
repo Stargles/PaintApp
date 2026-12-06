@@ -54,6 +54,70 @@ enum Engine3DFixtures {
          E.MeshID("plate.v1"): square(size: 0.5)]
     }
 
+    // MARK: Renderer fixtures (E2, E4)
+
+    /// A cube of half-size `h` at the origin: six faces with their own normals, counter-clockwise outside.
+    static func cube(_ h: Float) -> E.Mesh {
+        var positions = [E.Vec3](), normals = [E.Vec3](), indices = [UInt32]()
+        let faces: [(n: E.Vec3, u: E.Vec3, v: E.Vec3)] = [
+            (E.Vec3(1, 0, 0), E.Vec3(0, 1, 0), E.Vec3(0, 0, 1)), (E.Vec3(-1, 0, 0), E.Vec3(0, 0, 1), E.Vec3(0, 1, 0)),
+            (E.Vec3(0, 1, 0), E.Vec3(0, 0, 1), E.Vec3(1, 0, 0)), (E.Vec3(0, -1, 0), E.Vec3(1, 0, 0), E.Vec3(0, 0, 1)),
+            (E.Vec3(0, 0, 1), E.Vec3(1, 0, 0), E.Vec3(0, 1, 0)), (E.Vec3(0, 0, -1), E.Vec3(0, 1, 0), E.Vec3(1, 0, 0)),
+        ]
+        for face in faces {
+            let base = UInt32(positions.count)
+            for (su, sv) in [(-1, -1), (1, -1), (1, 1), (-1, 1)] as [(Float, Float)] {
+                positions.append(h * (face.n + su * face.u + sv * face.v))
+                normals.append(face.n)
+            }
+            indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+        }
+        return E.Mesh(positions: positions, normals: normals, indices: indices)
+    }
+
+    /// A smooth sphere of radius `r` about `centre`.
+    static func sphere(_ r: Float, centre: E.Vec3 = .zero, rings: Int = 48, segments: Int = 96) -> E.Mesh {
+        var positions = [E.Vec3](), normals = [E.Vec3](), indices = [UInt32]()
+        for i in 0...rings {
+            let theta = Float.pi * Float(i) / Float(rings)
+            for j in 0..<segments {
+                let phi = 2 * Float.pi * Float(j) / Float(segments)
+                let n = E.Vec3(sin(theta) * cos(phi), -cos(theta), sin(theta) * sin(phi))
+                positions.append(centre + r * n)
+                normals.append(n)
+            }
+        }
+        for i in 0..<rings {
+            for j in 0..<segments {
+                let a = UInt32(i * segments + j), b = UInt32(i * segments + (j + 1) % segments)
+                let c = a + UInt32(segments), d = b + UInt32(segments)
+                indices += [a, c, d, a, d, b]
+            }
+        }
+        return E.Mesh(positions: positions, normals: normals, indices: indices)
+    }
+
+    /// An orange material of `shading` with a blue-grey shadow tone and a dark line `line` pixels wide.
+    static func material(_ shading: E.ShadingModel, line: Float = 0, bands: Int = 2,
+                         base: E.RGB = E.linearRGB(sRGB: 200, 120, 60)) -> E.Material {
+        E.Material(shading: shading, base: base, shadow: E.linearRGB(sRGB: 60, 70, 110),
+                   line: E.linearRGB(sRGB: 20, 30, 40), lineWidthPixels: line, toonBands: bands)
+    }
+
+    /// A scene of `meshes` (each on its own node, drawn in this order) under `camera`, lit by `lights`.
+    static func renderScene(_ meshes: [(E.Mesh, E.Material)], camera: E.Camera, canvas: E.CanvasSize,
+                            lights: [E.Light] = [.ambient(E.Light.Ambient(strength: 0.2)), .sun(E.Light.Sun())]) throws -> E.RenderScene {
+        var nodes = [E.Node(id: E.NodeID("cam"), camera: camera)]
+        for (i, light) in lights.enumerated() { nodes.append(E.Node(id: E.NodeID("light\(i)"), light: light)) }
+        var table = [E.MeshID: E.Mesh]()
+        for (i, (mesh, material)) in meshes.enumerated() {
+            table[E.MeshID("m\(i)")] = mesh
+            nodes.append(E.Node(id: E.NodeID("n\(i)"), meshes: [E.MeshInstance(mesh: E.MeshID("m\(i)"), material: material)]))
+        }
+        let posed = try E.Scene(nodes: nodes, camera: E.NodeID("cam")).posed(atFrame: 0, channels: E.ChannelValues())
+        return try E.RenderScene(posed: posed, canvas: canvas, meshes: table)
+    }
+
     /// SplitMix64: the same sample on every run.
     struct Seeded: RandomNumberGenerator {
         var state: UInt64

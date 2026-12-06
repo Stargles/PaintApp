@@ -6,14 +6,18 @@
 //   hands            H1: each hand preset on a hand of its own, smooth and blocks, and on the figure
 //   csp              Q1/Q2 as answered (Clip Studio's look): the smooth man, Shaded and Toon, each with and
 //                    without an outline, standing, running and from above — q12-csp-style.png
+//   metal            E4: the csp sheet through the Metal backend beside E2's (q12-csp-e2-vs-e4.png, the two sheets
+//                    and an amplified difference), with each cell's parity and timing printed. Run from the
+//                    repository root: the shaders are compiled from PaintSoftware/Engine3D/Metal/Engine3D.metal
 //
-//   swiftc -O -parse-as-library $(find PaintSoftware/Engine3D -name '*.swift') tools/figure3d-pictures.swift \
-//     -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig|hands]
+//   swiftc -O -parse-as-library $(find PaintSoftware/Engine3D -name '*.swift' ! -name 'MetalRenderJob.swift') \
+//     tools/figure3d-pictures.swift -o /tmp/figure3d-pictures && /tmp/figure3d-pictures ~/PaintWork/<folder> [looks|rig|hands|csp|metal]
 
 import CoreGraphics
 import CoreText
 import Foundation
 import ImageIO
+import Metal
 import UniformTypeIdentifiers
 
 @main
@@ -33,6 +37,7 @@ struct Figure3DPictures {
         case "rig": try rigPoses(folder)
         case "hands": try handPresets(folder)
         case "csp": try clipStudioLook(folder)
+        case "metal": try clipStudioLookThroughMetal(folder)
         default: try looksAndStyles(folder)
         }
     }
@@ -211,10 +216,22 @@ struct Figure3DPictures {
     }
 
     /// The owner's Q1/Q2 answer (Dec 6, §13): "look at how clip studio paint does the 3d look" — a light grey
-    /// smooth body, Shaded by default, Toon and an outline as switches. Four columns (Shaded; Shaded with a
-    /// thin outline; Toon with an outline; Toon without) by three rows (standing, running, three-quarter
-    /// from above), the man in the smooth look on white.
+    /// smooth body, Shaded by default, Toon and an outline as switches: `clipStudioCells`, the man in the
+    /// smooth look on white, through E2.
     static func clipStudioLook(_ folder: URL) throws {
+        let cells = try clipStudioCells()
+        let images = try cells.map { onPaper(try Engine3D.CPURenderer(sampling: .four).render($0.scene, window: .whole(canvas),
+                                                                                                pixelsPerPoint: 1, cancel: { false })) }
+        try write(grid(images, labels: cells.map(\.label), columns: 4, title: clipStudioTitle),
+                  to: folder.appendingPathComponent("q12-csp-style.png"))
+        print("q12-csp-style.png")
+    }
+
+    static let clipStudioTitle = "Q1/Q2 as answered: Clip Studio's look — smooth body, light grey"
+
+    /// The csp sheet's twelve cells: four columns (Shaded; Shaded with a thin outline; Toon with an
+    /// outline; Toon without) by three rows (standing, running, three-quarter from above).
+    static func clipStudioCells() throws -> [(label: String, scene: Engine3D.RenderScene)] {
         typealias E = Engine3D
         let srgb = E.linearRGB, line = srgb(38, 38, 44)
         let shaded = Mannequin.Style.shaded.material(lineWidth: 0)
@@ -227,7 +244,7 @@ struct Figure3DPictures {
                                                 ("Toon + outline", toonLined), ("Toon, no outline", toon)]
         let rows: [(String, Mannequin.PosePreset, Float, Float)] = [("stand", .stand, -28, 4), ("run", .run, 38, 4),
                                                                     ("¾ from above", .stand, -40, 32)]
-        var images = [CGImage](), labels = [String]()
+        var cells = [(label: String, scene: E.RenderScene)]()
         for (row, pose, yaw, pitch) in rows {
             for (column, material) in columns {
                 let figure = Mannequin.Figure(look: .smooth, style: .shaded, pose: pose, hands: .relaxed, placement: E.Placement(yaw: yaw))
@@ -239,14 +256,62 @@ struct Figure3DPictures {
                     scene.nodes[c].camera!.pitch = pitch
                     scene.nodes[c].camera!.distance *= 1.12
                 }
-                let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
-                images.append(onPaper(try E.CPURenderer(sampling: .four).render(render, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false })))
-                labels.append("\(column) — \(row)")
+                cells.append(("\(column) — \(row)",
+                              try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)))
             }
         }
-        try write(grid(images, labels: labels, columns: 4, title: "Q1/Q2 as answered: Clip Studio's look — smooth body, light grey"),
-                  to: folder.appendingPathComponent("q12-csp-style.png"))
-        print("q12-csp-style.png")
+        return cells
+    }
+
+    /// FIGURE_3D E4: the csp sheet through E2 and through the Metal backend, side by side, and their
+    /// difference amplified eight times (white where they agree). Prints each cell's largest difference,
+    /// how many pixels differ by more than a level, and both renders' times on this Mac.
+    static func clipStudioLookThroughMetal(_ folder: URL) throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
+        let source = try String(contentsOfFile: "PaintSoftware/Engine3D/Metal/Engine3D.metal", encoding: .utf8)
+        guard let metal = Engine3D.MetalRenderer(device: device, library: try device.makeLibrary(source: source, options: nil)) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        print("\(device.name): \(metal.sampleCount) samples, memoryless \(metal.memoryless), tile \(metal.tileEdge)²")
+        let cells = try clipStudioCells()
+        var cpuImages = [CGImage](), gpuImages = [CGImage](), diffImages = [CGImage]()
+        for cell in cells {
+            var start = Date()
+            let cpu = try Engine3D.CPURenderer(sampling: .four).render(cell.scene, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false })
+            let cpuTime = Date().timeIntervalSince(start)
+            _ = try metal.render(cell.scene, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false })
+            start = Date()
+            let gpu = try metal.render(cell.scene, window: .whole(canvas), pixelsPerPoint: 1, cancel: { false })
+            let gpuTime = Date().timeIntervalSince(start)
+            var diff = Engine3D.RGBA8Image(width: cpu.width, height: cpu.height, bytes: [UInt8](repeating: 0, count: cpu.bytes.count))
+            var worst = 0, overOne = 0
+            for p in 0..<(cpu.width * cpu.height) {
+                var d = 0
+                for c in 0..<4 { d = max(d, abs(Int(cpu.bytes[p * 4 + c]) - Int(gpu.bytes[p * 4 + c]))) }
+                worst = max(worst, d)
+                if d > 1 { overOne += 1 }
+                let shade = UInt8(min(255, d * 8))
+                diff.bytes[p * 4] = shade; diff.bytes[p * 4 + 3] = shade
+            }
+            cpuImages.append(onPaper(cpu)); gpuImages.append(onPaper(gpu)); diffImages.append(onPaper(diff))
+            print(String(format: "%@: worst %d, %d px over a level of %d; E2 %.1f ms, E4 %.1f ms", cell.label, worst, overOne,
+                         cpu.width * cpu.height, cpuTime * 1000, gpuTime * 1000))
+        }
+        let labels = cells.map(\.label)
+        let e2 = grid(cpuImages, labels: labels, columns: 4, title: "E2 (CPU reference) — " + clipStudioTitle)
+        let e4 = grid(gpuImages, labels: labels, columns: 4, title: "E4 (Metal) — " + clipStudioTitle)
+        try write(e2, to: folder.appendingPathComponent("q12-csp-style-e2.png"))
+        try write(e4, to: folder.appendingPathComponent("q12-csp-style-e4.png"))
+        try write(grid(diffImages, labels: labels, columns: 4, title: "E2 vs E4: difference × 8 (white = equal)"),
+                  to: folder.appendingPathComponent("q12-csp-e2-e4-difference.png"))
+        let both = CGContext(data: nil, width: e2.width * 2 + 12, height: e2.height, bitsPerComponent: 8, bytesPerRow: 0,
+                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        both.setFillColor(CGColor(gray: 1, alpha: 1))
+        both.fill(CGRect(x: 0, y: 0, width: both.width, height: both.height))
+        both.draw(e2, in: CGRect(x: 0, y: 0, width: e2.width, height: e2.height))
+        both.draw(e4, in: CGRect(x: e2.width + 12, y: 0, width: e4.width, height: e4.height))
+        try write(both.makeImage()!, to: folder.appendingPathComponent("q12-csp-e2-vs-e4.png"))
+        print("q12-csp-e2-vs-e4.png, q12-csp-style-e2.png, q12-csp-style-e4.png, q12-csp-e2-e4-difference.png")
     }
 
     /// FIGURE_3D H1: each preset (§5.3, owner Q7) on a left hand standing alone — smooth and blocks side

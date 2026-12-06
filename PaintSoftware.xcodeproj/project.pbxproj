@@ -596,6 +596,11 @@
 		B83DEB0DF32644A694BF4B15 /* Engine3DSkeletonLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFEE67EAC1844A39AFB94BEC /* Engine3DSkeletonLogicTests.swift */; };
 		3B8B0BDE78024D368DA1F2D8 /* Engine3DSkinLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44B4539950234464B691BF57 /* Engine3DSkinLogicTests.swift */; };
 		83EB4C7A4E614F5D80F7DA12 /* PaintSoftware/Engine3D/Core/CPURenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1D1F28DEEF4E51A217C238 /* PaintSoftware/Engine3D/Core/CPURenderer.swift */; };
+		C69529AB9700DD82785A935E /* PaintSoftware/Engine3D/Core/Outline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89B5BF82CC7410C09754B15E /* PaintSoftware/Engine3D/Core/Outline.swift */; };
+		7D4E35967F6E47CFB62A768D /* PaintSoftware/Engine3D/Metal/MetalRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 019F18D30E87484F090B8A27 /* PaintSoftware/Engine3D/Metal/MetalRenderer.swift */; };
+		BC9C32EDC5594786FE34E617 /* PaintSoftware/Engine3D/Metal/MetalRenderJob.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BD7E85DFF06E5698319A9D /* PaintSoftware/Engine3D/Metal/MetalRenderJob.swift */; };
+		1772D4A849F2DCF0E7678A71 /* PaintSoftware/Engine3D/Metal/Engine3D.metal in Sources */ = {isa = PBXBuildFile; fileRef = E151815D23CE5B62C300F95D /* PaintSoftware/Engine3D/Metal/Engine3D.metal */; };
+		3DBF41A1003B24802F0F76E2 /* Engine3DMetalRendererLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8930D15507863045E8A5D19E /* Engine3DMetalRendererLogicTests.swift */; };
 		73E6FA6ABA15455F9B91D572 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0658C8C1368046158ACA3EE5 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinBody.swift */; };
 		CC76B7ACA90848A6B8B49057 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinFigure.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27C047D4FA34122A317D0E1 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinFigure.swift */; };
 		328A110E45944EC0A65E2358 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93D81C5D2E13465B988E32DE /* PaintSoftware/Engine3D/Content/Mannequin/MannequinLook.swift */; };
@@ -1447,6 +1452,11 @@
 		EFEE67EAC1844A39AFB94BEC /* Engine3DSkeletonLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine3DSkeletonLogicTests.swift; sourceTree = "<group>"; };
 		44B4539950234464B691BF57 /* Engine3DSkinLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine3DSkinLogicTests.swift; sourceTree = "<group>"; };
 		9D1D1F28DEEF4E51A217C238 /* PaintSoftware/Engine3D/Core/CPURenderer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Core/CPURenderer.swift; sourceTree = "<group>"; };
+		89B5BF82CC7410C09754B15E /* PaintSoftware/Engine3D/Core/Outline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Core/Outline.swift; sourceTree = "<group>"; };
+		019F18D30E87484F090B8A27 /* PaintSoftware/Engine3D/Metal/MetalRenderer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Metal/MetalRenderer.swift; sourceTree = "<group>"; };
+		41BD7E85DFF06E5698319A9D /* PaintSoftware/Engine3D/Metal/MetalRenderJob.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Metal/MetalRenderJob.swift; sourceTree = "<group>"; };
+		E151815D23CE5B62C300F95D /* PaintSoftware/Engine3D/Metal/Engine3D.metal */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.metal; path = "PaintSoftware/Engine3D/Metal/Engine3D.metal"; sourceTree = "<group>"; };
+		8930D15507863045E8A5D19E /* Engine3DMetalRendererLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine3DMetalRendererLogicTests.swift; sourceTree = "<group>"; };
 		0658C8C1368046158ACA3EE5 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinBody.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Mannequin/MannequinBody.swift; sourceTree = "<group>"; };
 		A27C047D4FA34122A317D0E1 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinFigure.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Mannequin/MannequinFigure.swift; sourceTree = "<group>"; };
 		93D81C5D2E13465B988E32DE /* PaintSoftware/Engine3D/Content/Mannequin/MannequinLook.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Mannequin/MannequinLook.swift; sourceTree = "<group>"; };
@@ -2129,6 +2139,7 @@
 				EFEE67EAC1844A39AFB94BEC /* Engine3DSkeletonLogicTests.swift */,
 				44B4539950234464B691BF57 /* Engine3DSkinLogicTests.swift */,
 				BCD71E9D04464A8CB66A0DF0 /* Engine3DCPURendererLogicTests.swift */,
+				8930D15507863045E8A5D19E /* Engine3DMetalRendererLogicTests.swift */,
 				D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */,
 				7A74359CF6D646A7B4257692 /* HandLogicTests.swift */,
 				B03F37FFC7E14F7481DFA007 /* Engine3DRigLogicTests.swift */,
@@ -2299,6 +2310,10 @@
 				E5F494B98BAA4C3A9BB1E1FE /* PaintSoftware/Engine3D/Core/Skeleton.swift */,
 				E66A42766815488EA5EF3FDD /* PaintSoftware/Engine3D/Core/Skin.swift */,
 				9D1D1F28DEEF4E51A217C238 /* PaintSoftware/Engine3D/Core/CPURenderer.swift */,
+				89B5BF82CC7410C09754B15E /* PaintSoftware/Engine3D/Core/Outline.swift */,
+				019F18D30E87484F090B8A27 /* PaintSoftware/Engine3D/Metal/MetalRenderer.swift */,
+				41BD7E85DFF06E5698319A9D /* PaintSoftware/Engine3D/Metal/MetalRenderJob.swift */,
+				E151815D23CE5B62C300F95D /* PaintSoftware/Engine3D/Metal/Engine3D.metal */,
 				0658C8C1368046158ACA3EE5 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinBody.swift */,
 				A27C047D4FA34122A317D0E1 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinFigure.swift */,
 				93D81C5D2E13465B988E32DE /* PaintSoftware/Engine3D/Content/Mannequin/MannequinLook.swift */,
@@ -3505,6 +3520,11 @@
 				B83DEB0DF32644A694BF4B15 /* Engine3DSkeletonLogicTests.swift in Sources */,
 				3B8B0BDE78024D368DA1F2D8 /* Engine3DSkinLogicTests.swift in Sources */,
 				83EB4C7A4E614F5D80F7DA12 /* PaintSoftware/Engine3D/Core/CPURenderer.swift in Sources */,
+				C69529AB9700DD82785A935E /* PaintSoftware/Engine3D/Core/Outline.swift in Sources */,
+				7D4E35967F6E47CFB62A768D /* PaintSoftware/Engine3D/Metal/MetalRenderer.swift in Sources */,
+				BC9C32EDC5594786FE34E617 /* PaintSoftware/Engine3D/Metal/MetalRenderJob.swift in Sources */,
+				1772D4A849F2DCF0E7678A71 /* PaintSoftware/Engine3D/Metal/Engine3D.metal in Sources */,
+				3DBF41A1003B24802F0F76E2 /* Engine3DMetalRendererLogicTests.swift in Sources */,
 				73E6FA6ABA15455F9B91D572 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinBody.swift in Sources */,
 				CC76B7ACA90848A6B8B49057 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinFigure.swift in Sources */,
 				328A110E45944EC0A65E2358 /* PaintSoftware/Engine3D/Content/Mannequin/MannequinLook.swift in Sources */,
