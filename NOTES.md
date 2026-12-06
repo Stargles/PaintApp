@@ -26,7 +26,7 @@ PERFORMANCE.md (MEASURED). Delete NOTES.md in the final commit. Do not merge or 
   - `4cc59415` part 2: pair rebuild + eyedropper → `LatestWins(scheduler:…, group: compositeGroup)`; `Scheduler.
     parkWhileOutranked` / `laterWorkIsOutranked` (R3 parks while an answer waits/runs; FrameBaker's start gate too);
     `r1last:` field; SCHEDULER.md rule 3 sentence; SchedulerLogicTests new test + VirtualExecutor `onPark`.
-    **NOT built yet.** The HideScene test edits (blend closes options inside the edit; effect-on = Undo; walks/r1last
+    Built Release; run6 below. The HideScene test edits (blend closes options inside the edit; effect-on = Undo; walks/r1last
     in the line) are in this commit too.
 - Base `~/PaintWork/PaintApp-dec5-hide-base` (scratch, detached 5e5bf15a + seed/test copied uncommitted; seed has the
   mark) — built Release; run5-base log `~/PaintWork/dec5-hide-evidence/run5-base.log`. Its test is the run4 version
@@ -39,7 +39,21 @@ PERFORMANCE.md (MEASURED). Delete NOTES.md in the final commit. Do not merge or 
   **hide-grade 12.38/12.60**, undo-hide 0.29/1.84, redo 0.29/0.94, show-grade 0.27/1.38 (content-addressed bakes
   already on disk → instant), **opacity-down 3.46/36.29**, opacity-up 0.28/0.52. **No wrong-order sample in any
   edit** (fix A works for hide with grade visible). Blend/effect rows unreadable (options panel over the probes).
-- run5 = base: see log.
+- run5 = base `5e5bf15a` (CPU 62 % idle): select 0.29/0.54 and 0.26/0.59, **hide-layer never in 40 s** (stale bake
+  the whole time), show-layer 0.30/0.55, **hide-grade never: stale ~8 s, then live with the active layer ON TOP (post
+  red) to 40 s** — TODO 20 predates the scheduler — undo 0.79/1.71, redo never (wrong order), show-grade 0.34/3.86,
+  opacity-down 3.36/never, opacity-up 0.29/2.53. So fix A alone already beats base on every edit it can time.
+
+- run6 = part 2 `4cc59415` (CPU **22 % idle** — busy Mac, numbers inflated): select 0.27/0.52, 0.29/0.49, **hide-layer
+  10.04/11.88**, show-layer 0.28/0.92, **hide-grade 6.63/6.85**, undo 0.27/0.46, redo 0.31/3.15, show-grade 0.24/0.42,
+  **opacity-down 3.53/17.99**, opacity-up 0.25/0.43, **blend-multiply 13.76/13.94**, blend-normal 0.26/0.44,
+  **effect-off 16.33/16.50**, effect-on-undo unreadable (every probe `da` — something dark covers the paper after
+  effect-off + Undo; harness, not a picture: fix or drop that row). **Zero wrong-order samples in every readable row.**
+- **Where the time goes now (run6 `r1last:` + `walks:`):** the pair waits **0 ms** and runs **8,175 ms**; one
+  hide-layer edit = walks 17→26: pairStarted +6, pairCompleted +7, bake +2. So the R1 pair re-walks the heavy layers
+  ~6–7 times for ONE edit (per strip of the striped composite? or per leaf memo evicted under the 888 MiB budget —
+  `budget:` shows ~1071 total, refusals Compositor:741/R2, MetalCompositor:694/R3). Scheduling is no longer the
+  bottleneck; the pair's own walks are. This is the root cause left for TODO 190's time.
 
 ## 4. Dead ends
 - Probes at paper x 0.7 are under the layer rail; probes now 0.19 / 0.38 / 0.45 / 0.5.
@@ -63,6 +77,16 @@ PERFORMANCE.md (MEASURED). Delete NOTES.md in the final commit. Do not merge or 
 - The bake bar value is `a|b-c` (spans of unbaked frames); the current frame is 1.
 
 ## 7. Next step
+**First: why does one pair walk the heavy layers ~6 times?** Read `VectorCanvas.walkTally` (VectorLayer.swift ~2425)
+and where `pairStarted` counts; check `StripedCompositor` (Engine/StripedComposite.swift) — does each strip re-rasterize
+each leaf (RENDER.md §3.8 trap: caches keyed on buffer size)? and `PixelOps.RasterizeKey` / `VectorRenderCache` memo
+eviction under the budget. Fix so a pair rasterizes each leaf at most once (memo kept for the pair's length, or full
+picture not striped when it fits), then re-run HideScene (expect hide ≈ the rasterize of one heavy layer).
+Then: logic tests (fast tier Debug+Release, incl. the new SchedulerLogicTests / SandwichLiveHostsLogicTests, mutation
+of `leavesLeftOutOfThePicture`, `laterWorkIsOutranked`, fix 1's guard), at-risk UI classes (GuideOverStrokeUITests,
+GuideUnderLassoMoveUITests, EffectSwitchSettleUITests, SandwichCompositingUITests, playback classes), eraser under a
+visible effect, playcheck, gate assertion, docs. One base/branch interleave more on a quieter Mac.
+Previous next-step (done):
 Build `4cc59415` Release (`xcodebuild build-for-testing … -configuration Release -derivedDataPath build/DerivedData`
 in the branch worktree, sandbox disabled), then run HideSceneUITests (as run4: `tools/simlock.sh xcodebuild
 test-without-building … -only-testing:PaintSoftwareUITests/HideSceneUITests -parallel-testing-enabled NO`), compare to
