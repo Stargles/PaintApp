@@ -357,6 +357,8 @@ final class SelectionOverlayView: CanvasPlaneView {
 
     /// The selection's outline as a Puppet bend carries it (`CanvasManager.puppetAnts`), or nil.
     private var bentOutline: CGPath?
+    /// The affine arm of the live map (`setLiveSelectionTransform`) — the layers' transform while no bend shows.
+    private var liveAffine: CGAffineTransform = .identity
 
     /// The path in the two ants layers: a Puppet bend's outline, else the selection's own or its image
     /// under `liveWarp`.
@@ -364,17 +366,29 @@ final class SelectionOverlayView: CanvasPlaneView {
     /// **Only the projective case pays this.** An affine map rides the layers' own transform for
     /// free and this leaves the stored path alone, which is what the two-case
     /// `FloatingPiece.antsMap` is for.
+    ///
+    /// **A bend's outline is already where it is shown**, so the layers carry no transform under it: a raster
+    /// piece moved by Freeform before Puppet keeps its lifted path under `antsMap`'s affine, and the bent
+    /// outline under that affine again was drawn offset by the move.
     private func refreshAntsPath() {
-        let path = bentOutline.flatMap { currentSelectionPath == nil ? nil : $0 }
+        let bent = bentOutline.flatMap { currentSelectionPath == nil ? nil : $0 }
+        let path = bent
             ?? liveWarp.flatMap { warp in currentSelectionPath.flatMap { warp.mapped($0) } }
             ?? currentSelectionPath
         antsShadowLayer.path = path
         antsLayer.path = path
+        applyAntsTransform()
+    }
+
+    private func applyAntsTransform() {
+        let transform = bentOutline != nil && currentSelectionPath != nil ? .identity : liveAffine
+        antsLayer.setAffineTransform(transform)
+        antsShadowLayer.setAffineTransform(transform)
     }
 
     /// **The ants bend with a Puppet piece** (PUPPET_WARP.md §5): `outline` is the selection's path as
-    /// the bend carries it, made off main on Puppet's lane; nil gives the ants back to the selection. The
-    /// box does not move in Puppet, so the layers' transform stays what `setLiveSelectionTransform` made it.
+    /// the bend carries it, in shown space, made off main on Puppet's lane; nil gives the ants back to the
+    /// selection under the live map.
     func setBentOutline(_ outline: CGPath?) {
         guard outline !== bentOutline else { return }
         bentOutline = outline
@@ -422,12 +436,11 @@ final class SelectionOverlayView: CanvasPlaneView {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        liveAffine = affine
         if liveWarp != warp {
             liveWarp = warp
             refreshAntsPath()
-        }
-        antsLayer.setAffineTransform(affine)
-        antsShadowLayer.setAffineTransform(affine)
+        } else { applyAntsTransform() }
         hatchLayer.isHidden = !isIdentity || !hatchIsEnabled || hatchLayer.path == nil
         CATransaction.commit()
     }

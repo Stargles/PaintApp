@@ -1,5 +1,6 @@
 import XCTest
 import CoreGraphics
+import UIKit
 
 /// Raster Puppet (PUPPET_WARP.md §7.3): the lattice written as a `WarpMap` (`LatticeWarpMap`) and the lifted
 /// picture resampled once through it with the Move's Lanczos3 (`PuppetRasterBend`).
@@ -248,5 +249,97 @@ final class PuppetRasterLogicTests: XCTestCase {
         XCTAssertGreaterThan(alpha(at: CGPoint(x: origin.x + 170, y: origin.y - 30)), 0, "ink at the dragged pin")
         XCTAssertGreaterThan(alpha(at: CGPoint(x: origin.x + 30, y: origin.y + 40)), 0, "ink at the held pin")
         XCTAssertEqual(alpha(at: CGPoint(x: origin.x + 215, y: origin.y + 50)), 0, "the unbent end is clear")
+    }
+
+    // MARK: The doors (the manager)
+
+    /// Spins the main run loop until `done` holds, up to ten seconds — the lane's landing is a hop to main.
+    @MainActor
+    private func spin(until done: () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(10)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(done(), "the lane never landed", file: file, line: line)
+    }
+
+    @MainActor
+    private func celBytes(_ manager: CanvasManager) throws -> [UInt8] {
+        let image = try manager.layers[0].cels[0].raster.renderToUIImage().get()
+        return try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(try XCTUnwrap(image.cgImage),
+                                                                       width: Int(image.size.width),
+                                                                       height: Int(image.size.height)))
+    }
+
+    /// A raster arm on a 64² canvas lifted whole by Move and bent in Puppet — the left end held, the right
+    /// pulled up — with the pins' live picture drawn at `pixelsPerPoint` (the screen's, pushed by the canvas).
+    @MainActor
+    private func bentRasterPiece(pixelsPerPoint: CGFloat) throws -> CanvasManager {
+        let manager = CanvasFixture.manager()
+        let size = CanvasFixture.canvasSize
+        let image = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
+            UIColor.black.setFill(); ctx.fill(CGRect(x: 8, y: 29, width: 48, height: 6))
+            UIColor.red.setFill(); ctx.fill(CGRect(x: 30, y: 29, width: 3, height: 6))
+        }
+        manager.layers[0].cels[0].raster = try CanvasFixture.rasterTexture(image, size: size)
+        manager.history.removeAll()
+        manager.beginMove()
+        XCTAssertNotNil(manager.floatingPiece, "PREMISE: Move lifted the raster drawing")
+        manager.puppetPicturePixelsPerPoint = pixelsPerPoint
+        manager.setTransformMode(.puppet)
+        XCTAssertTrue(manager.puppetIsLive)
+        for point in [CGPoint(x: 10, y: 32), CGPoint(x: 54, y: 32)] {
+            XCTAssertTrue(manager.puppetGestureBegan())
+            manager.dropPuppetPin(at: point)
+            manager.puppetGestureEnded()
+        }
+        let end = try XCTUnwrap(manager.puppet?.pins.last?.id)
+        XCTAssertTrue(manager.puppetGestureBegan())
+        for k in 1...10 {
+            let f = CGFloat(k) / 10
+            manager.dragPuppetPin(end, to: CGPoint(x: 54 - 6 * f, y: 32 - 18 * f))
+        }
+        manager.puppetGestureEnded()
+        spin { manager.puppet?.latest?.settled == true && manager.puppet?.latest?.picture != nil
+            && !manager.puppetPictures.isBusy }
+        XCTAssertEqual(manager.puppet?.pins.count, 2, "PREMISE: both pins are on ink")
+        return manager
+    }
+
+    /// **A door that cannot wait sets a bent raster piece down at canvas resolution** (§3.5): the pins show the
+    /// bend at the screen's resolution, but a tool switch (or any edit that needs the canvas) mid-bend starts the
+    /// lane's canvas-resolution set-down and is refused out loud until it lands — what lands is what Done writes.
+    @MainActor
+    func testAToolSwitchMidBendSetsThePieceDownAtCanvasResolution() throws {
+        let done = try bentRasterPiece(pixelsPerPoint: 1)
+        XCTAssertTrue(done.commitAnyFloatingPiece())
+        spin { done.floatingPiece == nil && done.puppet == nil }
+        let reference = try celBytes(done)
+
+        let manager = try bentRasterPiece(pixelsPerPoint: 0.25)
+        XCTAssertEqual(manager.puppet?.latest?.pictureScale, 0.25, "PREMISE: the pins show a quarter-resolution bend")
+        let refusals = manager.noticesRaised["drawingSourceUnavailable"] ?? 0
+        XCTAssertFalse(manager.commitAllInteractiveState(), "the tool switch waits for the set-down")
+        XCTAssertEqual(manager.noticesRaised["drawingSourceUnavailable"] ?? 0, refusals + 1, "said out loud")
+        XCTAssertNotNil(manager.floatingPiece, "main set nothing down itself")
+        spin { manager.floatingPiece == nil && manager.puppet == nil }
+        let landed = try celBytes(manager)
+        XCTAssertEqual(landed.count, reference.count)
+        let worst = zip(landed, reference).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        XCTAssertLessThanOrEqual(worst, 2, "the piece went down at canvas resolution, as Done puts it (worst \(worst))")
+        XCTAssertEqual(manager.history.undoStack.count, 1, "the bend and the set-down are the Move's one step")
+        XCTAssertTrue(manager.commitAllInteractiveState(), "the tool switch goes through once it has landed")
+    }
+
+    /// **A save waits for the set-down** rather than being refused (`whenHeldEditsLand`, the Liquify lift's rule):
+    /// it starts the canvas-resolution set-down and runs once the piece is down.
+    @MainActor
+    func testASaveMidBendWaitsForTheSetDown() throws {
+        let manager = try bentRasterPiece(pixelsPerPoint: 0.25)
+        var ranWithPieceDown: Bool?
+        XCTAssertTrue(manager.whenHeldEditsLand { ranWithPieceDown = manager.floatingPiece == nil })
+        XCTAssertNil(ranWithPieceDown, "nothing runs on main before the lane lands")
+        spin { ranWithPieceDown != nil }
+        XCTAssertEqual(ranWithPieceDown, true, "the save ran after the piece was down")
+        XCTAssertEqual(manager.history.undoStack.count, 1)
+        XCTAssertFalse(manager.whenHeldEditsLand {}, "nothing is held any more")
     }
 }

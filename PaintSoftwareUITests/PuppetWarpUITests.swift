@@ -340,6 +340,56 @@ final class PuppetWarpUITests: PaintUITestCase {
         XCTAssertFalse(inked(straight, near: bentEnd))
     }
 
+    /// **The ants of a raster piece moved before Puppet bend where the piece is** (§5): the raster Move keeps the
+    /// lifted loop under the piece's map while it floats, and the bend's outline is already where it is shown —
+    /// drawn under that map again it sat off by the Freeform move. A rectangle round a raster arm, Move, a drag
+    /// right, Puppet, a bend: the drawn ants start where the moved piece starts and go down with its end.
+    func testTheAntsOfARasterPieceMovedBeforePuppetBendWhereThePieceIs() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        addRasterLayer(app)
+        let row = rowAboveTheDock(canvas)
+        dragOnCanvas(app, from: CGVector(dx: 0.22, dy: row), to: CGVector(dx: 0.62, dy: row))
+        _ = try settledProbe(canvas)
+
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangle = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
+        rectangle.tap()
+        dragOnCanvas(app, from: CGVector(dx: 0.17, dy: row - 0.04), to: CGVector(dx: 0.67, dy: row + 0.04))
+        app.buttons["toolbar.moveButton"].tap()
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the rectangle")
+        let lifted = try XCTUnwrap(waitForAnts(app) { _ in true }, "the ants are up round the piece")
+
+        // Freeform: the piece dragged right by `shift`; the ants go with it.
+        let shift = 0.12
+        app.buttons["Freeform"].tap()
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: row))
+            .press(forDuration: 0.15, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.42 + shift, dy: row)),
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
+        let moved = try XCTUnwrap(waitForAnts(app) { abs($0.minX - (lifted.minX + shift)) < 0.02 },
+                                  "the ants went with the piece")
+        XCTAssertEqual(moved.minX, lifted.minX + shift, accuracy: 0.02, "PREMISE: the piece moved right: \(lifted) → \(moved)")
+
+        app.buttons["Puppet"].tap()
+        let left = CGVector(dx: 0.25 + shift, dy: row), end = CGVector(dx: 0.59 + shift, dy: row)
+        let bentEnd = CGVector(dx: end.dx, dy: row + 0.12)
+        tap(canvas, at: left)
+        tap(canvas, at: end)
+        XCTAssertEqual(waitForPins(app, count: 2)?.count, 2, "two pins on the moved raster arm")
+        canvas.coordinate(withNormalizedOffset: end)
+            .press(forDuration: 0.15, thenDragTo: canvas.coordinate(withNormalizedOffset: bentEnd),
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
+        let bent = try XCTUnwrap(waitForAnts(app) { $0.maxY > moved.maxY + 0.06 }, "the ants are up while the pins are out")
+        attachScreenshot(app, "puppet-raster-ants-after-freeform")
+        XCTAssertGreaterThan(bent.maxY, moved.maxY + 0.06, "the ants went down with the arm's end: \(moved) → \(bent)")
+        XCTAssertEqual(bent.minX, moved.minX, accuracy: 0.03,
+                       "the bent ants start where the moved piece starts, not a second move further: \(moved) → \(bent)")
+        app.buttons["moveBar.doneButton"].tap()
+    }
+
     /// **The owner's iPad 9 in landscape**: the four-segment picker and the bar fit, and the evidence
     /// picture of pins on a bend is taken at his size.
     func testTheMoveBarFitsInLandscapeWithPuppetPicked() throws {

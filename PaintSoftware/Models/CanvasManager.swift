@@ -1157,6 +1157,7 @@ final class CanvasManager: ObservableObject {
     /// `puppetPinIDs`, which moves only when a pin comes or goes.
     var puppet: PuppetSession? {
         didSet {
+            if puppet == nil, oldValue != nil { runPuppetEndWaiters() }
             let ids = puppet?.pins.map(\.id)
             if ids != puppetPinIDs { puppetPinIDs = ids }
             if (oldValue == nil) != (puppet == nil) || oldValue?.undone.isEmpty != puppet?.undone.isEmpty {
@@ -1198,6 +1199,8 @@ final class CanvasManager: ObservableObject {
     }
     /// What waits for the held Liquify stroke to end (`whenLiquifyEnds`), run by `endLiveEdit`.
     var liquifyEndWaiters: [() -> Void] = []
+    /// What waits for a bent raster Puppet piece to be set down (`whenRasterPuppetLands`), run when the session ends.
+    var puppetEndWaiters: [() -> Void] = []
     var liveEdit: HeldEdit?
 
     /// The held grade as the docked controls show it — observed by those controls and by nothing
@@ -2074,6 +2077,10 @@ final class CanvasManager: ObservableObject {
         // lift is canvas-sized and runs on its own lane). The edit is refused, out loud, until it lands; Undo takes the
         // stroke back before it reaches here (`takeBackLiquify`). LIQUIFY.md §8.2.
         if heldLiquify != nil { raise(.drawingSourceUnavailable); return nil }
+        // **A bent raster Puppet piece goes down with its canvas-resolution picture**, made on the lane
+        // (PUPPET_WARP.md §3.5), never with the screen-resolution one the pins show: the edit starts the set-down
+        // and is refused out loud until it lands — Liquify's rule.
+        if rasterPuppetHoldsBend { setDownRasterPuppet(); raise(.drawingSourceUnavailable); return nil }
         let fill: (() -> Void)?
         if cancellingFingerDrafts && fillFingerDown { fill = { [weak self] in self?.cancelInteractiveFill() } }
         else { fill = prepareInteractiveFill(staging: &cels) }

@@ -448,14 +448,58 @@ extension CanvasManager {
         requestPuppetStep()
     }
 
-    /// **Lands the bend on the screen now, without the lane** — the doors that cannot wait for it: a save,
-    /// a tool or layer switch (`commitVectorFloatIfNeeded`), and leaving the Puppet mode for another one,
-    /// which keeps the piece floating (`setTransformMode`). Writes the newest bend the lane answered, which
-    /// is the one the artist is looking at.
+    /// **Lands a vector bend now, without the lane** — the doors that cannot wait for it: a save, a tool or
+    /// layer switch (`commitVectorFloatIfNeeded`), and leaving the Puppet mode for another one, which keeps the
+    /// piece floating (`leavePuppetMode`). Writes the newest bend the lane answered, which is the one the artist
+    /// is looking at: a vector bend is points, the same at any resolution. A raster bend never lands this way —
+    /// its picture on screen is the screen's resolution (`setDownRasterPuppet`).
     func landPuppetNow() {
-        guard let session = puppet else { return }
+        guard let session = puppet, !session.bendsRaster else { return }
         MainActor.assumeIsolated { puppetPictures.cancel() }
         landPuppet(session)
+    }
+
+    /// Whether a raster piece's bend stands on the pins, not yet set down — what a door that puts the piece down
+    /// waits for (§3.5).
+    var rasterPuppetHoldsBend: Bool { puppet.map { $0.bendsRaster && $0.bent } == true }
+
+    /// **A door puts a bent raster piece down** — a save, a tool, layer or frame switch, any edit that needs the
+    /// canvas: the lane makes the bend's picture at canvas resolution and the piece goes down with it as the raster
+    /// Move's one step (`finishPuppetCommit`). Main waits for nothing; the piece stays up, bent, meanwhile. A
+    /// mode switch's commit already on the lane (`keepsFloating`) is turned into the set-down.
+    func setDownRasterPuppet() {
+        guard var session = puppet, session.bendsRaster else { return }
+        let asks = !session.committing
+        session.touchStart = nil
+        session.committing = true
+        session.keepsFloating = false
+        puppet = session
+        if asks { requestPuppetStep() }
+    }
+
+    /// **Runs `body` once a bent raster piece is down** — or its session ended without it — on main, after the
+    /// landing has returned, and starts the set-down; false and nothing run when no raster bend stands.
+    @discardableResult
+    func whenRasterPuppetLands(_ body: @escaping () -> Void) -> Bool {
+        guard rasterPuppetHoldsBend else { return false }
+        puppetEndWaiters.append(body)
+        setDownRasterPuppet()
+        return true
+    }
+
+    /// **Runs `body` once no edit holds the canvas off main** — a Liquify stroke's lift, a raster Puppet piece's
+    /// set-down (started here) — what a save waits on; false and nothing run when none is held.
+    @discardableResult
+    func whenHeldEditsLand(_ body: @escaping () -> Void) -> Bool {
+        whenLiquifyEnds { [weak self] in if self?.whenHeldEditsLand(body) != true { body() } }
+            || whenRasterPuppetLands(body)
+    }
+
+    func runPuppetEndWaiters() {
+        guard !puppetEndWaiters.isEmpty else { return }
+        let waiters = puppetEndWaiters
+        puppetEndWaiters = []
+        DispatchQueue.main.async { waiters.forEach { $0() } }
     }
 
     /// Leaves Puppet with nothing written — the windows go and the float is as it was.
@@ -522,6 +566,15 @@ extension CanvasManager {
                         }
                         if !step.refused.isEmpty { session.forget(step.refused) }
                         session.latest = step
+                        if commits, session.bendsRaster, session.bent, step.picture == nil {
+                            // The canvas-resolution picture was refused (memory): said out loud, and the bend
+                            // stays on the pins — nothing is set down without it. What waited goes on.
+                            self.raise(.drawingSourceUnavailable)
+                            session.committing = false
+                            session.keepsFloating = false
+                            self.puppet = session
+                            return self.runPuppetEndWaiters()
+                        }
                         if commits { return self.finishPuppetCommit(session) }
                         // The windows show the cel as it is until the first bend, and after it every answer
                         // to the artist, the settled one, and a settling one no oftener than the interval.
@@ -580,7 +633,7 @@ extension CanvasManager {
     private func landPuppet(_ session: PuppetSession) {
         puppet = nil
         if session.bendsRaster {
-            if session.bent, let latest = session.latest, let picture = latest.picture { bendFloatingPiece(to: picture, outline: latest.outline) }
+            if session.bent, let latest = session.latest, latest.pictureScale == 1, let picture = latest.picture { bendFloatingPiece(to: picture, outline: latest.outline) }
             puppetAnts = nil
             puppetPicture = nil
             return
@@ -595,8 +648,7 @@ extension CanvasManager {
     /// **The bent picture becomes the raster piece** (§3.8): the piece is the picture, upright and unscaled
     /// over the bent bounds, and its lift is rebased there, so the ants are the bent outline with no map and
     /// the next mode's box hugs the bent piece. Nothing is written to a cel: the raster Move's set-down is
-    /// the one undo step. A picture made at the screen's resolution (a door that could not wait for the
-    /// lane's canvas-resolution answer) is drawn at the bent bounds' size.
+    /// the one undo step. The picture is the commit's, at canvas resolution (`pictureScale` 1).
     private func bendFloatingPiece(to picture: PuppetRasterBend.Picture, outline: CGPath?) {
         guard var piece = floatingPiece, let image = picture.image else { return }
         let frame = picture.frame

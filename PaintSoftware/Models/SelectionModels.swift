@@ -2269,9 +2269,10 @@ extension CanvasManager {
             stopRecording()
             if floatingPiece == nil { return true }
         }
-        // Pins out on a raster piece and a door that cannot wait (a save, a tool switch): the newest bend the
-        // lane drew becomes the piece first.
-        if puppet?.bendsRaster == true { landPuppetNow() }
+        // A bent raster piece goes down once the lane has made its canvas-resolution picture (PUPPET_WARP.md §3.5):
+        // started here, landed by the lane. Pins out with no bend write nothing.
+        if rasterPuppetHoldsBend { setDownRasterPuppet(); return false }
+        if puppet?.bendsRaster == true { cancelPuppet() }
         guard var piece = floatingPiece, let canvasSize else { return false }
         // **The two boxes bake nothing and return here**, before a single line of the pixel path
         // below. Neither has a `pieceImage` worth rendering, a remainder to composite against or a cel

@@ -245,16 +245,17 @@ struct ContentView: View {
 
     private func saveIfNeeded(intent: SaveIntent, completion: (@MainActor () -> Void)? = nil) {
         let manager = canvasManager
-        // A Liquify stroke holds its cel until its lift lands, a moment later, off main (LIQUIFY.md §8.2). The save
-        // waits for it rather than being refused: this may be the app leaving the foreground, where a refused save
-        // leans on an autosave timer that suspension can outrun. A background task keeps the app awake meanwhile;
-        // the save's own (`ProjectStore.save`) takes over once it starts.
-        if screen == .editor, manager.heldLiquify != nil {
+        // A Liquify stroke holds its cel until its lift lands, a moment later, off main (LIQUIFY.md §8.2), and a
+        // bent raster Puppet piece goes down with a canvas-resolution picture its lane makes (PUPPET_WARP.md §3.5).
+        // The save waits for them rather than being refused: this may be the app leaving the foreground, where a
+        // refused save leans on an autosave timer that suspension can outrun. A background task keeps the app awake
+        // meanwhile; the save's own (`ProjectStore.save`) takes over once it starts.
+        if screen == .editor, manager.heldLiquify != nil || manager.rasterPuppetHoldsBend {
             let app = UIApplication.shared
             var task = UIBackgroundTaskIdentifier.invalid
             func release() { if task != .invalid { app.endBackgroundTask(task); task = .invalid } }
-            task = app.beginBackgroundTask(withName: "save after Liquify") { release() }
-            let waits = manager.whenLiquifyEnds {
+            task = app.beginBackgroundTask(withName: "save after a held edit") { release() }
+            let waits = manager.whenHeldEditsLand {
                 defer { release() }
                 guard canvasManager === manager else { return }
                 saveIfNeeded(intent: intent, completion: completion)
