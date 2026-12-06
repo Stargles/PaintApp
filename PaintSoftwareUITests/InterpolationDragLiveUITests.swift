@@ -69,7 +69,8 @@ final class InterpolationDragLiveUITests: PaintUITestCase {
             XCTAssertTrue(app.buttons["selectPanel.deselectButton"].isEnabled, "the same selection remains available")
             attachScreenshot(XCUIScreen.main, "linked-selection-\(action)-refused-owner-landscape")
         }
-        app.buttons["timeline.interpolateButton"].tap()
+        // Select has the dock while it is open (TODO 191); closing it gives the dock back to the interpolate bar.
+        app.buttons["toolbar.selectButton"].tap()
         XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 5), "the generated link still exposes its Timing control")
         attachScreenshot(XCUIScreen.main, "linked-selection-link-preserved-owner-landscape")
     }

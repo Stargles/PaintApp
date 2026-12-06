@@ -207,7 +207,16 @@ final class BottomDockTouchUITests: PaintUITestCase {
     private func assertTheInterpolateBarIsTheOnlyCard(_ app: XCUIApplication,
                                                       file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(cards(app).count, 1, "one card on the dock", file: file, line: line)
-        let card = card(app).frame, window = app.windows.firstMatch.frame
+        // After a turn the card animates to its new place; read it once two looks agree.
+        var card = self.card(app).frame
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.3)
+            let again = self.card(app).frame
+            if again == card { break }
+            card = again
+        }
+        let window = app.windows.firstMatch.frame
         for id in ["interpolate.setReference", "interpolate.generate", "interpolate.reproject"] {
             let button = app.buttons[id]
             XCTAssertTrue(button.exists && card.contains(button.frame), "\(id) is on the card: \(button.frame) in \(card)",

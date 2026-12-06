@@ -165,7 +165,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
-   features are mature though."* And: *"on dec 4 i meant on inbetweens from the other interpolation"* — the Dec 4 refusal
+   features are mature though."* **Owner, Dec 6 (later the same day), on where it lives:** *"it may be a good idea to
+   have liquify and puppet warp icons in the interpolation ui instead of having the user manually selecting move and
+   switching modes."* — so the warp step puts Liquify and Puppet Warp buttons on the interpolate bar's dock card (TODO
+   191), not only behind Move's mode switch. And: *"on dec 4 i meant on inbetweens from the other interpolation"* — the Dec 4 refusal
    (LIQUIFY.md §1) is for keyframe animation's tweened frames and stays; on drawing in-betweens this is wanted once 11
    and 12 are done; until it is built the app keeps refusing both. Open at design time: the correction has to be kept somewhere to survive re-evaluation (against the
    Dec 4 "never add data" ruling) and has to ride the motion when a key changes, as local edits do (step 5).
