@@ -545,7 +545,13 @@ None is designed; each needs its own conversation with the owner before it start
   **Owner, Dec 6:** the posable human figure comes first (a figure we build, no licensed models). Hand from a photo may
   use Apple's on-device hand-pose recognizer — *"that works. If we ever have an android or windows version we would need
   to code it in too, so make sure architecture is modular"*: the pose source sits behind an interface, nothing
-  Apple-only in the 3D core. Design research pass next (docs only).
+  Apple-only in the 3D core. Design research running (`tmp/dec6-3d` → docs/FIGURE_3D.md).
+  **Owner, Dec 6, the engine:** the figure sits on a general 3D engine, not one built for the poser — *"all the 3d stuff
+  is based on an engine … should not be specifically for that feature and should be moduler"*. Resources: *"the ipad is
+  limited … if implemented naively would just add even more memory and compute time"* — the scheduler and memory manager
+  govern it; the engine is live only while its layer is selected and being edited, and on leaving it *"offloads itself
+  leaving behind an image"* (baked). Later: import from Blender, assign rigs to imported objects and pose them, or use
+  them as plain reference; shadows, a rotatable sun, and added lights. The design must leave room for all of these.
 
   Large. Starts after the current queue is done.
 - **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29, Queue 9's note (i)).** Render
