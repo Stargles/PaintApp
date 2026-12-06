@@ -1,80 +1,56 @@
-# NOTES — TODO 192 wins 1–2 (worker hand-off, delete before merge)
+# NOTES — TODO 192 wins 1–2 (worker hand-off; delete before merge)
 
 ## 1. Goal and done-bar
-Brief: build PERFORMANCE §39.3's top two wins, in order. (1) Plan strips against the room that is really free
-(~80 strips → ~10). (2) Dirty-tile rebake + content dedup (96/100 tiles identical between frames; disk 84 → 15.7 MB).
-If time remains, win 3 (still scene once a span). No picture may change; pin byte-identity. Measure each win with
-`BakeCostBench` (PAINTAPP_BENCH=1, Release, A/B vs main interleaved, CPU idle + `sysctl vm.swapusage` at each start)
-and time HideScene before/after. Label every figure MEASURED/INFERRED in §39. Update PERFORMANCE §39 and TODO 192.
-Commit, don't merge. pbxproj duplicate-id check must print `[]` (it does). Stay out of `CanvasView`/`SandwichPresentation`.
-Final report: before/after per win, HideScene times, classes and counts, mutation checks, tip sha.
+PERFORMANCE §39.3 wins 1 (strips planned against the room really free) and 2 (re-bake only the tiles no stored file
+holds). No picture may change (files byte-identical). Done = rebased on origin/main, Debug build, one simlock Debug
+run of the 16 classes reconciled against static counts, four mutation checks red, Release A/B (`run.sh bench`, then
+`run.sh hide`) with CPU idle beside each timing, PERFORMANCE §39 + TODO 192 written as built, simulator + base worktree
+deleted, this file deleted, rebased, dup-id check `[]`. **Do not merge** (the orchestrator merges). Content dedup on
+disk (§39.3 2(c)) is NOT built — report it, don't start it.
 
 ## 2. State
-- Branch `tmp/dec6-bakewins`, worktree `~/PaintWork/PaintApp-dec6-bakewins`, based on `3a1a3071`.
-  Commit 1 `d6039e67` = win 1. Commit 2 (this one) = win 2 code + tests + NOTES, **never compiled or run**.
-- Base worktree (detached at `3a1a3071`, for A/B): `~/PaintWork/PaintApp-dec6-bakewins-base`. Delete it at the end.
-- Two Release `build-for-testing` builds were running and were **SIGSTOPped by the orchestrator** (do not kill them):
-  - base: derivedData `~/PaintWork/PaintApp-dec6-bakewins-base/build/DerivedData`, log `~/PaintWork/dec6-bakewins-evidence/build-base.log`
-  - branch: derivedData `~/PaintWork/PaintApp-dec6-bakewins/build/DerivedData`, log `…/build-branch.log`
-  - each log ends with `EXIT <code>` when done. They used `-destination 'generic/platform=iOS Simulator'` (builds x86_64
-    AND arm64 — slow; next builds use the simulator's id so one arch builds).
-  - **The branch build may predate two fixes** in `FrameBakeKey.swift` (struct init used `self` before init) and
-    `FrameBaker.swift` (landing closure captured a `var`) edited while it compiled → expect to rebuild the branch
-    under `tools/buildlock.sh` (main checkout's copy: `/Users/juliapark/Desktop/Kevin.P/PaintSoftware/tools/buildlock.sh`).
-- Own simulator: iPad 9 `26E4DA18-F3F6-4291-B595-A1D34F0A1496` (UDID also in `…/evidence/udid`). Delete at the end.
-- Run script: `~/PaintWork/dec6-bakewins-evidence/run.sh logic|bench` (run it under
-  `tools/simlock.sh bash ~/PaintWork/dec6-bakewins-evidence/run.sh <phase>`). `logic` = 16 classes, static count 291
-  (BakeStripWalk 8, BakeTileReuse 6, BakeWiring 11, ChunkedComposite 15, FrameBaker 66, FrameBakeStore 38, FrameBakeKey 17,
-  KeptBakes 7, LiveHalvesStrip 8, LiveHalvesStripMetal 4, StripedComposite 21, StripedCompositeMetal 13, TileCodec 7,
-  BakeLogic 25, VectorLayerEffect 9, Eyedropper 36) — per the new rule this correctness run may be Debug instead.
-  `bench` = BakeCostBench end-to-end ×(CG, Metal) in two interleaved base/branch pairs, `testWhereOneFramesBakeGoes`
-  base+branch, HideSceneUITests base,branch,branch,base. Each run writes `<label>.log` (+ xcresult counts) in the evidence folder.
+- Branch `tmp/dec6-bakewins` (worktree `~/PaintWork/PaintApp-dec6-bakewins`), based on origin/main `f47868c8`
+  (origin/main has since moved to `00a45e3e`, E4 — rebase at the end). Commits: win 1, win 2, the budget-test fix
+  (`ba01b0b8`), the bench's taken-tile print (`ab1a09f9`), this NOTES.
+- Base worktree `~/PaintWork/PaintApp-dec6-bakewins-base`, detached at `f47868c8` (same base as the branch).
+- Debug (`build/DerivedData-debug`): built green. Logic run: **291/291 executed (static 291), 290 passed**; the red was
+  win 1's own test, fixed (`ba01b0b8`), `BakeStripWalkLogicTests` 8/8 after.
+- Mutations (all restored, tree clean): see §5. Evidence `~/PaintWork/dec6-bakewins-evidence/` (logic-debug.log,
+  mutants.out, mutant2.out, stripwalk.log).
+- Release builds (`build/DerivedData`, `ONLY_ACTIVE_ARCH=YES`): base → `evidence/build-base-rel.log`, branch →
+  `evidence/build-branch-rel.log`; each ends `EXIT <code>`.
+- Simulator: `dec6-bakewins` `26E4DA18-F3F6-4291-B595-A1D34F0A1496` (booted). Delete at the end.
 
 ## 3. Decisions and why
-- **Win 1 is the budget term only** (`FrameBaker.stripBudget`: `1 + StripedCompositor.coldLeafCount` instead of
-  `1 + sourceIndices.count`). `coldLeafCount` now counts every source (folders, mask stacks), not only root leaves — the
-  bake's two-frame `roomBytes` admission used it and missed cold cels in folders.
-- **No R3 pin across strips** (§39 suggested one). Pinned memos can't be evicted, so if room is ever misjudged a strip is
-  refused → `.deferred` → retry loop (TODO 18's failure). With the double charge gone, strips fit without evicting memos;
-  check the bench's walk counts instead. Tried and reverted (see §4).
-- **Win 2 = tile reuse by input key, on BakeFile v2, no format change.** `FrameTileKeys` (in `FrameBakeKey.swift`): a full
-  tile's key = the frame's canonical bytes with every leaf that cannot reach the tile written as tag 2 ("nothing here"),
-  plus the tile rect; a half tile's key = its full children's keys (`BakeFile.Header.fullTiles(under:)`). A leaf may be
-  left out only if every node drawing it is normal-blend/no-effect and it is a vector-only cel with a known extent
-  (`PixelOps.FrozenCel.paintedExtent` → `VectorCanvas.Frozen.paintedExtent`, the live repair's `inkBounds(of:known:)`).
-  If every effect in tree+mask stacks is pointwise (`Effect.readsOnlyItsOwnPixel`, new, exhaustive) tiles are cut both
-  ways; else a leaf reaches apron rows up/down and **the full width** (no effect states sideways reach — Duplicate
-  Offset/Chromatic Aberration can be horizontal-only with 0 vertical radius) and windows are whole rows.
-- Store keeps an in-memory index (`FrameBakeStore.Root.tileHomes`) of this session's writes; `reusableTiles` reads the
-  stored bytes from those files; `BakeFile.encode(reusing:)` writes them verbatim, so a file is byte-identical to a full
-  bake. `FrameBaker.frame(_:taking:of:budgetBytes:)` composites only the missing tiles (runs per tile row, each through
-  `StripedCompositor.composite(recipe.windowed(to:))`) and unpacks taken children under half tiles it must make.
-- BakeFile now uses `TileCodec.pack/unpack` (V1's "one codec, two sides" leftover).
-- **Content dedup on disk (c) is NOT built** — needs a format change (shared tile files/packs, refcount eviction,
-  KeptBakes/adopt copying tiles). Report it as not done; disk unchanged.
-- Leaf extent is per cel, so a stroke on a whole-canvas hold re-makes every tile (no win there; full path, unchanged cost).
+- Win 1 is one term: `FrameBaker.stripBudget` sets aside `1 + StripedCompositor.coldLeafCount` frames (was every
+  source). `coldLeafCount` now counts every source (folders, mask stacks) via `ChunkedCompositor.sourceIndices`.
+- No R3 pin across strips (a pinned memo can't be evicted → strip refused → `.deferred` retry, TODO 18's failure).
+- Win 2 = tile reuse by input key on BakeFile v2, no format change (`FrameTileKeys`, `FrameBakeStore.reusableTiles`,
+  `BakeFile.encode(reusing:)`, `FrameBaker.frame(_:taking:of:budgetBytes:)`). Leaves only left out of a tile's key when
+  their own node is normal/no-effect and the cel is vector-only with a known extent. Sideways-reaching effects →
+  whole-row windows and full-width reach.
+- Budget test fix: the cold composite runs in `autoreleasepool`; without it 7.25 frames stayed held (the composite's
+  own buffers in the test's pool), with it exactly 4 pictures + ¼ frame. Test logic unchanged otherwise.
+- Mutations were applied together (disjoint code, disjoint target tests, attributed by message), then M2 alone.
 
 ## 4. Dead ends
-- Per-strip `VectorRenderCache.pinning` in `StripedCompositor.assemble` for R3 — reverted before commit 1 (risk above).
+- Per-strip `VectorRenderCache.pinning` in `StripedCompositor.assemble` (R3) — reverted before win 1.
 
 ## 5. Live hypotheses / open problems
-- Unverified: everything in commit 2 compiles and passes. Byte-identity relies on windowed composites matching the whole
-  frame (pinned for strips; x-cut windows were MEASURED exact in §39.2 on the bench scene).
-- `testAPictureAlreadyStandingIsNotSetAsideTwiceInTheStripBudget` assumes `heldBytes` grows by exactly the 4 memos; other
-  caches held after the composite could widen the gap — adjust tolerance only with evidence.
-- Existing `FrameBakerLogicTests` composite counts could drop where two frames differ only by empty cels (tile reuse) — a
-  legit change if so; check failures for that before suspecting a bug.
+- **M2 alone (force `cutsColumns = true`)**: `testAnEffectThatReachesSidewaysIsHonoured` goes red at its premise AND
+  the bake never settles in 60 s (nothing on disk) — not a byte mismatch. Likely a `.deferred` retry on an x-cut
+  window the compositor refuses (`.compositeFailed` is marked clean, so not that). Unproven; only reachable by the
+  mutation, but the byte pin itself has not been seen to catch a wrong tile.
+- Mutation results: M1 (double charge back) → budget test red (14,439 vs 16,434 KiB); M3 (`paintedExtent` always
+  `.unknown`) → key test red (all 8 keys moved vs `[0, 6]`) and both reuse tests red (0 tiles taken); M4 (`reusing`
+  ignored by encode) → `testATakenTileIsWrittenAsItIsStored` red (8,964 vs 10,404 B).
 
 ## 6. Gotchas
-- `drawsHere` tag 2 only applies to non-nil leaves; frame digests (filter nil) are unchanged — FrameBakeKey goldens must stay green.
-- Test runs: `TEST_RUNNER_PAINTAPP_BENCH=1` / `TEST_RUNNER_BAKECOST_BACKEND=…` reach the runner from xcodebuild's env.
-- macOS has no `timeout`; waits need their own deadline. The Mac is shared and often <5 % idle.
+- Two other sessions' Release builds share the Mac (one SIGSTOPped, `77871`); buildlock allows two builds at once.
+- `TEST_RUNNER_PAINTAPP_BENCH=1` / `TEST_RUNNER_BAKECOST_BACKEND=…` reach the runner from xcodebuild's env.
+- macOS has no `timeout`; waits need their own deadline (≤ 45 min each). Mac often < 20 % idle → label numbers.
 
 ## 7. Next step
-When both `EXIT` lines appear: if the branch log shows errors (or to be safe), rebuild the branch with
-`tools/buildlock.sh xcodebuild build-for-testing -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration Debug
--destination "platform=iOS Simulator,id=26E4DA18-F3F6-4291-B595-A1D34F0A1496" -derivedDataPath build/DerivedData-debug`
-for the logic run (Release for bench), then `run.sh logic`, mutation-check (commit first): win 1 — revert the
-`coldLeafCount` term → BakeStripWalk new test red; win 2 — force `cutsColumns = true` → `testAnEffectThatReachesSidewaysIsHonoured`
-red; make `paintedExtent` always `.unknown` → `testATilesKeyMovesOnlyWhereANewStrokeReaches` red; drop `reusing` in
-`BakeFile.encode` → `testATakenTileIsWrittenAsItIsStored` red. Then `run.sh bench`, then write §39/TODO 192, delete this file.
+When both Release logs end `EXIT 0`:
+`cd ~/PaintWork/PaintApp-dec6-bakewins && tools/simlock.sh bash ~/PaintWork/dec6-bakewins-evidence/run.sh bench`
+(≈30 min), then `… run.sh hide`; read `BAKECOST |` / `HIDESCENE table` lines from each `<label>.log`, write §39 + TODO 192.
