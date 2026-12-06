@@ -108,6 +108,10 @@ struct UnlandedInk {
         }
         let contents: Contents
 
+        /// The version of a picture no base retires: a stroke waiting for a Liquify lift, taken down by `remove(id:)`
+        /// once it is written over the lift's pixels.
+        static let landsByID = Int.max
+
         init(id: Int, version: Int, windowRect: CGRect, alpha: CGFloat,
              replacesBase: Bool, contents: Contents) {
             self.id = id
@@ -266,6 +270,11 @@ struct UnlandedInk {
     /// — which is exactly what happens when an artist finishes two strokes inside one render.
     mutating func retire(upTo version: Int) {
         pictures.removeAll { $0.version <= version }
+    }
+
+    /// Takes down the picture `id`, held to `Picture.landsByID`, when what it shows has been written.
+    mutating func remove(id: Int) {
+        pictures.removeAll { $0.id == id }
     }
 
     /// **Nothing held is about this canvas any more.** Four callers, and each is a case where the

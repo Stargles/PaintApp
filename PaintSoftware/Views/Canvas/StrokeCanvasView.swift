@@ -63,7 +63,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// Prepares required drawing inputs without changing the document. Nil refuses the touch.
     /// Settlement precedes the recording baseline; begin runs after playback enters the planned
     /// frame and may spawn its cel. The retained backdrop was admitted with every other source.
-    var prepareStroke: (Int) -> (settle: () -> Bool, begin: () -> Void, rasterBackdrop: UIImage?)? = {
+    var prepareStroke: (Int) -> (settle: () -> Bool, begin: () -> Void, rasterBackdrop: CelContentPicture?)? = {
         _ in ({ true }, {}, nil)
     }
     /// Called when a stroke is abandoned *and rolled back* — `StrokeGiveUp.handedOver` only. An
@@ -319,6 +319,12 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// The coordinator already admitted every host in the new frame. Install that exact retained
     /// image instead of resolving the same source a second time after another source was admitted.
     func installContent(raster: RasterLayerTexture?, vector: VectorCanvas?, rasterImage: UIImage?) {
+        // A removal in progress is shown against the layer's picture as it is now: a Liquify lift landing under an
+        // eraser stroke drawn behind it (owner, Dec 6) changes the pixels the stroke will land on.
+        if let raster, raster !== self.raster, let scratch, let rasterImage {
+            scratch.rebase(backdrop: CelContentPicture(size: raster.size, window: CGRect(origin: .zero, size: raster.size),
+                                                       backing: nil, ink: .rendered(rasterImage)))
+        }
         bindContentIdentities(raster: raster, vector: vector)
         if vector == nil { installRasterImage(rasterImage) }
         else if !hostIsBlanked { refreshDisplay() }
@@ -1968,20 +1974,17 @@ final class StrokeCanvasView: CanvasPlaneView {
         if timingCelsBefore != nil { canvasManager?.timingStrokeIsLive = false }
         guard let raster else { return }
         shapeFollowingTouch = false
-        let backdrop = prepared.rasterBackdrop
         // The eraser's window needs the cel's own pixels to *show* the removal against and to decide
         // whether there is anything to remove; a paint stroke's holds its own ink and nothing else.
         // The backdrop is the already-resident render, never a second one, and **nil** for a tier
         // with no bitmap — `renderToUIImage()` would answer with the shared 1×1, which is the right
         // thing to draw and the wrong thing to seed a window from, and an erase over nothing has
-        // nothing to take away anyway.
+        // nothing to take away anyway. While a Liquify lift computes it is the live picture the stroke
+        // will land on (`CanvasView`'s `eraserBackdrop`).
         // BRUSH.md §2.11: the window is this stroke's own, and the stroke's opacity is the cap it
         // merges under rather than something each dab carries. An eraser's window holds removal
         // *coverage* (`.subtractive`); a brush's holds ink.
-        let backdropPicture = backdrop.map { image in
-            CelContentPicture(size: raster.size, window: CGRect(origin: .zero, size: raster.size),
-                              backing: nil, ink: .rendered(image))
-        }
+        let backdropPicture = prepared.rasterBackdrop
         let scratch = StrokeScratch(canvasSize: raster.size,
                                     role: strokeTool == .eraser ? .subtractive(backdrop: backdropPicture)
                                                    : .additive,
@@ -2069,6 +2072,62 @@ final class StrokeCanvasView: CanvasPlaneView {
             // clip cannot reach anything the stroke did not touch.
             scratch.clip(to: clipPath)
         }
+        let tool = strokeTool
+        // **A stroke drawn while a Liquify lift computes lands after it** (owner, Dec 6: drawn at once, never refused):
+        // its picture stays up and it is written, into the cel it was drawn on, once the lift has landed — so the
+        // Liquify is one undo step and this stroke the next. Main never waits (`CanvasManager.landAfterLiquify`).
+        if let manager = canvasManager, manager.heldLiquify?.lifting == true, let layerID,
+           let layer = manager.layers.firstIndex(where: { $0.id == layerID }),
+           let cel = manager.displayedCelIndex(inLayer: layer, atFrame: manager.currentFrame) {
+            let celID = manager.layers[layer].cels[cel].id
+            let held = holdWaitingStroke(scratch)
+            waitingStrokes += 1
+            _ = manager.landAfterLiquify { [weak self, weak manager] in
+                guard let self else { return }
+                self.waitingStrokes -= 1
+                if let held { self.unlandedInk.remove(id: held) }
+                if let target = manager?.layers.first(where: { $0.id == layerID })?.cels
+                    .first(where: { $0.id == celID })?.raster {
+                    self.landRasterStroke(scratch, into: target, tool: tool)
+                }
+                self.refreshDisplay()
+                self.showOverlays(self.scratch)
+                // The stroke's lift, for the canvas: once nothing else this view drew is live or waiting.
+                if self.scratch == nil, self.waitingStrokes == 0 { self.onStrokeEnded?() }
+            }
+            endScratch()
+            refreshDisplay()
+            return
+        }
+        let landed = landRasterStroke(scratch, into: raster, tool: tool)
+        endScratch()
+        refreshDisplay()
+        if landed { onStrokeEnded?() } else { onStrokeCancelled?() }
+    }
+
+    /// Strokes this view drew that wait for a Liquify lift to land before they do (`commitRasterStroke`).
+    private var waitingStrokes = 0
+
+    /// **A finished stroke's picture, held on screen until the stroke is written** — `unlandedInk`, which retires it
+    /// by id when it lands (`UnlandedInk.Picture.landsByID`), never by a base: the base the Liquify lift installs
+    /// beneath it does not contain it.
+    private func holdWaitingStroke(_ scratch: StrokeScratch) -> Int? {
+        guard let image = scratch.image, !scratch.windowRect.isNull else { return nil }
+        let id = nextUnlandedInkID
+        nextUnlandedInkID += 1
+        unlandedInk.hold(UnlandedInk.Picture(id: id, version: UnlandedInk.Picture.landsByID,
+                                             windowRect: scratch.windowRect,
+                                             alpha: scratch.replacesBase ? 1 : scratch.opacity,
+                                             replacesBase: scratch.replacesBase, contents: .image(image)))
+        noteInk("held", revision: contentRevisions.current, detail: "stroke waiting for the Liquify lift")
+        return id
+    }
+
+    /// **Writes a finished raster stroke into `raster` and registers its undo step** — the stroke's window over the
+    /// pixels there now. True when it landed or had nothing to land; false when the cel's pixels could not be read
+    /// (the notice is raised). Touches neither the live scratch nor the display.
+    @discardableResult
+    private func landRasterStroke(_ scratch: StrokeScratch, into raster: RasterLayerTexture, tool: StrokeTool) -> Bool {
         let beforeCount = raster.strokeCount
         // The rect the stroke touched, outset by a pixel so fractional dab edges aren't lost, and
         // read from the *scratch* — the cel's own dirty rect stays empty because no dab was ever
@@ -2076,34 +2135,24 @@ final class StrokeCanvasView: CanvasPlaneView {
         // patches' origin when undo puts them back, and an off-edge stroke would restore offset.
         let dirty = scratch.dirtyRect?.insetBy(dx: -1, dy: -1).integral
             .intersection(CGRect(origin: .zero, size: raster.size))
-        guard let dirty, dirty.width >= 1, dirty.height >= 1 else {
-            endScratch(); refreshDisplay(); onStrokeEnded?(); return
-        }
-        if strokeTool == .eraser, !raster.hasContent {
-            endScratch(); refreshDisplay(); onStrokeEnded?(); return
-        }
+        guard let dirty, dirty.width >= 1, dirty.height >= 1 else { return true }
+        if tool == .eraser, !raster.hasContent { return true }
         let before: RasterSource
         let after: RasterSource
         do {
-            guard let patch = try raster.copiedPatch(in: dirty).get() else {
-                endScratch(); refreshDisplay(); onStrokeEnded?(); return
-            }
+            guard let patch = try raster.copiedPatch(in: dirty).get() else { return true }
             before = patch
             after = try scratch.preparedPatch(over: before, in: dirty).get()
             let image = try after.resolveImage().get()
             try raster.restore(patch: image, at: dirty.origin).get()
         } catch {
-            endScratch(); refreshDisplay()
             canvasManager?.raise(.drawingSourceUnavailable)
-            onStrokeCancelled?()
-            return
+            return false
         }
         raster.setStrokeCount(beforeCount + 1)
-        endScratch()
-        refreshDisplay()
         registerRasterUndo(raster: raster, in: dirty, before: before, after: after,
-                           fromCount: beforeCount, toCount: raster.strokeCount)
-        onStrokeEnded?()
+                           fromCount: beforeCount, toCount: raster.strokeCount, tool: tool)
+        return true
     }
 
     /// The one entry point for "this stroke is not going to reach its lift", routed by *why*.
@@ -2251,11 +2300,11 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// `HistoryActionLabel`'s doc warns a `String` parameter can't catch.
     private func registerRasterUndo(raster: RasterLayerTexture, in rect: CGRect,
                                     before: RasterSource, after: RasterSource,
-                                    fromCount: Int, toCount: Int) {
+                                    fromCount: Int, toCount: Int, tool: StrokeTool) {
         let origin = rect.origin
         var preparedUndo: Result<RasterSource?, RasterResidency.Failure>?
         var preparedRedo: Result<RasterSource?, RasterResidency.Failure>?
-        canvasManager?.recordUndo(label: strokeTool == .eraser ? .erase : .brushStroke, spillables: [before, after],
+        canvasManager?.recordUndo(label: tool == .eraser ? .erase : .brushStroke, spillables: [before, after],
             prepareUndo: { [weak self] in
                 let result = raster.replacingPatch(with: before, at: origin)
                 preparedUndo = result

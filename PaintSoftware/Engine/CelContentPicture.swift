@@ -38,6 +38,7 @@ nonisolated final class CelContentPicture {
     enum Ink {
         case ordinary(source: VectorCanvas.Frozen, elements: [VectorElement], rewriting: Set<UUID>)
         case derived(DerivedCelContent, RenderQuality)
+        /// A finished picture of `window`, drawn into it.
         case rendered(UIImage)
     }
 
@@ -174,7 +175,7 @@ nonisolated final class CelContentPicture {
                 case .derived(let content, let quality):
                     if let image = content.render(quality) { image.draw(in: CGRect(origin: .zero, size: size)) }
                     else { completed = false }
-                case .rendered(let image): image.draw(in: CGRect(origin: .zero, size: size))
+                case .rendered(let image): image.draw(in: window)
                 case nil: break
                 }
             }

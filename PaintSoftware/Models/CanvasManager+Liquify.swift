@@ -9,8 +9,9 @@ struct HeldLiquify {
     let celID: UUID
     /// The last picture the live lane finished — what the host shows; nil until the first tick lands.
     var shown: LiveCelContentEdit?
-    /// The pen has lifted and the full-resolution replay is computing (R1). Undo takes the gesture back; every other
-    /// edit is refused until it lands (`CanvasManager.prepareCanvasEdit`).
+    /// The pen has lifted and the full-resolution replay is computing (R1). A raster stroke started now is drawn at once
+    /// and lands after it (`CanvasManager.landAfterLiquify`); Undo takes the gesture back, or waits behind those strokes;
+    /// every other edit is refused until it lands (`CanvasManager.prepareCanvasEdit`).
     var lifting = false
     /// Set when the stroke is taken back or ended before its lift lands: the replay stops at its next tile.
     let liftCancel = CancelToken()
@@ -231,6 +232,12 @@ extension CanvasManager {
             liquifyLift.request { [weak self] in
                 guard self?.heldLiquify?.gesture == id else { return nil }
                 return {
+                    #if targetEnvironment(simulator)
+                    // UI tests only (`-uiTestHoldLiquifyLift <seconds>`): the lift waits on its own lane, so a test can
+                    // switch tools and draw while it computes, as an artist does on a large canvas.
+                    let hold = UserDefaults.standard.double(forKey: "uiTestHoldLiquifyLift")
+                    if hold > 0 { Thread.sleep(forTimeInterval: hold) }
+                    #endif
                     let lift = procedure.lift(session.elementsBefore, oldRaster: session.oldRaster,
                                               holdsInk: session.vector != nil, cancel: cancel)
                     return { [weak self] in self?.landLiquify(lift, session) }
@@ -281,11 +288,32 @@ extension CanvasManager {
         return true
     }
 
+    /// **A stroke drawn while the Liquify lift computes lands after it** (owner, Dec 6: drawn at once, never refused).
+    /// `landing` writes the stroke and registers its undo step; it runs on main once the Liquify has ended — after the
+    /// Liquify's own step when the lift lands, so Undo takes the stroke first and the Liquify next — in the order the
+    /// strokes were drawn. Main never waits: the stroke stays on screen meanwhile (the caller holds its picture). False,
+    /// and nothing queued, when no lift is computing: the stroke lands now.
+    func landAfterLiquify(_ landing: @escaping () -> Void) -> Bool {
+        guard heldLiquify?.lifting == true else { return false }
+        landingsBehindLiquify += 1
+        liquifyEndWaiters.append { [weak self] in
+            self?.landingsBehindLiquify -= 1
+            landing()
+        }
+        return true
+    }
+
     /// **An Undo pressed while a Liquify stroke is held takes it back, and the press is spent** — the fill's rule
     /// (`takeBackDrawingFill`): the stroke is the newest thing the artist did and is in no step yet, so the press must
-    /// neither wait for its lift (rule 1) nor revert what came before it. True when it took one back.
+    /// neither wait for its lift (rule 1) nor revert what came before it. True when it took one back. **With strokes
+    /// waiting to land after the lift** (`landAfterLiquify`) the newest thing is the last of those: the press waits
+    /// behind them in the same queue — never on main — and undoes that stroke once it has landed.
     func takeBackLiquify() -> Bool {
         guard let held = heldLiquify else { return false }
+        if landingsBehindLiquify > 0 {
+            liquifyEndWaiters.append { [weak self] in self?.undo() }
+            return true
+        }
         held.liftCancel.cancel()
         endLiveEdit()
         refreshUndoRedoState()

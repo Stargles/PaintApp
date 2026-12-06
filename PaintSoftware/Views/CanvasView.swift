@@ -827,7 +827,11 @@ struct CanvasView: UIViewRepresentable {
                           let index = self.canvasManager.layers.firstIndex(where: { $0.id == layerID })
                     else { return nil }
                     let waitingForTheRender = self.canvasManager.hasInteractiveStatePending
-                    guard let settlement = self.canvasManager.prepareCanvasEdit() else { return nil }
+                    // A raster stroke may start while a Liquify lift computes, and lands after it (owner, Dec 6).
+                    let behindLift = self.canvasManager.layers[index].kind == .raster
+                        && host.strokeView.strokeTool != .liquify
+                    guard let settlement = self.canvasManager.prepareCanvasEdit(strokeBehindLift: behindLift)
+                    else { return nil }
                     let tree = self.canvasManager.renderTree(atFrame: frame)
                     var exposed = Set(self.canvasManager.layers.filter {
                         self.layerHosts[$0.id]?.isBlanked == false
@@ -882,7 +886,10 @@ struct CanvasView: UIViewRepresentable {
                         self.applySandwichPresentationNow()
                         self.startShapeDetection(host: host)
                     }
-                    return (settle, begin, host.strokeView.strokeTool == .eraser ? pictures[layerID]?.rasterImage : nil)
+                    let backdrop = host.strokeView.strokeTool == .eraser
+                        ? self.eraserBackdrop(layerID: layerID, image: pictures[layerID]?.rasterImage,
+                                              size: host.strokeView.raster?.size) : nil
+                    return (settle, begin, backdrop)
                 }
                 host.strokeView.onStrokeCancelled = { [weak self] in
                     guard let self else { return }
@@ -2782,6 +2789,24 @@ struct CanvasView: UIViewRepresentable {
         /// takes down whatever the host was showing otherwise (`CanvasManager.liveCelContentEdits`, TODO
         /// (173)). Returns whether the host's picture changed.
         @discardableResult
+        /// **What an eraser stroke shows its removal against: the layer's picture as the stroke will land on it.** That
+        /// is the cel's own picture, except while this layer's Liquify lift computes: a stroke started then lands on the
+        /// lift's pixels (owner, Dec 6), which only the live picture shows yet — so the removal is punched out of that
+        /// (at the screen's resolution) until the lift lands, when the host rebinds and the scratch takes the lifted
+        /// picture (`StrokeScratch.rebase`). A layer drawn through a pose keeps the cel's picture until then: the live
+        /// picture is in canvas space, the scratch in the layer's.
+        private func eraserBackdrop(layerID: UUID, image: UIImage?, size: CGSize?) -> CelContentPicture? {
+            guard let size else { return nil }
+            if let held = canvasManager.heldLiquify, held.lifting, held.layerID == layerID,
+               let frame = held.shown?.liquify, frame.placement.ink == nil, frame.placement.backing == nil {
+                return CelContentPicture(size: size, window: frame.picture.window, backing: nil,
+                                         ink: .rendered(frame.picture.image))
+            }
+            return image.map {
+                CelContentPicture(size: size, window: CGRect(origin: .zero, size: size), backing: nil, ink: .rendered($0))
+            }
+        }
+
         fileprivate func showLiveCelContentEdit(on host: LayerHostView, layerID: UUID, celID: UUID?,
                                             landing: LiveCelContentEdit? = nil) -> Bool {
             let live = canvasManager.liveCelContentEdit(onLayer: layerID).flatMap {

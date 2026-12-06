@@ -180,6 +180,58 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertFalse(manager.history.canUndo)
     }
 
+    /// **A stroke drawn while the lift computes lands after it** (owner, Dec 6: drawn at once, never refused). The raster
+    /// stroke's edit is admitted (any other edit is still refused out loud); its landing runs once the Liquify has landed,
+    /// over the lifted pixels; an Undo pressed while it waits queues behind it and undoes the stroke, the next the Liquify.
+    @MainActor
+    func testAStrokeDrawnDuringTheLiftLandsAfterItAndUndoTakesItThenTheLiquify() throws {
+        let manager = CanvasFixture.manager()
+        manager.layers[0].cels[0].raster = try CanvasFixture.rasterTexture(image(.green), size: size, strokeCount: 1)
+        manager.history.removeAll()
+        let source = manager.layers[0].cels[0].raster
+        let session = try held(manager, layer: 0)
+        manager.commitLiquify(session)
+        XCTAssertEqual(manager.heldLiquify?.lifting, true, "PREMISE: the lift is computing")
+        XCTAssertNotNil(manager.prepareCanvasEdit(strokeBehindLift: true)?.commit(), "a raster stroke starts at once")
+        XCTAssertEqual(manager.prepareCanvasEdit(strokeBehindLift: true)?.commit(), true)
+        manager.notice = nil
+        XCTAssertNil(manager.prepareCanvasEdit(), "any other edit still waits for the lift, out loud")
+        XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable")
+
+        // The stroke's landing, as `StrokeCanvasView.landRasterStroke` makes it: a dot written over the cel's pixels as
+        // they are when it runs, one undo step.
+        var landedOver: RasterLayerTexture?
+        var liquifyStepFirst = false
+        XCTAssertTrue(manager.landAfterLiquify {
+            let cel = manager.layers[0].cels[0]
+            landedOver = cel.raster
+            liquifyStepFirst = manager.history.canUndo
+            guard let lifted = try? cel.raster.renderToUIImage().get(),
+                  let stroked = try? CanvasFixture.rasterTexture(
+                    UIGraphicsImageRenderer(size: self.size, format: PixelOps.transparentFormat()).image { ctx in
+                        lifted.draw(at: .zero); UIColor.black.setFill(); ctx.fill(CGRect(x: 2, y: 2, width: 4, height: 4))
+                    }, size: self.size, strokeCount: cel.raster.strokeCount + 1) else { return }
+            manager.registerUndoableCelChange(layerID: manager.layers[0].id, celID: cel.id,
+                oldRaster: cel.raster, oldBaked: cel.bakedImage, newRaster: stroked, newBaked: cel.bakedImage,
+                label: .brushStroke)
+        })
+        // Pressed while the stroke waits: queued behind it, never taking the Liquify back from under it.
+        let token = try XCTUnwrap(manager.heldLiquify?.liftCancel)
+        manager.undo()
+        XCTAssertFalse(token.isCancelled, "the lift is not cancelled while a stroke waits behind it")
+        let undone = NSPredicate { _, _ in manager.history.canRedo }
+        wait(for: [XCTNSPredicateExpectation(predicate: undone, object: nil)], timeout: 20)
+
+        let lifted = try XCTUnwrap(landedOver)
+        XCTAssertFalse(lifted === source, "the stroke landed over the lifted pixels, not the touch-down ones")
+        XCTAssertTrue(liquifyStepFirst, "the Liquify's step was there before the stroke's")
+        XCTAssertEqual(manager.landingsBehindLiquify, 0)
+        XCTAssertTrue(manager.layers[0].cels[0].raster === lifted, "the queued Undo took the stroke back, not the Liquify")
+        XCTAssertEqual(manager.history.undo(), .liquify, "the next Undo takes the Liquify back")
+        XCTAssertTrue(manager.layers[0].cels[0].raster === source, "the next Undo takes the Liquify back")
+        XCTAssertFalse(manager.history.canUndo, "two steps: the Liquify, then the stroke")
+    }
+
     @MainActor
     func testStreamArrivalIsNotACommitButRealInkChangeStillRejectsAStaleGesture() throws {
         for change in ["display", "pixels", "document"] {

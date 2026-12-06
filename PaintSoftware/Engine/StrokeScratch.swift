@@ -85,7 +85,8 @@ nonisolated final class StrokeScratch: DabTarget {
     }
 
     let canvasSize: CGSize
-    let role: Role
+    /// Fixed for the stroke, except that `.subtractive`'s backdrop follows the layer's picture (`rebase`).
+    private(set) var role: Role
 
     /// Captured once at touch-down. Placement and source identity cannot change under this scratch.
     struct CelContent {
@@ -401,6 +402,16 @@ nonisolated final class StrokeScratch: DabTarget {
         punchedImage = punched
         cachedPunchVersion = window.version
         return minted(punched)
+    }
+
+    /// **The layer's picture changed under a live or waiting removal** — a Liquify lift landing beneath an eraser
+    /// stroke drawn behind it (owner, Dec 6) — so the removal is shown against `backdrop` from now on. The coverage,
+    /// and so what the commit removes, is untouched. Only `.subtractive` has a backdrop.
+    func rebase(backdrop: CelContentPicture) {
+        guard case .subtractive = role else { return }
+        role = .subtractive(backdrop: backdrop)
+        punchedImage = nil
+        if !windowRect.isNull { noteChanged(windowRect) }
     }
 
     // MARK: - What changed between two display images

@@ -1201,6 +1201,8 @@ final class CanvasManager: ObservableObject {
     var liquifyEndWaiters: [() -> Void] = []
     /// What waits for a bent raster Puppet piece to be set down (`whenRasterPuppetLands`), run when the session ends.
     var puppetEndWaiters: [() -> Void] = []
+    /// How many strokes drawn while the Liquify lift computes are waiting to land after it (`landAfterLiquify`).
+    var landingsBehindLiquify = 0
     var liveEdit: HeldEdit?
 
     /// The held grade as the docked controls show it — observed by those controls and by nothing
@@ -2070,14 +2072,23 @@ final class CanvasManager: ObservableObject {
 
     /// Affected cels only, in the existing settlement order. The staged values are local inputs
     /// for the next tool and for stroke/mask admission; they are never another document model.
-    func prepareCanvasEdit(cancellingFingerDrafts: Bool = false) -> (commit: () -> Bool, cels: [UUID: Cel])? {
+    ///
+    /// `strokeBehindLift`: the caller is a raster stroke, which may start while a Liquify lift computes and lands after
+    /// it (`landAfterLiquify`; owner, Dec 6).
+    func prepareCanvasEdit(cancellingFingerDrafts: Bool = false,
+                           strokeBehindLift: Bool = false) -> (commit: () -> Bool, cels: [UUID: Cel])? {
         guard canvasEditDepth == 0 else { return ({ true }, [:]) }
         var cels: [UUID: Cel] = [:]
         var actions: [() -> Void] = []
         // **A Liquify stroke held — live or its lift computing — is never resolved here** (SCHEDULER.md rules 1–2: its
-        // lift is canvas-sized and runs on its own lane). The edit is refused, out loud, until it lands; Undo takes the
-        // stroke back before it reaches here (`takeBackLiquify`). LIQUIFY.md §8.2.
-        if heldLiquify != nil { raise(.drawingSourceUnavailable); return nil }
+        // lift is canvas-sized and runs on its own lane). A raster stroke started during the lift is drawn at once and
+        // lands after it (owner, Dec 6) — the Liquify began with `beginCanvasEdit`, so nothing else is pending to
+        // settle. Any other edit is refused, out loud, until it lands; Undo takes the stroke back before it reaches here
+        // (`takeBackLiquify`). LIQUIFY.md §8.2.
+        if let held = heldLiquify {
+            if strokeBehindLift, held.lifting { return ({ true }, [:]) }
+            raise(.drawingSourceUnavailable); return nil
+        }
         // **A bent raster Puppet piece goes down with its canvas-resolution picture**, made on the lane
         // (PUPPET_WARP.md §3.5), never with the screen-resolution one the pins show: the edit starts the set-down
         // and is refused out loud until it lands — Liquify's rule.
@@ -2157,6 +2168,10 @@ final class CanvasManager: ObservableObject {
     /// at which a piece left floating would otherwise be stranded or silently discarded.
     @discardableResult
     func commitAllInteractiveState() -> Bool {
+        // **A Liquify lift computing is nothing a tool switch lands or waits for**: it lands on its own lane, and the
+        // tool picked now draws behind it (owner, Dec 6: a stroke started during the lift is drawn at once and lands
+        // after). Nothing else can be pending meanwhile — the Liquify began with `beginCanvasEdit`.
+        if heldLiquify?.lifting == true { return true }
         guard commitEditsInFlight() else { return false }
         // The tool is being replaced, and an open lasso is the Select tool's own unfinished work —
         // unlike a save (`settleInteractiveState`), which must not take it from under the artist's pen.
