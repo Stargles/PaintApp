@@ -3086,7 +3086,7 @@ hide's pair queued behind it; (C) the pair was not rebuilt at all while any bake
 R3. A is fixed by pinning an answer's leaves for its length, B by cancelling a pair whose landing would show nothing.
 **Same-build A/B (Debug, sequential, idle not sampled — INFERRED comparable):** with C asked, hide-layer 5.21 s with the
 pins and 30.64 s without; C asked against not asked: hide-layer 5.21 / 18.66 s, hide-grade 10.14 / 16.14 s,
-opacity-down 8.49 / 19.52 s — but asking it showed two wrong live pictures (BUGS.md), so C is reverted.
+opacity-down 8.49 / 19.52 s — asking it first showed two wrong live pictures, both now fixed (an onion ghost shown without its refused cut, `447ab60d`; a blending or clipped active layer drawn plain between the halves, `67df7db8`), and C is reinstated (`c225bd39`).
 
 **What one edit still costs, against SCHEDULER.md's R1 (≤ 100 ms on the iPad 9):** with a pair, one walk of each layer
 whose memo R2/R3 evicted at rest (2.0–3.9 s a layer of ~3–4k strokes on this Mac) plus the composite (~1 s); without
@@ -3096,6 +3096,32 @@ twelve times (81 s of a core) before it landed (BUGS.md).
 **The install gate (Release, `tools/playcheck.sh`, GREEN, MEASURED Dec 6):** after its routine and a hide and show of a
 layer, 48 live pairs had walked 137 layer pictures (2.9 a pair for 5 layers; the gate asserts at most 5), the hide's
 bars settled in 1.1 s, app peak 1,137 MiB.
+
+**The owner's open question — keep the shown frame's layer memos `.soon` at rest? (an experiment, NOT shipped).**
+Measured on `tmp/dec6-pair` (`75409501`, the pair reinstated) with a patch that marks the canvases of the frame on
+screen `.soon(rank: 0)` instead of `.unlikely` when no answer pins them (`VectorRenderCache`). Release, the Mac's iPad 9
+simulator, interleaved soon1, branch3, soon2, branch4 (CPU idle 13 / 48 / 65 / 70 %, swap 5.2–7.7 GiB used:
+**MEASURED-under-load**). All four passed, `wrong 0` on every edit. Shown / settled, s:
+
+| edit | `.soon` ×2 | branch ×2 |
+|---|---|---|
+| effect off | 0.27 / 8.07, 0.28 / 7.65 | 4.63 / 6.80, 5.31 / 25.68 |
+| reorder | 1.03 / never, 1.01 / never | 6.08 / 16.02, 7.20 / 13.95 |
+| hide a heavy layer | 2.04 / 16.49, 1.31 / 4.05 | 1.67 / 5.46, 4.68 / 6.86 |
+| hide the grade (shown) | 4.44, 4.34 | 4.04, 3.88 |
+| opacity down (shown) | 1.37, 1.39 | 2.22, 1.85 |
+| the other 11 (shown) | ≤ 0.7 | ≤ 0.7 |
+
+Memory (the `budget` census field at each edit's end; MiB, counts as counts, MEASURED): what the budget holds stays at its
+cap (~800–870 MiB) on both, and its peak is the same (1,161–1,183 against 1,069–1,199) — so the **287–406 MiB held
+`.soon` at rest** (against 0 on the branch: three or four ~95 MiB leaves) is room taken from everything else.
+**Refusals by the end of the run: 240 and 253 with `.soon`, 15 and 26 without; evictions 354 / 374 against 275 / 282.**
+So `.soon` takes effect-off and reorder from 5–7 s to 0.3–1 s *shown*, but the bake is starved of room (INFERRED from
+the refusals): reorder never settled in 40 s in either `.soon` run, and a hide settled once in 16.5 s. On the iPad 9 the
+same ~95 MiB a leaf at 5000² is a larger share of a smaller budget — INFERRED worse there, not measured. Options for
+the owner: (a) leave it out (an edit the pair has to re-walk costs 2–7 s); (b) `.soon` for fewer leaves (the active
+layer's neighbours); (c) `.soon` plus room kept for the bake so the frame still settles; (d) wait for S5's three standing
+pictures, which hold the frame's halves rather than its leaves.
 
 ## 41. The 3D Metal backend's cost — FIGURE_3D E4 (2026-12-06)
 
