@@ -262,6 +262,57 @@ enum InbetweenSceneFixtures {
         return Scene(name: "arm\(n)", truth: armLines, keyA: a, keyC: c)
     }
 
+    /// The colours of `gridKeys`' strokes, stroke `k` in colour `k % 4`: black, red, blue, green.
+    static let gridColours: [(red: CGFloat, green: CGFloat, blue: CGFloat)] = [(0, 0, 0), (0.8, 0, 0), (0, 0.4, 0.8), (0.1, 0.6, 0.1)]
+
+    /// **The stroke-count scene** (`InbetweenScrubBench`, the scaling tests): `count` sketchy strokes, one
+    /// to a cell of a grid over a 2048² canvas, so each stays a line of its own (random strokes at 1,000
+    /// overlap into a few big lines and measure an easier drawing); key C is key A turned 8° about the
+    /// centre and moved, each stroke nudged on its own as a redrawing hand would. Seeded: the same
+    /// strokes every run.
+    static func gridKeys(_ count: Int) -> (a: [[CGPoint]], c: [[CGPoint]]) {
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func next() -> CGFloat {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat(Double((state >> 33) & 0xFF_FFFF) / Double(0xFF_FFFF))
+        }
+        let size: CGFloat = 2048, centre = CGPoint(x: size / 2, y: size / 2), pointsPerStroke = 60
+        let angle: CGFloat = 8 * .pi / 180
+        var a: [[CGPoint]] = [], c: [[CGPoint]] = []
+        let side = Int(CGFloat(count).squareRoot().rounded(.up)), cell = size * 0.7 / CGFloat(side)
+        for index in 0..<count {
+            let heading = next() * 2 * .pi, length = cell * (0.45 + 0.2 * next()), bend = (next() - 0.5) * 1.2
+            let middle = CGPoint(x: size * 0.15 + (CGFloat(index % side) + 0.5) * cell,
+                                 y: size * 0.15 + (CGFloat(index / side) + 0.5) * cell)
+            let start = CGPoint(x: middle.x - cos(heading) * length / 2, y: middle.y - sin(heading) * length / 2)
+            let points = (0..<pointsPerStroke).map { i -> CGPoint in
+                let f = CGFloat(i) / CGFloat(pointsPerStroke - 1)
+                let h = heading + bend * f
+                return CGPoint(x: start.x + cos(h) * length * f, y: start.y + sin(h) * length * f)
+            }
+            let nudge = CGPoint(x: (next() - 0.5) * 6, y: (next() - 0.5) * 6)
+            a.append(points)
+            c.append(points.map { p -> CGPoint in
+                let d = p - centre
+                return CGPoint(x: centre.x + d.x * cos(angle) - d.y * sin(angle) + 90 + nudge.x,
+                               y: centre.y + d.x * sin(angle) + d.y * cos(angle) + 40 + nudge.y)
+            })
+        }
+        return (a, c)
+    }
+
+    /// `gridKeys` as the engine reads them, each stroke in its colour.
+    static func gridScene(strokes count: Int) -> (keyA: [Inbetween.Stroke], keyC: [Inbetween.Stroke]) {
+        let (a, c) = gridKeys(count)
+        func strokes(_ key: [[CGPoint]]) -> [Inbetween.Stroke] {
+            key.enumerated().map { k, points in
+                let rgb = gridColours[k % gridColours.count]
+                return Inbetween.Stroke(points: points, colour: Inbetween.colourKey(red: rgb.red, green: rgb.green, blue: rgb.blue))
+            }
+        }
+        return (strokes(a), strokes(c))
+    }
+
     /// A key drawn half-way through the cube's turn (the artist's breakdown).
     static func cubeMiddleKey() -> [Inbetween.Stroke] {
         var rb = RNG(13)

@@ -490,6 +490,33 @@ final class InbetweenEngineLogicTests: XCTestCase {
         XCTAssertTrue(unmatched.guides.isEmpty)
     }
 
+    // MARK: - Growth with the stroke count (the owner's "not scale much with stroke amount")
+
+    /// **Generate at four times the strokes costs at most about four times as much** (TODO 40, Dec 6: 1,000
+    /// strokes a key took 7.3 s, quadratic in the lines matched and in the rigid graph's samples). The grid
+    /// scene at 100 and 400 strokes a key, each built three times in turn, the least of each compared.
+    /// Timed on this thread's CPU clock, not the wall's, and asserted only as a ratio of two sizes measured
+    /// together, so a busy machine slows both alike; the bar sits at twice what linear growth asks.
+    /// MEASURED Dec 6 (swiftc -O on the Mac, the engine alone): origin/main 563 → 6,325 ms (11.2×), this
+    /// engine 99 → 169 ms (1.7×).
+    func testGenerateGrowsNoFasterThanItsStrokes() {
+        let small = F.gridScene(strokes: 100), large = F.gridScene(strokes: 400)
+        func cpu() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
+        var least = (small: Double.infinity, large: Double.infinity)
+        for _ in 0..<3 {
+            for (s, isLarge) in [(small, false), (large, true)] {
+                let t0 = cpu()
+                let e = Inbetween.Engine(keyA: s.keyA, keyC: s.keyC)
+                let ms = cpu() - t0
+                XCTAssertFalse(e.pairs.isEmpty)
+                if isLarge { least.large = min(least.large, ms) } else { least.small = min(least.small, ms) }
+            }
+        }
+        let ratio = least.large / least.small
+        print(String(format: "InbetweenEngine growth: Generate %.1f ms at 100 strokes, %.1f ms at 400 (%.2f×)", least.small, least.large, ratio))
+        XCTAssertLessThan(ratio, 8, String(format: "Generate at 400 strokes against 100: %.1f / %.1f ms", least.large, least.small))
+    }
+
     // MARK: - Cost (printed, never asserted: TESTING.md)
 
     /// Generate (`init`) and one scrub step (`frame(at:)`) on the arm drawn with ~10, ~100 and ~1000

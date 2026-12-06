@@ -22,50 +22,20 @@ final class InbetweenScrubBench: XCTestCase {
     }
 
     private static let canvas = CGSize(width: 2048, height: 2048)
-    private static let pointsPerStroke = 60
 
-    /// `count` sketchy strokes in four colours, one to a cell of a grid over the canvas, so each stays a
-    /// line of its own (random strokes at 1,000 overlap into a few big lines and measure an easier
-    /// drawing); C is A turned 8° about the centre and moved, each stroke nudged on its own as a
-    /// redrawing hand would.
+    /// `InbetweenSceneFixtures.gridKeys` as the document holds it: one vector stroke each, in its colour.
     private func keys(_ count: Int) -> (a: [VectorStroke], c: [VectorStroke]) {
-        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
-        func next() -> CGFloat {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return CGFloat(Double((state >> 33) & 0xFF_FFFF) / Double(0xFF_FFFF))
+        let (a, c) = InbetweenSceneFixtures.gridKeys(count)
+        func strokes(_ key: [[CGPoint]]) -> [VectorStroke] {
+            key.enumerated().map { k, points in
+                let rgb = InbetweenSceneFixtures.gridColours[k % InbetweenSceneFixtures.gridColours.count]
+                return VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
+                                    color: CodableColor(red: Double(rgb.red), green: Double(rgb.green), blue: Double(rgb.blue), alpha: 1), size: 8, opacity: 1,
+                                    samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) },
+                                                           channels: .pressureOnly))
+            }
         }
-        let colours = [CodableColor(red: 0, green: 0, blue: 0, alpha: 1), CodableColor(red: 0.8, green: 0, blue: 0, alpha: 1),
-                       CodableColor(red: 0, green: 0.4, blue: 0.8, alpha: 1), CodableColor(red: 0.1, green: 0.6, blue: 0.1, alpha: 1)]
-        let size = Self.canvas, centre = CGPoint(x: size.width / 2, y: size.height / 2)
-        let angle: CGFloat = 8 * .pi / 180
-        var a: [VectorStroke] = [], c: [VectorStroke] = []
-        let side = Int(CGFloat(count).squareRoot().rounded(.up)), cell = size.width * 0.7 / CGFloat(side)
-        for index in 0..<count {
-            let heading = next() * 2 * .pi, length = cell * (0.45 + 0.2 * next()), bend = (next() - 0.5) * 1.2
-            let middle = CGPoint(x: size.width * 0.15 + (CGFloat(index % side) + 0.5) * cell,
-                                 y: size.height * 0.15 + (CGFloat(index / side) + 0.5) * cell)
-            let start = CGPoint(x: middle.x - cos(heading) * length / 2, y: middle.y - sin(heading) * length / 2)
-            let points = (0..<Self.pointsPerStroke).map { i -> CGPoint in
-                let f = CGFloat(i) / CGFloat(Self.pointsPerStroke - 1)
-                let h = heading + bend * f
-                return CGPoint(x: start.x + cos(h) * length * f, y: start.y + sin(h) * length * f)
-            }
-            let nudge = CGPoint(x: (next() - 0.5) * 6, y: (next() - 0.5) * 6)
-            let moved = points.map { p -> CGPoint in
-                let d = CGPoint(x: p.x - centre.x, y: p.y - centre.y)
-                return CGPoint(x: centre.x + d.x * cos(angle) - d.y * sin(angle) + 90 + nudge.x,
-                               y: centre.y + d.x * sin(angle) + d.y * cos(angle) + 40 + nudge.y)
-            }
-            let colour = colours[index % colours.count]
-            func stroke(_ points: [CGPoint]) -> VectorStroke {
-                VectorStroke(id: UUID(), brush: TestBrushes.hardRound, color: colour, size: 8, opacity: 1,
-                             samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) },
-                                                    channels: .pressureOnly))
-            }
-            a.append(stroke(points))
-            c.append(stroke(moved))
-        }
-        return (a, c)
+        return (strokes(a), strokes(c))
     }
 
     private func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
@@ -139,7 +109,7 @@ final class InbetweenScrubBench: XCTestCase {
                 _ = span.ink(at: t)
                 ink.append(now() - i0)
             }
-            let points = count * Self.pointsPerStroke * 2
+            let points = (a + c).reduce(0) { $0 + $1.samples.count }
             print(String(format: "INBETWEEN | strokes %4d/key | points %6d | generate %8.1f ms (press on main %6.2f) | engine build %8.1f ms | scrub step: mint on main %6.3f ms, render off main %7.1f ms, engine frame %6.2f ms (medians of 20)",
                          count, points, generate, pressMain, engineBuild, median(mint), median(render), median(ink)))
         }
