@@ -315,6 +315,38 @@ final class FrameExportSessionLogicTests: XCTestCase {
         }
     }
 
+    /// **The export writes through the `MovieWriter` it is handed** (FILM_AND_SOUND.md §5, F2): a silent movie
+    /// at the document's rate, every frame of the walk in order, then closed.
+    /// The session names only the protocol, so another platform's writer drops in here.
+    func testTheVideoIsWrittenThroughTheMovieWriterItIsHanded() async throws {
+        let manager = greyDocument(frames: 3)
+        await warm(manager)
+        let writer = FakeMovieWriter()
+        let session = FrameExportSession(manager: manager, makeMovieWriter: { writer })
+        session.exportVideo()
+        let phase = await settle(session)
+        guard case .finished = phase else { return XCTFail("The export must finish, and it stopped at \(phase).") }
+        let format = try XCTUnwrap(writer.format, "The movie is begun before a frame is appended.")
+        XCTAssertEqual(format.frameRate, manager.fps, "The document's rate.")
+        XCTAssertNil(format.sound, "A single-shot export is silent until F8 gives it the shot's sound.")
+        XCTAssertGreaterThan(format.width, 0, "The size is the cut's (pinned against a real file by the padding test).")
+        XCTAssertGreaterThan(format.height, 0)
+        XCTAssertEqual(writer.frameIndices, [0, 1, 2], "Every frame of the walk, in order.")
+        XCTAssertTrue(writer.finished, "The movie is closed before the file is handed on.")
+    }
+
+    /// A writer that refuses the movie fails the export with the encoder's sentence — never a silent
+    /// downscale or a hang (RENDER §2.12).
+    func testAMovieWriterThatRefusesTheSizeFailsTheExportSayingSo() async throws {
+        let manager = greyDocument(frames: 2)
+        await warm(manager)
+        let session = FrameExportSession(manager: manager, makeMovieWriter: { RefusingMovieWriter() })
+        session.exportVideo()
+        let phase = await settle(session)
+        guard case .failed(let sentence) = phase else { return XCTFail("The export must fail, and it is \(phase).") }
+        XCTAssertTrue(sentence.hasPrefix("The video encoder refused this size."), sentence)
+    }
+
     /// One frame as a PNG, and **that** frame: `exportFrame(_:)` takes a frame number and the
     /// argument has to reach the file. The picture is the proof — a session that exported the
     /// playhead's frame instead would write a valid PNG of the wrong drawing, with no error
@@ -1358,4 +1390,12 @@ final class FrameExportSessionLogicTests: XCTestCase {
         default: return bytes[0]                                           // R G B A
         }
     }
+}
+
+/// A platform writer that will not write this movie.
+private final class RefusingMovieWriter: MovieWriter {
+    func begin(writingTo url: URL, format: MovieFormat) throws { throw MovieWriteFailure.couldNotStart("Too big.") }
+    func appendFrame(_ frame: DecodedFrame, at index: Int) throws {}
+    func appendSound(_ samples: UnsafePointer<Float>, frames: Int, at start: Int64) throws {}
+    func finish() throws {}
 }

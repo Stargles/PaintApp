@@ -33,6 +33,7 @@ final class AppleMediaLogicTests: XCTestCase {
         XCTAssertEqual(source.frameCount, 44_100, "One second at 44.1 kHz.")
         let samples = try readAll(source)
         XCTAssertEqual(samples.count, 44_100, "Every frame is read, and none past the end.")
+        guard samples.count == 44_100 else { return }
         for (index, sample) in samples.enumerated() {
             XCTAssertEqual(sample, Self.sine(index, rate: 44_100), accuracy: 1.0 / 32_768 + 1e-6,
                            "Frame \(index) is the fixture's sample.")
@@ -50,6 +51,7 @@ final class AppleMediaLogicTests: XCTestCase {
         XCTAssertEqual(source.frameCount, 48_000, "One second at 48 kHz.")
         let samples = try readAll(source)
         XCTAssertEqual(samples.count, 48_000 * 2)
+        guard samples.count == 48_000 * 2 else { return }
         for frame in 0..<48_000 {
             XCTAssertEqual(samples[frame * 2], samples[frame * 2 + 1], "Frame \(frame): mono plays in both ears.")
             if frame > 64, frame < 48_000 - 64 {
@@ -67,6 +69,7 @@ final class AppleMediaLogicTests: XCTestCase {
         XCTAssertEqual(source.frameCount, 48_000, "One second at 48 kHz, priming and padding excluded.")
         let samples = try readAll(source)
         XCTAssertEqual(samples.count, 48_000 * 2)
+        guard samples.count == 48_000 * 2 else { return }
         var energy = 0.0
         for frame in 2_000..<46_000 {
             XCTAssertEqual(samples[frame * 2], Self.sine(frame, rate: 48_000), accuracy: 0.05,
@@ -154,7 +157,9 @@ final class AppleMediaLogicTests: XCTestCase {
         var frames = 0
         while video.copyNextSampleBuffer() != nil { frames += 1 }
         var decoded: [Float] = []
+        var soundEnd = CMTime.zero
         while let buffer = sound.copyNextSampleBuffer() {
+            soundEnd = CMTimeAdd(CMSampleBufferGetPresentationTimeStamp(buffer), CMSampleBufferGetDuration(buffer))
             guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
             var floats = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / MemoryLayout<Float>.size)
             floats.withUnsafeMutableBytes {
@@ -164,8 +169,17 @@ final class AppleMediaLogicTests: XCTestCase {
         }
         XCTAssertEqual(reader.status, .completed)
         XCTAssertEqual(frames, rate, "Every frame is in the movie.")
+        guard decoded.count >= 44_000 else { return XCTFail("The sound track is too short to read.") }
         let seconds = Double(decoded.count / 2) / Double(sampleRate)
         XCTAssertEqual(seconds, 1.0, accuracy: 1.0 / Double(rate), "The sound lasts as long as the picture.")
+        XCTAssertEqual(soundEnd.seconds, 1.0, accuracy: 1.0 / Double(rate),
+                       "The sound ends with the picture: it is timed by sample count at its own rate.")
+        let pictureRange = try await videoTrack.load(.timeRange)
+        let soundRange = try await soundTrack.load(.timeRange)
+        XCTAssertEqual(pictureRange.duration.seconds, 1.0, accuracy: 1e-9,
+                       "24 frames at 24 fps are exactly one second: frame i is at i / 24.")
+        XCTAssertEqual(soundRange.duration.seconds, pictureRange.duration.seconds, accuracy: 1.0 / Double(rate),
+                       "The sound track is as long as the picture, within one frame.")
         let energy = stride(from: 4_000, to: 44_000, by: 2).reduce(0.0) { $0 + Double(decoded[$1] * decoded[$1]) }
         XCTAssertEqual(sqrt(energy / 20_000), 0.25 / 2.0.squareRoot(), accuracy: 0.02,
                        "The sound is the sine that was written, not silence.")

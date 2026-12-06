@@ -39,10 +39,7 @@ nonisolated final class AppleSoundSource: SoundSource {
               let input = AVAudioPCMBuffer(pcmFormat: processing, frameCapacity: Feed.chunk) else {
             throw SoundDecodeFailure.unsupportedFormat(url.lastPathComponent)
         }
-        // Mono is heard in both ears, not only the left.
-        if processing.channelCount == 1, format.channels > 1 {
-            converter.channelMap = [NSNumber](repeating: 0, count: format.channels)
-        }
+        // Mono comes out in both ears: the converter spreads one channel to all (pinned by a test).
         sourceFormat = SoundFormat(sampleRate: fileRate, channels: Int(processing.channelCount))
         self.format = format
         feed = Feed(file: file, input: input)
