@@ -36,15 +36,15 @@ nonisolated extension Mannequin {
         var look: Look = .wooden
         var style: Style = .twoTone
         var pose: PosePreset = .stand
-        var leftHand = HandShape(.relaxed)
-        var rightHand = HandShape(.relaxed)
+        var leftHand = Hand.Shape(.relaxed)
+        var rightHand = Hand.Shape(.relaxed)
         var placement = Engine3D.Placement.identity
         var lineWidth: Float = 2.5
 
         init(body: Body = .man, look: Look = .wooden, style: Style = .twoTone, pose: PosePreset = .stand,
-             hands: HandPreset = .relaxed, placement: Engine3D.Placement = .identity, lineWidth: Float = 2.5) {
+             hands: Hand.Preset = .relaxed, placement: Engine3D.Placement = .identity, lineWidth: Float = 2.5) {
             self.body = body; self.look = look; self.style = style; self.pose = pose
-            leftHand = HandShape(hands); rightHand = HandShape(hands)
+            leftHand = Hand.Shape(hands); rightHand = Hand.Shape(hands)
             self.placement = placement; self.lineWidth = lineWidth
         }
 

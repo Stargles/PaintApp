@@ -72,7 +72,7 @@ final class Engine3DRigLogicTests: XCTestCase {
     /// skeleton without the roles has none, and a role-less chain is walked between any two joints.
     func testRoleChainsFindTheirJoints() throws {
         let names = { (chain: E.Chain) in chain.joints.map { self.skeleton.joints[$0].name } + [self.skeleton.joints[chain.effector].name] }
-        XCTAssertEqual(names(try XCTUnwrap(rig.chain(.armL))), [M.J.shoulder(.left), M.J.elbow(.left), M.J.wrist(.left)])
+        XCTAssertEqual(names(try XCTUnwrap(rig.chain(.armL))), [M.J.shoulder(.left), M.J.elbow(.left), Hand.wrist(.left)])
         XCTAssertEqual(names(try XCTUnwrap(rig.chain(.legR))), [M.J.hip(.right), M.J.knee(.right), M.J.ankle(.right)])
         XCTAssertEqual(names(try XCTUnwrap(rig.chain(.head))), [M.J.spine, M.J.chest, M.J.neck, M.J.head])
         for role in E.RoleChain.allCases { XCTAssertNotNil(rig.chain(role), "\(role)") }

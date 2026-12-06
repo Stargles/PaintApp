@@ -1,8 +1,65 @@
 import Foundation
 
-nonisolated extension Mannequin {
+/// What every content builder shares (FIGURE_3D.md §3.1): joints laid out in a body's space and turned
+/// into a skeleton, left and right sides mirrored, and smooth rigid parts gathered into one mesh. The
+/// mannequin (`Content/Mannequin`) and the hand (`Content/Hand`) are built with it. Plain Swift over
+/// `Foundation`, like the core.
+nonisolated enum Content3D {}
+
+nonisolated extension Content3D {
     typealias Vec3 = Engine3D.Vec3
     typealias Mat4 = Engine3D.Mat4
+
+    enum Side: String, CaseIterable, Sendable {
+        case left = "L", right = "R"
+
+        /// +1 on the body's left (+X: a body faces +Z), −1 on its right.
+        var sign: Float { self == .left ? 1 : -1 }
+    }
+
+    /// One joint of a layout: its place and frame in the body's space at rest, with its limits and role.
+    /// `skeleton(_:)` turns a layout into an `Engine3D.Skeleton`.
+    struct JointSpec {
+        var name: String
+        var parent: String?
+        var frame: Mat4
+        var limits: Engine3D.LimitBox
+        var role: Engine3D.JointRole
+        /// Where the bone ends: the child it points at, or the fingertip.
+        var end: Vec3
+    }
+
+    /// A limit box from (lower, upper) degrees; nil is a fixed axis. `mirrored` negates Side and Twist:
+    /// a right side is its left mirrored, so its Side and Twist run the other way.
+    static func limits(_ bend: (Float, Float)?, _ side: (Float, Float)?, _ twist: (Float, Float)?,
+                       mirrored: Bool = false) -> Engine3D.LimitBox {
+        func axis(_ range: (Float, Float)?, _ flip: Bool) -> Engine3D.AxisLimit {
+            guard let range else { return .fixed }
+            return flip ? .range(lower: -range.1, upper: -range.0) : .range(lower: range.0, upper: range.1)
+        }
+        return Engine3D.LimitBox(bend: axis(bend, false), side: axis(side, mirrored), twist: axis(twist, mirrored))
+    }
+
+    /// The left side's angles as the right side's: Side and Twist run the other way there.
+    static func mirror(_ a: Engine3D.JointAngles) -> Engine3D.JointAngles {
+        Engine3D.JointAngles(bend: a.bend, side: -a.side, twist: -a.twist)
+    }
+
+    /// A layout's skeleton: each joint's rest is its frame in its parent's.
+    static func skeleton(_ specs: [JointSpec]) -> Engine3D.Skeleton {
+        var frames = [String: Mat4]()
+        var index = [String: Int]()
+        var joints = [Engine3D.Joint]()
+        for (i, spec) in specs.enumerated() {
+            let local = spec.parent.map { frames[$0]!.inverse * spec.frame } ?? spec.frame
+            let rest = Engine3D.RigidTransform(translation: Vec3(local.c3.x, local.c3.y, local.c3.z), rotation: rotation(of: local))
+            joints.append(Engine3D.Joint(name: spec.name, parent: spec.parent.map { index[$0]! }, rest: rest,
+                                         limits: spec.limits, role: spec.role))
+            frames[spec.name] = spec.frame
+            index[spec.name] = i
+        }
+        return Engine3D.Skeleton(joints: joints)
+    }
 
     /// A point of a lathe profile: height along the shape's axis and radius there. `crease` doubles the
     /// ring so the faces on either side keep their own normals (a cylinder's rim, a box's edge).
@@ -93,7 +150,7 @@ nonisolated extension Mannequin {
         return Engine3D.Quat(x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n)
     }
 
-    /// Gathers parts into one rigidly skinned mesh in the figure node's space at the bind pose: every
+    /// Gathers parts into one rigidly skinned mesh in the body node's space at the bind pose: every
     /// vertex of a part follows the one joint the part is on (§5.1).
     struct MeshBuilder {
         private(set) var positions = [Vec3]()
@@ -176,5 +233,82 @@ nonisolated extension Mannequin {
         var mesh: Engine3D.Mesh {
             Engine3D.Mesh(positions: positions, normals: normals, indices: indices, skin: .rigid(joints: joints))
         }
+    }
+
+    /// Parts placed on a layout's joint frames, in units of `unit` metres (a body's head height), gathered
+    /// by `builder` into one rigid mesh.
+    struct PartBuilder {
+        // Short names for the builders that extend this one in other files (the looks, the hand).
+        typealias Vec3 = Engine3D.Vec3
+        typealias Side = Content3D.Side
+        typealias Profile = Content3D.Profile
+        typealias ProfilePoint = Content3D.ProfilePoint
+
+        let h: Float
+        let specs: [String: (index: Int, spec: JointSpec)]
+        var builder = MeshBuilder()
+
+        init(_ layout: [JointSpec], unit: Float) {
+            h = unit
+            var specs = [String: (Int, JointSpec)]()
+            for (i, spec) in layout.enumerated() { specs[spec.name] = (i, spec) }
+            self.specs = specs
+        }
+
+        func index(_ joint: String) -> Int { specs[joint]!.index }
+        func frame(_ joint: String) -> Mat4 { specs[joint]!.spec.frame }
+        func origin(_ joint: String) -> Vec3 { frame(joint).transformPoint(.zero) }
+        func end(_ joint: String) -> Vec3 { specs[joint]!.spec.end }
+        private func axis(_ joint: String, _ k: Int) -> Vec3 {
+            let c = [frame(joint).c0, frame(joint).c1, frame(joint).c2][k]
+            return Vec3(c.x, c.y, c.z)
+        }
+
+        /// A tapered limb on `joint` from `a` to `b` (metres), its cross-section on the joint's axes.
+        mutating func limb(_ joint: String, _ a: Vec3, _ b: Vec3, _ r0: Float, _ r1: Float,
+                           muscle: (swell: Float, at: Float)? = nil, flatEnds: Bool = false, segments: Int = 24) {
+            let length = Engine3D.length(b - a)
+            let profile = flatEnds ? Profile.cylinder(0, length, r0 * h, r1 * h)
+                : muscle.map { Profile.muscle(0, length, r0 * h, r1 * h, swell: $0.swell, at: $0.at) }
+                ?? Profile.capsule(0, length, r0 * h, r1 * h)
+            builder.lathe(profile, segments: segments, frame: Content3D.frame(origin: a, y: b - a, toward: axis(joint, 2)),
+                          joint: index(joint))
+        }
+
+        /// A solid on `joint`'s own axes from `y0` to `y1` units along its bone, shifted `z` units toward
+        /// its +Z: radius `r` across its X, `depth` across its Z.
+        mutating func solid(_ joint: String, _ y0: Float, _ y1: Float, r: Float, depth: Float, z: Float = 0,
+                            bulge: Float = 0, squareness: Float = 2) {
+            builder.lathe(Profile.egg(y0 * h, y1 * h, r * h, bulge: bulge), aspect: (1, depth / r), squareness: squareness,
+                          frame: frame(joint) * Mat4.translation(Vec3(0, 0, z * h)), joint: index(joint))
+        }
+
+        mutating func ball(_ joint: String, at centre: Vec3, _ r: Float) {
+            builder.lathe(Profile.egg(-r * h, r * h, r * h, rings: 12), segments: 18,
+                          frame: Mat4.translation(centre) * frame(joint).rotationOnly, joint: index(joint))
+        }
+
+        /// A box on `joint`'s axes: `centre` and `half` in units.
+        mutating func block(_ joint: String, centre: Vec3, half: Vec3) {
+            builder.box(centre: centre * h, half: half * h, frame: frame(joint), joint: index(joint))
+        }
+
+        /// A point `t` of the way from joint `a`'s origin to its bone's end.
+        func along(_ joint: String, _ t: Float) -> Vec3 { origin(joint) + t * (end(joint) - origin(joint)) }
+
+        /// The point on `joint`'s bone just clear of a ball of radius `r` (units) at its start (`from`) or
+        /// at its end.
+        func gap(_ joint: String, _ r: Float, from: Bool) -> Vec3 {
+            let a = origin(joint), b = end(joint)
+            let d = Engine3D.normalize(b - a) * (r * 0.75 * h)
+            return from ? a + d : b - d
+        }
+    }
+}
+
+nonisolated fileprivate extension Engine3D.Mat4 {
+    /// This matrix with its translation removed.
+    var rotationOnly: Engine3D.Mat4 {
+        Engine3D.Mat4(columns: (c0, c1, c2, Engine3D.Vec4(0, 0, 0, 1)))
     }
 }

@@ -6,6 +6,10 @@ import Foundation
 /// triangles are a pure function of them and `geometryVersion` (§2 ruling 6). Plain Swift over
 /// `Foundation`, like the core, so a port keeps it.
 nonisolated enum Mannequin {
+    typealias Vec3 = Engine3D.Vec3
+    typealias Mat4 = Engine3D.Mat4
+    typealias Side = Content3D.Side
+
     /// Bumped whenever any builder's triangles change: it is part of every mesh's id, so the picture
     /// identity (§2 ruling 4) moves with the geometry. `MannequinLogicTests` pins each mesh's bytes to it.
     static let geometryVersion = 1
@@ -45,6 +49,12 @@ nonisolated extension Mannequin {
         /// Radii at the limb's upper and lower ends.
         var neckRadius: Float, upperArmRadius: (Float, Float), forearmRadius: (Float, Float)
         var thighRadius: (Float, Float), shinRadius: (Float, Float)
+
+        /// The hands' size: the body's palm and finger numbers, in its heads.
+        var hand: Hand.Dimensions {
+            Hand.Dimensions(palm: palm, finger: finger, palmWidth: palmWidth, palmThickness: palmThickness,
+                            fingerRadius: fingerRadius, unit: headHeight)
+        }
 
         /// Crown above the head joint, in heads.
         static let crownAboveHeadJoint: Float = 0.8
@@ -109,58 +119,15 @@ nonisolated extension Mannequin {
             thighRadius: (0.24, 0.14), shinRadius: (0.16, 0.095))
     }
 
-    /// The fingers, thumb first, and how each sits across the palm.
-    enum Finger: String, CaseIterable, Sendable {
-        case thumb, index, middle, ring, little
-
-        /// Across the palm toward the thumb (+) in palm widths, the knuckle's distance down the palm, and
-        /// the finger's length, both as a share of the body's `palm` and `finger`.
-        var layout: (across: Float, knuckle: Float, length: Float) {
-            switch self {
-            case .thumb: return (0.45, 0.2, 0.85)
-            case .index: return (0.375, 0.97, 0.93)
-            case .middle: return (0.125, 1, 1)
-            case .ring: return (-0.125, 0.97, 0.95)
-            case .little: return (-0.375, 0.9, 0.76)
-            }
-        }
-
-        /// Each segment's share of the finger: proximal, intermediate, distal.
-        static let segments: [Float] = [0.45, 0.3, 0.25]
-    }
-
-    enum Side: String, CaseIterable, Sendable {
-        case left = "L", right = "R"
-
-        /// +1 on the figure's left (+X: the figure faces +Z), −1 on its right.
-        var sign: Float { self == .left ? 1 : -1 }
-    }
-
-    /// One joint of the layout: its place and frame in the figure's space at rest (standing, arms down,
-    /// palms in, thumbs forward), with its limits and role. `MannequinSkeleton` turns these into an
-    /// `Engine3D.Skeleton`.
-    struct JointSpec {
-        var name: String
-        var parent: String?
-        var frame: Mat4
-        var limits: Engine3D.LimitBox
-        var role: Engine3D.JointRole
-        /// Where the bone ends: the child it points at, or the fingertip.
-        var end: Vec3
-    }
-
-    /// The joint names, so presets and parts never spell them twice.
+    /// The body's joint names, so presets and parts never spell them twice; the hand's are `Hand`'s.
     enum J {
         static let pelvis = "pelvis", spine = "spine", chest = "chest", neck = "neck", head = "head"
         static func clavicle(_ s: Side) -> String { "clavicle" + s.rawValue }
         static func shoulder(_ s: Side) -> String { "shoulder" + s.rawValue }
         static func elbow(_ s: Side) -> String { "elbow" + s.rawValue }
-        static func wrist(_ s: Side) -> String { "wrist" + s.rawValue }
         static func hip(_ s: Side) -> String { "hip" + s.rawValue }
         static func knee(_ s: Side) -> String { "knee" + s.rawValue }
         static func ankle(_ s: Side) -> String { "ankle" + s.rawValue }
         static func toe(_ s: Side) -> String { "toe" + s.rawValue }
-        /// `segment` 1…3: proximal, intermediate, distal.
-        static func finger(_ f: Finger, _ segment: Int, _ s: Side) -> String { f.rawValue + "\(segment)" + s.rawValue }
     }
 }

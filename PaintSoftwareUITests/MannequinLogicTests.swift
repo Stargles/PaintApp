@@ -1,8 +1,9 @@
 import XCTest
 
 /// FIGURE_3D.md C1: the posable figure (`Engine3D/Content/Mannequin`) — the four bodies' proportions, a
-/// role on every joint, the joint conventions, the rigid skin, the presets inside their limits, mesh
-/// bytes pinned to `geometryVersion`, and a shot that frames the figure through the CPU renderer.
+/// role on every joint, the joint conventions, the rigid skin, the pose presets inside their limits, mesh
+/// bytes pinned to `geometryVersion`, and a shot that frames the figure through the CPU renderer. Its
+/// hands are `Hand`'s (`HandLogicTests`).
 final class MannequinLogicTests: XCTestCase {
     typealias E = Engine3D
     typealias M = Mannequin
@@ -15,13 +16,6 @@ final class MannequinLogicTests: XCTestCase {
     }
 
     private func point(_ m: E.Mat4?) -> E.Vec3 { m!.transformPoint(.zero) }
-
-    /// Where a bone ends in the pose: its rest length along the posed joint's +Y.
-    private func tip(_ joint: String, _ body: M.Body, _ model: [String: E.Mat4]) -> E.Vec3 {
-        let spec = M.layout(body.proportions).first { $0.name == joint }!
-        let length = E.length(spec.end - spec.frame.transformPoint(.zero))
-        return model[joint]!.transformPoint(E.Vec3(0, length, 0))
-    }
 
     // MARK: Bodies
 
@@ -81,7 +75,7 @@ final class MannequinLogicTests: XCTestCase {
             let (_, posed) = pose(body, [joint: angles])
             return point(posed[watched]) - point(rest[watched])
         }
-        XCTAssertGreaterThan(moved(M.J.elbow(.left), E.JointAngles(bend: 90), M.J.wrist(.left)).z, 0.1, "the forearm comes forward")
+        XCTAssertGreaterThan(moved(M.J.elbow(.left), E.JointAngles(bend: 90), Hand.wrist(.left)).z, 0.1, "the forearm comes forward")
         XCTAssertLessThan(moved(M.J.knee(.right), E.JointAngles(bend: 90), M.J.ankle(.right)).z, -0.1, "the shin swings back")
         XCTAssertGreaterThan(moved(M.J.hip(.left), E.JointAngles(bend: 90), M.J.knee(.left)).z, 0.1, "the thigh comes forward")
         XCTAssertGreaterThan(moved(M.J.spine, E.JointAngles(bend: 20), M.J.head).z, 0.05, "the trunk leans forward")
@@ -100,7 +94,7 @@ final class MannequinLogicTests: XCTestCase {
             let a = E.JointAngles(bend: .random(in: -30...30, using: &generator), side: .random(in: -20...20, using: &generator),
                                   twist: .random(in: -20...20, using: &generator))
             angles[joint.name] = a
-            angles[String(joint.name.dropLast()) + "R"] = M.mirror(a)
+            angles[String(joint.name.dropLast()) + "R"] = Content3D.mirror(a)
         }
         let (_, posed) = pose(.stylised, angles)
         var pairs = 0
@@ -114,46 +108,16 @@ final class MannequinLogicTests: XCTestCase {
 
     // MARK: Presets
 
-    /// Every pose and hand preset names real joints and sits inside every limit box, at both ends of the
-    /// curl sliders too: §2 ruling 10's in-betweens stay legal only if the keys are.
+    /// Every pose preset names real joints and sits inside every limit box: §2 ruling 10's in-betweens
+    /// stay legal only if the keys are. (The hand's presets: `HandLogicTests`.)
     func testEveryPresetStaysInsideItsLimits() {
         let skeleton = M.skeleton(.man)
-        var named = M.PosePreset.allCases.map { ($0.rawValue, $0.angles) }
-        for preset in M.HandPreset.allCases {
-            named.append(("hand \(preset)", M.HandShape(preset).angles(.left).merging(M.HandShape(preset).angles(.right)) { $1 }))
-        }
-        for c: Float in [0, 1] {
-            let shape = M.HandShape(thumb: c, index: c, middle: c, ring: c, little: c, spread: c)
-            named.append(("curl \(c)", shape.angles(.left).merging(shape.angles(.right)) { $1 }))
-        }
-        for (name, angles) in named {
+        for (name, angles) in M.PosePreset.allCases.map({ ($0.rawValue, $0.angles) }) {
             XCTAssertFalse(angles.isEmpty, name)
             for (joint, a) in angles {
                 guard let i = skeleton.index(named: joint) else { XCTFail("\(name) names no joint \(joint)"); continue }
                 XCTAssertEqual(skeleton.joints[i].limits.clamp(a), a, "\(name): \(joint)")
             }
-        }
-    }
-
-    /// The curl slider closes a finger toward the palm: as it moves up, the tip comes in nearer the
-    /// knuckle each step, always on the palm side (−X for the left hand, whose palm faces the body). Fully
-    /// curled, a finger is a fist's: its tip back up by the knuckle, inside the palm.
-    func testCurlClosesAFingerTowardThePalm() {
-        let body = M.Body.child
-        for finger in M.Finger.allCases where finger != .thumb {
-            let distal = M.J.finger(finger, 3, .left), knuckle = M.J.finger(finger, 1, .left)
-            var last = Float.infinity
-            for c: Float in [0, 0.25, 0.5, 0.75, 1] {
-                var shape = M.HandShape(.open)
-                shape.curl[finger] = c
-                let (_, model) = pose(body, shape.angles(.left))
-                let tip = tip(distal, body, model), base = point(model[knuckle])
-                let reach = E.length(tip - base)
-                XCTAssertLessThan(reach, last - 0.002, "\(finger) at \(c) closes")
-                if c > 0 { XCTAssertLessThan(tip.x, base.x - 0.003, "\(finger) at \(c) is palmward") }
-                last = reach
-            }
-            XCTAssertLessThan(last, 0.45 * body.proportions.finger * body.proportions.headHeight, "\(finger): a fist's tip is by the knuckle")
         }
     }
 
@@ -163,8 +127,8 @@ final class MannequinLogicTests: XCTestCase {
     /// the left elbow, wrist and fingers — named here, not walked from the skeleton — and not one other.
     func testBendingAnElbowMovesOnlyTheForearmAndHand() throws {
         let skeleton = M.skeleton(.man)
-        var expected: Set<String> = [M.J.elbow(.left), M.J.wrist(.left)]
-        for finger in M.Finger.allCases { for segment in 1...3 { expected.insert(M.J.finger(finger, segment, .left)) } }
+        var expected: Set<String> = [M.J.elbow(.left), Hand.wrist(.left)]
+        for finger in Hand.Finger.allCases { for segment in 1...3 { expected.insert(Hand.joint(finger, segment, .left)) } }
         let mesh = M.mesh(.man, .wooden)
         try mesh.validate()
         guard case .rigid(let joints) = mesh.skin else { return XCTFail("rigid") }

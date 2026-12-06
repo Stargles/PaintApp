@@ -34,7 +34,7 @@ struct Figure3DPictures {
 
     /// The owner's Q1/Q2 pictures: three looks and three draw styles, a contact sheet, the four bodies.
     static func looksAndStyles(_ folder: URL) throws {
-        let poses: [(Mannequin.PosePreset, Float, Mannequin.HandPreset)] = [(.stand, -28, .relaxed), (.run, 38, .fist)]
+        let poses: [(Mannequin.PosePreset, Float, Hand.Preset)] = [(.stand, -28, .relaxed), (.run, 38, .fist)]
         let looks: [(Mannequin.Look, String)] = [(.wooden, "Wooden mannequin"), (.smooth, "Smooth body"), (.blocks, "Blocks")]
         let styles: [(Mannequin.Style, String)] = [(.twoTone, "Grey two-tone + outline"), (.blueLine, "Blue outline only"),
                                                    (.silhouette, "Flat silhouette")]
@@ -86,7 +86,7 @@ struct Figure3DPictures {
     }
 
     static func figure(look: Mannequin.Look, style: Mannequin.Style, pose: Mannequin.PosePreset, yaw: Float,
-                       hands: Mannequin.HandPreset) -> Mannequin.Figure {
+                       hands: Hand.Preset) -> Mannequin.Figure {
         Mannequin.Figure(look: look, style: style, pose: pose, hands: hands, placement: Engine3D.Placement(yaw: yaw))
     }
 
