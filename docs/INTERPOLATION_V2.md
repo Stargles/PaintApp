@@ -380,7 +380,7 @@ engine needs nothing new in the scene:
   per-group `spacing` override. The document loses `motionGroups` and `guideStrokes`; strokes lose
   `motionGroupID` (§6).
 - **Kept**: `spacing` (the frame's easing), `localEdits` (drawing at an in-between: an edit stroke is
-  carried by the nearest line's motion, as it is carried by the lattice today), Commit, and Reproject (the
+  carried by the nearest line's motion, as it is carried by the lattice today), Convert to Drawing (was Commit), and Reproject (the
   drawn cel's lines are matched to key A's lines and ride their motion, instead of being registered
   through a lattice).
 - **Not kept: Liquify at *t*.** The owner ruled (Dec 4, LIQUIFY.md §1) that Liquify is not allowed on
@@ -489,6 +489,13 @@ memory APIs it replaces (building on today's APIs would mean redoing the step af
 7. *(No Link tool: R3 made the stroke colour the link, so there is nothing to build for it beyond
    step 1.)*
 8. **Polish from the owner's iPad test**: wipe window, fade windows, still thresholds. — **S–M**
+
+**The bar (TODO 191, owner Dec 5–6).** `InterpolateBar` is a card on the bottom dock (`DrawingView.bottomDock`,
+`bottomDockCard`), not a strip pinned above the timeline: Timing and Path on top, the three commands centred on
+Generate, then the reference summary left and Convert to Drawing / Remove Interpolation right. One card on the dock:
+a floating piece's Move bar, Select, Add Text, a gradient or a bar raised from the layer options replaces it and
+gives it back when it closes; an effect layer's or a stream's bar gives the dock to it. Commit is now **Convert to
+Drawing** and the Guide button **Path** (AGENTS.md "Words"); the code and the saved document keep `guide`.
 
 Total ≈ 4–5 weeks of one worker (the Link tool's week is gone). Steps 1–2 can start now, beside 18;
 3–6 start when 18 is on main, 3 first.
@@ -628,13 +635,14 @@ engine and prototyped on the ball ([guide_ball.png](interpolation-v2/guide_ball.
 - *Result:* the ball follows the arc within 3–4 px of the arc's truth (3.4 px average, the same as
   the unguided ball against the straight truth). The same guide drawn slowing down eases the ball
   into the ground.
-- *In the app (step 6):* the interpolate bar's **Guide** button (on the Timing row, so only on an
+- *In the app (step 6):* the interpolate bar's **Path** button ("Guide" until the owner's Dec 6 rename; the code
+  says guide) (on the Timing row, so only on an
   in-between) arms the next canvas drag to draw a guide instead of ink, and stays armed; a tool that
   does not draw (Fill, the eyedropper) gives way to the pen. The guide belongs to the **span** — the two
   keys either side of the in-between at the playhead — so every in-between between them follows it
   (`CanvasManager.interpolationGuides`, saved in the manifest, one undo step, in the scene recording).
   The canvas draws the playhead span's guides dashed in teal, a dot where each starts and a ring where it
-  lands. **Clear Guides** drops the span's guides; there is no editing a guide in place (redraw it).
+  lands. **Clear Paths** drops the span's guides; there is no editing a guide in place (redraw it).
   A guide is part of the span's cache key, so drawing or clearing one rebuilds the span off the main
   thread, as a key edit does (0.27–1.0 s on the bench scenes, under 1 ms of it on main); a scrub step
   costs 0.03–0.2 ms more (MEASURED, TODO 40's entry).

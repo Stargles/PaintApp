@@ -174,7 +174,7 @@ extension CanvasManager {
     /// composition per element as `posed(_:through:)`, committed through `VectorCanvas.baking` so it
     /// survives a save, and every element under a fresh id whether the pose moved it or not.
     ///
-    /// **`inherited` is the part of a container pose the bake consumes, and Bake Animation passes
+    /// **`inherited` is the part of a container pose the bake consumes, and Convert to Drawings passes
     /// none.** That bake consumes the cel's *own* channels — what it then clears from the cel — and a
     /// container pose above it (a folder's, a transformation layer's) is not consumed: it keeps posing
     /// the baked cels exactly as it posed the animated one, so the picture at every frame is

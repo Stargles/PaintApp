@@ -625,13 +625,13 @@ final class StreamBarStateLogicTests: XCTestCase {
         XCTAssertEqual(withStream, without, "the composite of a frame with a stream is the frame without it")
         manager.layers[streamLayer].isVisible = true
 
-        // A frozen stream is the same reference, and a Bake Frame turns the picture into an image,
+        // A frozen stream is the same reference, and a Convert to Drawing turns the picture into an image,
         // which then composites like any image.
         XCTAssertTrue(manager.setStreamFrozen(layerIndex: streamLayer, celIndex: 0, elementID: element.id, true))
         XCTAssertEqual(try composited(manager), without, "frozen: still not in the picture")
         XCTAssertEqual(manager.bakeStreamFrame(layerIndex: streamLayer, celIndex: 0, atFrame: 0), .baked)
         let withImage = try composited(manager)
-        XCTAssertNotEqual(withImage, without, "Bake Frame puts the picture in the document")
+        XCTAssertNotEqual(withImage, without, "Convert to Drawing puts the picture in the document")
     }
 
     /// **A stream a pose holds leaves the derived picture too**: a stream cel posed by a transformation

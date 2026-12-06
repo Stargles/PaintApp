@@ -6,7 +6,7 @@ import UIKit
 /// A stream that had a picture is saved; the package holds that picture as a JPEG beside the placed
 /// images; the reloaded document *draws* it — pixels, through the real render — before any laptop
 /// has answered, and the coordinator starts a client for it without blocking anything. The
-/// reloaded element's own picture is then the thing Bake Frame bakes, which is what makes a bake
+/// reloaded element's own picture is then the thing Convert to Drawing bakes, which is what makes a bake
 /// with the laptop off possible at all.
 @MainActor
 final class StreamPersistenceLogicTests: XCTestCase {

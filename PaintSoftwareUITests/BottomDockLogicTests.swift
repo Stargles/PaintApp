@@ -235,9 +235,8 @@ final class BottomDockLogicTests: XCTestCase {
 
     // MARK: - The preference that carries the anchor
 
-    /// `reduce` takes the **largest** report, not the last. Both the interpolate strip and the panel
-    /// sit inside the measured subtree in interpolate mode, and a `reduce` that overwrote would hand
-    /// the dock whichever of them SwiftUI happened to visit last.
+    /// `reduce` takes the **largest** report, not the last: a `reduce` that overwrote would hand the
+    /// dock whichever report SwiftUI happened to visit last.
     func testTheTimelineHeightPreferenceKeepsTheLargestReport() {
         var value = TimelineOccupiedHeightKey.defaultValue
         TimelineOccupiedHeightKey.reduce(value: &value) { 250 }

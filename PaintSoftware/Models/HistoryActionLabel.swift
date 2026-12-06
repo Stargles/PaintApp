@@ -81,7 +81,7 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case insertVideo
     /// Actions → Stream Screen — STREAM.md §5.7, its own vector layer like a video.
     case insertStream
-    /// Bake Frame on a stream cel — STREAM.md §2.4: the cel split at the frame and the stream on the
+    /// Convert to Drawing on a stream cel — STREAM.md §2.4: the cel split at the frame and the stream on the
     /// one-frame cel swapped for a placed image of what it was showing. One step, like the video bake.
     case bakeStreamFrame
     /// The stream bar's address row — STREAM.md §5.7: the element pointed at a different laptop.
@@ -89,7 +89,7 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     /// Adjust Speed on a video block — VIDEO.md §2.5, which rewrites the block's length as well as
     /// the element's speed, so it is one step covering both.
     case adjustVideoSpeed
-    /// Bake to Images on a video block — VIDEO.md §2.9 and §8 stage 8. One step however many cels
+    /// Convert to Drawings on a video block — VIDEO.md §2.9 and §8 stage 8. One step however many cels
     /// the block became, exactly as `.bakePrecision` is one step however many cels it touched.
     case bakeVideoToImages
     /// Bake on an animated block — KEYFRAMES.md §2.9 and §6. One step however many drawings the
@@ -302,11 +302,11 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .insertImage: return "insert image"
         case .insertVideo: return "insert video"
         case .insertStream: return "stream screen"
-        case .bakeStreamFrame: return "bake stream frame"
+        case .bakeStreamFrame: return "convert stream frame to drawing"
         case .retargetStream: return "change stream computer"
         case .adjustVideoSpeed: return "adjust video speed"
-        case .bakeVideoToImages: return "bake to images"
-        case .bakePoseToCels: return "bake animation to drawings"
+        case .bakeVideoToImages: return "convert video to drawings"
+        case .bakePoseToCels: return "convert animation to drawings"
         case .bakeLayer: return "bake layer"
         case .addText: return "add text"
         case .editText: return "edit text"
@@ -391,9 +391,9 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .eraseAtInBetween: return "erase at in-between"
         case .drawAtInBetween: return "draw at in-between"
         case .reproject: return "reproject"
-        case .commitInterpolation: return "commit interpolation"
-        case .drawGuide: return "draw guide"
-        case .clearGuides: return "clear guides"
+        case .commitInterpolation: return "convert in-between to drawing"
+        case .drawGuide: return "draw path"
+        case .clearGuides: return "clear paths"
         }
     }
 }

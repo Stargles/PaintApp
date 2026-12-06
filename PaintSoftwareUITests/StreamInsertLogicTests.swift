@@ -329,7 +329,7 @@ final class StreamInsertLogicTests: XCTestCase {
         XCTAssertEqual(fixture.presents(), 1, "the same frame is not presented again")
     }
 
-    /// **After Bake Frame the cels either side share one picture**, so a frame written while the
+    /// **After Convert to Drawing the cels either side share one picture**, so a frame written while the
     /// artist is on one side is what they find on the other — the split copies the element and the
     /// copy's `StreamPicture` is the same box. Both canvases' memos are told, or the far cel would
     /// hold the newest picture in its element and an old one in its memo.

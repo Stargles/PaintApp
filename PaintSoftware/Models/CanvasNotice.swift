@@ -213,7 +213,7 @@ struct CanvasNotice: Identifiable, Equatable {
         /// previous picture/edit is retained; absence and a refused read never share a blank value.
         case drawingSourceUnavailable
 
-        /// VIDEO.md §8 stage 8: "Bake to Images" refused. In practice this is always an unreadable
+        /// VIDEO.md §8 stage 8: "Convert to Drawings" refused. In practice this is always an unreadable
         /// asset or a crop with nothing decodable in it — the menu row itself hides `.noVideo`, the
         /// third `VideoBakeRefusal` case, so a real artist never sees that one's sentence, only a
         /// direct caller or a test does.
@@ -224,7 +224,7 @@ struct CanvasNotice: Identifiable, Equatable {
         /// Repeat's required prefill cannot fit a period, even though its bar and drawings fit.
         case repeatPeriodRefused
 
-        /// STREAM.md §5.5: Bake Frame on a stream cel refused. `.noFrameYet` is the one an artist
+        /// STREAM.md §5.5: Convert to Drawing on a stream cel refused. `.noFrameYet` is the one an artist
         /// meets — the bar is up before the laptop has sent a picture; `.notOnStreamCel` is a direct
         /// caller's or a test's, since the bar shows only on a cel that holds a stream.
         case streamBakeRefused(CanvasManager.StreamBakeRefusal)
@@ -414,11 +414,11 @@ struct CanvasNotice: Identifiable, Equatable {
         case .noFillGapsToMend: return "No fill gaps could be mended with the current settings and reference layers."
         case .fillMendingExceedsBudget: return "Couldn't mend all fills — this layer is too large for one edit. Nothing was changed."
         case .drawingSourceUnavailable: return "This picture couldn't be prepared right now. Your drawing was kept — try again."
-        case .videoBakeRefused(let refusal): return "Couldn't bake — \(refusal.phrase)."
+        case .videoBakeRefused(let refusal): return "Couldn't convert to drawings — \(refusal.phrase)."
         case .videoTimingRefused: return "Couldn't change the video timing — try a shorter crop or a different speed. Nothing was changed."
         case .repeatPeriodRefused: return "Couldn't choose Repeat — the distance from this bar's start to the drawings' end is too long. Move the bar's start closer, or shorten the drawings beneath it. Nothing was changed."
         case .streamBakeRefused(let refusal): return refusal.phrase
-        case .poseBakeRefused(let refusal): return "Couldn't bake — \(refusal.phrase)."
+        case .poseBakeRefused(let refusal): return "Couldn't convert to drawings — \(refusal.phrase)."
         case .bakeRefused(let refusal): return "Couldn't bake — \(refusal.phrase)."
         case .bakedWithLeftovers(let leftovers):
             return "Baked. Left as they were: \(leftovers.map(\.phrase).joined(separator: ", "))."

@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Pure-logic tests for **Bake Frame** and **Freeze** — STREAM.md §2.4, §5.4 and §5.5 — driven
+/// Pure-logic tests for **Convert to Drawing** and **Freeze** — STREAM.md §2.4, §5.4 and §5.5 — driven
 /// with no socket: the frame arrives through `ScreenStreamCoordinator.frameSourceOverride` and
 /// `tick()`, exactly as `StreamInsertLogicTests` drives the tick.
 ///

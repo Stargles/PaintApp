@@ -1,6 +1,6 @@
 import XCTest
 
-/// **Can an artist reach Bake, read what it will do, see the drawings it makes, and get the motion
+/// **Can an artist reach Convert to Drawings, read what it will do, see the drawings it makes, and get the motion
 /// back?** — KEYFRAMES.md §6, driven the way the artist drives it, from a fresh document with no
 /// prior state.
 ///
@@ -9,7 +9,7 @@ import XCTest
 /// that is what this file is for:
 ///
 ///  * that the **row is on the cel menu** once the block is animated, beside Add Keys, and not
-///    before — a hidden row on an unanimated block is the same decision Bake to Images made;
+///    before — a hidden row on an unanimated block is the same decision Convert to Drawings made;
 ///  * that the **confirmation names the count** the bake then makes;
 ///  * that the **timeline shows the new blocks** and the **canvas at a middle frame shows the same
 ///    picture** it showed while the block was animated — what is *drawn*, not what is stored;
@@ -164,8 +164,8 @@ final class PoseBakeUITests: PaintUITestCase {
         openCelMenu(app, cel: "timeline.cel.0.0", at: 0.04)
         let add = app.buttons["timeline.menu.Add Keys"]
         XCTAssertTrue(add.waitForExistence(timeout: 5), "The second tap raises the cel menu")
-        XCTAssertFalse(app.buttons["timeline.menu.Bake Animation"].exists,
-                       "An unanimated block has no motion to bake, so it must not offer Bake")
+        XCTAssertFalse(app.buttons["timeline.menu.Convert to Drawings"].exists,
+                       "An unanimated block has no motion to bake, so it must not offer Convert to Drawings")
         add.tap()
         XCTAssertEqual(markers(app), "0p", "the primed frame is on the timeline where the artist can see it")
 
@@ -203,22 +203,22 @@ final class PoseBakeUITests: PaintUITestCase {
                                "premise: the middle frame shows the drawing somewhere other than at rest")
         attachScreenshot(app, "1-animated-at-the-middle-frame")
 
-        // What the artist does next: the block's menu, the Bake row beside Add Keys.
+        // What the artist does next: the block's menu, the Convert to Drawings row beside Add Keys.
         openCelMenu(app, cel: "timeline.cel.0.0", at: 0.54)
-        let bakeRow = app.buttons["timeline.menu.Bake Animation"]
-        XCTAssertTrue(bakeRow.waitForExistence(timeout: 5), "an animated block's menu offers Bake Animation")
+        let bakeRow = app.buttons["timeline.menu.Convert to Drawings"]
+        XCTAssertTrue(bakeRow.waitForExistence(timeout: 5), "an animated block's menu offers Convert to Drawings")
         XCTAssertTrue(app.buttons["timeline.menu.Add Keys"].exists, "beside Add Keys")
         bakeRow.tap()
 
         // What is said: the confirmation names the count — twelve frames on ones are twelve drawings.
-        let confirm = app.alerts["Bake Animation?"]
+        let confirm = app.alerts["Convert to Drawings?"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "tapping the row asks first")
         let sentence = confirm.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
         XCTAssertTrue(sentence.contains("12 drawings from 1"), "the sentence names the count: \(sentence)")
         XCTAssertTrue(sentence.contains("save"), "and the save cost: \(sentence)")
         XCTAssertTrue(sentence.contains("undone"), "and that it can be undone: \(sentence)")
         attachScreenshot(app, "2-the-confirmation")
-        confirm.buttons["Bake"].tap()
+        confirm.buttons["Convert"].tap()
 
         // What is drawn on the timeline: twelve one-frame blocks and no diamonds.
         let twelfth = app.otherElements["timeline.cel.0.11"]

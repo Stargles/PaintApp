@@ -118,9 +118,8 @@ enum BottomDock {
     /// of that area the timeline currently occupies.
     ///
     /// **`occupiedHeight` is the timeline's *rendered* height, not its `timelineHeight` state** —
-    /// `AnimationTimeline` reports it through `TimelineOccupiedHeightKey`, so the interpolate strip
-    /// that sits above the panel in interpolate mode is included without this file knowing the strip
-    /// exists, and there is no second copy of the timeline's own arithmetic to drift.
+    /// `AnimationTimeline` reports it through `TimelineOccupiedHeightKey`, so there is no second copy
+    /// of the timeline's own arithmetic to drift.
     static func bottomInset(clearing occupiedHeight: CGFloat) -> CGFloat {
         max(0, occupiedHeight) + timelineGap
     }
@@ -137,8 +136,8 @@ enum BottomDock {
     }
 }
 
-/// The rendered height of the whole timeline — the panel plus whatever strip is above it — reported
-/// up to `DrawingView` so the bottom dock can ride on top of it. See `BottomDock.bottomInset`.
+/// The rendered height of the timeline, reported up to `DrawingView` so the bottom dock can ride on
+/// top of it. See `BottomDock.bottomInset`.
 struct TimelineOccupiedHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {

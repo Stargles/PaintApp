@@ -1217,7 +1217,7 @@ struct VectorVideoElement: Identifiable, PlacedRectangle, Equatable {
 ///
 /// **`isFrozen` is STREAM.md §5.4's Freeze** — a viewing state persisted with the document and never
 /// an undo step, written through `VectorCanvas.setStreamFrozen(id:_:)`; the coordinator's tick skips
-/// a frozen element and the picture it holds is what Bake Frame bakes. **`lastFrameFileName` is
+/// a frozen element and the picture it holds is what Convert to Drawing bakes. **`lastFrameFileName` is
 /// §5.6's last picture**: the name of the JPEG the last *save* wrote beside the placed images, from
 /// which `displayFrame` is loaded on the next open so the layer looks as it last did before the
 /// laptop answers. Both were carried by stage 1 unused, so a document it wrote reads back without a
@@ -1282,7 +1282,7 @@ struct VectorStreamElement: Identifiable, PlacedRectangle, Equatable {
 /// whose stream shows the newest picture rather than the one from before the edit, and a split's
 /// two halves cannot disagree about what the laptop is showing. **A freeze detaches the box**
 /// (`VectorCanvas.setStreamFrozen`), so a frozen element's picture stops while its neighbours' go
-/// on; Bake Frame copies the pixels (`CanvasManager.streamSnapshot`), so a placed image pins
+/// on; Convert to Drawing copies the pixels (`CanvasManager.streamSnapshot`), so a placed image pins
 /// nothing either.
 ///
 /// `index` is the decoder's frame index the picture came with — 0 for a picture the load put back
@@ -4647,7 +4647,7 @@ nonisolated final class VectorCanvas {
 
             case .stream(let stream):
                 // Whole, by its centre, never split — the video arm's ruling. There is no time axis
-                // to cut it on either; a stream is cut only by Bake Frame (STREAM.md §5.5), which
+                // to cut it on either; a stream is cut only by Convert to Drawing (STREAM.md §5.5), which
                 // turns one frame of it into a placed image.
                 if loop.contains(stream.transform.position, using: rule) { insideIDs.insert(stream.id) }
                 result.append(element)

@@ -349,13 +349,13 @@ final class BakeInvariantLogicTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(bakes, 21, "The table must exercise every bake it lists, not refuse its way to green")
     }
 
-    /// **Bake Animation on a drawing in a stack** — the cel's own motion turned into drawings, under and
+    /// **Convert to Drawings on a drawing in a stack** — the cel's own motion turned into drawings, under and
     /// beside the other kinds — keeps the picture and touches no other layer.
     func testBakeAnimationInEveryStackKeepsThePictureAndTouchesNothingElse() throws {
         var bakes = 0
         for row in Self.rows {
             for (position, spec) in row.stack.enumerated() where spec.isAnimatedDrawing {
-                let baked = try check(row, "Bake Animation on \(spec.name)") {
+                let baked = try check(row, "Convert to Drawings on \(spec.name)") {
                     switch $0.bakePoseToCels(layerIndex: position, celIndex: 0) {
                     case .refused(let refusal): return .refused("\(refusal)")
                     case .baked: return .baked(consumed: [$0.layers[position].id], removed: nil, leftovers: [])

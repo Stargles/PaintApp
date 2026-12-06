@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// What is left is what an artist reaches for deliberately rather than mid-flow: dropping the
 /// reference selection, and leaving the mode. Everything the workflow *does*
-/// is `InterpolateBar`, above the timeline.
+/// is `InterpolateBar`, on the bottom dock.
 ///
 /// The panel is deliberately thin: every decision it can make is made in
 /// `CanvasManager+Interpolation`, so the same workflow is testable without a view.

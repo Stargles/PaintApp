@@ -2,10 +2,10 @@ import Combine
 import Foundation
 import UIKit
 
-/// **STREAM.md §5.4 and §5.5 — Freeze and Bake Frame**, the two verbs the stream bar carries, and
+/// **STREAM.md §5.4 and §5.5 — Freeze and Convert to Drawing**, the two verbs the stream bar carries, and
 /// the one question the bar asks to know whether to be on screen at all.
 ///
-/// Bake Frame is `bakeVideoToCels`' recipe (`CanvasManager+VideoBake.swift`) pointed at one frame
+/// Convert to Drawing is `bakeVideoToCels`' recipe (`CanvasManager+VideoBake.swift`) pointed at one frame
 /// rather than a whole block: `splitCel` inside one `withInterpolationUndo(label:touching:)`, the
 /// swap of the stream for a `VectorImageElement` with the same placement, refusals as an outcome
 /// enum surfaced through `CanvasNotice`, never a silent `Bool`. That file's doc comment carries the
@@ -15,7 +15,7 @@ import UIKit
 /// geometry rather than dropped.
 extension CanvasManager {
 
-    /// What Bake Frame returns. Not `@discardableResult` — `VideoBakeOutcome`'s reason.
+    /// What Convert to Drawing returns. Not `@discardableResult` — `VideoBakeOutcome`'s reason.
     enum StreamBakeOutcome: Equatable {
         /// The cel now spanning exactly the baked frame holds a placed image of the stream's
         /// picture, and the cels either side (if the split made any) hold the stream, untouched.
@@ -24,7 +24,7 @@ extension CanvasManager {
         case refused(StreamBakeRefusal)
     }
 
-    /// Why Bake Frame refused, in the artist's own terms — `VideoBakeRefusal`'s pattern.
+    /// Why Convert to Drawing refused, in the artist's own terms — `VideoBakeRefusal`'s pattern.
     enum StreamBakeRefusal: Equatable {
         /// The laptop has not sent a picture yet, and there is no saved one either: the element is
         /// on its placeholder, and a bake of a placeholder is not what the button promises.
@@ -238,7 +238,7 @@ extension CanvasManager {
     /// once every element on that connection is frozen. Returns whether anything changed.
     ///
     /// Addressed by cel and not by element alone, because a split copies an element's id into a
-    /// second cel: after a Bake Frame the cels either side of the baked one hold two streams with
+    /// second cel: after a Convert to Drawing the cels either side of the baked one hold two streams with
     /// one id, and the artist freezes the one on the frame they are standing on.
     @MainActor
     @discardableResult
@@ -256,7 +256,7 @@ extension CanvasManager {
         return true
     }
 
-    // MARK: - Bake Frame (STREAM.md §2.4, §5.5)
+    // MARK: - Convert to Drawing (STREAM.md §2.4, §5.5)
 
     /// **Splits the cel at `frame` and replaces the stream on the resulting one-frame cel with a
     /// placed image of what it was showing.** Four frames, one cel, on frame 2 → [1] [2] [3–4], and

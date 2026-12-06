@@ -247,13 +247,13 @@ enum UITestSeeds {
     /// reached, for a real artist, through `PhotosPicker` — real system UI in a separate process
     /// that XCUITest cannot drive reliably, which is why `VideoImportLogicTests`'s own header says
     /// "the picker itself is not here" and not one XCUITest in this suite, for any feature, drives
-    /// it. That leaves Bake to Images with nothing to test against unless something else gets a
+    /// it. That leaves Convert to Drawings with nothing to test against unless something else gets a
     /// video onto a fresh document first.
     ///
     /// `-uiTestSeedVideo` answers it by calling the exact verb the picker calls,
     /// `CanvasManager.insertVideo`, on a clip this writes with the app's own encoder rather than one
     /// a person picked through the system UI. Everything from that call onward — the new vector
-    /// layer, the block on the timeline, the "Bake to Images" row and what tapping it does — is
+    /// layer, the block on the timeline, the "Convert to Drawings" row and what tapping it does — is
     /// byte-for-byte what a real import produces; only the source of the file differs.
     ///
     /// Four frames at four flat grey levels, one second at 4 fps: enough for a bake to be visibly

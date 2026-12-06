@@ -82,7 +82,7 @@ the laptop.
   video (point 4).
 - **2.3 Standing on that layer shows an options bar of the Move/Lasso kind with Freeze and Bake
   Frame** (point 5).
-- **2.4 Bake Frame splits the cel at the current frame and replaces the stream object in the new
+- **2.4 Convert to Drawing splits the cel at the current frame and replaces the stream object in the new
   one-frame cel with an image object holding the snapshot**; the neighbours are untouched. Four
   frames, one cel, on frame 2 → [1] [2] [3–4], and only [2] changes (point 5). **The playhead stays
   on the baked frame** (answer 4).
@@ -107,7 +107,7 @@ the laptop.
   export, a thumbnail, an onion skin, the compositor's halves and a derived (posed or interpolated)
   picture are all drawn **without** the stream, frozen or not; a stream is drawn only on the live canvas. **On Top** keeps the plain host path;
   **In Place** includes its frozen frame at its layer in a display-only window composite (§5.3). A frame therefore changes nothing a bake reads and a pause in the computer's motion
-  re-bakes nothing. **Bake Frame (2.4) is the one way a stream's picture becomes part of the drawing**:
+  re-bakes nothing. **Convert to Drawing (2.4) is the one way a stream's picture becomes part of the drawing**:
   the image object it makes is an ordinary image and renders like any. This replaces 2026-10-01's
   *"a stream under a blend mode or effect is not live"* and 2026-10-02's *"Live, then exact when
   still"*, both gone with the settle that served them. The one consequence the owner has since ruled on
@@ -619,7 +619,7 @@ once"* is gone: `ProjectStore` stages a whole new package on every save and swap
 a file written into the live package outside a save is in no package the next load reads — the
 picture a freeze holds is `displayFrame`, which the next save encodes (§5.6). And the verb is
 addressed by cel — `CanvasManager.setStreamFrozen(layerIndex:celIndex:elementID:_:)` — because a
-split copies an element's id into a second cel, so after a Bake Frame the cels either side hold two
+split copies an element's id into a second cel, so after a Convert to Drawing the cels either side hold two
 streams with one id and the artist freezes the one they are standing on; **the freeze gives that
 element a `StreamPicture` of its own**, since the copies otherwise share one box and the far cel goes
 on receiving frames a frozen picture must not (§5.3). The pause is reconciled by
@@ -633,7 +633,7 @@ stopped). One consequence to know: the flag lives on the element, and the elemen
 step snapshots — so undoing a bake made *while* frozen puts the stream back frozen even if it was
 unfrozen since. Reported rather than special-cased.
 
-### 5.5 Bake Frame (2.4)
+### 5.5 Convert to Drawing (2.4)
 
 `CanvasManager.bakeStreamFrame(layerIndex:celIndex:atFrame:) -> StreamBakeOutcome`: in one
 `withInterpolationUndo`, `splitCel` at `frame` when `frame > cel.start` and at `frame + 1` when
@@ -708,7 +708,7 @@ watching a real laptop appear in the list.
 
 **`StreamBar`** (`Views/StreamBar.swift`, `bottomDockCard`): shows because the active layer's cel at
 the current frame holds a stream element, unless a piece floats (the Move bar wins). Contents: source
-label and state (5.6), **Freeze** ⇄ **Unfreeze**, **Bake Frame**, and the address for reconnecting to a
+label and state (5.6), **Freeze** ⇄ **Unfreeze**, **Convert to Drawing**, and the address for reconnecting to a
 different laptop. It is not an `ActivePanel` case, so `canvasInteractionBegan`'s `activePanel = .none`
 cannot close it — a two-finger pan keeps it up.
 
@@ -958,7 +958,7 @@ updated to observe directly; §7's deploy step is that.
   undocumented protocol, as a new dependency of a laptop that is otherwise dependency-light by
   design — §4.3). That cost buys a cable-only fallback for a laptop already reachable over Tailscale
   or, now, the LAN; left undone, and the ask counted as answered by that ruling rather than by code.
-- Freeze is **not** an undo step; Bake Frame is **one**.
+- Freeze is **not** an undo step; Convert to Drawing is **one**.
 - Snapshots are stored at the laptop's native pixel size, not the canvas's.
 - The last frame is saved as JPEG q0.9, on save alone (§5.6); the bake snapshot as the image
   path's existing format.
@@ -986,7 +986,7 @@ only what is stored (CLAUDE.md, *"A feature is not finished because its model is
 |---|---|---|
 | **0** ✓ | STREAM.md; `tools/stream/fake-streamer.py` — a Python `paintstream/1` server on this Mac (ffmpeg `avfoundation` screen or `testsrc -re` → `h264_videotoolbox` → Annex-B; also `--send <file>` and a save folder; `stream-client-check.py` is the conformance client both servers are proved against; `--screen` needs Screen Recording permission for the terminal, `--pattern` is the CI path); a ≤200 KB H.264 fixture of `testsrc` for logic tests | the protocol has a reference implementation the iPad is tested against before the laptop exists |
 | **1** ✓ | ~~iPad: `VectorStreamElement`, Codable round trip, `ScreenStreamClient` + `H264StreamDecoder` (logic tests decode the fixture through the real framing, no network), the coordinator tick, `.stream` draw, Actions → Stream Screen sheet, Move box~~ **Built.** `Engine/ScreenStream/`, `Views/StreamConnectSheet.swift`, `CanvasManager.insertStream(host:port:status:)`; five suites (`StreamElementLogicTests`, `StreamFramingLogicTests`, `H264StreamDecoderLogicTests`, `StreamInsertLogicTests`, `StreamScreenUITests`). §5.3 carries what the build corrected | driven against `fake-streamer.py --pattern`: the pattern moves in the Move box and on the committed layer (two screenshots 2 s apart differ in 15–18% of the rect's sampled pixels); the cold-start XCUITest reaches the sheet |
-| **2** ✓ | ~~iPad: `StreamBar`, Freeze, Bake Frame via `splitCel` (logic tests pin [1] [2] [3–4] and the one-frame case, undo restores the stream), `lastFrameFileName` and reload, playback gating, reconnect (kill the fake streamer, restart it)~~ **Built.** `Views/StreamBar.swift`, `CanvasManager+StreamBake.swift`, the coordinator's pause/resume and published state, the save's JPEG; four suites (`StreamBakeLogicTests`, `StreamBarStateLogicTests`, `StreamPersistenceLogicTests`). §5.3–5.7 carry what the build corrected | driven against `fake-streamer.py --pattern` on the simulator with a throwaway XCUITest: the pattern moves at rest (13% of the rect's pixels differ 2 s apart) and holds during playback (0.0%), resumes on stop; the streamer killed → **Reconnecting…** in 0.9 s with the last picture kept, restarted → **Live** in 1.0 s; Freeze holds (0.0%) and the server log shows `CONTROL pause`, Unfreeze shows `resume`; Bake Frame on a 12-frame cel gives three cels with the middle one still (0.0%) and no bar on it; a pinch leaves the bar up; six strokes on a layer above while live. The tick delivered ~28.5 frames/s at **0.2–0.5 ms mean, ≤2.5 ms typical max** on the main actor (simulator, Debug). **The device figure was not taken**: the iPad was reachable and the Release build (stage 2) installed, but XCUITest cannot start on a locked device and nothing on the Mac unlocks it — the outlet is in place (§5.3) for the run that can |
+| **2** ✓ | ~~iPad: `StreamBar`, Freeze, Convert to Drawing via `splitCel` (logic tests pin [1] [2] [3–4] and the one-frame case, undo restores the stream), `lastFrameFileName` and reload, playback gating, reconnect (kill the fake streamer, restart it)~~ **Built.** `Views/StreamBar.swift`, `CanvasManager+StreamBake.swift`, the coordinator's pause/resume and published state, the save's JPEG; four suites (`StreamBakeLogicTests`, `StreamBarStateLogicTests`, `StreamPersistenceLogicTests`). §5.3–5.7 carry what the build corrected | driven against `fake-streamer.py --pattern` on the simulator with a throwaway XCUITest: the pattern moves at rest (13% of the rect's pixels differ 2 s apart) and holds during playback (0.0%), resumes on stop; the streamer killed → **Reconnecting…** in 0.9 s with the last picture kept, restarted → **Live** in 1.0 s; Freeze holds (0.0%) and the server log shows `CONTROL pause`, Unfreeze shows `resume`; Convert to Drawing on a 12-frame cel gives three cels with the middle one still (0.0%) and no bar on it; a pinch leaves the bar up; six strokes on a layer above while live. The tick delivered ~28.5 frames/s at **0.2–0.5 ms mean, ≤2.5 ms typical max** on the main actor (simulator, Debug). **The device figure was not taken**: the iPad was reachable and the Release build (stage 2) installed, but XCUITest cannot start on a locked device and nothing on the Mac unlocks it — the outlet is in place (§5.3) for the run that can |
 | **3** ✓ | Windows: `Streamer.Core`, `Streamer.Tray` (WPF + WinForms tray icon), 44 xunit tests, `install-streamer.ps1`, `streamer.ps1`, `streamer-remote.sh`; installed on the laptop and running as the `PaintStreamer` task in kevin's session | proved from this Mac with `stream-client-check.py`: 602 frames / 11 keyframes / 0 violations with motion, a decoded frame is the laptop's real desktop, a window source shows only that window, a killed process reconnects with a keyframe in ~1.2 s. Six bugs found only on hardware are in `f17df26`'s message. The iPad-to-Blender drive is stage 5's |
 | **4** | ~~Files both ways: drop box → insert, Ctrl+V bitmap, refusal reasons; Send to Computer~~ **iPad half built** — `ScreenStreamClient`'s FILE_BEGIN/CHUNK/END both ways, `ScreenStreamCoordinator.routeReceivedFile`, `ExportSheet`'s Send to Computer, §6's document-level connection and its pause-rule correction; two suites (`StreamFileTransferLogicTests`, `StreamFileSendLogicTests`). §5.8 carries what the build corrected. Windows half (the drop box, Ctrl+V) is the sibling worktree's | driven against `fake-streamer.py --pattern --send <png> --send <mp4>` with a throwaway XCUITest, two passes (the first pass's own `rm *.png` swept the queued PNG out from under the streamer before it read it — the second pass's own bug, not the product's): connecting via Stream Screen with **no prior stream layer** gets an mp4 auto-sent moments after HELLO inserted as its own new video layer, and a PNG sent the same way joins the **active vector layer** (the stream layer itself, since it was still active) rather than making a new one — `insertImage`'s ordinary rule, visible on screen as the dropped picture composited into the live layer. Undoing the stream insert then reads `CONTROL pause` in the streamer's own log — confirming live, not just in `StreamBarStateLogicTests`, that §6's ambient connection pauses once nothing names it. Export → Send to Computer round-tripped `Untitled-frame-0.png` into `--save-dir` byte-for-byte (78139 bytes both ends) with the sheet reading "Saved on Julias-MacBook-Pro", sent successfully **while the connection was paused** — confirming FILE_* is not gated on streaming. Killing the fake streamer afterward raised no alert and left the toolbar usable |
 | **5** | Latency and quality pass on the real link: end-to-end latency MEASURED (a clock on the laptop screen photographed beside the iPad), bitrate/GOP tuned, the dirty-screen idle cost | numbers in PERFORMANCE.md |

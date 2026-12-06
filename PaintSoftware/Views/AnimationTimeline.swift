@@ -86,17 +86,19 @@ struct AnimationTimeline: View {
     /// alert is up.
     @State private var pendingRasterizeDrop: CanvasManager.CelDropRequest?
 
-    /// **VIDEO.md §8 stage 8's Bake to Images**, waiting on the artist's confirmation — KEYFRAMES.md
-    /// §6's "say so at the bake" cost disclosure, the same shape `pendingRasterizeDrop` above uses
-    /// for a different destructive-but-undoable block edit. `cels` is read at the moment the row was
-    /// tapped so the alert's count can't drift from whatever a concurrent edit does to the block
-    /// before the artist answers.
-    @State private var pendingVideoBake: (layerIndex: Int, celIndex: Int, cels: Int)?
+    /// **A block's Convert to Drawings** (AGENTS.md "Words"; VIDEO.md §8 stage 8 for a video, KEYFRAMES.md §6
+    /// for keyframes), waiting on the artist's confirmation — KEYFRAMES.md §6's "say so at the bake" cost
+    /// disclosure, the same shape `pendingRasterizeDrop` above uses for a different destructive-but-undoable
+    /// block edit. `cels` is read at the moment the row was tapped so the alert's count can't drift from
+    /// whatever a concurrent edit does to the block before the artist answers.
+    @State private var pendingConversion: PendingConversion?
 
-    /// **KEYFRAMES.md §6's Bake on an animated block**, waiting on the artist's confirmation — the
-    /// same shape as `pendingVideoBake` above, and `cels` is read at the tap for the same reason:
-    /// the sentence names a count, and the count must be the one the bake that follows will make.
-    @State private var pendingPoseBake: (layerIndex: Int, celIndex: Int, cels: Int)?
+    private struct PendingConversion {
+        let layerIndex: Int, celIndex: Int, cels: Int
+        /// A video's frames become images (`bakeVideoToCels`, which poses each frame as it goes); an
+        /// animated drawing becomes one drawing per run of frames that looks the same (`bakePoseToCels`).
+        let fromVideo: Bool
+    }
 
     // Press-and-hold reorder state for the pinned name column.
     /// The animation group whose header in the channel list is a name field, and `@State` for the reason the
@@ -130,20 +132,10 @@ struct AnimationTimeline: View {
     /// The timeline's body. `TimelineTrackView` and the pinned name column are built here; what the
     /// track then *does* is `timelineTrack`.
     @ViewBuilder private var bodyContent: some View {
-        // The interpolate bar sits *outside* the height-constrained timeline rather than inside it,
-        // so turning the mode on adds a strip above the panel instead of eating rows out of it.
-        VStack(spacing: 0) {
-            if canvasManager.isInterpolateMode {
-                InterpolateBar(canvasManager: canvasManager)
-            }
-            timelinePanel
-        }
         // **What the bottom dock rides on** — TODO item (49). The *rendered* height rather than
         // `timelineHeight`, deliberately: that stays the one place the panel's size is decided
-        // (`TimelinePanelSize` and the artist's drag), and this reports what the whole timeline
-        // actually came to, so the interpolate strip above the panel is included without `BottomDock`
-        // having to know it exists.
-        .background(GeometryReader { geometry in
+        // (`TimelinePanelSize` and the artist's drag), and this reports what it actually came to.
+        timelinePanel.background(GeometryReader { geometry in
             Color.clear.preference(key: TimelineOccupiedHeightKey.self, value: geometry.size.height)
         })
     }
@@ -232,53 +224,36 @@ struct AnimationTimeline: View {
         } message: {
             Text("Moving a vector block onto a raster layer flattens its strokes to pixels. They can still be erased and painted over, but they can no longer be reshaped as vectors. This can be undone.")
         }
-        // VIDEO.md §8 stage 8. KEYFRAMES.md §6's "two costs to disclose, not hide" — a bake spends
-        // ink on N cels where there was one, and that cost is spent on every future save for the
-        // life of the document, so the artist is told the count and the measured rate before either
-        // is spent, not after.
-        .alert("Bake to Images?",
-               isPresented: Binding(get: { pendingVideoBake != nil },
-                                    set: { if !$0 { pendingVideoBake = nil } })) {
-            Button("Cancel", role: .cancel) { pendingVideoBake = nil }
-            Button("Bake") {
-                if let request = pendingVideoBake {
-                    // **The refusal `VideoBakeOutcome` carries** — CLAUDE.md already has one filed
-                    // bug shaped like a `Bool` this app discarded. `CanvasNotice` (not a second
-                    // alert) is where every other refusal in this app already surfaces a one-
-                    // sentence "the tool didn't do that" — `.noDrawingSurface`'s own doc calls the
-                    // modal alert it replaced "three interruptions to deliver one sentence".
-                    canvasManager.bakeVideoToCels(layerIndex: request.layerIndex,
-                                                   celIndex: request.celIndex) { outcome in
-                        switch outcome {
-                        case .baked: break
-                        case .refused(let reason): canvasManager.raise(.videoBakeRefused(reason))
+        // VIDEO.md §8 stage 8 and KEYFRAMES.md §6's "two costs to disclose, not hide" — a conversion
+        // spends ink on N cels where there was one, and that cost is spent on every future save for the
+        // life of the document, so the artist is told the count and the measured rate before either is
+        // spent, not after. The sentences are built on `CanvasManager` so the fast tier reads the words
+        // the artist reads. A refusal is the `CanvasNotice` every other refusal in this app surfaces as
+        // (`.noDrawingSurface`'s doc calls the modal alert it replaced "three interruptions to deliver
+        // one sentence").
+        .alert("Convert to Drawings?",
+               isPresented: Binding(get: { pendingConversion != nil },
+                                    set: { if !$0 { pendingConversion = nil } })) {
+            Button("Cancel", role: .cancel) { pendingConversion = nil }
+            Button("Convert") {
+                if let request = pendingConversion {
+                    if request.fromVideo {
+                        canvasManager.bakeVideoToCels(layerIndex: request.layerIndex,
+                                                       celIndex: request.celIndex) { outcome in
+                            if case .refused(let reason) = outcome { canvasManager.raise(.videoBakeRefused(reason)) }
                         }
+                    } else if case .refused(let reason) = canvasManager.bakePoseToCels(layerIndex: request.layerIndex,
+                                                                                       celIndex: request.celIndex) {
+                        canvasManager.raise(.poseBakeRefused(reason))
                     }
                 }
-                pendingVideoBake = nil
+                pendingConversion = nil
             }
         } message: {
-            Text(pendingVideoBake.map { CanvasManager.videoBakeConfirmationMessage(cels: $0.cels) } ?? "")
-        }
-        // KEYFRAMES.md §6. The same two disclosures as the video bake's alert — how many drawings,
-        // and what every future save then costs — and the sentence is built on `CanvasManager`
-        // rather than here so the fast tier reads the words the artist reads.
-        .alert("Bake Animation?",
-               isPresented: Binding(get: { pendingPoseBake != nil },
-                                    set: { if !$0 { pendingPoseBake = nil } })) {
-            Button("Cancel", role: .cancel) { pendingPoseBake = nil }
-            Button("Bake") {
-                if let request = pendingPoseBake {
-                    switch canvasManager.bakePoseToCels(layerIndex: request.layerIndex,
-                                                        celIndex: request.celIndex) {
-                    case .baked: break
-                    case .refused(let reason): canvasManager.raise(.poseBakeRefused(reason))
-                    }
-                }
-                pendingPoseBake = nil
-            }
-        } message: {
-            Text(pendingPoseBake.map { CanvasManager.poseBakeConfirmationMessage(cels: $0.cels) } ?? "")
+            Text(pendingConversion.map {
+                $0.fromVideo ? CanvasManager.videoBakeConfirmationMessage(cels: $0.cels)
+                             : CanvasManager.poseBakeConfirmationMessage(cels: $0.cels)
+            } ?? "")
         }
         // **There is deliberately no `.onReceive(canvasManager.interactionBegan)` here.** The menus
         // below close through `AnchoredMenuRouter`, like every presentation over the canvas.
@@ -483,29 +458,24 @@ struct AnimationTimeline: View {
                     }
                     .disabled(!canvasManager.canSplitCel(layerIndex: layerIndex, celIndex: celIndex, atFrame: frame))
                     videoSpeedItems(layerIndex: layerIndex, celIndex: celIndex)
-                    // VIDEO.md §8 stage 8 / §2.9. Shown only on a block that holds a video, exactly
-                    // as Adjust Speed's own rows are — Bake has nothing to do on an ordinary
-                    // drawing, so hiding it there (rather than showing a permanently-disabled row,
-                    // Split Drawing's own choice) matches the row it sits beside.
-                    if canvasManager.celHoldsVideo(layerIndex: layerIndex, celIndex: celIndex) {
-                        menuButton("Bake to Images", icon: "photo.stack") {
-                            let cels = canvasManager.layers[layerIndex].cels[celIndex].frameCount
-                            pendingVideoBake = (layerIndex, celIndex, cels)
+                    // **Convert to Drawings** (AGENTS.md "Words"; VIDEO.md §8 stage 8 / §2.9, KEYFRAMES.md
+                    // §6 / §2.9). Shown only on a block that holds a video or carries keyframe animation:
+                    // on an ordinary drawing there is nothing live to convert, so the row would be a
+                    // permanently disabled promise. **One row for both**: a video's conversion poses each
+                    // frame as it goes, so a block with both is one conversion.
+                    if canvasManager.celHoldsVideo(layerIndex: layerIndex, celIndex: celIndex)
+                        || canvasManager.celHasPoseAnimation(layerIndex: layerIndex, celIndex: celIndex) {
+                        menuButton("Convert to Drawings", icon: "square.stack.3d.down.right") {
+                            let fromVideo = canvasManager.celHoldsVideo(layerIndex: layerIndex, celIndex: celIndex)
+                            let cels = fromVideo
+                                ? canvasManager.layers[layerIndex].cels[celIndex].frameCount
+                                : canvasManager.poseBakeCelCount(layerIndex: layerIndex, celIndex: celIndex)
+                            pendingConversion = PendingConversion(layerIndex: layerIndex, celIndex: celIndex,
+                                                                  cels: cels, fromVideo: fromVideo)
                         }
                     }
                     menuButton("Clear", icon: "eraser") {
                         canvasManager.clearCel(layerIndex: layerIndex, celIndex: celIndex)
-                    }
-                    // KEYFRAMES.md §6 / §2.9. Beside the keyframe rows because it is about the
-                    // same thing they are — the block's animation — and shown only on a block that
-                    // carries one, Bake to Images' own choice: on an ordinary drawing there is no
-                    // motion to bake, so the row would be a permanently disabled promise.
-                    if canvasManager.celHasPoseAnimation(layerIndex: layerIndex, celIndex: celIndex) {
-                        menuButton("Bake Animation", icon: "square.stack.3d.down.right") {
-                            let cels = canvasManager.poseBakeCelCount(layerIndex: layerIndex,
-                                                                      celIndex: celIndex)
-                            pendingPoseBake = (layerIndex, celIndex, cels)
-                        }
                     }
                     keyframeItems(layerIndex: layerIndex, frame: frame,
                                   clearing: canvasManager.celFrameRange(layerIndex: layerIndex,
@@ -1288,8 +1258,8 @@ struct AnimationTimeline: View {
     }
 
     /// Interpolate mode's entry point, next to onion skin and loop rather than in the canvas's top
-    /// toolbar — the mode's whole subject is the timeline, and so is every control it puts on screen
-    /// (`InterpolateBar` right above this bar). Product owner, 2026-08-01.
+    /// toolbar — the mode's whole subject is the timeline. Its commands are `InterpolateBar`, on the
+    /// bottom dock riding the timeline's top edge (TODO 191). Product owner, 2026-08-01.
     ///
     /// Two-stage like the paint tools: the first tap turns the mode on, and a tap once it is already
     /// on opens the options popover. That is why there is no mode switch inside the popover — the

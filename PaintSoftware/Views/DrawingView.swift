@@ -576,6 +576,18 @@ struct DrawingView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
+            // **Interpolate mode's bar — TODO 191** (owner, Dec 5: *"the same type of menu that appears in the
+            // move or select"*). On the dock while the mode is on, as one card: a tool panel the artist opens
+            // over it (Select, Add Text, a gradient, a bar raised from the layer options) or a floating piece's
+            // Move bar takes the dock and gives it back when it closes — the Select panel's rule — and a bar
+            // that is there only because of the layer under the playhead (an effect layer's, a stream's)
+            // gives the dock to it (`interpolateBarHasTheDock`).
+            if interpolateBarHasTheDock {
+                InterpolateBar(canvasManager: canvasManager)
+                    .bottomDockCard(width: width)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             // The Move menu, keyed off whether anything is actually floating rather than off which
             // panel is open — tapping the canvas to commit, or Duplicate from the Select panel, both
             // surface it.
@@ -595,7 +607,8 @@ struct DrawingView: View {
             // not on an `ActivePanel` case, so `canvasInteractionBegan`'s `activePanel = .none` —
             // TODO (67)'s defect, which would otherwise close it on a two-finger pan — cannot reach
             // it. The Move bar wins while a piece floats, the Select panel's own rule.
-            if let streamCel = canvasManager.activeStreamCel, !canvasManager.isAnyPieceFloating {
+            if let streamCel = canvasManager.activeStreamCel, !canvasManager.isAnyPieceFloating,
+               !interpolateBarHasTheDock {
                 StreamBar(canvasManager: canvasManager,
                           coordinator: canvasManager.streamCoordinator,
                           layerIndex: streamCel.layerIndex, celIndex: streamCel.celIndex,
@@ -666,13 +679,27 @@ struct DrawingView: View {
     }
 
     /// **An effect layer's bar gives the dock to a tool panel the artist opens over it** — Select,
-    /// Add Text or an open gradient — and is back when that panel closes. Its bar is there because the layer is current,
+    /// Add Text or an open gradient — or to interpolate mode's bar, and is back when that closes. Its bar is there because the layer is current,
     /// so unlike a node's it has no flow that closes it before another menu opens, and stacking it
     /// under a 150-point Select panel would put most of the canvas behind two cards. The two are
     /// exclusive in the dock, as the Move bar already makes them for a floating piece.
     private func effectBarYieldsToToolPanel(_ editing: EffectEditing) -> Bool {
         !editing.raisedFromRail
-            && (activePanel == .select || activePanel == .text || canvasManager.gradientEdit != nil)
+            && (toolPanelHasTheDock || interpolateBarHasTheDock)
+    }
+
+    /// Select, Add Text or an open gradient: a panel the artist opened, which a bar that is merely
+    /// there — an effect layer's, interpolate mode's — gives the dock to.
+    private var toolPanelHasTheDock: Bool {
+        activePanel == .select || activePanel == .text || canvasManager.gradientEdit != nil
+    }
+
+    /// **Whether interpolate mode's bar is the card on the dock** (TODO 191): the mode is on and nothing
+    /// the artist opened since has the dock — a tool panel, a bar raised from the layer options
+    /// (`railStandsDown`) or a floating piece's Move bar.
+    private var interpolateBarHasTheDock: Bool {
+        canvasManager.isInterpolateMode && !canvasManager.isAnyPieceFloating && !toolPanelHasTheDock
+            && !railStandsDown
     }
 
     /// The grade whose knobs are docked, and where an edit to it goes — nil whenever the effect bar
@@ -763,7 +790,7 @@ struct DrawingView: View {
 
     /// **Whether the open panel is off screen only because a piece is floating** — the Select menu,
     /// or the effect or transform bar the layer options raised. Each stands down while the Move bar
-    /// has the dock (`bottomDock`'s three `isAnyPieceFloating` gates) and comes back by itself when
+    /// has the dock (`bottomDock`'s `isAnyPieceFloating` gates) and comes back by itself when
     /// the piece bakes, because `activePanel` — and with it `layerOptionsID` — was left alone
     /// (`SelectionAndMoveUITests.testTheMoveMenuReplacesTheSelectMenuWhileAPieceFloatsAndGivesItBack`,
     /// and `DuplicateOffsetUITests` for the effect bar's Adjust Box).

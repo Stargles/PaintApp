@@ -6,7 +6,7 @@ import Foundation
 // layer take it, how each is carried (colour into ink, pixels, a flat colour's own fill), where each cel
 // is cut, and what is left as it was. Planning reads the document and writes nothing, so the confirmation
 // can say exactly what a tap will do and the fast tier can read the same plan the artist's alert does;
-// `CanvasManager.bakeLayer` performs it. `bakePoseToCels` (Bake Animation) is the same machinery with
+// `CanvasManager.bakeLayer` performs it. `bakePoseToCels` (Convert to Drawings) is the same machinery with
 // one cel and one kind of treatment, which is why the segment type below is generic rather than owned
 // by either. A Repeat is the third case: its treatment is a time remap, so what is cut into runs is a
 // stretch of frames (`LoopBake`) rather than a cel the layer already holds.
@@ -29,7 +29,7 @@ extension CanvasManager {
     /// differs from the last — so a treatment that holds across a stretch stays one drawing, and one
     /// that moves every frame becomes a drawing a frame. Empty for a span of no frames.
     ///
-    /// **Resolved before the first cut and never re-read after one**, which is Bake Animation's rule
+    /// **Resolved before the first cut and never re-read after one**, which is Convert to Drawings's rule
     /// (KEYFRAMES.md §3.1): a split re-parameterises the segment it cuts on both sides, so a bake that
     /// asked again of each half would bake a picture the artist never saw.
     static func bakeSegments<Treatment: Equatable>(frameCount: Int,
@@ -202,7 +202,7 @@ extension CanvasManager {
             /// A pose that collapses the layer to a line, which cannot be carried around.
             case cannotBeCarried
             /// Its drawings are animated by pose channels, which painting them into pixels would flatten
-            /// to one frame — Bake Animation turns the motion into drawings first.
+            /// to one frame — Convert to Drawings turns the motion into drawings first.
             case animatedDrawing
 
             var phrase: String {
@@ -219,7 +219,7 @@ extension CanvasManager {
                 case .flatColourNeedsAColourEffect: return "this effect can't be applied to one flat colour"
                 case .inBetween: return "it is an in-between, which is worked out from the drawings either side"
                 case .cannotBeCarried: return "the pose squashes it flat"
-                case .animatedDrawing: return "its drawings are animated, so bake that animation first"
+                case .animatedDrawing: return "its drawings are animated, so convert that animation to drawings first"
                 }
             }
         }

@@ -7,7 +7,7 @@ import CoreGraphics
 /// The pin, said once: **the baked document renders, at every frame, the picture the transformation
 /// layer made — byte for byte.** A transformation layer poses the drawings beneath it at rasterisation,
 /// so baking it means writing that pose into each cel's geometry (`VectorCanvas.baking`, the same commit
-/// Bake Animation makes, so the dab walk stays in rest space and the picture does not shimmer) or
+/// Convert to Drawings makes, so the dab walk stays in rest space and the picture does not shimmer) or
 /// resampling a raster cel's pixels through it. If the two renders ever differ, the bake is wrong, and
 /// nothing about the model — a count of cels, a moved rectangle — can say so first.
 ///
@@ -196,7 +196,7 @@ final class BakeTransformLogicTests: XCTestCase {
 
     // MARK: - A moving transformation layer
 
-    /// **A pose that changes every frame is a drawing every frame** — Bake Animation's rule — and each
+    /// **A pose that changes every frame is a drawing every frame** — Convert to Drawings's rule — and each
     /// baked frame is the frame the layer rendered, byte for byte, pencil lattice included.
     func testAMovingTransformBakesOneDrawingPerFrameAndEveryFrameIsByteIdentical() throws {
         let manager = document()

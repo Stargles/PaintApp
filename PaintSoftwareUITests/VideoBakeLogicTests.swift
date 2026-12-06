@@ -3,7 +3,7 @@ import UIKit
 import AVFoundation
 
 /// Pure-logic tests for VIDEO.md §8 stage 8 — `CanvasManager.bakeVideoToCels`, the verb behind the
-/// timeline's "Bake to Images" row.
+/// timeline's "Convert to Drawings" row.
 ///
 /// **Reachability is asked of the real verbs, not assumed.** `testAFreshDocumentReachesBakeOnlyAfterAnActualImport`
 /// walks a brand-new document through `CanvasManager.insertVideo` — the same call the artist's own

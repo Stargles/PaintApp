@@ -99,7 +99,8 @@ reasoning is what stops a later session reinstating it by rediscovering the argu
    "interpolation keyframes" (the existing reference cels).** The collision is real and is in the code:
    `CanvasManager.interpolationReferences` is documented as *"the cels the artist has flagged as
    keyframes"* and groups them into `interpolationKeyframes` (`Models/CanvasManager+Interpolation.swift`).
-9. **Bake is destructive and undoable.** The animated cel is replaced by the baked one-frame cels and
+9. **Bake is destructive and undoable** (the block menu's row is **Convert to Drawings** since the owner's Dec 6
+   naming, AGENTS.md "Words"; the interpolate bar's Commit is Convert to Drawing). The animated cel is replaced by the baked one-frame cels and
    the animation is gone, in one undo step. Consistent with Commit, which is one-way by design
    (`InterpolationEvaluator.flattened`) — and the reason to bake is to hand-edit the in-betweens, so a
    live rig underneath them would be a lie. **Bake is an authoring feature and never a performance
@@ -1568,7 +1569,7 @@ the frame-walker once. **Refuted by the build (2026-09-12)**: the exporter walks
 cels walks *poses* — see §8's row.
 
 **BUILT 2026-09-12** — `CanvasManager.bakePoseToCels` (`Models/CanvasManager+PoseBake.swift`), the
-**Bake Animation** row on the cel menu beside Add Keyframe, shown only on a block that carries a pose
+**Convert to Drawings** row on the cel menu beside Add Keyframe, shown only on a block that carries a pose
 channel; `PoseBakeLogicTests` and `PoseBakeUITests`. What the build settled, beyond the rules above:
 
 - **Where it cuts is where the picture changes, resolved on the uncut track.** A new cel starts at
@@ -1887,7 +1888,7 @@ frame of it — the same argument interpolation's identity already makes for omi
   `pixelsPerFrame` is `private(set)` on the `TimelineTrackView.Coordinator` (`:97`), the `UIScrollView` is
   held `weak` and private, `contentOffset.x` is published nowhere, and `TimelineRulerView` (`:616`) and
   `TimelinePlayheadView` (`:792`) are `private final class`es inside that file. So **nothing outside the
-  coordinator can map frame N to an x**, and a drawer placed like `InterpolateBar` — above the panel,
+  coordinator can map frame N to an x**, and a drawer placed as `InterpolateBar` was until TODO 191 — above the panel,
   which is otherwise the right precedent for growing the timeline upward — would drift out of register
   with the frames the instant the artist pinch-zooms or scrolls. Sharing the ruler and the playhead means
   living **inside that scroll content**, or hoisting those three things out. Four things follow, and each

@@ -1669,7 +1669,7 @@ enum ProjectStore {
             // Whatever `displayFrame` holds at the snapshot: the live frame, the frozen one, or the
             // last one received before the laptop went away, which is what §2.8 asks the next open
             // to show. The name is minted per cel and per element rather than reused from the
-            // element, because a split (Bake Frame, Split Drawing) copies an element's id into a
+            // element, because a split (Convert to Drawing, Split Drawing) copies an element's id into a
             // second cel, and two cels writing one name would leave whichever wrote last.
             var streamFrameFileNames: [UUID: String] = [:]
             for element in vector.streams {

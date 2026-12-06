@@ -18,7 +18,7 @@ import UIKit
 //   stays a drawing. Pixels — a raster layer, or a vector layer under an effect that depends on position —
 //   are graded exactly, through the compositor's own path.
 // - An effect that needs pixels turns each affected vector layer into a raster layer, after a prompt.
-// - Animation is baked one drawing per run of frames where the result changes — Bake Animation's rule
+// - Animation is baked one drawing per run of frames where the result changes — Convert to Drawings's rule
 //   (`bakeSegments`) — and the prompt says how many and what every save then costs.
 // - What cannot take it, or is only partly covered, is left as it was, the rest bakes, and a notice says so.
 // - The paper stays white: Bake changes the drawings only.
@@ -170,7 +170,7 @@ extension CanvasManager {
     }
 
     /// **Writes each already-cut run's treatment** — the body Bake
-    /// and Bake Animation share. Both callers admit and apply their complete cut sequence before
+    /// and Convert to Drawings share. Both callers admit and apply their complete cut sequence before
     /// entering this writer; each run is addressed by its stable starting frame. Whole layer Bake
     /// admits every affected layer, including the existing rasterize-first projection.
     ///
@@ -501,7 +501,7 @@ extension CanvasManager {
     ///   run. A cel a pose channel moves is read at its own frames, so its run carries the offset and is
     ///   copied with its keys whole — which is exact only when the run starts at the cel's first frame,
     ///   and when no cut passes through an animated drawing (Split Drawing re-eases the segment it cuts),
-    ///   so those cases are left as they were: Bake Animation turns the motion into drawings first.
+    ///   so those cases are left as they were: Convert to Drawings turns the motion into drawings first.
     /// - A **video or stream** cannot be copied, and is left as it was.
     /// - A layer under **another Repeat** is read at a frame the walk composes twice; it is left as it
     ///   was, bake the nearer Repeat first.

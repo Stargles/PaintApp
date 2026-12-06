@@ -681,7 +681,7 @@ final class BakeLogicTests: XCTestCase {
 
     // MARK: - Animation
 
-    /// **One drawing per frame where the result changes** — Bake Animation's rule — and the prompt says
+    /// **One drawing per frame where the result changes** — Convert to Drawings's rule — and the prompt says
     /// how many and what every save then costs, before anything is written.
     func testAnAnimatedEffectBakesOneDrawingPerDistinctFrameAndThePromptSaysSo() {
         let manager = document()

@@ -798,10 +798,10 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
 
         // The controls under test. Set as Reference acts on the block under the playhead, so each
         // reference is "tap the block to go there, then press the button" — and the bar is on screen
-        // the whole time, which is the point of it living above the timeline rather than in a panel.
+        // the whole time, which is the point of it being a dock card rather than a popover.
         let setReference = app.buttons["interpolate.setReference"]
         XCTAssertTrue(setReference.waitForExistence(timeout: 5),
-                      "The interpolate bar appears above the timeline once the mode is on")
+                      "The interpolate bar is on the dock once the mode is on")
         XCTAssertFalse(readCelIsReference(app, layerIndex: 1, celIndex: 0),
                        "Setup: nothing is a reference yet")
         app.otherElements["timeline.cel.1.0"].tap()
@@ -826,8 +826,8 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         onionSkin.tap()
 
         // The timeline down to its bar, now that every block this test taps has been tapped: upright on
-        // an iPad 9 the interpolate bar riding the full timeline stands over the host from 0.49 down —
-        // over the L's foot and the edit row.
+        // an iPad 9 the interpolate bar's card riding the full timeline stands over the host from 0.49
+        // down — over the L's foot and the edit row.
         let collapse = app.buttons["timeline.collapseButton"]
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "PREMISE: the timeline has a collapse chevron")
         collapse.tap()
@@ -938,8 +938,8 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         XCTAssertFalse(beforeCommit.isEmpty, "The local stroke must be visible before testing Commit")
         attachScreenshot(app, "interpolation-before-commit")
 
-        let commit = app.buttons["interpolate.commit"]
-        XCTAssertTrue(commit.waitForExistence(timeout: 5), "interpolate.commit exists")
+        let commit = app.buttons["interpolate.convertToDrawing"]
+        XCTAssertTrue(commit.waitForExistence(timeout: 5), "interpolate.convertToDrawing exists")
         commit.tap()
 
         // The one wait in this file that is not 5 seconds, and the asymmetry is deliberate. Every

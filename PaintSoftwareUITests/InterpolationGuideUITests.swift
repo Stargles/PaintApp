@@ -6,12 +6,12 @@ import UIKit
 ///
 /// The ball is seeded (`-uiTestSeedInbetween ball`: key A high on the left, key C landed on the ground on
 /// the right, the in-between generated at `t` 0.5 on a layer of its own, the interpolate bar up). From
-/// there it is the artist's path: the bar's Guide button, then one stroke on the canvas from the ball in
+/// there it is the artist's path: the bar's Path button, then one stroke on the canvas from the ball in
 /// key A, up and over, to where it lands — a curved, timed stroke (`fingersAlong`), so the pen's speed is
 /// the one the app records. What is asserted is what is drawn: where the ball's ink is, and the guide on
 /// the overlay.
 ///
-/// Then the same arc drawn slowly towards its end, after Clear Guides: at half time the ball is further
+/// Then the same arc drawn slowly towards its end, after Clear Paths: at half time the ball is further
 /// along, nearer the ground (the scene's "spacing closes up towards the ground").
 ///
 /// Pictures for the owner: attached, and also written to `PAINTAPP_GUIDE_SHOTS` (a host folder;
@@ -41,19 +41,19 @@ final class InterpolationGuideUITests: PaintUITestCase {
         XCTAssertLessThan(distance(unguided, straight), 0.03,
                           "PREMISE: unguided, the ball is half way along the straight path — \(unguided) vs \(straight)")
 
-        // The Guide button arms the next drag; it says so.
-        let guideButton = app.buttons["interpolate.guide"]
-        XCTAssertTrue(guideButton.waitForExistence(timeout: 5), "the bar offers Guide on an in-between")
+        // The Path button arms the next drag; it says so.
+        let guideButton = app.buttons["interpolate.path"]
+        XCTAssertTrue(guideButton.waitForExistence(timeout: 5), "the bar offers Path on an in-between")
         guideButton.tap()
-        XCTAssertEqual(guideButton.value as? String, "on", "Guide is armed")
+        XCTAssertEqual(guideButton.value as? String, "on", "Path is armed")
 
         // Drawn with the onion skin on, from the ball in key A to where it lands, at an even pace.
         setOnionSkin(app, on: true)
         try drawGuide(guide, on: canvas, paper: paper, pace: { $0 })
         // The canvas host is one accessibility element, so the overlay is read off the screen: dashed
         // teal along the stroke, and the bar now offers to clear it.
-        XCTAssertTrue(app.buttons["interpolate.clearGuides"].waitForExistence(timeout: 5),
-                      "the span has a guide, so the bar offers Clear Guides")
+        XCTAssertTrue(app.buttons["interpolate.clearPaths"].waitForExistence(timeout: 5),
+                      "the span has a guide, so the bar offers Clear Paths")
         XCTAssertGreaterThan(try tealAlong(guide, canvas, paper), guide.count / 3,
                              "the guide is drawn on the canvas, dashed, along the stroke")
         shoot(app, "guide-1-drawn-onion-skin-on")
@@ -66,9 +66,9 @@ final class InterpolationGuideUITests: PaintUITestCase {
         XCTAssertGreaterThan(distance(even, unguided), 0.08, "the guide moved the ball off the straight path")
         shoot(app, "guide-2-result-even-pen")
 
-        // Clear Guides, then the same arc drawn slowing down towards the end.
-        let clear = app.buttons["interpolate.clearGuides"]
-        XCTAssertTrue(clear.waitForExistence(timeout: 5), "the span has a guide, so the bar offers Clear Guides")
+        // Clear Paths, then the same arc drawn slowing down towards the end.
+        let clear = app.buttons["interpolate.clearPaths"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5), "the span has a guide, so the bar offers Clear Paths")
         clear.tap()
         XCTAssertTrue(clear.waitForNonExistence(timeout: 5), "cleared: nothing left to clear")
         XCTAssertLessThan(try tealAlong(guide, canvas, paper), 3, "cleared: the guide is off the canvas")

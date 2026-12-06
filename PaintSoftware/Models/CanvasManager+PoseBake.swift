@@ -38,7 +38,7 @@ extension CanvasManager {
             case .videoTiming: return "the video timing cannot be divided into those drawings"
             case .notAnimated: return "this block isn't animated"
             case .pendingEdit: return "the held picture could not be placed; try again"
-            case .noDrawing: return "this block has no drawing to bake"
+            case .noDrawing: return "this block has no drawing to convert"
             }
         }
     }
@@ -63,7 +63,7 @@ extension CanvasManager {
     /// enough. Every segment's maps come from the uncut track.
     ///
     /// `frameCount` is the span in frames; `tracks` the cel's own channels. Empty for a cel with no
-    /// span. Every segment carries a treatment — Bake Animation consumes the whole cel — so this is
+    /// span. Every segment carries a treatment — Convert to Drawings consumes the whole cel — so this is
     /// `bakeSegments` over the poses a frame resolves to, written as the optional it takes.
     static func poseBakeSegments(tracks: [String: TransformTrack],
                                  frameCount: Int) -> [BakeSegment<BakeTreatment?>] {
@@ -198,11 +198,11 @@ extension CanvasManager {
     static func poseBakeConfirmationMessage(cels: Int) -> String {
         let added = max(cels - 1, 0)
         guard added > 0 else {
-            return "This block shows one picture over its whole length, so baking makes 1 drawing "
+            return "This block shows one picture over its whole length, so converting makes 1 drawing "
                 + "from 1 and takes the animation off it. This can be undone."
         }
         let cost = saveCostPhrase(addedCels: added, millisecondsPerCel: measuredSaveMillisecondsPerVectorCel)
-        return "Baking makes \(cels) drawings from 1 and takes the animation off them, so you can draw "
+        return "Converting makes \(cels) drawings from 1 and takes the animation off them, so you can draw "
             + "on the in-betweens. Every save of this document will then take \(cost) longer. This can be undone."
     }
 

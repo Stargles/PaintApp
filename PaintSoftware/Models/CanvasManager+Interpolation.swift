@@ -327,8 +327,8 @@ extension CanvasManager {
             case .referencesAreEmpty: return "The reference frames have nothing to interpolate."
             case .alreadyInterpolated: return "This frame is already interpolated."
             case .nothingToReproject: return "Reproject needs a drawing in this frame."
-            case .nothingToCommit: return "Commit needs an interpolated frame."
-            case .interpolationNotEvaluable: return "This interpolation is not ready to commit."
+            case .nothingToCommit: return "Convert to Drawing needs an in-between here."
+            case .interpolationNotEvaluable: return "This in-between is not ready to convert."
             }
         }
     }

@@ -3,7 +3,7 @@ import SwiftUI
 /// **The stream bar** — STREAM.md §2.3 and §5.7: the bottom-docked options bar the artist gets by
 /// standing on a layer whose cel at the current frame holds a screen stream. The source's label
 /// and a state word (**Live** / **Frozen** / **Reconnecting…** / **Not streaming — reason**),
-/// **Freeze ⇄ Unfreeze**, **Bake Frame**, and the address the layer is pointed at, which reopens
+/// **Freeze ⇄ Unfreeze**, **Convert to Drawing**, and the address the layer is pointed at, which reopens
 /// `StreamConnectSheet` to point it at a different laptop.
 ///
 /// **Shown by state, not by `activePanel`** — `DrawingView.bottomDock` reads
@@ -16,7 +16,7 @@ import SwiftUI
 /// states and STATUSes — events — and never a decoded frame, so the bar re-renders on a laptop
 /// coming or going and not thirty times a second.
 ///
-/// **No control here is allowed to be pressed and do nothing.** Bake Frame with no picture yet
+/// **No control here is allowed to be pressed and do nothing.** Convert to Drawing with no picture yet
 /// raises `CanvasNotice.streamBakeRefused` and says why; where the document's grading does not reach
 /// the stream, or a pose hides it, the bar says so in words (`CanvasManager.activeStreamNote`), rather
 /// than leaving the artist to wonder why a Live stream looks as it does.
@@ -85,11 +85,11 @@ struct StreamBar: View {
                         canvasManager.raise(.streamBakeRefused(reason))
                     }
                 } label: {
-                    Label("Bake Frame", systemImage: "photo.on.rectangle")
+                    Label("Convert to Drawing", systemImage: "photo.on.rectangle")
                         .font(.subheadline)
                 }
                 .foregroundColor(.white)
-                .accessibilityIdentifier("streamBar.bakeFrameButton")
+                .accessibilityIdentifier("streamBar.convertToDrawingButton")
 
                 divider
 

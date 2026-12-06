@@ -7,7 +7,7 @@ import XCTest
 /// owner's gradient panel closed itself when its own title was tapped.
 ///
 /// **One fix at the shared card (`View.bottomDockCard`) and one test class for the panels that wear
-/// it**, because the seven docked panels are seven views and only that modifier is common to them. The
+/// it**, because the eight docked panels are eight views and only that modifier is common to them. The
 /// gradient panel, where the hole was first found, is pinned by `FillObjectUITests`' label test, which
 /// goes red without the shared fix; the stream bar needs a stream cel the simulator cannot supply.
 /// Each test raises a panel from a fresh document the way the artist would, taps a label of its own (or
@@ -147,5 +147,75 @@ final class BottomDockTouchUITests: PaintUITestCase {
         attachScreenshot(app, "transform-bar-surface-tapped")
 
         XCTAssertTrue(card(app).exists, "the transform settings bar is still up — a canvas touch would have closed it")
+    }
+
+    // MARK: - Interpolate mode's bar (TODO 191)
+
+    /// **Interpolate mode's bar is a card on the dock, and the dock holds one card** — the owner, Dec 5:
+    /// *"the same type of menu that appears in the move or select"*. From a fresh document on his iPad's
+    /// landscape and upright: one tap on the timeline's interpolate button puts the bar on the card, riding
+    /// the timeline's top edge with every command on screen. A floating piece's Move bar replaces it and
+    /// Done gives it back; Select replaces it and closing Select gives it back — Move over Select's rule.
+    ///
+    /// Watched failing with `DrawingView`'s gate reduced to `isInterpolateMode` (the bar stacked with the
+    /// Move bar: two cards) and with the bar mounted without `bottomDockCard` (no card holds it).
+    func testTheInterpolateBarIsTheDocksCardAndMoveAndSelectTakeItsPlace() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let row = rowAboveTheDock(canvas)
+        dragOnCanvas(app, from: CGVector(dx: 0.2, dy: row), to: CGVector(dx: 0.85, dy: row))
+
+        let interpolate = app.buttons["timeline.interpolateButton"]
+        XCTAssertTrue(interpolate.waitForExistence(timeout: 5))
+        interpolate.tap()
+        let setReference = app.buttons["interpolate.setReference"]
+        XCTAssertTrue(setReference.waitForExistence(timeout: 5), "one tap on the timeline's button raises the bar")
+        assertTheInterpolateBarIsTheOnlyCard(app)
+        attachScreenshot(XCUIScreen.main, "interpolate-dock-landscape")
+        rotateDevice(app, to: .portrait)
+        assertTheInterpolateBarIsTheOnlyCard(app)
+        attachScreenshot(XCUIScreen.main, "interpolate-dock-portrait")
+        rotateDevice(app, to: .landscapeLeft)
+
+        app.buttons["toolbar.moveButton"].tap()
+        let done = app.buttons["moveBar.doneButton"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Move raised its bar")
+        XCTAssertFalse(setReference.exists, "the Move bar replaces the interpolate bar rather than stacking on it")
+        XCTAssertEqual(cards(app).count, 1, "one card on the dock")
+        attachScreenshot(XCUIScreen.main, "move-replaces-interpolate-landscape")
+        done.tap()
+        XCTAssertTrue(setReference.waitForExistence(timeout: 5), "Done gives the dock back to the interpolate bar")
+
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangle = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangle.waitForExistence(timeout: 5), "Select raised its panel")
+        XCTAssertFalse(setReference.exists, "the Select panel replaces the interpolate bar rather than stacking on it")
+        XCTAssertEqual(cards(app).count, 1, "one card on the dock")
+        app.buttons["toolbar.selectButton"].tap()
+        XCTAssertTrue(setReference.waitForExistence(timeout: 5), "closing Select gives the dock back to the interpolate bar")
+        XCTAssertFalse(rectangle.exists)
+    }
+
+    private func cards(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(identifier: "bottomDock.card")
+    }
+
+    /// The bar's commands are on the one card, the card is on the window and above the timeline.
+    private func assertTheInterpolateBarIsTheOnlyCard(_ app: XCUIApplication,
+                                                      file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(cards(app).count, 1, "one card on the dock", file: file, line: line)
+        let card = card(app).frame, window = app.windows.firstMatch.frame
+        for id in ["interpolate.setReference", "interpolate.generate", "interpolate.reproject"] {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.exists && card.contains(button.frame), "\(id) is on the card: \(button.frame) in \(card)",
+                          file: file, line: line)
+            XCTAssertTrue(button.isHittable, "\(id) takes a tap", file: file, line: line)
+        }
+        XCTAssertTrue(window.contains(card), "the card is on the window: \(card) in \(window)", file: file, line: line)
+        let timelineTop = app.buttons["timeline.collapseButton"].frame.minY
+        XCTAssertLessThanOrEqual(card.maxY, timelineTop, "the card rides the timeline's top edge", file: file, line: line)
     }
 }

@@ -1,13 +1,13 @@
 import XCTest
 
-/// **XCUITest coverage for VIDEO.md §8 stage 8 — real, synthetic touches through the "Bake to
-/// Images" row**, on a video seeded via `-uiTestSeedVideo` (see `PaintSoftware/Debug/UITestSeeds.swift`).
+/// **XCUITest coverage for VIDEO.md §8 stage 8 — real, synthetic touches through the "Convert
+/// to Drawings" row**, on a video seeded via `-uiTestSeedVideo` (see `PaintSoftware/Debug/UITestSeeds.swift`).
 ///
 /// Getting a video onto the canvas through the real system `PhotosPicker` is not something any test
 /// in this suite does for *any* feature — `VideoImportLogicTests`'s own header explains why, and
 /// `UITestSeeds`'s doc comment carries the argument one step further for this stage specifically.
 /// That is this test's one non-organic step. Everything after it — opening the video block's own
-/// menu, reading and tapping "Bake to Images", answering the cost-disclosure alert, and counting
+/// menu, reading and tapping "Convert to Drawings", answering the cost-disclosure alert, and counting
 /// what the timeline shows afterward — is driven by the same synthetic touches every other timeline
 /// UI test in this suite uses, which is what makes this a genuine reachability test rather than a
 /// second copy of the logic tier's assertions.
@@ -55,7 +55,7 @@ final class VideoBakeUITests: PaintUITestCase {
     }
 
     /// **Cold start to a baked timeline, with nothing skipped.** From a fresh document: a plain
-    /// block offers no Bake row at all (the row must not leak onto ordinary drawings); the seeded
+    /// block offers no Convert to Drawings row at all (the row must not leak onto ordinary drawings); the seeded
     /// video's own block offers it; tapping it, answering the confirmation, and reading the
     /// timeline afterward are the whole of "what does the artist do next" for this feature.
     func testBakeToImagesIsReachableOnlyOnAVideoBlockAndBakingSplitsTheTimeline() throws {
@@ -76,41 +76,41 @@ final class VideoBakeUITests: PaintUITestCase {
         // An ordinary drawing has nothing to bake, and the row must say so by not existing —
         // `celHoldsVideo`'s own gate in `AnimationTimeline`.
         openBlockMenu(app, layerIndex: 0, celIndex: 0)
-        XCTAssertFalse(app.buttons["timeline.menu.Bake to Images"].exists,
-                       "An ordinary drawing block must not offer Bake to Images.")
+        XCTAssertFalse(app.buttons["timeline.menu.Convert to Drawings"].exists,
+                       "An ordinary drawing block must not offer Convert to Drawings.")
         // Every anchored timeline menu in this app closes on a canvas touch.
         app.otherElements["canvas.host"].tap()
 
         // The video's own block offers it — this is the row an artist taps next.
         openBlockMenu(app, layerIndex: 1, celIndex: 0)
-        let bakeRow = app.buttons["timeline.menu.Bake to Images"]
+        let bakeRow = app.buttons["timeline.menu.Convert to Drawings"]
         XCTAssertTrue(bakeRow.waitForExistence(timeout: 5),
-                     "The video block's menu should offer \"Bake to Images\".")
+                     "The video block's menu should offer \"Convert to Drawings\".")
         attachScreenshot(XCUIScreen.main, "02-video-blocks-menu-offers-bake-to-images")
         bakeRow.tap()
 
         // KEYFRAMES §6's cost disclosure — Cancel first, to prove the alert genuinely gates the
         // bake rather than the tap having already run it.
-        let confirm = app.alerts["Bake to Images?"]
+        let confirm = app.alerts["Convert to Drawings?"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5),
-                     "Bake is destructive-but-undoable and KEYFRAMES §6 asks for a cost disclosure before it runs.")
+                     "Converting is destructive-but-undoable and KEYFRAMES §6 asks for a cost disclosure before it runs.")
         attachScreenshot(XCUIScreen.main, "03-cost-disclosure-confirmation")
         confirm.buttons["Cancel"].tap()
         XCTAssertEqual(readCel(app, layerIndex: 1, celIndex: 0)?.length, seeded.length,
                       "Cancel must leave the block exactly as it was.")
 
         openBlockMenu(app, layerIndex: 1, celIndex: 0)
-        app.buttons["timeline.menu.Bake to Images"].tap()
-        let confirmAgain = app.alerts["Bake to Images?"]
+        app.buttons["timeline.menu.Convert to Drawings"].tap()
+        let confirmAgain = app.alerts["Convert to Drawings?"]
         XCTAssertTrue(confirmAgain.waitForExistence(timeout: 5))
-        confirmAgain.buttons["Bake"].tap()
+        confirmAgain.buttons["Convert"].tap()
 
         // What the artist sees afterward: one cel per document frame the block covered, each
         // findable at its own index and one frame long — the drawing's own timeline, not merely a
         // model that says so underneath it.
         for frame in 0..<seeded.length {
             guard let cel = readCel(app, layerIndex: 1, celIndex: frame) else {
-                return XCTFail("Expected a baked cel at index \(frame) after Bake to Images.")
+                return XCTFail("Expected a baked cel at index \(frame) after Convert to Drawings.")
             }
             XCTAssertEqual(cel.start, frame, "Baked cel \(frame) should start at document frame \(frame).")
             XCTAssertEqual(cel.length, 1, "Baked cel \(frame) should be exactly one document frame.")
