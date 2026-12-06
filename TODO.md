@@ -512,6 +512,12 @@ None is designed; each needs its own conversation with the owner before it start
   **Owner, Dec 6 (scope):** assemble a finished film (cut and arrange scenes and clips, with sound, into one movie)
   and export as video with sound. Not chosen: video imported as a reference layer. One media research pass covers (28)
   and (30).
+  **Owner, Dec 6, the shape of it:** *"right now we have a gallery and folders, instead the folders would represent stuff
+  like scenes and episodes etc."* — the gallery's folders become the film's structure (episode → scene → shot, a
+  document being a shot). *"often times a sound needs to be played in between shots so we would need to add support for
+  that"* — sound that spans a cut, owned by the edit, not by one shot. *"An idea could be a more traditional video editor
+  software screen, and then users can also edit sound in individual shots if they want"* — an edit screen with the
+  shots and sound on tracks, plus each shot's own sound layers on its own timeline.
 - **(31) 3D model layers (owner, Dec 3).** Like Clip Studio Paint's, with several kinds. Two he named:
   - **A hand:** take a photo of your own hand and the model copies its pose.
   - **Posable human figures.**
