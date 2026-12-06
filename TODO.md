@@ -45,7 +45,7 @@ classified into high priority, so why is it like this? Are you really sure this 
 there will be several more bugs."* Recording `~/PaintWork/dec5-hide-evidence/recording-20261205-192351-…jsonl`: hiding
 Layer 7 (HSV Shift, in a folder above the active Layer 3) at 2.29 s; the canvas stays on the old picture until 10.76 s,
 then shows the live pair with the active layer on top (TODO 20's symptom), and is right at 13.48 s; memory held ≈ budget
-(888 MiB) with refusals 12 → 18 meanwhile. **Item 57, top of the queue:** a visibility toggle (any one-tap edit of the
+(888 MiB) with refusals 12 → 18 meanwhile. **Item 190, top of the queue:** a visibility toggle (any one-tap edit of the
 layer stack) must present the right picture at R1 priority — fix it, and gate every one-tap stack edit on a Test1-sized
 scene with a measured edit-to-correct-picture time against the pre-scheduler build. TODO 20 is re-opened under it (the
 recording now has the stack). The sweep (18 (d)) must time edits, not only compare pictures.
