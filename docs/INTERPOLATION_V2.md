@@ -678,3 +678,16 @@ hinge edge (the matched ink the unmatched ink touches) and a squash direction (a
 are already in the engine's lines and pieces. A real occlusion order (which surface is in front)
 is not inferable from two line drawings without a guess, and is not proposed. Cost to try in the
 prototype: ~1 day; it would be an option on R2, not a replacement.
+
+**R8 — rigid first (owner, Dec 5, on step 6's screenshots of the ball): "the ball in the previous and next frame is
+enclosed and has a coherent shape. In the inbetween it is all garbled and the outline strokes dont even connect. The
+current engine is thus not up to par. It should at least try to be as rigid as possible. If you move the ball from
+frame 1 on top of the ball from frame 2 for example, you can easily see how the strokes would transition from one to
+the next. Whatever this inbetween is, it is not properly respecting the relative position of the strokes with respect
+to one another in both drawings."** So: the engine first registers the two drawings as rigidly as possible (align
+key A's shape onto key B's — translation, rotation, scale — before matching), matches strokes in the aligned frame
+where their relative positions agree, and moves matched ink as rigid pieces; a closed shape stays closed and its
+strokes stay connected at every *t*. The wipe/cross-fade is the last resort for ink with no counterpart after
+alignment, never for a shape that only moved. The ball scene (translated, slightly redrawn) is the acceptance test,
+at 1024² and at 2048²+ (the closed-outline drop in BUGS.md).
+

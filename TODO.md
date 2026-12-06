@@ -50,6 +50,12 @@ layer stack) must present the right picture at R1 priority — fix it, and gate 
 scene with a measured edit-to-correct-picture time against the pre-scheduler build. TODO 20 is re-opened under it (the
 recording now has the stack). The sweep (18 (d)) must time edits, not only compare pictures.
 
+**Owner, Dec 5 ~8 pm: *"the scheduler should not have any regressions and perform better … absolutely no more of this
+where i playtest for 5 minuites and find tens of bugs and regressions. NONE."*** AGENTS.md bar 7: no install without the
+timed sweep (every tool and one-tap stack edit on a Test1-shaped scene, touch-to-correct-picture against the installed
+build and the pre-scheduler base, pictures compared). And on TODO 40's guide screenshots: the in-between ball is
+garbled, its outline does not connect — the engine must be rigid first (INTERPOLATION_V2 §12 R8).
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); installed on the iPad Dec 5 (`c7cbdde9`); the owner's first minute found TODO 190 (hide = 11 s); **40** steps 1–6 merged; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order re-opened under 190.

@@ -129,6 +129,15 @@ own branch, so `main`'s HANDOFF.md can be behind.
    change touches drawing, layers, undo or the scheduler runs the existing UI classes of that area, not only its own.
    **No build is staged for the iPad unless the full UI suite passed on its app code** (one run a night when the Mac is
    busy by day); a red there is bisected and fixed before the build reaches him.
+7. **No regressions, and better — measured where the artist works (owner, 2026-12-05: *"the scheduler should not have
+   any regressions and perform better. I want to see absolutely no more of this where i playtest for 5 minuites and
+   find tens of bugs and regressions. NONE."*).** His first minute on TODO 18's install found a layer hide taking 11 s
+   (TODO 190). So before any install, besides bar 6: **the timed sweep** — every tool and every one-tap layer-stack
+   edit (hide/show, opacity, blend mode, effect on/off, reorder, select, add/delete, undo/redo) driven on a Test1-shaped
+   scene (5000², ~7k vector strokes, a folder, an effect layer above the active one), the time from the touch to the
+   **correct** picture measured against the installed build and the pre-scheduler base, and the pictures compared.
+   Any edit slower or any picture different is a regression and blocks the install. The report to the owner states
+   the table and what was not measured.
 
 ## Git, simulators and the machine
 
