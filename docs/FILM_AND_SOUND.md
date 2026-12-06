@@ -443,6 +443,17 @@ it names.
 
 ## 8. Owner questions
 
+**Owner answers, Dec 6 (they bind):** 1A every folder has a Film button. 2: *"if by drawing you mean canvas, then
+yes"* — one canvas (document) is one shot; call it a **canvas** in the UI and docs, not a "drawing". 3A the film grows
+with the shot. 4A a sound sticks to the shot it starts under. 5A the film's sound shows as grey rows in the canvas's
+timeline, played in sync, edited only in the film. 6A an unrendered shot holds its thumbnail with an amber bar while the
+sound plays and it renders. **7: the preview is the existing "Keep Baked Frames" setting's third option, on by default**
+(*"i believe this is related to that feature that allows us to store baked frames to the project file … It could just
+be a third option, on for default"*). 8A choose the size once, black bars. 8bA a shot plays at its own rate, marked.
+9A nothing more in the first version. 10A an episode's film is its scenes' films back to back, with its own sound tracks.
+11A an imported video's sound arrives as a muted sound row. 12A sound rows at the bottom, below the layers.
+
+
 Each is a choice he would see. First option is the recommendation.
 
 1. **How does a folder become a film?**

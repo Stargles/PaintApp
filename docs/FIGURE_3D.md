@@ -752,6 +752,14 @@ base.
 
 ## 13. Questions for the owner
 
+**Owner answers, Dec 6 (they bind):** Q3 (1) Done shows the shot as it was; Camera to View keeps a new angle. Q4 (1)
+two-finger drag pans and pinch moves the 3D view. Q5 (1) a drag from a joint dot poses, elsewhere orbits. Q6 (1) pins.
+Q7 (1) full fingers posed by preset plus a curl slider each. Q8 (1) four ready-made bodies. Q9 (1) keyframes per joint,
+like a Move. Q10 (1) one 3D layer holds several figures. Q11 (1) **Convert to Drawings** (AGENTS "Words"; was
+"Rasterize"). Q12 (1) a new hand in the 3D layer, the photo not kept. Q13 (1) pictures redrawn on open. **Q1 and Q2
+wait for C1's pictures.**
+
+
 Each is answerable without reading anything in this repo; the first option is the recommendation.
 
 **Q1. What should the figure look like?**

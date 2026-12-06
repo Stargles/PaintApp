@@ -359,6 +359,14 @@ for this page.
 
 ## 6. Owner questions
 
+**Owner answers, Dec 6 (they bind):** Q1 (a) big stills and idea boards up to 16k; animation stays at today's sizes.
+Q2 (a) soft first, then sharp. Q3 (a) an approximate far-zoom preview is allowed only where side-by-side pictures show
+no visible difference. Q4 (a) largest encoder size, scaled, said in the export sheet. Q5 (a) show the size a canvas may
+take when picked, warn before storage runs low. **Q6 (b) a big fill spreads in tile by tile as it finishes** (not the
+recommendation — design for it). Q7: *"your choice"* — the orchestrator chose (a): start right after 190 merges and the
+sweep is green, replacing S6; V0 and V1 may start now.
+
+
 Plain language, one decision each; the recommendation is first.
 
 **Q1. What is the big canvas for?**
