@@ -226,7 +226,7 @@ nonisolated enum BakeFile {
                 let batch = min(lanes.count, count - start)
                 var made = [Bool](repeating: false, count: batch)
                 made.withUnsafeMutableBufferPointer { made in
-                    DispatchQueue.concurrentPerform(iterations: batch) { lane in
+                    Scheduler.fanOut(iterations: batch) { lane in
                         made[lane] = lanes[lane].make(level, rect: header.tileRect(start + lane, of: level), from: bgra,
                                                       width: width, height: height)
                     }

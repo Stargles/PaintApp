@@ -186,6 +186,68 @@ final class SchedulerLogicTests: XCTestCase {
         XCTAssertTrue(token.isCancelled)
     }
 
+    // MARK: - The one fan-out inside a job (rule 6): `Scheduler.fanOut`
+
+    func testFanOutRunsEveryIterationOnceOutsideAJobAndInline() {
+        for count in [0, 1, 2, 37] {
+            let hits = NSLock(); var seen = [Int]()
+            let all = Scheduler.fanOut(iterations: count) { hits.lock(); seen.append($0); hits.unlock() }
+            XCTAssertTrue(all, "nothing is cancelled outside a job")
+            XCTAssertEqual(seen.sorted(), Array(0..<count), "each iteration once, \(count) of them")
+        }
+    }
+
+    func testFanOutCarriesTheJobsClassAndContextToEveryThread() {
+        var classes = Set<JobClass>(), contexts = 0
+        let lock = NSLock()
+        _ = scheduler.submit(job(JobKey("tiles"), .later, work: { _ in
+            Scheduler.fanOut(iterations: 16) { _ in
+                lock.lock(); classes.insert(JobClass.current); if JobContext.current != nil { contexts += 1 }; lock.unlock()
+            }
+            return 1
+        }))
+        executor.runWorker()
+        XCTAssertEqual(classes, [.later], "memory asked for inside a tile is the job's, at the job's class")
+        XCTAssertEqual(contexts, 16, "every tile sees the job, so a cancelled job's walks stop with it")
+    }
+
+    func testAFanOutInACancelledJobSkipsItsIterationsAndSaysSo() {
+        var ran = 0, finished: Bool?
+        let lock = NSLock()
+        let token = scheduler.submit(job(JobKey("tiles"), .answer, work: { _ in
+            self.scheduler.cancel(key: JobKey("tiles"))
+            finished = Scheduler.fanOut(iterations: 16) { _ in lock.lock(); ran += 1; lock.unlock() }
+            return 1
+        }, land: { _ in XCTFail("a cancelled job never lands") }))
+        executor.runWorker()
+        XCTAssertTrue(token.isCancelled)
+        XCTAssertEqual(ran, 0, "no tile starts once the job is cancelled")
+        XCTAssertEqual(finished, false, "the caller learns its output is partial")
+    }
+
+    /// Nothing may get slower: the helper against the bare `concurrentPerform` it replaced, on the encode's own
+    /// batch shape (one tile a lane), interleaved so load hits both alike. Prints; asserts the encode works.
+    func testFanOutCostsNothingOverTheBareCallOnTheEncodesShape() throws {
+        let width = 2048, height = 1024
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        var seed: UInt32 = 7
+        for i in 0..<bytes.count { seed = seed &* 1664525 &+ 1013904223; bytes[i] = i % 3 == 0 ? UInt8(seed >> 24) : 0 }
+        func ms(_ body: () -> Void) -> Double {
+            let t = CFAbsoluteTimeGetCurrent(); body(); return (CFAbsoluteTimeGetCurrent() - t) * 1000
+        }
+        var bare = [Double](), helper = [Double]()
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        let spin: (Int) -> Void = { n in var x = UInt64(n + 1); for _ in 0..<200_000 { x = x &* 6364136223846793005 &+ 1 }; if x == 0 { print() } }
+        for _ in 0..<5 {
+            bare.append(ms { for _ in 0..<50 { DispatchQueue.concurrentPerform(iterations: cores, execute: spin) } })
+            helper.append(ms { for _ in 0..<50 { Scheduler.fanOut(iterations: cores, spin) } })
+        }
+        var encoded = [Double](), file: Data?
+        for _ in 0..<3 { encoded.append(ms { file = BakeFile.encode(bgra: bytes, width: width, height: height, digest: Data(count: 32)) }) }
+        XCTAssertNotNil(file)
+        print("FANOUT | 50 batches of \(cores) tiles, median ms: bare \(bare.sorted()[2]) helper \(helper.sorted()[2]) | BakeFile.encode 2048x1024 ms: \(encoded.map { Int($0) })")
+    }
+
     // MARK: - R1 producers on the scheduler (S3a): LatestWins' lane and the serial group
 
     /// A latest-wins lane of `group` whose work appends its name to `ran` and whose landing to `landed`.

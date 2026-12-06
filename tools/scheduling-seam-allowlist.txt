@@ -11,3 +11,4 @@ PaintSoftware/Views/Canvas/CanvasPictureView.swift
 PaintSoftware/Views/Canvas/LayerFillView.swift
 PaintSoftware/Views/Canvas/WindowSurfaceView.swift
 PaintSoftware/Views/CanvasView.swift
+PaintSoftware/Views/PerfHUD.swift

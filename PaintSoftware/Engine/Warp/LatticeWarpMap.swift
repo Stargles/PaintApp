@@ -44,7 +44,7 @@ nonisolated enum LatticeWarpMap {
         let minY = Int(rect.minY), height = Int(rect.height)
         let bandHeight = 32
         let bands = (height + bandHeight - 1) / bandHeight
-        DispatchQueue.concurrentPerform(iterations: bands) { band in
+        let finished = Scheduler.fanOut(iterations: bands) { band in
             let y0 = minY + band * bandHeight, y1 = min(minY + height, y0 + bandHeight)
             for cell in cells where cell.box.maxY > CGFloat(y0) && cell.box.minY < CGFloat(y1) {
                 let col = cell.index % rest.cols, row = cell.index / rest.cols
@@ -71,6 +71,6 @@ nonisolated enum LatticeWarpMap {
                 }
             }
         }
-        return map
+        return finished ? map : nil
     }
 }

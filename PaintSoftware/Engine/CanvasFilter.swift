@@ -379,8 +379,8 @@ nonisolated enum CanvasFilter {
         let stride = cg.bytesPerRow
         let source = UInt(bitPattern: bytes), sourceStride = image.bytesPerRow
         let imageWidth = image.width, imageHeight = image.height
-        withExtendedLifetime(data) {
-            DispatchQueue.concurrentPerform(iterations: bands.count) { index in
+        let finished = withExtendedLifetime(data) {
+            Scheduler.fanOut(iterations: bands.count) { index in
                 let band = bands[index]
                 let out = UnsafeMutablePointer<UInt8>(bitPattern: destination)!
                 let from = UnsafePointer<UInt8>(bitPattern: source)!
@@ -410,7 +410,7 @@ nonisolated enum CanvasFilter {
                                        over ? 1 : 0)
             }
         }
-        return true
+        return finished
     }
 
     /// Whether `cg`'s pixels are laid out as `format` names (alpha placement and byte order).
