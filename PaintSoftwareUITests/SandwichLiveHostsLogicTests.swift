@@ -164,23 +164,24 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
     /// above it until the bake landed: the cut went over the hosts for an effect nobody could see.
     func testAHiddenEffectOrBlendAboveKeepsTheHostsBetweenTheHalves() throws {
         let s = guideStack()
-        s.manager.addValueLayer(effect: .brightnessContrast(.init(brightness: 1.2, contrast: 1.5)))
-        let effect = s.manager.currentLayerIndex
-        s.manager.currentLayerIndex = s.drawing
+        // By name: a layer added over the drawing moves the guide above it up one row.
+        let index = { (name: String) throws -> Int in try XCTUnwrap(s.manager.layers.firstIndex { $0.name == name }, name) }
+        s.manager.addValueLayer(effect: .brightnessContrast(.init(brightness: 1.2, contrast: 1.5)), name: "grade")
+        s.manager.currentLayerIndex = try index("drawing")
         XCTAssertFalse(sitsBetween(s), "PREMISE: a shown effect above sends the hosts over")
-        s.manager.toggleLayerVisibility(layerIndex: effect)
+        s.manager.toggleLayerVisibility(layerIndex: try index("grade"))
         XCTAssertTrue(sitsBetween(s), "a hidden effect above grades nothing")
 
-        s.manager.setLayerBlendMode(layerIndex: s.above, to: .multiply)
+        s.manager.setLayerBlendMode(layerIndex: try index("guide above"), to: .multiply)
         XCTAssertFalse(sitsBetween(s), "PREMISE: a shown blend above sends the hosts over")
-        s.manager.toggleLayerVisibility(layerIndex: s.above)
+        s.manager.toggleLayerVisibility(layerIndex: try index("guide above"))
         XCTAssertTrue(sitsBetween(s), "a hidden blend above blends nothing")
 
         // A hidden folder gates its subtree: a blend inside it blends nothing either.
-        s.manager.toggleLayerVisibility(layerIndex: s.above)
+        s.manager.toggleLayerVisibility(layerIndex: try index("guide above"))
         let folder = try XCTUnwrap(s.manager.addFolder(name: "Shut"))
-        s.manager.layers[s.above].parentFolderID = folder
-        s.manager.currentLayerIndex = s.drawing
+        s.manager.layers[try index("guide above")].parentFolderID = folder
+        s.manager.currentLayerIndex = try index("drawing")
         XCTAssertFalse(sitsBetween(s), "PREMISE: a blend inside a shown folder above sends the hosts over")
         s.manager.toggleFolderVisibility(folder)
         XCTAssertTrue(sitsBetween(s), "a blend inside a hidden folder blends nothing")

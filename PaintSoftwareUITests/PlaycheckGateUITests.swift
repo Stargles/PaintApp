@@ -239,6 +239,33 @@ final class PlaycheckGateUITests: PaintUITestCase {
                        "an effect's mask is resolved off the main thread — last at \(readField(app, "maskMainAt:"))")
         phase(app, "effect on and off")
 
+        // TODO 190: a layer's eye is an answer. Hiding a layer the bake has never drawn that way is shown by
+        // the live pair (R1) rather than left to the bake, and the pair walks each layer's picture at most
+        // once — the owner's hide took 10 s while one pair walked the same layers again for every strip.
+        openLayerPanel(app)
+        let eye = app.buttons["layerPanel.row.2.visibility"]
+        XCTAssertTrue(eye.waitForExistence(timeout: 5), "setup: layer 3's eye")
+        let walksBefore = readField(app, "walks:"), rebuildsBefore = Int(readField(app, "rebuilds:")) ?? 0
+        eye.tap()
+        let hiddenAt = Date()
+        let hideSettled = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settledBars, object: nil)],
+                                         timeout: 30) == .completed
+        let pairWalks = { (field: String) -> Int in
+            let counts = field.split(separator: ",").compactMap { Int($0) }
+            return counts.count > 2 ? counts[2] : 0
+        }
+        let walked = pairWalks(readField(app, "walks:")) - pairWalks(walksBefore)
+        let pairs = (Int(readField(app, "rebuilds:")) ?? 0) - rebuildsBefore
+        print(String(format: "PLAYCHECK hide: bars %@ in %.1f s, %d pairs walked %d layer pictures — walks %@ -> %@",
+                     hideSettled ? "settled" : "NOT settled", Date().timeIntervalSince(hiddenAt), pairs, walked,
+                     walksBefore, readField(app, "walks:")))
+        XCTAssertGreaterThan(pairs, 0, "a hidden layer is answered by the live pair, not left to the bake")
+        XCTAssertLessThanOrEqual(walked, OwnersScene.layers,
+                                 "the live pair walked \(walked) layer pictures for one hide of \(OwnersScene.layers) layers")
+        eye.tap()
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settledBars, object: nil)], timeout: 30)
+        phase(app, "hide and show a layer")
+
         // TODO.md queue (13): nothing in the routine may raise a notice but an undo's own report.
         let notices = readField(app, "notices:").split(separator: ";").map(String.init)
             .filter { $0 != "none" && !$0.hasPrefix("historyUndo=") && !$0.hasPrefix("historyRedo=") }

@@ -408,6 +408,15 @@ final class SchedulerLogicTests: XCTestCase {
             executor.onStart = { [unowned self] jobClass in
                 if jobClass == .later { XCTAssertFalse(self.scheduler.touchHeld, "no R3 starts with a touch down") }
             }
+            // A later job parks at its checkpoint while an answer waits or runs (TODO 190). On a machine
+            // the answer runs on its own worker meanwhile; here workers run one at a time, so the parked
+            // one runs the answers — without this the storm spun forever on the first parked bake.
+            executor.onPark = { [unowned self] in
+                if let index = self.executor.workers.firstIndex(where: { $0.jobClass == .answer }) {
+                    self.executor.runWorker(index)
+                    self.executor.drainMain()
+                }
+            }
             for _ in 0..<2000 {
                 switch random.next() % 6 {
                 case 0, 1:
