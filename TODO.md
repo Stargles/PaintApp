@@ -65,6 +65,19 @@ stack rule as Move over Select, delete its bespoke chrome and placement code, ca
 Paths (TODO 40). This supersedes `InterpolateBar`'s Nov layout note "pinned directly above the animation timeline".
 After TODO 40's R8 engine work merges (same area).
 
+**Owner, Dec 6 — TODO 192, cheaper compositing and baking:** *"it takes a lot of effort to build every single pixel on
+every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
+also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
+or certian transformations of the previous bake, maybe other frames, or simply optimizing the effects. I bet you can find
+a bunch of cheap wins."* His examples: a moving object over an otherwise still scene — keep the still scene and render
+only the mover per frame; an area that does not change between two frames is not rendered or stored twice. Disk for
+speed is the agent's call: the bake cache is temporary, but several GB on the iPad matters. *"And if there are other
+performance easy wins elsewhere you can work on them too. Just remember solid clean no bloat architecture is a
+priority."* Already built (RENDER.md): content-addressed frame store, so a hold is one file; a 512 MiB store ceiling;
+the live pair keeps below/above for the active layer. Step 1: a measured survey (where a bake's and an edit's time goes on
+a Test1-shaped scene), ranked into PERFORMANCE.md with a parallel/wait verdict per win; code that touches the baker or
+compositor sits on TODO 190's merge and passes the timed sweep (bar 7).
+
 **Remaining work, in the recommended order** (triaged Dec 3 against `main` `f7ad475d`; small ≈ one worker pass,
 medium ≈ a day of workers, large ≈ several):
 - In flight: **18** scheduler/memory — merged `d540267e` + fix `a98c7afe`, iPad A/B passes; the full suite (Dec 5, `6bb6cf30`) found one regression of its own (stepping over hidden layers, `39543536`), fixed Dec 5 (`3041fb78`: a hidden active layer gets no live picture); installed on the iPad Dec 5 (`c7cbdde9`); the owner's first minute found TODO 190 (hide = 11 s); **40** steps 1–6 merged; **11** L1–L3 and **12** P1–P2, P4 merged; landing fix merged (35's last red); **20** layer order re-opened under 190.
