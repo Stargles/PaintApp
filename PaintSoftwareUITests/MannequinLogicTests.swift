@@ -153,20 +153,20 @@ final class MannequinLogicTests: XCTestCase {
     /// and they match the pins below — a change to any builder must bump `Mannequin.geometryVersion` (the
     /// picture identity names the mesh by it, §2 ruling 4) and re-pin.
     func testMeshBytesArePinnedToTheGeometryVersion() {
-        XCTAssertEqual(M.geometryVersion, 1, "re-pin the hashes below for the new version")
+        XCTAssertEqual(M.geometryVersion, 2, "re-pin the hashes below for the new version")
         let pins: [String: String] = [
-            "man.wooden": "bc36b53575736f3bc167debe769c939b",
-            "man.smooth": "35444f6d13dc65abb15ce0a8bd7b9992",
-            "man.blocks": "7b36ea322ffa6204f613d6b081035643",
-            "woman.wooden": "e5ba30ae9afd55152939358220312a3c",
-            "woman.smooth": "5de38618fc36e8911a50efab6f79280e",
-            "woman.blocks": "e94d95d3d3f145d082432f46cd8f9382",
-            "child.wooden": "d29ce24c5b6d5da1297e000b3d75e5d4",
-            "child.smooth": "acecd6259eb35c62e3ec0711536b1994",
-            "child.blocks": "3af0af1e497848b6d039a39f45fef5d9",
-            "stylised.wooden": "b503634cfb73e0b90d12a34e8ea21940",
-            "stylised.smooth": "c0ab52e374432a6a9fc44ddd4f841ecc",
-            "stylised.blocks": "2a9f012d17f1a2a0b7019acc285e0f47",
+            "man.wooden": "e6558e33896f2fbf3e4d368e582706ff",
+            "man.smooth": "ade000b19b346be52859431872dc6efa",
+            "man.blocks": "7698ca736871385149641243d3540dbb",
+            "woman.wooden": "76a4c516a894aada24390ea07d675f7d",
+            "woman.smooth": "173c30bd7d187c293e2ca58b8416ac7b",
+            "woman.blocks": "bbe1349ad5f3d57b9b1659f7a9a07942",
+            "child.wooden": "06bd805a5e857c8c5c592be84d853ced",
+            "child.smooth": "282321e1f1530f1e7a05343e47de4f91",
+            "child.blocks": "63162cbe3a4d52f76fd233a179350b71",
+            "stylised.wooden": "b35ff12c050ab968cddb201da2f83919",
+            "stylised.smooth": "09e9b7332c4a0bb0da3378ad28a1ce5d",
+            "stylised.blocks": "7e034c75e60c8c87777de8d1c18014b3",
         ]
         for body in M.Body.allCases {
             for look in M.Look.allCases {
@@ -175,7 +175,7 @@ final class MannequinLogicTests: XCTestCase {
                 XCTAssertEqual(first, pins["\(body).\(look)"], "\(body) \(look): bump geometryVersion and re-pin")
             }
         }
-        XCTAssertEqual(M.meshID(.man, .wooden).rawValue, "mannequin.man.wooden.g1")
+        XCTAssertEqual(M.meshID(.man, .wooden).rawValue, "mannequin.man.wooden.g2")
     }
 
     private func hash(_ mesh: E.Mesh) -> String {

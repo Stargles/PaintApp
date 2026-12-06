@@ -17,7 +17,7 @@ nonisolated enum Hand {
     /// Bumped whenever the hand's triangles change: a standalone hand's mesh id carries it. The figure's
     /// hands are the same parts, so such a change moves the mannequin's mesh bytes too, and
     /// `MannequinLogicTests` asks for `Mannequin.geometryVersion` to be bumped with it.
-    static let geometryVersion = 1
+    static let geometryVersion = 2
 }
 
 nonisolated extension Hand {
@@ -26,10 +26,11 @@ nonisolated extension Hand {
         case thumb, index, middle, ring, little
 
         /// Across the palm toward the thumb (+) in palm widths, the knuckle's distance down the palm, and
-        /// the finger's length, both as a share of the hand's `palm` and `finger`.
+        /// the finger's length, both as a share of the hand's `palm` and `finger`. The thumb's "knuckle" is
+        /// its root by the wrist, inside the palm's thumb side, and its segments are `thumbSegments`.
         var layout: (across: Float, knuckle: Float, length: Float) {
             switch self {
-            case .thumb: return (0.45, 0.2, 0.85)
+            case .thumb: return (0.3, 0.1, 1)
             case .index: return (0.375, 0.97, 0.93)
             case .middle: return (0.125, 1, 1)
             case .ring: return (-0.125, 0.97, 0.95)
@@ -39,6 +40,10 @@ nonisolated extension Hand {
 
         /// Each segment's share of the finger: proximal, intermediate, distal.
         static let segments: [Float] = [0.45, 0.3, 0.25]
+
+        /// The thumb's metacarpal and two phalanges as shares of the palm (a Loomis hand): laid along the
+        /// palm from its root by the wrist, its tip comes to the index finger's knuckle.
+        static let thumbSegments: [Float] = [0.42, 0.3, 0.24]
     }
 
     /// A hand's size, in units of `unit` metres (a body's head height, so a hand scales with its body).
@@ -73,10 +78,12 @@ nonisolated extension Hand {
             let l = finger.layout
             var at: Vec3, direction: Vec3, toward: Vec3, lengths: [Float], boxes: [Engine3D.LimitBox]
             if finger == .thumb {
-                at = wrist + v(-s * 0.3 * d.palmThickness, -d.palm * l.knuckle, l.across * d.palmWidth)
-                direction = Engine3D.normalize(Vec3(-s * 0.12, -0.88, 0.42))
-                toward = Vec3(-s * 0.8, 0, -0.6)
-                lengths = [0.55 * d.palm, 0.5 * d.finger * l.length, 0.4 * d.finger * l.length]
+                // Rooted low on the palm's thumb side, in front of it; turned 30° palmward off the palm's
+                // plane and 30° out from the index. It bends across the palm toward the little finger.
+                at = wrist + v(-s * 0.35 * d.palmThickness, -d.palm * l.knuckle, l.across * d.palmWidth)
+                direction = Engine3D.normalize(Vec3(-s * 0.5, -0.75, 0.45))
+                toward = Vec3(s * 0.3, 0, -1)
+                lengths = Finger.thumbSegments.map { $0 * d.palm }
                 boxes = [limits((-20, 50), (-30, 30), nil, m), limits((0, 60), nil, nil, false),
                          limits((-10, 80), nil, nil, false)]
             } else {
@@ -114,21 +121,22 @@ nonisolated extension Hand {
             switch preset {
             case .open: self.init(thumb: 0, index: 0, middle: 0, ring: 0, little: 0, spread: 0.6)
             case .relaxed: self.init(thumb: 0.25, index: 0.22, middle: 0.3, ring: 0.36, little: 0.42, spread: 0.15)
-            case .fist: self.init(thumb: 0.85, index: 1, middle: 1, ring: 1, little: 1, spread: 0)
-            case .point: self.init(thumb: 0.7, index: 0, middle: 1, ring: 1, little: 1, spread: 0)
-            case .grip: self.init(thumb: 0.45, index: 0.6, middle: 0.6, ring: 0.6, little: 0.6, spread: 0.1)
+            case .fist: self.init(thumb: 1, index: 1, middle: 1, ring: 1, little: 1, spread: 0)
+            case .point: self.init(thumb: 1, index: 0, middle: 1, ring: 1, little: 1, spread: 0)
+            case .grip: self.init(thumb: 0.6, index: 0.6, middle: 0.6, ring: 0.6, little: 0.6, spread: 0.1)
             }
         }
 
         /// Each finger joint's angles on `side`. A finger curls at all three joints together, the last
-        /// joint ⅔ of the middle one as real fingers do (§8); the thumb across its base.
+        /// joint ⅔ of the middle one as real fingers do (§8). The thumb swings in at its base and bends at
+        /// both its joints: fully curled it lies over the index and middle fingers' middle segments.
         func angles(_ side: Side) -> [String: Angles] {
             var a = [String: Angles]()
             for finger in Finger.allCases {
                 let c = min(max(curl[finger] ?? 0, 0), 1)
                 let joints: [Angles]
                 if finger == .thumb {
-                    joints = [Angles(bend: 35 * c, side: 15 * c), Angles(bend: 45 * c), Angles(bend: 30 * c)]
+                    joints = [Angles(side: 25 * c), Angles(bend: 60 * c), Angles(bend: 60 * c)]
                 } else {
                     let fan: Float = [.index: 1, .middle: 0.25, .ring: -0.5, .little: -1][finger]!
                     joints = [Angles(bend: 85 * c, side: 15 * fan * spread), Angles(bend: 100 * c), Angles(bend: 100 * c * 2 / 3)]
@@ -197,13 +205,19 @@ nonisolated extension Content3D.PartBuilder {
         for finger in Hand.Finger.allCases {
             for segment in 1...3 {
                 let joint = Hand.joint(finger, segment, side)
-                let thick: Float = (finger == .thumb ? [1.55, 1.2, 1.05] : [1, 0.92, 0.84])[segment - 1]
+                // The thumb's metacarpal is the fat wedge of the ball of the thumb, narrowing into it.
+                let thick: Float = (finger == .thumb ? [blocky ? 1.6 : 2.0, 1.3, 1.15] : [1, 0.92, 0.84])[segment - 1]
                     * (finger == .little ? 0.86 : 1) * d.fingerRadius
+                let taper: Float = finger == .thumb && segment == 1 ? 0.6 : 0.92
                 if blocky {
                     let length = Engine3D.length(end(joint) - origin(joint)) / h
                     block(joint, centre: Vec3(0, length / 2, 0), half: Vec3(thick, length / 2 + thick * 0.3, thick))
                 } else {
-                    limb(joint, origin(joint), end(joint), thick, thick * 0.92, segments: 10)
+                    // Each segment overlaps the next by most of its radius, so a finger reads as one piece
+                    // with knuckles, not a chain of beads; the tip ends where the bone does.
+                    let a = origin(joint), b = end(joint), along = Engine3D.normalize(b - a)
+                    limb(joint, a - along * (0.8 * thick * h), b + along * (segment == 3 ? 0 : 0.8 * thick * taper * h),
+                         thick, thick * taper, segments: 10)
                 }
             }
         }

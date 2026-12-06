@@ -208,7 +208,7 @@ struct Figure3DPictures {
     }
 
     /// FIGURE_3D H1: each preset (§5.3, owner Q7) on a left hand standing alone — smooth and blocks side
-    /// by side, seen from the palm side and a little from the thumb — then the man's own hands in it, close
+    /// by side, seen from the thumb side and a little from the palm — then the man's own hands in it, close
     /// up, so the figure is seen to hold the same hand.
     static func handPresets(_ folder: URL) throws {
         typealias E = Engine3D
@@ -222,10 +222,11 @@ struct Figure3DPictures {
         for preset in Hand.Preset.allCases {
             let shape = Hand.Shape(preset)
             var nodes = lights
-            nodes.append(E.Node(id: E.NodeID("cam"), camera: E.Camera(pivot: E.Vec3(0, -0.1, 0), yaw: -70, pitch: 8, distance: 0.8, lens: 50)))
+            let yaw: Float = -40, across = E.Vec3(cos(yaw * .pi / 180), 0, -sin(yaw * .pi / 180))
+            nodes.append(E.Node(id: E.NodeID("cam"), camera: E.Camera(pivot: E.Vec3(0, -0.1, 0), yaw: yaw, pitch: 8, distance: 0.8, lens: 50)))
             for (k, blocky) in [false, true].enumerated() {
                 nodes.append(Hand.node(E.NodeID("hand\(k)"), size, .left, shape: shape, blocky: blocky, material: material,
-                                       placement: E.Placement(position: E.Vec3(0, 0, k == 0 ? -0.09 : 0.09))))
+                                       placement: E.Placement(position: across * (k == 0 ? -0.1 : 0.1))))
             }
             let scene = E.Scene(nodes: nodes, camera: E.NodeID("cam"))
             let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)

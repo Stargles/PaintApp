@@ -98,6 +98,85 @@ final class HandLogicTests: XCTestCase {
         }
     }
 
+    // MARK: Proportions
+
+    /// Each joint's bone, from its origin to its end, for a hand in `shape`.
+    private func bones(_ d: Hand.Dimensions, _ side: Hand.Side, _ shape: Hand.Shape) -> [String: (E.Vec3, E.Vec3)] {
+        let skeleton = Hand.skeleton(d, side)
+        let model = posed(skeleton, shape.angles(side))
+        var bones = [String: (E.Vec3, E.Vec3)]()
+        for spec in Hand.layout(d, side, wrist: .zero, parent: nil) {
+            let length = E.length(spec.end - spec.frame.transformPoint(.zero))
+            bones[spec.name] = (model[spec.name]!.transformPoint(.zero), model[spec.name]!.transformPoint(E.Vec3(0, length, 0)))
+        }
+        return bones
+    }
+
+    private func distance(_ p: E.Vec3, _ bone: (E.Vec3, E.Vec3)) -> Float {
+        let ab = bone.1 - bone.0
+        let t = max(0, min(1, E.dot(p - bone.0, ab) / E.dot(ab, ab)))
+        return E.length(p - (bone.0 + t * ab))
+    }
+
+    /// A Loomis hand on every body: the middle finger about as long as the palm; the thumb rooted low on
+    /// the palm's thumb side by the wrist, turned 25–45° palmward off the palm's plane, and long enough to
+    /// lay its tip at the index finger's knuckle.
+    func testEveryBodyHasALoomisHand() {
+        for body in Mannequin.Body.allCases {
+            let d = body.proportions.hand, h = d.unit
+            for side in Hand.Side.allCases {
+                let rest = bones(d, side, Hand.Shape(thumb: 0, index: 0, middle: 0, ring: 0, little: 0, spread: 0))
+                let middle = (1...3).map { k in rest[Hand.joint(.middle, k, side)]! }.map { E.length($0.1 - $0.0) }.reduce(0, +)
+                XCTAssertTrue((0.95...1.1).contains(middle / (d.palm * h)), "\(body) \(side): middle finger / palm \(middle / (d.palm * h))")
+                let root = rest[Hand.joint(.thumb, 1, side)]!.0
+                XCTAssertLessThan(-root.y, 0.15 * d.palm * h, "\(body) \(side): the thumb roots by the wrist")
+                XCTAssertGreaterThan(root.z, 0, "\(body) \(side): on the thumb side")
+                XCTAssertGreaterThan(-side.sign * root.x, 0, "\(body) \(side): in front of the palm")
+                let direction = E.normalize(rest[Hand.joint(.thumb, 1, side)]!.1 - root)
+                let offPlane = asin(-side.sign * direction.x) * 180 / .pi
+                XCTAssertTrue((25...45).contains(offPlane), "\(body) \(side): the thumb \(offPlane)° off the palm's plane")
+                let thumb = (1...3).map { k in rest[Hand.joint(.thumb, k, side)]! }.map { E.length($0.1 - $0.0) }.reduce(0, +)
+                let knuckle = -rest[Hand.joint(.index, 1, side)]!.0.y
+                XCTAssertTrue((0.95...1.15).contains((-root.y + thumb) / knuckle), "\(body) \(side): laid along the palm the thumb reaches \((-root.y + thumb) / knuckle) of the index knuckle")
+            }
+        }
+    }
+
+    /// A fist and a point close the thumb over the curled fingers' middle segments, its pad and tip
+    /// touching them (the two radii, 1.15 + 0.92 finger radii, apart); a grip holds it just beside the
+    /// index finger. The thumb never passes through the palm or a finger.
+    func testTheThumbClosesOverTheFingers() {
+        let h = size.unit, radius = size.fingerRadius * h
+        let cases: [(Hand.Preset, [Hand.Finger], [Int], ClosedRange<Float>)] = [
+            (.fist, [.index, .middle], [2], 1.8...2.6), (.point, [.middle], [2], 1.8...2.6), (.grip, [.index], [2, 3], 2...3.2)]
+        for side in Hand.Side.allCases {
+            for (preset, fingers, segments, touching) in cases {
+                let bone = bones(size, side, Hand.Shape(preset))
+                let distal = bone[Hand.joint(.thumb, 3, side)]!
+                let targets = fingers.flatMap { f in segments.map { bone[Hand.joint(f, $0, side)]! } }
+                for (name, point) in [("pad", distal.0 + 0.6 * (distal.1 - distal.0)), ("tip", distal.1)] {
+                    let gap = targets.map { distance(point, $0) }.min()!
+                    XCTAssertTrue(touching.contains(gap / radius), "\(preset) \(side): the thumb's \(name) \(gap / radius) finger radii from the fingers")
+                }
+                for k in 2...3 {
+                    let (a, b) = bone[Hand.joint(.thumb, k, side)]!
+                    for t in stride(from: Float(0), through: 1, by: 0.25) {
+                        let p = a + t * (b - a)
+                        let inPalm = abs(p.x) < size.palmThickness * h / 2 + radius && p.y < -0.02 * h && p.y > -size.palm * h
+                            && abs(p.z) < size.palmWidth * h / 2
+                        XCTAssertFalse(inPalm, "\(preset) \(side): the thumb passes through the palm")
+                        for finger in Hand.Finger.allCases where finger != .thumb {
+                            for j in 1...3 {
+                                XCTAssertGreaterThan(distance(p, bone[Hand.joint(finger, j, side)]!), 1.5 * radius,
+                                                     "\(preset) \(side): the thumb passes through \(finger)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Presets
 
     /// Every preset, and both ends of every curl slider, names the hand's joints and sits inside every
@@ -211,9 +290,9 @@ final class HandLogicTests: XCTestCase {
     /// side, shape and `Hand.geometryVersion` — they repeat and match the pins — and its id moves with
     /// each of them.
     func testTheMeshIsRigidOnTheHandAndPinned() throws {
-        XCTAssertEqual(Hand.geometryVersion, 1, "re-pin the hashes below for the new version")
-        let pins = ["L.smooth": "d79932e1b9c644601b610e20a9cbdb9d", "R.smooth": "fd2bd4784add0b63c0637e73e17f8523",
-                    "L.blocks": "e129c6b122483f9fe6e6ea300c5e712e", "R.blocks": "edf92f860598218abcf42727f4455032"]
+        XCTAssertEqual(Hand.geometryVersion, 2, "re-pin the hashes below for the new version")
+        let pins = ["L.smooth": "d84519b9b4465768de64388bd81878dd", "R.smooth": "e69ae9db83e868348625c4d2efe84820",
+                    "L.blocks": "dfecaabe1db941ffb25fc9be3db7fa2e", "R.blocks": "279e09d3f9e3cc79497074d8a7b89882"]
         var ids = Set<String>()
         for side in Hand.Side.allCases {
             for blocky in [false, true] {
@@ -232,7 +311,7 @@ final class HandLogicTests: XCTestCase {
         scaled.unit *= 1.1
         ids.insert(Hand.meshID(scaled, .left, blocky: false).rawValue)
         XCTAssertEqual(ids.count, 6, "side, shape, size and scale each name a different mesh")
-        XCTAssertTrue(Hand.meshID(size, .left, blocky: false).rawValue.hasSuffix(".g1"))
+        XCTAssertTrue(Hand.meshID(size, .left, blocky: false).rawValue.hasSuffix(".g2"))
     }
 
     private func hash(_ mesh: E.Mesh) -> String {

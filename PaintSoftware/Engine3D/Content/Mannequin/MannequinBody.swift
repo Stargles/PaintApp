@@ -12,7 +12,7 @@ nonisolated enum Mannequin {
 
     /// Bumped whenever any builder's triangles change: it is part of every mesh's id, so the picture
     /// identity (§2 ruling 4) moves with the geometry. `MannequinLogicTests` pins each mesh's bytes to it.
-    static let geometryVersion = 1
+    static let geometryVersion = 2
 }
 
 nonisolated extension Mannequin {
@@ -69,7 +69,7 @@ nonisolated extension Mannequin {
             pelvisToSpine: 0.45, spineToChest: 0.8, chestToNeck: 1.25, neckToHead: 0.35,
             ankleHeight: 0.32, thighShare: 0.52, footLength: 1.1,
             hipHalfWidth: 0.4, shoulderHalfWidth: 0.86, shoulderDrop: 0.28,
-            upperArm: 1.38, forearm: 1.15, palm: 0.46, finger: 0.4,
+            upperArm: 1.38, forearm: 1.15, palm: 0.43, finger: 0.43,
             palmWidth: 0.38, palmThickness: 0.13, fingerRadius: 0.042,
             chestHalfWidth: 0.62, chestDepth: 0.44, waistHalfWidth: 0.5, waistDepth: 0.36,
             pelvisHalfWidth: 0.6, pelvisDepth: 0.4,
@@ -83,7 +83,7 @@ nonisolated extension Mannequin {
             p.headWidth = 0.66
             p.footLength = 1.02
             p.hipHalfWidth = 0.44; p.shoulderHalfWidth = 0.76
-            p.upperArm = 1.34; p.forearm = 1.1; p.palm = 0.43; p.finger = 0.38
+            p.upperArm = 1.34; p.forearm = 1.1; p.palm = 0.4; p.finger = 0.41
             p.palmWidth = 0.34; p.fingerRadius = 0.036
             p.chestHalfWidth = 0.55; p.chestDepth = 0.42; p.waistHalfWidth = 0.42; p.waistDepth = 0.32
             p.pelvisHalfWidth = 0.66; p.pelvisDepth = 0.42
@@ -98,7 +98,7 @@ nonisolated extension Mannequin {
             pelvisToSpine: 0.32, spineToChest: 0.55, chestToNeck: 0.82, neckToHead: 0.25,
             ankleHeight: 0.22, thighShare: 0.5, footLength: 0.76,
             hipHalfWidth: 0.33, shoulderHalfWidth: 0.62, shoulderDrop: 0.2,
-            upperArm: 0.92, forearm: 0.76, palm: 0.32, finger: 0.27,
+            upperArm: 0.92, forearm: 0.76, palm: 0.3, finger: 0.29,
             palmWidth: 0.3, palmThickness: 0.11, fingerRadius: 0.034,
             chestHalfWidth: 0.5, chestDepth: 0.4, waistHalfWidth: 0.47, waistDepth: 0.4,
             pelvisHalfWidth: 0.5, pelvisDepth: 0.38,
@@ -111,7 +111,7 @@ nonisolated extension Mannequin {
             pelvisToSpine: 0.38, spineToChest: 0.62, chestToNeck: 0.98, neckToHead: 0.3,
             ankleHeight: 0.26, thighShare: 0.51, footLength: 0.84,
             hipHalfWidth: 0.36, shoulderHalfWidth: 0.68, shoulderDrop: 0.22,
-            upperArm: 1.1, forearm: 0.94, palm: 0.36, finger: 0.31,
+            upperArm: 1.1, forearm: 0.94, palm: 0.33, finger: 0.34,
             palmWidth: 0.29, palmThickness: 0.1, fingerRadius: 0.03,
             chestHalfWidth: 0.5, chestDepth: 0.34, waistHalfWidth: 0.37, waistDepth: 0.28,
             pelvisHalfWidth: 0.5, pelvisDepth: 0.34,
