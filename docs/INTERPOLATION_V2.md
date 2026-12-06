@@ -724,5 +724,9 @@ more by *t* than its share of the keys' difference, the turned ball aligned turn
 sides (origin/main crossed them, +94 → −56 px), the cube's edges matched whole with every end within 1 % of the canvas
 of other ink at ½ (origin/main 2.7 %). Open: the bench arm's two fingers still trade partners at 1024 (as on
 origin/main); the sketchy fixture cube scores 12.8 px against 11.7 (two top edges swap on a 0.05 cost difference).
-COSTS_PLACEHOLDER
+Cost (MEASURED Dec 6, `InbetweenScrubBench`, iPad simulator on the Mac, Release, best of two passes, origin/main's
+engine → R8): engine build ball 10.4 → 14.2 ms, ball moved 10.9 → 14.7, ball turned 10.3 → 15.0, cube 35.4 → 47.3,
+arm 10.1 → 15.1, face 19.0 → 28.1 (1.33–1.50×); 100 strokes a key 428 → 485 ms, 1,000 strokes 6.4 → 7.3 s (1.13×).
+A scrub step is unchanged: engine frame 0.03–0.08 ms, mint on main 0.012–0.019 ms (0.013–0.015 before). In Debug
+the fit is relatively dearer (ball 337 → 686 ms). The fit's cost is the rough turn scan (`turnSteps`).
 

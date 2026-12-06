@@ -129,13 +129,17 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    in the app calls it yet. **Steps 3–5 merged Dec 5 (`622ec781`)**: one display list with per-sample opacity; Generate
    and Reproject are cancellable off-main jobs; groups, grouping, tier 0, old guide strokes, the lattice track and
    Liquify at *t* removed (R6, LIQUIFY.md §1); local edits ride the nearest matched sample. Arm fix: `RigidInk.repairStill`
-   kept only the still half of a matched line. **Step 6 (guides, R4) merged Dec 5 (`1a6a4dce`)**; owner: a guide steers every in-between of its span (as built), and the button becomes **"Path"** ("Clear Paths") — to do with the 2048² outline drop (BUGS.md) before step 8;: the bar's
+   kept only the still half of a matched line. **Step 6 (guides, R4) merged Dec 5 (`1a6a4dce`)**; owner: a guide steers every in-between of its span (as built), and the button becomes **"Path"** ("Clear Paths") — to do before step 8;: the bar's
    Guide button arms a drag on the canvas from the object in key A to where it lands; the pen's timestamps are the timing;
    the guide belongs to the span (both keys), drawn dashed teal; saved, undoable, recorded; Clear Guides. Guide cost
    (MEASURED, iPad simulator on the Mac, Debug, ball/cube/arm): engine build +0–3 % (ball 334→335 ms), engine frame
    +0.03–0.2 ms, a drawn guide's rebuild 0.27–1.0 s off main with ≤ 0.7 ms on it, a guided scrub step 0.03 ms on main and
    2.4–4.0 ms off it. **Owner to confirm**: the Guide button and its tool swap, per-span guides, no guide editing, Clear
-   Guides. BUGS: on a 2048 canvas the engine drops a closed outline from every in-between. **Next: step 8** (polish from
+   Guides. **R8 (rigid first) built on `tmp/dec5-rigid`, Dec 5**: each piece is laid onto key C turned and moved before
+   lines are matched (INTERPOLATION_V2 §12 R8 as built); the ball is closed and round at every *t* at 1024–5000 (the 2048
+   drop is fixed), the eyes keep their sides, the cube's corners stay joined; 7 `InbetweenRigidLogicTests`, mutation-
+   checked; Generate 1.33–1.50× origin/main on the bench scenes in Release (ball 10.4 → 14.2 ms), scrub unchanged
+   (MEASURED). Open: the bench arm's fingers trade partners at 1024 (as before). **Next: step 8** (polish from
    the owner's iPad test).
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
