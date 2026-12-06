@@ -137,8 +137,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
-   features are mature though."* This reverses the Dec 4 refusal (LIQUIFY.md §1) once 11 and 12 are done; until then the
-   refusal stands. Open at design time: the correction has to be kept somewhere to survive re-evaluation (against the
+   features are mature though."* And: *"on dec 4 i meant on inbetweens from the other interpolation"* — the Dec 4 refusal
+   (LIQUIFY.md §1) was about the old engine's in-betweens; this is wanted for the new engine once 11 and 12 are done;
+   until it is built the app keeps refusing. Open at design time: the correction has to be kept somewhere to survive re-evaluation (against the
    Dec 4 "never add data" ruling) and has to ride the motion when a key changes, as local edits do (step 5).
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
    `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer

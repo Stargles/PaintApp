@@ -367,7 +367,7 @@ engine needs nothing new in the scene:
   through a lattice).
 - **Not kept: Liquify at *t*.** The owner ruled (Dec 4, LIQUIFY.md §1) that Liquify is not allowed on
   in-betweens; Liquify L2 refuses it (`.cannotLiquifyDerivedFrame`). The artist liquifies the keys.
-  (Owner, Dec 6: he wants Liquify and Puppet on unbaked in-betweens later — TODO 40, once TODO 11 and 12 are mature. Until that step is designed, the refusal stands.)
+  (Owner, Dec 6: the Dec 4 refusal was meant for the **old** engine's in-betweens (lattice + ARAP, VECTOR_INTERPOLATION.md, removed). He wants Liquify and Puppet on the new engine's unbaked in-betweens — TODO 40, once TODO 11 and 12 are mature. Until that step is built, the app keeps refusing.)
 
 ### 4.4 How scrub stays near real time (SCHEDULER.md)
 
