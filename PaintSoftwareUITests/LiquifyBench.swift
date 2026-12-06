@@ -86,6 +86,15 @@ final class LiquifyBench: XCTestCase {
                         takes.append(CACurrentMediaTime() - start)
                     }
                 }
+                // The map alone: a lift cancelled at its first checkpoint, before the flatten. The flatten and one tile
+                // are what the cancel after the first tile adds to it.
+                var mapOnly = 0.0
+                autoreleasepool {
+                    let start = CACurrentMediaTime()
+                    let outcome = snapshot.liquified(by: field, isCancelled: { true })
+                    mapOnly = CACurrentMediaTime() - start
+                    if case .cancelled = outcome {} else { XCTFail("\(name): a lift cancelled at once answers cancelled") }
+                }
                 var checks = 0, stopped = 0.0
                 autoreleasepool {
                     let start = CACurrentMediaTime()
@@ -94,9 +103,10 @@ final class LiquifyBench: XCTestCase {
                     if case .cancelled = outcome {} else { XCTFail("\(name): a cancelled lift answers cancelled") }
                 }
                 let warm = takes.dropFirst().sorted()
-                print(String(format: "LIQUIFY LIFT 5000 %@ dabs=%d/%d mapRect=%dx%d firstMs=%.1f warmMedianMs=%.1f warmRangeMs=%.1f...%.1f cancelledAfterFirstTileMs=%.1f",
+                print(String(format: "LIQUIFY LIFT 5000 %@ dabs=%d/%d mapRect=%dx%d firstMs=%.1f warmMedianMs=%.1f warmRangeMs=%.1f...%.1f cancelledBeforeFlattenMs=%.1f cancelledAfterFirstTileMs=%.1f",
                              name, count, all.count, Int(tiles.width), Int(tiles.height), takes[0] * 1000,
-                             warm[warm.count / 2] * 1000, warm.first! * 1000, warm.last! * 1000, stopped * 1000))
+                             warm[warm.count / 2] * 1000, warm.first! * 1000, warm.last! * 1000, mapOnly * 1000,
+                             stopped * 1000))
             }
         }
     }

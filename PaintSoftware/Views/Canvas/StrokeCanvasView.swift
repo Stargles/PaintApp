@@ -960,7 +960,9 @@ final class StrokeCanvasView: CanvasPlaneView {
         else {
             surface = WindowSurfaceView(draws: DeferredVectorRender.lane("edit picture"))
             surface.inkLevel = CanvasInk.level(in: self)
-            insertSubview(surface, belowSubview: poseSpace)
+            // Beneath held ink: what that held ink shows older than the edit is cut under the edit's footprint, and a
+            // stroke drawn while a Liquify lift computes is newer than it (`UnlandedInk.displayPlan`'s `heldEdit`).
+            insertSubview(surface, belowSubview: heldInkView)
             heldEditSurface = surface
         }
         let placement = contentPlacement
@@ -1612,9 +1614,8 @@ final class StrokeCanvasView: CanvasPlaneView {
             let local = CGPath(rect: scratch.windowRect, transform: nil)
             covering.append(shown?.footprint ?? poseSpacePose?.mapped(local) ?? local)
         }
-        if let heldEditHole { covering.append(heldEditHole) }
         if let heldDerivationHole { covering.append(heldDerivationHole) }
-        let baseHole = showHeldInk(covering: covering)
+        let baseHole = showHeldInk(covering: covering, heldEdit: heldEditHole)
         // **A timing stroke's trail is drawn by a sibling of this host, never by this view** —
         // KEYFRAMES.md §7 stage 10, and it is the one thing about stage 10 that is not a partition.
         //
@@ -1804,10 +1805,12 @@ final class StrokeCanvasView: CanvasPlaneView {
 
     /// Rebuilds views only when pictures change; a moved live replacement updates their clipping
     /// without replacing their image/surface storage. The common empty case allocates no plan.
-    private func showHeldInk(covering: [CGPath]) -> CGPath? {
+    private func showHeldInk(covering: [CGPath], heldEdit: CGPath?) -> CGPath? {
+        let covering = covering + (heldEdit.map { [$0] } ?? [])
         if unlandedInk.isEmpty, heldInkIDsOnScreen.isEmpty, covering.isEmpty {
             heldInkCoveringPaths = []
             heldInkBaseHole = nil
+            punchHeldEdit(nil)
             return nil
         }
         let ids = unlandedInk.pictures.map(\.id)
@@ -1815,7 +1818,9 @@ final class StrokeCanvasView: CanvasPlaneView {
         let picturesChanged = ids != heldInkIDsOnScreen || contentPlacement != heldInkPlacement
             || level != heldInkLevel
         guard picturesChanged || covering != heldInkCoveringPaths else { return heldInkBaseHole }
-        let plan = unlandedInk.displayPlan(placement: contentPlacement, coveringPaths: covering)
+        let plan = unlandedInk.displayPlan(placement: contentPlacement, coveringPaths: Array(covering.dropLast(heldEdit == nil ? 0 : 1)),
+                                           heldEdit: heldEdit)
+        punchHeldEdit(plan.heldEditHole)
         heldInkIDsOnScreen = ids
         heldInkCoveringPaths = covering
         heldInkPlacement = contentPlacement
@@ -1836,6 +1841,34 @@ final class StrokeCanvasView: CanvasPlaneView {
         for (visible, view) in zip(plan.pictures, heldInkView.subviews) { visible.applyClip(to: view) }
         heldInkView.isHidden = unlandedInk.isEmpty
         return plan.baseHole
+    }
+
+    /// **What is newer than the held edit's picture shows through it**: the live eraser window, and an eraser stroke
+    /// drawn while a Liquify lift computes (owner, Dec 6), are cut out of the Liquify's picture as they are out of the
+    /// base — each draws the removal over its own backdrop, which is that picture.
+    private func punchHeldEdit(_ hole: CGPath?) {
+        guard let surface = heldEditSurface else { return }
+        guard let hole else {
+            if surface.layer.mask != nil { surface.layer.mask = nil }
+            return
+        }
+        // The surface's layer is placed at its window's origin and scaled to it (`WindowSurfaceView.present`); its mask
+        // is in that layer's own space.
+        let layer = surface.layer
+        let toLocal = CGAffineTransform(translationX: -layer.position.x, y: -layer.position.y)
+            .concatenating(layer.affineTransform().inverted())
+        let path = CGMutablePath()
+        path.addRect(layer.bounds)
+        path.addPath(hole, transform: toLocal)
+        let mask = (layer.mask as? CAShapeLayer) ?? {
+            let created = CAShapeLayer()
+            created.fillRule = .evenOdd
+            created.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull()]
+            layer.mask = created
+            return created
+        }()
+        mask.frame = layer.bounds
+        mask.path = path
     }
 
     /// Cuts the union of live and held replacement windows out of the base. The union is already

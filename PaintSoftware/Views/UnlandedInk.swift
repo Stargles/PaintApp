@@ -219,6 +219,8 @@ struct UnlandedInk {
         let pictures: [VisiblePicture]
         /// A geometric union: overlapping replacement windows never cancel each other's hole.
         let baseHole: CGPath?
+        /// What punches the held edit's own picture: the replacements newer than it (`displayPlan`'s `heldEdit`).
+        var heldEditHole: CGPath? = nil
     }
 
     /// Walk newest to oldest, cutting every earlier picture under each newer replacement. The
@@ -228,24 +230,31 @@ struct UnlandedInk {
         displayPlan(placement: .identity, coveringPaths: covering.map { CGPath(rect: $0, transform: nil) })
     }
 
-    func displayPlan(placement: CelContentPlacement, coveringPaths: [CGPath]) -> DisplayPlan {
-        var covered: CGPath?
-        func cover(_ path: CGPath) {
-            guard !path.isEmpty else { return }
-            covered = covered.map { $0.union(path, using: .winding) } ?? path
+    ///
+    /// `heldEdit` is a held edit's footprint (a Liquify's picture, drawn beneath every held picture). It covers the
+    /// pictures that wait for a base — older than the edit, which shows their ink — but not those that land by their
+    /// own write (`Picture.landsByID`): strokes drawn while the edit's lift computes, newer than it. Those, and the live
+    /// window, punch the edit's picture instead (`DisplayPlan.heldEditHole`).
+    func displayPlan(placement: CelContentPlacement, coveringPaths: [CGPath], heldEdit: CGPath? = nil) -> DisplayPlan {
+        func union(_ a: CGPath?, _ b: CGPath) -> CGPath? {
+            guard !b.isEmpty else { return a }
+            return a.map { $0.union(b, using: .winding) } ?? b
         }
-        for path in coveringPaths { cover(path) }
+        var newer: CGPath?
+        for path in coveringPaths { newer = union(newer, path) }
         var visible: [VisiblePicture] = []
         for picture in pictures.reversed() {
             let footprint = picture.footprint(placement: placement)
+            let covered = picture.version == Picture.landsByID ? newer : heldEdit.map { union(newer, $0) } ?? newer
             let clip: CGPath?
             if let covered, footprint.boundingBoxOfPath.intersects(covered.boundingBoxOfPath) {
                 clip = footprint.subtracting(covered, using: .winding)
             } else { clip = nil }
             visible.append(VisiblePicture(picture: picture, clip: clip))
-            if picture.replacesBase { cover(footprint) }
+            if picture.replacesBase { newer = union(newer, footprint) }
         }
-        return DisplayPlan(pictures: visible.reversed(), baseHole: covered)
+        return DisplayPlan(pictures: visible.reversed(), baseHole: heldEdit.map { union(newer, $0) } ?? newer,
+                           heldEditHole: heldEdit == nil ? nil : newer)
     }
 
     /// Every finished window survives until a base containing it lands. In particular, a second

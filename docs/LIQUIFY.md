@@ -1,6 +1,7 @@
 # LIQUIFY — real time, and a true grab (TODO 11)
 
-Status: **spec, 2026-12-04; L1 (the shared warp stage, `Engine/Warp/`) built 2026-12-05; L2 (the grab, `LiquifyDabs`) built 2026-12-05 — §8.1; L3 (real time, wired into the app) built 2026-12-05 — §8.2.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
+Status: **spec, 2026-12-04; L1 (the shared warp stage, `Engine/Warp/`) built 2026-12-05; L2 (the grab, `LiquifyDabs`) built 2026-12-05 — §8.1; L3 (real time, wired into the app) built 2026-12-05 — §8.2; L4–L6 (tiled lift, strokes behind the lift, gates) built
+2026-12-06 — §8.3.** Owner order: after the scheduler (SCHEDULER_DESIGN.md §6, S5–S9).
 Shares its raster warp stage with [PUPPET_WARP.md](PUPPET_WARP.md) (§4 here is that stage; Puppet adds a second
 map producer, never a second sampler). Every figure is labelled **MEASURED** (with its source) or **INFERRED**
 (arithmetic or reading of code, to be measured by the build step that names it).
@@ -155,8 +156,8 @@ Deleted when this lands (whole, per "remove cleanly"): `LiquifyField.inverseSolu
 | each touch sample | append to the gesture's sample ring; move the nib ring (`CALayer` path) | main, R0 | pointer work, ≤ 4 ms main budget untouched |
 | each display frame while down | drain samples → brush walk → new dabs; GPU: `liquifyDabs` on the live map, `warpThroughMap` over the new dabs' dirty rect into the live picture; vector: apply the new dabs forward to the touched points, re-render the changed strokes; hand the finished picture to `CanvasPresenter` | the live-ink lane (`StrokeScratch.renderQueue` today, R0 feed per SCHEDULER_DESIGN.md §1), off main | ≤ 1 frame behind the pen; if a frame's work is late the next frame **coalesces** all pending dabs into one encode (dabs accumulate, so none is dropped) |
 | lift | full-resolution replay: per 512² tile, the dabs whose boxes touch it (today's 64-px bins), build the map tile, resample from the original, write the tile; vector: apply the whole gesture to the original points once (the live points are discarded, not committed, so the saved result is exact); recipe cel: append the deformation and evaluate once | R1 job, tiles across cores/GPU, checkpoint per tile | firm ≤ 100 ms on the iPad 9 at 5000² for an ordinary stroke (see §6); late shows the live picture meanwhile (rule 10), never a freeze |
-| Undo / tool switch / Move during the lift's job | **as built (§8.2):** Undo takes the stroke back; any other edit is refused out loud | R1 order | main never resolves the procedure (`settlePending` deleted) |
-| a new gesture before the lift lands | **as built (§8.2):** refused out loud; a queue is L4's or the owner's call | — | — |
+| Undo / tool switch during the lift's job | **as built (§8.3):** Undo takes the stroke back, or waits behind strokes drawn since; a tool switch passes | R1 order | main never resolves the procedure (`settlePending` deleted) |
+| a raster stroke before the lift lands | **owner, Dec 6 (§8.3):** drawn at once, lands after the lift; any other edit is refused out loud | main records; the write waits in order | never refused, main never waits |
 
 **In-betweens.** At touch-down the recipe is evaluated once *without* the new gesture (R1); the live preview applies
 the live field to that evaluated ink in shown space. The lift appends the gesture to the recipe and evaluates once.
@@ -309,11 +310,11 @@ must merge first; L5 needs nothing else and can go any time.
     presenter keeps the last live picture until it lands. The lift is still L2's whole-window replay (L4 tiles it).
   - **Deleted:** the per-tick procedure rebuild, `settlePendingLiquifyProcedure`, the `NSCondition` wait and the
     `finishWhenPresented`/`didPresent` commit driving.
-- **Edit boundaries while a Liquify is held or lifting (ruling).** Main never waits for the lift. **Undo** takes the
-  Liquify back and the press is spent (the fill's rule, `takeBackDrawingFill`); its late answer cannot land. **Every
-  other edit** — a new stroke, a video insert — is **refused out loud** (`.drawingSourceUnavailable`) and the lift
-  still lands; nothing is lost silently. A true input queue behind the lift is L4's or the owner's call. **A save
-  waits instead** (`whenLiquifyEnds`, used by `ContentView.saveIfNeeded` under a background task): the app going to
+- **Edit boundaries while a Liquify is held or lifting (ruling; amended Dec 6, §8.3).** Main never waits for the lift.
+  **Undo** takes the Liquify back and the press is spent (the fill's rule, `takeBackDrawingFill`); its late answer cannot
+  land. A raster stroke is drawn at once and lands after the lift (§8.3); **every other edit** — a vector stroke, a
+  second Liquify, a video insert — is **refused out loud** (`.drawingSourceUnavailable`) and the lift still lands;
+  nothing is lost silently. **A save waits instead** (`whenLiquifyEnds`, used by `ContentView.saveIfNeeded` under a background task): the app going to
   the background mid-lift saves once the lift lands, with the stroke and every edit before it. A refused save would
   have leaned on the autosave timer, which suspension can outrun.
 - **The pinned core under a selection (ruling; the owner's "the lasso edge is a wall").** The core is pinned only
@@ -355,6 +356,41 @@ must merge first; L5 needs nothing else and can go any time.
   - The core alone (`testLiveTickAt5000Squared`, interleaved with runs 1–2): median 3.4–5.9 ms. The rest of the
     in-app tick is the image the presenter draws and the scheduler's hand-off.
 
+### 8.3 L4–L6 as built (2026-12-06)
+
+- **The lift is one map, then a resample a tile at a time** (`CelPixelSnapshot.liquified(by:through:engine:isCancelled:)`
+  → `.unchanged/.moved/.cancelled/.refused/.failed`). The map cannot be built per output tile: §8.1's batch read makes a
+  batch read the map the previous one wrote anywhere in its union. So the whole sparse map is filled once (GPU, else the
+  CPU reference), the tiers are flattened once into the new picture (the one canvas allocation the commit needs
+  anyway), and each written 512² map tile is resampled from the source it reads (`WarpMap.sourceBounds(of:)`), with a
+  cancel checkpoint between tiles. Moved tiles are written only after all are made: a grab carries ink across tile
+  edges, so a tile's source can lie under another tile. Tested: CPU tiled = CPU reference exactly (push, twirl); GPU
+  tiled = GPU whole picture exactly. Deleted: `CelPixelSnapshot.Patch`, the window lift and `committing`,
+  `CelContentPicture`'s `patch`, `LiquifyProcedure.window`, `LiquifyDabs.picture` (now test-only).
+- **Undo mid-lift stops it**: `HeldLiquify.liftCancel`, set by `takeBackLiquify`; the replay stops at its next tile.
+- **The notice names the cause**: `CanvasNotice.Kind.liquifyNeedsMemory` when the live peak or the lift is refused for
+  memory; unreadable pixels keep `.drawingSourceUnavailable`.
+- **A raster stroke drawn while the lift computes is drawn at once and lands after it** (owner, Dec 6: never refused).
+  - The stroke starts as any stroke (`prepareCanvasEdit(strokeBehindLift:)`; nothing else can be pending — the Liquify
+    began with `beginCanvasEdit`). A tool switch during the lift passes (`commitAllInteractiveState`), else picking the
+    brush after a Liquify was itself refused.
+  - At pen-up its write waits (`CanvasManager.landAfterLiquify`, in `liquifyEndWaiters` order) and its picture is held on
+    screen (`UnlandedInk.Picture.landsByID`, taken down by id when written). The write resolves the cel's pixels from
+    the document when it runs — the Liquify's, since it lands first — so Undo takes the stroke, the next Undo the
+    Liquify. An Undo pressed while strokes wait waits behind them (`takeBackLiquify`), never on main.
+  - **On screen it is over the Liquify as it will land**: the Liquify's held picture is drawn beneath held ink, its hole
+    covers only held ink older than it, and newer erasures punch it (`UnlandedInk.displayPlan(heldEdit:)`,
+    `StrokeCanvasView.punchHeldEdit`). An eraser shows its removal against the live picture during the lift
+    (`CanvasView.eraserBackdrop`; a posed layer keeps the cel's picture) and against the lifted one once it lands
+    (`StrokeScratch.rebase`).
+  - **Not covered (refused out loud as before):** a stroke on a vector layer (its geometry registers at pen-up, and a
+    cutting eraser writes during the drag), and a second Liquify (its source is the first one's lifted pixels).
+  - UI tests hold the lift with `-uiTestHoldLiquifyLift <seconds>` (simulator only).
+- **The nib ring's proof (L5)**: `LiquifyRasterUITests`' cold raster test sees the ring around the held finger at the
+  dab's size, the trace's diameter = dab × screen scale ± 1.5, and no ring after the lift.
+- **Playcheck (L6)**: a grab on the end point of frame 5's stroke; ink at the lift point, no new `liquify*` entry in
+  `r1lateBy:`, and the routine's closing no-notice check covers `liquifyNeedsMemory`.
+- **Lift cost at 5000² — MEASURED**: FILL.
 
 ## 9. Test plan
 
