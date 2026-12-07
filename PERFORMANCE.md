@@ -3119,6 +3119,26 @@ layers into its strips (`rasterizeUncached → Frozen.draw`, 39.1 item 6) — an
 "never shown" is the bake not landing the frame, not an answer held behind it. **Do not install on this evidence**;
 the deciding run is base vs branch on the iPad (`tools/ab-ipad`) or a quiet Mac.
 
+**Counted, not timed (Dec 7, `BakeKeepsTheShownPicturesLogicTests`, Debug, own simulator; the same file run on base
+`0644f9b3` and the branch).** HideScene in small: a folder of four vector layers (band, HSV-graded bar, scribbles of 40
+and 60 strokes), one cel a frame, 1100×700 and 1100×1600 (the taller one leaves middle-row tiles for win 2), the one
+budget at the iPad 9's proportions to a 95 MiB frame (888 total, 95 reserve, 117 held by the rest, 192 compositor
+ceiling) and looser (11, 13, 16 frames). Steps: cold bake, the shown frame as an answer, hide the heavy layer (its
+answer), the bake, the next answer. MEASURED, walks of a layer's display list (`WalkProbe`, picture and band walks alike):
+- **The lead is refuted.** One frame (the shown frame's pictures standing): the hide's bake walks **0 / 0** (base /
+  branch) at every budget, both backends; its next answer 0 / 0. And by code: a layer memo is `charged: false`, so
+  `roomForLaterWork` never counted standing pictures as room — win 1 equals base exactly on a cold frame.
+- Three frames, CoreGraphics, iPad proportions: the hide's bake walks **98–101 base, 109–114 branch** (five runs); at 11
+  and 13 frames 144 / 164 and 135 / 144 (700 tall), 135 / **6** (1600 tall). Both band-walk (`pictureFits` false) and
+  both let the shown frame's three pictures go; the branch's ~10 % excess is real but does not explain 5–8 never-shown.
+- **Metal at the iPad's proportions loops on both:** the bake defers a frame 250–536 times in 90 s, every try refused
+  at `MetalCompositor:694` (the strip's textures, R3), and never lands it (base 545–557 refusals, two frames baked of
+  three, as the branch). A frame the bake cannot land is HideScene's "never shown"; it is not the branch's alone.
+- One branch run under load (3.6 % idle) hung a CoreGraphics drain for 90 s holding strip grants; four quieter runs
+  did not reproduce it. Not attributed.
+**Status: the cause of the HideScene gap is not found; no product change made for it.** Next: the Metal deferral loop
+(why the strip budget plans textures `MetalCompositor` then refuses), then the iPad A/B.
+
 ## 40. A one-tap stack edit on a Test1-sized scene — TODO 190 (2026-12-06)
 
 `HideSceneUITests`: 5000², the current frame's four leaves (the active red band, a vector layer graded HSV over its own
