@@ -77,6 +77,19 @@ either side) — at 30 s the bake's strips walked bands while the live pair's tw
 (SCHEDULER_DESIGN §10). A simulator's bake time is the Mac's load: the bound needs the run's CPU idle beside it, or the
 iPad.
 
+## Playcheck's play tap started nothing once on a 0 %-idle Mac; the sound assertion took the blame — December7
+On b6b87b2b's batch run, line 105 read *"the scene's sound played for the 12 s of play (value nil)"*. The value was
+`silent` (a running device always reads `sound N`), because play never started. Test t0 = 02:53:03.6, so the play tap
+was synthesized at 02:54:32.0 and the stop tap at 02:54:45.4. The app's only `AVAudioEngine start` came at 02:54:45.77,
+so the *stop* tap started play. The app log has no audio error and no notice. The screen recording draws the play
+glyph grey from ~56 s to ~100 s, with "Frame 1/6" throughout. That grey is a pressed state or a main thread that
+swallowed the tap: nothing disables the button. The bake took 9.1 s there, against 1.1 s and 2.1 s on my runs.
+Playcheck re-run on d92632a0 with the Mac at 1–50 % idle: the play phase passed both times. Both runs went red later
+on the app budget instead: 1,274 MiB at "effect on and off" and 1,171 MiB at "move" (gate 1,165). The Dec 3 evidence
+shows 1,304 and 1,321 MiB for the effect phase, so this is the "4 undos" entry's overdraw at other phases.
+SoundTransportLogicTests, SoundPlaybackLogicTests and SoundRowsUITests are green in Debug (28 of 28). Next: give the line-105 message the raw value and the button's label,
+so a tap that started nothing reads as that. Evidence: `~/PaintWork/dec7-pcsound-evidence/play-tap-lost/` (the recording, the logs, play-button crops, both re-runs).
+
 ## InkContinuity is flaky on origin/main: setup's blend menu item, and a stroke not watched — December5
 Three interleaved class runs (Debug): main and the landing branch red 2 of 3 each, from two failures:
 - `PaintUITestCase.setBlendMode` times out waiting for `layerOptions.blendMode.<mode>` (a bare `XCTAssertTrue`, against
