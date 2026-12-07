@@ -746,7 +746,8 @@ struct AnimationTimeline: View {
             .accessibilityIdentifier("timeline.playButton")
             // The sound device's presented samples while sound plays (FILM_AND_SOUND.md §6, F4a): what a UI
             // test reads to see sound advance. Re-read on every frame play publishes.
-            .accessibilityValue(canvasManager.soundPresentedSamples.map { "sound \($0)" } ?? "silent")
+            // A plain `String`, never a localized key: a key formats the count by locale ("816,667").
+            .accessibilityValue(canvasManager.soundPresentedSamples.map { "sound " + String($0) } ?? "silent")
 
             Button(action: { canvasManager.stepFrame(by: 1) }) {
                 Image(systemName: "forward.frame.fill")

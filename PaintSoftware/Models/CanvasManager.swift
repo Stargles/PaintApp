@@ -3565,8 +3565,8 @@ final class CanvasManager: ObservableObject {
 
     /// **Where a clip's file is**: the package's `audio/` once a save has put it there, else the staged copy
     /// an import made this session. Read against `projectURL` at the time of asking, so a save that renames
-    /// the package moves nothing here. Nil for a file in neither place — play says so
-    /// (`CanvasNotice.soundUnavailable`) and the clip is kept.
+    /// the package moves nothing here. Nil when neither names it; a file that has gone from where it was named
+    /// is the decoder's to report, and play says so (`CanvasNotice.soundUnavailable`) — the clip is kept.
     func soundFileURL(_ asset: SoundAssetID) -> URL? {
         if let projectURL,
            let url = try? ProjectPackageLayout.existingURL(named: asset.fileName, role: .sound, in: projectURL),
@@ -3581,11 +3581,11 @@ final class CanvasManager: ObservableObject {
     }
 
     /// **Every file the sound rows name, and where its bytes are now** — what a save copies into `audio/`.
-    /// A file found nowhere is left out (the save says so in the log) and its clip kept.
+    /// A file found nowhere (its staged copy gone) is left out and its clip kept: play says it is missing.
     func soundFilesForSave() -> [SoundAssetID: URL] {
         var files: [SoundAssetID: URL] = [:]
         for clip in soundTracks.lazy.flatMap(\.clips) where files[clip.asset] == nil {
-            if let url = soundFileURL(clip.asset) { files[clip.asset] = url }
+            if let url = soundFileURL(clip.asset), FileManager.default.fileExists(atPath: url.path) { files[clip.asset] = url }
         }
         return files
     }

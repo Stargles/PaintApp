@@ -60,8 +60,11 @@ final class SceneRecordingLogicTests: XCTestCase {
                 guard let child = mirror.children.first else { out[path] = "s:\(value)"; return }
                 flatten(child.value, "\(path).\(child.label ?? "_")", &out, &classes)
             case .tuple:
+                // A labelled tuple (an enum case's named payload, `.attached(clip:offset:)`) by its labels, an
+                // unlabelled one by position — the recorder's own rule (`SceneReflection`).
                 for (index, child) in mirror.children.enumerated() {
-                    flatten(child.value, "\(path)[\(index)]", &out, &classes)
+                    let named = child.label.map { !$0.hasPrefix(".") } ?? false
+                    flatten(child.value, named ? "\(path).\(child.label!)" : "\(path)[\(index)]", &out, &classes)
                 }
             case .collection:
                 if mirror.children.isEmpty { out[path] = "empty" }
