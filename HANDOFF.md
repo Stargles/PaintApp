@@ -31,6 +31,11 @@ PlaycheckGateUITests (Liquify's playcheck rerun). F4b and 190 landed after it: t
   `BakeKeepsTheShownPicturesLogicTests` on both worktrees. Base worktree, simulator BB3234C2 and evidence are its.
 - iPad tier `tmp/dec6-ipadtest` (6bc2a856): needs the iPad unlocked and awake (maybe Developer → Enable UI Automation).
 
+**Owner, Dec 7 ~3:40 am Toronto (before sleep):** install on his iPad without waiting **if playcheck and the timed sweep
+are green on that exact commit** (check the profile, report what went in); the iPad is set up as a test machine
+overnight (charger, unlocked, Auto-Lock Never): use it through `tools/ipad-test.sh` for 192's quiet A/B and the
+Liquify device kills (BUGS). Never touch his installed app's data or the iPad's settings.
+
 **Owner rulings Dec 6–7** (in TODO): Liquify lift allows vector strokes and a second Liquify; an edit's latency scales with
 its area, never the canvas; `.soon` declined; lip sync (195) on hold for his research.
 
