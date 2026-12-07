@@ -16,7 +16,7 @@ whatever is on disk when its build gets a slot; HEAD e0d1a9b3 + this file) was s
 (45 min): both buildlock slots held by other sessions' live Release builds (PIDs 88328, 97183), three more waiting.
 My chain: zsh 68736 → `tools/buildlock.sh` 68760, then the same shell runs the simlock test run; logs
 `~/PaintWork/evidence-dec7-f4a/build3.log` and `test2.log`; result in the newest `build/DerivedData/Logs/Test/*.xcresult`
-(it may have been killed when this session ended — check `ps -p 68760` and the log tails before trusting it).
+(it was killed while still waiting for a slot — exit 144, nothing built or run; start run 2 afresh).
 Classes (static 399): SoundDocumentLogicTests FrameBakerLogicTests SceneRecordingLogicTests SoundPlaybackLogicTests
 SoundTransportLogicTests SoundCueLogicTests AppleMediaLogicTests ProjectPackageLayoutLogicTests ProjectSaveLogicTests
 ProjectStorageIntegrityLogicTests SaveDamageGateLogicTests VideoElementLogicTests BackupManagerLogicTests
