@@ -1,45 +1,46 @@
-# NOTES — TODO 192 wins 1–2 + yield change (worker hand-off; delete before merge)
+# NOTES — TODO 192 wins 1–2, successor 2 (worker hand-off; delete before merge)
 
 ## 1. Goal and done-bar
-Orchestrator, Dec 7: the bake yields to an answer at least as often as base whatever the strip height, keeping the
-composite-count win; logic test pins it; Debug gate; ONE Release HideScene pair (base, branch, base, branch) with idle
-and swap; bar = wrong 0 and branch hide-layer / effect-off no slower than base within noise. Then §39.5 + TODO 192,
-rebase, dup-id `[]`, report. Do not merge. Content dedup on disk stays unbuilt.
+Brief (Dec 7): settle why HideScene shows 5–8 never-shown edits on the branch against 0–1 on base, with
+**counts, not timings**. A logic test counts layer walks for a HideScene-shaped edit after a bake, base vs branch;
+bar: branch never walks more than base, and a bake never evicts the shown frame's memos an answer needs. Fix the
+cause (keep the composite-count win), Debug gate on touched classes + mutation, then ONE interleaved Release
+HideScene pair (both rebased on origin/main), idle logged; bar never-shown and wrong on branch ≤ base. Then §39.5 +
+TODO 192; if mergeable delete NOTES, base worktree, sim BB3234C2, evidence folder; rebase, dup-id check, no merge.
 
 ## 2. State
-- Branch `tmp/dec6-bakewins` (see `git log origin/main..HEAD`): win 1, win 2, test/bench fixes, the yield change
-  (`858345b9`), §39.5/TODO 192 as measured. Base worktree `~/PaintWork/PaintApp-dec6-bakewins-base` detached at
-  `0644f9b3` with **Release (`build/DerivedData`) and Debug (`build/DerivedData-debug`) builds** — kept on purpose
-  (35–42 min each to rebuild). Branch has both builds too (Release predates nothing since `858345b9`; docs only after).
-- Simulator `dec6-bakewins` UDID in `~/PaintWork/dec6-bakewins-evidence/udid` — kept for the next run. Evidence folder
-  holds `hide-{base,branch}-{a,b}.log` (Release pair), `hide-debug*.log` (Debug runs), `samples/` (stalled-app samples),
-  `hide-pair.sh`, `logic-debug.sh`, `logic-debug-base.sh`. Delete all three when the item closes.
-- Debug gate 15 classes: 418/418 (static 418). Mutation (no chunk park) → yield test red (4 vs 1).
-- **Release HideScene pair fails the bar** (never-shown edits: base 0 and 1 + one wrong; branch 8 and 5).
+- Branch `tmp/dec6-bakewins`; `727e8a5d` adds `BakeKeepsTheShownPicturesLogicTests` (pbxproj ids EB78410B…/FF982D90…).
+  Working tree: the test reshaped into `hide(on:totalFrames:drainTimeout:)` + `testSweep` (print-only, a budget
+  sweep 9.35/11/13/16 frames × CG/Metal) — experimental.
+- Base worktree `~/PaintWork/PaintApp-dec6-bakewins-base` (detached `0644f9b3`) carries an UNCOMMITTED copy of the
+  test + pbxproj entry (ids 220F2F36…/11691922…) — revert both before the Release pair.
+- Evidence `~/PaintWork/dec6-bakewins-evidence/`: `walkcount.sh <tag>` builds Debug branch then base under main's
+  buildlock and runs the class under simlock; logs `wc-<tag>-{branch,base}.log`.
+- origin/main moved 11 commits since the branch base: rebase both before the Release pair.
 
 ## 3. Decisions and why
-- Park between chunks, not shorter strips (shorter strips re-buy the per-chunk fixed price win 1 removed).
-- Stopped instead of fixing: no run on this Mac separates branch from base (see §5), and AGENTS.md "no fix without
-  the failure" — an inferred cause is not a licence to add code.
+- Compare by running the same test file on both worktrees (only APIs both have), not by re-implementing the base
+  formula in a test.
 
 ## 4. Dead ends
-- Hypothesis "the parked bake holds what the answer needs" — refuted by `sample`: the bake is never parked in the
-  stall; it walks heavy layers into strips; no answer job is on any thread.
+- The lead as written ("standing memos are counted in `roomForLaterWork`, so win 1's strips take them"): refuted by
+  code — `VectorRenderCache` entries are `charged: false`, and `roomForLaterWork`'s takeable sum needs `charged`.
+- r1 fixture (9.35 frames, iPad proportions): CG base 98 walks / branch 109 for a hide's bake, shown pictures gone 3
+  on both, next answer walks 2 on both; Metal never finishes the bake on either (545–665 MetalCompositor:694 R3
+  refusals). Does not discriminate — both band-walk.
 
 ## 5. Live hypotheses / open problems
-- Debug HideScene never-shown counts: base 4 (29 % idle), branch+park 4 (17 %), branch without park 8 (12 %) →
-  Debug fails on base too; the park does not make it worse. Release round 1 (no park, older main): branch clean.
-  Release round 2 (park, main `0644f9b3`): branch 8 and 5 vs base 0 and 1 at similar load. Unattributed.
-- Lead: win 1 sizes strips to all of `roomForLaterWork`; a strip whose layer memo does not fit walks the layer into
-  every strip (§39.1 item 6) — the samples show exactly that walk; if the bigger strip budget evicts or blocks the
-  memos the old small budget let stand, every tall strip re-walks 2.5 s layers and the frame lands late.
-  Test: count `WalkProbe` walks per baked frame in a HideScene-like logic fixture, base budget vs win 1 budget.
+- Old Release HideScene logs (`hide-branch-a.log` vs `hide-base-a.log`), `walks:` = all,pairStarted,pairCompleted,
+  bake: base's bake count climbs 1→23 (whole-cel walks, frames landing); the branch's sits at 4–5 for most edits
+  while edits never settle. So the branch's bake band-walks (`rasterizeUncached`'s `pictureFits` false →
+  `Frozen.draw`, as the `sample` showed) and does not land the shown frame. Suspect: win 2's path
+  (`FrameBaker.frame(_:taking:)`) admits the whole destination before the windows; tile windows each re-decide
+  `pictureFits`. Win 1 is identical to base for a cold frame (same formula when every leaf is cold).
 
 ## 6. Gotchas
-- Release builds 35–65 min, Debug full 42 min on this Mac today; buildlock gives Release and Debug separate slots.
-- `wait $P` after a deadline loop defeats the 45-min cap — exit instead.
-- HideScene in Debug is not a discriminator here (base fails too).
+- Debug build + one run of this class ≈ 12–25 min per side on this Mac (simlock waits ~5 min).
+- `WalkProbe` counts whole-picture walks and band walks alike (`drawLocalContent`).
 
 ## 7. Next step
-Decide with the orchestrator: (a) base vs branch HideScene on the iPad (`tools/ab-ipad`, docs/DEVICE.md), or (b) the
-walk-count logic test in §5 first: `tools/simlock.sh ~/PaintWork/dec6-bakewins-evidence/logic-debug.sh <label> <Class>`.
+Read `wc-r2-*.log` (the sweep): find a budget where base's bake walks ≈ frames×visible layers and the branch's does
+not; pin the test there; then find which branch change makes `pictureFits` fail.

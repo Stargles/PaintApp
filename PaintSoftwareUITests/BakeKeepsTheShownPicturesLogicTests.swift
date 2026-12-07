@@ -133,57 +133,56 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
 
     // MARK: - The pin
 
-    /// **After a hide's bake, the next answer on the shown frame walks nothing** — and the bake walks no layer
-    /// more than once a frame. Each backend the iPad may pick: Metal for this graded scene, CoreGraphics the
-    /// reference.
-    func testAHidesBakeLeavesTheShownFramesPicturesForTheNextAnswer() throws {
+    private struct Counts { var first = 0, hide = 0, bake = 0, gone = 0, next = 0, baked = 0 }
+
+    /// One hide on `backend` with the one budget `totalFrames` frames' pictures large.
+    private func hide(on backend: CompositorBackend, totalFrames: Double, drainTimeout: TimeInterval) throws -> Counts {
+        Compositor.backend = backend
+        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        let manager = try makeScene()
+        let frameBytes = CompositorBudget.textureBytes(for: canvas)
+        let shared = MemoryBudget.shared
+        let total = shared.totalBytes, reserve = shared.answerReserveBytes
+        defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
+        shared.trim(for: .background)
+        // The iPad 9's proportions: a 95 MiB picture's reserve, 117 MiB held by the rest of the app.
+        shared.totalBytes = shared.heldBytes + Int(Double(frameBytes) * totalFrames)
+        shared.reserveForAnswers(pictureBytes: frameBytes)
+        let rest = shared.admit(frameBytes * 117 / 95, as: .answer)
+        defer { rest?.release() }
+
+        let baker = FrameBaker(manager: manager, store: FrameBakeStore(root: root.appendingPathComponent(UUID().uuidString),
+                                                                       byteCeiling: 512 << 20),
+                               ring: DecodedFrameRing(byteBudget: frameBytes * 2))
+        baker.budgetBytes = frameBytes * 192 / 95
+        var counts = Counts()
+        baker.markEverythingDirty()
+        drain(baker, timeout: drainTimeout)
+        // The shown frame's answer stands its four pictures.
+        counts.first = try answer(manager)
+        XCTAssertEqual(shownPicturesGone(manager), 0, "PREMISE: \(backend): the answer's pictures stand")
+        // The hide: its answer, then the bake of every frame.
+        manager.toggleLayerVisibility(layerIndex: heavyLayer)
+        counts.hide = try answer(manager)
+        WalkProbe.reset()
+        baker.noteDocumentChanged()
+        drain(baker, timeout: drainTimeout)
+        counts.bake = WalkProbe.walks
+        counts.gone = shownPicturesGone(manager)
+        counts.baked = baker.bakedCount
+        // The next edit on the shown frame.
+        manager.toggleLayerVisibility(layerIndex: gradedLayer)
+        counts.next = try answer(manager)
+        print("BAKEKEEPS | \(backend) total=\(totalFrames) first=\(counts.first) hide=\(counts.hide) bake=\(counts.bake) "
+              + "shownGone=\(counts.gone) next=\(counts.next) baked=\(counts.baked) \(shared.censusField)")
+        return counts
+    }
+
+    func testSweep() throws {
         for backend in [CompositorBackend.coreGraphics, .metal] {
-            Compositor.backend = backend
-            MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
-            let manager = try makeScene()
-            let frameBytes = CompositorBudget.textureBytes(for: canvas)
-            let shared = MemoryBudget.shared
-            let total = shared.totalBytes, reserve = shared.answerReserveBytes
-            defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
-            shared.trim(for: .background)
-            // The iPad 9's proportions: 888 MiB, a 95 MiB picture's reserve, 117 MiB held by the rest of the app.
-            shared.totalBytes = shared.heldBytes + frameBytes * 888 / 95
-            shared.reserveForAnswers(pictureBytes: frameBytes)
-            let rest = shared.admit(frameBytes * 117 / 95, as: .answer)
-            defer { rest?.release() }
-
-            let baker = FrameBaker(manager: manager, store: FrameBakeStore(root: root.appendingPathComponent("\(backend)"),
-                                                                           byteCeiling: 512 << 20),
-                                   ring: DecodedFrameRing(byteBudget: frameBytes * 2))
-            baker.budgetBytes = frameBytes * 192 / 95
-            baker.markEverythingDirty()
-            drain(baker)
-            XCTAssertEqual(baker.bakedCount, frames, "PREMISE: \(backend): every frame baked")
-
-            // The shown frame's answer stands its four pictures.
-            let first = try answer(manager)
-            XCTAssertEqual(shownPicturesGone(manager), 0, "PREMISE: \(backend): the answer's pictures stand")
-
-            // The hide: its answer, then the bake of every frame.
-            manager.toggleLayerVisibility(layerIndex: heavyLayer)
-            let hide = try answer(manager)
-            WalkProbe.reset()
-            baker.noteDocumentChanged()
-            drain(baker)
-            let bake = WalkProbe.walks
-            let gone = shownPicturesGone(manager)
-            // The next edit on the shown frame.
-            manager.toggleLayerVisibility(layerIndex: gradedLayer)
-            let next = try answer(manager)
-            print("BAKEKEEPS | \(backend) first=\(first) hide=\(hide) bake=\(bake) shownGone=\(gone) next=\(next) "
-                  + "baked=\(baker.bakedCount) \(shared.censusField)")
-
-            XCTAssertEqual(hide, 0, "\(backend): the hide's answer walked \(hide) layers its pictures already held")
-            XCTAssertLessThanOrEqual(bake, (frames - 1) * 3,
-                                     "\(backend): the hide's bake walked \(bake) layers; each other frame's three "
-                                     + "visible layers at most once")
-            XCTAssertEqual(gone, 0, "\(backend): the hide's bake walked away \(gone) of the shown frame's pictures")
-            XCTAssertEqual(next, 0, "\(backend): the next answer walked \(next) layers the bake had let go of")
+            for total in [9.35, 11.0, 13.0, 16.0] {
+                _ = try hide(on: backend, totalFrames: total, drainTimeout: 60)
+            }
         }
     }
 }
