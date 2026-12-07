@@ -691,6 +691,8 @@ extension CanvasManager {
         guard newSize != oldSize else { return nil }
 
         guard commitAllInteractiveState() else { return nil }
+        // A Move's piece on its way down is not in its cel yet: the resize is refused out loud until it lands.
+        if moveSetDown != nil { raise(.drawingSourceUnavailable); return nil }
         let map = CanvasResizeMap(from: oldSize, to: newSize, padding: canvasPadding, mode: mode)
         return CanvasResizePlan(map: map, audit: auditDocumentForResize(), padding: canvasPadding)
     }

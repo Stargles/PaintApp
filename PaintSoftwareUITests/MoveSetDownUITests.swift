@@ -33,8 +33,8 @@ final class MoveSetDownUITests: PaintUITestCase {
 
         app.buttons["toolbar.moveButton"].tap()
         XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 10), "the lift lands and the box comes up")
-        let box = try XCTUnwrap(settledMoveBox(app), "PREMISE: the Move box is published")
-        dragOnCanvas(app, from: CGVector(dx: box.midX, dy: box.midY), to: CGVector(dx: box.midX, dy: box.midY + 0.2))
+        // A raster piece's box is not in `movebox:` (that is the object box's); the piece is the line, so drag it there.
+        dragOnCanvas(app, from: onHost(paper, 0.5, 0.30), to: onHost(paper, 0.5, 0.50))
         var shownMove = readScreenNow(probes).map(dark)
         for _ in 0..<6 {
             Thread.sleep(forTimeInterval: 0.2)
