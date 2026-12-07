@@ -3136,8 +3136,22 @@ answer), the bake, the next answer. MEASURED, walks of a layer's display list (`
   three, as the branch). A frame the bake cannot land is HideScene's "never shown"; it is not the branch's alone.
 - One branch run under load (3.6 % idle) hung a CoreGraphics drain for 90 s holding strip grants; four quieter runs
   did not reproduce it. Not attributed.
-**Status: the cause of the HideScene gap is not found; no product change made for it.** Next: the Metal deferral loop
-(why the strip budget plans textures `MetalCompositor` then refuses), then the iPad A/B.
+**The loop is a fixed point, found and fixed (Dec 7; temporary admission trace, same pin on base `b4615dff` and the
+branch).** Every retry made the identical plan: `later` 27 MiB, the cels' whole pictures (5 × 6.7 MiB) set aside left
+nothing, so the strips were floored at a quarter frame (73 strips) — and `PixelOps.rasterizeUncached`'s `pictureFits`
+then made each whole picture one more of which fitted, which took the strip's room; its GPU textures were refused at
+`MetalCompositor:694` (R3) at the same chunk, and the next try asked for exactly the same (MEASURED: base 227 cold + 235
+hide deferrals, 2 of 3 frames baked; branch 198 + 229). **Fix (`tmp/dec7-bakeloop`, RENDER §2.12: a refused plan never
+retries unchanged):** `FrameBaker.stripPlan` decides whole pictures or bands once per bake — when the wholes and a
+quarter frame do not fit, the strips walk bands with `room − frame` — and `StripedCompositor.keepsWholePictures`
+(carried across `PixelOps.parallelMap`) is what `pictureFits` reads. Pins: `BakeStripWalkLogicTests.
+testHideScenesBakeLandsEveryFrameAtTheFirstTryAtTheIPad9sProportions` (Metal 0 deferrals, 6 frames, 114 hide walks;
+CoreGraphics 0, 78) and `testTheStripPlanReachesEveryThreadOfAParallelMap`; mutations red: main's behaviour (216
+deferrals, 2 frames), the walk ignoring the plan (94), band strips at the floor (496 walks), the carry dropped.
+**HideScene, one Release pair on main + fix vs the branch (idle start → end; swap 13.9 GB used):** never shown / wrong —
+base 0 / 0 (24 → 16 %) and 0 / 0 (54 → 2 %); branch 0 / 0 (3 → 47 %) and 0 / 0 (0.4 → 49 %); `MetalCompositor:694`
+refusals 1–2 a run. hide-layer shown 2.22 / 1.98 s base, 1.63 / 1.44 s branch; hide-grade 5.47 / 5.99 vs 4.57 / 4.07 s.
+The branch's 5–8 never-shown were this loop (INFERRED: the fix alone took them to 0). Not yet on the iPad.
 
 ## 40. A one-tap stack edit on a Test1-sized scene — TODO 190 (2026-12-06)
 
