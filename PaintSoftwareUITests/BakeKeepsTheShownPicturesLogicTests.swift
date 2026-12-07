@@ -182,9 +182,9 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
     }
 
     func testSweep() throws {
-        for count in [3] {
-            frames = count
-            for backend in [CompositorBackend.coreGraphics] {
+        for _ in 0..<3 {
+            frames = 3
+            for backend in [CompositorBackend.coreGraphics, .metal] {
                 for total in [9.35] {
                     _ = try hide(on: backend, totalFrames: total, drainTimeout: 90)
                 }
