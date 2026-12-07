@@ -108,6 +108,9 @@ final class ShotPreviewRenderer {
         self.baking = baking ?? HeadlessShotBake(scheduler: scheduler)
     }
 
+    /// Shots queued or rendering — what the film screen counts as "rendering N shots".
+    var pendingCount: Int { queue.count + (current == nil ? 0 : 1) }
+
     /// Whether the renderer has nothing queued, running or winding down.
     var isIdle: Bool { queue.isEmpty && current == nil && winding == nil }
 

@@ -210,6 +210,7 @@ final class ShotPreviewLogicTests: XCTestCase {
         renderer.onLanded = { landed.append($0) }
         renderer.request(package)
         renderer.request(package)
+        XCTAssertEqual(renderer.pendingCount, 1, "asked twice, queued once")
         waitUntil("the render lands", timeout: 120) { renderer.isIdle }
         XCTAssertEqual(renderer.rendered, 1)
         XCTAssertEqual(landed.count, 1)

@@ -39,7 +39,7 @@ build and the pre-scheduler base, pictures compared).
 running):
 - **Install gate:** the next Release fast-tier batch covering 190 and F4b, then the timed sweep (bar 7), then staging.
 - **192** bake wins (`tmp/dec6-bakewins`, not mergeable yet); **40** step 8 after the owner's iPad test; **11**/**12**
-  iPad figures; **31** 3D A1 and on; **28/30** F6 on.
+  iPad figures; **31** 3D A1 and on; **28/30** F7 on (F6 on `tmp/dec7-f6`).
 - After the install, re-check the paused bug items: **20** (owner's check), **3b** (data loss, small), **2** (medium),
   **3** (large), **9** (medium; overlaps 18), **6**, **7** (medium each).
 - **Red UI tests:** of main's 35 (Dec 4), all fixed but the load-dependent **PlaycheckGateUITests** (memory inside the
@@ -401,7 +401,7 @@ None is designed; each needs its own conversation with the owner before it start
   timeline for it … try to replicate most standard video editing workflows. Maybe sound layers that only appear on the
   timeline"* — sound layers that live only on the timeline, clips handled the way a video editor does. Designed with
   (30) in [FILM_AND_SOUND.md](docs/FILM_AND_SOUND.md) (owner questions §8 answered Dec 6). **State:** F1–F5 merged (F4b
-  `c59bb688`: sound rows, clip edits, volume and fades). Next: F6 (needs the viewport ruling), F7 on.
+  `c59bb688`: sound rows, clip edits, volume and fades). F6 (shot previews) built on `tmp/dec7-f6`. Next: F7 on.
 - **(30) Video editor.** **Owner, Dec 6 (scope):** assemble a finished film (cut and arrange scenes and clips, with
   sound, into one movie) and export as video with sound. Not chosen: video imported as a reference layer. **Owner, Dec 6,
   the shape of it:** *"right now we have a gallery and folders, instead the folders would represent stuff like scenes and
@@ -409,7 +409,8 @@ None is designed; each needs its own conversation with the owner before it start
   shots so we would need to add support for that"* — sound that spans a cut, owned by the edit. *"An idea could be a
   more traditional video editor software screen, and then users can also edit sound in individual shots if they want"* —
   an edit screen with shots and sound on tracks, plus each shot's own sound layers. **State:** F5 (film model and
-  package) merged with (28)'s F1–F4b.
+  package) merged with (28)'s F1–F4b; F6 (shot previews: written on save, `ShotFrameSource`, R3 headless render; Keep
+  Baked Frames gains *Previews*, the default, per Q7) built on `tmp/dec7-f6`. Next: F7, the film screen.
 - **(31) 3D model layers (owner, Dec 3).** Like Clip Studio Paint's, with several kinds. Two he named:
   - **A hand:** take a photo of your own hand and the model copies its pose.
   - **Posable human figures.**

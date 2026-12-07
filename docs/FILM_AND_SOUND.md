@@ -1,7 +1,7 @@
 # Film and sound — TODO (28) audio and (30) the film editor, designed together
 
 Status: **design (2026-12-06), §8 answered by the owner Dec 6; F1, the headless sound core, built on `tmp/dec6-f1`; F5,
-the film model and package, built on `tmp/dec6-f5`; F2, the Apple media answers, built on `tmp/dec6-f2`; F3, the sound transport, built on `tmp/dec7-f3`; F4a, shot sound saved and imported, built on `tmp/dec7-f4a`; F4b, shot sound rows on the timeline, built on `tmp/dec7-f4b`** (§6).
+the film model and package, built on `tmp/dec6-f5`; F2, the Apple media answers, built on `tmp/dec6-f2`; F3, the sound transport, built on `tmp/dec7-f3`; F4a, shot sound saved and imported, built on `tmp/dec7-f4a`; F4b, shot sound rows on the timeline, built on `tmp/dec7-f4b`; F6, shot previews, built on `tmp/dec7-f6`** (§6).
 Nothing here re-opens a ruling in RENDER.md, SCHEDULER.md, KEYFRAMES.md §2 or VIDEO.md §2 — where this design leans on
 one, it names it.
 
@@ -78,7 +78,8 @@ audio sync needs** (§4.2).
   half (`BakeLevel`) — as 512² LZ4 tiles. `DecodedFrameRing` holds frames ahead of the playhead under
   `frameRingByteBudget`. Dirty marking is a sweep (`FrameBaker.syncDirty`) over `StructuralStamp` and cel versions.
 - **Kept bakes already exist** (`Engine/KeptBakes.swift`, SCHEDULER_DESIGN §7, owner ruling 2026-11-26): with the app
-  setting *Keep baked frames between launches* on (`AppSettings.keepBakedFrames`, **off by default**), a save clones
+  setting *Keep Baked Frames* on *All Frames* (`AppSettings.keptFrames`; since F6 it has three options — Off,
+  **Previews** (the default, Q7) and All Frames), a save clones
   the clean frames into `<package>/bakes/<resolution>/<token>/<frame>.pbk`, where `token` is the SHA-256 of the
   package's `manifest.json` — so a set is valid exactly for the saved document it was made from. Holds are
   `clonefile`s (no second copy on APFS). The whole library obeys `BakeDiskLimit` (min(4 GiB, 10 % of free), 2 GiB kept
@@ -297,8 +298,14 @@ dumped at launch — RENDER §2.11). It reads **kept bakes** (§1.4), at a previ
 
 - **Every shot keeps a preview of its frames inside its own package** at a level sized for a monitor (the half level
   of BakeFile v2 today; the matching pyramid level once VIEWPORT_RENDER's v3 lands), written on save the way kept
-  bakes are promoted now, regardless of the *Keep baked frames* setting (Q7). Holds cost nothing (`clonefile`).
+  bakes are promoted now, whatever the *All Frames* choice — **unless Keep Baked Frames is Off** (Q7's answer: the
+  preview is that setting's third option, *Previews*, on by default). Holds cost nothing (`clonefile`).
   Valid exactly while its token matches the shot's `manifest.json`.
+- **Engineering ruling (F6): the level is data.** A preview frame is one level ℓ of the frame's pyramid
+  (`PictureSource`'s rule), recorded in its file; every caller asks for `ShotPreviewLevel.monitor`, never "half".
+  Today that answers v2's half level (`bakeLevel`), and the preview's tiles are **copied byte for byte out of the
+  bake file** (no decode, no re-encode). V6 (bake file v3) changes only which level `monitor` names and where its
+  tiles are read from; F6's callers, the file and `ShotFrameSource` do not change.
 - **Reading a preview frame is a file read and an LZ4 decode**, the bake's own read path (`loadDecoded` → ring):
   MEASURED 1.5–3.1 ms for a full 2048×1024 frame on the iPad 9 (RENDER §3.5); a half-level frame is a quarter of
   those bytes. The film keeps its own `DecodedFrameRing` ahead of the playhead, crossing cuts naturally because it
