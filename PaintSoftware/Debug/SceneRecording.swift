@@ -555,7 +555,10 @@ extension CanvasManager {
                 ("preserveMovePrecision", .bool(preserveMovePrecision)),
                 ("keepsStrokeWidthOnMove", .bool(keepsStrokeWidthOnMove)),
                 // The sound clip picked on the timeline (F4b), whose card is on the dock.
-                ("soundClip", selectedSoundClipID.map { .str($0.uuidString) } ?? .null)],
+                ("soundClip", selectedSoundClipID.map { .str($0.uuidString) } ?? .null),
+                // FIGURE_3D.md §2 ruling 12: the selected figure and its free view while the engine is live, else
+                // null (the engine is offloaded).
+                ("scene3D", .raw(scene3DSession.map { SceneReflection.json($0.editor) } ?? "null"))],
             selection: selection, openLassoPoints: openLasso?.points.count, targets: targets,
             membership: selectionMembership, float: vectorFloat, piece: floatingPiece,
             moveBounds: vectorFloat.map { float in

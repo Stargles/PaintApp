@@ -53,6 +53,9 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         // `beginVectorLassoMove` runs on the active vector layer, and `updateTransformOverlay`'s
         // first arm re-checks that the float's layer is still in the document.
         if i.hasVectorFloat && i.activeLayer != .vector { return false }
+        // A selected 3D figure (FIGURE_3D.md §5.6) is on a 3D layer, which holds no pixels a Move could lift, and the
+        // dock gives the Select panel's place to the 3D bar, which has no Move or Duplicate.
+        if i.scene3DSelected && (i.hasFloatingPiece || i.hasVectorFloat) { return false }
 
         switch i.chrome {
         case .none:
@@ -93,17 +96,22 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
                             for activeLayer in CanvasActiveLayer.allCases {
                                 for onScreen in [false, true] {
                                     for chrome in CanvasTouchChrome.allCases {
+                                      for selected in [false, true] {
                                         let inputs = CanvasTouchInputs(
                                             tool: tool, fillMode: fillMode, panel: panel,
                                             hasFloatingPiece: hasFloatingPiece,
                                             hasVectorFloat: hasVectorFloat,
                                             activeLayer: activeLayer,
-                                            activeLayerIsOnScreen: onScreen, chrome: chrome)
+                                            activeLayerIsOnScreen: onScreen, chrome: chrome,
+                                            scene3DSelected: selected)
                                         // `.none` normalises visibility to false, so the `true` half
-                                        // of that pair is the same state twice.
-                                        guard inputs.activeLayerIsOnScreen == onScreen else { continue }
+                                        // of that pair is the same state twice; a 3D selection is
+                                        // normalised the same way off a visible 3D layer under Select.
+                                        guard inputs.activeLayerIsOnScreen == onScreen,
+                                              inputs.scene3DSelected == selected else { continue }
                                         guard isReachable(inputs) else { continue }
                                         body(inputs)
+                                      }
                                     }
                                 }
                             }
@@ -121,6 +129,7 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
     private func signature(_ i: CanvasTouchInputs) -> String {
         let mode = i.tool == .fill ? "/\(i.fillMode.rawValue)" : ""
         return "tool=\(i.tool)\(mode) select=\(i.panel == .select) float=\(i.hasFloatingPiece)"
+            + (i.scene3DSelected ? " figure=selected" : "")
             + " vfloat=\(i.hasVectorFloat)"
             + " layer=\(i.activeLayer.rawValue) visible=\(i.activeLayerIsOnScreen)"
             + " chrome=\(i.chrome.rawValue)"
@@ -152,14 +161,18 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
                             for layer in CanvasActiveLayer.allCases {
                                 for onScreen in [false, true] {
                                     for chrome in CanvasTouchChrome.allCases {
+                                      for selected in [false, true] {
                                         totalByPair[pair, default: 0] += 1
                                         let inputs = CanvasTouchInputs(
                                             tool: tool, fillMode: fillMode, panel: panel,
                                             hasFloatingPiece: float, hasVectorFloat: vfloat,
                                             activeLayer: layer,
-                                            activeLayerIsOnScreen: onScreen, chrome: chrome)
-                                        guard inputs.activeLayerIsOnScreen == onScreen else { continue }
+                                            activeLayerIsOnScreen: onScreen, chrome: chrome,
+                                            scene3DSelected: selected)
+                                        guard inputs.activeLayerIsOnScreen == onScreen,
+                                              inputs.scene3DSelected == selected else { continue }
                                         if isReachable(inputs) { reachableByPair[pair, default: 0] += 1 }
+                                      }
                                     }
                                 }
                             }
@@ -172,15 +185,17 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         let pairs = Tool.allCases.count * FillMode.allCases.count
         XCTAssertEqual(totalByPair.count, pairs, "every (tool, fill mode) pair should have been walked")
         for (pair, count) in totalByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 192 combinations of floats, layer, visibility and chrome.
-            XCTAssertEqual(count, 2_496,
+            // Thirteen panels × 480 combinations of floats, layer, visibility, chrome and a selected 3D figure.
+            XCTAssertEqual(count, 6_240,
                            "\(pair): the enumerated space changed — a case was added to `ActivePanel`, "
                            + "`CanvasActiveLayer` or `CanvasTouchChrome`")
         }
         for (pair, count) in reachableByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 37 reachable combinations, independent of tool/fill mode — 31, and the six of
-            // Puppet's pins over a raster piece (one per existing layer kind and visibility; PUPPET_WARP.md P3).
-            XCTAssertEqual(count, 481,
+            // Thirteen panels × 43 reachable combinations, independent of tool/fill mode — 31, the six of
+            // Puppet's pins over a raster piece (one per existing layer kind and visibility; PUPPET_WARP.md P3)
+            // and the 3D layer's six (FIGURE_3D.md §5.6: as a layer with no drawing surface) — plus the one state
+            // with a figure selected: the Select panel, a visible 3D layer, nothing floating, plain canvas.
+            XCTAssertEqual(count, 560,
                            "\(pair): the reachability rules changed; re-read `isReachable`'s clauses. "
                            + "A figure that differs *between* pairs means a clause has started reading "
                            + "the tool, which this file's per-pair counting assumes it does not.")
@@ -534,6 +549,9 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // The catch-all's own two, with no overlay involved.
             "floatingPiece+catchAllNotice",
             "selectionOverlay+catchAllNotice",
+            // The 3D view in the loop's place on a 3D layer (FIGURE_3D.md §5.6), and the notice behind it as
+            // behind the loop.
+            "scene3DView+catchAllNotice",
         ]
 
         XCTAssertEqual(found, expected,
@@ -598,7 +616,8 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // The catch-all is the one gate that never asks whether anybody else took the touch —
             // `needsCatch` reads only the active layer's own state.
             let catchAllSpeaksOverSomeoneElse = inputs.catchAllRaisesNotice
-                && (inputs.floatingOverlayIsInteractive || inputs.selectionOverlayIsCapturing)
+                && (inputs.floatingOverlayIsInteractive || inputs.selectionOverlayIsCapturing
+                    || inputs.scene3DViewIsCapturing)
             // …and the Move box's tap-away, whose gate is the float rather than the tool, so
             // whatever was armed stays armed underneath it. It is last in the precedence, so it is
             // the one thing here that never displaces anybody.
@@ -611,6 +630,49 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             XCTAssertEqual(contenders.firstIndex(of: .catchAllNotice).map { $0 > 0 }, true,
                            "at \(self.signature(inputs))")
         }
+    }
+
+    // MARK: - The 3D view (FIGURE_3D.md §5.6)
+
+    /// **With the Select panel open on a 3D layer, one finger is the 3D view's and never the loop's** — every tool
+    /// but an armed pick, visible or hidden, a figure selected or not, while nothing floats. On every other layer
+    /// kind the 3D view is offered nothing.
+    ///
+    /// Mutation: dropping `&& activeLayer != .scene3D` from `selectionOverlayIsCapturing` makes the loop the owner
+    /// on these rows.
+    func testWithTheSelectPanelOpenOnA3DLayerOneFingerIsThe3DViews() {
+        forEachReachableInput { inputs in
+            let owner = CanvasTouchOwner.owner(in: inputs)
+            let expected = inputs.panel == .select && inputs.activeLayer == .scene3D && inputs.chrome == .none
+                && !inputs.hasFloatingPiece && !inputs.hasVectorFloat && !inputs.isEyedropperArmed
+            XCTAssertEqual(owner == .scene3DView, expected, "at \(self.signature(inputs))")
+            if inputs.activeLayer == .scene3D {
+                XCTAssertFalse(inputs.selectionOverlayIsCapturing && inputs.selectPanelIsOpen,
+                               "the loop does nothing on a 3D layer, at \(self.signature(inputs))")
+            }
+        }
+    }
+
+    /// **Two fingers go to the free view exactly while a figure is selected** — the one input the navigation
+    /// target is chosen from, never the tool, the panel or a float (§5.6, §12's riskiest edit).
+    func testTwoFingersGoToTheFreeViewExactlyWhileAFigureIsSelected() {
+        var selectedRows = 0
+        forEachReachableInput { inputs in
+            XCTAssertEqual(inputs.navigationTarget, inputs.scene3DSelected ? .scene3DView : .canvas,
+                           "at \(self.signature(inputs))")
+            if inputs.scene3DSelected { selectedRows += 1 }
+        }
+        XCTAssertGreaterThan(selectedRows, 0, "PREMISE: a selected figure is reachable")
+        // The selection is normalised away off its one state: a 3D layer, under Select, on screen.
+        for layer in CanvasActiveLayer.allCases where layer != .scene3D {
+            XCTAssertFalse(CanvasTouchInputs(tool: .pen, panel: .select, activeLayer: layer,
+                                             scene3DSelected: true).scene3DSelected, "\(layer)")
+        }
+        XCTAssertFalse(CanvasTouchInputs(tool: .pen, panel: .brush, activeLayer: .scene3D,
+                                         scene3DSelected: true).scene3DSelected, "the Select panel closed")
+        XCTAssertFalse(CanvasTouchInputs(tool: .pen, panel: .select, activeLayer: .scene3D,
+                                         activeLayerIsOnScreen: false, scene3DSelected: true).scene3DSelected,
+                       "a hidden layer")
     }
 
     // MARK: - Rule (i), at the four places the owner named

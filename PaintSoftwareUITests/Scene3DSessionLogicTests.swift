@@ -1,0 +1,267 @@
+import XCTest
+import UIKit
+
+/// **The 3D layer, Live** — FIGURE_3D.md §10 A2: the free view's gestures, the session a Select tap wakes, its grant
+/// returned after **every one of the six leave triggers**, Camera View and Camera to View (one undo step), the live
+/// picture on the layer's host, and no session after a launch.
+///
+/// The oracles are independent of the code: the shot's frame seen from the shot is the canvas rectangle; a grant is
+/// read off a budget of the test's own; an undo is read off the document.
+@MainActor
+final class Scene3DSessionLogicTests: XCTestCase {
+
+    private let canvas = CGSize(width: 96, height: 72)
+    private var centre: CGPoint { CGPoint(x: canvas.width / 2, y: canvas.height / 2) }
+
+    /// A document with one 3D layer, the Select panel open, and a budget of its own for the session.
+    private func document() -> (CanvasManager, MemoryBudget) {
+        let manager = CanvasManager()
+        manager.canvasSize = canvas
+        XCTAssertTrue(manager.addScene3DLayer(), "PREMISE: a 3D layer is added")
+        let budget = MemoryBudget(totalBytes: 1 << 30)
+        manager.scene3DBudget = budget
+        manager.selectPanelChanged(isOpen: true)
+        return (manager, budget)
+    }
+
+    /// Turns the main run loop until `condition` holds (lane landings arrive on main), or fails at `timeout`.
+    @discardableResult
+    private func waitUntil(_ what: String, timeout: TimeInterval = 20, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            guard Date() < deadline else {
+                XCTFail("timed out waiting: \(what)")
+                return false
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        return true
+    }
+
+    /// Taps the figure and waits for the session and its first live picture.
+    private func select(_ manager: CanvasManager) throws -> Scene3DSession {
+        manager.scene3DTapped(at: centre)
+        waitUntil("the session and its first picture") { manager.scene3DSession != nil && manager.scene3DShown != nil }
+        let session = try XCTUnwrap(manager.scene3DSession, "a tap on the figure selects it")
+        waitUntil("the lane is idle") { !session.lane.isBusy }
+        return session
+    }
+
+    private var layerIndex: (CanvasManager) -> Int {
+        { manager in manager.layers.firstIndex { $0.kind == .scene3D }! }
+    }
+
+    // MARK: - The free view's gestures
+
+    /// **Turntable, pan and dolly** (§5.4): one finger turns about the world's up and tilts, stopping short of the
+    /// poles; two fingers slide the pivot with the fingers; a pinch dollies within its range of the shot. And the
+    /// shot's frame seen from the shot itself is exactly the canvas rectangle — the oracle for the dashed frame.
+    func testTheFreeViewsGestures() throws {
+        let shot = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 96, height: 72)).camera
+        let turned = Scene3DFreeView.orbited(shot, by: CGVector(dx: 100, dy: 0))
+        XCTAssertEqual(turned.yaw, shot.yaw - 40, accuracy: 1e-4, "100 pt across turns 40°")
+        XCTAssertEqual(turned.pitch, shot.pitch, "…and does not tilt")
+        XCTAssertEqual(turned.pivot, shot.pivot, "…about the pivot")
+        let over = Scene3DFreeView.orbited(shot, by: CGVector(dx: 0, dy: 10_000))
+        XCTAssertEqual(over.pitch, Scene3DFreeView.pitchLimit, "the tilt stops short of straight down")
+        XCTAssertEqual(Scene3DFreeView.orbited(shot, by: CGVector(dx: 0, dy: -10_000)).pitch, -Scene3DFreeView.pitchLimit)
+
+        // Two fingers 10 canvas points right: the figure follows, so the pivot's projection moves 10 points left
+        // relative to the view (the pivot itself goes the other way in the camera's right direction).
+        let size = Engine3D.CanvasSize(width: 96, height: 72)
+        let panned = Scene3DFreeView.panned(shot, by: CGVector(dx: 10, dy: 0), canvasHeight: 72)
+        let seen = try XCTUnwrap(panned.project(shot.pivot, canvas: size))
+        XCTAssertEqual(seen.point.x, 48 + 10, accuracy: 0.05, "the old pivot is now under the fingers")
+        XCTAssertEqual(seen.point.y, 36, accuracy: 0.05)
+        XCTAssertEqual(panned.distance, shot.distance)
+
+        let closer = Scene3DFreeView.dollied(shot, scale: 2, shot: shot)
+        XCTAssertEqual(closer.distance, shot.distance / 2, accuracy: 1e-4, "fingers apart bring the view closer")
+        XCTAssertEqual(Scene3DFreeView.dollied(shot, scale: 1e6, shot: shot).distance,
+                       shot.distance * Scene3DFreeView.dollyRange.lowerBound, accuracy: 1e-4, "within its range")
+
+        let frame = try XCTUnwrap(Scene3DFreeView.shotFrame(shot, in: shot, canvas: size))
+        for (corner, expected) in zip(frame, [CGPoint(x: 0, y: 0), CGPoint(x: 96, y: 0), CGPoint(x: 96, y: 72),
+                                              CGPoint(x: 0, y: 72)]) {
+            XCTAssertEqual(corner.x, expected.x, accuracy: 0.01)
+            XCTAssertEqual(corner.y, expected.y, accuracy: 0.01)
+        }
+        let aside = try XCTUnwrap(Scene3DFreeView.shotFrame(shot, in: turned, canvas: size))
+        XCTAssertNotEqual(aside.map(\.x), frame.map(\.x), "seen from aside, the frame moves")
+    }
+
+    // MARK: - Entering
+
+    /// **A tap on the figure wakes one session with its grant; a tap on empty paper wakes nothing** (§4.1, §5.6),
+    /// and with the Select panel closed nothing is selected. No session exists before the tap.
+    func testATapOnTheFigureWakesOneSessionAndEmptyPaperWakesNothing() throws {
+        let (manager, budget) = document()
+        XCTAssertNil(manager.scene3DSession, "no session until a figure is tapped")
+        manager.scene3DTapped(at: CGPoint(x: 2, y: 2))
+        waitUntil("the pick lane is idle") { !manager.scene3DPickLane.isBusy }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertNil(manager.scene3DSession, "empty paper selects nothing")
+        XCTAssertEqual(budget.inFlightBytes, 0, "…and keeps nothing")
+
+        let session = try select(manager)
+        XCTAssertEqual(session.grant.bytes, Scene3DLiveEngine.sessionBytes(displayPixels: 96 * 72),
+                       "one grant for the session's life, sized by the picture on screen")
+        XCTAssertGreaterThanOrEqual(budget.inFlightBytes, session.grant.bytes, "…held while live")
+        XCTAssertEqual(manager.scene3DSelection?.figureName, "Figure 1")
+        XCTAssertEqual(manager.scene3DSelection?.lookingAround, false, "it starts on the shot")
+        XCTAssertEqual(manager.scene3DShown?.layerID, manager.layers[layerIndex(manager)].id)
+        XCTAssertTrue(manager.heldHostLayerIndices.contains(layerIndex(manager)),
+                      "the layer's host draws the live picture, at its place in the stack")
+
+        let closed = CanvasManager()
+        closed.canvasSize = canvas
+        XCTAssertTrue(closed.addScene3DLayer())
+        closed.scene3DTapped(at: centre)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        waitUntil("the pick lane is idle") { !closed.scene3DPickLane.isBusy }
+        XCTAssertNil(closed.scene3DSession, "the Select panel is the one door")
+    }
+
+    // MARK: - Leaving
+
+    /// **Every one of the six leave triggers returns the session's grant** (§4.1, §12) — each driven through the
+    /// entry point the artist's action reaches: Done (and a tap on empty paper), closing the Select panel, choosing
+    /// another layer, picking a drawing tool, Play, and the app going to the background.
+    ///
+    /// Mutation: dropping `session.grant.release()` from `leaveScene3D` leaves the grant held after every trigger.
+    func testEveryLeaveTriggerReturnsTheGrant() throws {
+        let triggers: [(String, (CanvasManager) -> Void)] = [
+            ("Done", { $0.leaveScene3D(.deselect) }),
+            ("a tap on empty paper", { $0.scene3DTapped(at: CGPoint(x: 1, y: 1)) }),
+            ("closing the Select panel", { $0.selectPanelChanged(isOpen: false) }),
+            ("choosing another layer", { manager in _ = manager.addLayer() }),
+            ("picking a drawing tool", { $0.selectedTool = .eraser }),
+            ("Play", { manager in
+                manager.play()
+                manager.stopPlayback()
+            }),
+            ("the background", { $0.leaveScene3D(.background) }),
+        ]
+        XCTAssertEqual(Set(triggers.map(\.0)).count - 1, Scene3DLeave.allCases.count,
+                       "PREMISE: every trigger is driven (Done and the empty-paper tap are one)")
+        for (name, trigger) in triggers {
+            let (manager, budget) = document()
+            let session = try select(manager)
+            XCTAssertGreaterThan(budget.inFlightBytes, 0, "\(name): PREMISE: the grant is held")
+            trigger(manager)
+            waitUntil("\(name): the session goes") { manager.scene3DSession == nil }
+            XCTAssertNil(manager.scene3DSelection, "\(name): the bar goes")
+            XCTAssertFalse(session.lane.isBusy, "\(name): the lane is cancelled")
+            waitUntil("\(name): the grant is returned") { budget.inFlightBytes == 0 }
+            XCTAssertEqual(budget.inFlightBytes, 0, "\(name): nothing of the engine is held")
+        }
+    }
+
+    // MARK: - The free view and the shot
+
+    /// **An orbit moves the free view only; Camera to View is one undo step; one Undo restores the shot** (§5.4,
+    /// Q3). The orbit holds `HeldEdit.scene3D` for its length and records nothing; Done after looking around
+    /// shows the shot as it was, at once.
+    ///
+    /// Mutation: writing the free view into the layer's camera on every orbit step fails the "shot unchanged" and
+    /// "no undo step" assertions; `scene3DCameraToView` outside `withStructureUndo` fails the undo.
+    func testAnOrbitMovesOnlyTheFreeViewAndCameraToViewIsOneUndoStep() throws {
+        let (manager, _) = document()
+        let shot = try XCTUnwrap(manager.layers[layerIndex(manager)].layerScene3D?.camera)
+        let session = try select(manager)
+        let steps = manager.history.undoStack.count
+        let before = try XCTUnwrap(manager.scene3DShown?.image)
+
+        manager.beginScene3DOrbit()
+        guard case .scene3D(let held)? = manager.liveEdit else { return XCTFail("an orbit is a held 3D gesture") }
+        XCTAssertEqual(held.gesture, .orbit)
+        manager.orbitScene3D(by: CGVector(dx: 60, dy: 0))
+        manager.orbitScene3D(by: CGVector(dx: 60, dy: 20))
+        manager.endScene3DOrbit()
+        XCTAssertNil(manager.liveEdit, "the lift ends the hold")
+        XCTAssertEqual(session.editor.freeView.yaw, shot.yaw - 48, accuracy: 1e-3, "the free view turned")
+        XCTAssertEqual(manager.layers[layerIndex(manager)].layerScene3D?.camera, shot, "the shot did not")
+        XCTAssertEqual(manager.history.undoStack.count, steps, "looking around is not an edit")
+        XCTAssertEqual(manager.scene3DSelection?.lookingAround, true, "the badge is up")
+        waitUntil("the new angle is drawn live") { manager.scene3DShown?.image !== before && !session.lane.isBusy }
+        XCTAssertNotNil(manager.scene3DShown?.shotFrame, "the shot's frame is dashed over the view")
+
+        manager.scene3DCameraView()
+        XCTAssertEqual(session.editor.freeView, shot, "Camera View snaps back")
+        XCTAssertEqual(manager.scene3DSelection?.lookingAround, false)
+        manager.orbitScene3D(by: CGVector(dx: 120, dy: 0))
+        let view = session.editor.freeView
+
+        manager.scene3DCameraToView()
+        XCTAssertEqual(manager.layers[layerIndex(manager)].layerScene3D?.camera, view, "the shot is the view")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one undo step")
+        XCTAssertEqual(manager.scene3DSelection?.lookingAround, false, "the badge goes")
+
+        manager.undo()
+        XCTAssertEqual(manager.layers[layerIndex(manager)].layerScene3D?.camera, shot, "one Undo restores the shot")
+        XCTAssertNotNil(manager.scene3DSession, "…and the figure stays selected")
+        XCTAssertEqual(manager.scene3DSelection?.lookingAround, true, "…looking around again")
+        manager.redo()
+        XCTAssertEqual(manager.layers[layerIndex(manager)].layerScene3D?.camera, view)
+    }
+
+    /// **Two fingers pan and pinch the free view, not the canvas** (Q4), and are one held gesture.
+    func testTwoFingersPanAndPinchTheFreeView() throws {
+        let (manager, _) = document()
+        let session = try select(manager)
+        let shot = session.editor.freeView
+        let viewTransform = String(describing: manager.viewTransform)
+        manager.beginScene3DNavigation()
+        guard case .scene3D(let held)? = manager.liveEdit else { return XCTFail("a pair is a held 3D gesture") }
+        XCTAssertEqual(held.gesture, .navigate)
+        manager.navigateScene3D(pan: CGVector(dx: 10, dy: 0), scale: 2)
+        manager.endScene3DNavigation()
+        XCTAssertNotEqual(session.editor.freeView.pivot, shot.pivot, "the pair panned")
+        XCTAssertEqual(session.editor.freeView.distance, shot.distance / 2, accuracy: 1e-3, "the pinch dollied")
+        XCTAssertEqual(String(describing: manager.viewTransform), viewTransform, "the canvas did not move")
+        XCTAssertNil(manager.liveEdit)
+    }
+
+    /// **Done shows the shot as it was; after Camera to View the live picture stays until the new shot's own
+    /// picture is in the table** (§4.1 step 2, rule 10) — never a blank layer between.
+    func testLeavingLeavesTheShotsPictureBehind() throws {
+        let (manager, _) = document()
+        _ = try select(manager)
+        manager.orbitScene3D(by: CGVector(dx: 90, dy: 0))
+        manager.leaveScene3D(.deselect)
+        XCTAssertNil(manager.scene3DShown, "looking around, Done drops the view at once: the shot's picture is up")
+
+        _ = try select(manager)
+        manager.orbitScene3D(by: CGVector(dx: 90, dy: 0))
+        waitUntil("the new angle is drawn live") { manager.scene3DSession.map { !$0.lane.isBusy } ?? false }
+        manager.scene3DCameraToView()
+        manager.leaveScene3D(.deselect)
+        let request = try XCTUnwrap(manager.scene3DRequest(forLayerAt: layerIndex(manager), atFrame: manager.currentFrame))
+        let key = try XCTUnwrap(CanvasManager.scene3DKey(request))
+        if manager.scene3DPictures.storedPicture(key) == nil {
+            XCTAssertNotNil(manager.scene3DShown, "the live picture stays while the new shot is drawn")
+        }
+        waitUntil("the new shot's picture lands") { manager.scene3DShown == nil }
+        XCTAssertNotNil(manager.scene3DPictures.storedPicture(key), "the new angle is in the table")
+    }
+
+    /// **No session after a launch** (§12): a saved document reopens offloaded, and the free view is not saved.
+    func testNoSessionAfterALaunch() throws {
+        let (manager, _) = document()
+        _ = try select(manager)
+        manager.orbitScene3D(by: CGVector(dx: 90, dy: 0))
+        let shot = manager.layers[layerIndex(manager)].layerScene3D
+        let url = ProjectStore.createNewProjectURL(name: "Scene3DSession")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let saved = expectation(description: "saved")
+        ProjectStore.save(manager, to: url) { _ in saved.fulfill() }
+        wait(for: [saved], timeout: 30)
+        let opened = try XCTUnwrap(ProjectStore.load(from: url))
+        XCTAssertNil(opened.scene3DSession, "a document opens with the engine offloaded")
+        XCTAssertNil(opened.scene3DSelection)
+        XCTAssertNil(opened.scene3DShown)
+        XCTAssertEqual(opened.layers.first { $0.kind == .scene3D }?.layerScene3D, shot,
+                       "the shot is saved, the free view is not")
+        manager.leaveScene3D(.deselect)
+    }
+}

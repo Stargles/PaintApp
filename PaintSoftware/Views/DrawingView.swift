@@ -352,6 +352,8 @@ struct DrawingView: View {
         // The layer options menu belongs to the layer panel — it can't outlive it.
         .onChange(of: activePanel) { _, panel in
             if panel != .layers { layerOptionsID = nil }
+            // The one door into a 3D session, and closing it one of its leave triggers (FIGURE_3D.md §4.1).
+            canvasManager.selectPanelChanged(isOpen: panel == .select)
             // `activePanel` is view `@State`, not manager state, so this is the only place it can be
             // observed from. Which panel is open decides what a canvas touch even means (see
             // `Coordinator.gestureRecognizer(_:shouldRecognizeSimultaneouslyWith:)` and the select
@@ -643,10 +645,25 @@ struct DrawingView: View {
             // states is bit-for-bit what it was before (and the overlay was already not capturing:
             // `selectionOverlayIsCapturing` has required `!hasFloatingPiece && !hasVectorFloat`
             // since it was written).
-            if activePanel == .select && !canvasManager.isAnyPieceFloating {
+            //
+            // **A selected 3D figure takes the Select panel's place with the 3D bar** (FIGURE_3D.md §5.6): the
+            // `editObjectTabs` hand-off, without the loop. `activePanel` stays `.select`, so closing it is still
+            // one of the session's leave triggers.
+            switch BottomDock.selectPlace(selectPanelOpen: activePanel == .select,
+                                          pieceFloating: canvasManager.isAnyPieceFloating,
+                                          scene3DSelected: canvasManager.scene3DSelection != nil) {
+            case .selectPanel?:
                 SelectPanel(canvasManager: canvasManager, activePanel: $activePanel)
                     .bottomDockCard(width: width)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            case .scene3DBar?:
+                if let selection = canvasManager.scene3DSelection {
+                    Scene3DBar(canvasManager: canvasManager, selection: selection)
+                        .bottomDockCard(width: width)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            case nil:
+                EmptyView()
             }
         }
         // A one-point marker on the dock's own bottom edge, **before** the padding below it so it

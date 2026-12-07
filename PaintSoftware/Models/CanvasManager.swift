@@ -492,6 +492,11 @@ final class CanvasManager: ObservableObject {
                 // just the fact of a change — "which layer was active" is what decides where a stroke
                 // landed and which stroke recognizer the transform gestures were waiting on.
                 ActionRecorder.ifRecording { $0.model("currentLayerIndex", String(currentLayerIndex)) }
+                // Choosing another layer puts a selected figure down (FIGURE_3D.md §4.1).
+                if let session = scene3DSession, layers.indices.contains(currentLayerIndex),
+                   layers[currentLayerIndex].id != session.layerID {
+                    leaveScene3D(.otherLayer)
+                }
             }
         }
     }
@@ -1201,6 +1206,31 @@ final class CanvasManager: ObservableObject {
     /// rigid as possible"*): 1 as rigid as possible, 0 rubbery (`ARAPSolve.localTarget`). Not saved, like
     /// the Move bar's other settings; it starts rigid every launch.
     @Published var puppetStiffness: CGFloat = 1
+    /// **The live 3D engine** (FIGURE_3D.md §4.1): nil unless a figure is selected; at most one. Made and ended only
+    /// in `CanvasManager+Scene3DSession.swift`.
+    var scene3DSession: Scene3DSession?
+    /// What the dock and the badge read of it (`Scene3DSelection`), assigned only when it changes.
+    @Published var scene3DSelection: Scene3DSelection?
+    /// The free view at display resolution on the 3D layer's host — the session's, and after leaving the one that
+    /// stays until the new shot's own picture lands (rule 10). Not published: the host is told by
+    /// `onScene3DPictureMoved`, so an orbit's frames cost no SwiftUI pass.
+    var scene3DShown: Scene3DLivePicture?
+    var onScene3DPictureMoved: (() -> Void)?
+    /// The canvas window on screen and its pixels per canvas point — set by the canvas view each pass; the live
+    /// picture is rendered for exactly this (§4.2: it scales with the screen, never the canvas). Nil: the whole canvas.
+    var scene3DViewport: Scene3DViewport?
+    /// Whether the Select panel is open — mirrored from `DrawingView`'s `activePanel`, the one door into a session.
+    var scene3DSelectPanelIsOpen = false
+    /// The budget the session's grant and its renders are admitted from; a test hands one of its own.
+    var scene3DBudget: MemoryBudget = .shared
+    /// The Select tap's pick, before a session exists (it wakes the engine: §4.3's last trigger).
+    lazy var scene3DPickLane: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("scene3D pick", ObjectIdentifier(self)), name: "3D pick")
+    }
+    /// The shot's picture left behind on leaving (§4.1 step 2), at R1.
+    lazy var scene3DLeaveLane: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("scene3D leave", ObjectIdentifier(self)), name: "3D leave")
+    }
     /// Puppet's lane: the rig lives in its jobs, one at a time, newest request wins.
     lazy var puppetPictures: LatestWins = MainActor.assumeIsolated {
         LatestWins(scheduler: .shared, key: JobKey("puppet", ObjectIdentifier(self)), name: "puppet bend")
@@ -1344,6 +1374,9 @@ final class CanvasManager: ObservableObject {
             // hands back to it (`Tool.place`). So no door that switches tools has to remember to.
             if !selectedTool.isMomentary { toolReturnPath.abandon() }
             if selectedTool != .place, !toolReturnPath.passesThrough(.place) { primedObject = nil }
+            // Picking a drawing tool puts a selected figure down (FIGURE_3D.md §4.1); the eyedropper's one
+            // tap is not a pick of a tool.
+            if !selectedTool.isMomentary { leaveScene3D(.drawingTool) }
         }
     }
     /// The tools the momentary ones — the eyedropper's one tap, a primed object's one placement — hand
@@ -3504,6 +3537,8 @@ final class CanvasManager: ObservableObject {
     /// times the picture (`playbackNow`).
     func play() {
         guard !isPlaying else { return }
+        // Pressing Play puts a selected figure down (FIGURE_3D.md §4.1).
+        leaveScene3D(.play)
         // Through `goToFrame`, which is the one place the playhead's bounds are decided.
         goToFrame(playbackEntryFrame())
         // Playing is the flip itself; the entry jump is not a step left to settle after it stops.

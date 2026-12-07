@@ -18,6 +18,28 @@ final class BottomDockLogicTests: XCTestCase {
     /// should follow it up to always be on top of the timeline."* One-for-one, at every height —
     /// which is false for the 100pt constant this replaced, false for any fraction of the height,
     /// and false for a clamp.
+    /// **The 3D bar stands in the Select panel's place while a figure is selected** (FIGURE_3D.md §5.6), the Move
+    /// bar's rule still wins over both, and with the panel closed neither is up — so closing it is a leave trigger
+    /// the artist can see. At the owner's 1080 pt the card is the full preferred width, which the bar's one row
+    /// (name, two camera buttons, Done) fits.
+    ///
+    /// Mutation: answering `.selectPanel` whatever the selection leaves the Select panel up over a selected figure.
+    func testTheThreeDBarTakesTheSelectPanelsPlaceWhileAFigureIsSelected() {
+        for open in [false, true] {
+            for floating in [false, true] {
+                for selected in [false, true] {
+                    let place = BottomDock.selectPlace(selectPanelOpen: open, pieceFloating: floating,
+                                                       scene3DSelected: selected)
+                    let expected: BottomDock.SelectPlace? = !open || floating ? nil
+                        : selected ? .scene3DBar : .selectPanel
+                    XCTAssertEqual(place, expected, "open \(open) floating \(floating) selected \(selected)")
+                }
+            }
+        }
+        XCTAssertEqual(BottomDock.width(in: 1080), BottomDock.preferredWidth,
+                       "the owner's landscape iPad gives the bar its whole row")
+    }
+
     func testTheDockMovesOneForOneWithTheTimeline() {
         for (low, high) in [(48.0, 130.0), (130.0, 250.0), (250.0, 700.0), (0.0, 1.0)] {
             let rise = BottomDock.bottomInset(clearing: high) - BottomDock.bottomInset(clearing: low)

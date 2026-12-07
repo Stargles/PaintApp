@@ -1056,6 +1056,8 @@ extension CanvasManager {
         var ids = vectorFloat?.parts.filter(\.isShown).map(\.layerID) ?? []
         if let piece = floatingPiece, piece.kind == .move { ids.append(piece.sourceLayerID) }
         ids += liveEdit?.hostLayerIDs ?? []
+        // A selected figure's free view, drawn by its host at its place in the stack (FIGURE_3D.md §4.1).
+        if let shown = scene3DShown { ids.append(shown.layerID) }
         return ids.compactMap { id in layers.firstIndex { $0.id == id } }
     }
 

@@ -107,6 +107,51 @@ final class LayerHostView: CanvasPlaneView {
         rasterFloatPiece.image = nil
     }
 
+    // MARK: A selected 3D figure's free view (FIGURE_3D.md §4.1, §5.4)
+
+    /// The live picture at display resolution, placed at its canvas window, with the shot's frame dashed over it
+    /// while looking around. While it is up the host's own pictures are not drawn: it replaces them whole.
+    private let scene3DLiveView = UIImageView()
+    private let scene3DShotFrame = CAShapeLayer()
+
+    var showsScene3DLive: Bool { scene3DLiveView.superview != nil }
+
+    func showScene3DLive(_ picture: Scene3DLivePicture) {
+        if scene3DLiveView.superview == nil {
+            scene3DLiveView.isUserInteractionEnabled = false
+            scene3DLiveView.accessibilityIdentifier = "canvas.scene3DLive"
+            scene3DLiveView.layer.minificationFilter = .trilinear
+            scene3DShotFrame.fillColor = nil
+            scene3DShotFrame.strokeColor = UIColor.systemBlue.cgColor
+            insertSubview(scene3DLiveView, aboveSubview: strokeView)
+            layer.addSublayer(scene3DShotFrame)
+            bakedImageView.alpha = 0
+            strokeView.alpha = 0
+        }
+        if scene3DLiveView.image?.cgImage !== picture.image { scene3DLiveView.image = UIImage(cgImage: picture.image) }
+        scene3DLiveView.frame = picture.window
+        scene3DShotFrame.frame = bounds
+        // About two screen points whatever the zoom: the window is roughly the screen's width in canvas points.
+        let line = max(picture.window.width / 500, 0.5)
+        scene3DShotFrame.lineWidth = line
+        scene3DShotFrame.lineDashPattern = [NSNumber(value: Double(line * 4)), NSNumber(value: Double(line * 3))]
+        scene3DShotFrame.path = picture.shotFrame.map { corners in
+            let path = CGMutablePath()
+            path.addLines(between: corners)
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    func endScene3DLive() {
+        guard scene3DLiveView.superview != nil else { return }
+        scene3DLiveView.removeFromSuperview()
+        scene3DLiveView.image = nil
+        scene3DShotFrame.removeFromSuperlayer()
+        bakedImageView.alpha = 1
+        strokeView.alpha = 1
+    }
+
     func installBaked(source: RasterSource?, image: UIImage?) {
         displayedBakedSource = source
         bakedImageView.show(image)

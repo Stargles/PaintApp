@@ -161,6 +161,29 @@ final class CanvasTouchCoreLogicTests: XCTestCase {
         XCTAssertTrue(core.isAtRest, "\(name): at rest after the next gesture")
     }
 
+    /// **Where a pair goes is taken once, when it begins to move** (FIGURE_3D.md §5.6): a figure put down mid-pan
+    /// does not hand the pair to the canvas, and the next pair asks again. Pairs, slop and events are unchanged.
+    ///
+    /// Mutation: reading the target on every `update` (not only at the begin) moves the pan to the canvas mid-way.
+    func testTheNavigationTargetIsTakenWhenThePairBeginsAndKeptToItsEnd() {
+        var core = CanvasTouchCore()
+        func pair(_ x: CGFloat, _ t: TimeInterval, _ target: CanvasTouchCore.NavigationTarget) -> [CanvasTouchCore.Event] {
+            core.update([.init(id: 1, kind: .finger, point: CGPoint(x: 100 + x, y: 100)),
+                         .init(id: 2, kind: .finger, point: CGPoint(x: 200 + x, y: 100))], at: t,
+                        navigationTarget: { target })
+        }
+        XCTAssertEqual(pair(0, 0, .scene3DView), [.countChanged(2)])
+        let began = pair(30, 0.05, .scene3DView)
+        XCTAssertTrue(began.contains(.navigationBegan(CGPoint(x: 180, y: 100))), "\(began)")
+        XCTAssertEqual(core.navigationTarget, .scene3DView, "a selected figure takes the pair")
+        _ = pair(60, 0.1, .canvas)
+        XCTAssertEqual(core.navigationTarget, .scene3DView, "kept to the pair's end though the figure went down")
+        XCTAssertTrue(core.update([], ends: [1: .lifted, 2: .lifted], at: 0.15).contains(.navigationEnded))
+        _ = pair(0, 3, .canvas)
+        XCTAssertTrue(pair(30, 3.05, .canvas).contains(.navigationBegan(CGPoint(x: 180, y: 100))))
+        XCTAssertEqual(core.navigationTarget, .canvas, "the next pair asks again")
+    }
+
     func testEveryRecordedFreezeEndsAtRestAndTheNextGestureWorks() throws {
         let findings = try recordings().filter(\.isFinding)
         XCTAssertEqual(findings.count, 43, "the evidence is every flight")

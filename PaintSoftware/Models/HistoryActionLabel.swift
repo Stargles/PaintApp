@@ -142,6 +142,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case addTransformLayer
     /// A 3D layer added (`addScene3DLayer`) — FIGURE_3D.md §5.7's Add → 3D Figure.
     case addScene3DLayer
+    /// The shot camera made the free view (FIGURE_3D.md §5.4's Camera to View), one step.
+    case scene3DCameraToView
     /// A value layer's flat colour changing (`setLayerFill`).
     case valueLayerColor
     /// A value layer's grade changing, including the live drag of one of its parameters
@@ -341,6 +343,7 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .addEffectLayer: return "add effect layer"
         case .addTransformLayer: return "add transform layer"
         case .addScene3DLayer: return "add 3D layer"
+        case .scene3DCameraToView: return "Camera to View"
         case .valueLayerColor: return "change layer colour"
         case .valueLayerEffect: return "adjust layer effect"
         case .effectKeys: return "edit effect keys"

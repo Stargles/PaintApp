@@ -58,6 +58,10 @@ enum HeldEdit {
     /// no band can carry, so the cel's host draws it off the main thread from the derivation as held
     /// (`showHeldDerivation`), or the whole frame is composited where the compositor draws the canvas.
     case groupPose(LivePose)
+    /// **A gesture on a selected 3D figure** (FIGURE_3D.md §3.5, §4.5): an orbit or a two-finger pan or pinch of its
+    /// free view. Main writes the numbers; the session's latest-wins lane renders at display resolution
+    /// (`Scene3DSession`). The free view is editor state, so its lift changes nothing in the document.
+    case scene3D(HeldScene3D)
 
     var pose: LivePose? {
         if case .pose(let pose) = self { return pose }
@@ -160,6 +164,7 @@ enum HeldEdit {
         case .fill(let fill): return [fill.layerID]
         case .interpolation(let held): return [held.layerID]
         case .channelCurves, .groupPose: return []
+        case .scene3D(let held): return [held.layerID]
         }
     }
 
@@ -170,7 +175,7 @@ enum HeldEdit {
     var drawsWholeFrame: Bool {
         switch self {
         case .grade, .mask, .channel, .channelCurves, .valueFill, .groupPose: return true
-        case .pose, .celContent, .liquify, .fill, .interpolation: return false
+        case .pose, .celContent, .liquify, .fill, .interpolation, .scene3D: return false
         }
     }
 }
@@ -191,6 +196,13 @@ enum HeldEdit {
 ///   itself.
 /// - **`curves`, a graph-band drag**: the curves the finger has the channels on, in place of the
 ///   target's, as the lift writes them (`writeGraphNodeCurve`).
+/// The 3D gesture held (`HeldEdit.scene3D`): which layer's figure, and which gesture.
+struct HeldScene3D: Equatable {
+    enum Gesture: Equatable { case orbit, navigate }
+    let layerID: UUID
+    let gesture: Gesture
+}
+
 struct HeldGrade: Equatable {
     /// The layer or folder whose grade is held.
     let target: KeyframeTarget

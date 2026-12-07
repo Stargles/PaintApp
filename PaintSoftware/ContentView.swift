@@ -141,6 +141,8 @@ struct ContentView: View {
             if newPhase != .active {
                 canvasManager.stopPlayback()
             }
+            // The app going to the background puts a selected 3D figure down (FIGURE_3D.md §4.1).
+            if newPhase == .background { canvasManager.leaveScene3D(.background) }
             if ScenePhaseSaveGate.shouldSave(from: oldPhase, to: newPhase) {
                 // `.automatic`: this save must never stop to ask. There may be no screen to present
                 // on and no time to present it in, and on a damaged, unanswered document it writes to

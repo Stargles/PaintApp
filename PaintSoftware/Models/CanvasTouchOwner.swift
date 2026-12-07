@@ -119,6 +119,11 @@ enum CanvasTouchOwner: String, CaseIterable, Hashable {
     /// overlay's own tap-away (`.floatingPiece`), the pins being raised above it.
     case puppetPins
 
+    /// **The 3D view** (FIGURE_3D.md §5.6): with the Select panel open on a 3D layer, a tap picks a figure (or puts
+    /// the selected one down on empty paper) and a one-finger drag orbits the selected figure's free view
+    /// (`Scene3DTouchView`). The Pencil acts as a finger here.
+    case scene3DView
+
     /// The tap **away** from that same Move box, which settles it — `moveBoxCommitRecognizer` on the
     /// container.
     ///
@@ -176,6 +181,10 @@ enum CanvasActiveLayer: String, CaseIterable, Hashable {
     /// to land in.
     case noDrawingSurface
 
+    /// A 3D layer (`LayerKind.scene3D`): no drawing surface, like `noDrawingSurface`, and with the Select panel open
+    /// the touch is the 3D view's, not the loop's (FIGURE_3D.md §5.6).
+    case scene3D
+
     case vector
     case raster
 
@@ -196,11 +205,13 @@ enum CanvasActiveLayer: String, CaseIterable, Hashable {
         switch kind {
         case nil:
             self = .none
-        case .value, .transform, .scene3D:
+        case .value, .transform:
             // `Layer.hasNoDrawingSurface` is `!kind.holdsPixels`; switching on the kind rather than
             // asking the property is what made the fourth `LayerKind` answer here at compile time,
             // and will make a fifth.
             self = .noDrawingSurface
+        case .scene3D:
+            self = .scene3D
         case .vector:
             self = .vector
         case .raster:
@@ -211,14 +222,14 @@ enum CanvasActiveLayer: String, CaseIterable, Hashable {
     var exists: Bool {
         switch self {
         case .none: return false
-        case .noDrawingSurface, .vector, .raster: return true
+        case .noDrawingSurface, .scene3D, .vector, .raster: return true
         }
     }
 
     /// `Layer.hasNoDrawingSurface`, restated over the states this enum keeps apart.
     var hasNoDrawingSurface: Bool {
         switch self {
-        case .noDrawingSurface: return true
+        case .noDrawingSurface, .scene3D: return true
         case .none, .vector, .raster: return false
         }
     }
@@ -307,6 +318,9 @@ struct CanvasTouchInputs: Hashable {
     /// is about. See `CanvasActiveLayer`'s own comment for why one enum cannot carry both.
     var activeLayerIsOnScreen: Bool
     var chrome: CanvasTouchChrome
+    /// **A 3D object is selected** (FIGURE_3D.md §5.6): a live `Scene3DSession`. The one input two fingers are
+    /// arbitrated by (`navigationTarget`). Normalised: only a visible 3D layer under the Select panel has one.
+    var scene3DSelected: Bool
 
     init(tool: Tool,
          fillMode: FillMode = .flood,
@@ -315,7 +329,8 @@ struct CanvasTouchInputs: Hashable {
          hasVectorFloat: Bool = false,
          activeLayer: CanvasActiveLayer = .raster,
          activeLayerIsOnScreen: Bool = true,
-         chrome: CanvasTouchChrome = .none) {
+         chrome: CanvasTouchChrome = .none,
+         scene3DSelected: Bool = false) {
         self.tool = tool
         self.fillMode = fillMode
         self.panel = panel
@@ -327,6 +342,8 @@ struct CanvasTouchInputs: Hashable {
         // mistake as the collapsed enum this axis replaced.
         self.activeLayerIsOnScreen = activeLayer.exists && activeLayerIsOnScreen
         self.chrome = chrome
+        self.scene3DSelected = scene3DSelected && activeLayer == .scene3D && panel == .select
+            && self.activeLayerIsOnScreen
     }
 }
 
@@ -403,10 +420,23 @@ extension CanvasTouchInputs {
     var activeHostReceivesTouches: Bool { activeHostIsInteractive && activeLayerIsOnScreen }
 
     /// `updateSelectionOverlay`'s `overlay.isCapturingGestures`, verbatim.
+    /// The loop does nothing on a 3D layer (FIGURE_3D.md §5.6): the 3D view has the touch there.
     var selectionOverlayIsCapturing: Bool {
         isLassoFilling
-            || (selectPanelIsOpen && !hasFloatingPiece && !hasVectorFloat && !isEyedropperArmed)
+            || (selectPanelIsOpen && !hasFloatingPiece && !hasVectorFloat && !isEyedropperArmed
+                && activeLayer != .scene3D)
     }
+
+    /// **`Scene3DTouchView` takes the touch** (FIGURE_3D.md §5.6): the Select panel open on a 3D layer, nothing
+    /// floating and the pick not armed — the loop's own gate, on the one layer kind the loop leaves. Visibility is
+    /// not asked, as the loop does not ask it: a tap on a hidden 3D layer picks nothing (`scene3DTapped`).
+    var scene3DViewIsCapturing: Bool {
+        selectPanelIsOpen && activeLayer == .scene3D && !hasFloatingPiece && !hasVectorFloat && !isEyedropperArmed
+    }
+
+    /// **Where two fingers' pan and pinch go** (FIGURE_3D.md §5.6, the one change to `CanvasTouchCore`'s promise):
+    /// the selected figure's free view, or the canvas. Chosen from one input, never from the tool or the panel.
+    var navigationTarget: CanvasTouchCore.NavigationTarget { scene3DSelected ? .scene3DView : .canvas }
 
     /// `FloatingPieceOverlayView.update` — `isUserInteractionEnabled = newPiece != nil`, on a view
     /// pinned to the whole container with no `hitTest` override.
@@ -541,6 +571,8 @@ extension CanvasTouchOwner {
             // A total claim over the container: pinned to the whole thing, no `hitTest` override.
             if i.floatingOverlayIsInteractive { result.append(.floatingPiece) }
 
+            if i.scene3DViewIsCapturing { result.append(.scene3DView) }
+
             if i.selectionOverlayIsCapturing {
                 result.append(i.isLassoFilling ? .lassoFill : .selectionOverlay)
             }
@@ -595,7 +627,7 @@ extension CanvasTouchOwner {
         case .eyedropper, .fillPress, .textPress, .placementPress, .catchAllNotice, .moveBoxCommit:
             return true
         case .activeLayerStroke, .selectionOverlay, .lassoFill, .floatingPiece,
-             .shapeOverlay, .textOverlay, .textTransformOverlay, .objectTransformOverlay, .puppetPins,
+             .shapeOverlay, .textOverlay, .textTransformOverlay, .objectTransformOverlay, .puppetPins, .scene3DView,
              .nobody:
             return false
         }

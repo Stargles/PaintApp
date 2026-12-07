@@ -14,6 +14,8 @@ final class CanvasTouchRecognizer: ListeningGestureRecognizer {
     var onEvent: ((CanvasTouchCore.Event) -> Void)?
     /// Whether the view may follow these touches: false while a drag owns one of them.
     var mayNavigate: ((Set<UITouch>) -> Bool)?
+    /// Where a pair that begins to move goes (`CanvasTouchCore.NavigationTarget`), asked at that moment.
+    var navigationTarget: (() -> CanvasTouchCore.NavigationTarget)?
 
     private(set) var core = CanvasTouchCore()
 
@@ -66,7 +68,7 @@ final class CanvasTouchRecognizer: ListeningGestureRecognizer {
         }
         let events = core.update(contacts, ends: ends, at: event.timestamp) {
             mayNavigate?(Set(live.values.map(\.touch))) ?? true
-        }
+        } navigationTarget: { [navigationTarget] in navigationTarget?() ?? .canvas }
         for event in events { onEvent?(event) }
     }
 

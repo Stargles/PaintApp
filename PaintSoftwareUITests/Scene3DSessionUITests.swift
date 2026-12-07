@@ -1,0 +1,170 @@
+import XCTest
+
+/// **Cold-start reachability for posing's first half: looking around a figure (FIGURE_3D.md §10 A2).** From a new
+/// document: Add → 3D Figure, open Select, tap the figure — the 3D bar takes the Select panel's place — drag one
+/// finger across it and the figure turns while the badge says *"Looking around — not the shot"*; **Camera to View**
+/// keeps the angle and the badge goes; **Done** puts the figure down and the paper shows the new angle; one Undo
+/// brings the old one back. Every "it turned" is read off the screen's pixels, beside the label's numbers.
+///
+/// What the artist does next, at every step: with the figure on the paper, tap Select (the top bar's lasso), then
+/// tap the figure; the bottom bar now reads "Figure 1 · Camera View · Camera to View · Done". Drag across the
+/// figure to look around it (two fingers pan, pinch moves closer); tap Camera to View to make that the picture, or
+/// Camera View to jump back; Done to finish. Posing (joint dots) is A3.
+final class Scene3DSessionUITests: PaintUITestCase {
+
+    func testOrbitCameraToViewDoneDrawsTheNewAngleAndUndoRestoresIt() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-resetGallery"]
+        XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft),
+                      "Gallery → New Canvas → Create must land in the editor")
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5), "PREMISE: the canvas is up")
+        let paper = paperPoints(canvas)
+        XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
+
+        app.buttons["toolbar.addButton"].tap()
+        let row = app.buttons["add.figure3DRow"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
+        row.tap()
+        let standing = waitForFigure(canvas, paper)
+        XCTAssertGreaterThan(standing.count, Self.figureFloor, "PREMISE: the figure is drawn (\(standing.count))")
+        let shot = shotAngles(app)
+
+        // Select, then tap the figure: the 3D bar in the Select panel's place.
+        app.buttons["toolbar.selectButton"].tap()
+        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "PREMISE: Select is open")
+        let body = centroid(standing)
+        canvas.coordinate(withNormalizedOffset: body).tap()
+        let name = app.descendants(matching: .any)["scene3D.figureName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "tapping the figure selects it: the 3D bar is up")
+        XCTAssertFalse(app.buttons["selectPanel.copyButton"].exists, "…in the Select panel's place")
+        XCTAssertTrue(readField(app, "scene3D:").hasPrefix("live"), "the engine is live: \(readField(app, "scene3D:"))")
+        XCTAssertFalse(app.descendants(matching: .any)["scene3D.badge"].exists, "PREMISE: on the shot, no badge")
+
+        // One finger across the figure orbits the free view.
+        let from = canvas.coordinate(withNormalizedOffset: body)
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 220, dy: 0)),
+                   withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.descendants(matching: .any)["scene3D.badge"].waitForExistence(timeout: 5),
+                      "looking around, the badge says it is not the shot")
+        let turned = waitForChange(canvas, paper, from: standing)
+        XCTAssertLessThan(overlap(turned, standing), 0.85,
+                          "the figure is drawn from the new angle while looking around")
+        XCTAssertEqual(shotAngles(app), shot, "the shot itself has not moved")
+        attachScreenshot(XCUIScreen.main, "A2-looking-around-1080x810")
+
+        app.buttons["scene3D.cameraToViewButton"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["scene3D.badge"].waitForNonExistence(timeout: 5),
+                      "Camera to View: the view is the shot, the badge goes")
+        let kept = shotAngles(app)
+        XCTAssertNotEqual(kept, shot, "the shot took the new angle (\(String(describing: kept)))")
+
+        app.buttons["scene3D.doneButton"].tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Done puts the figure down")
+        XCTAssertTrue(waitForField(app, "scene3D:", prefix: "none"), "the engine is offloaded")
+        let drawn = waitForFigure(canvas, paper)
+        XCTAssertLessThan(overlap(drawn, standing), 0.85, "after Done the paper shows the new angle")
+        XCTAssertGreaterThan(overlap(drawn, turned), 0.8, "…the angle the artist looked from")
+        attachScreenshot(XCUIScreen.main, "A2-new-angle-after-done-1080x810")
+
+        app.buttons["sideToolbar.undoButton"].tap()
+        XCTAssertTrue(waitForShot(app, shot), "one Undo puts the shot back (\(String(describing: shotAngles(app))))")
+        let restored = waitForChange(canvas, paper, from: drawn)
+        XCTAssertGreaterThan(overlap(restored, standing), 0.9, "…and the paper shows the old angle again")
+    }
+
+    // MARK: - Reading the figure off the screen (A1's sampling)
+
+    private static let samples = 60
+    private static let figureFloor = 25
+
+    private func grid() -> [CGPoint] {
+        (0..<Self.samples).flatMap { yi in (0..<Self.samples).map { xi in
+            CGPoint(x: (Double(xi) + 0.5) / Double(Self.samples), y: (Double(yi) + 0.5) / Double(Self.samples))
+        } }
+    }
+
+    /// The grid's indices that read as white paper.
+    private func paperPoints(_ canvas: XCUIElement) -> [Int] {
+        guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return [] }
+        let points = grid()
+        return points.indices.filter { index in
+            let p = pixels.pixel(normalizedX: points[index].x, normalizedY: points[index].y)
+            return min(p.r, p.g, p.b) > 246
+        }
+    }
+
+    /// The paper's grid indices that read as the figure's grey.
+    private func figure(_ canvas: XCUIElement, _ paper: [Int]) -> Set<Int> {
+        guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return [] }
+        let points = grid()
+        return Set(paper.filter { index in
+            let p = pixels.pixel(normalizedX: points[index].x, normalizedY: points[index].y)
+            let (r, g, b) = (Int(p.r), Int(p.g), Int(p.b))
+            let high = max(r, g, b), low = min(r, g, b)
+            return high - low < 24 && high < 246 && high > 50
+        })
+    }
+
+    private func waitForFigure(_ canvas: XCUIElement, _ paper: [Int], timeout: TimeInterval = 15) -> Set<Int> {
+        let deadline = Date().addingTimeInterval(timeout)
+        var points = figure(canvas, paper)
+        while Date() < deadline, points.count <= Self.figureFloor {
+            Thread.sleep(forTimeInterval: 0.5)
+            points = figure(canvas, paper)
+        }
+        Thread.sleep(forTimeInterval: 1)
+        return figure(canvas, paper)
+    }
+
+    /// Waits for the drawn figure to differ from `from`, then for it to settle.
+    private func waitForChange(_ canvas: XCUIElement, _ paper: [Int], from: Set<Int>,
+                               timeout: TimeInterval = 15) -> Set<Int> {
+        let deadline = Date().addingTimeInterval(timeout)
+        var points = figure(canvas, paper)
+        while Date() < deadline, points == from || points.count <= Self.figureFloor {
+            Thread.sleep(forTimeInterval: 0.5)
+            points = figure(canvas, paper)
+        }
+        Thread.sleep(forTimeInterval: 1)
+        return figure(canvas, paper)
+    }
+
+    /// Shared points over all points of the two (1 for the same silhouette).
+    private func overlap(_ a: Set<Int>, _ b: Set<Int>) -> Double {
+        let union = a.union(b).count
+        return union == 0 ? 1 : Double(a.intersection(b).count) / Double(union)
+    }
+
+    private func centroid(_ indices: Set<Int>) -> CGVector {
+        let points = grid(), n = Double(max(indices.count, 1))
+        return CGVector(dx: indices.reduce(0) { $0 + points[$1].x } / n, dy: indices.reduce(0) { $0 + points[$1].y } / n)
+    }
+
+    // MARK: - The label
+
+    /// The active 3D layer's shot yaw and pitch, off `canvas.host`'s `scene3D:` field.
+    private func shotAngles(_ app: XCUIApplication) -> [String]? {
+        let parts = readField(app, "scene3D:").split(separator: ",").map(String.init)
+        return parts.count >= 2 ? Array(parts.suffix(2)) : nil
+    }
+
+    private func waitForShot(_ app: XCUIApplication, _ angles: [String]?, timeout: TimeInterval = 10) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if shotAngles(app) == angles { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    private func waitForField(_ app: XCUIApplication, _ field: String, prefix: String,
+                              timeout: TimeInterval = 10) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if readField(app, field).hasPrefix(prefix) { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+}

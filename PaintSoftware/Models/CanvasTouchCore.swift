@@ -46,6 +46,12 @@ struct CanvasTouchCore {
     /// How a contact that is no longer on the glass left it.
     enum End { case lifted, cancelled }
 
+    /// **Where a moving pair is applied** (FIGURE_3D.md §5.6) — the canvas's view, or a selected 3D figure's free
+    /// view. The one input two fingers are arbitrated by (`CanvasTouchInputs.navigationTarget`); the pairs, slop and
+    /// joins are the same for both. Taken when the navigation begins and kept to its end, so a pair in flight is
+    /// never handed from one to the other.
+    enum NavigationTarget: Equatable { case canvas, scene3DView }
+
     enum Event: Equatable {
         case countChanged(Int)
         /// The touch that may draw may not any more. What becomes of the ink is the reason's to say.
@@ -126,6 +132,8 @@ struct CanvasTouchCore {
 
     /// The contact that may draw, if one may.
     private(set) var drawer: Int?
+    /// What the current navigation moves, or the last one moved (`.canvas` before any).
+    private(set) var navigationTarget: NavigationTarget = .canvas
     /// Two fingers have been down together since the first contact of this sequence landed, so what one of
     /// them does on its own — a tap, a lasso — is not what the hand is doing. Stands until the next
     /// sequence begins, because a tap is decided as its last finger lifts.
@@ -144,7 +152,8 @@ struct CanvasTouchCore {
     ///     as ending, and is taken as cancelled.
     ///   - mayNavigate: asked once, as the pair passes its slop.
     mutating func update(_ contacts: [Contact], ends: [Int: End] = [:], at time: TimeInterval,
-                         mayNavigate: () -> Bool = { true }) -> [Event] {
+                         mayNavigate: () -> Bool = { true },
+                         navigationTarget target: () -> NavigationTarget = { .canvas }) -> [Event] {
         var events: [Event] = []
         let before = touches.count
         leave(contacts, ends: ends, &events)
@@ -153,7 +162,7 @@ struct CanvasTouchCore {
         }
         land(contacts, at: time, &events)
         if touches.count != before { events.insert(.countChanged(touches.count), at: 0) }
-        navigate(mayNavigate: mayNavigate, &events)
+        navigate(mayNavigate: mayNavigate, target: target, &events)
         if touches.isEmpty, let tap {
             self.tap = nil
             if (2...3).contains(tap.fingers), time - tap.startedAt <= Self.tapDuration {
@@ -214,7 +223,8 @@ struct CanvasTouchCore {
     /// The fingers that may move the view, in the order they landed.
     private var fingers: [Touch] { touches.filter { $0.kind == .finger && !$0.spent } }
 
-    private mutating func navigate(mayNavigate: () -> Bool, _ events: inout [Event]) {
+    private mutating func navigate(mayNavigate: () -> Bool, target: () -> NavigationTarget,
+                                   _ events: inout [Event]) {
         let fingers = self.fingers
         guard !fingers.isEmpty else {
             pair = nil
@@ -248,6 +258,7 @@ struct CanvasTouchCore {
                 return
             }
             navigation = Navigation()
+            navigationTarget = target()
             events.append(.navigationBegan(now.centroid))
         }
         follow(from: start, to: now)

@@ -144,6 +144,12 @@ struct CanvasView: UIViewRepresentable {
         floatingOverlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(floatingOverlay)
 
+        // FIGURE_3D.md §5.6: the 3D view's one-finger touches, pinned like the selection overlay.
+        let scene3DTouch = Scene3DTouchView()
+        scene3DTouch.translatesAutoresizingMaskIntoConstraints = false
+        scene3DTouch.isUserInteractionEnabled = false
+        container.addSubview(scene3DTouch)
+
         let shapeOverlay = ShapeOverlayView()
         shapeOverlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(shapeOverlay)
@@ -312,6 +318,8 @@ struct CanvasView: UIViewRepresentable {
         context.coordinator.guideOverlay = guideOverlay
         context.coordinator.selectionOverlay = selectionOverlay
         context.coordinator.floatingOverlay = floatingOverlay
+        context.coordinator.scene3DTouch = scene3DTouch
+        context.coordinator.setUpScene3DTouch(scene3DTouch)
         context.coordinator.setUpGestures(on: container)
 
         // KEYFRAMES.md §7 stage 10: the playhead moving under a live timing stroke has to reach the
@@ -325,6 +333,10 @@ struct CanvasView: UIViewRepresentable {
         // here, with no SwiftUI pass.
         context.coordinator.canvasManager.onHeldPictureMoved = { [weak coordinator = context.coordinator] in
             coordinator?.heldPictureMoved()
+        }
+        // A selected figure's live picture reaches its host here, with no SwiftUI pass (FIGURE_3D.md §4.5).
+        context.coordinator.canvasManager.onScene3DPictureMoved = { [weak coordinator = context.coordinator] in
+            coordinator?.updateScene3DLive()
         }
         context.coordinator.canvasManager.onLivePictureWillLand = { [weak coordinator = context.coordinator] landing in
             guard let coordinator else { return }
@@ -547,6 +559,7 @@ struct CanvasView: UIViewRepresentable {
         // number that is either large or is not. See `PlaybackTrace.Phase.overlays`.
         PlaybackTrace.span(.overlays) {
             context.coordinator.updateSelectionOverlay()
+            context.coordinator.updateScene3DTouch()
             // Above the marching ants: a lasso move's box has to sit over its own selection outline,
             // and its grips over a capturing selection overlay. `updateVectorFloat` re-fronts it for
             // the first of those reasons and this pass covers the whole-layer transform, which has
@@ -589,6 +602,9 @@ struct CanvasView: UIViewRepresentable {
         /// overlay, never through a `@Published` write (a SwiftUI pass per touch sample).
         private var liveGuidePoints: [CGPoint] = []
         weak var selectionOverlay: SelectionOverlayView?
+        weak var scene3DTouch: Scene3DTouchView?
+        /// The 3D navigation's start: the pair's centroid (host points) and pinch scale when it began or was rebased.
+        private var scene3DNavigationBase: (centroid: CGPoint, scale: CGFloat)?
         weak var floatingOverlay: FloatingPieceOverlayView?
         /// KEYFRAMES.md §7 stage 10's live trail — see `makeTimingInkView` and `updateTimingInk`.
         weak var timingInkView: UIImageView?
@@ -1442,6 +1458,10 @@ struct CanvasView: UIViewRepresentable {
                 // **The open lasso's size** (TODO (184)): how many points the Freehand lasso holds, or
                 // `none` — the host hides the overlay's layers from XCUITest like every descendant.
                 + " lasso:\(canvasManager.openLasso.map { String($0.points.count) } ?? "none")"
+                // **The 3D session** (FIGURE_3D.md §10 A2): `none`, or `live` with `look` while the free view is not
+                // the shot and `shown` while its picture is on the host; then the active 3D layer's shot yaw and
+                // pitch (`-` on any other layer) — what a UI test reads to say the shot moved and came back.
+                + " scene3D:\(scene3DField())"
                 // **What the render server holds for this window** — `-uiTestContentsCensus` only.
                 + (LayerContentsCensus.shared.map { " " + $0.field } ?? "")
                 // **What the undo stack retains** — bytes its steps hold and how many steps, with the census.
@@ -1459,6 +1479,15 @@ struct CanvasView: UIViewRepresentable {
             guard let hostView, state != lastPublishedCanvasState else { return }
             lastPublishedCanvasState = state
             hostView.accessibilityLabel = state
+        }
+
+        private func scene3DField() -> String {
+            var state = canvasManager.scene3DSelection.map { $0.lookingAround ? "live,look" : "live" } ?? "none"
+            if canvasManager.scene3DShown != nil { state += ",shown" }
+            let index = canvasManager.currentLayerIndex
+            guard canvasManager.layers.indices.contains(index),
+                  let shot = canvasManager.layers[index].layerScene3D?.camera else { return state + ",-" }
+            return state + String(format: ",%.1f,%.1f", shot.yaw, shot.pitch)
         }
 
         /// `layers:<pictures>,<cached>,<halves>` on `canvas.host` — the canvas-sized layer pictures the
@@ -4270,7 +4299,8 @@ struct CanvasView: UIViewRepresentable {
                 hasVectorFloat: canvasManager.vectorFloat != nil,
                 activeLayer: CanvasActiveLayer(kind: layer?.kind),
                 activeLayerIsOnScreen: layer != nil && canvasManager.isLayerEffectivelyVisible(index),
-                chrome: chrome)
+                chrome: chrome,
+                scene3DSelected: canvasManager.scene3DSession != nil)
         }
 
         /// Which overlay's `hitTest` claims this point, in the order UIKit would ask them — the five
@@ -4308,6 +4338,41 @@ struct CanvasView: UIViewRepresentable {
         // and a forwarding property nobody reads is the thing that drifts next. It was the 2026-08-22
         // pick-tool fix, this idea applied exactly once; the reasoning is now on
         // `CanvasTouchInputs.isEyedropperArmed`, which is where searches for the name should land.
+
+        // MARK: - The 3D view (FIGURE_3D.md §5.6)
+
+        func setUpScene3DTouch(_ view: Scene3DTouchView) {
+            view.space = hostView
+            view.onTap = { [weak self] point in
+                self?.canvasManager.canvasInteractionBegan()
+                self?.canvasManager.scene3DTapped(at: point)
+            }
+            view.onOrbitBegan = { [weak self] in self?.canvasManager.beginScene3DOrbit() }
+            view.onOrbit = { [weak self] travel in self?.canvasManager.orbitScene3D(by: travel) }
+            view.onOrbitEnded = { [weak self] in self?.canvasManager.endScene3DOrbit() }
+        }
+
+        /// The 3D view takes one-finger touches exactly while `scene3DViewIsCapturing`, over every layer host.
+        func updateScene3DTouch() {
+            guard let view = scene3DTouch, let container = containerView else { return }
+            let capturing = canvasTouchInputs().scene3DViewIsCapturing
+            view.isUserInteractionEnabled = capturing
+            if capturing { container.bringSubviewToFront(view) }
+            updateScene3DLive()
+        }
+
+        /// The window on screen for the live picture, and the selected figure's picture on its host.
+        func updateScene3DLive() {
+            if let container = containerView, let hostView {
+                let window = container.convert(hostView.bounds, from: hostView)
+                let ppp = canvasContentScale * (container.window?.screen.scale ?? 2)
+                let viewport = Scene3DViewport(window: window, pixelsPerPoint: ppp)
+                if canvasManager.scene3DViewport != viewport { canvasManager.scene3DViewport = viewport }
+            }
+            let shown = canvasManager.scene3DShown
+            for (id, host) in layerHosts where id != shown?.layerID && host.showsScene3DLive { host.endScene3DLive() }
+            if let shown, let host = layerHosts[shown.layerID] { host.showScene3DLive(shown) }
+        }
 
         func updateSelectionOverlay() {
             guard let overlay = selectionOverlay, let container = containerView else { return }
@@ -5303,6 +5368,7 @@ struct CanvasView: UIViewRepresentable {
             touches.space = hostView
             touches.onEvent = { [weak self] in self?.canvasTouched($0) }
             touches.mayNavigate = { [weak self] in self?.mayNavigate($0) ?? false }
+            touches.navigationTarget = { [weak self] in self?.canvasTouchInputs().navigationTarget ?? .canvas }
             view.addGestureRecognizer(touches)
             canvasTouches = touches
             canvasManager.canvasTouchCountChanged(0)
@@ -5621,6 +5687,24 @@ struct CanvasView: UIViewRepresentable {
                 canvasManager.canvasTouchCountChanged(total)
             case .strokeRevoked(_, let reason):
                 for host in layerHosts.values { host.strokeView.strokeRecognizer.giveUp(reason) }
+            case .navigationBegan(let centroid) where canvasTouches?.core.navigationTarget == .scene3DView:
+                scene3DNavigationBase = (centroid, 1)
+                canvasManager.beginScene3DNavigation()
+            case .navigationRebased(let centroid) where canvasTouches?.core.navigationTarget == .scene3DView:
+                // A finger joined or left: measured afresh from here, at the pinch's scale so far.
+                let scale = scene3DNavigationBase?.scale ?? 1
+                scene3DNavigationBase = (centroid, scale)
+                canvasManager.rebaseScene3DNavigation(scale: scale)
+            case .navigationMoved(let centroid, let scale, _) where canvasTouches?.core.navigationTarget == .scene3DView:
+                guard let base = scene3DNavigationBase else { return }
+                // Host points to canvas points: the canvas itself does not move while a figure is selected.
+                let k = 1 / max(canvasContentScale, 0.0001)
+                canvasManager.navigateScene3D(pan: CGVector(dx: (centroid.x - base.centroid.x) * k,
+                                                            dy: (centroid.y - base.centroid.y) * k), scale: scale)
+                scene3DNavigationBase = (base.centroid, scale)
+            case .navigationEnded where canvasTouches?.core.navigationTarget == .scene3DView:
+                scene3DNavigationBase = nil
+                canvasManager.endScene3DNavigation()
             case .navigationBegan(let centroid):
                 canvasManager.cancelInteractiveFillDrag()
                 // The artist took the view: a text session's follow leaves it where they put it.

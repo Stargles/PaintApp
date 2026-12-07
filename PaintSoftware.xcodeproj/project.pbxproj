@@ -634,6 +634,9 @@
 		EBD0B08AEF7F4E2AA8E973DA /* MannequinLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */; };
 		B4B615EB4A3B6F29A8FE9688 /* Scene3DLayerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3646255BFE06E3E2228BB3F0 /* Scene3DLayerUITests.swift */; };
 		634420A7237CD44DA7E941E3 /* Scene3DLayerLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */; };
+		D3BA20BA2FA060954BB29319 /* Scene3DOrbitBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E5D9CEDF5334AB97BBC4DB /* Scene3DOrbitBench.swift */; };
+		DE536ABFC998835E3CE995AB /* Scene3DSessionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75B0C78ADAAC820D5799B16 /* Scene3DSessionUITests.swift */; };
+		EB4A867768C7654CEB4FF76C /* Scene3DSessionLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 115D4977936EDAA5F7E3DA68 /* Scene3DSessionLogicTests.swift */; };
 		CFEA017748D24ABEB4F63D96 /* HandLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A74359CF6D646A7B4257692 /* HandLogicTests.swift */; };
 		D319DB8B89D33EEF59245F8C /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C962BDBC086568B26F122CE /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift */; };
 		CB8C6A36FF01CBFD8D42D6C9 /* PaintSoftware/Engine3D/Core/LeastSquares.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC167A547DE0B83B2E1CA877 /* PaintSoftware/Engine3D/Core/LeastSquares.swift */; };
@@ -730,6 +733,8 @@
 		04889BA61CB46178F70C96EF /* PaintSoftware/Engine/Scene3DPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */; };
 		F24F3E43E1BEDACE63937654 /* PaintSoftware/Models/CanvasManager+Scene3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */; };
 		712573D2D8F0D4AAB38C1582 /* PaintSoftware/Models/Scene3DLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ACD15A5600E90E669BC23B7 /* PaintSoftware/Models/Scene3DLayer.swift */; };
+		7E44F3909843DB8C65DF9809 /* PaintSoftware/Models/CanvasManager+Scene3DSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04AF83ACA241E84B054C813E /* PaintSoftware/Models/CanvasManager+Scene3DSession.swift */; };
+		35F09B5A28B67EE1F3D9EBA6 /* PaintSoftware/Models/Scene3DSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6291DADCA340A0B97B94ADC8 /* PaintSoftware/Models/Scene3DSession.swift */; };
 		14904B95FC99CB758CF6CC58 /* TileKeyLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F31AE9E75EFC03EC8BEFE11 /* TileKeyLogicTests.swift */; };
 		FD80D68E0AE5EA062B2693BC /* TilePyramidLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E32C568E8E3C81EB87EDC5 /* TilePyramidLogicTests.swift */; };
 		56B1FC9729826238A0DF5F7C /* TileCodecLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3FF665D2027430877B1CE0 /* TileCodecLogicTests.swift */; };
@@ -1523,6 +1528,9 @@
 		D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MannequinLogicTests.swift; sourceTree = "<group>"; };
 		3646255BFE06E3E2228BB3F0 /* Scene3DLayerUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DLayerUITests.swift; sourceTree = "<group>"; };
 		991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DLayerLogicTests.swift; sourceTree = "<group>"; };
+		38E5D9CEDF5334AB97BBC4DB /* Scene3DOrbitBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DOrbitBench.swift; sourceTree = "<group>"; };
+		A75B0C78ADAAC820D5799B16 /* Scene3DSessionUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DSessionUITests.swift; sourceTree = "<group>"; };
+		115D4977936EDAA5F7E3DA68 /* Scene3DSessionLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DSessionLogicTests.swift; sourceTree = "<group>"; };
 		7A74359CF6D646A7B4257692 /* HandLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HandLogicTests.swift; sourceTree = "<group>"; };
 		3C962BDBC086568B26F122CE /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Hand/HandFit.swift; sourceTree = "<group>"; };
 		CC167A547DE0B83B2E1CA877 /* PaintSoftware/Engine3D/Core/LeastSquares.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Core/LeastSquares.swift; sourceTree = "<group>"; };
@@ -1619,6 +1627,8 @@
 		DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Scene3DPictures.swift; sourceTree = "<group>"; };
 		7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Scene3D.swift"; sourceTree = "<group>"; };
 		3ACD15A5600E90E669BC23B7 /* PaintSoftware/Models/Scene3DLayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/Scene3DLayer.swift; sourceTree = "<group>"; };
+		04AF83ACA241E84B054C813E /* PaintSoftware/Models/CanvasManager+Scene3DSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Scene3DSession.swift"; sourceTree = "<group>"; };
+		6291DADCA340A0B97B94ADC8 /* PaintSoftware/Models/Scene3DSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/Scene3DSession.swift; sourceTree = "<group>"; };
 		0F31AE9E75EFC03EC8BEFE11 /* TileKeyLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileKeyLogicTests.swift; sourceTree = "<group>"; };
 		47E32C568E8E3C81EB87EDC5 /* TilePyramidLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TilePyramidLogicTests.swift; sourceTree = "<group>"; };
 		3D3FF665D2027430877B1CE0 /* TileCodecLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileCodecLogicTests.swift; sourceTree = "<group>"; };
@@ -2218,6 +2228,9 @@
 				D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */,
 				3646255BFE06E3E2228BB3F0 /* Scene3DLayerUITests.swift */,
 				991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */,
+				38E5D9CEDF5334AB97BBC4DB /* Scene3DOrbitBench.swift */,
+				A75B0C78ADAAC820D5799B16 /* Scene3DSessionUITests.swift */,
+				115D4977936EDAA5F7E3DA68 /* Scene3DSessionLogicTests.swift */,
 				7A74359CF6D646A7B4257692 /* HandLogicTests.swift */,
 				670E617BF18FC621E764BC7A /* HandFitLogicTests.swift */,
 				FEC5AA50861D608B10547C4E /* Engine3DLeastSquaresLogicTests.swift */,
@@ -2493,6 +2506,8 @@
 				DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */,
 				7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */,
 				3ACD15A5600E90E669BC23B7 /* PaintSoftware/Models/Scene3DLayer.swift */,
+				04AF83ACA241E84B054C813E /* PaintSoftware/Models/CanvasManager+Scene3DSession.swift */,
+				6291DADCA340A0B97B94ADC8 /* PaintSoftware/Models/Scene3DSession.swift */,
 				4503FEC675B779A4246D5B6D /* PaintSoftware/Engine/BakeFile.swift */,
 				A233D4C1984B6E4C5A647F44 /* PaintSoftware/Engine/FrameBaker.swift */,
 				3AD76CAA4B073F1308285DFF /* PaintSoftware/Views/GalleryOpenState.swift */,
@@ -2921,6 +2936,8 @@
 				04889BA61CB46178F70C96EF /* PaintSoftware/Engine/Scene3DPictures.swift in Sources */,
 				F24F3E43E1BEDACE63937654 /* PaintSoftware/Models/CanvasManager+Scene3D.swift in Sources */,
 				712573D2D8F0D4AAB38C1582 /* PaintSoftware/Models/Scene3DLayer.swift in Sources */,
+				7E44F3909843DB8C65DF9809 /* PaintSoftware/Models/CanvasManager+Scene3DSession.swift in Sources */,
+				35F09B5A28B67EE1F3D9EBA6 /* PaintSoftware/Models/Scene3DSession.swift in Sources */,
 				14904B95FC99CB758CF6CC58 /* TileKeyLogicTests.swift in Sources */,
 				FD80D68E0AE5EA062B2693BC /* TilePyramidLogicTests.swift in Sources */,
 				56B1FC9729826238A0DF5F7C /* TileCodecLogicTests.swift in Sources */,
@@ -3663,6 +3680,9 @@
 				EBD0B08AEF7F4E2AA8E973DA /* MannequinLogicTests.swift in Sources */,
 				B4B615EB4A3B6F29A8FE9688 /* Scene3DLayerUITests.swift in Sources */,
 				634420A7237CD44DA7E941E3 /* Scene3DLayerLogicTests.swift in Sources */,
+				D3BA20BA2FA060954BB29319 /* Scene3DOrbitBench.swift in Sources */,
+				DE536ABFC998835E3CE995AB /* Scene3DSessionUITests.swift in Sources */,
+				EB4A867768C7654CEB4FF76C /* Scene3DSessionLogicTests.swift in Sources */,
 				CFEA017748D24ABEB4F63D96 /* HandLogicTests.swift in Sources */,
 				D319DB8B89D33EEF59245F8C /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift in Sources */,
 				CB8C6A36FF01CBFD8D42D6C9 /* PaintSoftware/Engine3D/Core/LeastSquares.swift in Sources */,

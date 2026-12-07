@@ -62,6 +62,8 @@ final class LatestWins {
     /// **How many jobs have landed** — counted after the landing ran, cancelled ones excluded. What a
     /// probe reads as the rate the preview actually achieved, and what a test spins on.
     private(set) var landedCount = 0
+    /// Requests replaced by a newer one before they started — stale work dropped, never run (SCHEDULER rule 4).
+    private(set) var supersededCount = 0
 
     init(queue: DispatchQueue) {
         lane = .queue(queue)
@@ -80,6 +82,7 @@ final class LatestWins {
 
     /// Asks for a job. Replaces any request still waiting; minted now if nothing is in flight.
     func request(_ mint: @escaping () -> Work?) {
+        if waiting != nil { supersededCount += 1 }
         waiting = mint
         startIfIdle()
     }
