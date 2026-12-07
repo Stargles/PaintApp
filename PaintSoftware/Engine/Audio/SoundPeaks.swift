@@ -66,8 +66,9 @@ nonisolated struct SoundPeakBuilder: Sendable {
 /// The length is the file's own (`SoundImport.duration`), so a crop can run a clip's tail out to the file's
 /// last sample once this has arrived (`SoundEdit.croppingTail`).
 nonisolated struct SoundWaveform: Equatable, Sendable {
-    /// Columns a second of the file: 100 is finer than a frame at every frame rate the app allows (≤ 60).
-    static let peaksPerSecond = 100
+    /// Columns a second of the file: 400, about a point each at the timeline's default zoom (100 drew visible
+    /// steps there, MEASURED on the F4b screenshot); an hour of sound is 11 MB of peaks.
+    static let peaksPerSecond = 400
     /// The rate the file is read at for its peaks.
     static let format = SoundFormat(sampleRate: 48_000, channels: 2)
 

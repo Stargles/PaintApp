@@ -289,7 +289,7 @@ final class SoundEditLogicTests: XCTestCase {
     func testTheWaveformIsReadWholeWithTheFilesOwnLength() throws {
         let waveform = try SoundWaveform.read(try fixtureWAV(), decoder: AppleSoundDecoder(), checkpoint: {})
         XCTAssertEqual(waveform.duration, seconds(1))
-        XCTAssertEqual(waveform.peaks.count, SoundWaveform.peaksPerSecond, "one column a hundredth of a second")
+        XCTAssertEqual(waveform.peaks.count, SoundWaveform.peaksPerSecond, "one column per 1/400 s")
         let loud = try XCTUnwrap(waveform.peak(fromSecond: 0.25, toSecond: 0.75))
         XCTAssertGreaterThan(loud.high, 0.1, "a sine reaches up")
         XCTAssertLessThan(loud.low, -0.1, "and down")
