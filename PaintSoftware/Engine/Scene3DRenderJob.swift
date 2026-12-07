@@ -20,7 +20,7 @@ nonisolated enum Scene3DRenderJob {
         /// The scene posed at the frame — the one evaluation every consumer calls (§3.3). A1 has no tracks, so the
         /// stored pose is the pose at every frame (A4 brings the app's `ChannelSource`).
         func posed() throws -> Engine3D.PosedScene {
-            try scene.scene.posed(atFrame: Double(frame), channels: Engine3D.ChannelValues(values: [:]))
+            try scene.scene.posed(atFrame: Double(frame), channels: Engine3D.ChannelValues())
         }
 
         /// The picture's name (§2 ruling 4): everything drawn, the canvas size and the resolution.
