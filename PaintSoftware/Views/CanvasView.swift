@@ -4327,6 +4327,7 @@ struct CanvasView: UIViewRepresentable {
             if textTransformOverlay?.claimsTouch(at: point) == true { return .textHandle }
             if textOverlay?.claimsTouch(at: point) == true { return .textBoxOrBand }
             if puppetOverlay?.claimsTouch(at: point) == true { return .puppetPinOrPiece }
+            if scene3DTouch?.claimsTouch(at: point) == true { return .jointDot }
             if transformOverlay?.claimsTouch(at: point) == true { return .transformBoxOrHandle }
             if shapeOverlay?.claimsTouch(at: point) == true { return .shapeHandleOrOutline }
             return .none
@@ -4353,6 +4354,13 @@ struct CanvasView: UIViewRepresentable {
             view.onOrbitBegan = { [weak self] in self?.canvasManager.beginScene3DOrbit() }
             view.onOrbit = { [weak self] travel in self?.canvasManager.orbitScene3D(by: travel) }
             view.onOrbitEnded = { [weak self] in self?.canvasManager.endScene3DOrbit() }
+            view.dotAt = { [weak self] point, reach in self?.canvasManager.scene3DDot(at: point, reach: reach) }
+            view.onDotTapped = { [weak self] joint in self?.canvasManager.selectScene3DJoint(joint) }
+            view.onPoseBegan = { [weak self] joint, point in
+                self?.canvasManager.beginScene3DPoseDrag(joint: joint, at: point)
+            }
+            view.onPoseMoved = { [weak self] point in self?.canvasManager.moveScene3DPoseDrag(to: point) }
+            view.onPoseEnded = { [weak self] in self?.canvasManager.endScene3DPoseDrag() }
         }
 
         /// The 3D view takes one-finger touches exactly while `scene3DViewIsCapturing`, over every layer host.
@@ -4375,6 +4383,9 @@ struct CanvasView: UIViewRepresentable {
             let shown = canvasManager.scene3DShown
             for (id, host) in layerHosts where id != shown?.layerID && host.showsScene3DLive { host.endScene3DLive() }
             if let shown, let host = layerHosts[shown.layerID] { host.showScene3DLive(shown) }
+            let session = canvasManager.scene3DSession
+            scene3DTouch?.showDots(session == nil ? [] : shown?.dots ?? [], selected: session?.editor.joint,
+                                   pinned: canvasManager.scene3DPinnedJoints)
         }
 
         func updateSelectionOverlay() {

@@ -134,25 +134,50 @@ nonisolated extension Hand {
         func angles(_ side: Side) -> [String: Angles] {
             var a = [String: Angles]()
             for finger in Finger.allCases {
-                let c = min(max(curl[finger] ?? 0, 0), 1)
-                let joints: [Angles]
-                if finger == .thumb {
-                    joints = [Angles(bend: 45 * c, side: 20 * c), Angles(bend: 30 * c), Angles(bend: 70 * c)]
-                } else {
-                    let fan: Float = [.index: 1, .middle: 0.25, .ring: -0.5, .little: -1][finger]!
-                    joints = [Angles(bend: 85 * c, side: 15 * fan * spread), Angles(bend: 100 * c), Angles(bend: 100 * c * 2 / 3)]
-                }
+                let fan: Float = [.thumb: 0, .index: 1, .middle: 0.25, .ring: -0.5, .little: -1][finger]!
+                let joints = Self.joints(finger, curl: curl[finger] ?? 0, side: 15 * fan * spread)
                 for (k, angles) in joints.enumerated() {
                     a[Hand.joint(finger, k + 1, side)] = side == .left ? angles : Content3D.mirror(angles)
                 }
             }
             return a
         }
+
+        /// One finger's three joints (left hand) at `curl`, its knuckle turned `side` across the palm. The thumb's
+        /// swing across the palm comes with its curl, so its `side` is not asked.
+        static func joints(_ finger: Finger, curl: Float, side: Float) -> [Angles] {
+            let c = min(max(curl, 0), 1)
+            if finger == .thumb {
+                return [Angles(bend: 45 * c, side: 20 * c), Angles(bend: 30 * c), Angles(bend: 70 * c)]
+            }
+            return [Angles(bend: 85 * c, side: side), Angles(bend: 100 * c), Angles(bend: 100 * c * 2 / 3)]
+        }
     }
 
     /// The presets on the 3D bar (§5.3).
     enum Preset: String, CaseIterable, Sendable {
         case open, relaxed, fist, point, grip
+    }
+
+    // MARK: Curls of a posed hand (the curl sliders, Q7)
+
+    /// How far `finger` of the `side` hand is curled in `pose` (joint name → angles), 0 open to 1 closed: its
+    /// knuckle's bend as a share of a full curl's.
+    static func curl(of finger: Finger, _ side: Side, in pose: [String: Angles]) -> Float {
+        let full = Shape.joints(finger, curl: 1, side: 0)[0].bend
+        return min(max((pose[joint(finger, 1, side)]?.bend ?? 0) / full, 0), 1)
+    }
+
+    /// `pose` with `finger` of the `side` hand curled to `curl` at all three joints, its spread across the palm
+    /// kept.
+    static func curling(_ finger: Finger, _ side: Side, to curl: Float, in pose: [String: Angles]) -> [String: Angles] {
+        var pose = pose
+        let knuckle = pose[joint(finger, 1, side)] ?? .zero
+        let spread = side == .left ? knuckle.side : -knuckle.side
+        for (k, angles) in Shape.joints(finger, curl: curl, side: spread).enumerated() {
+            pose[joint(finger, k + 1, side)] = side == .left ? angles : Content3D.mirror(angles)
+        }
+        return pose
     }
 
     // MARK: A hand on its own

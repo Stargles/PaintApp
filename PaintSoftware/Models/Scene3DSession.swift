@@ -76,6 +76,10 @@ struct Scene3DEditor: Equatable {
     var figure: Engine3D.NodeID
     /// The free view (§5.4): the camera the fingers orbit, pan and dolly.
     var freeView: Engine3D.Camera
+    /// The joint whose dot was tapped (§5.3): the bar shows its sliders. Nil when none is.
+    var joint: String?
+    /// The pinned hands and feet (§5.3, Q6): held where they are in the world while a drag moves the rest.
+    var pins: Set<Engine3D.RoleChain> = []
 }
 
 /// **What the dock and the badge read** (published only when it changes, never per frame of an orbit).
@@ -85,6 +89,12 @@ struct Scene3DSelection: Equatable {
     var figureName: String
     /// The free view is not the shot: the canvas shows "Looking around — not the shot" (§5.4).
     var lookingAround: Bool
+    /// The tapped joint's sliders (§5.3), nil when no dot is selected.
+    var joint: Scene3DJointInfo? = nil
+    /// The tapped joint is a pinned hand or foot.
+    var pinned = false
+    /// The tapped hand's curl sliders, thumb first (Q7); nil unless a hand's dot is selected.
+    var curls: [Float]? = nil
 }
 
 /// **The six ways a session ends** (FIGURE_3D.md §4.1): each settles, leaves the image behind and returns the grant.
@@ -105,6 +115,16 @@ struct Scene3DLivePicture {
     let image: CGImage
     let window: CGRect
     let shotFrame: [CGPoint]?
+    /// The selected figure's joint dots as this picture draws it (§5.3), in canvas points.
+    let dots: [Scene3DJointDot]
+}
+
+/// **One answer of the live lane** (§4.5): the picture, and the figure it drew in place of the document's while a
+/// dot drag holds it — so the lift writes exactly what the artist last saw.
+struct Scene3DLiveAnswer {
+    let picture: Scene3DLivePicture
+    /// The drag and the move count this answer solved, and the figure it solved to.
+    let solved: (drag: UUID, moves: Int, figure: Scene3DFigure)?
 }
 
 // MARK: - The live engine
@@ -115,6 +135,71 @@ struct Scene3DLivePicture {
 nonisolated final class Scene3DLiveEngine: @unchecked Sendable {
     private var meshes: [Engine3D.MeshID: Engine3D.Mesh] = [:]
     private var renderer: Engine3D.MetalRenderer??
+    /// The dot drag in hand (§5.3): made from the document's figure when a new drag's first move reaches the lane,
+    /// then moved by each later one, so a limb keeps the bend side it went in on.
+    private var drag: (id: UUID, solver: Engine3D.Posing.Drag)?
+
+    /// **The scene the live picture draws** — the document's, with the selected figure as `held` has it: a figure
+    /// main holds as it stands, or a dot drag solved here (§4.5: main writes the target, the lane solves). Answers
+    /// the solved figure for a drag.
+    func holding(_ held: Scene3DHeldPose?, figure id: Engine3D.NodeID, in scene: Scene3DLayer,
+                 camera: Engine3D.Camera, canvas: Engine3D.CanvasSize,
+                 pins: Set<Engine3D.RoleChain>) -> (scene: Scene3DLayer, solved: Scene3DFigure?) {
+        guard let held, let index = scene.figures.firstIndex(where: { $0.id == id }) else { return (scene, nil) }
+        var scene = scene
+        switch held {
+        case .figure(let figure):
+            scene.figures[index] = figure
+            return (scene, nil)
+        case .drag(let request):
+            let figure = scene.figures[index]
+            if drag?.id != request.id {
+                drag = figure.skeleton.index(named: request.joint).flatMap { joint in
+                    Engine3D.Posing.Drag(figure.skeleton, placement: figure.placement, pose: figure.poseAngles,
+                                         joint: joint, pinned: pins)
+                }.map { (request.id, $0) }
+            }
+            guard var solver = drag?.solver else { return (scene, nil) }
+            let delta = Self.dragged(solver.grabbed, from: request.start, to: request.now, camera: camera, canvas: canvas)
+            let answer = solver.moved(by: delta)
+            drag = (request.id, solver)
+            let solved = figure.posing(answer.pose, placement: answer.placement)
+            scene.figures[index] = solved
+            return (scene, solved)
+        }
+    }
+
+    /// **How far the finger carried a grabbed point** (§5.3): the finger's travel on the plane through `grabbed`
+    /// facing the camera — so the point stays under the finger at its own depth. Zero when the plane is edge-on.
+    static func dragged(_ grabbed: Engine3D.Vec3, from start: CGPoint, to now: CGPoint, camera: Engine3D.Camera,
+                        canvas: Engine3D.CanvasSize) -> Engine3D.Vec3 {
+        let facing = Engine3D.normalize(camera.worldMatrix.transformDirection(Engine3D.Vec3(0, 0, -1)))
+        func onPlane(_ point: CGPoint) -> Engine3D.Vec3? {
+            let ray = camera.ray(through: Engine3D.Vec2(Float(point.x), Float(point.y)), canvas: canvas)
+            let along = Engine3D.dot(ray.direction, facing)
+            guard abs(along) > 1e-6 else { return nil }
+            return ray.at(Engine3D.dot(grabbed - ray.origin, facing) / along)
+        }
+        guard let a = onPlane(start), let b = onPlane(now) else { return .zero }
+        return b - a
+    }
+
+    /// The drag in hand is over (its pose is in the document, or thrown away).
+    func endDrag() { drag = nil }
+
+    /// **Where each dot of `figure` lands** in `camera`'s view (§5.3), in canvas points; a joint behind the eye has
+    /// none.
+    func dots(of id: Engine3D.NodeID, in scene: Scene3DLayer, camera: Engine3D.Camera,
+              canvas: Engine3D.CanvasSize) -> [Scene3DJointDot] {
+        guard let figure = scene.figures.first(where: { $0.id == id }) else { return [] }
+        let skeleton = figure.skeleton
+        let model = skeleton.forwardKinematics(skeleton.clamped(figure.poseAngles)), world = figure.placement.matrix
+        return Engine3D.Posing.dots(skeleton).compactMap { j in
+            camera.project(world.transformPoint(model[j].transformPoint(.zero)), canvas: canvas).map {
+                Scene3DJointDot(joint: skeleton.joints[j].name, point: CGPoint(x: CGFloat($0.point.x), y: CGFloat($0.point.y)))
+            }
+        }
+    }
 
     /// The bytes a session holds for its life (§4.2): two display-size pictures and the meshes and pipelines
     /// (≈ 8 MiB, INFERRED from E4's figures). Scales with the screen, never the canvas.
@@ -173,6 +258,13 @@ final class Scene3DSession {
     let lane: LatestWins
     /// The free view when the gesture in hand began or was rebased, and the pinch scale then.
     var gestureBase: (view: Engine3D.Camera, scale: CGFloat)?
+    /// **The pose a gesture holds** (§5.3) — a dot drag or a slider — drawn in place of the document's figure until
+    /// its lift writes it, once.
+    var held: Scene3DHeldPose?
+    /// The lane's last answer for the drag in hand: which move it solved, and the figure it solved to.
+    var solved: (drag: UUID, moves: Int, figure: Scene3DFigure)?
+    /// The dots of the picture on screen (§5.3), for the touch that lands on one.
+    var dots: [Scene3DJointDot] = []
 
     init(editor: Scene3DEditor, engine: Scene3DLiveEngine, grant: MemoryBudget.Grant) {
         self.layerID = editor.layerID

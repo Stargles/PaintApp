@@ -59,8 +59,9 @@ enum HeldEdit {
     /// (`showHeldDerivation`), or the whole frame is composited where the compositor draws the canvas.
     case groupPose(LivePose)
     /// **A gesture on a selected 3D figure** (FIGURE_3D.md §3.5, §4.5): an orbit or a two-finger pan or pinch of its
-    /// free view. Main writes the numbers; the session's latest-wins lane renders at display resolution
-    /// (`Scene3DSession`). The free view is editor state, so its lift changes nothing in the document.
+    /// free view, or a pose (a joint dot's drag, a slider). Main writes the numbers; the session's latest-wins lane
+    /// solves and renders at display resolution (`Scene3DSession`). The free view is editor state, so an orbit's lift
+    /// changes nothing in the document; a pose's lift writes the figure once, one undo step.
     case scene3D(HeldScene3D)
 
     var pose: LivePose? {
@@ -198,7 +199,8 @@ enum HeldEdit {
 ///   target's, as the lift writes them (`writeGraphNodeCurve`).
 /// The 3D gesture held (`HeldEdit.scene3D`): which layer's figure, and which gesture.
 struct HeldScene3D: Equatable {
-    enum Gesture: Equatable { case orbit, navigate }
+    /// `pose`: a joint dot's drag, a joint slider or a curl slider (§5.3) — held until its lift writes the figure.
+    enum Gesture: Equatable { case orbit, navigate, pose }
     let layerID: UUID
     let gesture: Gesture
 }

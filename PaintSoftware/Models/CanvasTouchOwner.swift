@@ -124,6 +124,11 @@ enum CanvasTouchOwner: String, CaseIterable, Hashable {
     /// (`Scene3DTouchView`). The Pencil acts as a finger here.
     case scene3DView
 
+    /// **A joint dot of the selected 3D figure** (FIGURE_3D.md §5.3, owner Q5): a drag from a dot poses the figure
+    /// and a tap selects the joint — the same view as `.scene3DView` (`Scene3DTouchView`), a different action, so a
+    /// different owner, as `.lassoFill` is from `.selectionOverlay`. Reached through `CanvasTouchChrome.jointDot`.
+    case scene3DJointDot
+
     /// The tap **away** from that same Move box, which settles it — `moveBoxCommitRecognizer` on the
     /// container.
     ///
@@ -256,6 +261,9 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
     case transformBoxOrHandle
     /// `PuppetOverlayView.claimsTouch(at:)` answered — a pin, or the inside of the piece in Puppet.
     case puppetPinOrPiece
+    /// `Scene3DTouchView.claimsTouch(at:)` answered — a joint dot of the selected 3D figure (FIGURE_3D.md §5.3). The
+    /// dots are drawn only while a figure is selected and the view takes touches.
+    case jointDot
 
     /// The overlay that owns a touch on this chrome. Exhaustive, no `default:`: a sixth overlay that
     /// learns to claim a target has to say who that makes the owner.
@@ -267,6 +275,7 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
         case .textHandle: return .textTransformOverlay
         case .transformBoxOrHandle: return .objectTransformOverlay
         case .puppetPinOrPiece: return .puppetPins
+        case .jointDot: return .scene3DJointDot
         }
     }
 }
@@ -633,7 +642,7 @@ extension CanvasTouchOwner {
             return true
         case .activeLayerStroke, .selectionOverlay, .lassoFill, .floatingPiece,
              .shapeOverlay, .textOverlay, .textTransformOverlay, .objectTransformOverlay, .puppetPins, .scene3DView,
-             .nobody:
+             .scene3DJointDot, .nobody:
             return false
         }
     }

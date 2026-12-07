@@ -26,7 +26,8 @@ extension CanvasManager {
                 let hit = try? engine.pick(scene, camera: camera, frame: frame, canvas: canvas, at: point)
                 return { [weak self] in
                     guard let self, self.scene3DSession === session else { return }
-                    if hit == nil { self.leaveScene3D(.deselect) }
+                    // On empty paper the figure is put down; on the figure away from a dot, the joint is let go.
+                    if hit == nil { self.leaveScene3D(.deselect) } else { self.selectScene3DJoint(nil) }
                 }
             }
             return
@@ -139,6 +140,8 @@ extension CanvasManager {
     func leaveScene3D(_ trigger: Scene3DLeave) {
         guard let session = scene3DSession else { return }
         ActionRecorder.ifRecording { $0.model("scene3D.leave", trigger.rawValue) }
+        // Settle (§4.1): a pose under the finger lands as the artist last saw it — one undo step.
+        settleScene3DPose(session)
         if case .scene3D? = liveEdit { endLiveEdit() }
         let lookingAround = scene3DShot.map { $0 != session.editor.freeView } ?? true
         MainActor.assumeIsolated { session.lane.cancel() }
@@ -193,7 +196,7 @@ extension CanvasManager {
     }
 
     /// The selected layer's shot camera, as the document holds it now.
-    private var scene3DShot: Engine3D.Camera? {
+    var scene3DShot: Engine3D.Camera? {
         guard let session = scene3DSession else { return nil }
         return layers.first { $0.id == session.layerID }?.layerScene3D?.camera
     }
@@ -228,13 +231,20 @@ extension CanvasManager {
         if case .scene3D? = liveEdit { endLiveEdit() }
     }
 
-    /// The bar's and the badge's state, written only when it differs (an orbit's frames publish nothing).
-    private func publishScene3DSelection() {
+    /// The bar's and the badge's state, written only when it differs (an orbit's and a dot drag's frames publish
+    /// nothing; a slider's do, as its value is the bar's).
+    func publishScene3DSelection() {
         let next = scene3DSession.map { session -> Scene3DSelection in
             let scene = layers.first { $0.id == session.layerID }?.layerScene3D
             let number = (scene?.figures.firstIndex { $0.id == session.editor.figure } ?? 0) + 1
+            var figure = scene?.figures.first { $0.id == session.editor.figure }
+            if case .figure(let held)? = session.held { figure = held }
+            let joint = figure.flatMap { figure in session.editor.joint.flatMap { Scene3DJointInfo($0, of: figure) } }
+            let pinned = joint?.limb.map(session.editor.pins.contains) ?? false
             return Scene3DSelection(layerID: session.layerID, figureName: "Figure \(number)",
-                                    lookingAround: scene.map { $0.camera != session.editor.freeView } ?? false)
+                                    lookingAround: scene.map { $0.camera != session.editor.freeView } ?? false,
+                                    joint: joint, pinned: pinned,
+                                    curls: joint?.hand.flatMap { side in figure?.curls(side) })
         }
         if next != scene3DSelection { scene3DSelection = next }
     }
@@ -260,7 +270,11 @@ extension CanvasManager {
     func requestScene3DPicture() {
         guard let session = scene3DSession, let viewport = scene3DLiveViewport else { return }
         let budget = scene3DBudget
-        requestScene3DWork(session) { engine, scene, camera, frame, canvas in
+        // Read at the mint, as the scene is: the pose a gesture holds, the figure and the pins.
+        requestScene3DWork(session) { [held = session.held, figure = session.editor.figure,
+                                       pins = session.editor.pins] engine, document, camera, frame, canvas in
+            let (scene, solved) = engine.holding(held, figure: figure, in: document, camera: camera, canvas: canvas,
+                                                 pins: pins)
             let window = Engine3D.CanvasWindow(x: Float(viewport.window.minX), y: Float(viewport.window.minY),
                                                width: Float(viewport.window.width),
                                                height: Float(viewport.window.height))
@@ -271,10 +285,16 @@ extension CanvasManager {
                                                                  bytes: Data($0.bytes)) }
             let frameShown = camera == scene.camera ? nil
                 : Scene3DFreeView.shotFrame(scene.camera, in: camera, canvas: canvas)
+            let dots = engine.dots(of: figure, in: scene, camera: camera, canvas: canvas)
+            var answer: (drag: UUID, moves: Int, figure: Scene3DFigure)?
+            if case .drag(let drag)? = held, let solved { answer = (drag.id, drag.moves, solved) }
             return { [weak self] in
                 guard let self, self.scene3DSession === session, let image else { return }
+                if let answer { session.solved = answer }
+                session.dots = dots
                 self.setScene3DShown(Scene3DLivePicture(layerID: session.layerID, image: image,
-                                                        window: viewport.window, shotFrame: frameShown))
+                                                        window: viewport.window, shotFrame: frameShown, dots: dots))
+                self.landScene3DDragIfLifted(session)
             }
         }
     }

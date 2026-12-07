@@ -54,6 +54,8 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
             let identity = AnyHashable(numbers)
             _ = identity == AnyHashable(numbers)
             _ = identity.hashValue
+            // The figures' skeletons, which the bar and the dots read on main once a figure is selected (A3).
+            _ = Scene3DFigure.skeletons
             runtimeWarmed = true
         }
     }

@@ -6,8 +6,12 @@ import SwiftUI
 /// not the shot, the badge *"Looking around — not the shot"* stands over the bar, and the canvas draws the shot's
 /// frame dashed.
 ///
-/// One row at the owner's 1080 × 810 (`BottomDock.width(in:)` gives 760 there; the row needs ~560). Posing, the
-/// Lens slider and the style switches are later steps' rows (A3, A4).
+/// Posing (§5.3, A3): a second row with **Pose** (stand, walk, run, reach, sit), **Hands** (open, relaxed, fist,
+/// point, grip — on the selected hand, or both), **Reset Pose** and **Pin** (the selected hand or foot); with a dot
+/// tapped, the joint's own row of sliders (only its free angles), and for a hand a curl slider a finger (Q7).
+///
+/// Laid out for the owner's 1080 × 810 (`BottomDock.width(in:)` gives 760 there). The Lens slider and the style
+/// switches are later rows.
 struct Scene3DBar: View {
     @ObservedObject var canvasManager: CanvasManager
     let selection: Scene3DSelection
@@ -41,8 +45,100 @@ struct Scene3DBar: View {
                     .accessibilityIdentifier("scene3D.doneButton")
             }
             .padding(.horizontal, BottomDock.rowHorizontalPadding)
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
+            poseRow
+            if let joint = selection.joint { jointRow(joint) }
+            if let curls = selection.curls { curlRow(curls) }
+            Spacer(minLength: 6).frame(height: 6)
         }
+    }
+
+    /// Pose and hand presets, Reset Pose and Pin.
+    private var poseRow: some View {
+        HStack(spacing: 10) {
+            Menu {
+                ForEach(Mannequin.PosePreset.allCases, id: \.self) { preset in
+                    Button(preset.rawValue.capitalized) { canvasManager.applyScene3DPosePreset(preset) }
+                        .accessibilityIdentifier("scene3D.pose.\(preset.rawValue)")
+                }
+            } label: { menuLabel("Pose", icon: "figure.walk") }
+                .accessibilityIdentifier("scene3D.poseMenu")
+            Menu {
+                ForEach(Hand.Preset.allCases, id: \.self) { preset in
+                    Button(preset.rawValue.capitalized) { canvasManager.applyScene3DHandPreset(preset) }
+                        .accessibilityIdentifier("scene3D.hand.\(preset.rawValue)")
+                }
+            } label: { menuLabel(selection.joint?.hand == nil ? "Hands" : "Hand", icon: "hand.raised") }
+                .accessibilityIdentifier("scene3D.handMenu")
+            barButton("Reset Pose", icon: "arrow.counterclockwise", identifier: "scene3D.resetPoseButton",
+                      enabled: true) { canvasManager.resetScene3DPose() }
+            barButton(selection.pinned ? "Unpin" : "Pin", icon: selection.pinned ? "pin.slash" : "pin",
+                      identifier: "scene3D.pinButton", enabled: selection.joint?.limb != nil) {
+                canvasManager.toggleScene3DPin()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, BottomDock.rowHorizontalPadding)
+        .padding(.vertical, 6)
+    }
+
+    /// The tapped joint's free angles, each a slider over its box (§5.3's exact angles).
+    private func jointRow(_ joint: Scene3DJointInfo) -> some View {
+        HStack(spacing: 12) {
+            Text(joint.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.white)
+                .frame(width: 110, alignment: .leading)
+                .accessibilityIdentifier("scene3D.jointName")
+            ForEach(joint.axes, id: \.name) { axis in
+                HStack(spacing: 6) {
+                    Text(axis.name.rawValue).font(.caption).foregroundColor(.white.opacity(0.8))
+                    Slider(value: Binding(get: { Double(axis.value) },
+                                          set: { canvasManager.setScene3DJointAngle(axis.name, to: Float($0)) }),
+                           in: Double(axis.range.lowerBound) ... Double(axis.range.upperBound),
+                           onEditingChanged: editing)
+                        .accessibilityIdentifier("scene3D.slider.\(axis.name.rawValue.lowercased())")
+                    Text("\(Int(axis.value.rounded()))°")
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.white)
+                        .frame(width: 40, alignment: .trailing)
+                }
+            }
+        }
+        .padding(.horizontal, BottomDock.rowHorizontalPadding)
+        .padding(.vertical, 4)
+    }
+
+    /// The tapped hand's curl a finger, thumb first (Q7).
+    private func curlRow(_ curls: [Float]) -> some View {
+        HStack(spacing: 10) {
+            ForEach(Array(zip(Hand.Finger.allCases, curls)), id: \.0) { finger, curl in
+                VStack(spacing: 0) {
+                    Slider(value: Binding(get: { Double(curl) },
+                                          set: { canvasManager.setScene3DCurl(finger, to: Float($0)) }),
+                           in: 0 ... 1, onEditingChanged: editing)
+                        .accessibilityIdentifier("scene3D.curl.\(finger.rawValue)")
+                    Text(finger.rawValue.capitalized).font(.caption2).foregroundColor(.white.opacity(0.8))
+                }
+            }
+        }
+        .padding(.horizontal, BottomDock.rowHorizontalPadding)
+        .padding(.vertical, 4)
+    }
+
+    /// A slider went down or lifted: the hold begins, or its figure is written (one undo step).
+    private func editing(_ began: Bool) {
+        if began { canvasManager.beginScene3DSlider() } else { canvasManager.endScene3DSlider() }
+    }
+
+    private func menuLabel(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline)
+            .foregroundColor(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
     }
 
     private func barButton(_ title: String, icon: String, identifier: String, enabled: Bool,

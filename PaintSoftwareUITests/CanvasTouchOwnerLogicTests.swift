@@ -71,6 +71,12 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // Puppet's pins are up in the box's place, on the same state (`updateTransformOverlay`), and over
             // a raster piece above the floating overlay (`updateFloatingOverlay`, PUPPET_WARP.md P3).
             return i.hasVectorFloat || i.hasFloatingPiece
+        case .jointDot:
+            // The dots are drawn on a selected figure only (`Scene3DTouchView.showDots`, FIGURE_3D.md §5.3), and
+            // `claimsTouch` answers only while the view takes touches. That last half reads the tool (an armed pick
+            // stands the view down), which no clause here may: the one state it leaves is the
+            // `scene3DJointDot+eyedropper` row below, offered but owned by the dot.
+            return i.scene3DSelected
         case .shapeHandleOrOutline, .textBoxOrBand, .textHandle:
             // A pending shape and a live text session are both baked by
             // `commitAllInteractiveState()`, which every route into Move and every toolbar toggle
@@ -185,17 +191,18 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         let pairs = Tool.allCases.count * FillMode.allCases.count
         XCTAssertEqual(totalByPair.count, pairs, "every (tool, fill mode) pair should have been walked")
         for (pair, count) in totalByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 480 combinations of floats, layer, visibility, chrome and a selected 3D figure.
-            XCTAssertEqual(count, 6_240,
+            // Thirteen panels × 560 combinations of floats, layer, visibility, chrome and a selected 3D figure.
+            XCTAssertEqual(count, 7_280,
                            "\(pair): the enumerated space changed — a case was added to `ActivePanel`, "
                            + "`CanvasActiveLayer` or `CanvasTouchChrome`")
         }
         for (pair, count) in reachableByPair.sorted(by: { $0.key < $1.key }) {
             // Thirteen panels × 43 reachable combinations, independent of tool/fill mode — 31, the six of
             // Puppet's pins over a raster piece (one per existing layer kind and visibility; PUPPET_WARP.md P3)
-            // and the 3D layer's six (FIGURE_3D.md §5.6: as a layer with no drawing surface) — plus the one state
-            // with a figure selected: the Select panel, a visible 3D layer, nothing floating, plain canvas.
-            XCTAssertEqual(count, 560,
+            // and the 3D layer's six (FIGURE_3D.md §5.6: as a layer with no drawing surface) — plus the two states
+            // with a figure selected: the Select panel, a visible 3D layer, nothing floating, on plain canvas or on a
+            // joint dot (§5.3).
+            XCTAssertEqual(count, 561,
                            "\(pair): the reachability rules changed; re-read `isReachable`'s clauses. "
                            + "A figure that differs *between* pairs means a clause has started reading "
                            + "the tool, which this file's per-pair counting assumes it does not.")
@@ -552,6 +559,9 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // The 3D view in the loop's place on a 3D layer (FIGURE_3D.md §5.6), and — on a hidden one only —
             // the notice behind it as behind the loop.
             "scene3DView+catchAllNotice",
+            // A joint dot (§5.3) with the pick armed: in the app the dots' view takes no touch then, so the chrome
+            // is never answered; `isReachable` cannot see that without reading the tool (see its `.jointDot` arm).
+            "scene3DJointDot+eyedropper",
         ]
 
         XCTAssertEqual(found, expected,
@@ -679,6 +689,30 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
         XCTAssertFalse(CanvasTouchInputs(tool: .pen, panel: .select, activeLayer: .scene3D,
                                          activeLayerIsOnScreen: false, scene3DSelected: true).scene3DSelected,
                        "a hidden layer")
+    }
+
+    /// **A touch on a joint dot of the selected figure poses it, and nothing else acts** (FIGURE_3D.md §5.3, owner
+    /// Q5): the dot's row — a 3D layer under Select, a figure selected, the touch on a dot — is owned by the dot for
+    /// every tool, and no recognizer under it acts; a dot is never reached without a selected figure; and off the dot
+    /// the same state is the 3D view's (it orbits).
+    ///
+    /// Mutation: `CanvasTouchChrome.jointDot.owner` answering `.scene3DView` fails the first assertion on every row.
+    func testATouchOnAJointDotPosesAndNothingElseActs() {
+        var dotRows = 0
+        forEachReachableInput { inputs in
+            guard inputs.chrome == .jointDot else { return }
+            dotRows += 1
+            XCTAssertTrue(inputs.scene3DSelected, "a dot only on a selected figure, at \(self.signature(inputs))")
+            XCTAssertEqual(CanvasTouchOwner.owner(in: inputs), .scene3DJointDot, "at \(self.signature(inputs))")
+            XCTAssertEqual(CanvasTouchOwner.actors(in: inputs), [.scene3DJointDot], "at \(self.signature(inputs))")
+            var off = inputs
+            off.chrome = .none
+            if off.scene3DViewIsCapturing {
+                XCTAssertEqual(CanvasTouchOwner.owner(in: off), .scene3DView, "off the dot it orbits, at \(self.signature(off))")
+            }
+        }
+        XCTAssertEqual(dotRows, Tool.allCases.count * FillMode.allCases.count,
+                       "one dot row per (tool, fill mode): the Select panel, a selected figure, nothing floating")
     }
 
     // MARK: - Rule (i), at the four places the owner named
