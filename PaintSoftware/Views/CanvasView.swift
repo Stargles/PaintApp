@@ -1467,6 +1467,9 @@ struct CanvasView: UIViewRepresentable {
                 // pitch (`-` on any other layer) — what a UI test reads to say the shot moved and came back.
                 + " scene3D:\(scene3DField())"
                 + " s3tap:\(scene3DTouch?.isUserInteractionEnabled == true ? 1 : 0),\(canvasManager.scene3DTapTrail.taps),\(canvasManager.scene3DTapTrail.last)"
+                // **The joint dots as drawn** (FIGURE_3D.md §5.3, A3): `joint@x:y` in window points, `;`-separated
+                // — the drawn place a UI test reads to say a hand moved and a pinned foot stayed — or `none`.
+                + " s3dots:\(scene3DDotsField())"
                 // **What the render server holds for this window** — `-uiTestContentsCensus` only.
                 + (LayerContentsCensus.shared.map { " " + $0.field } ?? "")
                 // **What the undo stack retains** — bytes its steps hold and how many steps, with the census.
@@ -1484,6 +1487,14 @@ struct CanvasView: UIViewRepresentable {
             guard let hostView, state != lastPublishedCanvasState else { return }
             lastPublishedCanvasState = state
             hostView.accessibilityLabel = state
+        }
+
+        private func scene3DDotsField() -> String {
+            guard let view = scene3DTouch, !view.shown.dots.isEmpty else { return "none" }
+            return view.shown.dots.map { dot in
+                let p = view.convert(dot.point, to: nil)
+                return String(format: "%@@%.1f:%.1f", dot.joint, p.x, p.y)
+            }.joined(separator: ";")
         }
 
         private func scene3DField() -> String {
@@ -4386,6 +4397,8 @@ struct CanvasView: UIViewRepresentable {
             let session = canvasManager.scene3DSession
             scene3DTouch?.showDots(session == nil ? [] : shown?.dots ?? [], selected: session?.editor.joint,
                                    pinned: canvasManager.scene3DPinnedJoints)
+            // The label's `s3dots:` follows the dots once no gesture holds them — never per frame of a drag.
+            if canvasManager.liveEdit == nil { publishCanvasState() }
         }
 
         func updateSelectionOverlay() {

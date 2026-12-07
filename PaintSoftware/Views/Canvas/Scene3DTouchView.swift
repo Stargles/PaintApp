@@ -37,7 +37,7 @@ final class Scene3DTouchView: UIView {
     private var dot: String?
     private var posing = false
     private let dotsLayer = CAShapeLayer(), ringsLayer = CAShapeLayer(), selectedLayer = CAShapeLayer()
-    private var shown: (dots: [Scene3DJointDot], selected: String?, pinned: Set<String>) = ([], nil, [])
+    private(set) var shown: (dots: [Scene3DJointDot], selected: String?, pinned: Set<String>) = ([], nil, [])
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -66,8 +66,8 @@ final class Scene3DTouchView: UIView {
     }
 
     /// **Draws the selected figure's dots** (§5.3): blue dots; the selected joint's larger and orange; a pinned hand
-    /// or foot a hollow orange ring, as Puppet's pins look. Each dot is an accessibility element named
-    /// `scene3D.dot.<joint>` at its place.
+    /// or foot a hollow orange ring, as Puppet's pins look. `canvas.host`'s `s3dots:` field says where each is on
+    /// screen (the host hides its descendants from XCUITest).
     func showDots(_ dots: [Scene3DJointDot], selected: String?, pinned: Set<String>) {
         shown = (dots, selected, pinned)
         let unit = canvasPerScreenPoint
@@ -90,14 +90,6 @@ final class Scene3DTouchView: UIView {
             sub.lineWidth = (sub === ringsLayer ? 3 : 1.5) * unit
         }
         CATransaction.commit()
-        accessibilityElements = dots.map { d in
-            let element = UIAccessibilityElement(accessibilityContainer: self)
-            element.accessibilityIdentifier = "scene3D.dot.\(d.joint)"
-            element.accessibilityLabel = d.joint
-            element.accessibilityFrameInContainerSpace = CGRect(x: d.point.x - 11 * unit, y: d.point.y - 11 * unit,
-                                                                width: 22 * unit, height: 22 * unit)
-            return element
-        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

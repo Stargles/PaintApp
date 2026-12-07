@@ -637,6 +637,7 @@
 		634420A7237CD44DA7E941E3 /* Scene3DLayerLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */; };
 		D3BA20BA2FA060954BB29319 /* Scene3DOrbitBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E5D9CEDF5334AB97BBC4DB /* Scene3DOrbitBench.swift */; };
 		DE536ABFC998835E3CE995AB /* Scene3DSessionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75B0C78ADAAC820D5799B16 /* Scene3DSessionUITests.swift */; };
+		ED75BAB8EB86ED9241F15E94 /* Scene3DPoseUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5923C696E7FE386AF7056CC9 /* Scene3DPoseUITests.swift */; };
 		EB4A867768C7654CEB4FF76C /* Scene3DSessionLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 115D4977936EDAA5F7E3DA68 /* Scene3DSessionLogicTests.swift */; };
 		8E3522600EB011E1C9675E7A /* Scene3DPoseLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921B26F5266F1BE64AD249EA /* Scene3DPoseLogicTests.swift */; };
 		CFEA017748D24ABEB4F63D96 /* HandLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A74359CF6D646A7B4257692 /* HandLogicTests.swift */; };
@@ -1536,6 +1537,7 @@
 		991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DLayerLogicTests.swift; sourceTree = "<group>"; };
 		38E5D9CEDF5334AB97BBC4DB /* Scene3DOrbitBench.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DOrbitBench.swift; sourceTree = "<group>"; };
 		A75B0C78ADAAC820D5799B16 /* Scene3DSessionUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DSessionUITests.swift; sourceTree = "<group>"; };
+		5923C696E7FE386AF7056CC9 /* Scene3DPoseUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DPoseUITests.swift; sourceTree = "<group>"; };
 		115D4977936EDAA5F7E3DA68 /* Scene3DSessionLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DSessionLogicTests.swift; sourceTree = "<group>"; };
 		921B26F5266F1BE64AD249EA /* Scene3DPoseLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DPoseLogicTests.swift; sourceTree = "<group>"; };
 		7A74359CF6D646A7B4257692 /* HandLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HandLogicTests.swift; sourceTree = "<group>"; };
@@ -2240,6 +2242,7 @@
 				991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */,
 				38E5D9CEDF5334AB97BBC4DB /* Scene3DOrbitBench.swift */,
 				A75B0C78ADAAC820D5799B16 /* Scene3DSessionUITests.swift */,
+				5923C696E7FE386AF7056CC9 /* Scene3DPoseUITests.swift */,
 				115D4977936EDAA5F7E3DA68 /* Scene3DSessionLogicTests.swift */,
 				921B26F5266F1BE64AD249EA /* Scene3DPoseLogicTests.swift */,
 				7A74359CF6D646A7B4257692 /* HandLogicTests.swift */,
@@ -3700,6 +3703,7 @@
 				634420A7237CD44DA7E941E3 /* Scene3DLayerLogicTests.swift in Sources */,
 				D3BA20BA2FA060954BB29319 /* Scene3DOrbitBench.swift in Sources */,
 				DE536ABFC998835E3CE995AB /* Scene3DSessionUITests.swift in Sources */,
+				ED75BAB8EB86ED9241F15E94 /* Scene3DPoseUITests.swift in Sources */,
 				EB4A867768C7654CEB4FF76C /* Scene3DSessionLogicTests.swift in Sources */,
 				8E3522600EB011E1C9675E7A /* Scene3DPoseLogicTests.swift in Sources */,
 				CFEA017748D24ABEB4F63D96 /* HandLogicTests.swift in Sources */,

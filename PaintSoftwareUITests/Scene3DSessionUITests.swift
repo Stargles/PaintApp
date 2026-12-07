@@ -44,8 +44,9 @@ final class Scene3DSessionUITests: PaintUITestCase {
         XCTAssertTrue(readField(app, "scene3D:").hasPrefix("live"), "the engine is live: \(readField(app, "scene3D:"))")
         XCTAssertFalse(app.descendants(matching: .any)["scene3D.badge"].exists, "PREMISE: on the shot, no badge")
 
-        // One finger across the figure orbits the free view.
-        let from = canvas.coordinate(withNormalizedOffset: body)
+        // One finger on the paper orbits the free view — beside the figure, as a drag from one of its joint dots
+        // poses it instead (A3, owner Q5).
+        let from = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 220, dy: 0)),
                    withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.badge"].waitForExistence(timeout: 5),
@@ -59,7 +60,10 @@ final class Scene3DSessionUITests: PaintUITestCase {
         // there shows again. The two pictures are compared only above the card.
         let card = app.descendants(matching: .any)["scene3D.badge"].frame.minY - 12
         let frame = canvas.frame, cells = grid()
-        let clear = Set(paper.filter { frame.minY + cells[$0].y * frame.height < card })
+        // While the figure is selected the camera's outline and the joint dots (A3) are drawn over it, and not after
+        // Done: samples under either are left out too.
+        let overlaid = overlay(canvas, paper)
+        let clear = Set(paper.filter { frame.minY + cells[$0].y * frame.height < card }).subtracting(overlaid)
 
         app.buttons["scene3D.cameraToViewButton"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.badge"].waitForNonExistence(timeout: 5),
@@ -78,7 +82,7 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let drawn = waitForFigure(canvas, paper)
         XCTAssertLessThan(overlap(drawn, standing), 0.85, "after Done the paper shows the new angle")
         XCTAssertGreaterThan(overlap(drawn.intersection(clear), turned.intersection(clear)), 0.8,
-                             "…the angle the artist looked from (above the 3D bar's card)")
+                             "…the angle the artist looked from (above the 3D bar's card; \(drawn.intersection(clear).count) vs \(turned.intersection(clear).count) samples)")
         attachScreenshot(XCUIScreen.main, "A2-new-angle-after-done-1080x810")
 
         app.buttons["sideToolbar.undoButton"].tap()
@@ -121,6 +125,16 @@ final class Scene3DSessionUITests: PaintUITestCase {
             let (r, g, b) = (Int(p.r), Int(p.g), Int(p.b))
             let high = max(r, g, b), low = min(r, g, b)
             return high - low < 24 && high < 246 && high > 50
+        })
+    }
+
+    /// The paper's samples the selection's blue overlay (the camera's outline, the joint dots) covers.
+    private func overlay(_ canvas: XCUIElement, _ paper: [Int]) -> Set<Int> {
+        guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return [] }
+        let points = grid()
+        return Set(paper.filter { index in
+            let p = pixels.pixel(normalizedX: points[index].x, normalizedY: points[index].y)
+            return Int(p.b) - max(Int(p.r), Int(p.g)) > 40
         })
     }
 

@@ -200,4 +200,97 @@ final class Scene3DOrbitBench: XCTestCase {
         }
         manager.leaveScene3D(.deselect)
     }
+
+    /// **A3's trace** (FIGURE_3D.md §10 A3): a 3 s drag of the right hand's dot through the manager's own path — main
+    /// writes the finger's point, the lane solves (IK) and draws at the owner's display size, the lift writes the
+    /// figure once — with both feet pinned so every answer also re-solves the legs. The same gate as the orbit's.
+    func testAThreeSecondPoseDrag() throws {
+        let canvas = CGSize(width: 1080, height: 810)
+        MainStacks.install()
+        let manager = CanvasManager()
+        let observer = manager.objectWillChange.sink { _ in }
+        defer { observer.cancel() }
+        manager.canvasSize = canvas
+        XCTAssertTrue(manager.addScene3DLayer())
+        manager.scene3DViewport = Scene3DViewport(window: CGRect(origin: .zero, size: canvas), pixelsPerPoint: 2)
+        manager.selectPanelChanged(isOpen: true)
+        manager.scene3DTapped(at: CGPoint(x: canvas.width / 2, y: canvas.height / 2))
+        var deadline = Date().addingTimeInterval(30)
+        while manager.scene3DShown == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        let session = try XCTUnwrap(manager.scene3DSession, "PREMISE: the figure is selected")
+        while session.lane.isBusy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        for foot in Content3D.Side.allCases {
+            manager.selectScene3DJoint(Mannequin.J.ankle(foot))
+            manager.toggleScene3DPin()
+        }
+        XCTAssertEqual(session.editor.pins.count, 2, "PREMISE: both feet pinned")
+        let hand = Hand.wrist(.right)
+        let start = try XCTUnwrap(session.dots.first { $0.joint == hand }?.point, "PREMISE: the hand's dot is drawn")
+        let quiet = CACurrentMediaTime()
+        while CACurrentMediaTime() - quiet < 1 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+
+        let stats = Scheduler.shared.stats
+        let landedBefore = session.lane.landedCount, supersededBefore = session.lane.supersededCount
+        let steps = manager.history.undoStack.count
+        let passes = MainPasses()
+        defer { passes.stop() }
+        var callsMs: [Double] = []
+        passes.startedAt = CACurrentMediaTime()
+        passes.recording = true
+        MainStacks.lastActivity = CACurrentMediaTime()
+        MainStacks.watching = true
+        let b0 = CACurrentMediaTime()
+        manager.beginScene3DPoseDrag(joint: hand, at: start)
+        let beginMs = (CACurrentMediaTime() - b0) * 1000
+        let began = CACurrentMediaTime()
+        var finger = start
+        while CACurrentMediaTime() - began < 3 {
+            let t = CACurrentMediaTime() - began
+            // Up and out in a loop, a finger at ~150 pt/s, one report a 120 Hz frame.
+            finger = CGPoint(x: start.x - 120 * sin(t * 2), y: start.y - 160 * (1 - cos(t * 2)) / 2)
+            let t0 = CACurrentMediaTime()
+            manager.moveScene3DPoseDrag(to: finger)
+            callsMs.append((CACurrentMediaTime() - t0) * 1000)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
+        }
+        let e0 = CACurrentMediaTime()
+        manager.endScene3DPoseDrag()
+        let endMs = (CACurrentMediaTime() - e0) * 1000
+        deadline = Date().addingTimeInterval(10)
+        while session.held != nil || session.lane.isBusy, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        passes.recording = false
+
+        let after = Scheduler.shared.stats
+        let landed = session.lane.landedCount - landedBefore
+        let superseded = session.lane.supersededCount - supersededBefore
+        let cancelled = after.cancelled - stats.cancelled
+        let late = (after.lateByName["3D view"] ?? 0) - (stats.lateByName["3D view"] ?? 0)
+        let report = String(format: "Scene3DOrbitBench pose drag: %d move calls, max %.2f ms; main spans %d, max %.2f ms, "
+                            + ">4 ms %d, >16.7 ms %d; pictures landed %d (%.1f/s); stale dropped %d + scheduler-cancelled %d; "
+                            + "late 3D answers %d; begin %.2f ms, end %.2f ms; undo steps %d; spans >4 ms at %@",
+                            callsMs.count, callsMs.max() ?? 0, passes.passesMs.count, passes.maxMs, passes.over(4),
+                            passes.over(1000.0 / 60), landed, Double(landed) / 3, superseded, cancelled, late, beginMs,
+                            endMs, manager.history.undoStack.count - steps,
+                            passes.longOnes(4).map { String(format: "%.1f@%.2fs", $0.ms, $0.at) }.joined(separator: " ") as NSString)
+        MainStacks.watching = false
+        print(report + "; scenes posed on main this process \(Scene3DRenderJob.Request.posedOnMain)")
+        for stack in MainStacks.stacks { print("Scene3DOrbitBench: main's stack, " + stack) }
+        MainStacks.stacks.removeAll()
+        let attachment = XCTAttachment(string: report)
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        XCTAssertGreaterThan(landed, 0, "the figure was drawn while the finger moved")
+        XCTAssertGreaterThan(superseded + cancelled, 0, "stale renders are dropped, not finished")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "the drag is one undo step")
+        if gated {
+            XCTAssertLessThanOrEqual(callsMs.max() ?? 0, 4, "main writes numbers only")
+            XCTAssertLessThanOrEqual(passes.maxMs, 4, "main's spans stay inside its share of a frame")
+            XCTAssertEqual(passes.over(1000.0 / 60), 0, "no late frame")
+            XCTAssertEqual(late, 0, "no late answer")
+        }
+        manager.leaveScene3D(.deselect)
+    }
 }
