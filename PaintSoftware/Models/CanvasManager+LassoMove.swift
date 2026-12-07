@@ -1637,11 +1637,16 @@ extension CanvasManager {
     }
 
     /// **The nudge's `PointWarp` arm** — Puppet's bend written into the float as one more nudge-shaped
-    /// step (PUPPET_WARP.md §3.8): every part's carried elements go through `warp` in *shown* space
+    /// step (PUPPET_WARP.md §3.8): every part's carried elements as the bend left them in *shown* space
     /// (`VectorWarp.mapping`, which carries each through its pose and back), from where the last nudge
     /// left them. The box does not move, so the frame, aspect, distort and mirror are the step's on both
     /// sides; Undo gives back the unbent elements exactly where that nudge put them, and the first step
     /// after a lift carries the split as every first nudge does.
+    ///
+    /// **Main maps nothing** (SCHEDULER.md rule 2): `commit` holds each changed cel's list as written and the lift
+    /// rebased on the bend, both made on Puppet's lane (`PuppetWarpWork.Commit`). They are written only onto the
+    /// lists they were mapped from — each part's `contentVersion` is still `versions[celID]` — else the float is
+    /// cancelled, as a document that moved under it always cancels it.
     ///
     /// Points move and nothing else does: ids, order, colour, brush and `VectorStroke.size` are kept,
     /// and Keep Full Precision marks what it wrote, as every nudge does. A warp that moves no point
@@ -1650,28 +1655,21 @@ extension CanvasManager {
     /// `outline` is the selection's path as the warp carried it (Puppet's `LatticeOutline`): the step
     /// writes it as the selection, as every nudge writes the moved path, and Undo gives the old one back.
     @discardableResult
-    func warpVectorFloat(through warp: PointWarp, label: HistoryActionLabel, outline: CGPath? = nil) -> Bool {
-        guard let float = vectorFloat, !warp.isIdentity else { return false }
+    func warpVectorFloat(_ commit: PuppetWarpWork.Commit, versions: [UUID: Int], label: HistoryActionLabel,
+                         outline: CGPath? = nil) -> Bool {
+        guard let float = vectorFloat, !commit.lists.isEmpty else { return false }
         var canvases: [VectorCanvas] = []
         for part in float.parts {
-            guard let vector = vectorCanvas(of: part), vector.contentVersion == part.sourceVersion
+            guard let vector = vectorCanvas(of: part), vector.contentVersion == part.sourceVersion,
+                  versions[part.celID].map({ $0 == vector.contentVersion }) ?? true
             else { cancelVectorFloat(); return false }
             canvases.append(vector)
         }
         var swaps: [VectorFloatSwap] = []
         for (part, vector) in zip(float.parts, canvases) where part.isShown {
-            let oldElements = vector.elements
-            var newElements = VectorWarp.mapping(oldElements, through: warp, selectedIDs: part.insideIDs,
-                                                 poses: part.poses)
-            if preserveMovePrecision {
-                newElements = zip(oldElements, newElements).map { old, new in
-                    guard case .stroke(let stroke) = new, new != old else { return new }
-                    return .stroke(stroke.markedPrecise())
-                }
-            }
-            guard newElements != oldElements else { continue }
+            guard let newElements = commit.lists[part.celID] else { continue }
             swaps.append(VectorFloatSwap(vector: vector, part: part,
-                                         oldElements: oldElements, newElements: newElements))
+                                         oldElements: vector.elements, newElements: newElements))
         }
         guard !swaps.isEmpty else { return false }
         for swap in swaps {
@@ -1682,7 +1680,7 @@ extension CanvasManager {
         // The nudges after this one carry the bend, and the box hugs it: the lift is rebased on it
         // (Q6: the piece stays up in the mode picked, bent).
         let oldLift = float.lift
-        let newLift = float.lift(bentBy: warp, now: Self.liftToNow(of: float))
+        let newLift = commit.lift
         if let newLift { updated.restore(newLift) }
         // The latched bitmap is the unbent piece: the layer shows the bent geometry from here on.
         updated.wantsLatch = false

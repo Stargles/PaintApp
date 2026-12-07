@@ -39,6 +39,9 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         let elements: [VectorElement]
         let insideIDs: Set<UUID>
         let poses: [UUID: PoseMap]
+        /// The cel's `VectorCanvas.contentVersion` when `elements` was read: the commit writes the lane's lists only
+        /// onto the list they were mapped from.
+        let sourceVersion: Int
     }
 
     enum PinEdit: Equatable {
@@ -55,6 +58,9 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         let lists: [UUID: [VectorElement]]
         /// Pins the rig refused (no ink under them): the main thread takes them back off the overlay.
         let refused: [PuppetRig.PinID]
+        /// **The commit, made on the lane** — the settling job's answer only (SCHEDULER.md rule 2: the commit re-mapped
+        /// every point on main, 14–16 ms at 18,300 points, BUGS.md Dec 6). Main writes it and maps nothing.
+        var commit: Commit?
         /// Whether the mesh has converged; if not, the lane is asked again with nothing changed.
         let settled: Bool
         /// The selection's outline as the bend carries it — the marching ants (§5); nil with no selection.
@@ -70,6 +76,13 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     struct RasterInput {
         let image: CGImage
         let shownQuad: Quad
+    }
+
+    /// **What a vector commit writes**: each cel's bent list as written (`written(_:of:marksPrecision:)`), for the cels
+    /// the bend changed, and the float's lift rebased on the bend (`VectorFloat.lift(bentBy:now:)`).
+    struct Commit {
+        let lists: [UUID: [VectorElement]]
+        var lift: VectorFloat.Lift?
     }
 
     let parts: [Part]
@@ -96,7 +109,7 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     /// `settling` (the commit) — and bend every part. `pictureScale` asks for a raster piece's bent picture at
     /// that many texels per shown point (display resolution live, 1 at the commit); nil asks for none.
     func step(edits: [PinEdit], targets: [PuppetRig.PinID: CGPoint], rigidity: CGFloat = 1,
-              settling: Bool = false, pictureScale: CGFloat? = nil) -> Step {
+              settling: Bool = false, pictureScale: CGFloat? = nil, marksPrecision: Bool = false) -> Step {
         if raster == nil, let input = rasterInput { raster = PuppetRasterBend(image: input.image, shownQuad: input.shownQuad) }
         if self.rig == nil, let rig = makeRig() {
             self.rig = rig
@@ -128,9 +141,30 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
                                                    poses: part.poses)
         }
         let picture = pictureScale.flatMap { scale in raster?.picture(rest: rig.rest, bent: bent, scale: scale) }
-        return Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled,
-                    outline: outlineCarrier?.carried(by: bent), picture: picture,
-                    pictureScale: picture == nil ? nil : pictureScale)
+        var step = Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled,
+                        outline: outlineCarrier?.carried(by: bent), picture: picture,
+                        pictureScale: picture == nil ? nil : pictureScale)
+        if settling { step.commit = Commit(lists: Self.written(lists, of: parts, marksPrecision: marksPrecision)) }
+        return step
+    }
+
+    /// **Bent lists as a commit writes them** — Keep Full Precision marks on the strokes the bend moved, and only the
+    /// cels it changed. The settling job answers this (`Step.commit`); a door that lands a live answer without it
+    /// (`CanvasManager.landPuppetNow`) calls it on main, which is linear in the carried elements and never a re-map.
+    static func written(_ lists: [UUID: [VectorElement]], of parts: [Part],
+                        marksPrecision: Bool) -> [UUID: [VectorElement]] {
+        var written: [UUID: [VectorElement]] = [:]
+        for part in parts {
+            guard var list = lists[part.celID] else { continue }
+            if marksPrecision {
+                list = zip(part.elements, list).map { old, new in
+                    guard case .stroke(let stroke) = new, new != old else { return new }
+                    return .stroke(stroke.markedPrecise())
+                }
+            }
+            if list != part.elements { written[part.celID] = list }
+        }
+        return written
     }
 
     /// The mesh over the carried ink as it is shown: each stroke sample and fill box, padded by the
@@ -284,7 +318,7 @@ extension CanvasManager {
             guard let vector = vectorCanvas(of: part) else { return false }
             let elements = vector.elements
             parts.append(PuppetWarpWork.Part(celID: part.celID, elements: elements, insideIDs: part.insideIDs,
-                                             poses: part.poses))
+                                             poses: part.poses, sourceVersion: vector.contentVersion))
             // The window a bend may reach: the piece's box grown by its own size every way, on the cel.
             let piece = vector.editWindow(replacingWith: elements.filter { !part.insideIDs.contains($0.id) },
                                           rewriting: [])
@@ -546,6 +580,10 @@ extension CanvasManager {
                 let targets = Dictionary(uniqueKeysWithValues: session.pins.map { ($0.id, $0.point) })
                 let commits = session.committing
                 let rigidity = self.puppetStiffness
+                let marksPrecision = self.preserveMovePrecision
+                // The vector commit's rebased lift is made with the bend, on the lane.
+                let float = commits && !session.bendsRaster ? self.vectorFloat : nil
+                let now = float.map(Self.liftToNow(of:))
                 // A raster piece's picture: canvas resolution for the commit, the screen's while the pins move.
                 let pictureScale: CGFloat? = session.bendsRaster
                     ? (commits ? 1 : min(1, max(self.puppetPicturePixelsPerPoint, 0.05))) : nil
@@ -554,8 +592,12 @@ extension CanvasManager {
                 return {
                     // Admitted whole for the job's life, as every R1 job is (SCHEDULER.md rule 5).
                     let grant = MemoryBudget.shared.admit(PuppetWarpWork.peakBytes, as: .answer)
-                    let step = grant.map { _ in work.step(edits: edits, targets: targets, rigidity: rigidity,
-                                                          settling: commits, pictureScale: pictureScale) }
+                    var step = grant.map { _ in work.step(edits: edits, targets: targets, rigidity: rigidity,
+                                                          settling: commits, pictureScale: pictureScale,
+                                                          marksPrecision: marksPrecision) }
+                    if let float, let now, let warp = step?.warp, step?.commit != nil {
+                        step?.commit?.lift = float.lift(bentBy: warp, now: now)
+                    }
                     withExtendedLifetime(grant) {}
                     return { [weak self] in
                         guard let self, var session = self.puppet, session.work === work else { return }
@@ -637,7 +679,15 @@ extension CanvasManager {
             return
         }
         if session.bent, let latest = session.latest, let warp = latest.warp {
-            warpVectorFloat(through: warp, label: .puppetWarp, outline: latest.outline)
+            // The commit's answer carries the lists as written and the rebased lift, made on the lane. A door that
+            // cannot wait for it (`landPuppetNow`: a save, a tool switch, a mode switch) writes the newest answer's
+            // lists, already mapped, and rebases the lift here.
+            let versions = Dictionary(uniqueKeysWithValues: session.work.parts.map { ($0.celID, $0.sourceVersion) })
+            let commit = latest.commit ?? PuppetWarpWork.Commit(
+                lists: PuppetWarpWork.written(latest.lists, of: session.work.parts, marksPrecision: preserveMovePrecision),
+                lift: vectorFloat.flatMap { $0.lift(bentBy: warp, now: Self.liftToNow(of: $0)) })
+            warpVectorFloat(commit, versions: versions, label: .puppetWarp,
+                            outline: latest.outline)
         }
         puppetAnts = nil
         endLiveCelContentEdit()
