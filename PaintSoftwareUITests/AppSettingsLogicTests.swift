@@ -118,14 +118,25 @@ final class AppSettingsLogicTests: XCTestCase {
     /// preferences back at a fresh install's, **Render Resolution among them**: CLAUDE.md's "A static
     /// that writes through to `UserDefaults` outlives the test that set it" was this knob, which had no
     /// reset of its own. Where the library lives is not a preference and is left alone.
+    ///
+    /// **Only in a simulator.** On a device the hooks are compiled out, so no launch argument can forget the
+    /// artist's preferences on a real iPad: there the same call must forget nothing (BUGS, Dec 7: the iPad run
+    /// asserted the simulator's answer).
     func testResetEditorPreferencesForgetsThePreferencesAndNotTheLibrary() throws {
         for argument in ["-resetEditorPreferences", "-resetGallery"] {
             let settings = try seeded()
             settings.forgetIfRequested(arguments: ["app", argument])
+            #if targetEnvironment(simulator)
             XCTAssertFalse(settings.pencilOnlyDrawing, argument)
             XCTAssertEqual(settings.renderResolution, .full, argument)
             XCTAssertNil(settings.lastStreamEndpoint, argument)
             XCTAssertEqual(settings.galleryFolder, [], argument)
+            #else
+            XCTAssertTrue(settings.pencilOnlyDrawing, "\(argument) forgets nothing on a device")
+            XCTAssertEqual(settings.renderResolution, .half, argument)
+            XCTAssertEqual(settings.lastStreamEndpoint, StreamEndpoint(host: "laptop", port: 47301), argument)
+            XCTAssertEqual(settings.galleryFolder, ["Scene 3"], argument)
+            #endif
             XCTAssertEqual(settings.projectsFolderBookmark, Data([1]), "\(argument) leaves the library where it is")
             XCTAssertEqual(settings.projectsFolderName, "Files", argument)
             XCTAssertTrue(settings.storageInvitationDismissed, argument)

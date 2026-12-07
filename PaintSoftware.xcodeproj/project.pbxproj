@@ -340,6 +340,7 @@
 		DEC0DE0000000000000000F8 /* LayerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE0000000000000000F7 /* LayerUITests.swift */; };
 		DEC0DEFE0000000000000002 /* CanvasTransformFreezeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DEFE0000000000000001 /* CanvasTransformFreezeUITests.swift */; };
 		DEC0DE0000000000000000F6 /* TimelineAndUndoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE0000000000000000F5 /* TimelineAndUndoUITests.swift */; };
+		C4665532679374A07482938A /* RunnerInFront.swift in Sources */ = {isa = PBXBuildFile; fileRef = D138F2520572720E6C2EC616 /* RunnerInFront.swift */; };
 		DEC0DE0000000000000000F4 /* PaintUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE0000000000000000F3 /* PaintUITestCase.swift */; };
 		DEC0DE000000000000000006 /* LayerTreeCharacterizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE000000000000000005 /* LayerTreeCharacterizationTests.swift */; };
 		DEC0DE000000000000000008 /* ViewPresetCharacterizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE000000000000000007 /* ViewPresetCharacterizationTests.swift */; };
@@ -1228,6 +1229,7 @@
 		DEC0DE0000000000000000F7 /* LayerUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LayerUITests.swift; sourceTree = "<group>"; };
 		DEC0DEFE0000000000000001 /* CanvasTransformFreezeUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CanvasTransformFreezeUITests.swift; sourceTree = "<group>"; };
 		DEC0DE0000000000000000F5 /* TimelineAndUndoUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimelineAndUndoUITests.swift; sourceTree = "<group>"; };
+		D138F2520572720E6C2EC616 /* RunnerInFront.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RunnerInFront.swift; sourceTree = "<group>"; };
 		DEC0DE0000000000000000F3 /* PaintUITestCase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintUITestCase.swift; sourceTree = "<group>"; };
 		DEC0DE000000000000000005 /* LayerTreeCharacterizationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LayerTreeCharacterizationTests.swift; sourceTree = "<group>"; };
 		DEC0DE000000000000000007 /* ViewPresetCharacterizationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ViewPresetCharacterizationTests.swift; sourceTree = "<group>"; };
@@ -2253,6 +2255,7 @@
 				DEC0DEFE0000000000000001 /* CanvasTransformFreezeUITests.swift */,
 				DEC0DE0000000000000000F5 /* TimelineAndUndoUITests.swift */,
 				DEC0DE0000000000000000F3 /* PaintUITestCase.swift */,
+				D138F2520572720E6C2EC616 /* RunnerInFront.swift */,
 				DEC0DE000000000000000005 /* LayerTreeCharacterizationTests.swift */,
 				DEC0DE000000000000000007 /* ViewPresetCharacterizationTests.swift */,
 				DEC0DE0000000000000000F1 /* PerfBaselineTests.swift */,
@@ -3378,6 +3381,7 @@
 				DEC0DEFE0000000000000002 /* CanvasTransformFreezeUITests.swift in Sources */,
 				DEC0DE0000000000000000F6 /* TimelineAndUndoUITests.swift in Sources */,
 				DEC0DE0000000000000000F4 /* PaintUITestCase.swift in Sources */,
+				C4665532679374A07482938A /* RunnerInFront.swift in Sources */,
 				DEC0DE000000000000000006 /* LayerTreeCharacterizationTests.swift in Sources */,
 				DEC0DE000000000000000008 /* ViewPresetCharacterizationTests.swift in Sources */,
 				3775EADEBE5F8CF8F5FE2402 /* AddMenuUITests.swift in Sources */,
@@ -3960,6 +3964,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.43;
 				ONLY_ACTIVE_ARCH = YES;
+				INFOPLIST_KEY_NSPrincipalClass = PaintRunnerInFront;
 				PRODUCT_BUNDLE_IDENTIFIER = Starg.PaintSoftwareUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -3984,6 +3989,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.43;
+				INFOPLIST_KEY_NSPrincipalClass = PaintRunnerInFront;
 				PRODUCT_BUNDLE_IDENTIFIER = Starg.PaintSoftwareUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

@@ -203,6 +203,9 @@ tools/ipad-test.sh            # no selector: the whole fast tier, Release (the d
   classes): 55 run = 55 static, build 22 s warm, test 309 s, the owner's app unchanged; three earlier tries failed only
   because the screen had locked (the 5-minute cold build outlasts the auto-lock) — warm the build first, then ask the
   owner to unlock. The five reds it found are device findings, in BUGS.md.
+- **Logic tests run with the runner in front** (`RunnerInFront`, the bundle's `NSPrincipalClass`): iOS kills a
+  background process past 80 % of a core over 60 s (`cpu_resource_fatal`, "Test crashed with signal kill"), which a
+  Debug CPU oracle reaches; the app the artist uses is frontmost. The screen shows the runner during a run.
 
 # Triaging a failed XCUITest — do this before suspecting your change
 
