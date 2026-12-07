@@ -32,7 +32,8 @@ final class SoundTransportLogicTests: XCTestCase {
         return transport
     }
 
-    /// One clip of `voice.wav` from `seconds` into it, on frame `frame`, `length` seconds long.
+    /// One clip of `voice.wav` from `seconds` into it, on frame `frame`, `length` seconds long. Each call is a
+    /// new clip (a new id): a score compares its tracks, so a test that means the same sound keeps one value.
     private func tracks(frame: Int64 = 0, from seconds: Int64 = 0, length: SourceTime = SourceTime(value: 4, timescale: 1),
                         asset: String = "voice.wav", muted: Bool = false) -> [SoundTrack] {
         let start = SourceTime(value: seconds, timescale: 1)
@@ -128,9 +129,10 @@ final class SoundTransportLogicTests: XCTestCase {
     /// What parked prefetch decoded is what play starts with: the first second plays with no decode run at all.
     func testParkedPrefetchIsWhatPlayStartsWith() {
         let transport = transport()
-        transport.park(score(tracks()))
+        let voice = tracks()
+        transport.park(score(voice))
         runJobs()
-        _ = transport.play(score(tracks()), wallNow: 0)
+        _ = transport.play(score(voice), wallNow: 0)
         for _ in 0..<90 { output.pull(512) }   // nearly a second, and no job run
         XCTAssertEqual(transport.underruns, 0)
         XCTAssertEqual(played(45_000), Self.source(45_000, 0))
@@ -180,9 +182,10 @@ final class SoundTransportLogicTests: XCTestCase {
     /// and the frame is heard exactly where the transport said it would be.
     func testHoldSilencesAndARecueIsHeardWhereItSaid() {
         let transport = transport()
-        transport.park(score(tracks()))
+        let voice = tracks()
+        transport.park(score(voice))
         runJobs()
-        _ = transport.play(score(tracks()), wallNow: 100)
+        _ = transport.play(score(voice), wallNow: 100)
         play(transport, pulls: 10)
         transport.hold()
         play(transport, pulls: 4)
@@ -190,7 +193,7 @@ final class SoundTransportLogicTests: XCTestCase {
         XCTAssertTrue(transport.isSounding, "the device runs on, so the clock does")
 
         let rendered = Int64(14 * 512)
-        let heard = transport.recue(score(tracks(), entry: 5))!
+        let heard = transport.recue(score(voice, entry: 5))!
         let origin = rendered + 2_400   // `recueLead`, 50 ms
         XCTAssertEqual(heard, 100 + Double(origin) / 48_000, accuracy: 1e-9)
         play(transport, pulls: 20)
@@ -217,11 +220,14 @@ final class SoundTransportLogicTests: XCTestCase {
     /// `follow` cues again only when the timing changed under the cue — not because the playhead moved.
     func testFollowCuesAgainOnlyWhenTheTimingChanges() {
         let transport = transport()
-        _ = transport.play(score(tracks()), wallNow: 0)
-        XCTAssertNil(transport.follow(score(tracks(), entry: 30)), "the playhead moving is the cue playing")
-        XCTAssertNotNil(transport.follow(score(tracks(), fps: 12)), "a new rate is a new cue")
+        let voice = tracks()
+        _ = transport.play(score(voice), wallNow: 0)
+        XCTAssertNil(transport.follow(score(voice, entry: 30)), "the playhead moving is the cue playing")
+        XCTAssertNotNil(transport.follow(score(voice, fps: 12)), "a new rate is a new cue")
         XCTAssertEqual(transport.cue?.fps, 12)
-        XCTAssertNotNil(transport.follow(score(tracks(), range: 0...9, looping: true, fps: 12)), "and a new loop")
+        XCTAssertNil(transport.follow(score(voice, entry: 7, fps: 12)))
+        XCTAssertNotNil(transport.follow(score(voice, range: 0...9, looping: true, fps: 12)), "and a new loop")
+        XCTAssertNotNil(transport.follow(score(tracks(), range: 0...9, looping: true, fps: 12)), "and a new clip")
         transport.stop()
     }
 
