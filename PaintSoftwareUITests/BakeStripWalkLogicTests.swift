@@ -128,6 +128,37 @@ final class BakeStripWalkLogicTests: XCTestCase {
                        "\(strips) strips' bands were kept in the flatten memo: \(PixelOps.rasterizeCacheBytes) bytes")
     }
 
+    /// **A strip's band of a cel whose picture stands is cut from that picture, not drawn into a copy** —
+    /// the install gate, Dec 7: under HSV every strip of the live pair's composite held a 31 MiB band per
+    /// cel beside the five 95 MiB pictures it was cut from, 204 MiB at the app's peak, each asked by an
+    /// answer already holding its frame and so granted past the budget (`PixelOps+31MiB/holds`); the app
+    /// reached 1,260–1,391 MiB against the gate's 1,165. The band is the picture's own bytes: the budget
+    /// holds no more while it lives, and its pixels are the picture's rows.
+    func testAStripsBandOfAStandingPictureHoldsNothingMoreThanThePicture() throws {
+        let manager = makeDocument()
+        let shared = MemoryBudget.shared
+        let total = shared.totalBytes
+        defer { shared.totalBytes = total }
+        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        shared.totalBytes = shared.heldBytes + Int(canvas.width) * Int(canvas.height) * 4 * 40
+        let cold = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        autoreleasepool { XCTAssertNotNil(Compositor.composite(cold.resolve()), "PREMISE: the cold frame composites") }
+        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        XCTAssertEqual(StripedCompositor.coldLeafCount(recipe), 0, "PREMISE: every cel's picture stands")
+        let leaf = try XCTUnwrap(recipe.leaves.compactMap { $0 }.first)
+        guard case .cel(let cel)? = leaf.content else { return XCTFail("PREMISE: the first leaf is a cel") }
+        let whole = try XCTUnwrap(PixelOps.rasterize(cel, canvasSize: canvas, quality: recipe.quality)?.cgImage)
+
+        let rows = CGSize(width: canvas.width, height: 120), top: CGFloat = 200
+        let held = shared.heldBytes
+        let band = PixelOps.rasterize(cel, canvasSize: rows, quality: recipe.quality,
+                                      window: StripWindow(frameSize: canvas, origin: CGPoint(x: 0, y: top)))
+        XCTAssertEqual(shared.heldBytes, held, "a strip's band of a standing picture asked the budget for "
+                       + "\(shared.heldBytes - held) bytes: it was drawn into a copy beside the picture")
+        assertPixelsIdentical(band?.cgImage, whole.cropping(to: CGRect(origin: CGPoint(x: 0, y: top), size: rows)),
+                              "the band is the picture's rows \(Int(top))–\(Int(top + rows.height))")
+    }
+
     /// **The owner's graded scene bakes within an iPad 9's budget** — TODO (18): HSV Shift on one of five
     /// vector layers at 5000², and the bake was refused part-way through every strip for ever. Each strip
     /// draws its band of every cel's full-frame memo (five of them, 476 MiB), and the strips had been

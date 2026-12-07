@@ -652,11 +652,21 @@ enum PixelOps {
         // charged to the one budget — so it is handed back rather than drawn into a second
         // canvas-sized copy (MEASURED: 95 MiB a layer at 5000², held twice by the memo next door).
         // A derived picture (an in-between) is nobody's memo but this one's, so it is still kept.
+        // **A strip's band of that memo is the memo too**, cut rather than copied: `cropping` reads the
+        // memo's own bytes, so the band costs nothing the budget does not already hold. Drawn, every
+        // strip of a composite held one band per cel beside the memos it was cut from — MEASURED on the
+        // install gate under HSV (Dec 7): 204 MiB of 31 MiB bands at the app's peak, each asked by an
+        // answer already holding its frame and so granted past the budget (`PixelOps+31MiB/holds`).
         if tier != .backing, let vectorImage, replacingBase == nil, bakedImage == nil, strokesImage == nil,
-           cel.display == nil, content == bounds, vectorImage.scale == 1,
-           let picture = vectorImage.cgImage, picture.width == Int(bounds.width.rounded()),
-           picture.height == Int(bounds.height.rounded()) {
-            return (vectorImage, kept: cel.derived != nil)
+           cel.display == nil, vectorImage.scale == 1,
+           let picture = vectorImage.cgImage, picture.width == Int(content.width.rounded()),
+           picture.height == Int(content.height.rounded()) {
+            if content == bounds { return (vectorImage, kept: cel.derived != nil) }
+            let band = CGRect(x: -content.minX, y: -content.minY, width: bounds.width, height: bounds.height)
+            if cel.derived == nil, let cut = picture.cropping(to: band),
+               cut.width == Int(bounds.width.rounded()), cut.height == Int(bounds.height.rounded()) {
+                return (UIImage(cgImage: cut, scale: 1, orientation: .up), kept: false)
+            }
         }
         var completed = true
         let image = drawImage(size: bounds.size) { cg in
