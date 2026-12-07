@@ -67,7 +67,7 @@ import Foundation
 ///
 ///    A zero-length segment is the thing this rule exists to prevent: it divides by zero in the bezier
 ///    parameterisation and has no defensible value at its own frame.
-struct AnimationCurve: Codable, Hashable {
+nonisolated struct AnimationCurve: Codable, Hashable, Sendable {
 
     // MARK: - Pieces
 

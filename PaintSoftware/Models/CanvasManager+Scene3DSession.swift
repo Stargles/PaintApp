@@ -34,7 +34,7 @@ extension CanvasManager {
         }
         scene3DTapTrail.taps += 1
         guard let index = scene3DActiveLayerIndex, isLayerEffectivelyVisible(index),
-              let scene = layers[index].layerScene3D, let canvas = scene3DCanvas else {
+              let scene = layers[index].layerScene3D?.resolved(atFrame: currentFrame), let canvas = scene3DCanvas else {
             scene3DTapTrail.last = "invisible"
             return
         }
@@ -54,7 +54,7 @@ extension CanvasManager {
                         guard let self else { grant?.release(); return }
                         guard let grant, let hit, self.scene3DSession == nil, self.scene3DSelectPanelIsOpen,
                               let now = self.scene3DActiveLayerIndex, self.layers[now].id == layerID,
-                              let shot = self.layers[now].layerScene3D?.camera else {
+                              let shot = self.scene3DAtPlayhead(layerID: layerID)?.camera else {
                             self.scene3DTapTrail.last = grant == nil ? "nogrant" : hit == nil ? "miss"
                                 : !self.scene3DSelectPanelIsOpen ? "closed" : "moved"
                             grant?.release()
@@ -122,12 +122,11 @@ extension CanvasManager {
 
     /// **Camera to View** (§5.4): the shot becomes the free view — an edit to the document, one undo step.
     func scene3DCameraToView() {
-        guard let session = scene3DSession, let index = layers.firstIndex(where: { $0.id == session.layerID }),
-              layers[index].layerScene3D?.camera != session.editor.freeView else { return }
-        let view = session.editor.freeView
-        withStructureUndo(label: .scene3DCameraToView) {
-            layers[index].scene3D?.camera = view
-        }
+        guard let session = scene3DSession, var shown = scene3DAtPlayhead(layerID: session.layerID),
+              shown.camera != session.editor.freeView else { return }
+        shown.camera = session.editor.freeView
+        // Keyed per §6 when the camera is animated: only the numbers the view changed.
+        writeScene3D(shown, layerID: session.layerID, label: .scene3DCameraToView)
         publishScene3DSelection()
     }
 
@@ -198,7 +197,7 @@ extension CanvasManager {
     /// The selected layer's shot camera, as the document holds it now.
     var scene3DShot: Engine3D.Camera? {
         guard let session = scene3DSession else { return nil }
-        return layers.first { $0.id == session.layerID }?.layerScene3D?.camera
+        return scene3DAtPlayhead(layerID: session.layerID)?.camera
     }
 
     /// What the live picture covers: the window on screen, or the whole canvas; never beyond the knob's scale.
@@ -235,7 +234,7 @@ extension CanvasManager {
     /// nothing; a slider's do, as its value is the bar's).
     func publishScene3DSelection() {
         let next = scene3DSession.map { session -> Scene3DSelection in
-            let scene = layers.first { $0.id == session.layerID }?.layerScene3D
+            let scene = scene3DAtPlayhead(layerID: session.layerID)
             let number = (scene?.figures.firstIndex { $0.id == session.editor.figure } ?? 0) + 1
             var figure = scene?.figures.first { $0.id == session.editor.figure }
             if case .figure(let held)? = session.held { figure = held }
@@ -244,7 +243,9 @@ extension CanvasManager {
             return Scene3DSelection(layerID: session.layerID, figureName: "Figure \(number)",
                                     lookingAround: scene.map { $0.camera != session.editor.freeView } ?? false,
                                     joint: joint, pinned: pinned,
-                                    curls: joint?.hand.flatMap { side in figure?.curls(side) })
+                                    curls: joint?.hand.flatMap { side in figure?.curls(side) },
+                                    step: layers.first { $0.id == session.layerID }?.layerScene3D
+                                        .flatMap { $0.tracks.isEmpty ? nil : $0.step })
         }
         if next != scene3DSelection { scene3DSelection = next }
     }
@@ -257,7 +258,7 @@ extension CanvasManager {
         MainActor.assumeIsolated {
             session.lane.request { [weak self] in
                 guard let self, self.scene3DSession === session,
-                      let scene = self.layers.first(where: { $0.id == session.layerID })?.layerScene3D,
+                      let scene = self.scene3DAtPlayhead(layerID: session.layerID),
                       let canvas = self.scene3DCanvas else { return nil }
                 let engine = session.engine, camera = session.editor.freeView, frame = self.currentFrame
                 return { work(engine, scene, camera, frame, canvas) }

@@ -1807,8 +1807,12 @@ extension CanvasManager {
                                                    descriptorOffset: gradeCount)
         // The colour indices continue past the two tables before them, so a band showing all three
         // gives them different hues for as long as `colour(forDescriptorIndex:)`'s eight last.
-        return grade + own + TimelineGraphBand.poseChannels(
-            poseSources(of: target), descriptorOffset: gradeCount + TargetChannel.all.count)
+        let poses = TimelineGraphBand.poseChannels(poseSources(of: target),
+                                                   descriptorOffset: gradeCount + TargetChannel.all.count)
+        // **Then a 3D layer's channels** (FIGURE_3D.md §6), grouped by the skeleton's roles. A 3D layer carries no
+        // pose channel, so the two families never share a band and the colours need not continue past both.
+        return grade + own + poses + scene3DBandChannels(
+            of: target, descriptorOffset: gradeCount + TargetChannel.all.count)
     }
 
     /// **Every pose track that addresses `target`, across both of §3.1's time bases.** A folder has

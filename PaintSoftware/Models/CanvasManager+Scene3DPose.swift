@@ -159,7 +159,7 @@ extension CanvasManager {
     /// The selected figure as the document holds it.
     private var scene3DFigure: Scene3DFigure? {
         guard let session = scene3DSession else { return nil }
-        return layers.first { $0.id == session.layerID }?.layerScene3D?.figures.first { $0.id == session.editor.figure }
+        return scene3DAtPlayhead(layerID: session.layerID)?.figures.first { $0.id == session.editor.figure }
     }
 
     /// The figure a slider holds, or the document's.
@@ -189,12 +189,12 @@ extension CanvasManager {
     /// **The one write** of a pose edit: the selected figure becomes `figure` — one undo step, or nothing when it is
     /// the figure already there.
     private func writeScene3DFigure(_ figure: Scene3DFigure) {
-        guard let session = scene3DSession, let layer = layers.firstIndex(where: { $0.id == session.layerID }),
-              let index = layers[layer].layerScene3D?.figures.firstIndex(where: { $0.id == figure.id }),
-              layers[layer].layerScene3D?.figures[index] != figure else { return }
-        withStructureUndo(label: .scene3DPose) {
-            layers[layer].scene3D?.figures[index] = figure
-        }
+        guard let session = scene3DSession, var shown = scene3DAtPlayhead(layerID: session.layerID),
+              let index = shown.figures.firstIndex(where: { $0.id == figure.id }),
+              shown.figures[index] != figure else { return }
+        shown.figures[index] = figure
+        // Keyed like a Move (§6): only the channels this pose changed key, each by its own arm.
+        writeScene3D(shown, layerID: session.layerID, label: .scene3DPose)
         publishScene3DSelection()
         requestScene3DPicture()
     }

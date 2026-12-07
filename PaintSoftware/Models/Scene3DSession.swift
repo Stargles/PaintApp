@@ -95,6 +95,8 @@ struct Scene3DSelection: Equatable {
     var pinned = false
     /// The tapped hand's curl sliders, thumb first (Q7); nil unless a hand's dot is selected.
     var curls: [Float]? = nil
+    /// The step the layer's curves are on (1, 2 or 3 — ones, twos, threes, §6), nil while the layer has none.
+    var step: Int? = nil
 }
 
 /// **The six ways a session ends** (FIGURE_3D.md §4.1): each settles, leaves the image behind and returns the grant.

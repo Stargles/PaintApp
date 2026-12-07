@@ -1857,6 +1857,8 @@ final class CanvasManager: ObservableObject {
             // The outgoing edit has settled. Publish the accepted frame before timing cuts the
             // live stroke, then record the action.
             if timingStrokeIsLive { onTimingStrokeFrameAdvanced?() }
+            // A live 3D session shows the figure at the frame it is on (FIGURE_3D.md §4.5's frame step while Live).
+            scene3DShotMayHaveChanged()
             ActionRecorder.ifRecording { $0.model("currentFrame", String(currentFrame)) }
         }
     }
@@ -2973,6 +2975,9 @@ final class CanvasManager: ObservableObject {
                 .first { $0.parameterID == parameterID }?.curve
         }
         let state = keyframeState(of: target)
+        if let channel = Scene3DChannelGroup.channel(parameterID: parameterID) {
+            return state.scene3DTracks[channel.rawValue]
+        }
         return TargetChannel.isTargetChannel(parameterID: parameterID)
             ? state.channelTracks[parameterID]
             : state.tracks[parameterID]
@@ -2989,6 +2994,9 @@ final class CanvasManager: ObservableObject {
                              to curve: AnimationCurve?) -> Bool {
         if PoseChannelID.isPose(parameterID: parameterID) {
             return setPoseChannelTrack(target, parameterID: parameterID, to: curve)
+        }
+        if Scene3DChannelGroup.isScene3D(parameterID: parameterID) {
+            return setScene3DChannelTrack(target, parameterID: parameterID, to: curve)
         }
         guard TargetChannel.isTargetChannel(parameterID: parameterID) else {
             return setEffectParameterTrack(target, parameterID: parameterID, to: curve)

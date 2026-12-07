@@ -161,6 +161,12 @@ extension CanvasManager {
         /// The held pre-edit values for those channels — `Layer.channelBaselines`, apart from
         /// `baselines` for that field's stated reason (the grade's writers prune `baselines`).
         var channelBaselines: [String: Double] = [:]
+        /// **A 3D layer's channel curves** (FIGURE_3D.md §6) — `Scene3DLayer.tracks`, the third track dictionary, here
+        /// for `channelTracks`' reason: every writer in this file then keys, primes, clears and undoes them with the
+        /// rest, and §2.28's union and mark rule cannot miss them. Empty on every other layer and on a folder.
+        var scene3DTracks: [String: AnimationCurve] = [:]
+        /// Their held pre-edit values — `Scene3DLayer.baselines`.
+        var scene3DBaselines: [String: Double] = [:]
     }
 
     /// **The target the keyframe writers address when nothing more specific is named: the current
@@ -253,7 +259,9 @@ extension CanvasManager {
             return KeyframeState(marks: layer.keyframeMarks, baselines: layer.pendingBaselines,
                                  tracks: layer.effectTracks,
                                  channelTracks: layer.channelTracks,
-                                 channelBaselines: layer.channelBaselines)
+                                 channelBaselines: layer.channelBaselines,
+                                 scene3DTracks: layer.layerScene3D?.tracks ?? [:],
+                                 scene3DBaselines: layer.layerScene3D?.baselines ?? [:])
         case .folder(let id):
             guard let folder = folders.first(where: { $0.id == id }) else { return KeyframeState() }
             return KeyframeState(marks: folder.keyframeMarks, baselines: folder.pendingBaselines,
@@ -358,6 +366,11 @@ extension CanvasManager {
         for curve in state.channelTracks.values {
             for key in curve.keys { keyed.insert(key.frame) }
         }
+        // **A 3D channel's key is a keyframe** (FIGURE_3D.md §6's one arm in this union), ungated for the same
+        // reason: a joint's angle is not a property of a grade. Empty on every layer but a 3D one.
+        for curve in state.scene3DTracks.values {
+            for key in curve.keys { keyed.insert(key.frame) }
+        }
         // A pose key is a landed key exactly as a curve key is. Ungated by the grade, unlike the
         // effect curves: a pose channel is not a property of an effect at all, so a drawing layer with
         // no grade whatsoever still carries its transform keys. **A folder holds no cels and — since
@@ -454,10 +467,11 @@ extension CanvasManager {
     func listedAnimationChannelIDs(of target: KeyframeTarget) -> [String] {
         let grade = channelIDs(of: target) { $0.isAnimated }
         let own = targetChannelIDs(of: target) { $0.isAnimated }
+        let scene3D = scene3DBandChannels(of: target, descriptorOffset: 0).filter(\.isAnimated).map(\.parameterID)
         let sources = poseSources(of: target)
-        guard !sources.isEmpty else { return grade + own }
+        guard !sources.isEmpty else { return grade + own + scene3D }
         return grade + own + TimelineGraphBand.poseChannels(sources, descriptorOffset: 0)
-            .filter(\.isAnimated).map(\.parameterID)
+            .filter(\.isAnimated).map(\.parameterID) + scene3D
     }
 
     /// Whether one channel is an animation by the list's definition — `listedAnimationChannelIDs` for
@@ -467,6 +481,9 @@ extension CanvasManager {
         // Both stores, because an id belongs to exactly one of them (`TargetChannel`'s namespace
         // rule) and the caller asking this does not know which — it holds an id off the channel
         // list, which lists both kinds.
+        if let channel = Scene3DChannelGroup.channel(parameterID: parameterID) {
+            return state.scene3DTracks[channel.rawValue]?.isAnimated ?? false
+        }
         return state.tracks[parameterID]?.isAnimated
             ?? state.channelTracks[parameterID]?.isAnimated
             ?? false
@@ -723,6 +740,20 @@ extension CanvasManager {
         }
         state.channelBaselines = [:]
 
+        // **And a 3D layer's held channels** (FIGURE_3D.md §6): the old value onto the neighbouring keyframes, the
+        // stored one on `frame` — only the channels a pose edit changed hold a baseline, so only they key.
+        if !before.scene3DBaselines.isEmpty, case .layer(let id) = target,
+           let scene = layers.first(where: { $0.id == id })?.layerScene3D {
+            for (channelID, baseline) in before.scene3DBaselines {
+                guard let current = scene.value(of: Engine3D.ChannelID(channelID)) else { continue }
+                var curve = AnimationCurve.seeded(state.scene3DTracks[channelID], keyframes: placed.frames,
+                                                  frame: frame, oldValue: baseline, newValue: Double(current))
+                curve.step = scene.step
+                state.scene3DTracks[channelID] = curve
+            }
+        }
+        state.scene3DBaselines = [:]
+
         let (poses, posesBefore) = poseDeltaForKeyframe(target, atFrame: frame, placed: placed)
 
         guard state != before || !poses.isEmpty else { return false }
@@ -846,6 +877,11 @@ extension CanvasManager {
         // A baseline whose channel has no keys left has nothing to be committed onto —
         // `poseDeltaClearing` applies the same rule one currency over.
         state.channelBaselines = state.channelBaselines.filter { state.channelTracks[$0.key] != nil }
+        for (id, curve) in state.scene3DTracks {
+            var trimmed = curve
+            for frame in frames { trimmed.removeKey(atFrame: frame) }
+            if trimmed.isEmpty { state.scene3DTracks.removeValue(forKey: id) } else { state.scene3DTracks[id] = trimmed }
+        }
 
         // **The pose channels go with them**, for the same reason the curve keys do: the artist asked
         // for the keyframe to go, and leaving the keys behind would take the marker off the timeline
@@ -1039,7 +1075,7 @@ extension CanvasManager {
         var isEmpty: Bool { cels.isEmpty && container == nil }
     }
 
-    private func commitKeyframeState(_ state: KeyframeState, from before: KeyframeState,
+    func commitKeyframeState(_ state: KeyframeState, from before: KeyframeState,
                                      to target: KeyframeTarget, label: HistoryActionLabel,
                                      poses: KeyframePoseDelta = .none,
                                      posesBefore: KeyframePoseDelta = .none) {
@@ -1118,6 +1154,12 @@ extension CanvasManager {
             layers[index].effectTracks = state.tracks
             layers[index].channelTracks = state.channelTracks
             layers[index].channelBaselines = state.channelBaselines
+            if layers[index].scene3D != nil,
+               layers[index].scene3D?.tracks != state.scene3DTracks
+                || layers[index].scene3D?.baselines != state.scene3DBaselines {
+                layers[index].scene3D?.tracks = state.scene3DTracks
+                layers[index].scene3D?.baselines = state.scene3DBaselines
+            }
         case .folder(let id):
             guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
             folders[index].keyframeMarks = state.marks
@@ -1135,8 +1177,9 @@ extension CanvasManager {
     private static func stateUndoCost(_ state: KeyframeState) -> Int {
         state.tracks.values.reduce(0) { $0 + 64 + 96 * $1.keys.count }
             + state.channelTracks.values.reduce(0) { $0 + 64 + 96 * $1.keys.count }
+            + state.scene3DTracks.values.reduce(0) { $0 + 64 + 96 * $1.keys.count }
             + 8 * state.marks.count
-            + 72 * (state.baselines.count + state.channelBaselines.count)
+            + 72 * (state.baselines.count + state.channelBaselines.count + state.scene3DBaselines.count)
     }
 }
 

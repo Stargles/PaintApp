@@ -147,6 +147,10 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     /// A figure posed (FIGURE_3D.md §5.3): one joint dot's drag, one joint or curl slider's, a pose or hand preset
     /// or Reset Pose — each one step.
     case scene3DPose
+    /// A 3D layer's curves put on ones, twos or threes (FIGURE_3D.md §6, KEYFRAMES §2.10), one step.
+    case scene3DStep
+    /// A 3D layer's curve written whole from the graph band (FIGURE_3D.md §6).
+    case scene3DKeys
     /// A value layer's flat colour changing (`setLayerFill`).
     case valueLayerColor
     /// A value layer's grade changing, including the live drag of one of its parameters
@@ -348,6 +352,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .addScene3DLayer: return "add 3D layer"
         case .scene3DCameraToView: return "camera to view"
         case .scene3DPose: return "pose figure"
+        case .scene3DStep: return "change 3D step"
+        case .scene3DKeys: return "edit 3D keys"
         case .valueLayerColor: return "change layer colour"
         case .valueLayerEffect: return "adjust layer effect"
         case .effectKeys: return "edit effect keys"

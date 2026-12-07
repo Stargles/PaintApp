@@ -460,7 +460,8 @@ extension CanvasManager {
     /// (`transformLayerBlockCoverage`), inserting a boundary key first exactly as `Cel.cropPoseKeysToSpan`
     /// does one level down.
     ///
-    /// **A no-op on every kind but `.transform`.** A drawing layer's pose keys are cel-scoped and are
+    /// **A no-op on every kind but `.transform` and `.scene3D`** (whose curves crop the same way, FIGURE_3D.md §2
+    /// ruling 5: `cropScene3DKeysToBlocks`). A drawing layer's pose keys are cel-scoped and are
     /// (62)'s own concern (`Cel.cropPoseKeysToSpan`); an effect layer's and a folder's tracks stay
     /// absolute and untouched — TRANSFORM_LAYER.md §4's table names the one row that gates, and this
     /// is that row.
@@ -482,8 +483,12 @@ extension CanvasManager {
     @discardableResult
     func cropTransformLayerKeysToBlocks(layerIndex: Int, insertBelow: Int? = nil, insertAbove: Int? = nil) -> KeyframeCrop {
         var crop = KeyframeCrop()
-        guard layers.indices.contains(layerIndex), layers[layerIndex].kind == .transform else { return crop }
+        guard layers.indices.contains(layerIndex),
+              [.transform, .scene3D].contains(layers[layerIndex].kind) else { return crop }
         let coverage = transformLayerBlockCoverage(layerIndex: layerIndex)
+        // A 3D layer's bar means "only here" in the same way (FIGURE_3D.md §2 ruling 5): its curves crop too.
+        cropScene3DKeysToBlocks(layerIndex: layerIndex, coverage: coverage, insertBelow: insertBelow,
+                                insertAbove: insertAbove, into: &crop)
 
         if let track = layers[layerIndex].transform?.track {
             let (kept, discarded) = track.croppedToBlocks(coverage, insertBelow: insertBelow, insertAbove: insertAbove)

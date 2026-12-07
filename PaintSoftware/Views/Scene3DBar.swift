@@ -7,7 +7,8 @@ import SwiftUI
 /// frame dashed.
 ///
 /// Posing (§5.3, A3): a second row with **Pose** (stand, walk, run, reach, sit), **Hands** (open, relaxed, fist,
-/// point, grip — on the selected hand, or both), **Reset Pose** and **Pin** (the selected hand or foot); with a dot
+/// point, grip — on the selected hand, or both), **Reset Pose**, **Pin** (the selected hand or foot) and, once the figure
+/// is animated, **On 1s / 2s / 3s** (A4: the step every curve of the layer is on); with a dot
 /// tapped, the joint's own row of sliders (only its free angles), and for a hand a curl slider a finger (Q7).
 ///
 /// Laid out for the owner's 1080 × 810 (`BottomDock.width(in:)` gives 760 there). The Lens slider and the style
@@ -78,6 +79,16 @@ struct Scene3DBar: View {
             barButton(selection.pinned ? "Unpin" : "Pin", icon: selection.pinned ? "pin.slash" : "pin",
                       identifier: "scene3D.pinButton", enabled: selection.joint?.limb != nil) {
                 canvasManager.toggleScene3DPin()
+            }
+            if let step = selection.step {
+                // On ones, twos or threes (§6, KEYFRAMES §2.10): offered once the figure is animated.
+                Menu {
+                    ForEach(1...3, id: \.self) { n in
+                        Button("On \(n)s") { canvasManager.setScene3DStep(n, layerID: selection.layerID) }
+                            .accessibilityIdentifier("scene3D.step.\(n)")
+                    }
+                } label: { menuLabel("On \(step)s", icon: "film.stack") }
+                    .accessibilityIdentifier("scene3D.stepMenu")
             }
             Spacer(minLength: 0)
         }

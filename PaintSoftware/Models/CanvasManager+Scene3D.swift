@@ -5,10 +5,12 @@ import UIKit
 /// not hold.
 extension CanvasManager {
 
-    /// What a 3D layer's picture at `frame` is of: its scene, this canvas, and the Render Resolution knob's scale
-    /// (RENDER.md §2.8 and §2.12: what is drawn is what is exported, never below the knob). Nil on any other layer.
+    /// What a 3D layer's picture at `frame` is of: its scene as it stands at `frame` (the curves evaluated,
+    /// `Scene3DLayer.resolved(atFrame:)`), this canvas, and the Render Resolution knob's scale (RENDER.md §2.8 and
+    /// §2.12: what is drawn is what is exported, never below the knob). Nil on any other layer.
     func scene3DRequest(forLayerAt index: Int, atFrame frame: Int) -> Scene3DRenderJob.Request? {
-        guard layers.indices.contains(index), let scene = layers[index].layerScene3D, let canvasSize else { return nil }
+        guard layers.indices.contains(index), let scene = layers[index].layerScene3D?.resolved(atFrame: frame),
+              let canvasSize else { return nil }
         return Scene3DRenderJob.Request(scene: scene, frame: frame,
                                         canvas: Engine3D.CanvasSize(width: Float(canvasSize.width),
                                                                     height: Float(canvasSize.height)),

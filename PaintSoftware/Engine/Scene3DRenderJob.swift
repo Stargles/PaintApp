@@ -25,8 +25,9 @@ nonisolated enum Scene3DRenderJob {
         ///
         /// Complete (§2 ruling 4's inputs: geometry by body, every placement and joint angle, camera, lights,
         /// materials by switch, canvas, resolution) and finer than the key — two different numbers can draw one
-        /// picture, never the reverse. **No frame**: A1 has no tracks, so a layer draws one picture at every frame
-        /// and a hold stays one picture (§2 ruling 3); A4 adds the channel values resolved at the frame.
+        /// picture, never the reverse. **No frame**: the scene is already the one at the frame
+        /// (`Scene3DLayer.resolved(atFrame:)`, the curves evaluated and dropped), so a hold or a pose on twos is one
+        /// picture over every frame it covers (§2 ruling 3, §4.4).
         struct Numbers: Hashable, Sendable {
             let scene: Scene3DLayer
             let canvas: Engine3D.CanvasSize
@@ -35,12 +36,12 @@ nonisolated enum Scene3DRenderJob {
 
         var numbers: Numbers { Numbers(scene: scene, canvas: canvas, pixelsPerPoint: pixelsPerPoint) }
 
-        /// The scene posed at the frame — the one evaluation every consumer calls (§3.3). A1 has no tracks, so the
-        /// stored pose is the pose at every frame (A4 brings the app's `ChannelSource`). Never on the main thread
+        /// The scene posed — the one evaluation every consumer calls (§3.3). `scene` is already resolved at the frame
+        /// through the app's `ChannelSource` (`Scene3DTracks`), so nothing is left to animate here. Never on the main thread
         /// (`Numbers`): `posedOnMain` counts the times it was, the load-independent pin of that.
         func posed() throws -> Engine3D.PosedScene {
             if Thread.isMainThread { Self.posedOnMain += 1 }
-            return try scene.scene.posed(atFrame: Double(frame), channels: Engine3D.ChannelValues())
+            return try scene.scene.posed(atFrame: Double(frame), channels: Scene3DTracks(tracks: scene.tracks))
         }
 
         nonisolated(unsafe) static var posedOnMain = 0

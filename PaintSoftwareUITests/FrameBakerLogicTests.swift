@@ -956,6 +956,30 @@ final class FrameBakerLogicTests: XCTestCase {
                        "§3.6 rules a structural edit dirties every frame, and a figure's look is one.")
     }
 
+    /// **A 3D layer's curves and step reach the stamp (FIGURE_3D §10 A4).** A key on a figure's knee changes no cel
+    /// and no stored pose — the curve lives in `Scene3DLayer.tracks` — and putting the layer on twos changes only the
+    /// curves' step; each must dirty every frame, or the baker serves the figure as it was keyed before.
+    func testA3DLayersKeysAndStepAreStructuralEdits() {
+        let manager = perFrameDocument(frames: 6, extraLayers: 1)
+        manager.layers[1].kind = .scene3D
+        manager.layers[1].scene3D = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 64, height: 64))
+        CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 0, length: 6)])
+        let baker = makeBaker(manager)
+        baker.noteDocumentChanged()
+        drain(baker)
+        XCTAssertEqual(pending(baker, manager), [], "Setup: the sweep must start settled.")
+
+        manager.layers[1].scene3D?.tracks["fig1.kneeL.bend"] = AnimationCurve(keys: [.init(frame: 0, value: 0),
+                                                                                    .init(frame: 5, value: 90)])
+        baker.syncDirty()
+        XCTAssertEqual(pending(baker, manager), Array(0..<6), "a 3D key is a structural edit")
+        drain(baker)
+
+        manager.layers[1].scene3D?.tracks["fig1.kneeL.bend"]?.step = 2
+        baker.syncDirty()
+        XCTAssertEqual(pending(baker, manager), Array(0..<6), "so is the step")
+    }
+
     /// **A container pose reaches no tree, so it needs a field of its own — and it did not have one.**
     ///
     /// KEYFRAMES §4.4 emits a transform layer's pose *alongside* the tree so it never reaches the

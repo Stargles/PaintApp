@@ -439,6 +439,7 @@ extension CanvasManager {
         for (id, name) in TimelineGraphBand.poseGroupNames(poseSources(of: target)) {
             names[id] = name
         }
+        for (id, name) in scene3DBandGroupNames(of: target) { names[id] = name }
         return TimelineGraphChannelList.groups(
             of: channels,
             hidden: graphChannelFilter.hidden(

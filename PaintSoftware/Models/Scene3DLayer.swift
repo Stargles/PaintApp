@@ -12,6 +12,15 @@ nonisolated struct Scene3DLayer: Hashable, Codable, Sendable {
     var sun: Engine3D.Light.Sun
     var ambient: Engine3D.Light.Ambient
     var figures: [Scene3DFigure]
+    /// **The animation** (FIGURE_3D.md §6): one curve per animated channel, keyed by `Engine3D.ChannelID.rawValue`
+    /// (`fig1.elbowL.bend`, `cam.lens`), in absolute document frames, as a container pose's are. A third track
+    /// dictionary beside `effectTracks` and `channelTracks`, on purpose: the channels depend on the scene's objects
+    /// and skeletons, so they are not a fixed table. Read for the engine through `Scene3DTracks`, the app's
+    /// `ChannelSource`; the picture is of `resolved(atFrame:)`, never of these curves.
+    var tracks: [String: AnimationCurve] = [:]
+    /// The pre-edit values §2.27's fourth arm holds for the next Add Keys (`KeyframeControl.Write
+    /// .storedValueHoldingBaseline`), by channel id. Authoring state: it reaches no pixel.
+    var baselines: [String: Double] = [:]
 
     /// The node names the scene is built under. A figure's own id is its node's (`fig1`, `fig2` …).
     static let cameraNode = Mannequin.cameraNode
