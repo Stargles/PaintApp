@@ -94,6 +94,13 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
 
     var counters: TileStore.Counters { store.counters }
 
+    /// Posted, from the rendering thread, each time a picture is stored.
+    static let landed = Notification.Name("Scene3DPictures.landed")
+
+    /// A development seam: every render asked of the table while this is set comes back with nothing, as one that
+    /// fails for a reason other than the budget does. Test state, set and restored on the test's thread.
+    nonisolated(unsafe) static var rendersFail = false
+
     /// **The picture for `key`**, from the table, else made by `render` in the caller's job and stored. Nil when the
     /// render was cancelled or refused (the asker retries later, as for any leaf) or cannot be read back.
     func picture(_ key: Key, render: () throws -> Engine3D.RGBA8Image) -> CGImage? {
@@ -116,11 +123,17 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
             condition.broadcast()
             condition.unlock()
         }
-        guard let rendered = try? render(), rendered.width == key.width, rendered.height == key.height else { return nil }
+        guard !Self.rendersFail, let rendered = try? render(), rendered.width == key.width,
+              rendered.height == key.height else { return nil }
         condition.lock()
         renderCount += 1
         condition.unlock()
         put(rendered, for: key)
+        // **The landing signal**: a composite that asked for this picture and got nothing for a reason other than the
+        // budget (an engine error, a GPU under load) was marked failed and is asked for by nobody; a picture landing
+        // now is what can let it succeed (`FrameBaker.retryFailedFrames`). Posted from the render's thread; the
+        // baker hears it on main and only re-queues its failed frames.
+        NotificationCenter.default.post(name: Self.landed, object: self)
         return Self.image(width: key.width, height: key.height, bytes: Data(rendered.bytes))
     }
 

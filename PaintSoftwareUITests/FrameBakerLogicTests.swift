@@ -40,6 +40,7 @@ final class FrameBakerLogicTests: XCTestCase {
         MaskResolver.clearCache()
         CompositeProbe.end()
         FrameBaker.compositeFails = false
+        Scene3DPictures.rendersFail = false
         super.tearDown()
     }
 
@@ -959,6 +960,36 @@ final class FrameBakerLogicTests: XCTestCase {
     /// **A 3D layer's curves and step reach the stamp (FIGURE_3D §10 A4).** A key on a figure's knee changes no cel
     /// and no stored pose — the curve lives in `Scene3DLayer.tracks` — and putting the layer on twos changes only the
     /// curves' step; each must dirty every frame, or the baker serves the figure as it was keyed before.
+    /// **A frame whose 3D picture failed is baked once the picture lands** (BUGS.md's blank 3D layer). A render that
+    /// comes back nil for a reason other than the budget fails the whole composite, and the frame is marked clean so
+    /// it does not spin — so nobody asked for it again while its key stood, and the canvas showed the frame without
+    /// its figure. The picture table's landing (`Scene3DPictures.landed`) re-queues exactly those frames.
+    func testAFrameWhose3DPictureFailedIsBakedOnceThePictureLands() throws {
+        let manager = perFrameDocument(frames: 2, extraLayers: 1)
+        manager.layers[1].kind = .scene3D
+        manager.layers[1].scene3D = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 64, height: 64))
+        CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 0, length: 2)])
+        let baker = makeBaker(manager)
+        Scene3DPictures.rendersFail = true
+        baker.noteDocumentChanged()
+        drain(baker)
+        XCTAssertGreaterThanOrEqual(baker.failedCount, 2, "PREMISE: both frames failed with their 3D picture")
+        XCTAssertEqual(pending(baker, manager), [], "PREMISE: a failed frame is marked clean, so it does not spin")
+        XCTAssertNil(baker.picture(atFrame: 0), "PREMISE: nothing was baked")
+
+        // The picture lands in the table, as the leave's R1 render or the session puts it there — off main.
+        Scene3DPictures.rendersFail = false
+        let content = try XCTUnwrap(manager.scene3DCelContent(for: manager.layers[1].cels[0], atFrame: 0))
+        // Main keeps turning while it renders (the render may hop to main), and the landing reaches the baker there.
+        let rendered = expectation(description: "the 3D picture is rendered off main")
+        DispatchQueue.global(qos: .userInitiated).async { _ = content.render(.full); rendered.fulfill() }
+        wait(for: [rendered], timeout: 60)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        drain(baker)
+        XCTAssertNotNil(awaitImage(baker, atFrame: 0, timeout: 3), "frame 1 is baked once its 3D picture exists")
+        XCTAssertNotNil(awaitImage(baker, atFrame: 1, timeout: 3), "…and frame 2, which holds the same picture")
+    }
+
     func testA3DLayersKeysAndStepAreStructuralEdits() {
         let manager = perFrameDocument(frames: 6, extraLayers: 1)
         manager.layers[1].kind = .scene3D

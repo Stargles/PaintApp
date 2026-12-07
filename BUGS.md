@@ -18,17 +18,15 @@ developer profile holds three apps (his, a WDA runner and ours filled it; instal
 Open: why the `.tests` app dies before its pid is read (no UI class had run through the script before; logic classes
 never launch the app). Next: look at it with the owner at the iPad, never by launching apps with `devicectl`.
 
-## A 3D layer drawn blank after Done (Scene3DSessionUITests' 0.0 overlap) — December7 (status unverified: not reproduced)
-MEASURED: the A3 worker saw `Scene3DSessionUITests` read 0.0 overlap after Done 1 run in 2 (Debug simulator, 56–80 %
-idle, on `05146ec7` and on A3). The 0.0 is not an early read: `waitForFigure` waits 15 s for the figure and found blank
-paper. A4's first `Scene3DAnimationUITests` run (Dec 7) showed the same at a *scrubbed* frame after Done — canvas
-blank for 20 s while the cel's timeline thumbnail drew the figure — so it is not only the leave's R1 render.
-Not reproduced since, on `tmp/dec7-a4`: `Scene3DSessionUITests` ×5 and `Scene3DAnimationUITests` ×4 isolated, all
-green (66–68 % idle). Under load it does show, and before any Done: A4's 4-clone gate (40 % idle) had
-`Scene3DLayerUITests` and `Scene3DAnimationUITests` both find 0 figure samples right after Add (both green alone). Suspect (INFERRED): a main-thread read of the picture table (`scene3DCelContent` returns the
-stored picture or nil on main) feeding a picture nothing re-composites when the render lands — the table has no
-landing signal (`inbetweens.onLanded` is the pattern). Next: both tests' failure messages now carry `canvas.host`'s
-label (`picture:` says whether the bake, the live pair or the hosts were on screen); read it on the next red.
+## A 3D layer drawn blank after Done or Add under load — December7 (half fixed: the bake; the hosts unverified)
+MEASURED: `Scene3DSessionUITests` read blank paper for 15 s after Done 1 run in 2 (A3 worker, 56–80 % idle); A4's
+4-clone gate had `Scene3DLayerUITests` and `Scene3DAnimationUITests` find no figure after Add (both green alone).
+**Cause found for the bake** (A4, `FrameBakerLogicTests.testAFrameWhose3DPictureFailedIsBakedOnceThePictureLands`,
+red without the fix): a 3D render that comes back nil for a reason other than the budget (an engine error, a GPU under
+load) failed the frame's composite, the frame was marked clean so it would not spin, and nothing asked again while its
+key stood. Fixed: `Scene3DPictures.landed` re-queues exactly those frames (`FrameBaker.retryFailedFrames`). Not yet
+shown: whether a layer host showing an unbaked frame re-asks a nil 3D picture. Next: on the next red, both UI tests'
+failure messages carry `canvas.host`'s label (`picture:` says bake, live or hosts).
 
 ## Selecting a 3D figure: one cold main span of 5.6 ms before the first orbit — December7 (status unverified: not reproduced)
 MEASURED once on the iPad 9, Release, fresh process (`Scene3DOrbitBench`): one 5.6 ms main span between the selecting tap

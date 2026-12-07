@@ -453,6 +453,28 @@ final class FrameBaker {
         self.manager = manager
         self.store = store
         self.ring = ring
+        pictureLanding = NotificationCenter.default.addObserver(forName: Scene3DPictures.landed, object: nil,
+                                                                queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.retryFailedFrames() }
+        }
+    }
+
+    /// The observer of `Scene3DPictures.landed` (`retryFailedFrames`).
+    private var pictureLanding: NSObjectProtocol?
+
+    /// **Frames whose composite failed for a reason other than the budget**, under a key still current. Marked
+    /// clean so they do not spin; asked for again only when something they may have lacked lands.
+    private var failedFrames: Set<Int> = []
+
+    /// **A derived picture landed: the frames that failed may now succeed.** A 3D layer's picture that came back
+    /// nil without a refusal (an engine error, a GPU under load) failed the whole composite; nobody asked for it
+    /// again while its key stood, and the canvas showed the frame without it (BUGS.md's blank 3D layer). Each
+    /// landing re-queues only those frames, so a failure that repeats lands nothing and cannot spin.
+    func retryFailedFrames() {
+        guard !failedFrames.isEmpty, !isClosed else { return }
+        for frame in failedFrames { bakeQueue.markDirty(frame: frame) }
+        failedFrames.removeAll()
+        kick()
     }
 
     // MARK: - The read path (what stage 4d wires)
@@ -725,6 +747,7 @@ final class FrameBaker {
         bakedCount = 0
         dedupedCount = 0
         failedCount = 0
+        failedFrames.removeAll()
         lastWriteFailure = nil
         ring.removeAll()
     }
@@ -732,6 +755,8 @@ final class FrameBaker {
     /// Drops all live consumers and cancels the shared worker's landing. Frozen work already on
     /// its queue may finish, but cannot install a picture, restart the loop or notify a closed UI.
     func close() {
+        if let pictureLanding { NotificationCenter.default.removeObserver(pictureLanding) }
+        pictureLanding = nil
         manager = nil
         reset()
         exportFocus = nil
@@ -1273,6 +1298,7 @@ final class FrameBaker {
             lastFailure = "\(frame)=\(landed)/" + workerStep
             failedCount += 1
             forget(frame: frame)
+            failedFrames.insert(frame)
         case .deferred:
             break
         }
@@ -1287,6 +1313,7 @@ final class FrameBaker {
     /// `frame` now resolves to `key`. Maintains both halves of the digest↔frames map.
     private func record(frame: Int, key: FrameBakeKey) {
         forget(frame: frame)
+        failedFrames.remove(frame)
         keyByFrame[frame] = key
         framesByDigest[key.fileName, default: []].insert(frame)
     }
