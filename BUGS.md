@@ -5,6 +5,13 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Scene3DSessionUITests fails about one run in two after Done (0.0 overlap) — December7
+MEASURED by the A3 worker (Debug simulator, 56–80 % idle): the test's read after Done finds 0.0 overlap with the new
+angle, 1 fail in 2 runs on origin/main `05146ec7` and 1 in 2 with A3. A2 merged with it green in two runs, so it is
+A2's test (or the picture it waits for after Done), not A3's. Next: an isolated run ×5 on main; if the picture after Done
+is right on screen, the read is early (wait for the shot's picture to land, not a fixed time); if it is wrong, it is a
+product bug in the leave's render.
+
 ## Selecting a 3D figure: one cold main span of 5.6 ms before the first orbit — December7 (status unverified: not reproduced)
 MEASURED once on the iPad 9, Release, fresh process (`Scene3DOrbitBench`): one 5.6 ms main span between the selecting tap
 and the first orbit. Not seen again: two later fresh Release runs on the iPad (Dec 7, at `12217804` and on `tmp/dec7-a3`)
