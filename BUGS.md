@@ -5,11 +5,12 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## Selecting a 3D figure: one cold main span of 5.6 ms before the first orbit — December7 (cause not named)
-MEASURED on the iPad 9, Release, `Scene3DOrbitBench` with `PAINTAPP_BENCH=1`, fresh process: after the selecting tap and
-before the first orbit, main has one 5.6 ms span cold (2.8–3.0 ms warm; 11–12 ms before `648d693d` stopped main posing the
-figure). The orbit itself is ≤ 0.31 ms. Not yet split. Next: split the select path with the `PAINTAPP_STACKS` catcher on
-the iPad (`tools/ipad-test.sh`) and move what it names off main (SCHEDULER.md).
+## Selecting a 3D figure: one cold main span of 5.6 ms before the first orbit — December7 (status unverified: not reproduced)
+MEASURED once on the iPad 9, Release, fresh process (`Scene3DOrbitBench`): one 5.6 ms main span between the selecting tap
+and the first orbit. Not seen again: two later fresh Release runs on the iPad (Dec 7, at `12217804` and on `tmp/dec7-a3`)
+with the `PAINTAPP_STACKS` catcher at 3 ms watching from before the tap printed no stack over 3 ms and no span over 4
+ms. Next: if it shows again, the catcher (`TEST_RUNNER_PAINTAPP_STACKS=1
+TEST_RUNNER_PAINTAPP_STACKS_MS=3`) prints main's stack; move what it names off main (SCHEDULER.md).
 
 ## Liquify's CPU fallback skips admission and is slow — December7 (INFERRED, not reproduced)
 When `encodeLiquifyDabs` returns nil — no Metal, `MemoryBudget` refuses its scratch (his app runs near the limit: jetsam

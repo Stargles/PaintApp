@@ -9,6 +9,10 @@ import QuartzCore
 /// MEASURED with the machine and its idle %); the wall-clock assertions are opted into with `PAINTAPP_BENCH=1`
 /// (`TEST_RUNNER_PAINTAPP_BENCH=1 xcodebuild test …`), so a loaded Mac never fails a run (TESTING.md).
 ///
+/// **A3's pose drag** (`testAThreeSecondPoseDrag`) is the same trace for a joint dot: both feet pinned, the right hand's
+/// dot dragged for 3 s at 120 Hz through `moveScene3DPoseDrag`, the lane solving and drawing each move, and the lift
+/// one undo step. Its gate is the orbit's.
+///
 /// **The manager is observed before the session, as the editor's is.** The first read of a fresh `CanvasManager`'s
 /// `objectWillChange` builds Combine's publisher by walking every stored property — 74–229 ms on main in a Debug
 /// simulator (MEASURED, Dec 7). In the app SwiftUI reads it when the editor opens (`DrawingView` observes the
