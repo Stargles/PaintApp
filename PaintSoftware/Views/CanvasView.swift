@@ -1185,11 +1185,14 @@ struct CanvasView: UIViewRepresentable {
                 if let celIdx { host.strokeView.observeCelContent(canvasManager.layers[index].cels[celIdx]) }
 
                 // While this cel's content is floating (lifted into a Move piece), its live strokes
-                // are hidden so the content doesn't render twice.
+                // are hidden so the content doesn't render twice. While the piece is set down only the
+                // cel's own picture is: a stroke drawn meanwhile shows at once (`MoveSetDown`).
                 let isFloatingSource = isFloatingMoveSource(layerIndex: index, celIndex: celIdx)
-                if host.strokeView.isHidden != isFloatingSource {
-                    host.strokeView.isHidden = isFloatingSource
+                let settingDown = isFloatingSource && canvasManager.moveSetDown != nil
+                if host.strokeView.isHidden != (isFloatingSource && !settingDown) {
+                    host.strokeView.isHidden = isFloatingSource && !settingDown
                 }
+                host.strokeView.baseIsHidden = settingDown
                 if !isFloatingSource { host.strokeView.refreshDisplayIfStale() }
                 let hostCelID = celIdx.map { canvasManager.layers[index].cels[$0].id }
                 showLiveFill(on: host, layerID: layer.id, celID: hostCelID)

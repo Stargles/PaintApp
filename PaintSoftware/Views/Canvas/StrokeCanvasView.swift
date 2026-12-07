@@ -127,6 +127,13 @@ final class StrokeCanvasView: CanvasPlaneView {
     let strokeRecognizer = StrokeGestureRecognizer(target: nil, action: nil)
     private let imageView = CanvasPictureView()
 
+    /// **Hides this layer's own picture and keeps the ink drawn over it** — while a Move's piece is set down
+    /// (`CanvasManager.MoveSetDown`) the host shows the hole and the piece, and a stroke drawn meanwhile shows over them.
+    var baseIsHidden: Bool {
+        get { imageView.isHidden }
+        set { if imageView.isHidden != newValue { imageView.isHidden = newValue } }
+    }
+
     /// The live vector-stroke preview, in a layer of its own directly above `imageView` — item 11's
     /// whole change, and the reason `VectorPreviewPlan` has no way to say "composited".
     ///
