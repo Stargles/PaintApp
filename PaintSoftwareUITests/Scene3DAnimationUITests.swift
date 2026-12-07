@@ -73,7 +73,7 @@ final class Scene3DAnimationUITests: PaintUITestCase {
             scrub(app, frame: frame)
             drawn[frame] = waitForSettledFigure(canvas, paper)
             XCTAssertGreaterThan(drawn[frame]?.count ?? 0, Self.figureFloor,
-                                 "frame \(frame + 1) draws the figure after Done (\(drawn[frame]?.count ?? 0)): \(readField(app, "scene3D:")) \(readField(app, "step:")) \(readField(app, "r1last:"))")
+                                 "frame \(frame + 1) draws the figure after Done (\(drawn[frame]?.count ?? 0)): \(readField(app, "scene3D:")) \(readField(app, "step:")) \(readField(app, "r1last:")) — \(canvas.label)")
         }
         attachScreenshot(XCUIScreen.main, "A4-frame-6-1080x810")
         let one = try XCTUnwrap(drawn[0]), six = try XCTUnwrap(drawn[5]), twelve = try XCTUnwrap(drawn[11])

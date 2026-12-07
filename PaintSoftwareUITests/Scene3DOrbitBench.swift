@@ -297,4 +297,138 @@ final class Scene3DOrbitBench: XCTestCase {
         }
         manager.leaveScene3D(.deselect)
     }
+
+    /// **A4's trace** (FIGURE_3D.md §10 A4): an animated figure scrubbed, then played. 48 frames on ones, keyed on the
+    /// first and the last (the right elbow, the left knee and the camera's turn), so every frame is a new picture —
+    /// the worst case. For 3 s a finger scrubs back and forth at 120 Hz; then Play runs 3 s. On each new frame main
+    /// does what the canvas does — moves the playhead and mints the frame's recipe (`makeFrameRecipe`, which names
+    /// the 3D picture from numbers) — and the composite, which renders the picture, runs off main, latest wins.
+    /// The same gate as the orbit's: main's spans ≤ 4 ms.
+    func testScrubbingAndPlayingAnAnimatedFigure() throws {
+        let canvas = CGSize(width: 1080, height: 810)
+        MainStacks.install()
+        let manager = CanvasManager()
+        let observer = manager.objectWillChange.sink { _ in }
+        defer { observer.cancel() }
+        manager.canvasSize = canvas
+        XCTAssertTrue(manager.addScene3DLayer())
+        let index = try XCTUnwrap(manager.layers.firstIndex { $0.kind == .scene3D })
+        let frames = 48
+        manager.layers[index].cels[0].frameCount = frames
+        let layerID = manager.layers[index].id
+        XCTAssertTrue(manager.addKeys(.layer(id: layerID), atFrame: 0))
+        XCTAssertTrue(manager.addKeys(.layer(id: layerID), atFrame: frames - 1))
+        manager.currentFrame = frames - 1
+        var shown = try XCTUnwrap(manager.scene3DAtPlayhead(layerID: layerID))
+        for (joint, bend) in [(Mannequin.J.elbow(.right), Float(120)), (Mannequin.J.knee(.left), Float(110))] {
+            var angles = shown.figures[0].pose[joint] ?? .zero
+            angles.bend = bend
+            shown.figures[0].pose[joint] = angles
+        }
+        shown.camera.yaw += 50
+        manager.writeScene3D(shown, layerID: layerID, label: .scene3DPose)
+        let tracks = try XCTUnwrap(manager.layers[index].layerScene3D?.tracks)
+        XCTAssertGreaterThanOrEqual(tracks.count, 3, "PREMISE: the figure is animated (\(tracks.keys.sorted()))")
+        manager.currentFrame = 0
+
+        // The canvas's composite, off main and latest-wins: one at a time, the newest frame asked for next.
+        let composer = DispatchQueue(label: "bench.composite", qos: .userInitiated)
+        var busy = false, waiting: FrameRecipe?, composites = 0
+        func compose(_ recipe: FrameRecipe) {
+            guard !busy else { waiting = recipe; return }
+            busy = true
+            composer.async {
+                _ = recipe.composite()
+                DispatchQueue.main.async {
+                    busy = false
+                    composites += 1
+                    if let next = waiting { waiting = nil; compose(next) }
+                }
+            }
+        }
+        var shownFrame = -1, mintsMs: [Double] = [], playheadMs: [Double] = []
+        func show(_ frame: Int) {
+            guard frame != shownFrame else { return }
+            shownFrame = frame
+            let t0 = CACurrentMediaTime()
+            if manager.currentFrame != frame { manager.currentFrame = frame }
+            playheadMs.append((CACurrentMediaTime() - t0) * 1000)
+            let recipe = manager.makeFrameRecipe(atFrame: frame, includeBackground: true)
+            mintsMs.append((CACurrentMediaTime() - t0) * 1000)
+            if let recipe { compose(recipe) }
+        }
+        show(0)
+        let quiet = CACurrentMediaTime()
+        while CACurrentMediaTime() - quiet < 1 || busy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        let rendersBefore = manager.scene3DPictures.renders, posedBefore = Scene3DRenderJob.Request.posedOnMain
+
+        func report(_ name: String, _ passes: MainPasses, seconds: Double) -> String {
+            String(format: "Scene3DOrbitBench %@: %d frames shown, mint max %.2f ms (>4 ms %d, at %@; the playhead's share max %.2f ms); main spans %d, max %.2f ms, >4 ms %d, "
+                   + ">16.7 ms %d; composites %d; 3D pictures rendered %d; spans >4 ms at %@", name, mintsMs.count,
+                   mintsMs.max() ?? 0, mintsMs.filter { $0 > 4 }.count,
+                   mintsMs.enumerated().filter { $0.element > 4 }.map { String(format: "#%d %.1f", $0.offset, $0.element) }
+                       .joined(separator: " ") as NSString, playheadMs.max() ?? 0, passes.passesMs.count, passes.maxMs, passes.over(4), passes.over(1000.0 / 60),
+                   composites, manager.scene3DPictures.renders - rendersBefore,
+                   passes.longOnes(4).map { String(format: "%.1f@%.2fs", $0.ms, $0.at) }.joined(separator: " ") as NSString)
+        }
+
+        // Scrub: a finger sweeping the 48 frames back and forth, ~1.5 sweeps a second, one report a 120 Hz frame.
+        let scrub = MainPasses()
+        scrub.startedAt = CACurrentMediaTime()
+        scrub.recording = true
+        MainStacks.lastActivity = CACurrentMediaTime()
+        MainStacks.watching = true
+        let began = CACurrentMediaTime()
+        while CACurrentMediaTime() - began < 3 {
+            let t = CACurrentMediaTime() - began
+            let phase = (t * 0.75).truncatingRemainder(dividingBy: 1)
+            show(Int((phase < 0.5 ? phase * 2 : 2 - phase * 2) * Double(frames - 1)))
+            RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
+        }
+        scrub.recording = false
+        scrub.stop()
+        let scrubReport = report("scrub", scrub, seconds: 3)
+        let scrubMints = mintsMs
+        while busy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+
+        // Play: the playhead moves on the app's own clock; each frame it lands on is shown as the canvas would.
+        mintsMs.removeAll()
+        playheadMs.removeAll()
+        let compositesBefore = composites
+        let play = MainPasses()
+        play.startedAt = CACurrentMediaTime()
+        play.recording = true
+        MainStacks.lastActivity = CACurrentMediaTime()
+        manager.play()
+        let playStart = CACurrentMediaTime()
+        while CACurrentMediaTime() - playStart < 3 {
+            show(manager.currentFrame)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
+        }
+        manager.stopPlayback()
+        play.recording = false
+        play.stop()
+        MainStacks.watching = false
+        let playReport = report("play", play, seconds: 3)
+        print(scrubReport + "; scenes posed on main this process \(Scene3DRenderJob.Request.posedOnMain)")
+        print(playReport)
+        for stack in MainStacks.stacks { print("Scene3DOrbitBench: main's stack, " + stack) }
+        MainStacks.stacks.removeAll()
+        for text in [scrubReport, playReport] {
+            let attachment = XCTAttachment(string: text)
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        while busy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+
+        XCTAssertGreaterThan(scrubMints.count, 20, "the scrub showed many frames")
+        XCTAssertGreaterThan(mintsMs.count, 5, "playing showed frames")
+        XCTAssertGreaterThan(composites - compositesBefore, 0, "playing composited")
+        XCTAssertEqual(Scene3DRenderJob.Request.posedOnMain, posedBefore, "no scene is posed on main")
+        if gated {
+            XCTAssertLessThanOrEqual(scrubMints.max() ?? 0, 4, "a scrubbed frame's mint fits main's share")
+            XCTAssertLessThanOrEqual(scrub.maxMs, 4, "main's spans stay inside its share of a frame while scrubbing")
+            XCTAssertLessThanOrEqual(play.maxMs, 4, "main's spans stay inside its share of a frame while playing")
+        }
+    }
 }

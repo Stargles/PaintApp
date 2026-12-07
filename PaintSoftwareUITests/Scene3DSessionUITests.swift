@@ -83,7 +83,7 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let drawn = waitForFigure(canvas, paper)
         XCTAssertLessThan(overlap(drawn, standing), 0.85, "after Done the paper shows the new angle")
         XCTAssertGreaterThan(overlap(drawn.intersection(clear), turned.intersection(clear)), 0.8,
-                             "…the angle the artist looked from (above the 3D bar's card; \(drawn.intersection(clear).count) vs \(turned.intersection(clear).count) samples)")
+                             "…the angle the artist looked from (above the 3D bar's card; \(drawn.intersection(clear).count) vs \(turned.intersection(clear).count) samples) — \(canvas.label)")
         attachScreenshot(XCUIScreen.main, "A2-new-angle-after-done-1080x810")
 
         app.buttons["sideToolbar.undoButton"].tap()
