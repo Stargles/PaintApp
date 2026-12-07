@@ -3289,8 +3289,10 @@ site and reason) were added to read it. All figures MEASURED, one run each, CPU 
 | main (base1) | 67 % at start | 1,391 | — | 1,391 (effect) |
 | main + census (diag1) | 58 % at start | 1,260 | 807 | 1,260 (effect) |
 | crop fix (fix2) | 0 → 4 % (Debug gate beside it) | — | 1,266 | 1,266 (move) |
-| final, green 1 | 64 → 29 % | 969 | 834 | 1,142 (fill) |
-| final, green 2 | 26 → 8 % | 956 | 861 | 1,134 (fill) |
+| both fixes, green 1 (before the last rebase) | 64 → 29 % | 969 | 834 | 1,142 (fill) |
+| both fixes, green 2 (before the last rebase) | 26 → 8 % | 956 | 861 | 1,134 (fill) |
+| final tip, green 3 | 45 → 55 % | 969 | 830 | 1,134 (fill) |
+| final tip, green 4 | 66 → 14 % | 990 | 865 | 1,134 (fill) |
 
 - **Effect (HSV):** every strip of the live pair's composite drew each cel's 31 MiB band out of its standing picture into a
   copy, asked by an answer already holding its frame — `PixelOps:662`, 204 MiB at the peak (`+31MiB/holds` ×14). A band
@@ -3302,7 +3304,7 @@ site and reason) were added to read it. All figures MEASURED, one run each, CPU 
   answers**. Under SCHEDULER rule 5, later work parked at its checkpoint while an answer waits for room now gives back
   what it holds (`MemoryBudget.laterWorkMustGiveBack`, `Scheduler.parkWhileOutranked` → false). The bake defers the
   frame as a refusal. The answer waits only for parked later work, never for a bake still walking. It fired once in
-  green 2, under HSV (`giveBack/R3=1`).
-- **Left:** the fill phase sets the peak, 23–31 MiB under the gate (`MetalFillEngine:177` 191 among the holders).
+  green 2 (under HSV) and once in green 4 (`giveBack/R3=1`).
+- **Left:** the fill phase sets the peak, 23–31 MiB under the gate in all four greens (`MetalFillEngine:177` 191 among the holders).
   `VectorLayer:7012+95/pastPeak` runs 11–20 a run: a cold leaf walked inside a striped composite's peak that admitted
   fewer leaves than it walks. The GPU strip overdrafts are filed in BUGS.md ("effect phase").
