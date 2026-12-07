@@ -9,10 +9,28 @@ a test that the lift is a scheduler job (`Scheduler.shared.stats.lastAnswer.name
 Do NOT merge. Update BUGS.md + LASSO_MOVE.md; delete sim + this file at the end.
 
 ## 2. State
-Branch `tmp/dec7-movelift` in `~/PaintWork/PaintApp-dec7-movelift` from origin/main df98f6d0. D1–D3 written and
-committed (not yet built green). Own simulator `dec7-movelift` 285EAA9D-9E2C-4705-B37F-470B2A747D2B. Evidence/logs:
-`~/PaintWork/dec7-movelift-evidence/`. New test class `MoveLaneLogicTests` (in pbxproj). Test helper
-`CanvasManager.settleMove()` (CanvasManagerTestSupport) inserted after every `beginMove()`/`commitFloatingPieceIfNeeded()`.
+Branch `tmp/dec7-movelift` (`~/PaintWork/PaintApp-dec7-movelift`), base origin/main df98f6d0, all committed. Nothing
+running. Simulator `dec7-movelift` 285EAA9D-9E2C-4705-B37F-470B2A747D2B (delete at the end). Evidence:
+`~/PaintWork/dec7-movelift-evidence/` (build3.log green Debug; run1.log = the class run; classes.txt = the 21 classes).
+Done: D1–D3 code; `MoveLaneLogicTests` (9 tests); `MoveSetDownUITests` (1 cold UI test, NOT yet built or run — added
+after build3); `settleMove()` test helper inserted after every `beginMove()`/`commitFloatingPieceIfNeeded()`; docs
+(LASSO_MOVE.md §4 rule 12; BUGS.md entry replaced by a narrower Duplicate/landPuppetNow one). Seam, ui-identifier,
+ui-helper and duplicate-id checks clean.
+**run1 (build3, 21 classes): executed 548 = static 548; 8 tests red:**
+- `MoveLaneLogicTests.testPuppetsSettlingJobAnswersTheWrittenLists` — only its last assertion ("a bend that moves
+  nothing writes nothing"): after a bend, settling at rest targets is not bit-exact. Fix: make that check on a FRESH
+  `PuppetWarpWork` whose pins are dropped and never moved.
+- `OpenLassoLogicTests.testArmingTheEyedropperStillTakesAMoveBoxDown`, `ToolLogicTests.testTheBakeThisMeasuresIs
+  RealWhenSomethingActuallyAsksForIt`, `VideoImportLogicTests.testRefusedCreationSettlementAndStaging…` — they put a
+  raster piece down INDIRECTLY (eyedropper arm, tool switch, video import's settlement) and read synchronously. Add
+  `manager.settleMove()` after the triggering call. OpenLasso also asserts tool == eyedropper: check whether
+  `selectEyedropper` / `enterMomentaryTool` goes through `commitEditsInFlight` → now true-and-pending; may need settle only.
+- `LiquifyRasterLogicTests.testLandingAllocationRefusalKeeps…` (second half), `testRefusedLandingSurvivesAnother
+  MoveDuplicateOrBake`, `testRefusedLandingPreservesDocumentContextSizeAndTool`: their premise — the set-down refused
+  for memory because it ran as R3 on the caller (`JobClass.$outsideAJob.withValue(.later)`) — no longer exists: the
+  set-down is an R1 job and answers are never refused (TODO 13). Delete the refusal halves/tests (AGENTS "remove
+  cleanly"); what they protected (edits during an un-landed set-down) is `MoveLaneLogicTests.testEditsDuringTheSetDown…`.
+  Possibly extend that test with resize/delete-layer during the set-down (both go through `beginCanvasEdit` → refused).
 
 ## 3. Decisions (and why)
 - **D3 vector re-map (Puppet commit)**: `landPuppet` → `warpVectorFloat` re-mapped every point on main although
@@ -44,10 +62,16 @@ committed (not yet built green). Own simulator `dec7-movelift` 285EAA9D-9E2C-470
 - Build from this worktree (not ~/Desktop). Sandbox off for xcodebuild.
 
 ## 7. Next step
-Build Debug (buildlock), fix compile errors, then one simlock run: MoveLaneLogicTests, LassoMoveLogicTests,
-LiquifyRasterLogicTests, PuppetRasterLogicTests, PuppetWarpLogicTests, SelectionEditLogicTests, DistortLogicTests,
-AnimatedDistortLogicTests, ToolLogicTests, InkPoseLogicTests, TransformLayerEntryLogicTests, MoveBoxRecordingLogicTests,
-LiveTransformEditLogicTests, DraftTickLogicTests, MoveToNewLayerLogicTests, SelectionPersistenceLogicTests,
-OpenLassoLogicTests, SandwichLiveHostsLogicTests, VideoImportLogicTests, TransformKeysSurviveLogicTests,
-CanvasTouchOwnerLogicTests. Expect `LiquifyRasterLogicTests.testRefusedLanding*` to need rewriting: they forced a
-memory refusal of the set-down run as R3 on main; the set-down is now an R1 job (never refused, TODO 13).
+1. Apply the four fixes above; commit. 2. `buildlock.sh xcodebuild build-for-testing … -configuration Debug
+-derivedDataPath build/DerivedData` (sandbox off). 3. One simlock `test-without-building -parallel-testing-enabled NO`
+over the 21 classes in classes.txt + `MoveSetDownUITests` (UI); reconcile executed vs static (548 + new − deleted).
+4. Mutations (commit first): (a) in `beginMove` run the cut synchronously → `testTheLiftIsAJob…` red; (b) in
+`commitFloatingPieceIfNeeded` drop `startMoveSetDown` and land inline → `testTheSetDownIsAJob…` red; (c) remove the
+`moveSetDown != nil` arm in `prepareCanvasEdit` → `testEditsDuringTheSetDown…` red; (d) `takeBackMoveSetDown` not called
+from `undoNow` → `testUndoDuringTheSetDown…` red; (e) `warpVectorFloat` ignores `commit.lists` (re-map) — no logic red
+expected beyond PuppetWarpLogicTests; (f) drop `marksPrecision` in `written` → puppet test red. 5. Delete simulator +
+evidence + NOTES.md, commit, `git fetch && git rebase origin/main` (L7 may touch prepareCanvasEdit /
+StrokeCanvasView / CanvasManager+Liquify-adjacent lines), rerun dup-id check. Do NOT merge.
+Shared files touched (tell orchestrator): CanvasManager.swift (prepareCanvasEdit, commitAllInteractiveState,
+settleInteractiveState, undoNow, lane properties), StrokeCanvasView.swift (stroke-behind arm), CanvasManager+Puppet.swift
+(whenHeldEditsLand, settling commit), ContentView.swift (save wait). Not touched: CelPixelSnapshot, CanvasManager+Liquify.
