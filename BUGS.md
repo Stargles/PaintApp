@@ -18,21 +18,16 @@ when no core is free. The assertion measures the machine, not the code. The fix 
 *may* fan out (it is dispatched through `concurrentPerform`/`Scheduler.fanOut`), or make the thread count a perf
 figure, not a pass/fail.
 
-## Two live pairs draw the wrong picture, which keeps one-tap edits waiting for the bake — December6
-Found on TODO 190 by asking the live pair for an edit the bake has not caught up with (the `pairWaitsForTheBake` gate in
-`CanvasView.updateSandwich` let through while the bake held no picture of the document as it is now — reverted, so
-these are not on the branch; evidence `~/PaintWork/dec5-hide-evidence/livepair-wrong/`, `HideSceneUITests`' scene):
-- **A selected Multiply layer** (Layer 4, the top one, selected by its options panel): the live picture draws its blue
-  post as (82,84,137) over white paper and the grey strokes of the layers tinted pink and olive, for the whole 40 s
-  watched (Debug); the bake shows it right (`selected-multiply-live.png`).
-- **The active layer over the layers above it, settled at rest** (Release): effect-off, Undo (which reselects the graded
-  layer), then the active layer reselected — the band (Layer 1) reads (179,84,40) and the blue post above it (82,84,137),
-  and stays so through a reorder and its Undo (`effect-on-undo-settled.png`, `reorder-settled.png`); main at the same
-  step reads pure red and pure blue.
-Whether main draws these when its pair is not taken is not checked (on this scene main's pair is taken, so it shows the
-bake). Until both are fixed, an edit after the budget took the hidden pair waits for the R3 bake (3–25 s on the Mac
-simulator) — the rest of TODO 190's hide time. Next: a logic test per case on `SandwichPresentation`/the hosts, fix, then
-reinstate the gate (`!(pairWaitsForTheBake && <the bake holds this document's frame>)`) and assert `pairsAsked > 0`.
+## Effect-off asks two or three live pairs for one edit, and one run re-walked 6 layer pictures — December6
+Found on TODO 190 (`tmp/dec6-pair`, the live pair asked for an edit the bake has not caught up with). In
+`HideSceneUITests`, effect-off (the graded layer's blend set back to Normal from its options panel) asked 2–3 pairs in
+3 of 6 branch Release runs and both `.soon` runs. Every other edit asked at most one. Its one pair already walks all
+four leaves (the bound). In b2 (Release, 91 % idle) three pairs walked 6 (`walks 23,7,7,16 → 35,13,13,21`,
+`rebuilds 6 → 9`, `pairStale 0,0`: none cancelled), and the run failed the ≤ 4 bound. Evidence
+`~/PaintWork/dec6-pair-evidence/s2/hide-b2.log`. Not traced: what moves the `SandwichKey` again after the pair is minted
+(the effect's mask resolved off main, the effect bar closing, the row selection inside the timed window are
+candidates — INFERRED). Main asks no pair at rest here, so it cannot show this. Next: a trace of the key's changes on
+effect-off, then a failing-first test, then keep it to one pair (or the later ones cancel the stale one).
 
 ## A frame's bake on a Test1-sized scene fails a dozen times before it lands — December6
 Found on TODO 190 (run7, Release, Mac iPad 9 simulator, `HideSceneUITests`' 5000² four-layer scene with the T190 trace

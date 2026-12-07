@@ -1,32 +1,40 @@
-# NOTES — tmp/dec6-pair (TODO 190: reinstate the live pair for uncaught edits) — successor
+# NOTES — tmp/dec6-pair (TODO 190: the live pair for an edit the bake has not caught up with)
 
 ## 1. Goal and done-bar
-Correctness gate (load-independent): Debug build + one simlock run of 7 classes (SandwichLiveHostsLogic, OnionSkinLogic,
-EffectSwitchSettle, GuideOverStroke, GuideUnderLassoMove, LayerPanelControls, HideScene; static 109 tests), HideScene
-`wrong 0` on every edit. Timing: one interleaved Release pair of HideScene (branch, main, branch, main) under load,
-labelled MEASURED-under-load; merge verdict = `wrong 0` on branch and branch no slower than main within noise. iPad
-timings pending. `.soon` written up in PERFORMANCE §40 (done). Playcheck only if the Mac can take it. Update TODO 190,
-BUGS (delete "Two live pairs…"), delete NOTES, commit, rebase. Do NOT merge.
+Merge verdict (orchestrator's brief): `wrong 0` on every HideScene edit on the branch, the branch no slower than main
+within the pair's noise, the gate classes green, playcheck green. Fix the open red below first. Do NOT merge (the
+orchestrator merges). At the end: delete NOTES.md, delete the evidence folder, and update TODO 190, BUGS and PERFORMANCE §40.
 
 ## 2. State
-- Rebased on origin/main 0644f9b3; dup-id `[]`, seam clean. `.soon` §40 committed; -soon worktree removed.
-- `~/PaintWork/PaintApp-dec6-pair-main` moved to detached 0644f9b3 (was 0f2b366f, which lacked 46 app files of main).
-- Running: `s2/gate.sh` (Debug build → class run, logs `~/PaintWork/dec6-pair-evidence/s2/`), `s2/relbuild.sh` main.
-- Simulator "dec6-pair" A1FD5C3C-97F3-4ACE-941E-8646596D8C8A booted (mine; delete at end).
+- Branch `tmp/dec6-pair` rebased on origin/main 0644f9b3; dup-id `[]`, seam clean. Commits: 447ab60d (onion), 67df7db8
+  (blend/clip active layer), c225bd39 (gate + assertions), docs (PERFORMANCE §40 pair + `.soon`, BUGS, TODO 190).
+- Gate (Debug, `s2/gate.log`): 7 classes, 109 run = 109 static; 106 passed, 1 skipped (opt-in), 2 failed —
+  EffectSwitchSettle (5 s canvas bound at ~0–11 % idle) and LayerPanelControls view rename. Both passed alone in
+  Release on the branch (`s2/hide-es-b.log`, `hide-lp-b.log`), so they are environmental. HideScene `wrong 0` on all edits.
+- Pair (Release, `s2/hide-{b1,m1,b2,m2}.log`, idle in `s2/pair.idle`): `wrong 0` everywhere. The branch shows edits
+  sooner than main. **b2 FAILED** HideScene's ≤ 4 walk bound on effect-off (3 pairs, 6 walks).
+- Nothing running. Simulator, -main and -soon worktrees deleted. Evidence: `~/PaintWork/dec6-pair-evidence/`.
 
 ## 3. Decisions and why
-- Main measured at the branch's base (0644f9b3), not the old 0f2b366f: a fair pair needs the same base.
+- Main measured at the branch's own base (0644f9b3): a fair pair.
+- Did not weaken the walk bound and did not move the window's baseline: no proof the extra pairs are only the harness's
+  doing ("no fix without the failure").
 
 ## 4. Dead ends
-- Predecessor's timings were all under heavy swap; main ×2 failed environmentally. Not re-litigated.
+- Selection-pair hypothesis (the timed window starts before `blend()` taps the graded row) is unproven: blend-multiply
+  makes the same taps and always asks one pair.
 
 ## 5. Live hypotheses / open problems
-- `.soon` starves the bake: refusals 240/253 vs 15/26 (§40). Owner's call.
+- Effect-off moves the `SandwichKey` more than once after the first pair is minted. Candidates (INFERRED): the effect's
+  mask resolved off main, the effect bar closing, the graded layer's content version. The later pairs re-walk memos
+  evicted after the first pair's pins released. `pairStale 0,0`: none of them was cancelled.
+- `.soon` is the owner's open question (PERFORMANCE §40, options a–d); it does not ship.
 
 ## 6. Gotchas
-- `budget:` field = held,grants,now,soon,unlikely,refusals,peak,reserve,evictions (MemoryBudget.censusField).
-- Mac is not quiet (owner using it): never wait for quiet; 45-min max wait per step.
+- `budget:` = held,grants,now,soon,unlikely,refusals,peak,reserve,evictions. `walks:` = all,pairStarted,pairCompleted,bake.
+- The Mac is shared: never wait for quiet; label figures MEASURED-under-load.
 
 ## 7. Next step
-After gate.sh: read `s2/gate.summary` (expect 109). Then `s2/relbuild.sh ~/PaintWork/PaintApp-dec6-pair branch`, then
-the pair (`s2/pair.sh`), then TODO/BUGS, delete NOTES, sim, -main tree, evidence.
+Trace effect-off's key changes: a temporary print of `makeSandwichKey`'s diff on each pass that requests a rebuild.
+Repeat HideScene Release until 3 pairs show. Fix at the cause, with a failing-first logic test. Then rerun the gate
+classes, one interleaved pair, and playcheck (`tools/playcheck.sh <own sim> -configuration Release`).

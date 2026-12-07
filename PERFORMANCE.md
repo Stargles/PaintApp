@@ -3097,6 +3097,30 @@ twelve times (81 s of a core) before it landed (BUGS.md).
 layer, 48 live pairs had walked 137 layer pictures (2.9 a pair for 5 layers; the gate asserts at most 5), the hide's
 bars settled in 1.1 s, app peak 1,137 MiB.
 
+**The pair reinstated against main (Dec 6, `tmp/dec6-pair` on `0644f9b3` vs main `0644f9b3`).** Release
+(`ONLY_ACTIVE_ARCH=YES`), the Mac's iPad 9 simulator, interleaved b1, m1, b2, m2; CPU idle at each start 0 / 20 / 91 /
+88 %, swap 5.9 / 3.2 / 3.6 / 3.2 GiB used — **MEASURED-under-load** (the owner was using the Mac); definitive timings are
+pending on the iPad. `wrong 0` on every edit of all four. Shown / settled, s:
+
+| edit | branch b1, b2 | main m1, m2 |
+|---|---|---|
+| hide a heavy layer | 1.40 / 3.35, 1.16 / 2.85 | 9.17 / 9.36, 3.04 / 3.22 |
+| hide the grade | 3.63 / 5.67, 3.32 / 5.04 | 5.96 / 6.13, 5.71 / 5.90 |
+| opacity down | 1.61 / 5.43, 0.88 / 5.14 | 3.61 / 5.94, 2.70 / 5.48 |
+| blend Multiply | 0.26 / 2.84, 0.25 / 2.27 | 1.90 / 2.08, 6.11 / 6.29 |
+| effect off | 6.60 / never, 7.67 / 14.37 | 30.23 / 30.42, 10.13 / 10.31 |
+| effect on (Undo) | 3.13 / 3.38, 2.88 / 3.06 | 3.11 / 3.39, 2.87 / 3.05 |
+| reorder | 6.79 / never, 5.80 / 12.61 | 17.24 / 17.43, 7.89 / 8.07 |
+| the other 9 | ≤ 0.42 shown | ≤ 0.48 shown |
+
+The branch shows every answered edit sooner than main in both pairs; it settles effect-off and reorder later (its pair
+is up, so the bake under it is not hurried — b1's two "never"s were at 0 % idle). **b2 failed `HideSceneUITests`' own
+bound**: effect-off asked three pairs for one edit (rebuilds 6 → 9) which walked 6 layer pictures (≤ 4 asserted). In
+the six branch runs with the pair, effect-off asked two or three pairs in three (b2, and the predecessor's branch1 and
+branch2, which stayed within the bound), and in both `.soon` runs; in b1, b2, branch3 and branch4 it is the only edit that
+asked more than one. Its one pair already walks all four leaves, so a second that re-walks evicted memos breaks the
+bound (BUGS.md).
+
 **The owner's open question — keep the shown frame's layer memos `.soon` at rest? (an experiment, NOT shipped).**
 Measured on `tmp/dec6-pair` (`75409501`, the pair reinstated) with a patch that marks the canvases of the frame on
 screen `.soon(rank: 0)` instead of `.unlikely` when no answer pins them (`VectorRenderCache`). Release, the Mac's iPad 9

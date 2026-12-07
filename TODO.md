@@ -55,15 +55,17 @@ the live pair is an R1 job that R3 parks behind (`d1cf775d`); **a pair walks eac
 it reads for its length (`VectorRenderCache.pinning`): without it a hide's pair walked the 4,142-stroke layer once per
 strip, 30.6 s against 5.2 s (Debug); and **a stale pair is cancelled** when its landing would show nothing
 (`LivePairRebuild.isStale`). `HideSceneUITests` times all 16 one-tap stack edits (reorder included) and asserts every
-picture and ≤ 4 pair walks an edit. **Not done: the hide on the owner's scene still waits for the R3 bake** whenever
-the budget has taken the hidden pair (it is, at rest under a grade): asking the pair then put two wrong live pictures on
-screen (BUGS.md, "Two live pairs draw the wrong picture") and was reverted. Remaining cost per edit: the bake of the
-frame (3–25 s on the Mac simulator) or, with a pair, one walk of each layer whose memo R2/R3 evicted at rest (2–4 s at
-~4k strokes) plus the composite — not within SCHEDULER.md's R1 bound (100 ms on the iPad 9). Beyond the two live-picture
-fixes it needs the shown frame's layer memos kept `.soon` at rest (~95 MiB each at 5000², against S5's "three pictures at rest")
-or a GPU composite. **Owner, Dec 7: `.soon` declined as it stands** (measured: shown 0.3–1 s instead of 5–7 s, but
-287–406 MiB at rest, memory refusals ~240 instead of 15–26, and a reorder that never settled — PERFORMANCE §40). Revisit
-only with a cheaper way to keep pictures warm.
+picture and ≤ 4 pair walks an edit. **Fixed on `tmp/dec6-pair` (Dec 7):** the two wrong live pictures (an onion ghost
+shown without the cut the budget refused, `447ab60d`; a blending or clipped active layer drawn plain between the halves,
+`67df7db8`); an edit the bake has not caught up with is answered by the live pair again (`c225bd39`); and effect-off's
+extra pairs (the budget took a pair that landed over a bake that did not hold the document, so the gate asked again —
+`LivePairAtRest`, `7d382d63`). `HideSceneUITests` asserts `pairsAsked > 0` for hide-grade, opacity, blend and
+effect-off, `wrong 0` on every edit and ≤ 4 walks: three Release runs Dec 7 passed (effect-off walks 3, 4, 4). The edits
+show sooner than main in both interleaved Release pairs: hide 1.2–1.4 s against 3.0–9.2 s; effect-off 6.6–7.7 against
+10.1–30.2 (PERFORMANCE §40; Mac under load; iPad timings pending). Still not near R1 (100 ms): a pair re-walks the memos
+R2/R3 evicted at rest (2–4 s a ~4k-stroke layer) plus the composite. **Owner, Dec 7: `.soon` declined as it stands**
+(measured: shown 0.3–1 s instead of 5–7 s, but 287–406 MiB at rest, memory refusals ~240 instead of 15–26, and a reorder
+that never settled — PERFORMANCE §40). Revisit only with a cheaper way to keep pictures warm.
 
 **Owner, Dec 5 ~8 pm: *"the scheduler should not have any regressions and perform better … absolutely no more of this
 where i playtest for 5 minuites and find tens of bugs and regressions. NONE."*** AGENTS.md bar 7: no install without the
