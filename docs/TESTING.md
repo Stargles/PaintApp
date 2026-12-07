@@ -199,7 +199,10 @@ tools/ipad-test.sh            # no selector: the whole fast tier, Release (the d
   assertions are A13 numbers, not the simulator's. It does not replace the install gate (`tools/playcheck.sh`).
 - **The runner needs UI automation even for logic classes** (`PaintSoftwareUITests` is a UI-test bundle). Dec 6:
   `lockState` said `passcodeRequired=false` and the run still failed with *"Timed out while enabling automation mode"*
-  — a dark screen or an on-iPad automation prompt is not caught by the pre-check. Not yet proven green end to end.
+  — a dark screen or an on-iPad automation prompt is not caught by the pre-check. **Proven Dec 7** (Debug, six logic
+  classes): 55 run = 55 static, build 22 s warm, test 309 s, the owner's app unchanged; three earlier tries failed only
+  because the screen had locked (the 5-minute cold build outlasts the auto-lock) — warm the build first, then ask the
+  owner to unlock. The five reds it found are device findings, in BUGS.md.
 
 # Triaging a failed XCUITest — do this before suspecting your change
 
