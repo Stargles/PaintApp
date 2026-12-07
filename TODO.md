@@ -90,7 +90,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Owner, Dec 6: *"animation is a lot of cel shading … on 16k canvas … most of it is probably going to be just white. This
    also applies to baked frames too."* — §39 items 7–8: a single-colour tile stored as its colour lands in VIEWPORT_RENDER
    V1; LZBITMAP needs an iPad decode run first. **State:** step (1) on `tmp/dec6-bakewins` is not mergeable (never-shown
-   5–8 against 0–1; the branch's bake band-walks); see HANDOFF.md.
+   5–8 against 0–1; the branch's bake band-walks); see HANDOFF.md. **Dec 7, counted** (`BakeKeepsTheShownPicturesLogicTests`,
+   PERFORMANCE §39.5): the lead — win 1's strips evicting the shown frame's pictures — is refuted (a warm frame's hide
+   bake walks 0 / 0 base / branch); a three-frame hide walks ~10 % more on the branch (CoreGraphics); at iPad proportions
+   Metal bakes loop on `MetalCompositor:694` refusals on **both**. Cause of the gap not found; next: that loop, then the iPad.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
