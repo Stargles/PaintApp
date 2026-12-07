@@ -158,6 +158,10 @@ final class SceneRecordingLogicTests: XCTestCase {
         manager.layers[0].pendingBaselines = ["blur.radius": 2.5]
         manager.layers[0].rotateSpeed = 3
         manager.layers[0].parallaxShare = 0.5
+        // The 3D layer's scene (FIGURE_3D.md §2 ruling 12): recorded by reflection with no edit to the recorder.
+        var scene3D = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 64, height: 64))
+        scene3D.figures[0].toon = true
+        manager.layers[0].scene3D = scene3D
         manager.layers[0].shakeX = 1
         manager.layers[0].shakeY = 2
         manager.layers[0].shakeRotation = 3
@@ -269,7 +273,7 @@ final class SceneRecordingLogicTests: XCTestCase {
         // The fixture really did set them: a scene of defaults would make the equality cheap.
         for probe in ["layers[0].opacity", "layers[0].blendMode", "layers[0].alphaMask.sources[1].ink",
                       "layers[0].effect.blur.radius", "layers[0].effectTracks.blur.radius.keys[1].value",
-                      "layers[0].transform.mode", "layers[0].fill.color.hex", "layers[0].parentFolderID",
+                      "layers[0].transform.mode", "layers[0].scene3D.figures[0].toon", "layers[0].scene3D.camera.lens", "layers[0].fill.color.hex", "layers[0].parentFolderID",
                       "folders[0].opacity", "folders[0].isIsolated", "folders[0].alphaMask.invert",
                       "soundTracks[0].clips[0].fadeOut", "soundTracks[0].isSolo"] {
             XCTAssertNotNil(actual[probe] ?? actual.first { $0.key.hasPrefix(probe) }?.value, "PREMISE: the fixture sets \(probe)")
