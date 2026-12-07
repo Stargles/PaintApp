@@ -606,7 +606,9 @@ None is designed; each needs its own conversation with the owner before it start
   answered Dec 6 (recorded in §8); **F1 (headless sound core) built on `tmp/dec6-f1`; F5 (film model and package) built
   on `tmp/dec6-f5`; F2 (Apple sound output, decoder and movie writer with sound) built on `tmp/dec6-f2`; F3 (sound
   transport: the player follows the sound clock, decode-ahead R1/R2, hold/loop/interruption) built on `tmp/dec7-f3`; F4a
-  (shot sound saved in the package's `audio/`, Add → Import Sound, plays with the picture) built on `tmp/dec7-f4a`.**
+  (shot sound saved in the package's `audio/`, Add → Import Sound, plays with the picture) built on `tmp/dec7-f4a`; F4b
+  (sound rows below the layers on the timeline with waveforms; crop, move, split, delete; volume and fades on a dock
+  card) built on `tmp/dec7-f4b`.**
 - **(30) Video editor.** Its RENDER dependency is met.
   **Owner, Dec 6 (scope):** assemble a finished film (cut and arrange scenes and clips, with sound, into one movie)
   and export as video with sound. Not chosen: video imported as a reference layer. One media research pass covers (28)
@@ -614,7 +616,8 @@ None is designed; each needs its own conversation with the owner before it start
   (film model, edit operations, undo, `Film.paintfilm`, id index). **F2 built on `tmp/dec6-f2`** (`Platform/`'s
   `AppleSoundOutput`, `AppleSoundDecoder`, `AppleMovieWriter` — a movie with sound; export writes through `MovieWriter`). **F3 built on
   `tmp/dec7-f3`** (`SoundTransport`: the document player follows the sound device's presented time). **F4a built on
-  `tmp/dec7-f4a`** (`ProjectManifest.soundTracks`, `audio/`, Add → Import Sound).
+  `tmp/dec7-f4a`** (`ProjectManifest.soundTracks`, `audio/`, Add → Import Sound). **F4b built on `tmp/dec7-f4b`** (sound
+  rows on the timeline, clip edits, the sound card).
   **Owner, Dec 6, the shape of it:** *"right now we have a gallery and folders, instead the folders would represent stuff
   like scenes and episodes etc."* — the gallery's folders become the film's structure (episode → scene → shot, a
   document being a shot). *"often times a sound needs to be played in between shots so we would need to add support for

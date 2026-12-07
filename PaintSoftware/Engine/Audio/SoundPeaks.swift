@@ -1,3 +1,5 @@
+import Foundation
+
 /// One column of a waveform: the lowest and highest sample over its frames, across every channel.
 nonisolated struct SoundPeak: Equatable, Sendable {
     var low: Float

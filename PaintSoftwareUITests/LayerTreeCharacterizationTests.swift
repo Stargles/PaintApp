@@ -41,6 +41,9 @@ final class LayerTreeCharacterizationTests: XCTestCase {
                 return "\(depth):\(manager.folders.first { $0.id == id }?.name ?? "?")"
             case .layer(_, let index, let depth):
                 return "\(depth):\(manager.layers[index].name)"
+            case .sound(let id):
+                // The layer stack holds no sound rows (`timelineRows` adds them); one here fails every pin.
+                return "sound:\(id)"
             }
         }
     }
@@ -659,6 +662,9 @@ final class LayerTreeCharacterizationTests: XCTestCase {
                 }
             case .layer(_, let index, let depth):
                 return "\(depth):\(manager.layers[index].name):layer"
+            case .sound(let id):
+                // The layer stack holds no sound rows (`timelineRows` adds them); one here fails every pin.
+                return "sound:\(id)"
             }
         }
     }
