@@ -39,11 +39,14 @@ struct PaintApp: App {
         // Kept frames (`KeptBakes`) live inside each scene's package: with the option off they are
         // stripped from every package; with it on, what no manifest asks for goes and the rest is
         // trimmed to the disk limit. Off the main thread — it walks the library.
-        let keeping = AppSettings.standard.keepBakedFrames
+        // Shot previews (`ShotPreviews`) the same way, counted into the one disk limit (`ShotPreviewLedger`).
+        let kept = AppSettings.standard.keptFrames
         DispatchQueue.global(qos: .utility).async {
             let projects = ProjectBackupManager.projectsDirectory
-            KeptBakes.launchPass(packages: ProjectBackupManager.allProjectPackages(), keeping: keeping,
-                                 limit: BakeDiskLimit.capacity(at: projects, held: 0).map(BakeDiskLimit.bytes(capacity:)) ?? 0)
+            let packages = ProjectBackupManager.allProjectPackages()
+            let limit = BakeDiskLimit.capacity(at: projects, held: 0).map(BakeDiskLimit.bytes(capacity:)) ?? 0
+            KeptBakes.launchPass(packages: packages, keeping: kept.keepsFullFrames, limit: limit)
+            ShotPreviews.launchPass(packages: packages, keeping: kept.keepsPreviews, limit: limit)
         }
         // Did the last run die in the artist's hands? Off main; a yes saves the crash report and raises
         // the fading notice. MetricKit's crash and hang diagnostics land in the same folder.

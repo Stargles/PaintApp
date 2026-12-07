@@ -1444,10 +1444,16 @@ final class CanvasManager: ObservableObject {
         didSet { recordSwitch("pencilOnlyDrawing", from: oldValue, to: pencilOnlyDrawing) }
     }
 
-    /// Whether a save keeps this scene's baked frames for the next launch (`KeptBakes`). App-wide
-    /// (`AppSettings`), handed to each document by `AppSettingsKeeper`; off on a manager nothing has
-    /// handed it to.
-    @Published var keepsBakedFrames = false
+    /// What a save keeps of this scene's bake (`KeptFrames`): previews for the film (`ShotPreviews`), and with
+    /// *All Frames* every frame for the next launch (`KeptBakes`). App-wide (`AppSettings`), handed to each document
+    /// by `AppSettingsKeeper`; the default, *Previews*, on a manager nothing has handed it to.
+    @Published var keptFrames: KeptFrames = .previews
+
+    /// Whether a save keeps this scene's full baked frames for the next launch (`KeptBakes`) — *All Frames*.
+    var keepsBakedFrames: Bool {
+        get { keptFrames.keepsFullFrames }
+        set { keptFrames = newValue ? .allFrames : .previews }
+    }
 
     /// The token of the package this document was opened from (`KeptBakes.token`), until the first baker
     /// of the session takes it: the one moment the document is known to be what the package holds, so
@@ -3895,6 +3901,16 @@ final class CanvasManager: ObservableObject {
         guard let package = projectURL, let capacity = BakeDiskLimit.capacity(at: package, held: 0) else { return nil }
         return KeptBakeSnapshot(frames: frameBaker.cleanFramesOnDisk(), playhead: currentFrame,
                                 renderResolution: renderResolution, limit: BakeDiskLimit.bytes(capacity: capacity))
+    }
+
+    /// **What a save writes of this shot's preview** (`ShotPreviews`, FILM_AND_SOUND §4.1): the frames the baker holds
+    /// clean, taken with the scene frozen, cut to the monitor's level once the package has landed — whatever the
+    /// *All Frames* choice, unless the artist turned Keep Baked Frames off (owner ruling Q7). Nil with no baker: a shot
+    /// saved before anything was baked is R3's to render (`ShotPreviewRenderer`). Reads, never creates, the baker.
+    @MainActor
+    func shotPreviewSnapshot() -> ShotPreviewSnapshot? {
+        guard keptFrames.keepsPreviews, isFrameBakerMade, !frameBaker.isClosed else { return nil }
+        return ShotPreviewSnapshot(frames: frameBaker.cleanFramesOnDisk(), frameCount: contentEndFrame, level: .monitor)
     }
 
     /// **`FrameBaker.close()`'s real caller.** `ContentView.returnToGallery` calls this on the way

@@ -210,20 +210,24 @@ struct SettingsMenu: View {
         .accessibilityIdentifier("settings.fingersCanPaintToggle")
     }
 
-    /// **Keep baked frames between launches** (`KeptBakes`): off by default, because a kept bake takes
-    /// disk the artist did not ask to spend.
+    /// **Keep Baked Frames** (`KeptFrames`, owner ruling Q7): Off, *Previews* (the default — every shot keeps a small
+    /// preview for its folder's film, `ShotPreviews`) or All Frames (`KeptBakes` as well).
     private var keepBakedFramesToggle: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Toggle(isOn: $canvasManager.keepsBakedFrames) {
-                HStack {
-                    Image(systemName: "externaldrive").frame(width: 24)
-                    Text("Keep Baked Frames")
-                }
-                .foregroundColor(.white)
+            HStack {
+                Image(systemName: "externaldrive").frame(width: 24)
+                Text("Keep Baked Frames")
             }
-            .tint(.blue)
-            .accessibilityIdentifier("settings.keepBakedFramesToggle")
-            Text("Saves each scene's baked frames so playback is ready the next time you open it. "
+            .foregroundColor(.white)
+            Picker("Keep Baked Frames", selection: $canvasManager.keptFrames) {
+                Text("Off").tag(KeptFrames.off)
+                Text("Previews").tag(KeptFrames.previews)
+                Text("All Frames").tag(KeptFrames.allFrames)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.keptFramesPicker")
+            Text("Previews keep a small copy of each scene's frames so its folder's film plays straight away. "
+                 + "All Frames also keeps every frame at full size so playback is ready the next time you open it. "
                  + "They are kept inside each scene, so they use disk space and travel with it when you "
                  + "share, duplicate or back it up, and they are removed when you turn this off.")
                 .font(.caption)

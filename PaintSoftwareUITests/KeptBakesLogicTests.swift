@@ -137,11 +137,24 @@ final class KeptBakesLogicTests: XCTestCase {
         XCTAssertFalse(hasBakes(live), "off: stripped from every package at launch")
     }
 
-    func testTheSettingDefaultsOffAndPersists() {
+    /// **Keep Baked Frames has three options, Previews by default** (owner ruling Q7, FILM_AND_SOUND §8: *"a third
+    /// option, on for default"*): full frames stay off until chosen (Q2), a choice persists, and the on/off an older
+    /// build stored is read once — on was All Frames, off is the default.
+    func testTheSettingDefaultsToPreviewsAndPersistsAndReadsTheOldSwitch() {
         let suite = UserDefaults(suiteName: "KeptBakesLogicTests-" + UUID().uuidString)!
         let settings = AppSettings(defaults: suite)
-        XCTAssertFalse(settings.keepBakedFrames, "default off (owner ruling Q2)")
-        settings.keepBakedFrames = true
+        XCTAssertEqual(settings.keptFrames, .previews, "default: previews on (Q7), full frames off (Q2)")
+        XCTAssertFalse(settings.keepBakedFrames)
+        settings.keptFrames = .allFrames
+        XCTAssertEqual(AppSettings(defaults: suite).keptFrames, .allFrames)
         XCTAssertTrue(AppSettings(defaults: suite).keepBakedFrames)
+        settings.keptFrames = .off
+        XCTAssertEqual(AppSettings(defaults: suite).keptFrames, .off)
+
+        let old = UserDefaults(suiteName: "KeptBakesLogicTests-old-" + UUID().uuidString)!
+        old.set(true, forKey: AppSettings.Key.keepBakedFrames)
+        XCTAssertEqual(AppSettings(defaults: old).keptFrames, .allFrames, "an older build's on is All Frames")
+        old.set(false, forKey: AppSettings.Key.keepBakedFrames)
+        XCTAssertEqual(AppSettings(defaults: old).keptFrames, .previews, "an older build's off is the default")
     }
 }

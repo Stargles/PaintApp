@@ -424,6 +424,9 @@ enum ProjectStore {
         /// The baked frames this save keeps for the next launch (`KeptBakes`), frozen with the scene;
         /// nil unless the artist asked for kept frames.
         let keptBakes: KeptBakeSnapshot?
+        /// What this save writes of the shot's preview (`ShotPreviews`), frozen with the scene; nil when the
+        /// artist turned Keep Baked Frames off or nothing was baked.
+        let previews: ShotPreviewSnapshot?
 
         /// The box the gallery tile fits into — the composite's size hint *and* the renderer's
         /// target, deliberately one constant so the two cannot drift apart. Named rather than
@@ -539,6 +542,7 @@ enum ProjectStore {
                                                             includeBackground: true,
                                                             sizing: .fitting(Self.thumbnailBounds))
             keptBakes = canvasManager.keptBakeSnapshot()
+            previews = canvasManager.shotPreviewSnapshot()
         }
 
         /// The gallery tile, resolved from `thumbnailRecipe` — pure, and called on `saveQueue`.
@@ -884,6 +888,8 @@ enum ProjectStore {
                 if let landed, landed != url, decision != .writeAside {
                     canvasManager.projectURL = landed
                 }
+                // A render of this shot's preview from before this save is stale now (`ShotPreviewRenderer`).
+                if let landed, decision != .writeAside { ShotPreviewRenderer.shared.shotChanged(landed) }
                 completion?(landed)
                 if backgroundTask != .invalid {
                     UIApplication.shared.endBackgroundTask(backgroundTask)
@@ -1039,6 +1045,11 @@ enum ProjectStore {
             return nil
         }
 
+        // The live package's preview goes with the save (`ShotPreviews.handOver`): into the staged package when this
+        // save writes one (it reuses what the session already cut), else deleted — the new manifest is a new token, so
+        // it is stale from here on and no restore point should carry it. After the validate, which knows nothing of it.
+        if destination == .liveProject { ShotPreviews.handOver(from: url, to: stageURL, carry: snapshot.previews != nil) }
+
         /// Stash the live package as an autosave restore point, then swap in the new one, returning
         /// where it landed. A version slot skips the stash: it is a name nothing occupies, and the
         /// live package — which is the damaged original the artist has not yet ruled on — is
@@ -1152,6 +1163,10 @@ enum ProjectStore {
             KeptBakes.promote(kept.frames, playhead: kept.playhead,
                               root: KeptBakes.root(package: landed, renderResolution: kept.renderResolution),
                               token: token, limit: kept.limit)
+        }
+        // The shot's preview for the film (`ShotPreviews`): cut from the same clean frames, as R3 work after the landing.
+        if destination == .liveProject, let previews = snapshot.previews, let token = KeptBakes.token(ofPackageAt: landed) {
+            ShotPreviewWriter.submit(previews, package: landed, token: token, projectID: snapshot.projectID)
         }
         ProjectBackupManager.pruneBackups(forProjectID: snapshot.projectID)
         return landed
@@ -1947,6 +1962,37 @@ enum ProjectStore {
         }
     }
 
+    /// **A package decoded for a headless render** (`HeadlessShotBake`, FILM_AND_SOUND §4.1): what
+    /// `loadInBackground` decodes, made on the calling thread — an R3 job's — instead of `loadQueue`, so the
+    /// scheduler sees it and parks the job around it. Handed to `assembleHeadless` on the main actor.
+    struct HeadlessDecode: @unchecked Sendable {
+        fileprivate let manifest: ProjectManifest
+        fileprivate let decoded: DecodedCels
+        let url: URL
+        let started: CFAbsoluteTime
+
+        /// Level 0's size of the canvas the package holds, in pixels.
+        var canvasPixels: Int { Int(manifest.canvasWidth) * Int(manifest.canvasHeight) }
+    }
+
+    /// Reads `url`'s manifest and decodes its cels on the calling thread. Nil when either fails.
+    nonisolated static func decodeHeadless(from url: URL) -> HeadlessDecode? {
+        let started = CFAbsoluteTimeGetCurrent()
+        guard let manifest = loadManifest(at: url) else { return nil }
+        let canvasSize = CGSize(width: manifest.canvasWidth, height: manifest.canvasHeight)
+        guard let decoded = decodeCels(manifest: manifest, projectURL: url, canvasSize: canvasSize,
+                                       residency: .shared) else { return nil }
+        return HeadlessDecode(manifest: manifest, decoded: decoded, url: url, started: started)
+    }
+
+    /// The manager for a headless render: `loadInBackground`'s assembly, with no thumbnail backfill (nothing will
+    /// show it) and no rename pin (the artist has not opened it).
+    @MainActor
+    static func assembleHeadless(_ load: HeadlessDecode) -> CanvasManager? {
+        assemble(manifest: load.manifest, decoded: load.decoded, url: load.url, startedAt: load.started,
+                 generatingThumbnails: false)
+    }
+
     /// Hands one value from the queue that made it to the actor that will own it.
     ///
     /// `Cel` holds editable texture/vector identities whose thread-safety is their owners' business.
@@ -2039,7 +2085,7 @@ enum ProjectStore {
 
     /// What `decodeCels` hands back: the cels, what the decode could not read, and which thread asked
     /// for them.
-    private struct DecodedCels {
+    fileprivate struct DecodedCels {
         let celsByLayer: [[Cel]]
         /// The load's own account of what it dropped, per layer. Empty on every ordinary open. This is
         /// the value that used to die in `report(_:cel:file:)` as a log line — see `ProjectLoadDamage`

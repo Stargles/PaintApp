@@ -43,6 +43,7 @@ nonisolated struct AppSettings: @unchecked Sendable {
         static let pencilOnlyDrawing = "paintapp.pencilOnlyDrawing"
         static let renderResolution = "paintapp.renderResolution"
         static let keepBakedFrames = "paintapp.keepBakedFrames"
+        static let keptFrames = "paintapp.keptFrames"
         static let lastStreamHost = "streamScreen.lastHost"
         static let lastStreamPort = "streamScreen.lastPort"
         static let projectsFolderBookmark = "PaintApp.projectLocation.bookmark"
@@ -81,14 +82,23 @@ nonisolated struct AppSettings: @unchecked Sendable {
         nonmutating set { defaults.set(newValue.rawValue, forKey: Key.renderResolution) }
     }
 
-    /// **Keep baked frames between launches** — whether a scene's baked frames outlive the launch
-    /// (`KeptBakes`). Off until chosen: the bake is a cache the app empties at every launch, and a
-    /// kept one costs the artist disk they did not ask to spend. About the artist's storage, not any
-    /// one drawing, so it is here and not in a manifest.
-    var keepBakedFrames: Bool {
-        get { defaults.bool(forKey: Key.keepBakedFrames) }
-        nonmutating set { defaults.set(newValue, forKey: Key.keepBakedFrames) }
+    /// **Keep Baked Frames** — what a save keeps of a scene's bake for later (`KeptFrames`). *Previews* until chosen
+    /// (owner ruling Q7, FILM_AND_SOUND §8: *"It could just be a third option, on for default"*). A build that stored
+    /// the old on/off answers it once: on was *All Frames*; off, or never chosen, is the default. About the artist's
+    /// storage, not any one drawing, so it is here and not in a manifest.
+    var keptFrames: KeptFrames {
+        get {
+            if let raw = defaults.string(forKey: Key.keptFrames), let mode = KeptFrames(rawValue: raw) { return mode }
+            return defaults.bool(forKey: Key.keepBakedFrames) ? .allFrames : .previews
+        }
+        nonmutating set {
+            defaults.set(newValue.rawValue, forKey: Key.keptFrames)
+            defaults.removeObject(forKey: Key.keepBakedFrames)
+        }
     }
+
+    /// Whether a scene's full baked frames outlive the launch (`KeptBakes`): *All Frames*.
+    var keepBakedFrames: Bool { keptFrames == .allFrames }
 
     /// The app signature (version + build + binary date) seen at the previous launch — bookkeeping
     /// for `ProjectBackupManager`'s update snapshot, not an option.
@@ -181,7 +191,7 @@ nonisolated struct AppSettings: @unchecked Sendable {
     func forgetIfRequested(arguments: [String] = ProcessInfo.processInfo.arguments) {
         #if targetEnvironment(simulator)
         if arguments.contains("-resetEditorPreferences") || arguments.contains("-resetGallery") {
-            for key in [Key.pencilOnlyDrawing, Key.renderResolution, Key.keepBakedFrames, Key.lastStreamHost,
+            for key in [Key.pencilOnlyDrawing, Key.renderResolution, Key.keepBakedFrames, Key.keptFrames, Key.lastStreamHost,
                         Key.lastStreamPort, Key.galleryFolder] {
                 defaults.removeObject(forKey: key)
             }
@@ -221,7 +231,7 @@ final class AppSettingsKeeper {
         changes.removeAll()
         manager.pencilOnlyDrawing = settings.pencilOnlyDrawing
         manager.renderResolution = settings.renderResolution
-        manager.keepsBakedFrames = settings.keepBakedFrames
+        manager.keptFrames = settings.keptFrames
         let settings = self.settings
         manager.$pencilOnlyDrawing.dropFirst().removeDuplicates()
             .sink { settings.pencilOnlyDrawing = $0 }
@@ -229,8 +239,21 @@ final class AppSettingsKeeper {
         manager.$renderResolution.dropFirst().removeDuplicates()
             .sink { settings.renderResolution = $0 }
             .store(in: &changes)
-        manager.$keepsBakedFrames.dropFirst().removeDuplicates()
-            .sink { settings.keepBakedFrames = $0 }
+        manager.$keptFrames.dropFirst().removeDuplicates()
+            .sink { settings.keptFrames = $0 }
             .store(in: &changes)
     }
+}
+
+/// **What a save keeps of a scene's bake** — the *Keep Baked Frames* setting's three options (owner ruling Q7).
+nonisolated enum KeptFrames: String, CaseIterable, Sendable {
+    /// Nothing: the bake is a cache emptied at every launch, and no shot keeps a preview.
+    case off
+    /// **The default**: every shot keeps a small preview of its frames for the film (`ShotPreviews`).
+    case previews
+    /// The previews, and every frame at full size for the next open (`KeptBakes`).
+    case allFrames
+
+    var keepsPreviews: Bool { self != .off }
+    var keepsFullFrames: Bool { self == .allFrames }
 }
