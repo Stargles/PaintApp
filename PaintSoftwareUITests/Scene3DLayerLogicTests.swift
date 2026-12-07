@@ -232,6 +232,40 @@ final class Scene3DLayerLogicTests: XCTestCase {
         XCTAssertEqual(pictures.renders, 1)
     }
 
+    // MARK: - For the owner
+
+    /// **The look, for the owner to confirm (§13 Q1/Q2)** — the default figure, Shaded, and the same figure with
+    /// toon and outline on, rendered by the job the leaf draws from at a 1080 × 810 canvas, 2 px a point, on
+    /// white paper. The switches have no control until A3, so this is where the second picture comes from.
+    /// Kept as attachments; `xcrun xcresulttool export attachments` pulls them.
+    func testTheOwnersLookSheet() throws {
+        let size = Engine3D.CanvasSize(width: 1080, height: 810)
+        var toon = Scene3DLayer.standingFigure(canvas: size)
+        toon.figures[0].toon = true
+        toon.figures[0].outline = true
+        for (name, scene) in [("A1-3D-figure-shaded-render-1080x810", Scene3DLayer.standingFigure(canvas: size)),
+                              ("A1-3D-figure-toon-outline-render-1080x810", toon)] {
+            let request = Scene3DRenderJob.Request(scene: scene, frame: 0, canvas: size, pixelsPerPoint: 2)
+            let picture = try Scene3DRenderJob.run(request, checkpoint: {})
+            let figure = try XCTUnwrap(Scene3DPictures.image(width: picture.width, height: picture.height,
+                                                             bytes: Data(picture.bytes)))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let paper = UIGraphicsImageRenderer(size: CGSize(width: picture.width, height: picture.height),
+                                                format: format).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+                UIImage(cgImage: figure).draw(in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+            }
+            let attachment = XCTAttachment(data: try XCTUnwrap(paper.pngData()), uniformTypeIdentifier: "public.png")
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCTAssertGreaterThan(stride(from: 3, to: picture.bytes.count, by: 4).filter { picture.bytes[$0] > 0 }.count,
+                                 1000, "\(name): the figure is drawn")
+        }
+    }
+
     // MARK: - The leaf
 
     /// **The figure reaches the composite through the ordinary leaf** — not elided for holding no pixels — and

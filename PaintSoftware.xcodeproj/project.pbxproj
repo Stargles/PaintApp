@@ -629,6 +629,7 @@
 		81FE5D99CC9C449D93E548A8 /* PaintSoftware/Engine3D/Core/Rig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA20C6A9E9F4AF68B430E90 /* PaintSoftware/Engine3D/Core/Rig.swift */; };
 		02F06DD29D234502ADCCF60F /* Engine3DCPURendererLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD71E9D04464A8CB66A0DF0 /* Engine3DCPURendererLogicTests.swift */; };
 		EBD0B08AEF7F4E2AA8E973DA /* MannequinLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */; };
+		B4B615EB4A3B6F29A8FE9688 /* Scene3DLayerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3646255BFE06E3E2228BB3F0 /* Scene3DLayerUITests.swift */; };
 		634420A7237CD44DA7E941E3 /* Scene3DLayerLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */; };
 		CFEA017748D24ABEB4F63D96 /* HandLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A74359CF6D646A7B4257692 /* HandLogicTests.swift */; };
 		D319DB8B89D33EEF59245F8C /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C962BDBC086568B26F122CE /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift */; };
@@ -1513,6 +1514,7 @@
 		4EA20C6A9E9F4AF68B430E90 /* PaintSoftware/Engine3D/Core/Rig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Core/Rig.swift; sourceTree = "<group>"; };
 		BCD71E9D04464A8CB66A0DF0 /* Engine3DCPURendererLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine3DCPURendererLogicTests.swift; sourceTree = "<group>"; };
 		D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MannequinLogicTests.swift; sourceTree = "<group>"; };
+		3646255BFE06E3E2228BB3F0 /* Scene3DLayerUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DLayerUITests.swift; sourceTree = "<group>"; };
 		991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scene3DLayerLogicTests.swift; sourceTree = "<group>"; };
 		7A74359CF6D646A7B4257692 /* HandLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HandLogicTests.swift; sourceTree = "<group>"; };
 		3C962BDBC086568B26F122CE /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine3D/Content/Hand/HandFit.swift; sourceTree = "<group>"; };
@@ -2205,6 +2207,7 @@
 				BCD71E9D04464A8CB66A0DF0 /* Engine3DCPURendererLogicTests.swift */,
 				8930D15507863045E8A5D19E /* Engine3DMetalRendererLogicTests.swift */,
 				D4166E5F2D2B453C8E022A66 /* MannequinLogicTests.swift */,
+				3646255BFE06E3E2228BB3F0 /* Scene3DLayerUITests.swift */,
 				991581A146D547EE99CE4B90 /* Scene3DLayerLogicTests.swift */,
 				7A74359CF6D646A7B4257692 /* HandLogicTests.swift */,
 				670E617BF18FC621E764BC7A /* HandFitLogicTests.swift */,
@@ -3642,6 +3645,7 @@
 				81FE5D99CC9C449D93E548A8 /* PaintSoftware/Engine3D/Core/Rig.swift in Sources */,
 				02F06DD29D234502ADCCF60F /* Engine3DCPURendererLogicTests.swift in Sources */,
 				EBD0B08AEF7F4E2AA8E973DA /* MannequinLogicTests.swift in Sources */,
+				B4B615EB4A3B6F29A8FE9688 /* Scene3DLayerUITests.swift in Sources */,
 				634420A7237CD44DA7E941E3 /* Scene3DLayerLogicTests.swift in Sources */,
 				CFEA017748D24ABEB4F63D96 /* HandLogicTests.swift in Sources */,
 				D319DB8B89D33EEF59245F8C /* PaintSoftware/Engine3D/Content/Hand/HandFit.swift in Sources */,
