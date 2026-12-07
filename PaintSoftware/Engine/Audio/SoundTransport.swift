@@ -56,7 +56,7 @@ final class SoundTransport {
     }
 
     var onEvent: ((Event) -> Void)?
-    /// Where a clip's file is. F4a points it at the package's `audio/` folder.
+    /// Where a clip's file is: the package's `audio/` folder, or an import's staged copy (`CanvasManager.soundFileURL`).
     var resolveAsset: (SoundAssetID) -> URL? = { _ in nil }
 
     /// How far ahead a cue made while the device runs is placed: the device may mix a block or two before it
@@ -144,6 +144,9 @@ final class SoundTransport {
         guard let device, let presented = output?.presentedSampleTime else { return nil }
         return device.anchor + Double(presented) / Double(device.format.sampleRate)
     }
+
+    /// Samples the device has presented since it started, or nil while it is not running.
+    var presentedSamples: Int64? { device == nil ? nil : output?.presentedSampleTime }
 
     /// The device's reported output latency while it plays — for the recorder (F7).
     var outputLatency: Double? { device == nil ? nil : output?.outputLatency }

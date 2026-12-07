@@ -2,7 +2,8 @@
 """
 recording-scene.py — print what an in-app recording says the scene was: the build and machine, then every
 layer-stack snapshot as a table (a `+` marks a row that changed since the last snapshot), the editor, the
-canvas presentation, each vector layer's element counts per cel, the timeline's baked-frame bar, the loop and
+canvas presentation, the sound rows (each track's level, mute and solo, each clip's file, frame, crop, gain
+and fades), each vector layer's element counts per cel, the timeline's baked-frame bar, the loop and
 Move selection, the undo and redo stacks, notices and memory refusals, in time order. A recording from before the scene was
 recorded says so.
 
@@ -50,6 +51,26 @@ def row(layer):
     cels = layer.get("cels")
     parts.append(f'cels={cels.get("$count", "?") if isinstance(cels, dict) else "?"}')
     return "  ".join(str(p) for p in parts)
+
+
+def seconds(t):
+    """A recorded `SourceTime` ({value, timescale}) as a number."""
+    return t["value"] / t["timescale"] if isinstance(t, dict) and t.get("timescale") else t
+
+
+def sound_lines(tracks):
+    """The sound rows (FILM_AND_SOUND.md §2.6): one line per track, one per clip under it."""
+    lines = []
+    for track in tracks or []:
+        flags = (" MUTED" if track.get("isMuted") else "") + (" SOLO" if track.get("isSolo") else "")
+        lines.append(f'sound {track.get("name")!r} vol={track.get("volume", 0):g}dB{flags} clips={len(track.get("clips", []))}')
+        for clip in track.get("clips", []):
+            asset = clip.get("asset")
+            name = asset.get("fileName") if isinstance(asset, dict) else asset
+            lines.append(f'    clip frame={seconds(clip.get("start")):g} file={name} '
+                         f'in={seconds(clip.get("sourceIn")):g}s out={seconds(clip.get("sourceOut")):g}s '
+                         f'gain={clip.get("gain", 0):g}dB fades={seconds(clip.get("fadeIn")):g}/{seconds(clip.get("fadeOut")):g}s')
+    return lines
 
 
 def mib(n):
@@ -138,6 +159,7 @@ def main():
     if not any(e.get("event") == "scene" for e in events):
         print("no scene snapshots: this recording predates the scene being recorded")
     last_rows = None
+    last_sound = None
     names = {}
     last_undo = {}
     for e in events:
@@ -149,9 +171,13 @@ def main():
                   f" folders={len(e['folders'])} project={e['project']!r} canvas={e['canvasSize']}")
             for line in rows:
                 print(("  + " if last_rows is not None and line not in last_rows else "    ") + line)
+            sound = sound_lines(e.get("soundTracks"))
+            for line in sound:
+                print(("  + " if last_sound is not None and line not in last_sound else "    ") + line)
             if full:
                 print(json.dumps(e["layers"], indent=1))
             last_rows = rows
+            last_sound = sound
         elif kind == "editor":
             s = e["state"]
             print(f"[{t:>8}s] editor frame={s['currentFrame']} layer={str(s['selectedLayerID'])[:8]} "

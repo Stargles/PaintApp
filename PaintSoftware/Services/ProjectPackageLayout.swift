@@ -69,6 +69,9 @@ nonisolated enum ProjectPackageLayout {
         case placedImage
         /// An imported clip, copied whole (VIDEO.md §6). Its name also lives inside the payload.
         case video
+        /// A sound file the document's sound rows play, copied whole (FILM_AND_SOUND.md §2.6). Its name is a
+        /// clip's `SoundAssetID`, held by `ProjectManifest.soundTracks`.
+        case sound
 
         /// Where **this** build writes it.
         var directory: String {
@@ -76,6 +79,7 @@ nonisolated enum ProjectPackageLayout {
             case .drawing, .animation, .interpolation: return "drawings"
             case .raster, .baked, .placedImage:        return "images"
             case .video:                               return "videos"
+            case .sound:                               return "audio"
             }
         }
 
@@ -192,7 +196,7 @@ nonisolated enum ProjectPackageLayout {
     }
 
     /// Every directory this type can create inside a package, named once rather than as a literal
-    /// list — `drawings`, `images`, `videos`. `brushes/` is not one of them: it belongs to
+    /// list — `drawings`, `images`, `videos`, `audio`. `brushes/` is not one of them: it belongs to
     /// `ProjectStore.copyCustomBrushTexturesIntoProject`, which already refuses to create it empty.
     static var contentDirectories: [String] { Set(Role.allCases.map(\.directory)).sorted() }
 

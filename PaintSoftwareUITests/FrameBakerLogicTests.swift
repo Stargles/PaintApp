@@ -780,6 +780,36 @@ final class FrameBakerLogicTests: XCTestCase {
         XCTAssertEqual(fileCount(), 20, "Ten new files beside the ten the first pass wrote.")
     }
 
+    /// **A sound edit dirties no frame** — FILM_AND_SOUND.md §2.6 and §7 risk 7, F4a's pin. Sound reaches no
+    /// pixel, so importing a clip, changing its level, muting its track and undoing the import must leave every
+    /// baked frame clean; otherwise every volume nudge would re-bake the whole shot. The edits go through the
+    /// artist's own verbs (`placeImportedSound`, undo), and a fake device and decoder keep the test silent.
+    func testASoundEditDirtiesNoFrame() throws {
+        let manager = perFrameDocument(frames: 10)
+        manager.sound = SoundTransport(makeOutput: { FakeSoundOutput(format: SoundFormat(sampleRate: 48_000, channels: 2),
+                                                                     maximumFramesPerRender: 512) },
+                                       decoder: FakeSoundDecoder(files: [:]),
+                                       scheduler: Scheduler(executor: VirtualExecutor(),
+                                                            machine: VirtualExecutor.Machine(fastCores: 2, efficientCores: 4)))
+        let baker = makeBaker(manager)
+        baker.noteDocumentChanged()
+        drain(baker)
+        XCTAssertEqual(pending(baker, manager), [])
+
+        let staged = SoundImport.Staged(asset: SoundAssetID("bang.wav"), file: URL(fileURLWithPath: "/nonexistent/bang.wav"),
+                                        duration: SourceTime(value: 2, timescale: 1))
+        XCTAssertTrue(manager.placeImportedSound(staged, at: 3))
+        XCTAssertEqual(manager.soundTracks.count, 1, "PREMISE: the import placed a track")
+        XCTAssertFalse(baker.syncDirty(), "an imported sound marks nothing")
+        manager.soundTracks[0].clips[0].gain = -12
+        manager.soundTracks[0].isMuted = true
+        XCTAssertFalse(baker.syncDirty(), "a level and a mute mark nothing")
+        manager.undo()
+        XCTAssertEqual(manager.soundTracks, [], "PREMISE: undo took the import back")
+        XCTAssertFalse(baker.syncDirty(), "undoing an import marks nothing")
+        XCTAssertEqual(pending(baker, manager), [], "every frame stays baked")
+    }
+
     /// **The gap a single probe frame cannot see, and the field that closes it.**
     ///
     /// `StructuralStamp` reads `renderTree(atFrame: 0)` — one probe frame, fixed so that scrubbing

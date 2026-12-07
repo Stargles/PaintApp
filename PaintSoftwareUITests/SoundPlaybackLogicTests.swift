@@ -29,7 +29,7 @@ final class SoundPlaybackLogicTests: XCTestCase {
                                        decoder: decoder,
                                        scheduler: Scheduler(executor: executor,
                                                             machine: VirtualExecutor.Machine(fastCores: 2, efficientCores: 4)))
-        manager.soundAssetURL = { [file] _ in file }
+        manager.adoptSoundFile(file, as: SoundAssetID("music.wav"))
         if !silent {
             manager.soundTracks = [SoundTrack(name: "Music", clips: [
                 SoundClip(asset: SoundAssetID("music.wav"), start: SourceTime(value: 10, timescale: 1),
@@ -187,7 +187,6 @@ final class SoundPlaybackLogicTests: XCTestCase {
 
     func testSoundThatCannotPlayIsSaidAndThePictureGoesOn() {
         let manager = manager()
-        manager.soundAssetURL = { _ in nil }
         manager.soundTracks = [SoundTrack(name: "Lost", clips: [
             SoundClip(asset: SoundAssetID("lost.wav"), start: .zero, sourceIn: .zero, sourceOut: SourceTime(value: 1, timescale: 1))])]
         manager.currentFrame = 0

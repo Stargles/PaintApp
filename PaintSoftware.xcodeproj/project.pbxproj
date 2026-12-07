@@ -23,7 +23,9 @@
 		4EAC78B95000EB1A03C346F8 /* PaintSoftware/Engine/Audio/SoundCue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95E1EBE775CF5DC205B5740 /* PaintSoftware/Engine/Audio/SoundCue.swift */; };
 		47B63DE72D01A6DF03DB6EFD /* PaintSoftware/Engine/Audio/SoundDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CCC91AE3A5AFFFBE359C07 /* PaintSoftware/Engine/Audio/SoundDeck.swift */; };
 		E12C0C53E06B81EA85CD6C79 /* PaintSoftware/Engine/Audio/SoundTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5832F50B76C3F339B33E652A /* PaintSoftware/Engine/Audio/SoundTransport.swift */; };
+		E7FF3DBA4DBA9721A53F4CCA /* PaintSoftware/Engine/Audio/SoundImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 634CEA1B0E6DF5E31ECB9A6A /* PaintSoftware/Engine/Audio/SoundImport.swift */; };
 		BA81C3659FB31B9206011273 /* SoundCueLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4049F6E0C94B6C33119FA47 /* SoundCueLogicTests.swift */; };
+		435D27583CAF3FF88016D521 /* SoundDocumentLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCF51BABCDE53D1528B1603A /* SoundDocumentLogicTests.swift */; };
 		4065588AEE7E90FDF0F3526C /* SoundTransportLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 524CCD6F2669D22F6F2848C1 /* SoundTransportLogicTests.swift */; };
 		6F140F24A89E04B7E8F01FAD /* SoundPlaybackLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8D239D5D6B1C13A66D85898 /* SoundPlaybackLogicTests.swift */; };
 		F63DFF2C199F2FFAC00DD9D5 /* PaintSoftware/Engine/Audio/SoundMixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AED340716A6A759AE8C42F8 /* PaintSoftware/Engine/Audio/SoundMixer.swift */; };
@@ -656,6 +658,7 @@
 		4582D650EB23466E6340EAB4 /* IdleLayerPicturesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C320AC495DA0751685495FE2 /* IdleLayerPicturesUITests.swift */; };
 		D12AA59F46E284E2A679B3D9 /* EraserFeedbackUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D83C539E6FAB52D12AA59F /* EraserFeedbackUITests.swift */; };
 		F85FE88C3487DB48185F90E5 /* PlaybackSurfaceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C39255F85FE88C3487DB48 /* PlaybackSurfaceUITests.swift */; };
+		ED28BC4DECDD07993E0A938B /* SoundImportUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44AD067C8A30709BCD754307 /* SoundImportUITests.swift */; };
 		3DCC23E1289D7D9646548D5B /* InteractionHitchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4487FF113DCC23E1289D7D96 /* InteractionHitchUITests.swift */; };
 		3369ACE4FD0BEF91119E39F0 /* InkContinuityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDF15D45189B6B4F69D0CC11 /* InkContinuityUITests.swift */; };
 		A82AD247ED536B15643F40E7 /* FillRefusalNoticeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72AD247ED536B15643F40E7 /* FillRefusalNoticeUITests.swift */; };
@@ -892,7 +895,9 @@
 		A95E1EBE775CF5DC205B5740 /* PaintSoftware/Engine/Audio/SoundCue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundCue.swift; sourceTree = "<group>"; };
 		A7CCC91AE3A5AFFFBE359C07 /* PaintSoftware/Engine/Audio/SoundDeck.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundDeck.swift; sourceTree = "<group>"; };
 		5832F50B76C3F339B33E652A /* PaintSoftware/Engine/Audio/SoundTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundTransport.swift; sourceTree = "<group>"; };
+		634CEA1B0E6DF5E31ECB9A6A /* PaintSoftware/Engine/Audio/SoundImport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundImport.swift; sourceTree = "<group>"; };
 		A4049F6E0C94B6C33119FA47 /* SoundCueLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundCueLogicTests.swift; sourceTree = "<group>"; };
+		FCF51BABCDE53D1528B1603A /* SoundDocumentLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundDocumentLogicTests.swift; sourceTree = "<group>"; };
 		524CCD6F2669D22F6F2848C1 /* SoundTransportLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundTransportLogicTests.swift; sourceTree = "<group>"; };
 		F8D239D5D6B1C13A66D85898 /* SoundPlaybackLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundPlaybackLogicTests.swift; sourceTree = "<group>"; };
 		3AED340716A6A759AE8C42F8 /* PaintSoftware/Engine/Audio/SoundMixer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Audio/SoundMixer.swift; sourceTree = "<group>"; };
@@ -1528,6 +1533,7 @@
 		C320AC495DA0751685495FE2 /* IdleLayerPicturesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdleLayerPicturesUITests.swift; sourceTree = "<group>"; };
 		A9D83C539E6FAB52D12AA59F /* EraserFeedbackUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EraserFeedbackUITests.swift; sourceTree = "<group>"; };
 		E0C39255F85FE88C3487DB48 /* PlaybackSurfaceUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaybackSurfaceUITests.swift; sourceTree = "<group>"; };
+		44AD067C8A30709BCD754307 /* SoundImportUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundImportUITests.swift; sourceTree = "<group>"; };
 		4487FF113DCC23E1289D7D96 /* InteractionHitchUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InteractionHitchUITests.swift; sourceTree = "<group>"; };
 		CDF15D45189B6B4F69D0CC11 /* InkContinuityUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InkContinuityUITests.swift; sourceTree = "<group>"; };
 		A72AD247ED536B15643F40E7 /* FillRefusalNoticeUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FillRefusalNoticeUITests.swift; sourceTree = "<group>"; };
@@ -1812,6 +1818,7 @@
 				C9AD58E34ED0AAF7EDBAE565 /* SoundClipLogicTests.swift */,
 				E020F7956E41CEE104C27A27 /* SoundMixerLogicTests.swift */,
 				A4049F6E0C94B6C33119FA47 /* SoundCueLogicTests.swift */,
+				FCF51BABCDE53D1528B1603A /* SoundDocumentLogicTests.swift */,
 				524CCD6F2669D22F6F2848C1 /* SoundTransportLogicTests.swift */,
 				F8D239D5D6B1C13A66D85898 /* SoundPlaybackLogicTests.swift */,
 				F788D78F3BBD5E2618CC5A1B /* SoundRingLogicTests.swift */,
@@ -1851,6 +1858,7 @@
 				C320AC495DA0751685495FE2 /* IdleLayerPicturesUITests.swift */,
 				A9D83C539E6FAB52D12AA59F /* EraserFeedbackUITests.swift */,
 				E0C39255F85FE88C3487DB48 /* PlaybackSurfaceUITests.swift */,
+				44AD067C8A30709BCD754307 /* SoundImportUITests.swift */,
 				4487FF113DCC23E1289D7D96 /* InteractionHitchUITests.swift */,
 				CDF15D45189B6B4F69D0CC11 /* InkContinuityUITests.swift */,
 				A72AD247ED536B15643F40E7 /* FillRefusalNoticeUITests.swift */,
@@ -2286,6 +2294,7 @@
 				A95E1EBE775CF5DC205B5740 /* PaintSoftware/Engine/Audio/SoundCue.swift */,
 				A7CCC91AE3A5AFFFBE359C07 /* PaintSoftware/Engine/Audio/SoundDeck.swift */,
 				5832F50B76C3F339B33E652A /* PaintSoftware/Engine/Audio/SoundTransport.swift */,
+				634CEA1B0E6DF5E31ECB9A6A /* PaintSoftware/Engine/Audio/SoundImport.swift */,
 				3AED340716A6A759AE8C42F8 /* PaintSoftware/Engine/Audio/SoundMixer.swift */,
 				206D4010693B66F7D7456C7F /* PaintSoftware/Engine/Audio/SoundPeaks.swift */,
 				C38409EBF36EA6F47424F675 /* PaintSoftware/Engine/Audio/SoundDecodePlanner.swift */,
@@ -2849,7 +2858,9 @@
 				4EAC78B95000EB1A03C346F8 /* PaintSoftware/Engine/Audio/SoundCue.swift in Sources */,
 				47B63DE72D01A6DF03DB6EFD /* PaintSoftware/Engine/Audio/SoundDeck.swift in Sources */,
 				E12C0C53E06B81EA85CD6C79 /* PaintSoftware/Engine/Audio/SoundTransport.swift in Sources */,
+				E7FF3DBA4DBA9721A53F4CCA /* PaintSoftware/Engine/Audio/SoundImport.swift in Sources */,
 				BA81C3659FB31B9206011273 /* SoundCueLogicTests.swift in Sources */,
+				435D27583CAF3FF88016D521 /* SoundDocumentLogicTests.swift in Sources */,
 				4065588AEE7E90FDF0F3526C /* SoundTransportLogicTests.swift in Sources */,
 				6F140F24A89E04B7E8F01FAD /* SoundPlaybackLogicTests.swift in Sources */,
 				AA909DD1DA8B57015F013AFE /* TileTestSupport.swift in Sources */,
@@ -2965,6 +2976,7 @@
 				4582D650EB23466E6340EAB4 /* IdleLayerPicturesUITests.swift in Sources */,
 				D12AA59F46E284E2A679B3D9 /* EraserFeedbackUITests.swift in Sources */,
 				F85FE88C3487DB48185F90E5 /* PlaybackSurfaceUITests.swift in Sources */,
+				ED28BC4DECDD07993E0A938B /* SoundImportUITests.swift in Sources */,
 				3DCC23E1289D7D9646548D5B /* InteractionHitchUITests.swift in Sources */,
 				3369ACE4FD0BEF91119E39F0 /* InkContinuityUITests.swift in Sources */,
 				A82AD247ED536B15643F40E7 /* FillRefusalNoticeUITests.swift in Sources */,

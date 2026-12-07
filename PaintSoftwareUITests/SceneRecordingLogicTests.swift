@@ -192,6 +192,17 @@ final class SceneRecordingLogicTests: XCTestCase {
         manager.interpolationGuides = [InterpolationGuide(
             keyA: [CelRef(layerID: manager.layers[0].id, celID: UUID())], keyC: [CelRef(layerID: manager.layers[0].id, celID: UUID())],
             points: [CGPoint(x: 10, y: 20), CGPoint(x: 40, y: 5), CGPoint(x: 70, y: 30)], times: [0, 0.25, 0.75])]
+        // The sound rows (F4a), every field off its default; a fake device and decoder, so nothing is played.
+        manager.sound = SoundTransport(makeOutput: { FakeSoundOutput(format: SoundFormat(sampleRate: 48_000, channels: 2),
+                                                                     maximumFramesPerRender: 512) },
+                                       decoder: FakeSoundDecoder(files: [:]),
+                                       scheduler: Scheduler(executor: VirtualExecutor(),
+                                                            machine: VirtualExecutor.Machine(fastCores: 2, efficientCores: 4)))
+        manager.soundTracks = [SoundTrack(name: "Dialogue", volume: -3, isMuted: true, isSolo: true, clips: [
+            SoundClip(asset: SoundAssetID("line.wav"), start: SourceTime(value: 37, timescale: 2),
+                      sourceIn: SourceTime(value: 1, timescale: 4), sourceOut: SourceTime(value: 3, timescale: 1),
+                      gain: -6, fadeIn: SourceTime(value: 1, timescale: 10), fadeOut: SourceTime(value: 1, timescale: 5),
+                      anchor: .attached(clip: UUID(), offset: SourceTime(value: 1, timescale: 3)))])]
         manager.canvasBackgroundColor = .orange
         manager.isCanvasBackgroundVisible = false
         manager.canvasPadding = 12
@@ -230,6 +241,8 @@ final class SceneRecordingLogicTests: XCTestCase {
         Model.flatten(json: scene["interpolationGuides"] as Any, "interpolationGuides", &actual)
         Model.flatten(manager.viewPresets, "viewPresets", &expected, &classes)
         Model.flatten(json: scene["viewPresets"] as Any, "viewPresets", &actual)
+        Model.flatten(manager.soundTracks, "soundTracks", &expected, &classes)
+        Model.flatten(json: scene["soundTracks"] as Any, "soundTracks", &actual)
 
         for layer in manager.layers {
             let table = try parse(try XCTUnwrap(events.first { $0.key == "celTable:" + layer.id.uuidString }))
@@ -254,7 +267,8 @@ final class SceneRecordingLogicTests: XCTestCase {
         for probe in ["layers[0].opacity", "layers[0].blendMode", "layers[0].alphaMask.sources[1].ink",
                       "layers[0].effect.blur.radius", "layers[0].effectTracks.blur.radius.keys[1].value",
                       "layers[0].transform.mode", "layers[0].fill.color.hex", "layers[0].parentFolderID",
-                      "folders[0].opacity", "folders[0].isIsolated", "folders[0].alphaMask.invert"] {
+                      "folders[0].opacity", "folders[0].isIsolated", "folders[0].alphaMask.invert",
+                      "soundTracks[0].clips[0].fadeOut", "soundTracks[0].isSolo"] {
             XCTAssertNotNil(actual[probe] ?? actual.first { $0.key.hasPrefix(probe) }?.value, "PREMISE: the fixture sets \(probe)")
         }
         XCTAssertGreaterThan(actual.count, 150, "a scene this full is hundreds of leaves")
@@ -278,7 +292,7 @@ final class SceneRecordingLogicTests: XCTestCase {
             "canvasPadding": "canvasPadding", "isPaddingOnTop": "isPaddingOnTop", "fps": "fps", "layers": "layers",
             "backgroundColor": "backgroundColor", "isBackgroundVisible": "isBackgroundVisible", "folders": "folders",
             "viewPresets": "viewPresets", "animationGroups": "animationGroups",
-            "interpolationGuides": "interpolationGuides"
+            "interpolationGuides": "interpolationGuides", "soundTracks": "soundTracks"
         ]
         let elsewhere: [String: String] = [
             "editorState": "the `editor` and `tools` events (EditorStateManifest, the manifest's own type)"

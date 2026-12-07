@@ -407,6 +407,10 @@ enum ProjectStore {
         let viewPresets: [ViewPresetManifest]
         let animationGroups: [AnimationGroup]
         let interpolationGuides: [InterpolationGuide]
+        /// The sound rows, and where each file they name is now — the live package's `audio/` or an import's
+        /// staged copy. `writePackage` copies every one into the staged package's `audio/` (FILM_AND_SOUND.md §2.6).
+        let soundTracks: [SoundTrack]
+        let soundFiles: [SoundAssetID: URL]
         let editorState: EditorStateManifest
         let layers: [LayerContent]
         /// The gallery tile's composite, **as a recipe rather than as pixels**. Minting it reads the
@@ -470,6 +474,8 @@ enum ProjectStore {
             }
             animationGroups = canvasManager.animationGroups
             interpolationGuides = canvasManager.interpolationGuides
+            soundTracks = canvasManager.soundTracks
+            soundFiles = canvasManager.soundFilesForSave()
             editorState = canvasManager.editorState
             let canvasSize = self.canvasSize
             layers = canvasManager.layers.map { layer in
@@ -1185,7 +1191,9 @@ enum ProjectStore {
                 }
             }
         }
+        if !snapshot.soundFiles.isEmpty { roles.insert(.sound) }
         try ProjectPackageLayout.createDirectories(roles, in: url)
+        try copySoundFiles(snapshot.soundFiles, into: url)
 
         var layerManifests: [LayerManifest] = []
 
@@ -1357,6 +1365,7 @@ enum ProjectStore {
             animationGroups: snapshot.animationGroups,
             interpolationGuides: snapshot.interpolationGuides,
             brushTableFileName: brushTableFileName,
+            soundTracks: snapshot.soundTracks,
             editorState: snapshot.editorState
         )
         // The manifest certifies a complete package. Omitting it on a failed sidecar lets the
@@ -1384,6 +1393,24 @@ enum ProjectStore {
         try ProjectPackageLayout.pruneEmptyContentDirectories(in: url)
 
         return (celWalkSeconds, ledgerEntries)
+    }
+
+    /// **The sound rows' files, copied whole into the staged package's `audio/`** — FILM_AND_SOUND.md §2.6,
+    /// `copyAsset`'s rule and its step-order argument: a file already in the live package is copied out of
+    /// it before the swap moves that package aside, and `copyItem` clones on APFS, so an unchanged recording
+    /// costs no second copy. A file that cannot be copied is logged and its clip kept (a video's rule): the
+    /// drawing is saved, and play says the file is missing rather than the save refusing the artist's work.
+    private static func copySoundFiles(_ files: [SoundAssetID: URL], into package: URL) throws {
+        let fm = FileManager.default
+        for (asset, source) in files.sorted(by: { $0.key.fileName < $1.key.fileName }) {
+            let destination = try ProjectPackageLayout.writeURL(named: asset.fileName, role: .sound, in: package)
+            guard !fm.fileExists(atPath: destination.path) else { continue }
+            do {
+                try fm.copyItem(at: source, to: destination)
+            } catch {
+                log.error("Copying sound \(asset.fileName, privacy: .public) from \(source.path, privacy: .public) failed, so the staged package will not contain it: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// What `writeCel` produces for one cel: the manifest row, and the ledger entry that lets the
@@ -2299,6 +2326,9 @@ enum ProjectStore {
         // The document-level group registry; empty for every project that never keyframed a Move.
         manager.animationGroups = manifest.animationGroups
         manager.interpolationGuides = manifest.interpolationGuides
+        // Each clip's file is read from this package's `audio/` (`CanvasManager.soundFileURL`, against
+        // `projectURL`, set above).
+        manager.soundTracks = manifest.soundTracks
 
         // Restore folders.
         manager.folders = manifest.folders.map { f in

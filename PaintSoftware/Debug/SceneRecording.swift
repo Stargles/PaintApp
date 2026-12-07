@@ -235,6 +235,8 @@ nonisolated struct SceneCapture: @unchecked Sendable {
     var currentLayerIndex: Int
     var animationGroups: [AnimationGroup]
     var interpolationGuides: [InterpolationGuide]
+    /// The sound rows (FILM_AND_SOUND.md §2.6) — clips, files, gains, fades, mute and solo, by reflection.
+    var soundTracks: [SoundTrack]
     var editor: EditorStateManifest
     var tools: SceneTools
     /// The two confirmation prompts the model holds (Merge Layers?, Bake?) — what the artist was asked.
@@ -317,6 +319,7 @@ nonisolated struct SceneCapture: @unchecked Sendable {
             ("activeViewPresetIndex", .int(activeViewPresetIndex)),
             ("animationGroups", .raw(SceneReflection.json(animationGroups))),
             ("interpolationGuides", .raw(SceneReflection.json(interpolationGuides))),
+            ("soundTracks", .raw(SceneReflection.json(soundTracks))),
             ("pendingMergeConfirmation", .raw(SceneReflection.json(pendingMergeConfirmation as Any))),
             ("pendingBake", .raw(SceneReflection.json(pendingBake as Any)))
         ]
@@ -565,7 +568,7 @@ extension CanvasManager {
             layers: layers, folders: folders, viewPresets: viewPresets,
             activeViewPresetIndex: activeViewPresetIndex, currentLayerIndex: currentLayerIndex,
             animationGroups: animationGroups, interpolationGuides: interpolationGuides,
-            editor: state, tools: state.tools,
+            soundTracks: soundTracks, editor: state, tools: state.tools,
             pendingMergeConfirmation: pendingMergeConfirmation, pendingBake: pendingBake,
             bake: recordedBakeBar(), selection: recordedSelection(), undo: history.stackSnapshot())
     }

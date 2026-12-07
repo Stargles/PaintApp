@@ -79,6 +79,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     /// Importing a video — VIDEO.md §2.1, its own vector layer. Distinct from `.insertImage`
     /// because it is what the history row says and a video is not a photo to the artist.
     case insertVideo
+    /// Add → Import Sound — FILM_AND_SOUND.md §3.2: a sound file placed on a track of its own at the playhead.
+    case importSound
     /// Actions → Stream Screen — STREAM.md §5.7, its own vector layer like a video.
     case insertStream
     /// Convert to Drawing on a stream cel — STREAM.md §2.4: the cel split at the frame and the stream on the
@@ -301,6 +303,7 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .moveToNewLayer: return "move to new layer"
         case .insertImage: return "insert image"
         case .insertVideo: return "insert video"
+        case .importSound: return "import sound"
         case .insertStream: return "stream screen"
         case .bakeStreamFrame: return "convert stream frame to drawing"
         case .retargetStream: return "change stream computer"

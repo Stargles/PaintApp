@@ -24,6 +24,7 @@ struct AddMenu: View {
     @State private var videoPickerItem: PhotosPickerItem?
     @State private var notice: String?
     @State private var showingStreamConnect = false
+    @State private var showingSoundPicker = false
 
     var body: some View {
         ScrollView {
@@ -65,6 +66,7 @@ struct AddMenu: View {
                 Task { await importVideo(newItem) }
             }
 
+            importSoundRow
             streamScreenRow
             addTextRow
 
@@ -221,6 +223,29 @@ struct AddMenu: View {
                 return
             }
             activePanel = .none
+        }
+    }
+
+    /// **Add → Import Sound** — FILM_AND_SOUND.md §3.2's first row: the iPad's Files picker (mp3, m4a/aac,
+    /// wav, aiff, caf — anything the system calls audio), and the file lands at the playhead on a sound track of
+    /// its own (`CanvasManager.importSound`). The panel stays open with a line saying so when the file will not
+    /// read as sound, as the video row's does.
+    private var importSoundRow: some View {
+        Button {
+            showingSoundPicker = true
+        } label: {
+            row(icon: "waveform", title: "Import Sound")
+        }
+        .accessibilityIdentifier("add.importSoundRow")
+        .fileImporter(isPresented: $showingSoundPicker, allowedContentTypes: [.audio]) { result in
+            guard case .success(let url) = result else { return }
+            // A Files URL is security-scoped: readable only between these two calls, which bracket the
+            // import's copy (it runs as a job, so access ends in its completion, not here).
+            let scoped = url.startAccessingSecurityScopedResource()
+            canvasManager.importSound(at: url) { landed in
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                if landed { activePanel = .none } else { notice = "That sound could not be read." }
+            }
         }
     }
 

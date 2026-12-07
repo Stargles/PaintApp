@@ -186,6 +186,9 @@ struct CanvasSizePickerView: View {
         // Inert unless an XCUITest passed `-uiTestSeedVideo` — see `UITestSeeds` for why a video
         // has to land here rather than through the picker every real import uses.
         UITestSeeds.seedVideoIfRequested(into: canvasManager)
+        // Inert unless an XCUITest passed `-uiTestSeedSound` — Add → Import Sound's verb on a silent file, for
+        // `seedVideoIfRequested`'s reason (the Files picker is another process).
+        UITestSeeds.seedSoundIfRequested(into: canvasManager)
         // Inert unless an XCUITest passed `-uiTestSeedImage` — a picture held in the Move box, which
         // the photo picker cannot give a test.
         UITestSeeds.seedImageIfRequested(into: canvasManager)

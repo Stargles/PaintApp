@@ -744,6 +744,9 @@ struct AnimationTimeline: View {
                 Image(systemName: canvasManager.isPlaying ? "pause.fill" : "play.fill")
             }
             .accessibilityIdentifier("timeline.playButton")
+            // The sound device's presented samples while sound plays (FILM_AND_SOUND.md §6, F4a): what a UI
+            // test reads to see sound advance. Re-read on every frame play publishes.
+            .accessibilityValue(canvasManager.soundPresentedSamples.map { "sound \($0)" } ?? "silent")
 
             Button(action: { canvasManager.stepFrame(by: 1) }) {
                 Image(systemName: "forward.frame.fill")

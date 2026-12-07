@@ -10,17 +10,17 @@ import XCTest
 /// about, and this pass touches every line of it anyway.
 ///
 /// From the gallery: New Canvas → Create → the Add icon (its own top-bar button since (103), not a
-/// row inside Actions) → all seven rows, in order: Insert Photo, Insert Video, Stream Screen, Add
-/// Text, Rectangle, Ellipse, Linear Gradient — with no Back control, since this menu is a peer of
-/// Actions now rather than nested inside it. Actions itself carries none of the seven any more.
+/// row inside Actions) → all eight rows, in order: Insert Photo, Insert Video, Import Sound (FILM_AND_SOUND
+/// F4a), Stream Screen, Add Text, Rectangle, Ellipse, Linear Gradient — with no Back control, since this menu
+/// is a peer of Actions now rather than nested inside it. Actions itself carries none of them any more.
 /// What the last three lay down is `FillObjectUITests`' business.
 final class AddMenuUITests: PaintUITestCase {
 
-    func testTheAddMenuListsAllSevenRowsInOrderAndActionsCarriesNoneOfThem() throws {
+    func testTheAddMenuListsAllEightRowsInOrderAndActionsCarriesNoneOfThem() throws {
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app), "Gallery → New Canvas → Create must land in the editor")
 
-        // Actions no longer carries any of the seven, nor the row that used to open them.
+        // Actions no longer carries any of the eight, nor the row that used to open them.
         app.buttons["toolbar.actionsButton"].tap()
         XCTAssertFalse(app.buttons["actions.addRow"].exists, "the old nested-submenu row is gone")
         XCTAssertFalse(app.buttons["add.insertPhotoRow"].exists, "Insert Photo is not under Actions any more")
@@ -34,7 +34,7 @@ final class AddMenuUITests: PaintUITestCase {
         app.buttons["toolbar.addButton"].tap()
         XCTAssertFalse(app.buttons["actions.addMenu.back"].exists, "TODO (103): promoted out, so there is nothing to go back to")
 
-        let rows = ["add.insertPhotoRow", "add.insertVideoRow", "add.streamScreenRow", "add.addTextRow",
+        let rows = ["add.insertPhotoRow", "add.insertVideoRow", "add.importSoundRow", "add.streamScreenRow", "add.addTextRow",
                     "add.rectangleRow", "add.ellipseRow", "add.linearGradientRow"]
         for identifier in rows {
             XCTAssertTrue(app.buttons[identifier].waitForExistence(timeout: 5), "\(identifier) is in the Add menu")
@@ -48,7 +48,7 @@ final class AddMenuUITests: PaintUITestCase {
                               "\(rows[i - 1]) must be above \(rows[i]); the ask was \"in order\"")
         }
 
-        attachScreenshot(app, "add-menu-all-seven-rows")
+        attachScreenshot(app, "add-menu-all-eight-rows")
     }
 
     /// What the artist does with a row still works — the move changed where the door is, not what is

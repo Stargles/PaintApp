@@ -265,6 +265,36 @@ enum UITestSeeds {
         canvasManager.insertVideo(at: url, consumingSource: true)
     }
 
+    /// **A sound on a fresh document, through the verb Add → Import Sound calls** — `-uiTestSeedSound`,
+    /// FILM_AND_SOUND.md §6's F4a gate. The Files picker is system UI in another process, the photo picker's
+    /// wall (`seedVideoIfRequested`); everything from `importSound` on — the staged copy, the measure, the
+    /// track, the undo step, the transport parked and then played — is a real import's.
+    ///
+    /// **Ten seconds of silence**, written as a plain 16-bit WAV: the device's presented samples advance
+    /// exactly as they would for music, and a run on a Mac someone is using plays nothing they can hear. The
+    /// drawing is stretched to two seconds so play has frames to run through.
+    static func seedSoundIfRequested(into canvasManager: CanvasManager) {
+        guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedSound"),
+              canvasManager.layers.indices.contains(0), !canvasManager.layers[0].cels.isEmpty else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("uitest-seed-sound-\(UUID().uuidString).wav")
+        guard (try? silentWAV(seconds: 10, sampleRate: 48_000).write(to: url)) != nil else { return }
+        canvasManager.layers[0].cels[0].frameCount = 2 * canvasManager.fps
+        canvasManager.importSound(at: url) { _ in try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// A mono 16-bit PCM WAV of `seconds` of silence — RIFF header, `fmt ` and `data` chunks, little-endian.
+    static func silentWAV(seconds: Int, sampleRate: Int) -> Data {
+        let dataBytes = seconds * sampleRate * 2
+        var data = Data()
+        func le<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        data.append(contentsOf: Array("RIFF".utf8)); le(UInt32(36 + dataBytes)); data.append(contentsOf: Array("WAVE".utf8))
+        data.append(contentsOf: Array("fmt ".utf8)); le(UInt32(16)); le(UInt16(1)); le(UInt16(1))
+        le(UInt32(sampleRate)); le(UInt32(sampleRate * 2)); le(UInt16(2)); le(UInt16(16))
+        data.append(contentsOf: Array("data".utf8)); le(UInt32(dataBytes))
+        data.append(Data(count: dataBytes))
+        return data
+    }
+
     /// The clip `-uiTestSeedVideo` and `-uiTestPrimeVideo` both start from: four frames at four flat
     /// grey levels, square, one second at 4 fps. Nil when the write fails — nothing a seed can do
     /// about that, and the test that armed it finds no video and fails loudly there, which is the

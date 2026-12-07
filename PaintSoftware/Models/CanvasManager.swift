@@ -3548,18 +3548,87 @@ final class CanvasManager: ObservableObject {
 
     // MARK: - Sound (FILM_AND_SOUND.md §4.2, F3)
 
-    /// **The document's sound rows** — what plays with the picture. F4a stores them in the manifest and
-    /// imports them; until then nothing sets them and the player is silent, on the wall clock, exactly as
-    /// before. Never part of a bake key: sound reaches no pixel (§2.6).
-    var soundTracks: [SoundTrack] = [] {
+    /// **The document's sound rows** — what plays with the picture (FILM_AND_SOUND.md §2.6): saved as
+    /// `ProjectManifest.soundTracks`, each clip's file in the package's `audio/` folder. Published so the
+    /// recorder writes it into the scene; **never part of a bake key** — sound reaches no pixel, so a change
+    /// here marks no structure write and dirties no frame (`SoundDocumentLogicTests` pins it).
+    @Published var soundTracks: [SoundTrack] = [] {
         didSet {
             guard soundTracks != oldValue, !isPlaying else { return }
             parkSound()
         }
     }
 
-    /// Where a sound clip's file is — F4a points it at the package's `audio/` folder.
-    var soundAssetURL: (SoundAssetID) -> URL? = { _ in nil }
+    /// **Files imported this session and not yet saved** — where each one waits (`SoundImport.directory`)
+    /// until a save copies it into the package.
+    private var importedSoundFiles: [SoundAssetID: URL] = [:]
+
+    /// **Where a clip's file is**: the package's `audio/` once a save has put it there, else the staged copy
+    /// an import made this session. Read against `projectURL` at the time of asking, so a save that renames
+    /// the package moves nothing here. Nil for a file in neither place — play says so
+    /// (`CanvasNotice.soundUnavailable`) and the clip is kept.
+    func soundFileURL(_ asset: SoundAssetID) -> URL? {
+        if let projectURL,
+           let url = try? ProjectPackageLayout.existingURL(named: asset.fileName, role: .sound, in: projectURL),
+           FileManager.default.fileExists(atPath: url.path) { return url }
+        return importedSoundFiles[asset]
+    }
+
+    /// Records where an imported file's bytes are until a save copies them in — the import's landing, and a
+    /// test's way to hand the player a fixture.
+    func adoptSoundFile(_ url: URL, as asset: SoundAssetID) {
+        importedSoundFiles[asset] = url
+    }
+
+    /// **Every file the sound rows name, and where its bytes are now** — what a save copies into `audio/`.
+    /// A file found nowhere is left out (the save says so in the log) and its clip kept.
+    func soundFilesForSave() -> [SoundAssetID: URL] {
+        var files: [SoundAssetID: URL] = [:]
+        for clip in soundTracks.lazy.flatMap(\.clips) where files[clip.asset] == nil {
+            if let url = soundFileURL(clip.asset) { files[clip.asset] = url }
+        }
+        return files
+    }
+
+    /// The decoder sound files are read with: the import's measure and the transport's reads.
+    var soundDecoder: any SoundDecoder = AppleSoundDecoder()
+
+    /// **Imports a sound file** (Add → Import Sound, FILM_AND_SOUND.md §3.2): copied whole and measured by an
+    /// R1 job — the artist just picked it, and a long recording's copy is not main's work — then placed on a
+    /// track of its own, starting on the frame the playhead was on when it was picked, as one undo step.
+    /// `completion` answers whether it landed; a file that will not open as sound is refused and left out.
+    func importSound(at picked: URL, completion: @escaping (Bool) -> Void = { _ in }) {
+        let frame = currentFrame
+        let decoder = soundDecoder
+        Scheduler.shared.submit(Job(key: JobKey("sound import", UUID()), jobClass: .answer, name: "sound import",
+                                    work: { _ in Result { try SoundImport.stage(picked, decoder: decoder) } },
+                                    land: { [weak self] result in
+            guard let self, case .success(let staged) = result else { return completion(false) }
+            completion(self.placeImportedSound(staged, at: frame))
+        }))
+    }
+
+    /// The import's landing on main: the staged file adopted and its clip placed, undoably.
+    @discardableResult
+    func placeImportedSound(_ staged: SoundImport.Staged, at frame: Int) -> Bool {
+        // Earlier edits own their history before this step joins it (`insertVideo`'s rule).
+        guard commitAllInteractiveState() else { return false }
+        adoptSoundFile(staged.file, as: staged.asset)
+        let before = soundTracks
+        let after = SoundImport.adding(SoundImport.clip(for: staged, at: frame), to: before)
+        soundTracks = after
+        // `cost: 0`: a sound clip holds a file name; its bytes are on disk whether or not this step is kept.
+        recordUndo(label: .importSound, cost: 0, undo: { [weak self] in
+            self?.soundTracks = before
+        }, redo: { [weak self] in
+            self?.soundTracks = after
+        })
+        return true
+    }
+
+    /// **Samples the sound device has presented since play started**, nil while no sound plays — exposed on
+    /// the play button's accessibility value, so a UI test can see sound advance (F4a's gate).
+    var soundPresentedSamples: Int64? { soundStorage?.presentedSamples }
 
     /// The transport, made the first time the document has sound to play or prefetch.
     private var soundStorage: SoundTransport?
@@ -3568,7 +3637,7 @@ final class CanvasManager: ObservableObject {
     var sound: SoundTransport {
         get {
             if let soundStorage { return soundStorage }
-            let made = SoundTransport(makeOutput: { AppleSoundOutput() }, decoder: AppleSoundDecoder(), scheduler: .shared)
+            let made = SoundTransport(makeOutput: { AppleSoundOutput() }, decoder: soundDecoder, scheduler: .shared)
             install(made)
             return made
         }
@@ -3577,7 +3646,7 @@ final class CanvasManager: ObservableObject {
 
     private func install(_ transport: SoundTransport) {
         soundStorage?.stop()
-        transport.resolveAsset = { [weak self] in self?.soundAssetURL($0) }
+        transport.resolveAsset = { [weak self] in self?.soundFileURL($0) }
         transport.onEvent = { [weak self] in self?.soundEvent($0) }
         soundStorage = transport
     }

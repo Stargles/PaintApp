@@ -60,6 +60,10 @@ struct ProjectManifest: Codable {
     /// Nil for a document with no vector ink at all, which is the one case where there is nothing to
     /// redeem.
     var brushTableFileName: String? = nil
+    /// **The document's sound rows** — FILM_AND_SOUND.md §2.6, F4a. Each clip names a file in the package's
+    /// `audio/` folder (`ProjectPackageLayout.Role.sound`). Written only when non-empty: absent is "no sound",
+    /// which is what every package written before F4a says, so none needs a repair.
+    var soundTracks: [SoundTrack] = []
     /// Where the editor was — frame, layer, zoom, onion skin, loop — and the tools in the artist's hand
     /// in this scene: TODO (77), then TODO (176). Required by the current saved format.
     var editorState: EditorStateManifest
@@ -70,7 +74,7 @@ struct ProjectManifest: Codable {
          customBrushes: [Brush] = [],
          folders: [FolderManifest] = [], viewPresets: [ViewPresetManifest] = [],
          animationGroups: [AnimationGroup] = [], interpolationGuides: [InterpolationGuide] = [],
-         brushTableFileName: String? = nil,
+         brushTableFileName: String? = nil, soundTracks: [SoundTrack] = [],
          editorState: EditorStateManifest = EditorStateManifest()) {
         self.id = id
         self.name = name
@@ -89,6 +93,7 @@ struct ProjectManifest: Codable {
         self.animationGroups = animationGroups
         self.interpolationGuides = interpolationGuides
         self.brushTableFileName = brushTableFileName
+        self.soundTracks = soundTracks
         self.editorState = editorState
     }
 
@@ -122,6 +127,7 @@ struct ProjectManifest: Codable {
         animationGroups = try decodeArrayOrEmpty(forKey: .animationGroups, as: AnimationGroup.self)
         interpolationGuides = try decodeArrayOrEmpty(forKey: .interpolationGuides, as: InterpolationGuide.self)
         brushTableFileName = try container.decodeIfPresent(String.self, forKey: .brushTableFileName)
+        soundTracks = try decodeArrayOrEmpty(forKey: .soundTracks, as: SoundTrack.self)
         editorState = try container.decode(EditorStateManifest.self, forKey: .editorState)
     }
 
@@ -149,13 +155,14 @@ struct ProjectManifest: Codable {
         // Absent means "this document has no vector ink", the same absence-is-the-meaning idiom every
         // optional key here follows.
         try container.encodeIfPresent(brushTableFileName, forKey: .brushTableFileName)
+        if !soundTracks.isEmpty { try container.encode(soundTracks, forKey: .soundTracks) }
         try container.encode(editorState, forKey: .editorState)
     }
 
     private enum CodingKeys: String, CodingKey {
         case geometryVersion, id, name, canvasWidth, canvasHeight, canvasPadding, isPaddingOnTop, fps, layers,
              modifiedAt, backgroundColor, isBackgroundVisible, customBrushes, folders, viewPresets,
-             animationGroups, interpolationGuides, brushTableFileName, editorState
+             animationGroups, interpolationGuides, brushTableFileName, soundTracks, editorState
     }
 }
 
