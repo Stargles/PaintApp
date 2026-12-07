@@ -32,8 +32,9 @@ install.** Liquify's playcheck was red under load (HSV re-bake 56.6 s against a 
 - TODO 192 bake wins, `tmp/dec6-bakewins` (858345b9): the bake now yields between chunks, so tall strips no longer delay
   answers. Merge only when HideScene's hide-layer and effect-off are no slower than base. Its Release build ran ~1 h; the
   worker's cache lapsed.
-- Liquify L7, `tmp/dec7-liq7`: vector strokes and a second Liquify allowed during the lift; lift cost independent of canvas
-  size (no whole-canvas flatten, no 2 s first lift).
+- Liquify L7 **merged** (fa7cb638): vector strokes, vector eraser and a second Liquify allowed during the lift. The lift
+  copies only its tiles (5000² warm 43–50 ms vs 68–112 before; 5000²/2048² ≈ 1). The warp engine is warmed at launch
+  (first lift 82–106 ms vs up to 1 s). No fast tier yet covers F3, F4a, Liquify L4–L7: run one before any install.
 - Film F4b, `tmp/dec7-f4b` (33c6ad83): built and gated, 372 run = 372 static. 2 setup reds passed alone. Mutations NOT
   run; script and batches A/B are in the branch's NOTES.md. The orchestrator runs them, deletes NOTES.md, rebuilds the
   rebased tip and merges. Screenshot: ~/PaintWork/dec7-f4b-evidence/.
