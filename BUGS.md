@@ -39,7 +39,9 @@ two wall-clock timings under clone load. Next: time each size warm and take the 
 returned nil 12 times (2.8–18.7 s each, 81 s in all) before landing, in 72 strips of 70 rows, each walking its band of
 every layer (~1 s a strip at 4,142 strokes). Whether each nil is a refusal or a cancel by the next edit is not proven.
 Costs settled time and a core, not the shown picture. Next: record why a bake composite returns nil (refused, cancelled,
-outranked), rerun, and stop retrying a refused frame until room changes.
+outranked), rerun, and stop retrying a refused frame until room changes. **Dec 7:** one cause fixed on this branch — a
+refused strip plan retried unchanged at `MetalCompositor:694` (`FrameBaker.stripPlan`, PERFORMANCE §39.5); whether these
+12 nils were it is not proven. Next: count the deferrals of a Release HideScene run on the fix.
 
 ## The autosave's gallery thumbnail composites as an answer (R1) — December6
 `ProjectStore.renderThumbnail` calls `thumbnailRecipe?.composite()` on `saveQueue` outside any job, so it is admitted as
