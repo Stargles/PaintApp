@@ -180,8 +180,18 @@ nonisolated final class TileStore: @unchecked Sendable {
         }
         let kept = slot.resident ?? tile
         slot.resident = kept
-        let entry = slot.entry
+        var entry = slot.entry
         lock.unlock()
+        if entry == nil {
+            // A tile written straight to disk (`putOnDisk`) has no entry until it is first read back.
+            let id = slot.id
+            let made = budget.entry(name, nextUse: nextUse, comesBack: .disk(ms: Self.diskReadMs),
+                                    spill: { [weak self] in self?.spill(key, id: id) ?? false },
+                                    evict: { [weak self] in self?.evict(key, id: id) })
+            lock.lock()
+            if slots[key] === slot, slot.entry == nil { slot.entry = made; entry = made }
+            lock.unlock()
+        }
         // Stated before it is charged: an entry still `.unlikely` from its spill would be spilled again the
         // moment it holds bytes.
         entry?.setNextUse(nextUse)
@@ -223,6 +233,34 @@ nonisolated final class TileStore: @unchecked Sendable {
 
     /// States how soon the tile is next used — the budget's first eviction key. `.unlikely` also asks the budget
     /// to write it out (R3) and let its bytes go.
+    /// **Stores `tile` straight on disk**, never resident — a background writer handing over pixels it already holds
+    /// elsewhere (a leaf tile cut from a layer picture, R3), so the budget never has to spill them a second time.
+    /// Empty and single-colour tiles are directory entries as `put` makes them. False, with nothing stored, when the
+    /// write was declined (over the disk limit) or failed — the tile is simply not kept.
+    @discardableResult
+    func putOnDisk(_ tile: Tile, for key: TileKey, origin: TileOrigin) -> Bool {
+        let kind: Kind
+        switch tile.content {
+        case .empty: kind = .empty
+        case .solid(let pixel): kind = .solid(pixel)
+        case .pixels: kind = .pixels
+        }
+        var file: (name: String, bytes: Int)?
+        if case .pixels = kind {
+            guard case .written(let name, let bytes) = persist(tile, origin: origin) else { return false }
+            file = (name, bytes)
+        }
+        lock.lock()
+        nextSlotID += 1
+        let slot = Slot(id: nextSlotID, origin: origin, kind: kind, resident: nil)
+        slot.file = file
+        if let file { heldDiskBytes += file.bytes }
+        let replaced = slots.updateValue(slot, forKey: key)
+        lock.unlock()
+        if let replaced { discard(replaced) }
+        return true
+    }
+
     func setNextUse(_ nextUse: MemoryBudget.NextUse, for key: TileKey) {
         lock.lock()
         let entry = slots[key]?.entry
