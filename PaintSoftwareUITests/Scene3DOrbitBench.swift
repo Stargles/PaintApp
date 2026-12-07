@@ -22,7 +22,7 @@ import QuartzCore
 
 // MARK: - `PAINTAPP_STACKS=1`: main's stack in a long span
 
-/// **Main's backtrace whenever a recorded span passes 15 ms** — `sample` and `xctrace --attach` see no stacks in a
+/// **Main's backtrace whenever a recorded span passes 15 ms** (`PAINTAPP_STACKS_MS` sets another threshold) — `sample` and `xctrace --attach` see no stacks in a
 /// simulator test runner (Dec 7), so a watchdog thread signals main and the handler takes `backtrace()`. A
 /// diagnosis aid, opt-in, never a gate; how the "cold first orbit" spans were found to be the runner's own
 /// accessibility load (`UIAccessibilityLoader`, `AX…Glue accessibilityInitializeBundle`) on the main queue.
@@ -35,6 +35,7 @@ private enum MainStacks {
     nonisolated(unsafe) static var stacks: [String] = []
     nonisolated(unsafe) static var installed = false
     static var wanted: Bool { ProcessInfo.processInfo.environment["PAINTAPP_STACKS"] == "1" }
+    static let thresholdSeconds = (ProcessInfo.processInfo.environment["PAINTAPP_STACKS_MS"].flatMap(Double.init) ?? 15) / 1000
 
     static func install() {
         guard wanted, !installed else { return }
@@ -50,7 +51,7 @@ private enum MainStacks {
                 usleep(2000)
                 guard watching else { continue }
                 let now = CACurrentMediaTime(), last = lastActivity
-                guard now - last > 0.015, sampledAt != last else { continue }
+                guard now - last > thresholdSeconds, sampledAt != last else { continue }
                 sampledAt = last
                 taken = false
                 pthread_kill(main, SIGUSR1)
@@ -116,6 +117,9 @@ final class Scene3DOrbitBench: XCTestCase {
         XCTAssertTrue(manager.addScene3DLayer())
         manager.scene3DViewport = Scene3DViewport(window: CGRect(origin: .zero, size: canvas), pixelsPerPoint: 2)
         manager.selectPanelChanged(isOpen: true)
+        // The select path and the settle after it are watched too (BUGS.md: a cold span before the first orbit).
+        MainStacks.lastActivity = CACurrentMediaTime()
+        MainStacks.watching = true
         manager.scene3DTapped(at: CGPoint(x: canvas.width / 2, y: canvas.height / 2))
         var deadline = Date().addingTimeInterval(30)
         while manager.scene3DShown == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
@@ -139,6 +143,8 @@ final class Scene3DOrbitBench: XCTestCase {
         settle.stop()
         print(String(format: "Scene3DOrbitBench: main quiet after %.2f s (largest span before: %.1f ms)",
                      CACurrentMediaTime() - settleStart - 1, settle.maxMs))
+        for stack in MainStacks.stacks { print("Scene3DOrbitBench: main's stack before the orbit, " + stack) }
+        MainStacks.stacks.removeAll()
         let stats = Scheduler.shared.stats
         let landedBefore = session.lane.landedCount
         let passes = MainPasses()
