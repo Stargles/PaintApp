@@ -121,6 +121,7 @@ final class ShotPreviewMemoryBench: XCTestCase {
             spin(until: { saved })
         }
         guard case .stale = ShotPreviews.status(of: package) else { return XCTFail("saved with no bake: stale") }
+        let highWaterMade = budget.peakHeldBytes
 
         let renderer = ShotPreviewRenderer()
         let headless = sampled("headless") {
@@ -129,6 +130,7 @@ final class ShotPreviewMemoryBench: XCTestCase {
         }
         XCTAssertEqual(renderer.rendered, 1, "the render lands")
         let record = try XCTUnwrap({ if case .ready(_, let r) = ShotPreviews.status(of: package) { return r }; return nil }())
+        let highWaterHeadless = budget.peakHeldBytes
 
         // The baseline: the editor's own bake of the same shot, in the same process, the document already in memory.
         let editor = sampled("editor") {
@@ -144,7 +146,7 @@ final class ShotPreviewMemoryBench: XCTestCase {
         }
         print("SHOTPREVIEW budgetTotal \(mib(budget.totalBytes)) MiB appLimit \(mib(MemoryBudget.appLimitBytes)) MiB footprintBefore \(mib(footprintBefore)) | "
               + line("buildSave", made) + " | " + line("headless", headless) + " | " + line("editorBake", editor)
-              + " | highWater \(mib(budget.peakHeldBytes)) refusals \(budget.refusals) frames \(record.frames.count) previewBytes \(record.bytes)")
+              + " | highWater afterSave \(mib(highWaterMade)) afterHeadless \(mib(highWaterHeadless)) afterEditor \(mib(budget.peakHeldBytes)) refusals \(budget.refusals) frames \(record.frames.count) previewBytes \(record.bytes)")
         XCTAssertLessThanOrEqual(headless.held, budget.totalBytes, "the headless render stays within the one budget")
     }
 }

@@ -289,6 +289,19 @@ final class ShotPreviewLogicTests: XCTestCase {
         XCTAssertEqual(renderer.rendered, 1)
     }
 
+    /// **A shot is queued once**: asked again while it waits behind another, it is not queued twice — one at a time,
+    /// in the order asked.
+    func testAShotIsQueuedOnceBehindAnother() throws {
+        let (_, scheduler) = virtualScheduler()
+        let renderer = ShotPreviewRenderer(scheduler: scheduler, baking: FakeBaking())
+        let first = try package("a"), second = try package("b")
+        renderer.request(first)
+        renderer.request(second)
+        renderer.request(second)
+        renderer.request(first)
+        XCTAssertEqual(renderer.pendingCount, 2, "one rendering, one queued")
+    }
+
     /// **R3 is cancelled when the shot changes again**: a save of the shot cancels its running render, a bake that
     /// reports anyway is let go unwritten, and the next ask renders the new save. A change by any other route (the
     /// manifest rewritten under a render) is caught by the token check before the rename: nothing stale lands.
