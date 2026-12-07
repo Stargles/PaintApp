@@ -68,6 +68,7 @@ final class Scheduler: @unchecked Sendable {
     /// The moment a look at held work is already arranged for.
     private var releaseLookAt: Double?
     private var counters = Stats()
+    private var checkpoints = 0
 
     init(executor: Executor, machine: Machine) {
         self.executor = executor
@@ -173,7 +174,15 @@ final class Scheduler: @unchecked Sendable {
     /// goes on where it stopped once the answer has landed. Later work outside a job — the bake's strips,
     /// until S6 puts the bake on a lane — parks here too.
     func parkWhileOutranked() {
+        lock.lock(); checkpoints &+= 1; lock.unlock()
         while laterWorkIsOutranked { executor.park(Self.parkInterval) }
+    }
+
+    /// **How many R3 checkpoints have been passed** (`parkWhileOutranked`) — what `CompositeProbe` reads
+    /// to count the composites later work ran back to back with no checkpoint between them (rule 3).
+    var checkpointsPassed: Int {
+        lock.lock(); defer { lock.unlock() }
+        return checkpoints
     }
 
     /// Whether later work must hold at its checkpoint now (`parkWhileOutranked`).

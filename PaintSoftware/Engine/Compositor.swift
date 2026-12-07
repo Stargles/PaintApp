@@ -224,12 +224,25 @@ enum CompositeProbe {
     /// which a missed or extra observation could change an assertion.
     private static var isArmed = false
     private static var sizes: [CGSize] = []
+    /// Later (R3) composites since the last checkpoint seen, the most of them seen in a row, and the
+    /// checkpoint count they are reckoned from (`Scheduler.checkpointsPassed`).
+    private static var laterRun = 0, longestLaterRun = 0, checkpointSeen = 0
 
     /// Starts recording, discarding anything held from a previous run.
     static func begin() {
         lock.lock(); defer { lock.unlock() }
         sizes = []
+        laterRun = 0
+        longestLaterRun = 0
+        checkpointSeen = Scheduler.shared.checkpointsPassed
         isArmed = true
+    }
+
+    /// **The most composites later work ran back to back with no R3 checkpoint between them** since
+    /// `begin()` — SCHEDULER.md rule 3's yield bound as a count: an answer waits for at most this many.
+    static func longestLaterRunWithoutCheckpoint() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return longestLaterRun
     }
 
     /// Stops recording and returns what was seen, in call order.
@@ -251,9 +264,15 @@ enum CompositeProbe {
 
     fileprivate static func record(_ size: CGSize) {
         guard isArmed else { return }
+        let later = JobClass.current == .later
+        let checkpoints = later ? Scheduler.shared.checkpointsPassed : 0
         lock.lock(); defer { lock.unlock() }
         guard isArmed else { return }
         sizes.append(size)
+        guard later else { return }
+        if checkpoints != checkpointSeen { checkpointSeen = checkpoints; laterRun = 0 }
+        laterRun += 1
+        longestLaterRun = max(longestLaterRun, laterRun)
     }
 }
 

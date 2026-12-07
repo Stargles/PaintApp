@@ -221,9 +221,12 @@ final class BakeCostBench: XCTestCase {
             for (label, plan, planBudget) in plans {
                 guard let first = plan.first else { continue }
                 WalkProbe.reset()
+                CompositeProbe.begin()
                 let t = ms { _ = ChunkedCompositor.composite(r.windowed(to: first.buffer), budgetBytes: planBudget) }
+                let chunks = max(1, CompositeProbe.end().count)
+                // A bake parks between chunks (SCHEDULER.md rule 3), so a chunk is the longest it runs unasked.
                 say("  \(label): one strip of \(plan.count) (\(Int(first.buffer.height)) rows): \(f(t)) ms, walks \(WalkProbe.walks); "
-                    + "x strips ~\(f(t * Double(plan.count) / 1000)) s")
+                    + "x strips ~\(f(t * Double(plan.count) / 1000)) s; \(chunks) chunks, ~\(f(t / Double(chunks))) ms a chunk")
             }
             if warm.count > 12 {
                 budget = CompositorBudget.textureBudgetBytes
@@ -408,13 +411,14 @@ final class BakeCostBench: XCTestCase {
         PlaybackTrace.shared.stop()
         let composites = CompositeProbe.end().count
         baker.onIdle = nil
+        let longestRun = CompositeProbe.longestLaterRunWithoutCheckpoint()
         let phases = PlaybackTrace.shared.report().phases
             .filter { ["bakeComposite", "bakeWrite", "bakeKeyMint"].contains($0.phase) }
             .map { "\($0.phase) \($0.count)× \(f($0.totalMs)) ms" }.joined(separator: ", ")
         say("\(label): \(f(total)) ms; baked \(baker.bakedCount - baked), deduped \(baker.dedupedCount - deduped), "
             + "failed \(baker.failedCount - failed), deferred \(baker.deferredCount - deferred), "
             + "tiles taken \(baker.takenTileCount - taken); walks \(WalkProbe.walks), "
-            + "chunk composites \(composites), refusals \(MemoryBudget.shared.refusals - refusals); \(phases)"
+            + "chunk composites \(composites) (at most \(longestRun) between checkpoints), refusals \(MemoryBudget.shared.refusals - refusals); \(phases)"
             + (outcome == .completed ? "" : " — NOT SETTLED in \(Int(timeout)) s, \(FrameBaker.censusLine)"))
         if outcome != .completed { manager.syncFrameBake(suspended: true) }
         return outcome == .completed

@@ -445,6 +445,32 @@ final class BakeStripWalkLogicTests: XCTestCase {
         XCTAssertEqual(StripedCompositor.coldLeafCount(folded), layerCount, "the cels in a folder are counted")
     }
 
+    /// **A bake yields to an answer between chunks, not only between strips** — SCHEDULER.md rule 3,
+    /// PERFORMANCE §39.5. Once the strips are planned against the room really free they are ~8× taller
+    /// (80 → 10 on `BakeCostBench`), and a bake parked only between strips ran a whole strip — several
+    /// chunks — before an answer could have the machine. Composited as later work, no two composites may
+    /// run back to back without a checkpoint; as an answer, nothing parks and nothing is counted.
+    func testABakeYieldsBetweenEveryChunkOfATallStrip() throws {
+        let manager = makeDocument()
+        manager.setLayerEffect(layerIndex: 0, to: .hsvShift(Effect.HSVShift(hueDegrees: 120)))
+        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        // Strips a third of the frame tall, each chunk one leaf: several chunks a strip.
+        let budget = stripBudget(rows: Int(canvas.height) / 3, recipe: recipe)
+        let strips = StripedCompositor.plan(for: recipe, budgetBytes: budget).count
+        CompositeProbe.begin()
+        let made = JobClass.$outsideAJob.withValue(.later) { recipe.composite(budgetBytes: budget) }
+        let longest = CompositeProbe.longestLaterRunWithoutCheckpoint()
+        let composites = CompositeProbe.end().count
+        XCTAssertNotNil(made)
+        XCTAssertGreaterThanOrEqual(composites, 2 * strips, "PREMISE: a strip is several chunks (\(composites) in \(strips) strips)")
+        XCTAssertEqual(longest, 1, "later work ran \(longest) composites back to back without a checkpoint")
+
+        CompositeProbe.begin()
+        XCTAssertNotNil(JobClass.$outsideAJob.withValue(.answer) { recipe.composite(budgetBytes: budget) })
+        XCTAssertEqual(CompositeProbe.longestLaterRunWithoutCheckpoint(), 0, "an answer's composites are not later work")
+        CompositeProbe.end()
+    }
+
     /// The streamed flat stack — what a plain document of normal layers takes.
     func testAFlatStackBakeWalksEachVectorCelOnceAndMatchesTheWholeFrame() throws {
         try bakeAndCompare(streaming: true)
