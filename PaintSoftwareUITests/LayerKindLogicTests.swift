@@ -30,6 +30,7 @@ final class LayerKindLogicTests: XCTestCase {
         case .vector: manager.addVectorLayer()
         case .value: manager.addValueLayer()
         case .transform: manager.addTransformLayer()
+        case .scene3D: manager.addScene3DLayer()
         }
         manager.currentLayerIndex = manager.layers.count - 1
         return manager
@@ -38,18 +39,21 @@ final class LayerKindLogicTests: XCTestCase {
     /// **The four kinds, and which two draw.** Stated as data so the table below is legible; a fifth
     /// case fails the count before it fails anything subtler.
     func testTheKindsAndWhichOnesHoldPixels() {
-        XCTAssertEqual(LayerKind.allCases, [.raster, .vector, .value, .transform])
+        XCTAssertEqual(LayerKind.allCases, [.raster, .vector, .value, .transform, .scene3D])
         XCTAssertEqual(LayerKind.allCases.filter(\.holdsPixels), [.raster, .vector])
     }
 
     /// **A kind that holds no pixels acts on the layers beneath it, and so is baked into them
-    /// (TODO (131)) where a drawing layer is merged** — the two verbs split the kinds exactly, so no
-    /// kind is offered both Merge Down and Bake, and none neither.
+    /// (TODO (131)) where a drawing layer is merged** — the two verbs split the kinds, so no kind is offered
+    /// both Merge Down and Bake. The one kind offered neither is the one drawn from a computed picture: a 3D
+    /// layer is drawn, not applied (FIGURE_3D.md §2 ruling 2), and has no pixels to merge.
     func testEveryKindIsEitherMergedOrBakedAndNeverBoth() {
         XCTAssertEqual(LayerKind.allCases.filter(\.bakesIntoLayersBelow), [.value, .transform])
+        XCTAssertEqual(LayerKind.allCases.filter(\.drawsComputedPicture), [.scene3D])
         for kind in LayerKind.allCases {
-            XCTAssertNotEqual(kind.bakesIntoLayersBelow, kind.holdsPixels,
-                              "\(kind): Bake is the verb of a layer with no drawing surface, Merge Down of one with")
+            XCTAssertFalse(kind.bakesIntoLayersBelow && kind.holdsPixels, "\(kind): never both verbs")
+            XCTAssertEqual(kind.bakesIntoLayersBelow || kind.holdsPixels, !kind.drawsComputedPicture,
+                           "\(kind): Bake is the verb of a layer with no drawing surface, Merge Down of one with")
         }
     }
 
@@ -92,13 +96,16 @@ final class LayerKindLogicTests: XCTestCase {
             layer.effect = .posterize(Effect.Posterize())
             layer.fill = ValueFill()
             layer.transform = m.restingContainerPose
+            layer.scene3D = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 400, height: 300))
             let answers = [layer.layerEffect != nil, layer.valueFill != nil, layer.layerTransform != nil]
             switch kind {
             case .raster: XCTAssertEqual(answers, [false, false, false], "a raster layer draws pixels and reads no payload")
             case .vector: XCTAssertEqual(answers, [true, false, false], "a vector layer with a grade grades, through its ink")
             case .value: XCTAssertEqual(answers, [true, false, false], "a value layer with a grade grades — and its fill is inert under it")
             case .transform: XCTAssertEqual(answers, [false, false, true], "a transform layer poses, whatever else it carries")
+            case .scene3D: XCTAssertEqual(answers, [false, false, false], "a 3D layer draws its scene and reads no other payload")
             }
+            XCTAssertEqual(layer.layerScene3D != nil, kind == .scene3D, "\(kind): only a 3D layer reads a scene")
             XCTAssertEqual(layer.layerEffect != nil, kind.carriesEffect, "\(kind): the accessor and the kind's own answer agree")
         }
     }
@@ -229,5 +236,21 @@ final class LayerKindLogicTests: XCTestCase {
         XCTAssertEqual(m.layers[m.currentLayerIndex].name, "Transform 1")
         XCTAssertEqual(m.history.undoStack.last?.label, .addTransformLayer)
         XCTAssertEqual(HistoryActionLabel.addTransformLayer.phrase, "add transform layer")
+    }
+
+    /// **A 3D layer is named "3D n", its add is labelled, and it arrives with its scene** (FIGURE_3D.md §5.7): one
+    /// figure standing, a block to the scene's end, a blank cel — and nothing without a canvas to frame a shot on.
+    func testA3DLayerIsNamedLabelledAndArrivesWithItsScene() {
+        let m = manager(with: .scene3D)
+        let layer = m.layers[m.currentLayerIndex]
+        XCTAssertEqual(layer.name, "3D 1")
+        XCTAssertEqual(m.history.undoStack.last?.label, .addScene3DLayer)
+        XCTAssertEqual(HistoryActionLabel.addScene3DLayer.phrase, "add 3D layer")
+        XCTAssertEqual(layer.layerScene3D?.figures.count, 1)
+        XCTAssertEqual(layer.cels.count, 1)
+        XCTAssertEqual(layer.cels.first?.frameCount, m.newLayerBlockLength)
+        let blank = CanvasManager()
+        XCTAssertFalse(blank.addScene3DLayer(), "no canvas, no shot")
+        XCTAssertTrue(blank.layers.isEmpty)
     }
 }
