@@ -5,6 +5,17 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
 
 # Tiers
 
+**Who runs what (owner, Dec 6–7: the Mac is the bottleneck — 8 cores, 16 GiB).**
+- **A worker** builds Debug under `tools/buildlock.sh` and runs, once, under `tools/simlock.sh` with
+  `-parallel-testing-enabled NO`: its new and changed classes plus the classes that cover the files it edited (and
+  HistoryNotice/CanvasLayerFilter/CanvasPresentation/SceneRecording LogicTests when it adds labels, views, overlays or
+  model fields). Release only for a timing bench. **Never the full fast tier**, and no re-run after a rebase: the batch
+  covers it.
+- **The orchestrator's batch on main** runs the Release fast tier, the touched areas' UI classes, playcheck and the
+  timed sweep, once per batch of merges.
+- **At most two simulator workers while one is timing**; a third only if it needs no simulator. Logic classes and
+  in-process benches may run on the iPad (`tools/ipad-test.sh`); UI classes may not yet (BUGS, Dec 7).
+
 - **Fast tier (~14 min Debug, ~8 min Release, ~4800 tests)** — the headless `*LogicTests`. Use constantly.
 - **Full run (~76 min, 5438 tests, 363 classes)** — XCUITests are 99% of it. Phase boundaries only;
   `simctl shutdown all` + `erase` immediately before (leftover clones cause nearly every mystery failure),
@@ -71,8 +82,8 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   `XCTAssertTrue failed` names neither element nor reason).
 - **Never write `@testable import PaintSoftware` in `PaintSoftwareUITests`.** It resolves nothing (every
   app source a logic test touches is compiled into that target a second time) and **breaks
-  `-configuration Release`** (`ENABLE_TESTABILITY` is Debug-only). **Take a Release fast tier before
-  merging anything that adds a test file.**
+  `-configuration Release`** (`ENABLE_TESTABILITY` is Debug-only). The batch's Release fast tier
+  catches it; a worker adding a test file builds Release once to compile-check it.
 - **`-parallel-testing-enabled NO` on every run that is not the full suite.** The scheme carries
   `parallelizable = "YES"` (PaintSoftware.xcscheme:48), which is correct for the full run — do not change
   the scheme; clone boots are pure cost for a few classes.
