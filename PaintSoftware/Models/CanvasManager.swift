@@ -5187,6 +5187,7 @@ final class CanvasManager: ObservableObject {
             documentEdited.send()
         }
         refreshUndoRedoState()
+        scene3DShotMayHaveChanged()
     }
 
     func redo() {
@@ -5208,6 +5209,7 @@ final class CanvasManager: ObservableObject {
             documentEdited.send()
         }
         refreshUndoRedoState()
+        scene3DShotMayHaveChanged()
     }
 
     /// An undo/redo can't operate on an interactive fill's or shape's private, off-stack state, so

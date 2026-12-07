@@ -164,6 +164,13 @@ extension CanvasManager {
         if !isOpen { leaveScene3D(.selectPanelClosed) }
     }
 
+    /// An undo or redo may have moved the shot under a selected figure: the badge and the dashed frame follow it.
+    func scene3DShotMayHaveChanged() {
+        guard scene3DSession != nil else { return }
+        publishScene3DSelection()
+        requestScene3DPicture()
+    }
+
     // MARK: - Private
 
     /// The active layer's index when it is a 3D layer.
