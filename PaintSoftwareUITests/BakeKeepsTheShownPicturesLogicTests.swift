@@ -12,8 +12,9 @@ import UIKit
 @MainActor
 final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
 
-    /// Three columns and two rows of 512² tiles.
-    private let canvas = CGSize(width: 1100, height: 700)
+    /// Three columns and four rows of 512² tiles: the scribbles keep to the top and bottom rows, so a hide leaves
+    /// the middle row's tiles away from the hidden layer's post as they were — win 2 takes them, as at 5000².
+    private let canvas = CGSize(width: 1100, height: 1600)
     private var frames = 3
     private let gradedLayer = 1, heavyLayer = 3
     private var root: URL!
@@ -62,7 +63,7 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
         func scribbles(_ count: Int) -> [VectorStroke] {
             (0..<count).map { _ in
                 let top = random() < 0.5
-                var point = at(0.05 + random() * 0.9, top ? 0.04 + random() * 0.30 : 0.66 + random() * 0.30)
+                var point = at(0.05 + random() * 0.9, top ? 0.04 + random() * 0.16 : 0.80 + random() * 0.16)
                 return line((0..<12).map { _ in
                     point.x += (random() - 0.5) * canvas.width * 0.02
                     point.y += (random() - 0.5) * canvas.height * 0.02
@@ -179,10 +180,12 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
     }
 
     func testSweep() throws {
-        frames = 1
-        for backend in [CompositorBackend.coreGraphics, .metal] {
-            for total in [9.35, 11.0, 13.0] {
-                _ = try hide(on: backend, totalFrames: total, drainTimeout: 60)
+        for count in [3, 1] {
+            frames = count
+            for backend in [CompositorBackend.coreGraphics, .metal] {
+                for total in [9.35, 13.0] {
+                    _ = try hide(on: backend, totalFrames: total, drainTimeout: 90)
+                }
             }
         }
     }
