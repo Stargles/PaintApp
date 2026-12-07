@@ -7,37 +7,32 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 > Resume PaintSoftware from HANDOFF.md. Read AGENTS.md and the top of TODO.md (CLAUDE.md is already
 > loaded); verify `main` equals `origin/main`; follow "Resume here".
 
-## Resume here — December 7, 2026 (~7:30 am Toronto)
+## Resume here — December 7, 2026 (~2:10 pm Toronto)
 
 **Pacing (owner).** Pace on the 5-hour window only: ~95 % at each reset until **Wed Dec 9, 4 pm Toronto**. The weekly limit
 is not a stop. When it hits, the owner spends a banked reset and restarts this session. Never stop starting workers because
-the weekly limit is near.
+the weekly limit is near. In practice the Mac (8 cores, 0–20 % idle with three simulator workers) limits pace, not usage.
 
-**Merged Dec 6–7:** seam fix; 3D E4, H2, **A1** (`35e126ea`, incl. a deadlock fix: an asker never waits on a lower
-class's 3D render); film F2–F4b (`c59bb688`); Liquify L4–L7; **TODO 190** (`3ca1e72b`); **Move lift** (`dc0d6be1`: raster
-lift/set-down and Puppet's commit on lanes); **the bake strip-plan fix** (`0a692128`: a refused plan no longer retries
-unchanged — main's Metal bake looped at iPad 9 budget and never landed frames); **TODO 192 wins 1–2** (`373342a1`);
-the iPad tier `tools/ipad-test.sh` (`47fead77`) and its device fix (`8517cbc3`: the runner is brought to the front — the
-Liquify kills were iOS's background CPU limit on the runner, not Liquify; 55/55 on his iPad); docs
-compaction (`b4615dff`); the "3D" undo-phrase test fix.
+**Merged Dec 7:** 192 wins 1–2, the bake strip-plan fix, Move lift, TODO 190, F4b, 3D **A1, A2** (`648d693d`: orbit ≤ 1.2 ms
+on main on the iPad; main no longer poses the figure) and **A3** (`9d788cf8`, posing), the iPad tier + its device fix
+(`8517cbc3`), **playcheck memory** (`05146ec7`: app peak 1,134 MiB vs 1,165, two greens), **V2** (`dc8ba801`,
+`PictureSource`, 173 digests byte-identical), playcheck's compile under buildlock (`3270d494`).
 
-**Gates on main.** Batch 4 (b6b87b2b, Release): fast tier 6191/6196, the one real red fixed (`d92632a0`); UI classes
-12/12. **Playcheck is RED on the app memory gate** — 1,274 MiB at "effect on and off" and 1,171 at "move" (gate 1,165;
-Dec 3 evidence showed 1,304–1,321 there); the play-phase red was a tap lost on a 0 %-idle Mac (BUGS, `b3e483a1`).
-Neither the bake fix nor 192 has had a fast tier yet: run batch 5 (fast tier, playcheck, **timed sweep**) before any
-install.
+**Install gate.** Batch 5 (Agent worker "Batch 5: gates on main", `~/PaintWork/batch5-evidence`, worktree
+`PaintApp-batch`, base build `PaintApp-batch5-base`) found 05146ec7's Release fast tier RED with three deterministic reds
+on main from A2/A3 ("Camera to View" phrase uppercase; `scene3DLiveView` has no minificationFilter; Scene3DBar declared a
+SwiftUI `Menu`). Fix on `tmp/dec7-batch5` (044962c1 so far) — **merge it, then the candidate is main head + fix**: Release
+fast tier, playcheck, and the timed sweep (HideSceneUITests on the iPad via `tools/ipad-test.sh`, interleaved vs installed
+916effab and pre-scheduler 5e5bf15a). Install only if playcheck AND the sweep are green on that exact commit. Also open:
+HideSceneUITests failed at setup once ("layerPanel.row.2" not found) — the worker is triaging; a Move UI test
+(`testMoveWithNoSelectionLiftsWholeLayerAndCommits`) flakes 1 in 2 on main.
 
-**Workers running (Agent subagents; each is a successor with the predecessor's NOTES.md in its worktree):**
-- Playcheck memory, `tmp/dec7-pcmem`: effect-phase cause fixed (a strip's band is cut from the standing picture, not
-  copied: 204 MiB of bands at the peak); one green run. Open: the Move peak (at the lift), mutation check, two greens.
-- 3D A2, `tmp/dec7-a2`: built, tests green; open: the first `beginScene3DOrbit` is 1.4–12 ms cold on main, and A1's
-  thumbnail flush for a new 3D layer costs 12–19 ms cold on main (AnyHashable lookup). Successor times on his iPad.
-- V2, `tmp/dec7-v2`: VIEWPORT_RENDER's `PictureSource` adapter + V1 leftovers; no behaviour change, byte-identical sweep.
-- The Mac runs at 0–30 % idle with three simulator workers: no fourth simulator worker; label timings with idle.
+**Workers running (Agent subagents):** batch 5 (above); 3D **A4** animation (`tmp/dec7-a4`, iPad scrub/play bench);
+film **F6** shot previews (`tmp/dec7-f6`, v2's half level now, level as data for V6).
 
-**Next:** batch 5 on main after pcmem merges; install if playcheck and the sweep are green; F6 after V2; 3D A3 after A2;
-Liquify's unadmitted CPU fallback (BUGS, count it in a recording first); the open BUGS exposure (edits that skip `commitEditsInFlight` vs a pending set-down); the paused bugs 2, 3, 3b,
-6, 7, 9 after the install.
+**Next:** the install; V3 and V5 (now unblocked; V3 Opus, V5 beside it, disjoint files); BUGS: effect-phase GPU strip
+overdrafts (`MetalCompositor:694/696`), the Scene3DSession after-Done flake, Liquify's unadmitted CPU fallback, the
+set-down exposure; the paused bugs 2, 3, 3b, 6, 7, 9 after the install.
 
 **Owner, Dec 7 ~3:40 am Toronto (before sleep):** install on his iPad without waiting **if playcheck and the timed sweep
 are green on that exact commit** (check the profile, report what went in); the iPad is set up as a test machine
