@@ -31,8 +31,12 @@ extension CanvasManager {
             }
             return
         }
+        scene3DTapTrail.taps += 1
         guard let index = scene3DActiveLayerIndex, isLayerEffectivelyVisible(index),
-              let scene = layers[index].layerScene3D, let canvas = scene3DCanvas else { return }
+              let scene = layers[index].layerScene3D, let canvas = scene3DCanvas else {
+            scene3DTapTrail.last = "invisible"
+            return
+        }
         let layerID = layers[index].id, frame = currentFrame, budget = scene3DBudget
         let bytes = Scene3DLiveEngine.sessionBytes(displayPixels: scene3DDisplayPixels)
         MainActor.assumeIsolated {
@@ -44,12 +48,16 @@ extension CanvasManager {
                     let hit = grant == nil ? nil
                         : (try? engine.pick(scene, camera: scene.camera, frame: frame, canvas: canvas, at: point)) ?? nil
                     return { [weak self] in
-                        guard let self, let grant, let hit, self.scene3DSession == nil, self.scene3DSelectPanelIsOpen,
+                        guard let self else { grant?.release(); return }
+                        guard let grant, let hit, self.scene3DSession == nil, self.scene3DSelectPanelIsOpen,
                               let now = self.scene3DActiveLayerIndex, self.layers[now].id == layerID,
                               let shot = self.layers[now].layerScene3D?.camera else {
+                            self.scene3DTapTrail.last = grant == nil ? "nogrant" : hit == nil ? "miss"
+                                : !self.scene3DSelectPanelIsOpen ? "closed" : "moved"
                             grant?.release()
                             return
                         }
+                        self.scene3DTapTrail.last = "live"
                         self.scene3DSession = Scene3DSession(
                             editor: Scene3DEditor(layerID: layerID, figure: hit, freeView: shot),
                             engine: engine, grant: grant)

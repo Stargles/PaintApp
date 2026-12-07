@@ -495,9 +495,14 @@ extension CanvasTouchInputs {
     }
 
     /// `reconcileLayers`' `needsCatch`, verbatim: no layers, the active layer not effectively
-    /// visible, or the active layer holding no pixels.
+    /// visible, or the active layer holding no pixels — **except a 3D layer on screen while the 3D view
+    /// takes the touch** (FIGURE_3D.md §5.6). There the touch did something, and the catch-all's
+    /// `canvasInteractionBegan` closes every open panel: the Select panel would shut under the very tap that
+    /// selects the figure, and with it the session (one of its leave triggers). A hidden 3D layer keeps the
+    /// notice, as a hidden layer does behind the loop.
     var catchAllIsEnabled: Bool {
-        !activeLayer.exists || !activeLayerIsOnScreen || activeLayer.hasNoDrawingSurface
+        (!activeLayer.exists || !activeLayerIsOnScreen || activeLayer.hasNoDrawingSurface)
+            && !(scene3DViewIsCapturing && activeLayerIsOnScreen)
     }
 
     /// Whether the catch-all would actually *say* anything. `handleCatchAllTap` asks

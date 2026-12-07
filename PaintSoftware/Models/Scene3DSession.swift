@@ -184,3 +184,9 @@ final class Scene3DSession {
         }
     }
 }
+
+/// What the 3D view's taps came to, for the `s3tap:` label field (`CanvasManager.scene3DTapTrail`).
+struct Scene3DTapTrail: Equatable {
+    var taps = 0
+    var last = "none"
+}

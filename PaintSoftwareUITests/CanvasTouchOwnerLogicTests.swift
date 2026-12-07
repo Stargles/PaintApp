@@ -549,8 +549,8 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // The catch-all's own two, with no overlay involved.
             "floatingPiece+catchAllNotice",
             "selectionOverlay+catchAllNotice",
-            // The 3D view in the loop's place on a 3D layer (FIGURE_3D.md §5.6), and the notice behind it as
-            // behind the loop.
+            // The 3D view in the loop's place on a 3D layer (FIGURE_3D.md §5.6), and — on a hidden one only —
+            // the notice behind it as behind the loop.
             "scene3DView+catchAllNotice",
         ]
 
@@ -639,7 +639,7 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
     /// kind the 3D view is offered nothing.
     ///
     /// Mutation: dropping `&& activeLayer != .scene3D` from `selectionOverlayIsCapturing` makes the loop the owner
-    /// on these rows.
+    /// on these rows; dropping the 3D clause from `catchAllIsEnabled` lets the catch-all close the panel.
     func testWithTheSelectPanelOpenOnA3DLayerOneFingerIsThe3DViews() {
         forEachReachableInput { inputs in
             let owner = CanvasTouchOwner.owner(in: inputs)
@@ -649,6 +649,12 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             if inputs.activeLayer == .scene3D {
                 XCTAssertFalse(inputs.selectionOverlayIsCapturing && inputs.selectPanelIsOpen,
                                "the loop does nothing on a 3D layer, at \(self.signature(inputs))")
+            }
+            // On screen the touch is the 3D view's alone: the catch-all's `canvasInteractionBegan` would close the
+            // Select panel under the tap that selects the figure. Hidden, the notice still explains the touch.
+            if expected {
+                XCTAssertEqual(inputs.catchAllIsEnabled, !inputs.activeLayerIsOnScreen,
+                               "the catch-all stands down for the 3D view on screen, at \(self.signature(inputs))")
             }
         }
     }

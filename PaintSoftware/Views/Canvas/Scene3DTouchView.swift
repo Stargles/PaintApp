@@ -2,15 +2,14 @@ import UIKit
 
 /// **`CanvasTouchOwner.scene3DView` on the glass** (FIGURE_3D.md §5.6): pinned to the canvas container and
 /// interactive exactly while `CanvasTouchInputs.scene3DViewIsCapturing`. One finger (or the Pencil, which acts as a
-/// finger here): a tap picks — `onTap` with the canvas point — and a drag past the slop orbits, `onOrbit` with the
-/// travel in screen points since the last report. A second finger ends the orbit; the pair is
+/// finger here): a tap picks — `onTap` with the canvas point (this view is pinned to the container, whose bounds
+/// are the canvas) — and a drag past the slop orbits, `onOrbit` with the travel in screen points (window
+/// coordinates, which neither zoom nor a turned canvas moves) since the last report. A second finger ends the orbit; the pair is
 /// `CanvasTouchCore`'s, which sends it to the free view (`CanvasTouchCore.NavigationTarget.scene3DView`).
 ///
 /// Plain touches rather than a recognizer: no recognizer of an overlay's own is ever `.began`, so the two-finger
 /// navigation's `mayNavigate` never sees a drag holding a touch here, and a second finger always pans.
 final class Scene3DTouchView: UIView {
-    /// The view the travel is measured in — the canvas host, which does not move under the finger.
-    weak var space: UIView?
     var onTap: ((CGPoint) -> Void)?
     var onOrbitBegan: (() -> Void)?
     var onOrbit: ((CGVector) -> Void)?
@@ -40,7 +39,7 @@ final class Scene3DTouchView: UIView {
             return
         }
         tracked = touch
-        start = touch.location(in: space)
+        start = touch.location(in: nil)
         last = start
     }
 
@@ -51,7 +50,7 @@ final class Scene3DTouchView: UIView {
             finish()
             return
         }
-        let now = tracked.location(in: space)
+        let now = tracked.location(in: nil)
         if !orbiting {
             guard hypot(now.x - start.x, now.y - start.y) >= Self.slop else { return }
             orbiting = true

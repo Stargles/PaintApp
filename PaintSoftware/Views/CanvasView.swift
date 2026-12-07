@@ -1466,6 +1466,7 @@ struct CanvasView: UIViewRepresentable {
                 // the shot and `shown` while its picture is on the host; then the active 3D layer's shot yaw and
                 // pitch (`-` on any other layer) — what a UI test reads to say the shot moved and came back.
                 + " scene3D:\(scene3DField())"
+                + " s3tap:\(scene3DTouch?.isUserInteractionEnabled == true ? 1 : 0),\(canvasManager.scene3DTapTrail.taps),\(canvasManager.scene3DTapTrail.last)"
                 // **What the render server holds for this window** — `-uiTestContentsCensus` only.
                 + (LayerContentsCensus.shared.map { " " + $0.field } ?? "")
                 // **What the undo stack retains** — bytes its steps hold and how many steps, with the census.
@@ -4346,9 +4347,7 @@ struct CanvasView: UIViewRepresentable {
         // MARK: - The 3D view (FIGURE_3D.md §5.6)
 
         func setUpScene3DTouch(_ view: Scene3DTouchView) {
-            view.space = hostView
             view.onTap = { [weak self] point in
-                self?.canvasManager.canvasInteractionBegan()
                 self?.canvasManager.scene3DTapped(at: point)
             }
             view.onOrbitBegan = { [weak self] in self?.canvasManager.beginScene3DOrbit() }

@@ -1221,6 +1221,9 @@ final class CanvasManager: ObservableObject {
     var scene3DViewport: Scene3DViewport?
     /// Whether the Select panel is open — mirrored from `DrawingView`'s `activePanel`, the one door into a session.
     var scene3DSelectPanelIsOpen = false
+    /// `s3tap:` on `canvas.host`: taps the 3D view sent and what the last one came to (none, invisible, nogrant,
+    /// miss, closed, moved, live) — so a tap that selects nothing says which step dropped it.
+    @Published var scene3DTapTrail = Scene3DTapTrail()
     /// The budget the session's grant and its renders are admitted from; a test hands one of its own.
     var scene3DBudget: MemoryBudget = .shared
     /// The Select tap's pick, before a session exists (it wakes the engine: §4.3's last trigger).

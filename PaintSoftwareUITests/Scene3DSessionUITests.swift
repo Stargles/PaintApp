@@ -26,7 +26,8 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let row = app.buttons["add.figure3DRow"]
         XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
         row.tap()
-        let standing = waitForFigure(canvas, paper)
+        // The cold first render waits behind the new layer's bake; on a loaded Mac that has taken over 15 s.
+        let standing = waitForFigure(canvas, paper, timeout: 45)
         XCTAssertGreaterThan(standing.count, Self.figureFloor, "PREMISE: the figure is drawn (\(standing.count))")
         let shot = shotAngles(app)
 
@@ -36,7 +37,9 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let body = centroid(standing)
         canvas.coordinate(withNormalizedOffset: body).tap()
         let name = app.descendants(matching: .any)["scene3D.figureName"]
-        XCTAssertTrue(name.waitForExistence(timeout: 10), "tapping the figure selects it: the 3D bar is up")
+        let touchLayer = app.otherElements["canvas.scene3DTouch"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "tapping the figure selects it: the 3D bar is up "
+                      + "(canvas \(canvas.label); touch view \(touchLayer.exists ? "\(touchLayer.frame)" : "absent"); tapped \(body))")
         XCTAssertFalse(app.buttons["selectPanel.copyButton"].exists, "…in the Select panel's place")
         XCTAssertTrue(readField(app, "scene3D:").hasPrefix("live"), "the engine is live: \(readField(app, "scene3D:"))")
         XCTAssertFalse(app.descendants(matching: .any)["scene3D.badge"].exists, "PREMISE: on the shot, no badge")
@@ -52,6 +55,11 @@ final class Scene3DSessionUITests: PaintUITestCase {
                           "the figure is drawn from the new angle while looking around")
         XCTAssertEqual(shotAngles(app), shot, "the shot itself has not moved")
         attachScreenshot(XCUIScreen.main, "A2-looking-around-1080x810")
+        // The dock card with the 3D bar covers the canvas's foot while a figure is selected; after Done the paper
+        // there shows again. The two pictures are compared only above the card.
+        let card = app.descendants(matching: .any)["scene3D.badge"].frame.minY - 12
+        let frame = canvas.frame, cells = grid()
+        let clear = Set(paper.filter { frame.minY + cells[$0].y * frame.height < card })
 
         app.buttons["scene3D.cameraToViewButton"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.badge"].waitForNonExistence(timeout: 5),
@@ -62,14 +70,24 @@ final class Scene3DSessionUITests: PaintUITestCase {
         app.buttons["scene3D.doneButton"].tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Done puts the figure down")
         XCTAssertTrue(waitForField(app, "scene3D:", prefix: "none"), "the engine is offloaded")
+        // Done leaves the Select panel open, and its card covers more of the canvas than the bar did: close it to
+        // read the paper.
+        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "Done gives Select its panel back")
+        app.buttons["toolbar.selectButton"].tap()
+        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForNonExistence(timeout: 5), "PREMISE: Select closed")
         let drawn = waitForFigure(canvas, paper)
         XCTAssertLessThan(overlap(drawn, standing), 0.85, "after Done the paper shows the new angle")
-        XCTAssertGreaterThan(overlap(drawn, turned), 0.8, "…the angle the artist looked from")
+        XCTAssertGreaterThan(overlap(drawn.intersection(clear), turned.intersection(clear)), 0.8,
+                             "…the angle the artist looked from (above the 3D bar's card)")
         attachScreenshot(XCUIScreen.main, "A2-new-angle-after-done-1080x810")
 
         app.buttons["sideToolbar.undoButton"].tap()
         XCTAssertTrue(waitForShot(app, shot), "one Undo puts the shot back (\(String(describing: shotAngles(app))))")
-        let restored = waitForChange(canvas, paper, from: drawn)
+        _ = waitForChange(canvas, paper, from: drawn)
+        // The undo's own toast sits over the canvas for a moment; read the paper once it has gone.
+        let toast = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Undid'")).firstMatch
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 10), "PREMISE: the undo toast clears")
+        let restored = waitForFigure(canvas, paper)
         XCTAssertGreaterThan(overlap(restored, standing), 0.9, "…and the paper shows the old angle again")
     }
 
