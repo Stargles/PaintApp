@@ -80,13 +80,32 @@ final class MoveSetDownUITests: PaintUITestCase {
             }
             return rowsOff(read, from: reference)
         }
-        XCTAssertEqual(settles(on: drawn, within: 10), [], "both landed and the picture did not change")
-        XCTAssertFalse(app.buttons["moveBar.doneButton"].exists, "the piece is down")
-        XCTAssertFalse(app.staticTexts["canvasNotice"].exists, "nothing was refused or lost")
+        // The floating piece wears the marching ants, which go when it lands: compare where the ink is, not each row.
+        func inkSettles(original: ClosedRange<Int>, landing: ClosedRange<Int>, stroke: ClosedRange<Int>,
+                        within seconds: TimeInterval) -> (Int, Int, Int) {
+            var read = readScreenNow(probes).map(dark)
+            let deadline = Date().addingTimeInterval(seconds)
+            while !(original.contains(ink(read, o)) && landing.contains(ink(read, l)) && stroke.contains(ink(read, s))),
+                  Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.5); read = readScreenNow(probes).map(dark)
+            }
+            return (ink(read, o), ink(read, l), ink(read, s))
+        }
+        let strokeInk = ink(drawn, s), pieceInk = ink(drawn, l)
+        let landed = inkSettles(original: 0...1, landing: (pieceInk / 2)...Int.max,
+                                stroke: (strokeInk - 3)...(strokeInk + 3), within: 10)
         attachScreenshot(XCUIScreen.main, "move-stroke-landed")
+        XCTAssertFalse(app.staticTexts["canvasNotice"].exists, "nothing was refused or lost")
+        XCTAssertFalse(app.buttons["moveBar.doneButton"].exists, "the piece is down")
+        XCTAssertLessThanOrEqual(landed.0, 1, "the hole stays empty")
+        XCTAssertGreaterThanOrEqual(landed.1, pieceInk / 2, "the piece landed where it was put")
+        XCTAssertLessThanOrEqual(abs(landed.2 - strokeInk), 3, "the stroke landed as drawn")
 
         app.buttons["sideToolbar.undoButton"].tap()
-        XCTAssertEqual(settles(on: shownMove, within: 20), [], "Undo takes the stroke, leaving the Move as it was shown")
+        let afterUndo = inkSettles(original: 0...1, landing: (pieceInk / 2)...Int.max, stroke: 0...1, within: 20)
+        XCTAssertLessThanOrEqual(afterUndo.2, 1, "Undo takes the stroke…")
+        XCTAssertGreaterThanOrEqual(afterUndo.1, pieceInk / 2, "…leaving the Move")
+        XCTAssertLessThanOrEqual(afterUndo.0, 1)
         app.buttons["sideToolbar.undoButton"].tap()
         XCTAssertEqual(settles(on: drawnLine, within: 20), [], "the next Undo takes the Move back")
         attachScreenshot(XCUIScreen.main, "move-two-undos")

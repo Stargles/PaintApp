@@ -1307,8 +1307,10 @@ split here happens exactly once.
     set-down** (`MoveSetDown`) keeps hole and piece up until it lands (rule 10; the box is inert meanwhile) and follows
     the Liquify lift's rules (LIQUIFY.md §8.3): a tool switch passes — the eyedropper too, and on the very press that
     starts the set-down (`commitEditsInFlight`) — a raster stroke is drawn at once and lands after
-    (`landAfterMoveSetDown`), a vector-layer stroke is written at once and its undo step follows the Move's, any other
-    edit is refused out loud (deleting the layer it goes down on included), a save waits (`whenHeldEditsLand`), and **Undo takes
+    (`landAfterMoveSetDown`; the inert box holds no touches, `floatingPieceHoldsTheCanvas`, and the source host hides only
+    the cel's own picture, `baseIsHidden`, so the stroke shows over hole and piece), a vector-layer stroke is written at
+    once and its undo step follows the Move's, any other edit is refused out loud (deleting the layer it goes down on
+    and a canvas resize included), a save waits (`whenHeldEditsLand`), and **Undo takes
     the whole Move back** — the set-down is the Move's one step (§5.10), so its Undo is the cel as before the lift. A
     target cel changed under it keeps the piece floating and says so. **Puppet's vector commit** writes the lists and
     the rebased lift its settling job made (`PuppetWarpWork.Commit`); main maps no point. Tests: `MoveLaneLogicTests`,
