@@ -21,6 +21,11 @@ Evidence folder `~/PaintWork/dec7-f4b-evidence/` (screenshots `sound-row-cropped
 from dev run 2, where SoundEditLogicTests 13/13 + SoundRowsUITests 1/1 passed).
 Already done: checks ui-identifiers/ui-helpers/media-seam/scheduling-seam clean; dup-id check `[]`; spec row + TODO 28/30.
 
+**Gate result (Dec 7):** Executed 372 = static 372; 370 passed, 2 failed in setup (BottomDockTouchUITests
+`testTheInterpolateBarIsTheDocksCardAndMoveAndSelectTakeItsPlace` line 165 canvas.host absent at 5 s;
+TimelineBakeIndicationUITests `testUndoingAStrokeMarksTheSceneUnbakedAndTheBarClearsAgain` "Setup: the whole scene is
+baked"). Isolated rerun of the two: `~/PaintWork/dec7-f4b-evidence/rerun.log`. Mutations NOT run yet (weekly usage 97%).
+
 ## 3. Decisions and why
 - `.sound(id:)` is a `LayerStackRow` case (spec), but only `CanvasManager.timelineRows` adds them; `layerStackRows` (Layers
   panel) holds none; `LayerRowModel.init` preconditions on it. `keyframeTarget` became optional (sound has none).
