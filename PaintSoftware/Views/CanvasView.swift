@@ -1664,7 +1664,9 @@ struct CanvasView: UIViewRepresentable {
         /// back on screen keeps it, and says so to the budget again.
         private func pairTakenByTheBudget() {
             guard let picture = livePicture else { return }
-            guard sandwichPresentation == .rest, wholeShowsFrame != nil, !somethingLiveShowsThePair else {
+            guard LivePairAtRest.budgetMayTakeIt(presentation: sandwichPresentation, bakedFrameIsUp: wholeShowsFrame != nil,
+                                                 somethingLiveShowsIt: somethingLiveShowsThePair,
+                                                 bakeHoldsTheDocument: bakeHoldsTheDocument) else {
                 pairEntry.update(bytes: Self.byteCount(picture))
                 return
             }
@@ -1680,6 +1682,11 @@ struct CanvasView: UIViewRepresentable {
         /// (`GuideOverStrokeUITests.testAStrokeStartedAfterTheBudgetTookThePairShowsEveryLayer`).
         private static let uiTestTakesThePairAtRest =
             ProcessInfo.processInfo.arguments.contains("-uiTestLivePairTakenAtRest")
+
+        /// The bake already holds the frame on screen as the document has it now (by the store's inventory).
+        private var bakeHoldsTheDocument: Bool {
+            canvasManager.frameBaker.holdsPictureOfTheDocument(atFrame: canvasManager.currentFrame)
+        }
 
         /// A stroke, an edit, a stream or a held piece is up — each shows the pair.
         private var somethingLiveShowsThePair: Bool {
@@ -2031,7 +2038,7 @@ struct CanvasView: UIViewRepresentable {
                 // with is answered by its pair (TODO 190: a blend mode, a grade's eye or an opacity waited
                 // 3–14 s for the R3 bake because the budget had once taken the hidden pair).
                 if liveRebuildIsDue(key: key, cut: cut),
-                   !(pairWaitsForTheBake && canvasManager.frameBaker.holdsPictureOfTheDocument(atFrame: canvasManager.currentFrame)) {
+                   LivePairAtRest.asksAgain(afterTheBudgetTookIt: pairWaitsForTheBake, bakeHoldsTheDocument: bakeHoldsTheDocument) {
                     requestSandwichRebuild(wanting: cut)
                 }
             } else {
@@ -2121,7 +2128,9 @@ struct CanvasView: UIViewRepresentable {
             showHalves(halves, smooth: pairIsReduced)
             let halvesHidden = presentation == .rest && wholeShowsFrame != nil
             for view in [belowHalf, aboveHalf] where view.isHidden != halvesHidden { view.isHidden = halvesHidden }
-            pairEntry.setNextUse(halvesHidden && !somethingLiveShowsThePair ? .unlikely : .now)
+            pairEntry.setNextUse(LivePairAtRest.budgetMayTakeIt(presentation: presentation, bakedFrameIsUp: wholeShowsFrame != nil,
+                                                                somethingLiveShowsIt: somethingLiveShowsThePair,
+                                                                bakeHoldsTheDocument: bakeHoldsTheDocument) ? .unlikely : .now)
             if Self.uiTestTakesThePairAtRest, halvesHidden, !somethingLiveShowsThePair, livePicture != nil {
                 DispatchQueue.main.async { [weak self] in self?.pairTakenByTheBudget() }
             }

@@ -424,4 +424,50 @@ final class SandwichPresentationLogicTests: XCTestCase {
         XCTAssertFalse(bands.isStale(atFrame: 4, key: key(1), wantedCut: nil, somethingLiveShowsIt: false),
                        "a take's bands keep the newest they have")
     }
+
+    /// **A pair the budget may take is never one the canvas asks for again at once** (TODO 190,
+    /// `HideSceneUITests`' effect-off): the edit's pair landed at rest under the frame's previous bake, the
+    /// budget took it 2 ms later as "hidden", and the next pass asked for it again because the bake did not
+    /// hold the document yet — a second pair walking the layers the first had just walked (5–6 walks, ≤ 4
+    /// asserted). Every state is checked both ways.
+    func testAPairTheBudgetMayTakeIsNeverAskedForAgainAtOnce() {
+        let presentations: [SandwichPresentation] = [.rest, .live, .midStroke, .moving]
+        for presentation in presentations {
+            for up in [false, true] {
+                for live in [false, true] {
+                    for holds in [false, true] {
+                        let mayTake = LivePairAtRest.budgetMayTakeIt(presentation: presentation, bakedFrameIsUp: up,
+                                                                    somethingLiveShowsIt: live,
+                                                                    bakeHoldsTheDocument: holds)
+                        let asked = LivePairAtRest.asksAgain(afterTheBudgetTookIt: true, bakeHoldsTheDocument: holds)
+                        XCTAssertFalse(mayTake && asked, "\(presentation) bake up \(up) live \(live) bake holds \(holds): "
+                                       + "the budget takes the pair and the next pass asks for it again")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The pair an edit the bake has not caught up with lands at rest, under the frame's previous bake, the
+    /// pass before it is shown: it is that edit's only picture, so it is kept. Under a bake of the document
+    /// as it is, it is only hidden, and the bake may have it; a pair the budget took then is not asked for.
+    func testThePairOverAStaleBakeIsKeptAndOverACurrentOneMayBeTaken() {
+        XCTAssertFalse(LivePairAtRest.budgetMayTakeIt(presentation: .rest, bakedFrameIsUp: true,
+                                                     somethingLiveShowsIt: false, bakeHoldsTheDocument: false),
+                       "an edit's pair landing over the previous bake was taken before it was shown")
+        XCTAssertTrue(LivePairAtRest.budgetMayTakeIt(presentation: .rest, bakedFrameIsUp: true,
+                                                    somethingLiveShowsIt: false, bakeHoldsTheDocument: true),
+                      "a pair hidden under the bake of the document as it is holds room the bake needs")
+        XCTAssertFalse(LivePairAtRest.budgetMayTakeIt(presentation: .live, bakedFrameIsUp: true,
+                                                     somethingLiveShowsIt: false, bakeHoldsTheDocument: true),
+                       "a pair on screen is not taken")
+        XCTAssertFalse(LivePairAtRest.budgetMayTakeIt(presentation: .rest, bakedFrameIsUp: true,
+                                                     somethingLiveShowsIt: true, bakeHoldsTheDocument: true),
+                       "a stroke, a stream or a held piece shows the pair")
+        XCTAssertFalse(LivePairAtRest.asksAgain(afterTheBudgetTookIt: true, bakeHoldsTheDocument: true),
+                       "taken under the bake of the document: not asked for until the bake has something to do")
+        XCTAssertTrue(LivePairAtRest.asksAgain(afterTheBudgetTookIt: true, bakeHoldsTheDocument: false),
+                      "an edit the bake has not caught up with is answered by its pair")
+        XCTAssertTrue(LivePairAtRest.asksAgain(afterTheBudgetTookIt: false, bakeHoldsTheDocument: true))
+    }
 }

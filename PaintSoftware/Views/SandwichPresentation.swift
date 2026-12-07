@@ -194,6 +194,26 @@ enum LivePairFit: Equatable {
     }
 }
 
+/// **The live pair at rest, as the one budget and the canvas's next pass read it** (TODO 190). The pair is
+/// kept at rest so a touch-down finds it drawn; the budget may take it only while it is hidden under the
+/// baked frame, and a pair the budget took is asked for again only for an edit the bake has not caught
+/// up with — the one decision the two halves of the canvas must agree on.
+enum LivePairAtRest {
+
+    /// The budget may take the pair: it is hidden under the baked frame and nothing live shows it.
+    static func budgetMayTakeIt(presentation: SandwichPresentation, bakedFrameIsUp: Bool,
+                                somethingLiveShowsIt: Bool, bakeHoldsTheDocument: @autoclosure () -> Bool) -> Bool {
+        presentation == .rest && bakedFrameIsUp && !somethingLiveShowsIt
+    }
+
+    /// Whether the canvas asks for a pair the budget took (`taken`): not while the bake already holds the
+    /// frame as the document has it, where the pair would only be hidden under it again.
+    /// The bake's answer is asked last, and only when it decides (a lookup of the frame's bake key).
+    static func asksAgain(afterTheBudgetTookIt taken: Bool, bakeHoldsTheDocument: @autoclosure () -> Bool) -> Bool {
+        !(taken && bakeHoldsTheDocument())
+    }
+}
+
 /// **A live pair being made, and whether the canvas still wants it** (SCHEDULER.md rule 4: stale work is
 /// cancelled, not finished).
 struct LivePairRebuild {
