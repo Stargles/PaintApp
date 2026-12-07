@@ -332,6 +332,23 @@ final class LiveEditState: ObservableObject {
     }
     /// The in-between's `t` while the Timing slider holds it, for the bar's readout.
     @Published fileprivate(set) var interpolationT: CGFloat?
+
+    /// **Pays `mirrorLiveEdit`'s first run off the touch.** Its first run in a process — the hold's projections, the
+    /// `@Published` reads here and their `Equatable` comparisons — costs 4–6 ms in a Debug simulator (MEASURED,
+    /// Dec 7: the 3D orbit's first begin and end), all of it the Swift runtime's one-time work for these types
+    /// (metadata, key paths, conformances), which is process-wide and thread-safe. A lane that knows a hold is
+    /// coming calls this on its worker first, on a state of its own; the touch then pays microseconds.
+    /// `mirrorWarmed` says it ran — a test's load-independent pin that the warm-up came before the hold.
+    nonisolated(unsafe) static var mirrorWarmed = false
+    nonisolated static func warmMirror(of held: HeldEdit) {
+        defer { mirrorWarmed = true }
+        let state = LiveEditState()
+        _ = state.mask == held.mask
+        _ = state.grade == held.grade
+        _ = state.channel == held.channel
+        _ = state.channelCurves == held.channelCurves
+        _ = state.interpolationT == held.interpolation?.recipe.t
+    }
 }
 
 extension CanvasManager {

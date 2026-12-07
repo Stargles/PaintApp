@@ -1,19 +1,74 @@
+import Combine
 import XCTest
 import QuartzCore
 
 /// **A2's scheduler trace** (FIGURE_3D.md §10 A2): a 3 s one-finger orbit of a selected figure through the manager's
 /// own path — the numbers on main, the session's `3D view` lane rendering the free view at the owner's display size
 /// (1080 × 810 pt at 2 px a point), each landing swapping the picture — and what main and the scheduler did meanwhile.
-/// Excluded from the filename-selected fast tier; opt in with `PAINTAPP_BENCH=1`
-/// (`TEST_RUNNER_PAINTAPP_BENCH=1 xcodebuild test …`). Every figure prints; label them MEASURED with the machine.
+/// Excluded from the filename-selected fast tier. It runs wherever it is selected and prints every figure (label them
+/// MEASURED with the machine and its idle %); the wall-clock assertions are opted into with `PAINTAPP_BENCH=1`
+/// (`TEST_RUNNER_PAINTAPP_BENCH=1 xcodebuild test …`), so a loaded Mac never fails a run (TESTING.md).
+///
+/// **The manager is observed before the session, as the editor's is.** The first read of a fresh `CanvasManager`'s
+/// `objectWillChange` builds Combine's publisher by walking every stored property — 74–229 ms on main in a Debug
+/// simulator (MEASURED, Dec 7). In the app SwiftUI reads it when the editor opens (`DrawingView` observes the
+/// manager), long before a 3D tap; a bench that skipped it paid it inside the first orbit, which is what the
+/// "cold first orbit" spans of 96–222 ms were. The setup prints the cost it pays.
 ///
 /// The gate: **main's spans ≤ 4 ms** (SCHEDULER rule 1's share of a frame) — both each orbit call (main writing
 /// numbers) and every run-loop span while the lane's pictures land; **no late frame** — no main span over a 60 Hz
 /// frame and no late `3D view` answer; **stale renders cancelled > 0** — requests a newer one replaced before they
 /// ran, plus jobs the scheduler cancelled (rule 4).
+
+// MARK: - `PAINTAPP_STACKS=1`: main's stack in a long span
+
+/// **Main's backtrace whenever a recorded span passes 15 ms** — `sample` and `xctrace --attach` see no stacks in a
+/// simulator test runner (Dec 7), so a watchdog thread signals main and the handler takes `backtrace()`. A
+/// diagnosis aid, opt-in, never a gate; how the "cold first orbit" spans were found to be the runner's own
+/// accessibility load (`UIAccessibilityLoader`, `AX…Glue accessibilityInitializeBundle`) on the main queue.
+private enum MainStacks {
+    nonisolated(unsafe) static var frames = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 256)
+    nonisolated(unsafe) static var count: Int32 = 0
+    nonisolated(unsafe) static var taken = false
+    nonisolated(unsafe) static var lastActivity: Double = 0
+    nonisolated(unsafe) static var watching = false
+    nonisolated(unsafe) static var stacks: [String] = []
+    nonisolated(unsafe) static var installed = false
+    static var wanted: Bool { ProcessInfo.processInfo.environment["PAINTAPP_STACKS"] == "1" }
+
+    static func install() {
+        guard wanted, !installed else { return }
+        installed = true
+        let main = pthread_self()
+        signal(SIGUSR1) { _ in
+            MainStacks.count = backtrace(MainStacks.frames, 256)
+            MainStacks.taken = true
+        }
+        Thread {
+            var sampledAt: Double = -1
+            while true {
+                usleep(2000)
+                guard watching else { continue }
+                let now = CACurrentMediaTime(), last = lastActivity
+                guard now - last > 0.015, sampledAt != last else { continue }
+                sampledAt = last
+                taken = false
+                pthread_kill(main, SIGUSR1)
+                var spins = 0
+                while !taken, spins < 500 { usleep(100); spins += 1 }
+                guard taken, let symbols = backtrace_symbols(frames, count) else { continue }
+                let lines = (0..<Int(count)).map { String(cString: symbols[$0]!) }
+                free(symbols)
+                stacks.append(String(format: "stuck %.1f ms:\n", (now - last) * 1000) + lines.joined(separator: "\n"))
+            }
+        }.start()
+    }
+}
+
 @MainActor
 final class Scene3DOrbitBench: XCTestCase {
-    private var bench: Bool { ProcessInfo.processInfo.environment["PAINTAPP_BENCH"] == "1" }
+    /// Whether the wall-clock gate is asserted (the figures print either way).
+    private var gated: Bool { ProcessInfo.processInfo.environment["PAINTAPP_BENCH"] == "1" }
 
     /// Main's spans of work: the time between consecutive run-loop activities, leaving out sleeps and the bench's
     /// own code between nested runs (`PuppetBench.MainPasses`' measure).
@@ -29,6 +84,7 @@ final class Scene3DOrbitBench: XCTestCase {
             observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, 0) { [weak self] _, activity in
                 guard let self else { return }
                 let now = CACurrentMediaTime()
+                MainStacks.lastActivity = now
                 if self.recording, let last = self.last, last.activity != .beforeWaiting, last.activity != .exit {
                     self.passesMs.append((now - last.at) * 1000)
                     self.passesAt.append(last.at - self.startedAt)
@@ -47,9 +103,15 @@ final class Scene3DOrbitBench: XCTestCase {
     }
 
     func testAThreeSecondOrbit() throws {
-        try XCTSkipUnless(bench, "opt in with PAINTAPP_BENCH=1")
         let canvas = CGSize(width: 1080, height: 810)
+        MainStacks.install()
         let manager = CanvasManager()
+        // What the editor's SwiftUI does when it opens (see the type's comment): observe the manager.
+        let observed = CACurrentMediaTime()
+        let observer = manager.objectWillChange.sink { _ in }
+        defer { observer.cancel() }
+        print(String(format: "Scene3DOrbitBench: observing the manager first cost %.1f ms (the editor's open, not the orbit)",
+                     (CACurrentMediaTime() - observed) * 1000))
         manager.canvasSize = canvas
         XCTAssertTrue(manager.addScene3DLayer())
         manager.scene3DViewport = Scene3DViewport(window: CGRect(origin: .zero, size: canvas), pixelsPerPoint: 2)
@@ -60,6 +122,23 @@ final class Scene3DOrbitBench: XCTestCase {
         let session = try XCTUnwrap(manager.scene3DSession, "PREMISE: the figure is selected")
         while session.lane.isBusy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
 
+        // **The app is open and quiet before the first orbit** — the owner adds a figure, selects it, then turns it.
+        // A bench that orbits at once measures what is still settling (`PAINTAPP_STACKS` named both, Dec 7): the test
+        // runner's own accessibility load on its main queue in its first seconds, and the timeline's debounced
+        // thumbnail flush for the layer just added (A1's `scene3DCelContent` key, 12–19 ms cold on main). Wait for
+        // 1 s with no span over 4 ms after selecting, and say how long it took.
+        let settle = MainPasses()
+        settle.recording = true
+        let settleStart = CACurrentMediaTime()
+        var quietSince = settleStart
+        while CACurrentMediaTime() - quietSince < 1, CACurrentMediaTime() - settleStart < 20 {
+            let seen = settle.passesMs.count
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            if settle.passesMs.dropFirst(seen).contains(where: { $0 > 4 }) { quietSince = CACurrentMediaTime() }
+        }
+        settle.stop()
+        print(String(format: "Scene3DOrbitBench: main quiet after %.2f s (largest span before: %.1f ms)",
+                     CACurrentMediaTime() - settleStart - 1, settle.maxMs))
         let stats = Scheduler.shared.stats
         let landedBefore = session.lane.landedCount
         let passes = MainPasses()
@@ -67,6 +146,8 @@ final class Scene3DOrbitBench: XCTestCase {
         var callsMs: [Double] = []
         passes.startedAt = CACurrentMediaTime()
         passes.recording = true
+        MainStacks.lastActivity = CACurrentMediaTime()
+        MainStacks.watching = true
         let b0 = CACurrentMediaTime()
         manager.beginScene3DOrbit()
         let beginMs = (CACurrentMediaTime() - b0) * 1000
@@ -95,17 +176,22 @@ final class Scene3DOrbitBench: XCTestCase {
                             passes.maxMs, passes.over(4), passes.over(1000.0 / 60), landed, Double(landed) / 3,
                             superseded, cancelled, late, beginMs, endMs,
                             passes.longOnes(4).map { String(format: "%.1f@%.2fs", $0.ms, $0.at) }.joined(separator: " ") as NSString)
+        MainStacks.watching = false
         print(report)
+        for stack in MainStacks.stacks { print("Scene3DOrbitBench: main's stack, " + stack) }
+        MainStacks.stacks.removeAll()
         let attachment = XCTAttachment(string: report)
         attachment.lifetime = .keepAlways
         add(attachment)
 
         XCTAssertGreaterThan(landed, 0, "the free view was drawn while the finger moved")
-        XCTAssertLessThanOrEqual(callsMs.max() ?? 0, 4, "main writes numbers only")
-        XCTAssertLessThanOrEqual(passes.maxMs, 4, "main's spans stay inside its share of a frame")
-        XCTAssertEqual(passes.over(1000.0 / 60), 0, "no late frame")
-        XCTAssertEqual(late, 0, "no late answer")
         XCTAssertGreaterThan(superseded + cancelled, 0, "stale renders are dropped, not finished")
+        if gated {
+            XCTAssertLessThanOrEqual(callsMs.max() ?? 0, 4, "main writes numbers only")
+            XCTAssertLessThanOrEqual(passes.maxMs, 4, "main's spans stay inside its share of a frame")
+            XCTAssertEqual(passes.over(1000.0 / 60), 0, "no late frame")
+            XCTAssertEqual(late, 0, "no late answer")
+        }
         manager.leaveScene3D(.deselect)
     }
 }

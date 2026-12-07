@@ -44,6 +44,8 @@ extension CanvasManager {
                 return {
                     // The session's grant, admitted as R1 before anything is built (§4.2, rule 5).
                     let grant = budget.admit(bytes, as: .answer)
+                    // The orbit's hold is read on main at its first begin and end: pay that first read here.
+                    LiveEditState.warmMirror(of: .scene3D(HeldScene3D(layerID: layerID, gesture: .orbit)))
                     let engine = Scene3DLiveEngine()
                     let hit = grant == nil ? nil
                         : (try? engine.pick(scene, camera: scene.camera, frame: frame, canvas: canvas, at: point)) ?? nil

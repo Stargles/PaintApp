@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import UIKit
 
@@ -155,6 +156,65 @@ final class Scene3DSessionLogicTests: XCTestCase {
             waitUntil("\(name): the grant is returned") { budget.inFlightBytes == 0 }
             XCTAssertEqual(budget.inFlightBytes, 0, "\(name): nothing of the engine is held")
         }
+    }
+
+    /// **The first orbit's hold is paid for before the finger moves** — the tap that selects the figure warms
+    /// `mirrorLiveEdit` (the first read of a hold: 4–6 ms of the Swift runtime's one-time type work on main in a Debug
+    /// simulator, the first orbit's begin and end, MEASURED Dec 7) on its worker, before the session exists. The
+    /// load-independent half of "the first orbit of a fresh process has no main span over 4 ms"; the wall-clock half
+    /// is `Scene3DOrbitBench`'s, opt-in.
+    ///
+    /// Mutation: dropping the `LiveEditState.warmMirror` call from `scene3DTapped`'s pick job fails it.
+    func testTheTapThatSelectsWarmsTheOrbitsHoldOffMain() throws {
+        let (manager, _) = document()
+        LiveEditState.mirrorWarmed = false
+        manager.scene3DTapped(at: centre)
+        XCTAssertNil(manager.scene3DSession, "PREMISE: the session comes from the pick's landing, not the tap")
+        _ = try select(manager)
+        XCTAssertTrue(LiveEditState.mirrorWarmed, "the hold's first read was paid on the pick's worker")
+    }
+
+    /// **An orbit wakes the editor at its edges only, however long it runs** — the load-independent half of A2's
+    /// scheduler trace (FIGURE_3D.md §10; SCHEDULER rule 1). Each `objectWillChange` is a SwiftUI pass over the whole
+    /// editor on main; an orbit sends one as it begins, one as the badge comes up, one as it ends — none per finger
+    /// report and none per picture landing, so the cost on main does not grow with the orbit or the frame rate.
+    /// The manager is observed before the session, as the editor's is: the first read of a fresh manager's
+    /// `objectWillChange` builds its publisher (74–229 ms in a Debug simulator), which in the app is paid when the
+    /// editor opens — the "cold first orbit" a bench that skipped it measured.
+    ///
+    /// Nor does an orbit touch the document: no thumbnail regeneration is queued and nothing is marked edited, so the
+    /// timeline's debounced thumbnail flush — main-thread work, A1's `scene3DCelContent` key — never lands inside one.
+    ///
+    /// Mutation: sending `objectWillChange` on every `setScene3DShown` (not only on the first and last picture)
+    /// makes the count grow with the landings.
+    func testAnOrbitWakesTheEditorOnlyAtItsEdges() throws {
+        let (manager, _) = document()
+        var sends = 0
+        let observer = manager.objectWillChange.sink { _ in sends += 1 }
+        defer { observer.cancel() }
+        let session = try select(manager)
+        let landedBefore = session.lane.landedCount
+        var edits = 0
+        let edited = manager.documentEdited.sink { edits += 1 }
+        defer { edited.cancel() }
+        _ = manager.takePendingThumbnailRegens()
+        sends = 0
+
+        manager.beginScene3DOrbit()
+        for _ in 0..<40 {
+            manager.orbitScene3D(by: CGVector(dx: 2, dy: 0.3))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        waitUntil("pictures land while the finger moves") { session.lane.landedCount - landedBefore >= 2 }
+        manager.endScene3DOrbit()
+        waitUntil("the lane settles") { !session.lane.isBusy }
+
+        XCTAssertGreaterThanOrEqual(session.lane.landedCount - landedBefore, 2, "PREMISE: pictures landed mid-orbit")
+        XCTAssertEqual(manager.scene3DSelection?.lookingAround, true, "PREMISE: the badge is up")
+        XCTAssertLessThanOrEqual(sends, 3, "begin, the badge, end — nothing per report or per picture (\(sends))")
+        XCTAssertGreaterThanOrEqual(sends, 2, "PREMISE: the edges are published (\(sends))")
+        XCTAssertEqual(manager.takePendingThumbnailRegens(), [], "an orbit queues no thumbnail")
+        XCTAssertEqual(edits, 0, "an orbit edits nothing")
     }
 
     // MARK: - The free view and the shot
