@@ -127,13 +127,17 @@ enum PixelOps {
         // is a quarter of a gigabyte of temporaries that the serial version never held at once.
         // The caller's class goes with the work to every thread (`JobClass.current`): a task-local
         // does not cross `concurrentPerform`.
-        // The job goes too, so a cancelled job's walks on the other threads stop with it.
+        // The job goes too, so a cancelled job's walks on the other threads stop with it, and the bake's
+        // strip plan (`StripedCompositor.keepsWholePictures`), which those walks read.
         let jobClass = JobClass.current, ledger = WorkLedger.current, job = JobContext.current
+        let keepsWholePictures = StripedCompositor.keepsWholePictures
         DispatchQueue.concurrentPerform(iterations: count) { index in
             autoreleasepool {
                 JobContext.$current.withValue(job) {
                     WorkLedger.$current.withValue(ledger) {
-                        JobClass.$outsideAJob.withValue(jobClass) { (buffer + index).initialize(to: transform(index)) }
+                        StripedCompositor.$keepsWholePictures.withValue(keepsWholePictures) {
+                            JobClass.$outsideAJob.withValue(jobClass) { (buffer + index).initialize(to: transform(index)) }
+                        }
                     }
                 }
             }
@@ -624,9 +628,12 @@ enum PixelOps {
             // pictures at once, more than background work may hold beside the shown frame's live mask,
             // and asked for them again every retry, for ever (TODO (18), MEASURED: 356 refusals in 30 s
             // under HSV, no frame baked). Asked before the render, so a strip that would be refused does
-            // not ask (a refusal is counted, and read).
+            // not ask (a refusal is counted, and read). **Nor when the bake's plan has given that room to
+            // its strips** (`StripedCompositor.keepsWholePictures`): one more picture fitting is not room
+            // for it beside the strip being made (TODO 192, the retry that never landed).
             let pictureFits = window == nil || vector.hasStandingPicture || JobClass.current != .later
-                || MemoryBudget.shared.roomForLaterWork >= Int(content.width.rounded()) * Int(content.height.rounded()) * 4
+                || (StripedCompositor.keepsWholePictures
+                    && MemoryBudget.shared.roomForLaterWork >= Int(content.width.rounded()) * Int(content.height.rounded()) * 4)
             if pictureFits, let rendered = vector.render(quality: quality, fittingInto: content.size) {
                 vectorImage = rendered
             } else if window == nil { return nil }

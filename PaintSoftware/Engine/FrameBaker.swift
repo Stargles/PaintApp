@@ -284,12 +284,38 @@ final class FrameBaker {
     /// ever (TODO (18), MEASURED: 100 retries in 30 s under HSV; `BakeStripWalkLogicTests`). Same
     /// bytes whatever the strips (`StripedCompositeLogicTests`). A source already in memory is counted
     /// again — the strips come out shorter than they could, never refused for it.
-    nonisolated static func stripBudget(for recipe: FrameRecipe, ceiling: Int) -> Int {
+    ///
+    /// **When the whole pictures and a quarter-frame strip do not both fit, the strips walk bands
+    /// instead** (`keepsWholePictures` false, read by `PixelOps.rasterizeUncached`): the frame alone is
+    /// set aside and the strips take the rest. Planned at the quarter frame with the pictures still
+    /// made whenever one more fitted, the pictures took the room the plan had given the strips, a
+    /// strip's GPU textures were refused (`MetalCompositor.attempt`), and the retry made the same plan
+    /// in the same room — a fixed point: MEASURED (TODO 192, PERFORMANCE §39.5), a 1100×1600 frame of
+    /// four layers at the iPad 9's proportions deferred 198–235 times in 90 s with the same 73-strip plan
+    /// every time, never landing. Pinned through the bake loop by `BakeStripWalkLogicTests`.
+    nonisolated static func stripPlan(for recipe: FrameRecipe, ceiling: Int) -> StripPlan {
         let frameBytes = CompositorBudget.textureBytes(for: recipe.canvasSize)
         let wholes = 1 + ChunkedCompositor.sourceIndices(of: recipe.tree, maskStacks: recipe.maskStacks).count
-        let room = min(ceiling, max(frameBytes / 4, MemoryBudget.shared.roomForLaterWork - wholes * frameBytes))
+        let room = MemoryBudget.shared.roomForLaterWork
+        let besideTheWholes = room - wholes * frameBytes
+        let keepsWholePictures = besideTheWholes >= frameBytes / 4
+        let strips = min(ceiling, max(frameBytes / 4, keepsWholePictures ? besideTheWholes : room - frameBytes))
         let rows = stripRowPrice(of: recipe)
-        return room / rows.held * rows.planned
+        return StripPlan(budgetBytes: strips / rows.held * rows.planned, keepsWholePictures: keepsWholePictures)
+    }
+
+    /// The room a bake's strips are planned in, and whether they keep each cold source's whole picture.
+    struct StripPlan: Equatable {
+        let budgetBytes: Int
+        let keepsWholePictures: Bool
+    }
+
+    /// **A bake's composite of `recipe`**: planned by `stripPlan` and composited under it.
+    nonisolated static func composite(_ recipe: FrameRecipe, ceiling: Int) -> CGImage? {
+        let plan = stripPlan(for: recipe, ceiling: ceiling)
+        return StripedCompositor.$keepsWholePictures.withValue(plan.keepsWholePictures) {
+            recipe.composite(budgetBytes: plan.budgetBytes)
+        }
     }
 
     /// **What a strip holds of each row, against what the strip plan prices a row at** — in quarter
@@ -744,9 +770,7 @@ final class FrameBaker {
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
                 let refusedBefore = MemoryBudget.shared.refusals
                 // The composite is converted and let go here, before the encode allocates.
-                let made = fails ? nil : hold.recipe.flatMap {
-                    $0.composite(budgetBytes: Self.stripBudget(for: $0, ceiling: budget))
-                }
+                let made = fails ? nil : hold.recipe.flatMap { Self.composite($0, ceiling: budget) }
                 // The leaves' pictures the recipe froze go with it, before the copy below asks for room:
                 // while the recipe held them, evicting their memos freed nothing, so the copy's admission
                 // evicted every layer's memo in turn and the next bake walked them all again (MEASURED,

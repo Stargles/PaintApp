@@ -114,6 +114,12 @@ enum StripedCompositor {
         return VectorRenderCache.pinning(recipe.leafCanvases) { compositeStrips(recipe, budgetBytes: budgetBytes) }
     }
 
+    /// **Whether a later job's strips draw their bands of each cel's whole picture** (true) or walk each
+    /// cel into its own band (false). The bake's plan decides it (`FrameBaker.stripPlan`), since only the
+    /// plan knows whether those pictures fit beside its strips; `PixelOps.rasterizeUncached` reads it.
+    /// Carried across `PixelOps.parallelMap` with the job.
+    @TaskLocal static var keepsWholePictures = true
+
     private static func compositeStrips(_ recipe: FrameRecipe, budgetBytes: Int) -> CGImage? {
         guard recipe.canvasSize.width > 0, recipe.canvasSize.height > 0 else { return nil }
         let strips = plan(for: recipe, budgetBytes: budgetBytes)

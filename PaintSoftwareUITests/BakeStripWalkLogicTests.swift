@@ -132,7 +132,7 @@ final class BakeStripWalkLogicTests: XCTestCase {
     /// vector layers at 5000², and the bake was refused part-way through every strip for ever. Each strip
     /// draws its band of every cel's full-frame memo (five of them, 476 MiB), and the strips had been
     /// priced as if the frame and one leaf were all that was held, so their GPU textures were asked for
-    /// over the memos and refused (`MetalCompositor`'s `makeRoom`). `FrameBaker.stripBudget` prices every
+    /// over the memos and refused (`MetalCompositor`'s `makeRoom`). `FrameBaker.stripPlan` prices every
     /// source whole. The budget is the playcheck's (888 MiB, a picture's reserve, 117 MiB held by the
     /// rest of the app — the onion skin and the decoded frames).
     func testTheOwnersGradedSceneBakesWithinAnIPad9sBudget() throws {
@@ -171,9 +171,9 @@ final class BakeStripWalkLogicTests: XCTestCase {
         Compositor.backend = Compositor.defaultBackend
         let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
         MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
-        let strips = FrameBaker.stripBudget(for: recipe, ceiling: 192 << 20)
-        let baked = JobClass.$outsideAJob.withValue(.later) { recipe.composite(budgetBytes: strips) }
-        XCTAssertNotNil(baked, "a graded 5000² frame of five layers must bake in strips of \(strips >> 20) MiB "
+        let plan = FrameBaker.stripPlan(for: recipe, ceiling: 192 << 20)
+        let baked = JobClass.$outsideAJob.withValue(.later) { FrameBaker.composite(recipe, ceiling: 192 << 20) }
+        XCTAssertNotNil(baked, "a graded 5000² frame of five layers must bake in strips of \(plan.budgetBytes >> 20) MiB "
                         + "within the iPad 9's budget: \(budget.censusField)")
     }
 
@@ -258,6 +258,133 @@ final class BakeStripWalkLogicTests: XCTestCase {
         MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
         let whole = Compositor.composite(recipe.resolve())
         assertPixelsIdentical(made, whole, "the answer's striped frame must be the whole frame, byte for byte")
+    }
+
+    /// **A bake refused part-way does not ask again for the same plan in the same room, for ever** — TODO 192.
+    /// `HideSceneUITests`' scene in small (a folder of four vector layers — a band, a bar graded HSV, scribbles —
+    /// one cel a frame over three frames, 1100×1600) at the iPad 9's proportions of the one budget (9.35 frames,
+    /// a frame's reserve, 117/95 of a frame held by the rest of the app, the decoded ring's two frames, strips
+    /// under 192/95 of a frame). MEASURED on main before the fix, Metal: the cold bake and the hide's bake each
+    /// deferred a frame 198–235 times in 90 s, every retry the same 73-strip plan refused at the same chunk
+    /// (`MetalCompositor.attempt`, R3), and the third frame never landed; the hide's bake walked the layers 702
+    /// times. The plan set the cels' whole pictures aside, found no quarter frame beside them and planned the
+    /// quarter frame anyway; the strips then made each picture one more of which fitted, and those took the
+    /// room the strip's own textures needed. Fixed: every frame lands at its first try, 87–114 walks.
+    func testHideScenesBakeLandsEveryFrameAtTheFirstTryAtTheIPad9sProportions() throws {
+        let size = CGSize(width: 1100, height: 1600), frames = 3
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BakeStripWalkLogicTests-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for backend in [CompositorBackend.metal, .coreGraphics] {
+            Compositor.backend = backend
+            MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+            let manager = try hideScene(size: size, frames: frames)
+            let frame = CompositorBudget.textureBytes(for: size)
+            let shared = MemoryBudget.shared
+            let total = shared.totalBytes, reserve = shared.answerReserveBytes
+            defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
+            shared.trim(for: .background)
+            shared.totalBytes = shared.heldBytes + frame * 935 / 100
+            shared.reserveForAnswers(pictureBytes: frame)
+            let rest = shared.admit(frame * 117 / 95, as: .answer)
+            defer { rest?.release() }
+            let baker = FrameBaker(manager: manager, store: FrameBakeStore(root: root.appendingPathComponent(UUID().uuidString),
+                                                                           byteCeiling: 512 << 20),
+                                   ring: DecodedFrameRing(byteBudget: frame * 2))
+            baker.budgetBytes = frame * 192 / 95
+            defer { baker.isSuspended = true }
+
+            func drain(_ step: String) {
+                var settled = false
+                let idle = expectation(description: "\(backend) \(step): the bake queue drains")
+                baker.onIdle = {
+                    guard !settled else { return }
+                    settled = true
+                    idle.fulfill()
+                }
+                baker.kick()
+                wait(for: [idle], timeout: 60)
+                baker.onIdle = nil
+            }
+            baker.markEverythingDirty()
+            drain("cold")
+            XCTAssertEqual(baker.bakedCount, frames, "\(backend): the cold bake lands every frame: \(shared.censusField)")
+            XCTAssertEqual(baker.deferredCount, 0, "\(backend): the cold bake lands each frame at its first try: \(shared.censusField)")
+
+            // The hide, as the artist makes it: its answer on the shown frame, then the bake of every frame.
+            manager.toggleLayerVisibility(layerIndex: 3)
+            let shown = try XCTUnwrap(manager.makeFrameRecipe(atFrame: manager.currentFrame, includeBackground: true))
+            XCTAssertNotNil(autoreleasepool { JobClass.$outsideAJob.withValue(.answer) { shown.composite() } })
+            WalkProbe.reset()
+            baker.noteDocumentChanged()
+            drain("hide")
+            let walks = WalkProbe.walks
+            print("BAKEFIRSTTRY | \(backend) baked \(baker.bakedCount) deferred \(baker.deferredCount) hide walks \(walks) "
+                  + shared.censusField)
+            XCTAssertEqual(baker.bakedCount, 2 * frames, "\(backend): the hide's bake lands every frame: \(shared.censusField)")
+            XCTAssertEqual(baker.deferredCount, 0, "\(backend): the hide's bake lands each frame at its first try")
+            XCTAssertLessThanOrEqual(walks, 200, "\(backend): the hide's bake walked the layers \(walks) times "
+                                     + "(87–114 MEASURED landing at the first try, 702 retrying)")
+        }
+    }
+
+    /// `UITestSeeds.seedHideSceneIfRequested`'s layout in small: a folder of four vector layers — the band at
+    /// mid-height, a short grey bar graded HSV, scribbles of 40 and 60 strokes over the top and bottom thirds —
+    /// and each cel its frame's mark.
+    private func hideScene(size: CGSize, frames: Int) throws -> CanvasManager {
+        let manager = CanvasManager()
+        manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
+        manager.canvasSize = size
+        for _ in 0..<4 { manager.addVectorLayer() }
+        let folder = try XCTUnwrap(manager.addFolder(name: "Folder"))
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func random() -> CGFloat {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return CGFloat(state >> 11) / CGFloat(UInt64(1) << 53)
+        }
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: size.width * x, y: size.height * y) }
+        func line(_ points: [CGPoint], _ colour: CodableColor, width: CGFloat) -> VectorStroke {
+            VectorStroke(id: UUID(), brush: TestBrushes.hardRound, color: colour, size: width, opacity: 1,
+                         samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) },
+                                                channels: .pressureOnly))
+        }
+        let grey = CodableColor(red: 0.45, green: 0.45, blue: 0.45, alpha: 1)
+        func scribbles(_ count: Int) -> [VectorStroke] {
+            (0..<count).map { _ in
+                let top = random() < 0.5
+                var point = at(0.05 + random() * 0.9, top ? 0.04 + random() * 0.16 : 0.80 + random() * 0.16)
+                return line((0..<12).map { _ in
+                    point.x += (random() - 0.5) * size.width * 0.02
+                    point.y += (random() - 0.5) * size.height * 0.02
+                    return point
+                }, grey, width: 3)
+            }
+        }
+        let band = size.height * 0.06
+        for layer in 0..<4 {
+            manager.layers[layer].parentFolderID = folder
+            manager.layers[layer].cels = (0..<frames).map { frame in
+                let cel = Cel(id: UUID(), startFrame: frame, frameCount: 1,
+                              raster: .empty(size: size), vector: .empty(size: size))
+                var strokes: [VectorStroke]
+                switch layer {
+                case 0: strokes = [line([at(0.1, 0.5), at(0.9, 0.5)], CodableColor(red: 0.9, green: 0, blue: 0, alpha: 1), width: band)]
+                case 1: strokes = [line([at(0.12, 0.5), at(0.26, 0.5)], grey, width: band * 2)]
+                case 2: strokes = scribbles(40)
+                default: strokes = scribbles(60)
+                }
+                strokes.append(line([at(0.38 + 0.1 * CGFloat(layer), 0.4), at(0.38 + 0.1 * CGFloat(layer), 0.6)],
+                                    CodableColor(red: 0, green: 0, blue: 0.9, alpha: 1), width: band / 2))
+                let mark = 0.02 + 0.03 * CGFloat(frame)
+                strokes.append(line([at(mark, 0.985), at(mark + 0.01, 0.985)], grey, width: 3))
+                for stroke in strokes { cel.vector?.addStroke(stroke) }
+                return cel
+            }
+        }
+        XCTAssertEqual(manager.layers.count, 4, "PREMISE: four vector layers in the folder")
+        manager.setLayerEffect(layerIndex: 1, to: .hsvShift(Effect.HSVShift(hueDegrees: 180)))
+        manager.currentFrame = 0
+        return manager
     }
 
     /// The streamed flat stack — what a plain document of normal layers takes.

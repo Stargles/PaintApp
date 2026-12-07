@@ -147,7 +147,7 @@ final class BakeCostBench: XCTestCase {
     }
 
     private func composite(budgetOf recipe: FrameRecipe) -> Int {
-        FrameBaker.stripBudget(for: recipe, ceiling: CompositorBudget.textureBudgetBytes)
+        FrameBaker.stripPlan(for: recipe, ceiling: CompositorBudget.textureBudgetBytes).budgetBytes
     }
 
     /// `BAKECOST_BACKEND=coreGraphics|automatic` (set like `PAINTAPP_BENCH`) picks one; unset runs both.
@@ -193,7 +193,7 @@ final class BakeCostBench: XCTestCase {
             Compositor.backend = backend
             coldCaches()
             let r = try recipe(manager, 0)
-            let strips = StripedCompositor.plan(for: r, budgetBytes: FrameBaker.stripBudget(for: r, ceiling: CompositorBudget.textureBudgetBytes))
+            let strips = StripedCompositor.plan(for: r, budgetBytes: FrameBaker.stripPlan(for: r, ceiling: CompositorBudget.textureBudgetBytes).budgetBytes)
             say("backend \(backend) resolved \(ChunkedCompositor.resolvedBackend(for: r.tree)) strips \(strips.count) "
                 + "(planned cold; room for later work \(MemoryBudget.shared.roomForLaterWork >> 20) MiB)")
             // Rasterising: each leaf's canvas-sized walk, cold, one at a time.
@@ -206,10 +206,10 @@ final class BakeCostBench: XCTestCase {
             }
             say("  rasterise all leaves cold: \(f(walksTotal)) ms; room for later work now "
                 + "\(MemoryBudget.shared.roomForLaterWork >> 20) MiB")
-            let warm = StripedCompositor.plan(for: r, budgetBytes: FrameBaker.stripBudget(for: r, ceiling: CompositorBudget.textureBudgetBytes))
+            let warm = StripedCompositor.plan(for: r, budgetBytes: FrameBaker.stripPlan(for: r, ceiling: CompositorBudget.textureBudgetBytes).budgetBytes)
             // One strip of the plan the warm budget gives, timed alone: a strip that re-walks every leaf
             // is seen here in seconds, where the whole frame would take minutes. Then the same at the
-            // texture ceiling's plan (what `stripBudget` would give if the standing pictures were not
+            // texture ceiling's plan (what `stripPlan` would give if the standing pictures were not
             // subtracted a second time), to tell a strip's fixed price from its price per row.
             var budget = composite(budgetOf: r)
             let ceiling = CompositorBudget.textureBudgetBytes
