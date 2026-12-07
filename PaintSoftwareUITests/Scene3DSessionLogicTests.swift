@@ -195,6 +195,7 @@ final class Scene3DSessionLogicTests: XCTestCase {
         manager.scene3DCameraToView()
         XCTAssertEqual(manager.layers[layerIndex(manager)].layerScene3D?.camera, view, "the shot is the view")
         XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one undo step")
+        guard manager.history.undoStack.count == steps + 1 else { return }   // nothing to undo: stop here, red
         XCTAssertEqual(manager.scene3DSelection?.lookingAround, false, "the badge goes")
 
         manager.undo()
