@@ -123,6 +123,13 @@ final class MoveLaneLogicTests: XCTestCase {
         manager.notice = nil
         XCTAssertNil(manager.prepareCanvasEdit(), "any other edit is refused…")
         XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable", "…out loud")
+        let ids = manager.layers.map(\.id), canvasSize = manager.canvasSize
+        manager.notice = nil
+        manager.deleteLayer(at: 0)
+        XCTAssertEqual(manager.layers.map(\.id), ids, "deleting the layer it goes down on is refused…")
+        XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable", "…out loud")
+        XCTAssertFalse(manager.resizeCanvas(to: CGSize(width: 96, height: 96)), "a resize is refused")
+        XCTAssertEqual(manager.canvasSize, canvasSize)
         manager.updateFloatingPose(transform: FloatingTransform(position: .zero, scaleX: 1, scaleY: 1, rotation: 0),
                                    distortQuad: nil)
         XCTAssertEqual(manager.floatingPiece?.transform, shown.transform, "the box is where its set-down drew it")
@@ -131,6 +138,22 @@ final class MoveLaneLogicTests: XCTestCase {
         XCTAssertTrue(manager.landAfterMoveSetDown { landedAfter = manager.history.canUndo })
         XCTAssertTrue(manager.settleMove())
         XCTAssertEqual(landedAfter, true, "the stroke lands after the Move's step")
+    }
+
+    /// A tool picked while the box is still up passes on the first press: the press starts the set-down and the tool
+    /// changes at once — the eyedropper too, which reads the canvas only at its later pick.
+    func testAToolPickedWhileTheBoxIsUpPassesAndSetsThePieceDown() throws {
+        for eyedropper in [false, true] {
+            let manager = try lifted()
+            if eyedropper { manager.selectEyedropper() } else {
+                XCTAssertTrue(manager.commitAllInteractiveState(), "a tool switch passes")
+            }
+            XCTAssertNotNil(manager.moveSetDown, "the press started the set-down")
+            if eyedropper { XCTAssertEqual(manager.selectedTool, .eyedropper, "the eyedropper is armed at once") }
+            XCTAssertTrue(manager.settleMove())
+            XCTAssertNil(manager.floatingPiece)
+            XCTAssertEqual(manager.history.undoStack.map(\.label), [.move])
+        }
     }
 
     /// A save waits: asked while a piece floats, it starts the set-down and runs once the piece is in the cel.
@@ -172,8 +195,13 @@ final class MoveLaneLogicTests: XCTestCase {
         }
         XCTAssertEqual(bent.samples.positions, mapped.samples.positions, "the lane's mapping, unchanged")
         XCTAssertEqual(bent, mapped.markedPrecise(), "Keep Full Precision marked on the lane")
-        let still = work.step(edits: [], targets: [pins[0]: CGPoint(x: 10, y: 30), pins[1]: CGPoint(x: 50, y: 30)],
-                              settling: true)
+        // Pins dropped and never moved, on a work of their own: settling after a bend is not bit-exact at rest.
+        let resting = PuppetWarpWork(parts: [.init(celID: celID, elements: elements, insideIDs: [stroke.id], poses: [:],
+                                                   sourceVersion: 0)])
+        _ = resting.step(edits: [.drop(pins[0], at: CGPoint(x: 10, y: 30)), .drop(pins[1], at: CGPoint(x: 50, y: 30))],
+                         targets: [pins[0]: CGPoint(x: 10, y: 30), pins[1]: CGPoint(x: 50, y: 30)])
+        let still = resting.step(edits: [], targets: [pins[0]: CGPoint(x: 10, y: 30), pins[1]: CGPoint(x: 50, y: 30)],
+                                 settling: true)
         XCTAssertEqual(still.commit?.lists.isEmpty, true, "a bend that moves nothing writes nothing")
     }
 }

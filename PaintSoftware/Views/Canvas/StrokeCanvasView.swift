@@ -2975,11 +2975,11 @@ final class StrokeCanvasView: CanvasPlaneView {
         }
 
         if let celID = inBetweenCelID {
-            // An in-between's edit registers its own step: behind a lift it is recorded after the lift's.
+            // An in-between's edit registers its own step: behind a lift (or a Move's set-down) it is recorded after it.
             let record: () -> Void = { [weak self] in
                 for run in sampleRuns where !run.isEmpty { self?.recordLocalEdit(forCel: celID, samples: run) }
             }
-            if canvasManager?.landAfterLiquify(record) != true { record() }
+            if canvasManager?.landAfterLiquify(record) != true, canvasManager?.landAfterMoveSetDown(record) != true { record() }
         } else if gestureIsUniversal {
             // TODO (82): every visible vector layer's shown cel, this one included, and the undo step
             // is the manager's — one for all of them. What is left to this view is its own picture:
@@ -3058,14 +3058,17 @@ final class StrokeCanvasView: CanvasPlaneView {
         // none at all when nothing changed, so an empty tap doesn't need a second undo press. A
         // universal gesture's step is already recorded, across every cel it reached.
         if vectorContentChanged, !gestureIsUniversal, let layerID, let celID = contentRevisions.celID {
-            // Behind a Liquify lift on another cel the step is registered after the lift's, in the artist's order.
+            // Behind a Liquify lift on another cel, or a raster Move's set-down, the step is registered after the lift's
+            // (or the Move's), in the artist's order.
             let after = vectorCanvas.elements, label: HistoryActionLabel = strokeTool == .eraser ? .erase : .brushStroke
             let damage = vectorGestureDamage
             let register: () -> Void = { [weak self] in
                 self?.registerVectorUndo(canvas: vectorCanvas, from: before, to: after, layerID: layerID, celID: celID,
                                          label: label, damage: damage)
             }
-            if canvasManager?.landAfterLiquify(register) != true { register() }
+            if canvasManager?.landAfterLiquify(register) != true, canvasManager?.landAfterMoveSetDown(register) != true {
+                register()
+            }
         }
         gestureIsUniversal = false
         vectorElementsBeforeSnapshot = nil

@@ -2230,7 +2230,11 @@ final class CanvasManager: ObservableObject {
     /// (TODO (187)).
     @discardableResult
     func commitEditsInFlight() -> Bool {
-        guard settleInteractiveState() else { return false }
+        // A raster piece on its way down — already, or started by the settle below — lands on its own lane: what
+        // interrupts or replaces the tool passes meanwhile (Liquify's rule, LIQUIFY.md §8.3); an edit that needs the
+        // canvas is refused by its own `beginCanvasEdit`, and a save waits (`whenHeldEditsLand`).
+        if moveSetDown != nil { return true }
+        guard settleInteractiveState() || moveSetDown != nil else { return false }
         return floatingPiece == nil || commitFloatingPieceIfNeeded()
     }
 
@@ -3136,6 +3140,8 @@ final class CanvasManager: ObservableObject {
         guard layers.indices.contains(index) else { return }
         if floatingPiece?.targetLayerID == layers[index].id {
             guard commitEditsInFlight() else { return }
+            // A piece on its way down onto this layer is not in it yet: the delete is refused out loud until it lands.
+            if moveSetDown != nil { raise(.drawingSourceUnavailable); return }
         }
         // Settle a float lifted from this layer *before* the layer goes, for `rasterizeLayer`'s
         // reason one door along. `handleActiveContextChanged` below does commit it, but by then the

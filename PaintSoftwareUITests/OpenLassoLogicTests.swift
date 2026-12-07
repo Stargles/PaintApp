@@ -517,6 +517,7 @@ final class OpenLassoLogicTests: XCTestCase {
         XCTAssertNotNil(manager.floatingPiece, "PREMISE: Move lifted the layer")
 
         manager.selectEyedropper()
+        XCTAssertTrue(manager.settleMove(), "the set-down lands on its lane")
         XCTAssertNil(manager.floatingPiece, "arming the eyedropper settled the piece")
         XCTAssertEqual(manager.selectedTool, .eyedropper)
     }

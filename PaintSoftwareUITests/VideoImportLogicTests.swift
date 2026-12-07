@@ -327,6 +327,7 @@ final class VideoImportLogicTests: XCTestCase {
             manager.history.removeAll()
 
             XCTAssertFalse(manager.insertVideo(at: picked, consumingSource: consuming))
+            XCTAssertTrue(manager.settleMove(), "the Move's set-down lands on its lane")
             let pickedRead: Result<Data, Error> = Result { try Data(contentsOf: picked) }
             let pickedAfter: Data?
             switch pickedRead {

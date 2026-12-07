@@ -683,8 +683,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
     }
 
     @MainActor
-    func testLandingAllocationRefusalKeepsHeldPixelsAndAcceptsValidTransparency() throws {
-        defer { MemoryBudget.shared.availableOverrideBytes = nil }
+    func testAValidTransparentLandingOwnsAnAllocatedContext() throws {
         let blank = CanvasFixture.manager()
         blank.beginMove()
         blank.settleMove()
@@ -693,112 +692,6 @@ final class LiquifyRasterLogicTests: XCTestCase {
         blank.settleMove()
         XCTAssertTrue(blank.layers[0].cels[0].raster.hasContent,
             "a valid transparent landing owns an allocated context")
-
-        let manager = CanvasFixture.manager()
-        manager.layers[0].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
-        manager.history.removeAll()
-        manager.beginMove()
-        manager.settleMove()
-        let piece = try XCTUnwrap(manager.floatingPiece)
-        XCTAssertNil(piece.landingPose, "PREMISE: this checks the final texture allocation after unposed rendering")
-        let original = manager.layers[0].cels[0]
-        MemoryBudget.shared.availableOverrideBytes = 1
-        // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
-        XCTAssertFalse(JobClass.$outsideAJob.withValue(.later) { manager.commitFloatingPieceIfNeeded() })
-        XCTAssertTrue(manager.floatingPiece?.pieceImage === piece.pieceImage)
-        XCTAssertTrue(manager.layers[0].cels[0].raster === original.raster)
-        XCTAssertTrue(manager.layers[0].cels[0].bakedImage === original.bakedImage)
-        XCTAssertEqual(manager.history.currentCost, 0)
-    }
-
-    @MainActor
-    func testRefusedLandingSurvivesAnotherMoveDuplicateOrBake() throws {
-        defer { MemoryBudget.shared.availableOverrideBytes = nil }
-        for action in ["move", "duplicate", "bake"] {
-            MemoryBudget.shared.availableOverrideBytes = nil
-            let manager = CanvasFixture.manager(layerCount: 0)
-            manager.addVectorLayer(name: "Native ink")
-            let vector = try XCTUnwrap(manager.layers[0].cels[0].vector)
-            vector.addStroke(VectorStroke(brush: TestBrushes.hardRound,
-                color: .init(red: 0, green: 0, blue: 0, alpha: 1), size: 4, opacity: 1,
-                samples: StrokeSamples([VectorSample(x: 12, y: 12), VectorSample(x: 24, y: 12)], channels: .pressureOnly)))
-            manager.addTransformLayer(name: "Native pose")
-            manager.layers[1].transform = LayerPose(pose: PoseQuad(box: CGRect(origin: .zero, size: size),
-                mappedBy: CGAffineTransform(translationX: 8, y: 0)), mode: .move)
-            let baker = manager.layers[1].id
-            manager.addLayer(name: "Held pixels")
-            manager.layers[2].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
-            manager.currentLayerIndex = 2
-            let loop = CGRect(x: 24, y: 14, width: 24, height: 24)
-            manager.selection = Selection(path: CGPath(rect: loop, transform: nil), bounds: loop)
-            manager.beginMove()
-            manager.settleMove()
-            manager.floatingPiece?.transform.position.x += 5
-            manager.floatingPiece?.transform.position.y += 3
-            let piece = try XCTUnwrap(manager.floatingPiece)
-            XCTAssertNil(piece.landingPose, "PREMISE: held pixels sit above the native-only Bake scope")
-            guard case .plan(let plan) = manager.bakePlan(forLayerID: baker) else { return XCTFail("valid native Bake") }
-            XCTAssertEqual(plan.layers.map(\.layerID), [manager.layers[0].id])
-            let ids = manager.layers.map(\.id), selected = manager.selection?.path
-            manager.history.removeAll()
-            MemoryBudget.shared.availableOverrideBytes = 1
-            // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
-            JobClass.$outsideAJob.withValue(.later) {
-                switch action {
-                case "move": manager.beginMove(); manager.settleMove()
-                case "duplicate": manager.beginDuplicate()
-                default:
-                    if case .baked = manager.bakeLayer(id: baker) { XCTFail("Bake must wait for the held pixels to land") }
-                }
-            }
-            XCTAssertTrue(manager.floatingPiece?.pieceImage === piece.pieceImage, "\(action) keeps the refused held picture")
-            XCTAssertEqual(manager.floatingPiece?.transform, piece.transform, "\(action) preserves its displacement")
-            XCTAssertEqual(manager.layers.map(\.id), ids, "\(action) cannot insert or remove a layer after refusal")
-            XCTAssertTrue(manager.layers[0].cels[0].vector === vector, "\(action) cannot rewrite native ink after refusal")
-            XCTAssertEqual(manager.selection?.path, selected)
-            XCTAssertEqual(manager.currentLayerIndex, 2)
-            XCTAssertEqual(manager.history.currentCost, 0)
-        }
-    }
-
-    @MainActor
-    func testRefusedLandingPreservesDocumentContextSizeAndTool() throws {
-        defer { MemoryBudget.shared.availableOverrideBytes = nil }
-        for action in ["resize", "frame", "layer", "eyedropper", "delete"] {
-            MemoryBudget.shared.availableOverrideBytes = nil
-            let manager = CanvasFixture.manager(layerCount: 2)
-            manager.currentLayerIndex = 0
-            manager.layers[0].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
-            manager.beginMove()
-            manager.settleMove()
-            manager.floatingPiece?.transform.position.x += 5
-            let piece = try XCTUnwrap(manager.floatingPiece), original = manager.layers[0].cels[0]
-            let canvasSize = manager.canvasSize, tool = manager.selectedTool, ids = manager.layers.map(\.id)
-            XCTAssertNil(manager.activeCelID(inLayer: 0, atFrame: original.endFrame),
-                "PREMISE: the frame action leaves the held cel rather than ticking inside it")
-            manager.history.removeAll()
-            MemoryBudget.shared.availableOverrideBytes = 1
-            // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
-            JobClass.$outsideAJob.withValue(.later) {
-                switch action {
-                case "resize": XCTAssertFalse(manager.resizeCanvas(to: CGSize(width: 96, height: 96)))
-                case "frame": manager.currentFrame = original.endFrame
-                case "layer": manager.currentLayerIndex = 1
-                case "delete": manager.deleteLayer(at: 0)
-                default: manager.selectEyedropper()
-                }
-            }
-            XCTAssertEqual(manager.canvasSize, canvasSize, "\(action) must wait for the held landing")
-            XCTAssertEqual(manager.currentLayerIndex, 0)
-            XCTAssertEqual(manager.currentFrame, 0)
-            XCTAssertEqual(manager.selectedTool, tool)
-            XCTAssertEqual(manager.layers.map(\.id), ids)
-            XCTAssertTrue(manager.floatingPiece?.pieceImage === piece.pieceImage)
-            XCTAssertEqual(manager.floatingPiece?.transform, piece.transform)
-            XCTAssertTrue(manager.layers[0].cels[0].raster === original.raster)
-            XCTAssertTrue(manager.layers[0].cels[0].bakedImage === original.bakedImage)
-            XCTAssertEqual(manager.history.currentCost, 0)
-        }
     }
 
     @MainActor

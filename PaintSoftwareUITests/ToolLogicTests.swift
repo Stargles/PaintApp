@@ -274,7 +274,8 @@ final class ToolLogicTests: XCTestCase {
         manager.settleMove()
         XCTAssertNotNil(manager.floatingPiece)
 
-        manager.commitAllInteractiveState()
+        XCTAssertTrue(manager.commitAllInteractiveState(), "the tool switch passes while the piece goes down")
+        XCTAssertTrue(manager.settleMove())
 
         XCTAssertNil(manager.floatingPiece,
                      "`commitAllInteractiveState` settles a floating piece — if it did not, the test above measures nothing")
