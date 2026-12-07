@@ -1235,6 +1235,10 @@ final class FrameBaker {
         if case .deferred = outcome {
             deferredCount += 1
             ringWalk = nil
+            // **The valve on the pictures kept for the next edit**: a bake of another frame the budget
+            // turned back may take them on its retry, rather than wait for room that nothing else will
+            // give (the next edit then walks them again, as before). Kept again when a bake lands.
+            if let manager, frame != manager.currentFrame { VectorRenderCache.keepForTheNextAnswer([]) }
             lookAgainWhenTheGateSettles()
             return
         }

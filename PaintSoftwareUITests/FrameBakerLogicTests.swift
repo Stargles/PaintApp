@@ -185,6 +185,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testUnreadableDisposableBakeIsRebuiltOnceForAnExportRequest() throws {
         let manager = recoveryDocument()
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let key = try XCTUnwrap(baker.keyByFrame[0])
@@ -211,6 +212,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testAnUnreadableCleanBakeIsRecoveredByPlaybackWithoutAnExport() throws {
         let manager = recoveryDocument()
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let key = try XCTUnwrap(baker.keyByFrame[0])
@@ -223,6 +225,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testReadinessUsesOnlyInventoryUntilActualPlaybackDemandDetectsExternalLoss() throws {
         let manager = recoveryDocument()
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let expected = try drawnBytes(baker)
@@ -241,6 +244,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testAnEvictedCleanBakeBecomesUnreadyAndPlaybackRebuildsIt() throws {
         let manager = recoveryDocument()
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let expected = try drawnBytes(baker)
@@ -444,6 +448,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testASweepThatFindsNothingSchedulesNothing() {
         let manager = perFrameDocument(frames: 10)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
 
@@ -513,6 +518,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testEditingAPoseKeyframeDirtiesTheCelsSpan() {
         let (manager, layerID, _) = posedDocument()
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let before = baker.keyByFrame
@@ -547,6 +553,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testUndoingAPoseKeyframeEditDirtiesTheCelsSpanAgain() {
         let (manager, layerID, _) = posedDocument()
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let before = baker.keyByFrame
@@ -580,6 +587,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testAnEditLandingDuringABakeIsNotClearedByIt() {
         let manager = perFrameDocument(frames: 3)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
 
         // Synchronous: mints frame 0's key and dispatches its composite. Nothing can hop back yet.
@@ -629,6 +637,7 @@ final class FrameBakerLogicTests: XCTestCase {
         let manager = perFrameDocument(frames: 3)
         let folder = try XCTUnwrap(manager.addFolder(name: "Graded"))
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [])
@@ -668,6 +677,7 @@ final class FrameBakerLogicTests: XCTestCase {
             t: 0.5)
 
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [])
@@ -722,6 +732,7 @@ final class FrameBakerLogicTests: XCTestCase {
                                       CanvasFixture.solidImage(.green, rect: CGRect(x: 4, y: 4, width: 20, height: 20)))
 
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let bakedBefore = baker.bakedCount
@@ -741,13 +752,31 @@ final class FrameBakerLogicTests: XCTestCase {
     // MARK: - §2.10, the order
 
     /// **The bake of the other frames an edit dirtied leaves the frame on screen's layer pictures for the
-    /// next edit** (TODO 190, bar 7). Three frames of four vector layers, the playhead on the middle one,
-    /// and a budget with room for the frame on screen's four pictures and the bake of one more frame, not
-    /// for two frames' pictures beside a bake: every frame bakes, and afterwards the frame on screen's
-    /// layers are composited again — as the next edit's pair would — without one walk. Before the fix the
-    /// bake of frames 0 and 2 took them least recently used first and the pair walked them again
-    /// (`HideSceneUITests`: effect-off walked all four, 5.9 s).
+    /// next edit** (TODO 190, bar 7). Three frames of four vector layers at 2048², the playhead on the
+    /// middle one, and room for nine pictures — the frame on screen's four beside another frame's bake
+    /// (its four, the frame and the file's tiles) does not fit whole: every frame bakes, and afterwards the
+    /// frame on screen's layers are composited again — as the next edit's pair would — without one walk.
+    /// Before the fix the bake of frames 0 and 2 took one of them and the pair walked it again
+    /// (`HideSceneUITests`, Dec 7: effect-off's pair walked all four, 5.9 s).
     func testTheBakeOfTheOtherFramesLeavesTheShownFramesLayerPicturesForTheNextEdit() throws {
+        let (baked, walks) = try bakeThreeFramesThenWalkTheShownOne(roomInPictures: 9)
+        XCTAssertEqual(baked.first, 1, "PREMISE: the frame on screen first, then the two the edit also dirtied")
+        XCTAssertEqual(Set(baked), [0, 1, 2], "every frame bakes")
+        XCTAssertEqual(walks, 0, "the next edit's pair finds every layer picture of the frame on screen")
+    }
+
+    /// **The valve: a bake the kept pictures leave no room for takes them rather than wait for good**
+    /// (`FrameBaker.finish`, `.deferred`). With room for eight, another frame's bake cannot run beside
+    /// them at all; kept as `.soon` and nothing else, frame 0 was refused for ever (MEASURED: the loop
+    /// never went idle in 60 s). It bakes, and the next edit walks what it took.
+    func testABakeShortOfRoomBesideTheKeptPicturesStillBakesEveryFrame() throws {
+        let (baked, walks) = try bakeThreeFramesThenWalkTheShownOne(roomInPictures: 8)
+        XCTAssertEqual(Set(baked), [0, 1, 2], "every frame bakes: the pictures kept never starve the bake")
+        XCTAssertGreaterThan(walks, 0, "PREMISE: there was no room for both — the bake took a kept picture")
+    }
+
+    /// The frames baked, in order, and the walks a composite of the frame on screen's layers then makes.
+    private func bakeThreeFramesThenWalkTheShownOne(roomInPictures: Int) throws -> (baked: [Int], walks: Int) {
         let size = CGSize(width: 2048, height: 2048)
         let manager = CanvasManager()
         manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
@@ -776,24 +805,16 @@ final class FrameBakerLogicTests: XCTestCase {
             VectorRenderCache.keepForTheNextAnswer([])
             VectorRenderCache.removeAll()
         }
-        let picture = Int(size.width * size.height) * 4
-        MemoryBudget.shared.totalBytes = MemoryBudget.shared.heldBytes + picture * Self.roomInPictures
+        MemoryBudget.shared.totalBytes = MemoryBudget.shared.heldBytes + Int(size.width * size.height) * 4 * roomInPictures
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
-
         let baked = drain(baker)
-        print("ROOMDIAG room \(Self.roomInPictures) baked \(baked) held \(MemoryBudget.shared.heldBytes >> 10) KiB total \(MemoryBudget.shared.totalBytes >> 10) census \(MemoryBudget.shared.censusField.prefix(400))")
-
-        XCTAssertEqual(Set(baked), [0, 1, 2], "every frame bakes: the pictures kept do not starve the bake")
-        XCTAssertEqual(baked.first, 1, "PREMISE: the frame on screen first, then the two the edit also dirtied")
         WalkProbe.reset()
         for canvas in shown { autoreleasepool { _ = canvas.render() } }
-        XCTAssertEqual(WalkProbe.walks, 0, "the next edit's pair finds every layer picture of the frame on screen")
         withExtendedLifetime(baker) {}
+        return (baked, WalkProbe.walks)
     }
-
-    /// Room for the frame on screen's four pictures and four more: short of another frame's four and its bake beside them.
-    private static let roomInPictures = Int(ProcessInfo.processInfo.environment["ROOM"] ?? "10")!
 
 
     /// **The frame the artist is on is baked first**, so they can keep drawing (§2.10).
@@ -805,6 +826,7 @@ final class FrameBakerLogicTests: XCTestCase {
         manager.currentFrame = 5
 
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         let order = drain(baker)
 
@@ -822,6 +844,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testAStructuralEditDirtiesEveryFrame() {
         let manager = perFrameDocument(frames: 10)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [])
@@ -848,6 +871,7 @@ final class FrameBakerLogicTests: XCTestCase {
                                        scheduler: Scheduler(executor: VirtualExecutor(),
                                                             machine: VirtualExecutor.Machine(fastCores: 2, efficientCores: 4)))
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [])
@@ -885,6 +909,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testAnEffectTrackEditIsCaughtEvenThoughTheProbeFrameCannotSeeIt() {
         let manager = perFrameDocument(frames: 10)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [])
@@ -915,6 +940,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testAnOpacityCurveEditIsCaughtEvenThoughTheProbeFrameCannotSeeIt() {
         let manager = perFrameDocument(frames: 10)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [])
@@ -950,6 +976,7 @@ final class FrameBakerLogicTests: XCTestCase {
                                          _ edit: (CanvasManager) -> Void) {
         let manager = perFrameDocument(frames: 6)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [],
@@ -1002,6 +1029,7 @@ final class FrameBakerLogicTests: XCTestCase {
         manager.layers[1].scene3D = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 64, height: 64))
         CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 3, length: 3)])
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [], "Setup: the sweep must start settled.")
@@ -1030,6 +1058,7 @@ final class FrameBakerLogicTests: XCTestCase {
         CanvasFixture.setCelLayout(manager, layerIndex: mover, [(start: 0, length: 6)])
         setup(manager, mover)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [],
@@ -1136,6 +1165,7 @@ final class FrameBakerLogicTests: XCTestCase {
         CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 1, length: 2)])
 
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [])
@@ -1154,6 +1184,7 @@ final class FrameBakerLogicTests: XCTestCase {
         CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 3, length: 3)])
 
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
 
@@ -1170,6 +1201,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testTheLoopDrainsAndStops() {
         let manager = perFrameDocument(frames: 6)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
 
@@ -1187,6 +1219,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testKickingRepeatedlyDoesNotStartASecondComposite() {
         let manager = perFrameDocument(frames: 8)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         XCTAssertTrue(baker.isBaking, "The first kick must have a job in flight.")
 
@@ -1254,6 +1287,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testTheReadPathAnswersWithTheFrameThatWasBaked() {
         let manager = perFrameDocument(frames: 4)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
 
@@ -1280,6 +1314,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testTheDisplayPathsKeyMovesWithTheModelRatherThanWithTheBaker() {
         let manager = perFrameDocument(frames: 3)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
 
@@ -1405,6 +1440,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testPlayNeverDecodesOnTheDisplayThreadAndTheTopUpAnnouncesTheFrame() {
         let manager = perFrameDocument(frames: 3)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         guard let key = baker.keyByFrame[1] else { return XCTFail("Frame 1 must be baked.") }
@@ -1488,6 +1524,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testAHalfRequestIsAnsweredByAResidentFullFrame() throws {
         let manager = perFrameDocument(frames: 3)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         baker.displayLevel = .half
@@ -1598,6 +1635,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testTheDigestToFramesMapFollowsTheFramesItNames() {
         let manager = perFrameDocument(frames: 4)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
 
@@ -1623,6 +1661,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testResetForgetsTheBookkeepingAndNotTheStore() {
         let manager = perFrameDocument(frames: 4)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(fileCount(), 4)
@@ -1658,6 +1697,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testASceneThatGrowsMarksTheFramesItJustAdmitted() {
         let manager = perFrameDocument(frames: 6)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         XCTAssertEqual(pending(baker, manager), [], "Setup: the six-frame scene is fully baked.")
@@ -1675,6 +1715,7 @@ final class FrameBakerLogicTests: XCTestCase {
     func testASceneThatShrinksDropsTheFramesItNoLongerHas() {
         let manager = perFrameDocument(frames: 10)
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
 
@@ -1732,6 +1773,7 @@ final class FrameBakerLogicTests: XCTestCase {
         CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 2, length: 5)])
 
         let baker = makeBaker(manager)
+        baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
         drain(baker)
         let filesBefore = fileCount()
