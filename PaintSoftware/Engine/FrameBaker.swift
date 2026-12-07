@@ -856,10 +856,13 @@ final class FrameBaker {
                     // **Only the tiles no file holds are composited** (PERFORMANCE §39.3 win 2): a mover over a
                     // still scene is the few tiles it crosses, the rest copied as they are stored.
                     if !taken.isEmpty {
+                        // Planned before the frame is granted: the plan sets the frame aside itself.
+                        let plan = Self.stripPlan(for: recipe, ceiling: budget)
                         let size = recipe.canvasSize
                         let grant = MemoryBudget.shared.admit(Int(size.width.rounded()) * Int(size.height.rounded()) * 4)
-                        guard let grant, let pixels = Self.frame(recipe, taking: taken, of: keys,
-                                                                 budgetBytes: Self.stripBudget(for: recipe, ceiling: budget)) else {
+                        guard let grant, let pixels = StripedCompositor.$keepsWholePictures.withValue(plan.keepsWholePictures, operation: {
+                            Self.frame(recipe, taking: taken, of: keys, budgetBytes: plan.budgetBytes)
+                        }) else {
                             grant?.release()
                             refusedPartWay = MemoryBudget.shared.refusals != refusedBefore
                             FrameBaker.noteStep("tilesnil\(frame),refused\(refusedPartWay)")
