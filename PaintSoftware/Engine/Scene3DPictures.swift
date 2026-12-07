@@ -14,7 +14,12 @@ import Foundation
 ///
 /// **One render per identity**: two askers for one missing picture (a frame read and a thumbnail) do not both
 /// render — the second waits, off the main thread, for the first's picture, and renders itself only if the first
-/// was cancelled or refused. Nothing here runs on the main thread except `storedPicture`'s directory read.
+/// was cancelled or refused. **But never for a render of a lower class** (SCHEDULER.md rules 3 and 5, the memory
+/// manager's rule too: an answer waits only for answers and R2 work, never for a bake): the bake's render parks at
+/// its checkpoints while an answer runs, so an answer waiting on it would hold it parked for ever — a reopened 3D
+/// document drew nothing, its live pair waiting on the bake's render of the same figure. An asker that outranks
+/// every render in flight renders its own. Nothing here runs on the main thread except `storedPicture`'s
+/// directory read.
 nonisolated final class Scene3DPictures: @unchecked Sendable {
 
     /// A picture's key: its identity and its pixel size (the identity already hashes both; the size cuts tiles).
@@ -29,7 +34,8 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
     private let condition = NSCondition()
     // Guarded by `condition`.
     private var stored: Set<Key> = []
-    private var rendering: Set<Key> = []
+    /// The class of each render in flight, per key — more than one only when an asker outranked them all.
+    private var rendering: [Key: [JobClass]] = [:]
     private var renderCount = 0
 
     /// About what one render costs, the budget's weight for keeping a tile rather than rendering it again
@@ -54,19 +60,22 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
     /// **The picture for `key`**, from the table, else made by `render` in the caller's job and stored. Nil when the
     /// render was cancelled or refused (the asker retries later, as for any leaf) or cannot be read back.
     func picture(_ key: Key, render: () throws -> Engine3D.RGBA8Image) -> CGImage? {
+        let asker = JobClass.current
         condition.lock()
-        while rendering.contains(key) { condition.wait() }
+        // Wait only for a render this asker cannot hold parked: one of its own class or above.
+        while rendering[key]?.contains(where: { $0 <= asker }) == true { condition.wait() }
         if stored.contains(key) {
             condition.unlock()
             if let image = assemble(key) { return image }
             condition.lock()
             stored.remove(key)          // a file gone or damaged: the picture is missing
         }
-        rendering.insert(key)
+        rendering[key, default: []].append(asker)
         condition.unlock()
         defer {
             condition.lock()
-            rendering.remove(key)
+            if let at = rendering[key]?.firstIndex(of: asker) { rendering[key]?.remove(at: at) }
+            if rendering[key]?.isEmpty == true { rendering[key] = nil }
             condition.broadcast()
             condition.unlock()
         }
@@ -81,7 +90,7 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
     /// The picture only if the table already holds it — for a caller that must not render (the main thread).
     func storedPicture(_ key: Key) -> CGImage? {
         condition.lock()
-        let held = stored.contains(key) && !rendering.contains(key)
+        let held = stored.contains(key) && rendering[key] == nil
         condition.unlock()
         return held ? assemble(key) : nil
     }

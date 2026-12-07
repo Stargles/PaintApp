@@ -232,6 +232,83 @@ final class Scene3DLayerLogicTests: XCTestCase {
         XCTAssertEqual(pictures.renders, 1)
     }
 
+    /// **An asker never waits on a render of a lower class** (SCHEDULER.md rules 3 and 5): the bake's render (R3)
+    /// parks at its checkpoints while an answer runs, so an answer (R1) that waited for it would hold it parked for
+    /// ever — the reopened 3D document that drew nothing (the live pair asked for the picture the bake was
+    /// rendering). The answer renders its own; an asker of the same or a lower class still waits for the one render.
+    func testAnAnswerNeverWaitsOnTheBakesParkedRender() throws {
+        let files = DirectoryTileFiles(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("Scene3DInversion-\(UUID().uuidString)", isDirectory: true))
+        defer { files.removeAll() }
+        let pictures = Scene3DPictures(budget: MemoryBudget(totalBytes: 512 << 20), files: files, diskLimit: { 1 << 30 })
+        let size = Engine3D.CanvasSize(width: 96, height: 72)
+        let request = Scene3DRenderJob.Request(scene: .standingFigure(canvas: size), frame: 0, canvas: size,
+                                               pixelsPerPoint: 1)
+        let key = try key(request)
+        let answerRunning = Locked(false), released = Locked(false)
+        let bakeIsRendering = DispatchSemaphore(value: 0), bakeDone = expectation(description: "the bake's render")
+        let answerDone = DispatchSemaphore(value: 0)
+        let bakes = Locked<CGImage?>(nil), answers = Locked<CGImage?>(nil)
+
+        // The bake: renders as R3 and parks at its checkpoint while an answer runs (`Scheduler.parkWhileOutranked`).
+        DispatchQueue.global().async {
+            var signalled = false
+            bakes.value = JobClass.$outsideAJob.withValue(.later) {
+                pictures.picture(key) {
+                    try Scene3DRenderJob.run(request, as: .later, checkpoint: {
+                        if !signalled { signalled = true; bakeIsRendering.signal() }
+                        while answerRunning.value, !released.value { Thread.sleep(forTimeInterval: 0.001) }
+                    })
+                }
+            }
+            bakeDone.fulfill()
+        }
+        XCTAssertEqual(bakeIsRendering.wait(timeout: .now() + 30), .success, "PREMISE: the bake's render is in flight")
+        // The answer: the live pair's picture of the same identity, asked while the bake renders it.
+        answerRunning.value = true
+        DispatchQueue.global().async {
+            answers.value = pictures.picture(key) { try Scene3DRenderJob.run(request, checkpoint: {}) }
+            answerRunning.value = false
+            answerDone.signal()
+        }
+        let answered = answerDone.wait(timeout: .now() + 20)
+        XCTAssertEqual(answered, .success, "the answer does not wait on the render its own running parks")
+        released.value = true                        // unstick a red run, so both threads end
+        wait(for: [bakeDone], timeout: 30)
+        if answered != .success { _ = answerDone.wait(timeout: .now() + 30) }
+        XCTAssertNotNil(answers.value, "…and has its picture")
+        XCTAssertNotNil(bakes.value, "the bake's render goes on once the answer is done")
+        XCTAssertEqual(pictures.renders, 2, "the answer rendered its own: one render each")
+
+        // The other way round is still one render: a later asker waits for an answer's render in flight.
+        let other = Scene3DRenderJob.Request(scene: .standingFigure(canvas: size), frame: 0,
+                                             canvas: Engine3D.CanvasSize(width: 80, height: 60), pixelsPerPoint: 1)
+        let otherKey = try self.key(other)
+        let answerIsRendering = DispatchSemaphore(value: 0), finish = Locked(false)
+        let first = expectation(description: "the answer's render"), second = expectation(description: "the later asker")
+        DispatchQueue.global().async {
+            _ = pictures.picture(otherKey) {
+                answerIsRendering.signal()
+                while !finish.value { Thread.sleep(forTimeInterval: 0.001) }
+                return try Scene3DRenderJob.run(other, checkpoint: {})
+            }
+            first.fulfill()
+        }
+        XCTAssertEqual(answerIsRendering.wait(timeout: .now() + 30), .success, "PREMISE: the answer's render is in flight")
+        let waited = Locked<CGImage?>(nil)
+        DispatchQueue.global().async {
+            waited.value = JobClass.$outsideAJob.withValue(.later) {
+                pictures.picture(otherKey) { XCTFail("a later asker renders what an answer is rendering"); throw JobCancelled() }
+            }
+            second.fulfill()
+        }
+        Thread.sleep(forTimeInterval: 0.3)          // the later asker is at the table, waiting
+        finish.value = true
+        wait(for: [first, second], timeout: 30)
+        XCTAssertNotNil(waited.value, "the later asker takes the answer's picture")
+        XCTAssertEqual(pictures.renders, 3, "one render for the two askers")
+    }
+
     // MARK: - For the owner
 
     /// **The look, for the owner to confirm (§13 Q1/Q2)** — the default figure, Shaded, and the same figure with
@@ -294,5 +371,16 @@ final class Scene3DLayerLogicTests: XCTestCase {
     func testTheBrushNoticeNamesTheWayToTrace() {
         XCTAssertEqual(CanvasNotice(.scene3DNotDrawable).message,
                        "3D layers can't be drawn on — add a layer above to trace.")
+    }
+}
+
+/// A value two threads read and write — "an answer is running", or a picture one thread hands the test.
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
     }
 }
