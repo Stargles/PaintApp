@@ -200,10 +200,13 @@ enum LivePairFit: Equatable {
 /// up with — the one decision the two halves of the canvas must agree on.
 enum LivePairAtRest {
 
-    /// The budget may take the pair: it is hidden under the baked frame and nothing live shows it.
+    /// The budget may take the pair: it is hidden under a bake of the frame **as the document has it now**,
+    /// and nothing live shows it. Under the frame's previous bake it is the edit's only picture — it lands
+    /// at rest the pass before it is shown — and taken there it was asked for again at once
+    /// (`asksAgain`), a second pair walking every layer the first had just walked (effect-off, 5–6 walks).
     static func budgetMayTakeIt(presentation: SandwichPresentation, bakedFrameIsUp: Bool,
                                 somethingLiveShowsIt: Bool, bakeHoldsTheDocument: @autoclosure () -> Bool) -> Bool {
-        presentation == .rest && bakedFrameIsUp && !somethingLiveShowsIt
+        presentation == .rest && bakedFrameIsUp && !somethingLiveShowsIt && bakeHoldsTheDocument()
     }
 
     /// Whether the canvas asks for a pair the budget took (`taken`): not while the bake already holds the

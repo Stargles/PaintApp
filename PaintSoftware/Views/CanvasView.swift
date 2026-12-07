@@ -1636,7 +1636,7 @@ struct CanvasView: UIViewRepresentable {
 
         /// **The live pair as the one budget sees it** (SCHEDULER.md rule 5: a feature states facts, only
         /// the manager evicts). Kept at rest so a touch-down finds a pair already drawn — but while it is
-        /// hidden under the baked frame nothing shows it, and under a grade its two canvas-sized halves
+        /// hidden under a bake of the document as it is (`LivePairAtRest`) nothing shows it, and under a grade its two canvas-sized halves
         /// held the room the bake of every other frame needed (TODO (18) item 5, MEASURED pc3/pc4:
         /// `StripedComposite:344=190` in every red HSV census, the bake's cel pictures refused 74–216
         /// times). So it is `.unlikely` there — the bake may take it — and `.now` everywhere else.
