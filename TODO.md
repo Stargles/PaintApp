@@ -445,8 +445,9 @@ None is designed; each needs its own conversation with the owner before it start
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory
   consumption?"* Design [VIEWPORT_RENDER.md](docs/VIEWPORT_RENDER.md) — owner answered Dec 6 (§6): big stills and idea
   boards to 16k, a big fill spreads in tile by tile; replaces S6; implementation waits for the timed sweep green.
-  **State:** V1 (the tile store, `Engine/Tiles/`) merged; nothing calls it. V0 (measurements) could start now; V2 after
-  192's bake wins.
+  **State:** V1 (the tile store) and V2 (`PictureSource`: every reader asks for a rect at a level; today's pictures
+  answer whole, byte-identical) built; the one disk limit (`DiskLedger`) shared by bakes and the 3D pictures. Next: V0
+  (measurements) and V3 (tiled vector leaves).
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue

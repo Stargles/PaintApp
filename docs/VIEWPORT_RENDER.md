@@ -1,6 +1,6 @@
 # VIEWPORT_RENDER — render what the screen shows, for canvases up to 16k
 
-Status: **design (2026-12-06); owner answers in §6; only V1, the tile store (`Engine/Tiles/`, no caller yet), is built (`tmp/dec6-v1`).** TODO.md "Later" item **(32)**.
+Status: **design (2026-12-06); owner answers in §6; V1 (the tile store, `Engine/Tiles/`) and V2 (`PictureSource`, every reader asks for a rect at a level) are built — see "V1 and V2 as built" under §4.** TODO.md item **(32)**.
 Implementation waits for TODO 190's merge and a green timed sweep (AGENTS.md bar 7). Figures are labelled
 MEASURED (with where), CODE (read off the source at `aae8f869`) or INFERRED (arithmetic). "Picture" = one canvas-sized
 RGBA8 bitmap: 95.4 MiB at 5000², 137 MiB at 6000², 256 MiB at 8192², **1,024 MiB at 16383²**.
@@ -330,8 +330,8 @@ pictures in the sweep.
 | # | Step | Touches | Gate beyond the standard | Can start |
 |---|---|---|---|---|
 | **V0** | **Measure first**: tile walk vs whole walk (dabs, time, exactness at a seam); level-ℓ walk vs level 0 + box (M3: max channel diff, pixels over 2/255); 256² tile LZ4 encode/decode on device; tile-assembly + one resample vs today's window draw; disk read p95 of a screen of tiles. A bench target only. | new bench files | numbers into PERFORMANCE.md labelled | **now, in parallel** (no live path) |
-| **V1** | **`Engine/Tiles/`**: `TileKey`, pyramid math, `TileStore` (resident/disk/rebuild over `MemoryBudget` entries), the codec shared with `BakeFile` (extracted by moving its tile codec, byte-identical files) | new folder; `BakeFile` codec extraction only | `BakeFile` round-trip byte-identical before/after; logic storms on `VirtualExecutor` | **V1 built on `tmp/dec6-v1`** (Dec 6; nothing calls it) — see "V1 as built" below. **Left for after 190's merge:** `BakeFile`'s `Lane.make`/`decode` call `TileCodec.pack`/`unpack` (byte-identity is already pinned by `TileCodecLogicTests`), and the one disk limit (TODO 9 (d)) is handed to the store's `diskLimit` |
-| **V2** | **`PictureSource` adapter**: every reader of a canvas-sized picture (window draw, strip sources, mask resolve, fill reference, eyedropper, thumbnails, export) asks for *rect R at level ℓ*; first backed by today's `LayerPicture`/`CGImage` — **no behaviour change** | `CanvasPictureView`, `BakedFrameWindow`, `StripedComposite`, `MaskResolver`, fill, export | sweep byte-identical, no slower | waits 190 merged + sweep green |
+| **V1** | **`Engine/Tiles/`**: `TileKey`, pyramid math, `TileStore` (resident/disk/rebuild over `MemoryBudget` entries), the codec shared with `BakeFile` (extracted by moving its tile codec, byte-identical files) | new folder; `BakeFile` codec extraction only | `BakeFile` round-trip byte-identical before/after; logic storms on `VirtualExecutor` | **Built** (Dec 6–7): `BakeFile` packs and unpacks through `TileCodec`; the one disk limit is `DiskLedger` (below) |
+| **V2** | **`PictureSource` adapter**: every reader of a canvas-sized picture (window draw, strip sources, mask resolve, fill reference, eyedropper, thumbnails) asks for *rect R at level ℓ*; first backed by today's `LayerPicture`/`CGImage` — **no behaviour change** | `CanvasPictureView`, `BakedFrameWindow`, `StripedComposite`, `PixelOps`, `MaskResolver`, fill, eyedropper, `ThumbnailRenderer` | sweep byte-identical, no slower | **Built** (`tmp/dec7-v2`, Dec 7) — see below. Export is V6's: it reads the bake's `DecodedFrame` by its cut already |
 | **V3** | **Tiled vector leaves**: tile walks (`StrokeSpatialIndex`), content-keyed leaf tiles at every level, spill to disk, `RasterizeKey`/`UploadCache.Key`/`MaskResolver.CacheKey` → `TileKey`; delete `VectorRenderCache`'s whole-cel memo and `reducedRender` | `VectorLayer` render/walk, `PixelOps`, `VectorRenderCache` | walks per sweep **=** distinct cel revisions; the §3.8 equal-size-tiles pin per memo | waits V1, V2 |
 | **V4** | **Viewport presentation**: the live pair and the rest picture composited for visible tiles at ℓ; dirty tiles on landing; the coarse level under the window (delete `underPicture`); n-level `displayLevel` | `CanvasView` presentation, `LivePicture`, `SandwichPresentation` | every one-tap edit's touch-to-picture ≤ the build before **and** ≤ 100 ms R1 at fit on Test1; pan/zoom blank-edge frames 0 (`ZoomEdgesUITests`) | waits V3 (and S9 wanted) |
 | **V5** | **Tiled raster cels**: sparse tiles, per-tile copy-on-write and spill, scratch commit as a tile blit, undo of replaced tiles (TODO 6), `bakedImage` as tiles | `RasterResidency`, `RasterSource`, `RasterLayerTexture`, `UndoHistory`'s raster arm | raster undo step bytes ∝ damage; LongEditSession memory flat | waits V2; **can run beside V3** (disjoint files), merges after it |
@@ -340,7 +340,29 @@ pictures in the sweep.
 | **V8** | **Saved format**: tiled raster cels in the package, one-shot repair, decoder for the new format only | `ProjectStore`, `ProjectPackageLayout`, `RasterBacking` | round trip against a package the previous build wrote; repair over Projects, Backups, Trash | waits V5 |
 | **V9** | **Lift the cap**: `maxCanvasExtent` = `formatExtentCeiling`; the two `16_383` literals read it; delete the graded-working-set fit; disk cost in the size picker (Q5); a 16k idea-board fixture in the playcheck | `CanvasManager`, `CanvasSizePickerView`, playcheck | 16k fixture: draw, fill, pan, zoom, undo, no notice, peak ≤ the 5000² peak | waits all |
 
-### V1 as built (`Engine/Tiles/`, headless, no caller yet)
+### V1 and V2 as built
+
+**V2 — `PictureSource`** (`Engine/PictureSource.swift`). `read(rect, level, body)` hands `body` a `PictureRegion` — an
+image, the level it is at (never coarser than asked: the reader reduces the rest, `levelsLeft`) and which pixels of that
+level it holds (at least the asked rect, clamped); nil when nothing is on the picture or the picture moved on. Helpers:
+`size(of:)` (the pyramid's ceil halvings), `pixelRect(of:in:)`, `premultipliedBytes`/`premultipliedAlpha(rect)` (the
+compositor's byte layout, at the region's offset). **One adapter, `ImagePictureSource`**: the whole `CGImage` at level 0,
+no copy; `init?(whileCurrent:)` reads a `LayerPicture` under its fence and refuses a revision written since (what
+`CanvasPictureView` did by hand). Readers: `BakedFrameWindow.draw` (asks for the window's preimage + 1 px at
+`CanvasFilter.level`; the onion clip too; callers `CanvasPictureView`, the bake's draw), `PixelOps.drawPicture` (a strip's
+band of a cel's baked, strokes, base or vector picture), the flat stack's leaves, `MaskResolver`'s alpha and byte reads,
+the fill reference, the eyedropper (its one pixel), `ThumbnailRenderer` (the coarsest level ≥ the tile). Each places
+what it is handed by `region.rect`/`level`, and takes its old arithmetic unchanged when the region is the whole level 0.
+`PictureSourceLogicTests` draws every reader from a source that answers only the asked rect (as assembled tiles will)
+and gets the whole picture's bytes; main vs branch, 173 reader digests over nine stack states were identical. V3/V5 change
+only where a source is made (`ImagePictureSource(…)` sites), never a reader. Compositor internals (`CompositeSource`,
+`UploadCache`) stay V3's.
+
+**One disk limit (TODO 9 (d))** — `DiskLedger` (`BakeDiskLimit.swift`): every bake directory and every tile store given
+the ledger holds its bytes in it; `BakeDiskLimit.sharedLimit` is the limit over free disk plus everything held, and each
+holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `TileStore`'s spill). The 3D pictures share it.
+
+### V1 as built (`Engine/Tiles/`, headless)
 
 - **`Tile`** — 1…256² RGBA8, 4 bytes a pixel; an edge tile holds only the picture's own pixels. `Tile.content` is the
   directory's classification: all-zero → `.empty`, one other colour → `.solid(pixel)`, else `.pixels` (a stopping scan, a
@@ -353,7 +375,7 @@ pictures in the sweep.
   **`canvas_filter_halve`** once. A logic test pins the tile pyramid byte-for-byte to the whole-picture filter over a
   523×517 picture (odd edges at three levels). It uses the C kernel rather than a Swift box filter: one filter, as §2.1 says.
 - **`TileCodec`** — `pack`/`unpack` are `BakeFile`'s per-tile rule alone (LZ4, or raw where LZ4 is not smaller), so
-  `BakeFile` can absorb them when 190 has merged; `encode`/`decode` add a 16-byte header for a file a tile.
+  `BakeFile`'s tiles are made by them; `encode`/`decode` add a 16-byte header for a file a tile.
   `TileCodecLogicTests.testPackIsByteIdenticalToTheBakeFilesTile` encodes a frame with `BakeFile.encode` and compares.
 - **`TileStore`** — resident (one `MemoryBudget` entry a tile, named `"Tile"`; the manager's one order decides who goes) →
   disk (one file a tile through `TileFiles`; `DirectoryTileFiles` is the device's) → rebuild (`TileRebuild`, the caller's
@@ -363,8 +385,7 @@ pictures in the sweep.
   `diskLimit` a rebuildable tile is dropped and an irreplaceable one is written anyway (`overLimitWrites`). A damaged
   file counts `corruptFiles` and the tile is *missing* (rebuilt, or nil), never read as empty. Locking: one `NSLock`,
   never held across the budget, a file or a rebuild (the budget calls back into the store). No Dispatch, no UIKit.
-- **Deferred on purpose:** the `BakeFile` extraction (waits for 190); the shared disk limit (TODO 9 (d)); any caller;
-  file names are the store's own serials, so a store does not yet adopt a previous session's folder — content-addressed
+- **Deferred on purpose:** file names are the store's own serials, so a store does not yet adopt a previous session's folder — content-addressed
   names arrive with the first caller that needs a cross-launch hit (V3).
 
 At most three in flight (CLAUDE.md); V0 and V1 need no simulator. Model: Opus for V3/V4/V5 (every live path), Sonnet
