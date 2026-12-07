@@ -3119,7 +3119,9 @@ bound**: effect-off asked three pairs for one edit (rebuilds 6 → 9) which walk
 the six branch runs with the pair, effect-off asked two or three pairs in three (b2, and the predecessor's branch1 and
 branch2, which stayed within the bound), and in both `.soon` runs; in b1, b2, branch3 and branch4 it is the only edit that
 asked more than one. Its one pair already walks all four leaves, so a second that re-walks evicted memos breaks the
-bound (BUGS.md).
+bound (BUGS.md). **Fixed Dec 7 (`7d382d63`, `LivePairAtRest`):** the budget may take a pair at rest only once the bake
+holds the document, so the gate does not ask again; three Release runs then passed with effect-off walking 3, 4, 4 and
+`wrong 0` on every edit (evidence `~/PaintWork/dec6-pair-evidence/s2/fhide-r{1,2,3}.log`, deleted on merge).
 
 **The owner's open question — keep the shown frame's layer memos `.soon` at rest? (an experiment, NOT shipped).**
 Measured on `tmp/dec6-pair` (`75409501`, the pair reinstated) with a patch that marks the canvases of the frame on
