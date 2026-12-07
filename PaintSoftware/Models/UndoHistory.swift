@@ -60,6 +60,10 @@ final class UndoHistory {
         let cost: Int
         /// Picture versions the step keeps alive, which can go to disk and come back.
         var spillables: [any UndoSpillable] = []
+        /// **The sound files this step can bring back** (FILM_AND_SOUND.md §6, F4b): a save keeps every file
+        /// an undo or redo step still names in the package's `audio/`, so undoing a deleted clip after a save
+        /// finds its file (`CanvasManager.soundFilesForSave`).
+        var soundAssets: Set<SoundAssetID> = []
         /// The picture versions among `spillables`; they spill on their own through `RasterResidency`.
         nonisolated var pictures: [any UndoSpillable] { spillables.filter { !($0 is ElementStorage) } }
         /// The deltas' elements among `spillables`, which this history writes to disk itself.
@@ -90,6 +94,10 @@ final class UndoHistory {
     private let spillLimit: () -> Int
 
     var undoStack: [Action] { undoSteps.map(\.action) }
+    /// Every sound file a step on either stack names — what a save keeps beside the ones the rows name.
+    var soundAssetsNamed: Set<SoundAssetID> {
+        (undoSteps + redoSteps).reduce(into: []) { $0.formUnion($1.action.soundAssets) }
+    }
     var redoStack: [Action] { redoSteps.map(\.action) }
 
     /// A step as a recording holds it (TODO 21b): its kind and bytes, never its contents. `cost` is what
@@ -222,6 +230,7 @@ final class UndoHistory {
     func extendLast(cost: Int = 0, undo: @escaping () -> Void, redo: @escaping () -> Void) -> Bool {
         guard let last = undoSteps.popLast()?.action else { return false }
         record(.init(label: last.label, cost: UndoCost.addingCost(last.cost, cost), spillables: last.spillables,
+                     soundAssets: last.soundAssets,
                      prepareUndo: last.prepareUndo, prepareRedo: last.prepareRedo,
                      undo: { undo(); last.undo() },
                      redo: { last.redo(); redo() }))

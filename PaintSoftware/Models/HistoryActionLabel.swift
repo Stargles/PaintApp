@@ -81,6 +81,15 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     case insertVideo
     /// Add → Import Sound — FILM_AND_SOUND.md §3.2: a sound file placed on a track of its own at the playhead.
     case importSound
+    /// A sound clip dragged along its row, or an edge of it cropped — F4b, one step per drag.
+    case moveSound
+    case cropSound
+    /// The sound clip menu's Split at Playhead and Delete.
+    case splitSound
+    case deleteSound
+    /// The sound card's Volume and Fade sliders, one step per slider drag.
+    case soundVolume
+    case soundFades
     /// Actions → Stream Screen — STREAM.md §5.7, its own vector layer like a video.
     case insertStream
     /// Convert to Drawing on a stream cel — STREAM.md §2.4: the cel split at the frame and the stream on the
@@ -304,6 +313,12 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .insertImage: return "insert image"
         case .insertVideo: return "insert video"
         case .importSound: return "import sound"
+        case .moveSound: return "move sound"
+        case .cropSound: return "crop sound"
+        case .splitSound: return "split sound"
+        case .deleteSound: return "delete sound"
+        case .soundVolume: return "sound volume"
+        case .soundFades: return "sound fades"
         case .insertStream: return "stream screen"
         case .bakeStreamFrame: return "convert stream frame to drawing"
         case .retargetStream: return "change stream computer"

@@ -189,12 +189,13 @@ extension CanvasManager {
                 label: label,
                 cost: actions.reduce(0) { UndoCost.addingCost($0, $1.cost) },
                 spillables: actions.flatMap(\.spillables),
+                soundAssets: actions.reduce(into: []) { $0.formUnion($1.soundAssets) },
                 prepareUndo: { actions.reversed().allSatisfy { $0.prepareUndo() } },
                 prepareRedo: { actions.allSatisfy { $0.prepareRedo() } },
                 undo: { for action in actions.reversed() { action.undo() } },
                 redo: { for action in actions { action.redo() } })
         }
-        recordUndo(label: step.label, cost: step.cost, spillables: step.spillables,
+        recordUndo(label: step.label, cost: step.cost, spillables: step.spillables, soundAssets: step.soundAssets,
                    prepareUndo: step.prepareUndo, prepareRedo: step.prepareRedo,
                    undo: step.undo, redo: step.redo)
     }

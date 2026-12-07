@@ -56,3 +56,63 @@ nonisolated struct SoundPeakBuilder: Sendable {
         }
     }
 }
+
+/// **A sound file's waveform as the timeline draws it** — FILM_AND_SOUND.md §3.2's waveforms, step F4b: the
+/// file's peaks at `peaksPerSecond` columns a second of the file, and its length, read together in one pass
+/// off main (R2) and kept in memory per file (`CanvasManager.soundWaveforms`).
+///
+/// The length is the file's own (`SoundImport.duration`), so a crop can run a clip's tail out to the file's
+/// last sample once this has arrived (`SoundEdit.croppingTail`).
+nonisolated struct SoundWaveform: Equatable, Sendable {
+    /// Columns a second of the file: 100 is finer than a frame at every frame rate the app allows (≤ 60).
+    static let peaksPerSecond = 100
+    /// The rate the file is read at for its peaks.
+    static let format = SoundFormat(sampleRate: 48_000, channels: 2)
+
+    let duration: SourceTime
+    let peaks: [SoundPeak]
+
+    /// **The loudest the file is between two instants**, in seconds into the file — one drawn column. A
+    /// column narrower than a peak reads the peak under it.
+    func peak(fromSecond start: Double, toSecond end: Double) -> SoundPeak? {
+        guard !peaks.isEmpty else { return nil }
+        let first = max(0, Int((start * Double(Self.peaksPerSecond)).rounded(.down)))
+        let last = min(peaks.count - 1, max(first, Int((end * Double(Self.peaksPerSecond)).rounded(.up)) - 1))
+        guard first < peaks.count else { return nil }
+        var out = peaks[first]
+        if last > first {
+            for peak in peaks[(first + 1)...last] {
+                out.low = min(out.low, peak.low)
+                out.high = max(out.high, peak.high)
+            }
+        }
+        return out
+    }
+
+    /// **Reads `file` whole into peaks**, a quarter second at a time with `checkpoint` between reads, so a
+    /// long recording's scan stops when its job is cancelled. Throws what the decoder throws.
+    static func read(_ file: URL, decoder: any SoundDecoder, checkpoint: () throws -> Void) throws -> SoundWaveform {
+        let duration = try SoundImport.duration(of: file, decoder: decoder)
+        let source = try decoder.open(file, as: format)
+        let channels = source.format.channels
+        var builder = SoundPeakBuilder(framesPerPeak: source.format.sampleRate / peaksPerSecond, channels: channels)
+        let chunk = source.format.sampleRate / 4
+        let scratch = UnsafeMutablePointer<Float>.allocate(capacity: chunk * channels)
+        defer { scratch.deallocate() }
+        var at: Int64 = 0
+        while at < source.frameCount {
+            try checkpoint()
+            let got = try source.read(from: at, count: chunk, into: scratch)
+            guard got > 0 else { break }
+            builder.append(UnsafeBufferPointer(start: scratch, count: got * channels))
+            at += Int64(got)
+        }
+        return SoundWaveform(duration: duration, peaks: builder.finish())
+    }
+
+    /// The bytes a read holds at its peak: the scratch block and the peaks — what the job asks the budget for.
+    static func peakBytes(duration seconds: Double) -> Int {
+        let scratch = format.sampleRate / 4 * format.channels * MemoryLayout<Float>.size
+        return scratch + Int(max(seconds, 1) * Double(peaksPerSecond)) * MemoryLayout<SoundPeak>.stride
+    }
+}

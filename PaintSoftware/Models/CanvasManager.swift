@@ -1856,9 +1856,10 @@ final class CanvasManager: ObservableObject {
     /// `cost` is what the closures hold outright; `spillables` are the picture versions they keep alive,
     /// which the history lets the memory manager write to disk (`UndoHistory`).
     func recordUndo(label: HistoryActionLabel, cost: Int = 0, spillables: [any UndoSpillable] = [],
+                    soundAssets: Set<SoundAssetID> = [],
                     prepareUndo: @escaping () -> Bool = { true }, prepareRedo: @escaping () -> Bool = { true },
                     undo: @escaping () -> Void, redo: @escaping () -> Void) {
-        let action = UndoHistory.Action(label: label, cost: cost, spillables: spillables,
+        let action = UndoHistory.Action(label: label, cost: cost, spillables: spillables, soundAssets: soundAssets,
                                         prepareUndo: prepareUndo, prepareRedo: prepareRedo,
                                         undo: undo, redo: redo)
         // Inside `withCompoundUndo` the step is held and recorded with its siblings as one.
@@ -3557,10 +3558,25 @@ final class CanvasManager: ObservableObject {
     /// here marks no structure write and dirties no frame (`SoundDocumentLogicTests` pins it).
     @Published var soundTracks: [SoundTrack] = [] {
         didSet {
-            guard soundTracks != oldValue, !isPlaying else { return }
+            guard soundTracks != oldValue else { return }
+            soundTracksChanged()
+            guard !isPlaying else { return }
             parkSound()
         }
     }
+
+    /// **The sound clip the artist has picked on the timeline** (F4b): its card (volume, fades) is on the dock
+    /// while it is set, and a second tap on it opens its menu. Cleared when the clip goes (`soundTracksChanged`).
+    @Published var selectedSoundClipID: UUID?
+
+    /// **Each sound file's waveform and length, once read** — built off main by an R2 job per file
+    /// (`requestSoundWaveforms`) and drawn in the sound rows. Derived, never saved.
+    @Published var soundWaveforms: [SoundAssetID: SoundWaveform] = [:]
+    /// Files whose waveform job is out or has failed, so a file is read once.
+    var soundWaveformsAsked: Set<SoundAssetID> = []
+    /// The rows as they were when a sound drag or slider began — what each live change is computed from, and
+    /// the undo step's "before" (`beginSoundGesture`).
+    var soundGestureBaseline: [SoundTrack]?
 
     /// **Files imported this session and not yet saved** — where each one waits (`SoundImport.directory`)
     /// until a save copies it into the package.
@@ -3585,10 +3601,13 @@ final class CanvasManager: ObservableObject {
 
     /// **Every file the sound rows name, and where its bytes are now** — what a save copies into `audio/`.
     /// A file found nowhere (its staged copy gone) is left out and its clip kept: play says it is missing.
+    ///
+    /// **And every file an undo or redo step still names** (F4a's hand-off rule): a clip deleted and then saved
+    /// keeps its file in `audio/` while its delete can be undone, so the undo finds it.
     func soundFilesForSave() -> [SoundAssetID: URL] {
         var files: [SoundAssetID: URL] = [:]
-        for clip in soundTracks.lazy.flatMap(\.clips) where files[clip.asset] == nil {
-            if let url = soundFileURL(clip.asset), FileManager.default.fileExists(atPath: url.path) { files[clip.asset] = url }
+        for asset in SoundEdit.assets(soundTracks).union(history.soundAssetsNamed) {
+            if let url = soundFileURL(asset), FileManager.default.fileExists(atPath: url.path) { files[asset] = url }
         }
         return files
     }
@@ -3620,12 +3639,7 @@ final class CanvasManager: ObservableObject {
         let before = soundTracks
         let after = SoundImport.adding(SoundImport.clip(for: staged, at: frame), to: before)
         soundTracks = after
-        // `cost: 0`: a sound clip holds a file name; its bytes are on disk whether or not this step is kept.
-        recordUndo(label: .importSound, cost: 0, undo: { [weak self] in
-            self?.soundTracks = before
-        }, redo: { [weak self] in
-            self?.soundTracks = after
-        })
+        recordSoundEdit(.importSound, from: before, to: after)
         return true
     }
 

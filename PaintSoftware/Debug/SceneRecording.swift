@@ -541,7 +541,9 @@ extension CanvasManager {
                 ("paintOutside", .bool(allowsPaintingOutsideSelection)),
                 ("transformMode", .str(transformMode.rawValue)), ("folderMoveScope", .str(folderMoveScope.rawValue)),
                 ("preserveMovePrecision", .bool(preserveMovePrecision)),
-                ("keepsStrokeWidthOnMove", .bool(keepsStrokeWidthOnMove))],
+                ("keepsStrokeWidthOnMove", .bool(keepsStrokeWidthOnMove)),
+                // The sound clip picked on the timeline (F4b), whose card is on the dock.
+                ("soundClip", selectedSoundClipID.map { .str($0.uuidString) } ?? .null)],
             selection: selection, openLassoPoints: openLasso?.points.count, targets: targets,
             membership: selectionMembership, float: vectorFloat, piece: floatingPiece,
             moveBounds: vectorFloat.map { float in
