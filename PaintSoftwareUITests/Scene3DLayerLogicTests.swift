@@ -131,17 +131,17 @@ final class Scene3DLayerLogicTests: XCTestCase {
         XCTAssertFalse(outlined.outline, "PREMISE: the base figure has no outline")
     }
 
-    /// **The main thread names a 3D picture without posing the figure** (SCHEDULER rule 1): every main-thread mint —
-    /// a frame's content, a thumbnail flush, the main-thread read of a stored picture — reads numbers only. Posing
+    /// **The main thread names a 3D picture without posing the figure** (SCHEDULER rule 1): the add and every
+    /// main-thread mint after it — a frame's content, a thumbnail flush, the main-thread read of a stored picture — reads numbers only. Posing
     /// to name it cost 0.5–4.9 ms a mint on the iPad 9 in Release, up to 18 ms in Debug (Dec 7). Counted, not
     /// timed, so load cannot move it.
     ///
     /// Mutation: minting the identity from `Scene3DPictures.key(of:)` on main (the engine's posed key) counts posings.
     func testTheMainThreadNamesAndReadsA3DPictureWithoutPosingIt() async throws {
+        let posed = Scene3DRenderJob.Request.posedOnMain
         let manager = document(frames: 24)
         let index = try XCTUnwrap(manager.layers.firstIndex { $0.kind == .scene3D })
         _ = await renderOffMain(try content(manager, atFrame: 0))
-        let posed = Scene3DRenderJob.Request.posedOnMain
 
         for frame in [0, 7, 23] { _ = try content(manager, atFrame: frame) }
         manager.scheduleThumbnailRegen(layerID: manager.layers[index].id, celID: manager.layers[index].cels[0].id)
