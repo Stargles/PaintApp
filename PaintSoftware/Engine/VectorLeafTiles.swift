@@ -155,10 +155,41 @@ nonisolated final class VectorLeafTiles: @unchecked Sendable {
 
     func noteAssembled() { lock.lock(); assembled += 1; lock.unlock() }
 
+    // MARK: - Where a revision's strokes paint
+
+    /// Where one stroke paints and the side of its largest dab — what a tile walk skips and widens by.
+    struct Reach: Sendable {
+        let bounds: CGRect
+        let largestDab: CGFloat
+        /// Drawn whole or not at all: a fill, image, text or video, whose pixels depend on how much of it is drawn.
+        let whole: Bool
+    }
+
+    private var reachTables: [(revision: Revision, version: Int, reach: [UUID: Reach])] = []
+    /// How many revisions' tables are kept: the cels of a frame being banded, a handful at once.
+    private static let reachTableLimit = 8
+
+    /// **The strokes' reach of `revision` at `version`**, made by `make` the first time a tile of it is walked and
+    /// kept for the next — one geometry walk a stroke a revision, not one a band.
+    func reaches(_ revision: Revision, version: Int, make: () -> [UUID: Reach]) -> [UUID: Reach] {
+        lock.lock()
+        if let held = reachTables.first(where: { $0.revision == revision && $0.version == version }) {
+            lock.unlock()
+            return held.reach
+        }
+        lock.unlock()
+        let made = make()
+        lock.lock()
+        reachTables.append((revision, version, made))
+        if reachTables.count > Self.reachTableLimit { reachTables.removeFirst() }
+        lock.unlock()
+        return made
+    }
+
     /// Forgets every tile — for tests.
     func removeAll() {
         store.removeAll()
-        lock.lock(); walked = 0; assembled = 0; lock.unlock()
+        lock.lock(); walked = 0; assembled = 0; reachTables.removeAll(); lock.unlock()
     }
 }
 
