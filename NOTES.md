@@ -26,10 +26,16 @@ within noise. Then §39.5 + TODO 192, rebase, dup-id `[]`, report. Do not merge.
 - The chunk checkpoint as built (858345b9): answers stall in Release HideScene (above). Must not ship as is.
 
 ## 5. Live hypotheses / open problems
-- Mutual wait: the bake parks mid-strip holding something the answer needs (memory beyond the frame buffer, a
-  Metal engine resource, or executor/GCD width), the answer never lands, so the bake never unparks. The samples
-  should show the answer thread's blocking frame. If not found quickly: revert 858345b9's chunk park (keep nothing
-  of it) and report the strip-length risk as open for the iPad.
+- **Refuted: the park is not the stall.** Debug HideScene with the park (16.6 % idle): hide-layer, hide-grade,
+  redo-hide, reorder never shown. `sample` every 30 s (13 samples): the bake is never parked — it is walking whole
+  heavy layers inside strips (`rasterizeUncached → Frozen.draw`, and `VectorCanvas.rasterize` under `withPeak` on
+  `parallelMap` lanes; a nested `concurrentPerform` waits on a dispatch_once lock); no answer job is on any thread;
+  main is in `LayerContentsCensus`. **Control without the park (12.2 % idle): worse** — every edit but the undos
+  never shown, `r1last` frozen at `frame_read,0,38` from step 2.
+- Open: is it wins 1–2 or Debug + load? Running a base Debug HideScene control (`evidence/hide-debug-base.log`).
+  Leads if it is the wins: win 1 sizes strips to all of `roomForLaterWork`, so the bake's working set + standing
+  memos may leave an answer no room (r1last frozen = no answer lands); strips whose memo does not fit walk the
+  layer into every strip (39.1 item 6) — 10 tall strips × a 2.5 s heavy walk.
 
 ## 6. Gotchas
 - Release builds take 35–65 min on this Mac now (buildlock gives Release and Debug separate slots since 44f4fbd6).
