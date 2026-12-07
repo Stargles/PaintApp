@@ -58,7 +58,8 @@ final class Scene3DSessionUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "A2-looking-around-1080x810")
         // The dock card with the 3D bar covers the canvas's foot while a figure is selected; after Done the paper
         // there shows again. The two pictures are compared only above the card.
-        let card = app.descendants(matching: .any)["scene3D.badge"].frame.minY - 12
+        let card = min(app.descendants(matching: .any)["scene3D.badge"].frame.minY,
+                       app.otherElements["bottomDock.card"].frame.minY) - 12
         let frame = canvas.frame, cells = grid()
         // While the figure is selected the camera's outline and the joint dots (A3) are drawn over it, and not after
         // Done: samples under either are left out too.
