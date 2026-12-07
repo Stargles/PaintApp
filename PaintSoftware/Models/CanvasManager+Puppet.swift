@@ -522,11 +522,12 @@ extension CanvasManager {
     }
 
     /// **Runs `body` once no edit holds the canvas off main** — a Liquify stroke's lift, a raster Puppet piece's
-    /// set-down (started here) — what a save waits on; false and nothing run when none is held.
+    /// set-down, a raster Move's set-down (each started here) — what a save waits on; false and nothing run when none is
+    /// held. A Puppet set-down ends in the Move's, so each ending asks again.
     @discardableResult
     func whenHeldEditsLand(_ body: @escaping () -> Void) -> Bool {
-        whenLiquifyEnds { [weak self] in if self?.whenHeldEditsLand(body) != true { body() } }
-            || whenRasterPuppetLands(body)
+        let again = { [weak self] in if self?.whenHeldEditsLand(body) != true { body() } }
+        return whenLiquifyEnds(again) || whenRasterPuppetLands(again) || whenMoveSetDownLands(again)
     }
 
     func runPuppetEndWaiters() {

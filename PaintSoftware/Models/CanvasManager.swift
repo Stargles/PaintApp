@@ -1209,6 +1209,18 @@ final class CanvasManager: ObservableObject {
     lazy var liquifyLift: LatestWins = MainActor.assumeIsolated {
         LatestWins(scheduler: .shared, key: JobKey("liquify lift", ObjectIdentifier(self)), name: "liquify lift")
     }
+    /// The raster Move's lift — the piece and the hole it leaves, cut off main (R1; `beginMove`).
+    lazy var moveLiftLane: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("move lift", ObjectIdentifier(self)), name: "move lift")
+    }
+    /// The raster Move's set-down — the piece drawn into its cel off main (R1; `commitFloatingPieceIfNeeded`).
+    lazy var moveSetDownLane: LatestWins = MainActor.assumeIsolated {
+        LatestWins(scheduler: .shared, key: JobKey("move set-down", ObjectIdentifier(self)), name: "move set-down")
+    }
+    /// A raster Move lift computing on its lane, or nil (`beginMove`).
+    var moveLift: MoveLift?
+    /// A raster piece being set down on its lane, or nil (`commitFloatingPieceIfNeeded`).
+    var moveSetDown: MoveSetDown?
     /// What waits for the held Liquify stroke to end (`whenLiquifyEnds`), run by `endLiveEdit`.
     var liquifyEndWaiters: [() -> Void] = []
     /// What waits for a bent raster Puppet piece to be set down (`whenRasterPuppetLands`), run when the session ends.
@@ -2094,6 +2106,8 @@ final class CanvasManager: ObservableObject {
     func prepareCanvasEdit(cancellingFingerDrafts: Bool = false,
                            strokeBehindLift: Bool = false) -> (commit: () -> Bool, cels: [UUID: Cel])? {
         guard canvasEditDepth == 0 else { return ({ true }, [:]) }
+        // A Move lift still computing wrote nothing: an edit started now means the artist moved on (rule 4).
+        cancelMoveLift()
         var cels: [UUID: Cel] = [:]
         var actions: [() -> Void] = []
         // **A Liquify stroke held — live or its lift computing — is never resolved here** (SCHEDULER.md rules 1–2: its
@@ -2103,6 +2117,13 @@ final class CanvasManager: ObservableObject {
         // reaches here (`takeBackLiquify`). LIQUIFY.md §8.2–8.4.
         if let held = heldLiquify {
             if strokeBehindLift, held.lifting { return ({ true }, [:]) }
+            raise(.drawingSourceUnavailable); return nil
+        }
+        // **A raster piece being set down is never resolved here either** — its set-down draws the piece into its cel on
+        // its own lane (`MoveSetDown`), under the Liquify lift's rules: a raster stroke is drawn at once and lands after,
+        // any other edit is refused out loud until it lands.
+        if moveSetDown != nil {
+            if strokeBehindLift { return ({ true }, [:]) }
             raise(.drawingSourceUnavailable); return nil
         }
         // **A bent raster Puppet piece goes down with its canvas-resolution picture**, made on the lane
@@ -2130,7 +2151,7 @@ final class CanvasManager: ObservableObject {
             layers.lazy.flatMap(\.cels).first(where: { $0.id == id }).map { (id, CelContentIdentity($0)) }
         })
         let commit: () -> Bool = { [weak self] in
-            guard let self, self.projectID == project, self.heldLiquify == nil,
+            guard let self, self.projectID == project, self.heldLiquify == nil, self.moveSetDown == nil,
                   self.fillGestureActive == fillState.0, self.fillGeneration == fillState.1,
                   self.shapeGestureActive == shapeState.0, self.shapeGestureLayerID == shapeState.1,
                   self.shapeGestureCelID == shapeState.2,
@@ -2172,6 +2193,8 @@ final class CanvasManager: ObservableObject {
         // drag with nothing applied yet commits to nothing and records nothing.
         commitSelectionEdit()
         if floatingPieceHoldsUnsettledEdit, !commitFloatingPieceIfNeeded() { return false }
+        // A piece on its way down is not in the document yet: a save waits for it (`whenHeldEditsLand`).
+        guard moveSetDown == nil else { return false }
         // A lasso move's float joins the raster piece at the same chokepoint, and that one line is
         // what covers tool switch, panel switch, save and backgrounding. Missing one of those is how
         // a float gets stranded — suppressed artwork in the saved document, rendering nowhere.
@@ -2188,6 +2211,9 @@ final class CanvasManager: ObservableObject {
         // tool picked now draws behind it (owner, Dec 6: a stroke started during the lift is drawn at once and lands
         // after). Nothing else can be pending meanwhile — the Liquify began with `beginCanvasEdit`.
         if heldLiquify?.lifting == true { return true }
+        // Nor is a raster piece being set down, for the same reason (`MoveSetDown`). A lift still computing is dropped.
+        cancelMoveLift()
+        if moveSetDown != nil { return true }
         guard commitEditsInFlight() else { return false }
         // The tool is being replaced, and an open lasso is the Select tool's own unfinished work —
         // unlike a save (`settleInteractiveState`), which must not take it from under the artist's pen.
@@ -5108,7 +5134,7 @@ final class CanvasManager: ObservableObject {
         }
         // A fill still drawing is the newest thing too, and is in no step yet: the press takes it back. So is a Liquify
         // stroke held or lifting.
-        if takeBackDrawingFill() || takeBackLiquify() { return }
+        if takeBackDrawingFill() || takeBackLiquify() || takeBackMoveLift() || takeBackMoveSetDown() { return }
         guard finalizePendingGesturesForHistoryAction() else { return }
         // `history.undo()` returns nil (and does nothing) on an empty stack — that is the "silent
         // when nothing happened" case `raise` must not be called for. `finalizePendingGesturesFor-

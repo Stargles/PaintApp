@@ -250,7 +250,8 @@ struct ContentView: View {
         // The save waits for them rather than being refused: this may be the app leaving the foreground, where a
         // refused save leans on an autosave timer that suspension can outrun. A background task keeps the app awake
         // meanwhile; the save's own (`ProjectStore.save`) takes over once it starts.
-        if screen == .editor, manager.heldLiquify != nil || manager.rasterPuppetHoldsBend {
+        if screen == .editor, manager.heldLiquify != nil || manager.rasterPuppetHoldsBend
+            || manager.moveSetDown != nil || manager.floatingPieceHoldsUnsettledEdit {
             let app = UIApplication.shared
             var task = UIBackgroundTaskIdentifier.invalid
             func release() { if task != .invalid { app.endBackgroundTask(task); task = .invalid } }

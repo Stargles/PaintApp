@@ -446,6 +446,45 @@ struct BoxNudge {
     var takeReports: [Report] = []
 }
 
+/// **A raster Move's lift on its lane** (`CanvasManager.moveLift`): what the lift read, so its landing can tell the artist
+/// has not moved on. The lift writes nothing, so anything started meanwhile — another edit, a tool or layer switch, a
+/// second press of Move, Undo — simply cancels it (SCHEDULER.md rule 4).
+struct MoveLift {
+    let layerID: UUID
+    let celID: UUID
+    let frame: Int
+    let source: CelContentIdentity
+    let selectionPath: CGPath?
+    let cancel = CancelToken()
+
+    /// The cut the lane answers: the piece cropped to its box, the cel with the hole, and the box in canvas points.
+    struct Cut {
+        let piece: UIImage
+        let remainder: RasterSource
+        let bounds: CGRect
+    }
+}
+
+/// **A raster piece on its way down** (`CanvasManager.moveSetDown`): the piece as it is set down, the cel it lands in
+/// as the set-down read it, and what waits for it. The piece stays up meanwhile; the job draws it into its cel on the
+/// set-down's lane (BUGS.md Dec 6: on main it took 40–104 ms at 5000²). Edits follow a Liquify lift's rules
+/// (LIQUIFY.md §8.3): a tool switch passes, a raster stroke is drawn at once and lands after, every other edit is
+/// refused out loud until it lands, a save waits, and Undo takes the Move back.
+struct MoveSetDown {
+    let piece: FloatingPiece
+    let targetLayerID: UUID
+    let targetCelID: UUID
+    /// The target cel as the set-down read it: the landing writes only over this.
+    let source: CelContentIdentity
+    let oldRaster: RasterLayerTexture
+    let oldBaked: RasterSource?
+    let cancel = CancelToken()
+    /// What runs once it has landed or ended, in order — saves, strokes drawn meanwhile, an Undo behind them.
+    var waiters: [() -> Void] = []
+    /// How many strokes drawn meanwhile wait to land after it.
+    var landingsBehind = 0
+}
+
 /// A piece of pixel content lifted out for interactive move/resize/rotate, not yet committed back
 /// into a `Cel.bakedImage`. Purely transient UI state — never persisted (see `CanvasManager.
 /// commitFloatingPieceIfNeeded`, called before saving and whenever the layer/frame changes).
@@ -1227,6 +1266,11 @@ extension CanvasManager {
             commitAnyFloatingPiece()
             return
         }
+        // A second tap while the lift computes: nothing has come up, so nothing goes down — the lift is dropped.
+        if moveLift != nil {
+            cancelMoveLift()
+            return
+        }
 
         guard commitEditsInFlight() else { return }
         if openLasso != nil {
@@ -1265,7 +1309,7 @@ extension CanvasManager {
         // the transient fill preview), so anything still transient must be committed first — else
         // the fill is carried into the floating piece AND re-bakes into the source cel later, which
         // is exactly the "the filled section gets duplicated" report.
-        guard commitAllInteractiveState() else { return }
+        guard commitAllInteractiveState(), moveSetDown == nil else { return }
         let walk = renderTreeAndPoses(atFrame: currentFrame)
         guard let canvasSize, layers.indices.contains(currentLayerIndex),
               let displayed = displayedCel(inLayer: currentLayerIndex, atFrame: currentFrame, in: walk) else { return }
@@ -1280,18 +1324,65 @@ extension CanvasManager {
         // through the loop pulled back to where those are (`remainder`). Both are the one image and
         // the one loop wherever nothing poses the layer.
         let pose = displayed.inheritedPose
-        guard let stored = PixelOps.rasterize(cel: cel, canvasSize: canvasSize) else { return }
+        // **The pixels are cut on the lift's lane** (R1; SCHEDULER.md rules 1–2: on main the lift took ~100 ms at 5000²,
+        // BUGS.md Dec 6). Main freezes references only; the box comes up when the job lands (`landMoveLift`).
+        let lift = MoveLift(layerID: sourceLayerID, celID: cel.id, frame: currentFrame,
+                            source: CelContentIdentity(cel), selectionPath: selection?.path)
+        moveLift = lift
+        let cancel = lift.cancel
+        let stored = PixelOps.FrozenCel(cel: cel, derived: nil, quality: .full)
+        let shownCel = pose.map { PixelOps.FrozenCel(cel: cel, derived: nil, pose: $0, quality: .full) }
+        let selected = selection.map { (path: $0.path, bounds: $0.bounds) }
+        let residency = cel.raster.residency
+        let mode = transformMode
+        MainActor.assumeIsolated {
+            moveLiftLane.request { [weak self] in
+                guard self?.moveLift?.cancel === cancel else { return nil }
+                return {
+                    #if targetEnvironment(simulator)
+                    // UI tests only (`-uiTestHoldMoveLift <seconds>`): the lift waits on its own lane, so a test can
+                    // act while it computes, as an artist does on a large canvas.
+                    let hold = UserDefaults.standard.double(forKey: "uiTestHoldMoveLift")
+                    if hold > 0 { Thread.sleep(forTimeInterval: hold) }
+                    #endif
+                    let cut = cancel.isCancelled ? nil
+                        : Self.cutMoveLift(stored: stored, shown: shownCel, pose: pose, selected: selected,
+                                           canvasSize: canvasSize, residency: residency)
+                    return { [weak self] in
+                        self?.landMoveLift(cut, cancel: cancel, pose: pose, mode: mode)
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The lift's pixels, off main**: the piece cut from what the canvas shows, and the hole it leaves cut from the
+    /// cel's own pixels. Nil when there is nothing to lift (an empty box); `.failure` when a picture cannot be read.
+    nonisolated static func cutMoveLift(stored frozen: PixelOps.FrozenCel, shown frozenShown: PixelOps.FrozenCel?,
+                                        pose: PoseMap?, selected: (path: CGPath, bounds: CGRect)?,
+                                        canvasSize: CGSize, residency: RasterResidency) -> Result<MoveLift.Cut, Error>? {
+        // **The piece is lifted from what the canvas shows, and the cel keeps what is left of what it
+        // stores** — TODO (124)'s follow-up. The loop was drawn round the picture the artist sees,
+        // which under a transformation layer is the cel carried through `inkPose`, so the piece is
+        // cut from that picture (`shown`) and the hole it leaves is cut from the cel's own pixels
+        // through the loop pulled back to where those are (`remainder`). Both are the one image and
+        // the one loop wherever nothing poses the layer.
+        guard let stored = PixelOps.rasterize(frozen, canvasSize: canvasSize, quality: .full) else {
+            return .failure(RasterResidency.Failure.unreadableBacking)
+        }
         let shown: UIImage
-        if let pose {
-            guard let image = PixelOps.rasterize(cel: cel, canvasSize: canvasSize, pose: pose) else { return }
+        if let frozenShown {
+            guard let image = PixelOps.rasterize(frozenShown, canvasSize: canvasSize, quality: .full) else {
+                return .failure(RasterResidency.Failure.unreadableBacking)
+            }
             shown = image
         } else { shown = stored }
         let canvasRect = CGRect(origin: .zero, size: canvasSize)
         let path: CGPath
         let bounds: CGRect
-        if let sel = selection {
-            path = sel.path
-            bounds = sel.bounds.intersection(canvasRect)
+        if let selected {
+            path = selected.path
+            bounds = selected.bounds.intersection(canvasRect)
         } else if let contentBounds = PixelOps.opaqueContentBounds(shown) {
             bounds = contentBounds.intersection(canvasRect)
             path = CGPath(rect: bounds, transform: nil)
@@ -1299,29 +1390,41 @@ extension CanvasManager {
             path = CGPath(rect: canvasRect, transform: nil)
             bounds = canvasRect
         }
-        guard bounds.width > 0, bounds.height > 0 else { return }
-
-        let croppedPiece: UIImage
-        let remainder: RasterSource
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
         do {
-            let split = try PixelOps.maskedPiece(image: shown, path: path, using: cel.raster.residency).get()
-            croppedPiece = try split.piece.cropped(to: bounds).get().resolveImage().get()
-            remainder = try pose == nil ? split.remainder
-                : PixelOps.clear(base: stored, path: Self.layerSpacePath(path, shownThrough: pose),
-                                 using: cel.raster.residency).get()
-        } catch { raise(.drawingSourceUnavailable); return }
+            let split = try PixelOps.maskedPiece(image: shown, path: path, using: residency).get()
+            let piece = try split.piece.cropped(to: bounds).get().resolveImage().get()
+            let remainder = try pose == nil ? split.remainder
+                : PixelOps.clear(base: stored, path: layerSpacePath(path, shownThrough: pose), using: residency).get()
+            return .success(MoveLift.Cut(piece: piece, remainder: remainder, bounds: bounds))
+        } catch { return .failure(error) }
+    }
 
-        let sourceCelID = cel.id
-        let lift = FloatingTransform(position: CGPoint(x: bounds.midX, y: bounds.midY),
-                                     scaleX: 1, scaleY: 1, rotation: 0)
+    /// **The lift's answer on main**: the box comes up — pointers only — if nothing moved on while the pixels were cut:
+    /// the same layer, frame, cel content and selection, and nothing else floating. Anything that changed means the
+    /// artist moved on, and the lift is dropped (SCHEDULER.md rule 4; it wrote nothing).
+    private func landMoveLift(_ cut: Result<MoveLift.Cut, Error>?, cancel: CancelToken, pose: PoseMap?,
+                              mode: TransformMode) {
+        guard let lift = moveLift, lift.cancel === cancel else { return }
+        moveLift = nil
+        guard let cut else { return }
+        guard case .success(let piece) = cut else { raise(.drawingSourceUnavailable); return }
+        guard floatingPiece == nil, vectorFloat == nil, currentFrame == lift.frame,
+              layers.indices.contains(currentLayerIndex), layers[currentLayerIndex].id == lift.layerID,
+              let at = celIndices(forCel: lift.celID, inLayer: lift.layerID),
+              CelContentIdentity(layers[at.layer].cels[at.cel]) == lift.source,
+              selection?.path == lift.selectionPath else { return }
+        let bounds = piece.bounds
+        let start = FloatingTransform(position: CGPoint(x: bounds.midX, y: bounds.midY),
+                                      scaleX: 1, scaleY: 1, rotation: 0)
         floatingPiece = FloatingPiece(
             kind: .move,
-            sourceLayerID: sourceLayerID, sourceCelID: sourceCelID,
-            targetLayerID: sourceLayerID, targetCelID: sourceCelID,
-            pieceImage: croppedPiece, baseSize: bounds.size,
-            remainderPreview: remainder,
-            transform: lift, liftTransform: lift,
-            mode: transformMode,
+            sourceLayerID: lift.layerID, sourceCelID: lift.celID,
+            targetLayerID: lift.layerID, targetCelID: lift.celID,
+            pieceImage: piece.piece, baseSize: bounds.size,
+            remainderPreview: piece.remainder,
+            transform: start, liftTransform: start,
+            mode: mode,
             landingPose: pose
         )
         // **The selection survives the lift and clears at the bake** — owner, 2026-08-22, so the
@@ -1758,6 +1861,8 @@ extension CanvasManager {
     /// ants with it (`onHeldPictureMoved`), and the `@Published` piece is written once, so a drag is not
     /// a SwiftUI pass over the editor per tick.
     func updateFloatingPose(transform: FloatingTransform, distortQuad: Quad?) {
+        // A piece on its way down is where its set-down drew it (`MoveSetDown`).
+        guard moveSetDown == nil else { return }
         let time = recordingOwnsMoveBox ? playbackNow() : nil
         guard carryBoxNudge(to: transform, distortQuad: distortQuad, recordingAt: time) else {
             floatingPiece?.transform = transform
@@ -1776,6 +1881,7 @@ extension CanvasManager {
     /// **A press on the Move bar — Mirror, Rotate or Reset — is a whole gesture**: the piece goes to
     /// `transform`, a box's preview with it, and the box's gesture lands at once as one undo step.
     private func pressFloating(to transform: FloatingTransform, distortQuad: Quad?) {
+        guard moveSetDown == nil else { return }
         let time = recordingOwnsMoveBox ? playbackNow() : nil
         guard carryBoxNudge(to: transform, distortQuad: distortQuad, recordingAt: time) else {
             floatingPiece?.transform = transform
@@ -2262,10 +2368,14 @@ extension CanvasManager {
 
     // MARK: Committing
 
-    /// Renders the floating piece at its current transform and bakes it into its target cel, as one
-    /// undoable step. No-op if there's nothing floating.
+    /// **Puts the floating piece down** — its picture at the current transform drawn into its target cel as one undo
+    /// step — or nothing, when nothing floats. A lifted bitmap is drawn into its cel **on the set-down's lane** (R1;
+    /// SCHEDULER.md rules 1–2: on main it took 40–104 ms at 5000², BUGS.md Dec 6), and the piece stays up — hole and
+    /// picture — until it lands (`MoveSetDown`). True when the piece is down or on its way down; false when it stays.
     @discardableResult
     func commitFloatingPieceIfNeeded() -> Bool {
+        // Already on its way down: it lands on its own, in order.
+        if moveSetDown != nil { return true }
         if recordingOwnsMoveBox {
             stopRecording()
             if floatingPiece == nil { return true }
@@ -2274,7 +2384,7 @@ extension CanvasManager {
         // started here, landed by the lane. Pins out with no bend write nothing.
         if rasterPuppetHoldsBend { setDownRasterPuppet(); return false }
         if puppet?.bendsRaster == true { cancelPuppet() }
-        guard var piece = floatingPiece, let canvasSize else { return false }
+        guard var piece = floatingPiece, canvasSize != nil else { return false }
         // **The two boxes bake nothing and return here**, before a single line of the pixel path
         // below. Neither has a `pieceImage` worth rendering, a remainder to composite against or a cel
         // to write into: every gesture they took has already landed at its own settle, and what is
@@ -2301,41 +2411,156 @@ extension CanvasManager {
             return true
         }
 
-        // The piece floats in canvas points, where the artist sees it; the layer stores its pixels
-        // in its own space, so what lands is the picture written back through the pose it is shown
-        // through (`landingPose`) — the identity on a layer nothing poses.
-        let targetCel = layers[targetLayerIndex].cels[targetCelIndex]
-        let finalRaster: RasterLayerTexture
+        boxNudge = nil
+        floatingPiece = piece
+        startMoveSetDown(piece, cel: layers[targetLayerIndex].cels[targetCelIndex],
+                         layerID: layers[targetLayerIndex].id)
+        return true
+    }
+
+    /// **Starts the set-down on its lane.** Main reads only references — the piece, the target cel's tiers; the job draws
+    /// the piece at its transform, pulls it back through `landingPose`, composites it over the cel's remainder (a Move)
+    /// or its own picture (a Duplicate) and answers the new raster; the landing swaps it in as the one undo step.
+    private func startMoveSetDown(_ piece: FloatingPiece, cel: Cel, layerID: UUID) {
+        guard let canvasSize else { return }
+        let held = MoveSetDown(piece: piece, targetLayerID: layerID, targetCelID: cel.id,
+                               source: CelContentIdentity(cel), oldRaster: cel.raster, oldBaked: cel.bakedImage)
+        moveSetDown = held
+        let cancel = held.cancel
+        let base = piece.kind == .move ? piece.remainderPreview ?? cel.bakedImage : cel.bakedImage
+        let existing = cel.raster
+        MainActor.assumeIsolated {
+            moveSetDownLane.request { [weak self] in
+                guard self?.moveSetDown?.cancel === cancel else { return nil }
+                return {
+                    #if targetEnvironment(simulator)
+                    // UI tests only (`-uiTestHoldMoveSetDown <seconds>`): the set-down waits on its own lane, so a test
+                    // can act while it computes, as an artist does on a large canvas.
+                    let hold = UserDefaults.standard.double(forKey: "uiTestHoldMoveSetDown")
+                    if hold > 0 { Thread.sleep(forTimeInterval: hold) }
+                    #endif
+                    let raster = cancel.isCancelled ? nil
+                        : Self.setDownRaster(piece, over: base, like: existing, canvasSize: canvasSize)
+                    return { [weak self] in self?.landMoveSetDown(raster, cancel: cancel) }
+                }
+            }
+        }
+    }
+
+    /// **The piece drawn into its cel** — the set-down's canvas-sized work, off main. Nil when a picture cannot be read
+    /// or the landing pose has no inverse.
+    nonisolated static func setDownRaster(_ piece: FloatingPiece, over base: RasterSource?, like existing: RasterLayerTexture,
+                                          canvasSize: CGSize) -> RasterLayerTexture? {
         do {
+            // The piece floats in canvas points, where the artist sees it; the layer stores its pixels in its own space,
+            // so what lands is the picture written back through the pose it is shown through (`landingPose`) — the
+            // identity on a layer nothing poses.
             let shown = try PixelOps.render(floatingPiece: piece, into: canvasSize,
-                                            using: targetCel.raster.residency).get().resolveImage().get()
+                                            using: existing.residency).get().resolveImage().get()
             let rendered: UIImage
             if let pose = piece.landingPose {
-                guard let inverse = pose.inverse, let image = PixelOps.posed(shown, through: inverse) else {
-                    raise(.drawingSourceUnavailable); return false
-                }
+                guard let inverse = pose.inverse, let image = PixelOps.posed(shown, through: inverse) else { return nil }
                 rendered = image
             } else { rendered = shown }
-            let base = try (piece.kind == .move ? piece.remainderPreview ?? targetCel.bakedImage
-                                               : targetCel.bakedImage)?.resolveImage().get()
-            let source = try PixelOps.compositeOver(base: base, overlay: rendered,
-                                                   using: targetCel.raster.residency).get()
-            finalRaster = preparedRasterTexture(source: source, likeExisting: targetCel.raster)
-        } catch { raise(.drawingSourceUnavailable); return false }
-        // The selection and held picture are released only after the complete landing is ready.
+            let source = try PixelOps.compositeOver(base: try base?.resolveImage().get(), overlay: rendered,
+                                                   using: existing.residency).get()
+            return RasterLayerTexture(size: existing.size, source: source, strokeCount: max(existing.strokeCount, 1))
+        } catch { return nil }
+    }
+
+    /// **The set-down's answer on main**: pointers swapped and the one undo step registered, if the target cel is still
+    /// as the set-down read it. A cel changed meanwhile keeps the piece up, floating, and says so — never a Move lost
+    /// silently. Then what waited for the set-down runs, in order.
+    private func landMoveSetDown(_ raster: RasterLayerTexture?, cancel: CancelToken) {
+        guard let held = moveSetDown, held.cancel === cancel else { return }
+        moveSetDown = nil
+        defer { runMoveSetDownWaiters(held.waiters) }
+        guard let raster else { raise(.drawingSourceUnavailable); return }
+        guard let at = celIndices(forCel: held.targetCelID, inLayer: held.targetLayerID),
+              CelContentIdentity(layers[at.layer].cels[at.cel]) == held.source else {
+            raise(.drawingSourceUnavailable); return
+        }
+        // The selection and held picture are released only once the complete landing is ready.
         floatingPiece = nil
         boxNudge = nil
-        if piece.kind == .move { selection = nil }
-
-        switch piece.kind {
-        case .containerPose, .effectBox: break // the native boxes return before pixel rendering
+        if held.piece.kind == .move { selection = nil }
+        switch held.piece.kind {
+        case .containerPose, .effectBox: break // the native boxes never set down pixels
         case .move:
-            registerUndoableCelChange(layerID: layers[targetLayerIndex].id, celID: targetCel.id,
-                                       oldRaster: targetCel.raster, oldBaked: targetCel.bakedImage,
-                                       newRaster: finalRaster, newBaked: nil, label: .move)
+            registerUndoableCelChange(layerID: held.targetLayerID, celID: held.targetCelID,
+                                       oldRaster: held.oldRaster, oldBaked: held.oldBaked,
+                                       newRaster: raster, newBaked: nil, label: .move)
         case .duplicate:
-            registerUndoableLayerInsertion(layerIndex: targetLayerIndex, finalRaster: finalRaster, label: .duplicatePiece)
+            registerUndoableLayerInsertion(layerIndex: at.layer, finalRaster: raster, label: .duplicatePiece)
         }
+    }
+
+    private func runMoveSetDownWaiters(_ waiters: [() -> Void]) {
+        guard !waiters.isEmpty else { return }
+        DispatchQueue.main.async { waiters.forEach { $0() } }
+    }
+
+    /// **Runs `body` once the piece being set down has landed** (or its set-down ended without it), on main after the
+    /// landing has returned — starting the set-down of a lifted bitmap still floating; false and nothing run when no
+    /// set-down is computing. What a save waits on.
+    @discardableResult
+    func whenMoveSetDownLands(_ body: @escaping () -> Void) -> Bool {
+        if moveSetDown == nil, floatingPieceHoldsUnsettledEdit, !rasterPuppetHoldsBend { commitFloatingPieceIfNeeded() }
+        guard moveSetDown != nil else { return false }
+        moveSetDown?.waiters.append(body)
+        return true
+    }
+
+    /// **A raster stroke drawn while a Move's set-down computes lands after it** — Liquify's rule (owner, Dec 6: drawn
+    /// at once, never refused; `landAfterLiquify`): `landing` writes the stroke once the piece is down, so Undo takes the
+    /// stroke first and the Move next. False, and nothing queued, when no set-down is computing.
+    func landAfterMoveSetDown(_ landing: @escaping () -> Void) -> Bool {
+        guard moveSetDown != nil else { return false }
+        moveSetDown?.landingsBehind += 1
+        moveSetDown?.waiters.append(landing)
+        return true
+    }
+
+    /// **An Undo pressed while a piece is being set down takes the Move back, and the press is spent** — the set-down is
+    /// the Move's one step, so its Undo is the cel as it was before the lift: the job is cancelled, nothing lands, the
+    /// piece goes. With strokes waiting to land after it, the newest thing is the last of those: the press waits behind
+    /// them and undoes that stroke once it has landed. True when it took one back.
+    func takeBackMoveSetDown() -> Bool {
+        guard let held = moveSetDown else { return false }
+        if held.landingsBehind > 0 {
+            moveSetDown?.waiters.append { [weak self] in self?.undo() }
+            return true
+        }
+        held.cancel.cancel()
+        MainActor.assumeIsolated { moveSetDownLane.cancel() }
+        moveSetDown = nil
+        floatingPiece = nil
+        boxNudge = nil
+        if held.piece.kind == .move { selection = nil }
+        // A Duplicate inserted its empty layer at the lift; taking the Duplicate back takes the layer too.
+        if held.piece.kind == .duplicate, let index = layerIndex(ofID: held.targetLayerID) {
+            layers.remove(at: index)
+            currentLayerIndex = layerIndex(ofID: held.piece.sourceLayerID) ?? min(currentLayerIndex, max(0, layers.count - 1))
+        }
+        runMoveSetDownWaiters(held.waiters)
+        refreshUndoRedoState()
+        return true
+    }
+
+    /// **Cancels a lift still computing** — the artist moved on before its box came up; it wrote nothing.
+    func cancelMoveLift() {
+        guard let lift = moveLift else { return }
+        lift.cancel.cancel()
+        moveLift = nil
+        MainActor.assumeIsolated { moveLiftLane.cancel() }
+    }
+
+    /// **An Undo pressed while a lift computes takes the Move back, and the press is spent** — the lift is the newest
+    /// thing the artist did and is in no step (the fill's rule, `takeBackDrawingFill`). True when it took one back.
+    func takeBackMoveLift() -> Bool {
+        guard moveLift != nil else { return false }
+        cancelMoveLift()
+        refreshUndoRedoState()
         return true
     }
 

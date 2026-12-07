@@ -2119,14 +2119,15 @@ final class StrokeCanvasView: CanvasPlaneView {
         let tool = strokeTool
         // **A stroke drawn while a Liquify lift computes lands after it** (owner, Dec 6: drawn at once, never refused):
         // its picture stays up and it is written, into the cel it was drawn on, once the lift has landed — so the
-        // Liquify is one undo step and this stroke the next. Main never waits (`CanvasManager.landAfterLiquify`).
-        if let manager = canvasManager, manager.heldLiquify?.lifting == true, let layerID,
+        // Liquify is one undo step and this stroke the next. Main never waits (`CanvasManager.landAfterLiquify`). A raster
+        // Move's set-down is held the same way.
+        if let manager = canvasManager, manager.heldLiquify?.lifting == true || manager.moveSetDown != nil, let layerID,
            let layer = manager.layers.firstIndex(where: { $0.id == layerID }),
            let cel = manager.displayedCelIndex(inLayer: layer, atFrame: manager.currentFrame) {
             let celID = manager.layers[layer].cels[cel].id
             let held = holdWaitingStroke(scratch)
             waitingStrokes += 1
-            _ = manager.landAfterLiquify { [weak self, weak manager] in
+            let landing: () -> Void = { [weak self, weak manager] in
                 guard let self else { return }
                 self.waitingStrokes -= 1
                 if let held { self.unlandedInk.remove(id: held) }
@@ -2139,6 +2140,8 @@ final class StrokeCanvasView: CanvasPlaneView {
                 // The stroke's lift, for the canvas: once nothing else this view drew is live or waiting.
                 if self.scratch == nil, self.waitingStrokes == 0 { self.onStrokeEnded?() }
             }
+            // A raster Move's set-down is the same case (`CanvasManager.landAfterMoveSetDown`): the piece lands first.
+            _ = manager.landAfterLiquify(landing) || manager.landAfterMoveSetDown(landing)
             endScratch()
             refreshDisplay()
             return
