@@ -213,7 +213,7 @@ final class BakeStripWalkLogicTests: XCTestCase {
     /// live mask held in the one budget, background work could not hold a graded 5000² frame's five
     /// pictures at once, asked for them again every retry (356 refusals in 30 s) and baked nothing.
     /// Background work, room for the frame and its strips and not for one more picture: the bake is
-    /// made, is the whole frame byte for byte, walks every cel more than once (that is the band path),
+    /// made, is the whole frame byte for byte, walks every cel more than once (tile by tile: the band path),
     /// and asks the budget for nothing it would refuse.
     func testWithNoRoomForTheCelsPicturesAStripedBakeWalksBandsRatherThanBeRefused() throws {
         let manager = makeDocument()
@@ -228,6 +228,7 @@ final class BakeStripWalkLogicTests: XCTestCase {
         let total = shared.totalBytes, reserve = shared.answerReserveBytes
         defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
         MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        VectorLeafTiles.shared.removeAll()
         shared.reserveForAnswers(pictureBytes: 0)
         shared.trim(for: .background)
         shared.totalBytes = shared.heldBytes + frame * 19 / 10
@@ -243,17 +244,16 @@ final class BakeStripWalkLogicTests: XCTestCase {
 
         MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
         let whole = try XCTUnwrap(Compositor.composite(recipe.resolve()))
-        // **Within two channel steps, not byte for byte** — MEASURED on this fixture: 6,831 of 230,400
-        // pixels differ, by at most two steps (INFERRED: the walk drawn through the band's translation
-        // rounds dab coverage differently). The band path is what a machine with no room takes; the
-        // memo path, which every bake with room takes, stays byte for byte (the tests above).
+        // **Byte for byte** (VIEWPORT_RENDER V3): a band is read from the cel's leaf tiles, each walked once into a
+        // patch at its own pixels (`VectorCanvas.walkTile`), not walked through the band's translation — which left
+        // 6,831 of 230,400 pixels up to two channel steps off before V3.
         let a = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(baked)))
         let b = try XCTUnwrap(CanvasFixture.rgbaBytes(whole))
         XCTAssertEqual(a.count, b.count)
         let steps = zip(a, b).map { abs(Int($0) - Int($1)) }
         let differing = stride(from: 0, to: steps.count, by: 4).filter { steps[$0..<$0 + 4].contains { $0 > 0 } }.count
         print("BAKESTRIPBANDS | strips=\(strips) walks=\(walks) differing=\(differing) of \(steps.count / 4) most=\(steps.max() ?? 0)")
-        XCTAssertLessThanOrEqual(steps.max() ?? 0, 2, "the bands' bake must be the whole frame within two channel steps")
+        XCTAssertEqual(steps.max() ?? 0, 0, "the bands' bake must be the whole frame byte for byte")
     }
 
     /// **An answer's striped composite walks each cel once even when the budget has room for few of their

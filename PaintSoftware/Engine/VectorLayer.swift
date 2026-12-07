@@ -2108,6 +2108,20 @@ nonisolated final class VectorCanvas {
 
     private var cachedImage: UIImage?
 
+    /// **The leaf tiles of the layer picture this canvas last made or repaired** (VIEWPORT_RENDER §2.3, V3):
+    /// which picture, which revision of the content it holds (`version`), and the stamp each of its level-0 tiles
+    /// carries in `VectorLeafTiles`. Kept when the memo is let go — the tiles outlive it on disk — so a render at
+    /// `version` assembles the picture from them instead of walking (`assembleFromLeafTiles`). Moved only by the
+    /// picture's own writes: a new picture stamps every tile, a repair in place the tiles under its patch.
+    private var leafStamps: LeafStamps?
+
+    fileprivate struct LeafStamps {
+        let picture: ObjectIdentifier
+        let revision: VectorLeafTiles.Revision
+        var stamps: VectorLeafTiles.Stamps
+        var version: Int
+    }
+
     /// **The standing picture an append can be drawn on top of, and the number of elements it is a
     /// picture of.**
     ///
@@ -6039,6 +6053,9 @@ nonisolated final class VectorCanvas {
         fileprivate let elements: [VectorElement]
         fileprivate let suppressed: Set<UUID>
         fileprivate var known: [UUID: CGRect] = [:]
+        /// The leaf tiles these values' picture is cut into (`VectorLeafTiles`): the canvas's stamps when they are of
+        /// `version`, else every tile stamped `version`. Nil for values no canvas memoizes (a stream's).
+        fileprivate var leaf: (revision: VectorLeafTiles.Revision, stamps: VectorLeafTiles.Stamps)?
 
         var hasOnlyPaintGeometry: Bool {
             !elements.isEmpty && elements.allSatisfy { element in
@@ -6124,6 +6141,7 @@ nonisolated final class VectorCanvas {
         @discardableResult
         func draw(into cg: CGContext, frameRect: CGRect, quality: RenderQuality) -> Int? {
             guard size.width > 0, size.height > 0 else { return nil }
+            if let drawn = drawLeafTiles(into: cg, frameRect: frameRect, quality: quality) { return drawn }
             cg.saveGState()
             cg.translateBy(x: frameRect.minX, y: frameRect.minY)
             cg.scaleBy(x: frameRect.width / size.width, y: frameRect.height / size.height)
@@ -6301,7 +6319,8 @@ nonisolated final class VectorCanvas {
             return Frozen(source: self, version: version,
                           memoized: quality == .full ? cachedImage : cachedPreviewImage,
                           size: size, elements: _elements,
-                          suppressed: _suppressedElementIDs, known: paintedBounds)
+                          suppressed: _suppressedElementIDs, known: paintedBounds,
+                          leaf: leafLocked(quality: quality))
         }
         return Frozen(source: nil, version: version, memoized: nil,
                       size: size, elements: _elements.withoutReference,
@@ -6750,21 +6769,8 @@ nonisolated final class VectorCanvas {
         for (id, rect) in result.measured { paintedBounds[id] = rect }
         switch plan.quality {
         case .full:
-            cachedImage = image
-            if plan.resolution >= 1 {
-                pictureList = plan.suppressed.isEmpty ? plan.elements : nil
-                pictureFootprints = plan.known.merging(result.measured) { _, new in new }
-            }
-            // The base shares the memo's image; a suppressed list cannot seed ordinary appends.
-            if plan.suppressed.isEmpty {
-                incrementalBase = (image, plan.elementCount)
-                appendedSinceBase = 0
-            } else {
-                dropIncrementalBase()
-            }
-            // The damage this render just repaired is repaired. Held as `cachedImage` from here, so
-            // the *next* region edit adopts it there rather than keeping a second reference alive.
-            regionBase = nil
+            memoizeLocked(image, plan: plan, footprints: plan.known.merging(result.measured) { _, new in new })
+            stampNewPictureLocked(image, plan: plan)
         case .preview:
             cachedPreviewImage = image
         }
@@ -6851,6 +6857,7 @@ nonisolated final class VectorCanvas {
         countWalkLocked(result, plan)
         if !current, Self.wraps(cachedImage, picture) { return nil }
         let image = picture.revise()
+        stampRepairLocked(image, picture: picture, patch: patch.rect, plan: plan)
         inPlaceWrites += 1
         lastInPlaceRect = patch.canvasRect
         pictureList = plan.suppressed.isEmpty ? plan.elements : nil
@@ -6998,6 +7005,7 @@ nonisolated final class VectorCanvas {
             guard let turn = enterWalk(as: jobClass, stopped: stopped) else { return nil }
             lock.lock()
             let step = planRender(quality: quality, resolution: resolution, requiring: required)
+            let leaf: LeafStamps? = if case .walk(let plan) = step { leafTilesLocked(for: plan) } else { nil }
             lock.unlock()
             let answer: UIImage?
             switch step {
@@ -7008,9 +7016,13 @@ nonisolated final class VectorCanvas {
             case .walk(let plan):
                 // SCHEDULER.md rule 5: the walk's peak is asked once, before it holds anything, and the
                 // picture it installs has landed when it returns (`MemoryBudget.withPeak`).
-                Self.notePairWalkStarting()
                 answer = MemoryBudget.shared.withPeak(Self.peakBytes(of: plan)) { admitted -> UIImage? in
-                    guard admitted, let result = Self.walk(plan, cancelled: { turn.isCancelled || stopped() })
+                    guard admitted else { return nil }
+                    // **A revision is walked once** (VIEWPORT_RENDER §2.3): its tiles, kept on disk when the memo
+                    // was let go, come back as a decode.
+                    if let leaf, let assembled = assembleFromLeafTiles(leaf, plan: plan) { return assembled }
+                    Self.notePairWalkStarting()
+                    guard let result = Self.walk(plan, cancelled: { turn.isCancelled || stopped() })
                     else { return nil }
                     if let repair = result.inPlace {
                         return commitInPlace(result, plan: plan, picture: repair.picture, patch: repair.patch)
@@ -8745,4 +8757,243 @@ enum WalkProbe {
     static func reset() { lock.lock(); count = 0; lock.unlock() }
     static var walks: Int { lock.lock(); defer { lock.unlock() }; return count }
     fileprivate static func record() { lock.lock(); count += 1; lock.unlock() }
+}
+
+// MARK: - Leaf tiles (VIEWPORT_RENDER.md §2.3, step V3)
+
+extension VectorCanvas {
+
+    /// **`image` is the native `.full` memo of `plan`** — `install`'s writes, shared with a picture assembled from
+    /// leaf tiles. Caller holds `lock`.
+    private func memoizeLocked(_ image: UIImage, plan: RenderPlan, footprints: [UUID: CGRect]) {
+        cachedImage = image
+        if plan.resolution >= 1 {
+            pictureList = plan.suppressed.isEmpty ? plan.elements : nil
+            pictureFootprints = footprints
+        }
+        // The base shares the memo's image; a suppressed list cannot seed ordinary appends.
+        if plan.suppressed.isEmpty {
+            incrementalBase = (image, plan.elementCount)
+            appendedSinceBase = 0
+        } else {
+            dropIncrementalBase()
+        }
+        // The damage this render just repaired is repaired. Held as `cachedImage` from here, so
+        // the *next* region edit adopts it there rather than keeping a second reference alive.
+        regionBase = nil
+    }
+
+    /// The tile grid a native picture of this canvas at `quality` is cut into. Caller holds `lock`.
+    private func leafRevisionLocked(quality: RenderQuality, suppressed: Set<UUID>) -> VectorLeafTiles.Revision {
+        VectorLeafTiles.Revision(canvas: residencyID, quality: quality, suppressed: suppressed,
+                                 width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up)))
+    }
+
+    /// **A new native picture of `plan`**: every tile carries its version, and R3 writes the tiles the store does
+    /// not hold yet. Caller holds `lock`.
+    private func stampNewPictureLocked(_ image: UIImage, plan: RenderPlan) {
+        let revision = leafRevisionLocked(quality: .full, suppressed: plan.suppressed)
+        guard plan.resolution >= 1, let picture = LayerPicture.of(image)?.picture,
+              picture.width == revision.width, picture.height == revision.height else { leafStamps = nil; return }
+        leafStamps = LeafStamps(picture: ObjectIdentifier(picture), revision: revision,
+                                stamps: VectorLeafTiles.Stamps(all: plan.version), version: plan.version)
+        scheduleLeafTileWrites(image)
+    }
+
+    /// **`picture` was repaired in place over `patch`** and now holds `plan`'s content: only the tiles under the
+    /// patch move. A picture whose stamps this canvas does not hold (or holds for another suppression) loses
+    /// them — the next new picture stamps it again. Caller holds `lock`.
+    private func stampRepairLocked(_ image: UIImage, picture: LayerPicture, patch: PixelRect, plan: RenderPlan) {
+        guard var leaf = leafStamps, leaf.picture == ObjectIdentifier(picture), plan.resolution >= 1,
+              leaf.revision == leafRevisionLocked(quality: .full, suppressed: plan.suppressed)
+        else { leafStamps = nil; return }
+        leaf.stamps.move(patch, to: plan.version, in: leaf.revision)
+        leaf.version = plan.version
+        leafStamps = leaf
+        scheduleLeafTileWrites(image)
+    }
+
+    /// The stamps a render of `plan` may assemble its picture from: a whole native `.full` walk of the very
+    /// revision the stamps hold. Caller holds `lock`.
+    private func leafTilesLocked(for plan: RenderPlan) -> LeafStamps? {
+        guard case .full = plan.work, plan.quality == .full, plan.resolution >= 1, let leaf = leafStamps,
+              leaf.version == plan.version, leaf.revision == leafRevisionLocked(quality: .full, suppressed: plan.suppressed)
+        else { return nil }
+        return leaf
+    }
+
+    /// What a frozen copy reads its tiles by: the held stamps when they are of the current version, else every
+    /// tile stamped with it (a tile walked from these values names exactly them). Caller holds `lock`.
+    private func leafLocked(quality: RenderQuality) -> (revision: VectorLeafTiles.Revision, stamps: VectorLeafTiles.Stamps) {
+        let revision = leafRevisionLocked(quality: quality, suppressed: _suppressedElementIDs)
+        if let leaf = leafStamps, leaf.version == version, leaf.revision == revision { return (revision, leaf.stamps) }
+        return (revision, VectorLeafTiles.Stamps(all: version))
+    }
+
+    /// **The picture of `plan` made from its leaf tiles** — a decode for each tile on disk, no walk. Nil when one
+    /// is missing (dropped from disk, a damaged file): the caller walks. Installed as the memo when the canvas is
+    /// still at `plan`, with the same stamps.
+    private func assembleFromLeafTiles(_ leaf: LeafStamps, plan: RenderPlan) -> UIImage? {
+        let tiles = VectorLeafTiles.shared
+        let revision = leaf.revision
+        guard tiles.holdsEveryTile(of: revision, stamps: leaf.stamps),
+              let picture = LayerPicture.draw(size: plan.size, { _ in true }),
+              picture.width == revision.width, picture.height == revision.height else { return nil }
+        var complete = true
+        picture.fill { pixels, bytesPerRow in
+            for row in 0..<revision.rows where complete {
+                for column in 0..<revision.columns {
+                    let stamp = leaf.stamps.stamp(column: column, row: row, columns: revision.columns)
+                    guard let content = tiles.tile(revision, stamp: stamp, column: column, row: row, walk: nil)
+                    else { complete = false; break }
+                    content.copy(into: pixels, bytesPerRow: bytesPerRow, at: revision.rect(column: column, row: row))
+                }
+            }
+        }
+        guard complete else { return nil }
+        tiles.noteAssembled()
+        let image = picture.image
+        lock.lock()
+        if version == plan.version, _elements.count == plan.elementCount, _suppressedElementIDs == plan.suppressed {
+            memoizeLocked(image, plan: plan, footprints: plan.known)
+            leafStamps = LeafStamps(picture: ObjectIdentifier(picture), revision: revision, stamps: leaf.stamps,
+                                    version: leaf.version)
+        }
+        lock.unlock()
+        return image
+    }
+
+    /// **R3 cuts the stamped picture's tiles the store does not hold into it, straight to disk** — once per
+    /// stamp, so a stroke writes the few tiles under it and a new picture writes all of them. Latest wins per
+    /// canvas; a tile already held is skipped, so a newer job finishes what a cancelled one left. Reads the
+    /// picture a tile at a time under its fence and stops the moment it has been written since: the job of the
+    /// newer revision is queued behind it. Caller holds `lock` (only a submit happens here).
+    private func scheduleLeafTileWrites(_ image: UIImage) {
+        guard let leaf = leafStamps, let held = LayerPicture.of(image) else { return }
+        weak var picture = held.picture
+        let shown = held.revision
+        let revision = leaf.revision, stamps = leaf.stamps
+        Scheduler.shared.submit(Job(key: JobKey("VectorLeafTiles.write", residencyID), jobClass: .later,
+                                    name: "leaf tiles", work: { context in
+            let tiles = VectorLeafTiles.shared
+            for row in 0..<revision.rows {
+                for column in 0..<revision.columns {
+                    try context.checkpoint()
+                    let key = revision.key(stamp: stamps.stamp(column: column, row: row, columns: revision.columns),
+                                           column: column, row: row)
+                    guard tiles.store.state(of: key) == nil else { continue }
+                    guard let source = picture else { return }
+                    let rect = revision.rect(column: column, row: row)
+                    var bytes = [UInt8](repeating: 0, count: rect.byteCount)
+                    let current = bytes.withUnsafeMutableBytes { buffer in
+                        source.read { now -> Bool in
+                            guard now == shown else { return false }
+                            source.copy(rect, into: buffer.baseAddress!, bytesPerRow: rect.width * 4)
+                            return true
+                        }
+                    }
+                    guard current, let tile = Tile(width: rect.width, height: rect.height, bytes: bytes) else { return }
+                    tiles.store.putOnDisk(tile, for: key, origin: .rebuildable(ms: VectorLeafTiles.walkMs))
+                }
+            }
+        }, land: { _ in }))
+    }
+
+    /// Whether the store holds every tile of the picture this canvas last stamped — what a test waits on for R3.
+    var holdsEveryLeafTile: Bool {
+        lock.lock()
+        let leaf = leafStamps
+        lock.unlock()
+        guard let leaf else { return false }
+        return VectorLeafTiles.shared.holdsEveryTile(of: leaf.revision, stamps: leaf.stamps)
+    }
+
+    /// How far a stroke's ink may reach past the geometry `paintedBounds(of:)` reads — a tile walk tests a stroke
+    /// against this much more, so a skipped stroke can only be one that paints nothing in the tile. Padding costs
+    /// only a clipped draw; too little would cost a wrong pixel.
+    static let tileWalkSlack: CGFloat = 2
+
+    /// **Where each stroke of `visible` can paint**: its measured footprint, else its dab geometry widened by the
+    /// slack — what lets a tile walk skip every stroke that misses the tile.
+    fileprivate static func tileWalkBounds(_ visible: [VectorElement], known: [UUID: CGRect]) -> [UUID: CGRect] {
+        var bounds = known
+        for element in visible {
+            guard case .stroke(let stroke) = element, bounds[stroke.id] == nil else { continue }
+            let painted = paintedBounds(of: [element])
+            bounds[stroke.id] = painted.isNull ? painted : painted.insetBy(dx: -tileWalkSlack, dy: -tileWalkSlack)
+        }
+        return bounds
+    }
+
+    /// **One level-0 tile walked** (§2.3): the display list stamped into a patch at the tile's pixels, clipped to
+    /// it, every stroke whose bounds miss it skipped. The patch's context is the whole picture's moved by whole
+    /// pixels (`PixelPatch.draw`), so every dab lands on the pixel it lands on in the whole picture.
+    fileprivate static func walkTile(_ visible: [VectorElement], bounds: [UUID: CGRect], rect: PixelRect,
+                                     quality: RenderQuality) -> Tile? {
+        guard let patch = PixelPatch(rect: rect, scale: 1) else { return nil }
+        let clip = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+        let drawn = patch.draw { cg in
+            cg.clip(to: clip)
+            return drawLocalContent(into: cg, elements: visible, quality: quality, clippedTo: clip, known: bounds) != nil
+        }
+        guard drawn else { return nil }
+        return Tile(width: rect.width, height: rect.height,
+                    bytes: [UInt8](UnsafeRawBufferPointer(start: patch.bytes, count: patch.byteCount)))
+    }
+
+    /// A tile's pixels as an image in the layer picture's layout, for a draw.
+    fileprivate static func image(of tile: Tile) -> CGImage? {
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let provider = CGDataProvider(data: Data(tile.bytes) as CFData) else { return nil }
+        return CGImage(width: tile.width, height: tile.height, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: tile.width * 4, space: PixelOps.sRGBColorSpace, bitmapInfo: CGBitmapInfo(rawValue: info),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+}
+
+extension VectorCanvas.Frozen {
+
+    /// **A band of these values' picture from leaf tiles** (VIEWPORT_RENDER §2.3) — what a strip with no room for
+    /// the whole picture draws: the tiles under the clip, read from the store or walked once and kept there, so a
+    /// strip reads its apron's tiles instead of walking them again, and the band is the whole picture's pixels.
+    /// Nil, with nothing drawn, when the frame is not the picture 1:1 or a tile was refused — the caller walks the
+    /// band.
+    fileprivate func drawLeafTiles(into cg: CGContext, frameRect: CGRect, quality: RenderQuality) -> Int? {
+        let ctm = cg.ctm
+        guard let leaf, leaf.revision.quality == quality, frameRect.size == size,
+              frameRect.minX == frameRect.minX.rounded(), frameRect.minY == frameRect.minY.rounded(),
+              ctm.b == 0, ctm.c == 0, abs(ctm.a) == 1, abs(ctm.d) == 1 else { return nil }
+        let revision = leaf.revision
+        let clip = cg.boundingBoxOfClipPath.offsetBy(dx: -frameRect.minX, dy: -frameRect.minY).integral
+        guard !clip.isNull, !clip.isInfinite else { return nil }
+        let band = PixelRect(x: Int(clip.minX), y: Int(clip.minY), width: Int(clip.width), height: Int(clip.height))
+        let visible = VectorCanvas.visible(elements, suppressing: suppressed)
+        var bounds: [UUID: CGRect]?
+        var pieces: [(Tile, PixelRect)] = []
+        for (column, row) in revision.tiles(touching: band) {
+            let rect = revision.rect(column: column, row: row)
+            let stamp = leaf.stamps.stamp(column: column, row: row, columns: revision.columns)
+            guard let content = VectorLeafTiles.shared.tile(revision, stamp: stamp, column: column, row: row, walk: {
+                let walkBounds = bounds ?? VectorCanvas.tileWalkBounds(visible, known: known)
+                bounds = walkBounds
+                return VectorCanvas.walkTile(visible, bounds: walkBounds, rect: rect, quality: quality)
+            }) else { return nil }
+            switch content {
+            case .empty: continue
+            case .solid(let pixel): pieces.append((Tile(solid: pixel, width: rect.width, height: rect.height), rect))
+            case .pixels(let tile): pieces.append((tile, rect))
+            }
+        }
+        var images: [(CGImage, PixelRect)] = []
+        for (tile, rect) in pieces {
+            guard let image = VectorCanvas.image(of: tile) else { return nil }
+            images.append((image, rect))
+        }
+        for (image, rect) in images {
+            UIImage(cgImage: image, scale: 1, orientation: .up)
+                .draw(in: CGRect(x: frameRect.minX + CGFloat(rect.x), y: frameRect.minY + CGFloat(rect.y),
+                                 width: CGFloat(rect.width), height: CGFloat(rect.height)))
+        }
+        return 0
+    }
 }
