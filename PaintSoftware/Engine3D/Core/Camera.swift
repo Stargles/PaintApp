@@ -2,7 +2,7 @@ import Foundation
 
 nonisolated extension Engine3D {
     /// The canvas the camera fills (§5.4): its frame *is* the canvas rectangle, in canvas points.
-    struct CanvasSize: Equatable, Codable, Sendable {
+    struct CanvasSize: Hashable, Codable, Sendable {
         var width: Float
         var height: Float
     }
@@ -24,7 +24,7 @@ nonisolated extension Engine3D {
     /// The lens is measured on the frame's **height** (a 24 mm film frame), so the vertical field is kept
     /// when the canvas is resized or padded (§5.4). An orthographic camera shows the same height at the
     /// pivot as the perspective one would, so switching keeps the subject's size.
-    struct Camera: Equatable, Codable, Sendable {
+    struct Camera: Hashable, Codable, Sendable {
         enum Projection: String, Codable, Sendable {
             case perspective, orthographic
         }

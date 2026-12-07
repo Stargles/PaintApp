@@ -2,7 +2,7 @@ import Foundation
 
 nonisolated extension Engine3D {
     /// A linear-light colour, each channel 0…1.
-    struct RGB: Equatable, Codable, Sendable {
+    struct RGB: Hashable, Codable, Sendable {
         var r: Float, g: Float, b: Float
 
         static let white = RGB(r: 1, g: 1, b: 1)

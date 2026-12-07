@@ -189,7 +189,7 @@ nonisolated extension Engine3D {
     /// Where a node sits in its parent: a position, a turn (yaw, pitch, roll in degrees, composed as
     /// `Quat.yawPitchRoll`) and a uniform scale. Every number is a channel (§2 ruling 11), so a turn is
     /// stored as three angles rather than a quaternion.
-    struct Placement: Equatable, Codable, Sendable {
+    struct Placement: Hashable, Codable, Sendable {
         var position: Vec3 = .zero
         var yaw: Float = 0
         var pitch: Float = 0

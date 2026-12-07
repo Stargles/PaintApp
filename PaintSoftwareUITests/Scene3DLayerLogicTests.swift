@@ -30,7 +30,7 @@ final class Scene3DLayerLogicTests: XCTestCase {
     }
 
     private func key(_ request: Scene3DRenderJob.Request) throws -> Scene3DPictures.Key {
-        try XCTUnwrap(CanvasManager.scene3DKey(request))
+        try XCTUnwrap(Scene3DPictures.key(of: request))
     }
 
     // MARK: - The payload and the package
@@ -129,6 +129,40 @@ final class Scene3DLayerLogicTests: XCTestCase {
         XCTAssertNotEqual(try key(request(base, 0, 96, 0.5)), original, "the knob at 50 % is another picture")
         XCTAssertEqual(try key(request(base, 0, 96, 0.5)).width, 48, "…of the knob's size")
         XCTAssertFalse(outlined.outline, "PREMISE: the base figure has no outline")
+    }
+
+    /// **The main thread names a 3D picture without posing the figure** (SCHEDULER rule 1): every main-thread mint —
+    /// a frame's content, a thumbnail flush, the main-thread read of a stored picture — reads numbers only. Posing
+    /// to name it cost 0.5–4.9 ms a mint on the iPad 9 in Release, up to 18 ms in Debug (Dec 7). Counted, not
+    /// timed, so load cannot move it.
+    ///
+    /// Mutation: minting the identity from `Scene3DPictures.key(of:)` on main (the engine's posed key) counts posings.
+    func testTheMainThreadNamesAndReadsA3DPictureWithoutPosingIt() async throws {
+        let manager = document(frames: 24)
+        let index = try XCTUnwrap(manager.layers.firstIndex { $0.kind == .scene3D })
+        _ = await renderOffMain(try content(manager, atFrame: 0))
+        let posed = Scene3DRenderJob.Request.posedOnMain
+
+        for frame in [0, 7, 23] { _ = try content(manager, atFrame: frame) }
+        manager.scheduleThumbnailRegen(layerID: manager.layers[index].id, celID: manager.layers[index].cels[0].id)
+        manager.flushPendingThumbnailRegensDeferred()
+        let read = try content(manager, atFrame: 3).render(.full)
+
+        XCTAssertEqual(Scene3DRenderJob.Request.posedOnMain, posed, "nothing posed on main")
+        XCTAssertNotNil(read, "the main thread reads the stored picture by its numbers")
+    }
+
+    /// **The 3D identity's first use is paid off main when the editor opens** — the first `AnyHashable` of its type
+    /// pays the runtime's conformance scan (441 ms on a loaded Debug simulator, 0.9 ms on the iPad 9 in Release,
+    /// Dec 7), and a just-added layer's first mint is a main-thread one. Load-independent: it waits for the flag.
+    ///
+    /// Mutation: dropping `Scene3DPictures.warmRuntime()` from `CanvasManager.init` leaves the flag down.
+    func testOpeningTheEditorWarmsThe3DIdentityOffMain() {
+        Scene3DPictures.runtimeWarmed = false
+        _ = CanvasManager()
+        let deadline = Date().addingTimeInterval(20)
+        while !Scene3DPictures.runtimeWarmed, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(Scene3DPictures.runtimeWarmed, "a worker named a 3D picture before any layer asked")
     }
 
     // MARK: - Renders

@@ -6,7 +6,7 @@ import Foundation
 /// `Mannequin.geometryVersion`, built only while a render job runs (`Scene3DRenderJob`).
 ///
 /// All value types, so the recorder reflects it with no edit there (§2 ruling 12) and undo snapshots copy it whole.
-struct Scene3DLayer: Equatable, Codable, Sendable {
+nonisolated struct Scene3DLayer: Hashable, Codable, Sendable {
     /// The shot camera: what the layer draws (§5.4). The free view is editor state and is not here.
     var camera: Engine3D.Camera
     var sun: Engine3D.Light.Sun
@@ -55,7 +55,7 @@ struct Scene3DLayer: Equatable, Codable, Sendable {
 }
 
 /// One figure in a 3D layer: the numbers that make it (§2 ruling 6).
-struct Scene3DFigure: Equatable, Codable, Sendable {
+nonisolated struct Scene3DFigure: Hashable, Codable, Sendable {
     var id: Engine3D.NodeID
     var body: Mannequin.Body = .man
     var placement: Engine3D.Placement = .identity

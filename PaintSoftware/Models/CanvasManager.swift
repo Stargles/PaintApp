@@ -2521,6 +2521,7 @@ final class CanvasManager: ObservableObject {
         // The history drops its oldest steps only past its disk limit (`UndoHistory`), and silently:
         // what this document owes then is the toolbar's `canUndo`/`canRedo` mirrors refreshed.
         history.onStacksChanged = { [weak self] in self?.refreshUndoRedoState() }
+        Scene3DPictures.warmRuntime()
     }
 
     // MARK: - Layers

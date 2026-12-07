@@ -23,7 +23,7 @@ nonisolated extension Engine3D {
     /// A joint's rotation as three named angles in degrees (§2 ruling 10), each its own channel.
     /// In the joint's frame the bone runs along +Y: **Bend** turns about +X, **Side** about +Z and
     /// **Twist** about the bone itself, composed `Bend · Side · Twist` (twist applied first).
-    struct JointAngles: Equatable, Codable, Sendable {
+    struct JointAngles: Hashable, Codable, Sendable {
         var bend: Float = 0
         var side: Float = 0
         var twist: Float = 0

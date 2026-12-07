@@ -123,10 +123,10 @@ final class Scene3DOrbitBench: XCTestCase {
         while session.lane.isBusy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
 
         // **The app is open and quiet before the first orbit** — the owner adds a figure, selects it, then turns it.
-        // A bench that orbits at once measures what is still settling (`PAINTAPP_STACKS` named both, Dec 7): the test
-        // runner's own accessibility load on its main queue in its first seconds, and the timeline's debounced
-        // thumbnail flush for the layer just added (A1's `scene3DCelContent` key, 12–19 ms cold on main). Wait for
-        // 1 s with no span over 4 ms after selecting, and say how long it took.
+        // A bench that orbits at once measures what is still settling (`PAINTAPP_STACKS`, Dec 7): the test runner's
+        // own accessibility load on its main queue in its first seconds. Wait for 1 s with no span over 4 ms after
+        // selecting, and say how long it took (the timeline's flush for the layer just added falls in it, and names
+        // its picture from numbers: `testTheMainThreadNamesAndReadsA3DPictureWithoutPosingIt`).
         let settle = MainPasses()
         settle.recording = true
         let settleStart = CACurrentMediaTime()

@@ -19,7 +19,7 @@ import Foundation
 /// its checkpoints while an answer runs, so an answer waiting on it would hold it parked for ever — a reopened 3D
 /// document drew nothing, its live pair waiting on the bake's render of the same figure. An asker that outranks
 /// every render in flight renders its own. Nothing here runs on the main thread except `storedPicture`'s
-/// directory read.
+/// directory read: the main thread names a picture by its numbers and never poses the scene (`key(for:)`).
 nonisolated final class Scene3DPictures: @unchecked Sendable {
 
     /// A picture's key: its identity and its pixel size (the identity already hashes both; the size cuts tiles).
@@ -29,11 +29,45 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
         let height: Int
     }
 
+    /// **The key a request names** (§2 ruling 4: the engine's identity of the posed scene, and its pixel size). Nil
+    /// for a scene the engine cannot pose, which then draws nothing. It poses the figure, so it runs off the main
+    /// thread only — through `key(for:)`, which remembers it by the request's numbers.
+    static func key(of request: Scene3DRenderJob.Request) -> Key? {
+        guard let identity = try? request.identity() else { return nil }
+        let size = Engine3D.MetalRenderer.pictureSize(window: .whole(request.canvas),
+                                                      pixelsPerPoint: request.pixelsPerPoint)
+        return Key(identity: identity, width: size.width, height: size.height)
+    }
+
+    /// **The 3D key's first use, paid off the main thread** — `CanvasManager.init` calls this. The first
+    /// `AnyHashable` of a type in a process pays the Swift runtime's conformance scan (`swift_conformsToProtocol`
+    /// for `_HasCustomAnyHashableRepresentation`): 441 ms on a loaded Debug simulator, 0.9 ms on the iPad 9 in
+    /// Release (MEASURED Dec 7), and the first is a main-thread mint (a just-added layer's thumbnail flush). It is
+    /// process-wide and thread-safe, so a worker pays it on any value of the type while the editor opens.
+    /// `runtimeWarmed` says it ran — a test's load-independent pin.
+    nonisolated(unsafe) static var runtimeWarmed = false
+    static func warmRuntime() {
+        DispatchQueue.global(qos: .utility).async {
+            let canvas = Engine3D.CanvasSize(width: 1, height: 1)
+            let numbers = Scene3DRenderJob.Request.Numbers(scene: .standingFigure(canvas: canvas), canvas: canvas,
+                                                           pixelsPerPoint: 1)
+            let identity = AnyHashable(numbers)
+            _ = identity == AnyHashable(numbers)
+            _ = identity.hashValue
+            runtimeWarmed = true
+        }
+    }
+
     private let store: TileStore
     private let budget: MemoryBudget
     private let condition = NSCondition()
     // Guarded by `condition`.
     private var stored: Set<Key> = []
+    /// Each request's key by its numbers, learned off main (`key(for:)`) so the main thread can read the table
+    /// without posing (`storedPicture(for:)`). An index, not a cache of pictures: dropped whole past
+    /// `knownKeysLimit` and learned again by the next render.
+    private var knownKeys: [Scene3DRenderJob.Request.Numbers: Key] = [:]
+    private static let knownKeysLimit = 256
     /// The class of each render in flight, per key — more than one only when an asker outranked them all.
     private var rendering: [Key: [JobClass]] = [:]
     private var renderCount = 0
@@ -87,6 +121,34 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
         return Self.image(width: key.width, height: key.height, bytes: Data(rendered.bytes))
     }
 
+    /// **`request`'s key**, posing the scene only the first time its numbers are seen — never on the main thread.
+    func key(for request: Scene3DRenderJob.Request) -> Key? {
+        let numbers = request.numbers
+        condition.lock()
+        if let known = knownKeys[numbers] { condition.unlock(); return known }
+        condition.unlock()
+        guard let key = Self.key(of: request) else { return nil }
+        condition.lock()
+        if knownKeys.count >= Self.knownKeysLimit { knownKeys.removeAll() }
+        knownKeys[numbers] = key
+        condition.unlock()
+        return key
+    }
+
+    /// **The picture for `request`**: `picture(_:render:)` under `key(for:)`. Nil for a scene the engine cannot pose.
+    func picture(for request: Scene3DRenderJob.Request, render: () throws -> Engine3D.RGBA8Image) -> CGImage? {
+        key(for: request).flatMap { picture($0, render: render) }
+    }
+
+    /// The picture for these numbers only if the table holds it and has learned their key — the main thread's
+    /// read, with no evaluation (a picture not yet keyed is one not yet rendered for them).
+    func storedPicture(for numbers: Scene3DRenderJob.Request.Numbers) -> CGImage? {
+        condition.lock()
+        let key = knownKeys[numbers]
+        condition.unlock()
+        return key.flatMap(storedPicture)
+    }
+
     /// The picture only if the table already holds it — for a caller that must not render (the main thread).
     func storedPicture(_ key: Key) -> CGImage? {
         condition.lock()
@@ -104,6 +166,7 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
     func removeAll() {
         condition.lock()
         stored.removeAll()
+        knownKeys.removeAll()
         condition.unlock()
         store.removeAll()
     }

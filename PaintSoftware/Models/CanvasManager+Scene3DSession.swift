@@ -147,8 +147,7 @@ extension CanvasManager {
         scene3DSelection = nil
         let index = layers.firstIndex { $0.id == session.layerID }
         let request = index.flatMap { scene3DRequest(forLayerAt: $0, atFrame: currentFrame) }
-        let key = request.flatMap(Self.scene3DKey)
-        guard !lookingAround, let request, let key, scene3DPictures.storedPicture(key) == nil else {
+        guard !lookingAround, let request, scene3DPictures.storedPicture(for: request.numbers) == nil else {
             setScene3DShown(nil)
             return
         }
@@ -156,7 +155,7 @@ extension CanvasManager {
         MainActor.assumeIsolated {
             scene3DLeaveLane.request {
                 return {
-                    _ = pictures.picture(key) {
+                    _ = pictures.picture(for: request) {
                         try Scene3DRenderJob.run(request, checkpoint: { try JobContext.current?.checkpoint() })
                     }
                     return { [weak self] in

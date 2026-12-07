@@ -17,11 +17,33 @@ nonisolated enum Scene3DRenderJob {
         let canvas: Engine3D.CanvasSize
         let pixelsPerPoint: Float
 
-        /// The scene posed at the frame — the one evaluation every consumer calls (§3.3). A1 has no tracks, so the
-        /// stored pose is the pose at every frame (A4 brings the app's `ChannelSource`).
-        func posed() throws -> Engine3D.PosedScene {
-            try scene.scene.posed(atFrame: Double(frame), channels: Engine3D.ChannelValues())
+        /// **What the picture is of, as the numbers stand** — the derived content's identity, which the main thread
+        /// mints (`CanvasManager.scene3DCelContent`): the stored scene, the canvas and the resolution, hashed with no
+        /// evaluation. Posing the figure to name it cost 0.5–4.9 ms a mint on the iPad 9 in Release and up to 18 ms
+        /// in Debug (MEASURED Dec 7, `Scene3DOrbitBench`) — a thumbnail flush, a frame recipe, a leave — so the
+        /// engine's `RenderIdentity`, the table's key, is computed off main only (`Scene3DPictures.key(for:)`).
+        ///
+        /// Complete (§2 ruling 4's inputs: geometry by body, every placement and joint angle, camera, lights,
+        /// materials by switch, canvas, resolution) and finer than the key — two different numbers can draw one
+        /// picture, never the reverse. **No frame**: A1 has no tracks, so a layer draws one picture at every frame
+        /// and a hold stays one picture (§2 ruling 3); A4 adds the channel values resolved at the frame.
+        struct Numbers: Hashable, Sendable {
+            let scene: Scene3DLayer
+            let canvas: Engine3D.CanvasSize
+            let pixelsPerPoint: Float
         }
+
+        var numbers: Numbers { Numbers(scene: scene, canvas: canvas, pixelsPerPoint: pixelsPerPoint) }
+
+        /// The scene posed at the frame — the one evaluation every consumer calls (§3.3). A1 has no tracks, so the
+        /// stored pose is the pose at every frame (A4 brings the app's `ChannelSource`). Never on the main thread
+        /// (`Numbers`): `posedOnMain` counts the times it was, the load-independent pin of that.
+        func posed() throws -> Engine3D.PosedScene {
+            if Thread.isMainThread { Self.posedOnMain += 1 }
+            return try scene.scene.posed(atFrame: Double(frame), channels: Engine3D.ChannelValues())
+        }
+
+        nonisolated(unsafe) static var posedOnMain = 0
 
         /// The picture's name (§2 ruling 4): everything drawn, the canvas size and the resolution.
         func identity() throws -> Engine3D.RenderIdentity {

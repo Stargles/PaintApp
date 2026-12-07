@@ -9,12 +9,12 @@ nonisolated extension Engine3D {
         /// A directional light from infinitely far away, placed by azimuth and elevation.
         case sun(Sun)
 
-        struct Ambient: Equatable, Codable, Sendable {
+        struct Ambient: Hashable, Codable, Sendable {
             var color: RGB = .white
             var strength: Float = 0.3
         }
 
-        struct Sun: Equatable, Codable, Sendable {
+        struct Sun: Hashable, Codable, Sendable {
             /// Degrees about +Y, measured from +Z (the default camera's side of the scene) toward +X.
             var azimuth: Float = 30
             /// Degrees above the horizon.

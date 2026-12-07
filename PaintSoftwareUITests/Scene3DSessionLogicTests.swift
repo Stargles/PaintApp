@@ -183,7 +183,7 @@ final class Scene3DSessionLogicTests: XCTestCase {
     /// editor opens — the "cold first orbit" a bench that skipped it measured.
     ///
     /// Nor does an orbit touch the document: no thumbnail regeneration is queued and nothing is marked edited, so the
-    /// timeline's debounced thumbnail flush — main-thread work, A1's `scene3DCelContent` key — never lands inside one.
+    /// timeline's debounced thumbnail flush — main-thread work — never lands inside one.
     ///
     /// Mutation: sending `objectWillChange` on every `setScene3DShown` (not only on the first and last picture)
     /// makes the count grow with the landings.
@@ -298,7 +298,7 @@ final class Scene3DSessionLogicTests: XCTestCase {
         manager.scene3DCameraToView()
         manager.leaveScene3D(.deselect)
         let request = try XCTUnwrap(manager.scene3DRequest(forLayerAt: layerIndex(manager), atFrame: manager.currentFrame))
-        let key = try XCTUnwrap(CanvasManager.scene3DKey(request))
+        let key = try XCTUnwrap(Scene3DPictures.key(of: request))
         if manager.scene3DPictures.storedPicture(key) == nil {
             XCTAssertNotNil(manager.scene3DShown, "the live picture stays while the new shot is drawn")
         }
