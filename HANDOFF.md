@@ -25,7 +25,7 @@ compaction (`b4615dff`); the "3D" undo-phrase test fix.
 12/12. **Playcheck is RED on the app memory gate** — 1,274 MiB at "effect on and off" and 1,171 at "move" (gate 1,165;
 Dec 3 evidence showed 1,304–1,321 there); the play-phase red was a tap lost on a 0 %-idle Mac (BUGS, `b3e483a1`).
 Neither the bake fix nor 192 has had a fast tier yet: run batch 5 (fast tier, playcheck, **timed sweep**) before any
-install. `tools/playcheck.sh` compiles under simlock, not buildlock — it bypasses the build slots (worth fixing).
+install.
 
 **Workers running (Agent subagents; each is a successor with the predecessor's NOTES.md in its worktree):**
 - Playcheck memory, `tmp/dec7-pcmem`: effect-phase cause fixed (a strip's band is cut from the standing picture, not

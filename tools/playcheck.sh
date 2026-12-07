@@ -23,7 +23,9 @@ xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null || ex
 ARGS=(-project PaintSoftware.xcodeproj -scheme PaintSoftware -destination "platform=iOS Simulator,id=$UDID"
       -derivedDataPath build/DerivedData "$@")
 # Built first, so the sampler's file is fresh when the test starts reading it.
-tools/simlock.sh xcodebuild build-for-testing "${ARGS[@]}" > "$OUT/build.log" 2>&1 \
+# The compile holds a build slot (buildlock.sh: Release builds share one), not a simulator slot (Dec 7: Release builds
+# outside the slot ran three at once and kept the Mac near 0 % idle).
+tools/buildlock.sh xcodebuild build-for-testing "${ARGS[@]}" > "$OUT/build.log" 2>&1 \
     || { echo "playcheck: BUILD FAILED — $OUT/build.log"; exit 1; }
 
 tools/sim-footprint-sampler.sh "$UDID" "$OUT/footprint.csv" &
