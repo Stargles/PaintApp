@@ -331,6 +331,21 @@ final class BakeStripWalkLogicTests: XCTestCase {
     /// `UITestSeeds.seedHideSceneIfRequested`'s layout in small: a folder of four vector layers — the band at
     /// mid-height, a short grey bar graded HSV, scribbles of 40 and 60 strokes over the top and bottom thirds —
     /// and each cel its frame's mark.
+    /// The strip plan reaches every thread a walk runs on: `PixelOps.parallelMap` fans cels out with
+    /// `concurrentPerform`, which a task-local does not cross, so a plan of bands that stopped at the
+    /// calling thread would let the other threads' walks make whole pictures the plan had no room for —
+    /// the refused composite `FrameBaker.stripPlan` exists to stop retrying unchanged.
+    func testTheStripPlanReachesEveryThreadOfAParallelMap() {
+        let seen = StripedCompositor.$keepsWholePictures.withValue(false) {
+            PixelOps.parallelMap(64) { _ -> Bool in
+                Thread.sleep(forTimeInterval: 0.001)
+                return StripedCompositor.keepsWholePictures
+            }
+        }
+        XCTAssertEqual(seen.filter { $0 }.count, 0, "a parallel walk saw whole pictures allowed under a plan of bands")
+        XCTAssertTrue(StripedCompositor.keepsWholePictures, "outside a plan, whole pictures stay the default")
+    }
+
     private func hideScene(size: CGSize, frames: Int) throws -> CanvasManager {
         let manager = CanvasManager()
         manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
