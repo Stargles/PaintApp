@@ -215,12 +215,22 @@ nonisolated final class LayerPicture: @unchecked Sendable {
     /// or a walk starting from what is there. Called inside `exclusively`, or by the one walk that may
     /// write this picture (`VectorCanvas`'s walk in flight), which no other writer can race.
     func copy(into patch: PixelPatch) {
-        let rect = patch.rect
+        copy(patch.rect, into: patch.bytes, bytesPerRow: patch.bytesPerRow)
+    }
+
+    /// **`rect`'s pixels, copied into a buffer of `bytesPerRow`** — `copy(into:)`'s rows, for a reader holding the
+    /// fence (`read`) that keeps them elsewhere: a leaf tile cut from the picture (`VectorLeafTiles`).
+    func copy(_ rect: PixelRect, into buffer: UnsafeMutableRawPointer, bytesPerRow rowBytes: Int) {
         precondition(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height)
         for row in 0..<rect.height {
-            memcpy(patch.bytes + row * patch.bytesPerRow,
-                   pixels + (rect.y + row) * bytesPerRow + rect.x * 4, patch.bytesPerRow)
+            memcpy(buffer + row * rowBytes, pixels + (rect.y + row) * bytesPerRow + rect.x * 4, rect.width * 4)
         }
+    }
+
+    /// **The pixels to write, for the picture's one writer before anyone can read it** — a picture assembled from
+    /// leaf tiles (`VectorCanvas`), which nothing else holds until it is installed.
+    func fill(_ body: (_ pixels: UnsafeMutableRawPointer, _ bytesPerRow: Int) -> Void) {
+        body(pixels, bytesPerRow)
     }
 
     /// **Copies `patch` in** at its rectangle. Called inside `exclusively`; the readers see it once the
