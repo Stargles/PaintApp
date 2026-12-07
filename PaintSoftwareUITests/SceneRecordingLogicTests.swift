@@ -36,6 +36,11 @@ final class SceneRecordingLogicTests: XCTestCase {
             case let v as Double: out[path] = text(v); return
             case let v as Float: out[path] = text(Double(String(describing: v)) ?? .nan); return
             case let v as any BinaryInteger: out[path] = text(Double(v)); return
+            case let v as any SIMD:
+                for (index, lane) in SceneReflection.lanes(v).enumerated() {
+                    flatten(lane, "\(path)[\(index)]", &out, &classes)
+                }
+                return
             default: break
             }
             let mirror = Mirror(reflecting: value)
@@ -273,7 +278,7 @@ final class SceneRecordingLogicTests: XCTestCase {
         // The fixture really did set them: a scene of defaults would make the equality cheap.
         for probe in ["layers[0].opacity", "layers[0].blendMode", "layers[0].alphaMask.sources[1].ink",
                       "layers[0].effect.blur.radius", "layers[0].effectTracks.blur.radius.keys[1].value",
-                      "layers[0].transform.mode", "layers[0].scene3D.figures[0].toon", "layers[0].scene3D.camera.lens", "layers[0].fill.color.hex", "layers[0].parentFolderID",
+                      "layers[0].transform.mode", "layers[0].scene3D.figures[0].toon", "layers[0].scene3D.camera.lens", "layers[0].scene3D.camera.pivot[2]", "layers[0].fill.color.hex", "layers[0].parentFolderID",
                       "folders[0].opacity", "folders[0].isIsolated", "folders[0].alphaMask.invert",
                       "soundTracks[0].clips[0].fadeOut", "soundTracks[0].isSolo"] {
             XCTAssertNotNil(actual[probe] ?? actual.first { $0.key.hasPrefix(probe) }?.value, "PREMISE: the fixture sets \(probe)")

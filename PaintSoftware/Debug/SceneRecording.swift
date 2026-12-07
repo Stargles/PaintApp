@@ -83,6 +83,15 @@ nonisolated enum SceneReflection {
             out += v.isFinite ? String(describing: v) : "\"\(v)\""
             return
         case let v as any BinaryInteger: out += String(v); return
+        case let v as any SIMD:
+            // A SIMD vector (a 3D layer's positions) reflects as one opaque builtin: write its lanes.
+            out += "["
+            for (index, lane) in lanes(v).enumerated() {
+                if index > 0 { out += "," }
+                write(lane, cap, depth + 1, &out)
+            }
+            out += "]"
+            return
         default: break
         }
         let mirror = Mirror(reflecting: value)
@@ -186,6 +195,9 @@ nonisolated enum SceneReflection {
             out += "}"
         }
     }
+
+    /// The lanes of a SIMD vector, in order (opened from the existential by the generic call).
+    static func lanes<V: SIMD>(_ vector: V) -> [Any] { vector.indices.map { vector[$0] } }
 
     private static func keyText(_ key: Any) -> String {
         switch key {

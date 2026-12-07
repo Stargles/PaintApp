@@ -47,7 +47,7 @@ final class Scene3DLayerLogicTests: XCTestCase {
         XCTAssertEqual(decoded.scene3D, scene, "the scene round-trips whole")
 
         // A manifest as the build before A1 wrote it: no `scene3D` key anywhere.
-        let preA1 = #"{"id":"6B1D4B57-8E4D-4B5A-9C59-2C7E0E3A1F11","name":"Layer 1","opacity":1,"isVisible":true,"kind":"vector","blendMode":"normal","cels":[]}"#
+        let preA1 = #"{"id":"6B1D4B57-8E4D-4B5A-9C59-2C7E0E3A1F11","name":"Layer 1","opacity":1,"isVisible":true,"kind":"vector","blendMode":"normal","hasCustomName":false,"cels":[]}"#
         let old = try JSONDecoder().decode(LayerManifest.self, from: Data(preA1.utf8))
         XCTAssertNil(old.scene3D)
         let encoder = JSONEncoder()
