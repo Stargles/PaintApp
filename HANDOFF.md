@@ -36,7 +36,10 @@ install.** Liquify's playcheck was red under load (HSV re-bake 56.6 s against a 
   size (no whole-canvas flatten, no 2 s first lift).
 - Film F4b, `tmp/dec7-f4b`: sound rows, waveform, clip edits, volume/fades. It also adds the "second import gets a new
   track" test F4a lacked.
-- 3D A1, `tmp/dec7-a1`: `LayerKind.scene3D`, offloaded only.
+- 3D A1, `tmp/dec7-a1`: built and gated (316/316 Debug, six mutations red); a cold-start UI test and screenshots for the
+  owner are being added. **Merge after 190**, as §10's row requires.
+- Move lift/set-down off main, `tmp/dec7-movelift` (d048ab16): handed off at weekly 99 %. NOTES.md in the worktree lists
+  four test fixes, then the UI class, mutations, and a rebase onto L7. Merge after L7.
 
 **Owner rulings Dec 6–7** (in TODO):
 - Liquify lift allows vector strokes and a second Liquify.
