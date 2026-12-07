@@ -36,6 +36,14 @@ struct RasterImageDescriptor {
         guard byteCount != nil, cg.isMask || colorSpace != nil else { return nil }
     }
 
+    /// Whether this is `rgba8`'s layout — the app's own surfaces, and a native backing's decode — so its bytes can be
+    /// copied into a surface as they are.
+    var isNativeRGBA8: Bool {
+        !isMask && bitsPerComponent == 8 && bitsPerPixel == 32 && bytesPerRow == width * 4 && decode == nil
+            && bitmapInfo.rawValue == CGImageAlphaInfo.premultipliedLast.rawValue
+            && colorSpace.map { CFEqual($0, PixelOps.deviceRGBColorSpace) } == true
+    }
+
     static func rgba8(width: Int, height: Int) -> RasterImageDescriptor {
         RasterImageDescriptor(width: width, height: height, bytesPerRow: width * 4)
     }
@@ -104,6 +112,23 @@ final class RasterPixelBuffer {
         self.allocation = allocation; self.address = address
     }
     var readLeaseCount: Int { lock.lock(); defer { lock.unlock() }; return readers }
+
+    /// **Copies `count` bytes from `source` into this buffer without copying the pages nobody writes.** Whole pages go
+    /// through the kernel's copy-on-write (`vm_copy`): the two buffers share them until one is written, so a new
+    /// version of a canvas costs about what its written pages cost rather than a canvas of bytes (LIQUIFY.md §8.4,
+    /// MEASURED there). The ragged tail, and any buffer not page-aligned, are copied byte for byte.
+    func copyBytes(from source: UnsafeRawPointer, count: Int) {
+        precondition(count <= allocation.byteCount)
+        let page = Int(vm_page_size)
+        let aligned = Int(bitPattern: source) % page == 0 && Int(bitPattern: address) % page == 0
+        let shared = aligned ? count / page * page : 0
+        if shared > 0, vm_copy(mach_task_self_, vm_address_t(UInt(bitPattern: source)), vm_size_t(shared),
+                               vm_address_t(UInt(bitPattern: address))) == KERN_SUCCESS {
+            if count > shared { (address + shared).copyMemory(from: source + shared, byteCount: count - shared) }
+            return
+        }
+        address.copyMemory(from: source, byteCount: count)
+    }
     private func beginReading() { lock.lock(); readers += 1; lock.unlock() }
     private func endReading() { lock.lock(); readers -= 1; precondition(readers >= 0); lock.unlock() }
     deinit { free(address) }

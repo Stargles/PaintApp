@@ -476,13 +476,13 @@ final class LiquifyLogicTests: XCTestCase {
             XCTAssertNotEqual(expected, source, "PREMISE: \(mode) moves pixels")
             // The CPU producer is slow in Debug: the grab and one velocity mode are enough to pin the tiling.
             if mode == .push || mode == .twirl {
-                guard case .moved(let cpu) = snapshot.liquified(by: field, engine: nil) else { return XCTFail("\(mode): CPU lift moved") }
+                guard case .moved(_, let cpu?) = snapshot.liquified(by: field, engine: nil) else { return XCTFail("\(mode): CPU lift moved") }
                 XCTAssertEqual(try bytes(cpu), expected, "\(mode): the CPU lift is the whole-picture reference, tile by tile")
             }
             // On the GPU, tile by tile, it is the GPU's whole picture through the same map producer, exactly; against
             // the double-precision reference it differs only where a hard grab squeezes a band of source into a texel
             // (LIQUIFY.md §8.1: a point sample of an aliased band), so few texels and never the picture.
-            guard case .moved(let gpu) = snapshot.liquified(by: field) else { return XCTFail("\(mode): GPU lift moved") }
+            guard case .moved(_, let gpu?) = snapshot.liquified(by: field) else { return XCTFail("\(mode): GPU lift moved") }
             let gpuBytes = try bytes(gpu)
             let whole = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity))
             let wholeGPU = try XCTUnwrap(LiquifyDabs.picture(source, sourceRect: canvas, through: whole, field: field,
@@ -500,7 +500,7 @@ final class LiquifyLogicTests: XCTestCase {
             XCTAssertEqual(checks, 3, "\(mode): checked before the tiles, then between them, and stopped at the second tile")
             // An answer is never refused for memory (TODO 13, owner Dec 2): with one byte left it is still made.
             MemoryBudget.shared.availableOverrideBytes = 1
-            guard case .moved(let nearlyFull) = snapshot.liquified(by: field) else { return XCTFail("\(mode): made on a nearly full device") }
+            guard case .moved(_, let nearlyFull?) = snapshot.liquified(by: field) else { return XCTFail("\(mode): made on a nearly full device") }
             XCTAssertEqual(try bytes(nearlyFull), gpuBytes)
             MemoryBudget.shared.availableOverrideBytes = nil
         }

@@ -42,11 +42,9 @@ final class LiquifyProcedure {
         case write(pixels: (raster: RasterLayerTexture, baked: RasterSource?)?, elements: [VectorElement], changed: Set<UUID>)
     }
 
-    /// **The full-resolution replay, on the lift's lane.** `original` is the cel's ink at touch-down; `oldRaster` its
-    /// raster tier and `holdsInk` whether it is a vector cel (whose pixels are its baked tier). `cancel` is checked
-    /// between the pixel tiles (SCHEDULER.md rule 4).
-    func lift(_ original: [VectorElement], oldRaster: RasterLayerTexture, holdsInk: Bool,
-              cancel: CancelToken? = nil) -> Lift {
+    /// **The full-resolution replay, on the lift's lane.** `original` is the cel's ink at touch-down and `oldRaster` its
+    /// raster tier. `cancel` is checked between the pixel tiles (SCHEDULER.md rule 4).
+    func lift(_ original: [VectorElement], oldRaster: RasterLayerTexture, cancel: CancelToken? = nil) -> Lift {
         let field = LiquifyField(deformation)
         guard !field.isEmpty else { return .unchanged }
         let elements = VectorWarp.mapping(original, through: field, selectedIDs: selectedIDs, poses: poses)
@@ -58,11 +56,10 @@ final class LiquifyProcedure {
             case .refused: return .refused
             case .cancelled: return .cancelled
             case .unchanged: break
-            case .moved(let source):
-                pixels = holdsInk
-                    ? (RasterLayerTexture(size: oldRaster.size, residency: oldRaster.residency), source)
-                    : (RasterLayerTexture(size: oldRaster.size, source: source,
-                                          strokeCount: max(oldRaster.strokeCount, 1)), nil)
+            case .moved(let raster, let baked):
+                pixels = (raster.map { RasterLayerTexture(size: oldRaster.size, source: $0, strokeCount: max(oldRaster.strokeCount, 1)) }
+                              ?? oldRaster,
+                          baked)
             }
         }
         guard pixels != nil || !changed.isEmpty else { return .unchanged }

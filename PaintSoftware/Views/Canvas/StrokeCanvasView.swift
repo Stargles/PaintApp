@@ -683,6 +683,16 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// `.null` — the value a gesture starts at — is the identity for `union`, and it also happens to
     /// be the right answer for a gesture whose every edit removed something and added nothing.
     private var vectorGestureDamage: CGRect? = .null
+    /// **An eraser started behind a Liquify lift** that rewrites what it erases — the cel the lift is on, or any cel
+    /// under the universal eraser (owner, Dec 7: allowed, never refused). It shows Mode 1's removal coverage over the
+    /// live Liquify picture and cuts nothing while the lift computes; at pen-up the gesture is written, in the mode the
+    /// artist chose, once the lift has landed (`landVectorGestureAfterLiquify`). Set in `beginVectorStroke`.
+    private var erasingBehindLift = false
+    /// The eraser mode the live picture shows: Mode 1 at an in-between (a derived frame has no geometry to cut) and
+    /// behind a lift (the geometry is about to be rewritten), the artist's otherwise.
+    private var previewEraserMode: VectorEraserMode {
+        inBetweenCelID != nil || erasingBehindLift ? .erase : vectorEraserMode
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1956,8 +1966,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     }
 
     private func updateLiquifyWindow(_ session: inout LiquifySession) {
-        session.include(liquifyCollector.drain(),
-            canvasSize: session.vector?.size ?? raster?.size ?? bounds.size)
+        session.include(liquifyCollector.drain())
     }
 
     private func finishLiquifyGesture(_ touch: UITouch?) {
@@ -1997,7 +2006,9 @@ final class StrokeCanvasView: CanvasPlaneView {
         // it as a dead stop. Reset here rather than in either tier's own begin, because both walks
         // measure Δt off it now.
         lastSampleTime = nil
-        if vectorCanvas != nil { beginVectorStroke(touch, timingCelsBefore: timingCelsBefore); return }
+        if vectorCanvas != nil {
+            beginVectorStroke(touch, timingCelsBefore: timingCelsBefore, liftBackdrop: prepared.rasterBackdrop); return
+        }
         // **A take was started and this gesture cannot contribute to it**, which is reachable only
         // when the cel spawn above failed on a vector layer. The flag is set at the arm because
         // the prepared begin action reads it — `startShapeDetection` declines while a timing stroke is live —
@@ -2278,9 +2289,9 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// takes, and that is how a stroke the artist drew on purpose came to vanish when they started
     /// the next one.
     private func handleCancel() {
-        if liquifySession != nil {
+        if let session = liquifySession {
             liquifySession = nil; _ = liquifyCollector.drain(); updateNibRing(at: nil)
-            canvasManager?.endLiveEdit(); endGesture(); onStrokeCancelled?(); return
+            canvasManager?.cancelLiquify(session); endGesture(); onStrokeCancelled?(); return
         }
         if shapeFollowingTouch {
             // Already reverted when the shape was detected; hand off as a normal lift does.
@@ -2657,7 +2668,8 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// stamped into a raster. A scratch raster gives live feedback; on lift the samples become a
     /// `VectorStroke` added to the cel's `VectorCanvas` (or, for the eraser, split existing
     /// strokes), and the display switches back to the canvas's own render.
-    private func beginVectorStroke(_ touch: UITouch, timingCelsBefore: [Cel]? = nil) {
+    private func beginVectorStroke(_ touch: UITouch, timingCelsBefore: [Cel]? = nil,
+                                   liftBackdrop: CelContentPicture? = nil) {
         guard let vectorCanvas else { return }
         vectorElementsBeforeSnapshot = vectorCanvas.elements
         // KEYFRAMES.md §7 stage 10. After the guard, because the first run's canvas is this one, and
@@ -2687,14 +2699,19 @@ final class StrokeCanvasView: CanvasPlaneView {
         // Fresh driver so Mode 3's first sample cuts immediately rather than resolving on lift.
         intersectionDriver = VectorEraser.IntersectionDriver()
         gestureIsUniversal = strokeTool == .eraser && universalEraser && inBetweenCelID == nil
-        universalCutSessions = gestureIsUniversal && vectorEraserMode == .cutToIntersection
+        erasingBehindLift = strokeTool == .eraser && inBetweenCelID == nil && timingStroke == nil
+            && canvasManager.map { manager in
+                manager.liquifyLiftPending
+                    && (gestureIsUniversal || contentRevisions.celID.map { manager.liquifyWillRewrite(celID: $0) } == true)
+            } == true
+        universalCutSessions = gestureIsUniversal && previewEraserMode == .cutToIntersection
             ? (canvasManager?.beginUniversalIntersectionCut() ?? []) : []
         beginGesture(inCanvasPoints: gestureIsUniversal || timingStroke != nil, at: touch.location(in: self))
         // At an in-between the eraser is always Mode 1: Modes 2/3 edit stored geometry, and an
         // in-between has none (it's derived). Mode 1 is itself a stroke, so it rides `localEdits`
         // like any other.
         vectorScratchRole = Self.scratchRole(tool: strokeTool)
-        if gestureIsUniversal && vectorEraserMode == .cutToIntersection {
+        if gestureIsUniversal && previewEraserMode == .cutToIntersection {
             vectorScratchRole = .none
         }
         // The vector scratch freezes the displayed list by value so reference frames and editable
@@ -2714,9 +2731,11 @@ final class StrokeCanvasView: CanvasPlaneView {
                     placement: CelContentPlacement(ink: poseSpacePose, backing: contentPlacement.backing))
                 // Mode 1 holds removal coverage. Modes 2 and 4 present updated ordered native element
                 // lists through the same bounded content window and do not allocate a raster scratch.
-                let isModeOne = (inBetweenCelID != nil ? VectorEraserMode.erase : vectorEraserMode) == .erase
+                let isModeOne = previewEraserMode == .erase
+                // Behind a lift the removal shows over the live Liquify picture the gesture will land on.
+                let removalBackdrop = erasingBehindLift ? liftBackdrop ?? backdrop : backdrop
                 return isModeOne
-                    ? StrokeScratch(canvasSize: vectorCanvas.size, role: .subtractive(backdrop: backdrop),
+                    ? StrokeScratch(canvasSize: vectorCanvas.size, role: .subtractive(backdrop: removalBackdrop),
                                     opacity: CGFloat(profile.opacity), texture: profile.preset.texture,
                                     celContent: celContent)
                     : StrokeScratch(canvasSize: vectorCanvas.size,
@@ -2818,8 +2837,7 @@ final class StrokeCanvasView: CanvasPlaneView {
 
     /// A single-cel To Cross gesture shows its cuts through the bounded replacement window.
     private var usesSingleCelIntersectionWindow: Bool {
-        strokeTool == .eraser && vectorEraserMode == .cutToIntersection
-            && inBetweenCelID == nil && !gestureIsUniversal
+        strokeTool == .eraser && previewEraserMode == .cutToIntersection && !gestureIsUniversal
     }
 
     /// Admits the cuts so far into the live window: the gesture's measured damage, or the whole cel
@@ -2855,9 +2873,13 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// measured, so `restoreElements` bounds that direction itself, and what a *redone* one puts back
     /// has never been drawn, so nothing here or there can bound it.
     private func foldGestureDamage(_ canvas: VectorCanvas) {
-        guard let running = vectorGestureDamage else { return }
-        guard case .region(let rect) = canvas.lastDamage else { vectorGestureDamage = nil; return }
-        vectorGestureDamage = running.union(rect)
+        vectorGestureDamage = Self.folding(vectorGestureDamage, canvas.lastDamage)
+    }
+
+    /// `running` with `damage` folded in: unbounded (nil) once anything is not a region.
+    private static func folding(_ running: CGRect?, _ damage: VectorCanvas.Damage) -> CGRect? {
+        guard let running, case .region(let rect) = damage else { return nil }
+        return running.union(rect)
     }
 
     private func endVectorStroke(_ touch: UITouch) {
@@ -2896,8 +2918,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         // A tap's one dab in the scratch, so the picture held until the render lands shows it —
         // `LiveWalk.finish`. Only the gestures the walk draws: a brush stroke, or the eraser in
         // Mode 1, which an in-between forces whatever the picker says (`beginVectorStroke`).
-        let modeInForce = inBetweenCelID != nil ? VectorEraserMode.erase : vectorEraserMode
-        if let scratch, strokeTool != .eraser || modeInForce == .erase {
+        if let scratch, strokeTool != .eraser || previewEraserMode == .erase {
             liveWalk.finish(into: scratch, brush: profile.preset, color: brushColor, brushSize: gestureBrushSize)
         }
         // BRUSH.md §5.5: a channel that turned out to hold nothing but its neutral is dropped, because
@@ -2936,10 +2957,26 @@ final class StrokeCanvasView: CanvasPlaneView {
             sampleRuns = [currentVectorSamples]
         }
 
-        if let celID = inBetweenCelID {
-            for run in sampleRuns where !run.isEmpty {
-                recordLocalEdit(forCel: celID, samples: run)
+        // **Behind a Liquify lift** (owner, Dec 7): a brush stroke on the cel the lift is rewriting, and an eraser started
+        // behind a lift that rewrites what it erases (`erasingBehindLift`), are written once the lift has landed — onto
+        // the geometry it left. On any other cel the stroke is written now and only its undo step waits for the lift's.
+        if let manager = canvasManager, inBetweenCelID == nil, let layerID, let celID = contentRevisions.celID {
+            if erasingBehindLift {
+                landVectorEraseAfterLiquify(runs: sampleRuns, layerID: layerID, celID: celID, manager: manager)
+                return
             }
+            if strokeTool == .brush, manager.liquifyLiftPending, manager.liquifyWillRewrite(celID: celID) {
+                landVectorStrokeAfterLiquify(runs: sampleRuns, layerID: layerID, celID: celID, manager: manager)
+                return
+            }
+        }
+
+        if let celID = inBetweenCelID {
+            // An in-between's edit registers its own step: behind a lift it is recorded after the lift's.
+            let record = { [weak self] in
+                for run in sampleRuns where !run.isEmpty { self?.recordLocalEdit(forCel: celID, samples: run) }
+            }
+            if canvasManager?.landAfterLiquify(record) != true { record() }
         } else if gestureIsUniversal {
             // TODO (82): every visible vector layer's shown cel, this one included, and the undo step
             // is the manager's — one for all of them. What is left to this view is its own picture:
@@ -2959,7 +2996,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         } else if strokeTool == .eraser {
             // Mode 3 already committed incrementally during the drag (see `resolveIntersectionCut`);
             // re-running here would cut a second time against the post-cut geometry.
-            if vectorEraserMode != .cutToIntersection {
+            if previewEraserMode != .cutToIntersection {
                 for run in sampleRuns where !run.isEmpty {
                     // Samples and brush, not bare points/radius: the eraser's footprint is the same
                     // pressure-driven capsule chain `BrushStamper` would stamp.
@@ -3017,8 +3054,15 @@ final class StrokeCanvasView: CanvasPlaneView {
         // One undo entry for the whole gesture (Mode 3's `before` was snapshotted at touch-down);
         // none at all when nothing changed, so an empty tap doesn't need a second undo press. A
         // universal gesture's step is already recorded, across every cel it reached.
-        if vectorContentChanged, !gestureIsUniversal {
-            registerVectorUndo(canvas: vectorCanvas, from: before, to: vectorCanvas.elements)
+        if vectorContentChanged, !gestureIsUniversal, let layerID, let celID = contentRevisions.celID {
+            // Behind a Liquify lift on another cel the step is registered after the lift's, in the artist's order.
+            let after = vectorCanvas.elements, label: HistoryActionLabel = strokeTool == .eraser ? .erase : .brushStroke
+            let damage = vectorGestureDamage
+            let register = { [weak self] in
+                self?.registerVectorUndo(canvas: vectorCanvas, from: before, to: after, layerID: layerID, celID: celID,
+                                         label: label, damage: damage)
+            }
+            if canvasManager?.landAfterLiquify(register) != true { register() }
         }
         gestureIsUniversal = false
         vectorElementsBeforeSnapshot = nil
@@ -3101,8 +3145,7 @@ final class StrokeCanvasView: CanvasPlaneView {
             nibRingLayer = created
             return created
         }()
-        let modeInForce = inBetweenCelID != nil ? VectorEraserMode.erase : vectorEraserMode
-        let fixedRadius = strokeTool == .eraser && modeInForce == .cutToIntersection
+        let fixedRadius = strokeTool == .eraser && previewEraserMode == .cutToIntersection
         let radius = StrokeGeometry.stampRadius(forPressure: fixedRadius ? 1 : pressure,
                                                 brush: profile.preset, size: gestureBrushSize)
         let origin = poseSpace.convert(CGPoint.zero, to: nil)
@@ -3143,7 +3186,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         // disarms on entering and leaving ink — not a shape assembled at lift, so it has to see every
         // sample. There is nothing to save here anyway: Mode 3 commits during the drag and
         // `endVectorStroke` never reads `currentVectorSamples` for it.
-        if let vectorCanvas, strokeTool == .eraser, vectorEraserMode == .cutToIntersection, inBetweenCelID == nil {
+        if let vectorCanvas, strokeTool == .eraser, previewEraserMode == .cutToIntersection {
             if gestureIsUniversal {
                 resolveUniversalIntersectionCut(at: point, own: vectorCanvas)
             } else {
@@ -3154,9 +3197,9 @@ final class StrokeCanvasView: CanvasPlaneView {
         // Live feedback: a paint stroke's dabs, Mode 1's removal coverage, Modes 2/4's ordered list,
         // or ordinary Mode 3's current committed list inside its measured damage window.
         guard let scratch, !isNoScratchRole else { return }
-        if strokeTool == .eraser, inBetweenCelID == nil, let vectorCanvas, vectorEraserMode == .cutPoints {
+        if strokeTool == .eraser, let vectorCanvas, previewEraserMode == .cutPoints {
             previewCutSpans(to: point, pressure: pressure, in: vectorCanvas, into: scratch)
-        } else if strokeTool == .eraser, inBetweenCelID == nil, let vectorCanvas, vectorEraserMode == .wholeStroke {
+        } else if strokeTool == .eraser, let vectorCanvas, previewEraserMode == .wholeStroke {
             previewWholeStrokes(to: point, pressure: pressure, in: vectorCanvas, into: scratch)
         } else {
             stampPath(to: sample, into: scratch)
@@ -3231,12 +3274,105 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// One gesture step, bound to the stored cel this canvas actually belongs to. The manager's
     /// element-swap owner restores its pixels and invalidates that cel even after the view changes.
     private func registerVectorUndo(canvas: VectorCanvas, from: [VectorElement], to: [VectorElement]) {
-        guard let manager = canvasManager, let layerID, let celID = contentRevisions.celID,
-              let at = manager.celIndices(forCel: celID, inLayer: layerID),
+        guard let layerID, let celID = contentRevisions.celID else { return }
+        registerVectorUndo(canvas: canvas, from: from, to: to, layerID: layerID, celID: celID,
+                           label: strokeTool == .eraser ? .erase : .brushStroke, damage: vectorGestureDamage)
+    }
+
+    /// The step for cel `celID` of `layerID`, whatever this view shows by the time it is registered — a stroke that
+    /// landed after a Liquify lift (`landVectorStrokeAfterLiquify`) registers once the view may show another cel.
+    private func registerVectorUndo(canvas: VectorCanvas, from: [VectorElement], to: [VectorElement],
+                                    layerID: UUID, celID: UUID, label: HistoryActionLabel, damage: CGRect?) {
+        guard let manager = canvasManager, let at = manager.celIndices(forCel: celID, inLayer: layerID),
               manager.layers[at.layer].cels[at.cel].vector === canvas else { return }
-        let label: HistoryActionLabel = strokeTool == .eraser ? .erase : .brushStroke
         manager.registerVectorElementsUndo(vectorCanvas: canvas, oldElements: from, newElements: to,
                                            layerID: layerID, celID: celID, label: label,
-                                           swap: .addsAndRemoves(ink: vectorGestureDamage))
+                                           swap: .addsAndRemoves(ink: damage))
+    }
+
+    /// **A brush stroke on the cel a Liquify lift is rewriting lands after it** (owner, Dec 7: drawn at once, never
+    /// refused), as a raster stroke does (`commitRasterStroke`): its runs are added to the cel's ink as the lift left it
+    /// — so Undo takes the stroke, then the Liquify.
+    private func landVectorStrokeAfterLiquify(runs: [StrokeSamples], layerID: UUID, celID: UUID, manager: CanvasManager) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        brushColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let color = CodableColor(red: Double(r), green: Double(g), blue: Double(b), alpha: Double(a))
+        let strokes = runs.filter { !$0.isEmpty }.map {
+            VectorStroke(brush: profile.preset, color: color, size: gestureBrushSize, opacity: profile.opacity,
+                         samples: $0, seed: strokeSeed)
+        }
+        landVectorGestureAfterLiquify(manager: manager) { view, manager in
+            guard !strokes.isEmpty, let canvas = manager.vectorCanvas(ofCel: celID, inLayer: layerID) else { return [] }
+            let before = canvas.elements
+            var damage: CGRect? = .null
+            for stroke in strokes {
+                canvas.addStroke(stroke)
+                damage = Self.folding(damage, canvas.lastDamage)
+            }
+            view.registerVectorUndo(canvas: canvas, from: before, to: canvas.elements, layerID: layerID, celID: celID,
+                                    label: .brushStroke, damage: damage)
+            return [canvas]
+        }
+    }
+
+    /// **An eraser started behind a lift lands after it** (`erasingBehindLift`): the path erases, in the artist's mode,
+    /// the geometry the lift left — this cel's, or under the universal eraser every cel the eraser reaches then.
+    private func landVectorEraseAfterLiquify(runs: [StrokeSamples], layerID: UUID, celID: UUID, manager: CanvasManager) {
+        let brush = profile.preset, size = gestureBrushSize, opacity = profile.opacity
+        let mode = vectorEraserMode, seed = strokeSeed, universal = gestureIsUniversal
+        landVectorGestureAfterLiquify(manager: manager) { view, manager in
+            if universal {
+                return manager.commitUniversalErase(runs: runs, brush: brush, size: size, opacity: opacity,
+                                                    mode: mode, seed: seed)
+            }
+            guard let canvas = manager.vectorCanvas(ofCel: celID, inLayer: layerID) else { return [] }
+            let before = canvas.elements
+            var damage: CGRect? = .null, changed = false
+            for run in runs where !run.isEmpty {
+                guard canvas.erase(alongPath: run, brush: brush, size: size, opacity: opacity, mode: mode,
+                                   seed: seed) else { continue }
+                changed = true
+                damage = Self.folding(damage, canvas.lastDamage)
+            }
+            guard changed else { return [] }
+            view.registerVectorUndo(canvas: canvas, from: before, to: canvas.elements, layerID: layerID, celID: celID,
+                                    label: .erase, damage: damage)
+            return [canvas]
+        }
+    }
+
+    /// The shared tail of a vector gesture that lands after a Liquify lift. Its picture stays up by id; once the lift
+    /// has landed `write` puts the gesture into the document (registering its undo step) and answers the canvases it
+    /// changed, and the picture then waits for the base that shows it, as every vector stroke's does — or goes, when
+    /// the gesture changed nothing this view shows. A lift that landed while the pen was down writes at once. Main
+    /// never waits.
+    private func landVectorGestureAfterLiquify(manager: CanvasManager,
+                                               write: @escaping (StrokeCanvasView, CanvasManager) -> [VectorCanvas]) {
+        let held = scratch.flatMap(holdWaitingStroke)
+        Self.lastVectorGestureTrace = "\(vectorScratchRole.traceName),\(livePreviewFrames),\(gestureBaseRenders),"
+            + "\(gestureRegressions),\(Int(gestureRingDiameter.rounded()))"
+        waitingStrokes += 1
+        let land = { [weak self, weak manager] in
+            guard let self else { return }
+            self.waitingStrokes -= 1
+            let changed = manager.map { write(self, $0) } ?? []
+            if let held {
+                if let canvas = self.vectorCanvas, changed.contains(where: { $0 === canvas }) {
+                    self.unlandedInk.awaitBase(id: held, version: self.contentRevisions.committed(canvas))
+                } else {
+                    self.unlandedInk.remove(id: held)
+                }
+            }
+            self.refreshDisplay()
+            if self.scratch == nil, self.waitingStrokes == 0 { self.onStrokeEnded?() }
+        }
+        endScratch()
+        currentVectorSamples = StrokeSamples(channels: .captured)
+        lastSampleTime = nil
+        vectorElementsBeforeSnapshot = nil
+        gestureIsUniversal = false
+        erasingBehindLift = false
+        refreshDisplay()
+        if !manager.landAfterLiquify(land) { land() }
     }
 }

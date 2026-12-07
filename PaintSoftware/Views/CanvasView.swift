@@ -827,10 +827,9 @@ struct CanvasView: UIViewRepresentable {
                           let index = self.canvasManager.layers.firstIndex(where: { $0.id == layerID })
                     else { return nil }
                     let waitingForTheRender = self.canvasManager.hasInteractiveStatePending
-                    // A raster stroke may start while a Liquify lift computes, and lands after it (owner, Dec 6).
-                    let behindLift = self.canvasManager.layers[index].kind == .raster
-                        && host.strokeView.strokeTool != .liquify
-                    guard let settlement = self.canvasManager.prepareCanvasEdit(strokeBehindLift: behindLift)
+                    // A stroke of any tool may start while a Liquify lift computes, and lands after it (owner, Dec 6 for
+                    // raster strokes, Dec 7 for vector-layer strokes and a second Liquify).
+                    guard let settlement = self.canvasManager.prepareCanvasEdit(strokeBehindLift: true)
                     else { return nil }
                     let tree = self.canvasManager.renderTree(atFrame: frame)
                     var exposed = Set(self.canvasManager.layers.filter {
@@ -886,9 +885,13 @@ struct CanvasView: UIViewRepresentable {
                         self.applySandwichPresentationNow()
                         self.startShapeDetection(host: host)
                     }
+                    // A vector layer's eraser uses it only behind a lift (`StrokeCanvasView.erasingBehindLift`), and
+                    // only the live picture: its own backdrop is the cel's display list.
+                    let vectorSize = host.strokeView.raster == nil ? host.strokeView.vectorCanvas?.size : nil
                     let backdrop = host.strokeView.strokeTool == .eraser
-                        ? self.eraserBackdrop(layerID: layerID, image: pictures[layerID]?.rasterImage,
-                                              size: host.strokeView.raster?.size) : nil
+                        ? self.eraserBackdrop(layerID: layerID,
+                                              image: vectorSize == nil ? pictures[layerID]?.rasterImage : nil,
+                                              size: host.strokeView.raster?.size ?? vectorSize) : nil
                     return (settle, begin, backdrop)
                 }
                 host.strokeView.onStrokeCancelled = { [weak self] in
@@ -2785,10 +2788,6 @@ struct CanvasView: UIViewRepresentable {
             return host.showFill(live?.render, clip: live?.clip)
         }
 
-        /// Shows on `host` the live element edit's window when it is on `celID` of `layerID`, and
-        /// takes down whatever the host was showing otherwise (`CanvasManager.liveCelContentEdits`, TODO
-        /// (173)). Returns whether the host's picture changed.
-        @discardableResult
         /// **What an eraser stroke shows its removal against: the layer's picture as the stroke will land on it.** That
         /// is the cel's own picture, except while this layer's Liquify lift computes: a stroke started then lands on the
         /// lift's pixels (owner, Dec 6), which only the live picture shows yet — so the removal is punched out of that
@@ -2807,6 +2806,10 @@ struct CanvasView: UIViewRepresentable {
             }
         }
 
+        /// Shows on `host` the live element edit's window when it is on `celID` of `layerID`, and
+        /// takes down whatever the host was showing otherwise (`CanvasManager.liveCelContentEdits`, TODO
+        /// (173)). Returns whether the host's picture changed.
+        @discardableResult
         fileprivate func showLiveCelContentEdit(on host: LayerHostView, layerID: UUID, celID: UUID?,
                                             landing: LiveCelContentEdit? = nil) -> Bool {
             let live = canvasManager.liveCelContentEdit(onLayer: layerID).flatMap {

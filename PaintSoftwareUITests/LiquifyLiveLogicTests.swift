@@ -188,7 +188,7 @@ final class LiquifyLiveLogicTests: XCTestCase {
             }
             let snapshot = try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: image, size: size))
             for (name, run) in runs where name == (MetalWarpEngine.shared == nil ? "cpu" : "gpu") {
-                guard case .moved(let lifted) = snapshot.liquified(by: LiquifyField(definition), engine: MetalWarpEngine.shared) else {
+                guard case .moved(_, let lifted?) = snapshot.liquified(by: LiquifyField(definition), engine: MetalWarpEngine.shared) else {
                     return XCTFail("\(name): the lift moved the dot")
                 }
                 let bytes = try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(

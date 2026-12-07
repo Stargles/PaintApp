@@ -1203,6 +1203,9 @@ final class CanvasManager: ObservableObject {
     var puppetEndWaiters: [() -> Void] = []
     /// How many strokes drawn while the Liquify lift computes are waiting to land after it (`landAfterLiquify`).
     var landingsBehindLiquify = 0
+    /// Liquify strokes started while another's lift computes, by gesture, until they take their source from the cel
+    /// that lift wrote (`CanvasManager.bindWaitingLiquify`).
+    var waitingLiquifies: [UUID: WaitingLiquify] = [:]
     var liveEdit: HeldEdit?
 
     /// The held grade as the docked controls show it — observed by those controls and by nothing
@@ -2073,18 +2076,18 @@ final class CanvasManager: ObservableObject {
     /// Affected cels only, in the existing settlement order. The staged values are local inputs
     /// for the next tool and for stroke/mask admission; they are never another document model.
     ///
-    /// `strokeBehindLift`: the caller is a raster stroke, which may start while a Liquify lift computes and lands after
-    /// it (`landAfterLiquify`; owner, Dec 6).
+    /// `strokeBehindLift`: the caller is a stroke — raster, vector or Liquify — which may start while a Liquify lift
+    /// computes and lands after it (`landAfterLiquify`, `WaitingLiquify`; owner, Dec 6 and Dec 7).
     func prepareCanvasEdit(cancellingFingerDrafts: Bool = false,
                            strokeBehindLift: Bool = false) -> (commit: () -> Bool, cels: [UUID: Cel])? {
         guard canvasEditDepth == 0 else { return ({ true }, [:]) }
         var cels: [UUID: Cel] = [:]
         var actions: [() -> Void] = []
         // **A Liquify stroke held — live or its lift computing — is never resolved here** (SCHEDULER.md rules 1–2: its
-        // lift is canvas-sized and runs on its own lane). A raster stroke started during the lift is drawn at once and
-        // lands after it (owner, Dec 6) — the Liquify began with `beginCanvasEdit`, so nothing else is pending to
-        // settle. Any other edit is refused, out loud, until it lands; Undo takes the stroke back before it reaches here
-        // (`takeBackLiquify`). LIQUIFY.md §8.2.
+        // lift runs on its own lane). A stroke started during the lift — raster, vector or another Liquify — is followed
+        // at once and lands after it (owner, Dec 6 and Dec 7); the Liquify began with `beginCanvasEdit`, so nothing else
+        // is pending to settle. Any other edit is refused, out loud, until it lands; Undo takes the stroke back before it
+        // reaches here (`takeBackLiquify`). LIQUIFY.md §8.2–8.4.
         if let held = heldLiquify {
             if strokeBehindLift, held.lifting { return ({ true }, [:]) }
             raise(.drawingSourceUnavailable); return nil

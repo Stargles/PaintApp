@@ -322,7 +322,19 @@ nonisolated final class RasterSurface {
             return residency.prepareMutation(of: buffer.allocation, excluding: excluding).map { self }
         }
         return Self.allocate(width: width, height: height, using: residency, excluding: excluding).map { copy in
-            memcpy(copy.buffer.address, buffer.address, byteCount)
+            copy.buffer.copyBytes(from: buffer.address, count: byteCount)
+            return copy
+        }
+    }
+
+    /// **A writable copy of an immutable version, in this layout** — its pages shared copy-on-write until written
+    /// (`RasterPixelBuffer.copyBytes`), so writing a few tiles of a new version costs those tiles, not the canvas.
+    /// Nil when `lease` is in another layout (a PNG backing's decode), which only a draw can convert.
+    static func copying(_ lease: ReadLease, using residency: RasterResidency) -> Result<RasterSurface, RasterResidency.Failure>? {
+        let descriptor = lease.descriptor
+        guard descriptor.isNativeRGBA8, let count = byteCount(width: descriptor.width, height: descriptor.height) else { return nil }
+        return allocate(width: descriptor.width, height: descriptor.height, using: residency).map { copy in
+            lease.withBytes { copy.buffer.copyBytes(from: $0.baseAddress!, count: count) }
             return copy
         }
     }

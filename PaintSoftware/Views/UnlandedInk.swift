@@ -38,7 +38,7 @@ struct UnlandedInk {
         let id: Int
         /// The host's committed-content revision this ink is in. A base installed at this revision
         /// or later contains it, which is the whole of `retire(upTo:)`.
-        let version: Int
+        fileprivate(set) var version: Int
         /// The picture's window in canvas points; transformed groups use the full canvas bounds.
         let windowRect: CGRect
         /// Display alpha. Ordinary additive scratch pictures preserve stroke opacity; replacement
@@ -279,6 +279,13 @@ struct UnlandedInk {
     /// — which is exactly what happens when an artist finishes two strokes inside one render.
     mutating func retire(upTo version: Int) {
         pictures.removeAll { $0.version <= version }
+    }
+
+    /// **The picture `id`, held to `Picture.landsByID`, has been written into a vector cel** — and is in the document at
+    /// `version`, which the cel's next base shows: it waits for that base from now on, as any vector stroke's picture does.
+    mutating func awaitBase(id: Int, version: Int) {
+        guard let at = pictures.firstIndex(where: { $0.id == id }) else { return }
+        pictures[at].version = version
     }
 
     /// Takes down the picture `id`, held to `Picture.landsByID`, when what it shows has been written.

@@ -35,8 +35,10 @@ struct CelPixelSnapshot {
     enum Liquified {
         /// The gesture moved no pixel.
         case unchanged
-        /// The cel's new picture, whole: its tiers flattened once, the tiles the gesture moved resampled.
-        case moved(RasterSource)
+        /// The cel's new tiers, nil for a tier it has none of after the lift. A cel with one tier gets a new version of
+        /// it, sharing every untouched page with the old one (`RasterSource.writing`); a cel with both gets the two
+        /// flattened into its raster tier, as every raster edit lands.
+        case moved(raster: RasterSource?, baked: RasterSource?)
         /// Made stale before it finished (SCHEDULER.md rule 4): nothing is written and nothing is said.
         case cancelled
         /// The memory manager refused the new picture or a tile's working memory.
@@ -46,15 +48,16 @@ struct CelPixelSnapshot {
     }
 
     /// **The cel's pixels moved by a Liquify gesture, at full resolution, a tile at a time** (LIQUIFY.md §5's
-    /// lift, step L4). The gesture's dabs build one inverse map (`LiquifyDabs`, sparse: 512² tiles only where a
-    /// pixel moved); the cel's tiers are flattened once into its new picture; then each written map tile is
-    /// resampled from the original pixels (`warpThroughMap`, GPU, with the CPU oracle where there is none) into a
-    /// tile of its own. `isCancelled` is the checkpoint between tiles. Only once every tile is made are they
-    /// written into the new picture — a tile's source may lie under another tile, so the original is read whole
-    /// until then. `bridge` carries a pixel to the field's space.
+    /// lift, steps L4 and §8.4). The gesture's dabs build one inverse map (`LiquifyDabs`, sparse: 512² tiles only where
+    /// a pixel moved); the tiers are flattened over the gesture's area only — the tiles the map writes and the pixels
+    /// they read (`WarpMap.sourceBounds(of:)`); each written tile is resampled from that (`warpThroughMap`, GPU, with
+    /// the CPU oracle where there is none); and the tiles that changed are written into new versions of the tiers, whose
+    /// other pages are the old versions' (`RasterSource.writing`). `isCancelled` is the checkpoint between tiles. The
+    /// tiles are written only once every one is made — a tile's source may lie under another tile. `bridge` carries a
+    /// pixel to the field's space.
     ///
-    /// Working memory is the map's written tiles, one tile's source and result at a time, and the moved tiles held
-    /// until written — never a window the size of the gesture's reach, whatever the stroke's length.
+    /// Work and working memory follow the gesture's area, never the canvas (owner, Dec 7): the map's written tiles, the
+    /// area's flattened pixels, and the moved tiles held until written.
     func liquified(by field: LiquifyField, through bridge: PoseMap? = nil,
                    engine: MetalWarpEngine? = MetalWarpEngine.shared,
                    isCancelled: () -> Bool = { false }) -> Liquified {
@@ -66,60 +69,96 @@ struct CelPixelSnapshot {
         case .made: break
         }
         let canvas = CGRect(origin: .zero, size: size)
-        let tiles = map.tiles.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.compactMap { index -> CGRect? in
+        // Each written tile and the pixels it reads (null where every texel reads from outside the canvas).
+        let tiles = map.tiles.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.compactMap { index -> (rect: CGRect, reach: CGRect)? in
             let rect = map.cellRect(index).intersection(map.rect).intersection(canvas)
-            return rect.isNull || rect.isEmpty ? nil : rect
+            guard !rect.isNull, !rect.isEmpty else { return nil }
+            let reach = map.sourceBounds(of: rect)?.intersection(canvas) ?? .null
+            return (rect, reach.isEmpty ? .null : reach)
         }
         guard !tiles.isEmpty else { return .unchanged }
+        let area = tiles.reduce(CGRect.null) { $0.union($1.rect).union($1.reach) }
         guard !isCancelled() else { return .cancelled }
-        let flattened = render(in: canvas)
-        guard case .success(let surface) = flattened else {
-            if case .failure(.budgetExceeded) = flattened { return .refused }
-            if case .failure(.allocationRefused) = flattened { return .refused }
-            return .failed
-        }
-        let written = surface.mutate { context -> Liquified? in
+        let flattened = render(in: area)
+        guard case .success(let surface) = flattened else { return Self.outcome(of: flattened) }
+        var moved: [(rect: CGRect, bytes: [UInt8], grant: MemoryBudget.Grant)] = []
+        defer { moved.forEach { $0.grant.release() } }
+        let made = surface.mutate { context -> Liquified? in
             guard let base = context.data else { return .failed }
-            let pixels = Pixels(base: base, bytesPerRow: context.bytesPerRow, canvas: canvas)
-            var moved: [(rect: CGRect, bytes: [UInt8], grant: MemoryBudget.Grant)] = []
-            for rect in tiles {
+            let pixels = Pixels(base: base, bytesPerRow: context.bytesPerRow, area: area)
+            for (rect, reach) in tiles {
                 guard !isCancelled() else { return .cancelled }
-                guard let bytes = pixels.resampled(rect, through: map, engine: engine) else { return .refused }
+                guard let bytes = pixels.resampled(rect, reading: reach, through: map, engine: engine) else { return .refused }
                 guard !pixels.holds(bytes, at: rect) else { continue }
                 guard let grant = MemoryBudget.shared.admit(bytes.count) else { return .refused }
                 moved.append((rect, bytes, grant))
             }
-            guard !moved.isEmpty else { return .unchanged }
-            for tile in moved { pixels.write(tile.bytes, at: tile.rect); tile.grant.release() }
             return nil
         }
-        switch written {
+        switch made {
         case .failure: return .failed
         case .success(let outcome?): return outcome
-        case .success(nil): return .moved(RasterSource.snapshot(of: surface, size: size))
+        case .success(nil): break
+        }
+        guard !moved.isEmpty else { return .unchanged }
+        guard !isCancelled() else { return .cancelled }
+        let tiles = moved.map { ($0.rect, $0.bytes) }
+        switch (raster, baked) {
+        case (let raster?, nil):
+            return Self.moved(raster.writing(tiles)) { .moved(raster: $0, baked: nil) }
+        case (nil, let baked?):
+            return Self.moved(baked.writing(tiles)) { .moved(raster: nil, baked: $0) }
+        case (.some, .some):
+            // **Both tiers: a raster cel whose shape is still adjustable.** At rest a raster cel's content is in its
+            // raster tier alone, or the eraser cannot reach it (`registerUndoableCelChange`'s rule), so the lift lands
+            // the two flattened into one — the one lift that pays a pass over the canvas, and a transient state.
+            let whole = render(in: canvas)
+            guard case .success(let surface) = whole else { return Self.outcome(of: whole) }
+            return Self.moved(RasterSource.writing(tiles, into: surface, size: size)) { .moved(raster: $0, baked: nil) }
+        case (nil, nil):
+            return .failed
         }
     }
 
-    /// The flattened picture's bytes, premultiplied RGBA8, row 0 the canvas's top — read as the original until
-    /// every tile is made, then written.
+    private static func moved(_ written: Result<RasterSource, RasterResidency.Failure>,
+                              _ outcome: (RasterSource) -> Liquified) -> Liquified {
+        switch written {
+        case .success(let source): return outcome(source)
+        case .failure: return Self.outcome(of: written)
+        }
+    }
+
+    /// A failed allocation's answer: refused when it was memory, failed otherwise.
+    private static func outcome<T>(of result: Result<T, RasterResidency.Failure>) -> Liquified {
+        switch result {
+        case .failure(.budgetExceeded), .failure(.allocationRefused): return .refused
+        default: return .failed
+        }
+    }
+
+    /// The gesture's area flattened, premultiplied RGBA8, row 0 its top — the source every tile reads.
     private struct Pixels {
         let base: UnsafeMutableRawPointer
         let bytesPerRow: Int
-        let canvas: CGRect
+        let area: CGRect
 
-        /// **One tile of the lift**: the source pixels its texels read — where the map says their ink came from,
-        /// and the bilinear neighbour — resampled through `map` over `rect`. Nil when the memory manager refuses
+        private func address(_ x: Int, _ y: Int) -> UnsafeMutableRawPointer {
+            base + (y - Int(area.minY)) * bytesPerRow + (x - Int(area.minX)) * 4
+        }
+
+        /// **One tile of the lift**: `reach`, the source pixels its texels read — where the map says their ink came
+        /// from, and the bilinear neighbour — resampled through `map` over `rect`. Nil when the memory manager refuses
         /// its working memory.
-        func resampled(_ rect: CGRect, through map: WarpMap, engine: MetalWarpEngine?) -> [UInt8]? {
+        func resampled(_ rect: CGRect, reading reach: CGRect, through map: WarpMap, engine: MetalWarpEngine?) -> [UInt8]? {
             let width = Int(rect.width), height = Int(rect.height)
-            guard let reach = map.sourceBounds(of: rect)?.intersection(canvas), !reach.isNull, !reach.isEmpty else {
+            guard !reach.isNull else {
                 // Every texel reads from outside the canvas: transparent, as the kernel reads it.
                 return [UInt8](repeating: 0, count: width * height * 4)
             }
             let sx = Int(reach.minX), sy = Int(reach.minY), sw = Int(reach.width), sh = Int(reach.height)
             guard let grant = MemoryBudget.shared.admit((sw * sh + 2 * width * height) * 4) else { return nil }
             defer { grant.release() }
-            let first = base + sy * bytesPerRow + sx * 4
+            let first = address(sx, sy)
             if let engine, engine.mapState != nil,
                let input = engine.makeTexture(width: sw, height: sh, usage: [.shaderRead]),
                let output = engine.makeTexture(width: width, height: height, usage: [.shaderWrite]),
@@ -153,18 +192,7 @@ struct CelPixelSnapshot {
             let width = Int(rect.width) * 4
             return bytes.withUnsafeBytes { raw in
                 (0..<Int(rect.height)).allSatisfy { row in
-                    memcmp(raw.baseAddress! + row * width,
-                           base + (Int(rect.minY) + row) * bytesPerRow + Int(rect.minX) * 4, width) == 0
-                }
-            }
-        }
-
-        func write(_ bytes: [UInt8], at rect: CGRect) {
-            let width = Int(rect.width) * 4
-            bytes.withUnsafeBytes { raw in
-                for row in 0..<Int(rect.height) {
-                    (base + (Int(rect.minY) + row) * bytesPerRow + Int(rect.minX) * 4)
-                        .copyMemory(from: raw.baseAddress! + row * width, byteCount: width)
+                    memcmp(raw.baseAddress! + row * width, address(Int(rect.minX), Int(rect.minY) + row), width) == 0
                 }
             }
         }

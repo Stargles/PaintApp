@@ -60,6 +60,45 @@ final class RasterSource: RasterResidencyCandidate {
         }
     }
 
+    /// **A new version of these pixels with `tiles` written over them** — each a pixel rectangle and its premultiplied
+    /// RGBA8 rows, top row first. The untouched pixels are this version's pages, shared copy-on-write
+    /// (`RasterSurface.copying`), so the new version costs about what its tiles cost, never a pass over the canvas
+    /// (owner, Dec 7: an edit's latency follows its area; LIQUIFY.md §8.4). A version in another layout (a PNG
+    /// backing's decode) is drawn into the new one first.
+    func writing(_ tiles: [(rect: CGRect, bytes: [UInt8])]) -> Result<RasterSource, RasterResidency.Failure> {
+        resolveImage().flatMap { image in
+            lock.lock(); let lease = self.lease; lock.unlock()
+            let copied = lease.flatMap { RasterSurface.copying($0, using: residency) }
+                ?? RasterSurface.render(size: size, using: residency) { _ in
+                    image.draw(in: CGRect(origin: .zero, size: self.size)); return true
+                }
+            return copied.flatMap { Self.writing(tiles, into: $0, size: size) }
+        }
+    }
+
+    /// `tiles` written into `surface`, which the caller owns and gives up, as a version of a `size` picture.
+    static func writing(_ tiles: [(rect: CGRect, bytes: [UInt8])], into surface: RasterSurface,
+                        size: CGSize) -> Result<RasterSource, RasterResidency.Failure> {
+        surface.mutate { context -> Bool in
+            guard let base = context.data else { return false }
+            let canvas = CGRect(x: 0, y: 0, width: surface.width, height: surface.height)
+            for tile in tiles {
+                guard canvas.contains(tile.rect) else { return false }
+                let x = Int(tile.rect.minX), y = Int(tile.rect.minY)
+                let rowBytes = Int(tile.rect.width) * 4, rows = Int(tile.rect.height)
+                guard tile.bytes.count == rowBytes * rows else { return false }
+                let first = base + y * context.bytesPerRow + x * 4
+                tile.bytes.withUnsafeBytes { raw in
+                    for row in 0..<rows {
+                        (first + row * context.bytesPerRow).copyMemory(from: raw.baseAddress! + row * rowBytes,
+                                                                       byteCount: rowBytes)
+                    }
+                }
+            }
+            return true
+        }.flatMap { $0 ? .success(snapshot(of: surface, size: size)) : .failure(.invalidSize) }
+    }
+
     func cropped(to rect: CGRect) -> Result<RasterSource, RasterResidency.Failure> {
         resolveImage().flatMap { image in
             Self.render(size: rect.size, using: residency) { _ in

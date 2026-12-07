@@ -535,6 +535,14 @@ final class MetalWarpEngine {
 
     static let shared = MetalWarpEngine()
 
+    /// **Builds the engine off main, at launch** (LIQUIFY.md §8.4). Its six pipelines are compiled once, and the first
+    /// Liquify touch-down would otherwise compile them on main (`LiquifyLive`'s engine) and the bench's first lift
+    /// inside the lift. `static let` is built once whoever asks first; a touch that came before this finished would
+    /// wait for the rest of it, which launch-to-first-Liquify leaves no room for.
+    static func warmUp() {
+        DispatchQueue.global(qos: .utility).async { _ = shared }
+    }
+
     let device: MTLDevice
     let queue: MTLCommandQueue
     private let state: MTLComputePipelineState

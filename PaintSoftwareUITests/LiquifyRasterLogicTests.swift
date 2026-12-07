@@ -232,6 +232,99 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertFalse(manager.history.canUndo, "two steps: the Liquify, then the stroke")
     }
 
+    /// **The lift writes its tiles and nothing else** (owner, Dec 7: its cost must not follow the canvas; LIQUIFY.md
+    /// §8.4). On a canvas three tiles wide, a grab at the top left: the new version differs from the old only inside
+    /// the map's written tiles, a dot two tiles away is exact, and the old version — the one Undo puts back — is
+    /// byte-for-byte what it was.
+    func testTheLiftWritesOnlyTheMapsTilesAndLeavesTheOldVersionAlone() throws {
+        let size = CGSize(width: 1300, height: 600)
+        let old = try RasterSource.render(size: size, using: .shared) { context in
+            context.setFillColor(UIColor.red.cgColor); context.fill(CGRect(x: 20, y: 18, width: 9, height: 12))
+            context.setFillColor(UIColor.blue.cgColor); context.fill(CGRect(x: 1200, y: 500, width: 6, height: 6))
+            return true
+        }.get()
+        func rgba(_ source: RasterSource) throws -> [UInt8] {
+            try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(XCTUnwrap(source.resolveImage().get().cgImage),
+                                                                    width: 1300, height: 600))
+        }
+        let before = try rgba(old)
+        let field = LiquifyField(LiquifyDeformation(brush: TestBrushes.hardRound, size: 40, power: 1, mode: .push, seed: 7,
+            samples: StrokeSamples([VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly)))
+        let map = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity))
+        guard case .made = LiquifyDabs.fill(map, with: field, in: .identity) else { return XCTFail("PREMISE: the map fills") }
+        let written = map.tiles.keys.map { map.cellRect($0).intersection(map.rect) }
+        XCTAssertFalse(written.isEmpty)
+        guard case .moved(let new?, nil) = CelPixelSnapshot(rasterSource: old, bakedSource: nil, size: size)
+            .liquified(by: field) else { return XCTFail("the lift moves the raster tier") }
+        let after = try rgba(new)
+        XCTAssertNotEqual(after, before, "PREMISE: the grab moved ink")
+        XCTAssertEqual(try rgba(old), before, "the old version is unchanged")
+        var outside = 0
+        for y in 0..<600 {
+            for x in 0..<1300 where !written.contains(where: { $0.contains(CGPoint(x: x, y: y)) }) {
+                let at = (y * 1300 + x) * 4
+                if after[at..<at + 4] != before[at..<at + 4] { outside += 1 }
+            }
+        }
+        XCTAssertEqual(outside, 0, "no pixel outside the written tiles changed")
+        let dot = (502 * 1300 + 1202) * 4
+        XCTAssertEqual(Array(after[dot..<dot + 4]), [0, 0, 255, 255], "the far dot is exact")
+    }
+
+    /// **Both tiers land flattened into the raster tier** — a raster cel's content at rest is in its raster tier alone,
+    /// or the eraser cannot reach it — and the picture is the one a single-tier cel holding the same composite makes.
+    func testATwoTierLiftLandsFlattenedAndDrawsWhatOneTierWould() throws {
+        let bakedSource = try CanvasFixture.rasterSource(image(.red))
+        let ink = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { ctx in
+            UIColor.green.setFill(); ctx.fill(CGRect(x: 26, y: 20, width: 9, height: 7))
+        }
+        let rasterSource = try CanvasFixture.rasterSource(ink)
+        let flat = try CanvasFixture.rasterSource(UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat())
+            .image { _ in image(.red).draw(at: .zero); ink.draw(at: .zero) })
+        let field = LiquifyField(LiquifyDeformation(brush: TestBrushes.hardRound, size: 40, power: 1, mode: .push, seed: 7,
+            samples: StrokeSamples([VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly)))
+        guard case .moved(let two?, nil) = CelPixelSnapshot(rasterSource: rasterSource, bakedSource: bakedSource,
+                                                             size: size).liquified(by: field),
+              case .moved(let one?, nil) = CelPixelSnapshot(rasterSource: flat, bakedSource: nil, size: size)
+                .liquified(by: field) else { return XCTFail("both lifts move the raster tier and leave no baked tier") }
+        XCTAssertEqual(try bytes(two.resolveImage().get()), try bytes(one.resolveImage().get()))
+    }
+
+    /// **A second Liquify drawn while the first one's lift computes** (owner, Dec 7: allowed, never refused): it is
+    /// followed from touch-down, reads the first one's lifted pixels once they land, lifts after it, and Undo takes it
+    /// back first, then the first.
+    @MainActor
+    func testASecondLiquifyDuringTheLiftReadsItsPixelsAndUndoesFirst() throws {
+        let manager = CanvasFixture.manager()
+        manager.layers[0].cels[0].raster = try CanvasFixture.rasterTexture(image(.green), size: size, strokeCount: 1)
+        manager.history.removeAll()
+        let source = manager.layers[0].cels[0].raster
+        manager.commitLiquify(try held(manager, layer: 0))
+        XCTAssertEqual(manager.heldLiquify?.lifting, true, "PREMISE: the lift is computing")
+        manager.notice = nil
+        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 40, opacity: 1)
+        var second = try XCTUnwrap(manager.beginLiquify(layerID: manager.layers[0].id, profile: profile, size: 40, seed: 8),
+                                   "a second Liquify starts at once")
+        XCTAssertNil(second.source, "its source is read once the lift ahead has landed")
+        XCTAssertTrue(manager.liquifyLiftPending)
+        second.samples = StrokeSamples([VectorSample(x: 40, y: 24), VectorSample(x: 50, y: 30)], channels: .pressureOnly)
+        second.window = CGRect(x: 0, y: 0, width: 64, height: 64)
+        manager.holdLiquify(&second)
+        manager.commitLiquify(second)
+        let done = NSPredicate { _, _ in manager.heldLiquify == nil && !manager.liquifyLiftPending }
+        wait(for: [XCTNSPredicateExpectation(predicate: done, object: nil)], timeout: 20)
+        XCTAssertNil(manager.notice, "nothing was refused")
+        XCTAssertEqual(manager.landingsBehindLiquify, 0)
+        let both = try bytes(manager.layers[0].cels[0].raster.renderToUIImage().get())
+        XCTAssertEqual(manager.history.undo(), .liquify, "Undo takes the second Liquify back")
+        let first = manager.layers[0].cels[0].raster
+        XCTAssertFalse(first === source, "the second read the first one's lifted pixels")
+        XCTAssertNotEqual(try bytes(first.renderToUIImage().get()), both, "the second moved them further")
+        XCTAssertEqual(manager.history.undo(), .liquify, "the next Undo takes the first back")
+        XCTAssertTrue(manager.layers[0].cels[0].raster === source)
+        XCTAssertFalse(manager.history.canUndo, "two steps")
+    }
+
     @MainActor
     func testStreamArrivalIsNotACommitButRealInkChangeStillRejectsAStaleGesture() throws {
         for change in ["display", "pixels", "document"] {
@@ -293,12 +386,12 @@ final class LiquifyRasterLogicTests: XCTestCase {
             return LiquifyField(LiquifyDeformation(brush: TestBrushes.hardRound, size: 40, power: 1,
                 mode: .push, seed: 7, samples: StrokeSamples(shifted, channels: .pressureOnly)))
         }
-        guard case .moved(let rest) = snapshot.liquified(by: field(offset: .zero)) else {
+        guard case .moved(_, let rest?) = snapshot.liquified(by: field(offset: .zero)) else {
             return XCTFail("the reference actually moves painted pixels")
         }
         let offset = CGPoint(x: 9, y: 4)
         let bridge = PoseMap.affine(CGAffineTransform(translationX: offset.x, y: offset.y))
-        guard case .moved(let placed) = snapshot.liquified(by: field(offset: offset), through: bridge) else {
+        guard case .moved(_, let placed?) = snapshot.liquified(by: field(offset: offset), through: bridge) else {
             return XCTFail("the placed gesture moves painted pixels")
         }
         XCTAssertEqual(placed.size, rest.size, "the new picture stays in the backing's own coordinates")

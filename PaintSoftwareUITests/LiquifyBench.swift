@@ -59,9 +59,14 @@ final class LiquifyBench: XCTestCase {
     /// 100-point Round Soft grab dragged 1,000 points) and §8.1's long one (300 points over 1,500), at a quarter, half
     /// and all of its dabs — every one inside 2048², so the two sizes move the same pixels. Also the checkpoints: a lift
     /// cancelled at once (the map alone) and after its first tile. `processFirstMs` is the first lift this process made
-    /// at all — run the test alone for it to be the first lift after launch.
+    /// at all, after the engine the app builds at launch — run the test alone for it to be the first lift after launch.
     func testTiledLiftCostByCanvasSize() throws {
         try XCTSkipUnless(bench, "explicit lift timing at 2048² and 5000²")
+        // What the app does at launch (`MetalWarpEngine.warmUp`), timed on its own: the pipelines' compile, which the
+        // first lift of a process paid before (LIQUIFY.md §8.4). Run the test alone for it to be the process's first.
+        let engineStart = CACurrentMediaTime()
+        XCTAssertNotNil(MetalWarpEngine.shared)
+        print(String(format: "LIQUIFY ENGINE buildMs=%.1f", (CACurrentMediaTime() - engineStart) * 1000))
         var processFirst: Double?
         let strokes = [("ordinary", deformation(.push, size: 100, points: line(from: CGPoint(x: 600, y: 900), to: CGPoint(x: 1600, y: 1100)))),
                        ("long", deformation(.push, size: 300, points: line(from: CGPoint(x: 250, y: 1000), to: CGPoint(x: 1750, y: 1000))))]
@@ -269,7 +274,7 @@ final class LiquifyBench: XCTestCase {
             ("twirl", deformation(.twirl, size: 260, points: Array(repeating: CGPoint(x: 756, y: 405), count: 40)))]
         for (name, definition) in cases {
             let field = LiquifyField(definition)
-            guard case .moved(let source) = snapshot.liquified(by: field) else { return XCTFail("\(name): moved nothing") }
+            guard case .moved(_, let source?) = snapshot.liquified(by: field) else { return XCTFail("\(name): moved nothing") }
             let image = try source.resolveImage().get()
             png(image, "after-" + name)
             print("LIQUIFY EVIDENCE \(name) dabs=\(field.steps.count)")

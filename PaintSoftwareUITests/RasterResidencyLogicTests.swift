@@ -1408,7 +1408,7 @@ final class RasterResidencyLogicTests: XCTestCase {
         let deformation = LiquifyDeformation(brush: TestBrushes.hardRound, size: 16, power: 0,
             mode: .push, seed: 1, samples: StrokeSamples(channels: .captured))
         let procedure = LiquifyProcedure(deformation: deformation, selectedIDs: nil, poses: [:])
-        guard case .unchanged = procedure.lift([], oldRaster: CanvasFixture.manager().layers[0].cels[0].raster, holdsInk: false)
+        guard case .unchanged = procedure.lift([], oldRaster: CanvasFixture.manager().layers[0].cels[0].raster)
         else { return XCTFail("an empty field writes nothing and makes no history") }
     }
 
@@ -1550,7 +1550,7 @@ final class RasterResidencyLogicTests: XCTestCase {
                 mode: .push, seed: 7, samples: StrokeSamples([
                     VectorSample(x: 24, y: 24), VectorSample(x: 38, y: 24)], channels: .pressureOnly))
             let window = CGRect(x: 0, y: 0, width: 60, height: 48)
-            guard case .moved(let final) = snapshot.liquified(by: LiquifyField(deformation)) else {
+            guard case .moved(let final?, _) = snapshot.liquified(by: LiquifyField(deformation)) else {
                 return XCTFail("the lift moves the painted pixels")
             }
             let w = Int(window.width), h = Int(window.height)
@@ -1566,6 +1566,60 @@ final class RasterResidencyLogicTests: XCTestCase {
             XCTAssertLessThanOrEqual(owner.usage.highWaterBytes, budget)
             XCTAssertEqual(owner.usage.workingBytes, 0)
         }
+    }
+
+    /// **`copyBytes` (LIQUIFY.md §8.4)**: whole pages shared through the kernel's copy-on-write, the ragged tail and an
+    /// unaligned source copied byte for byte — either way the copy holds the source's bytes, and writing the source
+    /// afterwards leaves the copy alone.
+    func testCopyBytesCopiesWholePagesTheTailAndUnalignedSourcesExactly() throws {
+        let owner = RasterResidency(budgetBytes: 1 << 24, makeRoom: { _ in true })
+        let page = Int(vm_page_size), count = 3 * page + 777
+        let source = UnsafeMutableRawPointer.allocate(byteCount: count + 1, alignment: page)
+        defer { source.deallocate() }
+        for offset in [0, 1] {
+            for i in 0...count { source.storeBytes(of: UInt8(truncatingIfNeeded: i &* 31 &+ offset), toByteOffset: i, as: UInt8.self) }
+            let buffer = try XCTUnwrap(RasterPixelBuffer(allocation: owner.admitPixels(count).get()))
+            buffer.copyBytes(from: source + offset, count: count)
+            XCTAssertEqual(memcmp(buffer.address, source + offset, count), 0, "offset \(offset): the copy holds every byte")
+            for at in [0, page, count - 1] {
+                let was = buffer.address.load(fromByteOffset: at, as: UInt8.self)
+                (source + offset).storeBytes(of: ~was, toByteOffset: at, as: UInt8.self)
+                XCTAssertEqual(buffer.address.load(fromByteOffset: at, as: UInt8.self), was,
+                               "offset \(offset): writing the source at \(at) leaves the copy alone")
+            }
+        }
+    }
+
+    /// **A tile written into a new version** (`RasterSource.writing`): the tile's pixels are the new ones, every other
+    /// pixel is the old version's, and the old version is unchanged — the undo history still holds it.
+    func testWritingATileMakesANewVersionAndLeavesTheOldOneAlone() throws {
+        let owner = RasterResidency(budgetBytes: 1 << 26, makeRoom: { _ in true })
+        let size = CGSize(width: 700, height: 300)
+        let old = try RasterSource.render(size: size, using: owner) { context in
+            context.setFillColor(UIColor.red.cgColor); context.fill(CGRect(origin: .zero, size: size))
+            context.setFillColor(UIColor.blue.cgColor); context.fill(CGRect(x: 600, y: 200, width: 50, height: 50))
+            return true
+        }.get()
+        func rgba(_ source: RasterSource) throws -> [UInt8] {
+            try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(XCTUnwrap(source.resolveImage().get().cgImage),
+                                                                    width: 700, height: 300))
+        }
+        let before = try rgba(old)
+        let tile = CGRect(x: 512, y: 0, width: 100, height: 64)
+        let green: [UInt8] = Array(repeating: [0, 255, 0, 255], count: 100 * 64).flatMap { $0 }
+        let new = try old.writing([(tile, green)]).get()
+        let after = try rgba(new)
+        XCTAssertEqual(try rgba(old), before, "the old version is unchanged")
+        for y in 0..<300 {
+            for x in stride(from: 0, to: 700, by: 7) {
+                let at = (y * 700 + x) * 4
+                let expected = tile.contains(CGPoint(x: x, y: y)) ? [0, 255, 0, 255] : Array(before[at..<at + 4])
+                XCTAssertEqual(Array(after[at..<at + 4]), expected, "(\(x), \(y))")
+                if Array(after[at..<at + 4]) != expected { return }
+            }
+        }
+        XCTAssertThrowsError(try old.writing([(CGRect(x: 650, y: 0, width: 100, height: 1), Array(green.prefix(400)))]).get(),
+                             "a tile past the edge is refused, not clipped")
     }
 
     @MainActor
