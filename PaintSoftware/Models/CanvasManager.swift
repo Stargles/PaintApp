@@ -3139,9 +3139,9 @@ final class CanvasManager: ObservableObject {
     func deleteLayer(at index: Int) {
         guard layers.indices.contains(index) else { return }
         if floatingPiece?.targetLayerID == layers[index].id {
+            // This starts the piece's set-down; while it is on its way down the delete is refused out loud by the
+            // transaction's `beginCanvasEdit` below (`prepareCanvasEdit`'s set-down arm).
             guard commitEditsInFlight() else { return }
-            // A piece on its way down onto this layer is not in it yet: the delete is refused out loud until it lands.
-            if moveSetDown != nil { raise(.drawingSourceUnavailable); return }
         }
         // Settle a float lifted from this layer *before* the layer goes, for `rasterizeLayer`'s
         // reason one door along. `handleActiveContextChanged` below does commit it, but by then the
