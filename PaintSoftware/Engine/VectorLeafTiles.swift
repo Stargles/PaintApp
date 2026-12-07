@@ -136,21 +136,74 @@ nonisolated final class VectorLeafTiles: @unchecked Sendable {
     /// is stored `.unlikely`, which the budget spills to disk (R3), so a second reader decodes it.
     func tile(_ revision: Revision, stamp: Int, column: Int, row: Int, walk: (() -> Tile?)?) -> TileContent? {
         let key = revision.key(stamp: stamp, column: column, row: row)
+        var walkedHere = false
         let rebuild = walk.map { make in
             TileRebuild(ms: Self.walkMs) { [weak self] in
                 let made = make()
-                if made != nil, let self { self.lock.lock(); self.walked += 1; self.lock.unlock() }
+                if made != nil, let self { self.lock.lock(); self.walked += 1; self.lock.unlock(); walkedHere = true }
                 return made
             }
         }
-        return store.tile(for: key, nextUse: .unlikely, rebuild: rebuild)
+        let content = store.tile(for: key, nextUse: .unlikely, rebuild: rebuild)
+        if walkedHere { retire(revision, stamp: stamp, column: column, row: row) }
+        return content
     }
 
-    /// Stores a tile cut from a picture (nobody walked it here).
-    func put(_ tile: Tile, _ revision: Revision, stamp: Int, column: Int, row: Int) {
+    /// **Writes a tile cut from a layer picture straight to disk** (R3) — nothing walked it here.
+    func write(_ tile: Tile, _ revision: Revision, stamp: Int, column: Int, row: Int) {
         let key = revision.key(stamp: stamp, column: column, row: row)
-        guard store.state(of: key) == nil else { return }
-        store.put(tile, for: key, origin: .rebuildable(ms: Self.walkMs), nextUse: .unlikely)
+        guard store.state(of: key) == nil,
+              store.putOnDisk(tile, for: key, origin: .rebuildable(ms: Self.walkMs)) else { return }
+        lock.lock(); scheduled += 1; lock.unlock()
+        retire(revision, stamp: stamp, column: column, row: row)
+    }
+
+    // MARK: - One tile a position
+
+    /// The newest stamp held at each tile of each revision — what keeps the store to **one tile a position**: a
+    /// stroke's new tile retires the one it replaces, so a long session's strokes do not pile files up against the
+    /// disk limit the bakes share.
+    private var newest: [Revision: [Int: Int]] = [:]
+    private var scheduled = 0
+
+    private var queued = 0
+    /// R3 cut jobs queued since launch — one per stamped picture of a shown canvas.
+    var cutJobs: Int { lock.lock(); defer { lock.unlock() }; return queued }
+    func noteCutQueued() { lock.lock(); queued += 1; lock.unlock() }
+
+    /// Tiles written straight to disk since launch — R3's cuts.
+    var writes: Int { lock.lock(); defer { lock.unlock() }; return scheduled }
+
+    /// `stamp` is now held at (`column`, `row`): an older stamp there is removed; a newer one already there makes
+    /// this one the stale one (a band of an older revision), removed instead.
+    private func retire(_ revision: Revision, stamp: Int, column: Int, row: Int) {
+        let index = row * revision.columns + column
+        lock.lock()
+        let held = newest[revision]?[index]
+        if held == nil || held! < stamp { newest[revision, default: [:]][index] = stamp }
+        lock.unlock()
+        guard let held, held != stamp else { return }
+        store.remove(revision.key(stamp: min(held, stamp), column: column, row: row))
+    }
+
+    /// Whether any tile of `canvas` is held — what a canvas going away asks before it queues `forget`.
+    func holdsTiles(of canvas: UUID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return newest.keys.contains { $0.canvas == canvas }
+    }
+
+    /// **A canvas is gone**: its tiles leave memory and disk. Called as R3 work (file deletes).
+    func forget(canvas: UUID) {
+        lock.lock()
+        let gone = newest.filter { $0.key.canvas == canvas }
+        for revision in gone.keys { newest.removeValue(forKey: revision) }
+        reachTables.removeAll { $0.revision.canvas == canvas }
+        lock.unlock()
+        for (revision, stamps) in gone {
+            for (index, stamp) in stamps {
+                store.remove(revision.key(stamp: stamp, column: index % revision.columns, row: index / revision.columns))
+            }
+        }
     }
 
     func noteAssembled() { lock.lock(); assembled += 1; lock.unlock() }
@@ -189,7 +242,7 @@ nonisolated final class VectorLeafTiles: @unchecked Sendable {
     /// Forgets every tile — for tests.
     func removeAll() {
         store.removeAll()
-        lock.lock(); walked = 0; assembled = 0; reachTables.removeAll(); lock.unlock()
+        lock.lock(); walked = 0; assembled = 0; scheduled = 0; queued = 0; reachTables.removeAll(); newest.removeAll(); lock.unlock()
     }
 }
 

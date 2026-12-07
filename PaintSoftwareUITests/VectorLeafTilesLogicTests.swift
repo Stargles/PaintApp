@@ -184,6 +184,21 @@ final class VectorLeafTilesLogicTests: XCTestCase {
 
     // MARK: - The memo comes back from its tiles
 
+    /// **Only a shown canvas's picture is cut into tiles**: the bake walks every cel of every frame, and writing all of
+    /// them would spend R3 and the disk the bakes share on pictures nobody reads again. Pinned later, it is cut then.
+    ///
+    /// Mutation that reddens it: `scheduleLeafTileWrites` without its `isPinned` guard.
+    func testOnlyAShownCanvasIsCutIntoTiles() throws {
+        let canvas = VectorCanvas(size: Self.size, elements: Self.elements())
+        let queued = VectorLeafTiles.shared.cutJobs
+        _ = canvas.render()
+        XCTAssertEqual(VectorLeafTiles.shared.cutJobs, queued, "an unshown canvas's picture was queued for cutting")
+        let shown = VectorRenderCache.DisplayPin(canvas)
+        defer { withExtendedLifetime(shown) {} }
+        XCTAssertEqual(VectorLeafTiles.shared.cutJobs, queued + 1, "a canvas shown later is cut when it is shown")
+        try waitForTiles(canvas, "after it was shown")
+    }
+
     /// Blocks (bounded) until R3 has written every tile of `canvas`'s current picture.
     private func waitForTiles(_ canvas: VectorCanvas, _ what: String) throws {
         let deadline = Date().addingTimeInterval(10)
@@ -199,6 +214,8 @@ final class VectorLeafTilesLogicTests: XCTestCase {
     /// Mutations that redden it: `assembleFromLeafTiles` never called (a walk); a tile copied one row short.
     func testALetGoMemoComesBackFromItsTilesWithoutAWalk() throws {
         let canvas = VectorCanvas(size: Self.size, elements: Self.elements())
+        let shown = VectorRenderCache.DisplayPin(canvas)
+        defer { withExtendedLifetime(shown) {} }
         let walked = try rgba(canvas.render())
         try waitForTiles(canvas, "after the first walk")
         canvas.dropCachedImage()
@@ -217,6 +234,8 @@ final class VectorLeafTilesLogicTests: XCTestCase {
     /// Mutation that reddens it: `stampRepairLocked` restamping every tile (`Stamps(all:)`) — nine writes, not one.
     func testARepairInPlaceRewritesOnlyTheTilesUnderItsPatch() throws {
         let canvas = VectorCanvas(size: Self.size, elements: Self.elements())
+        let shown = VectorRenderCache.DisplayPin(canvas)
+        defer { withExtendedLifetime(shown) {} }
         _ = canvas.render()
         try waitForTiles(canvas, "after the first walk")
         let writes = VectorLeafTiles.shared.store.counters.diskWrites
@@ -226,6 +245,8 @@ final class VectorLeafTilesLogicTests: XCTestCase {
         try waitForTiles(canvas, "after the stroke")
         XCTAssertEqual(VectorLeafTiles.shared.store.counters.diskWrites - writes, 1,
                        "a stroke inside one tile rewrites that tile only")
+        XCTAssertEqual(VectorLeafTiles.shared.store.tileCount, 9,
+                       "the tile the stroke replaced is retired — one tile a position, not a file a stroke")
         canvas.dropCachedImage()
         WalkProbe.reset()
         let back = try rgba(canvas.render())

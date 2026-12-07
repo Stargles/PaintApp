@@ -1751,6 +1751,14 @@ enum RenderQuality {
 nonisolated final class VectorCanvas {
     /// Stable owner identity for cache keys after an ephemeral staged owner has been released.
     let residencyID = UUID()
+
+    /// A canvas that is gone leaves no leaf tiles behind (`VectorLeafTiles.forget`) — file deletes, so R3's.
+    deinit {
+        let canvas = residencyID
+        guard VectorLeafTiles.shared.holdsTiles(of: canvas) else { return }
+        Scheduler.shared.submit(Job(key: JobKey("VectorLeafTiles.forget", canvas), jobClass: .later, name: "leaf tiles gone",
+                                    work: { _ in VectorLeafTiles.shared.forget(canvas: canvas) }, land: { _ in }))
+    }
     let size: CGSize
 
     /// Guards `_elements` and `cachedImage`. Live drawing mutates this canvas on the main
@@ -8923,11 +8931,17 @@ extension VectorCanvas {
     /// canvas; a tile already held is skipped, so a newer job finishes what a cancelled one left. Reads the
     /// picture a tile at a time under its fence and stops the moment it has been written since: the job of the
     /// newer revision is queued behind it. Caller holds `lock` (only a submit happens here).
+    ///
+    /// **Only for a canvas a host shows or an answer holds** (`VectorRenderCache.isPinned`): those are the pictures a
+    /// one-tap edit's pair reads after the budget let them go. A bake walks every cel of every frame once and stores
+    /// the frame, so writing their tiles too would spend R3 and the disk the bakes share on pictures nobody reads
+    /// again; a canvas shown later writes its tiles when it is pinned (`writeLeafTilesIfShown`).
     private func scheduleLeafTileWrites(_ image: UIImage) {
-        guard let leaf = leafStamps, let held = LayerPicture.of(image) else { return }
+        guard let leaf = leafStamps, let held = LayerPicture.of(image), VectorRenderCache.isPinned(self) else { return }
         weak var picture = held.picture
         let shown = held.revision
         let revision = leaf.revision, stamps = leaf.stamps
+        VectorLeafTiles.shared.noteCutQueued()
         Scheduler.shared.submit(Job(key: JobKey("VectorLeafTiles.write", residencyID), jobClass: .later,
                                     name: "leaf tiles", work: { context in
             let tiles = VectorLeafTiles.shared
@@ -8948,10 +8962,21 @@ extension VectorCanvas {
                         }
                     }
                     guard current, let tile = Tile(width: rect.width, height: rect.height, bytes: bytes) else { return }
-                    tiles.store.putOnDisk(tile, for: key, origin: .rebuildable(ms: VectorLeafTiles.walkMs))
+                    tiles.write(tile, revision, stamp: stamps.stamp(column: column, row: row, columns: revision.columns),
+                                column: column, row: row)
                 }
             }
         }, land: { _ in }))
+    }
+
+    /// **A host has started showing this canvas** (`VectorRenderCache.pin`): the tiles of the picture it holds are
+    /// written now if they were not when it was made (the bake made it, unshown).
+    func writeLeafTilesIfShown() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let memo = cachedImage, let leaf = leafStamps, let held = LayerPicture.of(memo),
+              ObjectIdentifier(held.picture) == leaf.picture else { return }
+        scheduleLeafTileWrites(memo)
     }
 
     /// Whether the store holds every tile of the picture this canvas last stamped — what a test waits on for R3.
