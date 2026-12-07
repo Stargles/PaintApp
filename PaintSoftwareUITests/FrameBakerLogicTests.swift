@@ -937,6 +937,25 @@ final class FrameBakerLogicTests: XCTestCase {
         }
     }
 
+    /// **A 3D layer's scene is a field of its own (FIGURE_3D §10 A1).** A block that starts after frame 0
+    /// is in no probe-frame tree, and a scene edit changes no cel — the camera, the light and every figure
+    /// live on the layer — so without `StructuralStamp.scenes3D` the baker keeps serving the old figure.
+    func testA3DLayersSceneIsAStructuralEdit() {
+        let manager = perFrameDocument(frames: 6, extraLayers: 1)
+        manager.layers[1].kind = .scene3D
+        manager.layers[1].scene3D = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 64, height: 64))
+        CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 3, length: 3)])
+        let baker = makeBaker(manager)
+        baker.noteDocumentChanged()
+        drain(baker)
+        XCTAssertEqual(pending(baker, manager), [], "Setup: the sweep must start settled.")
+
+        manager.layers[1].scene3D?.figures[0].toon = true
+        baker.syncDirty()
+        XCTAssertEqual(pending(baker, manager), Array(0..<6),
+                       "§3.6 rules a structural edit dirties every frame, and a figure's look is one.")
+    }
+
     /// **A container pose reaches no tree, so it needs a field of its own — and it did not have one.**
     ///
     /// KEYFRAMES §4.4 emits a transform layer's pose *alongside* the tree so it never reaches the
