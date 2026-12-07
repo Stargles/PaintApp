@@ -434,7 +434,7 @@ None is designed; each needs its own conversation with the owner before it start
   import from Blender, rigs on imported objects, plain reference; shadows, a rotatable sun, added lights. The design must
   leave room for all of these.
   **State:** E1–E4, C1, H1, H2 merged (nothing in the app calls the engine yet); A1 (the 3D layer, offloaded only) built on `tmp/dec7-a1`: Debug gate and
-  cold-start XCUITest green; playcheck and the timed sweep not run; the look for the owner: `~/PaintWork/dec7-a1-evidence/`. A2 (live: select, orbit, pan and pinch, the 3D bar, Camera View / Camera to View, undo) built on `tmp/dec7-a2`: Debug gate and cold-start XCUITest green; the first orbit of a fresh process has no main span over 4 ms (FIGURE_3D §10 A2); playcheck and the timed sweep not run. Q1/Q2
+  cold-start XCUITest green; playcheck and the timed sweep not run; the look for the owner: `~/PaintWork/dec7-a1-evidence/`. A2 (live: select, orbit, pan and pinch, the 3D bar, Camera View / Camera to View, undo) built on `tmp/dec7-a2`: Debug gate and cold-start XCUITest green; a fresh process's first orbit has no run-loop span over 4 ms, but its first begin is 1.4–12.3 ms on main (FIGURE_3D §10 A2, open); playcheck and the timed sweep not run. Q1/Q2
   pictures for the owner: `~/PaintWork/dec6-3d-evidence/`; E4's sheet: `~/PaintWork/dec6-e4-evidence/`.
 - **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29).** Render only what the viewport
   shows, so memory no longer grows with canvas size and canvases can reach about 16k. It must stay real time. His idea:
