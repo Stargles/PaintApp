@@ -84,39 +84,67 @@ final class ShotPreviewMemoryBench: XCTestCase {
         return manager
     }
 
-    func testAHeadlessBakeOfATest1ShapedShotStaysWithinTheBudget() throws {
-        let manager = try test1Shot()
-        manager.keptFrames = .off
-        let package = ProjectStore.createNewProjectURL(name: "Test1Shaped")
-        let saved = expectation(description: "saved")
-        _ = ProjectStore.save(manager, to: package, intent: .artist) { _ in saved.fulfill() }
-        wait(for: [saved], timeout: 300)
-        guard case .stale = ShotPreviews.status(of: package) else { return XCTFail("saved with no bake: stale") }
-
+    /// Samples the budget's held bytes and the process footprint every 20 ms while `body` runs on the main run loop.
+    private func sampled(_ label: String, _ body: () -> Void) -> (held: Int, footprint: Int, overdrafts: Int, seconds: Double) {
         let budget = MemoryBudget.shared
-        let footprintBefore = MemoryBudget.residentFootprintBytes()
-        var heldPeak = budget.heldBytes, footprintPeak = footprintBefore
+        var held = budget.heldBytes, footprint = MemoryBudget.residentFootprintBytes()
+        let overdraftsBefore = budget.overdrafts
         let sampler = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in
             MainActor.assumeIsolated {
-                heldPeak = max(heldPeak, budget.heldBytes)
-                footprintPeak = max(footprintPeak, MemoryBudget.residentFootprintBytes())
+                held = max(held, budget.heldBytes)
+                footprint = max(footprint, MemoryBudget.residentFootprintBytes())
             }
         }
-        let renderer = ShotPreviewRenderer()
         let started = CFAbsoluteTimeGetCurrent()
-        renderer.request(package)
-        let deadline = Date(timeIntervalSinceNow: 900)
-        while !renderer.isIdle, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        body()
         sampler.invalidate()
-        let seconds = CFAbsoluteTimeGetCurrent() - started
+        held = max(held, budget.heldBytes)
+        return (held, footprint, budget.overdrafts - overdraftsBefore, CFAbsoluteTimeGetCurrent() - started)
+    }
+
+    private func spin(until condition: () -> Bool, timeout: TimeInterval = 900) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while !condition(), Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+    }
+
+    func testAHeadlessBakeOfATest1ShapedShotStaysWithinTheBudget() throws {
+        let budget = MemoryBudget.shared
+        let mib = { (bytes: Int) in String(format: "%.1f", Double(bytes) / 1_048_576) }
+        let footprintBefore = MemoryBudget.residentFootprintBytes()
+        var manager: CanvasManager!
+        let package = ProjectStore.createNewProjectURL(name: "Test1Shaped")
+        let made = sampled("build and save") {
+            manager = try? test1Shot()
+            manager?.keptFrames = .off
+            var saved = false
+            _ = manager.map { ProjectStore.save($0, to: package, intent: .artist) { _ in saved = true } }
+            spin(until: { saved })
+        }
+        guard case .stale = ShotPreviews.status(of: package) else { return XCTFail("saved with no bake: stale") }
+
+        let renderer = ShotPreviewRenderer()
+        let headless = sampled("headless") {
+            renderer.request(package)
+            spin(until: { renderer.isIdle })
+        }
         XCTAssertEqual(renderer.rendered, 1, "the render lands")
         let record = try XCTUnwrap({ if case .ready(_, let r) = ShotPreviews.status(of: package) { return r }; return nil }())
-        let mib = { (bytes: Int) in String(format: "%.1f", Double(bytes) / 1_048_576) }
-        print("SHOTPREVIEW budgetTotal \(mib(budget.totalBytes)) MiB heldPeak \(mib(heldPeak)) MiB budgetHighWater \(mib(budget.peakHeldBytes)) MiB "
-              + "footprintBefore \(mib(footprintBefore)) MiB footprintPeak \(mib(footprintPeak)) MiB "
-              + "(+\(mib(footprintPeak - footprintBefore))) appLimit \(mib(MemoryBudget.appLimitBytes)) MiB "
-              + "refusals \(budget.refusals) seconds \(String(format: "%.1f", seconds)) frames \(record.frames.count) "
-              + "previewBytes \(record.bytes)")
-        XCTAssertLessThanOrEqual(heldPeak, budget.totalBytes, "the render stays within the one budget")
+
+        // The baseline: the editor's own bake of the same shot, in the same process, the document already in memory.
+        let editor = sampled("editor") {
+            let baker = manager.frameBaker
+            var idle = false
+            baker.onIdle = { idle = true }
+            baker.noteDocumentChanged()
+            spin(until: { idle })
+            baker.onIdle = nil
+        }
+        func line(_ name: String, _ p: (held: Int, footprint: Int, overdrafts: Int, seconds: Double)) -> String {
+            "\(name) held \(mib(p.held)) footprint \(mib(p.footprint)) overdrafts \(p.overdrafts) s \(String(format: "%.1f", p.seconds))"
+        }
+        print("SHOTPREVIEW budgetTotal \(mib(budget.totalBytes)) MiB appLimit \(mib(MemoryBudget.appLimitBytes)) MiB footprintBefore \(mib(footprintBefore)) | "
+              + line("buildSave", made) + " | " + line("headless", headless) + " | " + line("editorBake", editor)
+              + " | highWater \(mib(budget.peakHeldBytes)) refusals \(budget.refusals) frames \(record.frames.count) previewBytes \(record.bytes)")
+        XCTAssertLessThanOrEqual(headless.held, budget.totalBytes, "the headless render stays within the one budget")
     }
 }
