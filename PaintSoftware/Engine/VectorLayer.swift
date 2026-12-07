@@ -442,6 +442,15 @@ struct VectorStrokeRenderWalk {
         stamp(into: target, isEraser: stroke.composite == .erase)
         return (target.bounds, target.hit)
     }
+
+    /// **Where the stroke paints and the side of its largest dab** — the dab walk's geometry, with no pixels. A
+    /// tile walk widens its patch by the largest dab (`VectorCanvas.walkTile`), so no dab that touches the tile is
+    /// cut by the patch's edge.
+    func reach() -> (bounds: CGRect, largestDab: CGFloat) {
+        let target = BoundsDabTarget(point: nil, slop: 0)
+        stamp(into: target, isEraser: stroke.composite == .erase)
+        return (target.bounds, target.largestDab)
+    }
 }
 
 /// Retains only one preceding support, never a whole walk or a global stroke hull.
@@ -452,6 +461,8 @@ private nonisolated final class BoundsDabTarget: DabTarget {
     private var previous: Support?
     private(set) var bounds = CGRect.null
     private(set) var hit = false
+    /// The longest side of any dab's box so far.
+    private(set) var largestDab: CGFloat = 0
 
     init(point: CGPoint?, slop: CGFloat) { self.point = point; self.slop = max(0, slop) }
     func dabDiscontinuity() { previous = nil }
@@ -462,7 +473,9 @@ private nonisolated final class BoundsDabTarget: DabTarget {
 
     func stampCircle(at center: CGPoint, radius: CGFloat, color: UIColor,
                      alpha: CGFloat, hardness: CGFloat, blendMode: CGBlendMode) {
-        bounds = bounds.union(dabCircleBounds(at: center, radius: radius))
+        let dab = dabCircleBounds(at: center, radius: radius)
+        bounds = bounds.union(dab)
+        largestDab = max(largestDab, dab.width, dab.height)
         guard let point, !hit else { return }
         let capsule: StrokeGeometry.Capsule
         if case .circle(let before, let r)? = previous {
@@ -476,7 +489,9 @@ private nonisolated final class BoundsDabTarget: DabTarget {
 
     func stampImage(_ texture: BrushTextureRef, at center: CGPoint, diameter: CGFloat,
                     angle: CGFloat, color: UIColor, alpha: CGFloat, blendMode: CGBlendMode) {
-        bounds = bounds.union(dabImageBounds(at: center, diameter: diameter, angle: angle))
+        let dab = dabImageBounds(at: center, diameter: diameter, angle: angle)
+        bounds = bounds.union(dab)
+        largestDab = max(largestDab, dab.width, dab.height)
         guard let point, !hit else { return }
         let quad = dabImageQuad(at: center, diameter: diameter, angle: angle)
         let previous = self.previous
@@ -8948,37 +8963,71 @@ extension VectorCanvas {
         return VectorLeafTiles.shared.holdsEveryTile(of: leaf.revision, stamps: leaf.stamps)
     }
 
-    /// How far a stroke's ink may reach past the geometry `paintedBounds(of:)` reads — a tile walk tests a stroke
-    /// against this much more, so a skipped stroke can only be one that paints nothing in the tile. Padding costs
-    /// only a clipped draw; too little would cost a wrong pixel.
-    static let tileWalkSlack: CGFloat = 2
-
-    /// **Where each stroke of `visible` can paint**: its measured footprint, else its dab geometry widened by the
-    /// slack — what lets a tile walk skip every stroke that misses the tile.
-    fileprivate static func tileWalkBounds(_ visible: [VectorElement], known: [UUID: CGRect]) -> [UUID: CGRect] {
-        var bounds = known
+    /// **Where each stroke of `visible` paints, and its largest dab** (`VectorStrokeRenderWalk.reach`) — what lets a
+    /// tile walk skip every stroke that misses the tile and widen its patch past every dab that touches it. One
+    /// geometry walk a stroke, kept per revision by the store (`VectorLeafTiles.reaches`).
+    fileprivate static func tileWalkReach(_ visible: [VectorElement]) -> [UUID: VectorLeafTiles.Reach] {
+        var reach: [UUID: VectorLeafTiles.Reach] = [:]
         for element in visible {
-            guard case .stroke(let stroke) = element, bounds[stroke.id] == nil else { continue }
-            let painted = paintedBounds(of: [element])
-            bounds[stroke.id] = painted.isNull ? painted : painted.insetBy(dx: -tileWalkSlack, dy: -tileWalkSlack)
+            if case .stroke(let stroke) = element {
+                let walked = VectorStrokeRenderWalk(stroke).reach()
+                reach[stroke.id] = VectorLeafTiles.Reach(bounds: walked.bounds, largestDab: walked.largestDab, whole: false)
+            } else if let footprint = derivedFootprint(of: element, lowestResolution: 1) {
+                reach[element.id] = VectorLeafTiles.Reach(bounds: footprint, largestDab: 0, whole: true)
+            }
         }
-        return bounds
+        return reach
     }
 
-    /// **One level-0 tile walked** (§2.3): the display list stamped into a patch at the tile's pixels, clipped to
-    /// it, every stroke whose bounds miss it skipped. The patch's context is the whole picture's moved by whole
-    /// pixels (`PixelPatch.draw`), so every dab lands on the pixel it lands on in the whole picture.
-    fileprivate static func walkTile(_ visible: [VectorElement], bounds: [UUID: CGRect], rect: PixelRect,
-                                     quality: RenderQuality) -> Tile? {
-        guard let patch = PixelPatch(rect: rect, scale: 1) else { return nil }
-        let clip = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+    /// **One level-0 tile walked** (§2.3), the whole walk's pixels byte for byte: the display list stamped into a
+    /// patch at the tile's pixels — the whole picture's context moved by whole pixels (`PixelPatch.draw`) — every
+    /// stroke whose ink misses the patch skipped.
+    ///
+    /// **The patch is the tile widened by the largest dab that touches it**, clamped to the picture, and only the
+    /// tile is kept. CoreGraphics evaluates a radial gradient's rows from where the clip or the bitmap's edge cuts
+    /// it, so a gradient dab cut at the tile's edge comes out up to two channel steps from the same dab drawn whole
+    /// (the step the strip walk's "within two channel steps" was; MEASURED, swiftc on this Mac: a band whose edge
+    /// cuts no dab is exact, one that cuts a dab is not). Widened, every dab that reaches the tile is drawn whole,
+    /// exactly as in the whole picture, whose own edges are the canvas's. **A path fill is the same** (MEASURED there:
+    /// an ellipse whose far side the clip cuts changes two pixels at its near edge), so a fill, image, text or video
+    /// that touches the tile widens the patch to its whole box — while that box is within a tile of this one. A
+    /// larger one is drawn cut at the patch's edge and may differ from the whole picture by a channel step at a few
+    /// of its edge pixels: **the one step left, named** (VIEWPORT_RENDER §2.3).
+    fileprivate static func walkTile(_ visible: [VectorElement], reach: [UUID: VectorLeafTiles.Reach], rect: PixelRect,
+                                     canvas: (width: Int, height: Int), quality: RenderQuality) -> Tile? {
+        let tile = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+        var largest: CGFloat = 0
+        var whole = tile
+        let widest = tile.insetBy(dx: -CGFloat(Tile.side), dy: -CGFloat(Tile.side))
+        for element in visible {
+            guard let ink = reach[element.id], !ink.bounds.isNull, ink.bounds.intersects(tile) else { continue }
+            largest = max(largest, ink.largestDab)
+            // A fill's (an image's, text's) whole box, while it is within a tile of this one: past that the element
+            // is drawn cut, which is exact for most shapes and within a channel step for the rest (named above).
+            if ink.whole, widest.contains(ink.bounds.integral) { whole = whole.union(ink.bounds.integral) }
+        }
+        let margin = Int(largest.rounded(.up)) + 2
+        let minX = max(0, min(rect.x - margin, Int(whole.minX))), minY = max(0, min(rect.y - margin, Int(whole.minY)))
+        let maxX = min(canvas.width, max(rect.x + rect.width + margin, Int(whole.maxX)))
+        let maxY = min(canvas.height, max(rect.y + rect.height + margin, Int(whole.maxY)))
+        let wide = PixelRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        guard let patch = PixelPatch(rect: wide, scale: 1) else { return nil }
+        let clip = CGRect(x: wide.x, y: wide.y, width: wide.width, height: wide.height)
+        // Measured footprints are what the walk skips by: a stroke whose dabs all miss the patch.
+        let known = reach.mapValues(\.bounds)
         let drawn = patch.draw { cg in
             cg.clip(to: clip)
-            return drawLocalContent(into: cg, elements: visible, quality: quality, clippedTo: clip, known: bounds) != nil
+            return drawLocalContent(into: cg, elements: visible, quality: quality, clippedTo: clip, known: known) != nil
         }
         guard drawn else { return nil }
-        return Tile(width: rect.width, height: rect.height,
-                    bytes: [UInt8](UnsafeRawBufferPointer(start: patch.bytes, count: patch.byteCount)))
+        var bytes = [UInt8](repeating: 0, count: rect.byteCount)
+        bytes.withUnsafeMutableBytes { out in
+            for row in 0..<rect.height {
+                memcpy(out.baseAddress! + row * rect.width * 4,
+                       patch.bytes + (rect.y - wide.y + row) * patch.bytesPerRow + (rect.x - wide.x) * 4, rect.width * 4)
+            }
+        }
+        return Tile(width: rect.width, height: rect.height, bytes: bytes)
     }
 
     /// A tile's pixels as an image in the layer picture's layout, for a draw.
@@ -9008,15 +9057,18 @@ extension VectorCanvas.Frozen {
         guard !clip.isNull, !clip.isInfinite else { return nil }
         let band = PixelRect(x: Int(clip.minX), y: Int(clip.minY), width: Int(clip.width), height: Int(clip.height))
         let visible = VectorCanvas.visible(elements, suppressing: suppressed)
-        var bounds: [UUID: CGRect]?
+        var reach: [UUID: VectorLeafTiles.Reach]?
         var pieces: [(Tile, PixelRect)] = []
         for (column, row) in revision.tiles(touching: band) {
             let rect = revision.rect(column: column, row: row)
             let stamp = leaf.stamps.stamp(column: column, row: row, columns: revision.columns)
             guard let content = VectorLeafTiles.shared.tile(revision, stamp: stamp, column: column, row: row, walk: {
-                let walkBounds = bounds ?? VectorCanvas.tileWalkBounds(visible, known: known)
-                bounds = walkBounds
-                return VectorCanvas.walkTile(visible, bounds: walkBounds, rect: rect, quality: quality)
+                let strokes = reach ?? VectorLeafTiles.shared.reaches(revision, version: version) {
+                    VectorCanvas.tileWalkReach(visible)
+                }
+                reach = strokes
+                return VectorCanvas.walkTile(visible, reach: strokes, rect: rect,
+                                             canvas: (revision.width, revision.height), quality: quality)
             }) else { return nil }
             switch content {
             case .empty: continue
