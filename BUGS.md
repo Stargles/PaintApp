@@ -7,7 +7,7 @@ comments still cite.
 
 ## Scene3DSessionUITests fails about one run in two after Done (0.0 overlap) — December7
 MEASURED by the A3 worker (Debug simulator, 56–80 % idle): the test's read after Done finds 0.0 overlap with the new
-angle, 1 fail in 2 runs on origin/main `05146ec7` and 1 in 2 with A3. A2 merged with it green in two runs, so it is
+angle, 1 fail in 2 runs on origin/main `05146ec7` and 1 in 2 with A3. A2's own gate run had it green once, so it is
 A2's test (or the picture it waits for after Done), not A3's. Next: an isolated run ×5 on main; if the picture after Done
 is right on screen, the read is early (wait for the shot's picture to land, not a fixed time); if it is wrong, it is a
 product bug in the leave's render.
