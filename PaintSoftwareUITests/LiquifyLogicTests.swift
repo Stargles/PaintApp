@@ -607,23 +607,33 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertEqual(manager.history.undoStack.count, 1)
     }
 
+    /// **A second Liquify during the lift is admitted and reads the landed ink** (owner, Dec 7, LIQUIFY.md §8.4); any
+    /// other edit is still refused out loud, and the lift lands either way.
     @MainActor
     func testAnotherEditDuringTheLiftIsRefusedOutLoudAndTheLiftStillLands() throws {
         let (manager, canvas, ink, session, gate) = try heldGesture(gated: true)
         manager.commitLiquify(session)
         let profile = ToolProfile(preset: TestBrushes.hardRound, size: 50, opacity: 1)
-        XCTAssertNil(manager.beginLiquify(layerID: session.layerID, profile: profile, size: 50, seed: 8),
-                     "a new stroke never starts from a cel whose lift has not landed")
-        XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable", "the refusal is said")
+        manager.notice = nil
+        let next = try XCTUnwrap(manager.beginLiquify(layerID: session.layerID, profile: profile, size: 50, seed: 8),
+                                 "a second Liquify starts at once")
+        XCTAssertNil(next.source, "a new stroke never reads a cel whose lift has not landed")
+        XCTAssertNil(manager.notice)
         XCTAssertFalse(manager.beginCanvasEdit())
+        XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable", "any other edit's refusal is said")
         XCTAssertEqual(manager.heldLiquify?.lifting, true, "a refused edit leaves the lift alone")
         gate.signal()
-        waitForLift(manager)
-        XCTAssertEqual(manager.history.undoStack.count, 1)
-        let next = try XCTUnwrap(manager.beginLiquify(layerID: session.layerID, profile: profile, size: 50, seed: 8))
-        XCTAssertNotEqual(next.source?.elementsBefore.first?.stroke?.samples, ink.samples)
-        XCTAssertEqual(next.source?.elementsBefore.first?.stroke?.samples, canvas.elements.first?.stroke?.samples,
-                       "the next stroke starts from the landed ink")
+        let bound = NSPredicate { _, _ in manager.waitingLiquifies[next.gesture.id]?.source != nil }
+        wait(for: [XCTNSPredicateExpectation(predicate: bound, object: nil)], timeout: 20)
+        XCTAssertEqual(manager.history.undoStack.count, 1, "the lift landed")
+        let source = try XCTUnwrap(manager.waitingLiquifies[next.gesture.id]?.source)
+        XCTAssertNotEqual(source.elementsBefore.first?.stroke?.samples, ink.samples)
+        XCTAssertEqual(source.elementsBefore.first?.stroke?.samples, canvas.elements.first?.stroke?.samples,
+                       "the second Liquify starts from the landed ink")
+        XCTAssertEqual(manager.heldLiquify?.gesture, next.gesture.id, "and holds the canvas now")
+        manager.cancelLiquify(next)
+        XCTAssertNil(manager.heldLiquify)
+        XCTAssertFalse(manager.liquifyLiftPending)
     }
 
     @MainActor

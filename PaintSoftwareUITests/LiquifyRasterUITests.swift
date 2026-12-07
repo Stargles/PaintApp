@@ -209,13 +209,16 @@ final class LiquifyRasterUITests: PaintUITestCase {
         // Reads are compared as ink per probe row: a row on an anti-aliased edge's step reads that edge a pixel either
         // way from read to read (MEASURED: two identical screenshots, eight probes flipped on one row).
         let probes = liquified + stroke
-        func inkPerRow(_ read: [Bool]) -> [CGFloat: Int] {
-            Dictionary(grouping: zip(probes, read), by: { $0.0.y }).mapValues { $0.filter { $0.1 }.count }
+        // Rows keyed by patch too: the stroke's patch and the Liquify's can share a row.
+        let patchOf = Array(repeating: "liquify", count: liquified.count) + Array(repeating: "stroke", count: stroke.count)
+        func inkPerRow(_ read: [Bool]) -> [String: Int] {
+            Dictionary(grouping: zip(zip(patchOf, probes), read), by: { "\($0.0.0) y \($0.0.1.y)" })
+                .mapValues { $0.filter { $0.1 }.count }
         }
         func rowsOff(_ read: [Bool], from reference: [Bool]) -> [String] {
             let want = inkPerRow(reference)
             return inkPerRow(read).filter { abs($0.value - (want[$0.key] ?? 0)) > 2 }
-                .map { "y \($0.key): \($0.value) dark, want \(want[$0.key] ?? 0)" }.sorted()
+                .map { "\($0.key): \($0.value) dark, want \(want[$0.key] ?? 0)" }.sorted()
         }
         func settles(on reference: [Bool], within seconds: TimeInterval) -> [String] {
             var read = readScreenNow(probes).map(dark)
@@ -225,12 +228,27 @@ final class LiquifyRasterUITests: PaintUITestCase {
             }
             return rowsOff(read, from: reference)
         }
-        XCTAssertEqual(settles(on: drawn, within: 10), [], "both landed and the picture did not change")
+        // On a vector layer the lift draws the Liquify's ink crisp where the live picture was a pixel warp (owner, Dec 5:
+        // "Fine as is"), and an eraser behind a lift previews as Mode 1 where Cut leaves a capped end: one row of the
+        // Liquify's patch may change at the landing (MEASURED: 4 and 13 probes on one row). The stroke's own patch may not.
+        let off = settles(on: drawn, within: 10)
+        if vector {
+            XCTAssertEqual(off.filter { $0.hasPrefix("stroke") }, [], "both landed and the stroke's picture did not change")
+            XCTAssertLessThanOrEqual(off.count, 1, "at most one row of the Liquify redrawn crisp: \(off)")
+        } else {
+            XCTAssertEqual(off, [], "both landed and the picture did not change")
+        }
         XCTAssertFalse(app.staticTexts["canvasNotice"].exists, "nothing was refused or lost")
         attachScreenshot(XCUIScreen.main, "liquify-\(kind)-landed")
         app.buttons["sideToolbar.undoButton"].tap()
         // Undo takes the stroke: the Liquify's picture is back as it was shown before the stroke.
-        XCTAssertEqual(settles(on: shownLiquify, within: 20), [], "Undo takes the stroke, leaving the Liquify as it was shown")
+        let undone = settles(on: shownLiquify, within: 20)
+        if vector {
+            XCTAssertEqual(undone.filter { $0.hasPrefix("stroke") }, [], "Undo takes the stroke")
+            XCTAssertLessThanOrEqual(undone.count, 1, "leaving the Liquify as it was shown, but for a row drawn crisp: \(undone)")
+        } else {
+            XCTAssertEqual(undone, [], "Undo takes the stroke, leaving the Liquify as it was shown")
+        }
         attachScreenshot(XCUIScreen.main, "liquify-\(kind)-one-undo")
         app.buttons["sideToolbar.undoButton"].tap()
         restoreEventually(liquified, before)
