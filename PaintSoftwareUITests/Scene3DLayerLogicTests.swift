@@ -140,7 +140,8 @@ final class Scene3DLayerLogicTests: XCTestCase {
         let pictures = manager.scene3DPictures
         var images: [UIImage] = []
         for frame in [0, 1, 23, 47] {
-            images.append(try XCTUnwrap(await renderOffMain(try content(manager, atFrame: frame)), "frame \(frame)"))
+            let image = await renderOffMain(try content(manager, atFrame: frame))
+            images.append(try XCTUnwrap(image, "frame \(frame)"))
         }
         XCTAssertEqual(pictures.renders, 1, "a hold of 48 frames is one picture")
         XCTAssertEqual(Set(try (0..<48).map { try content(manager, atFrame: $0).identity }).count, 1)
@@ -257,7 +258,7 @@ final class Scene3DLayerLogicTests: XCTestCase {
 
     /// **A brush on a 3D layer says why it does nothing** — the catch-all notice's text (§2 ruling 2).
     func testTheBrushNoticeNamesTheWayToTrace() {
-        XCTAssertEqual(CanvasNotice.Kind.scene3DNotDrawable.message,
+        XCTAssertEqual(CanvasNotice(.scene3DNotDrawable).message,
                        "3D layers can't be drawn on — add a layer above to trace.")
     }
 }
