@@ -3102,6 +3102,23 @@ before a bake yields to an answer — one warm strip of the 10-strip plan took 6
 ≤ 50 ms on the iPad 9 (the 80-strip plan's 107–160 ms already broke it). If the device shows it, the fix is a
 checkpoint between a strip's chunks, not shorter strips.
 
+**The yield change (Dec 7) — built, pinned, and the one-tap bar not met.** A bake now parks between **chunks** as well
+as strips (`ChunkedCompositor.Run.composite`, SCHEDULER rule 3), so the 10-strip plan keeps its composite count and
+the longest stretch an answer waits on is one chunk, not one strip. Pinned by count:
+`BakeStripWalkLogicTests.testABakeYieldsBetweenEveryChunkOfATallStrip` (later work runs at most 1 composite between
+checkpoints; 4 without the change, MEASURED red) via `Scheduler.checkpointsPassed` and
+`CompositeProbe.longestLaterRunWithoutCheckpoint()`. Debug gate, 15 classes: 418/418, static 418.
+**HideScene, one Release pair (base, branch, base, branch; idle at start → end, swap 10.4–12.4 GB): fails the bar.**
+Edits never shown within the test's wait — base 0 (33 → 14 % idle) and 1, plus one wrong picture (18 → 0 %); branch
+**8** (31 → 8 %) and **5** (0 → 26 %). hide-layer shown 8.74 / 9.03 s base, 4.38 s / never branch; effect-off
+23.50 s / never base, never / 26.41 s branch. **Not attributable on this Mac:** HideScene in **Debug** fails on base too
+(4 never at 29 % idle — hide-layer, hide-grade, redo-hide, effect-off), the branch with the chunk park also 4 (17 %),
+the branch without it 8 (12 %); the first round's Release branch, before the park and on an older main, had none
+beyond effect-off. `sample` of the stalled Debug app (13 samples): the bake is never parked — it walks whole heavy
+layers into its strips (`rasterizeUncached → Frozen.draw`, 39.1 item 6) — and no answer job is on any thread, so
+"never shown" is the bake not landing the frame, not an answer held behind it. **Do not install on this evidence**;
+the deciding run is base vs branch on the iPad (`tools/ab-ipad`) or a quiet Mac.
+
 ## 40. A one-tap stack edit on a Test1-sized scene — TODO 190 (2026-12-06)
 
 `HideSceneUITests`: 5000², the current frame's four leaves (the active red band, a vector layer graded HSV over its own

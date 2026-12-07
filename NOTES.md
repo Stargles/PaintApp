@@ -1,46 +1,45 @@
-# NOTES — TODO 192 wins 1–2, yield follow-up (worker hand-off; delete before merge)
+# NOTES — TODO 192 wins 1–2 + yield change (worker hand-off; delete before merge)
 
 ## 1. Goal and done-bar
-Orchestrator, Dec 7: make the bake yield to an answer at least as often as base whatever the strip height, keep the
-composite-count win; logic test pins the yield bound; Debug gate on touched classes + the test; ONE Release HideScene
-pair (base, branch, base, branch) with idle + swap; bar = wrong 0 and branch hide-layer / effect-off no slower than base
-within noise. Then §39.5 + TODO 192, rebase, dup-id `[]`, report. Do not merge. Content dedup stays unbuilt.
+Orchestrator, Dec 7: the bake yields to an answer at least as often as base whatever the strip height, keeping the
+composite-count win; logic test pins it; Debug gate; ONE Release HideScene pair (base, branch, base, branch) with idle
+and swap; bar = wrong 0 and branch hide-layer / effect-off no slower than base within noise. Then §39.5 + TODO 192,
+rebase, dup-id `[]`, report. Do not merge. Content dedup on disk stays unbuilt.
 
 ## 2. State
-- Branch `tmp/dec6-bakewins` @ `858345b9` (yield change committed) on origin/main `0644f9b3`. Base worktree
-  `~/PaintWork/PaintApp-dec6-bakewins-base` detached at `0644f9b3`, Release built (`build/DerivedData`).
-- Simulator `dec6-bakewins` = `~/PaintWork/dec6-bakewins-evidence/udid` (BB3234C2-…). Delete at the end.
-- Yield change: `ChunkedCompositor.Run.composite` parks (`Scheduler.parkWhileOutranked`) before every chunk and ink
-  pass for `.later`; `Scheduler.checkpointsPassed`; `CompositeProbe.longestLaterRunWithoutCheckpoint()`;
-  `BakeStripWalkLogicTests.testABakeYieldsBetweenEveryChunkOfATallStrip`; bench prints both.
-- Debug gate (15 classes): **418/418 executed = static 418, all green**. Mutation (no chunk parks) → yield test red (4 vs 1).
-- Release HideScene pair (evidence `hide-*-a/b.log`): **FAILS the bar** — branch runs had 8 and 5 edits "never" shown;
-  base had 1 (effect-off, fails on both sides) + 1 wrong. In branch-a `r1last` froze from show-layer on: no answer landed.
-- Running now: Debug HideScene on the branch with `sample` of the app every 30 s → `evidence/samples/s*.txt`,
-  log `evidence/hide-debug.log`.
+- Branch `tmp/dec6-bakewins` (see `git log origin/main..HEAD`): win 1, win 2, test/bench fixes, the yield change
+  (`858345b9`), §39.5/TODO 192 as measured. Base worktree `~/PaintWork/PaintApp-dec6-bakewins-base` detached at
+  `0644f9b3` with **Release (`build/DerivedData`) and Debug (`build/DerivedData-debug`) builds** — kept on purpose
+  (35–42 min each to rebuild). Branch has both builds too (Release predates nothing since `858345b9`; docs only after).
+- Simulator `dec6-bakewins` UDID in `~/PaintWork/dec6-bakewins-evidence/udid` — kept for the next run. Evidence folder
+  holds `hide-{base,branch}-{a,b}.log` (Release pair), `hide-debug*.log` (Debug runs), `samples/` (stalled-app samples),
+  `hide-pair.sh`, `logic-debug.sh`, `logic-debug-base.sh`. Delete all three when the item closes.
+- Debug gate 15 classes: 418/418 (static 418). Mutation (no chunk park) → yield test red (4 vs 1).
+- **Release HideScene pair fails the bar** (never-shown edits: base 0 and 1 + one wrong; branch 8 and 5).
 
 ## 3. Decisions and why
-- Checkpoint between chunks, not shorter strips: shorter strips re-buy the per-chunk fixed price win 1 removed.
+- Park between chunks, not shorter strips (shorter strips re-buy the per-chunk fixed price win 1 removed).
+- Stopped instead of fixing: no run on this Mac separates branch from base (see §5), and AGENTS.md "no fix without
+  the failure" — an inferred cause is not a licence to add code.
 
 ## 4. Dead ends
-- The chunk checkpoint as built (858345b9): answers stall in Release HideScene (above). Must not ship as is.
+- Hypothesis "the parked bake holds what the answer needs" — refuted by `sample`: the bake is never parked in the
+  stall; it walks heavy layers into strips; no answer job is on any thread.
 
 ## 5. Live hypotheses / open problems
-- **Refuted: the park is not the stall.** Debug HideScene with the park (16.6 % idle): hide-layer, hide-grade,
-  redo-hide, reorder never shown. `sample` every 30 s (13 samples): the bake is never parked — it is walking whole
-  heavy layers inside strips (`rasterizeUncached → Frozen.draw`, and `VectorCanvas.rasterize` under `withPeak` on
-  `parallelMap` lanes; a nested `concurrentPerform` waits on a dispatch_once lock); no answer job is on any thread;
-  main is in `LayerContentsCensus`. **Control without the park (12.2 % idle): worse** — every edit but the undos
-  never shown, `r1last` frozen at `frame_read,0,38` from step 2.
-- Open: is it wins 1–2 or Debug + load? Running a base Debug HideScene control (`evidence/hide-debug-base.log`).
-  Leads if it is the wins: win 1 sizes strips to all of `roomForLaterWork`, so the bake's working set + standing
-  memos may leave an answer no room (r1last frozen = no answer lands); strips whose memo does not fit walk the
-  layer into every strip (39.1 item 6) — 10 tall strips × a 2.5 s heavy walk.
+- Debug HideScene never-shown counts: base 4 (29 % idle), branch+park 4 (17 %), branch without park 8 (12 %) →
+  Debug fails on base too; the park does not make it worse. Release round 1 (no park, older main): branch clean.
+  Release round 2 (park, main `0644f9b3`): branch 8 and 5 vs base 0 and 1 at similar load. Unattributed.
+- Lead: win 1 sizes strips to all of `roomForLaterWork`; a strip whose layer memo does not fit walks the layer into
+  every strip (§39.1 item 6) — the samples show exactly that walk; if the bigger strip budget evicts or blocks the
+  memos the old small budget let stand, every tall strip re-walks 2.5 s layers and the frame lands late.
+  Test: count `WalkProbe` walks per baked frame in a HideScene-like logic fixture, base budget vs win 1 budget.
 
 ## 6. Gotchas
-- Release builds take 35–65 min on this Mac now (buildlock gives Release and Debug separate slots since 44f4fbd6).
-- `wait $P` after a deadline loop defeats the cap — don't.
+- Release builds 35–65 min, Debug full 42 min on this Mac today; buildlock gives Release and Debug separate slots.
+- `wait $P` after a deadline loop defeats the 45-min cap — exit instead.
+- HideScene in Debug is not a discriminator here (base fails too).
 
 ## 7. Next step
-Read `evidence/samples/s*.txt` for threads in `parkWhileOutranked` and the answer job's stack; fix the wait at its
-root (or revert the park), Debug gate, then one Release HideScene pair via `tools/simlock.sh bash evidence/hide-pair.sh`.
+Decide with the orchestrator: (a) base vs branch HideScene on the iPad (`tools/ab-ipad`, docs/DEVICE.md), or (b) the
+walk-count logic test in §5 first: `tools/simlock.sh ~/PaintWork/dec6-bakewins-evidence/logic-debug.sh <label> <Class>`.
