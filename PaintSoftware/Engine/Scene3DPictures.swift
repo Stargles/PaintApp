@@ -131,7 +131,7 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
         self.store = TileStore(budget: budget, files: files, diskLimit: diskLimit, ledger: ledger, name: "Scene3DPictures")
         // Q13 (owner, Dec 6): pictures are redrawn on open — nothing a previous launch wrote is read. `files` starts
         // empty: the document's table spills into a folder of its own (`folder(in:)`), and what earlier tables left
-        // is swept off main (`sweep(_:keeping:)`). Clearing here put a disk delete on main at the first 3D mint.
+        // is swept off main. Clearing here put a disk delete on main at the first 3D mint.
     }
 
     /// Renders since this table was made — what the trigger tests count (§10 A1: one render a hold).
