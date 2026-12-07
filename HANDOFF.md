@@ -29,9 +29,15 @@ install.** Liquify's playcheck was red under load (HSV re-bake 56.6 s against a 
 **Workers running (Agent tool subagents; each writes NOTES.md in its worktree if cut off):**
 - TODO 190, `tmp/dec6-pair`: fixing effect-off minting 2–3 pairs (walks 6 > 4). The branch beats main on every shown time.
   Merge when HideScene holds the bound every run.
-- TODO 192 bake wins, `tmp/dec6-bakewins` (858345b9): the bake now yields between chunks, so tall strips no longer delay
-  answers. Merge only when HideScene's hide-layer and effect-off are no slower than base. Its Release build ran ~1 h; the
-  worker's cache lapsed.
+- TODO 192 bake wins, `tmp/dec6-bakewins` (57ae0cd1): NOT mergeable.
+  - Built: the bake yields at every chunk; a test pins it, and its mutation is red.
+  - What fails: HideScene's one-tap edits are worse on the branch, with 5–8 never-shown edits against 0–1 on base,
+    under load.
+  - Lead: win 1 hands the strips all of `roomForLaterWork`, so the layer memos don't stand and each strip re-walks the
+    layer (§39.1 item 6). `sample` showed the bake walking, not parked.
+  - **Next:** a walk-count logic test, which is load-independent. Prove or kill the lead, fix it, then do one quiet A/B
+    on the iPad.
+  - NOTES.md, the base worktree, simulator BB3234C2 and ~/PaintWork/dec6-bakewins-evidence are kept for the successor.
 - Liquify L7 **merged** (fa7cb638): vector strokes, vector eraser and a second Liquify allowed during the lift. The lift
   copies only its tiles (5000² warm 43–50 ms vs 68–112 before; 5000²/2048² ≈ 1). The warp engine is warmed at launch
   (first lift 82–106 ms vs up to 1 s). No fast tier yet covers F3, F4a, Liquify L4–L7: run one before any install.
