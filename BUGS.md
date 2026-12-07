@@ -5,6 +5,19 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## On the iPad, UI classes through tools/ipad-test.sh die at the .tests app's launch — December7
+MEASURED (batch 5, Release, `HideSceneUITests`, the iPad 9 awake and trusted, the owner's app 1.0.43 / 3477 unchanged
+before and after every run): at 05146ec7 and 916effab alike the runner starts, installs `Starg.PaintSoftware.tests`,
+logs `Launch Starg.PaintSoftware.tests`, and fails 0.2–1 s later with *"Failed to get launch progress … the process
+identifier of the launched application could not be determined. It may have already terminated."* No PaintSoftware
+crash log on the iPad that day. **Proved, Mac side only:** the built app's id is `.tests`, the runner's
+`.xctrunner`, the `.xctestrun`'s `UITargetAppPath` is that app and names no `Starg.PaintSoftware`; no UI test names the
+owner's id (`XCUIApplication(bundleIdentifier:)` is used only for springboard and the runner); the owner's id appears in
+the logs only in an installer error listing installed apps. So the owner's app was never launched. Also seen: a free
+developer profile holds three apps (his, a WDA runner and ours filled it; installs then fail, MIInstallerErrorDomain 13).
+Open: why the `.tests` app dies before its pid is read (no UI class had run through the script before; logic classes
+never launch the app). Next: look at it with the owner at the iPad, never by launching apps with `devicectl`.
+
 ## Scene3DSessionUITests fails about one run in two after Done (0.0 overlap) — December7
 MEASURED by the A3 worker (Debug simulator, 56–80 % idle): the test's read after Done finds 0.0 overlap with the new
 angle, 1 fail in 2 runs on origin/main `05146ec7` and 1 in 2 with A3. A2's own gate run had it green once, so it is

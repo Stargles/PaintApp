@@ -205,6 +205,7 @@ tools/ipad-test.sh            # no selector: the whole fast tier, Release (the d
   Prints the xcresult counts (and the static `func test` count for the fast tier or whole-class selectors), failures and wall time. Result and
   log: `build/ipad-test/` in your tree, replaced every run. Exit 0 green, 1 build/test failure, 2 locked or unavailable
   (at once, no retry), 3 owner's app changed, 75 iPad-lock timeout (`IPADLOCK_TIMEOUT`).
+- **UI classes do not run there yet (Dec 7):** with `IPADTEST_ALLOW_UI=1` the `.tests` app dies at launch (BUGS.md).
 - **What it cannot do:** UI classes are refused unless `IPADTEST_ALLOW_UI=1` (some write to the iPad's shared Photos
   library, which is his); no parallel clones; a lock screen mid-run fails the run (exit 2) — keep it awake. Timing
   assertions are A13 numbers, not the simulator's. It does not replace the install gate (`tools/playcheck.sh`).
