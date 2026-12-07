@@ -7,11 +7,17 @@ load-independent). Then BUGS/TODO 190/PERFORMANCE §40, delete NOTES, rebase, du
 Do NOT merge.
 
 ## 2. State
-- Fix committed: 50e9c8a5 (LivePairAtRest extracted, rule unchanged, 2 tests — RED: 33 run, 31 passed, the 2 new failed,
-  `s2/dtest-red.log`), 7d382d63 (the fix). Running: `s2/final.sh` (Debug + Release builds, then the 8-class Debug gate
-  `s2/fgate.*`, then HideScene Release ×3 `s2/fhide-r{1,2,3}.*`; progress in `s2/final.idle`).
-- Simulator "dec6-pair2" B9379C0E-9A3E-4BFD-9D84-83456BC4D9FB (mine; `s2/udid`; delete at end).
-- Gate static count: 142 (109 earlier + SandwichPresentationLogicTests 33).
+- Fix committed: 50e9c8a5 (LivePairAtRest extracted, rule unchanged, 2 tests: RED, 33 run, 31 passed, the 2 new
+  failed on exactly the loop case, `s2/dtest-red.log`), 7d382d63 (the fix). **Green not yet seen.**
+- **Still running when I stopped (23:05, the 45-min wait cap):** `s2/final.sh`, PIDs 16318/16319, started 22:15. It
+  builds Debug + Release (both still compiling or queued for a build slot at 23:05: five other xcodebuilds on the Mac),
+  then runs the 8-class Debug gate (`s2/fgate.log`, `fgate.summary`) and then HideScene Release ×3 (`s2/fhide-r{1,2,3}.*`).
+  Progress and idle are in `s2/final.idle`, and `FINALDONE` marks its end. It has no tree edits in flight: read its
+  results rather than re-running. If it is dead, rerun `~/PaintWork/dec6-pair-evidence/s2/final.sh` (all paths absolute).
+- Simulator "dec6-pair2" B9379C0E-9A3E-4BFD-9D84-83456BC4D9FB (mine; `s2/udid`). final.sh uses it, so delete it only
+  after FINALDONE.
+- Gate static count: 142 (109 earlier + SandwichPresentationLogicTests 33). The docs (BUGS, TODO 190, PERFORMANCE §40)
+  are NOT yet updated for the fix.
 
 ## 3. Decisions and why
 - Root cause (traced, `s2/tracelog-t2.txt` 21:57:57): effect-off's pair landed at rest under the frame's previous
@@ -33,5 +39,9 @@ Do NOT merge.
 - Build slots can be held by other sessions for 30 min; that's queueing, not a hang.
 
 ## 7. Next step
-Read `s2/final.idle`; the gate's count must be 142 total; check `HIDESCENE effect-off` walks/rebuilds in each fhide run.
-Then the docs (BUGS: delete "Effect-off asks…"; TODO 190 state; PERFORMANCE §40 the fix line), delete NOTES, rebase, dup-id.
+When `s2/final.idle` shows FINALDONE: `fgate.summary` must read 142 total with no failures (or only the two known
+environmental ones, each passed alone before). In every `fhide-r*.log`, the `HIDESCENE effect-off` line needs
+`wrong 0` and pair walks ≤ 4 (walks field index 2, after minus before), and the test must pass. If all of that holds:
+in BUGS delete "Effect-off asks two or three live pairs…"; in TODO 190 replace "Blocking the merge" with the fix
+(7d382d63); add one line to PERFORMANCE §40 after the "b2 failed" sentence. Then delete NOTES.md, the simulator and
+`s2` except the logs the docs cite, rebase, run the dup-id check, and report.
