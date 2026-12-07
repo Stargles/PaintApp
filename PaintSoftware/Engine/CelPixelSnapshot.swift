@@ -102,19 +102,19 @@ struct CelPixelSnapshot {
         }
         guard !moved.isEmpty else { return .unchanged }
         guard !isCancelled() else { return .cancelled }
-        let tiles = moved.map { ($0.rect, $0.bytes) }
+        let pieces = moved.map { ($0.rect, $0.bytes) }
         switch (raster, baked) {
         case (let raster?, nil):
-            return Self.moved(raster.writing(tiles)) { .moved(raster: $0, baked: nil) }
+            return Self.moved(raster.writing(pieces)) { .moved(raster: $0, baked: nil) }
         case (nil, let baked?):
-            return Self.moved(baked.writing(tiles)) { .moved(raster: nil, baked: $0) }
+            return Self.moved(baked.writing(pieces)) { .moved(raster: nil, baked: $0) }
         case (.some, .some):
             // **Both tiers: a raster cel whose shape is still adjustable.** At rest a raster cel's content is in its
             // raster tier alone, or the eraser cannot reach it (`registerUndoableCelChange`'s rule), so the lift lands
             // the two flattened into one — the one lift that pays a pass over the canvas, and a transient state.
             let whole = render(in: canvas)
             guard case .success(let surface) = whole else { return Self.outcome(of: whole) }
-            return Self.moved(RasterSource.writing(tiles, into: surface, size: size)) { .moved(raster: $0, baked: nil) }
+            return Self.moved(RasterSource.writing(pieces, into: surface, size: size)) { .moved(raster: $0, baked: nil) }
         case (nil, nil):
             return .failed
         }

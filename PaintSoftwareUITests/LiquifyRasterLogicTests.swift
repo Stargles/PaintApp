@@ -434,7 +434,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertNotNil(session.placement.ink, "PREMISE: the layer is posed")
         let live = try XCTUnwrap(session.live)
         XCTAssertEqual(live.region, CGRect(origin: .zero, size: size))
-        let picture = try XCTUnwrap(session.touchDownPicture(for: live))
+        let picture = try XCTUnwrap(session.touchDownPicture(for: live, from: XCTUnwrap(session.source)))
         let expected = try bytes(unchanged)
         XCTAssertEqual(picture.count, expected.count)
         let worst = zip(picture, expected).map { abs(Int($0) - Int($1)) }.max() ?? 0

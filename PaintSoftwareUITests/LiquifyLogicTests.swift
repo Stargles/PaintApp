@@ -540,7 +540,7 @@ final class LiquifyLogicTests: XCTestCase {
             let sample = VectorSample(point: point)
             session.samples.append(sample)
             walk.stamp(to: sample, into: collector, brush: session.gesture.brush, color: .white, brushSize: session.gesture.size)
-            session.include(collector.drain(), canvasSize: CGSize(width: 64, height: 64))
+            session.include(collector.drain())
             manager.holdLiquify(&session)
         }
     }
@@ -621,8 +621,8 @@ final class LiquifyLogicTests: XCTestCase {
         waitForLift(manager)
         XCTAssertEqual(manager.history.undoStack.count, 1)
         let next = try XCTUnwrap(manager.beginLiquify(layerID: session.layerID, profile: profile, size: 50, seed: 8))
-        XCTAssertNotEqual(next.elementsBefore.first?.stroke?.samples, ink.samples)
-        XCTAssertEqual(next.elementsBefore.first?.stroke?.samples, canvas.elements.first?.stroke?.samples,
+        XCTAssertNotEqual(next.source?.elementsBefore.first?.stroke?.samples, ink.samples)
+        XCTAssertEqual(next.source?.elementsBefore.first?.stroke?.samples, canvas.elements.first?.stroke?.samples,
                        "the next stroke starts from the landed ink")
     }
 

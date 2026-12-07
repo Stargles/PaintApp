@@ -157,7 +157,7 @@ Deleted when this lands (whole, per "remove cleanly"): `LiquifyField.inverseSolu
 | each display frame while down | drain samples → brush walk → new dabs; GPU: `liquifyDabs` on the live map, `warpThroughMap` over the new dabs' dirty rect into the live picture; vector: apply the new dabs forward to the touched points, re-render the changed strokes; hand the finished picture to `CanvasPresenter` | the live-ink lane (`StrokeScratch.renderQueue` today, R0 feed per SCHEDULER_DESIGN.md §1), off main | ≤ 1 frame behind the pen; if a frame's work is late the next frame **coalesces** all pending dabs into one encode (dabs accumulate, so none is dropped) |
 | lift | full-resolution replay: per 512² tile, the dabs whose boxes touch it (today's 64-px bins), build the map tile, resample from the original, write the tile; vector: apply the whole gesture to the original points once (the live points are discarded, not committed, so the saved result is exact); recipe cel: append the deformation and evaluate once | R1 job, tiles across cores/GPU, checkpoint per tile | firm ≤ 100 ms on the iPad 9 at 5000² for an ordinary stroke (see §6); late shows the live picture meanwhile (rule 10), never a freeze |
 | Undo / tool switch during the lift's job | **as built (§8.3):** Undo takes the stroke back, or waits behind strokes drawn since; a tool switch passes | R1 order | main never resolves the procedure (`settlePending` deleted) |
-| a raster stroke before the lift lands | **owner, Dec 6 (§8.3):** drawn at once, lands after the lift; any other edit is refused out loud | main records; the write waits in order | never refused, main never waits |
+| a stroke or a second Liquify before the lift lands | **owner, Dec 6 / Dec 7 (§8.3, §8.4):** raster or vector, brush or eraser, or another Liquify — drawn at once, lands after the lift; any other edit is refused out loud | main records; the write waits in order | never refused, main never waits |
 
 **In-betweens.** At touch-down the recipe is evaluated once *without* the new gesture (R1); the live preview applies
 the live field to that evaluated ink in shown space. The lift appends the gesture to the recipe and evaluates once.
@@ -312,8 +312,8 @@ must merge first; L5 needs nothing else and can go any time.
     `finishWhenPresented`/`didPresent` commit driving.
 - **Edit boundaries while a Liquify is held or lifting (ruling; amended Dec 6, §8.3).** Main never waits for the lift.
   **Undo** takes the Liquify back and the press is spent (the fill's rule, `takeBackDrawingFill`); its late answer cannot
-  land. A raster stroke is drawn at once and lands after the lift (§8.3); **every other edit** — a vector stroke, a
-  second Liquify, a video insert — is **refused out loud** (`.drawingSourceUnavailable`) and the lift still lands;
+  land. A stroke (raster or vector) or a second Liquify is drawn at once and lands after the lift (§8.3, §8.4);
+  **every other edit** — a video insert, a fill — is **refused out loud** (`.drawingSourceUnavailable`) and the lift still lands;
   nothing is lost silently. **A save waits instead** (`whenLiquifyEnds`, used by `ContentView.saveIfNeeded` under a background task): the app going to
   the background mid-lift saves once the lift lands, with the stroke and every edit before it. A refused save would
   have leaned on the autosave timer, which suspension can outrun.
@@ -383,8 +383,7 @@ must merge first; L5 needs nothing else and can go any time.
     `StrokeCanvasView.punchHeldEdit`). An eraser shows its removal against the live picture during the lift
     (`CanvasView.eraserBackdrop`; a posed layer keeps the cel's picture) and against the lifted one once it lands
     (`StrokeScratch.rebase`).
-  - **Not covered (refused out loud as before):** a stroke on a vector layer (its geometry registers at pen-up, and a
-    cutting eraser writes during the drag), and a second Liquify (its source is the first one's lifted pixels).
+  - Vector strokes and a second Liquify: §8.4 (owner, Dec 7).
   - UI tests hold the lift with `-uiTestHoldLiquifyLift <seconds>` (simulator only), and compare reads as ink per probe
     row: a probe row on an anti-aliased edge's step reads that edge a pixel either way from read to read (MEASURED: two
     identical screenshots, eight probes flipped on one row).

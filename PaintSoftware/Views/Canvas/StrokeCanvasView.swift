@@ -2973,7 +2973,7 @@ final class StrokeCanvasView: CanvasPlaneView {
 
         if let celID = inBetweenCelID {
             // An in-between's edit registers its own step: behind a lift it is recorded after the lift's.
-            let record = { [weak self] in
+            let record: () -> Void = { [weak self] in
                 for run in sampleRuns where !run.isEmpty { self?.recordLocalEdit(forCel: celID, samples: run) }
             }
             if canvasManager?.landAfterLiquify(record) != true { record() }
@@ -3058,7 +3058,7 @@ final class StrokeCanvasView: CanvasPlaneView {
             // Behind a Liquify lift on another cel the step is registered after the lift's, in the artist's order.
             let after = vectorCanvas.elements, label: HistoryActionLabel = strokeTool == .eraser ? .erase : .brushStroke
             let damage = vectorGestureDamage
-            let register = { [weak self] in
+            let register: () -> Void = { [weak self] in
                 self?.registerVectorUndo(canvas: vectorCanvas, from: before, to: after, layerID: layerID, celID: celID,
                                          label: label, damage: damage)
             }
@@ -3352,7 +3352,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         Self.lastVectorGestureTrace = "\(vectorScratchRole.traceName),\(livePreviewFrames),\(gestureBaseRenders),"
             + "\(gestureRegressions),\(Int(gestureRingDiameter.rounded()))"
         waitingStrokes += 1
-        let land = { [weak self, weak manager] in
+        let land: () -> Void = { [weak self, weak manager] in
             guard let self else { return }
             self.waitingStrokes -= 1
             let changed = manager.map { write(self, $0) } ?? []

@@ -143,18 +143,18 @@ final class LiquifyRasterUITests: PaintUITestCase {
         XCTAssertFalse(app.staticTexts["canvasNotice"].exists, "the second Liquify is not refused")
         attachScreenshot(XCUIScreen.main, "liquify-second-during-lift")
         func inked(_ points: [CGPoint]) -> Int { readScreenNow(points).filter(dark).count }
-        let landed = NSPredicate { _, _ in self.inked(first) > 3 && self.inked(second) > 3 }
+        let landed = NSPredicate { _, _ in inked(first) > 3 && inked(second) > 3 }
         wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 2 * hold + 20)
         // The second's lift is held as long as the first's: wait it out before reading what landed.
         Thread.sleep(forTimeInterval: max(0, 2 * hold + 1 - Date().timeIntervalSince(lifted)))
         XCTAssertFalse(app.staticTexts["canvasNotice"].exists, "nothing was refused or lost")
         attachScreenshot(XCUIScreen.main, "liquify-second-landed")
         app.buttons["sideToolbar.undoButton"].tap()
-        let secondUndone = NSPredicate { _, _ in self.inked(second) == 0 && self.inked(first) > 3 }
+        let secondUndone = NSPredicate { _, _ in inked(second) == 0 && inked(first) > 3 }
         wait(for: [XCTNSPredicateExpectation(predicate: secondUndone, object: nil)], timeout: 20)
         attachScreenshot(XCUIScreen.main, "liquify-second-one-undo")
         app.buttons["sideToolbar.undoButton"].tap()
-        let firstUndone = NSPredicate { _, _ in self.inked(first + second) == 0 }
+        let firstUndone = NSPredicate { _, _ in inked(first + second) == 0 }
         wait(for: [XCTNSPredicateExpectation(predicate: firstUndone, object: nil)], timeout: 20)
     }
 

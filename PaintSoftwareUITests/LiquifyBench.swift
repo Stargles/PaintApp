@@ -209,7 +209,7 @@ final class LiquifyBench: XCTestCase {
                     let walkStart = CACurrentMediaTime()
                     session.samples.append(sample)
                     walk.stamp(to: sample, into: collector, brush: profile.preset, color: .white, brushSize: 300)
-                    session.include(collector.drain(), canvasSize: size)
+                    session.include(collector.drain())
                     let start = CACurrentMediaTime()
                     manager.holdLiquify(&session)
                     mainMs.append((CACurrentMediaTime() - start) * 1000)
@@ -217,7 +217,7 @@ final class LiquifyBench: XCTestCase {
                     RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
                 }
                 walk.finish(into: collector, brush: profile.preset, color: .white, brushSize: 300)
-                session.include(collector.drain(), canvasSize: size)
+                session.include(collector.drain())
                 manager.holdLiquify(&session)
                 let caughtUp = NSPredicate { _, _ in live.appliedCount == session.field.steps.count }
                 wait(for: [XCTNSPredicateExpectation(predicate: caughtUp, object: nil)], timeout: 30)
