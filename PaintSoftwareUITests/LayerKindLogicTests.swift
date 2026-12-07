@@ -167,7 +167,7 @@ final class LayerKindLogicTests: XCTestCase {
     /// compared with itself.
     func testANewLayerIsNamedByItsKindsWordAndCountsOnItsOwn() {
         let expected: [LayerKind: String] = [.raster: "Raster 1", .vector: "Layer 1",
-                                             .value: "Value 1", .transform: "Transform 1"]
+                                             .value: "Value 1", .transform: "Transform 1", .scene3D: "3D 1"]
         for kind in LayerKind.allCases {
             let m = manager(with: kind)
             XCTAssertEqual(m.layers[m.currentLayerIndex].name, expected[kind], "the first \(kind) layer of a document")

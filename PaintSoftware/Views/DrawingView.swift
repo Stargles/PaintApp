@@ -850,7 +850,7 @@ struct DrawingView: View {
             for folder in canvasManager.ancestorFolders(ofLayer: index) where !folder.isVisible {
                 canvasManager.toggleFolderVisibility(folder.id)
             }
-        case .noDrawingSurface, .nodeInputLimit, .historyUndo, .historyRedo, .nothingToPick, .nothingPaintedThere, .nothingEnclosed,
+        case .noDrawingSurface, .scene3DNotDrawable, .nodeInputLimit, .historyUndo, .historyRedo, .nothingToPick, .nothingPaintedThere, .nothingEnclosed,
              .nothingWhollyInside, .nothingToSubtractFrom, .nothingTappedToSubtractFrom, .cannotMoveDerivedFrame, .cannotLiquifyDerivedFrame, .cannotEditDerivedSelection, .editShownOnRelease,
              .onlyPartOfAnAnimationGroup,
              .animationGroupNotAlone, .saveFailed, .resizeRefused, .flipRefused, .resizeResampled,
