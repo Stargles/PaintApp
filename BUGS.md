@@ -10,10 +10,13 @@ MEASURED Dec 6 (Puppet P5 bench, Release, iPad 9 sim, 5000², Mac loaded): raste
 vector commit re-map 14–16 ms. Older than the scheduler; breaks SCHEDULER.md rule 1. Next: move each onto its lane as
 Liquify's lift moved (`whenHeldEditsLand`), timed in the sweep (in flight: `tmp/dec7-movelift`).
 
-## PerfBaselineTests' gallery-leave test sees the cel walk on one thread under load — December6
+## PerfBaselineTests: two machine-load flakes in the Release fast tier — December6–7
 `testWhatLeavingToTheGalleryCosts` asserts `encodeThreads > 1`; the Dec 6 Release fast tier (main `1cb8f3a6`) saw 1 at
 0.1 % idle (its only failure); passed twice alone. `concurrentPerform` keeps every iteration on the caller when no core
 is free: the assertion measures the machine. Next: assert the walk *may* fan out, or make the count a perf figure.
+`testCompositeCostGrowsRoughlyLinearlyWithLayerCount` (4× layers < 12× cost): the Dec 7 batch (main `83f96f04`, ~50 %
+idle, fast tier 6152/6157) measured 14.9×; alone twice it passed at 2.79× (5.8 % idle) and 1.43× (52 % idle). A ratio of
+two wall-clock timings under clone load. Next: time each size warm and take the minimum of several samples.
 
 ## A frame's bake on a Test1-sized scene fails a dozen times before it lands — December6
 `HideSceneUITests`' 5000² scene (Release, Mac sim; `~/PaintWork/dec5-hide-evidence/run7.t`): frame 2's R3 bake composite
