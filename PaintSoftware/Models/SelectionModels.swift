@@ -1339,12 +1339,6 @@ extension CanvasManager {
             moveLiftLane.request { [weak self] in
                 guard self?.moveLift?.cancel === cancel else { return nil }
                 return {
-                    #if targetEnvironment(simulator)
-                    // UI tests only (`-uiTestHoldMoveLift <seconds>`): the lift waits on its own lane, so a test can
-                    // act while it computes, as an artist does on a large canvas.
-                    let hold = UserDefaults.standard.double(forKey: "uiTestHoldMoveLift")
-                    if hold > 0 { Thread.sleep(forTimeInterval: hold) }
-                    #endif
                     let cut = cancel.isCancelled ? nil
                         : Self.cutMoveLift(stored: stored, shown: shownCel, pose: pose, selected: selected,
                                            canvasSize: canvasSize, residency: residency)

@@ -1305,12 +1305,14 @@ split here happens exactly once.
     the landings swap pointers. **The lift** (`MoveLift`) writes nothing, so the box comes up when it lands, and anything
     started meanwhile — an edit, a tool or layer switch, a second press of Move, Undo — drops it (rule 4). **The
     set-down** (`MoveSetDown`) keeps hole and piece up until it lands (rule 10; the box is inert meanwhile) and follows
-    the Liquify lift's rules (LIQUIFY.md §8.3): a tool switch passes, a raster stroke is drawn at once and lands after
-    (`landAfterMoveSetDown`), any other edit is refused out loud, a save waits (`whenHeldEditsLand`), and **Undo takes
+    the Liquify lift's rules (LIQUIFY.md §8.3): a tool switch passes — the eyedropper too, and on the very press that
+    starts the set-down (`commitEditsInFlight`) — a raster stroke is drawn at once and lands after
+    (`landAfterMoveSetDown`), a vector-layer stroke is written at once and its undo step follows the Move's, any other
+    edit is refused out loud (deleting the layer it goes down on included), a save waits (`whenHeldEditsLand`), and **Undo takes
     the whole Move back** — the set-down is the Move's one step (§5.10), so its Undo is the cel as before the lift. A
     target cel changed under it keeps the piece floating and says so. **Puppet's vector commit** writes the lists and
     the rebased lift its settling job made (`PuppetWarpWork.Commit`); main maps no point. Tests: `MoveLaneLogicTests`,
-    `MoveSetDownUITests` (`-uiTestHoldMoveSetDown`, `-uiTestHoldMoveLift`). Still on main: the raster Duplicate's lift
+    `MoveSetDownUITests` (`-uiTestHoldMoveSetDown`). Still on main: the raster Duplicate's lift
     (BUGS.md).
 
 ---
