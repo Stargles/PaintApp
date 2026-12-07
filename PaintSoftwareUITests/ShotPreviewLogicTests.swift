@@ -346,6 +346,112 @@ final class ShotPreviewLogicTests: XCTestCase {
         XCTAssertEqual(released, 3)
     }
 
+    // MARK: - The save's write, as later work (bar 7: a save's preview must not slow the next edit)
+
+    private func snapshot(_ colors: [UInt8]) -> ShotPreviewSnapshot {
+        ShotPreviewSnapshot(frames: bakeFiles(colors), frameCount: colors.count, level: .monitor)
+    }
+
+    /// **Latest wins (rule 4)**: a newer save of the shot supersedes the older save's write — one still waiting never
+    /// starts, and one parked at its checkpoint stops there without cutting another picture. Only the newest lands.
+    func testANewerSaveSupersedesTheWriteItHasNotFinished() throws {
+        let (executor, scheduler) = virtualScheduler()
+        let pkg = try package("m1")
+        let token = try XCTUnwrap(KeptBakes.token(ofPackageAt: pkg))
+        let shotID = UUID()
+        func run() { while !executor.workers.isEmpty { executor.runWorker(0) }; executor.drainMain() }
+
+        // Waiting: submitted behind a newer save before it ran.
+        var before = ShotPreviewTally.shared.current
+        let waiting = ShotPreviewWriter.submit(snapshot([10, 11]), package: pkg, token: token, projectID: shotID, scheduler: scheduler)
+        ShotPreviewWriter.submit(snapshot([20]), package: pkg, token: token, projectID: shotID, scheduler: scheduler)
+        XCTAssertTrue(waiting.isCancelled)
+        run()
+        var after = ShotPreviewTally.shared.current
+        XCTAssertEqual(after.started - before.started, 1, "the superseded write never started")
+        XCTAssertEqual(after.cut - before.cut, 1, "only the newest save's picture was cut")
+        XCTAssertEqual(readyRecord(pkg)?.frameCount, 1, "the newest save's set landed")
+
+        // Running: the older write is parked at its checkpoint (a finger down) when the newer save comes.
+        before = ShotPreviewTally.shared.current
+        let running = ShotPreviewWriter.submit(snapshot([30, 31, 32]), package: pkg, token: token, projectID: shotID,
+                                               scheduler: scheduler)
+        scheduler.touches(1)
+        var superseded = false
+        executor.onPark = {
+            guard !superseded else { return }
+            superseded = true
+            ShotPreviewWriter.submit(self.snapshot([40]), package: pkg, token: token, projectID: shotID, scheduler: scheduler)
+            scheduler.touches(0)
+        }
+        run()
+        executor.onPark = nil
+        after = ShotPreviewTally.shared.current
+        XCTAssertTrue(superseded && running.isCancelled, "the newer save came while the older write was parked")
+        XCTAssertEqual(after.started - before.started, 2)
+        XCTAssertEqual(after.cut - before.cut, 1, "the older write stopped at its checkpoint: only the newest's picture was cut")
+        XCTAssertEqual(after.landed - before.landed, 1)
+        XCTAssertEqual(readyRecord(pkg)?.frames, [0])
+    }
+
+    /// **The save's write yields to an answer and holds nothing while it does (rules 3 and 5)**: an answer asked for
+    /// while the write runs is waited for before the next picture is cut, and at every checkpoint the write holds no
+    /// memory admission — so an answer short of room never waits on a parked preview write (each picture is admitted
+    /// for the one small buffer it is streamed through, and let go before the next checkpoint).
+    func testTheSavesWriteYieldsToAnAnswerAndHoldsNothingAtACheckpoint() throws {
+        let (executor, scheduler) = virtualScheduler()
+        let pkg = try package("m1")
+        let token = try XCTUnwrap(KeptBakes.token(ofPackageAt: pkg))
+        let before = ShotPreviewTally.shared.current
+        ShotPreviewWriter.submit(snapshot([50, 51, 52]), package: pkg, token: token, projectID: UUID(), scheduler: scheduler)
+        let write = try XCTUnwrap(executor.workers.firstIndex { $0.jobClass == .later })
+        var answerRan = false, parks = 0, cutBeforeTheAnswer = -1
+        scheduler.submit(Job(key: JobKey("test answer"), jobClass: .answer, name: "answer",
+                             work: { _ in answerRan = true }, land: { _ in }))
+        executor.onPark = {
+            guard !answerRan else { return }
+            parks += 1
+            cutBeforeTheAnswer = ShotPreviewTally.shared.current.cut - before.cut
+            if let index = executor.workers.firstIndex(where: { $0.jobClass == .answer }) { executor.runWorker(index) }
+        }
+        executor.runWorker(write)
+        executor.onPark = nil
+        executor.drainMain()
+        XCTAssertTrue(answerRan)
+        XCTAssertGreaterThan(parks, 0, "the write parked while the answer waited")
+        XCTAssertEqual(cutBeforeTheAnswer, 0, "no picture was cut while the answer was waiting")
+        XCTAssertEqual(ShotPreviewTally.shared.current.cut - before.cut, 3, "and then it went on")
+        XCTAssertTrue(ShotPreviews.status(of: pkg).isReady)
+
+        // Every checkpoint of a write, taken where the write's own memory would be charged.
+        let other = try package("m2")
+        let otherToken = try XCTUnwrap(KeptBakes.token(ofPackageAt: other))
+        var checkpoints = 0, heldAtACheckpoint = 0
+        let record = try ShotPreviewWriter.write(bakeFiles([60, 61, 62]), frameCount: 3, level: .monitor, package: other,
+                                                 token: otherToken, checkpoint: {
+            checkpoints += 1
+            if WorkLedger.current?.peak != nil { heldAtACheckpoint += 1 }
+        })
+        XCTAssertEqual(record?.frames, [0, 1, 2])
+        XCTAssertGreaterThanOrEqual(checkpoints, 4, "one before the write and one a picture")
+        XCTAssertEqual(heldAtACheckpoint, 0, "no admission is held across a checkpoint")
+    }
+
+    /// **The streamed cut is the bake's level byte for byte** (`ShotPreviewFile.cut` against `make`), through a buffer
+    /// far smaller than the level; past its limit it writes nothing.
+    func testTheStreamedCutIsTheBakesLevelByteForByte() throws {
+        let source = try XCTUnwrap(bakeFiles([77]).first).source
+        let token = String(repeating: "ab", count: ShotPreviewFile.tokenBytes)
+        let whole = try XCTUnwrap(ShotPreviewFile.make(fromBakeFileAt: source, level: .monitor, token: token))
+        let out = root.appendingPathComponent("cut.pspv")
+        let written = ShotPreviewFile.cut(fromBakeFileAt: source, to: out, level: .monitor, token: token, chunk: 7)
+        XCTAssertEqual(written, whole.count)
+        XCTAssertGreaterThan(whole.count - ShotPreviewFile.headerBytes, 7, "the payload took more than one buffer")
+        XCTAssertEqual(try Data(contentsOf: out), whole)
+        XCTAssertNil(ShotPreviewFile.cut(fromBakeFileAt: source, to: out, level: .monitor, token: token, limit: whole.count - 1))
+        XCTAssertFalse(exists(out), "past its limit nothing is left")
+    }
+
     // MARK: - Disk
 
     private struct FixedDisk: DiskSpace {

@@ -132,6 +132,62 @@ nonisolated enum ShotPreviewFile {
         return file
     }
 
+    /// The most a cut holds of a picture at once: the level's stored tiles are copied through one buffer this size, so a
+    /// frame of any size is cut without a canvas-sized allocation (SCHEDULER rule 2) and asks the budget for no more
+    /// than this and its prefix (rule 5).
+    static let copyChunkBytes = 1 << 20
+
+    /// **Cuts `level` out of the bake file at `source` into a preview file at `destination`** — `make`'s bytes,
+    /// streamed: the header and that level's directory written, then its stored tiles copied through one `chunk`-sized
+    /// buffer. Admitted for that buffer and the prefix, and let go before it returns, so the caller's next checkpoint
+    /// holds nothing an answer could be waiting for. Answers the bytes written, or nil — nothing left at `destination`
+    /// — when the bake file is not one this build reads, the file would pass `limit`, or the memory is refused.
+    static func cut(fromBakeFileAt source: URL, to destination: URL, level: ShotPreviewLevel, token: String,
+                    limit: Int = .max, chunk: Int = copyChunkBytes) -> Int? {
+        let fm = FileManager.default
+        try? fm.removeItem(at: destination)
+        guard let bakeLevel = level.bakeLevel, let tokenBytes = tokenData(token),
+              let input = try? FileHandle(forReadingFrom: source) else { return nil }
+        defer { try? input.close() }
+        guard let head = try? input.read(upToCount: FrameBakeStore.headerBytes),
+              let bakeHeader = BakeFile.Header.parse(head),
+              let directoryData = try? input.read(upToCount: bakeHeader.directoryBytes),
+              let directory = BakeFile.Directory(header: bakeHeader, data: directoryData), directory.isConsistent,
+              let end = try? input.seekToEnd(), Int(end) == directory.fileLength else { return nil }
+        let range = directory.payload(of: bakeLevel)
+        let header = Header(level: level, width: bakeHeader.fullWidth, height: bakeHeader.fullHeight,
+                            token: tokenBytes, sourceDigest: bakeHeader.digest)
+        guard header.tileCount == bakeHeader.tileCount(of: bakeLevel), header.prefixBytes + range.count <= limit else {
+            return nil
+        }
+        let step = max(1, chunk)
+        return MemoryBudget.shared.withPeak(header.prefixBytes + min(step, range.count)) { admitted -> Int? in
+            guard admitted else { return nil }
+            var prefix = header.encoded()
+            prefix.reserveCapacity(header.prefixBytes)
+            let first = bakeHeader.firstEntry(of: bakeLevel)
+            for tile in 0..<header.tileCount { prefix.appendLE(directory.entries[first + tile]) }
+            guard fm.createFile(atPath: destination.path, contents: prefix),
+                  let output = try? FileHandle(forWritingTo: destination) else { return nil }
+            var ok = (try? output.seekToEnd()) != nil && (try? input.seek(toOffset: UInt64(range.lowerBound))) != nil
+            var left = range.count
+            while ok, left > 0 {
+                guard let piece = try? input.read(upToCount: min(step, left)), !piece.isEmpty,
+                      (try? output.write(contentsOf: piece)) != nil else {
+                    ok = false
+                    break
+                }
+                left -= piece.count
+            }
+            ok = (try? output.close()) != nil && ok
+            guard ok else {
+                try? fm.removeItem(at: destination)
+                return nil
+            }
+            return prefix.count + range.count
+        }
+    }
+
     /// The header of the preview file at `url` — nil for a file this build did not write.
     static func header(at url: URL) -> Header? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
@@ -277,7 +333,7 @@ nonisolated enum ShotPreviews {
     // MARK: - Writing
 
     /// **Writes the preview of `package` for `token`**: each distinct bake file in `frames` cut once to `level`
-    /// (`ShotPreviewFile.make`), the frames that share it cloned. A picture already cut — in `package`'s set for this
+    /// (`ShotPreviewFile.cut`), the frames that share it cloned. A picture already cut — in `package`'s set for this
     /// token, or in the set a save carried over (any token: the bake file's digest names the picture) — is cloned and
     /// re-filed instead of cut again, and a frame the current set has that `frames` lacks is kept. Built beside and
     /// renamed into place, so a crash leaves the old set or the new one; every other set goes.
@@ -329,11 +385,12 @@ nonisolated enum ShotPreviews {
                 digest = header
                 ShotPreviewTally.shared.note { $0.cloned += 1 }
             } else {
-                guard let data = ShotPreviewFile.make(fromBakeFileAt: source, level: level, token: token),
-                      bytes + data.count <= room,
-                      (try? data.write(to: firstURL)) != nil else { continue }
-                digest = ShotPreviewFile.Header.parse(data).map { hex($0.sourceDigest) }
-                ShotPreviewTally.shared.note { $0.cut += 1; $0.cutBytes += data.count }
+                // Streamed through one small buffer, admitted and let go inside: nothing is held at the next checkpoint.
+                guard let written = ShotPreviewFile.cut(fromBakeFileAt: source, to: firstURL, level: level, token: token,
+                                                        limit: room - bytes),
+                      let cutHeader = ShotPreviewFile.header(at: firstURL) else { continue }
+                digest = hex(cutHeader.sourceDigest)
+                ShotPreviewTally.shared.note { $0.cut += 1; $0.cutBytes += written }
             }
             let size = fileSize(firstURL)
             guard bytes + size <= room else {

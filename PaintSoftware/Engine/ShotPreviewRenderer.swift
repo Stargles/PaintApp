@@ -11,8 +11,9 @@ struct ShotPreviewSnapshot: @unchecked Sendable {
 
 /// **The preview write, as R3 work** (SCHEDULER.md §2, rule 3): a save's (`ProjectStore`, once its package has landed)
 /// and the headless render's (`ShotPreviewRenderer`). One at a time (`group`), parked at every picture while a touch is
-/// down or an answer is waiting or running, admitted for its peak (rule 5), and dropped when the package is saved
-/// again before it lands (latest wins by package for a save's; the token check before the rename for both).
+/// down or an answer is waiting or running (rule 3) and holding no memory while parked — each picture admitted for the
+/// one small buffer it is copied through (rule 5) — and dropped when the package is saved again before it lands (latest
+/// wins by project for a save's, rule 4; the token check before the rename for both).
 nonisolated enum ShotPreviewWriter {
 
     /// Every preview job runs one at a time.
@@ -46,27 +47,18 @@ nonisolated enum ShotPreviewWriter {
         }, land: { _ in }))
     }
 
-    /// **The write itself**, in the calling R3 job: admitted for the most one picture holds while it is cut (the level
-    /// raw, read and written — `ShotPreviewFile.make` copies the payload once), declined whole when R3 has no room, and
-    /// within the disk room the one limit leaves (`ShotPreviewLedger.room`).
+    /// **The write itself**, in the calling R3 job. **It holds nothing across a checkpoint**: each picture is cut through
+    /// one small buffer admitted and let go inside the cut (`ShotPreviewFile.cut`), so parked at `checkpoint` — under a
+    /// touch, or while an answer waits or runs — it keeps no memory from the answer (rule 5), and is never asked to give
+    /// any back. Within the disk room the one limit leaves (`ShotPreviewLedger.room`).
     static func write(_ frames: [(frame: Int, source: URL)], frameCount: Int, level: ShotPreviewLevel,
                       package: URL, token: String, checkpoint: () throws -> Void,
                       stillCurrent: () -> Bool = { true }) throws -> ShotPreviews.SetRecord? {
         try checkpoint()
-        guard let first = frames.first?.source, let header = bakeHeader(at: first) else { return nil }
-        let size = level.size(width: header.fullWidth, height: header.fullHeight)
-        return try MemoryBudget.shared.withPeak(2 * size.width * size.height * 4, as: .later) { admitted in
-            guard admitted else { return nil }
-            return try ShotPreviews.write(frames, frameCount: frameCount, level: level, package: package, token: token,
-                                          room: ShotPreviewLedger.shared.room(for: package), checkpoint: checkpoint,
-                                          stillCurrent: { KeptBakes.token(ofPackageAt: package) == token && stillCurrent() })
-        }
-    }
-
-    private static func bakeHeader(at url: URL) -> BakeFile.Header? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        return (try? handle.read(upToCount: FrameBakeStore.headerBytes)).flatMap(BakeFile.Header.parse)
+        guard !frames.isEmpty else { return nil }
+        return try ShotPreviews.write(frames, frameCount: frameCount, level: level, package: package, token: token,
+                                      room: ShotPreviewLedger.shared.room(for: package), checkpoint: checkpoint,
+                                      stillCurrent: { KeptBakes.token(ofPackageAt: package) == token && stillCurrent() })
     }
 }
 

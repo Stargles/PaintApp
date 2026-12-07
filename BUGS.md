@@ -5,6 +5,25 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## A scheduler job's checkpoint ignores "give back": R3 holding a peak runs on through an answer — December7
+INFERRED from the code (found by the F6 latency pass, not reproduced on its own): `JobContext.checkpoint()` calls
+`Scheduler.parkWhileOutranked()` and drops its answer. That answer is false exactly when later work is parked holding
+memory while an answer waits for room (`MemoryBudget.laterWorkMustGiveBack`, rule 5), and the caller is meant to drop what
+it made and decline; a job that checkpoints through its context instead stops parking and runs on beside the answer, still
+holding its admission, while the answer waits up to `answerWait` (1 s) for room. The bake and the striped composites honour
+it (they call `parkWhileOutranked` themselves); F6's preview write held a 2× level peak (~50 MB at 5000²) across its
+checkpoints until it was made to hold none. Next: make `checkpoint()` throw a decline when `parkWhileOutranked` answers false
+(and audit later jobs that checkpoint inside a `withPeak`).
+
+## A save's snapshot can sweep a change before the canvas does, and its stale bake runs on — December7
+INFERRED from the code: `FrameBaker.cleanFramesOnDisk()` (called on main by `keptBakeSnapshot` and, with F6's Previews
+default, by every save's `shotPreviewSnapshot`) runs `syncDirty()`, which records the new stamps. When a save is taken
+before the reconciliation pass has swept an edit, `noteDocumentChanged` then finds nothing changed, so the edit is never
+given to `editCadence` and `cancelStaleBake()` never runs (rule 4): the stale frame's bake finishes. Autosave runs 2.5 s
+after edits rest, so it needs a save forced right after an edit (leaving the canvas). Next: have `cleanFramesOnDisk` do what
+`noteDocumentChanged` does when its sweep finds a change, with a logic test that a snapshot between an edit and its pass
+still cancels the stale bake.
+
 ## Scene3DSessionUITests fails about one run in two after Done (0.0 overlap) — December7
 MEASURED by the A3 worker (Debug simulator, 56–80 % idle): the test's read after Done finds 0.0 overlap with the new
 angle, 1 fail in 2 runs on origin/main `05146ec7` and 1 in 2 with A3. A2's own gate run had it green once, so it is
