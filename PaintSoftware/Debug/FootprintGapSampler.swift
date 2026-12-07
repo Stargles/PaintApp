@@ -30,6 +30,8 @@ nonisolated final class FootprintGapSampler: @unchecked Sendable {
     // Guarded by `lock`.
     private var atPeak = Reading()
     private var widest = Reading()
+    /// Who held the budget at the footprint's peak (`MemoryBudget.holdersField`) — `gapBy:`.
+    private var peakHolders = "none"
 
     private init() {
         MemoryBudget.attributesPeaks = true
@@ -57,18 +59,19 @@ nonisolated final class FootprintGapSampler: @unchecked Sendable {
         var zones = malloc_statistics_t()
         malloc_zone_statistics(nil, &zones)
         reading.malloc = Int(zones.size_in_use)
+        let holders = isPeak ? MemoryBudget.shared.holdersField : nil
         lock.lock()
-        if isPeak { atPeak = reading }
+        if isPeak { atPeak = reading; peakHolders = holders ?? peakHolders }
         if isWidest { widest = reading }
         lock.unlock()
     }
 
     /// `gap:<footprint peak>,<held at that instant>,<widest gap>,<its footprint>,<its Metal>,<its malloc>`
-    /// in MiB, all since launch.
+    /// in MiB, all since launch; then `gapBy:`, who held the budget at that peak.
     var field: String {
         lock.lock(); defer { lock.unlock() }
         return "gap:\(atPeak.footprint >> 20),\(atPeak.held >> 20),\(widest.gap >> 20),\(widest.footprint >> 20),"
-            + "\(widest.metal >> 20),\(widest.malloc >> 20)"
+            + "\(widest.metal >> 20),\(widest.malloc >> 20) gapBy:\(peakHolders)"
     }
 
     /// The figures as they stand, so the census republishes when one moves.

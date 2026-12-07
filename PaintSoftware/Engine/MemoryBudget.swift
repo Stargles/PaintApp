@@ -232,6 +232,9 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         return by.filter { $0.value >= 1 << 20 }.sorted { $0.value > $1.value }
             .map { "\($0.key)=\($0.value >> 20)" }.joined(separator: ";")
     }
+    /// Grants by site and charged entries, ≥ 1 MiB, largest first — `holdersLocked` under the lock, for a
+    /// reader outside the budget (`FootprintGapSampler`'s footprint peak).
+    var holdersField: String { lockState(); defer { condition.unlock() }; return holdersLocked() }
     /// Refusals by asking site and class since launch, `File:line/R1..R3=n;…` — what a recording writes.
     var refusalSitesField: String {
         lockState(); defer { condition.unlock() }
@@ -1001,7 +1004,7 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
                     : waited ? "waited" : "nothingInFlight"
             } ?? "noWork"
             overdraftCount += 1
-            overdraftsBySize["\(bytes >> 20)MiB/\(why)", default: 0] += 1
+            overdraftsBySize["\(site)+\(bytes >> 20)MiB/\(why)", default: 0] += 1
             if Self.attributesPeaks {
                 lastOverdraft = "\(site)+\(bytes >> 20)@\((residentBytes + grantedBytes) >> 20)[\(why)]=" + holdersLocked()
             }

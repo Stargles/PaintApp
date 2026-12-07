@@ -46,7 +46,7 @@ final class PlaycheckGateUITests: PaintUITestCase {
                           sample.backboarddMiB, sample.backboarddPeakMiB, sample.appMiB, sample.appPeakMiB)
             + " census=\(readField(app, "census:")) by=\(readField(app, "handedBy:")) budget=\(readField(app, "budget:"))"
             + " draws=\(readField(app, "draws:")) r1late=\(readField(app, "r1late:")) r1lateBy=\(readField(app, "r1lateBy:"))"
-            + " gap=\(readField(app, "gap:")) grants=\(readField(app, "grantsBy:"))"
+            + " gap=\(readField(app, "gap:")) gapBy=\(readField(app, "gapBy:")) grants=\(readField(app, "grantsBy:"))"
             + " undo=\(readField(app, "undo:")) peakBy=\(readField(app, "peakBy:")) overdraftBy=\(readField(app, "overdraftBy:"))"
             + " overdrafts=\(readField(app, "overdrafts:")) mainAsks=\(readField(app, "mainAsks:"))"
         phases.append(line)
