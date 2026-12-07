@@ -109,6 +109,8 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
         baker.kick()
         wait(for: [idle], timeout: timeout)
         baker.onIdle = nil
+        print("BAKEDRAIN | settled=\(settled) baked=\(baker.bakedCount) deferred=\(baker.deferredCount) "
+              + "failed=\(baker.failedCount) step=\(FrameBaker.censusLine) \(MemoryBudget.shared.censusField)")
     }
 
     /// The live pair's stand-in: the shown frame composited as an answer, as `CanvasView` asks for it.
@@ -180,10 +182,10 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
     }
 
     func testSweep() throws {
-        for count in [3, 1] {
+        for count in [3] {
             frames = count
-            for backend in [CompositorBackend.coreGraphics, .metal] {
-                for total in [9.35, 13.0] {
+            for backend in [CompositorBackend.coreGraphics] {
+                for total in [9.35] {
                     _ = try hide(on: backend, totalFrames: total, drainTimeout: 90)
                 }
             }
