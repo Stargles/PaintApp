@@ -209,6 +209,19 @@ final class SoundEditLogicTests: XCTestCase {
         manager.endSoundGesture(.cropSound, cancelled: true)
         XCTAssertEqual(try clip(a, manager.soundTracks).sourceOut, seconds(2), "a cancelled crop changes nothing")
         XCTAssertEqual(manager.history.undoStack.count, steps + 1, "and records nothing")
+
+        // Every verb takes an absolute frame, so only a step that loses something tells the baseline from the
+        // last change: a crop that leaves a fade no room, dragged back out in the same gesture.
+        var faded = row()
+        faded[0].clips[0].fadeIn = seconds(1, 2)
+        faded[0].clips[0].fadeOut = seconds(1, 2)
+        manager.soundTracks = faded
+        XCTAssertTrue(manager.beginSoundGesture())
+        manager.cropSoundClipTail(a, toEndFrame: 22)
+        XCTAssertEqual(try clip(a, manager.soundTracks).fadeOut, .zero, "PREMISE: half a second leaves the fade out no room")
+        manager.cropSoundClipTail(a, toEndFrame: 34)
+        XCTAssertEqual(try clip(a, manager.soundTracks).fadeOut, seconds(1, 2), "dragged back out, the fade is the one it began with")
+        manager.endSoundGesture(.cropSound, cancelled: true)
     }
 
     func testSplitAndDeleteAreOneStepEachAndDeletingThePickedClipPutsItsCardAway() throws {
