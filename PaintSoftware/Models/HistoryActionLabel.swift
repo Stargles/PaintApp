@@ -346,7 +346,7 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .addEffectLayer: return "add effect layer"
         case .addTransformLayer: return "add transform layer"
         case .addScene3DLayer: return "add 3D layer"
-        case .scene3DCameraToView: return "Camera to View"
+        case .scene3DCameraToView: return "camera to view"
         case .scene3DPose: return "pose figure"
         case .valueLayerColor: return "change layer colour"
         case .valueLayerEffect: return "adjust layer effect"

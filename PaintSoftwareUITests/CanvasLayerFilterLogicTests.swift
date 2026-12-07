@@ -45,7 +45,9 @@ final class CanvasLayerFilterLogicTests: XCTestCase {
     private static let artworkFiles: [(path: String, imageViews: Int, settings: Int)] = [
         // The baked tier, the layer's picture and the onion skin are `CanvasPictureView`s, shrunk
         // filtered by their window draw (`BakedFrameWindow.draw`); the fill's preview is a `WindowSurfaceView`.
-        ("PaintSoftware/Views/Canvas/LayerHostView.swift", 1, 1),     // a spanning Move's raster piece (TODO 15)
+        // A spanning Move's raster piece (TODO 15); a selected 3D figure's free view (FIGURE_3D §5.4), a
+        // display-resolution picture placed at its canvas window, shrunk by `.trilinear` like the piece.
+        ("PaintSoftware/Views/Canvas/LayerHostView.swift", 2, 2),
         ("PaintSoftware/Views/Canvas/StrokeCanvasView.swift", 2, 2),  // the live scratch (ink), the float
         // A held stroke (ink); the transformed group's inner image and the group itself.
         ("PaintSoftware/Views/UnlandedInk.swift", 2, 3),
