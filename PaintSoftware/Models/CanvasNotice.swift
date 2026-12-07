@@ -32,6 +32,9 @@ struct CanvasNotice: Identifiable, Equatable {
         /// The active layer holds no pixels: a value layer, in either of its two modes, or a
         /// transform layer.
         case noDrawingSurface
+        /// A brush on a 3D layer (FIGURE_3D.md §2 ruling 2): its picture is computed, so the way to draw over the
+        /// figure is a layer above it, as in Clip Studio Paint.
+        case scene3DNotDrawable
         /// A structural edit would add an input beyond this node's current capacity.
         case nodeInputLimit(Int)
         /// An undo just reverted `HistoryActionLabel`. Raised only when one actually fired —
@@ -380,6 +383,7 @@ struct CanvasNotice: Identifiable, Equatable {
         case .noLayers:         return "No layers — add one to start drawing."
         case .hiddenLayer:      return "This layer is hidden."
         case .noDrawingSurface: return "This layer has no drawing surface."
+        case .scene3DNotDrawable: return "3D layers can't be drawn on — add a layer above to trace."
         case .nodeInputLimit(let maximum):
             return "This node takes \(maximum) \(maximum == 1 ? "input" : "inputs"). Move an input out first."
         case .historyUndo(let label):  return "Undid \(label.phrase)."
@@ -504,7 +508,7 @@ struct CanvasNotice: Identifiable, Equatable {
         switch kind {
         case .noLayers:         return "Add Layer"
         case .hiddenLayer:      return "Show"
-        case .noDrawingSurface: return nil
+        case .noDrawingSurface, .scene3DNotDrawable: return nil
         case .historyUndo, .historyRedo: return nil
         // Nor this one, for the same reason: the fix is to tap somewhere with paint on it, which the
         // artist can already see and do behind the banner.
@@ -602,7 +606,7 @@ struct CanvasNotice: Identifiable, Equatable {
              .drawingSourceUnavailable, .videoBakeRefused, .videoTimingRefused,
              .repeatPeriodRefused, .poseBakeRefused, .bakeRefused, .mergeNeedsADrawingBelow, .soundUnavailable:
             return true
-        case .noLayers, .hiddenLayer, .noDrawingSurface, .historyUndo, .historyRedo, .nothingToPick,
+        case .noLayers, .hiddenLayer, .noDrawingSurface, .scene3DNotDrawable, .historyUndo, .historyRedo, .nothingToPick,
              .nothingPaintedThere, .nothingEnclosed, .nothingWhollyInside, .nothingToSubtractFrom,
              .nothingTappedToSubtractFrom, .cannotEditDerivedSelection, .cannotMoveDerivedFrame, .cannotLiquifyDerivedFrame,
              .editShownOnRelease, .onlyPartOfAnAnimationGroup, .animationGroupNotAlone, .resizeResampled,
@@ -622,6 +626,7 @@ struct CanvasNotice: Identifiable, Equatable {
         case .noLayers:         return "noLayers"
         case .hiddenLayer:      return "hiddenLayer"
         case .noDrawingSurface: return "noDrawingSurface"
+        case .scene3DNotDrawable: return "scene3DNotDrawable"
         case .historyUndo:      return "historyUndo"
         case .historyRedo:      return "historyRedo"
         case .nothingToPick:    return "nothingToPick"

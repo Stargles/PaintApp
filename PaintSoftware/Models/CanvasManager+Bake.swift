@@ -312,7 +312,7 @@ extension CanvasManager {
             } else {
                 planPose(of: bakerIndex, over: scope, into: &plan)
             }
-        case .raster, .vector:
+        case .raster, .vector, .scene3D:
             return .refused(.notABakingLayer)
         }
         guard !plan.layers.isEmpty else { return .refused(.nothingToBake(plan.leftovers)) }
@@ -343,6 +343,10 @@ extension CanvasManager {
             // is not ink: its own grade still applies to what is below it, which `BakeShadow` records.
             switch layer.kind {
             case .transform: continue
+            // A 3D layer's picture is computed from its scene, so there is no colour to write a grade into.
+            case .scene3D:
+                plan.leftovers.append(BakeLeftover(name: layer.name, reason: .cannotTakeColour))
+                continue
             case .raster: break
             case .vector, .value: if layer.layerEffect != nil { continue }
             }
@@ -436,7 +440,7 @@ extension CanvasManager {
         for (index, shadow) in scope {
             let layer = layers[index]
             switch layer.kind {
-            case .value, .transform: continue          // no geometry for a pose to move
+            case .value, .transform, .scene3D: continue   // no geometry for a pose to move
             case .raster, .vector: break
             }
             // A Repeat between the two reads this layer at another frame than the baking layer reads

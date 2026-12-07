@@ -427,6 +427,18 @@ final class CanvasManager: ObservableObject {
         return cache
     }()
 
+    /// **The 3D layers' pictures** (FIGURE_3D.md §2 ruling 3, `Scene3DPictures`): the table every 3D leaf reads,
+    /// spilled under this document's bake directory. Runtime and disk state, never document state.
+    lazy var scene3DPictures: Scene3DPictures = {
+        let directory = FrameBakeStore.bakesRootDirectory
+            .appendingPathComponent(projectID.uuidString, isDirectory: true)
+            .appendingPathComponent("scene3D", isDirectory: true)
+        // The disk is read, not assumed (machine-independent): the bake's own share of what is free.
+        return Scene3DPictures(files: DirectoryTileFiles(directory: directory), diskLimit: {
+            BakeDiskLimit.capacity(at: directory, held: 0).map(BakeDiskLimit.bytes(capacity:)) ?? 0
+        })
+    }()
+
     /// Moves each time a span lands, so every in-between that was showing its stand-in is re-resolved
     /// (the canvas, and the bake's dirty sweep: `FrameBaker.CelStamp`).
     @Published private(set) var inbetweenGeneration = 0
@@ -2641,6 +2653,31 @@ final class CanvasManager: ObservableObject {
                          transform: restingContainerPose, parentFolderID: parent, cels: [cel])
         }) else { return false }
         recordLayerStackChange("added transform layer")
+        return true
+    }
+
+    /// Adds a `.scene3D` layer — **Add → 3D Figure (new layer)**, FIGURE_3D.md §5.7: one figure standing in the
+    /// middle in the default pose, the shot framing it head to toe on this canvas (`Scene3DLayer.standingFigure`).
+    ///
+    /// **Its block runs to the scene's end** for `addTransformLayer`'s reason: the bar means "only here" (§2
+    /// ruling 5), and a block that stopped short would be a figure that vanishes partway through. The empty cel is
+    /// every cel-lifecycle path's assumption; nothing draws into it — its picture is computed
+    /// (`scene3DCelContent`). Refused with no canvas size, since a shot is framed on the canvas.
+    @discardableResult
+    func addScene3DLayer(name: String? = nil) -> Bool {
+        guard let canvasSize else { return false }
+        let scene = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: Float(canvasSize.width),
+                                                                            height: Float(canvasSize.height)))
+        guard insertNewLayer(label: .addScene3DLayer, { parent in
+            let cel = Cel(id: UUID(), startFrame: 0, frameCount: newLayerBlockLength, raster: .empty(size: canvasSize))
+            return Layer(id: UUID(), name: name ?? defaultLayerName(for: .scene3D),
+                         hasCustomName: name != nil, opacity: 1.0, isVisible: true, kind: .scene3D,
+                         scene3D: scene, parentFolderID: parent, cels: [cel])
+        }) else { return false }
+        recordLayerStackChange("added 3D layer")
+        if let celID = layers[currentLayerIndex].cels.first?.id {
+            scheduleThumbnailRegen(layerID: layers[currentLayerIndex].id, celID: celID)
+        }
         return true
     }
 

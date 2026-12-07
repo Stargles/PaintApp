@@ -2111,6 +2111,7 @@ extension CanvasManager {
         case .raster: return "A pixel layer can only cut at the selection."
         case .value:  return "A value layer holds nothing a lasso can catch."
         case .transform: return "A transform layer holds nothing a lasso can catch."
+        case .scene3D: return "A 3D layer holds nothing a lasso can catch."
         }
     }
 

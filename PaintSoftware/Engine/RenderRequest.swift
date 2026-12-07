@@ -1349,7 +1349,9 @@ extension CanvasManager {
             // never by its source. So the elision is "holds no pixels and is not a flat colour"
             // (`LayerKind.holdsPixels`, then `valueFill` below), and the frame-resolved grade no
             // longer decides it: a grading vector leaf is rasterized at every frame it grades.
-            guard layer.kind.holdsPixels || layer.valueFill != nil else {
+            // A 3D layer holds no pixels either, and is drawn all the same: its cel's picture is computed
+            // (`LayerKind.drawsComputedPicture`, `CanvasManager.scene3DCelContent`).
+            guard layer.kind.holdsPixels || layer.kind.drawsComputedPicture || layer.valueFill != nil else {
                 leaves[index] = LeafSnapshot(version: version, content: nil)
                 continue
             }

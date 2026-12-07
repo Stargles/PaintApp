@@ -45,6 +45,10 @@ enum LayerKind: String, Codable, Equatable, CaseIterable {
     case vector
     case value
     case transform
+    /// **The 3D layer** — FIGURE_3D.md §2 ruling 2: one scene (a shot camera, a sun, figures) whose
+    /// payload is `Layer.scene3D`, drawn as a computed picture per frame (`Scene3DPictures`). It holds
+    /// no pixels of its own and acts on nothing beneath it.
+    case scene3D
 }
 
 extension LayerKind {
@@ -58,7 +62,7 @@ extension LayerKind {
     var holdsPixels: Bool {
         switch self {
         case .raster, .vector: return true
-        case .value, .transform: return false
+        case .value, .transform, .scene3D: return false
         }
     }
 
@@ -69,7 +73,7 @@ extension LayerKind {
     var bakesIntoLayersBelow: Bool {
         switch self {
         case .value, .transform: return true
-        case .raster, .vector: return false
+        case .raster, .vector, .scene3D: return false
         }
     }
 
@@ -84,6 +88,7 @@ extension LayerKind {
         case .vector: return "Layer"
         case .value: return "Value"
         case .transform: return "Transform"
+        case .scene3D: return "3D"
         }
     }
 
@@ -108,7 +113,20 @@ extension LayerKind {
     var carriesEffect: Bool {
         switch self {
         case .value, .vector: return true
-        case .raster, .transform: return false
+        case .raster, .transform, .scene3D: return false
+        }
+    }
+}
+
+extension LayerKind {
+
+    /// Whether a layer of this kind is drawn from a picture it computes rather than pixels it stores —
+    /// the 3D layer (FIGURE_3D.md §2 ruling 3). Such a leaf is never elided by the render walk for
+    /// holding no pixels: its cel is blank and `CanvasManager.derivedCelContent` answers its picture.
+    var drawsComputedPicture: Bool {
+        switch self {
+        case .scene3D: return true
+        case .raster, .vector, .value, .transform: return false
         }
     }
 }

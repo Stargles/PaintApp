@@ -721,6 +721,10 @@
 		338D6F632515383DBC6AD2F3 /* PaintSoftware/Engine/Tiles/TileCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */; };
 		FBC98B11D5D796E70D003629 /* PaintSoftware/Engine/Tiles/TileFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */; };
 		D94B7D52AACF8CF763644A94 /* PaintSoftware/Engine/Tiles/TileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */; };
+		7E6FCE5C9C40D4E4E997585C /* PaintSoftware/Engine/Scene3DRenderJob.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC91EB44689A31F0F74DF749 /* PaintSoftware/Engine/Scene3DRenderJob.swift */; };
+		04889BA61CB46178F70C96EF /* PaintSoftware/Engine/Scene3DPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */; };
+		F24F3E43E1BEDACE63937654 /* PaintSoftware/Models/CanvasManager+Scene3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */; };
+		712573D2D8F0D4AAB38C1582 /* PaintSoftware/Models/Scene3DLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ACD15A5600E90E669BC23B7 /* PaintSoftware/Models/Scene3DLayer.swift */; };
 		14904B95FC99CB758CF6CC58 /* TileKeyLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F31AE9E75EFC03EC8BEFE11 /* TileKeyLogicTests.swift */; };
 		FD80D68E0AE5EA062B2693BC /* TilePyramidLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E32C568E8E3C81EB87EDC5 /* TilePyramidLogicTests.swift */; };
 		56B1FC9729826238A0DF5F7C /* TileCodecLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3FF665D2027430877B1CE0 /* TileCodecLogicTests.swift */; };
@@ -1600,6 +1604,10 @@
 		4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileCodec.swift; sourceTree = "<group>"; };
 		27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileFiles.swift; sourceTree = "<group>"; };
 		C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileStore.swift; sourceTree = "<group>"; };
+		AC91EB44689A31F0F74DF749 /* PaintSoftware/Engine/Scene3DRenderJob.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Scene3DRenderJob.swift; sourceTree = "<group>"; };
+		DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Scene3DPictures.swift; sourceTree = "<group>"; };
+		7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/CanvasManager+Scene3D.swift; sourceTree = "<group>"; };
+		3ACD15A5600E90E669BC23B7 /* PaintSoftware/Models/Scene3DLayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Models/Scene3DLayer.swift; sourceTree = "<group>"; };
 		0F31AE9E75EFC03EC8BEFE11 /* TileKeyLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileKeyLogicTests.swift; sourceTree = "<group>"; };
 		47E32C568E8E3C81EB87EDC5 /* TilePyramidLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TilePyramidLogicTests.swift; sourceTree = "<group>"; };
 		3D3FF665D2027430877B1CE0 /* TileCodecLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TileCodecLogicTests.swift; sourceTree = "<group>"; };
@@ -2463,6 +2471,10 @@
 				4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */,
 				27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */,
 				C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */,
+				AC91EB44689A31F0F74DF749 /* PaintSoftware/Engine/Scene3DRenderJob.swift */,
+				DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */,
+				7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */,
+				3ACD15A5600E90E669BC23B7 /* PaintSoftware/Models/Scene3DLayer.swift */,
 				4503FEC675B779A4246D5B6D /* PaintSoftware/Engine/BakeFile.swift */,
 				A233D4C1984B6E4C5A647F44 /* PaintSoftware/Engine/FrameBaker.swift */,
 				3AD76CAA4B073F1308285DFF /* PaintSoftware/Views/GalleryOpenState.swift */,
@@ -2887,6 +2899,10 @@
 				338D6F632515383DBC6AD2F3 /* PaintSoftware/Engine/Tiles/TileCodec.swift in Sources */,
 				FBC98B11D5D796E70D003629 /* PaintSoftware/Engine/Tiles/TileFiles.swift in Sources */,
 				D94B7D52AACF8CF763644A94 /* PaintSoftware/Engine/Tiles/TileStore.swift in Sources */,
+				7E6FCE5C9C40D4E4E997585C /* PaintSoftware/Engine/Scene3DRenderJob.swift in Sources */,
+				04889BA61CB46178F70C96EF /* PaintSoftware/Engine/Scene3DPictures.swift in Sources */,
+				F24F3E43E1BEDACE63937654 /* PaintSoftware/Models/CanvasManager+Scene3D.swift in Sources */,
+				712573D2D8F0D4AAB38C1582 /* PaintSoftware/Models/Scene3DLayer.swift in Sources */,
 				14904B95FC99CB758CF6CC58 /* TileKeyLogicTests.swift in Sources */,
 				FD80D68E0AE5EA062B2693BC /* TilePyramidLogicTests.swift in Sources */,
 				56B1FC9729826238A0DF5F7C /* TileCodecLogicTests.swift in Sources */,

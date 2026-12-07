@@ -196,7 +196,7 @@ enum CanvasActiveLayer: String, CaseIterable, Hashable {
         switch kind {
         case nil:
             self = .none
-        case .value, .transform:
+        case .value, .transform, .scene3D:
             // `Layer.hasNoDrawingSurface` is `!kind.holdsPixels`; switching on the kind rather than
             // asking the property is what made the fourth `LayerKind` answer here at compile time,
             // and will make a fifth.

@@ -172,6 +172,8 @@ extension Tool {
             // The same answer for the same reason, in the layer's own name: a transform layer moves
             // what is beneath it and holds nothing of its own.
             return "A transform layer holds no pixels for text to land in. Add it on a raster or vector layer."
+        case .scene3D:
+            return "A 3D layer holds no pixels for text to land in. Add it on a raster or vector layer."
         case nil:
             // `activeLayerKind` is legitimately nil mid-edit — `deleteLayer` parks the index at -1
             // while it removes the active layer — as well as on a document with no layers at all.

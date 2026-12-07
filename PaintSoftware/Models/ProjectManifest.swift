@@ -442,6 +442,10 @@ struct LayerManifest: Codable {
     /// .transform` rather than a mode of `.value`, and a manifest that still says `"value"` beside it
     /// is read as `.transform` by `init(from:)` below — `LayerKind.migratingTransformModeValueLayers`.
     var transform: LayerPose? = nil
+    /// `Layer.scene3D` — the 3D layer's numbers (FIGURE_3D.md §2 ruling 13), **written only on a 3D layer**: the
+    /// synthesized encoder skips a nil, so a manifest without a 3D layer is byte-for-byte what it was. A `"scene3D"`
+    /// kind without it does not decode — `init(from:)` throws rather than read a 3D layer as empty.
+    var scene3D: Scene3DLayer? = nil
     /// `Layer.rotateSpeed` — TRANSFORM_LAYER.md §5.3's degrees per frame, **written only when
     /// non-zero**. Absent decodes to 0, which is what every document written before the modes says
     /// and what every layer that is not a Rotate transform layer says — one meaning.
@@ -465,7 +469,7 @@ struct LayerManifest: Codable {
          channelBaselines: [String: Double]? = nil,
          keyframeMarks: [Int]? = nil, pendingBaselines: [String: Double]? = nil,
          fill: ValueFill? = nil,
-         fillReferenceOverride: Bool? = nil, transform: LayerPose? = nil,
+         fillReferenceOverride: Bool? = nil, transform: LayerPose? = nil, scene3D: Scene3DLayer? = nil,
          rotateSpeed: Double? = nil, parallaxShare: Double? = nil,
          shakeX: Double? = nil, shakeY: Double? = nil, shakeRotation: Double? = nil,
          cels: [CelManifest]) {
@@ -487,6 +491,7 @@ struct LayerManifest: Codable {
         self.fill = fill
         self.fillReferenceOverride = fillReferenceOverride
         self.transform = transform
+        self.scene3D = scene3D
         self.rotateSpeed = rotateSpeed
         self.parallaxShare = parallaxShare
         self.shakeX = shakeX
@@ -521,6 +526,12 @@ struct LayerManifest: Codable {
         fill = try container.decodeIfPresent(ValueFill.self, forKey: .fill)
         fillReferenceOverride = try container.decodeIfPresent(Bool.self, forKey: .fillReferenceOverride)
         transform = try container.decodeIfPresent(LayerPose.self, forKey: .transform)
+        scene3D = try container.decodeIfPresent(Scene3DLayer.self, forKey: .scene3D)
+        // A 3D layer is its scene: one without it is a damaged manifest, failed loudly (AGENTS: never read as empty).
+        if kind == .scene3D, scene3D == nil {
+            throw DecodingError.dataCorruptedError(forKey: .scene3D, in: container,
+                                                   debugDescription: "A 3D layer without its scene")
+        }
         rotateSpeed = try container.decodeIfPresent(Double.self, forKey: .rotateSpeed)
         parallaxShare = try container.decodeIfPresent(Double.self, forKey: .parallaxShare)
         shakeX = try container.decodeIfPresent(Double.self, forKey: .shakeX)
@@ -544,7 +555,7 @@ struct LayerManifest: Codable {
         case id, name, hasCustomName, opacity, isVisible, kind, parentFolderID, blendMode, alphaMask
         case effect, effectTracks, channelTracks, channelBaselines
         case keyframeMarks, pendingBaselines, fill, fillReferenceOverride
-        case transform, rotateSpeed, parallaxShare, shakeX, shakeY, shakeRotation, cels
+        case transform, scene3D, rotateSpeed, parallaxShare, shakeX, shakeY, shakeRotation, cels
     }
 }
 

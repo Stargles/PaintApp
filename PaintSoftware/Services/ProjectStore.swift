@@ -382,6 +382,8 @@ enum ProjectStore {
             /// are), so like `effect` and `fill` it needs no defensive copy to be safe off main, and
             /// it is snapshotted unconditionally for the same reason they are.
             let transform: LayerPose?
+            /// `Layer.scene3D` — the 3D layer's numbers (FIGURE_3D.md §3.2), a value type like `transform`.
+            let scene3D: Scene3DLayer?
             /// `Layer.rotateSpeed` and `Layer.parallaxShare` — TRANSFORM_LAYER.md §5's two scalar
             /// rows. Plain values, snapshotted unconditionally; zero-to-absent for the speed is
             /// `writePackage`'s line, and the share is optional on both sides.
@@ -492,6 +494,7 @@ enum ProjectStore {
                              fill: layer.fill,
                              fillReferenceOverride: layer.fillReferenceOverride,
                              transform: layer.transform,
+                             scene3D: layer.scene3D,
                              rotateSpeed: layer.rotateSpeed,
                              parallaxShare: layer.parallaxShare,
                              shakeX: layer.shakeX, shakeY: layer.shakeY, shakeRotation: layer.shakeRotation,
@@ -1282,6 +1285,8 @@ enum ProjectStore {
                 // §4.4's transformation layer. Optional in the model as well, so this needs no
                 // empty-to-absent mapping — `effect` one field up is the same shape.
                 transform: layer.transform,
+                // FIGURE_3D.md §2 ruling 13: written only on a 3D layer, so every other manifest is unchanged.
+                scene3D: layer.scene3D,
                 // TRANSFORM_LAYER.md §5's scalar rows: zero-to-absent for the speed, for the
                 // field-presence rule above; the share is optional on both sides.
                 rotateSpeed: layer.rotateSpeed == 0 ? nil : layer.rotateSpeed,
@@ -2390,6 +2395,7 @@ enum ProjectStore {
                 shakeX: layerManifest.shakeX ?? 0,
                 shakeY: layerManifest.shakeY ?? 0,
                 shakeRotation: layerManifest.shakeRotation ?? 0,
+                scene3D: layerManifest.scene3D,
                 fill: layerManifest.fill,
                 blendMode: layerManifest.blendMode,
                 alphaMask: layerManifest.alphaMask,

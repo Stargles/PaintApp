@@ -68,6 +68,7 @@ struct AddMenu: View {
 
             importSoundRow
             streamScreenRow
+            figure3DRow
             addTextRow
 
             Rectangle()
@@ -153,6 +154,20 @@ struct AddMenu: View {
                 .padding(.leading, 24)   // clears the row's icon column, as "Add Text" does
                 .padding(.bottom, 6)
         }
+    }
+
+    /// **FIGURE_3D.md §5.7.** After Stream Screen because it is the same shape — a new layer whose picture comes
+    /// from elsewhere: a figure standing in the middle, the shot framing it. Disabled with no canvas, as the
+    /// stream row is, since the shot is framed on the canvas.
+    private var figure3DRow: some View {
+        Button {
+            canvasManager.addScene3DLayer()
+            activePanel = .none
+        } label: {
+            row(icon: "figure.stand", title: "3D Figure (new layer)", enabled: canvasManager.canvasSize != nil)
+        }
+        .disabled(canvasManager.canvasSize == nil)
+        .accessibilityIdentifier("add.figure3DRow")
     }
 
     /// **The three objects with no file behind them — TODO (129), (128), (149).** Tapping one *primes* it:

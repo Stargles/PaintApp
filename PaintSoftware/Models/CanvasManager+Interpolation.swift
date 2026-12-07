@@ -601,6 +601,10 @@ extension CanvasManager {
                            overridingT overrideT: CGFloat? = nil,
                            holding held: HeldEdit? = nil,
                            preparing cels: [UUID: Cel] = [:]) -> DerivedCelContent? {
+        // **A 3D layer's cel is its picture** (FIGURE_3D.md §1): asked first, and nil on one kind test per layer
+        // for every document without a 3D layer. Its blank cel carries no recipe or tracks, so no other arm
+        // could answer for it.
+        if let scene = scene3DCelContent(for: cel, atFrame: frame) { return scene }
         // **Two derivation sources, and they are alternatives rather than a composition** —
         // KEYFRAMES.md §2.18. *"A derived in-between carries no object channels"*: its display list is
         // computed, so it has no stable elements to key, and Move is already refused outright on one

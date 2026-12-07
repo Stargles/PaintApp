@@ -1449,6 +1449,9 @@ final class FrameBaker {
         let rotateSpeeds: [Double]
         let parallaxShares: [Double?]
         let shakeAmplitudes: [[Double]]
+        /// **A 3D layer's stored scene** (FIGURE_3D.md §2 ruling 4): its camera, lights and figures reach every
+        /// frame's picture and nothing in the tree, as a container pose's numbers do. Nil on every other layer.
+        let scenes3D: [Scene3DLayer?]
         let canvasSize: CGSize?
         let canvasPadding: CGFloat
         let paperColor: Color
@@ -1469,6 +1472,7 @@ final class FrameBaker {
             rotateSpeeds = manager.layers.map(\.rotateSpeed)
             parallaxShares = manager.layers.map(\.parallaxShare) + manager.folders.map(\.parallaxShare)
             shakeAmplitudes = manager.layers.map { [$0.shakeX, $0.shakeY, $0.shakeRotation] }
+            scenes3D = manager.layers.map(\.layerScene3D)
             canvasSize = manager.canvasSize
             canvasPadding = manager.canvasPadding
             paperColor = manager.canvasBackgroundColor

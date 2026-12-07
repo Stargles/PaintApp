@@ -188,7 +188,7 @@ extension CanvasManager {
             case underARepeat(String)
             /// The baking layer's bar covers only some of a flat colour, which has no frames to cut.
             case partlyCovered
-            /// A video or a live stream: there is no colour in it, or asset, to write the result to.
+            /// A video, a live stream or a 3D layer: there is no colour in it, or asset, to write the result to.
             case cannotTakeColour
             /// A video or a live stream cannot be copied onto the frames a loop repeats it over.
             case cannotBeCopied

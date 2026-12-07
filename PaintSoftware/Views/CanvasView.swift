@@ -5823,7 +5823,8 @@ struct CanvasView: UIViewRepresentable {
                 canvasManager.raise(.hiddenLayer)
             } else if canvasManager.layers.indices.contains(canvasManager.currentLayerIndex),
                       canvasManager.layers[canvasManager.currentLayerIndex].hasNoDrawingSurface {
-                canvasManager.raise(.noDrawingSurface)
+                canvasManager.raise(canvasManager.layers[canvasManager.currentLayerIndex].kind == .scene3D
+                                    ? .scene3DNotDrawable : .noDrawingSurface)
             }
         }
 

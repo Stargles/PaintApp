@@ -243,6 +243,10 @@ struct Layer: Identifiable {
     var shakeX: Double = 0
     var shakeY: Double = 0
     var shakeRotation: Double = 0
+    /// **The 3D layer's scene** — FIGURE_3D.md §3.5: the shot camera, the lights and the figures as numbers
+    /// (`Scene3DLayer`), and the field whose presence a `.scene3D` layer requires. Read through `layerScene3D`, so a
+    /// payload left on another kind never draws. Nil on every other layer, and absent from its manifest.
+    var scene3D: Scene3DLayer? = nil
     /// The flat colour a `.value` layer is in **flat-colour mode** (§4.5), or nil on a layer that
     /// draws pixels instead.
     ///
@@ -320,6 +324,9 @@ extension Layer {
     /// `LayerPose.mapping(atFrame:)` on the payload, and asking it through a second accessor here
     /// would put the same optional chain in two places.
     var layerTransform: LayerPose? { kind == .transform ? transform : nil }
+
+    /// The scene a `.scene3D` layer draws — the kind decides, as `layerTransform`'s does.
+    var layerScene3D: Scene3DLayer? { kind == .scene3D ? scene3D : nil }
 
     /// **The grade at one frame — the function KEYFRAMES.md stage 2 filled in.**
     ///

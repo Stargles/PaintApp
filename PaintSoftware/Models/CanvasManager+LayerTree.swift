@@ -1057,6 +1057,9 @@ extension CanvasManager {
                          rotateSpeed: source.rotateSpeed,
                          parallaxShare: source.parallaxShare,
                          shakeX: source.shakeX, shakeY: source.shakeY, shakeRotation: source.shakeRotation,
+                         // A 3D layer's scene, through the same door: without it the copy is a 3D layer
+                         // that cannot draw and a manifest that does not decode.
+                         scene3D: source.scene3D,
                          fill: source.fill,
                          blendMode: source.blendMode, alphaMask: source.alphaMask,
                          parentFolderID: source.parentFolderID, cels: cels)
