@@ -34,8 +34,11 @@ install.** Liquify's playcheck was red under load (HSV re-bake 56.6 s against a 
   worker's cache lapsed.
 - Liquify L7, `tmp/dec7-liq7`: vector strokes and a second Liquify allowed during the lift; lift cost independent of canvas
   size (no whole-canvas flatten, no 2 s first lift).
-- Film F4b, `tmp/dec7-f4b`: sound rows, waveform, clip edits, volume/fades. It also adds the "second import gets a new
-  track" test F4a lacked.
+- Film F4b, `tmp/dec7-f4b` (33c6ad83): built and gated, 372 run = 372 static. 2 setup reds passed alone. Mutations NOT
+  run; script and batches A/B are in the branch's NOTES.md. The orchestrator runs them, deletes NOTES.md, rebuilds the
+  rebased tip and merges. Screenshot: ~/PaintWork/dec7-f4b-evidence/.
+- 3D A1 `tmp/dec7-a1` (c0a0317c): cold-start UI test green. Owner pictures are in ~/PaintWork/dec7-a1-evidence/.
+- simlock/buildlock: a killed waiter now exits (889041c8).
 - 3D A1, `tmp/dec7-a1`: built and gated (316/316 Debug, six mutations red); a cold-start UI test and screenshots for the
   owner are being added. **Merge after 190**, as §10's row requires.
 - Move lift/set-down off main, `tmp/dec7-movelift` (d048ab16): handed off at weekly 99 %. NOTES.md in the worktree lists
