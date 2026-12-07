@@ -1,3 +1,4 @@
+import Combine
 import CoreGraphics
 import Foundation
 
@@ -130,7 +131,7 @@ extension CanvasManager {
         ActionRecorder.ifRecording { $0.model("scene3D.leave", trigger.rawValue) }
         if case .scene3D? = liveEdit { endLiveEdit() }
         let lookingAround = scene3DShot.map { $0 != session.editor.freeView } ?? true
-        session.lane.cancel()
+        MainActor.assumeIsolated { session.lane.cancel() }
         session.grant.release()
         scene3DSession = nil
         scene3DSelection = nil

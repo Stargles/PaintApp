@@ -162,8 +162,7 @@ nonisolated final class Scene3DLiveEngine: @unchecked Sendable {
 /// **The live engine while a figure is selected** (FIGURE_3D.md §3.5, §4.1): the editor state, the engine, the
 /// session's one memory grant and its latest-wins lane. **At most one in the app**, owned by `CanvasManager`
 /// (`scene3DSession`), made only by a Select tap on a figure and ended only by one of `Scene3DLeave`'s six
-/// triggers, which return the grant.
-@MainActor
+/// triggers, which return the grant. Read and written on the main thread only, as `CanvasManager` is.
 final class Scene3DSession {
     let layerID: UUID
     var editor: Scene3DEditor
@@ -180,6 +179,8 @@ final class Scene3DSession {
         self.editor = editor
         self.engine = engine
         self.grant = grant
-        lane = LatestWins(scheduler: .shared, key: JobKey("scene3D view", UUID()), name: "3D view")
+        lane = MainActor.assumeIsolated {
+            LatestWins(scheduler: .shared, key: JobKey("scene3D view", UUID()), name: "3D view")
+        }
     }
 }
