@@ -135,9 +135,11 @@ final class SoundCueLogicTests: XCTestCase {
 
     func testACueThatDoesNotLoopEndsAfterItsFirstPass() {
         let cue = cue(entry: 5, range: 0...9, looping: false)
-        XCTAssertEqual(cue.pass(at: 10 * 2_000 - 1), 0)
-        XCTAssertNil(cue.pass(at: 10 * 2_000), "frame 10 is past the end: playback has stopped")
-        XCTAssertNil(cue.frame(at: 10 * 2_000))
+        // Frames 5–9 are five frames of device time from the origin.
+        XCTAssertEqual(cue.pass(at: 5 * 2_000 - 1), 0)
+        XCTAssertEqual(cue.frame(at: 5 * 2_000 - 1), 9)
+        XCTAssertNil(cue.pass(at: 5 * 2_000), "past frame 9: playback has stopped")
+        XCTAssertNil(cue.frame(at: 5 * 2_000))
         XCTAssertEqual(cue.parts(of: [span(at: 0, length: 20_000)], from: 0, to: 1_000_000).count, 1)
     }
 
