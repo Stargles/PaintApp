@@ -43,7 +43,10 @@ release() {
     [ -n "$held" ] && rm -rf "$held"
     held=""
 }
-trap 'release' EXIT INT TERM
+trap 'release' EXIT
+# INT/TERM must also end the script: a trap that only releases leaves a queued waiter polling for a slot after `kill`
+# (Dec 7: a TERM'd waiter kept running and had to be SIGKILLed).
+trap 'release; exit 143' INT TERM
 
 # A slot whose owning process is gone is debris from a run that was killed rather than finishing.
 # Reclaim it: the alternative is that one ^C wedges the machine for every later session.
