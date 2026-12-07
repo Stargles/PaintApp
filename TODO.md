@@ -431,7 +431,8 @@ None is designed; each needs its own conversation with the owner before it start
   live only while its layer is selected and edited, and on leaving it *"offloads itself leaving behind an image"*. Later:
   import from Blender, rigs on imported objects, plain reference; shadows, a rotatable sun, added lights. The design must
   leave room for all of these.
-  **State:** E1–E4, C1, H1, H2 merged (nothing in the app calls the engine yet); A1 in flight (HANDOFF.md). Q1/Q2
+  **State:** E1–E4, C1, H1, H2 merged (nothing in the app calls the engine yet); A1 (the 3D layer, offloaded only) built on `tmp/dec7-a1`: Debug gate and
+  cold-start XCUITest green; playcheck and the timed sweep not run; the look for the owner: `~/PaintWork/dec7-a1-evidence/`. Q1/Q2
   pictures for the owner: `~/PaintWork/dec6-3d-evidence/`; E4's sheet: `~/PaintWork/dec6-e4-evidence/`.
 - **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29).** Render only what the viewport
   shows, so memory no longer grows with canvas size and canvases can reach about 16k. It must stay real time. His idea:
