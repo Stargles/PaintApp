@@ -5,10 +5,13 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## Raster Move's lift and set-down, and the vector commit's re-map, run on main
-MEASURED Dec 6 (Puppet P5 bench, Release, iPad 9 sim, 5000², Mac loaded): raster lift ~100 ms on main, set-down 40–104 ms,
-vector commit re-map 14–16 ms. Older than the scheduler; breaks SCHEDULER.md rule 1. Next: move each onto its lane as
-Liquify's lift moved (`whenHeldEditsLand`), timed in the sweep (in flight: `tmp/dec7-movelift`).
+## The raster Duplicate's lift, and a Puppet bend landed without its settling job, still run on main — December7
+The raster Move's lift and set-down and Puppet's vector commit moved onto their lanes on Dec 7 (LASSO_MOVE.md §4 rule
+12). Left on main, same shape: `beginDuplicate`'s raster arm (a `FrameRecipe` composite or `PixelOps.rasterize`, then
+`maskedPiece`, canvas-sized), and a vector Puppet bend landed by a door that cannot wait for the lane (`landPuppetNow`:
+a save, a tool or mode switch) re-bases the float's lift by mapping its points on main (ink-sized, INFERRED a few ms at
+18k points). Not measured. Next: Duplicate onto `moveLiftLane`'s pattern (its landing inserts the layer); for
+`landPuppetNow`, have each live answer carry the rebased lift or make those doors wait as the raster bend does.
 
 ## PerfBaselineTests: two machine-load flakes in the Release fast tier — December6–7
 `testWhatLeavingToTheGalleryCosts` asserts `encodeThreads > 1`; the Dec 6 Release fast tier (main `1cb8f3a6`) saw 1 at

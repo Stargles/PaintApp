@@ -1299,6 +1299,19 @@ split here happens exactly once.
 11. **Measure in Release on the device.** Debug measured 62× slower on the alpha-mask path;
     `CompositorBudget.hasHeadroom` returns true whenever `os_proc_available_memory()` is 0, which is
     the simulator, so the memory valve never closes there. Stage 1's device check is not optional.
+12. **The raster lift and set-down run on their own lanes, never on main** (built Dec 7; BUGS.md Dec 6 MEASURED ~100 ms
+    and 40–104 ms on main at 5000²; SCHEDULER.md rules 1–2). Main freezes references; the scheduler runs the cut
+    (`moveLiftLane`, answer `move lift`) and the drawing of the piece into its cel (`moveSetDownLane`, `move set-down`);
+    the landings swap pointers. **The lift** (`MoveLift`) writes nothing, so the box comes up when it lands, and anything
+    started meanwhile — an edit, a tool or layer switch, a second press of Move, Undo — drops it (rule 4). **The
+    set-down** (`MoveSetDown`) keeps hole and piece up until it lands (rule 10; the box is inert meanwhile) and follows
+    the Liquify lift's rules (LIQUIFY.md §8.3): a tool switch passes, a raster stroke is drawn at once and lands after
+    (`landAfterMoveSetDown`), any other edit is refused out loud, a save waits (`whenHeldEditsLand`), and **Undo takes
+    the whole Move back** — the set-down is the Move's one step (§5.10), so its Undo is the cel as before the lift. A
+    target cel changed under it keeps the piece floating and says so. **Puppet's vector commit** writes the lists and
+    the rebased lift its settling job made (`PuppetWarpWork.Commit`); main maps no point. Tests: `MoveLaneLogicTests`,
+    `MoveSetDownUITests` (`-uiTestHoldMoveSetDown`, `-uiTestHoldMoveLift`). Still on main: the raster Duplicate's lift
+    (BUGS.md).
 
 ---
 
