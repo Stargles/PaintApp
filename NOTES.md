@@ -47,5 +47,20 @@ LayerPicture/CGImage — it already asks for rect R at level 0; V6 replaces its 
 - V1 leftover (b), one disk limit: `DiskLedger` — every holder of rebuildable disk bytes (bake roots, tile stores
   sharing it) registers; each holder's room = `BakeDiskLimit.bytes(free + all held) − what the others hold`.
 
+## State (Dec 7)
+Branch tmp/dec7-v2 rebased on origin/main bfd9d240. Done: code, PictureSourceLogicTests (12, all green; 12 mutations
+each red — ~/PaintWork/dec7-v2-evidence/mut/summary.txt), byte-identity main vs branch (173 digests identical,
+evidence main-digests.txt / branch-digests.txt), timing A/B (timing.txt, timing2.txt: branch no slower; CPU idle 0–44 %),
+docs. Running: Debug fast tier (fast.sh in scratchpad → evidence/fast-Debug.*). Then Release, then UI classes:
+CanvasTouch ZoomEdges PlaybackSurface IdleLayerPictures MergedPictures OutsideTheCanvas FillObject FillUndoRedo
+LargeCanvasFill EyedropperMode ColourMask LayerFolderAndMaskMenu EffectInkIsOnlyAMask OnionOpacitySliders,
+ToolPanelsUITests/{export ×3}, LayerPanelControlsUITests/testEachFramesLayerPanelThumbnailShowsThatFramesOwnDrawing.
+Simulator: 9F351E2C-AA53-429C-9F20-01617ACA9805 (mine; delete at the end).
+
+## Gotchas
+- The A/B harness is not committed (evidence/ReadersABHarnessLogicTests.swift + ShimMain/ShimBranch): on main it
+  needs ShimMain (BakedFrameWindow.draw took a CGImage).
+- Timing on this Mac is noisy (0–10 % idle): compare minimums over interleaved pairs.
+
 ## Next step
-Implement Engine/PictureSource.swift, convert readers 1–7, logic tests, byte-identity harness.
+Read evidence/fast-Debug.summary.json; reconcile against the static count (6221 `func test` in the selected files).
