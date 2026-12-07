@@ -1063,7 +1063,13 @@ final class FrameBaker {
     /// frames holds the K nearest, and filling a far frame never evicts the near one it was for. A
     /// refusal ends the walk for this playhead and direction until either moves.
     private func topUpRing() {
-        guard !ringFilling, ringLookahead > 0, !isSuspended, let manager else { return }
+        guard !ringFilling, !isSuspended, let manager else { return }
+        // No look-ahead (a headless bake, `HeadlessShotBake`): the ring has nothing to walk, so it is idle — else the
+        // loop would never report idle.
+        guard ringLookahead > 0 else {
+            ringIsIdle = true
+            return reportIdleIfDone()
+        }
         let playhead = exportFocus?.frame ?? manager.currentFrame
         let direction: BakeQueue.Direction = exportFocus == nil ? playbackDirection : .forward
         let targets = ringTargets(around: playhead, direction: direction)

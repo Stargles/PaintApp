@@ -264,6 +264,7 @@ final class HeadlessShotBake: ShotPreviewBaking {
             guard !cancel.isCancelled else { return settle(nil) }
             settle(ShotBakeResult(frames: baker.cleanFramesOnDisk(), frameCount: manager.contentEndFrame, release: release))
         }
-        baker.kick()
+        // The sweep that marks every frame dirty, then the loop — the editor's own first signal.
+        baker.noteDocumentChanged()
     }
 }

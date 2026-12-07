@@ -53,7 +53,7 @@ final class ShotPreviewLogicTests: XCTestCase {
             settled = true
             idle.fulfill()
         }
-        baker.kick()
+        baker.noteDocumentChanged()
         wait(for: [idle], timeout: 60)
         baker.onIdle = nil
     }
