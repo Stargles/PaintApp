@@ -197,6 +197,18 @@ final class MoveLaneLogicTests: XCTestCase {
         }
         XCTAssertEqual(bent.samples.positions, mapped.samples.positions, "the lane's mapping, unchanged")
         XCTAssertEqual(bent, mapped.markedPrecise(), "Keep Full Precision marked on the lane")
+        // The warp already marks every stroke it moves, so the mark above holds with or without the flag; `written` is
+        // what honours the flag, on a changed stroke that arrives unmarked.
+        var changed = stroke
+        changed.samples = StrokeSamples((0...20).map { VectorSample(x: 10 + CGFloat($0) * 2, y: 31) }, channels: .pressureOnly)
+        XCTAssertFalse(changed.precise, "PREMISE: arrives unmarked")
+        for marks in [true, false] {
+            let out = PuppetWarpWork.written([celID: [.stroke(changed)]], of: work.parts, marksPrecision: marks)
+            guard case .stroke(let kept) = try XCTUnwrap(out[celID]?.first, "a changed cel is written") else {
+                return XCTFail("a stroke")
+            }
+            XCTAssertEqual(kept.precise, marks, "Keep Full Precision marks exactly when it is on")
+        }
         // Pins dropped and never moved, on a work of their own: settling after a bend is not bit-exact at rest.
         let resting = PuppetWarpWork(parts: [.init(celID: celID, elements: elements, insideIDs: [stroke.id], poses: [:],
                                                    sourceVersion: 0)])
