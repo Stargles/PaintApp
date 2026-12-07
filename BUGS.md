@@ -5,6 +5,12 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Selecting a 3D figure: one cold main span of 5.6 ms before the first orbit — December7 (cause not named)
+MEASURED on the iPad 9, Release, `Scene3DOrbitBench` with `PAINTAPP_BENCH=1`, fresh process: after the selecting tap and
+before the first orbit, main has one 5.6 ms span cold (2.8–3.0 ms warm; 11–12 ms before `648d693d` stopped main posing the
+figure). The orbit itself is ≤ 0.31 ms. Not yet split. Next: split the select path with the `PAINTAPP_STACKS` catcher on
+the iPad (`tools/ipad-test.sh`) and move what it names off main (SCHEDULER.md).
+
 ## Liquify's CPU fallback skips admission and is slow — December7 (INFERRED, not reproduced)
 When `encodeLiquifyDabs` returns nil — no Metal, `MemoryBudget` refuses its scratch (his app runs near the limit: jetsam
 reports Nov 30 / Dec 3 show it at 1,160 and 1,259 MiB frontmost), or a texture fails — `LiquifyDabs.fill` and
