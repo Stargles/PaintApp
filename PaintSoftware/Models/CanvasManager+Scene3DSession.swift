@@ -282,8 +282,12 @@ extension CanvasManager {
     /// (`heldHostLayerIndices`), so those two publish.
     private func setScene3DShown(_ shown: Scene3DLivePicture?) {
         let flips = (scene3DShown == nil) != (shown == nil)
+        let outgoing = scene3DShown
         scene3DShown = shown
         if flips { objectWillChange.send() }
         onScene3DPictureMoved?()
+        // The picture it replaces is display-sized (14 MiB at 1080 × 810 pt on a 2× screen) and freeing it is
+        // canvas-sized work: its last reference goes down off main (SCHEDULER rule 1).
+        if let outgoing { DispatchQueue.global(qos: .utility).async { withExtendedLifetime(outgoing) {} } }
     }
 }

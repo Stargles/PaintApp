@@ -21,6 +21,8 @@ final class Scene3DOrbitBench: XCTestCase {
         private var observer: CFRunLoopObserver?
         private var last: (activity: CFRunLoopActivity, at: Double)?
         private(set) var passesMs: [Double] = []
+        private(set) var passesAt: [Double] = []
+        var startedAt = CACurrentMediaTime()
         var recording = false
 
         init() {
@@ -29,6 +31,7 @@ final class Scene3DOrbitBench: XCTestCase {
                 let now = CACurrentMediaTime()
                 if self.recording, let last = self.last, last.activity != .beforeWaiting, last.activity != .exit {
                     self.passesMs.append((now - last.at) * 1000)
+                    self.passesAt.append(last.at - self.startedAt)
                 }
                 self.last = (activity, now)
             }
@@ -37,6 +40,9 @@ final class Scene3DOrbitBench: XCTestCase {
 
         func stop() { if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) } }
         var maxMs: Double { passesMs.max() ?? 0 }
+        func longOnes(_ ms: Double) -> [(ms: Double, at: Double)] {
+            zip(passesMs, passesAt).filter { $0.0 > ms }.map { (ms: $0.0, at: $0.1) }
+        }
         func over(_ ms: Double) -> Int { passesMs.filter { $0 > ms }.count }
     }
 
@@ -59,8 +65,11 @@ final class Scene3DOrbitBench: XCTestCase {
         let passes = MainPasses()
         defer { passes.stop() }
         var callsMs: [Double] = []
+        passes.startedAt = CACurrentMediaTime()
         passes.recording = true
+        let b0 = CACurrentMediaTime()
         manager.beginScene3DOrbit()
+        let beginMs = (CACurrentMediaTime() - b0) * 1000
         let start = CACurrentMediaTime()
         while CACurrentMediaTime() - start < 3 {
             let t0 = CACurrentMediaTime()
@@ -68,7 +77,9 @@ final class Scene3DOrbitBench: XCTestCase {
             callsMs.append((CACurrentMediaTime() - t0) * 1000)
             RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
         }
+        let e0 = CACurrentMediaTime()
         manager.endScene3DOrbit()
+        let endMs = (CACurrentMediaTime() - e0) * 1000
         deadline = Date().addingTimeInterval(10)
         while session.lane.isBusy, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         passes.recording = false
@@ -80,9 +91,10 @@ final class Scene3DOrbitBench: XCTestCase {
         let late = (after.lateByName["3D view"] ?? 0) - (stats.lateByName["3D view"] ?? 0)
         let report = String(format: "Scene3DOrbitBench: %d orbit calls, max %.2f ms; main spans %d, max %.2f ms, >4 ms %d, "
                             + ">16.7 ms %d; pictures landed %d (%.1f/s); stale dropped %d + scheduler-cancelled %d; "
-                            + "late 3D answers %d", callsMs.count, callsMs.max() ?? 0, passes.passesMs.count,
+                            + "late 3D answers %d; begin %.2f ms, end %.2f ms; spans >4 ms at %@", callsMs.count, callsMs.max() ?? 0, passes.passesMs.count,
                             passes.maxMs, passes.over(4), passes.over(1000.0 / 60), landed, Double(landed) / 3,
-                            superseded, cancelled, late)
+                            superseded, cancelled, late, beginMs, endMs,
+                            passes.longOnes(4).map { String(format: "%.1f@%.2fs", $0.ms, $0.at) }.joined(separator: " ") as NSString)
         print(report)
         let attachment = XCTAttachment(string: report)
         attachment.lifetime = .keepAlways
