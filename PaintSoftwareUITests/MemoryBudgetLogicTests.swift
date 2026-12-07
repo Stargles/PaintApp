@@ -494,6 +494,33 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime(pin) {}
     }
 
+    /// **The frame on screen's layer pictures outlast another frame's under the budget** (TODO 190, bar 7,
+    /// `VectorRenderCache.keepForTheNextAnswer`): the next edit's pair is made from them, and the bake of
+    /// the other frames, walking cels of its own, took them least recently used first — so the next edit
+    /// re-walked every layer (MEASURED, `HideSceneUITests` effect-off: the pair walked all four). Counted
+    /// as walks, not time: with room for five pictures, four kept for the next answer and four of another
+    /// frame made after them, the next answer walks nothing, and the other frame gives up its own.
+    @MainActor
+    func testTheShownFramesPicturesOutlastAnotherFramesSoTheNextEditWalksNothing() {
+        VectorRenderCache.removeAll(); PixelOps.clearRasterizeCache()
+        defer { VectorRenderCache.keepForTheNextAnswer([]); VectorRenderCache.removeAll(); restoreBudget() }
+        allowOnly(2048 * 1024 * 4 * 5)
+        let shown = (0..<4).map { _ in ownersCanvasCel() }, other = (0..<4).map { _ in ownersCanvasCel() }
+        VectorRenderCache.keepForTheNextAnswer(Set(shown.map(ObjectIdentifier.init)))
+        for canvas in shown + other { autoreleasepool { _ = canvas.render() } }
+
+        XCTAssertEqual(other.filter(\.holdsFullResolutionPicture).count, 1,
+                       "PREMISE: the budget was tight — the other frame kept only its newest picture")
+        WalkProbe.reset()
+        for canvas in shown { autoreleasepool { _ = canvas.render() } }
+        XCTAssertEqual(WalkProbe.walks, 0, "the next edit finds every picture of the frame on screen")
+
+        VectorRenderCache.keepForTheNextAnswer([])
+        XCTAssertFalse(shown.contains(where: VectorRenderCache.isKeptForTheNextAnswer),
+                       "and play keeps none of them")
+        withExtendedLifetime(shown + other) {}
+    }
+
     /// **The layer pictures held for the screen are the pinned ones** (SCHEDULER_DESIGN.md §6 S5,
     /// `layers:` on `canvas.host`): a memo the composites left on a canvas no host shows is a cache
     /// entry, not a picture on screen, and a pin let go stops counting.

@@ -957,24 +957,26 @@ final class FrameBaker {
     }
 
     /// **Lets go of every layer picture no frame wanted now will draw** (`VectorRenderCache.letGo`): the
-    /// frame on screen keeps its pictures — the live pair and the re-bake after the next edit read them —
+    /// frame on screen keeps its pictures, ahead of the others' (`keepForTheNextAnswer`) — the live pair and the re-bake after the next edit read them —
     /// and so do the frame being composited and the one the loop makes next, which a cel held across
     /// frames carries from one bake to the next. Called when a bake lands and when the playhead moves,
     /// so neither the last frame a bake walked nor the frames a scrub passed through stay in memory.
     /// O(layers) for the frames and a walk of the canvases holding a picture; no pixel work.
     func letGoOfPicturesNobodyWants() {
         guard let manager else { return }
-        var frames: Set<Int> = [manager.currentFrame]
-        if let inFlight { frames.insert(inFlight.frame) }
-        if let next = nextFrame(manager) { frames.insert(next) }
-        var wanted = Set<ObjectIdentifier>()
-        for frame in frames {
-            for index in manager.layers.indices {
-                guard let cel = manager.displayedCelIndex(inLayer: index, atFrame: frame),
-                      let canvas = manager.layers[index].cels[cel].vector else { continue }
-                wanted.insert(ObjectIdentifier(canvas))
-            }
+        func canvases(atFrame frame: Int) -> Set<ObjectIdentifier> {
+            Set(manager.layers.indices.compactMap { index in
+                manager.displayedCelIndex(inLayer: index, atFrame: frame)
+                    .flatMap { manager.layers[index].cels[$0].vector }.map(ObjectIdentifier.init)
+            })
         }
+        let shown = canvases(atFrame: manager.currentFrame)
+        var wanted = shown
+        if let inFlight { wanted.formUnion(canvases(atFrame: inFlight.frame)) }
+        if let next = nextFrame(manager) { wanted.formUnion(canvases(atFrame: next)) }
+        // The frame on screen's pictures are what the next edit's pair is made from: kept through the
+        // bake of the others, except while playing (`VectorRenderCache.keepForTheNextAnswer`).
+        VectorRenderCache.keepForTheNextAnswer(manager.isPlaying ? [] : shown)
         VectorRenderCache.letGo(keeping: wanted)
     }
 

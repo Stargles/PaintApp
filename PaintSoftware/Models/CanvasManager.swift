@@ -3985,15 +3985,17 @@ final class CanvasManager: ObservableObject {
 
         // The decoded frames are the next ones on screen only while playing (`DecodedFrameRing.nextUse`).
         let ringNextUse: MemoryBudget.NextUse = isPlaying ? .soon(rank: 0) : .unlikely
-        if baker.ring.nextUse != ringNextUse { baker.ring.nextUse = ringNextUse }
+        let playToggled = baker.ring.nextUse != ringNextUse
+        if playToggled { baker.ring.nextUse = ringNextUse }
 
         baker.isSuspended = suspended || liveTransformEdit != nil
         // `noteDocumentChanged` rather than `syncDirty()` + `kick()`: they are the same two lines,
         // and two spellings of one path is what §2.15 calls a peculiarity — the one the tests use
         // has to be the one the app takes, or the suite pins a path nothing runs.
         baker.noteDocumentChanged()
-        // The frame left behind keeps no canvas-sized picture nobody will draw (TODO (18)).
-        if playheadMoved { baker.letGoOfPicturesNobodyWants() }
+        // The frame left behind keeps no canvas-sized picture nobody will draw (TODO (18)), and play
+        // keeps none for the next edit.
+        if playheadMoved || playToggled { baker.letGoOfPicturesNobodyWants() }
     }
 
     // MARK: - Drawing updates

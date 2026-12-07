@@ -740,6 +740,60 @@ final class FrameBakerLogicTests: XCTestCase {
 
     // MARK: - §2.10, the order
 
+    /// **The bake of the other frames an edit dirtied leaves the frame on screen's layer pictures for the
+    /// next edit** (TODO 190, bar 7). Three frames of four vector layers, the playhead on the middle one,
+    /// and a budget with room for the frame on screen's four pictures and the bake of one more frame, not
+    /// for two frames' pictures beside a bake: every frame bakes, and afterwards the frame on screen's
+    /// layers are composited again — as the next edit's pair would — without one walk. Before the fix the
+    /// bake of frames 0 and 2 took them least recently used first and the pair walked them again
+    /// (`HideSceneUITests`: effect-off walked all four, 5.9 s).
+    func testTheBakeOfTheOtherFramesLeavesTheShownFramesLayerPicturesForTheNextEdit() throws {
+        let size = CGSize(width: 512, height: 512)
+        let manager = CanvasManager()
+        manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
+        manager.canvasSize = size
+        for _ in 0..<4 { manager.addVectorLayer() }
+        for layer in 0..<4 {
+            manager.layers[layer].cels = (0..<3).map { frame in
+                let cel = Cel(id: UUID(), startFrame: frame, frameCount: 1,
+                              raster: .empty(size: size), vector: .empty(size: size))
+                let y = CGFloat(40 + layer * 100 + frame * 20)
+                cel.vector?.addStroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
+                                                   color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 12,
+                                                   opacity: 1, samples: StrokeSamples(
+                                                    [VectorSample(x: 40, y: y, pressure: 1),
+                                                     VectorSample(x: 470, y: y, pressure: 1)], channels: .pressureOnly)))
+                return cel
+            }
+        }
+        manager.currentLayerIndex = 0
+        manager.currentFrame = 1
+        let shown = (0..<4).compactMap { manager.layers[$0].cels[1].vector }
+        let total = MemoryBudget.shared.totalBytes
+        VectorRenderCache.removeAll()
+        defer {
+            MemoryBudget.shared.totalBytes = total
+            VectorRenderCache.keepForTheNextAnswer([])
+            VectorRenderCache.removeAll()
+        }
+        let picture = Int(size.width * size.height) * 4
+        MemoryBudget.shared.totalBytes = MemoryBudget.shared.heldBytes + picture * Self.roomInPictures
+        let baker = makeBaker(manager)
+
+        let baked = drain(baker)
+
+        XCTAssertEqual(Set(baked), [0, 1, 2], "every frame bakes: the pictures kept do not starve the bake")
+        XCTAssertEqual(baked.first, 1, "PREMISE: the frame on screen first, then the two the edit also dirtied")
+        WalkProbe.reset()
+        for canvas in shown { autoreleasepool { _ = canvas.render() } }
+        XCTAssertEqual(WalkProbe.walks, 0, "the next edit's pair finds every layer picture of the frame on screen")
+        withExtendedLifetime(baker) {}
+    }
+
+    /// Room for the frame on screen's four pictures and four more: short of another frame's four and its bake beside them.
+    private static let roomInPictures = 8
+
+
     /// **The frame the artist is on is baked first**, so they can keep drawing (§2.10).
     ///
     /// The whole document is marked dirty with the playhead parked on 5, and 5 is what comes back
