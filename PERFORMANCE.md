@@ -3050,9 +3050,57 @@ Encode, 5000² painted / cel art: LZ4 228 / 5.5 ms, LZBITMAP 544 / 80, LZFSE 998
 fills in **0.45 ms**. LZ4 is quick on a short match and slow on a megabyte-long run; LZFSE's 3.1 ms on the same frame is
 that difference too.
 
-**Recommended order:** 1 (after 190; with the iPad A/B) → re-run this bench → 4 (diagnosis, any time) and 8's device
+**Built (39.5):** 1, and 2's (b) as tile reuse on BakeFile v2 (no format change); 2's (c) is not built. **Recommended order (as written before the build):** 1 (after 190; with the iPad A/B) → re-run this bench → 4 (diagnosis, any time) and 8's device
 decode run (any time) → 7 and, if the device confirms it, 8's codec, both inside viewport V1 → 2 as V6 on V1 → 3 only
 if a cold span bake still matters after 1 and 2 → 5 only on device evidence.
+
+### 39.5 Wins 1 and 2 as built — MEASURED under load (`BakeCostBench`, Release, own iPad 9 simulator, 2026-12-06)
+
+**Win 1** (`FrameBaker.stripBudget`): a bake sets aside the frame and its **cold** sources only
+(`StripedCompositor.coldLeafCount`, which now counts folders and mask stacks too); a standing picture is already held
+in the one budget. **Win 2** (`FrameTileKeys`, `FrameBakeStore.reusableTiles`, `BakeFile.encode(reusing:)`,
+`FrameBaker.frame(_:taking:of:budgetBytes:)`): each 512² tile has a key — the frame's key with every leaf that cannot
+reach the tile written as "nothing here" — and a tile another file of this session already holds is copied as stored;
+only the rest is composited, a run of tiles a window (whole rows when an effect reaches sideways). BakeFile v2 is
+unchanged and every file is byte-identical to the whole frame's (`BakeTileReuseLogicTests`). **(c), a tile stored once
+by content on disk, is not built**: the store is 98.7 MB after the cold bake and 328.8 MB at the end, as before.
+
+Strip plan, Metal, five pictures standing (`testWhereOneFramesBakeGoes`, the warm recipe re-minted): **80 strips of 63
+rows → 10 of 509**, the cold plan's (MEASURED, a count). The bench's old line planned from a recipe minted before the
+walks, which still called every leaf cold — it could not have shown the win.
+
+Two interleaved pairs, base `f47868c8` against the branch; CPU idle at each run's start (load-tainted below 20 %):
+CoreGraphics base 0.0 / 50.3 %, branch 47.2 / 56.2 %; Metal base 34.5 / 15.8 %, branch 19.6 / 55.4 %. Swap 3.7–8.7 GB.
+Seconds per step, base pair → branch pair (chunk composites base → branch; tiles taken on the branch):
+
+| step | CoreGraphics | Metal | chunk composites CG / Metal | tiles taken |
+|---|---|---|---|---|
+| cold bake, 6 frames | 28.1, 20.3 → 20.1, 7.9 | 43.1, 31.0 → **15.9, 17.9** | 1,537 → 91–95 / 2,433 → 118 | 599 of 750 |
+| edit one frame (mover) | 1.90, 1.27 → **0.35, 0.32** | 5.52, 8.53 → **0.32, 0.36** | 300 → 2–12 / 475 → 2 | 120 of 125 |
+| edit across the span | 15.0, 28.3 → 19.1, 2.5 | 34.8, 57.3 → **6.9, 8.3** | 1,800 → 114 / 2,850 → 163 | 597 |
+| hide the graded layer | 9.6, 6.8 → 10.1, 8.5 | 34.5, 20.0 → **3.2, 3.0** | 1,026 → 47 / 2,376 → 115 | 597 |
+| hide the mover (1 frame, win 1 alone) | 3.0, 3.5 → 5.7, 2.3 | 6.7, 4.0 → **3.4, 2.8** | 250 → 31 / 396 → 48 | 0 |
+| show it again (dedupe only) | 0.77, 0.72 → 0.92, 0.59 | 0.70, 0.57 → 0.58, 0.59 | 0 | 0 |
+
+`bakeComposite` of the one-frame edit: CG 1,120 / 962 → 61 / 64 ms; Metal 5,203 / 8,068 → 83 / 88 ms.
+
+**What it says.** Bold = both branch runs beat both base runs. **Counts are the finding**: chunk composites fall 8–16×
+on every bake step on both backends, and "hide the mover" — one whole frame, no tile taken — isolates win 1 at 8×
+(≈ 80 strips → 10). **On Metal, the backend the iPad picks for this scene, every bake step is faster in both pairs**
+(2–20×). **On CoreGraphics the cold bake, the span edit and the graded hide are unproven on this Mac** — the pairs
+overlap by more than the effect; the graded hide is walk-bound there (13–14 whole-layer walks on the branch, 1.7–2.5 s
+each for the heavy layers) and win 1–2 do not touch walks (39.1 item 6). The dedupe-only pass (item 5) is unchanged.
+
+**One-tap edits (`HideSceneUITests`, base, branch, branch, base; idle 71.6 / 12.2 / 0.0 / 22.1 %): unproven, and not a
+pass.** hide-layer shown 4.19 / 14.33 s base against 18.20 / 18.72 s branch; hide-grade 8.28 / 24.21 against 14.17 /
+15.76; blend-multiply 5.38 / 14.97 against 11.85 / 12.04. Both branch runs ran on the busiest Mac of the four and base
+alone moved 3.4× with load, so this does not show a regression, but it does not rule one out. Walk counts per edit
+match (hide-layer 7→11 base, 7→10 and 9→12 branch). `effect-off: the edit never showed` failed once on each side —
+not this change. **A mechanism to measure on the iPad before an install (bar 7):** an R3 bake parks only between
+strips (`StripedCompositor`, SCHEDULER rule 3's checkpoint), so win 1's 8× taller strips are 8× longer stretches
+before a bake yields to an answer — one warm strip of the 10-strip plan took 646 ms (Debug, Metal) where rule 3 asks
+≤ 50 ms on the iPad 9 (the 80-strip plan's 107–160 ms already broke it). If the device shows it, the fix is a
+checkpoint between a strip's chunks, not shorter strips.
 
 ## 40. A one-tap stack edit on a Test1-sized scene — TODO 190 (2026-12-06)
 
