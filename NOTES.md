@@ -13,7 +13,17 @@ RenderRequest/compositor classes touched); reconcile executed vs static; mutatio
 checks; a pre-A1 package opens unchanged. No Release, no full fast tier. Do NOT merge. Update §10 A1 row + TODO 31.
 
 ## 2. State
-Branch `tmp/dec7-a1` in `~/PaintWork/PaintApp-dec7-a1` from origin/main `61406d27`. Nothing built yet; no simulator.
+Branch `tmp/dec7-a1` (see `git log origin/main..`). **Built and committed**: everything in §3 below — `LayerKind.scene3D`
+(+ `drawsComputedPicture`), `Models/Scene3DLayer.swift`, `Layer.scene3D`/`layerScene3D`, `LayerManifest.scene3D` (throws
+without it), ProjectStore save/load/LayerContent, duplicate-layer copy, `addScene3DLayer` + `HistoryActionLabel
+.addScene3DLayer`, AddMenu `figure3DRow` (`add.figure3DRow`), `Engine/Scene3DRenderJob.swift`, `Engine/Scene3DPictures
+.swift` (TileStore-backed), `Models/CanvasManager+Scene3D.swift` (first arm of `derivedCelContent`), the leaf elision
+guard in `RenderRequest.leafSnapshots`, `FrameBaker.StructuralStamp.scenes3D`, `CanvasNotice.scene3DNotDrawable`
+(raised in CanvasView's catch-all), bake planner arms (`.cannotTakeColour` leftover). Tests: new
+`PaintSoftwareUITests/Scene3DLayerLogicTests.swift` (10 tests, in pbxproj), `LayerKindLogicTests` (+1 test, tables
+updated), `SceneRecordingLogicTests` richScene sets a 3D scene + probes. **Debug build-for-testing GREEN**
+(`~/PaintWork/dec7-a1-evidence/build6.log`, DerivedData `build/DerivedData` in the worktree). **No test has run yet.**
+Simulator: `dec7-a1` UDID `28F56FBD-9932-49C2-8EB2-31AB80B12EAF` (mine; delete when done). Nothing running.
 
 ## 3. Decisions and why
 - **Leaf path = the `DerivedCelContent` seam** (spec §1). A 3D layer has ordinary blank cels as its blocks (like a
@@ -73,4 +83,23 @@ Branch `tmp/dec7-a1` in `~/PaintWork/PaintApp-dec7-a1` from origin/main `61406d2
 - RENDER §3.8 trap: identity must include canvas size AND ppp (RenderIdentity does).
 
 ## 7. Next step
-Add `case scene3D` to `PaintSoftware/Models/LayerKind.swift` and build Debug to let the compiler list every switch.
+1. Run, in ONE slot (from the worktree; Bash with the sandbox disabled):
+   `/Users/juliapark/Desktop/Kevin.P/PaintSoftware/tools/simlock.sh xcodebuild test-without-building -project
+   PaintSoftware.xcodeproj -scheme PaintSoftware -destination "platform=iOS Simulator,id=28F56FBD-9932-49C2-8EB2-31AB80B12EAF"
+   -derivedDataPath build/DerivedData -parallel-testing-enabled NO` with `-only-testing:PaintSoftwareUITests/<C>` for C in
+   Scene3DLayerLogicTests LayerKindLogicTests SceneRecordingLogicTests VectorLayerEffectLogicTests FrameBakerLogicTests
+   BakeLogicTests BakeInvariantLogicTests CanvasTouchOwnerLogicTests (check each class exists) — log to the evidence dir.
+2. Fix reds (likely suspects: Mirror of SIMD `Vec3` in the recorder test; `Thread.isMainThread` path in the leaf test;
+   tiny-canvas coverage thresholds in `testA48FrameHold…`). Reconcile executed vs static `func test` count.
+3. Mutation-check (commit first): drop `|| layer.kind.drawsComputedPicture` (leaf test red); drop the scene3D throw in
+   LayerManifest (manifest test red); make `scene3DKey` ignore ppp (identity/trigger tests red); skip `stored.insert`
+   (hold test red); drop `scenes3D` from StructuralStamp (needs a FrameBaker test — add one if none goes red).
+4. Run `tools/check-scheduling-seam.py`, `tools/check-ui-identifiers.py`, `tools/check-ui-helpers.py`, dup-id check.
+5. Cold-start XCUITest (Add → 3D Figure → pixels probed → hide → play) is A1's bar-2 item — not written yet.
+6. Update FIGURE_3D §10 A1 row + TODO 31; delete simulator + this file; rebase; dup-id check; report (do not merge).
+
+## Decisions added while building
+- A transform layer above a 3D layer does NOT pose the figure in A1 (`scene3DCelContent` ignores `inheriting`); the
+  camera is the 3D layer's own pose. Pose-bake skips 3D layers ("no geometry for a pose to move").
+- A grade baked down onto a 3D layer leaves it as a `.cannotTakeColour` leftover (no colour to write into).
+- A 3D layer is offered neither Merge Down nor Bake (`LayerKindLogicTests` invariant updated); Convert to Drawings is A5.
