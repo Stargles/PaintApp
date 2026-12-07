@@ -450,11 +450,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     owner's Dec 6 ruling — a raster stroke (brush or eraser) started while the lift computes is **drawn at once over
     the Liquify and lands after it**; Undo takes the stroke, then the Liquify. **Owner, Dec 7: allow both** — a
     vector-layer stroke or a second Liquify started while the lift computes is shown at once and lands after it, the
-    same as raster (not built yet; next). **Owner, Dec 7, on the lift's cost:** *"why does liquify latency scale with
-    canvas size? those should have nothing to do with each other assuming its optimized."* An edit's latency scales with
-    its area, not the canvas. MEASURED at 5000² (LIQUIFY §8.3): the warm lift is ~100 ms, of which the whole-canvas flatten
-    plus one tile is ≈ 35 ms, and the first lift is ~2 s. Next: flatten and copy only the tiles the map writes (the others
-    shared with the old picture), and take the first-lift cost before the first stroke.
+    same as raster. **Owner, Dec 7, on the lift's cost:** *"why does liquify latency scale with canvas size? those should
+    have nothing to do with each other assuming its optimized."* **Both built Dec 7 on `tmp/dec7-liq7`** (LIQUIFY.md
+    §8.4): vector strokes, vector erasers and a second Liquify land after the lift; the lift flattens only its area and
+    writes only its tiles into a copy-on-write copy of each tier; the GPU engine is built at launch. MEASURED under load:
+    5000² ÷ 2048² warm went from 1.5–2.1 to 0.86–1.11 for the ordinary stroke; the first lift from 328–1,032 ms to
+    82–106 ms. Quiet-machine and iPad figures pending.
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. **Raster and vector** (raster pixels bend like Liquify; vector points move, staying crisp and

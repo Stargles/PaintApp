@@ -399,8 +399,49 @@ must merge first; L5 needs nothing else and can go any time.
   3.8 → 5.3 GB; `LiquifyBench.testTiledLiftAt5000Squared`, `TEST_RUNNER_PAINTAPP_BENCH=1`). An ordinary 170-dab
   stroke (map 1097×301): warm median **101 ms** (79–130), the first lift 1,986 ms (first use). Cancelled before the
   flatten 38.5 ms (the map), after the first tile 73.1 ms, so the whole-canvas flatten plus one tile is ≈ 35 ms — about
-  a third of the lift, not most of it, so it is left as is. A long stroke at 21 / 42 / 84 dabs: 53 / 69 / 112 ms warm.
-  Quiet-machine and iPad figures pending.
+  a third of the lift, not most of it, so it was left as is — until the owner's Dec 7 question (§8.4), which removed it.
+  A long stroke at 21 / 42 / 84 dabs: 53 / 69 / 112 ms warm. Quiet-machine and iPad figures pending.
+
+### 8.4 After the lift, and a lift that follows its area (owner, Dec 7)
+
+- **Owner, Dec 7:** a vector-layer stroke or a second Liquify started while a lift computes is allowed, as raster strokes
+  are (§8.3); and *"why does liquify latency scale with canvas size? those should have nothing to do with each other
+  assuming its optimized."* An edit's latency follows its area.
+- **A vector brush stroke on the cel being lifted** is drawn at once (its picture held by id) and its geometry is written
+  once the lift has landed, onto the ink the lift left (`StrokeCanvasView.landVectorStrokeAfterLiquify`); Undo takes it,
+  then the Liquify. On any other cel a stroke is written at once and only its undo step waits (`landAfterLiquify`), to
+  keep the artist's order; an in-between's local edit waits whole.
+- **A vector eraser started behind a lift that rewrites what it erases** — the lifting cel, or any cel under the
+  universal eraser (`erasingBehindLift`) — shows Mode 1's removal over the live Liquify picture (`CanvasView.
+  eraserBackdrop`, now also for vector layers) and cuts nothing during the drag; at pen-up it erases, in the artist's
+  mode, the geometry the lift left (`landVectorEraseAfterLiquify`). A cutting mode's preview cannot run on geometry
+  about to be rewritten, so Mode 1 stands in; Cut's capped end can differ from it by one probe row (MEASURED, below).
+- **A second Liquify** is followed from touch-down (its dabs gathered, the ring shown, no live picture yet). It waits in
+  `CanvasManager.waitingLiquifies`; its source is read when the lift ahead and everything drawn before it have landed
+  (`bindWaitingLiquify`, in `liquifyEndWaiters` order), so it moves the first one's lifted pixels and ink; a pen already
+  up lifts it then. Undo takes it back first. `liquifyLiftPending` covers a waiting Liquify, so strokes behind it wait too.
+- **The lift's cost follows its area.** The tiers are flattened over the gesture's area only (the map's written tiles
+  and the pixels they read), and each new tier is a copy of the old one with only the moved tiles written
+  (`RasterSource.writing`): the copy is `RasterPixelBuffer.copyBytes`, whole pages through the kernel's copy-on-write
+  (`vm_copy`), so the two versions share every page nobody writes and the undo history's old version is untouched.
+  MEASURED on this Mac under load: at 5000² `vm_copy` 1–5 ms against `memcpy` 13–42 ms. A cel with both tiers (a raster
+  cel whose shape is still adjustable) lands flattened into its raster tier, as every raster edit does
+  (`registerUndoableCelChange`'s rule) — the one lift that still pays a canvas pass, in a transient state.
+- **The first lift's ~2 s was the GPU engine's first build** (`MetalWarpEngine`'s six pipelines), which the first Liquify
+  touch-down also paid on main (`LiquifyLive`). It is built off main at launch (`MetalWarpEngine.warmUp`, `PaintApp`).
+- **MEASURED under load** (Dec 7; Release, iPad 9 simulator on the Mac; `LiquifyBench.testTiledLiftCostByCanvasSize`,
+  the same strokes at 2048² and 5000² interleaved, two rounds; runs interleaved before/after/before/after; CPU idle 0–52 %,
+  swap 10.4–14.8 GB, so the ratio is the claim, not the milliseconds). Warm median 5000² ÷ 2048²:
+  ordinary stroke **before 1.5–2.1** (one run 0.87) → **after 0.86–1.11**; long stroke at 21 dabs before 1.7–2.5 → after
+  1.1–1.5; at 84 dabs before 1.3–1.5 → after 0.86–1.12. Ordinary at 5000² warm: before 68–112 ms, after 43–50 ms. The
+  engine's build 78–168 ms, then the process's first lift 82–106 ms against ~40–55 ms warm (before: 328–1,032 ms with
+  the build inside it). Logs: `LIQUIFY LIFT`/`LIQUIFY ENGINE` lines.
+- Tested: `testTheLiftWritesOnlyTheMapsTilesAndLeavesTheOldVersionAlone`, `testATwoTierLiftLandsFlattenedAndDrawsWhatOneTierWould`,
+  `testASecondLiquifyDuringTheLiftReadsItsPixelsAndUndoesFirst`, `testCopyBytes…`, `testWritingATile…`; UI:
+  `LiquifyRasterUITests`' vector stroke, vector erase and second-Liquify tests under `-uiTestHoldLiquifyLift`. On a
+  vector layer the landing redraws the Liquify's ink crisp where the live picture was a pixel warp (Dec 5, "Fine as
+  is"), so those tests allow one row of the Liquify's patch to change (MEASURED: 4 and 13 probes on one row); the
+  stroke's own patch must not.
 
 ## 9. Test plan
 
