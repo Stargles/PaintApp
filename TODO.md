@@ -60,8 +60,10 @@ the budget has taken the hidden pair (it is, at rest under a grade): asking the 
 screen (BUGS.md, "Two live pairs draw the wrong picture") and was reverted. Remaining cost per edit: the bake of the
 frame (3–25 s on the Mac simulator) or, with a pair, one walk of each layer whose memo R2/R3 evicted at rest (2–4 s at
 ~4k strokes) plus the composite — not within SCHEDULER.md's R1 bound (100 ms on the iPad 9). Beyond the two live-picture
-fixes it needs the shown frame's layer memos kept `.soon` at rest (~95 MiB each at 5000², an owner question against S5's
-"three pictures at rest") or a GPU composite.
+fixes it needs the shown frame's layer memos kept `.soon` at rest (~95 MiB each at 5000², against S5's "three pictures at rest")
+or a GPU composite. **Owner, Dec 7: `.soon` declined as it stands** (measured: shown 0.3–1 s instead of 5–7 s, but
+287–406 MiB at rest, memory refusals ~240 instead of 15–26, and a reorder that never settled — PERFORMANCE §40). Revisit
+only with a cheaper way to keep pictures warm.
 
 **Owner, Dec 5 ~8 pm: *"the scheduler should not have any regressions and perform better … absolutely no more of this
 where i playtest for 5 minuites and find tens of bugs and regressions. NONE."*** AGENTS.md bar 7: no install without the
@@ -446,8 +448,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     warp), the grab, and the real-time live lane with the lift off main. **L4–L6 built Dec 6 on `tmp/dec6-liq4`**
     (LIQUIFY.md §8.3): tiled lift cancelled by Undo, `liquifyNeedsMemory`, the ring's proof, playcheck's grab, and the
     owner's Dec 6 ruling — a raster stroke (brush or eraser) started while the lift computes is **drawn at once over
-    the Liquify and lands after it**; Undo takes the stroke, then the Liquify. **Owner question open:** a vector-layer
-    stroke or a second Liquify during the lift is still refused out loud — allow them too?
+    the Liquify and lands after it**; Undo takes the stroke, then the Liquify. **Owner, Dec 7: allow both** — a
+    vector-layer stroke or a second Liquify started while the lift computes is shown at once and lands after it, the
+    same as raster (not built yet; next). **Owner, Dec 7, on the lift's cost:** *"why does liquify latency scale with
+    canvas size? those should have nothing to do with each other assuming its optimized."* An edit's latency scales with
+    its area, not the canvas. MEASURED at 5000² (LIQUIFY §8.3): the warm lift is ~100 ms, of which the whole-canvas flatten
+    plus one tile is ≈ 35 ms, and the first lift is ~2 s. Next: flatten and copy only the tiles the map writes (the others
+    shared with the old picture), and take the first-lift cost before the first stroke.
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. **Raster and vector** (raster pixels bend like Liquify; vector points move, staying crisp and
