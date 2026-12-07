@@ -57,20 +57,22 @@ struct Scene3DBar: View {
     /// Pose and hand presets, Reset Pose and Pin.
     private var poseRow: some View {
         HStack(spacing: 10) {
-            Menu {
+            // `CanvasMenu`, never a SwiftUI `Menu`: UIKit's teardown of a `Menu` cancels the touch that closes
+            // it, so a stroke begun outside an open one would be lost (`CanvasPresentationLogicTests`).
+            CanvasMenu(.scene3DPresetMenu, canvasManager: canvasManager, identifier: "scene3D.poseMenu") {
                 ForEach(Mannequin.PosePreset.allCases, id: \.self) { preset in
-                    Button(preset.rawValue.capitalized) { canvasManager.applyScene3DPosePreset(preset) }
-                        .accessibilityIdentifier("scene3D.pose.\(preset.rawValue)")
+                    MenuItem(preset.rawValue.capitalized, identifier: "scene3D.pose.\(preset.rawValue)") {
+                        canvasManager.applyScene3DPosePreset(preset)
+                    }
                 }
             } label: { menuLabel("Pose", icon: "figure.walk") }
-                .accessibilityIdentifier("scene3D.poseMenu")
-            Menu {
+            CanvasMenu(.scene3DPresetMenu, canvasManager: canvasManager, identifier: "scene3D.handMenu") {
                 ForEach(Hand.Preset.allCases, id: \.self) { preset in
-                    Button(preset.rawValue.capitalized) { canvasManager.applyScene3DHandPreset(preset) }
-                        .accessibilityIdentifier("scene3D.hand.\(preset.rawValue)")
+                    MenuItem(preset.rawValue.capitalized, identifier: "scene3D.hand.\(preset.rawValue)") {
+                        canvasManager.applyScene3DHandPreset(preset)
+                    }
                 }
             } label: { menuLabel(selection.joint?.hand == nil ? "Hands" : "Hand", icon: "hand.raised") }
-                .accessibilityIdentifier("scene3D.handMenu")
             barButton("Reset Pose", icon: "arrow.counterclockwise", identifier: "scene3D.resetPoseButton",
                       enabled: true) { canvasManager.resetScene3DPose() }
             barButton(selection.pinned ? "Unpin" : "Pin", icon: selection.pinned ? "pin.slash" : "pin",

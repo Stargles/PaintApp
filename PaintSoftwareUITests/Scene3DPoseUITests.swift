@@ -95,6 +95,19 @@ final class Scene3DPoseUITests: PaintUITestCase {
         app.buttons["sideToolbar.undoButton"].tap()
         let handBack = try XCTUnwrap(waitForDot(app, "wristR") { self.distance($0, handAt) < 2 })
         XCTAssertLessThan(distance(handBack, handAt), 2, "another puts the hand back")
+
+        // The Pose presets open as the app's own menu over the canvas (`CanvasMenu`), never a UIKit one, and a
+        // choice poses the figure and closes it.
+        let standingAgain = figure(canvas, paper)
+        app.buttons["scene3D.poseMenu"].tap()
+        XCTAssertTrue(canvasMenu(app, "scene3DPresetMenu").waitForExistence(timeout: 5),
+                      "Pose opens the app's menu over the canvas")
+        let run = app.buttons["scene3D.pose.run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 5), "Run is a row of the Pose menu")
+        run.tap()
+        XCTAssertTrue(canvasMenu(app, "scene3DPresetMenu").waitForNonExistence(timeout: 5), "a choice closes the menu")
+        let running = waitForChange(canvas, paper, from: standingAgain)
+        XCTAssertLessThan(overlap(running, standingAgain), 0.97, "the figure is drawn in the Run pose")
     }
 
     // MARK: - Dots

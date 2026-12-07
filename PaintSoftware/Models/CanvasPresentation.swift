@@ -155,5 +155,8 @@ enum CanvasPresentation: String, CaseIterable, Hashable, Identifiable {
     /// A choice or an add inside the full-screen brush editor — tip, texture, input, module.
     case brushEditorMenu
 
+    /// The 3D bar's Pose and Hands presets (FIGURE_3D.md §5.3), under a selected figure.
+    case scene3DPresetMenu
+
     var id: String { rawValue }
 }
