@@ -5,25 +5,13 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## On the iPad 9, four Liquify GPU map tests were killed mid-run, and a settings test failed — December7 (fixed on tmp/dec7-liqipad)
-**Not memory, and not Liquify.** The device's report (`PaintSoftwareUITests-Runner.cpu_resource_fatal-2026-12-07-033025.ips`)
-is iOS's CPU limit for a *background* process: "48 seconds cpu time over 51 seconds (95%), exceeding limit of 80% cpu
-over 60 seconds", action "Process killed" (MEASURED). A logic test runs in the test runner, which sits behind the home
-screen (the run's screen recording shows the home screen). Probe on the iPad, Debug, per call on the test thread
-(MEASURED): the GPU path the app uses cost 0.01–0.09 s of CPU per test; ~98 % was `LiquifyDabs.referenceApply`, the CPU
-reference the tests check the GPU against (Streaky push alone ~29 s, Round Hard's raster grab ~22 s; Release 8–10×
-less, and the class passes in Release, 8/8 in 59 s); footprint 11–17 MiB with 1,833 MiB available. With the runner
-brought to the front the same Debug class ran a single 51 s CPU call and was not killed (MEASURED). **Fix:**
-`RunnerInFront` (the UI-test bundle's `NSPrincipalClass`) brings the runner to the front before each logic test on a
-device — where the artist's app runs. The settings test asserted the simulator's answer: `forgetIfRequested` is
-compiled out on a device on purpose; on a device the test now asserts it forgets nothing. Six-class proof run, Debug,
-iPad: 55/55 = static (test 671 s, was 309 s with four killed).
-**Open (product, INFERRED, not reproduced):** when `encodeLiquifyDabs` returns nil — no Metal, `MemoryBudget` refuses
-its scratch (his app runs near the limit: jetsam reports Nov 30 / Dec 3 show it at 1,160 and 1,259 MiB frontmost),
-or a texture fails — `LiquifyDabs.fill` and `LiquifyLive.advance` fall back to `referenceApply`, unadmitted and slow:
-MEASURED in Release on the A13 at 0.3–5 s of one core for a 120 px drag over 480² (paper tip slowest), so a canvas-
-sized lift could take tens of seconds on its lane. Frontmost, it is slow, not killed. Next: count those fallbacks in a
-recording before changing anything.
+## Liquify's CPU fallback skips admission and is slow — December7 (INFERRED, not reproduced)
+When `encodeLiquifyDabs` returns nil — no Metal, `MemoryBudget` refuses its scratch (his app runs near the limit: jetsam
+reports Nov 30 / Dec 3 show it at 1,160 and 1,259 MiB frontmost), or a texture fails — `LiquifyDabs.fill` and
+`LiquifyLive.advance` fall back to `LiquifyDabs.referenceApply`, unadmitted and slow: MEASURED in Release on the A13 at
+0.3–5 s of one core for a 120 px drag over 480² (paper tip slowest), so a canvas-sized lift could take tens of seconds on
+its lane. Frontmost it is slow, not killed. Next: count those fallbacks in a recording before changing anything. (Found
+while fixing the iPad tier's killed Liquify tests, `8517cbc3`: the test runner hit iOS's background CPU limit.)
 
 ## The raster Duplicate's lift, and a Puppet bend landed without its settling job, still run on main — December7
 The raster Move's lift and set-down and Puppet's vector commit moved onto their lanes on Dec 7 (LASSO_MOVE.md §4 rule
