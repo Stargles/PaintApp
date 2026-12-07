@@ -64,6 +64,8 @@ enum VectorRenderCache {
         records[ObjectIdentifier(canvas)]?.pins += 1
         lock.unlock()
         entry.setNextUse(.now)
+        // After the unlock: the canvas takes its own lock (canvas → cache is the order, never cache → canvas).
+        canvas.writeLeafTilesIfShown()
     }
 
     /// The host has stopped showing `canvas`. Its memo is an ordinary cache entry again — the first to
