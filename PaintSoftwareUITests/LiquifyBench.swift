@@ -53,65 +53,73 @@ final class LiquifyBench: XCTestCase {
         attachment.lifetime = .keepAlways; add(attachment)
     }
 
-    /// **The lift at 5000²** (LIQUIFY.md §5, §8 L4): the whole gesture replayed once at full resolution — the map
-    /// filled, the cel's tiers flattened into its new picture, each written map tile resampled — timed through
+    /// **The lift's cost against the canvas's size** (LIQUIFY.md §5, §8.3; owner, Dec 7: *"why does liquify latency scale
+    /// with canvas size?"*): the same gestures lifted on a 2048² and a 5000² cel, the sizes interleaved, timed through
     /// `CelPixelSnapshot.liquified(by:)`, the production call the lift's lane makes. Two strokes: §6's ordinary one (a
     /// 100-point Round Soft grab dragged 1,000 points) and §8.1's long one (300 points over 1,500), at a quarter, half
-    /// and all of its dabs. Also the checkpoint: how soon a lift cancelled after its first tile stops.
-    func testTiledLiftAt5000Squared() throws {
-        try XCTSkipUnless(bench, "explicit 5000² lift timing")
-        let size = CGSize(width: 5000, height: 5000)
-        let snapshot = try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: picture(size), size: size))
-        let strokes = [("ordinary", deformation(.push, size: 100, points: line(from: CGPoint(x: 2000, y: 2400), to: CGPoint(x: 3000, y: 2600)))),
-                       ("long", deformation(.push, size: 300, points: line(from: CGPoint(x: 1800, y: 2500), to: CGPoint(x: 3300, y: 2500))))]
-        for (name, definition) in strokes {
-            // The gesture's dabs with the pen's sites, as the live walk hands them to the session's field.
-            let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
-            var walk = BrushStamper.LiveWalk(seed: definition.seed)
-            for sample in definition.path.samples {
-                walk.stamp(to: sample, into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
-            }
-            walk.finish(into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
-            let all = collector.drain()
-            for fraction in name == "ordinary" ? [1.0] : [0.25, 0.5, 1.0] {
-                let count = max(1, Int(Double(all.count) * fraction))
-                let field = LiquifyField(mode: .push, power: 1, selection: nil, texture: definition.brush.texture)
-                field.append(Array(all.prefix(count)))
-                let tiles = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity)).rect
-                var takes: [Double] = []
-                for _ in 0..<5 {
-                    try autoreleasepool {
-                        let start = CACurrentMediaTime()
-                        guard case .moved = snapshot.liquified(by: field) else { return XCTFail("\(name): the lift moved pixels") }
-                        takes.append(CACurrentMediaTime() - start)
+    /// and all of its dabs — every one inside 2048², so the two sizes move the same pixels. Also the checkpoints: a lift
+    /// cancelled at once (the map alone) and after its first tile. `processFirstMs` is the first lift this process made
+    /// at all — run the test alone for it to be the first lift after launch.
+    func testTiledLiftCostByCanvasSize() throws {
+        try XCTSkipUnless(bench, "explicit lift timing at 2048² and 5000²")
+        var processFirst: Double?
+        let strokes = [("ordinary", deformation(.push, size: 100, points: line(from: CGPoint(x: 600, y: 900), to: CGPoint(x: 1600, y: 1100)))),
+                       ("long", deformation(.push, size: 300, points: line(from: CGPoint(x: 250, y: 1000), to: CGPoint(x: 1750, y: 1000))))]
+        let snapshots = try [2048, 5000].map { side -> (Int, CelPixelSnapshot) in
+            let size = CGSize(width: side, height: side)
+            return (side, try XCTUnwrap(CelPixelSnapshot(capturing: nil, baked: picture(size), size: size)))
+        }
+        for round in 1...2 {
+            for (name, definition) in strokes {
+                // The gesture's dabs with the pen's sites, as the live walk hands them to the session's field.
+                let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
+                var walk = BrushStamper.LiveWalk(seed: definition.seed)
+                for sample in definition.path.samples {
+                    walk.stamp(to: sample, into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
+                }
+                walk.finish(into: collector, brush: definition.brush, color: .white, brushSize: definition.size)
+                let all = collector.drain()
+                for fraction in name == "ordinary" ? [1.0] : [0.25, 0.5, 1.0] {
+                    let count = max(1, Int(Double(all.count) * fraction))
+                    let field = LiquifyField(mode: .push, power: 1, selection: nil, texture: definition.brush.texture)
+                    field.append(Array(all.prefix(count)))
+                    let tiles = try XCTUnwrap(LiquifyDabs.makeMap(for: field, in: .identity)).rect
+                    for (side, snapshot) in snapshots {
+                        var takes: [Double] = []
+                        for _ in 0..<5 {
+                            try autoreleasepool {
+                                let start = CACurrentMediaTime()
+                                guard case .moved = snapshot.liquified(by: field) else { return XCTFail("\(name): the lift moved pixels") }
+                                takes.append(CACurrentMediaTime() - start)
+                                if processFirst == nil { processFirst = takes[0] }
+                            }
+                        }
+                        var mapOnly = 0.0
+                        autoreleasepool {
+                            let start = CACurrentMediaTime()
+                            let outcome = snapshot.liquified(by: field, isCancelled: { true })
+                            mapOnly = CACurrentMediaTime() - start
+                            if case .cancelled = outcome {} else { XCTFail("\(name): a lift cancelled at once answers cancelled") }
+                        }
+                        var checks = 0, stopped = 0.0
+                        autoreleasepool {
+                            let start = CACurrentMediaTime()
+                            let outcome = snapshot.liquified(by: field, isCancelled: { checks += 1; return checks > 2 })
+                            stopped = CACurrentMediaTime() - start
+                            if case .cancelled = outcome {} else { XCTFail("\(name): a cancelled lift answers cancelled") }
+                        }
+                        let warm = takes.dropFirst().sorted()
+                        print(String(format: "LIQUIFY LIFT round=%d canvas=%d %@ dabs=%d/%d mapRect=%dx%d processFirstMs=%.1f firstMs=%.1f warmMedianMs=%.1f warmRangeMs=%.1f...%.1f cancelledAtOnceMs=%.1f cancelledAfterFirstTileMs=%.1f",
+                                     round, side, name, count, all.count, Int(tiles.width), Int(tiles.height),
+                                     (processFirst ?? 0) * 1000, takes[0] * 1000, warm[warm.count / 2] * 1000,
+                                     warm.first! * 1000, warm.last! * 1000, mapOnly * 1000, stopped * 1000))
                     }
                 }
-                // The map alone: a lift cancelled at its first checkpoint, before the flatten. The flatten and one tile
-                // are what the cancel after the first tile adds to it.
-                var mapOnly = 0.0
-                autoreleasepool {
-                    let start = CACurrentMediaTime()
-                    let outcome = snapshot.liquified(by: field, isCancelled: { true })
-                    mapOnly = CACurrentMediaTime() - start
-                    if case .cancelled = outcome {} else { XCTFail("\(name): a lift cancelled at once answers cancelled") }
-                }
-                var checks = 0, stopped = 0.0
-                autoreleasepool {
-                    let start = CACurrentMediaTime()
-                    let outcome = snapshot.liquified(by: field, isCancelled: { checks += 1; return checks > 2 })
-                    stopped = CACurrentMediaTime() - start
-                    if case .cancelled = outcome {} else { XCTFail("\(name): a cancelled lift answers cancelled") }
-                }
-                let warm = takes.dropFirst().sorted()
-                print(String(format: "LIQUIFY LIFT 5000 %@ dabs=%d/%d mapRect=%dx%d firstMs=%.1f warmMedianMs=%.1f warmRangeMs=%.1f...%.1f cancelledBeforeFlattenMs=%.1f cancelledAfterFirstTileMs=%.1f",
-                             name, count, all.count, Int(tiles.width), Int(tiles.height), takes[0] * 1000,
-                             warm[warm.count / 2] * 1000, warm.first! * 1000, warm.last! * 1000, mapOnly * 1000,
-                             stopped * 1000))
             }
         }
     }
 
-    /// **L3's live tick at 5000²** (LIQUIFY.md §5, §9.2): the long stroke of `testTiledLiftAt5000Squared` — Round
+    /// **L3's live tick at 5000²** (LIQUIFY.md §5, §9.2): the long stroke of `testTiledLiftCostByCanvasSize` — Round
     /// Soft 300, a 100 % grab over 1,500 px — through `LiquifyLive` on the iPad 9's landscape screen at fit (1620² grid,
     /// 0.324 texels a point), two dabs a tick. A tick is what the live lane does: the touch side's offer, the batch
     /// into the map, the dirty rectangle's resample and readback, and the image the presenter is handed. Two passes,
