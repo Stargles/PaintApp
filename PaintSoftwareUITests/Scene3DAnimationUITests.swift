@@ -69,9 +69,11 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         app.buttons["toolbar.selectButton"].tap()
         XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForNonExistence(timeout: 5), "PREMISE: Select closed")
         var drawn: [Int: Set<Int>] = [:]
-        for frame in [0, 11, 5] {
+        for frame in [0, 11, 3, 5] {
             scrub(app, frame: frame)
             drawn[frame] = waitForSettledFigure(canvas, paper)
+            XCTAssertGreaterThan(drawn[frame]?.count ?? 0, Self.figureFloor,
+                                 "frame \(frame + 1) draws the figure after Done (\(drawn[frame]?.count ?? 0)): \(readField(app, "scene3D:")) \(readField(app, "step:")) \(readField(app, "r1last:"))")
         }
         attachScreenshot(XCUIScreen.main, "A4-frame-6-1080x810")
         let one = try XCTUnwrap(drawn[0]), six = try XCTUnwrap(drawn[5]), twelve = try XCTUnwrap(drawn[11])
