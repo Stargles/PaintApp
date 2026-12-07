@@ -430,9 +430,9 @@ final class CanvasManager: ObservableObject {
     /// **The 3D layers' pictures** (FIGURE_3D.md §2 ruling 3, `Scene3DPictures`): the table every 3D leaf reads,
     /// spilled under this document's bake directory. Runtime and disk state, never document state.
     lazy var scene3DPictures: Scene3DPictures = {
-        let directory = FrameBakeStore.bakesRootDirectory
+        let directory = Scene3DPictures.folder(in: FrameBakeStore.bakesRootDirectory
             .appendingPathComponent(projectID.uuidString, isDirectory: true)
-            .appendingPathComponent("scene3D", isDirectory: true)
+            .appendingPathComponent("scene3D", isDirectory: true))
         // The disk is read, not assumed (machine-independent): the one limit the bakes count in too (TODO 9 (d)).
         return Scene3DPictures(files: DirectoryTileFiles(directory: directory), diskLimit: {
             BakeDiskLimit.sharedLimit(at: directory) ?? 0

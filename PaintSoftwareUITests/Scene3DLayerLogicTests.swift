@@ -165,6 +165,57 @@ final class Scene3DLayerLogicTests: XCTestCase {
         XCTAssertTrue(Scene3DPictures.runtimeWarmed, "a worker named a 3D picture before any layer asked")
     }
 
+    /// **An animated layer's first mint is paid off main when the editor opens** (A4) — the curves' evaluation, the
+    /// request, the table's index and the derived identity each instantiate their types' metadata on first use: the
+    /// first scrub's mint took 9.98 ms on the iPad 9 in Release (Dec 7). Load-independent: it waits for the flag.
+    ///
+    /// Mutation: dropping `warmAnimatedMint` from `Scene3DPictures.warmRuntime()` leaves the flag down.
+    func testOpeningTheEditorWarmsAnAnimatedMintOffMain() {
+        Scene3DPictures.animationWarmed = false
+        _ = CanvasManager()
+        let deadline = Date().addingTimeInterval(20)
+        while !Scene3DPictures.animationWarmed, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(Scene3DPictures.animationWarmed, "a worker minted an animated 3D picture's numbers before any scrub")
+    }
+
+    /// **A document's first 3D mint touches no disk on main** (A4): the table is made lazily there, so it clears
+    /// nothing itself — its spills go to a fresh folder of their own and what earlier tables left is swept off main
+    /// (Q13 holds: nothing a previous table wrote is read). Clearing at init was 2.2 ms of the iPad 9's 9.98 ms cold mint.
+    ///
+    /// Mutation: putting `files.removeAll()` back in `Scene3DPictures.init` makes one removal at construction.
+    func testMakingThePictureTableClearsNoDiskOnMain() {
+        final class Files: TileFiles, @unchecked Sendable {
+            var removals = 0
+            func write(_ data: Data, name: String) -> Bool { true }
+            func read(name: String) -> Data? { nil }
+            func remove(name: String) {}
+            func removeAll() { removals += 1 }
+        }
+        let files = Files()
+        _ = Scene3DPictures(files: files, diskLimit: { 1 << 30 })
+        XCTAssertEqual(files.removals, 0, "the table's construction deletes nothing")
+    }
+
+    /// **Earlier tables' spills are swept off main, and the new table's folder is its own** — Q13's "redrawn on
+    /// open" without a delete on the thread that made the table.
+    ///
+    /// Mutation: dropping the sweep's `removeItem` leaves the stale folder.
+    func testEarlierTablesSpillsAreSweptOffMain() throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent("Scene3DSweep-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let stale = parent.appendingPathComponent("earlier", isDirectory: true)
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
+        try Data([1]).write(to: parent.appendingPathComponent("loose-tile"))
+        let swept = Scene3DPictures.sweeps
+        let folder = Scene3DPictures.folder(in: parent)
+        XCTAssertEqual(folder.deletingLastPathComponent().standardizedFileURL, parent.standardizedFileURL)
+        XCTAssertNotEqual(folder.lastPathComponent, "earlier")
+        let deadline = Date().addingTimeInterval(20)
+        while Scene3DPictures.sweeps == swept, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+        XCTAssertEqual(left, [], "every earlier entry swept")
+    }
+
     // MARK: - Renders
 
     /// **One render for a 48-frame hold** (§10 A1): every frame of the block asks for the same picture, and the

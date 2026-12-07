@@ -311,6 +311,10 @@ final class Scene3DOrbitBench: XCTestCase {
         let observer = manager.objectWillChange.sink { _ in }
         defer { observer.cancel() }
         manager.canvasSize = canvas
+        // The editor's open composite, as the canvas mints it when the document appears (`CanvasView`'s sandwich
+        // recipe: the same walk and leaves) — before any 3D layer. The walk's own first use in a process is paid
+        // there, at open, not by the first scrub (8 ms of the 10 ms cold mint on the iPad 9, MEASURED Dec 7).
+        _ = manager.makeFrameRecipe(atFrame: 0, includeBackground: true)
         XCTAssertTrue(manager.addScene3DLayer())
         let index = try XCTUnwrap(manager.layers.firstIndex { $0.kind == .scene3D })
         let frames = 48
@@ -357,6 +361,9 @@ final class Scene3DOrbitBench: XCTestCase {
             mintsMs.append((CACurrentMediaTime() - t0) * 1000)
             if let recipe { compose(recipe) }
         }
+        // The editor is open well before a first scrub: its worker has warmed the animated mint (`warmAnimatedMint`).
+        let warmBy = Date().addingTimeInterval(5)
+        while !Scene3DPictures.animationWarmed, Date() < warmBy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         show(0)
         let quiet = CACurrentMediaTime()
         while CACurrentMediaTime() - quiet < 1 || busy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }

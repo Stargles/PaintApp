@@ -57,7 +57,54 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
             // The figures' skeletons, which the bar and the dots read on main once a figure is selected (A3).
             _ = Scene3DFigure.skeletons
             runtimeWarmed = true
+            warmAnimatedMint(canvas: canvas)
         }
+    }
+
+    /// **An animated layer's first mint, paid off the main thread** (A4) — what `makeFrameRecipe` touches for a 3D
+    /// leaf whose curves move: every channel's curve evaluated into the scene (`resolved(atFrame:)`, the `Scene3DTracks`
+    /// source, each address's key path), the request and its numbers, the table's index by numbers and the leaf's
+    /// derived identity. Each type's first use in a process instantiates its generic metadata
+    /// (`swift_getTypeByMangledName`, the demangler); the first mint paid it on main — 9.98 ms on the iPad 9 in
+    /// Release with the walk's own first use (MEASURED Dec 7, `Scene3DOrbitBench`). Process-wide and thread-safe,
+    /// so a throwaway scene pays it. `animationWarmed` says it ran — the pin.
+    nonisolated(unsafe) static var animationWarmed = false
+    private static func warmAnimatedMint(canvas: Engine3D.CanvasSize) {
+        var animated = Scene3DLayer.standingFigure(canvas: canvas)
+        for channel in animated.channels {
+            let value = Double(animated.value(of: channel) ?? 0)
+            animated.tracks[channel.rawValue] = AnimationCurve(keys: [.init(frame: 0, value: value),
+                                                                      .init(frame: 2, value: value + 1)])
+        }
+        let request = Scene3DRenderJob.Request(scene: animated.resolved(atFrame: 1), frame: 1, canvas: canvas,
+                                               pixelsPerPoint: 1)
+        let numbers = request.numbers
+        if let key = key(of: request) {
+            var index: [Scene3DRenderJob.Request.Numbers: Key] = [numbers: key]
+            _ = index[numbers]
+            index.removeAll()
+        }
+        _ = DerivedCelContent(identity: AnyHashable(numbers)) { _, _ in nil }.identity.hashValue
+        animationWarmed = true
+    }
+
+    /// **A fresh folder for one table's spills** under `parent`, and every other entry there — earlier tables',
+    /// earlier launches' — removed off the main thread. The table is made lazily at a document's first 3D mint, which
+    /// runs on main (`CanvasManager.scene3DPictures`): deleting the old folder there cost 2.2 ms on the iPad 9 in
+    /// Release (MEASURED Dec 7, `Scene3DOrbitBench`'s cold mint). A folder no table has written is never read, so the
+    /// sweep can trail the table without a race. `sweeps` counts the sweeps run — the pin's handle.
+    nonisolated(unsafe) static var sweeps = 0
+    static func folder(in parent: URL) -> URL {
+        let folder = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let kept = folder.lastPathComponent
+        DispatchQueue.global(qos: .utility).async {
+            let manager = FileManager.default
+            for entry in (try? manager.contentsOfDirectory(atPath: parent.path)) ?? [] where entry != kept {
+                try? manager.removeItem(at: parent.appendingPathComponent(entry))
+            }
+            sweeps += 1
+        }
+        return folder
     }
 
     private let store: TileStore
@@ -82,8 +129,9 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
     init(budget: MemoryBudget = .shared, files: TileFiles, diskLimit: @escaping () -> Int, ledger: DiskLedger? = nil) {
         self.budget = budget
         self.store = TileStore(budget: budget, files: files, diskLimit: diskLimit, ledger: ledger, name: "Scene3DPictures")
-        // Q13 (owner, Dec 6): pictures are redrawn on open — nothing a previous launch wrote is read.
-        files.removeAll()
+        // Q13 (owner, Dec 6): pictures are redrawn on open — nothing a previous launch wrote is read. `files` starts
+        // empty: the document's table spills into a folder of its own (`folder(in:)`), and what earlier tables left
+        // is swept off main (`sweep(_:keeping:)`). Clearing here put a disk delete on main at the first 3D mint.
     }
 
     /// Renders since this table was made — what the trigger tests count (§10 A1: one render a hold).
