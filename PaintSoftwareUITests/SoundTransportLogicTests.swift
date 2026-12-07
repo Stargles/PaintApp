@@ -139,6 +139,21 @@ final class SoundTransportLogicTests: XCTestCase {
         transport.stop()
     }
 
+    /// A clip whose out-point is past its file's end is silent there — not the last chunk read again — and
+    /// counts no underrun: decode pads what the file does not have.
+    func testPastTheFilesEndAClipIsSilent() {
+        let transport = transport()
+        let late = tracks(from: 9, length: SourceTime(value: 2, timescale: 1))   // the file is 10 s long
+        transport.park(score(late))
+        runJobs()
+        _ = transport.play(score(late), wallNow: 0)
+        play(transport, pulls: 100, of: 1_024)
+        XCTAssertEqual(played(47_999), Self.source(479_999, 0), "the file's last frame")
+        XCTAssertTrue(output.played[(48_000 * 2)..<(96_000 * 2)].allSatisfy { $0 == 0 }, "then silence")
+        XCTAssertEqual(transport.underruns, 0)
+        transport.stop()
+    }
+
     /// **An underrun is counted, heard as silence, and the late samples are dropped**: sound stays on its
     /// samples rather than playing late.
     func testAnUnderrunIsCountedAndSoundStaysOnItsSamples() {

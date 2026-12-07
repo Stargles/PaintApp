@@ -428,7 +428,8 @@ final class SoundTransport {
     /// Hands the device the current voices if they changed, or the table it has not taken yet.
     private func publish() {
         guard let device else { return }
-        let voices = device.held ? [] : parts.values.sorted { $0.span.timelineStart < $1.span.timelineStart }
+        // Held, there are no parts (`hold` drops them and `refresh` makes none): the table is silence.
+        let voices = parts.values.sorted { $0.span.timelineStart < $1.span.timelineStart }
         let signature = voices.map { "\($0.id)/\($0.ring.map { "\(ObjectIdentifier($0))" } ?? "-")" }
         if signature != publishedVoices {
             let channels = device.format.channels
