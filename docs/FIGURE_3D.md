@@ -1,6 +1,6 @@
 # FIGURE_3D — a 3D engine, and the posable figure as its first content (TODO 31)
 
-Status: **design, 2026-12-06. E1 (the engine core) is merged; E2 (the CPU renderer) and C1 (the mannequin) are built on `tmp/dec6-e2`, E3 (the rig) and H1 (the hand) on `tmp/dec6-e3`, E4 (the Metal backend) on `tmp/dec6-e4`, H2 (the hand fit) on `tmp/dec6-h2`; nothing else is built and nothing was measured on a device.** Written at
+Status: **design, 2026-12-06. E1 (the engine core) is merged; E2 (the CPU renderer) and C1 (the mannequin) are built on `tmp/dec6-e2`, E3 (the rig) and H1 (the hand) on `tmp/dec6-e3`, E4 (the Metal backend) on `tmp/dec6-e4`, H2 (the hand fit) on `tmp/dec6-h2`, A1 (the 3D layer, offloaded only) on `tmp/dec7-a1`; nothing else is built and nothing was measured on a device.** Written at
 `7f0ad178` and revised at `eaa6d1e8` for the owner's Dec 6 additions: a general engine, live only while edited,
 and the later features it must leave room for.
 
