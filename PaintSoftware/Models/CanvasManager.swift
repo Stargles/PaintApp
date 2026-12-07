@@ -433,10 +433,10 @@ final class CanvasManager: ObservableObject {
         let directory = FrameBakeStore.bakesRootDirectory
             .appendingPathComponent(projectID.uuidString, isDirectory: true)
             .appendingPathComponent("scene3D", isDirectory: true)
-        // The disk is read, not assumed (machine-independent): the bake's own share of what is free.
+        // The disk is read, not assumed (machine-independent): the one limit the bakes count in too (TODO 9 (d)).
         return Scene3DPictures(files: DirectoryTileFiles(directory: directory), diskLimit: {
-            BakeDiskLimit.capacity(at: directory, held: 0).map(BakeDiskLimit.bytes(capacity:)) ?? 0
-        })
+            BakeDiskLimit.sharedLimit(at: directory) ?? 0
+        }, ledger: .shared)
     }()
 
     /// Moves each time a span lands, so every in-between that was showing its stand-in is re-resolved

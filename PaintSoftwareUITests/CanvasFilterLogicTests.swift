@@ -129,13 +129,13 @@ final class CanvasFilterLogicTests: XCTestCase {
         surface.withUnsafeMutableBytes { buffer in
             guard let cg = Self.topLeftContext(buffer, width: width, height: height) else { return }
             UIGraphicsPushContext(cg)
-            window.draw(canvas, canvasSize: canvasSize, backdrop: nil, in: cg)
+            window.draw(ImagePictureSource(canvas), canvasSize: canvasSize, backdrop: nil, in: cg)
             UIGraphicsPopContext()
         }
         let level = try XCTUnwrap(CanvasFilter.level(sourcePixelsPerScreenPixel: window.canvasPointsPerPixel))
         let expected = Self.assemble(width: width, height: height) { deliver in
             CanvasFilter.resample(canvas, width: width, height: height,
-                                  toSource: window.toSource(of: canvas, canvasSize: canvasSize), level: level, strip: deliver)
+                                  toSource: window.toSource(of: ImagePictureSource(canvas).wholeRegion, of: ImagePictureSource(canvas), canvasSize: canvasSize), level: level, strip: deliver)
         }
         XCTAssertGreaterThan(expected.filter { $0 > 0 }.count, 100, "PREMISE: the stroke is in the window")
         let worst = zip(surface, expected).map { abs(Int($0) - Int($1)) }.max() ?? 0

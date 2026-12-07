@@ -41,21 +41,71 @@ struct BakedFrameWindow: Equatable {
     /// Canvas points per surface pixel: above 1 the draw shrinks the canvas, below 1 it magnifies.
     var canvasPointsPerPixel: CGFloat { sqrt(abs(placement.a * placement.d - placement.b * placement.c)) }
 
-    /// Draws `image` — the whole canvas at whatever resolution it was made — into a UIKit context
+    /// Draws `source` — the whole canvas at whatever resolution it was made — into a UIKit context
     /// whose origin is the window's top-left (`WindowSurfaceView`'s draw), the canvas filled with
     /// `backdrop` first when there is one: the bake carries the paper but not what is behind it, and
     /// the surface is cleared between frames. A layer's picture has no backdrop.
+    ///
+    /// **It asks the picture for what the window shows** (`PictureSource`, VIEWPORT_RENDER §2.2): the part of
+    /// the picture under the window, at the level `CanvasFilter` shrinks it to. A region that starts at the
+    /// picture's corner at level 0 — every source today — is drawn exactly as the picture itself was.
+    /// False when the picture would not be read (moved on since it was handed out): nothing is drawn.
     ///
     /// **Shrinking goes through `CanvasFilter`, the one resampler the ink over this picture is shown
     /// with too**, so a stroke reads the same before its render lands and after. Magnifying stays
     /// crisp, as the ink's nearest-neighbour filter keeps it, unless `smoothWhenMagnified` — the onion
     /// skin's soft ghost, which may be made well below canvas resolution (`OnionSkinBudget`). `clip`'s
     /// alpha, over the same canvas, cuts the picture (the onion skin's `OnionSkinClip`).
-    func draw(_ image: CGImage, canvasSize: CGSize, backdrop: UIColor?, smoothWhenMagnified: Bool = false,
-              clip: CGImage? = nil, in cg: CGContext) {
+    @discardableResult
+    func draw(_ source: PictureSource, canvasSize: CGSize, backdrop: UIColor?, smoothWhenMagnified: Bool = false,
+              clip: PictureSource? = nil, in cg: CGContext) -> Bool {
         guard placement.a * placement.d - placement.b * placement.c != 0,
-              canvasSize.width > 0, canvasSize.height > 0 else { return }
+              canvasSize.width > 0, canvasSize.height > 0 else { return true }
+        let level = CanvasFilter.level(sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(source.width) / canvasSize.width)
+        guard let shown = visibleRect(of: source, canvasSize: canvasSize, level: level ?? 0) else { return true }
+        return source.read(shown, level: level ?? 0) { region -> Bool in
+            if let clip {
+                let clipLevel = CanvasFilter.level(sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(clip.width) / canvasSize.width)
+                guard let clipShown = visibleRect(of: clip, canvasSize: canvasSize, level: clipLevel ?? 0) else {
+                    return true
+                }
+                return clip.read(clipShown, level: clipLevel ?? 0) { clipRegion in
+                    draw(region, of: source, clip: (clipRegion, clip, clipLevel), level: level, canvasSize: canvasSize,
+                         backdrop: backdrop, smoothWhenMagnified: smoothWhenMagnified, in: cg)
+                    return true
+                } ?? false
+            }
+            draw(region, of: source, clip: nil, level: level, canvasSize: canvasSize, backdrop: backdrop,
+                 smoothWhenMagnified: smoothWhenMagnified, in: cg)
+            return true
+        } ?? false
+    }
+
+    /// The picture's pixels of `level` the window shows: the box round the window's four corners mapped into
+    /// the picture, grown by a pixel for the resampler's reach — clamped; nil when the window shows none of it.
+    func visibleRect(of source: PictureSource, canvasSize: CGSize, level: Int) -> PixelRect? {
+        let toLevelZero = placement.concatenating(CGAffineTransform(scaleX: CGFloat(source.width) / canvasSize.width,
+                                                                    y: CGFloat(source.height) / canvasSize.height))
+        let box = window.applying(toLevelZero)
+        let side = CGFloat(1 << level)
+        let levelSize = source.size(of: level)
+        let minX = max(0, Int((box.minX / side).rounded(.down)) - 1), minY = max(0, Int((box.minY / side).rounded(.down)) - 1)
+        let maxX = min(levelSize.width, Int((box.maxX / side).rounded(.up)) + 1)
+        let maxY = min(levelSize.height, Int((box.maxY / side).rounded(.up)) + 1)
+        guard box.minX.isFinite, box.maxX.isFinite, box.minY.isFinite, box.maxY.isFinite,
+              maxX > minX, maxY > minY else { return nil }
+        return PixelRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    /// One read's draw: the arithmetic the picture itself was drawn with, placed by the region.
+    private func draw(_ region: PictureRegion, of source: PictureSource,
+                      clip: (region: PictureRegion, source: PictureSource, level: Int?)?, level: Int?,
+                      canvasSize: CGSize, backdrop: UIColor?, smoothWhenMagnified: Bool, in cg: CGContext) {
         let canvas = CGRect(origin: .zero, size: canvasSize)
+        let image = region.image
+        // Where the region falls on the canvas, and how a surface pixel maps into its pixels.
+        let drawn = region.isWhole(of: source) ? canvas : region.placement(in: canvas, of: source)
+        let clipDrawn = clip.map { $0.region.isWhole(of: $0.source) ? canvas : $0.region.placement(in: canvas, of: $0.source) }
         if let backdrop {
             cg.saveGState()
             cg.concatenate(placement.inverted())
@@ -63,25 +113,25 @@ struct BakedFrameWindow: Equatable {
             cg.fill(canvas)
             cg.restoreGState()
         }
-        let imagePixelsPerPixel = canvasPointsPerPixel * CGFloat(image.width) / canvasSize.width
-        guard let level = CanvasFilter.level(sourcePixelsPerScreenPixel: imagePixelsPerPixel) else {
+        guard let level else {
             cg.saveGState()
             cg.concatenate(placement.inverted())
             cg.interpolationQuality = smoothWhenMagnified ? .low : .none
-            UIImage(cgImage: image, scale: 1, orientation: .up).draw(in: canvas)
-            if let clip {
-                UIImage(cgImage: clip, scale: 1, orientation: .up).draw(in: canvas, blendMode: .destinationIn, alpha: 1)
+            UIImage(cgImage: image, scale: 1, orientation: .up).draw(in: drawn)
+            if let clip, let clipDrawn {
+                UIImage(cgImage: clip.region.image, scale: 1, orientation: .up).draw(in: clipDrawn, blendMode: .destinationIn, alpha: 1)
             }
             cg.restoreGState()
             return
         }
         let width = Int(window.width), height = Int(window.height)
-        let mapping = toSource(of: image, canvasSize: canvasSize)
+        let mapping = toSource(of: region, of: source, canvasSize: canvasSize)
+        let reduce = region.levelsLeft(toReach: level)
         // Straight from the picture's bytes into the surface's, on every core — what a pan's redraw of
         // an unchanged picture costs. Through strips only when the two are not laid out alike, or
         // there is an alpha cut to apply after.
         if clip == nil, CanvasFilter.draw(image, into: cg, width: width, height: height, toSource: mapping,
-                                          level: level, over: backdrop != nil) {
+                                          level: reduce, over: backdrop != nil) {
             return
         }
         // Held until the draw returns: the strips' working memory, when the budget had room for it.
@@ -91,25 +141,27 @@ struct BakedFrameWindow: Equatable {
         cg.saveGState()
         cg.interpolationQuality = .none
         CanvasFilter.resample(image, width: width, height: height, toSource: mapping,
-                              level: level, maxSourcePixels: sourcePixels) { strip, rect in
+                              level: reduce, maxSourcePixels: sourcePixels) { strip, rect in
             UIImage(cgImage: strip, scale: 1, orientation: .up).draw(in: rect)
         }
-        if let clip, let clipLevel = CanvasFilter.level(
-            sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(clip.width) / canvasSize.width) {
-            CanvasFilter.resample(clip, width: width, height: height, toSource: toSource(of: clip, canvasSize: canvasSize),
-                                  level: clipLevel, maxSourcePixels: sourcePixels) { strip, rect in
+        if let clip, let clipLevel = clip.level {
+            CanvasFilter.resample(clip.region.image, width: width, height: height,
+                                  toSource: toSource(of: clip.region, of: clip.source, canvasSize: canvasSize),
+                                  level: clip.region.levelsLeft(toReach: clipLevel), maxSourcePixels: sourcePixels) { strip, rect in
                 UIImage(cgImage: strip, scale: 1, orientation: .up).draw(in: rect, blendMode: .destinationIn, alpha: 1)
             }
-        } else if let clip {
+        } else if let clip, let clipDrawn {
             cg.concatenate(placement.inverted())
-            UIImage(cgImage: clip, scale: 1, orientation: .up).draw(in: canvas, blendMode: .destinationIn, alpha: 1)
+            UIImage(cgImage: clip.region.image, scale: 1, orientation: .up).draw(in: clipDrawn, blendMode: .destinationIn, alpha: 1)
         }
         cg.restoreGState()
     }
 
-    /// Maps a surface pixel to `image`'s pixels, for an image covering the canvas.
-    func toSource(of image: CGImage, canvasSize: CGSize) -> CGAffineTransform {
-        placement.concatenating(CGAffineTransform(scaleX: CGFloat(image.width) / canvasSize.width,
-                                                  y: CGFloat(image.height) / canvasSize.height))
+    /// Maps a surface pixel to a read region's own pixels — to the picture's level 0 when the region is it.
+    func toSource(of region: PictureRegion, of source: PictureSource, canvasSize: CGSize) -> CGAffineTransform {
+        let toLevelZero = placement.concatenating(CGAffineTransform(scaleX: CGFloat(source.width) / canvasSize.width,
+                                                                    y: CGFloat(source.height) / canvasSize.height))
+        return region.isWhole(of: source) ? toLevelZero : toLevelZero.concatenating(region.fromLevelZero)
     }
+
 }

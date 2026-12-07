@@ -37,6 +37,13 @@ nonisolated enum BakeDiskLimit {
         disk.freeBytes(at: existingAncestor(of: url)).map { $0 + held }
     }
 
+    /// **The one disk limit** (TODO 9 (d)), for a volume holding `url`: the limit over free disk plus every byte the
+    /// ledger's holders keep — bakes and spilled tiles count against one number, not one each. Nil when the volume
+    /// cannot say.
+    static func sharedLimit(at url: URL, ledger: DiskLedger = .shared) -> Int? {
+        capacity(at: url, held: ledger.heldBytes()).map(bytes(capacity:))
+    }
+
     /// A directory that exists, at or above `url`: a root not yet created still lives on a volume.
     private static func existingAncestor(of url: URL) -> URL {
         var candidate = url
@@ -44,5 +51,39 @@ nonisolated enum BakeDiskLimit {
             candidate.deleteLastPathComponent()
         }
         return candidate
+    }
+}
+
+/// **Who holds the disk the one limit counts** (TODO 9 (d), VIEWPORT_RENDER §2.1): every bake directory
+/// (`FrameBakeStore`) and every tile store that spills (`TileStore` given a ledger). A holder's room is the one
+/// limit less what the *others* hold, so a frame bake and a spilled tile take from the same number. Holders are
+/// held weakly and leave when they go; a holder's `held` is read with no lock of the ledger's held, so it may
+/// take its own.
+nonisolated final class DiskLedger: @unchecked Sendable {
+
+    static let shared = DiskLedger()
+
+    private final class Holder {
+        weak var object: AnyObject?
+        let held: () -> Int
+        init(_ object: AnyObject, held: @escaping () -> Int) { self.object = object; self.held = held }
+    }
+
+    private let lock = NSLock()
+    private var holders: [ObjectIdentifier: Holder] = [:]
+
+    /// `object` keeps `held()` bytes on disk from now until it goes.
+    func register(_ object: AnyObject, held: @escaping () -> Int) {
+        lock.lock(); defer { lock.unlock() }
+        holders = holders.filter { $0.value.object != nil }
+        holders[ObjectIdentifier(object)] = Holder(object, held: held)
+    }
+
+    /// Bytes every live holder keeps, but `excluding`'s.
+    func heldBytes(excluding: AnyObject? = nil) -> Int {
+        lock.lock()
+        let others = holders.filter { $0.value.object != nil && $0.key != excluding.map(ObjectIdentifier.init) }.map(\.value)
+        lock.unlock()
+        return others.reduce(0) { $0 + max(0, $1.held()) }
     }
 }

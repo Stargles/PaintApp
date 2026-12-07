@@ -293,23 +293,23 @@ extension CanvasManager {
         let canvasSize = recipe.canvasSize
         guard canvasSize.width > 0, canvasSize.height > 0,
               let image = recipe.composite(),
-              image.width > 0, image.height > 0,
-              // `CoreGraphicsCompositor`'s, even when the image came back from the Metal backend:
-              // this is the app's one spelling of "redraw into device RGB, premultiplied last, row 0
-              // at the top", already shared with `MaskResolver` for that reason. Redrawing rather
-              // than reading the `CGImage`'s own backing store is what makes the byte layout knowable
-              // — a `UIGraphicsImageRenderer` image may arrive in a different component order, depth
-              // or range, and `Eyedropper.color` would read it as a different colour.
-              let bytes = CoreGraphicsCompositor.premultipliedBytes(image, width: image.width, height: image.height)
-        else { return nil }
+              image.width > 0, image.height > 0 else { return nil }
 
         let imageSize = CGSize(width: image.width, height: image.height)
         let origin = recipe.window?.origin ?? .zero
         let mapped = CGPoint(x: (point.x - origin.x) * imageSize.width / canvasSize.width,
                              y: (point.y - origin.y) * imageSize.height / canvasSize.height)
-
-        guard let sample = Eyedropper.sample(at: mapped, canvasSize: imageSize,
-                                             premultipliedRGBA: bytes) else { return nil }
+        // **The one pixel under the point is what is read** (`PictureSource`), in
+        // `CoreGraphicsCompositor`'s byte layout, even when the image came back from the Metal backend:
+        // this is the app's one spelling of "redraw into device RGB, premultiplied last, row 0 at the
+        // top", already shared with `MaskResolver` for that reason. Redrawing rather than reading the
+        // `CGImage`'s own backing store is what makes the byte layout knowable — a
+        // `UIGraphicsImageRenderer` image may arrive in a different component order, depth or range, and
+        // `Eyedropper.color` would read it as a different colour.
+        guard let pixel = Eyedropper.pixel(at: mapped, canvasSize: imageSize),
+              let bytes = ImagePictureSource(image).premultipliedBytes(PixelRect(x: pixel.x, y: pixel.y, width: 1, height: 1)),
+              let sample = Eyedropper.color(inPremultipliedRGBA: bytes, width: 1, height: 1, x: 0, y: 0)
+        else { return nil }
 
         // **Opaque, and the sampled alpha is deliberately dropped.** The rail this tool sits on
         // already carries an Opacity slider, and `Color.resolvedUIColor(opacity:)` multiplies

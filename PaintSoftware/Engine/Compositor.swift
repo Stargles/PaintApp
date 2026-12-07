@@ -1325,13 +1325,26 @@ enum CoreGraphicsCompositor {
     ///
     /// **A working copy: its caller's grant counts it** — every caller asks the one budget once for its
     /// job's peak (`workingFrames`, `MaskResolver`, `ImageWarp.RasterPlan.workingBytes`) before it reads.
-    static func premultipliedBytes(_ image: CGImage, width: Int, height: Int) -> [UInt8]? {
+    ///
+    /// `at` places the image's top-left inside the buffer (top-down pixels) and draws it at its own size —
+    /// a `PictureRegion` that starts somewhere else than the rectangle read (`PictureSource.premultipliedBytes`).
+    /// Nil keeps the one-image spelling: the image fills the buffer.
+    static func premultipliedBytes(_ image: CGImage, width: Int, height: Int,
+                                   at offset: (x: Int, y: Int)? = nil) -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         guard let ctx = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8,
                                   bytesPerRow: width * 4, space: PixelOps.deviceRGBColorSpace,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.draw(image, in: placed(image, width: width, height: height, at: offset))
         return bytes
+    }
+
+    /// Where `image` is drawn in a `width`×`height` Quartz buffer (origin bottom-left): filling it, or at its own
+    /// size with its top-left `offset` pixels from the buffer's — which is the filling rect when it is the same size
+    /// at (0, 0), so both spellings draw the same bytes.
+    private static func placed(_ image: CGImage, width: Int, height: Int, at offset: (x: Int, y: Int)?) -> CGRect {
+        guard let offset else { return CGRect(x: 0, y: 0, width: width, height: height) }
+        return CGRect(x: offset.x, y: height - offset.y - image.height, width: image.width, height: image.height)
     }
 
     /// `image`'s alpha alone, one byte a pixel — `premultipliedBytes`'s fourth channel, byte for byte,
@@ -1340,7 +1353,8 @@ enum CoreGraphicsCompositor {
     /// same unscaled draw shifted by whole rows, so it lands exactly as the whole draw does (an
     /// alpha-only context is not: it rounds an opaque pixel to 254 now and then). A working copy like
     /// `premultipliedBytes`: its caller's grant counts it, and the band is under a mebibyte or four.
-    static func premultipliedAlpha(_ image: CGImage, width: Int, height: Int) -> [UInt8]? {
+    static func premultipliedAlpha(_ image: CGImage, width: Int, height: Int,
+                                   at offset: (x: Int, y: Int)? = nil) -> [UInt8]? {
         guard width > 0, height > 0 else { return nil }
         var alpha = [UInt8](repeating: 0, count: width * height)
         let bandRows = alphaBandBytes(width: width, height: height) / (width * 4)
@@ -1354,7 +1368,8 @@ enum CoreGraphicsCompositor {
                 for top in stride(from: 0, to: height, by: bandRows) {
                     // Quartz's origin is the bottom: the whole image, shifted so its row `top` is the band's first.
                     ctx.clear(CGRect(x: 0, y: 0, width: width, height: bandRows))
-                    ctx.draw(image, in: CGRect(x: 0, y: bandRows - height + top, width: width, height: height))
+                    ctx.draw(image, in: placed(image, width: width, height: height, at: offset)
+                        .offsetBy(dx: 0, dy: CGFloat(bandRows - height + top)))
                     for pixel in 0..<(min(bandRows, height - top) * width) { out[top * width + pixel] = bytes[pixel * 4 + 3] }
                 }
             }

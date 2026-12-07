@@ -191,7 +191,7 @@ enum MaskResolver {
         // The coverage, kept by the mask, and the bytes it is read out of, for the read.
         guard width > 0, height > 0, let kept = MemoryBudget.shared.admit(width * height),
               let reading = MemoryBudget.shared.admit(width * height * 4),
-              let bytes = CoreGraphicsCompositor.premultipliedBytes(image, width: width, height: height)
+              let bytes = ImagePictureSource(image).premultipliedBytes(PixelRect(x: 0, y: 0, width: width, height: height))
         else { return nil }
         defer { reading.release() }
         var coverage = [UInt8](repeating: 0, count: width * height)
@@ -214,7 +214,7 @@ enum MaskResolver {
         let width = image.width, height = image.height
         // The bytes multiplied — counted by the walk that asks (`CoreGraphicsCompositor.workingFrames`).
         guard width == mask.width, height == mask.height,
-              var bytes = CoreGraphicsCompositor.premultipliedBytes(image, width: width, height: height)
+              var bytes = ImagePictureSource(image).premultipliedBytes(PixelRect(x: 0, y: 0, width: width, height: height))
         else { return nil }
 
         for pixel in 0..<(width * height) {
@@ -337,9 +337,11 @@ enum MaskResolver {
                                               background: nil, quality: request.quality,
                                               window: request.window)
             // Always the CPU reference, whichever backend asked — see this file's header.
-            guard let composite = CoreGraphicsCompositor.composite(sourceRequest) else { continue }
+            guard let composited = CoreGraphicsCompositor.composite(sourceRequest) else { continue }
+            // The stack's picture, read over the mask's own pixels (`PictureSource`).
+            let composite = ImagePictureSource(composited), maskRect = PixelRect(x: 0, y: 0, width: width, height: height)
             if source.isAmount || colourTable.isEmpty {
-                guard let alpha = CoreGraphicsCompositor.premultipliedAlpha(composite, width: width, height: height)
+                guard let alpha = composite.premultipliedAlpha(maskRect)
                 else { continue }
                 // The first source's alpha *is* the union so far; later ones are folded in place, so no
                 // second canvas-sized array is made for a mask of one source.
@@ -351,8 +353,7 @@ enum MaskResolver {
                 }
                 continue
             }
-            guard let bytes = CoreGraphicsCompositor.premultipliedBytes(composite, width: width, height: height)
-            else { continue }
+            guard let bytes = composite.premultipliedBytes(maskRect) else { continue }
             resolvedAnyClip = true
             var keyed = union ?? [UInt8](repeating: 0, count: pixelCount)
             union = nil

@@ -146,6 +146,7 @@ nonisolated final class FrameBakeStore {
             let sizes = FrameBakeStore.inventory(url)
             files = sizes.mapValues { Entry(size: $0, revision: 0) }
             bytes = sizes.values.reduce(0, +)
+            DiskLedger.shared.register(self) { [weak self] in self?.totalBytes ?? 0 }
         }
 
         var totalBytes: Int {
@@ -166,7 +167,8 @@ nonisolated final class FrameBakeStore {
         /// Reads the volume again (a store opening, a write failing). A volume that cannot say
         /// leaves the figure as it was.
         func refreshCapacity() {
-            guard let read = BakeDiskLimit.capacity(at: url, held: totalBytes) else { return }
+            // Free disk plus everything the one limit counts (`DiskLedger`), this directory included.
+            guard let read = BakeDiskLimit.capacity(at: url, held: DiskLedger.shared.heldBytes()) else { return }
             metadata.lock(); defer { metadata.unlock() }
             capacityBytes = read
         }
@@ -282,8 +284,11 @@ nonisolated final class FrameBakeStore {
         if byteCeiling == nil { owner.refreshCapacity() }
     }
 
-    /// What one write may take the store to: the explicit ceiling, else the disk limit as last read.
-    var ceiling: Int { explicitCeiling ?? BakeDiskLimit.bytes(capacity: owner.capacity) }
+    /// What one write may take the store to: the explicit ceiling, else the one disk limit as last read, less
+    /// what the limit's other holders keep (`DiskLedger`).
+    var ceiling: Int {
+        explicitCeiling ?? max(0, BakeDiskLimit.bytes(capacity: owner.capacity) - DiskLedger.shared.heldBytes(excluding: owner))
+    }
 
     /// What the store is holding, in bytes, right now.
     var totalBytes: Int {

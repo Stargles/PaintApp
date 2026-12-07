@@ -36,7 +36,8 @@ nonisolated enum TileState: Equatable, Sendable {
 ///   manager's one eviction order picks the victim. The store never decides *which* tile goes, only *how*:
 ///   a victim is written first if the artist's data (`irreplaceable`) or if a spill was asked (stated
 ///   `.unlikely`: R3 writes it, so a later read is a decode and not a walk); otherwise it is dropped.
-/// - **Disk is bounded** by `diskLimit`, a closure the caller answers from the machine. A rebuildable tile
+/// - **Disk is bounded** by `diskLimit`, a closure the caller answers from the machine — with a `DiskLedger`, the
+///   one limit bakes and every spilling store share (TODO 9 (d)), less what the others hold. A rebuildable tile
 ///   that does not fit is dropped instead of written; an irreplaceable one is written regardless and
 ///   counted (`overLimitWrites`), because refusing it would lose the artist's pixels.
 /// - **A key names its tile's content** (`TileKey`), so a tile is immutable under its key; an edit is a new
@@ -45,10 +46,6 @@ nonisolated enum TileState: Equatable, Sendable {
 /// Locking: one lock guards the directory and is **never held across the budget, a file or a rebuild** —
 /// the budget calls back (`evict`, `spill`) into this store, so calling it under the lock would deadlock a
 /// synchronous spiller. Nothing here uses Dispatch or UIKit (SCHEDULER.md's seam).
-///
-/// **Not built here, deliberately** (VIEWPORT_RENDER.md §4, V1): the shared disk limit across bakes, leaf
-/// tiles and undo (TODO 9 (d)) — the caller hands in `diskLimit`; `BakeFile`'s codec extraction, which waits
-/// for TODO 190's merge; and any caller at all.
 nonisolated final class TileStore: @unchecked Sendable {
 
     /// What a read cost, for the gate (§2.8: the gate counts R1 tile reads) and the tests.
@@ -100,12 +97,20 @@ nonisolated final class TileStore: @unchecked Sendable {
     private var heldDiskBytes = 0
     private var stored = Counters()
 
-    /// `name` is the budget's name for this store's entries (the census groups by it).
-    init(budget: MemoryBudget, files: TileFiles, diskLimit: @escaping () -> Int, name: String = "Tile") {
+    /// The ledger this store's disk counts in, when it shares the one limit with others.
+    private let ledger: DiskLedger?
+
+    /// `name` is the budget's name for this store's entries (the census groups by it). With a `ledger`, `diskLimit`
+    /// is the one limit the ledger's holders share (TODO 9 (d)) and this store's room is it less what the others
+    /// hold; without, it is this store's own.
+    init(budget: MemoryBudget, files: TileFiles, diskLimit: @escaping () -> Int, ledger: DiskLedger? = nil,
+         name: String = "Tile") {
         self.budget = budget
         self.files = files
         self.diskLimit = diskLimit
+        self.ledger = ledger
         self.name = name
+        ledger?.register(self) { [weak self] in self?.diskBytes ?? 0 }
     }
 
     // MARK: - Reading
@@ -263,7 +268,7 @@ nonisolated final class TileStore: @unchecked Sendable {
     /// limit; an irreplaceable one is written regardless.
     private func persist(_ tile: Tile, origin: TileOrigin) -> Persisted {
         let data = TileCodec.encode(tile)
-        let limit = diskLimit()
+        let limit = diskLimit() - (ledger?.heldBytes(excluding: self) ?? 0)
         lock.lock()
         let overLimit = heldDiskBytes + data.count > limit
         if overLimit, origin != .irreplaceable { lock.unlock(); return .declined }

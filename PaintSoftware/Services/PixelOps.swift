@@ -670,7 +670,7 @@ enum PixelOps {
         }
         var completed = true
         let image = drawImage(size: bounds.size) { cg in
-            if let replacement = replacingBase { replacement.draw(in: content) }
+            if let replacement = replacingBase { drawPicture(replacement, over: content, into: bounds) }
             else {
                 if let pose = cel.pose, !pose.isIdentity, bakedImage != nil || strokesImage != nil {
                     let source = CelPixelSnapshot(rasterSource: cel.strokesImage, bakedSource: cel.bakedImage, size: cel.size)
@@ -682,11 +682,11 @@ enum PixelOps {
                     }
                     guard completed else { return false }
                 } else {
-                    bakedImage?.draw(in: content)
-                    strokesImage?.draw(in: content)
+                    if let bakedImage { drawPicture(bakedImage, over: content, into: bounds) }
+                    if let strokesImage { drawPicture(strokesImage, over: content, into: bounds) }
                 }
                 // Native geometry keeps its existing renderer and independently resolved placement.
-                if let vectorImage { vectorImage.draw(in: content) }
+                if let vectorImage { drawPicture(vectorImage, over: content, into: bounds) }
                 else if tier != .backing, let vector = cel.vector {
                     guard vector.draw(into: cg, frameRect: content, quality: quality) != nil else {
                         completed = false; return false
@@ -706,6 +706,23 @@ enum PixelOps {
         // nothing is made, and the work is asked again later.
         guard let image else { return nil }
         return (image, kept: true)
+    }
+
+    /// **A cel's canvas-sized picture, laid over the frame rect `content`, read for the part the buffer `bounds`
+    /// shows** — a strip's band (RENDER §3.8) asks the picture for its band alone (`PictureSource`, VIEWPORT_RENDER
+    /// V2). Drawn into the current UIKit context.
+    static func drawPicture(_ picture: UIImage, over content: CGRect, into bounds: CGRect) {
+        guard let cg = picture.cgImage else { picture.draw(in: content); return }
+        drawPicture(ImagePictureSource(cg), over: content, into: bounds)
+    }
+
+    static func drawPicture(_ source: PictureSource, over content: CGRect, into bounds: CGRect) {
+        guard let band = source.pixelRect(of: bounds.offsetBy(dx: -content.minX, dy: -content.minY), in: content.size)
+        else { return }
+        source.read(band, level: 0) { region in
+            UIImage(cgImage: region.image, scale: 1, orientation: .up)
+                .draw(in: region.isWhole(of: source) ? content : region.placement(in: content, of: source))
+        }
     }
 
     // `compositeCanvas` lived here: a flat walk of `layers` that drew each visible layer's active cel

@@ -3485,7 +3485,7 @@ struct CanvasView: UIViewRepresentable {
             let pictureKey = picture === sandwichFull ? sandwichFullKey : nil
             return WindowSurfaceView.Frame(window: geometry.window, placement: geometry.placement, draw: { cg in
                 PlaybackTrace.span(.bakedFrameDraw) {
-                    geometry.draw(image, canvasSize: canvasSize, backdrop: backdrop, in: cg)
+                    geometry.draw(ImagePictureSource(image), canvasSize: canvasSize, backdrop: backdrop, in: cg)
                 }
                 return geometry.window
             }, canPresent: { [weak self] in self?.bakedFramePicture === picture }, finished: { [weak self] shown in

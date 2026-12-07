@@ -1722,15 +1722,20 @@ extension CanvasManager {
         guard let referenceGrant = MemoryBudget.shared.admit(width * height * 4) else { return nil }
         defer { referenceGrant.release() }
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        let ok: Bool = bytes.withUnsafeMutableBytes { raw in
-            guard let ctx = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                                      bytesPerRow: width * 4, space: PixelOps.deviceRGBColorSpace,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            ctx.interpolationQuality = .none
-            // Same-size top-down image copy; no extra flip or resampling stage.
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
+        // The window's picture, read for the whole window (`PictureSource`).
+        let picture = ImagePictureSource(cg)
+        let ok: Bool = picture.read(picture.whole, level: 0) { region in
+            bytes.withUnsafeMutableBytes { raw in
+                guard region.level == 0, let ctx = CGContext(data: raw.baseAddress, width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: width * 4, space: PixelOps.deviceRGBColorSpace,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                ctx.interpolationQuality = .none
+                // Same-size top-down image copy; no extra flip or resampling stage.
+                ctx.draw(region.image, in: CGRect(x: region.rect.x, y: height - region.rect.y - region.rect.height,
+                                                  width: region.rect.width, height: region.rect.height))
+                return true
+            }
+        } ?? false
         guard ok, isCurrent() else { return nil }
         if UndoCost.payloadBytes(count: walls.capacity, stride: MemoryLayout<VectorCanvas.Frozen>.stride)
             > UndoCost.addingCost(16, UndoCost.payloadBytes(count: snapshots.count,

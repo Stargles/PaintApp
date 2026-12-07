@@ -134,7 +134,8 @@ final class BakedFrameWindowLogicTests: XCTestCase {
             cg.translateBy(x: 0, y: CGFloat(height))
             cg.scaleBy(x: 1, y: -1)
             UIGraphicsPushContext(cg)
-            window.draw(image, canvasSize: canvasSize, backdrop: backdrop, clip: clip, in: cg)
+            window.draw(ImagePictureSource(image), canvasSize: canvasSize, backdrop: backdrop,
+                        clip: clip.map(ImagePictureSource.init), in: cg)
             UIGraphicsPopContext()
             return true
         }

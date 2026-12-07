@@ -733,6 +733,7 @@
 		338D6F632515383DBC6AD2F3 /* PaintSoftware/Engine/Tiles/TileCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */; };
 		FBC98B11D5D796E70D003629 /* PaintSoftware/Engine/Tiles/TileFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */; };
 		D94B7D52AACF8CF763644A94 /* PaintSoftware/Engine/Tiles/TileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */; };
+		26AC6E0A3DCE2C3568951DD5 /* PaintSoftware/Engine/PictureSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F160F8FFB22DBB93E4B86E0 /* PaintSoftware/Engine/PictureSource.swift */; };
 		7E6FCE5C9C40D4E4E997585C /* PaintSoftware/Engine/Scene3DRenderJob.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC91EB44689A31F0F74DF749 /* PaintSoftware/Engine/Scene3DRenderJob.swift */; };
 		04889BA61CB46178F70C96EF /* PaintSoftware/Engine/Scene3DPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */; };
 		F24F3E43E1BEDACE63937654 /* PaintSoftware/Models/CanvasManager+Scene3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */; };
@@ -1633,6 +1634,7 @@
 		4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileCodec.swift; sourceTree = "<group>"; };
 		27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileFiles.swift; sourceTree = "<group>"; };
 		C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Tiles/TileStore.swift; sourceTree = "<group>"; };
+		6F160F8FFB22DBB93E4B86E0 /* PaintSoftware/Engine/PictureSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/PictureSource.swift; sourceTree = "<group>"; };
 		AC91EB44689A31F0F74DF749 /* PaintSoftware/Engine/Scene3DRenderJob.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Scene3DRenderJob.swift; sourceTree = "<group>"; };
 		DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Scene3DPictures.swift; sourceTree = "<group>"; };
 		7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Scene3D.swift"; sourceTree = "<group>"; };
@@ -2518,6 +2520,7 @@
 				4F7D11CA07E8662EAF7DD58C /* PaintSoftware/Engine/Tiles/TileCodec.swift */,
 				27C592417C69E0403D5BAFFE /* PaintSoftware/Engine/Tiles/TileFiles.swift */,
 				C03DD3E442D38F66E3AECCE8 /* PaintSoftware/Engine/Tiles/TileStore.swift */,
+				6F160F8FFB22DBB93E4B86E0 /* PaintSoftware/Engine/PictureSource.swift */,
 				AC91EB44689A31F0F74DF749 /* PaintSoftware/Engine/Scene3DRenderJob.swift */,
 				DDA3E567073D43F9A96A974D /* PaintSoftware/Engine/Scene3DPictures.swift */,
 				7F325E8A48D8818BE5C84048 /* PaintSoftware/Models/CanvasManager+Scene3D.swift */,
@@ -2950,6 +2953,7 @@
 				338D6F632515383DBC6AD2F3 /* PaintSoftware/Engine/Tiles/TileCodec.swift in Sources */,
 				FBC98B11D5D796E70D003629 /* PaintSoftware/Engine/Tiles/TileFiles.swift in Sources */,
 				D94B7D52AACF8CF763644A94 /* PaintSoftware/Engine/Tiles/TileStore.swift in Sources */,
+				26AC6E0A3DCE2C3568951DD5 /* PaintSoftware/Engine/PictureSource.swift in Sources */,
 				7E6FCE5C9C40D4E4E997585C /* PaintSoftware/Engine/Scene3DRenderJob.swift in Sources */,
 				04889BA61CB46178F70C96EF /* PaintSoftware/Engine/Scene3DPictures.swift in Sources */,
 				F24F3E43E1BEDACE63937654 /* PaintSoftware/Models/CanvasManager+Scene3D.swift in Sources */,

@@ -78,9 +78,10 @@ nonisolated final class Scene3DPictures: @unchecked Sendable {
     /// (INFERRED: §4.4's 20–60 ms for a 5000² picture on the minimum machine).
     static let renderMs = 40.0
 
-    init(budget: MemoryBudget = .shared, files: TileFiles, diskLimit: @escaping () -> Int) {
+    /// `diskLimit` is the one limit `ledger`'s holders share (`DiskLedger`); nil keeps it this table's own.
+    init(budget: MemoryBudget = .shared, files: TileFiles, diskLimit: @escaping () -> Int, ledger: DiskLedger? = nil) {
         self.budget = budget
-        self.store = TileStore(budget: budget, files: files, diskLimit: diskLimit, name: "Scene3DPictures")
+        self.store = TileStore(budget: budget, files: files, diskLimit: diskLimit, ledger: ledger, name: "Scene3DPictures")
         // Q13 (owner, Dec 6): pictures are redrawn on open — nothing a previous launch wrote is read.
         files.removeAll()
     }

@@ -235,9 +235,14 @@ enum StripedCompositor {
                         if resolved.failed { declined = true; return }
                         for (index, opacity) in batch {
                             guard let source = resolved.sources[index] else { continue }
-                            // `.normal` is a CoreGraphics mode: `CoreGraphicsCompositor.draw`'s own call.
-                            UIImage(cgImage: source.image, scale: 1, orientation: .up)
-                                .draw(in: frame, blendMode: .normal, alpha: CGFloat(opacity))
+                            // `.normal` is a CoreGraphics mode: `CoreGraphicsCompositor.draw`'s own call. The
+                            // leaf's picture is asked for the frame it covers (`PictureSource`).
+                            let picture = ImagePictureSource(source.image)
+                            picture.read(picture.whole, level: 0) { region in
+                                UIImage(cgImage: region.image, scale: 1, orientation: .up)
+                                    .draw(in: region.isWhole(of: picture) ? frame : region.placement(in: frame, of: picture),
+                                          blendMode: .normal, alpha: CGFloat(opacity))
+                            }
                         }
                     }
                 }
