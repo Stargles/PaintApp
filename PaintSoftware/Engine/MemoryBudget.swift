@@ -989,9 +989,10 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             // never waits (rule 1); a bake is never waited for (it would hold an answer for seconds);
             // and the wait is bounded — past it the answer is granted anyway, as before, and counted.
             let now = Date()
-            // Later work holding memory is waited for too, because it does not keep it: parked at its
-            // next checkpoint while this answer waits, it gives back what it holds (`laterWorkMustGiveBack`).
-            let waitable = inFlightWaitableLocked() + laterInFlightLocked()
+            // Later work parked holding memory is waited for too, because it does not keep it: asked at its
+            // checkpoint while this answer waits, it gives back what it holds (`laterWorkMustGiveBack`).
+            // A bake still walking is not — it would hold the answer until its next checkpoint.
+            let waitable = inFlightWaitableLocked() + parkedLaterBytesLocked(at: now)
             guard !Thread.isMainThread, let ledger, ledger.isOpen, !holdsLocked(ledger),
                   waitable > 0 || now < landingGraceUntil, now < deadline else { break }
             if !waited { answerWaitCount += 1; waited = true }
@@ -1038,10 +1039,24 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         waitableLedgers.reduce(0) { $0 + (inFlightByLedger[$1] ?? 0) }
     }
 
-    /// Bytes in flight in later work — what it gives back at its next checkpoint while an answer waits.
-    /// Caller holds the lock.
-    private func laterInFlightLocked() -> Int {
-        inFlightByLedger.reduce(0) { $0 + (waitableLedgers.contains($1.key) ? 0 : $1.value) }
+    /// Bytes held by later work parked at its checkpoint now — what it gives back at once while an answer
+    /// waits (`laterWorkMustGiveBack`): work that asked within the last few park intervals. Caller holds the lock.
+    private func parkedLaterBytesLocked(at now: Date) -> Int {
+        parkedLater.values.reduce(0) { $0 + (now.timeIntervalSince($1.asked) < Self.parkedLaterFreshness ? $1.bytes : 0) }
+    }
+    /// Later work parked at its checkpoint, by its work: what it held when it last asked, and when.
+    private var parkedLater: [ObjectIdentifier: (bytes: Int, asked: Date)] = [:]
+    /// How recently parked work must have asked to count as parked — a few of its park intervals.
+    private static let parkedLaterFreshness: TimeInterval = 0.1
+
+    /// Bytes `ledger`'s work and the work it runs inside have in flight. Caller holds the lock.
+    private func heldInFlightLocked(_ ledger: WorkLedger) -> Int {
+        var work: WorkLedger? = ledger, bytes = 0
+        while let current = work {
+            bytes += inFlightByLedger[ObjectIdentifier(current)] ?? 0
+            work = current.parent
+        }
+        return bytes
     }
 
     /// Answers waiting for room now (`makeRoomLocked`) — what later work at its checkpoint gives way to.
@@ -1054,10 +1069,18 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// `FrameBaker:862=95` among the holders at the Move lift's 1,266 MiB). True while an answer waits for
     /// room and the asking later work holds memory of its own: counted as a refusal, so the work declines
     /// whole as it does when refused (`FrameBaker`'s `.deferred`: the frame stays dirty and is tried again).
+    /// Asked at every turn of the park (`Scheduler.parkWhileOutranked`), so the asking is also what says
+    /// the work is parked: an answer waits only for later work that will give back at once.
     func laterWorkMustGiveBack() -> Bool {
         guard JobClass.current == .later, let ledger = WorkLedger.current else { return false }
         lockState(); defer { condition.unlock() }
-        guard answersWaitingForRoom > 0, holdsLocked(ledger) else { return false }
+        let key = ObjectIdentifier(ledger), held = heldInFlightLocked(ledger), now = Date()
+        parkedLater = parkedLater.filter { $0.key != key && now.timeIntervalSince($0.value.asked) < Self.parkedLaterFreshness }
+        guard held > 0 else { return false }
+        guard answersWaitingForRoom > 0 else {
+            parkedLater[key] = (held, now)
+            return false
+        }
         givenBackCount += 1
         noteRefusalLocked(0, asker: .later, site: "giveBack")
         return true
