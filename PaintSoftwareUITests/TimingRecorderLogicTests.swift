@@ -44,7 +44,7 @@ final class TimingRecorderLogicTests: XCTestCase {
         manager.history.removeAll()
         manager.refreshUndoRedoState()
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         return (manager, clock)
     }
 

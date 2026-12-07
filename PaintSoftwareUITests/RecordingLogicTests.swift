@@ -11,7 +11,7 @@ import Foundation
 /// **Every test drives `CanvasManager.holdEffectParameter` and `commitHeldGrade` directly**, the same
 /// entry points `EffectSettingsBar`'s slider reaches through `DrawingView`'s `onParameterChange` and
 /// `onEditEnded` — see `KeyframeControlLogicTests`' own header for why that boundary makes this a real
-/// pin rather than a pin against nothing. Wall time is supplied through `playbackNow`, the same injection point
+/// pin rather than a pin against nothing. Wall time is supplied through `wallClock`, the same injection point
 /// `PlaybackBoundsCharacterizationTests` uses, so a take is driven in milliseconds rather than by
 /// sleeping through one.
 @MainActor
@@ -25,12 +25,12 @@ final class RecordingLogicTests: XCTestCase {
 
     /// A wall clock the test moves itself — `PlaybackBoundsCharacterizationTests`' own fixture,
     /// reused rather than re-invented, because a recording's timestamps and a playback tick's are
-    /// read off the same `playbackNow` closure.
+    /// read off the same `wallClock` closure.
     private final class FakeClock {
         var now: TimeInterval = 1_000
     }
 
-    /// A graded value layer with `frames` frames of scene to record onto, `manager.playbackNow`
+    /// A graded value layer with `frames` frames of scene to record onto, `manager.wallClock`
     /// already wired to a clock the test owns. Mirrors `KeyframeControlLogicTests.gradedManager`,
     /// plus the longer scene a take needs: that file never plays the document, so its default
     /// 12-frame scene was never a limit for it.
@@ -46,7 +46,7 @@ final class RecordingLogicTests: XCTestCase {
         manager.refreshUndoRedoState()
 
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         return (manager, clock)
     }
 

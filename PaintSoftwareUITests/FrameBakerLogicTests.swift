@@ -254,7 +254,7 @@ final class FrameBakerLogicTests: XCTestCase {
     private func assertPlaybackRecovery(_ baker: FrameBaker, manager: CanvasManager, expected: [UInt8],
                                         file: StaticString = #filePath, line: UInt = #line) throws {
         let key = try XCTUnwrap(baker.keyByFrame[0], file: file, line: line)
-        manager.playbackNow = { 0 }
+        manager.wallClock = { 0 }
         manager.play()
         defer { manager.stopPlayback() }
         let count = composites {
@@ -277,7 +277,7 @@ final class FrameBakerLogicTests: XCTestCase {
         let key = try XCTUnwrap(baker.keyByFrame[0])
         let decoded = try XCTUnwrap(baker.store.loadDecoded(key))
         XCTAssertEqual(baker.ring.count, 0, "Premise: a valid picture cannot enter this ring.")
-        manager.playbackNow = { 0 }
+        manager.wallClock = { 0 }
         manager.play()
         defer { manager.stopPlayback() }
         let count = composites {
@@ -333,7 +333,7 @@ final class FrameBakerLogicTests: XCTestCase {
         drain(baker)
         let expected = try drawnBytes(baker)
         baker.ring.removeAll()
-        manager.playbackNow = { 0 }
+        manager.wallClock = { 0 }
         manager.play()
         defer { manager.stopPlayback() }
         XCTAssertNil(baker.picture(atFrame: 0)?.image, "Premise: a miss, so the frame's answer read is in flight.")
@@ -1305,7 +1305,7 @@ final class FrameBakerLogicTests: XCTestCase {
         guard let key = baker.keyByFrame[1] else { return XCTFail("Frame 1 must be baked.") }
 
         // A clock that never advances: playback is on and the playhead stays where `play()` put it.
-        manager.playbackNow = { 0 }
+        manager.wallClock = { 0 }
         manager.play()
         defer { manager.stopPlayback() }
         manager.currentFrame = 1

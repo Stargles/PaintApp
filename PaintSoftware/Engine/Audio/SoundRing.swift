@@ -37,6 +37,14 @@ nonisolated final class SoundRing: @unchecked Sendable {
         writePosition.load(ordering: .acquiring) - readPosition.load(ordering: .relaxed)
     }
 
+    /// Samples ever read or discarded — where the consumer is. Exact on the consumer's thread; a lower bound
+    /// anywhere else.
+    var samplesRead: Int { readPosition.load(ordering: .acquiring) }
+
+    /// Samples ever written — where the producer is. Exact on the producer's thread; a lower bound anywhere
+    /// else.
+    var samplesWritten: Int { writePosition.load(ordering: .acquiring) }
+
     /// Room for samples. Exact on the producer's thread; a lower bound anywhere else.
     var availableToWrite: Int {
         capacity - (writePosition.load(ordering: .relaxed) - readPosition.load(ordering: .acquiring))

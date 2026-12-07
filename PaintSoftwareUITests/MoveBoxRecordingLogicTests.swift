@@ -24,7 +24,7 @@ import UIKit
 /// **Every test drives `updateFloatingPose`**, the same entry point `FloatingPieceOverlayView`'s pans
 /// reach through `CanvasView`'s `onPoseChange`, and `beginMoveBoxTake`, which is what its touch-down
 /// reaches — so these are pins against the shipped path rather than against a fixture's idea of it.
-/// Wall time is supplied through `playbackNow`, `RecordingLogicTests`' own injection point, so a take is
+/// Wall time is supplied through `wallClock`, `RecordingLogicTests`' own injection point, so a take is
 /// driven in milliseconds rather than by sleeping through one.
 @MainActor
 final class MoveBoxRecordingLogicTests: XCTestCase {
@@ -40,7 +40,7 @@ final class MoveBoxRecordingLogicTests: XCTestCase {
     }
 
     /// A document whose layer 1 is a **transformation layer**, with `frames` frames of scene to record
-    /// over and `playbackNow` wired to a clock the test owns.
+    /// over and `wallClock` wired to a clock the test owns.
     ///
     /// The layer is created through `addTransformLayer`, which is what the `+` menu's entry calls —
     /// `TransformLayerEntryLogicTests`' rule, and for its reason: `Layer.layerTransform` is
@@ -57,7 +57,7 @@ final class MoveBoxRecordingLogicTests: XCTestCase {
         manager.refreshUndoRedoState()
 
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         return (manager, clock)
     }
 

@@ -21,7 +21,7 @@ final class SoundMixerLogicTests: XCTestCase {
             let ring = SoundRing(minimumCapacity: max(samples.count, capacity))
             write(samples, to: ring)
             rings.append(ring)
-            voices.append(SoundVoice(span: span, ring: ring, cursor: cursor))
+            voices.append(SoundVoice(span: span, ring: ring, cursor: cursor, channels: channels))
             return ring
         }
 
@@ -32,7 +32,7 @@ final class SoundMixerLogicTests: XCTestCase {
         func render(from start: Int64, frames: Int) -> (samples: [Float], underrun: Int) {
             var out = [Float](repeating: .nan, count: frames * channels)
             let underrun = out.withUnsafeMutableBufferPointer { output in
-                voices.withUnsafeMutableBufferPointer { voices in
+                voices.withUnsafeBufferPointer { voices in
                     mixer.render(at: start, frames: frames, into: output.baseAddress!, voices: voices)
                 }
             }

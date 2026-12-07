@@ -169,7 +169,7 @@ final class MoveBoxPrecisionLogicTests: XCTestCase {
         CanvasFixture.setCelLayout(manager, layerIndex: moverIndex, [(start: 0, length: 240)])
         manager.currentLayerIndex = moverIndex
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         return (manager, clock)
     }
 

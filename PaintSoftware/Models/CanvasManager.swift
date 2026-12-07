@@ -1739,7 +1739,7 @@ final class CanvasManager: ObservableObject {
     /// synchronous with the tick nor guaranteed to run before the pen moves again. Samples that
     /// arrived in that window would be attributed to the cel the playhead has already left — sub-frame
     /// jitter on an ordinary edit, but this feature's entire content is *which frame a mark was made
-    /// on*. `playbackNow` is the shipped precedent for a closure on this class.
+    /// on*. `wallClock` is the shipped precedent for a closure on this class.
     ///
     /// Installed by `CanvasView.Coordinator`; nil in every headless test that does not need it.
     var onTimingStrokeFrameAdvanced: (() -> Void)?
@@ -1788,6 +1788,7 @@ final class CanvasManager: ObservableObject {
             }
             acceptedFrame = newValue
             guard previousFrame != newValue else { return }
+            if !isPlaying, soundStorage != nil || !soundTracks.isEmpty { parkSound() }
             // The outgoing edit has settled. Publish the accepted frame before timing cuts the
             // live stroke, then record the action.
             if timingStrokeIsLive { onTimingStrokeFrameAdvanced?() }
@@ -3373,12 +3374,20 @@ final class CanvasManager: ObservableObject {
     /// half of this that the view could not provide at all.
     @Published private(set) var isPlaying: Bool = false
 
-    /// The wall clock playback derives its position from, injectable so a logic test can hand it
-    /// numbers rather than sleeping through real frames.
+    /// The wall clock, injectable so a logic test can hand it numbers rather than sleeping through
+    /// real frames. Playback reads it through `playbackNow`.
     ///
     /// Foundation only. RENDER §2.6 rules out anything one OS can signal and another cannot, which
     /// is why this is not `CACurrentMediaTime` or a `CADisplayLink`.
-    var playbackNow: () -> TimeInterval = { Date.timeIntervalSinceReferenceDate }
+    var wallClock: () -> TimeInterval = { Date.timeIntervalSinceReferenceDate }
+
+    /// **The clock playback derives its position from** — FILM_AND_SOUND.md §4.2: while sound plays, the
+    /// time the sound device has presented (`SoundTransport.now`), so sound and picture cannot drift; with
+    /// none playing, the wall clock. A take's samples are timed against it too, so they land on the frames
+    /// that were on screen.
+    func playbackNow() -> TimeInterval {
+        soundStorage?.now() ?? wallClock()
+    }
 
     private var playbackClock: PlaybackClock?
     private var playbackTimer: Timer?
@@ -3403,14 +3412,17 @@ final class CanvasManager: ObservableObject {
     /// comparisons a second and removes the beat.
     private static let playbackTickOversample: Double = 3
 
-    /// Play, from `playbackEntryFrame()`.
+    /// Play, from `playbackEntryFrame()` — with the document's sound when it has any, whose device then
+    /// times the picture (`playbackNow`).
     func play() {
         guard !isPlaying else { return }
         // Through `goToFrame`, which is the one place the playhead's bounds are decided.
         goToFrame(playbackEntryFrame())
         // Playing is the flip itself; the entry jump is not a step left to settle after it stops.
         endFrameStepSettle()
-        playbackClock = PlaybackClock(startedAt: playbackNow())
+        let heard = soundIsAudible ? sound.play(soundScore(from: currentFrame), wallNow: playbackNow()) : nil
+        // The clock starts when the first frame's sound is heard: the picture waits out the device's latency.
+        playbackClock = PlaybackClock(startedAt: heard ?? playbackNow())
         isPlaying = true
         schedulePlaybackTimer()
     }
@@ -3425,6 +3437,8 @@ final class CanvasManager: ObservableObject {
         playbackClock = nil
         playbackHeld = false
         isPlaying = false
+        soundStorage?.stop()
+        parkSound()
         // **A take cannot outlive the clock it is timed against** — KEYFRAMES.md §5. Playback stops
         // from four places besides the record button (the end of the scene, a canvas touch, the play
         // button, `returnToGallery`) and a take left armed through any of them would keep capturing
@@ -3453,6 +3467,8 @@ final class CanvasManager: ObservableObject {
     func holdPlayback() {
         guard isPlaying, !isRecording else { return }
         playbackHeld = true
+        // Sound pauses with the picture; its device runs on, silent, so a resume needs no restart.
+        soundStorage?.hold()
     }
 
     /// Resumes a held playhead **from where it stands**: the clock is rebased, so the time spent
@@ -3460,13 +3476,15 @@ final class CanvasManager: ObservableObject {
     func releasePlaybackHold() {
         guard playbackHeld else { return }
         playbackHeld = false
-        playbackClock?.rebase(at: playbackNow())
+        playbackClock?.rebase(at: recueSound() ?? playbackNow())
     }
 
     /// Hands the playhead whatever frames the wall clock says are due, and stops playback if that
-    /// ran off the end. Called by the tick source, and directly by tests driving `playbackNow`.
+    /// ran off the end. Called by the tick source, and directly by tests driving `wallClock`.
     func tickPlayback() {
-        guard isPlaying, !playbackHeld, let previousClock = playbackClock else { return }
+        guard isPlaying, !playbackHeld else { return }
+        followSound()
+        guard let previousClock = playbackClock else { return }
         let previousFrame = currentFrame
         var clock = previousClock
         let due = clock.take(at: playbackNow(), fps: fps)
@@ -3507,9 +3525,89 @@ final class CanvasManager: ObservableObject {
 
     private func rebasePlaybackClock() {
         guard isPlaying else { return }
-        playbackClock?.rebase(at: playbackNow())
+        // Sound is cued again at the new rate, so its frames and the picture's stay one count.
+        playbackClock?.rebase(at: (playbackHeld ? nil : recueSound()) ?? playbackNow())
         // The tick source's interval is derived from the rate, so it is re-cut with it.
         schedulePlaybackTimer()
+    }
+
+    // MARK: - Sound (FILM_AND_SOUND.md §4.2, F3)
+
+    /// **The document's sound rows** — what plays with the picture. F4a stores them in the manifest and
+    /// imports them; until then nothing sets them and the player is silent, on the wall clock, exactly as
+    /// before. Never part of a bake key: sound reaches no pixel (§2.6).
+    var soundTracks: [SoundTrack] = [] {
+        didSet {
+            guard soundTracks != oldValue, !isPlaying else { return }
+            parkSound()
+        }
+    }
+
+    /// Where a sound clip's file is — F4a points it at the package's `audio/` folder.
+    var soundAssetURL: (SoundAssetID) -> URL? = { _ in nil }
+
+    /// The transport, made the first time the document has sound to play or prefetch.
+    private var soundStorage: SoundTransport?
+
+    /// **The player's sound**: the Apple device and decoder unless a test installs its own.
+    var sound: SoundTransport {
+        get {
+            if let soundStorage { return soundStorage }
+            let made = SoundTransport(makeOutput: { AppleSoundOutput() }, decoder: AppleSoundDecoder(), scheduler: .shared)
+            install(made)
+            return made
+        }
+        set { install(newValue) }
+    }
+
+    private func install(_ transport: SoundTransport) {
+        soundStorage?.stop()
+        transport.resolveAsset = { [weak self] in self?.soundAssetURL($0) }
+        transport.onEvent = { [weak self] in self?.soundEvent($0) }
+        soundStorage = transport
+    }
+
+    /// Whether any clip would be heard — with none, nothing about sound is made or asked.
+    private var soundIsAudible: Bool { SoundTransport.isAudible(soundTracks) }
+
+    /// What the transport plays from `frame`: the loop is the picture's own (`advancePlayback`).
+    private func soundScore(from frame: Int) -> SoundTransport.Score {
+        SoundTransport.Score(tracks: soundTracks, fps: fps, entryFrame: frame,
+                             range: playbackStartFrame...max(playbackStartFrame, playbackEndFrame),
+                             looping: isLoopEnabled && !isRecording)
+    }
+
+    /// Cues sound from the playhead while the device runs; the moment that frame is heard, or nil.
+    private func recueSound() -> TimeInterval? {
+        guard let soundStorage, soundStorage.isSounding else { return nil }
+        return soundStorage.recue(soundScore(from: currentFrame))
+    }
+
+    /// **Each tick while sound plays**: a rate, a loop marker or a track changed under the cue is cued
+    /// again from the playhead (and the picture's clock rebased with it); then decode is topped up.
+    private func followSound() {
+        guard let soundStorage, soundStorage.isSounding else { return }
+        if let heard = soundStorage.follow(soundScore(from: currentFrame)) { playbackClock?.rebase(at: heard) }
+        soundStorage.tick()
+    }
+
+    /// **Parked**: the first seconds of what play would hear are decoded now (R2), so play starts at once.
+    private func parkSound() {
+        guard !isPlaying else { return }
+        if soundIsAudible { sound.park(soundScore(from: playbackEntryFrame())) } else { soundStorage?.stop() }
+    }
+
+    private func soundEvent(_ event: SoundTransport.Event) {
+        switch event {
+        case .stopRequested:
+            stopPlayback()
+        case .routeChanged:
+            guard isPlaying, !playbackHeld, let soundStorage else { return }
+            let heard = soundStorage.restart(soundScore(from: currentFrame), wallNow: wallClock())
+            playbackClock?.rebase(at: heard ?? playbackNow())
+        case .failed(let message):
+            raise(.soundUnavailable(message))
+        }
     }
 
     // MARK: - The frame baker (RENDER.md §3.5-§3.7)

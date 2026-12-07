@@ -133,7 +133,7 @@ final class CanvasTouchSettleLogicTests: XCTestCase {
         let manager = CanvasFixture.manager()
         CanvasFixture.setCelLayout(manager, layerIndex: 0, [(start: 0, length: frames)])
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         manager.scheduleSettleWindow = window.schedule
         manager.currentFrame = 0
         manager.play()
@@ -252,7 +252,7 @@ final class CanvasTouchSettleLogicTests: XCTestCase {
         manager.currentLayerIndex = 0
         manager.currentFrame = 0
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         manager.scheduleSettleWindow = window.schedule
         manager.armRecording()
         XCTAssertTrue(manager.beginArmedTake(on: .layer(id: manager.layers[0].id)), "PREMISE: a take is recording")

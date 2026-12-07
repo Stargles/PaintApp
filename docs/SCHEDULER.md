@@ -32,6 +32,10 @@ of these rules being broken somewhere.
 | **R2 soon** | things on screen that may lag a moment: layer and cel thumbnails, onion skin, the current frame's cache, stream frames | background, middle QoS | soft: ≤ 500 ms, drop or skip when late |
 | **R3 later** | work nobody is looking at yet: other frames' bakes, prefetch, autosave writing, version thinning, export, recorder writes | background, lowest QoS | best effort |
 
+**A0 sound** (FILM_AND_SOUND.md §4.2, built F3) is a fifth kind the scheduler does not run: the sound device's callback
+on its own real-time thread every few milliseconds (`SoundDeck.render`). Rule 1 binds it as if it were main — no lock,
+allocation, wait or disk; it mixes from lock-free rings that R1 (playing) and R2 (parked) decode jobs fill.
+
 ## 3. The rules
 
 1. **Main never waits.** No `.sync` onto any queue, no semaphore, no `waitUntilCompleted`, no lock that

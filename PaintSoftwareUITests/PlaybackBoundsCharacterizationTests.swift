@@ -394,7 +394,7 @@ final class PlaybackBoundsCharacterizationTests: XCTestCase {
     // MARK: - The clock
     //
     // The playhead is derived from elapsed wall time (`PlaybackClock`), not accumulated from tick
-    // counts, so these drive a fake clock by hand rather than sleeping. `manager.playbackNow` is
+    // counts, so these drive a fake clock by hand rather than sleeping. `manager.wallClock` is
     // the whole injection point; the real `Timer` is still scheduled by `play()` and is harmless
     // here because every tick's *effect* is read off the frozen clock, so a stray fire computes
     // zero frames due. Each test stops playback so no timer outlives it.
@@ -411,7 +411,7 @@ final class PlaybackBoundsCharacterizationTests: XCTestCase {
         let manager = self.manager(frames: frames)
         let clock = FakeClock()
         manager.fps = fps
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         manager.currentFrame = 0
         manager.play()
         return (manager, clock)

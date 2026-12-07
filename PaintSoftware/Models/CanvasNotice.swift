@@ -213,6 +213,10 @@ struct CanvasNotice: Identifiable, Equatable {
         /// previous picture/edit is retained; absence and a refused read never share a blank value.
         case drawingSourceUnavailable
 
+        /// FILM_AND_SOUND.md §4.2: the document's sound cannot play — the sound device would not start,
+        /// or a sound file cannot be read (the reason, said once). The picture plays on without it.
+        case soundUnavailable(String)
+
         /// VIDEO.md §8 stage 8: "Convert to Drawings" refused. In practice this is always an unreadable
         /// asset or a crop with nothing decodable in it — the menu row itself hides `.noVideo`, the
         /// third `VideoBakeRefusal` case, so a real artist never sees that one's sentence, only a
@@ -414,6 +418,7 @@ struct CanvasNotice: Identifiable, Equatable {
         case .noFillGapsToMend: return "No fill gaps could be mended with the current settings and reference layers."
         case .fillMendingExceedsBudget: return "Couldn't mend all fills — this layer is too large for one edit. Nothing was changed."
         case .drawingSourceUnavailable: return "This picture couldn't be prepared right now. Your drawing was kept — try again."
+        case .soundUnavailable(let reason): return "Sound can't play — \(reason) The animation plays on without it."
         case .videoBakeRefused(let refusal): return "Couldn't convert to drawings — \(refusal.phrase)."
         case .videoTimingRefused: return "Couldn't change the video timing — try a shorter crop or a different speed. Nothing was changed."
         case .repeatPeriodRefused: return "Couldn't choose Repeat — the distance from this bar's start to the drawings' end is too long. Move the bar's start closer, or shorten the drawings beneath it. Nothing was changed."
@@ -541,7 +546,7 @@ struct CanvasNotice: Identifiable, Equatable {
         // other apps" is not this app's to do.
         case .fillNeedsMoreMemory: return nil
         case .fillsMended, .noFillGapsToMend, .fillMendingExceedsBudget: return nil
-        case .drawingSourceUnavailable, .nodeInputLimit: return nil
+        case .drawingSourceUnavailable, .nodeInputLimit, .soundUnavailable: return nil
         // Nor this one. An unreadable file has no fix this app can offer, and a crop with nothing
         // decodable in it is undone from the block's own edge handles or Adjust Speed row, neither
         // of which is a button this banner could press on the artist's behalf.
@@ -591,7 +596,7 @@ struct CanvasNotice: Identifiable, Equatable {
         switch kind {
         case .saveFailed, .resizeRefused, .flipRefused, .fillNeedsMoreMemory, .fillMendingExceedsBudget,
              .drawingSourceUnavailable, .videoBakeRefused, .videoTimingRefused,
-             .repeatPeriodRefused, .poseBakeRefused, .bakeRefused, .mergeNeedsADrawingBelow:
+             .repeatPeriodRefused, .poseBakeRefused, .bakeRefused, .mergeNeedsADrawingBelow, .soundUnavailable:
             return true
         case .noLayers, .hiddenLayer, .noDrawingSurface, .historyUndo, .historyRedo, .nothingToPick,
              .nothingPaintedThere, .nothingEnclosed, .nothingWhollyInside, .nothingToSubtractFrom,
@@ -637,6 +642,7 @@ struct CanvasNotice: Identifiable, Equatable {
         case .noFillGapsToMend: return "noFillGapsToMend"
         case .fillMendingExceedsBudget: return "fillMendingExceedsBudget"
         case .drawingSourceUnavailable: return "drawingSourceUnavailable"
+        case .soundUnavailable: return "soundUnavailable"
         case .nodeInputLimit: return "nodeInputLimit"
         case .videoBakeRefused: return "videoBakeRefused"
         case .videoTimingRefused: return "videoTimingRefused"

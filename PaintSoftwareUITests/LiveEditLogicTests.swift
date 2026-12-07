@@ -225,7 +225,7 @@ final class LiveEditLogicTests: XCTestCase {
         let (manager, target, parameter) = graded()
         CanvasFixture.setCelLayout(manager, layerIndex: 1, [(start: 0, length: 240)])
         var now: TimeInterval = 1_000
-        manager.playbackNow = { now }
+        manager.wallClock = { now }
         manager.history.removeAll()
         let base = manager.storedEffect(of: target)
 

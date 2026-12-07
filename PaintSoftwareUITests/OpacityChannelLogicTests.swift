@@ -28,7 +28,7 @@ final class OpacityChannelLogicTests: XCTestCase {
     private var opacityID: String { TargetChannel.opacity.id }
 
     /// A wall clock the test moves itself — `RecordingLogicTests`' fixture, reused because a take's
-    /// timestamps come off the same `playbackNow` closure.
+    /// timestamps come off the same `wallClock` closure.
     private final class FakeClock {
         var now: TimeInterval = 1_000
     }
@@ -617,7 +617,7 @@ final class OpacityChannelLogicTests: XCTestCase {
     func testATakeOnTheOpacitySliderWritesACurveAndLeavesTheBase() {
         let manager = drawingManager(frames: 240)
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         let tgt = target(manager)
         manager.layers[0].opacity = 1
 
@@ -653,7 +653,7 @@ final class OpacityChannelLogicTests: XCTestCase {
     func testWhileATakeRunsEachReportedValueBypassesTheKeyframeRule() {
         let manager = drawingManager(frames: 240)
         let clock = FakeClock()
-        manager.playbackNow = { clock.now }
+        manager.wallClock = { clock.now }
         let tgt = target(manager)
         manager.layers[0].channelTracks[opacityID] = curve([(0, 1), (24, 0.5)])
         let keysBefore = manager.layers[0].channelTracks[opacityID]?.keys.count ?? 0

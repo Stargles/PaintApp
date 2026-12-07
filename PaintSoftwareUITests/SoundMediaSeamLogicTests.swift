@@ -16,7 +16,7 @@ final class SoundMediaSeamLogicTests: XCTestCase {
         }
 
         func render(_ frames: Int, into samples: UnsafeMutablePointer<Float>) {
-            _ = voices.withUnsafeMutableBufferPointer {
+            _ = voices.withUnsafeBufferPointer {
                 mixer.render(at: rendered, frames: frames, into: samples, voices: $0)
             }
             rendered += Int64(frames)
@@ -61,7 +61,7 @@ final class SoundMediaSeamLogicTests: XCTestCase {
         let output = FakeSoundOutput(format: format, maximumFramesPerRender: 256, latencyFrames: 100)
         let transport = Transport(mixer: SoundMixer(channels: format.channels,
                                                     maximumFrames: output.maximumFramesPerRender),
-                                  voices: [SoundVoice(span: span, ring: ring)])
+                                  voices: [SoundVoice(span: span, ring: ring, channels: format.channels)])
         try withExtendedLifetime(ring) {
             try output.start { transport.render($0, into: $1) }
             for _ in 0..<12 { output.pull(256) }
@@ -111,7 +111,7 @@ final class SoundMediaSeamLogicTests: XCTestCase {
         try writer.begin(writingTo: URL(fileURLWithPath: "/fixture/film.mp4"),
                          format: MovieFormat(width: 64, height: 36, frameRate: 24, sound: format))
         let mixer = SoundMixer(channels: 2, maximumFrames: 1_024)
-        var voices = [SoundVoice(span: span, ring: ring)]
+        let voices = [SoundVoice(span: span, ring: ring, channels: format.channels)]
         var block = [Float](repeating: 0, count: 1_024 * 2)
         let total: Int64 = 6 * 2_000   // six frames of 24 fps film
         var at: Int64 = 0
@@ -119,7 +119,7 @@ final class SoundMediaSeamLogicTests: XCTestCase {
             while at < total {
                 let frames = Int(min(1_024, total - at))
                 try block.withUnsafeMutableBufferPointer { out in
-                    _ = voices.withUnsafeMutableBufferPointer { mixer.render(at: at, frames: frames, into: out.baseAddress!, voices: $0) }
+                    _ = voices.withUnsafeBufferPointer { mixer.render(at: at, frames: frames, into: out.baseAddress!, voices: $0) }
                     try writer.appendSound(out.baseAddress!, frames: frames, at: at)
                 }
                 at += Int64(frames)
