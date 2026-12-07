@@ -27,8 +27,13 @@ fast tier, playcheck, and the timed sweep (HideSceneUITests on the iPad via `too
 HideSceneUITests failed at setup once ("layerPanel.row.2" not found) — the worker is triaging; a Move UI test
 (`testMoveWithNoSelectionLiftsWholeLayerAndCommits`) flakes 1 in 2 on main.
 
-**Workers running (Agent subagents):** batch 5 (above); 3D **A4** animation (`tmp/dec7-a4`, iPad scrub/play bench);
-film **F6** shot previews (`tmp/dec7-f6`, v2's half level now, level as data for V6).
+**Workers running (Agent subagents, ~4:20 pm):** batch 5 (above; its fix branch `tmp/dec7-batch5` b93cb995 also files
+"UI classes through ipad-test.sh die at the .tests app's launch" — proved the owner's app is never launched; logic classes
+and in-process benches still run on the iPad); 3D **A4** successor (`tmp/dec7-a4` c8fe52cc: built, landing-signal fix
+in; iPad Release scrub 1.56 ms / play 0.44 ms max span, one cold 9.98 ms first `makeFrameRecipe` on main to warm off
+main, pin, re-run on the iPad, then merge); film **F6** (`tmp/dec7-f6`, testing). **Test rules (TESTING "Who runs what",
+d2e508ee):** workers gate once, Debug, own classes, no clones; the batch runs the full tier; ≤ 2 simulator workers while
+one times — V3 waits for a slot.
 
 **Next:** the install; V3 and V5 (now unblocked; V3 Opus, V5 beside it, disjoint files); BUGS: effect-phase GPU strip
 overdrafts (`MetalCompositor:694/696`), the Scene3DSession after-Done flake, Liquify's unadmitted CPU fallback, the
