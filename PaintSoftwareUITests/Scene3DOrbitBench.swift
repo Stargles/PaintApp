@@ -177,7 +177,7 @@ final class Scene3DOrbitBench: XCTestCase {
                             superseded, cancelled, late, beginMs, endMs,
                             passes.longOnes(4).map { String(format: "%.1f@%.2fs", $0.ms, $0.at) }.joined(separator: " ") as NSString)
         MainStacks.watching = false
-        print(report)
+        print(report + "; scenes posed on main this process \(Scene3DRenderJob.Request.posedOnMain)")
         for stack in MainStacks.stacks { print("Scene3DOrbitBench: main's stack, " + stack) }
         MainStacks.stacks.removeAll()
         let attachment = XCTAttachment(string: report)
