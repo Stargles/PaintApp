@@ -43,6 +43,29 @@ final class LayerPictureLogicTests: XCTestCase {
         XCTAssertTrue(picture.exclusively(timeout: 0.05) {}, "a write could not get the picture after reads ended")
     }
 
+    /// **A band cut from a picture does not hold its writes off** — the install gate, Dec 7: a strip's band
+    /// of a standing vector picture is `cgImage.cropping` of it (`PixelOps.rasterizeUncached`), and a band
+    /// that kept the picture's bytes for its life would make every later edit give up after `writeWait` and
+    /// draw a whole new picture beside it (`VectorLayer.commitInPlace`'s fall-back). Cut, drawn twice, and
+    /// still held: no reader stays, and a write gets in.
+    ///
+    /// Mutation that reddens it: count a reader in for the band's life (`beginRead()` once at the cut).
+    func testABandCutFromAPictureLetsAWriteIn() throws {
+        let picture = try picture()
+        let band = try XCTUnwrap(picture.image.cgImage?.cropping(to: CGRect(x: 0, y: 8, width: 64, height: 16)))
+        for _ in 0..<2 {
+            let sink = try XCTUnwrap(PixelOps.drawImage(size: CGSize(width: 64, height: 16)) { _ in
+                UIImage(cgImage: band, scale: 1, orientation: .up).draw(at: .zero)
+                return true
+            })
+            XCTAssertEqual(try pixel(sink, 10, 2), [0, 0, 255, 255], "PREMISE: the band drew the square's rows")
+        }
+        withExtendedLifetime(band) {
+            XCTAssertEqual(picture.readersInFlight, 0, "a band still held counts a reader against the next write")
+            XCTAssertTrue(picture.exclusively(timeout: 0.05) {}, "a write could not get the picture while a band was held")
+        }
+    }
+
     /// **A write waits for the read in flight, and the read sees one picture whole.** A reader holds the
     /// fence (`read`) while a writer asks for the picture: the writer must not get in until the reader is
     /// out, and must get in once it is.
