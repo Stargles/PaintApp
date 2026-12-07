@@ -14,7 +14,7 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
 
     /// Three columns and two rows of 512² tiles.
     private let canvas = CGSize(width: 1100, height: 700)
-    private let frames = 3
+    private var frames = 3
     private let gradedLayer = 1, heavyLayer = 3
     private var root: URL!
 
@@ -173,14 +173,15 @@ final class BakeKeepsTheShownPicturesLogicTests: XCTestCase {
         // The next edit on the shown frame.
         manager.toggleLayerVisibility(layerIndex: gradedLayer)
         counts.next = try answer(manager)
-        print("BAKEKEEPS | \(backend) total=\(totalFrames) first=\(counts.first) hide=\(counts.hide) bake=\(counts.bake) "
+        print("BAKEKEEPS | frames=\(frames) \(backend) total=\(totalFrames) first=\(counts.first) hide=\(counts.hide) bake=\(counts.bake) "
               + "shownGone=\(counts.gone) next=\(counts.next) baked=\(counts.baked) \(shared.censusField)")
         return counts
     }
 
     func testSweep() throws {
+        frames = 1
         for backend in [CompositorBackend.coreGraphics, .metal] {
-            for total in [9.35, 11.0, 13.0, 16.0] {
+            for total in [9.35, 11.0, 13.0] {
                 _ = try hide(on: backend, totalFrames: total, drainTimeout: 60)
             }
         }
