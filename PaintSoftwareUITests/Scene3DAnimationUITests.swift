@@ -1,8 +1,8 @@
 import XCTest
 
 /// **A figure animated from a new document** — FIGURE_3D.md §10 A4, driven the way the artist drives it: Add → 3D
-/// Figure; Add Keys on frames 1 and 12 from the cel menu; at frame 12 select the figure and drag its right hand's dot;
-/// then scrub to frame 6 — the hand is drawn **between** where it was on 1 and where it was put on 12 (the dots,
+/// Figure; Add Keys on frames 1 and 12 from the cel menu; at frame 12 select the figure and drag its head's dot; then
+/// scrub to frame 6 — the head is drawn **between** where it was on 1 and where it was put on 12 (the dots,
 /// `canvas.host`'s `s3dots:` field, in window points); after Done the paper itself shows three different figures on
 /// 1, 6 and 12 (the screen's pixels). A screenshot at the owner's 1080 × 810.
 final class Scene3DAnimationUITests: PaintUITestCase {
@@ -15,46 +15,46 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "PREMISE: the canvas is up")
 
+        let paper = paperPoints(canvas)
+        XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
+
         app.buttons["toolbar.addButton"].tap()
         let row = app.buttons["add.figure3DRow"]
         XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
         row.tap()
-
-        // Add Keys on frames 1 and 12 of the figure's block (12 frames: the whole scene).
-        prime(app, frame: 0)
-        prime(app, frame: 11)
-
-        // Fold the timeline so the 3D bar's card sits below the figure, as A3's test does.
-        app.buttons["timeline.collapseButton"].tap()
-        Thread.sleep(forTimeInterval: 1)
-        let paper = paperPoints(canvas)
-        XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
         let standing = waitForFigure(canvas, paper, timeout: 45)
         XCTAssertGreaterThan(standing.count, Self.figureFloor, "PREMISE: the figure is drawn (\(standing.count))")
+
+        // Add Keys on frames 1 and 12 of the figure's block (12 frames: the whole scene); the playhead stays on 12.
+        prime(app, frame: 0)
+        prime(app, frame: 11)
 
         app.buttons["toolbar.selectButton"].tap()
         XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "PREMISE: Select is open")
         canvas.coordinate(withNormalizedOffset: centroid(standing)).tap()
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.figureName"].waitForExistence(timeout: 10),
                       "tapping the figure selects it")
-        let rest = try XCTUnwrap(dot(app, "wristR"), "the right hand's dot is drawn: \(readField(app, "s3dots:"))")
+        // The head's dot: the top of the figure stands clear of the 3D bar's card with the timeline open.
+        let rest = try XCTUnwrap(dot(app, "head"), "the head's dot is drawn: \(readField(app, "s3dots:"))")
+        let card = app.otherElements["bottomDock.card"].frame.insetBy(dx: -24, dy: -24)
+        XCTAssertFalse(card.contains(rest), "PREMISE: the head's dot \(rest) is clear of the bar's card \(card)")
 
-        // At frame 12, drag the hand's dot up and out: a pose on one of two primed frames keys the arm on both.
-        at(app, rest).press(forDuration: 0.05, thenDragTo: at(app, rest).withOffset(CGVector(dx: -120, dy: -160)),
+        // At frame 12, drag the head's dot to the side: the figure bends at the neck and back, and a pose on one of two
+        // primed frames keys what it changed on both.
+        at(app, rest).press(forDuration: 0.05, thenDragTo: at(app, rest).withOffset(CGVector(dx: -160, dy: 40)),
                             withVelocity: .slow, thenHoldForDuration: 0.2)
-        let posed = try XCTUnwrap(waitForDot(app, "wristR") { self.distance($0, rest) > 100 })
-        XCTAssertGreaterThan(distance(posed, rest), 100, "the hand moved on frame 12: \(posed) from \(rest)")
+        let posed = try XCTUnwrap(waitForDot(app, "head") { self.distance($0, rest) > 40 })
+        XCTAssertGreaterThan(distance(posed, rest), 40, "the head moved on frame 12: \(posed) from \(rest)")
         XCTAssertTrue(app.buttons["scene3D.stepMenu"].waitForExistence(timeout: 5),
                       "the figure is animated: the bar offers ones, twos and threes")
 
-        // Scrub: frame 1 shows the hand where it was, frame 6 between.
-        app.buttons["timeline.collapseButton"].tap()
+        // Scrub: frame 1 shows the head where it was, frame 6 between.
         scrub(app, frame: 0)
-        let first = try XCTUnwrap(waitForDot(app, "wristR") { self.distance($0, rest) < 3 },
+        let first = try XCTUnwrap(waitForDot(app, "head") { self.distance($0, rest) < 3 },
                                   "frame 1 keeps the old pose: \(readField(app, "s3dots:")) — \(readField(app, "scene3D:"))")
         XCTAssertLessThan(distance(first, rest), 3, "frame 1 keeps the old pose")
         scrub(app, frame: 5)
-        let middle = try XCTUnwrap(waitForDot(app, "wristR") { self.distance($0, rest) > 10 && self.distance($0, posed) > 10 },
+        let middle = try XCTUnwrap(waitForDot(app, "head") { self.distance($0, rest) > 10 && self.distance($0, posed) > 10 },
                                    "frame 6: \(readField(app, "s3dots:"))")
         let span = distance(rest, posed)
         XCTAssertGreaterThan(distance(middle, rest), 10, "frame 6 is not frame 1: \(middle)")
@@ -68,15 +68,10 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         XCTAssertTrue(waitFor { self.readField(app, "scene3D:").hasPrefix("none") }, "the engine is offloaded")
         app.buttons["toolbar.selectButton"].tap()
         XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForNonExistence(timeout: 5), "PREMISE: Select closed")
-        app.buttons["timeline.collapseButton"].tap()
-        Thread.sleep(forTimeInterval: 1)
-        let open = paperPoints(canvas)
         var drawn: [Int: Set<Int>] = [:]
         for frame in [0, 11, 5] {
-            app.buttons["timeline.collapseButton"].tap()
             scrub(app, frame: frame)
-            app.buttons["timeline.collapseButton"].tap()
-            drawn[frame] = waitForSettledFigure(canvas, open)
+            drawn[frame] = waitForSettledFigure(canvas, paper)
         }
         attachScreenshot(XCUIScreen.main, "A4-frame-6-1080x810")
         let one = try XCTUnwrap(drawn[0]), six = try XCTUnwrap(drawn[5]), twelve = try XCTUnwrap(drawn[11])

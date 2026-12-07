@@ -669,10 +669,11 @@ extension CanvasManager {
         // The reset must run whether or not this tick shrinks anything; only the *insertion* is
         // conditional. `cropTransformLayerKeysToBlocks` finding nothing to discard against a
         // freshly-reset, in-baseline track is the cheap common-case fast path both crops already have.
-        if layers[layerIndex].kind == .transform {
+        if [.transform, .scene3D].contains(layers[layerIndex].kind) {
             layers[layerIndex].transform = baseline[layerIndex].transform
             layers[layerIndex].channelTracks = baseline[layerIndex].channelTracks
             layers[layerIndex].keyframeMarks = baseline[layerIndex].keyframeMarks
+            if let tracks = baseline[layerIndex].scene3D?.tracks { layers[layerIndex].scene3D?.tracks = tracks }
             let edge = clampedStart > baselineCel.startFrame ? clampedStart : nil
             crop.merge(cropTransformLayerKeysToBlocks(layerIndex: layerIndex, insertBelow: edge))
         }
@@ -790,10 +791,11 @@ extension CanvasManager {
         // standing once the drag came back out past the baseline's own end) and folds into one `crop`
         // rather than a second `noteKeyframeCrop`. Only the *insertion* is conditional on this edge
         // actually shrinking the block relative to the gesture's baseline.
-        if layers[layerIndex].kind == .transform {
+        if [.transform, .scene3D].contains(layers[layerIndex].kind) {
             layers[layerIndex].transform = baseline[layerIndex].transform
             layers[layerIndex].channelTracks = baseline[layerIndex].channelTracks
             layers[layerIndex].keyframeMarks = baseline[layerIndex].keyframeMarks
+            if let tracks = baseline[layerIndex].scene3D?.tracks { layers[layerIndex].scene3D?.tracks = tracks }
             let edge = clampedEnd < baselineCel.endFrame ? clampedEnd - 1 : nil
             crop.merge(cropTransformLayerKeysToBlocks(layerIndex: layerIndex, insertAbove: edge))
         }
