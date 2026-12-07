@@ -7,7 +7,8 @@ logged; bar: never-shown and wrong on branch ≤ base. Then §39.5 + TODO 192; i
 sim BB3234C2, evidence folder; rebase, dup-id check; never merge.
 
 ## 2. State
-- Branch `tmp/dec6-bakewins` (not rebased; origin/main is ~11 commits ahead). New since `57ae0cd1`: the diagnostic
+- Branch `tmp/dec6-bakewins`, rebased on origin/main Dec 7 (TODO.md conflicts resolved to origin's copy + the 192 line);
+  dup-id check `[]`; the rebased tree is NOT built yet. New since `57ae0cd1`: the diagnostic
   `PaintSoftwareUITests/BakeKeepsTheShownPicturesLogicTests.swift` (pbxproj ids EB78410B…, FF982D90…), commits of NOTES,
   §39.5 "Counted, not timed" and TODO 192's Dec 7 counted line. **No product code changed.**
 - The test is a diagnostic: `testSweep` prints `BAKEDRAIN` (baker state per drain) and `BAKEKEEPS` (walks) and goes red
