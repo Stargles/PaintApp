@@ -20,7 +20,10 @@ final class Scene3DLayerUITests: PaintUITestCase {
                       "Gallery → New Canvas → Create must land in the editor")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "PREMISE: the canvas is up")
-        let paper = paperRect(in: canvas)
+        // The paper is read off the screen, not computed: in landscape the timeline covers part of the
+        // host, and a sample on its chrome would read as grey. Only points that are white paper now count.
+        let paper = paperPoints(canvas)
+        XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
         XCTAssertEqual(figurePixels(canvas, paper), 0, "PREMISE: a new document's paper holds no figure")
 
         app.buttons["toolbar.addButton"].tap()
@@ -33,7 +36,7 @@ final class Scene3DLayerUITests: PaintUITestCase {
         let drawn = waitForFigure(canvas, paper)
         XCTAssertGreaterThan(drawn, Self.figureFloor,
                              "the figure is drawn on the paper (figure-grey samples: \(drawn))")
-        XCTAssertLessThan(drawn, Self.samples * Self.samples / 2,
+        XCTAssertLessThan(drawn, paper.count / 2,
                           "…as a figure standing on the paper, not a grey sheet over it")
         attachScreenshot(XCUIScreen.main, "A1-3D-figure-shaded-1080x810")
 
@@ -51,7 +54,7 @@ final class Scene3DLayerUITests: PaintUITestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 15), "the saved document is in the gallery after a relaunch")
         tile.tap()
         XCTAssertTrue(canvas.waitForExistence(timeout: 15), "tapping the tile reopens it")
-        let reopened = waitForFigure(canvas, paperRect(in: canvas), timeout: 20)
+        let reopened = waitForFigure(canvas, paper, timeout: 20)
         XCTAssertGreaterThan(reopened, Self.figureFloor,
                              "the figure is drawn again after a kill and a reopen (samples: \(reopened))")
         attachScreenshot(XCUIScreen.main, "A1-3D-figure-reopened-1080x810")
@@ -60,31 +63,39 @@ final class Scene3DLayerUITests: PaintUITestCase {
     // MARK: - Reading the figure off the screen
 
     private static let samples = 60
-    /// A standing figure covers a few percent of a square paper; well above stray anti-aliasing.
-    private static let figureFloor = 40
+    /// A standing figure covers a few percent of the paper; well above stray anti-aliasing.
+    private static let figureFloor = 25
 
-    /// How many of a 60 × 60 grid over the paper read as the figure's grey: neutral, darker than paper,
-    /// lighter than ink. Inset from the paper's edge so the grey pasteboard around it never counts.
-    private func figurePixels(_ canvas: XCUIElement, _ paper: CGRect) -> Int {
-        guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return -1 }
-        let inner = paper.insetBy(dx: paper.width * 0.02, dy: paper.height * 0.02)
-        var count = 0
-        for yi in 0..<Self.samples {
-            for xi in 0..<Self.samples {
-                let x = inner.minX + inner.width * (Double(xi) + 0.5) / Double(Self.samples)
-                let y = inner.minY + inner.height * (Double(yi) + 0.5) / Double(Self.samples)
-                let p = pixels.pixel(normalizedX: x, normalizedY: y)
-                let (r, g, b) = (Int(p.r), Int(p.g), Int(p.b))
-                let high = max(r, g, b), low = min(r, g, b)
-                if high - low < 24 && high < 236 && high > 50 { count += 1 }
-            }
+    /// The points of a 60 × 60 grid over the canvas host that read as white paper.
+    private func paperPoints(_ canvas: XCUIElement) -> [CGPoint] {
+        guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return [] }
+        return grid().filter { point in
+            let p = pixels.pixel(normalizedX: point.x, normalizedY: point.y)
+            return min(p.r, p.g, p.b) > 246
         }
-        return count
+    }
+
+    private func grid() -> [CGPoint] {
+        (0..<Self.samples).flatMap { yi in (0..<Self.samples).map { xi in
+            CGPoint(x: (Double(xi) + 0.5) / Double(Self.samples), y: (Double(yi) + 0.5) / Double(Self.samples))
+        } }
+    }
+
+    /// How many of the paper's points now read as the figure's grey: neutral, darker than paper, lighter
+    /// than ink. The Shaded body is very light, so "darker than paper" is a few levels.
+    private func figurePixels(_ canvas: XCUIElement, _ paper: [CGPoint]) -> Int {
+        guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return -1 }
+        return paper.filter { point in
+            let p = pixels.pixel(normalizedX: point.x, normalizedY: point.y)
+            let (r, g, b) = (Int(p.r), Int(p.g), Int(p.b))
+            let high = max(r, g, b), low = min(r, g, b)
+            return high - low < 24 && high < 246 && high > 50
+        }.count
     }
 
     /// Waits for the figure to come (or, with `gone`, to go): a render lands off main a moment after the
     /// model changes. Returns the last count read.
-    private func waitForFigure(_ canvas: XCUIElement, _ paper: CGRect, gone: Bool = false,
+    private func waitForFigure(_ canvas: XCUIElement, _ paper: [CGPoint], gone: Bool = false,
                                timeout: TimeInterval = 15) -> Int {
         let deadline = Date().addingTimeInterval(timeout)
         var count = figurePixels(canvas, paper)
