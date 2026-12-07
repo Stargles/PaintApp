@@ -47,6 +47,13 @@ Simulator: `dec7-a4b`, UDID in `~/PaintWork/dec7-a4-evidence/udid` (delete it at
 - Build lock queue can hold a build for over an hour (other sessions); the iPad auto-locks meanwhile.
 - zsh does not word-split: build `-only-testing` lists as bash arrays (see `~/PaintWork/dec7-a4-evidence/gate.sh`).
 
+## 7a. iPad result (MEASURED Dec 7, Release, iPad 9, fresh process; owner's app 1.0.43 (3477) before and after)
+Scrub: 208 frames, main spans max 1.56 ms, 0 over 4 ms; play: 71 frames, spans max 0.44 ms; 199/270 composites;
+no scene posed on main. **Red: the scrub's first new frame's recipe mint (`makeFrameRecipe`) took 9.98 ms, cold**;
+every other mint ≤ 4 ms (play's max 0.44 ms; the playhead's share ≤ 0.18 ms). So the iPad step is done except this
+one cold mint: name it (`TEST_RUNNER_PAINTAPP_STACKS=1 TEST_RUNNER_PAINTAPP_STACKS_MS=3` with the same ipad-test
+command), move/warm it off main (as A2 warmed the identity's type: `Scene3DPictures.warmRuntime`), pin it.
+
 ## 7. Next step
 Wait for PID 85891 to exit; read `ipad-Release2.log`. If green with spans: record them in FIGURE_3D's A4 row
 (replace "the iPad 9 figure" under **Not yet done**) and TODO 31. If locked/failed: run the sim Release bench ×3 at
