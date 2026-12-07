@@ -271,14 +271,15 @@ enum UITestSeeds {
     /// track, the undo step, the transport parked and then played — is a real import's.
     ///
     /// **Ten seconds of silence**, written as a plain 16-bit WAV: the device's presented samples advance
-    /// exactly as they would for music, and a run on a Mac someone is using plays nothing they can hear. The
-    /// drawing is stretched to two seconds so play has frames to run through.
+    /// exactly as they would for music, and a run on a Mac someone is using plays nothing they can hear. A
+    /// one-frame document is stretched to two seconds so play has frames to run through; a seeded scene (the
+    /// playcheck's) keeps its own length.
     static func seedSoundIfRequested(into canvasManager: CanvasManager) {
         guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedSound"),
               canvasManager.layers.indices.contains(0), !canvasManager.layers[0].cels.isEmpty else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("uitest-seed-sound-\(UUID().uuidString).wav")
         guard (try? silentWAV(seconds: 10, sampleRate: 48_000).write(to: url)) != nil else { return }
-        canvasManager.layers[0].cels[0].frameCount = 2 * canvasManager.fps
+        if canvasManager.contentEndFrame <= 1 { canvasManager.layers[0].cels[0].frameCount = 2 * canvasManager.fps }
         canvasManager.importSound(at: url) { _ in try? FileManager.default.removeItem(at: url) }
     }
 

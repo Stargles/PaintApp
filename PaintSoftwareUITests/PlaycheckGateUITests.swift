@@ -74,7 +74,8 @@ final class PlaycheckGateUITests: PaintUITestCase {
             throw XCTSkip("the install gate runs through tools/playcheck.sh, which samples the memory it judges "
                           + "(\(SimFootprint.environmentKey) is unset)")
         }
-        let (app, canvas) = launchOwnersScene(["-uiTestInkProbe"])
+        // With a sound (FILM_AND_SOUND F4a): the owner's scene plays to the sound device's clock from here on.
+        let (app, canvas) = launchOwnersScene(["-uiTestInkProbe", "-uiTestSeedSound"])
         phase(app, "enter the scene")
         let bakeStarted = Date()
         waitForEveryFrameBaked(app)
@@ -97,7 +98,11 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertTrue(play.waitForExistence(timeout: 5))
         play.tap()
         Thread.sleep(forTimeInterval: 12)
+        // F4a: the scene's sound plays with it — the device's presented samples (the play button's value) are
+        // past eleven seconds' worth at the end of twelve.
+        let sounding = (play.value as? String).flatMap { $0.hasPrefix("sound ") ? Int64($0.dropFirst(6)) : nil }
         play.tap()
+        XCTAssertGreaterThan(sounding ?? -1, 11 * 44_100, "the scene's sound played for the 12 s of play (value \(String(describing: sounding)))")
         phase(app, "play 12 s")
 
         let forward = app.buttons["timeline.stepForwardButton"], back = app.buttons["timeline.stepBackButton"]
