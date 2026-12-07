@@ -206,7 +206,9 @@ final class BakeCostBench: XCTestCase {
             }
             say("  rasterise all leaves cold: \(f(walksTotal)) ms; room for later work now "
                 + "\(MemoryBudget.shared.roomForLaterWork >> 20) MiB")
-            let warm = StripedCompositor.plan(for: r, budgetBytes: FrameBaker.stripPlan(for: r, ceiling: CompositorBudget.textureBudgetBytes).budgetBytes)
+            // Minted again, as a bake would: `r` froze its leaves before they were walked, so it still calls them cold.
+            let rw = try recipe(manager, 0)
+            let warm = StripedCompositor.plan(for: rw, budgetBytes: FrameBaker.stripPlan(for: rw, ceiling: CompositorBudget.textureBudgetBytes).budgetBytes)
             // One strip of the plan the warm budget gives, timed alone: a strip that re-walks every leaf
             // is seen here in seconds, where the whole frame would take minutes. Then the same at the
             // texture ceiling's plan (what `stripPlan` would give if the standing pictures were not
