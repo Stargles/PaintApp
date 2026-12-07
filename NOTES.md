@@ -1,55 +1,48 @@
 # NOTES — tmp/dec7-pcmem (playcheck red on the app memory gate)
 
 ## 1. Goal and done-bar
-Playcheck (`tools/playcheck.sh <udid> -configuration Release ONLY_ACTIVE_ARCH=YES`) GREEN twice (exit 0), with CPU idle
-logged; the cause fixed within the budget (never a smaller output, RENDER §2.12); a logic test, mutation-checked; Debug gate
-on the touched classes (executed = static); BUGS/PERFORMANCE updated (MEASURED/INFERRED); simulators and NOTES.md deleted;
-rebased on origin/main; pbxproj dup-id check. Do NOT merge. Report to the parent session.
+`tools/playcheck.sh <udid> -configuration Release ONLY_ACTIVE_ARCH=YES` GREEN twice (exit 0, `playcheck: GREEN`) on the
+final tip, CPU idle logged at start and end (MEASURED, with idle %); cause fixed within the budget (never a smaller output,
+RENDER §2.12); logic tests mutation-checked; Debug gate on touched classes (executed = static, one simlock run);
+pbxproj dup-id check, `plutil -lint`, `tools/check-scheduling-seam.py`; BUGS/PERFORMANCE updated. Do NOT merge.
 
 ## 2. State
-- Worktree `~/PaintWork/PaintApp-dec7-pcmem`, branch `tmp/dec7-pcmem` (base origin/main b3e483a1; origin has moved since).
-  - e99f80b1 census: `overdrafts:` keyed by site (`Site+NMiB/why`); `gapBy:` = who held the budget at the footprint's
-    peak (`FootprintGapSampler`, `MemoryBudget.holdersField`); playcheck prints `gapBy=`.
-  - 8a78159b the fix (`PixelOps.rasterizeUncached`) + `BakeStripWalkLogicTests.testAStripsBandOfAStandingPictureHoldsNothingMoreThanThePicture`.
-- Simulator `dec7-pcmem` (UDID in `~/PaintWork/dec7-pcmem-evidence/udid`) kept for playcheck; the gate one was deleted.
-- Evidence `~/PaintWork/dec7-pcmem-evidence/`: base1 (main), diag1 (main + census), fix1/fix2/fix3 (the fix), gate/
-  (Debug gate xcresult + logs), `*.idle` = CPU idle at start/end. Nothing running.
+- Worktree `~/PaintWork/PaintApp-dec7-pcmem`, branch `tmp/dec7-pcmem`, rebased on origin/main 8c1921dd.
+- Commits: census (gapBy/overdrafts), crop fix (PixelOps), LayerPicture band test (hyp. b), the give-back (MemoryBudget
+  `laterWorkMustGiveBack` / `parkedLater`, `Scheduler.parkWhileOutranked -> Bool`, five R3 checkpoints decline on false),
+  `MemoryBudgetLogicTests.testLaterWorkParkedHoldingMemoryGivesItBackToAnAnswerWaitingForRoom`.
+- Simulator `dec7-pcmem` A8B81073-C25B-4C90-BEF8-7B5D94EF6627 (also used for the Debug gate; never beside playcheck).
+- Evidence `~/PaintWork/dec7-pcmem-evidence/`: base1/diag1/fix1-3 (old runs), mut1 (crop mutation red), hb (hyp. b test
+  + mutation), gb (give-back test, mutations m1-m3 red), gate2 (Debug gate before the parked-only change: 457/457 run,
+  1 red that the change fixed). Helper: scratchpad gate.sh (build under buildlock, test under simlock).
 
 ## 3. Decisions and why
-- Main, effect phase: 1,391 MiB (base1, 67 % idle), 1,260 (diag1, 58 %); gate 1,165. diag1 gapBy at the footprint peak
-  (held 1,292 of 888): LayerPicture 476, **PixelOps:662 204**, old pair StripedComposite:206 190, MetalCompositor 156+62
-  (GPU; not in the simulator's footprint), StripedComposite:397 95, onion 46.
-- PixelOps:662 was `drawImage(size: bounds.size)`: every strip of the live pair's striped composite (R1) drew each cel's
-  31 MiB band out of its standing whole picture, asked while the answer held its frame → granted past the budget
-  (`PixelOps+31MiB/holds` ×14). Fix: windowed + vector-only + standing → `CGImage.cropping` of that picture, kept: false.
-  `MetalCompositor.UploadCache.Key` carries the band, so crops of equal size do not collide.
-- Fix results: fix1 **GREEN** (65→49 % idle): effect held peak 1,236 (was 1,395–1,542), app peak 1,134 (set at fill),
-  no PixelOps overdraft. fix2 **RED at move** 1,266 MiB at 0 % idle (Debug gate beside it). fix3 RED on a UI step,
-  "Done must take the editor down" (eraser setup, before memory mattered; peaks ≤ 972).
-- Debug gate (Bake/StripedComposite/CompositorParity/MaskParity/MemoryBudget LogicTests): 205 run = 205 static, 204 pass;
-  `testHideScenesBakeLandsEveryFrameAtTheFirstTryAtTheIPad9sProportions` timed out in the batch (98 s, playcheck beside it),
-  passed alone in 24 s.
+- Hyp. (b) REFUTED by test: a band cut by `cropping`, drawn twice and still held, leaves 0 readers; a write gets in.
+  fix2's one `LayerPicture:91+95/pastPeak` is an in-place write that timed out under 0 % idle (readers in flight), not a pin.
+- Move peak (fix2, 1,266): first crossed at test t≈336.7 s = the Move lift (tap 335.4), with the previous steps' work
+  still in flight under 0 % idle. Other runs peak ~906 at the lift. Holders: 6 pictures 572, StripedComposite:206 381,
+  VectorLayer:7584 96, FrameBaker:862 95. The bake (R3) composite also allocates at StripedComposite:206.
+- Fix chosen: rule 5 — a bake parked at its checkpoint while an answer waits for room gives back its frame (counted as
+  a refusal so FrameBaker defers the frame: `refusedPartWay` -> `.deferred`). The answer waits ONLY for parked later
+  work (`parkedLater`, freshness 0.1 s): the ruling "a bake still walking is never waited for" stays
+  (`testAnAnswerWaitsForAnotherAnswersMemory…` went red when all later work was waited for).
+- Pair "admit once" NOT done: the halves never overdrew on `holds`; the first half's `StripedComposite:180 waited`
+  already waits holding nothing, so admitting both at once would change nothing measured.
+- "Done must take the editor down" (fix3): 2nd eraser editor close at 0-20 % idle; passed 15× in other runs; treat as
+  environmental unless it recurs in the greens.
 
 ## 4. Dead ends
-- budget/peakBy alone do not show the footprint peak's holders (held peak ≠ footprint peak; GPU grants don't count on the
-  simulator) — hence `gapBy:`.
+- budget/peakBy alone do not show the footprint peak's holders — hence `gapBy:`.
+- Waiting for all later work's memory: breaks the never-wait-for-a-walking-bake ruling (R1 latency).
 
 ## 5. Live hypotheses and open problems
-- **Move phase (fix2)**: gapBy LayerPicture 572 (six pictures), StripedComposite:206 381 (four flat-stack frames = two pairs
-  in flight), VectorLayer:7584 96, FrameBaker:862 95; overdrafts StripedComposite:180+190MiB/waited ×3, VectorLayer:7012+95
-  pastPeak ×15, LayerPicture:91+95 pastPeak ×1. Main also went over at move once (1,171). Hypotheses: (a) load lets a pair
-  rebuild start before the last lands; (b) UNPROVEN, possibly mine: a crop holds the LayerPicture's reader (CopyData) for its
-  life, so a write gives up and makes a sixth picture — check LayerPicture's write fall-back count, A/B fix vs e99f80b1.
-- Remaining effect-phase overdrafts: MetalCompositor:694 working / :696 readback asked while the pair holds its frame (rule 5:
-  the pair's striped composite should admit its peak once).
-- "Done must take the editor down" in fix3: not seen before in BUGS; triage per TESTING.md (isolated re-run).
+- Two pairs' frames (old landed + new in flight) at the lift are by design (rule 10); not changed.
+- Effect-phase MetalCompositor:694/696 overdrafts (noWork, 0-3 MiB): read them on the green runs' effect lines.
 
 ## 6. Gotchas
-- A cold Release playcheck build is 25–40 min here (0–60 % idle); a cached one ~2 min. Don't edit sources during its build.
-- Don't run the Debug gate beside playcheck: fix2's red and the HideScene timeout were both under that load.
-- `textureBudgetBytes` = physical/16 capped at 768 MiB: the simulator plans strips with 768, the iPad 9 with 183.
+- A Release playcheck build is 25-40 min cold under load; don't edit sources during it. Never run the Debug gate beside it.
+- `textureBudgetBytes` = physical/16 capped at 768 MiB (simulator 768, iPad 9 183).
 
 ## 7. Next step
-Mutation check first: revert the `if cel.derived == nil, let cut = picture.cropping…` branch in PixelOps.swift, build Debug,
-run `BakeStripWalkLogicTests/testAStripsBandOfAStandingPictureHoldsNothingMoreThanThePicture` (expect red), restore. Then
-playcheck ×2 alone, logging idle; on a move red, read `gapBy`/`overdrafts` on the move line against hypothesis (b).
+Debug gate re-run (17 classes in ~/PaintWork/dec7-pcmem-evidence/gate.classes) on the rebased tip, then playcheck ×2:
+`PLAYCHECK_OUT=~/PaintWork/dec7-pcmem-evidence/green1 tools/playcheck.sh A8B81073-C25B-4C90-BEF8-7B5D94EF6627 -configuration Release ONLY_ACTIVE_ARCH=YES`.
