@@ -5,6 +5,14 @@ import Foundation
 /// tier). Sound reaches no pixel, so none of these marks a frame dirty (`FrameBakerLogicTests`).
 extension CanvasManager {
 
+    // MARK: - The timeline's rows
+
+    /// **The timeline's rows, top to bottom**: the layer stack, then one row per sound track below it (owner
+    /// 12A, FILM_AND_SOUND.md §3.3) — what the name column and the track both lay out from.
+    var timelineRows: [LayerStackRow] {
+        layerStackRows + soundTracks.map { .sound(id: $0.id) }
+    }
+
     // MARK: - Undo
 
     /// **Records a change of the rows as one undo step** naming every file either side holds, so a save keeps

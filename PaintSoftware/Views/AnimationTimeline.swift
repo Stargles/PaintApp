@@ -269,7 +269,7 @@ struct AnimationTimeline: View {
     /// which builds its own from the same `TimelineRowLayout.make`, so the two cannot disagree about
     /// where a row starts or how tall it is.
     private var rowLayout: TimelineRowLayout {
-        TimelineRowLayout.make(rows: canvasManager.layerStackRows,
+        TimelineRowLayout.make(rows: canvasManager.timelineRows,
                                rowHeight: rowHeight,
                                // The graph editor band grows the row it opens under, so this column
                                // has to take the same growth or every name below it would label the
@@ -544,6 +544,22 @@ struct AnimationTimeline: View {
         // kind's whole-curve writer — a grade's, a target scalar's or, since TODO (139), a pose
         // component's — which is the one writer that drops a mark the node was standing on, so a node
         // deleted from here takes its key indicator with it exactly as one dragged off its frame does.
+        // **A sound clip's menu — F4b** (FILM_AND_SOUND.md §3.3): a second tap on the picked clip. Split cuts at
+        // the playhead as it was when the menu opened (VIDEO §2.7's verb); Delete leaves the gap, a sound
+        // track's rule (§3.2). Volume and fades are on the clip's card, already docked by the first tap.
+        case .sound(let clipID, let frame):
+            if SoundEdit.locate(clipID, in: canvasManager.soundTracks) != nil {
+                MenuList {
+                    menuButton("Split at Playhead", icon: "square.split.2x1") {
+                        canvasManager.splitSoundClip(clipID, atFrame: frame)
+                    }
+                    .disabled(!canvasManager.canSplitSoundClip(clipID, atFrame: frame))
+                    menuButton("Delete", icon: "trash", role: .destructive) {
+                        canvasManager.deleteSoundClip(clipID)
+                    }
+                }
+            }
+
         case .graphNode(let target, let parameterID, let frame):
             MenuList {
                 // Offered only where there is something to reset — an authored tangent rather than a
@@ -1374,8 +1390,9 @@ struct AnimationTimeline: View {
     /// the same source. Rows reorder here too: press and hold one, then drag it up or down.
     private var layerNameColumn: some View {
         // Rows, layout and the lifted row's slot are resolved once for the whole column rather than
-        // per row: each of the three used to re-read `layerStackRows`, which walks the layer tree.
-        let rows = canvasManager.layerStackRows
+        // per row: each of the three used to re-read `layerStackRows`, which walks the layer tree. The
+        // shot's sound rows follow the layers (`timelineRows`, FILM_AND_SOUND.md §3.3).
+        let rows = canvasManager.timelineRows
         let layout = rowLayout
         let liftedFrom = draggingRowID.flatMap { id in rows.firstIndex { $0.id == id } }
         return VStack(alignment: .leading, spacing: TimelineRowLayout.gap) {
@@ -1409,7 +1426,9 @@ struct AnimationTimeline: View {
                     // The rows opening the gap ease into place; the lifted one must not, or it lags
                     // behind the finger by the animation's duration.
                     .animation(isLifted ? nil : .easeOut(duration: 0.18), value: dragOffsetRows)
-                    .gesture(reorderGesture(for: row, at: position, in: layout))
+                    // A sound row does not reorder with the layers: it is not in the stack.
+                    .gesture(reorderGesture(for: row, at: position, in: layout),
+                             including: row.soundTrackID == nil ? .all : .subviews)
             }
         }
         .frame(width: nameColumnWidth)
@@ -1460,6 +1479,9 @@ struct AnimationTimeline: View {
             canvasManager.selectFolderRow(folderID)
         case .layer(_, let index, _):
             canvasManager.selectLayer(index)
+        case .sound:
+            // A sound row's clips are picked on the track; its name picks nothing.
+            break
         }
     }
 
@@ -1500,6 +1522,22 @@ struct AnimationTimeline: View {
                 .lineLimit(1)
                 .padding(.leading, 8 + CGFloat(depth) * 10)
                 .accessibilityIdentifier("timeline.layerName.\(index)")
+
+        case .sound(let trackID):
+            // Below the layers, never in the Layers panel (FILM_AND_SOUND.md §3.3).
+            if let track = canvasManager.soundTracks.first(where: { $0.id == trackID }) {
+                HStack(spacing: 3) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 9))
+                        .foregroundColor(.teal)
+                    Text(track.name)
+                        .font(.caption)
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("timeline.soundName.\(track.name)")
+                }
+                .padding(.leading, 8)
+            }
 
         default:
             EmptyView()

@@ -582,6 +582,16 @@ struct DrawingView: View {
             // Move bar takes the dock and gives it back when it closes — the Select panel's rule — and a bar
             // that is there only because of the layer under the playhead (an effect layer's, a stream's)
             // gives the dock to it (`interpolateBarHasTheDock`).
+            // **The picked sound clip's card — F4b** (FILM_AND_SOUND.md §3.3): volume and fades, keyed on the
+            // model's own answer (`selectedSoundClipID`) like the gradient's. The artist picked the clip, so a
+            // bar that is merely there (interpolate mode's, an effect layer's, a stream's) gives it the dock;
+            // a tool panel opened since and a floating piece's Move bar take it (`soundCardHasTheDock`).
+            if soundCardHasTheDock, let clipID = canvasManager.selectedSoundClipID {
+                SoundClipBar(canvasManager: canvasManager, clipID: clipID)
+                    .bottomDockCard(width: width)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             if interpolateBarHasTheDock {
                 InterpolateBar(canvasManager: canvasManager)
                     .bottomDockCard(width: width)
@@ -608,7 +618,7 @@ struct DrawingView: View {
             // TODO (67)'s defect, which would otherwise close it on a two-finger pan — cannot reach
             // it. The Move bar wins while a piece floats, the Select panel's own rule.
             if let streamCel = canvasManager.activeStreamCel, !canvasManager.isAnyPieceFloating,
-               !interpolateBarHasTheDock {
+               !interpolateBarHasTheDock, !soundCardHasTheDock {
                 StreamBar(canvasManager: canvasManager,
                           coordinator: canvasManager.streamCoordinator,
                           layerIndex: streamCel.layerIndex, celIndex: streamCel.celIndex,
@@ -685,7 +695,13 @@ struct DrawingView: View {
     /// exclusive in the dock, as the Move bar already makes them for a floating piece.
     private func effectBarYieldsToToolPanel(_ editing: EffectEditing) -> Bool {
         !editing.raisedFromRail
-            && (toolPanelHasTheDock || interpolateBarHasTheDock)
+            && (toolPanelHasTheDock || interpolateBarHasTheDock || soundCardHasTheDock)
+    }
+
+    /// **Whether the picked sound clip's card is on the dock** (F4b): a clip is picked and neither a tool panel
+    /// nor a floating piece has the dock.
+    private var soundCardHasTheDock: Bool {
+        canvasManager.selectedSoundClipID != nil && !canvasManager.isAnyPieceFloating && !toolPanelHasTheDock
     }
 
     /// Select, Add Text or an open gradient: a panel the artist opened, which a bar that is merely
@@ -699,7 +715,7 @@ struct DrawingView: View {
     /// (`railStandsDown`) or a floating piece's Move bar.
     private var interpolateBarHasTheDock: Bool {
         canvasManager.isInterpolateMode && !canvasManager.isAnyPieceFloating && !toolPanelHasTheDock
-            && !railStandsDown
+            && !railStandsDown && !soundCardHasTheDock
     }
 
     /// The grade whose knobs are docked, and where an edit to it goes — nil whenever the effect bar

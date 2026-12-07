@@ -59,6 +59,9 @@ struct TimelineTrackView: UIViewRepresentable {
         /// folder band, a folder's — and `AnimationTimeline`'s menu writes through the target-addressed
         /// funnels either way.
         case graphNode(target: KeyframeTarget, parameterID: String, frame: Int)
+        /// A second tap on the picked sound clip (F4b). `frame` is the playhead when it opened, for `.block`'s
+        /// reason: the menu's Split stays where the artist saw the playhead.
+        case sound(clipID: UUID, frame: Int)
     }
     /// Carries the on-screen rect of the thing that was tapped — the block, the empty slot, the
     /// ruler column — in window coordinates, so `AnimationTimeline` can hang its popover off that
@@ -163,6 +166,8 @@ struct TimelineTrackView: UIViewRepresentable {
         private let gridlinesView = TimelineGridlinesView()
         private var rowViews: [TimelineRowView] = []
         private var folderRowViews: [TimelineFolderRowView] = []
+        /// The shot's sound rows (F4b), below the layer rows — a pool like the other two kinds of row.
+        private var soundRowViews: [TimelineSoundRowView] = []
         private let playheadView = TimelinePlayheadView()
         /// The graph editor band. One, not a pool: the owner ruled exactly one is open at a time.
         private let graphBandView = TimelineGraphBandView()
@@ -381,8 +386,9 @@ struct TimelineTrackView: UIViewRepresentable {
             let totalWidth = max(CGFloat(laidOutCount) * pixelsPerFrame, scrollView.bounds.width)
             let layers = canvasManager.layers
             // Same row order the layer panel and the pinned name column use — folder headers
-            // included, collapsed folders' children omitted.
-            let stackRows = canvasManager.layerStackRows
+            // included, collapsed folders' children omitted — then the shot's sound rows below them
+            // (`timelineRows`, FILM_AND_SOUND.md §3.3), which the layer panel never lists.
+            let stackRows = canvasManager.timelineRows
             // The graph editor band is part of its row's *height* rather than a view laid out beside
             // the rows, which is what stops the pinned name column and this track disagreeing about
             // where the row below it starts — `TimelineRowLayout.make`'s whole reason, and
@@ -428,6 +434,7 @@ struct TimelineTrackView: UIViewRepresentable {
                 // neither subsumes the other: a plain scroll raises no SwiftUI pass, and the first
                 // pass after the scroll view has a width raises no scroll event.
                 updateGraphBandViewport()
+                updateSoundRowsViewport()
                 // **Which frames are baked is not in the key either, and deliberately so** — see
                 // `refreshBakeIndication`. This is the path a stroke's own pass takes, since a dab
                 // moves no cel id, start or length: the artist's frame goes unbaked here, in the same
@@ -593,6 +600,8 @@ struct TimelineTrackView: UIViewRepresentable {
 
                 layoutGraphBand(content: built.graphBand, layout: layout, stackRows: stackRows,
                                 totalWidth: totalWidth)
+
+                layoutSoundRows(built.sound, stackRows: stackRows, layout: layout)
 
                 movePlayhead(totalHeight: totalHeight)
                 refreshBakeIndication()
@@ -1634,6 +1643,51 @@ struct TimelineTrackView: UIViewRepresentable {
     }
 }
 
+// MARK: - Sound rows (FILM_AND_SOUND.md §3.3, F4b)
+
+extension TimelineTrackView.Coordinator {
+
+    /// **Lays out the shot's sound rows**, one view per row below the layers, from the key's own copy of the
+    /// clips (`TimelineLayoutKey.SoundKey`) so what is drawn is what is keyed.
+    fileprivate func layoutSoundRows(_ sound: TimelineLayoutKey.SoundKey, stackRows: [LayerStackRow],
+                                     layout: TimelineRowLayout) {
+        guard let contentView else { return }
+        let entries = stackRows.enumerated().compactMap { position, row in
+            row.soundTrackID.map { (position: position, trackID: $0) }
+        }
+        while soundRowViews.count < entries.count {
+            let row = TimelineSoundRowView()
+            row.coordinator = self
+            row.nameRecognizers(poolSlot: soundRowViews.count)
+            contentView.addSubview(row)
+            // A crop's drag on a clip's edge is the row's, not the scroll's — the cel rows' arrangement.
+            scrollView?.panGestureRecognizer.require(toFail: row.panRecognizer)
+            soundRowViews.append(row)
+        }
+        while soundRowViews.count > entries.count {
+            soundRowViews.removeLast().removeFromSuperview()
+        }
+        for (slot, entry) in entries.enumerated() {
+            guard let trackIndex = sound.tracks.firstIndex(where: { $0.id == entry.trackID }) else { continue }
+            soundRowViews[slot].configure(track: sound.tracks[trackIndex], trackIndex: trackIndex,
+                                          top: layout.y(ofRow: entry.position),
+                                          height: layout.blockHeight(ofRow: entry.position),
+                                          fps: canvasManager.fps, pixelsPerFrame: pixelsPerFrame,
+                                          waveforms: canvasManager.soundWaveforms,
+                                          selectedClip: sound.selectedClip)
+        }
+        updateSoundRowsViewport()
+    }
+
+    /// **The sound rows' scroll fast path**: each row's view covers only what is on screen, so its backing store
+    /// is the viewport's size however long the recording, and a scroll moves and redraws it — the graph band's
+    /// `setVisibleX` shape.
+    fileprivate func updateSoundRowsViewport() {
+        let window = visibleBandX
+        for row in soundRowViews { row.setWindow(window) }
+    }
+}
+
 extension TimelineTrackView.Coordinator: UIScrollViewDelegate {
     /// Carries the ruler strip along, grows the laid-out track as the user scrolls toward its right
     /// edge — which is what makes the timeline read as endless rather than stopping at the last
@@ -1647,6 +1701,7 @@ extension TimelineTrackView.Coordinator: UIScrollViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         rulerStrip.setContentOffsetX(scrollView.contentOffset.x)
         updateGraphBandViewport()
+        updateSoundRowsViewport()
         guard displayedFrameCount(for: scrollView) > laidOutFrameCount else { return }
         relayout()
     }
@@ -3057,5 +3112,299 @@ private final class CelBlockView: UIView {
         rightHandleBar.frame = CGRect(x: bounds.width - 7, y: 6, width: 3, height: max(bounds.height - 12, 0))
         leftHandleMarker.frame = CGRect(x: 0, y: 0, width: handleWidth, height: bounds.height)
         rightHandleMarker.frame = CGRect(x: bounds.width - handleWidth, y: 0, width: handleWidth, height: bounds.height)
+    }
+}
+
+/// **One of the shot's sound rows** — FILM_AND_SOUND.md §3.3, step F4b: its clips as blocks with their
+/// waveforms, touched with the cel rows' own idioms. Drag a clip's edge to crop it; press and hold its body,
+/// then drag, to move it; tap it to pick it (its volume and fades dock, `SoundClipBar`), and tap it again for
+/// its menu (Split at Playhead, Delete). Every edit is `CanvasManager`'s sound verbs, one undo step a gesture.
+///
+/// **The view covers only the visible window** (`setWindow`), never the whole track: a recording minutes long
+/// is tens of thousands of points wide at the timeline's zoom, and a backing store that wide would be tens of
+/// megabytes a row. It draws the clips that cross the window, offset by `originX`.
+private final class TimelineSoundRowView: UIView, UIGestureRecognizerDelegate {
+    weak var coordinator: TimelineTrackView.Coordinator?
+
+    private var track = SoundTrack(name: "")
+    private var trackIndex = 0
+    private var fps = 24
+    private var pixelsPerFrame: CGFloat = 30
+    private var waveforms: [SoundAssetID: SoundWaveform] = [:]
+    private var selectedClip: UUID?
+    private var top: CGFloat = 0
+    private var rowHeight: CGFloat = 0
+    /// The track x the view's left edge stands on.
+    private var originX: CGFloat = 0
+
+    /// What a touch is on: an edge of a clip, its body, or the row between clips.
+    private enum Zone {
+        case head(UUID, startFrame: Int)
+        case tail(UUID, endFrame: Int)
+        case body(UUID, startFrame: Int)
+    }
+    private var pendingZone: Zone?
+    private var activeZone: Zone?
+
+    lazy var panRecognizer: UIPanGestureRecognizer = {
+        let gr = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        gr.maximumNumberOfTouches = 1
+        gr.delegate = self
+        return gr
+    }()
+    private lazy var pressRecognizer: UILongPressGestureRecognizer = {
+        let gr = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
+        gr.minimumPressDuration = 0.3
+        gr.allowableMovement = 20
+        gr.delegate = self
+        return gr
+    }()
+    private lazy var tapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+        addGestureRecognizer(panRecognizer)
+        addGestureRecognizer(pressRecognizer)
+        addGestureRecognizer(tapRecognizer)
+        tapRecognizer.require(toFail: panRecognizer)
+        tapRecognizer.require(toFail: pressRecognizer)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Named for `ActionRecorder`, by pool slot — `TimelineRowView.nameRecognizers`'s reason.
+    func nameRecognizers(poolSlot: Int) {
+        panRecognizer.name = "timeline.sound\(poolSlot).crop"
+        pressRecognizer.name = "timeline.sound\(poolSlot).press"
+        tapRecognizer.name = "timeline.sound\(poolSlot).tap"
+    }
+
+    func configure(track: SoundTrack, trackIndex: Int, top: CGFloat, height: CGFloat, fps: Int,
+                   pixelsPerFrame: CGFloat, waveforms: [SoundAssetID: SoundWaveform], selectedClip: UUID?) {
+        self.track = track
+        self.trackIndex = trackIndex
+        self.top = top
+        self.rowHeight = height
+        self.fps = max(fps, 1)
+        self.pixelsPerFrame = pixelsPerFrame
+        self.waveforms = waveforms
+        self.selectedClip = selectedClip
+        frame = CGRect(x: originX, y: top, width: frame.width, height: height)
+        refreshAccessibility()
+        setNeedsDisplay()
+    }
+
+    /// Moves the view over the visible part of the track and redraws it there.
+    func setWindow(_ window: ClosedRange<CGFloat>) {
+        let next = CGRect(x: window.lowerBound, y: top, width: window.upperBound - window.lowerBound, height: rowHeight)
+        guard next != frame else { return }
+        originX = window.lowerBound
+        frame = next
+        refreshAccessibility()
+        setNeedsDisplay()
+    }
+
+    // MARK: - Geometry
+
+    private func startFrame(_ clip: SoundClip) -> Double { clip.start.seconds }
+    private func endFrame(_ clip: SoundClip) -> Double { startFrame(clip) + SoundEdit.frameLength(of: clip, fps: fps) }
+
+    /// The clip's rect in this view's coordinates (it may run past either side).
+    private func rect(of clip: SoundClip) -> CGRect {
+        let minX = CGFloat(startFrame(clip)) * pixelsPerFrame - originX
+        let maxX = CGFloat(endFrame(clip)) * pixelsPerFrame - originX
+        return CGRect(x: minX, y: 1, width: max(maxX - minX, 1), height: max(bounds.height - 2, 1))
+    }
+
+    private func zone(at point: CGPoint) -> Zone? {
+        for clip in track.clips {
+            let r = rect(of: clip)
+            guard point.x >= r.minX, point.x < r.maxX else { continue }
+            let handle = min(14, max(r.width / 2 - 2, 4))
+            if point.x < r.minX + handle { return .head(clip.id, startFrame: Int(startFrame(clip).rounded())) }
+            if point.x > r.maxX - handle { return .tail(clip.id, endFrame: Int(endFrame(clip).rounded())) }
+            return .body(clip.id, startFrame: Int(startFrame(clip).rounded()))
+        }
+        return nil
+    }
+
+    // MARK: - Gestures
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let z = zone(at: touch.location(in: self))
+        if gestureRecognizer === panRecognizer {
+            switch z {
+            case .head, .tail: pendingZone = z; return true
+            case .body, .none: return false
+            }
+        }
+        if gestureRecognizer === pressRecognizer {
+            if case .body = z { return true }
+            return false
+        }
+        return true
+    }
+
+    /// A crop: the edge follows the finger in whole frames, one undo step from touch-down to lift.
+    @objc private func handlePan(_ gr: UIPanGestureRecognizer) {
+        guard let manager = coordinator?.canvasManager else { return }
+        switch gr.state {
+        case .began:
+            activeZone = pendingZone
+            if activeZone != nil, !manager.beginSoundGesture() { activeZone = nil }
+        case .changed:
+            let delta = Int((gr.translation(in: self).x / pixelsPerFrame).rounded())
+            switch activeZone {
+            case .head(let id, let start): manager.cropSoundClipHead(id, toStartFrame: start + delta)
+            case .tail(let id, let end): manager.cropSoundClipTail(id, toEndFrame: end + delta)
+            case .body, .none: break
+            }
+        case .ended, .cancelled, .failed:
+            if activeZone != nil { manager.endSoundGesture(.cropSound, cancelled: gr.state != .ended) }
+            activeZone = nil
+            pendingZone = nil
+        default:
+            break
+        }
+    }
+
+    private var pressOrigin: CGFloat = 0
+
+    /// A move: press and hold the body, then drag; the clip follows in whole frames, one undo step.
+    @objc private func handlePress(_ gr: UILongPressGestureRecognizer) {
+        guard let manager = coordinator?.canvasManager, let contentView = superview else { return }
+        switch gr.state {
+        case .began:
+            guard case .body = zone(at: gr.location(in: self)), manager.beginSoundGesture() else {
+                gr.isEnabled = false; gr.isEnabled = true
+                return
+            }
+            activeZone = zone(at: gr.location(in: self))
+            pressOrigin = gr.location(in: contentView).x
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .changed:
+            guard case .body(let id, let start) = activeZone else { return }
+            let delta = Int(((gr.location(in: contentView).x - pressOrigin) / pixelsPerFrame).rounded())
+            manager.moveSoundClip(id, toStartFrame: start + delta)
+        case .ended, .cancelled, .failed:
+            if case .body = activeZone { manager.endSoundGesture(.moveSound, cancelled: gr.state != .ended) }
+            activeZone = nil
+        default:
+            break
+        }
+    }
+
+    /// A tap picks the clip (its card docks); a tap on the picked clip opens its menu; a tap between clips puts
+    /// the card away.
+    @objc private func handleTap(_ gr: UITapGestureRecognizer) {
+        guard let coordinator else { return }
+        let manager = coordinator.canvasManager
+        let point = gr.location(in: self)
+        guard let z = zone(at: point) else { return manager.selectSoundClip(nil) }
+        let id: UUID
+        switch z {
+        case .head(let clipID, _), .tail(let clipID, _), .body(let clipID, _): id = clipID
+        }
+        guard manager.selectedSoundClipID == id, let clip = track.clips.first(where: { $0.id == id }) else {
+            return manager.selectSoundClip(id)
+        }
+        coordinator.onRequestMenu?(.sound(clipID: id, frame: manager.currentFrame),
+                                   convert(rect(of: clip).intersection(bounds), to: nil))
+    }
+
+    // MARK: - Drawing
+
+    override func draw(_ dirty: CGRect) {
+        PlaybackTrace.span(.viewDraw) { drawNow(dirty) }
+    }
+
+    private func drawNow(_ dirty: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        for clip in track.clips {
+            let r = rect(of: clip)
+            let shown = r.intersection(bounds).intersection(dirty)
+            guard !shown.isNull, shown.width > 0 else { continue }
+            let picked = clip.id == selectedClip
+            let body = UIBezierPath(roundedRect: r, cornerRadius: 4)
+            UIColor.systemTeal.withAlphaComponent(picked ? 0.5 : 0.3).setFill()
+            body.fill()
+            context.saveGState()
+            body.addClip()
+            drawWaveform(of: clip, in: r, columns: shown)
+            drawFades(of: clip, in: r)
+            context.restoreGState()
+            (picked ? UIColor.white : UIColor.systemTeal).setStroke()
+            body.lineWidth = picked ? 2 : 1
+            body.stroke()
+            if picked {
+                UIColor.white.setFill()
+                UIRectFill(CGRect(x: r.minX + 2, y: r.midY - 8, width: 3, height: 16))
+                UIRectFill(CGRect(x: r.maxX - 5, y: r.midY - 8, width: 3, height: 16))
+            }
+        }
+    }
+
+    /// One line a point across: the loudest the file is under that column, scaled by the clip's volume.
+    private func drawWaveform(of clip: SoundClip, in r: CGRect, columns: CGRect) {
+        guard let waveform = waveforms[clip.asset] else { return }
+        let gain = CGFloat(min(SoundLevel.linear(dB: clip.gain), 2))
+        let half = (r.height - 4) / 2
+        let secondsPerPoint = 1 / (Double(pixelsPerFrame) * Double(fps))
+        let sourceIn = clip.sourceIn.seconds
+        UIColor.white.withAlphaComponent(0.75).setFill()
+        var x = columns.minX.rounded(.down)
+        while x < columns.maxX {
+            let at = sourceIn + Double(x - r.minX) * secondsPerPoint
+            if let peak = waveform.peak(fromSecond: at, toSecond: at + secondsPerPoint) {
+                let high = min(CGFloat(peak.high) * gain, 1) * half
+                let low = max(CGFloat(peak.low) * gain, -1) * half
+                UIRectFill(CGRect(x: x, y: r.midY - high, width: 1, height: max(high - low, 1)))
+            }
+            x += 1
+        }
+    }
+
+    /// The fades as ramps across the clip's corners — the shape a video editor draws.
+    private func drawFades(of clip: SoundClip, in r: CGRect) {
+        let pointsPerSecond = pixelsPerFrame * CGFloat(fps)
+        let ramp = UIBezierPath()
+        let fadeIn = CGFloat(clip.fadeIn.seconds) * pointsPerSecond
+        let fadeOut = CGFloat(clip.fadeOut.seconds) * pointsPerSecond
+        if fadeIn > 0 {
+            ramp.move(to: CGPoint(x: r.minX, y: r.maxY))
+            ramp.addLine(to: CGPoint(x: r.minX + fadeIn, y: r.minY))
+            ramp.addLine(to: CGPoint(x: r.minX, y: r.minY))
+            ramp.close()
+        }
+        if fadeOut > 0 {
+            ramp.move(to: CGPoint(x: r.maxX, y: r.maxY))
+            ramp.addLine(to: CGPoint(x: r.maxX - fadeOut, y: r.minY))
+            ramp.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+            ramp.close()
+        }
+        UIColor.black.withAlphaComponent(0.45).setFill()
+        ramp.fill()
+    }
+
+    // MARK: - Accessibility
+
+    /// **Each clip on screen is an element**, `timeline.soundClip.<row>.<clip>`, its value its frames and
+    /// whether its waveform has arrived — what a UI test reads to see a crop land and a waveform drawn.
+    private func refreshAccessibility() {
+        accessibilityElements = track.clips.enumerated().compactMap { index, clip -> UIAccessibilityElement? in
+            let shown = rect(of: clip).intersection(bounds)
+            guard !shown.isNull, shown.width > 0 else { return nil }
+            let element = UIAccessibilityElement(accessibilityContainer: self)
+            element.accessibilityFrameInContainerSpace = shown
+            element.accessibilityIdentifier = "timeline.soundClip.\(trackIndex).\(index)"
+            element.accessibilityLabel = track.name
+            element.accessibilityValue = String(format: "start %.2f end %.2f%@", startFrame(clip), endFrame(clip),
+                                                waveforms[clip.asset] == nil ? "" : " waveform")
+            element.accessibilityTraits = clip.id == selectedClip ? [.button, .selected] : .button
+            return element
+        }
     }
 }

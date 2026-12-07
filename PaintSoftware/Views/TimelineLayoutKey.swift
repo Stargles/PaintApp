@@ -188,6 +188,16 @@ struct TimelineLayoutKey: Equatable {
     let interpolationReferences: [CelRef]
 
     let drag: DragKey?
+
+    /// **What the sound rows draw** (FILM_AND_SOUND.md §3.3, F4b): the clips, which files' waveforms have
+    /// arrived, and the picked clip. In the key for its reason — a row drawn from a value the key does not
+    /// carry draws once and never moves.
+    struct SoundKey: Equatable {
+        var tracks: [SoundTrack] = []
+        var withWaveforms: Set<SoundAssetID> = []
+        var selectedClip: UUID?
+    }
+    var sound = SoundKey()
 }
 
 extension TimelineLayoutKey {
@@ -261,7 +271,10 @@ extension TimelineLayoutKey {
             graphBand: canvasManager.graphBandContent,
             isInterpolateMode: canvasManager.isInterpolateMode,
             interpolationReferences: canvasManager.isInterpolateMode ? canvasManager.interpolationReferences : [],
-            drag: drag
+            drag: drag,
+            sound: SoundKey(tracks: canvasManager.soundTracks,
+                            withWaveforms: Set(canvasManager.soundWaveforms.keys),
+                            selectedClip: canvasManager.selectedSoundClipID)
         )
     }
 }

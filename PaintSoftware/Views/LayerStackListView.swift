@@ -1219,6 +1219,9 @@ struct LayerRowModel: Equatable {
             folderName = nil
             thumbnail = nil
 
+        case .sound:
+            preconditionFailure("The Layers panel never lists sound (FILM_AND_SOUND §3.3): layerStackRows holds none")
+
         case .layer(_, let index, _):
             let layer = manager.layers.indices.contains(index) ? manager.layers[index] : nil
             kind = .layer

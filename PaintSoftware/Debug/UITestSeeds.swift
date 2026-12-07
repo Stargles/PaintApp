@@ -270,21 +270,24 @@ enum UITestSeeds {
     /// wall (`seedVideoIfRequested`); everything from `importSound` on — the staged copy, the measure, the
     /// track, the undo step, the transport parked and then played — is a real import's.
     ///
-    /// **Ten seconds of silence**, written as a plain 16-bit WAV: the device's presented samples advance
-    /// exactly as they would for music, and a run on a Mac someone is using plays nothing they can hear. A
+    /// **Ten seconds of an 8 Hz wave**, written as a plain 16-bit WAV: below anything a speaker reproduces or
+    /// an ear hears, so a run on a Mac someone is using plays nothing they can hear, yet loud enough that the
+    /// timeline's sound row draws a waveform (F4b) — swelling and falling each second, so it reads as sound.
+    /// The device's presented samples advance exactly as they would for music. A
     /// one-frame document is stretched to two seconds so play has frames to run through; a seeded scene (the
     /// playcheck's) keeps its own length.
     static func seedSoundIfRequested(into canvasManager: CanvasManager) {
         guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedSound"),
               canvasManager.layers.indices.contains(0), !canvasManager.layers[0].cels.isEmpty else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("uitest-seed-sound-\(UUID().uuidString).wav")
-        guard (try? silentWAV(seconds: 10, sampleRate: 48_000).write(to: url)) != nil else { return }
+        guard (try? seedWAV(seconds: 10, sampleRate: 48_000).write(to: url)) != nil else { return }
         if canvasManager.contentEndFrame <= 1 { canvasManager.layers[0].cels[0].frameCount = 2 * canvasManager.fps }
         canvasManager.importSound(at: url) { _ in try? FileManager.default.removeItem(at: url) }
     }
 
-    /// A mono 16-bit PCM WAV of `seconds` of silence — RIFF header, `fmt ` and `data` chunks, little-endian.
-    static func silentWAV(seconds: Int, sampleRate: Int) -> Data {
+    /// A mono 16-bit PCM WAV of `seconds` of the inaudible 8 Hz wave — RIFF header, `fmt ` and `data` chunks,
+    /// little-endian.
+    static func seedWAV(seconds: Int, sampleRate: Int) -> Data {
         let dataBytes = seconds * sampleRate * 2
         var data = Data()
         func le<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
@@ -292,7 +295,11 @@ enum UITestSeeds {
         data.append(contentsOf: Array("fmt ".utf8)); le(UInt32(16)); le(UInt16(1)); le(UInt16(1))
         le(UInt32(sampleRate)); le(UInt32(sampleRate * 2)); le(UInt16(2)); le(UInt16(16))
         data.append(contentsOf: Array("data".utf8)); le(UInt32(dataBytes))
-        data.append(Data(count: dataBytes))
+        for i in 0..<(seconds * sampleRate) {
+            let t = Double(i) / Double(sampleRate)
+            let swell = 0.25 + 0.5 * abs(sin(Double.pi * t))
+            le(Int16(swell * sin(2 * Double.pi * 8 * t) * Double(Int16.max)))
+        }
         return data
     }
 

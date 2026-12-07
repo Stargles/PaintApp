@@ -4,9 +4,14 @@ import Foundation
 /// timeline. See `CanvasManager.layerStackRows`. `index` is the row's position in
 /// `CanvasManager.layers` (bottom-to-top), so it is only valid for the snapshot it came from;
 /// `depth` is how many folders the row sits inside, which drives its indentation.
+///
+/// **`.sound` is the timeline's alone** — FILM_AND_SOUND.md §3.3: a shot's sound rows sit below the layers on
+/// the timeline (`CanvasManager.timelineRows`) and the Layers panel never lists them, so `layerStackRows`
+/// holds none. Its id is the `SoundTrack`'s.
 enum LayerStackRow: Identifiable, Equatable {
     case folder(id: UUID, depth: Int, kind: FolderKind)
     case layer(id: UUID, index: Int, depth: Int)
+    case sound(id: UUID)
 
     /// What a folder row *is* in a compositor graph (§4.3).
     ///
@@ -29,6 +34,7 @@ enum LayerStackRow: Identifiable, Equatable {
         switch self {
         case .folder(let id, _, _):   return id
         case .layer(let id, _, _):    return id
+        case .sound(let id):          return id
         }
     }
 
@@ -36,7 +42,14 @@ enum LayerStackRow: Identifiable, Equatable {
         switch self {
         case .folder(_, let depth, _):   return depth
         case .layer(_, _, let depth):    return depth
+        case .sound:                     return 0
         }
+    }
+
+    /// The sound track a sound row draws.
+    var soundTrackID: UUID? {
+        if case .sound(let id) = self { return id }
+        return nil
     }
 
     var layerIndex: Int? {
@@ -56,16 +69,18 @@ enum LayerStackRow: Identifiable, Equatable {
         return nil
     }
 
-    /// **The row as a keyframe target** — what the graph editor band opens under.
+    /// **The row as a keyframe target** — what the graph editor band opens under. Nil for a sound row,
+    /// which has no keyframes.
     ///
     /// Every row is one: a layer is `.layer(id:)` and a folder is `.folder(id:)`, which is what lets
     /// `TimelineRowLayout.make` resolve an expansion to a row without asking which kind it names.
     /// By id rather than by `index`, because an id survives a restack and a folder collapsing above
     /// it, and a folder has no index to be addressed by in the first place.
-    var keyframeTarget: KeyframeTarget {
+    var keyframeTarget: KeyframeTarget? {
         switch self {
         case .folder(let id, _, _):   return .folder(id: id)
         case .layer(let id, _, _):    return .layer(id: id)
+        case .sound:                  return nil
         }
     }
 }
