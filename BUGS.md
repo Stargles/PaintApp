@@ -12,6 +12,9 @@ The raster Move's lift and set-down and Puppet's vector commit moved onto their 
 a save, a tool or mode switch) re-bases the float's lift by mapping its points on main (ink-sized, INFERRED a few ms at
 18k points). Not measured. Next: Duplicate onto `moveLiftLane`'s pattern (its landing inserts the layer); for
 `landPuppetNow`, have each live answer carry the rebased lift or make those doors wait as the raster bend does.
+Also open (INFERRED, untested): an edit that checks only `commitAllInteractiveState`, not `commitEditsInFlight`
+(`placeImportedSound`, a Liquify commit and the like) could record its undo step ahead of a pending set-down, which
+lands later and so sits above it. Next: a logic test per such door: start a set-down, run the edit, assert the step order.
 
 ## PerfBaselineTests: two machine-load flakes in the Release fast tier — December6–7
 `testWhatLeavingToTheGalleryCosts` asserts `encodeThreads > 1`; the Dec 6 Release fast tier (main `1cb8f3a6`) saw 1 at
