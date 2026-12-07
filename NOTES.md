@@ -21,6 +21,13 @@ on origin/main; pbxproj dup-id check. Do NOT merge. Report to the parent session
   Fix: windowed + standing vector-only picture → `CGImage.cropping` of the memo, kept: false (zero bytes). Upload cache is
   safe: `MetalCompositor.UploadCache.Key` carries the band.
 
+- Results on 8a78159b: fix1 GREEN (65→49 % idle; effect phase held peak 1,236, app peak 1,134 set at fill). fix2 RED at
+  move, 1,266 MiB at 0 % idle (Debug gate running beside it): gapBy = LayerPicture 572 (six pictures), StripedComposite:206
+  381 (four flat-stack frames: two pairs in flight), VectorLayer:7584 96, FrameBaker:862 95; overdrafts
+  StripedComposite:180+190MiB/waited ×3, VectorLayer:7012+95 pastPeak ×15, LayerPicture:91+95 pastPeak ×1.
+- Debug gate (5 classes): 205 run = 205 static, 204 passed; HideScene bake test timed out in the batch (98 s, under load),
+  passed alone in 24 s. Mutation check of the new test not yet run.
+
 ## 4. Dead ends
 - Census fields alone (budget/peakBy) do not show the footprint peak's holders — hence `gapBy:`.
 
@@ -28,6 +35,9 @@ on origin/main; pbxproj dup-id check. Do NOT merge. Report to the parent session
 - After the fix, remaining overdrafts: MetalCompositor:694 working (159 ×15) and :696 readback (31 ×15) asked while the pair
   holds its frame; VectorLayer:7012 95 pastPeak ×21. If still red: the pair's striped composite should admit its peak once
   (SCHEDULER rule 5) instead of asking per strip while holding.
+
+- Suspect (unproven): a crop of a LayerPicture may hold the picture's reader (CGDataProviderCopyData) for the crop's life,
+  so a write gives up and makes a sixth picture. Check `LayerPicture` write fall-backs if move stays red.
 
 ## 6. Gotchas
 - A Release playcheck build takes 25–40 min on this loaded Mac (0–60 % idle). Editing sources during its build is unsafe.
