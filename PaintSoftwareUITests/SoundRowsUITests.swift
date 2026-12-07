@@ -39,7 +39,7 @@ final class SoundRowsUITests: PaintUITestCase {
         XCTAssertTrue(layerName.exists)
         XCTAssertGreaterThan(name.frame.minY, layerName.frame.maxY, "the sound row is below the layers (12A)")
 
-        let clip = app.otherElements["timeline.soundClip.0.0"]
+        let clip = app.descendants(matching: .any)["timeline.soundClip.0.0"]
         XCTAssertTrue(clip.waitForExistence(timeout: 10), "its clip is on the track")
         XCTAssertTrue(waitFor(15) { self.clipFrames(clip)?.waveform == true },
                       "the waveform is read off main and drawn (value: \(String(describing: clip.value)))")

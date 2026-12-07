@@ -26,14 +26,14 @@ final class SoundEditLogicTests: XCTestCase {
     // MARK: - Fixtures
 
     private let fps = 24
-    private let a = UUID(), b = UUID()
+    private let a = UUID(), b = UUID(), rowID = UUID()
 
     private func seconds(_ value: Int64, _ timescale: Int32 = 1) -> SourceTime { SourceTime(value: value, timescale: timescale) }
     private func frames(_ value: Int64) -> SourceTime { SourceTime(value: value, timescale: 1) }
 
     /// One row: clip `a` on frames 10–34 (one second of a 4 s file, from 1 s in), clip `b` on 50–74.
     private func row() -> [SoundTrack] {
-        [SoundTrack(name: "Sound 1", clips: [
+        [SoundTrack(id: rowID, name: "Sound 1", clips: [
             SoundClip(id: a, asset: SoundAssetID("a.wav"), start: frames(10), sourceIn: seconds(1), sourceOut: seconds(2)),
             SoundClip(id: b, asset: SoundAssetID("b.wav"), start: frames(50), sourceIn: .zero, sourceOut: seconds(1))])]
     }
@@ -192,12 +192,13 @@ final class SoundEditLogicTests: XCTestCase {
     func testADragIsOneUndoStepComputedFromWhereItBeganAndACancelPutsItBack() throws {
         let manager = silentManager()
         manager.soundTracks = row()
+        let steps = manager.history.undoStack.count
         XCTAssertTrue(manager.beginSoundGesture())
         manager.moveSoundClip(a, toStartFrame: 12)
         manager.moveSoundClip(a, toStartFrame: 18)
         XCTAssertEqual(try clip(a, manager.soundTracks).start, frames(18), "absolute, not 12 + 18")
         manager.endSoundGesture(.moveSound)
-        XCTAssertEqual(manager.history.undoStack.count, 1, "one step for the whole drag")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one step for the whole drag")
         manager.undo()
         XCTAssertEqual(manager.soundTracks, row())
         manager.redo()
@@ -207,12 +208,13 @@ final class SoundEditLogicTests: XCTestCase {
         manager.cropSoundClipTail(a, toEndFrame: 30)
         manager.endSoundGesture(.cropSound, cancelled: true)
         XCTAssertEqual(try clip(a, manager.soundTracks).sourceOut, seconds(2), "a cancelled crop changes nothing")
-        XCTAssertEqual(manager.history.undoStack.count, 1, "and records nothing")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "and records nothing")
     }
 
     func testSplitAndDeleteAreOneStepEachAndDeletingThePickedClipPutsItsCardAway() throws {
         let manager = silentManager()
         manager.soundTracks = row()
+        let steps = manager.history.undoStack.count
         manager.selectSoundClip(a)
         XCTAssertEqual(manager.selectedSoundClipID, a)
         manager.selectSoundClip(UUID())
@@ -225,7 +227,7 @@ final class SoundEditLogicTests: XCTestCase {
         manager.deleteSoundClip(a)
         XCTAssertNil(manager.selectedSoundClipID, "its card goes with it")
         XCTAssertEqual(manager.soundTracks[0].clips.count, 2)
-        XCTAssertEqual(manager.history.undoStack.count, 2)
+        XCTAssertEqual(manager.history.undoStack.count, steps + 2, "one step each")
         manager.undo()
         manager.undo()
         XCTAssertEqual(manager.soundTracks, row())
