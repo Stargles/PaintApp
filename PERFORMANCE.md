@@ -3277,3 +3277,32 @@ All MEASURED as above. What they say, and what they do not:
   INFERRED **higher** than the rows above, by an unmeasured factor; whether the 1024² tile still keeps the gap under
   100 ms there is open. **Pending:** a Release run of this test (the CPU share at −O) and an iPad 9 run (the device
   figure, and whether its GPU reports memoryless) — both outside E4's own-class gate.
+
+## 42. The install gate's app budget: what held it at the peaks, and the two fixes (2026-12-07)
+
+Playcheck (`tools/playcheck.sh`, Release, the iPad 9 simulator) went red on the app gate (1,165 MiB) at "effect on and
+off" and "move". `gapBy:` (the budget's holders at the footprint's peak, `FootprintGapSampler`) and `overdrafts:` (by
+site and reason) were added to read it. All figures MEASURED, one run each, CPU idle at start → end as noted.
+
+| run | idle | effect phase | move phase | app peak (phase) |
+|---|---|---|---|---|
+| main (base1) | 67 % at start | 1,391 | — | 1,391 (effect) |
+| main + census (diag1) | 58 % at start | 1,260 | 807 | 1,260 (effect) |
+| crop fix (fix2) | 0 → 4 % (Debug gate beside it) | — | 1,266 | 1,266 (move) |
+| final, green 1 | 64 → 29 % | 969 | 834 | 1,142 (fill) |
+| final, green 2 | 26 → 8 % | 956 | 861 | 1,134 (fill) |
+
+- **Effect (HSV):** every strip of the live pair's composite drew each cel's 31 MiB band out of its standing picture into a
+  copy, asked by an answer already holding its frame — `PixelOps:662`, 204 MiB at the peak (`+31MiB/holds` ×14). A band
+  of a standing vector picture is now `CGImage.cropping` of it (`PixelOps.rasterizeUncached`), which reads the picture's
+  own bytes. The suspicion that a crop pins the picture's reader, so that a write makes a sixth picture, is refuted:
+  `LayerPictureLogicTests.testABandCutFromAPictureLetsAWriteIn`.
+- **Move:** fix2's peak came at the lift with the previous steps' work still in flight: six layer pictures (572), four
+  striped-composite frames (381), a walk (96) and a **bake's frame (95), held by the bake while it was parked under the
+  answers**. Under SCHEDULER rule 5, later work parked at its checkpoint while an answer waits for room now gives back
+  what it holds (`MemoryBudget.laterWorkMustGiveBack`, `Scheduler.parkWhileOutranked` → false). The bake defers the
+  frame as a refusal. The answer waits only for parked later work, never for a bake still walking. It fired once in
+  green 2, under HSV (`giveBack/R3=1`).
+- **Left:** the fill phase sets the peak, 23–31 MiB under the gate (`MetalFillEngine:177` 191 among the holders).
+  `VectorLayer:7012+95/pastPeak` runs 11–20 a run: a cold leaf walked inside a striped composite's peak that admitted
+  fewer leaves than it walks. The GPU strip overdrafts are filed in BUGS.md ("effect phase").

@@ -89,10 +89,17 @@ so the *stop* tap started play. The app log has no audio error and no notice. Th
 glyph grey from ~56 s to ~100 s, with "Frame 1/6" throughout. That grey is a pressed state or a main thread that
 swallowed the tap: nothing disables the button. The bake took 9.1 s there, against 1.1 s and 2.1 s on my runs.
 Playcheck re-run on d92632a0 with the Mac at 1–50 % idle: the play phase passed both times. Both runs went red later
-on the app budget instead: 1,274 MiB at "effect on and off" and 1,171 MiB at "move" (gate 1,165). The Dec 3 evidence
-shows 1,304 and 1,321 MiB for the effect phase, so this is the "4 undos" entry's overdraw at other phases.
+on the app budget instead (1,274 MiB at "effect on and off", 1,171 at "move"; gate 1,165) — fixed Dec 7,
+PERFORMANCE.md §42.
 SoundTransportLogicTests, SoundPlaybackLogicTests and SoundRowsUITests are green in Debug (28 of 28). Next: give the line-105 message the raw value and the button's label,
 so a tap that started nothing reads as that. Evidence: `~/PaintWork/dec7-pcsound-evidence/play-tap-lost/` (the recording, the logs, play-button crops, both re-runs).
+
+## Playcheck's effect phase: a GPU strip's working set is granted past the budget inside an answer — December7
+MEASURED on both green runs of the Dec 7 fix (PERFORMANCE §42): under HSV, `MetalCompositor:694` (a strip's working
+textures, 94–167 MiB) was granted past the budget `[holds]` 13–14 times a run and `:696` (its readback, 31 MiB) 13–15
+times — asked part-way by an answer already holding its frame, against SCHEDULER.md rule 5 (admit the peak once). The
+simulator's footprint does not count GPU textures, so the gate cannot see it; the iPad's unified memory does (INFERRED).
+Next: the striped composite of an answer admits its frame plus one strip's GPU working set once, up front.
 
 ## InkContinuity is flaky on origin/main: setup's blend menu item, and a stroke not watched — December5
 Three interleaved class runs (Debug): main and the landing branch red 2 of 3 each, from two failures:
@@ -106,7 +113,9 @@ messages when the file is next touched. Evidence: `~/PaintWork/dec5-landing-evid
 ## Playcheck's To Cross eraser and fill assertions failed once each under heavy load — December3
 *"the To Cross eraser took the ink it crossed off frame 5"* (`6937fa92`, load ~290; passed alone, not in eleven later
 runs) and *"the fill landed where it was tapped"* (`5870bc68`, load ~140–180). Unexplained — a tap's erase or fill must
-not be lost when main is late. Reopen with the run's evidence if it recurs.
+not be lost when main is late. Reopen with the run's evidence if it recurs. Dec 7, once at 20–42 % idle: *"Done must take
+the editor down"* — the second eraser editor's Done chevron tap was synthesized and the editor stayed (the fix branch's
+fix3); the step passed its other 18 times (six runs × three erasers, both greens included).
 
 ## Playcheck's "6 quick strokes" read hairlines once: the size slider landed short under load — December3
 `layQuickTranslucentStrokes`' slider set landed short (ink 0 of 6, once, load ~15). A precise set broke
