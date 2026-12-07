@@ -9,7 +9,7 @@ screenshot looked at; mutation batches red; seam/ui-identifier/dup-id checks. No
 
 ## 2. State
 Branch `tmp/dec7-f4b`, worktree `~/PaintWork/PaintApp-dec7-f4b`, tip 63a0a939 + this file. Everything committed.
-Own simulator `dec7-f4b` = `2C2CA89C-564F-4948-A034-0AF31C68285C` (delete when done).
+Simulator `dec7-f4b` deleted after the gate (gate.sh reads its UDID from the scratchpad: make a new one and write it there).
 Gate running (started ~03:20Z Dec 7): `/private/tmp/claude-501/s/052629720166/scratchpad/gate.sh` with `CLASSES` =
 SoundEditLogicTests SoundDocumentLogicTests SoundPeaksLogicTests SoundPlaybackLogicTests SoundTransportLogicTests
 SceneRecordingLogicTests FrameBakerLogicTests LayerTreeCharacterizationTests TimelineRowLayoutLogicTests
@@ -24,7 +24,8 @@ Already done: checks ui-identifiers/ui-helpers/media-seam/scheduling-seam clean;
 **Gate result (Dec 7):** Executed 372 = static 372; 370 passed, 2 failed in setup (BottomDockTouchUITests
 `testTheInterpolateBarIsTheDocksCardAndMoveAndSelectTakeItsPlace` line 165 canvas.host absent at 5 s;
 TimelineBakeIndicationUITests `testUndoingAStrokeMarksTheSceneUnbakedAndTheBarClearsAgain` "Setup: the whole scene is
-baked"). Isolated rerun of the two: `~/PaintWork/dec7-f4b-evidence/rerun.log`. Mutations NOT run yet (weekly usage 97%).
+baked"). Isolated rerun of the two: both PASS alone (`~/PaintWork/dec7-f4b-evidence/rerun.log`) — environmental.
+Mutations NOT run (weekly usage 97%, stopped there per AGENTS). Simulator deleted; a successor makes its own.
 
 ## 3. Decisions and why
 - `.sound(id:)` is a `LayerStackRow` case (spec), but only `CanvasManager.timelineRows` adds them; `layerStackRows` (Layers
