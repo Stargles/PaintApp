@@ -15,26 +15,6 @@ limit, INFERRED; the simulator passes them). `AppSettingsLogicTests/testResetEdi
 pull the device's jetsam report for the runner, measure the tests' footprint, and decide whether the test or Liquify
 itself asks for more than the iPad 9 has (Liquify on his iPad is the question that matters).
 
-## Raster Move's lift and set-down, and the vector commit's re-map, run on main
-MEASURED Dec 6 by the Puppet P5 bench (Release, iPad 9 simulator, 5000², Mac loaded): a raster Move lift ~100 ms on
-main, its set-down 40–104 ms, and the vector commit re-mapping points on main 14–16 ms. Not Puppet's code, and older
-than the scheduler; each breaks SCHEDULER.md rule 1 (main never does canvas-sized work). Next: move each onto its lane
-the way Liquify's lift moved (`whenHeldEditsLand`), timed in the sweep (AGENTS.md bar 7).
-## Two live pairs draw the wrong picture, which keeps one-tap edits waiting for the bake — December6
-Found on TODO 190 by asking the live pair for an edit the bake has not caught up with (the `pairWaitsForTheBake` gate in
-`CanvasView.updateSandwich` let through while the bake held no picture of the document as it is now — reverted, so
-these are not on the branch; evidence `~/PaintWork/dec5-hide-evidence/livepair-wrong/`, `HideSceneUITests`' scene):
-- **A selected Multiply layer** (Layer 4, the top one, selected by its options panel): the live picture draws its blue
-  post as (82,84,137) over white paper and the grey strokes of the layers tinted pink and olive, for the whole 40 s
-  watched (Debug); the bake shows it right (`selected-multiply-live.png`).
-- **The active layer over the layers above it, settled at rest** (Release): effect-off, Undo (which reselects the graded
-  layer), then the active layer reselected — the band (Layer 1) reads (179,84,40) and the blue post above it (82,84,137),
-  and stays so through a reorder and its Undo (`effect-on-undo-settled.png`, `reorder-settled.png`); main at the same
-  step reads pure red and pure blue.
-Whether main draws these when its pair is not taken is not checked (on this scene main's pair is taken, so it shows the
-bake). Until both are fixed, an edit after the budget took the hidden pair waits for the R3 bake (3–25 s on the Mac
-simulator) — the rest of TODO 190's hide time. Next: a logic test per case on `SandwichPresentation`/the hosts, fix, then
-reinstate the gate (`!(pairWaitsForTheBake && <the bake holds this document's frame>)`) and assert `pairsAsked > 0`.
 ## The raster Duplicate's lift, and a Puppet bend landed without its settling job, still run on main — December7
 The raster Move's lift and set-down and Puppet's vector commit moved onto their lanes on Dec 7 (LASSO_MOVE.md §4 rule
 12). Left on main, same shape: `beginDuplicate`'s raster arm (a `FrameRecipe` composite or `PixelOps.rasterize`, then
