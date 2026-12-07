@@ -1,6 +1,6 @@
 # VIEWPORT_RENDER — render what the screen shows, for canvases up to 16k
 
-Status: **design (2026-12-06); owner answers in §6; V1 (the tile store, `Engine/Tiles/`) and V2 (`PictureSource`, every reader asks for a rect at a level) are built — see "V1 and V2 as built" under §4.** TODO.md item **(32)**.
+Status: **design (2026-12-06); owner answers in §6; V1 (the tile store, `Engine/Tiles/`), V2 (`PictureSource`, every reader asks for a rect at a level) and V3 (vector leaf tiles) are built — see "V1, V2 and V3 as built" under §4.** TODO.md item **(32)**.
 Implementation waits for TODO 190's merge and a green timed sweep (AGENTS.md bar 7). Figures are labelled
 MEASURED (with where), CODE (read off the source at `aae8f869`) or INFERRED (arithmetic). "Picture" = one canvas-sized
 RGBA8 bitmap: 95.4 MiB at 5000², 137 MiB at 6000², 256 MiB at 8192², **1,024 MiB at 16383²**.
@@ -332,7 +332,7 @@ pictures in the sweep.
 | **V0** | **Measure first**: tile walk vs whole walk (dabs, time, exactness at a seam); level-ℓ walk vs level 0 + box (M3: max channel diff, pixels over 2/255); 256² tile LZ4 encode/decode on device; tile-assembly + one resample vs today's window draw; disk read p95 of a screen of tiles. A bench target only. | new bench files | numbers into PERFORMANCE.md labelled | **now, in parallel** (no live path) |
 | **V1** | **`Engine/Tiles/`**: `TileKey`, pyramid math, `TileStore` (resident/disk/rebuild over `MemoryBudget` entries), the codec shared with `BakeFile` (extracted by moving its tile codec, byte-identical files) | new folder; `BakeFile` codec extraction only | `BakeFile` round-trip byte-identical before/after; logic storms on `VirtualExecutor` | **Built** (Dec 6–7): `BakeFile` packs and unpacks through `TileCodec`; the one disk limit is `DiskLedger` (below) |
 | **V2** | **`PictureSource` adapter**: every reader of a canvas-sized picture (window draw, strip sources, mask resolve, fill reference, eyedropper, thumbnails) asks for *rect R at level ℓ*; first backed by today's `LayerPicture`/`CGImage` — **no behaviour change** | `CanvasPictureView`, `BakedFrameWindow`, `StripedComposite`, `PixelOps`, `MaskResolver`, fill, eyedropper, `ThumbnailRenderer` | sweep byte-identical, no slower | **Built** (`tmp/dec7-v2`, Dec 7) — see below. Export is V6's: it reads the bake's `DecodedFrame` by its cut already |
-| **V3** | **Tiled vector leaves**: tile walks (`StrokeSpatialIndex`), content-keyed leaf tiles at every level, spill to disk, `RasterizeKey`/`UploadCache.Key`/`MaskResolver.CacheKey` → `TileKey`; delete `VectorRenderCache`'s whole-cel memo and `reducedRender` | `VectorLayer` render/walk, `PixelOps`, `VectorRenderCache` | walks per sweep **=** distinct cel revisions; the §3.8 equal-size-tiles pin per memo | waits V1, V2 |
+| **V3** | **Tiled vector leaves**: tile walks (`StrokeSpatialIndex`), content-keyed leaf tiles at every level, spill to disk, `RasterizeKey`/`UploadCache.Key`/`MaskResolver.CacheKey` → `TileKey`; delete `VectorRenderCache`'s whole-cel memo and `reducedRender` | `VectorLayer` render/walk, `PixelOps`, `VectorRenderCache` | walks per sweep **=** distinct cel revisions; the §3.8 equal-size-tiles pin per memo | **Built** (`tmp/dec7-v3`, Dec 7) — see below; deleting the memo and `reducedRender`, and the three keys, moved to V4 |
 | **V4** | **Viewport presentation**: the live pair and the rest picture composited for visible tiles at ℓ; dirty tiles on landing; the coarse level under the window (delete `underPicture`); n-level `displayLevel` | `CanvasView` presentation, `LivePicture`, `SandwichPresentation` | every one-tap edit's touch-to-picture ≤ the build before **and** ≤ 100 ms R1 at fit on Test1; pan/zoom blank-edge frames 0 (`ZoomEdgesUITests`) | waits V3 (and S9 wanted) |
 | **V5** | **Tiled raster cels**: sparse tiles, per-tile copy-on-write and spill, scratch commit as a tile blit, undo of replaced tiles (TODO 6), `bakedImage` as tiles | `RasterResidency`, `RasterSource`, `RasterLayerTexture`, `UndoHistory`'s raster arm | raster undo step bytes ∝ damage; LongEditSession memory flat | waits V2; **can run beside V3** (disjoint files), merges after it |
 | **V6** | **Bake and export from tiles** (S6 rescoped): per-tile frame bake, v3 levels, window-only frame reads, ring of tile sets, streamed PNG, video capped by the encoder per Q4 | `FrameBaker`, `FrameBakeStore`, `BakeFile`, `DecodedFrameRing`, `FrameExport*` | scene bake ≥ S6's 2× target; decoded bytes per step ≤ the screen's ×4 | waits V3 |
@@ -340,7 +340,34 @@ pictures in the sweep.
 | **V8** | **Saved format**: tiled raster cels in the package, one-shot repair, decoder for the new format only | `ProjectStore`, `ProjectPackageLayout`, `RasterBacking` | round trip against a package the previous build wrote; repair over Projects, Backups, Trash | waits V5 |
 | **V9** | **Lift the cap**: `maxCanvasExtent` = `formatExtentCeiling`; the two `16_383` literals read it; delete the graded-working-set fit; disk cost in the size picker (Q5); a 16k idea-board fixture in the playcheck | `CanvasManager`, `CanvasSizePickerView`, playcheck | 16k fixture: draw, fill, pan, zoom, undo, no notice, peak ≤ the 5000² peak | waits all |
 
-### V1 and V2 as built
+### V1, V2 and V3 as built
+
+**V3 — vector leaf tiles** (`Engine/VectorLeafTiles.swift`; `VectorCanvas`'s "Leaf tiles" extension). One `TileStore`
+for every vector cel (`VectorLeafTiles.shared`: Caches, the one disk ledger; a previous launch's files are deleted, since
+a canvas's `residencyID` is per launch). Level-0 tiles in the layer picture's own bytes, keyed by canvas, quality,
+suppressed set, size and the tile's **stamp** — the canvas version at which that tile last changed (canonical bytes; a
+per-field key test).
+- **Stamps follow the picture.** A new native picture stamps every tile with its version; a repair in place moves only
+  the tiles under its patch. R3 (`VectorLeafTiles.write`, latest-wins per canvas) cuts the tiles the store lacks
+  straight to disk (`TileStore.putOnDisk`), one fence read a tile, stopping when the picture is written again — a stroke
+  writes the tile under it, not the layer.
+- **A revision is walked once.** A render with no memo, at a revision whose tiles are held, assembles the picture from
+  them (decodes, no walk) and installs it as the memo — a layer picture, so the next edit repairs it in place. A strip
+  with no room for the picture reads its band from tiles (`Frozen.draw`): held ones decoded, missing ones walked once
+  and kept. `BakeStripWalkLogicTests`' band bake is now the whole frame byte for byte (was 6,831 pixels within two steps).
+- **A tile walk is the whole walk, byte for byte** (§2.3's step, named): CoreGraphics evaluates a radial gradient's rows,
+  and a path fill's coverage, from how much of it the clip or the bitmap's edge leaves (MEASURED, swiftc on the Mac: a
+  band edge that cuts no dab is exact, one that cuts a dab is up to two steps off; an ellipse cut on its far side changes
+  two pixels at its near edge). So a tile is walked into a patch widened by the largest dab touching it
+  (`VectorStrokeRenderWalk.reach`, one geometry walk a stroke a revision) and by the whole box of a fill, image or text
+  touching it, and only the tile is kept. **The one step left:** a non-stroke element reaching more than a tile past the
+  tile is drawn cut, and may differ by a channel step at a few of its edge pixels.
+- **Moved to V4, and why.** The whole-cel memo stays: it is the picture the layer hosts show and the base a landing
+  repairs in place — V4's presentation over visible tiles and its dirty tiles on landing replace both. `reducedRender`
+  stays: an exact coarse level is a level-0 walk of a cel nobody showed, and an at-level walk needs Q3's side-by-side
+  pictures first. `RasterizeKey`, `UploadCache.Key` and `MaskResolver.CacheKey` keep `StripWindow`: no compositor memo
+  sees a tile until V4's tile composite. No level above 0 is stored (`TilePyramid.reduce` at V4's read). A tile walk
+  skips strokes by their reach (a bounds test a stroke a tile), not `StrokeSpatialIndex`, which answers segment hits.
 
 **V2 — `PictureSource`** (`Engine/PictureSource.swift`). `read(rect, level, body)` hands `body` a `PictureRegion` — an
 image, the level it is at (never coarser than asked: the reader reduces the rest, `levelsLeft`) and which pixels of that
@@ -397,9 +424,8 @@ for V0, V1, V2's mechanical readers, V8, V9.
 
 - **Scope.** Every reader of a canvas-sized picture changes (V2 exists to make that mechanical first). INFERRED
   ≈ 8–12k lines touched across V1–V9. The owner's Dec 5 rule (no regressions) makes each step's sweep the real cost.
-- **Seams and exactness.** A tile walk must equal a whole walk; today's strip walk is "within two channel steps", not
-  exact. If V0 cannot make it exact, a stroke's ink differs at tile edges by up to 2/255 — invisible but a parity-test
-  change, and a ruling.
+- **Seams and exactness.** Settled by V3: a tile walk is the whole walk byte for byte (§4, "V3 as built"), except a
+  non-stroke element reaching more than a tile past the tile.
 - **Coarse-level look** (§2.3, §2.6): thin ink and grain/halftone effects differ zoomed out until the exact tiles land.
   Unmeasured (V0/M3). If it is visible, either the owner accepts the two-step (Q3) or coarse levels must come from
   level 0, and a 16k fit view costs a level-0 walk of the visible canvas (seconds) before it is sharp.
