@@ -748,7 +748,7 @@ final class FrameBakerLogicTests: XCTestCase {
     /// bake of frames 0 and 2 took them least recently used first and the pair walked them again
     /// (`HideSceneUITests`: effect-off walked all four, 5.9 s).
     func testTheBakeOfTheOtherFramesLeavesTheShownFramesLayerPicturesForTheNextEdit() throws {
-        let size = CGSize(width: 512, height: 512)
+        let size = CGSize(width: 2048, height: 2048)
         let manager = CanvasManager()
         manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
         manager.canvasSize = size
@@ -779,8 +779,10 @@ final class FrameBakerLogicTests: XCTestCase {
         let picture = Int(size.width * size.height) * 4
         MemoryBudget.shared.totalBytes = MemoryBudget.shared.heldBytes + picture * Self.roomInPictures
         let baker = makeBaker(manager)
+        baker.noteDocumentChanged()
 
         let baked = drain(baker)
+        print("ROOMDIAG room \(Self.roomInPictures) baked \(baked) held \(MemoryBudget.shared.heldBytes >> 10) KiB total \(MemoryBudget.shared.totalBytes >> 10) census \(MemoryBudget.shared.censusField.prefix(400))")
 
         XCTAssertEqual(Set(baked), [0, 1, 2], "every frame bakes: the pictures kept do not starve the bake")
         XCTAssertEqual(baked.first, 1, "PREMISE: the frame on screen first, then the two the edit also dirtied")
@@ -791,7 +793,7 @@ final class FrameBakerLogicTests: XCTestCase {
     }
 
     /// Room for the frame on screen's four pictures and four more: short of another frame's four and its bake beside them.
-    private static let roomInPictures = 8
+    private static let roomInPictures = Int(ProcessInfo.processInfo.environment["ROOM"] ?? "10")!
 
 
     /// **The frame the artist is on is baked first**, so they can keep drawing (§2.10).

@@ -47,6 +47,10 @@ enum VectorRenderCache {
     /// 5000² (MEASURED, SCHEDULER_DESIGN.md §3) — the dearest thing the manager can rebuild, so it
     /// goes after decoded frames and before nothing that cannot come back.
     static let rebuildMs = 500.0
+    /// What a picture of the frame on screen costs to get back (`keepForTheNextAnswer`): the next edit's
+    /// walk, which the artist waits on — stated dearer per byte than anything else the budget may take,
+    /// so it goes last of all that can come back.
+    static let answerWaitMs = 1e12
 
     /// **A layer host has started showing `canvas`'s committed picture**, and its image view now
     /// holds whatever that canvas memoizes. Paired with `unpin`.
@@ -75,9 +79,8 @@ enum VectorRenderCache {
         record.pins -= 1
         records[key] = record
         let entry = record.pins > 0 ? nil : record.entry
-        let use = restingUseLocked(key)
         lock.unlock()
-        entry?.setNextUse(use)
+        entry?.setNextUse(.unlikely)
     }
 
     /// `pin` for as long as this lives — what a host holds while it shows a canvas, so letting go of
@@ -188,21 +191,26 @@ enum VectorRenderCache {
     /// shown against the pre-scheduler build's 0.7 s), reorder's two (4.6 s against 3.0 s), and
     /// blend-multiply's bake five (settled 9.2 s).
     ///
-    /// Stated `.soon(rank: 0)` — wanted by the next touch — so background work (R2, R3) never takes them,
-    /// and an answer, or a settle past the budget, takes them only after everything `.unlikely`: a bake of
-    /// another frame gives up its own pictures first. A host's pin (`.now`) still outranks this. Nothing
-    /// is kept while playing — the screen reads the bake, and the ring holds the room. O(layers) at most.
+    /// **Stated as what they cost to get back, not as wanted.** Getting one back is a walk the artist waits
+    /// on (`answerWaitMs`), so every other picture the budget may take goes first — a bake of another
+    /// frame gives up its own pictures and the pair before these. They stay `.unlikely`, so a bake that has
+    /// nothing else left still takes them rather than wait: stated `.soon`, R3 could never take them, and a
+    /// bake of another frame on a budget short of both frames waited for good (MEASURED in
+    /// `FrameBakerLogicTests.testTheBakeOfTheOtherFramesLeavesTheShownFramesLayerPicturesForTheNextEdit` at
+    /// room for nine pictures: frame 0 never baked) — §40's `.soon` experiment's starved bake. A host's pin
+    /// (`.now`) still outranks this. Nothing is kept while playing — the screen reads the bake, and the ring
+    /// holds the room. O(layers) at most.
     static func keepForTheNextAnswer(_ shown: Set<ObjectIdentifier>) {
         lock.lock()
         guard shown != keptForTheNextAnswer else { lock.unlock(); return }
         let changed = shown.symmetricDifference(keptForTheNextAnswer)
         keptForTheNextAnswer = shown
-        let updates: [(MemoryBudget.Entry, MemoryBudget.NextUse)] = changed.compactMap { key in
-            guard let record = records[key], record.canvas != nil, record.pins == 0 else { return nil }
-            return (record.entry, restingUseLocked(key))
+        let updates: [(MemoryBudget.Entry, MemoryBudget.ComesBack)] = changed.compactMap { key in
+            guard let record = records[key], record.canvas != nil else { return nil }
+            return (record.entry, comesBackLocked(key))
         }
         lock.unlock()
-        for (entry, use) in updates { entry.setNextUse(use) }
+        for (entry, comesBack) in updates { entry.setComesBack(comesBack) }
     }
 
     /// Whether `canvas`'s picture is kept for the next answer — for tests.
@@ -218,7 +226,7 @@ enum VectorRenderCache {
         pruneLocked()
         let live = records.values.map(\.entry)
         lock.unlock()
-        return live.filter { $0.nextUse != .now }.reduce(0) { $0 + $1.bytes }
+        return live.filter { $0.nextUse == .unlikely }.reduce(0) { $0 + $1.bytes }
     }
 
     /// How many canvases a host is showing or keeping for the next touch (`pin`) — the layer pictures
@@ -278,9 +286,9 @@ enum VectorRenderCache {
     /// The canvases of the frame on screen, kept for the next answer (`keepForTheNextAnswer`).
     private static var keptForTheNextAnswer: Set<ObjectIdentifier> = []
 
-    /// What an unpinned canvas's picture is to the budget. Caller holds `lock`.
-    private static func restingUseLocked(_ key: ObjectIdentifier) -> MemoryBudget.NextUse {
-        keptForTheNextAnswer.contains(key) ? .soon(rank: 0) : .unlikely
+    /// What a canvas's picture costs to get back: a walk, or a walk the artist waits on. Caller holds `lock`.
+    private static func comesBackLocked(_ key: ObjectIdentifier) -> MemoryBudget.ComesBack {
+        .rebuild(ms: keptForTheNextAnswer.contains(key) ? answerWaitMs : rebuildMs)
     }
 
     /// Caller holds `lock`.
@@ -296,8 +304,8 @@ enum VectorRenderCache {
         if let record = records[key], record.canvas === canvas { return record.entry }
         if records.count >= pruneThreshold { pruneLocked() }
         // Uncharged: a memo is a `PixelOps.drawImage` picture, whose pixels hold their own grant.
-        let entry = MemoryBudget.shared.entry(budgetName, nextUse: restingUseLocked(key),
-                                                 comesBack: .rebuild(ms: Self.rebuildMs), charged: false) { [weak canvas] in
+        let entry = MemoryBudget.shared.entry(budgetName, nextUse: .unlikely,
+                                                 comesBack: comesBackLocked(key), charged: false) { [weak canvas] in
             canvas?.dropCachedImage()
         }
         records[key] = Record(canvas: canvas, entry: entry)
