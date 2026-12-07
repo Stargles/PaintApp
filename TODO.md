@@ -659,6 +659,20 @@ None is designed; each needs its own conversation with the owner before it start
    picture at 5000²); viewport-sized tiles + a small whole-canvas stand-in would make it scale with the screen instead,
    at the cost of redraws on pan/zoom. Now Later item (32); design conversation before any work. (Baked frames: already on
    disk; memory holds only a fixed read-ahead ring, `frameRingByteBudget`, not one per frame.)
+- **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
+  so far:
+  - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue
+    breakdown). Then a layer whose drawn mouth shapes are swapped in on each frame from that track.
+  - **Input:** "not sure maybe both" — reading the audio alone, and reading the audio with a typed line.
+  - **Language:** English.
+  - **Mouth set:** undecided. *"For most I probably would do it the anime way of very few shapes, but other times we may
+    want to put more effort into it"* — so the shape count is probably per project or per character, not fixed.
+  - **Options laid out to him:** reading by loudness (lip flap); reading the audio alone (Rhubarb Lip Sync / Toon Boom
+    style); the audio plus a typed line (Apple's on-device word timing, then a pronunciation dictionary, then mouth
+    shapes). Also: mouth leads the sound by 1–2 frames, a minimum hold of 2 frames, every frame editable, and the
+    analysis as a background job.
+  - **Open:** the mouth set; whether the timeline can show one drawing on frames that are not next to each other (the
+    swap needs it). No work until he reopens it.
 - **Interpolation overhaul** — now item 40 (owner, Dec 4).
 
 ## Carried — deliberate, and not an ask
