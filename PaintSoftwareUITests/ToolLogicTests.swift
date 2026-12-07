@@ -249,6 +249,7 @@ final class ToolLogicTests: XCTestCase {
     func testEnteringTextModeDoesNotBakePendingInteractiveState() {
         let manager = CanvasFixture.manager()
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNotNil(manager.floatingPiece,
                         "fixture precondition: Move has to actually be engaged for this to measure anything")
 
@@ -270,6 +271,7 @@ final class ToolLogicTests: XCTestCase {
     func testTheBakeThisMeasuresIsRealWhenSomethingActuallyAsksForIt() {
         let manager = CanvasFixture.manager()
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNotNil(manager.floatingPiece)
 
         manager.commitAllInteractiveState()

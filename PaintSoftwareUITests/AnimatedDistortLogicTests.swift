@@ -381,6 +381,7 @@ final class AnimatedDistortLogicTests: XCTestCase {
                      "The bar has nothing left to say about a transformation layer")
 
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
 
         // …and the *kind* refusal is untouched: a float carrying a placed image still says so.
         let withPhoto = CanvasFixture.manager(layerCount: 1)
@@ -428,6 +429,7 @@ final class AnimatedDistortLogicTests: XCTestCase {
         XCTAssertEqual(width, local.width / 2, accuracy: 0.5,
                        "The pose's top edge is half the box wide, which is where the corner went")
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
         XCTAssertEqual(try XCTUnwrap(manager.layers[at].layerTransform).pose, posed,
                        "…and the commit stores exactly it rather than flattening on the way out")
     }

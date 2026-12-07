@@ -206,6 +206,7 @@ final class MoveToNewLayerLogicTests: XCTestCase {
         XCTAssertEqual(manager.layers.count, 3, "Raster Duplicate retains its existing unlimited root destination")
         XCTAssertNil(manager.layers[manager.currentLayerIndex].parentFolderID)
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
         let duplicateID = manager.layers[manager.currentLayerIndex].id
         let drawn = try XCTUnwrap(XCTUnwrap(PixelOps.rasterize(cel: manager.layers[manager.currentLayerIndex].cels[0],
             canvasSize: CanvasFixture.canvasSize)).cgImage)

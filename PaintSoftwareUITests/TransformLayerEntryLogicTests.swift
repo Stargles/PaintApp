@@ -258,6 +258,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
 
         XCTAssertTrue(manager.beginContainerPoseMove())
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
 
         XCTAssertEqual(manager.layers[at].transform, before)
         XCTAssertEqual(manager.canUndo, undoWas, "No step for a gesture that changed nothing")
@@ -319,6 +320,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
                        "…exactly, so a layer turned and reset costs the frames beneath it no derivation")
 
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
         XCTAssertEqual(manager.layers[at].transform, rest,
                        "…and taking the box down writes nothing more, every press having landed")
 
@@ -683,6 +685,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
                         + "render reads, with nothing to pick first")
 
         manager.beginMove()
+        manager.settleMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .containerPose,
                        "Move is the verb for a transformation layer, and it must work on the very "
                        + "first attempt from a document nobody has arranged")
@@ -748,6 +751,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
         let steps = manager.history.undoStack.count
 
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNil(manager.floatingPiece, "No box outside the bar — the bar means only here")
         XCTAssertEqual(manager.notice?.code, "moveOutsideTransformBlock",
                        "…and it is said, not swallowed: the pre-ruling gate was reported for its silence")
@@ -787,6 +791,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
         XCTAssertNil(manager.layerPoses(atFrame: 20)[0],
                      "Outside the bar the render poses nothing beneath the transform layer")
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNil(manager.floatingPiece, "…so the box is refused there")
         XCTAssertEqual(manager.notice?.code, "moveOutsideTransformBlock")
 
@@ -794,6 +799,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
         let inside = try XCTUnwrap(manager.layerPoses(atFrame: 5)[0], "Inside the bar the pose is in force")
         XCTAssertEqual(inside.affine?.tx ?? 0, 40, accuracy: 0.5, "…and it is the pose the Move wrote")
         manager.beginMove()
+        manager.settleMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .containerPose, "…so the box comes up there")
     }
 
@@ -845,6 +851,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
         manager.currentLayerIndex = mover
         manager.currentFrame = 20
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNil(manager.floatingPiece, "The premise: refused while the bar ends at 12")
 
         // The timeline's own Extend to End — the right-edge drag's destination.
@@ -854,6 +861,7 @@ final class TransformLayerEntryLogicTests: XCTestCase {
         let posed = try XCTUnwrap(manager.layerPoses(atFrame: 20)[0], "…so the pose is back in force")
         XCTAssertEqual(posed.affine?.tx ?? 0, 40, accuracy: 0.5)
         manager.beginMove()
+        manager.settleMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .containerPose, "…and the box comes up")
     }
 }

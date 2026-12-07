@@ -246,6 +246,7 @@ final class VideoImportLogicTests: XCTestCase {
                     manager.layers[0].cels[0].raster = RasterLayerTexture(size: size, source: source, strokeCount: 1)
                     if reason == "float" {
                         manager.beginMove()
+                        manager.settleMove()
                         let piece = try XCTUnwrap(manager.floatingPiece)
                         XCTAssertEqual(piece.kind, .move, "PREMISE: a real raster move is lifted")
                         XCTAssertEqual(piece.targetLayerID, manager.layers[0].id)
@@ -318,6 +319,7 @@ final class VideoImportLogicTests: XCTestCase {
             let before = try XCTUnwrap(CanvasFixture.rgbaBytes(XCTUnwrap(
                 manager.layers[0].cels[0].raster.renderToUIImage().get().cgImage)))
             manager.beginMove()
+            manager.settleMove()
             var shifted = try XCTUnwrap(manager.floatingPiece).transform
             shifted.position.x += 16
             manager.updateFloatingPose(transform: shifted, distortQuad: nil)

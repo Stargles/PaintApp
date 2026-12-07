@@ -890,10 +890,12 @@ final class LassoMoveLogicTests: XCTestCase {
                                       bounds: CGRect(x: 8, y: 8, width: 24, height: 24))
 
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNotNil(manager.floatingPiece, "fixture precondition: something lifted")
         XCTAssertNotNil(manager.selection, "the outline survives the lift, as the vector tool's does")
 
         manager.commitFloatingPieceIfNeeded()
+        manager.settleMove()
         XCTAssertNil(manager.selection, "and clears at the bake")
     }
 
@@ -1532,6 +1534,7 @@ final class LassoMoveLogicTests: XCTestCase {
             CanvasFixture.setBakedContent(manager, layerIndex: 0,
                                           CanvasFixture.solidImage(.black, rect: CGRect(x: 10, y: 10, width: 20, height: 14)))
             manager.beginMove()
+            manager.settleMove()
             guard let lift = manager.floatingPiece?.liftTransform else { return XCTFail("nothing lifted") }
 
             for _ in 1...presses { manager.rotateFloating(eighths: eighths) }
@@ -1618,6 +1621,7 @@ final class LassoMoveLogicTests: XCTestCase {
         CanvasFixture.setBakedContent(manager, layerIndex: 0,
                                       CanvasFixture.solidImage(.black, rect: CGRect(x: 10, y: 10, width: 20, height: 14)))
         manager.beginMove()
+        manager.settleMove()
         guard let lift = manager.floatingPiece?.liftTransform else { return XCTFail("nothing lifted") }
         XCTAssertFalse(manager.canResetFloating)
         let stepsAtLift = manager.history.undoStack.count
@@ -4996,6 +5000,7 @@ final class LassoMoveLogicTests: XCTestCase {
         manager.selection = Selection(path: CGPath(rect: CGRect(x: 8, y: 8, width: 24, height: 24), transform: nil),
                                       bounds: CGRect(x: 8, y: 8, width: 24, height: 24))
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNotNil(manager.floatingPiece, "fixture precondition: something lifted")
 
         XCTAssertEqual(manager.selectionMembershipUnavailableReason,

@@ -105,6 +105,7 @@ final class SandwichLiveHostsLogicTests: XCTestCase {
         manager.selection = Selection(path: CGPath(rect: CGRect(x: 4, y: 20, width: 56, height: 16), transform: nil),
                                       bounds: CGRect(x: 4, y: 20, width: 56, height: 16))
         manager.beginMove()
+        manager.settleMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .move, "PREMISE: a raster lift")
         let tree = manager.renderTree(atFrame: 0)
         XCTAssertEqual(manager.heldHostLayerIndices, [1])

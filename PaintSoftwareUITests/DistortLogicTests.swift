@@ -459,6 +459,7 @@ final class DistortLogicTests: XCTestCase {
                                       bounds: CGRect(x: 16, y: 24, width: 32, height: 16))
         manager.setTransformMode(.distort)
         manager.beginMove()
+        manager.settleMove()
         let lifted = try XCTUnwrap(manager.floatingPiece)
         XCTAssertNil(lifted.distortQuad, "a lift is never distorted")
 
@@ -474,6 +475,7 @@ final class DistortLogicTests: XCTestCase {
         XCTAssertTrue(manager.canResetFloating)
 
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
         XCTAssertNil(manager.floatingPiece)
 
         let flattened = (try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[0].cels[0], canvasSize: Self.canvas)))

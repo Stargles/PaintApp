@@ -854,6 +854,7 @@ final class InkPoseLogicTests: XCTestCase {
         selectShownSquare(manager)
 
         manager.beginMove()
+        manager.settleMove()
         let piece = try XCTUnwrap(manager.floatingPiece, "Move lifted nothing")
         XCTAssertNotNil(PixelOps.opaqueContentBounds(piece.pieceImage),
                         "the loop is round the shown ink and the piece it lifted is empty")
@@ -863,6 +864,7 @@ final class InkPoseLogicTests: XCTestCase {
 
         try nudgeFloat(manager, dx: 30)
         manager.commitFloatingPieceIfNeeded()
+        manager.settleMove()
 
         XCTAssertFalse(try storedInk(manager, 30, 120), "the square is still where it was stored")
         XCTAssertTrue(try storedInk(manager, 70, 120),
@@ -881,6 +883,7 @@ final class InkPoseLogicTests: XCTestCase {
         manager.beginDuplicate()
         XCTAssertEqual(manager.layers.count, 3, "the copy's layer was not added")
         manager.commitFloatingPieceIfNeeded()
+        manager.settleMove()
 
         let copy = try XCTUnwrap(manager.layers.firstIndex { $0.id != manager.layers[0].id && $0.kind == .raster })
         XCTAssertTrue(try storedInk(manager, layer: copy, 30, 120), "the copy is not stored where the original is")

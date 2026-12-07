@@ -9,7 +9,10 @@ a test that the lift is a scheduler job (`Scheduler.shared.stats.lastAnswer.name
 Do NOT merge. Update BUGS.md + LASSO_MOVE.md; delete sim + this file at the end.
 
 ## 2. State
-Branch `tmp/dec7-movelift` in `~/PaintWork/PaintApp-dec7-movelift` from origin/main df98f6d0. Nothing running.
+Branch `tmp/dec7-movelift` in `~/PaintWork/PaintApp-dec7-movelift` from origin/main df98f6d0. D1–D3 written and
+committed (not yet built green). Own simulator `dec7-movelift` 285EAA9D-9E2C-4705-B37F-470B2A747D2B. Evidence/logs:
+`~/PaintWork/dec7-movelift-evidence/`. New test class `MoveLaneLogicTests` (in pbxproj). Test helper
+`CanvasManager.settleMove()` (CanvasManagerTestSupport) inserted after every `beginMove()`/`commitFloatingPieceIfNeeded()`.
 
 ## 3. Decisions (and why)
 - **D3 vector re-map (Puppet commit)**: `landPuppet` → `warpVectorFloat` re-mapped every point on main although
@@ -41,4 +44,10 @@ Branch `tmp/dec7-movelift` in `~/PaintWork/PaintApp-dec7-movelift` from origin/m
 - Build from this worktree (not ~/Desktop). Sandbox off for xcodebuild.
 
 ## 7. Next step
-Implement D3 in `CanvasManager+Puppet.swift` (`PuppetWarpWork.step` settling) and `warpVectorFloat`.
+Build Debug (buildlock), fix compile errors, then one simlock run: MoveLaneLogicTests, LassoMoveLogicTests,
+LiquifyRasterLogicTests, PuppetRasterLogicTests, PuppetWarpLogicTests, SelectionEditLogicTests, DistortLogicTests,
+AnimatedDistortLogicTests, ToolLogicTests, InkPoseLogicTests, TransformLayerEntryLogicTests, MoveBoxRecordingLogicTests,
+LiveTransformEditLogicTests, DraftTickLogicTests, MoveToNewLayerLogicTests, SelectionPersistenceLogicTests,
+OpenLassoLogicTests, SandwichLiveHostsLogicTests, VideoImportLogicTests, TransformKeysSurviveLogicTests,
+CanvasTouchOwnerLogicTests. Expect `LiquifyRasterLogicTests.testRefusedLanding*` to need rewriting: they forced a
+memory refusal of the set-down run as R3 on main; the set-down is now an R1 job (never refused, TODO 13).

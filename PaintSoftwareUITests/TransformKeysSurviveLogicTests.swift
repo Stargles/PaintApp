@@ -376,6 +376,7 @@ final class TransformKeysSurviveLogicTests: XCTestCase {
             let live = manager.livePose?.containerPose(ofLayer: scene.keyed)?.track.keyedFrames ?? []
             manager.settleBoxNudge()
             XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+            manager.settleMove()
             return (live, scene.layer(scene.keyed).transform)
         }
         let still = try drag2(false)

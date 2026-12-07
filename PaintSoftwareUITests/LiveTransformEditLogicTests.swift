@@ -661,6 +661,7 @@ final class LiveTransformEditLogicTests: XCTestCase {
             m.moveBoxLifted()
             XCTAssertEqual(m.layers[mover].transform, held, "\(route): the lift lands exactly the pose held")
             XCTAssertTrue(m.commitFloatingPieceIfNeeded())
+            m.settleMove()
         }
 
         try dragAndLand(atFrame: 4, 6, 0, "no keys")
@@ -771,6 +772,7 @@ final class LiveTransformEditLogicTests: XCTestCase {
         XCTAssertTrue(s.manager.beginContainerPoseMove())
         XCTAssertEqual(s.manager.moveBoxEdit, .container(layerID: s.mover))
         _ = s.manager.commitFloatingPieceIfNeeded()
+        s.manager.settleMove()
 
         let folder = try XCTUnwrap(s.manager.folders.first?.id)
         XCTAssertTrue(s.manager.beginVectorFolderMove(folder))

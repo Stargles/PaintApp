@@ -181,6 +181,7 @@ final class PuppetBench: XCTestCase {
                 let liftStart = CACurrentMediaTime()
                 manager.beginMove()
                 let liftMainMs = (CACurrentMediaTime() - liftStart) * 1000
+                manager.settleMove()
                 let piece = try XCTUnwrap(manager.floatingPiece, "Move lifted the raster drawing")
                 print(String(format: "PUPPET raster 5000 pass=%@ moveLiftMainMs=%.1f piece=%.0fx%.0f",
                              pass, liftMainMs, piece.baseSize.width, piece.baseSize.height))

@@ -513,6 +513,7 @@ final class OpenLassoLogicTests: XCTestCase {
     func testArmingTheEyedropperStillTakesAMoveBoxDown() {
         let manager = CanvasFixture.manager()
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNotNil(manager.floatingPiece, "PREMISE: Move lifted the layer")
 
         manager.selectEyedropper()

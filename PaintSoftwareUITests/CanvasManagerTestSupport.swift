@@ -663,4 +663,16 @@ extension CanvasManager {
         }
         return !inbetweens.isBuilding && pendingInterpolationCommits == 0
     }
+
+    /// **Turns the main run loop until no raster Move lift or set-down is on its lane** — both land on the main queue
+    /// (BUGS.md Dec 6: they ran on main). True when they settled within `timeout`; what waited for them has run.
+    @discardableResult
+    func settleMove(timeout: TimeInterval = 30) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while (moveLift != nil || moveSetDown != nil) && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        return moveLift == nil && moveSetDown == nil
+    }
 }

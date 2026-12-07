@@ -286,6 +286,7 @@ final class PuppetRasterLogicTests: XCTestCase {
         manager.layers[0].cels[0].raster = try CanvasFixture.rasterTexture(image, size: size)
         manager.history.removeAll()
         manager.beginMove()
+        manager.settleMove()
         XCTAssertNotNil(manager.floatingPiece, "PREMISE: Move lifted the raster drawing")
         manager.puppetPicturePixelsPerPoint = pixelsPerPoint
         manager.setTransformMode(.puppet)

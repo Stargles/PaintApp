@@ -555,6 +555,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
             XCTAssertNotNil(manager.inkPose(forLayerID: manager.layers[0].id), "PREMISE: the pixels are shown through a real pose")
             CompositorBudget.budgetOverrideBytes = 1
             if duplicate { manager.beginDuplicate() } else { manager.beginMove() }
+            manager.settleMove()
             XCTAssertNil(manager.floatingPiece, "a refused posed picture cannot become an empty or partial lifted piece")
             XCTAssertEqual(manager.layers.count, 2, "refused Duplicate must not insert a layer")
             XCTAssertTrue(manager.layers[0].cels[0].raster === original.raster)
@@ -571,6 +572,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         let loop = CGRect(x: 24, y: 14, width: 24, height: 24)
         manager.selection = Selection(path: CGPath(rect: loop, transform: nil), bounds: loop)
         manager.beginMove()
+        manager.settleMove()
         let piece = try XCTUnwrap(manager.floatingPiece, "PREMISE: an ordinary posed lift succeeds before resource pressure")
         XCTAssertNotNil(piece.landingPose)
         let selected = try XCTUnwrap(manager.selection)
@@ -578,7 +580,9 @@ final class LiquifyRasterLogicTests: XCTestCase {
         let history = manager.history.currentCost
         PixelOps.clearRasterizeCache()
         CompositorBudget.budgetOverrideBytes = 1
-        XCTAssertFalse(manager.commitFloatingPieceIfNeeded(), "a refused inverse pose cannot complete the landing")
+        // The set-down is accepted and computed on its lane; it cannot complete, so the piece stays up.
+        XCTAssertTrue(manager.commitFloatingPieceIfNeeded(), "the set-down is accepted")
+        manager.settleMove()
         XCTAssertTrue(manager.floatingPiece?.pieceImage === piece.pieceImage, "keep the actual held picture on screen")
         XCTAssertEqual(manager.floatingPiece?.transform, piece.transform)
         XCTAssertEqual(manager.selection?.path, selected.path)
@@ -683,8 +687,10 @@ final class LiquifyRasterLogicTests: XCTestCase {
         defer { MemoryBudget.shared.availableOverrideBytes = nil }
         let blank = CanvasFixture.manager()
         blank.beginMove()
+        blank.settleMove()
         XCTAssertNotNil(blank.floatingPiece, "PREMISE: transparent pixels can be a valid held image")
         XCTAssertTrue(blank.commitFloatingPieceIfNeeded())
+        blank.settleMove()
         XCTAssertTrue(blank.layers[0].cels[0].raster.hasContent,
             "a valid transparent landing owns an allocated context")
 
@@ -692,6 +698,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         manager.layers[0].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
         manager.history.removeAll()
         manager.beginMove()
+        manager.settleMove()
         let piece = try XCTUnwrap(manager.floatingPiece)
         XCTAssertNil(piece.landingPose, "PREMISE: this checks the final texture allocation after unposed rendering")
         let original = manager.layers[0].cels[0]
@@ -725,6 +732,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
             let loop = CGRect(x: 24, y: 14, width: 24, height: 24)
             manager.selection = Selection(path: CGPath(rect: loop, transform: nil), bounds: loop)
             manager.beginMove()
+            manager.settleMove()
             manager.floatingPiece?.transform.position.x += 5
             manager.floatingPiece?.transform.position.y += 3
             let piece = try XCTUnwrap(manager.floatingPiece)
@@ -737,7 +745,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
             // As background work — an answer is never refused (TODO 13), so the refusal path is reached as R3
             JobClass.$outsideAJob.withValue(.later) {
                 switch action {
-                case "move": manager.beginMove()
+                case "move": manager.beginMove(); manager.settleMove()
                 case "duplicate": manager.beginDuplicate()
                 default:
                     if case .baked = manager.bakeLayer(id: baker) { XCTFail("Bake must wait for the held pixels to land") }
@@ -762,6 +770,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
             manager.currentLayerIndex = 0
             manager.layers[0].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
             manager.beginMove()
+            manager.settleMove()
             manager.floatingPiece?.transform.position.x += 5
             let piece = try XCTUnwrap(manager.floatingPiece), original = manager.layers[0].cels[0]
             let canvasSize = manager.canvasSize, tool = manager.selectedTool, ids = manager.layers.map(\.id)
@@ -798,6 +807,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         let manager = CanvasFixture.manager()
         manager.layers[0].cels[0].bakedImage = try CanvasFixture.rasterSource(image())
         manager.beginMove()
+        manager.settleMove()
         manager.floatingPiece?.transform.position.x += 5
         let piece = try XCTUnwrap(manager.floatingPiece)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

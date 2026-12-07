@@ -103,6 +103,7 @@ final class DraftTickLogicTests: XCTestCase {
         CanvasFixture.setBakedContent(manager, layerIndex: 0, CanvasFixture.solidImage(.black, rect: rect))
         manager.selection = Selection(path: CGPath(rect: rect, transform: nil), bounds: rect)
         manager.beginMove()
+        manager.settleMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .move, "setup: a lifted bitmap")
         return manager
     }
@@ -147,6 +148,7 @@ final class DraftTickLogicTests: XCTestCase {
         manager.moveBoxTouched()
         manager.updateFloatingPose(transform: travel, distortQuad: nil)
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
         XCTAssertNil(manager.boxNudge, "setting the piece down ends the gesture")
 
         let landed = (try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[0].cels[0], canvasSize: CanvasFixture.canvasSize)))

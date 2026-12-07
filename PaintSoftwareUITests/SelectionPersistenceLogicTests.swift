@@ -344,11 +344,13 @@ final class SelectionPersistenceLogicTests: XCTestCase {
         XCTAssertNotNil(manager.selection, "fixture precondition")
 
         manager.beginMove()
+        manager.settleMove()
 
         XCTAssertNotNil(manager.floatingPiece, "fixture check: Move should have actually lifted something")
         XCTAssertNotNil(manager.selection, "the outline stays up while the piece is in the air")
 
         manager.commitFloatingPieceIfNeeded()
+        manager.settleMove()
 
         XCTAssertNil(manager.selection, "and is spent once the piece has landed")
     }

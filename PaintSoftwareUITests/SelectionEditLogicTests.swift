@@ -1179,6 +1179,7 @@ final class SelectionEditLogicTests: XCTestCase {
             XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 13, y: 32)), [0, 0, 255, 255])
             manager.history.removeAll()
             manager.beginMove()
+            manager.settleMove()
             let piece = try XCTUnwrap(manager.floatingPiece)
             XCTAssertEqual(piece.sourceCelID, sourceID)
             XCTAssertEqual(piece.targetCelID, sourceID)
@@ -1188,6 +1189,7 @@ final class SelectionEditLogicTests: XCTestCase {
             moved.position.x += 8
             manager.updateFloatingPose(transform: moved, distortQuad: nil)
             XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+            manager.settleMove()
             XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 13, y: 32))[3], 0)
             XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 23, y: 32)), [0, 0, 255, 255])
             XCTAssertEqual(manager.layers[0].cels.map(\.id), sourceIDs, "Move creates no hidden raw-time cel")
@@ -1321,6 +1323,7 @@ final class SelectionEditLogicTests: XCTestCase {
                 moved.position.x += 8
                 manager.updateFloatingPose(transform: moved, distortQuad: nil)
                 XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+                manager.settleMove()
                 XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 13, y: 36)), [0, 0, 255, 255], "source ink remains")
                 XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 25, y: 36)), [0, 0, 255, 255], "the copied shown ink survives Done at frame14")
                 XCTAssertEqual(manager.layers[0].cels.map(\.id), sourceIDs)
@@ -1402,6 +1405,7 @@ final class SelectionEditLogicTests: XCTestCase {
                 moved.position.x += 12
                 manager.updateFloatingPose(transform: moved, distortQuad: nil)
                 XCTAssertTrue(manager.commitFloatingPieceIfNeeded(), "Done lands the admitted contribution")
+                manager.settleMove()
                 XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 25, y: 24 + dy)), expected,
                                "the copy keeps the escaped grade and applies each retained grade/pose only once")
                 XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 13, y: 24 + dy)), expected, "the displayed source is untouched")
@@ -1480,6 +1484,7 @@ final class SelectionEditLogicTests: XCTestCase {
         moved.position.x += 12
         manager.updateFloatingPose(transform: moved, distortQuad: nil)
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
         XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 28, y: 32)), expected,
                        "the independent copy keeps the escaped folder effect and opacity")
         XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 24, y: 32))[3], 0,
@@ -1540,6 +1545,7 @@ final class SelectionEditLogicTests: XCTestCase {
                 moved.position.x += 12
                 manager.updateFloatingPose(transform: moved, distortQuad: nil)
                 XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+                manager.settleMove()
                 let expected: [UInt8] = gradeVisible ? [64, 64, 64, 255] : [128, 128, 128, 255]
                 XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 25, y: 24)), expected,
                                "the admitted copy reads hidden ink but respects the escaped grade's own eye")
@@ -1579,6 +1585,7 @@ final class SelectionEditLogicTests: XCTestCase {
             XCTAssertNotNil(manager.floatingPiece, "the existing nonvector tier-copy admission remains available")
             guard manager.floatingPiece != nil else { return }
             XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+            manager.settleMove()
             let copied = try XCTUnwrap(PixelOps.rasterize(cel: manager.layers[manager.currentLayerIndex].cels[0],
                                                        canvasSize: CanvasFixture.canvasSize, memoize: false)?.cgImage)
             let bytes = try XCTUnwrap(CanvasFixture.rgbaBytes(copied))
@@ -1649,6 +1656,7 @@ final class SelectionEditLogicTests: XCTestCase {
                 moved.position.x += 12
                 manager.updateFloatingPose(transform: moved, distortQuad: nil)
                 XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+                manager.settleMove()
                 XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 25, y: 24)), expected,
                                "the copy keeps outer-backdrop grades through pass-through wrappers and stops at isolation")
                 XCTAssertEqual(try memoPixel(manager, at: CGPoint(x: 56, y: 24))[3], 0,

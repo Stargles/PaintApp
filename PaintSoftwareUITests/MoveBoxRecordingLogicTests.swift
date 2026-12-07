@@ -265,6 +265,7 @@ final class MoveBoxRecordingLogicTests: XCTestCase {
                        "…and raises nothing: an idle recorder is not a mode, so there is no refusal")
         dragBox(manager, clock, to: CGVector(dx: 12, dy: 0), at: 1_000.05)
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded())
+        manager.settleMove()
 
         XCTAssertFalse(manager.isPlaying, "An unrecorded Move starts no playback")
         let pose = try XCTUnwrap(manager.layers[moverIndex].layerTransform)
@@ -489,6 +490,7 @@ final class MoveBoxRecordingLogicTests: XCTestCase {
 
         manager.currentLayerIndex = 0
         manager.beginMove()
+        manager.settleMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .move,
                        "PREMISE: a raster Move box is up now instead")
         XCTAssertFalse(manager.recordingOwnsMoveBox,
@@ -729,6 +731,7 @@ final class MoveBoxRecordingLogicTests: XCTestCase {
         manager.currentLayerIndex = 0              // the raster layer beneath
         manager.armRecording()
         manager.beginMove()
+        manager.settleMove()
         XCTAssertEqual(manager.floatingPiece?.kind, .move, "PREMISE: a raster Move box is up")
 
         XCTAssertFalse(manager.beginMoveBoxTake(), "No take starts…")
