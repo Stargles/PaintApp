@@ -8,7 +8,8 @@ import CoreGraphics
 final class MoveSetDownUITests: PaintUITestCase {
     private func dark(_ pixel: RGBA?) -> Bool {
         guard let pixel else { return false }
-        return pixel.r < 210 || pixel.g < 210 || pixel.b < 210
+        // Ink is grey to black; the box's blue grips and rotate handle are not ink.
+        return pixel.r < 210 && pixel.g < 210 && pixel.b < 210
     }
 
     func testAStrokeDrawnWhileTheMoveSetsDownLandsAfterItThenUndoesStrokeThenMove() throws {
@@ -18,12 +19,14 @@ final class MoveSetDownUITests: PaintUITestCase {
         XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 256, height: 256)))
         addRasterLayer(app)
         let canvas = app.otherElements["canvas.host"], paper = paperRect(in: canvas)
-        drawLine(on: canvas, from: onHost(paper, 0.3, 0.30), to: onHost(paper, 0.7, 0.30))
+        drawLine(on: canvas, from: onHost(paper, 0.3, 0.15), to: onHost(paper, 0.7, 0.15))
         commitPendingShape(on: app)
-        let original = paperPatch(canvas, paper, x: 0.35...0.65, y: 0.27...0.33)
+        // Everything is kept in the paper's upper half: below it the Move bar and the timeline cover the paper.
+        let original = paperPatch(canvas, paper, x: 0.35...0.65, y: 0.12...0.18)
         // XCUITest's drags undershoot by a timing-dependent amount (`dragElement`), so where the piece lands is a band.
-        let landing = paperPatch(canvas, paper, x: 0.35...0.65, y: 0.38...0.56)
-        let stroke = paperPatch(canvas, paper, x: 0.06...0.14, y: 0.62...0.86)
+        // Rows 0.015 apart, as in `original`: a patch reads five rows, and a wider one steps over the line.
+        let landing = [0.24...0.30, 0.30...0.36, 0.36...0.42].flatMap { paperPatch(canvas, paper, x: 0.35...0.65, y: $0) }
+        let stroke = paperPatch(canvas, paper, x: 0.06...0.14, y: 0.30...0.48)
         let probes = original + landing + stroke
         func ink(_ read: [Bool], _ range: Range<Int>) -> Int { read[range].filter { $0 }.count }
         let o = 0..<original.count, l = original.count..<(original.count + landing.count)
@@ -34,21 +37,22 @@ final class MoveSetDownUITests: PaintUITestCase {
         app.buttons["toolbar.moveButton"].tap()
         XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 10), "the lift lands and the box comes up")
         // A raster piece's box is not in `movebox:` (that is the object box's); the piece is the line, so drag it there.
-        dragOnCanvas(app, from: onHost(paper, 0.5, 0.30), to: onHost(paper, 0.5, 0.50))
+        dragOnCanvas(app, from: onHost(paper, 0.5, 0.15), to: onHost(paper, 0.5, 0.35))
+        // The moved picture, once it is up (a read straight after the drag can still show the piece where it was).
         var shownMove = readScreenNow(probes).map(dark)
-        for _ in 0..<6 {
-            Thread.sleep(forTimeInterval: 0.2)
-            let again = readScreenNow(probes).map(dark)
-            if again == shownMove { break }
-            shownMove = again
+        let shown = Date().addingTimeInterval(5)
+        while ink(shownMove, o) > 1 || ink(shownMove, l) <= 5, Date() < shown {
+            Thread.sleep(forTimeInterval: 0.3)
+            shownMove = readScreenNow(probes).map(dark)
         }
-        XCTAssertLessThanOrEqual(ink(shownMove, o), 1, "PREMISE: the piece left its place")
-        XCTAssertGreaterThan(ink(shownMove, l), 5, "PREMISE: the piece is shown lower down")
+        attachScreenshot(XCUIScreen.main, "move-dragged")
+        XCTAssertLessThanOrEqual(ink(shownMove, o), 1, "PREMISE: the piece left its place (\(ink(shownMove, o)) dark)")
+        XCTAssertGreaterThan(ink(shownMove, l), 5, "PREMISE: the piece is shown lower down (\(ink(shownMove, l)) dark)")
 
         // Picking the brush puts the piece down; the set-down is held on its lane.
         app.buttons["toolbar.brushButton"].tap()
         let settingDown = Date()
-        drawLine(on: canvas, from: onHost(paper, 0.1, 0.6), to: onHost(paper, 0.1, 0.88))
+        drawLine(on: canvas, from: onHost(paper, 0.1, 0.28), to: onHost(paper, 0.1, 0.50))
         let drawn = readScreenNow(probes).map(dark)
         attachScreenshot(XCUIScreen.main, "move-stroke-during-set-down")
         XCTAssertLessThan(Date().timeIntervalSince(settingDown), hold, "PREMISE: the stroke was drawn while the set-down was held")

@@ -4263,7 +4263,7 @@ struct CanvasView: UIViewRepresentable {
                 tool: canvasManager.selectedTool,
                 fillMode: canvasManager.fillMode,
                 panel: activePanel,
-                hasFloatingPiece: canvasManager.floatingPiece != nil,
+                hasFloatingPiece: canvasManager.floatingPieceHoldsTheCanvas,
                 hasVectorFloat: canvasManager.vectorFloat != nil,
                 activeLayer: CanvasActiveLayer(kind: layer?.kind),
                 activeLayerIsOnScreen: layer != nil && canvasManager.isLayerEffectivelyVisible(index),

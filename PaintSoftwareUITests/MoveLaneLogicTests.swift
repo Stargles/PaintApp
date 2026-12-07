@@ -80,8 +80,10 @@ final class MoveLaneLogicTests: XCTestCase {
     func testTheSetDownIsAJobAndThePieceStaysUpUntilItLands() throws {
         let manager = try lifted()
         let before = manager.layers[0].cels[0].raster
+        XCTAssertTrue(manager.floatingPieceHoldsTheCanvas, "PREMISE: the box holds the canvas while it floats")
         XCTAssertTrue(manager.commitFloatingPieceIfNeeded(), "the set-down is accepted")
         XCTAssertNotNil(manager.moveSetDown, "on its lane")
+        XCTAssertFalse(manager.floatingPieceHoldsTheCanvas, "the inert box holds no touches: the canvas is the next tool's")
         XCTAssertNotNil(manager.floatingPiece, "hole and piece stay up until it lands (rule 10)")
         XCTAssertTrue(manager.layers[0].cels[0].raster === before, "main wrote nothing")
         XCTAssertTrue(manager.settleMove())

@@ -2505,6 +2505,11 @@ extension CanvasManager {
         return true
     }
 
+    /// **A piece being set down holds no touches**: its box is inert until it lands, so the canvas belongs to the tool
+    /// picked meanwhile — a stroke is drawn at once (`landAfterMoveSetDown`). What `CanvasTouchInputs` reads as a piece
+    /// floating; the piece and its hole stay drawn.
+    var floatingPieceHoldsTheCanvas: Bool { floatingPiece != nil && moveSetDown == nil }
+
     /// **A raster stroke drawn while a Move's set-down computes lands after it** — Liquify's rule (owner, Dec 6: drawn
     /// at once, never refused; `landAfterLiquify`): `landing` writes the stroke once the piece is down, so Undo takes the
     /// stroke first and the Move next. False, and nothing queued, when no set-down is computing.
