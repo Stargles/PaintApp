@@ -989,10 +989,15 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             // never waits (rule 1); a bake is never waited for (it would hold an answer for seconds);
             // and the wait is bounded — past it the answer is granted anyway, as before, and counted.
             let now = Date()
+            // Later work holding memory is waited for too, because it does not keep it: parked at its
+            // next checkpoint while this answer waits, it gives back what it holds (`laterWorkMustGiveBack`).
+            let waitable = inFlightWaitableLocked() + laterInFlightLocked()
             guard !Thread.isMainThread, let ledger, ledger.isOpen, !holdsLocked(ledger),
-                  inFlightWaitableLocked() > 0 || now < landingGraceUntil, now < deadline else { break }
+                  waitable > 0 || now < landingGraceUntil, now < deadline else { break }
             if !waited { answerWaitCount += 1; waited = true }
-            condition.wait(until: inFlightWaitableLocked() > 0 ? deadline : min(deadline, landingGraceUntil))
+            answersWaitingForRoom += 1
+            condition.wait(until: waitable > 0 ? deadline : min(deadline, landingGraceUntil))
+            answersWaitingForRoom -= 1
             settleForgottenLocked()
         }
         if !roomLocked(for: bytes, asker: .answer) {
@@ -1032,6 +1037,35 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     private func inFlightWaitableLocked() -> Int {
         waitableLedgers.reduce(0) { $0 + (inFlightByLedger[$1] ?? 0) }
     }
+
+    /// Bytes in flight in later work — what it gives back at its next checkpoint while an answer waits.
+    /// Caller holds the lock.
+    private func laterInFlightLocked() -> Int {
+        inFlightByLedger.reduce(0) { $0 + (waitableLedgers.contains($1.key) ? 0 : $1.value) }
+    }
+
+    /// Answers waiting for room now (`makeRoomLocked`) — what later work at its checkpoint gives way to.
+    private var answersWaitingForRoom = 0
+
+    /// **Whether later work parked at its checkpoint must give back what it holds** — SCHEDULER.md rule 5:
+    /// R2/R3 stay queued holding nothing, and no job holding memory waits for more. A bake parks while an
+    /// answer runs (rule 3); parked holding its frame, it kept 95 MiB out of the answer's reach for as long
+    /// as the answer ran, and the answer was granted past the budget on top of it (the install gate, Dec 7:
+    /// `FrameBaker:862=95` among the holders at the Move lift's 1,266 MiB). True while an answer waits for
+    /// room and the asking later work holds memory of its own: counted as a refusal, so the work declines
+    /// whole as it does when refused (`FrameBaker`'s `.deferred`: the frame stays dirty and is tried again).
+    func laterWorkMustGiveBack() -> Bool {
+        guard JobClass.current == .later, let ledger = WorkLedger.current else { return false }
+        lockState(); defer { condition.unlock() }
+        guard answersWaitingForRoom > 0, holdsLocked(ledger) else { return false }
+        givenBackCount += 1
+        noteRefusalLocked(0, asker: .later, site: "giveBack")
+        return true
+    }
+
+    /// Later work that gave back what it held to an answer waiting for room, since launch.
+    var givenBack: Int { lockState(); defer { condition.unlock() }; return givenBackCount }
+    private var givenBackCount = 0
 
     /// Counts `bytes` as in flight in `ledger`'s work, while it runs. Caller holds the lock.
     private func chargeLedgerLocked(_ ledger: WorkLedger?, _ bytes: Int) {

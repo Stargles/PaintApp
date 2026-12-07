@@ -219,8 +219,9 @@ enum StripedCompositor {
                 var start = 0
                 while start < visible.count, !declined {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
-                    // leaves. An answer composited through this path is never held.
-                    if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
+                    // leaves. An answer composited through this path is never held. Parked holding the
+                    // frame while an answer waits for room, it gives the frame back (rule 5).
+                    if JobClass.current == .later, !Scheduler.shared.parkWhileOutranked() { declined = true; break }
                     // Rule 4: a bake made stale while it waited stops here (`FrameBaker.cancelStaleBake`).
                     if JobContext.current?.token.isCancelled == true { declined = true; break }
                     let room = max(MemoryBudget.shared.peakRoom, MemoryBudget.shared.freeBytes)
@@ -397,8 +398,9 @@ enum StripedCompositor {
         let image = PixelOps.drawImage(size: frame.size) { _ in
                 for strip in strips where !declined {
                     // SCHEDULER.md rule 3: a touch outranks later work — a bake waits here, between
-                    // strips. An answer composited through this path is never held.
-                    if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
+                    // strips. An answer composited through this path is never held. Parked holding the
+                    // frame while an answer waits for room, it gives the frame back (rule 5).
+                    if JobClass.current == .later, !Scheduler.shared.parkWhileOutranked() { declined = true; break }
                     // Rule 4: a bake made stale while it waited stops here (`FrameBaker.cancelStaleBake`).
                     if JobContext.current?.token.isCancelled == true { declined = true; break }
                     autoreleasepool {

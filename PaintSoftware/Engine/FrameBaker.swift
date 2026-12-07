@@ -398,8 +398,9 @@ final class FrameBaker {
     /// `core` of the frame, composited over a window grown by `apron` rows and written into `frame`.
     private nonisolated static func composite(_ recipe: FrameRecipe, core: CGRect, apron: Int, budgetBytes: Int,
                                               into frame: UnsafeMutableRawPointer, width: Int) -> Bool {
-        // SCHEDULER.md rules 3 and 4, at the same checkpoint as a strip's.
-        if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
+        // SCHEDULER.md rules 3, 4 and 5, at the same checkpoint as a strip's: parked holding the frame while
+        // an answer waits for room, the bake gives it back and goes back to be tried again (`.deferred`).
+        if JobClass.current == .later, !Scheduler.shared.parkWhileOutranked() { return false }
         if JobContext.current?.token.isCancelled == true { return false }
         let window = core.insetBy(dx: 0, dy: -CGFloat(apron))
             .intersection(CGRect(origin: .zero, size: recipe.canvasSize))

@@ -1314,6 +1314,57 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime(second) {}
     }
 
+    /// **Later work parked holding memory gives it back to an answer waiting for room** — SCHEDULER.md
+    /// rule 5 (R2/R3 stay queued holding nothing). The install gate, Dec 7: at the Move lift a bake parked
+    /// at its checkpoint (rule 3) kept its 95 MiB frame while the answers ran, and they were granted past
+    /// the budget on top of it (`FrameBaker:862=95` among the holders of 1,266 MiB). The answer now waits
+    /// for that frame as it waits for another answer's, and the bake, asked at its checkpoint, declines
+    /// and lets go — counted as a refusal, so the bake defers the frame rather than failing it.
+    func testLaterWorkParkedHoldingMemoryGivesItBackToAnAnswerWaitingForRoom() {
+        let budget = MemoryBudget(totalBytes: 100)
+        XCTAssertFalse(budget.laterWorkMustGiveBack(), "no answer waits: nothing is asked of anyone")
+
+        // The bake: 80 held, parked at its checkpoint until it is asked to give it back (at most 3 s).
+        let bakeHolds = DispatchSemaphore(value: 0)
+        var gaveBack = false, askedWhileNothingWaited = true
+        let bake = expectation(description: "the parked bake")
+        Thread {
+            JobClass.$outsideAJob.withValue(.later) {
+                WorkLedger.run(.later) {
+                    let frame = budget.admit(80, as: .later)
+                    askedWhileNothingWaited = budget.laterWorkMustGiveBack()
+                    bakeHolds.signal()
+                    let end = Date().addingTimeInterval(3)
+                    while Date() < end, !gaveBack {
+                        gaveBack = budget.laterWorkMustGiveBack()
+                        Thread.sleep(forTimeInterval: 0.02)
+                    }
+                    frame?.release()
+                }
+            }
+            bake.fulfill()
+        }.start()
+        bakeHolds.wait()
+        XCTAssertFalse(askedWhileNothingWaited, "PREMISE: a bake with no answer waiting keeps going")
+
+        var heldWhenGranted = 0
+        let answer = expectation(description: "the answer")
+        Thread {
+            WorkLedger.run(.answer) {
+                let grant = budget.admit(50, as: .answer)
+                heldWhenGranted = budget.heldBytes
+                grant?.release()
+            }
+            answer.fulfill()
+        }.start()
+        wait(for: [bake, answer], timeout: 5)
+        XCTAssertTrue(gaveBack, "the parked bake was never asked to give its frame back")
+        XCTAssertEqual(budget.overdrafts, 0, "the answer was granted past the budget on top of the parked bake's frame")
+        XCTAssertEqual(heldWhenGranted, 50, "the answer was granted inside the budget once the frame came back")
+        XCTAssertEqual(budget.givenBack, 1)
+        XCTAssertEqual(budget.refusals, 1, "a give-back is the bake's refusal, so it defers the frame (`.deferred`)")
+    }
+
     /// **Answers running at once do not stack past the budget** (TODO (18), MEASURED on the install gate
     /// under load: an Undo's picture was granted past the budget on top of another answer's pair rebuild
     /// and a bake's frame — six layer pictures and two merged pairs, 1,096 of 888 MiB). An answer with

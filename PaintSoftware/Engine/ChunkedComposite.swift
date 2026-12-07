@@ -340,7 +340,8 @@ enum ChunkedCompositor {
                 // strips around them — a strip is planned as tall as memory allows (`FrameBaker.stripBudget`),
                 // so one strip is several chunks of seconds' work. Parking costs no composite; cutting the
                 // strip shorter would cost every chunk its fixed price again (PERFORMANCE §39.5).
-                if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
+                // Parked holding the accumulators while an answer waits for room, it gives them back (rule 5).
+                if JobClass.current == .later, !Scheduler.shared.parkWhileOutranked() { return nil }
                 // Rule 1, resolved before either pass so the two share one assembled atom: a buffered
                 // node's composite does not depend on the paper, so assembling it twice would be the
                 // same pixels at twice the price.
@@ -374,7 +375,7 @@ enum ChunkedCompositor {
                 // the last chunk that has one. Its own walk is the same nodes with no paper anywhere,
                 // which is exactly what the unchunked `gradedInkOverPaper` sub-walk composites.
                 guard let lastInk, index < lastInk else { continue }
-                if JobClass.current == .later { Scheduler.shared.parkWhileOutranked() }
+                if JobClass.current == .later, !Scheduler.shared.parkWhileOutranked() { return nil }
                 var inkExtras = atomImages
                 var inkTree = chunkNodes
                 if let inkAccumulator {

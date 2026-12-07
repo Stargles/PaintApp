@@ -172,10 +172,18 @@ final class Scheduler: @unchecked Sendable {
     /// that shows it — the live pair, walking the same ~7k strokes as the frame's bake beside it — took
     /// 8.45 s; parked here, the bake leaves the answer every core and the memory it is asking for, and
     /// goes on where it stopped once the answer has landed. Later work outside a job — the bake's strips,
-    /// until S6 puts the bake on a lane — parks here too.
-    func parkWhileOutranked() {
+    /// until S6 puts the bake on a lane — parks here too. **False when it must stop instead**: parked
+    /// holding memory while an answer waits for room, it gives that memory back by declining whole
+    /// (`MemoryBudget.laterWorkMustGiveBack`) — the caller drops what it made and returns as refused.
+    @discardableResult
+    func parkWhileOutranked() -> Bool {
         lock.lock(); checkpoints &+= 1; lock.unlock()
-        while laterWorkIsOutranked { executor.park(Self.parkInterval) }
+        while laterWorkIsOutranked {
+            // Rule 5: parked holding memory an answer is waiting for, the work gives it back and declines.
+            if MemoryBudget.shared.laterWorkMustGiveBack() { return false }
+            executor.park(Self.parkInterval)
+        }
+        return true
     }
 
     /// **How many R3 checkpoints have been passed** (`parkWhileOutranked`) — what `CompositeProbe` reads
