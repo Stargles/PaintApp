@@ -715,7 +715,7 @@ repair (b) as written changes nothing here. The two halves of the stall have dif
   hid an effect layer's just-drawn stroke and left nothing on screen at rest until the bake landed)*; (iii) **the strips were priced as the frame and one leaf**
   while every strip draws its band of each cel's full-frame memo and keeps them for the next strip, so a graded
   5000² × 5 frame asked for 192 MiB of strip textures over 476 MiB of memos and `MetalCompositor` was refused in
-  every strip, for ever — `FrameBaker.stripBudget` prices every source whole
+  every strip, for ever — `FrameBaker.stripPlan` prices every source whole
   (`BakeStripWalkLogicTests.testTheOwnersGradedSceneBakesWithinAnIPad9sBudget`, red on the old price). Settle
   under HSV: canvas 2.4 s, bars 10.2 s (MEASURED, Release, one run, 80 % idle); `EffectSwitchSettleUITests`
   asserts it strictly.
@@ -740,8 +740,12 @@ now since the device counts them. Changes:
   so a bake never stores a frame missing its mask.
 - With the accounting honest, the HSV bake starved on whole-cel pictures (356 R3 `LayerPicture` refusals, never
   settled): **a strip with no room for a cel's whole picture walks its band** (`PixelOps.rasterizeUncached`,
-  `roomForLaterWork`) instead of being refused for ever. `FrameBaker.stripBudget` is scaled by the measured price of
-  a row (`stripRowPrice`); the planner is unchanged (17 Metal fixtures pin it).
+  `roomForLaterWork`) instead of being refused for ever. `FrameBaker.stripPlan` is scaled by the measured price of
+  a row (`stripRowPrice`); the planner is unchanged (17 Metal fixtures pin it). **Whole pictures or bands is the
+  plan's decision, not each walk's** (Dec 7, TODO 192): when the pictures and a quarter-frame strip do not both fit,
+  the strips walk bands and get the room beside the frame (`keepsWholePictures`, read by `rasterizeUncached`).
+  Decided per walk, each picture one more of which fitted took the strip's room and the same 73-strip plan was
+  refused 198–235 times in 90 s, never landing (`BakeStripWalkLogicTests`).
 - **The mask reads a plain or ink source as its alpha alone**, through a 4 MiB RGBA band (byte for byte the whole
   draw's alpha; an alpha-only context is not — it rounds an opaque pixel to 254 now and then), folded in place:
   the 95 MiB RGBA read and the 24 MiB copy are gone from the pick. On the rebased head the effect phase went
