@@ -23,10 +23,26 @@ nonisolated enum ShotPreviewWriter {
     @discardableResult
     static func submit(_ snapshot: ShotPreviewSnapshot, package: URL, token: String, projectID: UUID,
                        scheduler: Scheduler = .shared) -> CancelToken {
-        scheduler.submit(Job(key: JobKey("shot preview save", projectID), jobClass: .later, name: "shot preview save",
-                             group: group, work: { context -> ShotPreviews.SetRecord? in
-            try write(snapshot.frames, frameCount: snapshot.frameCount, level: snapshot.level,
-                      package: package, token: token, checkpoint: { try context.checkpoint() })
+        ShotPreviewTally.shared.note { $0.submitted += 1 }
+        return scheduler.submit(Job(key: JobKey("shot preview save", projectID), jobClass: .later, name: "shot preview save",
+                                    group: group, work: { context -> ShotPreviews.SetRecord? in
+            let started = ShotPreviewTally.now()
+            ShotPreviewTally.shared.note { $0.started += 1 }
+            defer { ShotPreviewTally.shared.note { $0.runNanos += ShotPreviewTally.now() - started } }
+            let record = try write(snapshot.frames, frameCount: snapshot.frameCount, level: snapshot.level,
+                                   package: package, token: token, checkpoint: {
+                let parked = ShotPreviewTally.now(), outranked = scheduler.laterWorkIsOutranked
+                defer {
+                    let stillOutranked = outranked && scheduler.laterWorkIsOutranked
+                    ShotPreviewTally.shared.note {
+                        $0.parkNanos += ShotPreviewTally.now() - parked
+                        if stillOutranked { $0.unparkedWhileOutranked += 1 }
+                    }
+                }
+                try context.checkpoint()
+            })
+            if record != nil { ShotPreviewTally.shared.note { $0.landed += 1 } }
+            return record
         }, land: { _ in }))
     }
 
@@ -269,5 +285,43 @@ final class HeadlessShotBake: ShotPreviewBaking {
         }
         // The sweep that marks every frame dirty, then the loop — the editor's own first signal.
         baker.noteDocumentChanged()
+    }
+}
+
+/// **What the shot previews cost, since launch** (SCHEDULER rule 8: every job named and measured) — `spv:` on
+/// `canvas.host`, read by `HideSceneUITests` either side of its sweep. `field` is, comma-separated: snapshots taken on
+/// main, their main time in all and at most (ms), save writes submitted, started and landed, pictures cut and cloned,
+/// KiB cut, the writes' run time and time parked at their checkpoints (ms), and checkpoints that returned while later
+/// work was still outranked (a give-back the write did not honour).
+nonisolated final class ShotPreviewTally: @unchecked Sendable {
+
+    static let shared = ShotPreviewTally()
+
+    struct Counts: Equatable {
+        var snapshots = 0, snapshotNanos: UInt64 = 0, snapshotMaxNanos: UInt64 = 0
+        var submitted = 0, started = 0, landed = 0
+        var cut = 0, cloned = 0, cutBytes = 0
+        var runNanos: UInt64 = 0, parkNanos: UInt64 = 0, unparkedWhileOutranked = 0
+    }
+
+    private let lock = NSLock()
+    private var counts = Counts()
+
+    var current: Counts { lock.lock(); defer { lock.unlock() }; return counts }
+
+    func note(_ change: (inout Counts) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        change(&counts)
+    }
+
+    static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
+
+    var field: String {
+        let c = current
+        func ms(_ nanos: UInt64) -> String { String(format: "%.1f", Double(nanos) / 1e6) }
+        return [String(c.snapshots), ms(c.snapshotNanos), String(format: "%.2f", Double(c.snapshotMaxNanos) / 1e6),
+                String(c.submitted), String(c.started), String(c.landed), String(c.cut), String(c.cloned),
+                String(c.cutBytes >> 10), ms(c.runNanos), ms(c.parkNanos), String(c.unparkedWhileOutranked)]
+            .joined(separator: ",")
     }
 }

@@ -3910,6 +3910,15 @@ final class CanvasManager: ObservableObject {
     @MainActor
     func shotPreviewSnapshot() -> ShotPreviewSnapshot? {
         guard keptFrames.keepsPreviews, isFrameBakerMade, !frameBaker.isClosed else { return nil }
+        let started = ShotPreviewTally.now()
+        defer {
+            let spent = ShotPreviewTally.now() - started
+            ShotPreviewTally.shared.note {
+                $0.snapshots += 1
+                $0.snapshotNanos += spent
+                $0.snapshotMaxNanos = max($0.snapshotMaxNanos, spent)
+            }
+        }
         return ShotPreviewSnapshot(frames: frameBaker.cleanFramesOnDisk(), frameCount: contentEndFrame, level: .monitor)
     }
 

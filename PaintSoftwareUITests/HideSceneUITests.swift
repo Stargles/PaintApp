@@ -150,6 +150,8 @@ final class HideSceneUITests: PaintUITestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: baked, object: nil)], timeout: 400),
                        .completed, "PREMISE: frame \(Scene.currentFrame) baked; bar \(bakeBarValue(app))")
         let paper = paperRect(in: canvas, canvasSize: Scene.canvasSize)
+        // The shot previews' cost either side of the sweep (`ShotPreviewTally`): `spv:` is absent before F6.
+        let previewsBefore = readField(app, "spv:")
         openLayerPanel(app)
         let rest = Reading(grade: .graded, post: .blue, mark: .green, bare: .red)
         let before = read(canvas, paper: paper)
@@ -244,6 +246,7 @@ final class HideSceneUITests: PaintUITestCase {
             "\(t.name)=\(t.shown.map { String(format: "%.2f", $0) } ?? "never")/\(t.settled.map { String(format: "%.2f", $0) } ?? "never")"
         }
         print("HIDESCENE table (shown/settled s): \(table.joined(separator: " "))")
+        if !previewsBefore.hasPrefix("?") { print("HIDESCENE spv \(previewsBefore) -> \(readField(app, "spv:"))") }
         for t in timings {
             XCTAssertEqual(t.wrong, [], "\(t.name): a wrong picture on screen (the active layer over the layers above it, or missing)")
             XCTAssertNotNil(t.shown, "\(t.name): the edit never showed")

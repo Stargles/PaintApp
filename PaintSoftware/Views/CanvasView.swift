@@ -1416,6 +1416,8 @@ struct CanvasView: UIViewRepresentable {
                 // **Why the bake is still over a live pair** (`takeDownTheBakeOnceTheLiveHostsDraw`): `down`, or
                 // `g` + its four guards as 0/1, or `h` + each host not ready, `<layer index>:<pictureReadyWhy>`.
                 + " tdb:\(takeDownBlock)"
+                // **What the shot previews cost** (`ShotPreviewTally`): snapshots on main and the save's cuts.
+                + " spv:\(ShotPreviewTally.shared.field)"
                 // **What the colour picker has evaluated** (TODO (183)) — ticks of a drag, panel bodies
                 // and the Recent / palette sections, process-wide and monotonic like `rasterizes:`. The
                 // sections moving at all across a drag is the picker rebuilding what a tick must not.

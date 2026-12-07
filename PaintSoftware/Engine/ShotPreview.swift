@@ -327,11 +327,13 @@ nonisolated enum ShotPreviews {
             if let header = bakeDigest(at: source), let done = cut[header], clone(done, to: firstURL),
                ShotPreviewFile.retoken(at: firstURL, to: token) {
                 digest = header
+                ShotPreviewTally.shared.note { $0.cloned += 1 }
             } else {
                 guard let data = ShotPreviewFile.make(fromBakeFileAt: source, level: level, token: token),
                       bytes + data.count <= room,
                       (try? data.write(to: firstURL)) != nil else { continue }
                 digest = ShotPreviewFile.Header.parse(data).map { hex($0.sourceDigest) }
+                ShotPreviewTally.shared.note { $0.cut += 1; $0.cutBytes += data.count }
             }
             let size = fileSize(firstURL)
             guard bytes + size <= room else {
