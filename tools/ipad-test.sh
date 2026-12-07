@@ -133,7 +133,8 @@ owner_app() {   # the owner's app line from the iPad's app list, or "MISSING"
 # ---------------------------------------------------------------- build (signed for the iPad, as APP_ID)
 source ~/.config/paintapp/.env
 security unlock-keychain -p "$KEYCHAIN_PASSWORD" ~/Library/Keychains/login.keychain-db || { say "keychain"; exit 1; }
-rm -rf "$DD/Build/Products"
+# Products are not wiped: the intermediates would still count Info.plist as processed and the Stamp Build phase
+# would find no plist (Dec 7). The bundle ids are checked after the build instead.
 say "building $CONFIG for iOS as $APP_ID at $(git -C "$TREE" rev-parse --short=8 HEAD) — log $LOG"
 START=$SECONDS
 (cd "$TREE" && tools/buildlock.sh xcodebuild build-for-testing -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration "$CONFIG" \
