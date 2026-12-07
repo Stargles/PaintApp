@@ -38,8 +38,10 @@ final class HistoryNoticeLogicTests: XCTestCase {
                                "\(label)'s phrase \"\(phrase)\" reads like a placeholder.")
             }
             // Artist vocabulary, not code vocabulary: no case name (camelCase, no spaces) leaking
-            // through unmapped — every phrase in the switch is hand-written lowercase words.
-            XCTAssertFalse(phrase.contains(where: { $0.isUppercase }),
+            // through unmapped — every phrase in the switch is hand-written lowercase words. The
+            // one capital an artist reads as a word is "3D" (the Add menu's "3D Figure").
+            let words = phrase.split(separator: " ").filter { $0 != "3D" }
+            XCTAssertFalse(words.contains(where: { $0.contains(where: { $0.isUppercase }) }),
                            "\(label)'s phrase \"\(phrase)\" contains an uppercase letter; phrases are lowercase sentence fragments.")
         }
     }
