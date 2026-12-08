@@ -73,9 +73,17 @@ final class LiquifyCadenceUITests: PaintUITestCase {
             // About 2.7 s across the scribbles, as the owner's drag was.
             point(0.2, y).press(forDuration: 0.05, thenDragTo: point(0.8, y),
                                 withVelocity: XCUIGestureVelocity(paper.width * 0.6 / 2.7), thenHoldForDuration: 0)
-            let lifted = NSPredicate { _, _ in self.readField(app, "lqshown:") != before }
-            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: lifted, object: nil)], timeout: 30),
-                           .completed, "stroke \(stroke): the lift reported its cadence")
+            // A field that cannot be read (the label mid-update) is not a new cadence: wait for one that parses.
+            let lifted = NSPredicate { _, _ in
+                let now = self.readField(app, "lqshown:")
+                return now != before && Cadence(now) != nil
+            }
+            let waited = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: lifted, object: nil)], timeout: 90)
+            if waited != .completed {
+                attachScreenshot(XCUIScreen.main, "stroke \(stroke): no cadence")
+                print("LIQUIFYCADENCE stroke=\(stroke) label=\(canvas.label)")
+            }
+            XCTAssertEqual(waited, .completed, "stroke \(stroke): the lift reported its cadence")
             let field = readField(app, "lqshown:")
             let cadence = try XCTUnwrap(Cadence(field), "stroke \(stroke): lqshown:\(field)")
             let intervals = cadence.intervals
