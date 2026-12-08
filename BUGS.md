@@ -5,7 +5,7 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## Move hides the rest of the active layer while the Move box is up — December7 (regression vs 5e5bf15a; **fixed** in batch 6, 71b13e9f from `tmp/dec8-movehide` — re-time on the sweep)
+## Move hides the rest of the active layer while the Move box is up — December7 (regression vs 5e5bf15a; **fixed** in batch 6, 558a24c9 from `tmp/dec8-movehide` — re-time on the sweep)
 MEASURED (`ToolLatencyUITests`, the iPad 9 simulator, Release, one run a side on a loaded Mac — provisional): on main the
 band and this frame's flag go white while a lifted piece stands in the Move box — `move-lift` 19 wrong readings,
 `move-drag` 42; only the lifted piece draws. 5e5bf15a: `move-lift` 0 wrong. **Reproduced Dec 8 on main (363d15a2), Debug,
@@ -15,7 +15,7 @@ when he lifts a selection. Evidence `~/PaintWork/dec7-tools-evidence/r1-{main,b5
 on the Move host (the layer under the box must keep drawing what the selection left); `FirstFiveMinutesUITests`'
 `move-lift`/`move-drag` and the sweep go green with the fix.
 
-## A fill tap draws the active layer over the layers above it and drops the grade for ~30 s — December7 (pre-existing; **fixed** in batch 6, c77ff82d from `tmp/dec8-playfix` — re-time on the sweep)
+## A fill tap draws the active layer over the layers above it and drops the grade for ~30 s — December7 (pre-existing; **fixed** in batch 6, 112eee55 from `tmp/dec8-playfix` — re-time on the sweep)
 MEASURED (`ToolLatencyUITests`' `fill-tap`, the iPad 9 simulator, Release, loaded Mac — provisional): after a fill inside
 the ring the post reads red (the active layer over the layers above it) and the grade is gone for the whole 30 s watched,
 on main (94 wrong readings) **and** on 5e5bf15a (91) — so it predates the scheduler. **Reproduced Dec 8 on main (363d15a2),
