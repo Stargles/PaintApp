@@ -105,4 +105,4 @@ pass() {
 
 if [ "$once" = 1 ]; then pass; exit 0; fi
 log "started (interval ${INTERVAL}s, grace ${GRACE}s$( [ "$dry" = 1 ] && echo ', dry run'))"
-while :; do pass; sleep "$INTERVAL"; done
+while :; do pass; sleep "$INTERVAL" & wait $!; done   # wait, so TERM ends it at once (a plain sleep defers the trap)

@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Hard counters for the orchestrator's repeated mistakes (owner, Dec 7: "Every time you make a mistake, you must
+build a hard counter for it").
+
+One script, four hooks and two commands. Every hook fails open: anything it can't read is allowed.
+
+Hooks (registered in ~/.claude/settings.json; they load at the next session start, never mid-session):
+  PostToolUse mcp__ccd_session_mgmt__get_usage  -> log the 5-hour reading and inject the burn projection.
+  PreToolUse  Agent|mcp__ccd_session__start_session
+                                               -> refuse a start without a reading in the last 15 min, or while the
+                                                  projection at the window's end is over 95 %.
+  PreToolUse  SendMessage|mcp__ccd_session_mgmt__send_message
+                                               -> refuse machine housekeeping by message (simulators, locks, swap:
+                                                  fix it with a tool); refuse a pause/stop message until it carries
+                                                  "[cache: ...]" (the target's context and when its cache lapses).
+  PreToolUse  AskUserQuestion                  -> refuse asking the owner to wake/unlock the iPad or give a
+                                                  fingerprint/passcode (AGENTS.md: never wait or ask for it).
+Commands:
+  orchestrator-counters.py usage <percent> <resetsAt ISO>   log a reading by hand and print the projection
+  orchestrator-counters.py ledger                           every session/subagent: context, cache lapse, resume mode
+"""
+import glob, json, os, re, sys, time
+from datetime import datetime, timezone
+
+LOG = os.path.expanduser("~/.config/paintapp/usage-log.tsv")
+TARGET = 95.0                 # pace-to-95 ruling (until Wed Dec 9); afterwards the plain rule is 100
+FRESH_LIMIT = 200_000         # over this and cold: a fresh worker from branch + NOTES, never a resume
+PROJ = os.path.expanduser("~/.claude/projects/-Users-juliapark-Desktop-Kevin-P-PaintSoftware")
+APP = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
+
+
+def deny(reason):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+          "permissionDecision": "deny", "permissionDecisionReason": reason}}))
+    sys.exit(0)
+
+
+def context(text):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+
+
+# ---------- usage ----------
+def readings():
+    out = []
+    try:
+        for line in open(LOG):
+            t, pct, reset = line.split("\t")[:3]
+            out.append((float(t), float(pct), reset.strip()))
+    except Exception:
+        pass
+    return out
+
+
+def log_reading(pct, reset):
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    with open(LOG, "a") as f:
+        f.write(f"{time.time():.0f}\t{pct}\t{reset}\n")
+
+
+def projection():
+    """(text, projected_pct or None, age_s of the last reading)"""
+    r = readings()
+    if not r:
+        return "no usage reading logged", None, 1e9
+    t1, p1, reset = r[-1]
+    age = time.time() - t1
+    try:
+        reset_t = datetime.fromisoformat(reset.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return f"{p1:.0f}% (reset time unreadable)", None, age
+    left_h = max(0.0, (reset_t - time.time()) / 3600)
+    # slope over the readings in this window from >= 10 min back (a cold start bursts)
+    same = [x for x in r if x[2] == reset and x[1] <= p1]
+    base = next((x for x in same if t1 - x[0] >= 600), None)
+    if base is None:
+        return (f"{p1:.0f}% used, {left_h*60:.0f} min to reset; burn unknown (need a reading >= 10 min older "
+                f"in this window). Budget to {TARGET:.0f}%: {(TARGET-p1)/max(left_h,1e-6):.1f}%/h"), None, age
+    burn = (p1 - base[1]) / max((t1 - base[0]) / 3600, 1e-6)
+    proj = p1 + burn * left_h
+    allowed = (TARGET - p1) / max(left_h, 1e-6)
+    verdict = "OK" if proj <= TARGET else ("OVER — start nothing, resume nothing; stay quiet" if proj < 100
+                                           else "WILL HIT THE LIMIT — start nothing; if it lands mid-task, "
+                                                "the cheapest cut is a worker whose output is void anyway")
+    hit = ""
+    if burn > 0 and p1 + burn * left_h > 100:
+        hit = f", hits 100% in ~{(100-p1)/burn*60:.0f} min"
+    return (f"{p1:.0f}% used, {left_h*60:.0f} min to reset; burn {burn:.1f}%/h over the last "
+            f"{(t1-base[0])/60:.0f} min -> {proj:.0f}% at reset{hit}. Allowed burn to {TARGET:.0f}%: "
+            f"{allowed:.1f}%/h. {verdict}"), proj, age
+
+
+# ---------- sessions ----------
+def transcript_ctx(path):
+    last, ttl = None, 300
+    try:
+        with open(path) as f:
+            for line in f:
+                if '"usage"' not in line:
+                    continue
+                try:
+                    m = json.loads(line).get("message")
+                except Exception:
+                    continue
+                if isinstance(m, dict) and isinstance(m.get("usage"), dict):
+                    last = m["usage"]
+                    cc = last.get("cache_creation") or {}
+                    if cc.get("ephemeral_1h_input_tokens"):
+                        ttl = 3600
+    except Exception:
+        return None, None
+    if not last:
+        return None, None
+    ctx = sum(int(last.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
+                                                "cache_creation_input_tokens"))
+    return ctx, ttl
+
+
+def ledger_rows():
+    rows = []
+    for rec in glob.glob(os.path.join(APP, "*", "*", "local_*.json")):
+        try:
+            d = json.load(open(rec))
+        except Exception:
+            continue
+        if d.get("isArchived"):
+            continue
+        cli = d.get("cliSessionId")
+        path = os.path.join(PROJ, f"{cli}.jsonl")
+        if not cli or not os.path.exists(path):
+            continue
+        rows.append((d.get("sessionId"), d.get("title") or "", path))
+    for path in glob.glob(os.path.join(PROJ, "*", "subagents", "agent-*.jsonl")):
+        if time.time() - os.path.getmtime(path) < 86400:
+            rows.append((os.path.basename(path)[6:-6], "subagent", path))
+    out = []
+    for sid, title, path in rows:
+        ctx, ttl = transcript_ctx(path)
+        if ctx is None:
+            continue
+        mtime = os.path.getmtime(path)
+        lapse = mtime + ttl
+        cold = time.time() > lapse
+        mode = "message" if (not cold or ctx <= FRESH_LIMIT) else "FRESH worker (cold, over 200k)"
+        out.append(dict(id=sid, title=title[:40], ctx=ctx, last=mtime, lapse=lapse, cold=cold, mode=mode))
+    out.sort(key=lambda r: -r["last"])
+    return out
+
+
+def fmt_row(r):
+    hm = lambda t: datetime.fromtimestamp(t).strftime("%H:%M")
+    state = f"cold since {hm(r['lapse'])}" if r["cold"] else f"warm until {hm(r['lapse'])}"
+    return (f"{r['id']} | {r['title']} | ~{r['ctx']//1000}k | last {hm(r['last'])} | {state} | "
+            f"if resumed after a lapse: {'message' if r['ctx'] <= FRESH_LIMIT else 'FRESH worker'}")
+
+
+# ---------- hooks ----------
+MACHINE = re.compile(r"simctl|simulators? (are|is)? ?booted|shut (it|them|your simulator) down|simlock|buildlock|"
+                     r"\bswap\b|load average|\bbooted\b", re.I)
+PAUSE = re.compile(r"\b(pause|paused|stop (now|here|your)|end your turn)\b", re.I)
+IPAD_ASK = re.compile(r"(wake|unlock|keep (the )?screen|fingerprint|touch ?id|passcode|face ?id)", re.I)
+
+
+def hook(d):
+    tool = d.get("tool_name", "")
+    ti = d.get("tool_input") or {}
+    event = d.get("hook_event_name", "")
+    if event == "PostToolUse" and tool.endswith("get_usage"):
+        resp = d.get("tool_response")
+        text = resp if isinstance(resp, str) else json.dumps(resp)
+        m = re.search(r'5-hour limit[^}]*?"percentUsed"\s*:\s*([\d.]+)[^}]*?"resetsAt"\s*:\s*"([^"]+)"',
+                      text.replace('\\"', '"'))
+        if m:
+            log_reading(float(m.group(1)), m.group(2))
+            context("usage pace: " + projection()[0])
+        return
+    if tool in ("Agent", "mcp__ccd_session__start_session"):
+        if tool == "Agent" and ti.get("subagent_type") in ("Explore", "web-fetch", "Plan", "claude-code-guide",
+                                                           "statusline-setup"):
+            return
+        text, proj, age = projection()
+        if age > 900:
+            deny(f"orchestrator-counters: no get_usage reading in the last 15 min ({text}). Take one first.")
+        if proj is not None and proj > TARGET:
+            deny(f"orchestrator-counters: usage pace says no new worker: {text}")
+        return
+    if tool in ("SendMessage", "mcp__ccd_session_mgmt__send_message"):
+        msg = ti.get("message") or ""
+        to = (ti.get("to") or ti.get("session_id") or "").split(" [")[0]
+        if to == "main":
+            return
+        if MACHINE.search(msg):
+            deny("orchestrator-counters: machine housekeeping (simulators, locks, swap, load) is never a message to a "
+                 "worker: it breaks their focus and pollutes their context (owner, Dec 7). Fix it with a tool "
+                 "(tools/sim-reaper.sh, the capacity guard, a lock) or by hand on recorded PIDs.")
+        if PAUSE.search(msg) and "[cache:" not in msg:
+            row = next((r for r in ledger_rows() if r["id"] == to or to in r["id"]), None)
+            info = fmt_row(row) if row else "target not found in the ledger"
+            deny("orchestrator-counters: a pause lets the target's cache lapse after its TTL (sessions 1 h). "
+                 f"Account for it first: {info}. Record the resume mode in HANDOFF, then resend with "
+                 "'[cache: <ctx>k, lapses <time>, resume by message|fresh]' in the message.")
+        return
+    if tool == "AskUserQuestion":
+        blob = json.dumps(ti)
+        if "ipad" in blob.lower() and IPAD_ASK.search(blob):
+            deny("orchestrator-counters: never ask the owner to wake/unlock the iPad or authenticate (AGENTS.md: a "
+                 "device run happens only when it is already connected and unlocked — never wait or ask; owner, "
+                 "Dec 7: never expect a fingerprint). Use the simulator, labelled provisional.")
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "usage":
+        log_reading(float(sys.argv[2]), sys.argv[3])
+        print(projection()[0])
+        return
+    if len(sys.argv) > 1 and sys.argv[1] == "ledger":
+        for r in ledger_rows():
+            print(fmt_row(r))
+        return
+    try:
+        d = json.load(sys.stdin)
+    except Exception:
+        return
+    try:
+        hook(d)
+    except SystemExit:
+        raise
+    except Exception:
+        return
+
+
+if __name__ == "__main__":
+    main()

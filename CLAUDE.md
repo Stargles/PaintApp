@@ -48,7 +48,7 @@ worktree, branch, simulator and any evidence, xcresults, logs and device builds 
 archive bundles — `git log` and origin are the history. Keep only what an open TODO item cites, and the one
 installed device build `resign_state` names. Evidence goes in one folder per task under `~/PaintWork`
 (never loose files in its root), deleted when the item closes. Never touch the owner's artwork, the iPad,
-or another live session's worktree or simulator. Aim for 10 GiB free; stop starting runs below 5 GiB.
+or another live session's worktree or simulator (the sim reaper's idle shutdowns excepted, docs/TESTING.md). Aim for 10 GiB free; stop starting runs below 5 GiB.
 
 
 **The detail lives in two files; read the one you need, whole, before that work (it binds as if it were here):**

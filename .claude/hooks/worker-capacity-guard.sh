@@ -34,10 +34,10 @@ if [ -n "$booted" ] && [ "$booted" -gt "$SLOTS" ]; then
     reasons+=("$booted simulators booted (simlock slots: $SLOTS)")
 fi
 
-# 2. Workers in flight = distinct worktrees running a real xcodebuild (a -base worktree counts with its worker).
+# 2. Workers in flight = distinct worktrees running a real xcodebuild (a -base, -main or -bXXXX A/B worktree counts with its worker).
 workers=$(for p in $(pgrep -f '^/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild' 2>/dev/null); do
               lsof -a -d cwd -p "$p" -Fn 2>/dev/null | sed -n 's/^n//p'
-          done | grep '/PaintWork/PaintApp-' | sed -E 's/-base$//' | sort -u)
+          done | grep '/PaintWork/PaintApp-' | sed -E 's/-(base|main|b[0-9a-f]{3,})$//' | sort -u)
 nworkers=$(printf '%s' "$workers" | grep -c .)
 if [ "$nworkers" -ge "$MAX_WORKERS" ]; then
     reasons+=("$nworkers workers building/testing (cap $MAX_WORKERS): $(printf '%s' "$workers" | sed 's#.*/PaintApp-##' | tr '\n' ' ')")
