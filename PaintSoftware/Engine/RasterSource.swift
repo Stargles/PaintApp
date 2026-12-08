@@ -245,7 +245,7 @@ final class RasterSource: RasterResidencyCandidate {
 
     /// **A thumbnail of this version that never makes a canvas-sized picture resident.** Pixels
     /// already resident are drawn as they are (an alias, nothing new); a source that is only a file
-    /// is downsampled or decoded for the one draw (`RasterBacking.thumbnail`) rather than decoded
+    /// is downsampled or decoded for the one draw (`RasterBacking.thumbnail`), and one that is only tiles assembled for it, rather than decoded
     /// whole into `image`, where it would sit charged against the residency for as long as it lasted.
     /// Its blankness proof is recorded either way, as `resolveImage` would have.
     func thumbnailImage(size: CGSize, format: UIGraphicsImageRendererFormat)
@@ -254,7 +254,14 @@ final class RasterSource: RasterResidencyCandidate {
         let isResident = image != nil || lease != nil || loading != nil
         let backing = self.backing
         let blanknessKnown = transparencyProven != nil
+        let cells = grid
         lock.unlock()
+        // A version that is only tiles (it gave its picture up) is assembled for the one draw, as a file is decoded.
+        if !isResident, backing == nil, let cells {
+            return Self.assemble(cells, using: residency, excluding: [residencyID]).flatMap { $0.image() }.map { full in
+                UIGraphicsImageRenderer(size: size, format: format).image { _ in full.draw(in: CGRect(origin: .zero, size: size)) }
+            }
+        }
         if !isResident, let backing {
             return backing.thumbnail(fitting: size, format: format, blanknessKnown: blanknessKnown,
                                      using: residency, excluding: [residencyID]).map { result in
