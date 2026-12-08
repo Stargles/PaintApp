@@ -5,6 +5,21 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Move hides the rest of the active layer while the Move box is up — December7 (regression vs 5e5bf15a)
+MEASURED (`ToolLatencyUITests`, the iPad 9 simulator, Release, one run a side on a loaded Mac — provisional): on main the
+band and this frame's flag go white while a lifted piece stands in the Move box — `move-lift` 19 wrong readings,
+`move-drag` 42; only the lifted piece draws. 5e5bf15a: `move-lift` 0 wrong. The owner sees the rest of his drawing vanish
+when he lifts a selection. Evidence `~/PaintWork/dec7-tools-evidence/r1-{main,b5e5}.log` (TOOLSCENE lines). Next: a worker
+on the Move host (the layer under the box must keep drawing what the selection left); `FirstFiveMinutesUITests`'
+`move-lift`/`move-drag` and the sweep go green with the fix.
+
+## A fill tap draws the active layer over the layers above it and drops the grade for ~30 s — December7 (pre-existing)
+MEASURED (`ToolLatencyUITests`' `fill-tap`, the iPad 9 simulator, Release, loaded Mac — provisional): after a fill inside
+the ring the post reads red (the active layer over the layers above it) and the grade is gone for the whole 30 s watched,
+on main (94 wrong readings) **and** on 5e5bf15a (91) — so it predates the scheduler. Not yet seen on the iPad. Next: run
+`FirstFiveMinutesUITests` on the iPad (its `fill-tap` step); if it shows there, a worker on how a fill's answer is
+composited against the layers above (the live pair or the fill's own preview).
+
 ## On the iPad, UI classes through tools/ipad-test.sh die at the .tests app's launch — December7
 MEASURED (batch 5, Release, `HideSceneUITests`, the iPad 9 awake and trusted, the owner's app 1.0.43 / 3477 unchanged
 before and after every run): at 05146ec7 and 916effab alike the runner starts, installs `Starg.PaintSoftware.tests`,

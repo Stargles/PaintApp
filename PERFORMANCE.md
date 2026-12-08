@@ -3308,3 +3308,21 @@ site and reason) were added to read it. All figures MEASURED, one run each, CPU 
 - **Left:** the fill phase sets the peak, 23–31 MiB under the gate in all four greens (`MetalFillEngine:177` 191 among the holders).
   `VectorLayer:7012+95/pastPeak` runs 11–20 a run: a cold leaf walked inside a striped composite's peak that admitted
   fewer leaves than it walks. The GPU strip overdrafts are filed in BUGS.md ("effect phase").
+
+## 43. The timed tool sweep and the owner's first five minutes on Test1's shape (2026-12-08)
+
+`ToolLatencyUITests` times every tool, `FirstFiveMinutesUITests` the owner's first five minutes, on `ToolSceneSeed`'s
+scene (5000², a folder, an HSV grade over the active layer, 6,900 strokes, 5 frames), from the touch to the **correct**
+picture at the scene's probes (`ToolSceneUITestCase`); `HideSceneUITests` does the one-tap stack edits. Each attaches its
+table as `<TAG>.csv`; `tools/ship-gate.sh` compares main with 5e5bf15a over two interleaved iPad pairs (docs/DEVICE.md).
+
+**Provisional — the iPad 9 simulator, Release, one run a side, the Mac loaded (idle main 29→61 %, base 64→59 %), Dec 8
+00:05; not for ranking, re-time on the iPad.** Shown / settled s, main vs 5e5bf15a (w = wrong readings): pen-stroke
+0.30/6.57 vs never (base's bake unfinished in 600 s); **pen-undo 2.20/6.64 vs 0.29/4.88**; pen-redo 1.99/3.34 vs
+13.96/15.26; eraser-cut 1.97/4.79 vs 8.59/9.96 w19; eraser-cut-undo 2.15/5.10 vs 8.35/9.70; eraser-erase 2.03/6.17 vs
+5.81/7.08 w15; eraser-erase-undo 2.80/5.79 vs 6.44/7.78; **fill-tap never w94 vs never w91** (BUGS, pre-existing);
+fill-undo 0.37/6.40 vs 6.34/7.63 w18; select-rectangle 0.38/1.71 vs 0.51/1.86; **move-lift 0.35/never w19 vs 0.45/3.64**
+and move-drag never w42 vs never w0 (BUGS, regression); tool and layer-select taps 0.27–0.39 both. Main only (the base
+run stopped at move-drag): move-done 7.38/never, move-undo 2.08, liquify-drag 2.03, liquify-undo 2.78, other-layer
+stroke 0.58 / undo 1.75, frame steps 0.28–0.44, scrub 0.56, pan 0.29–0.34, zoom 0.35–0.50. Read: undo shows ~2 s late
+on main for every tool (the undo worker's `tmp/dec7-undo` is checked against this row).
