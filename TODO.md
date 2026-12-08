@@ -50,6 +50,12 @@ build and the pre-scheduler base, pictures compared).
   **logic and fast tiers** in Debug and Release. A `tools/ship-gate.sh` refuses the install (DEVICE.md) unless the
   evidence folder holds all five, green, for the build's sha. Any "not covered" is a gap to close before shipping, not
   a line in the report.
+  **State (Dec 8 ~8 am):** the tooling is built on `tmp/dec7-tools` 58fec5c9 (FirstFiveMinutesUITests,
+  `tools/ship-gate.sh`, `tools/install-ipad.sh`, the resigner gated; base tree `tmp/ship-base-5e5bf15a`, not compiled) —
+  batch 6. Its first Debug run (simulator, loaded) found only the known Move and fill reds, plus **a cold open showing
+  blank paper ~17 s** — time it on the iPad against the installed build and 5e5bf15a. iPad runs must build first and
+  start the test at once: the iPad auto-locked during a 40-min build (exit 2). Ask the owner whether Auto-Lock can be
+  "Never" on test nights (his setting).
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
   the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
   Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
