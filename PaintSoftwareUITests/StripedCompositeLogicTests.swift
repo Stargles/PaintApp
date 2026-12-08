@@ -930,13 +930,13 @@ final class StripedCompositeLogicTests: XCTestCase {
     /// (`StripedCompositor.hidingGradesWithNoInkIn`). Before, every strip of a graded 5000² frame walked the
     /// grade and its mask — 3.2–5.7 s a frame against 0.2–0.6 s ungraded — and switching a layer to HSV missed
     /// the install gate's 30 s (`EffectSwitchSettleUITests`). Returns the rows composited with the grade in the
-    /// tree (`CompositeProbe.inkGradedRows`) and the frame's.
+    /// tree (`CompositeProbe.inkGradedRows`) and every strip's buffer rows — what a grade in every strip costs.
     @discardableResult
     private func assertTheStripedGradeIsTheWholeFramesPicture(_ manager: CanvasManager, _ message: String,
-                                                              file: StaticString = #filePath,
+                                                              bufferRows: Int = 12, file: StaticString = #filePath,
                                                               line: UInt = #line) throws -> (graded: Int, rows: Int) {
         let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true), file: file, line: line)
-        let budget = budgetBytes(forStripBufferRows: 12, recipe: recipe)
+        let budget = budgetBytes(forStripBufferRows: bufferRows, recipe: recipe)
         let strips = StripedCompositor.plan(for: recipe, budgetBytes: budget)
         XCTAssertGreaterThan(strips.count, 3, "PREMISE: the frame is cut into strips. \(message)", file: file, line: line)
 
@@ -953,16 +953,17 @@ final class StripedCompositeLogicTests: XCTestCase {
         assertPixelsIdentical(stripped, whole, "the grade in the strips its ink reaches is the whole frame's picture. "
                               + message, file: file, line: line)
         XCTAssertGreaterThan(graded, 0, "the stroke's strips are composited with the grade. \(message)", file: file, line: line)
-        return (graded, Int(recipe.canvasSize.height))
+        return (graded, strips.reduce(0) { $0 + Int($1.buffer.height) })
     }
 
     /// The stroke reaches one or two of the strips: the others are composited without the grade.
-    private func assertTheGradeIsCompositedOnlyWhereItsInkIs(_ manager: CanvasManager, _ message: String,
+    private func assertTheGradeIsCompositedOnlyWhereItsInkIs(_ manager: CanvasManager, _ message: String, bufferRows: Int = 12,
                                                              file: StaticString = #filePath, line: UInt = #line) throws {
-        let (graded, rows) = try assertTheStripedGradeIsTheWholeFramesPicture(manager, message, file: file, line: line)
-        print("STRIPEDGRADE | \(message): \(graded) of \(rows) rows graded")
-        XCTAssertLessThan(graded, rows, "a grade through a stroke is composited in the stroke's strips, not over the "
-                          + "frame's \(rows) rows: \(graded) graded rows. \(message)", file: file, line: line)
+        let (graded, rows) = try assertTheStripedGradeIsTheWholeFramesPicture(manager, message, bufferRows: bufferRows,
+                                                                             file: file, line: line)
+        print("STRIPEDGRADE | \(message): \(graded) of \(rows) strip rows graded")
+        XCTAssertLessThan(graded, rows, "a grade through a stroke is composited in the stroke's strips, not in all "
+                          + "\(rows) strip rows: \(graded) graded rows. \(message)", file: file, line: line)
     }
 
     func testAVectorLayersGradeIsCompositedOnlyInItsStrokesStripsAndTheFrameIsTheSame() throws {
@@ -979,22 +980,24 @@ final class StripedCompositeLogicTests: XCTestCase {
 
     /// A blur above reads across a strip's core, so the grade's change reaches a strip whose apron holds the
     /// stroke: the ink is looked for over the strip's whole buffer, or the rows beside the stroke differ. A
-    /// second stroke is drawn in the second strip's apron, inside the first strip's core.
+    /// second stroke is drawn in a lower strip's apron, inside the strip above's core and far from the first.
     func testAKernelAboveTheGradeLooksForItsInkOverTheStripsApron() throws {
         let (manager, graded) = try CanvasFixture.gradedStrokeStack(blurAbove: true, blurRadius: 5)
         let plain = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
-        let strips = StripedCompositor.plan(for: plain, budgetBytes: budgetBytes(forStripBufferRows: 12, recipe: plain))
-        XCTAssertGreaterThan(strips.count, 3, "PREMISE: the frame is cut into strips")
-        let second = strips[1]
-        let apron = second.core.minY - second.buffer.minY
-        XCTAssertGreaterThanOrEqual(apron, 4, "PREMISE: the blur's apron holds a stroke two rows wide, two rows clear of the core")
+        let apron = StripedCompositor.apron(of: plain.tree, maskStacks: plain.maskStacks, frameSize: (64, 64))
+        XCTAssertGreaterThanOrEqual(apron, 4, "PREMISE: the blur's apron holds a stroke two rows wide, clear of the core")
+        let bufferRows = 2 * apron + 8
+        let strips = StripedCompositor.plan(for: plain, budgetBytes: budgetBytes(forStripBufferRows: bufferRows, recipe: plain))
+        let lower = try XCTUnwrap(strips.first { $0.core.minY >= 40 && $0.core.minY - $0.buffer.minY >= 4 },
+                                  "PREMISE: a strip far below the first stroke, its apron unclipped: \(strips)")
         let vector = try XCTUnwrap(manager.layers[graded].cels.first?.vector)
         vector.addStroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
                                       color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 2, opacity: 1,
-                                      samples: [VectorSample(x: 4, y: second.core.minY - 3, pressure: 1),
-                                                VectorSample(x: 60, y: second.core.minY - 3, pressure: 1)],
+                                      samples: [VectorSample(x: 4, y: lower.core.minY - 3, pressure: 1),
+                                                VectorSample(x: 60, y: lower.core.minY - 3, pressure: 1)],
                                       composite: .paint))
-        try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "under a blur, a stroke in a strip's apron")
+        try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "under a blur, a stroke in a strip's apron",
+                                                        bufferRows: bufferRows)
     }
 
     /// A stroke down every row reaches every strip: each is composited with the grade, and nothing is lost.
