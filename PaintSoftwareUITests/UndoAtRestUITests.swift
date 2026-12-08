@@ -254,6 +254,10 @@ final class UndoAtRestUITests: PaintUITestCase {
 
         // Liquify: the ring's left side pushed left onto bare paper, undone at rest.
         tool("toolbar.liquifyButton")
+        // Its controls open over the canvas as the select panel does: closed, the tool kept.
+        let liquifyModes = app.segmentedControls["liquifyPanel.modePicker"]
+        if liquifyModes.waitForExistence(timeout: 2) { tool("toolbar.liquifyButton") }
+        XCTAssertTrue(liquifyModes.waitForNonExistence(timeout: 5), "setup: the Liquify controls closed, the band clear")
         let pushed = [Probe(x: left - 0.03, y: Scene.laneY), Probe(x: left - 0.05, y: Scene.laneY)]
         editThenUndoAtRest("liquify", probes: pushed) {
             canvas.coordinate(withNormalizedOffset: at(left + 0.01, Scene.laneY))
