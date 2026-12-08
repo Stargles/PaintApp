@@ -45,8 +45,10 @@ Own simulator: `a5-dec7`, UDID in `~/PaintWork/dec7-a5-evidence/udid` (130F036F-
 - Part 2 compile errors likely only small (type inference): watch `Scene3DGizmo.shapes` tuple labels, the bar's
   `ForEach` with `let`, `Array(zip(...)) + [...]` in Scene3DTouchView.showChrome.
 - `CanvasTouchOwnerLogicTests` row lists churned in part 1 ("new:" rows: 3D view with other panels) and by the rename
-  — read the reported rows, judge, update the expected list. CONFIRMED by run1 (part 1): 7 reds, all in
-  CanvasTouchOwnerLogicTests (row/count tests + testATouchOnAJointDotPosesAndNothingElseActs); 68 passed when I left.
+  — read the reported rows, judge, update the expected list. run1 (part 1) FINISHED: 136 run, 127 passed, 9 failed —
+  7 in CanvasTouchOwnerLogicTests (row/count tests + testATouchOnAJointDotPosesAndNothingElseActs) and 2 in
+  Scene3DSessionUITests (testOrbitCameraToViewDoneDrawsTheNewAngleAndUndoRestoresIt — new, triage it;
+  testTwoFingersTurningRollTheView — the known roll-0 one). CanvasPresentation's Menu test passed.
 - `Scene3DGizmoLogicTests.testARingTurnsTheObjectAsTheFingerSweeps` assumes pitch ±70 puts Y within 0.4 of the line
   of sight; the session tests use a 480×360 canvas and `unit: 1`. `testAJointsRingsTurnItsAnglesAboutTheDrawnAxes`
   assumes `upperArmL` has free side and `lowerArmL` fixed side (MannequinSkeleton limits) — verify.
