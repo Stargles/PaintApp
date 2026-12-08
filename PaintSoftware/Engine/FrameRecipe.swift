@@ -136,6 +136,13 @@ struct FrameRecipe {
                                                 y: (window?.origin.y ?? 0) + rect.minY)))
     }
 
+    /// This recipe with the tree's `hidden` nodes switched off (`RenderNode.hiding`) — the same leaves,
+    /// mask stacks, paper and window.
+    func hiding(_ hidden: Set<UUID>) -> FrameRecipe {
+        FrameRecipe(tree: tree.hiding(hidden), leaves: leaves, maskStacks: maskStacks, frame: frame,
+                    canvasSize: canvasSize, background: background, quality: quality, window: window)
+    }
+
     /// **This recipe restricted to the rows that decide one pixel** — the band a single-pixel read
     /// (the eyedropper) composites instead of the frame.
     ///

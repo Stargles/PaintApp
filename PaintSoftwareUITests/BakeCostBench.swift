@@ -278,6 +278,56 @@ final class BakeCostBench: XCTestCase {
         }
     }
 
+    // MARK: - 1b. A graded frame of the owner's scene (EffectSwitchSettleUITests' shape)
+
+    /// `-uiTestSeedPlainAnimation 5x6`: five vector layers, six frames, one 0.15–0.85 stroke per cel at a
+    /// height of its own; layer 0 graded by HSV Shift at its identity, as the Blend Mode menu leaves it.
+    private func ownersScene(graded: Bool) -> CanvasManager {
+        let size = Self.canvas, layers = 5, frames = 6
+        let manager = CanvasManager()
+        manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
+        manager.canvasSize = size
+        for _ in 0..<layers { _ = manager.addVectorLayer() }
+        let step = min(0.1, 0.6 / CGFloat(layers * frames - 1))
+        let width = size.height * min(1 / 24, step / 2)
+        for layer in 0..<layers {
+            manager.layers[layer].cels = (0..<frames).map { frame in
+                let cel = Cel(id: UUID(), startFrame: frame, frameCount: 1, raster: .empty(size: size), vector: .empty(size: size))
+                let y = 0.2 + step * CGFloat(layer * frames + frame)
+                cel.vector?.addStroke(Self.line([Self.at(0.15, y), Self.at(0.85, y)],
+                                                CodableColor(red: 0, green: 0, blue: 0, alpha: 1), width: width))
+                return cel
+            }
+        }
+        if graded { manager.layers[0].effect = .hsvShift(Effect.HSVShift()) }
+        manager.currentLayerIndex = 0
+        manager.currentFrame = 0
+        return manager
+    }
+
+    func testWhatAGradedFrameOfTheOwnersSceneCosts() throws {
+        for backend in Self.backends {
+            Compositor.backend = backend
+            for graded in [false, true] {
+                let manager = ownersScene(graded: graded)
+                coldCaches()
+                for frame in 0..<3 {
+                    let r = try recipe(manager, frame)
+                    let plan = FrameBaker.stripPlan(for: r, ceiling: CompositorBudget.textureBudgetBytes)
+                    let strips = StripedCompositor.plan(for: r, budgetBytes: plan.budgetBytes)
+                    WalkProbe.reset()
+                    CompositeProbe.begin()
+                    var image: CGImage?
+                    let t = ms { image = FrameBaker.composite(r, ceiling: CompositorBudget.textureBudgetBytes) }
+                    let chunks = CompositeProbe.end().count
+                    say("owners \(graded ? "HSV" : "normal") \(backend)→\(ChunkedCompositor.resolvedBackend(for: r.tree)) "
+                        + "frame \(frame): \(f(t)) ms, strips \(strips.count) keepsWhole \(plan.keepsWholePictures), "
+                        + "chunks \(chunks), walks \(WalkProbe.walks), made \(image != nil)")
+                }
+            }
+        }
+    }
+
     // MARK: - 2. What could be shared, skipped or cut
 
     func testWhatTheFramesShareAndWhatADirtyBandCosts() throws {

@@ -467,6 +467,57 @@ final class StripedCompositeMetalLogicTests: XCTestCase {
                               + "its key every strip is handed strip 0's texture")
     }
 
+    // MARK: - A vector layer's grade, over its ink's rows alone, on the GPU
+
+    /// `StripedCompositeLogicTests.testAVectorLayersGradeIsCompositedOverItsStrokesRowsAndTheFrameIsTheSame`
+    /// on the backend the app ships, against the GPU's whole-frame walk. Two ways in: `.metal` forced, where
+    /// the rest of the frame is the GPU's strips with the graded layer hidden; and `.automatic`, the app's own
+    /// choice, where the rest is a flat stack of plain layers, **streamed on the CPU** (`streamFlatStack`) and
+    /// the stroke's rows are the GPU's — exact, because the two backends agree to the byte for source-over.
+    private func assertTheGradeIsCompositedOverItsInkAloneOnTheGPU(_ manager: CanvasManager,
+                                                                   _ message: String,
+                                                                   file: StaticString = #filePath,
+                                                                   line: UInt = #line) throws {
+        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true), file: file, line: line)
+        XCTAssertEqual(ChunkedCompositor.resolvedBackend(for: recipe.tree), .metal,
+                       "PREMISE: a graded frame goes to the GPU. \(message)", file: file, line: line)
+        let budget = budgetBytes(forStripBufferRows: 12, recipe: recipe)
+        XCTAssertGreaterThan(StripedCompositor.plan(for: recipe, budgetBytes: budget).count, 3,
+                             "PREMISE: the frame is cut into strips. \(message)", file: file, line: line)
+        MaskResolver.clearCache()
+        PixelOps.clearRasterizeCache()
+        guard case .image(let whole) = MetalCompositor.attempt(recipe.resolve()) else {
+            return XCTFail("The GPU declined the whole-frame reference. \(message)", file: file, line: line)
+        }
+        for backend in [CompositorBackend.metal, .automatic] {
+            Compositor.backend = backend
+            MaskResolver.clearCache()
+            PixelOps.clearRasterizeCache()
+            CompositeProbe.begin()
+            let stripped = recipe.composite(budgetBytes: budget)
+            let graded = CompositeProbe.inkGradedRows()
+            CompositeProbe.end()
+            assertPixelsIdentical(stripped, whole, "\(backend): the grade over its ink's rows is the GPU's whole "
+                                  + "frame. \(message)", file: file, line: line)
+            XCTAssertGreaterThan(graded, 0, "\(backend): the stroke's rows are graded. \(message)", file: file, line: line)
+            XCTAssertLessThan(2 * graded, Int(recipe.canvasSize.height),
+                              "\(backend): graded over the stroke's rows, not the frame's: \(graded). \(message)",
+                              file: file, line: line)
+        }
+    }
+
+    func testAVectorLayersGradeIsCompositedOverItsStrokesRowsOnTheGPU() throws {
+        try skipUnlessGPUAvailable()
+        let (manager, _) = try CanvasFixture.gradedStrokeStack()
+        try assertTheGradeIsCompositedOverItsInkAloneOnTheGPU(manager, "at the root")
+    }
+
+    func testAGradeInsideAnIsolatedFolderKeepsTheFoldersBufferOnTheGPU() throws {
+        try skipUnlessGPUAvailable()
+        let (manager, _) = try CanvasFixture.gradedStrokeStack(inFolder: true, blurAbove: true)
+        try assertTheGradeIsCompositedOverItsInkAloneOnTheGPU(manager, "inside an isolated folder, under a blur")
+    }
+
     // MARK: - The GPU was actually used
 
     /// **The load-bearing check on everything above, stated as its own test so it cannot be read out

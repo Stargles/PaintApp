@@ -235,6 +235,41 @@ enum CanvasFixture {
         }
     }
 
+    // MARK: - A grade over one stroke
+
+    /// **The owner's HSV switch in small** (`EffectSwitchSettleUITests`): a vector layer grading through
+    /// its one thin stroke (rows ~18–22 of 64, HSV Shift half way round), over a floor of colour on
+    /// every row and a half-transparent band, under a green block that crosses the stroke. `inFolder`
+    /// puts the band and the graded layer in an isolated folder — TODO 190's scene's shape, where the
+    /// grade is what makes the folder buffer. `blurAbove` adds an adjustment layer whose reach carries
+    /// the grade past the stroke's rows. Returns the graded layer's index.
+    static func gradedStrokeStack(inFolder: Bool = false, blurAbove: Bool = false) throws -> (CanvasManager, graded: Int) {
+        let manager = manager(layerCount: 2)
+        setBakedContent(manager, layerIndex: 0, solidImage(UIColor(red: 0.9, green: 0.3, blue: 0.1, alpha: 1),
+                                                           rect: CGRect(origin: .zero, size: canvasSize)))
+        setBakedContent(manager, layerIndex: 1, solidImage(UIColor(red: 0.1, green: 0.2, blue: 0.9, alpha: 0.6),
+                                                           rect: CGRect(x: 8, y: 4, width: 40, height: 56)))
+        manager.addVectorLayer()
+        let graded = manager.currentLayerIndex
+        let vector = try XCTUnwrap(manager.layers[graded].cels.first?.vector)
+        vector.addStroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
+                                      color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 4, opacity: 1,
+                                      samples: [VectorSample(x: 4, y: 20, pressure: 1), VectorSample(x: 60, y: 20, pressure: 1)],
+                                      composite: .paint))
+        manager.layers[graded].effect = .hsvShift(Effect.HSVShift(hueDegrees: 150))
+        manager.addLayer()
+        setBakedContent(manager, layerIndex: manager.currentLayerIndex,
+                        solidImage(UIColor(red: 0.1, green: 0.9, blue: 0.2, alpha: 0.7), rect: CGRect(x: 30, y: 10, width: 20, height: 40)))
+        if inFolder {
+            let folder = try XCTUnwrap(manager.addFolder(name: "Folder"))
+            manager.layers[1].parentFolderID = folder
+            manager.layers[graded].parentFolderID = folder
+        }
+        if blurAbove { manager.addValueLayer(effect: .blur(Effect.Blur(radius: 2))) }
+        XCTAssertNotNil(manager.layers[graded].layerEffect, "PREMISE: the vector layer grades")
+        return (manager, graded)
+    }
+
     // MARK: - The chunking zoo
 
     /// **Every shape RENDER.md §5 stage 3 names, in one document**: a graded folder at 60% opacity, a

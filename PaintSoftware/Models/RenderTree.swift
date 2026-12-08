@@ -349,6 +349,32 @@ extension RenderNode {
                    effect: nil)
     }
 
+    /// **Whether this node's grade can change a pixel only where its own ink is** — a vector layer's
+    /// effect (EFFECT_BACKDROP.md §2.4): it is mixed back through the layer's own ink (`MaskSource.ink`,
+    /// as `RenderTree.renderNodes` mints it), and masks multiply, so where that ink's alpha is 0 the mix
+    /// is the backdrop exactly on both backends (`mixBack`, `compositeEffectMix`) whatever else the node
+    /// carries. An adjustment layer (a value layer's effect, no ink) or a folder's grade reaches the whole
+    /// of its input and answers false.
+    var gradesOnlyWhereItsInkIs: Bool {
+        guard case .leaf = content, effect != nil else { return false }
+        return masks.contains { $0.isActive && !$0.invert && $0.colours.isEmpty && $0.sources == [.ink(id)] }
+    }
+
+    /// This node with `hidden` switched off wherever they are under it — everything else as it was, the
+    /// effects included, so no container's `needsOwnBuffer` moves and nothing else draws a byte otherwise.
+    func hiding(_ hidden: Set<UUID>) -> RenderNode {
+        let inner: Content
+        switch content {
+        case .leaf:
+            inner = content
+        case .node(let op, let inputs):
+            inner = .node(op: op, inputs: inputs.map { $0.hiding(hidden) })
+        }
+        return RenderNode(id: id, content: inner, opacity: opacity,
+                          isVisible: isVisible && !hidden.contains(id),
+                          blendMode: blendMode, isIsolated: isIsolated, masks: masks, effect: effect)
+    }
+
     /// The node with this `Layer.id` or `LayerFolder.id`, anywhere in `nodes`. Nil when the id names
     /// nothing in the tree, which for a mask source means it contributes no alpha.
     static func find(_ id: UUID, in nodes: [RenderNode]) -> RenderNode? {
@@ -393,6 +419,23 @@ extension RenderNode {
 }
 
 extension Array where Element == RenderNode {
+
+    /// The visible leaves whose grade reaches only their own ink (`gradesOnlyWhereItsInkIs`), in walk
+    /// order — what `StripedCompositor` composites over their ink's rows alone.
+    var leavesGradingOnlyTheirInk: [RenderNode] {
+        flatMap { node -> [RenderNode] in
+            guard node.isVisible else { return [] }
+            switch node.content {
+            case .leaf:
+                return node.gradesOnlyWhereItsInkIs ? [node] : []
+            case .node(_, let inputs):
+                return inputs.flatMap(\.leavesGradingOnlyTheirInk)
+            }
+        }
+    }
+
+    /// Every node with `hidden` switched off (`RenderNode.hiding`).
+    func hiding(_ hidden: Set<UUID>) -> [RenderNode] { map { $0.hiding(hidden) } }
 
     /// **Every leaf a viewer can see, topmost first** — the painter's order read from the top, folders
     /// included. A leaf's own flag gates only itself and a node's gates its whole subtree, so a layer
