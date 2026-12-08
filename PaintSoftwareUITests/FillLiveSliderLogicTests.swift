@@ -124,6 +124,21 @@ final class FillLiveSliderLogicTests: XCTestCase {
         XCTAssertEqual(cancelled.heldHostLayerIndices, [], "cancelled: nothing to draw")
     }
 
+    /// **A fill on the active layer moves no cut** (Dec 8: playcheck's fill and the tool sweep). The active
+    /// host draws the fill's preview over its own ink, so the pair cut around the active layer at rest is still
+    /// the picture: nothing besides the active is named (`SandwichKey.drawnByHosts` is unchanged, so no new
+    /// pair is minted beside the fill's render), and the active leaf stays in the picture rather than being
+    /// drawn over the layers above it.
+    @MainActor
+    func testAFillOnTheActiveLayerMovesNoCut() throws {
+        let manager = adjustableFill()
+        XCTAssertEqual(manager.currentLayerIndex, 1, "PREMISE: the fill is on the active layer")
+        XCTAssertEqual(manager.heldHostLayerIndices, [1], "PREMISE: its host draws it")
+        XCTAssertEqual(manager.liveHostsBesidesTheActive(), [], "no host besides the active one: the cut stays where it was")
+        XCTAssertEqual(manager.leavesLeftOutOfThePicture(run: [1]), [],
+                       "the active layer stays in the picture, under the layers above it")
+    }
+
     // MARK: - One render in flight, the newest next (TODO (179))
 
     /// Spins the main run loop until `done` holds, up to ten seconds — a landing is a hop back to main,

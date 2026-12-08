@@ -150,10 +150,16 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertTrue(openFillPanel(app))
         app.buttons["toolbar.fillButton"].tap()
         let fillPoint = onHost(paper, 0.5, OwnersScene.row(layer: 0, frame: 3) + OwnersScene.rowStep / 2)
+        let pairsBeforeTheFill = Int(readField(app, "rebuilds:")) ?? -1
         canvas.coordinate(withNormalizedOffset: fillPoint).tap()
         XCTAssertTrue(waitUntil(canvas, fillPoint, isInk, timeout: 20),
                       "the fill landed where it was tapped (read \(String(describing: rgbaPixel(of: canvas, at: fillPoint))) "
                       + "at \(fillPoint) of a host \(canvas.frame), paper \(paper))")
+        // Dec 8: a fill on the active layer is drawn by the active host — it mints no new live pair beside its
+        // own render (the tool sweep's fill drew the active layer over the layers above it, and the pair's strip
+        // was granted 190 MiB past the budget here).
+        XCTAssertEqual(Int(readField(app, "rebuilds:")) ?? -1, pairsBeforeTheFill,
+                       "a fill on the active layer mints no live pair — rebuilds \(pairsBeforeTheFill) -> \(readField(app, "rebuilds:"))")
         phase(app, "fill")
 
         let undo = app.buttons["sideToolbar.undoButton"]

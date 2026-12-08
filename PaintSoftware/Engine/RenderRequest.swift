@@ -1038,9 +1038,17 @@ extension CanvasManager {
     /// host drawing what no cel holds yet (`heldHostLayerIndices`, TODO (160), (157)).
     /// What `liveHostRun` cuts around beside the active layer, and what `SandwichKey.drawnByHosts`
     /// carries, so a pair minted for one cut is never taken for another's.
+    ///
+    /// **An adjustable fill on the active layer is not one of them** (Dec 8, playcheck and the tool sweep). A fill
+    /// adds its preview over its layer's committed ink and takes nothing from it, so the active layer's picture,
+    /// left where it is, stays true, and the active host draws the preview whichever way the pair is cut. Named
+    /// here, it moved the cut on every fill tap: a new pair was minted beside the fill's own render (a 190 MiB
+    /// strip past the budget on the iPad 9's scene), and where an effect sits above, the whole active layer was
+    /// left out of the picture and drawn over the layers above it, ungraded, for as long as the fill was up.
     @MainActor
     func liveHostsBesidesTheActive(atFrame frame: Int? = nil, walk: RenderWalk? = nil) -> [Int] {
-        Set(onTopStreamLayerIndices(atFrame: frame, walk: walk)).union(heldHostLayerIndices).sorted()
+        Set(onTopStreamLayerIndices(atFrame: frame, walk: walk))
+            .union(heldHostLayerIndices(countingAFillOnTheActiveLayer: false)).sorted()
     }
 
     /// **The layers whose hosts draw what the document does not hold yet** — every part of a lasso's
@@ -1052,10 +1060,18 @@ extension CanvasManager {
     /// effect's box holds no pixels — the composite itself moves under those — so none of the three
     /// names a host.
     @MainActor
-    var heldHostLayerIndices: [Int] {
+    var heldHostLayerIndices: [Int] { heldHostLayerIndices(countingAFillOnTheActiveLayer: true) }
+
+    /// `heldHostLayerIndices`, leaving out an adjustable fill's layer when that is the active layer and
+    /// nothing else holds it — what a cut makes room for (`liveHostsBesidesTheActive`).
+    @MainActor
+    private func heldHostLayerIndices(countingAFillOnTheActiveLayer countsTheFill: Bool) -> [Int] {
         var ids = vectorFloat?.parts.filter(\.isShown).map(\.layerID) ?? []
         if let piece = floatingPiece, piece.kind == .move { ids.append(piece.sourceLayerID) }
-        ids += liveEdit?.hostLayerIDs ?? []
+        if countsTheFill || liveFill.map({ fill in !layers.indices.contains(currentLayerIndex)
+            || layers[currentLayerIndex].id != fill.layerID }) ?? true {
+            ids += liveEdit?.hostLayerIDs ?? []
+        }
         // A selected figure's free view, drawn by its host at its place in the stack (FIGURE_3D.md §4.1).
         if let shown = scene3DShown { ids.append(shown.layerID) }
         return ids.compactMap { id in layers.firstIndex { $0.id == id } }

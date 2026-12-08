@@ -670,6 +670,7 @@
 		B4E50890A2085E44C76DF22E /* RapidUndoSurfaceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6594C719B4E50890A2085E44 /* RapidUndoSurfaceUITests.swift */; };
 		6B3805B4CA2970659F4EB5C7 /* PlaycheckGateUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A65513C6B3805B4CA297065 /* PlaycheckGateUITests.swift */; };
 		3E97C7F7A3D9EA2CBDB91EDD /* EffectSwitchSettleUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40972972CC89BECDBF1DD3FE /* EffectSwitchSettleUITests.swift */; };
+		A737130D17981BEF2A60BD9A /* FillOnTheOwnersSceneUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E219628AE3D8B7B9554A53B /* FillOnTheOwnersSceneUITests.swift */; };
 		DF6DEEA03A2579684D8C07D3 /* HideSceneUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746772C0152848C0AB6CD0A1 /* HideSceneUITests.swift */; };
 		A52BB572909940D99C11D5BB /* ToolSceneUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A03EA521EB5484297816291 /* ToolSceneUITestCase.swift */; };
 		54B8665081E549B8A3302C4F /* FirstFiveMinutesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0581A4C63A71443491E846E0 /* FirstFiveMinutesUITests.swift */; };
@@ -1580,6 +1581,7 @@
 		6594C719B4E50890A2085E44 /* RapidUndoSurfaceUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RapidUndoSurfaceUITests.swift; sourceTree = "<group>"; };
 		7A65513C6B3805B4CA297065 /* PlaycheckGateUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaycheckGateUITests.swift; sourceTree = "<group>"; };
 		40972972CC89BECDBF1DD3FE /* EffectSwitchSettleUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EffectSwitchSettleUITests.swift; sourceTree = "<group>"; };
+		1E219628AE3D8B7B9554A53B /* FillOnTheOwnersSceneUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FillOnTheOwnersSceneUITests.swift; sourceTree = "<group>"; };
 		746772C0152848C0AB6CD0A1 /* HideSceneUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HideSceneUITests.swift; sourceTree = "<group>"; };
 		0A03EA521EB5484297816291 /* ToolSceneUITestCase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ToolSceneUITestCase.swift; sourceTree = "<group>"; };
 		0581A4C63A71443491E846E0 /* FirstFiveMinutesUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FirstFiveMinutesUITests.swift; sourceTree = "<group>"; };
@@ -1924,6 +1926,7 @@
 				6594C719B4E50890A2085E44 /* RapidUndoSurfaceUITests.swift */,
 				7A65513C6B3805B4CA297065 /* PlaycheckGateUITests.swift */,
 				40972972CC89BECDBF1DD3FE /* EffectSwitchSettleUITests.swift */,
+				1E219628AE3D8B7B9554A53B /* FillOnTheOwnersSceneUITests.swift */,
 				746772C0152848C0AB6CD0A1 /* HideSceneUITests.swift */,
 				0A03EA521EB5484297816291 /* ToolSceneUITestCase.swift */,
 				0581A4C63A71443491E846E0 /* FirstFiveMinutesUITests.swift */,
@@ -3099,6 +3102,7 @@
 				B4E50890A2085E44C76DF22E /* RapidUndoSurfaceUITests.swift in Sources */,
 				6B3805B4CA2970659F4EB5C7 /* PlaycheckGateUITests.swift in Sources */,
 				3E97C7F7A3D9EA2CBDB91EDD /* EffectSwitchSettleUITests.swift in Sources */,
+				A737130D17981BEF2A60BD9A /* FillOnTheOwnersSceneUITests.swift in Sources */,
 				DF6DEEA03A2579684D8C07D3 /* HideSceneUITests.swift in Sources */,
 				A52BB572909940D99C11D5BB /* ToolSceneUITestCase.swift in Sources */,
 				54B8665081E549B8A3302C4F /* FirstFiveMinutesUITests.swift in Sources */,
