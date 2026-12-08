@@ -218,6 +218,13 @@ def hook(d):
         if tool == "Agent" and ti.get("subagent_type") in ("Explore", "web-fetch", "Plan", "claude-code-guide",
                                                            "statusline-setup"):
             return
+        brief = (ti.get("prompt") or "") + " " + (ti.get("background") or "")
+        low = [int(n) for n in re.findall(r"(\d{3})\s*k\b[^.\n]{0,40}context|context[^.\n]{0,40}?(\d{3})\s*k\b", brief)
+               for n in (n if isinstance(n, tuple) else (n,)) if n and int(n) < 350]
+        if low:
+            # Owner, Dec 4 (global CLAUDE.md): hand off past ~350k, up to 400k. Dec 8: a brief said ~300k.
+            deny(f"orchestrator-counters: the brief sets a context hand-off at {low[0]}k; the owner's rule is ~350-400k "
+                 "(global CLAUDE.md). Fix the number and resend.")
         text, proj, age = projection()
         if age > 900:
             deny(f"orchestrator-counters: no get_usage reading in the last 15 min ({text}). Take one first.")
