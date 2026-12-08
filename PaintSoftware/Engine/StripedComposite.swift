@@ -120,100 +120,47 @@ enum StripedCompositor {
     /// Carried across `PixelOps.parallelMap` with the job.
     @TaskLocal static var keepsWholePictures = true
 
-    private static func compositeStrips(_ recipe: FrameRecipe, budgetBytes: Int,
-                                        cuttingGradesToTheirInk: Bool = true) -> CGImage? {
+    private static func compositeStrips(_ recipe: FrameRecipe, budgetBytes: Int) -> CGImage? {
         guard recipe.canvasSize.width > 0, recipe.canvasSize.height > 0 else { return nil }
         let strips = plan(for: recipe, budgetBytes: budgetBytes)
         guard strips.count > 1 else {
             return ChunkedCompositor.composite(recipe, budgetBytes: budgetBytes)
         }
-        guard cuttingGradesToTheirInk, let graded = GradedRows(recipe, strips: strips) else {
-            if let streamed = streamFlatStack(recipe) { return streamed }
-            return assemble(strips, of: recipe, budgetBytes: budgetBytes)
-        }
-        // Everything but the grades' rows, with those grades hidden: there they change no pixel.
-        let rest = graded.recipeWithoutTheGrades
-        let bands = { graded.drawBands(budgetBytes: budgetBytes) }
-        if let streamed = streamFlatStack(rest, finishing: bands) { return streamed }
-        return assemble(strips, of: rest, budgetBytes: budgetBytes, finishing: bands)
+        if let streamed = streamFlatStack(recipe) { return streamed }
+        return assemble(strips, of: recipe, budgetBytes: budgetBytes)
     }
 
-    // MARK: - A grade over its own ink's rows only
+    // MARK: - A grade only in the strips its ink reaches
 
-    /// **A vector layer's grade composited over the rows its ink covers, and nowhere else** — PERFORMANCE
-    /// §39.3 win 5. Such a grade is mixed back through its own ink (`RenderNode.gradesOnlyWhereItsInkIs`),
-    /// so off that ink the frame is the frame with the layer hidden — the same bytes, since the mix at no
-    /// coverage is the backdrop on both backends and hiding keeps every container's buffer as it was. A
-    /// grade still costs the whole frame otherwise: on the owner's scene (5000², five layers, HSV Shift on
-    /// one whose ink is one stroke, ~1 % of the rows) a graded frame took 3.2–5.7 s against 0.2–0.6 s
-    /// ungraded (MEASURED, Release simulator, `BakeCostBench`), and switching the effect re-baked every
-    /// frame past the install gate's 30 s (`EffectSwitchSettleUITests`).
+    /// **A strip with none of a graded vector layer's ink is composited with that layer hidden** — PERFORMANCE
+    /// §39.3 win 5. Such a grade is mixed back through the layer's own ink (`RenderNode.gradesOnlyWhereItsInkIs`),
+    /// so where that ink's alpha is 0 the mix is the backdrop on both backends, and hiding the layer there is
+    /// the same bytes — hidden rather than removed, so no container's buffer moves. Read over the strip's
+    /// whole buffer, apron included, so a kernel above reading across the core sees what it would have.
+    /// Before, every strip of a graded frame walked the grade and its mask: on the owner's scene (5000², five
+    /// layers, HSV Shift on one whose ink is one stroke, ~1 % of the rows) a graded frame took 3.2–5.7 s on the
+    /// GPU against 0.2–0.6 s ungraded (MEASURED, Release simulator, `BakeCostBench`), and switching the effect
+    /// re-baked every frame past the install gate's 30 s (`EffectSwitchSettleUITests`).
     ///
-    /// The rows are read from the leaf's own picture, a strip of the plan at a time — the same band of it
-    /// the strip's mask would resolve (`MaskResolver`'s `.ink` source is that picture's alpha), so it holds
-    /// nothing a strip does not. Each run is grown by the tree's apron, since an effect above may read
-    /// across it, and composited whole (the tree as it is, over that window) onto the rest with `.copy`.
-    /// Not taken when the runs reach half the frame: there the rest is the cost.
-    struct GradedRows {
-        let recipe: FrameRecipe
-        let recipeWithoutTheGrades: FrameRecipe
-        /// Each run's core (the rows it writes) and its buffer (grown by the apron again, as a strip's).
-        let bands: [PlannedStrip]
-
-        init?(_ recipe: FrameRecipe, strips: [PlannedStrip]) {
-            let graded = recipe.tree.leavesGradingOnlyTheirInk
-            guard !graded.isEmpty else { return nil }
-            let indices = Set(graded.compactMap { node -> Int? in
-                guard case .leaf(let index) = node.content else { return nil }
-                return index
-            })
-            var inked = IndexSet()
-            for strip in strips {
-                let window = recipe.windowed(to: strip.core)
-                let resolved = FrameRecipe.resolveSources(window.leaves, canvasSize: window.canvasSize,
-                                                          quality: window.quality, subset: indices, window: window.window)
-                guard !resolved.failed else { return nil }
-                for index in indices {
-                    guard let image = resolved.sources[index]?.image else { continue }
-                    guard let runs = CoreGraphicsCompositor.rowsHoldingAlpha(image) else { return nil }
-                    for run in runs { inked.insert(integersIn: (run.lowerBound + Int(strip.core.minY))..<(run.upperBound + Int(strip.core.minY))) }
-                }
-            }
-            let frame = CGRect(origin: .zero, size: recipe.canvasSize)
-            let rows = Int(recipe.canvasSize.height.rounded())
-            let apron = StripedCompositor.apron(of: recipe.tree, maskStacks: recipe.maskStacks,
-                                                frameSize: (Int((recipe.window?.frameSize ?? recipe.canvasSize).width.rounded()),
-                                                            Int((recipe.window?.frameSize ?? recipe.canvasSize).height.rounded())))
-            var reached = IndexSet()
-            for run in inked.rangeView {
-                reached.insert(integersIn: max(0, run.lowerBound - apron)..<min(rows, run.upperBound + apron))
-            }
-            guard 2 * reached.count <= rows else { return nil }
-            self.recipe = recipe
-            recipeWithoutTheGrades = recipe.hiding(Set(graded.map(\.id)))
-            bands = reached.rangeView.map { run in
-                let core = CGRect(x: 0, y: CGFloat(run.lowerBound), width: recipe.canvasSize.width,
-                                  height: CGFloat(run.count))
-                return PlannedStrip(core: core, buffer: core.insetBy(dx: 0, dy: CGFloat(-apron)).intersection(frame))
-            }
+    /// The ink is the leaf's own source over this buffer — what the strip's composite resolves for it and
+    /// its `.ink` mask reads (`MaskResolver`), inside the frame's own room, so the check asks for nothing a
+    /// strip would not. A strip the ink reaches is composited whole, as before; one the check cannot read
+    /// is too.
+    static func hidingGradesWithNoInkIn(_ strip: FrameRecipe) -> FrameRecipe {
+        let graded = strip.tree.leavesGradingOnlyTheirInk.compactMap { node -> (id: UUID, index: Int)? in
+            guard case .leaf(let index) = node.content else { return nil }
+            return (node.id, index)
         }
-
-        /// Each band, composited from the whole tree over its buffer and drawn over its core — into the
-        /// frame being drawn. False when one declines: half a frame is not a frame.
-        func drawBands(budgetBytes: Int) -> Bool {
-            for band in bands {
-                // SCHEDULER.md rules 3 and 4 between bands, as between strips.
-                if JobClass.current == .later, !Scheduler.shared.parkWhileOutranked() { return false }
-                if JobContext.current?.token.isCancelled == true { return false }
-                let drawn = autoreleasepool {
-                    StripedCompositor.compositeStrips(recipe.windowed(to: band.buffer), budgetBytes: budgetBytes,
-                                                      cuttingGradesToTheirInk: false)
-                        .map { StripedCompositor.draw($0, of: band) } ?? false
-                }
-                guard drawn else { return false }
-            }
-            return true
+        guard !graded.isEmpty else { return strip }
+        let resolved = FrameRecipe.resolveSources(strip.leaves, canvasSize: strip.canvasSize, quality: strip.quality,
+                                                  subset: Set(graded.map(\.index)), window: strip.window)
+        guard !resolved.failed else { return strip }
+        let inkless = graded.filter { leaf in
+            // No source is no cel on this frame: no ink at all.
+            guard let image = resolved.sources[leaf.index]?.image else { return true }
+            return CoreGraphicsCompositor.holdsAlpha(image) == false
         }
+        return inkless.isEmpty ? strip : strip.hiding(Set(inkless.map(\.id)))
     }
 
     // MARK: - The flat stack, streamed
@@ -241,10 +188,9 @@ enum StripedCompositor {
     /// test state, restored in `tearDown`.
     nonisolated(unsafe) static var streamsFlatStacks = true
 
-    static func streamFlatStack(_ recipe: FrameRecipe, finishing: (() -> Bool)? = nil) -> CGImage? {
+    static func streamFlatStack(_ recipe: FrameRecipe) -> CGImage? {
         guard streamsFlatStacks, recipe.window == nil, Compositor.backend != .metal else { return nil }
-        // A hidden leaf draws nothing whatever it carries — a grade hidden over the rows its ink misses.
-        for node in recipe.tree where node.isVisible {
+        for node in recipe.tree {
             guard case .leaf = node.content, node.effect == nil, node.masks.isEmpty,
                   node.blendMode == .normal else { return nil }
         }
@@ -266,7 +212,7 @@ enum StripedCompositor {
         let batch = min(3, coldLeaves, max(1, room / leafBytes - 1))
         return MemoryBudget.shared.withPeak(leafBytes * (1 + batch)) { admitted -> CGImage? in
             guard admitted else { return nil }
-            return streamFlatStack(recipe, frame: frame, leafBytes: leafBytes, finishing: finishing)
+            return streamFlatStack(recipe, frame: frame, leafBytes: leafBytes)
         }
     }
 
@@ -287,8 +233,7 @@ enum StripedCompositor {
             && cel.pose == nil && (cel.vector?.hasStandingPicture ?? false)
     }
 
-    private static func streamFlatStack(_ recipe: FrameRecipe, frame: CGRect, leafBytes: Int,
-                                        finishing: (() -> Bool)?) -> CGImage? {
+    private static func streamFlatStack(_ recipe: FrameRecipe, frame: CGRect, leafBytes: Int) -> CGImage? {
         // The frame's own picture and the leaves' are drawn from the peak admitted above.
         var declined = false
         let image = PixelOps.drawImage(size: frame.size) { _ in
@@ -334,7 +279,6 @@ enum StripedCompositor {
                         }
                     }
                 }
-                if !declined, let finishing, !finishing() { declined = true }
                 return !declined
             }
         return declined ? nil : image?.cgImage
@@ -482,7 +426,7 @@ enum StripedCompositor {
     /// `UIImage`, and a pool that only drained at the end of the loop would put every strip back on
     /// the heap that this shape exists to keep them off.
     private static func assemble(_ strips: [PlannedStrip], of recipe: FrameRecipe,
-                                 budgetBytes: Int, finishing: (() -> Bool)? = nil) -> CGImage? {
+                                 budgetBytes: Int) -> CGImage? {
         let frame = CGRect(origin: .zero, size: recipe.canvasSize)
         // A strip that declines is a frame that declines — half a frame is not a frame — and the
         // renderer's closure has no way to say so, so the failure is carried out in a flag and the
@@ -498,29 +442,27 @@ enum StripedCompositor {
                     // Rule 4: a bake made stale while it waited stops here (`FrameBaker.cancelStaleBake`).
                     if JobContext.current?.token.isCancelled == true { declined = true; break }
                     autoreleasepool {
-                        guard let composited = ChunkedCompositor.composite(recipe.windowed(to: strip.buffer),
-                                                                           budgetBytes: budgetBytes),
-                              draw(composited, of: strip) else {
+                        guard let composited = ChunkedCompositor.composite(
+                            hidingGradesWithNoInkIn(recipe.windowed(to: strip.buffer)), budgetBytes: budgetBytes) else {
                             declined = true
                             return
                         }
+                        // The apron is context, never output: it is composited so the core's kernels
+                        // have real pixels to read, and then it is thrown away. Cropping in the
+                        // strip's own coordinates, which is the core offset by the buffer's origin.
+                        let inset = CGRect(x: 0, y: strip.core.minY - strip.buffer.minY,
+                                           width: strip.core.width, height: strip.core.height)
+                        guard let core = crop(composited, to: inset) else {
+                            declined = true
+                            return
+                        }
+                        UIImage(cgImage: core, scale: 1, orientation: .up)
+                            .draw(in: strip.core, blendMode: .copy, alpha: 1)
                     }
                 }
-                if !declined, let finishing, !finishing() { declined = true }
                 return !declined
             }
         return declined ? nil : image?.cgImage
-    }
-
-    /// A strip's composite, drawn over its core in the frame being drawn. **The apron is context, never
-    /// output**: it is composited so the core's kernels have real pixels to read, and then thrown away —
-    /// cropped in the strip's own coordinates, which is the core offset by the buffer's origin.
-    private static func draw(_ composited: CGImage, of strip: PlannedStrip) -> Bool {
-        let inset = CGRect(x: 0, y: strip.core.minY - strip.buffer.minY,
-                           width: strip.core.width, height: strip.core.height)
-        guard let core = crop(composited, to: inset) else { return false }
-        UIImage(cgImage: core, scale: 1, orientation: .up).draw(in: strip.core, blendMode: .copy, alpha: 1)
-        return true
     }
 
     /// `CGImage.cropping(to:)` with the rounding stated rather than inherited.

@@ -922,23 +922,23 @@ final class StripedCompositeLogicTests: XCTestCase {
         XCTAssertGreaterThan(strips, 1, "The fixture must actually cut")
     }
 
-    // MARK: - A vector layer's grade, over its ink's rows alone (PERFORMANCE §39.3 win 5)
+    // MARK: - A vector layer's grade, only in the strips its ink reaches (PERFORMANCE §39.3 win 5)
 
-    /// **The owner's HSV switch, in small: the grade is composited over the rows its stroke covers and
-    /// the frame is the same picture, byte for byte.** A vector layer's grade is mixed back through its
-    /// own ink, so off that ink the frame is the frame with the layer hidden; `StripedCompositor.GradedRows`
-    /// composites the rest that way and the whole tree over the stroke's rows only. Before, every strip of
-    /// a graded 5000² frame walked the grade and its mask whole — 3.2–5.7 s a frame against 0.2–0.6 s
-    /// ungraded — and switching a layer to HSV missed the install gate's 30 s (`EffectSwitchSettleUITests`).
-    /// Returns the rows composited with the grade in the tree (`CompositeProbe.inkGradedRows`).
+    /// **The owner's HSV switch, in small: the grade is composited only in the strips its stroke reaches and
+    /// the frame is the same picture, byte for byte.** A vector layer's grade is mixed back through its own
+    /// ink, so a strip holding none of it is the strip with the layer hidden
+    /// (`StripedCompositor.hidingGradesWithNoInkIn`). Before, every strip of a graded 5000² frame walked the
+    /// grade and its mask — 3.2–5.7 s a frame against 0.2–0.6 s ungraded — and switching a layer to HSV missed
+    /// the install gate's 30 s (`EffectSwitchSettleUITests`). Returns the rows composited with the grade in the
+    /// tree (`CompositeProbe.inkGradedRows`) and the frame's.
     @discardableResult
-    private func assertTheGradeIsCompositedOverItsInkAlone(_ manager: CanvasManager, _ message: String,
-                                                           file: StaticString = #filePath, line: UInt = #line) throws -> Int {
+    private func assertTheStripedGradeIsTheWholeFramesPicture(_ manager: CanvasManager, _ message: String,
+                                                              file: StaticString = #filePath,
+                                                              line: UInt = #line) throws -> (graded: Int, rows: Int) {
         let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true), file: file, line: line)
         let budget = budgetBytes(forStripBufferRows: 12, recipe: recipe)
         let strips = StripedCompositor.plan(for: recipe, budgetBytes: budget)
         XCTAssertGreaterThan(strips.count, 3, "PREMISE: the frame is cut into strips. \(message)", file: file, line: line)
-        let rows = Int(recipe.canvasSize.height)
 
         MaskResolver.clearCache()
         PixelOps.clearRasterizeCache()
@@ -950,48 +950,53 @@ final class StripedCompositeLogicTests: XCTestCase {
         let graded = CompositeProbe.inkGradedRows()
         CompositeProbe.end()
 
-        assertPixelsIdentical(stripped, whole, "the grade over its ink's rows is the whole frame's picture. \(message)",
-                              file: file, line: line)
-        XCTAssertGreaterThan(graded, 0, "the stroke's rows are composited with the grade. \(message)", file: file, line: line)
-        XCTAssertLessThan(2 * graded, rows,
-                          "a grade through a stroke is composited over the stroke's rows, not the frame's \(rows): "
-                          + "\(graded) graded rows. \(message)", file: file, line: line)
-        return graded
+        assertPixelsIdentical(stripped, whole, "the grade in the strips its ink reaches is the whole frame's picture. "
+                              + message, file: file, line: line)
+        XCTAssertGreaterThan(graded, 0, "the stroke's strips are composited with the grade. \(message)", file: file, line: line)
+        return (graded, Int(recipe.canvasSize.height))
     }
 
-    func testAVectorLayersGradeIsCompositedOverItsStrokesRowsAndTheFrameIsTheSame() throws {
+    /// The stroke reaches one or two of the strips: the others are composited without the grade.
+    private func assertTheGradeIsCompositedOnlyWhereItsInkIs(_ manager: CanvasManager, _ message: String,
+                                                             file: StaticString = #filePath, line: UInt = #line) throws {
+        let (graded, rows) = try assertTheStripedGradeIsTheWholeFramesPicture(manager, message, file: file, line: line)
+        print("STRIPEDGRADE | \(message): \(graded) of \(rows) rows graded")
+        XCTAssertLessThan(graded, rows, "a grade through a stroke is composited in the stroke's strips, not over the "
+                          + "frame's \(rows) rows: \(graded) graded rows. \(message)", file: file, line: line)
+    }
+
+    func testAVectorLayersGradeIsCompositedOnlyInItsStrokesStripsAndTheFrameIsTheSame() throws {
         let (manager, _) = try CanvasFixture.gradedStrokeStack()
-        try assertTheGradeIsCompositedOverItsInkAlone(manager, "at the root")
+        try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "at the root")
     }
 
     /// The isolated folder buffers *because* of the grade (`enclosesABlend`); hidden, not removed, the
-    /// graded layer keeps that buffer, so the rest is drawn exactly as the whole frame draws it.
+    /// graded layer keeps that buffer, so a strip without its ink is drawn exactly as the whole frame draws it.
     func testAGradeInsideAnIsolatedFolderKeepsTheFoldersBufferOffItsInk() throws {
         let (manager, _) = try CanvasFixture.gradedStrokeStack(inFolder: true)
-        try assertTheGradeIsCompositedOverItsInkAlone(manager, "inside an isolated folder")
+        try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "inside an isolated folder")
     }
 
-    /// A blur above reads across the stroke's rows, so the grade's change reaches past them by the
-    /// blur's reach: the rows are grown by the tree's apron, or the frame's rows beside the stroke differ.
-    func testAKernelAboveTheGradeWidensItsRowsByTheApron() throws {
+    /// A blur above reads across a strip's core, so the grade's change reaches a strip whose apron holds the
+    /// stroke: the ink is looked for over the strip's whole buffer, or the rows beside the stroke differ.
+    func testAKernelAboveTheGradeLooksForItsInkOverTheStripsApron() throws {
         let (manager, _) = try CanvasFixture.gradedStrokeStack(blurAbove: true)
         let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
         XCTAssertGreaterThan(StripedCompositor.apron(of: recipe.tree, maskStacks: recipe.maskStacks, frameSize: (64, 64)), 0,
                              "PREMISE: the blur has an apron")
-        try assertTheGradeIsCompositedOverItsInkAlone(manager, "under a blur")
+        try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "under a blur")
     }
 
-    /// A stroke reaching most of the frame's rows leaves nothing to save: the frame is walked whole.
-    func testAGradeWhoseInkCoversMostRowsIsCompositedWhole() throws {
+    /// A stroke down every row reaches every strip: each is composited with the grade, and nothing is lost.
+    func testAGradeWhoseInkReachesEveryStripIsCompositedInEveryStrip() throws {
         let (manager, graded) = try CanvasFixture.gradedStrokeStack()
         let vector = try XCTUnwrap(manager.layers[graded].cels.first?.vector)
         vector.addStroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
                                       color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 4, opacity: 1,
-                                      samples: [VectorSample(x: 32, y: 2, pressure: 1), VectorSample(x: 32, y: 62, pressure: 1)],
+                                      samples: [VectorSample(x: 32, y: 0, pressure: 1), VectorSample(x: 32, y: 64, pressure: 1)],
                                       composite: .paint))
-        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
-        let strips = StripedCompositor.plan(for: recipe, budgetBytes: budgetBytes(forStripBufferRows: 12, recipe: recipe))
-        XCTAssertNil(StripedCompositor.GradedRows(recipe, strips: strips), "ink on most rows is not cut out")
+        let (gradedRows, rows) = try assertTheStripedGradeIsTheWholeFramesPicture(manager, "ink on every row")
+        XCTAssertGreaterThanOrEqual(gradedRows, rows, "every strip holds the stroke, so every strip is graded")
     }
 
     // MARK: - Fixtures

@@ -259,8 +259,8 @@ enum CompositeProbe {
     }
 
     /// **How many rows were composited with an ink-bounded grade in the tree** since `begin()` — the
-    /// frame's height for every strip of a graded frame walked whole, the ink's rows (and their apron) once
-    /// `StripedCompositor.GradedRows` cuts them out.
+    /// frame's height (and the aprons) for a graded frame walked whole, only the strips its ink reaches once
+    /// `StripedCompositor.hidingGradesWithNoInkIn` hides it in the others.
     static func inkGradedRows() -> Int {
         lock.lock(); defer { lock.unlock() }
         return inkGradedRowCount
@@ -1378,24 +1378,18 @@ enum CoreGraphicsCompositor {
         return drawn ? alpha : nil
     }
 
-    /// **The rows of `image` holding any alpha**, as runs top-down — read exactly as `premultipliedAlpha`
-    /// reads it, so a row is listed if and only if a mask resolved from this image covers some of it. Keeps
-    /// no alpha plane: the band is all it holds. What `StripedCompositor` cuts an ink-bounded grade's rows by.
-    static func rowsHoldingAlpha(_ image: CGImage) -> [Range<Int>]? {
+    /// **Whether any pixel of `image` holds alpha** — read exactly as `premultipliedAlpha` reads it, so true
+    /// if and only if a mask resolved from this image covers some of it. Keeps no alpha plane: the band is all
+    /// it holds. Nil when the image cannot be read. What `StripedCompositor` hides an ink-bounded grade by.
+    static func holdsAlpha(_ image: CGImage) -> Bool? {
         let width = image.width, height = image.height
         guard width > 0, height > 0 else { return nil }
-        var runs: [Range<Int>] = []
-        let read = readAlphaBands(image, width: width, height: height, at: nil) { top, rows, bytes in
-            for row in 0..<rows {
-                var any: UInt8 = 0
-                for pixel in (row * width)..<((row + 1) * width) { any |= bytes[pixel * 4 + 3] }
-                guard any != 0 else { continue }
-                let y = top + row
-                if let last = runs.last, last.upperBound == y { runs[runs.count - 1] = last.lowerBound..<(y + 1) }
-                else { runs.append(y..<(y + 1)) }
-            }
+        var any: UInt8 = 0
+        let read = readAlphaBands(image, width: width, height: height, at: nil) { _, rows, bytes in
+            guard any == 0 else { return }
+            for pixel in 0..<(rows * width) { any |= bytes[pixel * 4 + 3] }
         }
-        return read ? runs : nil
+        return read ? any != 0 : nil
     }
 
     /// `image` drawn a band of whole rows at a time into one `alphaBandBytes` RGBA buffer — `body` gets each
