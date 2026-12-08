@@ -270,14 +270,17 @@ final class LivePairRepairLogicTests: XCTestCase {
     /// cache are keyed on a buffer's size and must carry the window (RENDER §3.8): collided, the second repair would
     /// be handed the first window's coverage of the graded layer's ink, or its textures of the layers no edit reached.
     /// On the owner's shape, so a mask stack (layer 1's ink) and unchanged leaves above the edit are both in the
-    /// window: the first window crosses layer 1's ink, the second crosses layer 3's and none of layer 1's.
+    /// window: the first window crosses layer 1's ink, the second crosses layer 3's and none of layer 1's, over the
+    /// drawing's ink in both.
     func testTwoRepairsOfEqualWindowsInTwoPlacesAreEachTheirOwn() throws {
         try forEachBackend { backend in
             let owner = try ownersShape()
             let s = owner.scene
             let left = VectorElement.stroke(stroke(from: CGPoint(x: 40, y: 95), to: CGPoint(x: 120, y: 105)))
             let right = VectorElement.stroke(stroke(from: CGPoint(x: 300, y: 215), to: CGPoint(x: 380, y: 225)))
-            s.edit(0) { $0 + [left, right] }
+            // The drawing stays under the second window too, so a coverage from the first would grade pixels there.
+            let post = VectorElement.stroke(stroke(from: CGPoint(x: 340, y: 150), to: CGPoint(x: 345, y: 300), width: 30))
+            s.edit(0) { $0 + [post, left, right] }
             var recipe = try XCTUnwrap(owner.recipe())
             XCTAssertFalse(recipe.maskStacks.isEmpty, "PREMISE: the graded layer's ink is a mask stack")
             var pictures = try XCTUnwrap(recipe.compositeBands())
