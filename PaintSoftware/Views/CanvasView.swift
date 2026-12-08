@@ -5383,8 +5383,9 @@ struct CanvasView: UIViewRepresentable {
 
         // MARK: - Gestures
 
-        /// How often the fingers' own gesture has moved the view, and how often it was refused — what the
-        /// flight recorder reads to say the canvas stopped following a hand (`CanvasTouchAudit`).
+        /// How often the fingers' own gesture has moved the view — the canvas, or the selected 3D figure's free view
+        /// when the pair is its (`CanvasTouchCore.NavigationTarget.scene3DView`) — and how often it was refused: what
+        /// the flight recorder reads to say the canvas stopped following a hand (`CanvasTouchAudit`).
         private var navigationWrites = 0
         private var navigationRefusals = 0
 
@@ -5801,8 +5802,11 @@ struct CanvasView: UIViewRepresentable {
                 guard let base = scene3DNavigationBase else { return }
                 // Host points to canvas points: the canvas itself does not move while a figure is selected.
                 let k = 1 / max(canvasContentScale, 0.0001)
-                canvasManager.navigateScene3D(pan: CGVector(dx: (centroid.x - base.centroid.x) * k,
-                                                            dy: (centroid.y - base.centroid.y) * k), scale: scale)
+                // The pair moved the free view: answered, as a canvas pan is (`canvasTouchReading`'s `writes`).
+                if canvasManager.navigateScene3D(pan: CGVector(dx: (centroid.x - base.centroid.x) * k,
+                                                               dy: (centroid.y - base.centroid.y) * k), scale: scale) {
+                    navigationWrites += 1
+                }
                 scene3DNavigationBase = (base.centroid, scale)
             case .navigationEnded where canvasTouches?.core.navigationTarget == .scene3DView:
                 scene3DNavigationBase = nil

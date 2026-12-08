@@ -102,12 +102,15 @@ extension CanvasManager {
         session.gestureBase = (session.editor.freeView, scale)
     }
 
-    /// The pair's centroid moved `pan` canvas points since the base, and its spread is `scale` (cumulative).
-    func navigateScene3D(pan: CGVector, scale: CGFloat) {
+    /// The pair's centroid moved `pan` canvas points since the base, and its spread is `scale` (cumulative). True when
+    /// the free view moved — the pair was answered, which the flight recorder's audit counts as the canvas's own pan
+    /// (`CanvasTouchAudit`: a pair the free view took is not a canvas that stopped answering).
+    @discardableResult
+    func navigateScene3D(pan: CGVector, scale: CGFloat) -> Bool {
         guard let session = scene3DSession, let base = session.gestureBase,
-              let canvas = scene3DCanvas, let shot = scene3DShot else { return }
+              let canvas = scene3DCanvas, let shot = scene3DShot else { return false }
         let panned = Scene3DFreeView.panned(base.view, by: pan, canvasHeight: canvas.height)
-        moveScene3DFreeView(to: Scene3DFreeView.dollied(panned, scale: scale / max(base.scale, 0.01), shot: shot))
+        return moveScene3DFreeView(to: Scene3DFreeView.dollied(panned, scale: scale / max(base.scale, 0.01), shot: shot))
     }
 
     func endScene3DNavigation() { endScene3DGesture() }
@@ -217,11 +220,14 @@ extension CanvasManager {
         return Int(viewport.window.width * ppp) * Int(viewport.window.height * ppp)
     }
 
-    private func moveScene3DFreeView(to view: Engine3D.Camera) {
-        guard let session = scene3DSession, session.editor.freeView != view else { return }
+    /// True when the free view moved.
+    @discardableResult
+    private func moveScene3DFreeView(to view: Engine3D.Camera) -> Bool {
+        guard let session = scene3DSession, session.editor.freeView != view else { return false }
         session.editor.freeView = view
         publishScene3DSelection()
         requestScene3DPicture()
+        return true
     }
 
     private func endScene3DGesture() {

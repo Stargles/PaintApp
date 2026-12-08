@@ -275,7 +275,10 @@ final class Scene3DSessionLogicTests: XCTestCase {
         manager.beginScene3DNavigation()
         guard case .scene3D(let held)? = manager.liveEdit else { return XCTFail("a pair is a held 3D gesture") }
         XCTAssertEqual(held.gesture, .navigate)
-        manager.navigateScene3D(pan: CGVector(dx: 10, dy: 0), scale: 2)
+        XCTAssertTrue(manager.navigateScene3D(pan: CGVector(dx: 10, dy: 0), scale: 2),
+                      "the pair moved the free view — what the flight recorder's audit counts as answered")
+        XCTAssertFalse(manager.navigateScene3D(pan: CGVector(dx: 10, dy: 0), scale: 2),
+                       "the same place again moves nothing, and is not counted as an answer")
         manager.endScene3DNavigation()
         XCTAssertNotEqual(session.editor.freeView.pivot, shot.pivot, "the pair panned")
         XCTAssertEqual(session.editor.freeView.distance, shot.distance / 2, accuracy: 1e-3, "the pinch dollied")
