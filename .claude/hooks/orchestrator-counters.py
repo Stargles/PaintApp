@@ -222,13 +222,13 @@ def hook(d):
         return
     if event == "PostToolUse" and tool.endswith("get_usage"):
         resp = d.get("tool_response")
-        text = resp if isinstance(resp, str) else json.dumps(resp)
+        text = resp if isinstance(resp, str) else json.dumps(resp, ensure_ascii=False)
         m = re.search(r'5-hour limit[^}]*?"percentUsed"\s*:\s*([\d.]+)[^}]*?"resetsAt"\s*:\s*"([^"]+)"',
                       text.replace('\\"', '"'))
         if m:
             log_reading(float(m.group(1)), m.group(2))
             msg = "usage pace: " + projection()[0]
-            w = re.search(r'Weekly · all models[^}]*?"percentUsed"\s*:\s*([\d.]+)[^}]*?"resetsAt"\s*:\s*"([^"]+)"',
+            w = re.search(r'Weekly .{1,8}?all models[^}]*?"percentUsed"\s*:\s*([\d.]+)[^}]*?"resetsAt"\s*:\s*"([^"]+)"',
                           text.replace('\\"', '"'))
             if w:
                 # Owner, Dec 8: use the weekly limit up before it resets, else tokens are wasted. A full 5-h window
