@@ -77,7 +77,11 @@ final class FirstFiveMinutesUITests: ToolSceneUITestCase {
             rotateDevice(app, to: .landscapeLeft)
             let tile = app.staticTexts.matching(NSPredicate(format: "label == %@", "Untitled")).firstMatch
             XCTAssertTrue(tile.waitForExistence(timeout: 30), "setup: the saved project's tile in the gallery")
-            clock.time(name, anyOf: { [expect()] }, limit: Bound.open) {
+            // Blank paper while the project loads is not yet shown, not wrong; a part of the scene without the rest is.
+            clock.time(name, anyOf: { [expect()] }, limit: Bound.open, wrongIf: { looked in
+                !looked.values.allSatisfy { $0 == .white }
+                    && self.layerOrderWrong(looked, flag: "flag\(Scene.currentFrame)")
+            }) {
                 tile.tap()
                 XCTAssertTrue(canvas.waitForExistence(timeout: Bound.open), "\(name): the editor opened")
                 turnTheOnionSkinOff(app)

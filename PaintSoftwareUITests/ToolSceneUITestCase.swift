@@ -155,6 +155,13 @@ class ToolSceneUITestCase: PaintUITestCase {
             self.frameSettled(app, self.currentFrameIndex(app)) }, object: nil)], timeout: timeout)
     }
 
+    /// The layer-order rule: the active layer over the layers above it (the post red), or missing (the bare band, or
+    /// `flag` — this frame's — not red).
+    func layerOrderWrong(_ looked: Reading, flag: String?) -> Bool {
+        looked["post"] == .red || (looked["bare"].map { $0 != .red } ?? false)
+            || (flag.flatMap { looked[$0] }.map { $0 != .red } ?? false)
+    }
+
     /// A counter field, or `-` on a build that does not publish it or with no canvas on screen (the gallery).
     func counterField(_ app: XCUIApplication, _ prefix: String) -> String {
         guard app.otherElements["canvas.host"].exists else { return "-" }
@@ -261,10 +268,8 @@ class ToolSceneUITestCase: PaintUITestCase {
                                       blankEdge ? String(format: ":b%.2f", blank) : ""))
                 // Wrong: the active layer over the layers above it (the post red), or missing (the bare band, or
                 // this frame's flag, not red).
-                let flag = "flag\(frameBefore)"
-                let isWrong = wrongIf.map { $0(looked) } ?? (looked["post"] == .red
-                    || (looked["bare"].map { $0 != .red } ?? false)
-                    || (!frameChanges && (looked[flag].map { $0 != .red } ?? false)))
+                let isWrong = wrongIf.map { $0(looked) }
+                    ?? test.layerOrderWrong(looked, flag: frameChanges ? nil : "flag\(frameBefore)")
                 if isWrong {
                     wrong.append(String(format: "%.2f s %@ %@", seconds, state, test.code(now, wanted)))
                     if wrong.count <= 2 {
