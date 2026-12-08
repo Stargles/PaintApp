@@ -71,7 +71,7 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
     private func waitSettled(_ app: XCUIApplication, _ what: String, timeout: TimeInterval = 400) {
         let settled = NSPredicate { _, _ in self.currentFrameSettled(app) }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: timeout),
-                       .completed, "PREMISE: \(what); bar \(bakeBarValue(app))")
+                       .completed, "PREMISE: \(what); bar \(bakeBarValue(app)); \(app.otherElements["canvas.host"].label)")
     }
 
     private struct Timing {
