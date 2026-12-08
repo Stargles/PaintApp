@@ -130,6 +130,27 @@ evidence deleted.
 
 # Tests and the install gate
 
+## A bucket fill of open paper at 5000² re-runs seven times: Debug playcheck's fill is red, Release takes 8 s — December8
+Playcheck's *"the fill landed where it was tapped"* (20 s) is red in **Debug** only: 3 of 3 for `tmp/dec8-movehide`, and
+here on main's code 1 of 2 playcheck runs plus `FillOnTheOwnersSceneUITests` with a 20 s bound (MEASURED: tap to picture
+22–25 s). In **Release** it passed 2 of 2: the render took 7.4 s, 8.3 s tap to picture (simulator, Mac 40–60 % idle) —
+an R1 answer 80× past its 100 ms, counted as `r1lateBy fill_render`. Nothing is drawn until the last window lands.
+Cause (MEASURED, per-window timings, `NSLog` on the fill lane): the tap is on paper that reaches the canvas edge, so
+`FillWindow.grown` re-runs the fill in seven windows — 1024², 1536², 1920×1728, 2160×1836 at scale 1 (the 1/8 and 1/16
+steps 27f64b95 added to stay at scale 1 under the mend's 80 % reserve), then 5000×2128, 5000×4256, 5000² at scale 0.69,
+0.49, 0.45, each preparing its reference again (Release 0.2 s a scale-1 window, 1.5–2.7 s a scaled one: the scaled
+`prepareFillReference` path plus `neighbourMask`). Every faster sequence changes the picture of some region: fewer creep
+steps send a mid-sized region to scale < 1 (softer edge, and the owner's Nov 16 Rough Ink mend went off that way); a
+jump straight to the canvas makes a region of half the canvas coarser (0.45 against 0.69). Progressive previews would
+show windows that are not trusted at their rim. **An owner ruling (render the A/B)** before any change; the playcheck
+gate itself is Release (PERFORMANCE.md), where this passes. Evidence: `~/PaintWork/playfix-evidence/` (rel1-jobs.log).
+
+## Release playcheck on main reached the app budget at the undos and the Move — December8
+Two Release playchecks on main's code (sim 40–60 % idle): app peak 1,166 MiB at "4 undos" and 1,196 at "move" against
+1,165, both past the fill. At the fill the budget showed `StripedComposite:180 +190 MiB [waited]` past its limit: the
+live pair minted beside the fill because a fill on the active layer moved the cut — fixed on `tmp/dec8-playfix`
+(48499f58), whose playcheck result is in its report. The later peaks are `VectorLayer:7012 +95 [pastPeak]` overdrafts.
+
 ## Playcheck's HSV bound (30 s) is missed on a loaded Mac, origin/main too — December5
 `PlaycheckGateUITests` (every frame re-baked under HSV within 30 s). MEASURED at 0–50 % idle: origin/main `b249f729`
 34.2 s; the landing branch 41.7 s and 27.1 s; 17.1 s on a quieter run. Dec 3, once: 61.7 s with load 10 → 132 (12–13 s

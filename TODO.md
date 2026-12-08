@@ -347,7 +347,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     pair: pen 2.03/2.84, eraser 1.8/1.5–1.7, fill 0.34/0.90, Move 1.78/2.32, Liquify 2.03/2.06, other layer 1.75/1.63 s)
     — BUGS case 2, MEASURED. Blocks the ship bar. Worker started Dec 8 ~6 am.
   - **Fill tap draws the active layer over the layers above it and drops the grade for ~30 s** — on both main and
-    5e5bf15a, so it predates the scheduler.
+    5e5bf15a. **Fixed on `tmp/dec8-playfix`** (48499f58): a fill on the active layer no longer moves the live pair's cut
+    (`liveHostsBesidesTheActive`), so the layer stays in the picture and no pair is minted beside the fill. Not yet
+    re-timed on the sweep's scene (its seed is on `tmp/dec7-tools`).
   - 5e5bf15a could not bake all 5 frames in 600 s (its log says why); pen, eraser, select, frames, scrub, pan, zoom were
     ≤ 2 s on main and at or under 5e5bf15a.
 
