@@ -155,8 +155,9 @@ class ToolSceneUITestCase: PaintUITestCase {
             self.frameSettled(app, self.currentFrameIndex(app)) }, object: nil)], timeout: timeout)
     }
 
-    /// A counter field, or `-` on a build that does not publish it.
+    /// A counter field, or `-` on a build that does not publish it or with no canvas on screen (the gallery).
     func counterField(_ app: XCUIApplication, _ prefix: String) -> String {
+        guard app.otherElements["canvas.host"].exists else { return "-" }
         let value = readField(app, prefix)
         return value.hasPrefix("?(") ? "-" : value
     }

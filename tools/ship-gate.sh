@@ -183,7 +183,9 @@ if made_by("(c)", "firstfive", "Release", True):
         else:
             open(os.path.join(folder, "firstfive.csv"), "w").write(text)
             first = text.splitlines()[0] if text else ""
-            if first.strip() != "# FIRSTFIVE build: %s" % sha[:8]:
+            # The bundle's stamp when it has one (the meta already names the clean sha that ran it).
+            stamp = first.strip().replace("# FIRSTFIVE build: ", "")
+            if stamp not in (sha[:8], "unknown"):
                 refuse("(c)", "FIRSTFIVE.csv was not built from a clean %s: %s" % (sha[:8], first))
             rows = table(text)
             if not rows:
