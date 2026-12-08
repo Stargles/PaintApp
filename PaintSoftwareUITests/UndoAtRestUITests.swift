@@ -11,6 +11,7 @@ import XCTest
 /// tapped: **shown** is the first screenshot from the tap whose probes read as they did before the edit, with the band
 /// red and the post blue on every screenshot (no layer out of its place). `UNDOREST` lines carry each Undo's time, the
 /// live pairs asked before it showed (`rebuilds:`) and the cel walks it cost (`rasterizes:`).
+/// An adjustable fill keeps the canvas live until the next edit (main too), so its Undo is tapped with the fill up.
 final class UndoAtRestUITests: PaintUITestCase {
 
     private enum Scene {
@@ -93,6 +94,9 @@ final class UndoAtRestUITests: PaintUITestCase {
         /// Live pairs asked from the tap until the undone picture was on screen.
         let pairsBeforeShown: Int
         let tappedAt: String
+        /// Whether the edit came to rest before the tap — an adjustable fill never does (on main too), nor any edit on
+        /// 5e5bf15a, whose bake never lands on this scene: those are tapped when the wait runs out.
+        var rested = true
     }
 
     /// Taps Undo (or `button`) at rest and watches the screen until `probes` read `expected`.
@@ -183,7 +187,9 @@ final class UndoAtRestUITests: PaintUITestCase {
                 waitSettled(app, "\(name) undone (untimed)")
                 return
             }
-            timings.append(timeAtRest(app, canvas, paper, "\(name)-undo", probes: probes, expected: before, button: undo))
+            var timing = timeAtRest(app, canvas, paper, "\(name)-undo", probes: probes, expected: before, button: undo)
+            timing.rested = rested
+            timings.append(timing)
             waitSettled(app, "\(name) undone")
         }
 
@@ -282,7 +288,7 @@ final class UndoAtRestUITests: PaintUITestCase {
         }.joined(separator: " "))
         XCTAssertEqual(lostEdits, [], "an edit left the screen")
         for t in timings {
-            XCTAssertEqual(t.tappedAt, "rest", "PREMISE \(t.name): tapped with the canvas at rest")
+            if t.rested { XCTAssertEqual(t.tappedAt, "rest", "PREMISE \(t.name): its edit came to rest, the tap did not") }
             XCTAssertEqual(t.wrong, [], "\(t.name): a wrong picture on screen")
             XCTAssertNotNil(t.shown, "\(t.name): the undone picture never showed")
             XCTAssertLessThanOrEqual(t.shown ?? .infinity, Self.bound,
