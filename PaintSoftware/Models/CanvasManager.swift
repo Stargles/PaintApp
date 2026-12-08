@@ -1219,8 +1219,10 @@ final class CanvasManager: ObservableObject {
     /// The canvas window on screen and its pixels per canvas point — set by the canvas view each pass; the live
     /// picture is rendered for exactly this (§4.2: it scales with the screen, never the canvas). Nil: the whole canvas.
     var scene3DViewport: Scene3DViewport?
-    /// Whether the Select panel is open — mirrored from `DrawingView`'s `activePanel`, the one door into a session.
-    var scene3DSelectPanelIsOpen = false
+    /// A Move on a 3D layer is waking a session (FIGURE_3D.md §5.8): a second Move before it lands cancels it.
+    var scene3DWakeWanted = false
+    /// The object last selected on each 3D layer, so Move comes back to it (Q17). Editor state, never saved.
+    var scene3DLastObject: [UUID: Engine3D.NodeID] = [:]
     /// `s3tap:` on `canvas.host`: taps the 3D view sent and what the last one came to (none, invisible, nogrant,
     /// miss, closed, moved, live) — so a tap that selects nothing says which step dropped it.
     @Published var scene3DTapTrail = Scene3DTapTrail()
@@ -2725,18 +2727,20 @@ final class CanvasManager: ObservableObject {
         return true
     }
 
-    /// Adds a `.scene3D` layer — **Add → 3D Figure (new layer)**, FIGURE_3D.md §5.7: one figure standing in the
-    /// middle in the default pose, the shot framing it head to toe on this canvas (`Scene3DLayer.standingFigure`).
+    /// Adds a `.scene3D` layer — the layer panel's **"3D Layer"** (FIGURE_3D.md §2 ruling 27: *"a 3D layer in the add
+    /// layer type"*) passes `standingFigure: false`, an empty layer whose objects come from Add → Figure
+    /// (`addScene3DFigure`). The default, one figure standing in the middle in the default pose with the shot framing
+    /// it head to toe (`Scene3DLayer.standingFigure`, §5.7), is the fixture the 3D tests start from.
     ///
     /// **Its block runs to the scene's end** for `addTransformLayer`'s reason: the bar means "only here" (§2
     /// ruling 5), and a block that stopped short would be a figure that vanishes partway through. The empty cel is
     /// every cel-lifecycle path's assumption; nothing draws into it — its picture is computed
     /// (`scene3DCelContent`). Refused with no canvas size, since a shot is framed on the canvas.
     @discardableResult
-    func addScene3DLayer(name: String? = nil) -> Bool {
+    func addScene3DLayer(name: String? = nil, standingFigure: Bool = true) -> Bool {
         guard let canvasSize else { return false }
-        let scene = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: Float(canvasSize.width),
-                                                                            height: Float(canvasSize.height)))
+        let size = Engine3D.CanvasSize(width: Float(canvasSize.width), height: Float(canvasSize.height))
+        let scene = standingFigure ? Scene3DLayer.standingFigure(canvas: size) : Scene3DLayer.empty(canvas: size)
         guard insertNewLayer(label: .addScene3DLayer, { parent in
             let cel = Cel(id: UUID(), startFrame: 0, frameCount: newLayerBlockLength, raster: .empty(size: canvasSize))
             return Layer(id: UUID(), name: name ?? defaultLayerName(for: .scene3D),

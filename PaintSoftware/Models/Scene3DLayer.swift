@@ -27,8 +27,8 @@ nonisolated struct Scene3DLayer: Hashable, Codable, Sendable {
     static let sunNode = Engine3D.NodeID("sun")
     static let ambientNode = Engine3D.NodeID("amb")
 
-    /// **What Add → 3D Figure makes** (§5.7): one adult figure standing in the middle in the default pose, the shot
-    /// framing it head to toe on `canvas` (`Mannequin.shot`), lit by its sun and ambient.
+    /// **What `addScene3DLayer`'s default makes** (§5.7): one adult figure standing in the middle in the default pose,
+    /// the shot framing it head to toe on `canvas` (`Mannequin.shot`), lit by its sun and ambient.
     static func standingFigure(canvas: Engine3D.CanvasSize) -> Scene3DLayer {
         let figure = Scene3DFigure(id: Engine3D.NodeID("fig1"))
         let shot = Mannequin.shot([(figure.id, figure.mannequin)], canvas: canvas)
@@ -42,6 +42,33 @@ nonisolated struct Scene3DLayer: Hashable, Codable, Sendable {
         }
         return Scene3DLayer(camera: shot.scene[shot.scene.camera]!.camera!, sun: sun, ambient: ambient,
                             figures: [figure])
+    }
+
+    /// **What "3D Layer" makes** (§2 ruling 27: *"a 3D layer in the add layer type"*): the standing figure's shot and
+    /// light with no object yet. It draws nothing; Add → Figure puts the first one where the shot looks.
+    static func empty(canvas: Engine3D.CanvasSize) -> Scene3DLayer {
+        var scene = standingFigure(canvas: canvas)
+        scene.figures = []
+        return scene
+    }
+
+    /// The gap between two figures added side by side (ruling 27), in metres: about one figure's span with its arms
+    /// down, so a second one stands beside the first rather than inside it.
+    static let figureSpacing: Float = 0.8
+
+    /// **This scene with one more figure** (ruling 27, Add → Figure while the layer is active): `fig<n>` one past the
+    /// highest number in use, standing in the default pose at the origin when it is the first, else beside the
+    /// rightmost (+X) at its height and depth. The shot is not moved. Nil when no free id exists (never in practice).
+    func addingFigure() -> (scene: Scene3DLayer, id: Engine3D.NodeID) {
+        let used = figures.compactMap { Int($0.id.rawValue.dropFirst(3)) }
+        let id = Engine3D.NodeID("fig\((used.max() ?? 0) + 1)")
+        var figure = Scene3DFigure(id: id)
+        if let rightmost = figures.max(by: { $0.placement.position.x < $1.placement.position.x }) {
+            figure.placement.position = rightmost.placement.position + Engine3D.Vec3(Self.figureSpacing, 0, 0)
+        }
+        var scene = self
+        scene.figures.append(figure)
+        return (scene, id)
     }
 
     /// The engine scene these numbers describe: the camera, the sun, the ambient light, then each figure.

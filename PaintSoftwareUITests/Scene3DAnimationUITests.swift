@@ -18,10 +18,7 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         let paper = paperPoints(canvas)
         XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
 
-        app.buttons["toolbar.addButton"].tap()
-        let row = app.buttons["add.figure3DRow"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
-        row.tap()
+        addA3DLayerWithAFigure(app)
         let standing = waitForFigure(canvas, paper, timeout: 45)
         XCTAssertGreaterThan(standing.count, Self.figureFloor, "PREMISE: the figure is drawn (\(standing.count))")
 
@@ -29,9 +26,7 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         prime(app, frame: 0)
         prime(app, frame: 11)
 
-        app.buttons["toolbar.selectButton"].tap()
-        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "PREMISE: Select is open")
-        canvas.coordinate(withNormalizedOffset: centroid(standing)).tap()
+        app.buttons["toolbar.moveButton"].tap()   // the 3D session is the Move tool's (§5.8)
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.figureName"].waitForExistence(timeout: 10),
                       "tapping the figure selects it")
         // The head's dot: the top of the figure stands clear of the 3D bar's card with the timeline open.
@@ -66,8 +61,6 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         // Done: the paper itself shows the three poses.
         app.buttons["scene3D.doneButton"].tap()
         XCTAssertTrue(waitFor { self.readField(app, "scene3D:").hasPrefix("none") }, "the engine is offloaded")
-        app.buttons["toolbar.selectButton"].tap()
-        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForNonExistence(timeout: 5), "PREMISE: Select closed")
         var drawn: [Int: Set<Int>] = [:]
         for frame in [0, 11, 3, 5] {
             scrub(app, frame: frame)

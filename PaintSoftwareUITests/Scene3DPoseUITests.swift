@@ -25,18 +25,13 @@ final class Scene3DPoseUITests: PaintUITestCase {
         let paper = paperPoints(canvas)
         XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
 
-        app.buttons["toolbar.addButton"].tap()
-        let row = app.buttons["add.figure3DRow"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
-        row.tap()
+        addA3DLayerWithAFigure(app)
         let standing = waitForFigure(canvas, paper, timeout: 45)
         XCTAssertGreaterThan(standing.count, Self.figureFloor, "PREMISE: the figure is drawn (\(standing.count))")
 
         // Select, then tap the figure. The timeline was folded away first, so the 3D bar's card sits between the hand
         // and the feet rather than over the hand.
-        app.buttons["toolbar.selectButton"].tap()
-        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "PREMISE: Select is open")
-        canvas.coordinate(withNormalizedOffset: centroid(standing)).tap()
+        app.buttons["toolbar.moveButton"].tap()   // the 3D session is the Move tool's (§5.8)
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.figureName"].waitForExistence(timeout: 10),
                       "tapping the figure selects it")
         XCTAssertNotNil(dot(app, "wristR"), "the right hand's dot is drawn: \(readField(app, "s3dots:"))")

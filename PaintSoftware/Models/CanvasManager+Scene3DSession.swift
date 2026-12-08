@@ -18,19 +18,25 @@ extension CanvasManager {
 
     // MARK: - Entering
 
-    /// **A tap with the Select panel open on a 3D layer** (§5.6): on a figure selects it, waking the engine. While a
-    /// figure is selected a tap away from a dot lets the tapped joint go and **never leaves** (owner, Dec 7: *"tapping
-    /// the screen must not exit the 3D session — Done does that"*). The pick is the engine's ray-cast, off main.
-    func scene3DTapped(at point: CGPoint) {
-        if scene3DSession != nil { return selectScene3DJoint(nil) }
+    /// **The Move tool on a 3D layer** (§5.8; owner, Dec 7: *"the 3D session hangs off the Move tool"*): wakes the
+    /// session with the object last selected on this layer selected (the first, on a layer not yet visited; Q17), its
+    /// grant admitted off main before anything is built; Move again leaves (`.moveClosed`), as does a second Move
+    /// before the wake lands. Nothing on a hidden or empty 3D layer — Add → Figure first (Q18).
+    func toggleScene3DSession() {
+        if scene3DSession != nil { return leaveScene3D(.moveClosed) }
+        if scene3DWakeWanted { scene3DWakeWanted = false; return }
         scene3DTapTrail.taps += 1
-        guard let index = scene3DActiveLayerIndex, isLayerEffectivelyVisible(index),
-              let scene = layers[index].layerScene3D?.resolved(atFrame: currentFrame), let canvas = scene3DCanvas else {
-            scene3DTapTrail.last = "invisible"
+        guard let layerID = activeScene3DLayerID, isLayerEffectivelyVisible(currentLayerIndex),
+              let scene = scene3DAtPlayhead(layerID: layerID), let first = scene.figures.first,
+              scene3DCanvas != nil else {
+            scene3DTapTrail.last = activeScene3DLayerID == nil ? "not3D" : "empty"
             return
         }
-        let layerID = layers[index].id, frame = currentFrame, budget = scene3DBudget
+        let last = scene3DLastObject[layerID]
+        let figure = last.flatMap { id in scene.figures.contains { $0.id == id } ? id : nil } ?? first.id
+        let budget = scene3DBudget
         let bytes = Scene3DLiveEngine.sessionBytes(displayPixels: scene3DDisplayPixels)
+        scene3DWakeWanted = true
         MainActor.assumeIsolated {
             scene3DPickLane.request {
                 return {
@@ -39,28 +45,66 @@ extension CanvasManager {
                     // The orbit's hold is read on main at its first begin and end: pay that first read here.
                     LiveEditState.warmMirror(of: .scene3D(HeldScene3D(layerID: layerID, gesture: .orbit)))
                     let engine = Scene3DLiveEngine()
-                    let hit = grant == nil ? nil
-                        : (try? engine.pick(scene, camera: scene.camera, frame: frame, canvas: canvas, at: point)) ?? nil
                     return { [weak self] in
                         guard let self else { grant?.release(); return }
-                        guard let grant, let hit, self.scene3DSession == nil, self.scene3DSelectPanelIsOpen,
-                              let now = self.scene3DActiveLayerIndex, self.layers[now].id == layerID,
+                        let wanted = self.scene3DWakeWanted
+                        self.scene3DWakeWanted = false
+                        guard let grant, wanted, self.scene3DSession == nil, self.activeScene3DLayerID == layerID,
                               let shot = self.scene3DAtPlayhead(layerID: layerID)?.camera else {
-                            self.scene3DTapTrail.last = grant == nil ? "nogrant" : hit == nil ? "miss"
-                                : !self.scene3DSelectPanelIsOpen ? "closed" : "moved"
+                            self.scene3DTapTrail.last = grant == nil ? "nogrant" : !wanted ? "closed" : "moved"
                             grant?.release()
                             return
                         }
                         self.scene3DTapTrail.last = "live"
                         self.scene3DSession = Scene3DSession(
-                            editor: Scene3DEditor(layerID: layerID, figure: hit, freeView: shot),
+                            editor: Scene3DEditor(layerID: layerID, figure: figure, freeView: shot),
                             engine: engine, grant: grant)
+                        self.scene3DLastObject[layerID] = figure
                         self.publishScene3DSelection()
                         self.requestScene3DPicture()
                     }
                 }
             }
         }
+    }
+
+    /// **A tap while the session is live** (§5.8): on another object selects it; anywhere else lets the tapped joint
+    /// go — it **never leaves** (owner, Dec 7: *"tapping the screen must not exit the 3D session — Done does that"*).
+    /// The pick is the engine's ray-cast through the free view, off main, under a grant of its own.
+    func scene3DTapped(at point: CGPoint) {
+        guard let session = scene3DSession else { return }
+        selectScene3DJoint(nil)
+        let layerID = session.layerID, frame = currentFrame, camera = session.editor.freeView
+        guard let index = layers.firstIndex(where: { $0.id == layerID }),
+              let scene = layers[index].layerScene3D?.resolved(atFrame: frame), scene.figures.count > 1,
+              let canvas = scene3DCanvas else { return }
+        let budget = scene3DBudget
+        let bytes = Scene3DLiveEngine.sessionBytes(displayPixels: scene3DDisplayPixels)
+        MainActor.assumeIsolated {
+            scene3DPickLane.request {
+                return {
+                    let grant = budget.admit(bytes, as: .answer)
+                    let hit = grant == nil ? nil
+                        : (try? Scene3DLiveEngine().pick(scene, camera: camera, frame: frame, canvas: canvas, at: point)) ?? nil
+                    grant?.release()
+                    return { [weak self] in
+                        guard let self, let hit, let session = self.scene3DSession, session.layerID == layerID,
+                              hit != session.editor.figure else { return }
+                        self.selectScene3DObject(hit)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Another object of the live layer selected: its dots, its name on the bar, the gizmo on it.
+    func selectScene3DObject(_ id: Engine3D.NodeID) {
+        guard let session = scene3DSession, session.editor.figure != id else { return }
+        session.editor.figure = id
+        session.editor.joint = nil
+        scene3DLastObject[session.layerID] = id
+        publishScene3DSelection()
+        requestScene3DPicture()
     }
 
     // MARK: - One finger: orbit
@@ -195,12 +239,6 @@ extension CanvasManager {
         }
     }
 
-    /// The Select panel opened or closed (`DrawingView`'s `activePanel`): closing it puts a figure down.
-    func selectPanelChanged(isOpen: Bool) {
-        scene3DSelectPanelIsOpen = isOpen
-        if !isOpen { leaveScene3D(.selectPanelClosed) }
-    }
-
     /// An undo or redo may have moved the shot under a selected figure: the badge and the dashed frame follow it.
     func scene3DShotMayHaveChanged() {
         guard scene3DSession != nil else { return }
@@ -209,12 +247,6 @@ extension CanvasManager {
     }
 
     // MARK: - Private
-
-    /// The active layer's index when it is a 3D layer.
-    private var scene3DActiveLayerIndex: Int? {
-        layers.indices.contains(currentLayerIndex) && layers[currentLayerIndex].kind == .scene3D
-            ? currentLayerIndex : nil
-    }
 
     private var scene3DCanvas: Engine3D.CanvasSize? {
         canvasSize.map { Engine3D.CanvasSize(width: Float($0.width), height: Float($0.height)) }
@@ -344,5 +376,33 @@ extension CanvasManager {
         // The picture it replaces is display-sized (14 MiB at 1080 × 810 pt on a 2× screen) and freeing it is
         // canvas-sized work: its last reference goes down off main (SCHEDULER rule 1).
         if let outgoing { DispatchQueue.global(qos: .utility).async { withExtendedLifetime(outgoing) {} } }
+    }
+}
+
+// MARK: - Objects (FIGURE_3D.md §2 ruling 27, §5.8)
+
+extension CanvasManager {
+    /// The active layer when it is a 3D layer: where Add → Figure puts a figure. The Add menu offers 3D objects only
+    /// then (ruling 27: *"those only show up in the add menu there"*).
+    var activeScene3DLayerID: UUID? {
+        layers.indices.contains(currentLayerIndex) && layers[currentLayerIndex].kind == .scene3D
+            ? layers[currentLayerIndex].id : nil
+    }
+
+    /// **Add → Figure** (ruling 27): one more figure in the active 3D layer, standing beside the others
+    /// (`Scene3DLayer.addingFigure`), one undo step; the shot does not move. A live session on the layer selects the
+    /// new figure. False with no 3D layer active.
+    @discardableResult
+    func addScene3DFigure() -> Bool {
+        guard let layerID = activeScene3DLayerID, let shown = scene3DAtPlayhead(layerID: layerID) else { return false }
+        let added = shown.addingFigure()
+        writeScene3D(added.scene, layerID: layerID, label: .addScene3DFigure)
+        if let session = scene3DSession, session.layerID == layerID {
+            session.editor.figure = added.id
+            session.editor.joint = nil
+            publishScene3DSelection()
+            requestScene3DPicture()
+        }
+        return true
     }
 }

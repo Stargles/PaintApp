@@ -26,12 +26,8 @@ final class Scene3DLayerUITests: PaintUITestCase {
         XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
         XCTAssertEqual(figurePixels(canvas, paper), 0, "PREMISE: a new document's paper holds no figure")
 
-        app.buttons["toolbar.addButton"].tap()
-        let row = app.buttons["add.figure3DRow"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
-        XCTAssertTrue(row.isEnabled, "…available on a fresh document")
-        row.tap()
-        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "choosing it closes the Add menu")
+        addA3DLayerWithAFigure(app)
+        XCTAssertTrue(app.buttons["add.figureRow"].waitForNonExistence(timeout: 5), "choosing it closes the Add menu")
 
         let drawn = waitForFigure(canvas, paper)
         XCTAssertGreaterThan(drawn, Self.figureFloor,
@@ -41,7 +37,7 @@ final class Scene3DLayerUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "A1-3D-figure-shaded-1080x810")
 
         app.buttons["sideToolbar.undoButton"].tap()
-        XCTAssertTrue(waitForFigure(canvas, paper, gone: true) == 0, "one Undo removes the 3D layer and its figure")
+        XCTAssertTrue(waitForFigure(canvas, paper, gone: true) == 0, "one Undo takes the figure away (ruling 27: it was added into the layer)")
         app.buttons["sideToolbar.redoButton"].tap()
         XCTAssertGreaterThan(waitForFigure(canvas, paper), Self.figureFloor, "Redo brings it back")
 

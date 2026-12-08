@@ -161,6 +161,11 @@ struct LayerPanel: View {
                          identifier: "layerPanel.addTransformButton") {
                     closingOptions { canvasManager.addTransformLayer() }
                 }
+                // **A 3D layer is a layer type** (FIGURE_3D.md §2 ruling 27; owner, Dec 7: *"lets have a 3D layer in
+                // the add layer type"*): it arrives empty, and its objects come from the Add menu while it is active.
+                MenuItem("3D Layer", systemImage: "cube", identifier: "layerPanel.add3DButton") {
+                    closingOptions { canvasManager.addScene3DLayer(standingFigure: false) }
+                }
                 // `activeContainerID` on these two and not on the four above, which is not an
                 // oversight: `addLayer`/`addVectorLayer`/`addValueLayer`/`addTransformLayer` resolve
                 // the container themselves (`newLayerPlacement`), because inserting *above the

@@ -351,8 +351,9 @@ struct CanvasTouchInputs: Hashable {
         // mistake as the collapsed enum this axis replaced.
         self.activeLayerIsOnScreen = activeLayer.exists && activeLayerIsOnScreen
         self.chrome = chrome
-        self.scene3DSelected = scene3DSelected && activeLayer == .scene3D && panel == .select
-            && self.activeLayerIsOnScreen
+        // Whatever panel is open: the session is the Move tool's (FIGURE_3D.md §5.8), and a panel opened over it
+        // does not put the figure down.
+        self.scene3DSelected = scene3DSelected && activeLayer == .scene3D && self.activeLayerIsOnScreen
     }
 }
 
@@ -436,11 +437,10 @@ extension CanvasTouchInputs {
                 && activeLayer != .scene3D)
     }
 
-    /// **`Scene3DTouchView` takes the touch** (FIGURE_3D.md §5.6): the Select panel open on a 3D layer, nothing
-    /// floating and the pick not armed — the loop's own gate, on the one layer kind the loop leaves. Visibility is
-    /// not asked, as the loop does not ask it: a tap on a hidden 3D layer picks nothing (`scene3DTapped`).
+    /// **`Scene3DTouchView` takes the touch** (FIGURE_3D.md §5.6, §5.8): a 3D session live on the active layer (the
+    /// Move tool's door), nothing floating and the pick not armed.
     var scene3DViewIsCapturing: Bool {
-        selectPanelIsOpen && activeLayer == .scene3D && !hasFloatingPiece && !hasVectorFloat && !isEyedropperArmed
+        scene3DSelected && !hasFloatingPiece && !hasVectorFloat && !isEyedropperArmed
     }
 
     /// **Where two fingers' pan and pinch go** (FIGURE_3D.md §5.6, the one change to `CanvasTouchCore`'s promise):

@@ -148,11 +148,10 @@ final class Scene3DOrbitBench: XCTestCase {
         manager.canvasSize = canvas
         XCTAssertTrue(manager.addScene3DLayer())
         manager.scene3DViewport = Scene3DViewport(window: CGRect(origin: .zero, size: canvas), pixelsPerPoint: 2)
-        manager.selectPanelChanged(isOpen: true)
         // The select path and the settle after it are watched too (BUGS.md: a cold span before the first orbit).
         MainStacks.lastActivity = CACurrentMediaTime()
         MainStacks.watching = true
-        manager.scene3DTapped(at: CGPoint(x: canvas.width / 2, y: canvas.height / 2))
+        manager.toggleMove()
         var deadline = Date().addingTimeInterval(30)
         while manager.scene3DShown == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         let session = try XCTUnwrap(manager.scene3DSession, "PREMISE: the figure is selected")
@@ -247,8 +246,7 @@ final class Scene3DOrbitBench: XCTestCase {
         manager.canvasSize = canvas
         XCTAssertTrue(manager.addScene3DLayer())
         manager.scene3DViewport = Scene3DViewport(window: CGRect(origin: .zero, size: canvas), pixelsPerPoint: 2)
-        manager.selectPanelChanged(isOpen: true)
-        manager.scene3DTapped(at: CGPoint(x: canvas.width / 2, y: canvas.height / 2))
+        manager.toggleMove()
         var deadline = Date().addingTimeInterval(30)
         while manager.scene3DShown == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         let session = try XCTUnwrap(manager.scene3DSession, "PREMISE: the figure is selected")

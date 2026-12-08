@@ -131,13 +131,15 @@ enum BottomDock {
     ///
     /// **The full width of the area, though the card is narrower**: one rectangle is one rule, and the
     /// strip beside a 760-point card is not worth a second.
-    /// **The card in the Select panel's place** (FIGURE_3D.md §5.6): the Select panel, or — while a 3D figure is
-    /// selected — the 3D bar instead; neither while a piece floats (the Move bar's). Nil with the panel closed.
+    /// **The card in the Select panel's place** (FIGURE_3D.md §5.6, §5.8): the 3D bar whenever a 3D session is live
+    /// (the Move tool's on a 3D layer, whatever panel is open), else the Select panel while it is open; neither while a
+    /// piece floats (the Move bar's).
     enum SelectPlace: Equatable { case selectPanel, scene3DBar }
 
     static func selectPlace(selectPanelOpen: Bool, pieceFloating: Bool, scene3DSelected: Bool) -> SelectPlace? {
-        guard selectPanelOpen, !pieceFloating else { return nil }
-        return scene3DSelected ? .scene3DBar : .selectPanel
+        guard !pieceFloating else { return nil }
+        if scene3DSelected { return .scene3DBar }
+        return selectPanelOpen ? .selectPanel : nil
     }
 
     static func coveredBottom(timeline occupiedHeight: CGFloat, card cardHeight: CGFloat) -> CGFloat {

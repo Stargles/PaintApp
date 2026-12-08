@@ -14,14 +14,13 @@ final class Scene3DSessionLogicTests: XCTestCase {
     private let canvas = CGSize(width: 96, height: 72)
     private var centre: CGPoint { CGPoint(x: canvas.width / 2, y: canvas.height / 2) }
 
-    /// A document with one 3D layer, the Select panel open, and a budget of its own for the session.
+    /// A document with one 3D layer, active, and a budget of its own for the session.
     private func document() -> (CanvasManager, MemoryBudget) {
         let manager = CanvasManager()
         manager.canvasSize = canvas
         XCTAssertTrue(manager.addScene3DLayer(), "PREMISE: a 3D layer is added")
         let budget = MemoryBudget(totalBytes: 1 << 30)
         manager.scene3DBudget = budget
-        manager.selectPanelChanged(isOpen: true)
         return (manager, budget)
     }
 
@@ -39,11 +38,11 @@ final class Scene3DSessionLogicTests: XCTestCase {
         return true
     }
 
-    /// Taps the figure and waits for the session and its first live picture.
+    /// Move on the 3D layer, then waits for the session and its first live picture.
     private func select(_ manager: CanvasManager) throws -> Scene3DSession {
-        manager.scene3DTapped(at: centre)
+        if manager.scene3DSession == nil, !manager.scene3DWakeWanted { manager.toggleMove() }
         waitUntil("the session and its first picture") { manager.scene3DSession != nil && manager.scene3DShown != nil }
-        let session = try XCTUnwrap(manager.scene3DSession, "a tap on the figure selects it")
+        let session = try XCTUnwrap(manager.scene3DSession, "Move on a 3D layer selects its figure")
         waitUntil("the lane is idle") { !session.lane.isBusy }
         return session
     }
@@ -144,20 +143,27 @@ final class Scene3DSessionLogicTests: XCTestCase {
 
     // MARK: - Entering
 
-    /// **A tap on the figure wakes one session with its grant; a tap on empty paper wakes nothing** (§4.1, §5.6),
-    /// and with the Select panel closed nothing is selected. No session exists before the tap.
-    func testATapOnTheFigureWakesOneSessionAndEmptyPaperWakesNothing() throws {
+    /// **Move on a 3D layer wakes one session with its grant, its figure selected; Move again leaves** (§4.1, §5.8;
+    /// owner, Dec 7: *"the 3D session hangs off the Move tool"*). No session before the Move; nothing on an empty 3D
+    /// layer; a second Move before the wake lands cancels it, holding nothing; Move comes back to the object last
+    /// selected on the layer (Q17), and a tap on another object selects it.
+    ///
+    /// Mutation: `toggleMove` lifting pixels on a 3D layer fails "Move wakes the session"; dropping the
+    /// `scene3DWakeWanted` check fails "a second Move cancels the wake"; a tap that never picks fails "Figure 2".
+    func testMoveWakesOneSessionAndMoveAgainLeaves() throws {
         let (manager, budget) = document()
-        XCTAssertNil(manager.scene3DSession, "no session until a figure is tapped")
-        manager.scene3DTapped(at: CGPoint(x: 2, y: 2))
-        waitUntil("the pick lane is idle") { !manager.scene3DPickLane.isBusy }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertNil(manager.scene3DSession, "empty paper selects nothing")
+        XCTAssertNil(manager.scene3DSession, "no session until Move")
+        manager.toggleMove()
+        manager.toggleMove()
+        waitUntil("the wake job is done") { !manager.scene3DPickLane.isBusy }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertNil(manager.scene3DSession, "a second Move cancels the wake")
         XCTAssertEqual(budget.inFlightBytes, 0, "…and keeps nothing")
+        XCTAssertNil(manager.floatingPiece, "a 3D layer lifts no pixels")
 
         let session = try select(manager)
         XCTAssertEqual(session.grant.bytes, Scene3DLiveEngine.sessionBytes(displayPixels: 96 * 72),
-                       "one grant for the session's life, sized by the picture on screen")
+                       "Move wakes the session: one grant for its life, sized by the picture on screen")
         XCTAssertGreaterThanOrEqual(budget.inFlightBytes, session.grant.bytes, "…held while live")
         XCTAssertEqual(manager.scene3DSelection?.figureName, "Figure 1")
         XCTAssertEqual(manager.scene3DSelection?.lookingAround, false, "it starts on the shot")
@@ -165,19 +171,38 @@ final class Scene3DSessionLogicTests: XCTestCase {
         XCTAssertTrue(manager.heldHostLayerIndices.contains(layerIndex(manager)),
                       "the layer's host draws the live picture, at its place in the stack")
 
-        let closed = CanvasManager()
-        closed.canvasSize = canvas
-        XCTAssertTrue(closed.addScene3DLayer())
-        closed.scene3DTapped(at: centre)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        waitUntil("the pick lane is idle") { !closed.scene3DPickLane.isBusy }
-        XCTAssertNil(closed.scene3DSession, "the Select panel is the one door")
+        // A second figure, then a tap on it: selected, the session the same one.
+        XCTAssertTrue(manager.addScene3DFigure())
+        XCTAssertEqual(manager.scene3DSelection?.figureName, "Figure 2", "the figure just added is selected")
+        manager.selectScene3DObject(Engine3D.NodeID("fig1"))
+        XCTAssertEqual(manager.scene3DSelection?.figureName, "Figure 1")
+        let view = session.editor.freeView
+        let chest = try XCTUnwrap(view.project(Engine3D.Vec3(Scene3DLayer.figureSpacing, 1.2, 0),
+                                               canvas: Engine3D.CanvasSize(width: 96, height: 72)))
+        manager.scene3DTapped(at: CGPoint(x: CGFloat(chest.point.x), y: CGFloat(chest.point.y)))
+        waitUntil("the tap picks Figure 2") { manager.scene3DSelection?.figureName == "Figure 2" }
+        XCTAssertTrue(manager.scene3DSession === session, "a tap selects; it never leaves")
+
+        manager.toggleMove()
+        XCTAssertNil(manager.scene3DSession, "Move again leaves")
+        waitUntil("the grant is returned") { budget.inFlightBytes == 0 }
+        _ = try select(manager)
+        XCTAssertEqual(manager.scene3DSelection?.figureName, "Figure 2", "Move comes back to the last selected")
+        manager.leaveScene3D(.deselect)
+
+        let empty = CanvasManager()
+        empty.canvasSize = canvas
+        XCTAssertTrue(empty.addScene3DLayer(standingFigure: false))
+        empty.toggleMove()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertNil(empty.scene3DSession, "an empty 3D layer wakes nothing")
+        XCTAssertFalse(empty.scene3DWakeWanted)
     }
 
     // MARK: - Leaving
 
     /// **Every one of the six leave triggers returns the session's grant** (§4.1, §12) — each driven through the
-    /// entry point the artist's action reaches: Done, closing the Select panel, choosing another layer, picking a
+    /// entry point the artist's action reaches: Done, Move again, choosing another layer, picking a
     /// drawing tool, Play, and the app going to the background. A tap on empty paper is not one (owner, Dec 7:
     /// *"tapping the screen must not exit the 3D session — Done does that"*).
     ///
@@ -186,7 +211,7 @@ final class Scene3DSessionLogicTests: XCTestCase {
     func testEveryLeaveTriggerReturnsTheGrant() throws {
         let triggers: [(String, (CanvasManager) -> Void)] = [
             ("Done", { $0.leaveScene3D(.deselect) }),
-            ("closing the Select panel", { $0.selectPanelChanged(isOpen: false) }),
+            ("Move again", { $0.toggleMove() }),
             ("choosing another layer", { manager in _ = manager.addLayer() }),
             ("picking a drawing tool", { $0.selectedTool = .eraser }),
             ("Play", { manager in
@@ -222,12 +247,12 @@ final class Scene3DSessionLogicTests: XCTestCase {
     /// load-independent half of "the first orbit of a fresh process has no main span over 4 ms"; the wall-clock half
     /// is `Scene3DOrbitBench`'s, opt-in.
     ///
-    /// Mutation: dropping the `LiveEditState.warmMirror` call from `scene3DTapped`'s pick job fails it.
+    /// Mutation: dropping the `LiveEditState.warmMirror` call from `toggleScene3DSession`'s wake job fails it.
     func testTheTapThatSelectsWarmsTheOrbitsHoldOffMain() throws {
         let (manager, _) = document()
         LiveEditState.mirrorWarmed = false
-        manager.scene3DTapped(at: centre)
-        XCTAssertNil(manager.scene3DSession, "PREMISE: the session comes from the pick's landing, not the tap")
+        manager.toggleMove()
+        XCTAssertNil(manager.scene3DSession, "PREMISE: the session comes from the wake's landing, not the Move")
         _ = try select(manager)
         XCTAssertTrue(LiveEditState.mirrorWarmed, "the hold's first read was paid on the pick's worker")
     }

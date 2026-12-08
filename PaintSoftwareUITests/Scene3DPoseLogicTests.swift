@@ -20,7 +20,6 @@ final class Scene3DPoseLogicTests: XCTestCase {
         manager.canvasSize = canvas
         XCTAssertTrue(manager.addScene3DLayer(), "PREMISE: a 3D layer is added")
         manager.scene3DBudget = MemoryBudget(totalBytes: 1 << 30)
-        manager.selectPanelChanged(isOpen: true)
         return manager
     }
 
@@ -38,9 +37,9 @@ final class Scene3DPoseLogicTests: XCTestCase {
     }
 
     private func select(_ manager: CanvasManager) throws -> Scene3DSession {
-        manager.scene3DTapped(at: centre)
+        if manager.scene3DSession == nil, !manager.scene3DWakeWanted { manager.toggleMove() }
         waitUntil("the session and its first picture") { manager.scene3DSession != nil && manager.scene3DShown != nil }
-        let session = try XCTUnwrap(manager.scene3DSession, "a tap on the figure selects it")
+        let session = try XCTUnwrap(manager.scene3DSession, "Move on a 3D layer selects its figure")
         waitUntil("the lane is idle") { !session.lane.isBusy }
         return session
     }

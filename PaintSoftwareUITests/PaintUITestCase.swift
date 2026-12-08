@@ -1119,6 +1119,23 @@ class PaintUITestCase: XCTestCase {
         layersButton.tap()
     }
 
+    /// **A 3D layer with one figure, the way the artist makes it** (FIGURE_3D.md §2 ruling 27): Layers → + → 3D Layer
+    /// (an empty one), the rail shut, then Add → Figure, which the Add menu offers only while a 3D layer is active.
+    func addA3DLayerWithAFigure(_ app: XCUIApplication) {
+        openLayerPanel(app)
+        let add = app.buttons["layerPanel.addButton"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "PREMISE: the layer rail's + button")
+        add.tap()
+        let layer = app.buttons["layerPanel.add3DButton"]
+        XCTAssertTrue(layer.waitForExistence(timeout: 5), "3D Layer is one of the layer types")
+        layer.tap()
+        closeLayerRail(app)
+        app.buttons["toolbar.addButton"].tap()
+        let figure = app.buttons["add.figureRow"]
+        XCTAssertTrue(figure.waitForExistence(timeout: 5), "Figure is in the Add menu while a 3D layer is active")
+        figure.tap()
+    }
+
     /// Shuts the layer rail, and the options panel hanging off it, leaving the canvas clear.
     ///
     /// **An effect layer's settings bar is on screen *with* the rail since TODO (118)** — it is there

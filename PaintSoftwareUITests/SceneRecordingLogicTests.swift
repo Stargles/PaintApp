@@ -437,9 +437,8 @@ final class SceneRecordingLogicTests: XCTestCase {
         let manager = CanvasManager()
         manager.canvasSize = CGSize(width: 96, height: 72)
         XCTAssertTrue(manager.addScene3DLayer())
-        manager.selectPanelChanged(isOpen: true)
         XCTAssertTrue(try event(manager, "selection")["scene3D"] is NSNull, "offloaded: nothing selected")
-        manager.scene3DTapped(at: CGPoint(x: 48, y: 36))
+        manager.toggleMove()
         let deadline = Date().addingTimeInterval(20)
         while manager.scene3DSession == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertNotNil(manager.scene3DSession, "PREMISE: the figure is selected")

@@ -24,15 +24,10 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "PREMISE: the canvas is up")
         let paper = paperPoints(canvas)
-        app.buttons["toolbar.addButton"].tap()
-        let row = app.buttons["add.figure3DRow"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
-        row.tap()
+        addA3DLayerWithAFigure(app)
         let standing = waitForFigure(canvas, paper, timeout: 45)
         XCTAssertGreaterThan(standing.count, Self.figureFloor, "PREMISE: the figure is drawn (\(standing.count))")
-        app.buttons["toolbar.selectButton"].tap()
-        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "PREMISE: Select is open")
-        canvas.coordinate(withNormalizedOffset: centroid(standing)).tap()
+        app.buttons["toolbar.moveButton"].tap()   // the 3D session is the Move tool's (§5.8)
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.figureName"].waitForExistence(timeout: 10),
                       "PREMISE: tapping the figure selects it")
         XCTAssertTrue(waitForField(app, "scene3D:", prefix: "live"), "PREMISE: the engine is live")
@@ -133,23 +128,18 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let paper = paperPoints(canvas)
         XCTAssertGreaterThan(paper.count, Self.samples * Self.samples / 8, "PREMISE: the paper is on screen")
 
-        app.buttons["toolbar.addButton"].tap()
-        let row = app.buttons["add.figure3DRow"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "3D Figure is a row of the Add menu")
-        row.tap()
+        addA3DLayerWithAFigure(app)
         // The cold first render waits behind the new layer's bake; on a loaded Mac that has taken over 15 s.
         let standing = waitForFigure(canvas, paper, timeout: 45)
         XCTAssertGreaterThan(standing.count, Self.figureFloor, "PREMISE: the figure is drawn (\(standing.count))")
         let shot = shotAngles(app)
 
-        // Select, then tap the figure: the 3D bar in the Select panel's place.
-        app.buttons["toolbar.selectButton"].tap()
-        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "PREMISE: Select is open")
+        // Move on the 3D layer: the 3D bar, its figure selected (§5.8).
         let body = centroid(standing)
-        canvas.coordinate(withNormalizedOffset: body).tap()
+        app.buttons["toolbar.moveButton"].tap()
         let name = app.descendants(matching: .any)["scene3D.figureName"]
         let touchLayer = app.otherElements["canvas.scene3DTouch"]
-        XCTAssertTrue(name.waitForExistence(timeout: 10), "tapping the figure selects it: the 3D bar is up "
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "Move selects the figure: the 3D bar is up "
                       + "(canvas \(canvas.label); touch view \(touchLayer.exists ? "\(touchLayer.frame)" : "absent"); tapped \(body))")
         XCTAssertFalse(app.buttons["selectPanel.copyButton"].exists, "…in the Select panel's place")
         XCTAssertTrue(readField(app, "scene3D:").hasPrefix("live"), "the engine is live: \(readField(app, "scene3D:"))")
@@ -189,11 +179,6 @@ final class Scene3DSessionUITests: PaintUITestCase {
         app.buttons["scene3D.doneButton"].tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Done puts the figure down")
         XCTAssertTrue(waitForField(app, "scene3D:", prefix: "none"), "the engine is offloaded")
-        // Done leaves the Select panel open, and its card covers more of the canvas than the bar did: close it to
-        // read the paper.
-        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForExistence(timeout: 5), "Done gives Select its panel back")
-        app.buttons["toolbar.selectButton"].tap()
-        XCTAssertTrue(app.buttons["selectPanel.copyButton"].waitForNonExistence(timeout: 5), "PREMISE: Select closed")
         let drawn = waitForFigure(canvas, paper)
         XCTAssertLessThan(overlap(drawn, standing), 0.85, "after Done the paper shows the new angle")
         XCTAssertGreaterThan(overlap(drawn.intersection(clear), turned.intersection(clear)), 0.8,

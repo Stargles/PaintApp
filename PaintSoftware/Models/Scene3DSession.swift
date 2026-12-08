@@ -205,7 +205,7 @@ struct Scene3DSelection: Equatable {
 enum Scene3DLeave: String, CaseIterable {
     /// The bar's Done (a tap on the canvas never leaves: owner, Dec 7).
     case deselect
-    case selectPanelClosed
+    case moveClosed
     case otherLayer
     case drawingTool
     case play

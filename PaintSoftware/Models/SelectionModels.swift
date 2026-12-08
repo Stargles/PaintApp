@@ -1261,6 +1261,8 @@ extension CanvasManager {
 
     /// The toolbar's Move action. Finish an open Freehand loop before choosing what to lift.
     func toggleMove() {
+        // A 3D layer's Move is its 3D session (FIGURE_3D.md §5.8): no pixels to lift.
+        if scene3DSession != nil || activeScene3DLayerID != nil { return toggleScene3DSession() }
         // A second tap sets down the existing vector float. Settling first would let this tap lift again.
         if vectorFloat != nil {
             commitAnyFloatingPiece()
