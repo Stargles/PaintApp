@@ -348,6 +348,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     5e5bf15a. **Fixed on `tmp/dec8-playfix`** (b6813438): a fill on the active layer no longer moves the live pair's cut
     (`liveHostsBesidesTheActive`), so the layer stays in the picture and no pair is minted beside the fill. Not yet
     re-timed on the sweep's scene (its seed is on `tmp/dec7-tools`).
+  - **Liquify cadence: the touch-down walk fixed** (`tmp/dec7-liquify`, batch 6; LIQUIFY §8.5, PERFORMANCE §45, Debug
+    only). **Left: the iPad A/B, Release**, from a tree with batch 6:
+    `IPADTEST_ALLOW_UI=1 tools/ipad-test.sh -only-testing:PaintSoftwareUITests/LiquifyCadenceUITests` (prefix
+    `TEST_RUNNER_PAINTAPP_BENCH=1` for the gate: first and p95 ≤ 100 ms a stroke; the class writes nothing to Photos);
+    read `grep LIQUIFYCADENCE build/ipad-test/*.log`. Three sides, interleaved, two runs or more each: the fix; the fix
+    with the fast path off (in `touchDownPicture`, `if source.poses.isEmpty, placement.ink == nil,` → `if false, …`);
+    the base `tmp/dec7-liquify-base5e5` (worktree `~/PaintWork/PaintApp-dec7-liquify-base`, 5e5bf15a plus the seed and
+    test; copy tools/ipad-test.sh in; not for merge). Then PERFORMANCE §45's iPad rows, and settle §8.5's open ~1 s gaps
+    after a lift (suspected: the presenter queued behind a live pair's render, INFERRED). Evidence
+    `~/PaintWork/dec7-liquify-evidence`, simulator `dec7-liquify` DFCC4EE4: delete both when this closes.
   - 5e5bf15a could not bake all 5 frames in 600 s (its log says why); pen, eraser, select, frames, scrub, pan, zoom were
     ≤ 2 s on main and at or under 5e5bf15a.
 
