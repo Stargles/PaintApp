@@ -63,6 +63,10 @@ build and the pre-scheduler base, pictures compared).
   Release (22–25 s Debug); every faster sequence changes some region's sharpness — render the A/B for him; (3) playcheck
   runs Release for the ship gate (Debug fill is red on time alone); (4) Move memory 1,175 vs the 1,165 bound — re-check
   with the Move-hides-layer fix in.
+  **Batch 6 merged (main 28eabcc1, Dec 8 ~2 pm):** fill order and Move fixed (FirstFiveMinutes green whole); Move memory
+  1,107–1,137 under its 1,165 bound. **New playcheck red (Release, 2 of 2): the Liquify grab answered late**
+  (PlaycheckGateUITests:230, `liquify_picture=1` in r1lateBy) — also red before the Liquify branch landed; needs a
+  worker (BUGS). Pre-existing fast-tier red: Scene3DLayerLogicTests' parked-render test leaks from an earlier class.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
   the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
   Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
