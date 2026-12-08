@@ -56,6 +56,13 @@ build and the pre-scheduler base, pictures compared).
   blank paper ~17 s** — time it on the iPad against the installed build and 5e5bf15a. iPad runs must build first and
   start the test at once: the iPad auto-locked during a 40-min build (exit 2). Ask the owner whether Auto-Lock can be
   "Never" on test nights (his setting).
+  **Playcheck (Dec 8, `tmp/dec8-playfix` a68393ba → batch 6):** fill drawing the active layer over everything above it
+  is fixed (b6813438). Still blocking: (1) **the HSV effect-switch settle** — not settled at 30 s in Release cold
+  (EffectSwitchSettleUITests; the graded bake itself is the cost) — needs a worker, and 5e5bf15a timed beside it;
+  (2) **owner ruling:** an open-paper bucket fill at 5000² re-runs in 7 windows (`FillWindow.grown`), 8.3 s to screen in
+  Release (22–25 s Debug); every faster sequence changes some region's sharpness — render the A/B for him; (3) playcheck
+  runs Release for the ship gate (Debug fill is red on time alone); (4) Move memory 1,175 vs the 1,165 bound — re-check
+  with the Move-hides-layer fix in.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
   the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
   Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
