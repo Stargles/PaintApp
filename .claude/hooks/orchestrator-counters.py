@@ -167,10 +167,32 @@ PAUSE = re.compile(r"\b(pause|paused|stop (now|here|your)|end your turn)\b", re.
 IPAD_ASK = re.compile(r"(fingerprint|touch ?id|passcode|face ?id|authenticat)", re.I)
 
 
+APP_SESSIONS = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
+
+
+def is_worker(d):
+    """The gates are for the orchestrator. Dec 8: registered globally, they refused the undo worker's report to the
+    orchestrator. A worker is a subagent (agent_id in the payload) or an app session spawned by another
+    (`spawnedFrom` in its app record)."""
+    if d.get("agent_id"):
+        return True
+    sid = d.get("session_id") or ""
+    for f in glob.glob(f"{APP_SESSIONS}/*/*/local_*.json"):
+        try:
+            rec = json.load(open(f))
+        except Exception:
+            continue
+        if rec.get("cliSessionId") == sid:
+            return bool(rec.get("spawnedFrom"))
+    return False
+
+
 def hook(d):
     tool = d.get("tool_name", "")
     ti = d.get("tool_input") or {}
     event = d.get("hook_event_name", "")
+    if tool != "AskUserQuestion" and not (event == "PostToolUse" and tool.endswith("get_usage")) and is_worker(d):
+        return
     if event == "PostToolUse" and tool.endswith("get_usage"):
         resp = d.get("tool_response")
         text = resp if isinstance(resp, str) else json.dumps(resp)
