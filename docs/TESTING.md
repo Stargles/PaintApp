@@ -172,9 +172,9 @@ refusal with no notice). For any change with a visible surface:
   the simulator again. Never re-boot one just to keep it warm. A builds-only phase doesn't need it, and the reaper ends
   timed passes that rely on `SIMLOCK_KEEP_BOOTED`. Log: `/tmp/paintapp-sim-reaper.log`.
   Check it's alive with `kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`.
-- **simlock and buildlock wait while the Mac is overloaded** (Dec 8): before taking a slot they wait while the 1-minute
-  load is over 2 × cores, up to 15 min (`SIMLOCK_LOAD_MAX`, `SIMLOCK_LOAD_WAIT`; `SIMLOCK_LOAD_MAX=0` turns it off).
-  The slots alone allowed a Release build, a Debug build and two UI runs at once: load 120–320 on 8 cores.
+- **At most two builds or tests run at once, across all three locks** (Dec 8): simlock and buildlock wait while two slots
+  are held between the simulator, Release-build and Debug-build locks, up to 30 min, then go ahead (`SIMLOCK_HEAVY_MAX`,
+  `SIMLOCK_HEAVY_WAIT`; `SIMLOCK_HEAVY_MAX=0` turns it off). The slots alone allowed four at once: 6–7 GiB swap, load 120–320.
 - **Build first, under [tools/buildlock.sh](tools/buildlock.sh); test after, under simlock.** Compile with
   `tools/buildlock.sh xcodebuild build-for-testing …` (one Release build and one other build at a time, each kind in its own slot, so a worker's quick Debug gate never queues behind a Release timing build: this Mac has 16 GiB, and two Release builds already fill it), then run
   `tools/simlock.sh xcodebuild test-without-building …` against the same `-derivedDataPath`. Dec 6: nine Release

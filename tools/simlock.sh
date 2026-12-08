@@ -62,21 +62,31 @@ reap_stale() {
     done
 }
 
-# Load admission (Dec 8). The slots allow a Release build, a Debug build and two simulator tests at once; on this
-# 8-core Mac that is load 120-180 (Dec 7-8 overload alerts), every timing void and UI tests crawling. So before taking a
-# slot, wait while the 1-minute load is over SIMLOCK_LOAD_MAX (default 2 x cores), up to SIMLOCK_LOAD_WAIT seconds
-# (default 900), then go ahead anyway so nothing starves. SIMLOCK_LOAD_MAX=0 turns it off.
-LOAD_MAX="${SIMLOCK_LOAD_MAX:-$(( $(sysctl -n hw.ncpu 2>/dev/null || echo 8) * 2 ))}"
-LOAD_WAIT="${SIMLOCK_LOAD_WAIT:-900}"
-lw=0
-while [ "$LOAD_MAX" -gt 0 ]; do
-    l=$(sysctl -n vm.loadavg 2>/dev/null | awk '{printf "%d", $2}')
-    [ -z "$l" ] || [ "$l" -le "$LOAD_MAX" ] && break
-    if [ "$lw" -ge "$LOAD_WAIT" ]; then
-        echo "simlock: load $l still over $LOAD_MAX after ${lw}s; going ahead" >&2; break
+# Heavy-job cap (Dec 8). The slots alone allow a Release build, a Debug build and two simulator tests at once; on this
+# 8-core, 16 GiB Mac that swapped (6-7 GiB) and drove load to 120-320, every timing void and UI tests crawling. So
+# before taking a slot, wait while SIMLOCK_HEAVY_MAX (default 2) slots are already held across the build and simulator
+# locks together, up to SIMLOCK_HEAVY_WAIT seconds (default 1800), then go ahead so nothing starves.
+# (Load average was tried first and dropped: macOS counts I/O waits, so it stayed over 100 with two jobs.)
+HEAVY_MAX="${SIMLOCK_HEAVY_MAX:-2}"
+HEAVY_WAIT="${SIMLOCK_HEAVY_WAIT:-1800}"
+heavy_held() {
+    local n=0 d pid
+    for d in /tmp/paintapp-simlock/slot.* /tmp/paintapp-buildlock/slot.* /tmp/paintapp-buildlock-debug/slot.*; do
+        [ -f "$d/pid" ] || continue
+        pid=$(cat "$d/pid" 2>/dev/null)
+        [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && n=$((n + 1))
+    done
+    echo "$n"
+}
+hw=0
+while [ "$HEAVY_MAX" -gt 0 ]; do
+    h=$(heavy_held)
+    [ "$h" -lt "$HEAVY_MAX" ] && break
+    if [ "$hw" -ge "$HEAVY_WAIT" ]; then
+        echo "simlock: still $h heavy jobs after ${hw}s; going ahead" >&2; break
     fi
-    [ $((lw % 60)) -eq 0 ] && echo "simlock: load $l over $LOAD_MAX, waiting up to ${LOAD_WAIT}s before taking a slot" >&2
-    sleep 5; lw=$((lw + 5))
+    [ $((hw % 60)) -eq 0 ] && echo "simlock: $h builds/tests already running (cap $HEAVY_MAX), waiting up to ${HEAVY_WAIT}s" >&2
+    sleep 5; hw=$((hw + 5))
 done
 
 waited=0
