@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Background watcher for the two things the orchestrator kept missing (owner, Dec 7):
+  1. the Mac overloaded for minutes on end (load, memory, swap, simulators past the slots);
+  2. a worker's prompt cache about to lapse (idle near its TTL), and what that means for its resume.
+
+It writes one line per alert to /tmp/paintapp-alerts.log. The orchestrator wakes on it with a bounded background wait
+(see HANDOFF "Orchestrator state"); a SessionStart hook starts this script if it is not running.
+
+  tools/pm-watch.py            # loop (pid file /tmp/paintapp-pm-watch.pid; a second copy exits)
+  tools/pm-watch.py --once     # one sample of each check, printed, no loop
+Overload: load1 > 3 x cores, memory level < 20 %, or booted simulators > simlock slots, held for
+OVERLOAD_MIN (5) minutes -> alert with the culprits; repeats every 15 min while it lasts, and says when it clears.
+Cache: a session or subagent (active in the last 6 h) idle for TTL - 10 min -> alert once per idle spell with its
+context and the resume mode after the lapse.
+It never kills, messages or changes anything.
+"""
+import glob, json, os, re, subprocess, sys, time
+from datetime import datetime
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", ".claude", "hooks"))
+LOG = "/tmp/paintapp-alerts.log"
+PIDFILE = "/tmp/paintapp-pm-watch.pid"
+OVERLOAD_MIN = 5
+REPEAT_MIN = 15
+WARN_BEFORE = 600          # seconds before a cache lapses
+FRESH_LIMIT = 200_000
+
+
+def sh(cmd):
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30).stdout
+    except Exception:
+        return ""
+
+
+def alert(text):
+    line = f"{datetime.now():%F %T} {text}"
+    with open(LOG, "a") as f:
+        f.write(line + "\n")
+    print(line, flush=True)
+
+
+def machine():
+    ncpu = int(sh("sysctl -n hw.ncpu") or 8)
+    load = float((sh("sysctl -n vm.loadavg").split() or ["{", "0"])[1])
+    mem = int(sh("sysctl -n kern.memorystatus_level") or 100)
+    m = re.search(r"used = ([\d.]+)M", sh("sysctl -n vm.swapusage"))
+    swap_gb = float(m.group(1)) / 1024 if m else 0.0
+    booted = sh("xcrun simctl list devices booted").count("(Booted)")
+    slots = len(glob.glob("/tmp/paintapp-simlock/slot.*")) or 2
+    slots = max(slots, int(os.environ.get("SIMLOCK_SLOTS", "2")))
+    why = []
+    if load > 3 * ncpu: why.append(f"load {load:.0f} on {ncpu} cores")
+    if mem < 20: why.append(f"memory level {mem}%")
+    if why: why.append(f"swap {swap_gb:.1f} GiB")   # context only: swap drains slowly, so it never triggers alone
+    if booted > slots: why.append(f"{booted} simulators booted (slots {slots})")
+    return why
+
+
+def culprits():
+    out = []
+    for line in sh("ps -axo pid=,etime=,command= | grep '/usr/bin/xcodebuild' | grep -v grep").splitlines():
+        pid, et = line.split()[:2]
+        cwd = sh(f"lsof -a -d cwd -p {pid} -Fn | grep ^n").strip()[1:]
+        kind = "test" if re.search(r" (test|test-without-building) ", line) else "build"
+        conf = "Release" if "Release" in line else "Debug"
+        out.append(f"{os.path.basename(cwd)} {conf} {kind} {et}")
+    sims = re.findall(r"^\s*(\S.*?) \([0-9A-F-]{36}\) \(Booted\)", sh("xcrun simctl list devices booted"), re.M)
+    if sims: out.append("booted: " + ", ".join(sims))
+    return "; ".join(out) or "no xcodebuild running"
+
+
+def caches(seen):
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "oc", os.path.join(HERE, "..", ".claude", "hooks", "orchestrator-counters.py"))
+        oc = importlib.util.module_from_spec(spec); spec.loader.exec_module(oc)
+        rows = oc.ledger_rows()
+    except Exception:
+        return
+    now = time.time()
+    for r in rows:
+        if r["cold"] or now - r["last"] > 6 * 3600:
+            continue
+        left = r["lapse"] - now
+        key = (r["id"], int(r["last"]))
+        if left <= WARN_BEFORE and key not in seen:
+            seen.add(key)
+            mode = "message" if r["ctx"] <= FRESH_LIMIT else "FRESH worker (over 200k)"
+            alert(f"CACHE {r['id']} ({r['title'] or 'subagent'}) ~{r['ctx']//1000}k idle "
+                  f"{(now - r['last'])/60:.0f} min, lapses at {datetime.fromtimestamp(r['lapse']):%H:%M}; "
+                  f"after that resume by {mode}. Plan for it now (record in HANDOFF); do not message it to keep warm.")
+
+
+def main():
+    once = "--once" in sys.argv
+    if once:
+        print("overload:", machine() or "none")
+        print("culprits:", culprits())
+        caches(set())
+        return
+    try:
+        if os.path.exists(PIDFILE) and os.kill(int(open(PIDFILE).read()), 0) is None:
+            print("pm-watch: already running"); return
+    except Exception:
+        pass
+    open(PIDFILE, "w").write(str(os.getpid()))
+    since, last_alert, seen = None, 0.0, set()
+    alert("WATCH started")
+    while True:
+        why = machine()
+        now = time.time()
+        if why:
+            since = since or now
+            if now - since >= OVERLOAD_MIN * 60 and now - last_alert >= REPEAT_MIN * 60:
+                alert(f"OVERLOAD for {(now - since)/60:.0f} min: {', '.join(why)}. Culprits: {culprits()}")
+                last_alert = now
+        else:
+            if since and last_alert:
+                alert(f"OVERLOAD cleared after {(now - since)/60:.0f} min")
+            since, last_alert = None, 0.0
+        caches(seen)
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

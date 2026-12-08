@@ -10,6 +10,7 @@ Hooks (registered in ~/.claude/settings.json; they load at the next session star
                                                -> refuse a start without a reading in the last 15 min, or while the
                                                   projection at the window's end is over 95 %.
   PreToolUse  SendMessage|mcp__ccd_session_mgmt__send_message
+                                               -> refuse waking a cold session/subagent over 200k (fresh worker);
                                                -> refuse machine housekeeping by message (simulators, locks, swap:
                                                   fix it with a tool); refuse a pause/stop message until it carries
                                                   "[cache: ...]" (the target's context and when its cache lapses).
@@ -189,6 +190,10 @@ def hook(d):
         to = (ti.get("to") or ti.get("session_id") or "").split(" [")[0]
         if to == "main":
             return
+        row = next((r for r in ledger_rows() if r["id"] == to or (to and to in r["id"])), None)
+        if row and row["cold"] and row["ctx"] > FRESH_LIMIT:
+            deny(f"orchestrator-counters: {fmt_row(row)}. Its cache is cold and it holds over 200k: a message re-reads all "
+                 "of it uncached. Start a fresh worker from its branch + NOTES.md instead.")
         if MACHINE.search(msg):
             deny("orchestrator-counters: machine housekeeping (simulators, locks, swap, load) is never a message to a "
                  "worker: it breaks their focus and pollutes their context (owner, Dec 7). Fix it with a tool "

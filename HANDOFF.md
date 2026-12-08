@@ -67,6 +67,8 @@ not by messaging workers.
 | V5 | session | `local_834f6fc2-0656-4ecd-af38-71ec54c77637` | paused c398c4a7 + NOTES |
 | 3D A5 | session | `local_362d0ea5-91ac-4c26-905d-86afcd320d40` | paused 03f54d58 + NOTES; A5c part 2 needs a fresh worker |
 
+**Watcher.** `tools/pm-watch.py` (started with the sim reaper by a SessionStart hook) writes OVERLOAD (5 min sustained, with culprits) and CACHE (a session or subagent 10 min from its cache lapse, with its resume mode) lines to `/tmp/paintapp-alerts.log`. Keep one bounded background wait on it: `timeout`-free form `tail -n0 -F /tmp/paintapp-alerts.log | grep -m1 -E 'OVERLOAD|CACHE'` inside a ≤ 3300 s wait, chained.
+
 **Counters (owner, Dec 7: every mistake gets a hard counter).** `.claude/hooks/orchestrator-counters.py` (hooks live from the next session start): `… usage <pct> <resetsAt>` logs a reading and prints the burn projection (run it after every get_usage in this session); `… ledger` lists every session/subagent with context, cache lapse and resume mode (run it before any pause or resume). Usage at 10:53 pm: 90 %, 20.5 %/h, would hit 100 % ~11:22 pm; nothing starts or resumes before the 12:40 am reset.
 
 **Decisions already made — do not re-ask or re-send:**
