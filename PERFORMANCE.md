@@ -3338,7 +3338,7 @@ fix (built at 93cb386d), main (589ab698) and the pre-scheduler base 5e5bf15a, ea
 MEASURED, one simulator, interleaved T M B / B M T. Idle and 1-minute load are at the run's start → end.
 
 **The load rule was not met.** Another session's simulator test (`dec8-playfix`) ran beside these runs, and the
-5000² scene's own bake pushes load up; only T-r1 stayed under 3× cores (24) from start to end. No pair is clean, so
+5000² scene's own bake pushes load up; only fix r1 and the rebased tip's run stayed under 3× cores (24) at start and end. No pair is clean, so
 read the table as direction, not as a clean timing. All four rounds agree on the direction.
 
 | run | idle % | load | undo | redo | undo, grade hidden | redo, grade hidden | pairs made (undo, redo) |
@@ -3347,6 +3347,7 @@ read the table as direction, not as a clean timing. All four rounds agree on the
 | fix r2 | 25 → 1 | 126 → 167 | **0.34** | 0.31 | **0.34** | 0.27 | 0, 0 |
 | fix r3 | 67 → 39 | 58 → 59 | **0.29** | 0.27 | **0.29** | 2.52 (at rest) | 0, 0 / 0, 1 |
 | fix r4 | 71 → 54 | 29 → 20 | **0.26** | 0.37 | **0.28** | 2.13 (at rest) | 0, 0 / 0, 1 |
+| fix, rebased tip fa31c56e (green) | 54 → ? | 6 → 20 | **0.56** | 1.97 (at rest) | **0.28** | 2.47 (at rest) | 0, 1 / 0, 1 |
 | main r1 | 76 → 66 | 5 → 48 | 5.85 | 2.32 | 4.08 | 1.73 | 1, 1 |
 | main r2 | 43 → 11 | 74 → 192 | 6.25 | 2.19 | 4.59 | 1.33 | 1, 1 |
 | main r3 | 68 → 51 | 23 → 62 | 9.36 | 1.86 | 4.59 | 1.92 | 1, 1 |
