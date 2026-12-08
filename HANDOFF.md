@@ -76,6 +76,7 @@ not by messaging workers.
 **Counters (owner, Dec 7: every mistake gets a hard counter).** `.claude/hooks/orchestrator-counters.py` (hooks live from the next session start): `… usage <pct> <resetsAt>` logs a reading and prints the burn projection (run it after every get_usage in this session); `… ledger` lists every session/subagent with context, cache lapse and resume mode (run it before any pause or resume). Usage at 10:53 pm: 90 %, 20.5 %/h, would hit 100 % ~11:22 pm; nothing starts or resumes before the 12:40 am reset.
 
 **Decisions already made — do not re-ask or re-send:**
+- **I archive every worker after reading its final report** (owner, Dec 8: their self-archive attempts cost an extra turn). The counters hook refuses a worker's archive call; Agent-launched workers show as `local_…` sessions and are archived the same way.
 - **Disk (owner, Dec 8: "we had >90gb … get it back").** pm-watch alerts DISK under 50 GiB. Paused workers' simulators (F6 6.8 GB, reorder 5.4, V5 2.9) are theirs: each resume message tells the worker to `xcrun simctl erase` its own simulator first and to delete its worktree `build/` and evidence at the end. V3 and A5 sessions are archived and their simulators deleted: their fresh successors make new ones. After batch 6 merges, delete the merged worktrees, their simulators and `-base`/`-main` trees.
 - **Never depend on the owner's fingerprint** (Dec 7, 10:35 pm). iOS asks for his passcode or Touch ID to enable UI
   automation about once a day. He gave it once at 10:35 pm. When it lapses, iPad UI runs exit 2 ("Timed out while

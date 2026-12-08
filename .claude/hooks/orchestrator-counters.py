@@ -191,6 +191,11 @@ def hook(d):
     tool = d.get("tool_name", "")
     ti = d.get("tool_input") or {}
     event = d.get("hook_event_name", "")
+    if tool.endswith("archive_session") and is_worker(d):
+        # Dec 8 (owner): every worker spent an extra turn trying to archive itself, being refused by auto mode, and
+        # reporting it. The orchestrator archives workers after reading their report.
+        deny("Workers never archive sessions: the orchestrator archives you after reading your report. Do not retry "
+             "and do not mention this in your report; just end your turn.")
     if tool != "AskUserQuestion" and not (event == "PostToolUse" and tool.endswith("get_usage")) and is_worker(d):
         return
     if event == "PostToolUse" and tool.endswith("get_usage"):

@@ -167,6 +167,8 @@ own branch, so `main`'s HANDOFF.md can be behind.
 
 ## Reporting back
 
+A worker never archives its own session (or any other): the orchestrator archives it after reading the report.
+
 Short. Per item: the root cause, what changed (files and symbols) and what was deleted, the merged
 sha, the fast-tier counts (Debug and Release), the UI tests added and run, what you drove and saw,
 what the artist does next at each step, anything in the brief you refuted, and any owner question —
