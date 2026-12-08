@@ -69,8 +69,6 @@ build and the pre-scheduler base, pictures compared).
   `.tests` app dies at launch, BUGS Dec 7) so the sweep is confirmed on the iPad. Then batch 6 on main (fast tier once,
   playcheck, sweep; covers A4), then install.
 - **Move: two fingers landing together pan the canvas** (below), finishing (`tmp/dec7-movepan`).
-- **Worker (Dec 8): playcheck's two reds on main** — fill "landed where tapped" and the HSV 30 s re-bake bound, with the
-  sweep's "fill tap draws the active layer over the layers above" (`tmp/dec8-playfix`).
 - Paused, resumed one at a time as slots free: **reorder/effect-off** (`tmp/dec7-reorder`, 3f44c62f; its A/B is
   HideSceneUITests on the iPad once UI classes run there), **F6** (`tmp/dec7-f6`, a1d4e290), **V3**, **V5**, **3D A5**
   (TODO 31; A5c part 2 needs a fresh worker). Then **F7**.

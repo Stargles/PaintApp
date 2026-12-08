@@ -143,13 +143,16 @@ steps 27f64b95 added to stay at scale 1 under the mend's 80 % reserve), then 500
 steps send a mid-sized region to scale < 1 (softer edge, and the owner's Nov 16 Rough Ink mend went off that way); a
 jump straight to the canvas makes a region of half the canvas coarser (0.45 against 0.69). Progressive previews would
 show windows that are not trusted at their rim. **An owner ruling (render the A/B)** before any change; the playcheck
-gate itself is Release (PERFORMANCE.md), where this passes. Evidence: `~/PaintWork/playfix-evidence/` (rel1-jobs.log).
+gate itself is Release (PERFORMANCE.md), where this passes.
 
 ## Release playcheck on main reached the app budget at the undos and the Move — December8
 Two Release playchecks on main's code (sim 40–60 % idle): app peak 1,166 MiB at "4 undos" and 1,196 at "move" against
 1,165, both past the fill. At the fill the budget showed `StripedComposite:180 +190 MiB [waited]` past its limit: the
 live pair minted beside the fill because a fill on the active layer moved the cut — fixed on `tmp/dec8-playfix`
-(48499f58), whose playcheck result is in its report. The later peaks are `VectorLayer:7012 +95 [pastPeak]` overdrafts.
+(48499f58): two Release playchecks there peaked 1,137 and 1,055 MiB at the fill (main 1,140 and 1,145), no overdraft at
+the fill. **Still red at the Move** once (1,175 MiB; the other run passed the Move at 1,137 and went red at "6 quick strokes",
+`watched=0`, the known flake below): the Move's peak is two 190 MiB strips, 381 MiB of layer pictures and a
+`VectorLayer:7012 +95 MiB [pastPeak]` overdraft — the Move lift's own cut (`tmp/dec8-movehide` changes it); not fixed here.
 
 ## Playcheck's HSV bound (30 s) is missed on a loaded Mac, origin/main too — December5
 `PlaycheckGateUITests` (every frame re-baked under HSV within 30 s). MEASURED at 0–50 % idle: origin/main `b249f729`
@@ -157,6 +160,15 @@ live pair minted beside the fill because a fill on the active layer moved the cu
 either side) — at 30 s the bake's strips walked bands while the live pair's two graded halves (190 MiB) were held
 (SCHEDULER_DESIGN §10). A simulator's bake time is the Mac's load: the bound needs the run's CPU idle beside it, or the
 iPad.
+**Dec 8, reproduced cold without playcheck** (`EffectSwitchSettleUITests`, the owner's scene, no fill or other edit
+before): Release at 45 % idle, under HSV the bars had not settled at 30 s (bar `3-5` left); back at Normal they settled
+in 1.14 s. Debug: bar `4-5` at 30 s, Normal 1.10 s. A job log on the scheduler (every answer's wait and run, every
+checkpoint parked over 0.3 s) showed one live pair for the switch (5.7 s Debug) and then no answer at all, and the bake
+parked once for 0.3 s: **the bake is not held by answers or the touch — a graded frame's composite is itself the
+cost** (per-frame split not yet measured). Not the fill: refuted (no fill in this run; playcheck's fill is undone four
+steps before its HSV pick). Neither Release playcheck run on main reached this phase (both red earlier on the app
+budget, see "Release playcheck on main reached the app budget"). Next: time one graded frame's bake by stage
+(MaskResolver, strips, the HSV pass) at 5000² — SCHEDULER_DESIGN S6 / VIEWPORT_RENDER territory.
 
 ## Playcheck's play tap started nothing once on a 0 %-idle Mac; the sound assertion took the blame — December7
 On b6b87b2b's batch run, line 105 read *"the scene's sound played for the 12 s of play (value nil)"*. The value was
