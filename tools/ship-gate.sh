@@ -1,0 +1,264 @@
+#!/bin/bash
+# **The ship bar (owner, Dec 8): no build reaches the iPad unless its evidence is all green, for that exact sha.**
+#
+#   tools/ship-gate.sh <sha>          # exit 0 "ship-gate: GREEN", 1 with one line per missing or red piece, 64 usage
+#
+# Reads ~/PaintWork/ship-<sha, 8 characters>/ (SHIP_DIR overrides), filled by the scripts that ran each piece with
+# SHIP_EVIDENCE=<name> (tools/ship-evidence.sh writes the `.meta` beside each result: the tree's sha and whether it
+# was clean, configuration, destination, exit code). Every count is read again here from the xcresult, never from
+# the meta. The five pieces (TODO's ship bar, docs/DEVICE.md "The ship gate"):
+#
+#  (a) full-ui      the full UI suite on the iPad in Release (`IPADTEST_ALLOW_UI=1 tools/ipad-test.sh
+#                   -only-testing:PaintSoftwareUITests`): executed = the sha's static `func test` count, 0 failed —
+#                   except a test listed in known-reds.txt with a BUGS.md reference that BUGS.md at the sha holds.
+#  (b) playcheck    tools/playcheck.sh green (its own simulator; the install gate of docs/DEVICE.md).
+#  (c) firstfive    FirstFiveMinutesUITests on the iPad in Release: 1 test, passed; its FIRSTFIVE.csv names this
+#                   build and every step shows the right picture within its bound. No known reds here.
+#  (d) sweep/{main,base}-{1,2}   the timed sweep (ToolLatencyUITests, HideSceneUITests) on the iPad in Release,
+#                   interleaved A/B/A/B against 5e5bf15a (a tree of it plus only the tests' graft, committed). A row
+#                   is slower when BOTH pairs agree: main − base > max(main's spread, base's spread, the floor) in
+#                   each pair — the two-pair rule of docs/TESTING.md; floor SHIP_SWEEP_FLOOR (0.25 s, one screen
+#                   reading on the iPad, INFERRED). A wrong picture on main is a regression unless the base shows it
+#                   too in both pairs and known-reds.txt lists it (`TOOLSCENE/fill-tap BUGS.md: <heading words>`).
+#  (e) fast-debug, fast-release   the fast tier (tools/ipad-test.sh with no selector, CONFIG=Debug and Release):
+#                   executed = static, 0 failed (known reds as in (a)).
+#
+# known-reds.txt: one `<test id or TAG/step> BUGS.md: <words of the entry's heading>` a line; `#` comments.
+# bash 3.2; python3 (system).
+set -u -o pipefail
+ROOT=${SHIP_REPO:-$(cd "$(dirname "$0")/.." && pwd)}   # SHIP_REPO: the repo, for the copy install.sh pins
+[ $# -eq 1 ] || { echo "usage: tools/ship-gate.sh <sha>" >&2; exit 64; }
+SHA=$(git -C "$ROOT" rev-parse --verify -q "$1^{commit}") || { echo "ship-gate: REFUSE — $1 is not a commit here" >&2; exit 64; }
+DIR=${SHIP_DIR:-$HOME/PaintWork/ship-${SHA:0:8}}
+BASE=$(git -C "$ROOT" rev-parse --verify -q "${SHIP_BASE:-5e5bf15a}^{commit}") \
+    || { echo "ship-gate: REFUSE — the base ${SHIP_BASE:-5e5bf15a} is not a commit here" >&2; exit 64; }
+exec python3 - "$ROOT" "$SHA" "$DIR" "$BASE" "${SHIP_SWEEP_FLOOR:-0.25}" <<'EOF'
+import csv, io, json, os, re, shutil, subprocess, sys, tempfile
+
+root, sha, folder, base, floor = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], float(sys.argv[5])
+problems = []
+
+def refuse(piece, text):
+    problems.append("ship-gate: %s %s" % (piece, text))
+
+def git(*args):
+    return subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True)
+
+def at_sha(path, commit=sha):
+    out = git("show", "%s:%s" % (commit, path))
+    return out.stdout if out.returncode == 0 else None
+
+def static_count(pattern):
+    """`func test` declarations in the sha's PaintSoftwareUITests files whose names match `pattern`."""
+    names = git("ls-tree", "--name-only", sha, "PaintSoftwareUITests/").stdout.split()
+    count = 0
+    for name in names:
+        if name.endswith(".swift") and re.search(pattern, os.path.basename(name)):
+            count += len(re.findall(r"^\s*(?:override\s+)?func\s+test[A-Za-z0-9_]*\(", at_sha(name) or "", re.M))
+    return count
+
+def meta(name):
+    path = os.path.join(folder, name + ".meta")
+    if not os.path.isfile(path):
+        return None
+    return dict(line.rstrip("\n").split("=", 1) for line in open(path) if "=" in line)
+
+def summary(name):
+    path = os.path.join(folder, name + ".xcresult")
+    if not os.path.isdir(path):
+        return None
+    out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", path],
+                         capture_output=True, text=True)
+    try:
+        return json.loads(out.stdout)
+    except ValueError:
+        return None
+
+def attachments(name, wanted):
+    """The text of each attachment of the xcresult whose name starts with one of `wanted`."""
+    path = os.path.join(folder, name + ".xcresult")
+    out_dir = tempfile.mkdtemp(prefix="ship-gate-")
+    try:
+        subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", path, "--output-path", out_dir],
+                       capture_output=True, text=True)
+        found = {}
+        manifest = os.path.join(out_dir, "manifest.json")
+        for test in (json.load(open(manifest)) if os.path.isfile(manifest) else []):
+            for a in test.get("attachments", []):
+                label = a.get("suggestedHumanReadableName", "")
+                for tag in wanted:
+                    if label.startswith(tag + ".csv"):
+                        found[tag] = open(os.path.join(out_dir, a["exportedFileName"])).read()
+        return found
+    finally:
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+bugs = at_sha("BUGS.md") or ""
+headings = [line for line in bugs.splitlines() if line.startswith("#")]
+known = {}
+known_path = os.path.join(folder, "known-reds.txt")
+if os.path.isfile(known_path):
+    for number, line in enumerate(open(known_path), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.match(r"(\S+)\s+BUGS\.md:\s*(.+)$", line)
+        if not m:
+            refuse("known-reds", "line %d has no `BUGS.md: <heading words>` reference: %s" % (number, line))
+            continue
+        if not any(m.group(2).strip() in h for h in headings):
+            refuse("known-reds", "line %d cites a BUGS.md entry the sha's BUGS.md does not hold: %s" % (number, line))
+            continue
+        known[m.group(1)] = m.group(2).strip()
+
+def made_by(piece, name, config, on_ipad, commit=sha):
+    """The meta exists, names the commit, a clean tree, the configuration and the destination."""
+    m = meta(name)
+    if m is None:
+        refuse(piece, "MISSING: %s.meta and %s.xcresult — run it with SHIP_EVIDENCE=%s" % (name, name, name))
+        return None
+    ok = True
+    if commit is not None and m.get("sha") != commit:
+        refuse(piece, "%s ran on %s, not %s" % (name, m.get("sha", "?")[:8], commit[:8])); ok = False
+    if m.get("dirty") != "0":
+        refuse(piece, "%s ran on a tree with uncommitted changes" % name); ok = False
+    if config and m.get("config") != config:
+        refuse(piece, "%s ran in %s, not %s" % (name, m.get("config"), config)); ok = False
+    if on_ipad and not m.get("dest", "").startswith("ipad:"):
+        refuse(piece, "%s ran on %s, not the iPad" % (name, m.get("dest"))); ok = False
+    return m if ok else None
+
+def counted(piece, name, static, on_ipad, known_ok=True):
+    """The xcresult ran every static test, and none failed but a known red."""
+    s = summary(name)
+    if s is None:
+        refuse(piece, "MISSING or unreadable: %s.xcresult" % name)
+        return False
+    ok = True
+    if on_ipad:
+        platforms = {d.get("device", {}).get("platform") for d in s.get("devicesAndConfigurations", [])}
+        if platforms != {"iOS"}:
+            refuse(piece, "%s.xcresult ran on %s, not a device" % (name, sorted(p or "?" for p in platforms))); ok = False
+    total = s.get("totalTestCount")
+    if total != static:
+        refuse(piece, "%s executed %s tests, static count %d" % (name, total, static)); ok = False
+    for f in s.get("testFailures", []):
+        test = f.get("testIdentifierString", "?")
+        if known_ok and test in known:
+            continue
+        text = (f.get("failureText") or "").strip().splitlines()
+        refuse(piece, "%s RED %s: %s" % (name, test, text[0][:160] if text else ""))
+        ok = False
+    if s.get("failedTests", 0) and not s.get("testFailures"):
+        refuse(piece, "%s reports %s failed with no failure listed" % (name, s.get("failedTests"))); ok = False
+    return ok
+
+def table(text):
+    rows = [line for line in text.splitlines() if not line.startswith("#")]
+    return {r["step"]: r for r in csv.DictReader(io.StringIO("\n".join(rows)))}
+
+def seconds(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("inf")
+
+# (a) The full UI suite.
+if made_by("(a)", "full-ui", "Release", True):
+    counted("(a)", "full-ui", static_count(r"\.swift$"), True)
+
+# (b) Playcheck.
+m = made_by("(b)", "playcheck", None, False)
+if m:
+    if m.get("rc") != "0":
+        refuse("(b)", "playcheck exited %s" % m.get("rc"))
+    counted("(b)", "playcheck", 1, False, known_ok=False)
+
+# (c) The owner's first five minutes.
+if made_by("(c)", "firstfive", "Release", True):
+    if counted("(c)", "firstfive", static_count(r"^FirstFiveMinutesUITests\.swift$"), True, known_ok=False):
+        text = attachments("firstfive", ["FIRSTFIVE"]).get("FIRSTFIVE")
+        if text is None:
+            refuse("(c)", "firstfive.xcresult holds no FIRSTFIVE.csv")
+        else:
+            open(os.path.join(folder, "firstfive.csv"), "w").write(text)
+            first = text.splitlines()[0] if text else ""
+            if ("Build %s " % sha[:8]) not in first + " ":
+                refuse("(c)", "FIRSTFIVE.csv drove another build: %s" % first)
+            rows = table(text)
+            if not rows:
+                refuse("(c)", "FIRSTFIVE.csv has no steps")
+            for step, r in rows.items():
+                if r.get("result") != "ok" or seconds(r.get("total_s")) > seconds(r.get("bound_s")):
+                    refuse("(c)", "firstfive %s: %s (touch to picture %s s, bound %s s)"
+                           % (step, r.get("result"), r.get("total_s"), r.get("bound_s")))
+
+# (d) The timed sweep against the pre-scheduler base, two interleaved pairs.
+runs = {}
+for role in ("main", "base"):
+    for n in (1, 2):
+        name = "sweep/%s-%d" % (role, n)
+        m = made_by("(d)", name, "Release", True, commit=sha if role == "main" else None)
+        if m is None:
+            continue
+        if role == "base":
+            other = m.get("sha", "")
+            if git("merge-base", "--is-ancestor", base, other).returncode != 0:
+                refuse("(d)", "%s ran on %s, which is not %s plus a graft" % (name, other[:8], base[:8])); continue
+            changed = git("diff", "--name-only", base, other).stdout.split()
+            app = [p for p in changed if p.startswith("PaintSoftware/") and not p.startswith("PaintSoftware/Debug/")
+                   and p != "PaintSoftware/Views/CanvasSizePickerView.swift"]
+            if app:
+                refuse("(d)", "%s's tree changes %s's app beyond the seed: %s" % (name, base[:8], " ".join(app[:5]))); continue
+        s = summary(name)
+        if s is None:
+            refuse("(d)", "MISSING or unreadable: %s.xcresult" % name); continue
+        tables = attachments(name, ["TOOLSCENE", "HIDESCENE"])
+        if "TOOLSCENE" not in tables:
+            refuse("(d)", "%s.xcresult holds no TOOLSCENE.csv (ToolLatencyUITests did not finish)" % name)
+        if "HIDESCENE" not in tables:
+            refuse("(d)", "%s.xcresult holds no HIDESCENE.csv (HideSceneUITests did not finish)" % name)
+        runs[(role, n)] = (int(m.get("finished", "0")), {tag: table(text) for tag, text in tables.items()})
+if len(runs) == 4:
+    order = [role for (role, n), _ in sorted(runs.items(), key=lambda item: item[1][0])]
+    if any(order[i] == order[i + 1] for i in range(3)):
+        refuse("(d)", "the four runs were not interleaved A/B/A/B: %s" % " ".join(order))
+    for tag in ("TOOLSCENE", "HIDESCENE"):
+        tables = {key: runs[key][1].get(tag) for key in runs}
+        if any(t is None for t in tables.values()):
+            continue
+        for step in tables[("base", 1)]:
+            m1, m2 = tables[("main", 1)].get(step), tables[("main", 2)].get(step)
+            b1, b2 = tables[("base", 1)].get(step), tables[("base", 2)].get(step)
+            if m1 is None or m2 is None:
+                refuse("(d)", "%s/%s: the base timed it, main did not" % (tag, step)); continue
+            if b2 is None:
+                continue
+            mt = [seconds(r["total_s"]) for r in (m1, m2)]
+            bt = [seconds(r["total_s"]) for r in (b1, b2)]
+            spread = lambda pair: abs(pair[0] - pair[1]) if all(v != float("inf") for v in pair) else 0.0
+            bound = max(spread(mt), spread(bt), floor)
+            if all(mt[i] - bt[i] > bound for i in (0, 1)):
+                refuse("(d)", "%s/%s SLOWER than %s in both pairs: main %s vs base %s s (bound %.2f s)"
+                       % (tag, step, base[:8], "/".join("%.2f" % v for v in mt), "/".join("%.2f" % v for v in bt), bound))
+            main_wrong = any(int(r.get("wrong") or 0) for r in (m1, m2))
+            base_wrong = all(int(r.get("wrong") or 0) for r in (b1, b2))
+            if main_wrong and not (base_wrong and "%s/%s" % (tag, step) in known):
+                refuse("(d)", "%s/%s shows a WRONG picture on main (%s and %s wrong readings)%s"
+                       % (tag, step, m1.get("wrong"), m2.get("wrong"),
+                          "" if base_wrong else "; the base does not — a regression"))
+
+# (e) The fast tier, Debug and Release.
+fast = static_count(r"(LogicTests|CharacterizationTests)\.swift$|^PerfBaselineTests\.swift$")
+for config in ("Debug", "Release"):
+    name = "fast-%s" % config.lower()
+    if made_by("(e)", name, config, False):
+        counted("(e)", name, fast, False)
+
+for line in problems:
+    print(line)
+if problems:
+    print("ship-gate: REFUSED %s — %d problem(s); evidence folder %s" % (sha[:8], len(problems), folder))
+    sys.exit(1)
+print("ship-gate: GREEN %s — evidence in %s" % (sha[:8], folder))
+EOF

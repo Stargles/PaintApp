@@ -27,6 +27,9 @@ STAGE_ROOT=${RESIGN_STAGE_ROOT:-/Users/juliapark/PaintWork}
 RUN_USER=${RESIGN_RUN_USER:-juliapark}
 DEVICE_UUID=${RESIGN_DEVICE_UUID:-E3B83820-DF74-5042-B52B-0D5BA17E4877}
 BUNDLE_ID=Starg.PaintSoftware
+# New code reaches the iPad only past the ship gate (owner, Dec 8; docs/DEVICE.md "The ship gate"). install.sh pins
+# tools/ship-gate.sh beside this script; a re-sign of the installed source needs no gate.
+SHIP_GATE=${RESIGN_SHIP_GATE:-$CONFIG_DIR/bin/ship-gate.sh}
 AWAY_SETTLE=${AWAY_SETTLE:-120}   # seconds the app must have been in the background before an install may close it
 APP_EXECUTABLE=PaintSoftware
 WAKE_OWNER=com.paintapp.resign
@@ -265,6 +268,15 @@ select_build_source() {   # select_build_source <repo> <installed sha> <candidat
     return 2
 }
 
+# Whether `tools/ship-gate.sh <sha>` passes: the build's evidence folder holds all five pieces green for it.
+ship_gate_green() {   # ship_gate_green <sha>
+    local repo
+    [[ -x "$SHIP_GATE" ]] || { log "ship gate $SHIP_GATE missing — treated as red"; return 1; }
+    repo=${PROJECT_DIR:-$(sed -n 's/^PROJECT_DIR=//p' "$ENV_FILE" 2>/dev/null | tr -d '"')}
+    [[ -n "$repo" ]] || { log "no PROJECT_DIR in $ENV_FILE for the ship gate — treated as red"; return 1; }
+    run_as_user env SHIP_REPO="$repo" "$SHIP_GATE" "$1" >> "$LOG_FILE" 2>&1
+}
+
 # sign_failed <message> <actionable: 1 notifies always, 0 only once the installed profile is dead>
 sign_failed() {
     local installed_exp
@@ -344,6 +356,10 @@ sign() {
     rm -f "$blog.fetch"
     build_sha=$(select_build_source "$PROJECT_DIR" "$LAST_SOURCE_SHA" "$candidate") \
         || { sign_failed "installed source '${LAST_SOURCE_SHA:-none}' is missing from $PROJECT_DIR or unrelated to origin/main — refusing to build" 1; return 1; }
+    if [[ "$build_sha" != "$LAST_SOURCE_SHA" ]] && ! ship_gate_green "$build_sha"; then
+        log "origin/main ${build_sha:0:8} has no green ship gate — renewing the installed ${LAST_SOURCE_SHA:0:8} instead"
+        build_sha=$LAST_SOURCE_SHA
+    fi
     [[ -z "$(ugit -C "$PROJECT_DIR" status --porcelain --untracked-files=no)" ]] \
         || { sign_failed "$PROJECT_DIR has uncommitted tracked changes — refusing to check out over them" 1; return 1; }
     ugit -C "$PROJECT_DIR" checkout -q --detach "$build_sha" \
@@ -416,6 +432,14 @@ install_staged() {
     row=$(grep -F "$DEVICE_UUID" <<< "$list" || true)
     if [[ -z "$row" || "$row" == *unavailable* || "$row" != *available* ]]; then
         quiet "staged build waiting for the iPad (asleep, locked or off the network); installs when it appears"
+        return 0
+    fi
+    if [[ "$STAGED_SOURCE_SHA" != "$LAST_SOURCE_SHA" ]] && ! ship_gate_green "$STAGED_SOURCE_SHA"; then
+        local dropped=$STAGED_APP_PATH
+        log "VERDICT: REFUSED — staged ${STAGED_SOURCE_SHA:0:8} is new code without a green ship gate; dropped, the next sign renews ${LAST_SOURCE_SHA:0:8}"
+        clear_staged
+        save_state
+        remove_build "$dropped"
         return 0
     fi
     out=$(mktemp -t paintapp-install)

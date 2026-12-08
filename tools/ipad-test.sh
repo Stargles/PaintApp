@@ -25,6 +25,7 @@
 # The compile holds a tools/buildlock.sh slot (released before the device run, which holds only the iPad lock).
 # Holds /tmp/paintapp-ipadlock (one run on the iPad at a time; a dead owner's lock is reclaimed). IPADLOCK_TIMEOUT
 # (seconds, default 0 = wait forever) bounds the wait; on timeout it exits 75.
+# SHIP_EVIDENCE=<name> (and SHIP_DIR) files the result for tools/ship-gate.sh — see tools/ship-evidence.sh.
 # Exit: 0 green, 1 build or test failure, 2 iPad unavailable or locked, 3 owner's app changed, 64 usage, 75 lock wait.
 # Needs the Bash sandbox off. bash 3.2.
 set -u -o pipefail
@@ -205,7 +206,12 @@ fi
 echo "wall: build ${BUILD_S}s, test ${TEST_S}s; xcodebuild exit $RC"
 echo "owner's app before: $OWNER_BEFORE"
 echo "owner's app after:  $OWNER_AFTER"
-if [ "$OWNER_AFTER" != "$OWNER_BEFORE" ]; then say "!!! THE OWNER'S APP CHANGED — report this at once"; exit 3; fi
-[ "${RC_LOCK:-0}" = 1 ] && exit 2
-[ "$RC" = 0 ] || exit 1
-exit 0
+FINAL=0
+[ "$RC" = 0 ] || FINAL=1
+[ "${RC_LOCK:-0}" = 1 ] && FINAL=2
+[ "$OWNER_AFTER" != "$OWNER_BEFORE" ] && FINAL=3
+# SHIP_EVIDENCE=<name>: file this run for tools/ship-gate.sh (tools/ship-evidence.sh).
+. "$TREE/tools/ship-evidence.sh"
+ship_record "$TREE" "$XCRESULT" "$CONFIG" "ipad:$DEV" "$FINAL" "${ARGS[*]:-}" "$LOG"
+if [ "$FINAL" = 3 ]; then say "!!! THE OWNER'S APP CHANGED — report this at once"; fi
+exit $FINAL

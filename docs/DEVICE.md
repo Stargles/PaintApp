@@ -28,7 +28,38 @@ with `tools/stream/stream-client-check.py --host 100.104.85.111` and the iPad en
 
 ## Deploy to iPad
 
-### The install gate — `tools/playcheck.sh <udid>`, green before every install
+### The ship gate — `tools/ship-gate.sh <sha>`, green before any new build installs (owner, Dec 8)
+
+*"When you ship, you will have complete confidence that every single thing in the app is working."* A new sha reaches
+the iPad only through **`tools/install-ipad.sh <path>/PaintSoftware.app`**, which runs the gate first and refuses on any
+red; the auto-resigner asks the same gate before it builds or installs new code (it renews the installed source
+otherwise), `tools/resign/install.sh` makes the old `~/PaintApp/deploy/deploy.sh` refuse, and
+`.claude/hooks/ship-gate-guard.sh` refuses a bare `devicectl … install app` typed by an agent. The gate reads
+`~/PaintWork/ship-<sha8>/`, filled by running each piece with `SHIP_EVIDENCE=<name>` (the script files the result and a
+`.meta` saying which clean sha, configuration and destination ran it — `tools/ship-evidence.sh`):
+
+```bash
+# every run from the sha's own committed tree (a dirty tree is refused); the iPad unlocked and awake
+CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=full-ui tools/ipad-test.sh -only-testing:PaintSoftwareUITests      # (a)
+SHIP_EVIDENCE=playcheck tools/playcheck.sh <own-sim-udid> -configuration Release ONLY_ACTIVE_ARCH=YES                 # (b)
+CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=firstfive tools/ipad-test.sh \
+    -only-testing:PaintSoftwareUITests/FirstFiveMinutesUITests                                                     # (c)
+# (d) A/B/A/B: main-1, base-1, main-2, base-2. The base is a committed tree of 5e5bf15a plus only the tests' graft
+# (seed, harness, the two classes; this tree's tools/ copied in, untracked); it files into this sha's folder.
+CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=sweep/main-1 tools/ipad-test.sh \
+    -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests
+(cd <base-tree> && CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_DIR=~/PaintWork/ship-<sha8> SHIP_EVIDENCE=sweep/base-1 \
+    tools/ipad-test.sh -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests)
+CONFIG=Debug SHIP_EVIDENCE=fast-debug tools/ipad-test.sh                                                           # (e)
+CONFIG=Release SHIP_EVIDENCE=fast-release tools/ipad-test.sh
+tools/ship-gate.sh <sha>          # one line per missing or red piece; "ship-gate: GREEN" and exit 0 only when all hold
+```
+A red in (a) or (e) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
+BUGS.md holds; (c) allows none. (d) flags a row slower than 5e5bf15a when both pairs agree beyond max(each side's spread,
+0.25 s); a wrong picture on main passes only if the base shows it in both pairs and known-reds lists it. The evidence
+folder is deleted once the build is superseded. Then install:
+
+### The install gate — playcheck (piece (b) of the ship gate)
 
 On an iPad (9th generation) simulator of your own: it erases and boots the device, samples the
 simulator's own `backboardd` and the app once a second (`tools/sim-footprint-sampler.sh`, `phys_footprint`
@@ -53,7 +84,7 @@ if [[ $((EXP_EPOCH - $(date +%s))) -lt 3600 ]]; then
   echo "REFUSE: profile expires $EXP — expired or about to, do not install"
   exit 1
 fi
-xcrun devicectl device install app --device E3B83820-DF74-5042-B52B-0D5BA17E4877 <path>.app
+tools/install-ipad.sh <path>.app      # runs tools/ship-gate.sh first; checks the stamp, codesign and expiry; updates resign_state
 ```
 **A manual sign does not need the iPad** (it is registered with the team): a
 `generic/platform=iOS -allowProvisioningUpdates` Release build mints the profile and `install` works with it
@@ -62,8 +93,7 @@ from which to generate a provisioning profile"* name it and pass `-allowProvisio
 Check the expiry before installing (an expired profile is how "PaintApp is no longer available" recurred).
 **No minimum-life floor (owner, 2026-11-16)** — install any verified build. The scheme's LaunchAction stays
 Debug; `-configuration Release` is what ships (Debug is 62× slower on the alpha-mask path).
-`~/PaintApp/deploy/deploy.sh` **pulls `main` first** and never ships branch work — run the steps above from
-the worktree. The first `install` often fails with `NWError 54`; re-run. **`CoreDeviceError 1011` — run
+`~/PaintApp/deploy/deploy.sh` is retired (it installed `main` ungated; `tools/resign/install.sh` makes it refuse). The first `install` often fails with `NWError 54`; re-run. **`CoreDeviceError 1011` — run
 `devicectl list devices` first:**
 - **`available (paired)`** → stale tunnel: `xcrun devicectl device info details --device <UUID>`, then
   `install` succeeds.
@@ -76,9 +106,10 @@ only) are separate stages over `~/.config/paintapp/resign_state`. Sign: when the
 or within 1 h, build Release for `generic/platform=iOS` (fetch best-effort, never downgrading the installed
 source), verify, stage in `~/PaintWork/device-*`. Install: whenever the iPad is listed available, install
 the staged build and promote it to `LAST_*`. A user LaunchAgent ticks every 5 min; the root LaunchDaemon
-hourly, arming `pmset` wakes around expiry. The owner is notified only when he must act. After a **manual**
-install, update all four `LAST_*` fields atomically (import a branch commit into `~/PaintApp` first), never
-before the install succeeds. Change the script in git, run `bash tools/resign/test-resign.sh`, then
+hourly, arming `pmset` wakes around expiry. The owner is notified only when he must act. It advances to new code only
+when that sha's ship gate is green (`ship_gate_green`; the pinned `~/.config/paintapp/bin/ship-gate.sh`). After a
+**manual** install `tools/install-ipad.sh` updates all four `LAST_*` fields together, never before the install succeeds
+(the sha must be in `PROJECT_DIR` first). Change the script in git, run `bash tools/resign/test-resign.sh`, then
 `tools/resign/install.sh` to pin it. Log: `~/.config/paintapp/resign.log`.
 
 Simulator testing runs locally — the Tailscale/SSH `deploy/mac/*` scripts are for the Windows machine.

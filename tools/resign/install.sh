@@ -2,6 +2,8 @@
 # Installs the auto-resigner from this checkout. No sudo. Re-run after changing tools/resign/.
 #   1. pins tools/resign/resign.sh at ~/.config/paintapp/bin/resign.sh, so moving main never
 #      changes the script under a running job;
+#      and tools/ship-gate.sh beside it (resign.sh asks it before building or installing new code), and
+#      makes ~/PaintApp/deploy/deploy.sh refuse (it installed main ungated);
 #   2. points the root LaunchDaemon's program, ~/PaintApp/deploy/resign.sh, at that pinned copy;
 #   3. loads the user LaunchAgent that ticks every 5 minutes.
 set -euo pipefail
@@ -20,6 +22,21 @@ tmp=$(mktemp "$PINNED.XXXXXX")
 cp "$HERE/resign.sh" "$tmp"
 chmod 755 "$tmp"
 mv -f "$tmp" "$PINNED"
+
+# The ship gate beside it: the sign stage builds new code only past it, the install stage installs only past it.
+GATE="$CONFIG_DIR/bin/ship-gate.sh"
+bash -n "$HERE/../ship-gate.sh"
+tmp=$(mktemp "$GATE.XXXXXX")
+cp "$HERE/../ship-gate.sh" "$tmp"
+chmod 755 "$tmp"
+mv -f "$tmp" "$GATE"
+
+# The old ~/PaintApp/deploy/deploy.sh pulled main and installed it ungated: it now refuses and names the gated way.
+DEPLOY="$(dirname "$SHIM")/deploy.sh"
+tmp=$(mktemp "$DEPLOY.XXXXXX")
+printf '#!/bin/bash\n# Installed by tools/resign/install.sh: installs go through the ship gate (docs/DEVICE.md).\necho "deploy.sh is retired: build the sha, then tools/install-ipad.sh <PaintSoftware.app> (it runs tools/ship-gate.sh first)" >&2\nexit 1\n' > "$tmp"
+chmod 755 "$tmp"
+mv -f "$tmp" "$DEPLOY"
 
 tmp=$(mktemp "$SHIM.XXXXXX")
 printf '#!/bin/bash\n# Installed by tools/resign/install.sh; the LaunchDaemon runs this path.\nexec /bin/bash %q "$@"\n' "$PINNED" > "$tmp"
@@ -49,4 +66,4 @@ plutil -lint "$AGENT_PLIST" >/dev/null
 domain="gui/$(id -u)"
 launchctl bootout "$domain/$AGENT_LABEL" 2>/dev/null || true
 launchctl bootstrap "$domain" "$AGENT_PLIST"
-echo "Pinned $PINNED; shim $SHIM; agent $AGENT_LABEL loaded (every 300 s)."
+echo "Pinned $PINNED and $GATE; shim $SHIM; $DEPLOY refuses; agent $AGENT_LABEL loaded (every 300 s)."

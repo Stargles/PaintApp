@@ -66,6 +66,14 @@ echo "defaults $*" >> "$FAKE_DIR/defaults_calls"
 ids='<string>owner@example.invalid</string>'; [[ -e "$FAKE_DIR/signed_out" ]] && ids=''
 printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>DVTDeveloperAccountManagerAppleIDLists</key><dict><key>IDE.Identifiers.Prod</key><array>%s</array></dict></dict></plist>' "$ids"
 EOF2
+# The ship gate: green unless gate_red names the sha (or holds "all").
+cat > "$BIN/ship-gate" <<'EOF'
+#!/bin/bash
+echo "ship-gate $*" >> "$FAKE_DIR/calls"
+[[ -e "$FAKE_DIR/gate_red" ]] && grep -qxE "all|$1" "$FAKE_DIR/gate_red" && exit 1
+exit 0
+EOF
+chmod +x "$BIN/ship-gate"
 printf '#!/bin/bash\necho "codesign $*" >> "$FAKE_DIR/calls"\n' > "$BIN/codesign"
 printf '#!/bin/bash\necho "osascript $*" >> "$FAKE_DIR/notify"\n' > "$BIN/osascript"
 printf '#!/bin/bash\necho "pmset $*" >> "$FAKE_DIR/calls"\n' > "$BIN/pmset"
@@ -108,7 +116,7 @@ reset() {
     G -C "$CLONE" checkout -q --detach "$INSTALLED"
 }
 run() { local rc=0
-    FAKE_DIR="$FAKE" RESIGN_PATH_PREFIX="$BIN" RESIGN_CONFIG_DIR="$CFG" RESIGN_STAGE_ROOT="$STAGE" \
+    FAKE_DIR="$FAKE" RESIGN_PATH_PREFIX="$BIN" RESIGN_CONFIG_DIR="$CFG" RESIGN_STAGE_ROOT="$STAGE" RESIGN_SHIP_GATE="$BIN/ship-gate" \
         RESIGN_RUN_USER="$(id -un)" bash "$SCRIPT" "$@" || rc=$?; [[ $rc == 0 ]] || die "script exited $rc"
 }
 get() { sed -n "s/^$1=//p" "$CFG/resign_state"; }
@@ -280,5 +288,23 @@ ok "signed out at expiry: no builds; signing in signs and installs on the next t
 reset 259200; touch "$FAKE/prefs_fail"; run
 [[ ! -s "$FAKE/calls" && ! -s "$CFG/resign.log" && ! -e "$FAKE/notify" ]] || die "unreadable prefs treated as signed out"
 ok "unreadable Xcode preferences: no false alarm"
+
+# 18. origin/main without a green ship gate: the installed source is renewed, never the new code.
+reset -300; echo all > "$FAKE/gate_red"; run
+[[ "$(get LAST_SOURCE_SHA)" == "$INSTALLED" ]] || die "a red gate let new code be installed ($(get LAST_SOURCE_SHA))"
+[[ -z "$(get STAGED_SOURCE_SHA)" || "$(get STAGED_SOURCE_SHA)" == "$INSTALLED" ]] || die "a red gate let new code be staged"
+grep -q 'has no green ship gate' "$CFG/resign.log" || die "the red gate was not logged"
+grep -q 'device install' "$FAKE/calls" || die "the renewed installed source was not installed"
+valid_state "red gate"
+ok "red ship gate at sign time: renews and installs the installed source"
+
+# 19. A staged new build whose gate is red by install time: dropped, never installed.
+reset -300; printf 'X  x  %s  unavailable  iPad\n' "$UUID" > "$FAKE/devices"; run
+[[ "$(get STAGED_SOURCE_SHA)" == "$NEXT" ]] || die "PREMISE: the new code staged while the gate was green"
+printf 'X  x  %s  available (paired)  iPad\n' "$UUID" > "$FAKE/devices"; echo "$NEXT" > "$FAKE/gate_red"; : > "$FAKE/calls"; run
+! grep -q 'device install' "$FAKE/calls" || die "installed new code whose gate is red"
+[[ -z "$(get STAGED_SOURCE_SHA)" && "$(get LAST_SOURCE_SHA)" == "$INSTALLED" ]] || die "the refused build was kept staged or promoted"
+valid_state "gate red at install"
+ok "gate red at install time: the staged new build is dropped, not installed"
 
 echo "All $PASS passed."
