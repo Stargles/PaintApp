@@ -12,6 +12,8 @@ Overload: load1 > 3 x cores, memory level < 20 %, or booted simulators > simlock
 OVERLOAD_MIN (5) minutes -> alert with the culprits; repeats every 15 min while it lasts, and says when it clears.
 Cache: a session or subagent (active in the last 6 h) idle for TTL - 10 min -> alert once per idle spell with its
 context and the resume mode after the lapse.
+Lock: a buildlock or simlock slot held LOCK_MIN (30) minutes -> alert once per hold with the holder's worktree and how
+many other lock wrappers are waiting (Dec 8: undo waited 70+ min on the one Release slot behind a 40-min compile).
 It never kills, messages or changes anything.
 """
 import glob, json, os, re, subprocess, sys, time
@@ -23,6 +25,9 @@ LOG = "/tmp/paintapp-alerts.log"
 PIDFILE = "/tmp/paintapp-pm-watch.pid"
 OVERLOAD_MIN = 5
 REPEAT_MIN = 15
+LOCK_MIN = 30
+LOCKS = {"Release build": "/tmp/paintapp-buildlock", "Debug build": "/tmp/paintapp-buildlock-debug",
+         "simulator": "/tmp/paintapp-simlock"}
 WARN_BEFORE = 600          # seconds before a cache lapses
 FRESH_LIMIT = 200_000
 
@@ -94,12 +99,34 @@ def caches(seen):
                   f"after that resume by {mode}. Plan for it now (record in HANDOFF); do not message it to keep warm.")
 
 
+def locks(seen):
+    now = time.time()
+    wrappers = [l.split(None, 1) for l in sh("ps -axo pid=,command= | grep -E 'tools/(simlock|buildlock)\\.sh' | grep -v grep").splitlines()]
+    for name, root in LOCKS.items():
+        for slot in glob.glob(f"{root}/slot.*"):
+            try:
+                pid = int(open(f"{slot}/pid").read()); since = int(open(f"{slot}/since").read())
+                os.kill(pid, 0)
+            except Exception:
+                continue
+            key = (root, pid, since)
+            if now - since < LOCK_MIN * 60 or key in seen:
+                continue
+            seen.add(key)
+            cwd = sh(f"lsof -a -d cwd -p {pid} -Fn | grep ^n").strip()[1:]
+            others = sum(1 for w in wrappers if w and w[0] != str(pid))
+            alert(f"LOCK {name} slot held {(now - since)/60:.0f} min by {os.path.basename(cwd) or pid}; "
+                  f"{others} other lock wrapper(s) alive (may be waiting). Check the holder is progressing; "
+                  f"if a worker is blocked on it, plan around it (Debug, or the iPad) rather than messaging.")
+
+
 def main():
     once = "--once" in sys.argv
     if once:
         print("overload:", machine() or "none")
         print("culprits:", culprits())
         caches(set())
+        locks(set())
         return
     try:
         if os.path.exists(PIDFILE) and os.kill(int(open(PIDFILE).read()), 0) is None:
@@ -107,7 +134,7 @@ def main():
     except Exception:
         pass
     open(PIDFILE, "w").write(str(os.getpid()))
-    since, last_alert, seen = None, 0.0, set()
+    since, last_alert, seen, held = None, 0.0, set(), set()
     alert("WATCH started")
     while True:
         why = machine()
@@ -122,6 +149,7 @@ def main():
                 alert(f"OVERLOAD cleared after {(now - since)/60:.0f} min")
             since, last_alert = None, 0.0
         caches(seen)
+        locks(held)
         time.sleep(30)
 
 
