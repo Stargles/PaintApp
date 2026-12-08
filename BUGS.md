@@ -36,6 +36,24 @@ locating DeviceSupport directory"*). Workaround: `RunnerInFront` sends the launc
 script asks — red without it, green with it, same build. Next: after an Xcode update, run one UI class with
 `TEST_RUNNER_PAINT_PLATFORM_LAUNCH` unset; if green, drop the workaround.
 
+## The HideScene seed's first bake never starts on a loaded Mac, origin/main too — December7
+MEASURED (Debug, own iPad simulator, `StrokeUndoSceneUITests`' launch premise "frame 1 baked", which traces
+`canvas.host` every 30 s): on origin/main 589ab698 and on `tmp/dec7-undo` alike the label froze from +30 s to the 400 s
+timeout at `sandwich:live rebuilds:1 passes:2 pair:held baked:0 walks:4,4,4,0 tdb:g1001` — the pair landed, the bake
+never walked a layer, no pass ran. The same launch settled in ~34 s at 22:30 (main, 27 % idle) and earlier that evening;
+from 22:45 it stalled on 5 of 5 launches (main 1, branch 4; 0–48 % idle, load average ~100). Not memory: the simulator's
+budget is the reference iPad's, read once. Suspected: the bake's gate (`Scheduler.laterWorkIsOutranked`) held by an
+answer that waits or runs for good, or the bake loop not kicked again after a gated pass. Next: launch with
+`-uiTestContentsCensus` (its `bake:` field names the baker's step: gate, quiet, wait, idle) on the next stall.
+
+## Undo of held ink: two cases the Dec 7 fix leaves — December7 (INFERRED, not reproduced)
+The fix (`UnlandedInk.inDocument`, the ink-only pair skip in `CanvasView.liveRebuildIsDue`) draws a held stroke only
+while the document holds it and answers its Undo/Redo without a new pair. Left: (1) an eraser's held window
+(`replacesBase`, no known ink) on an ink-only host stays up after its Undo until the pair or the bake lands — the old
+behaviour, now only for the eraser; (2) an Undo of a stroke the bake already holds (the canvas at rest, held ink gone with
+the blanking) remakes the pair, two composites, as on main. Next: a held
+eraser window carries the elements it replaced, so `inDocument` can drop it too.
+
 ## A 3D layer drawn blank after Done or Add under load — December7 (half fixed: the bake; the hosts unverified)
 MEASURED: `Scene3DSessionUITests` read blank paper for 15 s after Done 1 run in 2 (A3 worker, 56–80 % idle); A4's
 4-clone gate had `Scene3DLayerUITests` and `Scene3DAnimationUITests` find no figure after Add (both green alone).
