@@ -20,6 +20,8 @@ final class LiquifyCadenceUITests: PaintUITestCase {
         static let heavyLayer = 3
         /// Its scribbles fill the paper's top third.
         static let rows = [0.12, 0.20, 0.28]
+        /// The seed's current frame.
+        static let currentFrame = 1
     }
 
     /// One drag's `lqshown:`, `ms,ms,…/lift`: the pictures' times after touch-down and the lift's.
@@ -36,6 +38,20 @@ final class LiquifyCadenceUITests: PaintUITestCase {
         var intervals: [Int] { zip([0] + shown, shown).map { $1 - $0 } }
     }
 
+    /// HideSceneUITests' test of the bake bar: whether `value`'s spans (`a-b|c`) hold `frame`.
+    private func barCovers(_ value: String, _ frame: Int) -> Bool {
+        value.split(separator: "|").contains { span in
+            let ends = span.split(separator: "-").compactMap { Int($0.filter(\.isNumber)) }
+            guard let first = ends.first else { return false }
+            return (first ... (ends.last ?? first)).contains(frame)
+        }
+    }
+
+    /// The frame on screen (the seed's frame 1) baked and the canvas at rest.
+    private func currentFrameSettled(_ app: XCUIApplication) -> Bool {
+        sandwichState(app) == "rest" && !barCovers(bakeBarValue(app), Scene.currentFrame)
+    }
+
     private func percentile(_ values: [Int], _ p: Double) -> Int {
         let sorted = values.sorted()
         guard !sorted.isEmpty else { return -1 }
@@ -50,9 +66,11 @@ final class LiquifyCadenceUITests: PaintUITestCase {
                       "setup: a 5000×5000 document in landscape")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 10), "setup: the canvas")
-        let rest = NSPredicate { _, _ in self.sandwichState(app) == "rest" }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: rest, object: nil)], timeout: 120),
-                       .completed, "PREMISE: the scene drawn and at rest; \(sandwichState(app))")
+        // `sandwich:rest` comes before the scene is drawn (a Debug run dragged over blank paper); the frame on screen
+        // settled is what HideSceneUITests waits for, and the pictures are drawn by then.
+        let drawn = NSPredicate { _, _ in self.currentFrameSettled(app) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: drawn, object: nil)], timeout: 400),
+                       .completed, "PREMISE: the frame on screen settled and at rest; bar \(bakeBarValue(app))")
         openLayerPanel(app)
         let row = app.staticTexts["layerPanel.row.\(Scene.heavyLayer)"]
         XCTAssertTrue(row.waitForExistence(timeout: 5), "setup: the heavy layer's row")
@@ -69,7 +87,7 @@ final class LiquifyCadenceUITests: PaintUITestCase {
         let bench = ProcessInfo.processInfo.environment["PAINTAPP_BENCH"] != nil
         var all: [Int] = []
         for (stroke, y) in Scene.rows.enumerated() {
-            let before = readField(app, "lqshown:")
+            let before = readField(app, "lqshown:"), walksBefore = readField(app, "walks:")
             // About 2.7 s across the scribbles, as the owner's drag was.
             point(0.2, y).press(forDuration: 0.05, thenDragTo: point(0.8, y),
                                 withVelocity: XCUIGestureVelocity(paper.width * 0.6 / 2.7), thenHoldForDuration: 0)
@@ -90,7 +108,7 @@ final class LiquifyCadenceUITests: PaintUITestCase {
             all += intervals
             print("LIQUIFYCADENCE stroke=\(stroke) pictures=\(cadence.shown.count) first=\(cadence.shown.first ?? -1)"
                   + " p50=\(percentile(intervals, 0.5)) p95=\(percentile(intervals, 0.95)) max=\(intervals.max() ?? -1)"
-                  + " lift=\(cadence.lift) intervals=\(intervals.map(String.init).joined(separator: ","))")
+                  + " lift=\(cadence.lift) walks=\(walksBefore)->\(readField(app, "walks:")) intervals=\(intervals.map(String.init).joined(separator: ","))")
             XCTAssertGreaterThan(cadence.shown.count, 1, "stroke \(stroke): the live picture moved during the drag")
             if bench {
                 XCTAssertLessThanOrEqual(cadence.shown.first ?? .max, 100, "stroke \(stroke): the first picture within R1")
