@@ -310,6 +310,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   a hand). Named so far: **an undone stroke stays up 1.2 s** until the bake lands (`dec7-undo-evidence/rec.jsonl`;
   worker on it); **Liquify updates about once every 2 s** (`dec7-liquify-evidence/`). The tool sweep (ToolLatencyUITests)
   times every tool against 5e5bf15a; each slower action becomes a line here. Nothing installs until none is slower.
+  **Sweep findings so far (tools worker, Release run 1 of 2 on the simulator, provisional; `tmp/dec7-tools` 40d26582,
+  NOTES.md, `~/PaintWork/dec7-tools-evidence/`):**
+  - **Undo shows ~2 s late on main for every tool** (pen 2.20 s vs 0.29 s on 5e5bf15a; eraser, fill, Liquify, other-layer
+    undo 1.75–2.8 s). The undo worker's fix (`tmp/dec7-undo`) is checked against this row.
+  - **Move hides the rest of the active layer while the box is up** — main only (wrong picture on lift 19×, drag 42×;
+    5e5bf15a 0). A regression: blocks the install.
+  - **Fill tap draws the active layer over the layers above it and drops the grade for ~30 s** — on both main and
+    5e5bf15a, so it predates the scheduler.
+  - 5e5bf15a could not bake all 5 frames in 600 s (its log says why); pen, eraser, select, frames, scrub, pan, zoom were
+    ≤ 2 s on main and at or under 5e5bf15a.
 
 - [ ] **Intermittent whole-iPad failures during rapid edits.** Black screen and brief restart during draw → Undo → draw;
   a crash after repeated Fill (Nov 11); **rapid To Cross erasing on Test1 (4096²)** triggers it. Coincided with a running
