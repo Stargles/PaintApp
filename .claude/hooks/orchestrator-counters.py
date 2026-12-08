@@ -71,7 +71,7 @@ def projection():
     left_h = max(0.0, (reset_t - time.time()) / 3600)
     # slope over the readings in this window from >= 10 min back (a cold start bursts)
     same = [x for x in r if x[2] == reset and x[1] <= p1]
-    base = next((x for x in same if t1 - x[0] >= 600), None)
+    base = next((x for x in reversed(same) if t1 - x[0] >= 600), None)   # the latest reading >= 10 min old: the current rate
     if base is None:
         return (f"{p1:.0f}% used, {left_h*60:.0f} min to reset; burn unknown (need a reading >= 10 min older "
                 f"in this window). Budget to {TARGET:.0f}%: {(TARGET-p1)/max(left_h,1e-6):.1f}%/h"), None, age
