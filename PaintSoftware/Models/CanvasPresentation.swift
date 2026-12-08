@@ -130,7 +130,7 @@ enum CanvasPresentation: String, CaseIterable, Hashable, Identifiable {
     /// A transformation layer's Mode row.
     case transformModeMenu
 
-    /// A choice inside an effect's settings bar — a preset, a region, a type, a mode.
+    /// A choice inside a bottom settings bar — an effect's preset, region, type or mode; the 3D bar's step.
     case effectOptionMenu
 
     /// Press and hold on an animation group in the graph editor's channel list: rename.

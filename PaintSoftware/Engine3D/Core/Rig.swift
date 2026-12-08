@@ -108,9 +108,14 @@ nonisolated extension Engine3D {
         /// `pose` with `chain`'s joints turned so its effector reaches `target` (the skeleton node's
         /// space), or the nearest point it can reach. A two-bone chain is solved in closed form, keeping
         /// the side its hinge bends to (§12 "IK pops"); any other chain by FABRIK with the boxes kept.
-        func solve(_ chain: Chain, to target: Vec3, from pose: [JointAngles]) -> [JointAngles] {
+        ///
+        /// `continuing`: `pose` is the answer for a target a short step away (a drag's last move), so a limb whose
+        /// first joint is at its limit slides along it and stops there rather than swinging to a legal swivel on the
+        /// far side (`aim`; ruling 22, the owner's Dec 7 recording). A fresh solve, or a jump, takes the nearest
+        /// legal swivel wherever it is, so a target some legal pose reaches is reached.
+        func solve(_ chain: Chain, to target: Vec3, from pose: [JointAngles], continuing: Bool = false) -> [JointAngles] {
             let pose = skeleton.clamped(pose)
-            return isTwoBone(chain) ? twoBone(chain, target, pose) : fabrik(chain, target, pose)
+            return isTwoBone(chain) ? twoBone(chain, target, pose, continuing: continuing) : fabrik(chain, target, pose)
         }
 
         /// Every goal solved, in a fixed order — chains nearer the root first, so a spine settles before
@@ -317,7 +322,7 @@ nonisolated extension Engine3D {
                          limit: skeleton.joints[l].limits.bend)
         }
 
-        private func twoBone(_ chain: Chain, _ target: Vec3, _ pose: [JointAngles]) -> [JointAngles] {
+        private func twoBone(_ chain: Chain, _ target: Vec3, _ pose: [JointAngles], continuing: Bool) -> [JointAngles] {
             let (u, l) = (chain.joints[0], chain.joints[1])
             var pose = pose
             let frame = restFrame(u, skeleton.forwardKinematics(pose))
@@ -341,7 +346,7 @@ nonisolated extension Engine3D {
                 tried[l].bend = h.keepingSide(bend, of: current)
                 // The first joint aims the effector at the target with the least turn from where it is, so
                 // the limb's plane does not jump; if that turn leaves the box, the legal swivel nearest it.
-                let aimed = aim(u, chain, tried, at: d, frame: frame)
+                let aimed = aim(u, chain, tried, at: d, frame: frame, continuing: continuing)
                 tried[u] = skeleton.joints[u].limits.clamp(aimed.angles)
                 if aimed.violation == 0 { return tried }
                 if best == nil || aimed.violation < best!.violation { best = (tried, aimed.violation) }
@@ -350,15 +355,17 @@ nonisolated extension Engine3D {
         }
 
         /// The first joint's angles that turn the chain's effector toward `d` (in the joint's frame before
-        /// its own rotation): the least turn from the current one, else a legal swivel about `d` reached from it
-        /// **without leaving the way the limb is turned** — with how far outside its box that still is.
+        /// its own rotation): the least turn from the current one, else a legal swivel about `d` — with how far
+        /// outside its box that still is.
         ///
-        /// The swivel walks from the least turn each way about `d`, one degree at a time, only while the box is
+        /// A fresh solve takes the nearest legal swivel, scanning both ways round. **`continuing`** (a drag's next
+        /// small step) walks from the least turn each way about `d`, one degree at a time, only while the box is
         /// left by less: the limb slides along its limit to the nearest legal swivel joined to where it is, and
         /// where none is joined it stops at the limit (the hand then falls short of the finger) rather than
         /// jumping to a legal swivel on the far side. The owner's Dec 7 recording (an arm dragged backwards past
         /// the shoulder's bend limit) is that jump: the elbow swung 46 cm between two moves of the finger.
-        private func aim(_ u: Int, _ chain: Chain, _ pose: [JointAngles], at d: Vec3, frame: Mat4) -> (angles: JointAngles, violation: Float) {
+        private func aim(_ u: Int, _ chain: Chain, _ pose: [JointAngles], at d: Vec3, frame: Mat4,
+                         continuing: Bool) -> (angles: JointAngles, violation: Float) {
             let model = skeleton.forwardKinematics(pose)
             let current = pose[u].rotation
             let reach = frame.inverse.transformPoint(model[chain.effector].transformPoint(chain.offset))
@@ -368,6 +375,17 @@ nonisolated extension Engine3D {
             let axis = normalize(d)
             let start = Self.legalReading(turned, limits, near: pose[u])
             guard start.violation > 0 else { return start }
+            guard continuing else {
+                var best = start
+                for step in 1...180 {
+                    for psi in [Float(step), -Float(step)] {
+                        let reading = Self.legalReading(Quat(axis: axis, degrees: psi) * turned, limits, near: pose[u])
+                        if reading.violation < best.violation { best = reading }
+                    }
+                    if best.violation == 0 { break }
+                }
+                return best
+            }
             var best = start, bestTurn = Float.infinity
             for sign: Float in [1, -1] {
                 var here = start

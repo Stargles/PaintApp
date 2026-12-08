@@ -58,7 +58,8 @@ final class Scene3DSessionLogicTests: XCTestCase {
     /// about the pivot on the screen's own axes — across about the screen's up, which stays where it is; down about
     /// the screen's right — over the top with no stop; two fingers slide the pivot with the fingers; a pinch dollies
     /// within its range of the shot. And the shot's frame seen from the shot itself is exactly the canvas rectangle
-    /// — the oracle for the dashed frame.
+    /// — the oracle for the dashed frame. (The over-the-top numbers are read on a level view: rolled, a turn about
+    /// the screen's right also changes the yaw and roll it reads as.)
     ///
     /// Mutation: the turntable back (`yaw -= dx`) fails "about the screen's up"; a tilt stop fails "over the top".
     func testTheFreeViewsGestures() throws {
@@ -76,12 +77,16 @@ final class Scene3DSessionLogicTests: XCTestCase {
         XCTAssertEqual(turned.distance, shot.distance)
 
         let right = shot.orientation.rotate(Engine3D.Vec3(1, 0, 0))
-        let over = Scene3DFreeView.orbited(shot, by: CGVector(dx: 0, dy: 150))
-        XCTAssertEqual(Engine3D.length(over.orientation.rotate(Engine3D.Vec3(1, 0, 0)) - right), 0, accuracy: 1e-4,
+        let down = Scene3DFreeView.orbited(shot, by: CGVector(dx: 0, dy: 150))
+        XCTAssertEqual(Engine3D.length(down.orientation.rotate(Engine3D.Vec3(1, 0, 0)) - right), 0, accuracy: 1e-4,
                        "down turns about the screen's right")
-        XCTAssertEqual(over.pitch, shot.pitch + 60, accuracy: 0.05, "over the top, with no stop and no jump")
-        XCTAssertEqual(over.roll, shot.roll, accuracy: 0.05)
-        var path = shot
+        var level = shot
+        level.roll = 0
+        let over = Scene3DFreeView.orbited(level, by: CGVector(dx: 0, dy: 150))
+        XCTAssertEqual(over.pitch, level.pitch + 60, accuracy: 0.05, "over the top, with no stop and no jump")
+        XCTAssertEqual(over.yaw, level.yaw, accuracy: 0.05)
+        XCTAssertEqual(over.roll, 0, accuracy: 0.05)
+        var path = level
         for _ in 0..<15 { path = Scene3DFreeView.orbited(path, by: CGVector(dx: 0, dy: 10)) }
         XCTAssertEqual(path.pitch, over.pitch, accuracy: 0.05, "fifteen small drags read the same numbers as one")
         XCTAssertEqual(path.yaw, over.yaw, accuracy: 0.05)
@@ -172,14 +177,15 @@ final class Scene3DSessionLogicTests: XCTestCase {
     // MARK: - Leaving
 
     /// **Every one of the six leave triggers returns the session's grant** (§4.1, §12) — each driven through the
-    /// entry point the artist's action reaches: Done (and a tap on empty paper), closing the Select panel, choosing
-    /// another layer, picking a drawing tool, Play, and the app going to the background.
+    /// entry point the artist's action reaches: Done, closing the Select panel, choosing another layer, picking a
+    /// drawing tool, Play, and the app going to the background. A tap on empty paper is not one (owner, Dec 7:
+    /// *"tapping the screen must not exit the 3D session — Done does that"*).
     ///
-    /// Mutation: dropping `session.grant.release()` from `leaveScene3D` leaves the grant held after every trigger.
+    /// Mutation: dropping `session.grant.release()` from `leaveScene3D` leaves the grant held after every trigger;
+    /// a tap that leaves fails "a tap on empty paper never leaves".
     func testEveryLeaveTriggerReturnsTheGrant() throws {
         let triggers: [(String, (CanvasManager) -> Void)] = [
             ("Done", { $0.leaveScene3D(.deselect) }),
-            ("a tap on empty paper", { $0.scene3DTapped(at: CGPoint(x: 1, y: 1)) }),
             ("closing the Select panel", { $0.selectPanelChanged(isOpen: false) }),
             ("choosing another layer", { manager in _ = manager.addLayer() }),
             ("picking a drawing tool", { $0.selectedTool = .eraser }),
@@ -189,8 +195,7 @@ final class Scene3DSessionLogicTests: XCTestCase {
             }),
             ("the background", { $0.leaveScene3D(.background) }),
         ]
-        XCTAssertEqual(Set(triggers.map(\.0)).count - 1, Scene3DLeave.allCases.count,
-                       "PREMISE: every trigger is driven (Done and the empty-paper tap are one)")
+        XCTAssertEqual(Set(triggers.map(\.0)).count, Scene3DLeave.allCases.count, "PREMISE: every trigger is driven")
         for (name, trigger) in triggers {
             let (manager, budget) = document()
             let session = try select(manager)
@@ -202,6 +207,13 @@ final class Scene3DSessionLogicTests: XCTestCase {
             waitUntil("\(name): the grant is returned") { budget.inFlightBytes == 0 }
             XCTAssertEqual(budget.inFlightBytes, 0, "\(name): nothing of the engine is held")
         }
+        let (manager, budget) = document()
+        let session = try select(manager)
+        manager.scene3DTapped(at: CGPoint(x: 1, y: 1))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertTrue(manager.scene3DSession === session, "a tap on empty paper never leaves")
+        XCTAssertNotNil(manager.scene3DSelection, "…the bar stays")
+        XCTAssertGreaterThan(budget.inFlightBytes, 0, "…and the grant is held")
     }
 
     /// **The first orbit's hold is paid for before the finger moves** — the tap that selects the figure warms
@@ -285,7 +297,11 @@ final class Scene3DSessionLogicTests: XCTestCase {
         manager.orbitScene3D(by: CGVector(dx: 60, dy: 20))
         manager.endScene3DOrbit()
         XCTAssertNil(manager.liveEdit, "the lift ends the hold")
-        XCTAssertEqual(session.editor.freeView.yaw, shot.yaw - 48, accuracy: 1e-3, "the free view turned")
+        let orbited = Scene3DFreeView.orbited(Scene3DFreeView.orbited(shot, by: CGVector(dx: 60, dy: 0)),
+                                              by: CGVector(dx: 60, dy: 20))
+        XCTAssertEqual(session.editor.freeView.yaw, orbited.yaw, accuracy: 1e-3, "the free view turned")
+        XCTAssertEqual(session.editor.freeView.pitch, orbited.pitch, accuracy: 1e-3)
+        XCTAssertNotEqual(orbited.yaw, shot.yaw, "PREMISE: the orbit turned it")
         XCTAssertEqual(manager.layers[layerIndex(manager)].layerScene3D?.camera, shot, "the shot did not")
         XCTAssertEqual(manager.history.undoStack.count, steps, "looking around is not an edit")
         XCTAssertEqual(manager.scene3DSelection?.lookingAround, true, "the badge is up")

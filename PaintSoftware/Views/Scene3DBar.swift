@@ -77,13 +77,14 @@ struct Scene3DBar: View {
             }
             if let step = selection.step {
                 // On ones, twos or threes (§6, KEYFRAMES §2.10): offered once the figure is animated.
-                Menu {
-                    ForEach(1...3, id: \.self) { n in
-                        Button("On \(n)s") { canvasManager.setScene3DStep(n, layerID: selection.layerID) }
-                            .accessibilityIdentifier("scene3D.step.\(n)")
+                // A `CanvasMenu`, never a system `Menu`: UIKit's teardown would cancel the stroke that closed it
+                // (`CanvasPresentationLogicTests.testNoSystemMenuIsDeclaredOverTheCanvas`).
+                CanvasMenu(.effectOptionMenu, canvasManager: canvasManager, identifier: "scene3D.stepMenu") {
+                    MenuChoices(values: [1, 2, 3], selected: step, title: { "On \($0)s" },
+                                identifier: { "scene3D.step.\($0)" }) { n in
+                        canvasManager.setScene3DStep(n, layerID: selection.layerID)
                     }
                 } label: { menuLabel("On \(step)s", icon: "film.stack") }
-                    .accessibilityIdentifier("scene3D.stepMenu")
             }
             Spacer(minLength: 0)
         }

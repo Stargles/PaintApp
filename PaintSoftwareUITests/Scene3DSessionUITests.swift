@@ -108,7 +108,14 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let shot = shotAngles(app)
         let xform = readField(app, "xform:")
         canvas.rotate(.pi / 4, withVelocity: 1)
-        XCTAssertTrue(waitForFreeView(app) { abs($0.roll) > 20 }, "the view rolled: \(readField(app, "s3view:"))")
+        let afterRotate = "s3view \(readField(app, "s3view:")) xform \(readField(app, "xform:")) scene3D \(readField(app, "scene3D:"))"
+        attachScreenshot(XCUIScreen.main, "A5a-roll-after-rotate")
+        if !waitForFreeView(app, timeout: 5, { abs($0.roll) > 20 }) {
+            // A tap on the paper never leaves (ruling 24) and republishes the label: tells a stale label from no roll.
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(waitForFreeView(app) { abs($0.roll) > 20 },
+                      "the view rolled: \(readField(app, "s3view:")) — right after the turn: \(afterRotate)")
         XCTAssertEqual(readField(app, "xform:"), xform, "the canvas itself did not turn")
         XCTAssertEqual(shotAngles(app), shot, "the shot did not move")
         let rolled = waitForChange(canvas, paper, from: standing)
