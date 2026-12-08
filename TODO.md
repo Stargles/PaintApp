@@ -73,8 +73,6 @@ build and the pre-scheduler base, pictures compared).
   `.tests` app dies at launch, BUGS Dec 7) so the sweep is confirmed on the iPad. Then batch 6 on main (fast tier once,
   playcheck, sweep; covers A4), then install.
 - **Move: two fingers landing together pan the canvas** (below), finishing (`tmp/dec7-movepan`).
-- **Worker (Dec 8): the HSV effect-switch settle** — not settled at 30 s in Release cold (EffectSwitchSettleUITests);
-  A/B against 5e5bf15a, root-cause the graded bake's cost (`tmp/dec8-hsvsettle`).
 - Paused, resumed one at a time as slots free: **reorder/effect-off** (`tmp/dec7-reorder`, 3f44c62f; its A/B is
   HideSceneUITests on the iPad once UI classes run there), **F6** (`tmp/dec7-f6`, a1d4e290), **V3**, **V5**, **3D A5**
   (TODO 31; A5c part 2 needs a fresh worker). Then **F7**.
