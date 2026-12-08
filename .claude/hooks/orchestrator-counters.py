@@ -60,6 +60,13 @@ def norm(reset):
 def log_reading(pct, reset):
     reset = norm(reset)
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    # Usage never falls within one window. Dec 8: a hand-run `usage 44` replayed an old figure after a 49 % reading and
+    # skewed the projection; a lower reading for the same reset is stale, so it is refused.
+    same = [p for (_, p, r) in readings() if r == reset]
+    if same and pct < max(same):
+        print(f"orchestrator-counters: refused stale reading {pct}% (already {max(same)}% this window); take a fresh "
+              "get_usage instead of replaying a number", file=sys.stderr)
+        return
     with open(LOG, "a") as f:
         f.write(f"{time.time():.0f}\t{pct}\t{reset}\n")
 
