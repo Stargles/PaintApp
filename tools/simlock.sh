@@ -62,6 +62,23 @@ reap_stale() {
     done
 }
 
+# Load admission (Dec 8). The slots allow a Release build, a Debug build and two simulator tests at once; on this
+# 8-core Mac that is load 120-180 (Dec 7-8 overload alerts), every timing void and UI tests crawling. So before taking a
+# slot, wait while the 1-minute load is over SIMLOCK_LOAD_MAX (default 2 x cores), up to SIMLOCK_LOAD_WAIT seconds
+# (default 900), then go ahead anyway so nothing starves. SIMLOCK_LOAD_MAX=0 turns it off.
+LOAD_MAX="${SIMLOCK_LOAD_MAX:-$(( $(sysctl -n hw.ncpu 2>/dev/null || echo 8) * 2 ))}"
+LOAD_WAIT="${SIMLOCK_LOAD_WAIT:-900}"
+lw=0
+while [ "$LOAD_MAX" -gt 0 ]; do
+    l=$(sysctl -n vm.loadavg 2>/dev/null | awk '{printf "%d", $2}')
+    [ -z "$l" ] || [ "$l" -le "$LOAD_MAX" ] && break
+    if [ "$lw" -ge "$LOAD_WAIT" ]; then
+        echo "simlock: load $l still over $LOAD_MAX after ${lw}s; going ahead" >&2; break
+    fi
+    [ $((lw % 60)) -eq 0 ] && echo "simlock: load $l over $LOAD_MAX, waiting up to ${LOAD_WAIT}s before taking a slot" >&2
+    sleep 5; lw=$((lw + 5))
+done
+
 waited=0
 while :; do
     reap_stale
