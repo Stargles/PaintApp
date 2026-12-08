@@ -192,9 +192,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    duplicates grow by them — accepted). Nov 25 (design §7): Q1 — stepping onto a never-drawn frame keeps the previous
    frame until the new one is whole (no soft-first); Q2 — a **Settings option "keep baked frames between launches",
    default OFF**; when on, bakes are kept inside the package within the disk limit; when off, emptied at launch.
-6. **Undo latency, and raster Undo's size.** Vector Undo is done (`eb58e751`, `fb05c8f7`, `6d806da2`); raster keeps five
-   steps in memory and spills older ones to disk (`0ece4d1c`). **Left (medium): a raster step is one whole-cel picture
-   (190.7 MB at 5000²)** — price it by dirty tiles, as vector steps are. **Owner's report, not yet confirmed fixed on
+6. **Undo latency, and raster Undo's size.** Vector Undo is done (`eb58e751`, `fb05c8f7`, `6d806da2`); a raster step
+   now keeps only the 256² tiles it damaged (V5 of (32): 512 KiB for a small stroke at any canvas size, was one whole-cel
+   picture, 190.7 MB at 5000²). **Owner's report, not yet confirmed fixed on
    the iPad:** Undo still has *"enormous latency"*. No new broad audit or testing/storage framework. Leads if it
    persists: settled Undo's clipped repair copies a full image (PERFORMANCE §11.11b); the On Top stream's queue. On the
    iPad: one Undo per quiet interval, stream off vs a moving On Top stream, timing tap to ink disappearance. Change the
@@ -446,8 +446,9 @@ None is designed; each needs its own conversation with the owner before it start
   consumption?"* Design [VIEWPORT_RENDER.md](docs/VIEWPORT_RENDER.md) — owner answered Dec 6 (§6): big stills and idea
   boards to 16k, a big fill spreads in tile by tile; replaces S6; implementation waits for the timed sweep green.
   **State:** V1 (the tile store) and V2 (`PictureSource`: every reader asks for a rect at a level; today's pictures
-  answer whole, byte-identical) built; the one disk limit (`DiskLedger`) shared by bakes and the 3D pictures. Next: V0
-  (measurements) and V3 (tiled vector leaves).
+  answer whole, byte-identical) built; the one disk limit (`DiskLedger`) shared by bakes and the 3D pictures. V5
+  (tiled raster cels: versions share 256² tiles, a raster undo step keeps only its damaged tiles) built on
+  `tmp/dec7-v5`, merging after V3. Next: V0 (measurements) and V3 (tiled vector leaves).
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue

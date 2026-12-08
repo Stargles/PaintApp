@@ -1,6 +1,6 @@
 # VIEWPORT_RENDER — render what the screen shows, for canvases up to 16k
 
-Status: **design (2026-12-06); owner answers in §6; V1 (the tile store, `Engine/Tiles/`) and V2 (`PictureSource`, every reader asks for a rect at a level) are built — see "V1 and V2 as built" under §4.** TODO.md item **(32)**.
+Status: **design (2026-12-06); owner answers in §6; V1 (the tile store, `Engine/Tiles/`) and V2 (`PictureSource`, every reader asks for a rect at a level) are built — see "V1 and V2 as built" under §4; V5 (tiled raster cels) is built — "V5 as built".** TODO.md item **(32)**.
 Implementation waits for TODO 190's merge and a green timed sweep (AGENTS.md bar 7). Figures are labelled
 MEASURED (with where), CODE (read off the source at `aae8f869`) or INFERRED (arithmetic). "Picture" = one canvas-sized
 RGBA8 bitmap: 95.4 MiB at 5000², 137 MiB at 6000², 256 MiB at 8192², **1,024 MiB at 16383²**.
@@ -387,6 +387,29 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
   never held across the budget, a file or a rebuild (the budget calls back into the store). No Dispatch, no UIKit.
 - **Deferred on purpose:** file names are the store's own serials, so a store does not yet adopt a previous session's folder — content-addressed
   names arrive with the first caller that needs a cross-launch hit (V3).
+
+### V5 as built (`Engine/RasterTiles.swift`)
+
+- **Hybrid, not tiles-only.** The cel's contiguous buffer stays the resident working form, so every reader (V2) is
+  unchanged and zero-copy. Each version also has a `RasterTileGrid`: one shared immutable `RasterTile` a 256² cell, nil
+  for a blank cell. A tile's home is either a **view** (that cell of an immutable native buffer, no bytes of its own) or
+  **stored** (a key in the residency's `TileStore`, `.irreplaceable`). Invariant: a tile viewing lease L belongs to L's
+  version; a new version rehomes the cells it kept and stores the cells it replaced first, so the work is ∝ damage.
+  Grids are lazy (`versionWithTiles()`), so a scratch window or an untouched cel never pays.
+- **Landing a stroke** is `StrokeScratch.land(into:in:)` → `RasterLayerTexture.write(in:)`: the cells the rect touches
+  are stored, drawn clipped to their union, and returned as a `RasterTileEdit` (cells, before, after). The undo step
+  keeps only those tiles (`spillables: edit.kept`); Undo/Redo is `version(replacing:with:)` — a page-wise
+  copy-on-write copy (`RasterSurface.copying`) plus a blit of the step's tiles, no whole-canvas draw.
+- **Structure steps** (`RasterUndoCost.kept`): a superseded version that shares tiles with the new one keeps only its
+  unique tiles and gives up its picture; one sharing nothing is kept whole, as before. A whole-picture edit (fill, Move
+  land through `preparedRasterTexture(source:)`) shares every equal cell by `memcmp` (`sharingCells(with:)`).
+- **Eviction** of an RGBA8 version stores its tiles `.unlikely` (straight to disk; blank and one-colour cells are
+  directory entries, no file); foreign layouts keep the native LZ4 checkpoint. A version with no buffer is assembled
+  from its tiles on first read. **The saved format is unchanged** — the save path is the assembled picture's PNG.
+- **Left:** a version assembled after giving up its picture costs one full memcpy of its painted tiles (INFERRED tens
+  of ms at 5000²; derive it from the nearest live view instead); `RasterResidency`'s checkpoint reservation is still
+  sized for whole checkpoints; lasso Move's pricing (V7) and Canvas Resize's raster arm are untouched; eviction would be
+  cheaper through V3's `TileStore.putOnDisk` once V3 lands.
 
 At most three in flight (CLAUDE.md); V0 and V1 need no simulator. Model: Opus for V3/V4/V5 (every live path), Sonnet
 for V0, V1, V2's mechanical readers, V8, V9.
