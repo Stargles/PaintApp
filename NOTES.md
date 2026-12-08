@@ -50,44 +50,24 @@ sim/DerivedData/evidence. Do NOT merge. Brief: the orchestrator's message that s
 - A "repaired bake shown at rest" (patch `sandwichFull`) was weighed and set aside: it needs a new rest-picture
   concept beside `FrameBaker`'s store/levels (§2.15: one producer of `full`).
 
-## 5. Root cause (MEASURED in run 3 for pen/eraser) and the design
-Cause: an Undo moves the key; the pair held at rest (`pair:held`) is `LivePairFit.stale`, which is never entered from
-rest, so the canvas stays on the old bake until `CanvasView.mintSandwichRebuild` has composited a **whole new pair**.
-On the Test1 shape the cut is `overHost` (HSV above the active layer: its leaf is graded inside the one picture), so
-that is a whole-frame 5000² composite under the iPad-9 texture budget: `live_pair` ran 1.9–2.9 s with only one cel
-walk (the small active layer) — **the composite itself is the cost, not re-walking the heavy layers** (my earlier
-code-read guess, refuted). `halvesStillCurrent` only reuses halves of an `aroundHost` cut that do not read the
-changed leaf. The change is a few hundred pixels across; the other ~99 % of the new picture equals the held one.
-Design (pair repair — the answer stays the pair, as SandwichPresentation `.live` intends; only its cost changes):
-1. `LivePicture` keeps the `SandwichRecipe` it was minted from (values; COW).
-2. `VectorCanvas.Frozen.changedInk(since older:) -> CGRect?` (canvas points): `.null` if elements/suppressed equal;
-   else diff by id — departed (old.known / `inkBounds`), arrived (new.known / `inkBounds`), rewritten (both); nil if
-   the unchanged survivors change relative order, suppression differs, or an element is unboundable
-   (`inkBounds(of:known:)` returns nil). `FrozenCel` wrapper: only the vector tier may differ (raster, baked,
-   display, derived, pose identical), mapped to frame pixels like `paintedExtent(inFrameOf:)`.
-3. Per band of the new recipe (same tree, maskStacks empty, same size/paper/quality, same cut): leaves it reads
-   unchanged → reuse the held band (this subsumes `halvesStillCurrent`, delete it); changed but boundable → repair;
-   else composite whole as today. Window = FrameTileKeys' rule: `cutsColumns` (every effect `readsOnlyItsOwnPixel`)
-   ? ink grown by apron : full-width rows ink.y ± `StripedCompositor.apron`.
-4. Repair = copy the held band's bytes into a granted frame buffer, then `FrameBaker.composite(recipe, core:,
-   apron:, budgetBytes:, into:, width:)` (make it internal; it is the tiled re-bake's exact window composite, byte for
-   byte the whole frame's) over the band's `frameRecipe`, then an image adopting the buffer (`PixelOps.image(adopting:
-   grant:…)`). Runs inside the mint's render closure (R1 job, off main).
-5. **The changed layer's window must walk, not make a whole picture**: `PixelOps.rasterizeUncached`'s `pictureFits` is true for any
-   answer (`JobClass.current != .later`), so a windowed answer renders the whole cel memo = the 2 s again. Run the
-   repair under `StripedCompositor.$keepsWholePictures.withValue(false)` and make that condition
-   `window == nil || hasStandingPicture || (keepsWholePictures && (JobClass.current != .later || room…))`.
-6. Unchanged layers' memos were standing in run 3 (one walk per pair), so their window is a crop of the memo
-   (`rasterizeUncached`'s band cut) — cheap. If a memo is gone, `drawLocalContent` culls only strokes with `known`
-   bounds (VectorLayer ~7634); measure before adding any culling (exact geometry only — BRUSH §12 stage 8).
+## 5. Live hypotheses / open problems
+- Root cause (MEASURED run 3): an Undo at rest leaves the held pair stale; a whole new pair (under HSV, one 5000² frame,
+  `overHost`) was composited, 1.9–2.9 s. The repair (built) answers it; not yet MEASURED in a valid Release run.
+- **Trap test has no teeth**: walked windows are not memoized under `RasterizeKey`, so a size-only key is never hit by
+  this path (M4b green). Rebuild it on the owner's shape (a mask stack is now allowed): two equal-sized repairs in two
+  places with no standing pictures; mutate `MaskResolver.CacheKey`'s window (and Metal `UploadCache.Key`'s) → must red.
+- **Walk tolerance**: with no picture standing, a walked window is within 2 channel steps of the whole picture
+  (BakeStripWalkLogicTests' ruling), so "byte-identical" holds where unchanged layers' memos stand (the at-rest case, run 3)
+  and the changed cel's walk is exact (all 8 tests). Tell the orchestrator: the brief's "pixel-identical" is refuted there.
+- Changed leaf read by a mask (Undo ON the graded vector layer) still composites whole (`!masked.contains`).
+- Other-layer Undo: the host's own picture may re-walk its whole cel if evicted at rest — read `rp:`/`walks:`.
+- UndoAtRestUITests line 73 premise (a settle, 400 s) failed in run5 under load >200: re-run when load < 24.
 
-## 6. Live hypotheses / open problems
-- Pair was held at every at-rest Undo of run 3. If a run shows `pair:taken`, there is no base: the full-level bake
-  picture is the base only for an `overHost` cut with empty `hiding` (the band is the whole frame); the shown bake was
-  at 2500² (a level), so it is not a base at fit zoom.
-- Other-layer Undo (active = top heavy layer, `aroundHost`): halves already reused; the 1.75 s is probably the host's
-  own whole-cel render (memo evicted at rest, `refreshDisplayIfStale`). Needs its own measurement; the canvas's
-  `regionBase` repair needs a standing memo, which rest drops.
+## 6. Gotchas
+- `-configuration Release` on test-without-building, or it looks for the Debug app. This class runs Release only.
+- Test target compiles app sources by hand: a new engine file used by FrameRecipe.swift needs 4 pbxproj entries.
+- Module default isolation is MainActor (Swift 5 mode): engine types `nonisolated`, test fixture structs `@MainActor`.
+- Wait loops must grep `Executed [0-9]+ tests|TEST SUCCEEDED|TEST FAILED` (`\*\* TEST` matches TEST BUILD SUCCEEDED).
 
 ## 7. Next step
 1. Fix the trap test (§5), mutation-check it. 2. Rebuild Release (`tools/buildlock.sh xcodebuild build-for-testing …
