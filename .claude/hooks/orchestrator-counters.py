@@ -13,8 +13,8 @@ Hooks (registered in ~/.claude/settings.json; they load at the next session star
                                                -> refuse machine housekeeping by message (simulators, locks, swap:
                                                   fix it with a tool); refuse a pause/stop message until it carries
                                                   "[cache: ...]" (the target's context and when its cache lapses).
-  PreToolUse  AskUserQuestion                  -> refuse asking the owner to wake/unlock the iPad or give a
-                                                  fingerprint/passcode (AGENTS.md: never wait or ask for it).
+  PreToolUse  AskUserQuestion                  -> refuse asking the owner for a fingerprint/passcode; asking
+                                                  him to unlock is fine, blocking on it is not.
 Commands:
   orchestrator-counters.py usage <percent> <resetsAt ISO>   log a reading by hand and print the projection
   orchestrator-counters.py ledger                           every session/subagent: context, cache lapse, resume mode
@@ -157,7 +157,7 @@ def fmt_row(r):
 MACHINE = re.compile(r"simctl|simulators? (are|is)? ?booted|shut (it|them|your simulator) down|simlock|buildlock|"
                      r"\bswap\b|load average|\bbooted\b", re.I)
 PAUSE = re.compile(r"\b(pause|paused|stop (now|here|your)|end your turn)\b", re.I)
-IPAD_ASK = re.compile(r"(wake|unlock|keep (the )?screen|fingerprint|touch ?id|passcode|face ?id)", re.I)
+IPAD_ASK = re.compile(r"(fingerprint|touch ?id|passcode|face ?id|authenticat)", re.I)
 
 
 def hook(d):
@@ -202,9 +202,8 @@ def hook(d):
     if tool == "AskUserQuestion":
         blob = json.dumps(ti)
         if "ipad" in blob.lower() and IPAD_ASK.search(blob):
-            deny("orchestrator-counters: never ask the owner to wake/unlock the iPad or authenticate (AGENTS.md: a "
-                 "device run happens only when it is already connected and unlocked — never wait or ask; owner, "
-                 "Dec 7: never expect a fingerprint). Use the simulator, labelled provisional.")
+            deny("orchestrator-counters: never ask the owner for a fingerprint or passcode (owner, Dec 7). Asking him "
+                 "to unlock the iPad is fine, but never block on it: carry on with the simulator meanwhile.")
 
 
 def main():

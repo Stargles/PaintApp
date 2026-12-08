@@ -69,7 +69,7 @@ own branch, so `main`'s HANDOFF.md can be behind.
   verification with clear acceptance criteria. Root coordinates the shared native lane, reviews
   results and makes integration/release decisions without pulling routine test detail into its context.
 - **Every orchestrator mistake gets a hard counter (owner, 2026-12-07: *"Every time you make a mistake, you must build a
-  hard counter for it"*)**: a hook, lock or script that refuses or flags the mistake. A memory or a note is not a counter. Current ones: `.claude/hooks/worker-capacity-guard.sh`, `.claude/hooks/orchestrator-counters.py` (usage pace, worker ledger, no machine housekeeping by message, cache accounting before a pause, no iPad-unlock asks), `tools/sim-reaper.sh`.
+  hard counter for it"*)**: a hook, lock or script that refuses or flags the mistake. A memory or a note is not a counter. Current ones: `.claude/hooks/worker-capacity-guard.sh`, `.claude/hooks/orchestrator-counters.py` (usage pace, worker ledger, no machine housekeeping by message, cache accounting before a pause, no fingerprint asks), `tools/sim-reaper.sh`.
 - **Keep the project and the machine lean (2026-11-17):** delete, never archive — CLAUDE.md, "Keep storage lean".
 - **Keep going until you genuinely need him or the queue is done (owner, 2026-11-16, restated
   2026-11-18).** After a merge or install, start the next TODO item in the same turn. Asking "start the
@@ -78,8 +78,8 @@ own branch, so `main`'s HANDOFF.md can be behind.
 - **The install gate runs without the iPad (owner, 2026-11-18).** The owner's 5-minute playcheck —
   play, step frames, erase in all three modes, undo, pan, fill on a 5000² five-layer scene — is a
   simulator test (`tools/playcheck.sh`, docs/DEVICE.md "The install gate"); no install without it green.
-  Unlocking the iPad can cost him a drive, so a device run happens only when it is already connected and
-  unlocked — never wait or ask for it.
+  A device run may ask him to unlock the iPad, but never expects it at once or blocks on it: carry on with the simulator
+  meanwhile (owner, 2026-12-07, correcting an earlier wording here). Never expect a fingerprint or passcode from him.
   Every fix gets a test on the path the artist uses, not only on the code it changed: the play crash
   shipped three times because each guard covered the edit path and nothing ever pressed Play.
 - **A real scene is 300–1000 drawn cels.** Design memory around a window or budget, never "load it
