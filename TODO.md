@@ -36,6 +36,20 @@ timed sweep (every tool and one-tap stack edit on a Test1-shaped scene, touch-to
 build and the pre-scheduler base, pictures compared).
 
 **Remaining work, in the recommended order** (rewritten Dec 7 ~11 pm; HANDOFF.md has who is running what):
+- **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
+  version of the app, and be met with regressions and bugs in the first 5 minuites … When you ship, you will have complete
+  confidence that every single thing in the app is working as it should without some critical oversight from your part.
+  I am beyond doubtful and id rather you be to."* The iPad is unlocked and his to test on all night. So the next build
+  ships only when all of these are green **on the iPad, in Release, on the exact build that installs**, and the evidence
+  is in one folder: (1) the **full UI suite** (not the fast tier), executed = static, every red fixed or proven
+  pre-existing and owner-invisible; (2) **playcheck** and every bar-6 regression assert; (3) **his first five minutes**
+  — a new cold-start XCUITest that does what he does on opening a new build, on a Test1-shaped scene: open the project,
+  draw, undo/redo, erase, fill, lasso + Move + drag + done, Liquify, hide/show/reorder/opacity a layer under a grade,
+  add/delete a layer, step frames, play, scrub, pan/zoom/rotate, save and reopen — asserting every picture and timing
+  each against the installed build and 5e5bf15a; (4) the **timed sweep** with no row slower than 5e5bf15a; (5) the
+  **logic and fast tiers** in Debug and Release. A `tools/ship-gate.sh` refuses the install (DEVICE.md) unless the
+  evidence folder holds all five, green, for the build's sha. Any "not covered" is a gap to close before shipping, not
+  a line in the report.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
   the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
   Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
