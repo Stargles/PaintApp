@@ -99,8 +99,12 @@ struct LiquifySession {
            let pixels = draw(live, size: size, window: shown.window, backing: source.pixelSnapshot,
                              ink: .rendered(shown.image)),
            LayerPicture.isCurrent(standing) {
+            LiquifyTouchDownClock.route = "cut"
             return pixels
         }
+        LiquifyTouchDownClock.route = !source.poses.isEmpty ? "walk-posed" : placement.ink != nil ? "walk-placed"
+            : source.renderSource == nil ? "walk-nosource" : source.renderSource?.hasStandingPicture != true ? "walk-nomemo"
+            : "walk-other"
         let ink = source.renderSource.map { frozen -> CelContentPicture.Ink in
             .ordinary(source: frozen, elements: CanvasManager.posed(source.elementsBefore, by: source.poses),
                       rewriting: Set(source.poses.keys))
@@ -501,6 +505,12 @@ extension CanvasManager {
 nonisolated enum LiquifyTouchDownClock {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var ms = -1
+    nonisolated(unsafe) private static var path = "none"
     static var last: Int { lock.lock(); defer { lock.unlock() }; return ms }
-    static func record(_ value: Int) { lock.lock(); ms = value; lock.unlock() }
+    static func record(_ value: Int) { lock.lock(); ms = value; if value < 0 { path = "none" }; lock.unlock() }
+    /// Which picture the last touch-down drew: `cut` (the layer's own), or `walk-<why>`.
+    static var route: String {
+        get { lock.lock(); defer { lock.unlock() }; return path }
+        set { lock.lock(); path = newValue; lock.unlock() }
+    }
 }

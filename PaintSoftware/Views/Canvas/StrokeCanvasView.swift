@@ -2063,7 +2063,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         canvasManager?.commitLiquify(session)
         Self.lastVectorGestureTrace = "liquify,\(livePreviewFrames),0,0,\(Int(gestureRingDiameter.rounded()))"
         Self.lastLiquifyCadence = liquifyShownMs.map(String.init).joined(separator: ",")
-            + "/\(Int(((CACurrentMediaTime() - liquifyTouchDownAt) * 1000).rounded()))/\(LiquifyTouchDownClock.last)"
+            + "/\(Int(((CACurrentMediaTime() - liquifyTouchDownAt) * 1000).rounded()))/\(LiquifyTouchDownClock.last):\(LiquifyTouchDownClock.route)"
         updateNibRing(at: nil)
         endGesture(); refreshDisplay(); onStrokeEnded?()
     }

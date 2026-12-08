@@ -30,12 +30,16 @@ final class LiquifyCadenceUITests: PaintUITestCase {
         let shown: [Int]
         let lift: Int
         let touchDown: Int?
+        /// `cut` (the layer's own picture) or `walk-<why>`.
+        let route: String
         init?(_ field: String) {
             let parts = field.split(separator: "/", omittingEmptySubsequences: false)
             guard parts.count == 2 || parts.count == 3, let lift = Int(parts[1]) else { return nil }
             self.shown = parts[0].split(separator: ",").compactMap { Int($0) }
             self.lift = lift
-            self.touchDown = parts.count == 3 ? Int(parts[2]) : nil
+            let last = parts.count == 3 ? parts[2].split(separator: ":") : []
+            self.touchDown = last.first.flatMap { Int($0) }
+            self.route = last.count > 1 ? String(last[1]) : "?"
         }
         /// The waits the artist sees: touch-down to the first picture, then picture to picture.
         var intervals: [Int] { zip([0] + shown, shown).map { $1 - $0 } }
@@ -114,15 +118,19 @@ final class LiquifyCadenceUITests: PaintUITestCase {
             all += intervals
             print("LIQUIFYCADENCE stroke=\(stroke) pictures=\(cadence.shown.count) first=\(cadence.shown.first ?? -1)"
                   + " p50=\(percentile(intervals, 0.5)) p95=\(percentile(intervals, 0.95)) max=\(intervals.max() ?? -1)"
-                  + " lift=\(cadence.lift) touchDown=\(cadence.touchDown.map(String.init) ?? "?") walks=\(walksBefore)->\(readField(app, "walks:")) intervals=\(intervals.map(String.init).joined(separator: ","))")
+                  + " lift=\(cadence.lift) touchDown=\(cadence.touchDown.map(String.init) ?? "?"):\(cadence.route) walks=\(walksBefore)->\(readField(app, "walks:")) intervals=\(intervals.map(String.init).joined(separator: ","))")
             XCTAssertGreaterThan(cadence.shown.count, 1, "stroke \(stroke): the live picture moved during the drag")
             if bench {
                 XCTAssertLessThanOrEqual(cadence.shown.first ?? .max, 100, "stroke \(stroke): the first picture within R1")
                 XCTAssertLessThanOrEqual(percentile(intervals, 0.95), 100, "stroke \(stroke): p95 gap within R1")
             }
             // The lift lands before the next touch-down, so each drag starts from rest.
-            let landed = NSPredicate { _, _ in self.sandwichState(app) == "rest" }
-            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 30)
+            // The lift lands, and the frame settles again, before the next touch-down — the artist pausing between
+            // strokes. How long that took is printed: it bounds what a quicker next stroke would meet.
+            let settling = Date()
+            let landed = NSPredicate { _, _ in self.currentFrameSettled(app) }
+            let settled = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 180)
+            print("LIQUIFYCADENCE stroke=\(stroke) settledAfter=\(Int(Date().timeIntervalSince(settling) * 1000))ms \(settled == .completed ? "" : "NOT ")settled")
         }
         print("LIQUIFYCADENCE all n=\(all.count) p50=\(percentile(all, 0.5)) p95=\(percentile(all, 0.95)) max=\(all.max() ?? -1)")
         attachScreenshot(XCUIScreen.main, "after three drags")
