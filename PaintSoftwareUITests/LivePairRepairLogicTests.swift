@@ -226,6 +226,9 @@ final class LivePairRepairLogicTests: XCTestCase {
             var pictures = try XCTUnwrap(recipe.compositeBands())
             var cores: [CGRect] = []
             for gone in [left.id, right.id] {
+                // No layer holds its picture, so the unchanged layer is walked into each window and memoized
+                // under the window's key — where a size-only key would hand the second window the first's band.
+                VectorRenderCache.removeAll()
                 s.edit(s.active) { $0.filter { $0.id != gone } }
                 let next = try XCTUnwrap(s.over())
                 if case .repair(let core, _) = LivePairRepair.plan(band: 0, of: next, held: LivePairRepair.Basis(recipe)) {
