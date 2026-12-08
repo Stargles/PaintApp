@@ -7,51 +7,39 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 > Resume PaintSoftware from HANDOFF.md. Read AGENTS.md and the top of TODO.md (CLAUDE.md is already
 > loaded); verify `main` equals `origin/main`; follow "Resume here".
 
-## Resume here — December 7, 2026 (~2:10 pm Toronto)
+## Resume here — December 7, 2026 (~10:30 pm Toronto)
 
 **Pacing (owner).** Pace on the 5-hour window only: ~95 % at each reset until **Wed Dec 9, 4 pm Toronto**. The weekly limit
-is not a stop. When it hits, the owner spends a banked reset and restarts this session. Never stop starting workers because
-the weekly limit is near. In practice the Mac (8 cores, 0–20 % idle with three simulator workers) limits pace, not usage.
+is not a stop (the owner resets it). The Mac limits pace before usage does.
 
-**Merged Dec 7:** 192 wins 1–2, the bake strip-plan fix, Move lift, TODO 190, F4b, 3D **A1, A2** (`648d693d`: orbit ≤ 1.2 ms
-on main on the iPad; main no longer poses the figure) and **A3** (`9d788cf8`, posing), the iPad tier + its device fix
-(`8517cbc3`), **playcheck memory** (`05146ec7`: app peak 1,134 MiB vs 1,165, two greens), **V2** (`dc8ba801`,
-`PictureSource`, 173 digests byte-identical), playcheck's compile under buildlock (`3270d494`).
+**Capacity is enforced by a hook.** `.claude/hooks/worker-capacity-guard.sh` (PreToolUse on `Agent|mcp__ccd_session__start_session`,
+in `~/.claude/settings.json`; loads at session start) refuses a worker while booted sims > simlock slots, ≥3 worktrees run
+xcodebuild, memory level < 20 %, load > 3×cores or disk < 10 GiB. Never work around it. Cause (Dec 7 evening): ~10 workers ran
+against the three-in-flight rule — 7 booted simulators, load 213, 25 GB swap, disk 90→11 GiB. **Every timing taken that
+evening is void**, including F6's effect-off "regression"; re-time on the iPad.
 
-**Installed (Dec 7, ~7 pm): d2adfd87** — 1.0.43 (3809), profile expires 2026-12-13T01:21Z, `resign_state` names
-`~/PaintWork/device-d2adfd87-Release-202612060121`. Gates on b93cb995 (same app code): Release fast tier GREEN 6,253 = 6,253;
-playcheck GREEN (app peak 1,134 MiB); simulator sweep better than the old 916effab on every edit, 0 wrong pictures, but slower
-than pre-scheduler 5e5bf15a on reorder and effect-off shown (`~/PaintWork/batch5-sweep-table.md`) — the reorder worker is on
-it. Merged since: 3D **A4** (3f39fa42; iPad 9 Release every mint ≤ 3.06 ms) — not yet through a batch's tier/playcheck/sweep.
-Open: the Move UI test flakes 1 in 2 on main; HideSceneUITests can fail at setup ("layerPanel.row.2") under load.
+**Installed: d2adfd87** (1.0.43 (3809), profile expires 2026-12-13T01:21Z, `resign_state` → `~/PaintWork/device-d2adfd87-Release-202612060121`).
+The owner found it slower than before in his first minute (stroke then undo: undone ink held 1.2 s until the bake) and
+"everything is slow"; Liquify updates every ~2 s; 34 canvas-miss flights in `~/PaintWork/dec7-ipad-recs`. It went in with
+its sweep RED vs pre-scheduler 5e5bf15a and the tools never timed — a mistake. **Nothing installs until no tool and no
+stack edit is slower than 5e5bf15a, timed on the iPad** (`tools/ipad-test.sh`, A/B two pairs).
 
-**Workers running (~7 pm):** **V3** tiled vector leaves (`tmp/dec7-v3`, gated, Release A/B queued); **V5** tiled raster cels
-(`tmp/dec7-v5`, beside V3, merges after it); **F6** successor (`tmp/dec7-f6`: its Release A/B showed effect-off shown
-5.7–6.3 s vs main 3.7–7.3 s — suspected the per-save preview cut; fixing, then merge); **reorder/effect-off** successor
-(`tmp/dec7-reorder`: keep the shown frame's leaf pictures through other frames' bakes; Release A/B decides). Test rules:
-TESTING "Who runs what" (d2e508ee). Installs on the iPad are pre-authorized by the owner — the orchestrator runs them.
+**In flight (three):** undo fix (`tmp/dec7-undo`); tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`, c42d68cc; told to run
+the A/B on the iPad vs 5e5bf15a); Liquify 2 s + flight triage (`tmp/dec7-liquify`, base worktree `-liquify-base`). A Move
+subagent (`tmp/dec7-movepan`: two fingers together pan, precision only if the second lands ≥ 0.25 s later) is finishing.
 
-**Next:** batch 6 on main once F6/reorder merge (fast tier, UI classes, playcheck, sweep; covers A4); F7 (the film screen —
-must fix F6's uninterruptible decode and assemble-on-main first); timing the tools in the sweep; BUGS: the iPad .tests
-launch, effect-phase GPU strip overdrafts (`MetalCompositor:694/696`), the Scene3DSession after-Done remainder, Liquify's
-unadmitted CPU fallback, the set-down exposure; the paused bugs 2, 3, 3b, 6, 7, 9 (now unblocked by the install).
+**Paused (resume one at a time as slots free, fresh from NOTES.md where context is large):** F6 successor (`tmp/dec7-f6`),
+reorder/effect-off (`tmp/dec7-reorder`), iPad UI tests (`tmp/dec7-ipadui`), V3 (`tmp/dec7-v3`, gated), V5 (`tmp/dec7-v5`,
+82ce0648 + NOTES; re-run RasterResidencyLogicTests …NativeBackedCel…), 3D A5 (`tmp/dec7-a5`, 03f54d58 + NOTES: A5c part 2 —
+Move&Rotate/Pose modes, gizmo, Mirror — needs a fresh worker). The owner's Dec 7 3D asks and Add-menu ask are TODO 31.
 
-**Owner, Dec 7 ~3:40 am Toronto (before sleep):** install on his iPad without waiting **if playcheck and the timed sweep
-are green on that exact commit** (check the profile, report what went in); the iPad is set up as a test machine
-overnight (charger, unlocked, Auto-Lock Never): use it through `tools/ipad-test.sh` for 192's quiet A/B and the
-Liquify device kills (BUGS). Never touch his installed app's data or the iPad's settings.
+**Next:** undo + tools + Liquify → batch 6 on main (fast tier once, playcheck, sweep on the iPad; covers A4) → install only
+if no red vs 5e5bf15a. Then F7; V3/V5; A5c; BUGS (iPad .tests launch, flaky Move test, effect-phase GPU overdrafts,
+Scene3DSession after-Done, set-down exposure, Liquify's unadmitted CPU fallback; paused 2, 3, 3b, 6, 7, 9). Lip sync (195) on hold.
 
-**Owner rulings Dec 6–7** (in TODO): Liquify lift allows vector strokes and a second Liquify; an edit's latency scales with
-its area, never the canvas; `.soon` declined; lip sync (195) on hold for his research.
-
-**Keep (do not touch):**
-- `PaintApp-dec3-s18-base`: an earlier session's uncommitted changes.
-- `PaintApp-ab-base`, `~/PaintWork/dec4-ab-prep` and `PaintApp-dec5-hide-base` (5e5bf15a): pre-scheduler bases for the
-  sweep.
-- `tmp/dec3-order`: TODO 20's red tests.
-- `~/PaintWork/dec5-hide-evidence`: BUGS.md cites it.
-
-Release staging is `~/PaintWork/release/rel.sh`; make `~/PaintWork/PaintApp-rel` at the commit first.
+**Keep (do not touch):** `PaintApp-dec3-s18-base` (another session's uncommitted changes); `PaintApp-ab-base`,
+`~/PaintWork/dec4-ab-prep`, `PaintApp-dec5-hide-base` (5e5bf15a, the sweep's base); `tmp/dec3-order`;
+`~/PaintWork/dec5-hide-evidence`; the dec7 evidence folders the open items cite. Release staging: `~/PaintWork/release/rel.sh`.
 
 ## How to work (owner rulings, 2026-11-27)
 
