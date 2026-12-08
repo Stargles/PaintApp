@@ -9,3 +9,4 @@ Session 57 — 2026-12-04: 20 of main's 35 red UI tests fixed (`00cdcae0`): the 
 Session 58 — 2026-12-05: TODO 40 steps 3–5 merged (new evaluator, arm bends, groups/guides/lattice removed); Liquify L1 merged, L2–L3 core on tmp/dec5-liq2; landing fix on tmp/dec5-landing held (main-thread cost).
 Session 59 — 2026-12-07: merged F2–F4b (film and sound), 3D E4/H2, Liquify L4–L7, TODO 190 (live pair at rest, one pair per edit), buildlock split; 192 and 3D A1 in repair.
 Session A4 — 2026-12-07: 3D A4 merged (3f39fa42) — 3D tracks, per-channel keys, the scrub/play bench; the first animated mint touches no disk on main (iPad 9 Release: every mint ≤ 3.06 ms, spans ≤ 1.93 ms)
+Session 60 — 2026-12-08: batch 6 (28eabcc1) — the ship gate and first-five-minutes test, UI tests on the iPad, held-ink Undo, Move keeps its layer drawn, two-finger Move pan, fill moves no cut, Liquify cadence; auto-resigner gated
