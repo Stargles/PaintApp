@@ -78,7 +78,8 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
         let name: String; let shown: Double?; let settled: Double?; let wrong: [String]
         /// The canvas state at the first right screenshot: "rest" there means the edit waited for the bake.
         let shownAt: String
-        /// Live pairs asked for while the edit was watched (`rebuilds:`).
+        /// Live pairs asked for from the tap until the canvas came to rest (`rebuilds:`) — at rest the pair is
+        /// remade for the next touch-down, which is not this edit's.
         let pairsAsked: Int
     }
 
@@ -91,10 +92,17 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
         let tapped = Date()
         var shown: Double?, settled: Double?, shownAt = "never"
         var wrong: [String] = [], samples: [String] = []
+        var rebuildsBeforeRest = rebuildsBefore
         while Date().timeIntervalSince(tapped) < limit {
             let reading = read(canvas, paper: paper)
             let seconds = Date().timeIntervalSince(tapped)
-            let state = sandwichState(app)
+            // State and pair count off one read of the label.
+            let fields = canvas.label.split(separator: " ")
+            func field(_ prefix: String) -> String {
+                fields.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) } ?? "?"
+            }
+            let state = field("sandwich:")
+            if state != "rest", let rebuilds = Int(field("rebuilds:")) { rebuildsBeforeRest = rebuilds }
             samples.append(String(format: "%.2f:%@:%@", seconds, state, reading.code))
             // A layer out of its place, or the edit shown and then taken back (a flicker), is a wrong picture.
             if !reading.bandRed || !reading.postBlue || (shown != nil && reading.stroke != strokeShown) {
@@ -112,14 +120,14 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
                 break
             }
         }
-        print(String(format: "UNDOSTROKE %@ shown %@ s settled %@ s wrong %d shownAt %@; rebuilds %ld -> %@ r1last %@ tdb %@; samples %@",
+        print(String(format: "UNDOSTROKE %@ shown %@ s settled %@ s wrong %d shownAt %@; rebuilds %ld -> %ld (%@ at the end) r1last %@ tdb %@; samples %@",
                      name, shown.map { String(format: "%.2f", $0) } ?? "never",
                      settled.map { String(format: "%.2f", $0) } ?? "never", wrong.count, shownAt,
-                     rebuildsBefore, readField(app, "rebuilds:"), readField(app, "r1last:"), readField(app, "tdb:"),
+                     rebuildsBefore, rebuildsBeforeRest, readField(app, "rebuilds:"), readField(app, "r1last:"), readField(app, "tdb:"),
                      (samples.prefix(12) + (samples.count > 12 ? ["… \(samples.count) in all"] : [])).joined(separator: " ")))
         attachScreenshot(XCUIScreen.main, "\(name)-end")
         return Timing(name: name, shown: shown, settled: settled, wrong: wrong, shownAt: shownAt,
-                      pairsAsked: (Int(readField(app, "rebuilds:")) ?? 0) - rebuildsBefore)
+                      pairsAsked: rebuildsBeforeRest - rebuildsBefore)
     }
 
     func testAStrokeUndoneAndRedoneShowsTheRightPictureAtOnce() throws {
