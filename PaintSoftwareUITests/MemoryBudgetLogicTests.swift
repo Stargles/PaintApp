@@ -521,6 +521,34 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime(shown + other) {}
     }
 
+    /// **A picture background work made settles as background work** (`VectorRenderCache.noteRendered`,
+    /// `MemoryBudget.settle(keeping:as:)`): a bake of another frame memoizing its cel past the budget may take
+    /// only what background work may (`.unlikely`), never the frame on screen's pictures kept for the next
+    /// edit (`.soon`). Settled as an answer, it took the oldest of them and the next edit walked it again.
+    /// Counted as walks: room for the four kept and one more, then the budget lowered by one picture and the
+    /// other frame's picture settled again from a background job — the next answer walks nothing.
+    @MainActor
+    func testABackgroundPictureSettlesAsBackgroundWorkAndLeavesTheShownFramesPictures() {
+        VectorRenderCache.removeAll(); PixelOps.clearRasterizeCache()
+        defer { VectorRenderCache.keepForTheNextAnswer([]); VectorRenderCache.removeAll(); restoreBudget() }
+        let picture = 2048 * 1024 * 4
+        allowOnly(picture * 5)
+        let shown = (0..<4).map { _ in ownersCanvasCel() }, other = ownersCanvasCel()
+        VectorRenderCache.keepForTheNextAnswer(Set(shown.map(ObjectIdentifier.init)))
+        for canvas in shown { autoreleasepool { _ = canvas.render() } }
+        autoreleasepool { _ = JobClass.$outsideAJob.withValue(.later) { other.render() } }
+        XCTAssertTrue((shown + [other]).allSatisfy(\.holdsFullResolutionPicture),
+                      "PREMISE: room for the frame on screen's four and the other frame's one")
+
+        MemoryBudget.shared.totalBytes -= picture
+        WalkProbe.reset()
+        autoreleasepool { _ = JobClass.$outsideAJob.withValue(.later) { other.render() } }
+        XCTAssertEqual(WalkProbe.walks, 0, "PREMISE: the other frame's picture was memoized, so it settled without a walk")
+        for canvas in shown { autoreleasepool { _ = canvas.render() } }
+        XCTAssertEqual(WalkProbe.walks, 0, "the bake's settle left every picture of the frame on screen to the next edit")
+        withExtendedLifetime(shown + [other]) {}
+    }
+
     /// **The layer pictures held for the screen are the pinned ones** (SCHEDULER_DESIGN.md §6 S5,
     /// `layers:` on `canvas.host`): a memo the composites left on a canvas no host shows is a cache
     /// entry, not a picture on screen, and a pin let go stops counting.
