@@ -3326,3 +3326,53 @@ and move-drag never w42 vs never w0 (BUGS, regression); tool and layer-select ta
 run stopped at move-drag): move-done 7.38/never, move-undo 2.08, liquify-drag 2.03, liquify-undo 2.78, other-layer
 stroke 0.58 / undo 1.75, frame steps 0.28–0.44, scrub 0.56, pan 0.29–0.34, zoom 0.35–0.50. Read: undo shows ~2 s late
 on main for every tool (the undo worker's `tmp/dec7-undo` is checked against this row).
+
+## 44. An undone stroke on a Test1-shaped scene: the held-ink fix, Release A/B (2026-12-08)
+
+The owner's defect (d2adfd87): a stroke undone ~0.3 s after its lift stayed on screen ~1.2 s, until the bake landed.
+Fix on `tmp/dec7-undo`: `UnlandedInk.inDocument` draws a held stroke only while the document holds its elements, and
+`CanvasView.liveRebuildIsDue` makes no new live pair when the only change is held ink (BUGS, "Undo of held ink").
+Bench: `StrokeUndoSceneUITests` (HideScene seed, 5000², iPad 9 simulator, Release, `ONLY_ACTIVE_ARCH=YES`): stroke,
+Undo, Redo, each timed from the tap to the right picture (**shown**), with the grade shown and then hidden. Sides: the
+fix (built at 93cb386d), main (589ab698) and the pre-scheduler base 5e5bf15a, each with the same test file. All figures
+MEASURED, one simulator, interleaved T M B / B M T. Idle and 1-minute load are at the run's start → end.
+
+**The load rule was not met.** Another session's simulator test (`dec8-playfix`) ran beside these runs, and the
+5000² scene's own bake pushes load up; only T-r1 stayed under 3× cores (24) from start to end. No pair is clean, so
+read the table as direction, not as a clean timing. All four rounds agree on the direction.
+
+| run | idle % | load | undo | redo | undo, grade hidden | redo, grade hidden | pairs made (undo, redo) |
+|---|---|---|---|---|---|---|---|
+| fix r1 | 82 → 79 | 8 → 5 | **0.24** | 1.82 (at rest) | **0.25** | 1.66 (at rest) | 0, 1 |
+| fix r2 | 25 → 1 | 126 → 167 | **0.34** | 0.31 | **0.34** | 0.27 | 0, 0 |
+| fix r3 | 67 → 39 | 58 → 59 | **0.29** | 0.27 | **0.29** | 2.52 (at rest) | 0, 0 / 0, 1 |
+| fix r4 | 71 → 54 | 29 → 20 | **0.26** | 0.37 | **0.28** | 2.13 (at rest) | 0, 0 / 0, 1 |
+| main r1 | 76 → 66 | 5 → 48 | 5.85 | 2.32 | 4.08 | 1.73 | 1, 1 |
+| main r2 | 43 → 11 | 74 → 192 | 6.25 | 2.19 | 4.59 | 1.33 | 1, 1 |
+| main r3 | 68 → 51 | 23 → 62 | 9.36 | 1.86 | 4.59 | 1.92 | 1, 1 |
+| main r4 | 49 → 47 | 18 → 29 | 5.82 | 2.20 | 4.22 | 1.87 | 1, 1 |
+| 5e5bf15a r1–r4 | 19–59 | 6–142 | 0.43–0.96 | 0.69–2.34 | — | — | 4–31, 8–54 |
+
+- **The fix answers Undo in 0.24–0.34 s in every run, with no pair made and no wrong picture**; main shows the undone
+  stroke for 4.1–9.4 s, until the bake brings the canvas to rest (the owner's 1.2 s on the iPad 9 is the same wait at
+  the device's bake speed). Debug (Dec 7, 31 % idle): undo 0.29 s, redo 0.44 s.
+- **Redo depends on when it is tapped.** The bench taps Redo once Undo's frame has settled. In Release the bake can land
+  in between; that retires the held ink, the canvas is at rest, and Redo remakes a pair: 1.7–2.5 s, main's figure too
+  (marked "at rest"). In every fix run Redo failed the old `pairsAsked == 0` pin exactly when tapped at rest, so the pin
+  now asks only of an edit tapped while the held ink is up (`Timing.tappedAt`). Main still fails on Undo (shown at
+  rest).
+- **5e5bf15a** shows Undo in 0.43–0.96 s but with 91–121 wrong frames per edit, and its bake never brings the frame to
+  rest within 40 s on this scene; it is no timing baseline here.
+
+**The tool sweep's Undo row is not covered.** `ToolLatencyUITests` (`tmp/dec7-tools`, e6583e18) grafted onto the fix and
+onto main, Release, same simulator, T M M T. Its Undos are tapped at rest, which is case 2 of the BUGS entry. Shown, s:
+
+| run | idle % | load | pen undo | pen redo | eraser Cut undo | eraser Erase undo | fill undo | Move undo | Liquify undo | other-layer undo |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fix r1 | 25 → 62 | 175 → 99 | 2.30 | 2.80 | 2.72 | 2.70 | 1.90 | 2.87 | 3.68 | 2.25 |
+| main r1 | 69 → 40 | 91 → 15 | 2.26 | 2.58 | 2.75 | 2.92 | 0.52 | 2.58 | 2.41 | 1.71 |
+| main r2 | 46 → 64 | 14 → 6 | 2.84 | 2.38 | 1.47 | 1.74 | 0.90 | 2.32 | 2.06 | 1.63 |
+| fix r2 | 23 → 68 | 9 → 7 | 2.03 | 1.69 | 1.85 | 1.81 | 0.34 | 1.78 | 2.03 | 1.75 |
+
+Pair 2 (main r2, fix r2) is the clean one: the same 1.5–2.8 s on both sides, a pair remade per Undo. An Undo at rest
+still costs one live-pair composite. That is the next item, not this fix.

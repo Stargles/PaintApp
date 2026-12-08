@@ -36,12 +36,14 @@ locating DeviceSupport directory"*). Workaround: `RunnerInFront` sends the launc
 script asks — red without it, green with it, same build. Next: after an Xcode update, run one UI class with
 `TEST_RUNNER_PAINT_PLATFORM_LAUNCH` unset; if green, drop the workaround.
 
-## Undo of held ink: two cases the Dec 7 fix leaves — December7 (INFERRED, not reproduced)
+## Undo of held ink: two cases the Dec 7 fix leaves — December7 (case 2 MEASURED Dec 8, PERFORMANCE §44)
 The fix (`UnlandedInk.inDocument`, the ink-only pair skip in `CanvasView.liveRebuildIsDue`) draws a held stroke only
 while the document holds it and answers its Undo/Redo without a new pair. Left: (1) an eraser's held window
 (`replacesBase`, no known ink) on an ink-only host stays up after its Undo until the pair or the bake lands — the old
 behaviour, now only for the eraser; (2) an Undo of a stroke the bake already holds (the canvas at rest, held ink gone with
-the blanking) remakes the pair, two composites, as on main. Next: a held
+the blanking) remakes the pair, two composites, as on main — MEASURED Dec 8 (Release, simulator): a Redo tapped at rest
+1.7–2.5 s, and every Undo row of the tool sweep (pen, eraser, fill, Move, Liquify, other layer) 1.5–3.7 s on the fix
+and on main alike. This is TODO's "Undo shows ~2 s late on main for every tool" row; the fix does not cover it. Next: a held
 eraser window carries the elements it replaced, so `inDocument` can drop it too.
 
 ## A 3D layer drawn blank after Done or Add under load — December7 (half fixed: the bake; the hosts unverified)

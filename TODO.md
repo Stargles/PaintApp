@@ -340,7 +340,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   **Sweep findings so far (tools worker, Release run 1 of 2 on the simulator, provisional; `tmp/dec7-tools` 40d26582,
   NOTES.md, `~/PaintWork/dec7-tools-evidence/`):**
   - **Undo shows ~2 s late on main for every tool** (pen 2.20 s vs 0.29 s on 5e5bf15a). Two cases (undo worker, Dec 8,
-    PERFORMANCE §43): (1) Undo while the stroke's held ink is still up — **fixed** on `tmp/dec7-undo` e676268c (Release
+    PERFORMANCE §44): (1) Undo while the stroke's held ink is still up — **fixed** on `tmp/dec7-undo` e676268c (Release
     0.24–0.34 s vs main 5.8–9.4 s); (2) **Undo at rest remakes the live pair, ~2 s for every tool** (fix vs main, clean
     pair: pen 2.03/2.84, eraser 1.8/1.5–1.7, fill 0.34/0.90, Move 1.78/2.32, Liquify 2.03/2.06, other layer 1.75/1.63 s)
     — BUGS case 2, MEASURED. Blocks the ship bar. Worker started Dec 8 ~6 am.
