@@ -166,9 +166,11 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
         // `gestureRecognizer(_:shouldReceive:)`.
         // A view hears of one touch at a time unless told otherwise — UIKit drops a second that lands on
         // it, from the canvas's own recognizers too — and the second of two fingers that land here is the
-        // canvas's to hear of. So is the second of two put down together on the piece itself, the band or
-        // a grip (LASSO_MOVE.md §5.34); each pan still takes one touch (`reportingPan`).
-        for view in [self, outlineView, rotateHandle] + corners + edges as [UIView] { view.isMultipleTouchEnabled = true }
+        // canvas's to hear of. So is the second of two put down together on the piece itself, the band
+        // (LASSO_MOVE.md §5.34); its pan still takes one touch (`reportingPan`). The grips keep one touch
+        // each: a pan's location is the centroid of every touch it hears, so a second contact on the knob
+        // would swing the turn it reads.
+        for view in [self, outlineView] { view.isMultipleTouchEnabled = true }
         let tap = TouchTypeTapGestureRecognizer(target: self, action: #selector(handleTapOutside(_:)))
         tap.delegate = self
         addGestureRecognizer(tap)
