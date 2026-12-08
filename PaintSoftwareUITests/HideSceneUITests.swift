@@ -244,6 +244,13 @@ final class HideSceneUITests: PaintUITestCase {
             "\(t.name)=\(t.shown.map { String(format: "%.2f", $0) } ?? "never")/\(t.settled.map { String(format: "%.2f", $0) } ?? "never")"
         }
         print("HIDESCENE table (shown/settled s): \(table.joined(separator: " "))")
+        // The same table for tools/ship-gate.sh's sweep (the edit is a tap: its act is not timed apart).
+        app.buttons["toolbar.galleryButton"].tap()
+        ToolSceneUITestCase.attachSweepTable(self, tag: "HIDESCENE", build: ToolSceneUITestCase.galleryBuildLabel(app),
+                                             steps: timings.map {
+            ToolSceneUITestCase.Step(name: $0.name, act: 0, shown: $0.shown, settled: $0.settled, wrong: $0.wrong, odd: 0,
+                                     bound: 40)
+        })
         for t in timings {
             XCTAssertEqual(t.wrong, [], "\(t.name): a wrong picture on screen (the active layer over the layers above it, or missing)")
             XCTAssertNotNil(t.shown, "\(t.name): the edit never showed")
