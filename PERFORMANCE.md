@@ -2998,6 +2998,18 @@ sweep. "Can build now" below means it can be built in a worktree in parallel; "w
    grade is one dispatch per chunk and is not separable from item 2's per-chunk price on the simulator. *Code:*
    `CoreGraphicsCompositor.grade` / the Metal mix bounded to the coverage rect plus the apron. *Verdict:* **waits —
    after 1, and only if the device run shows the grade's share is real**; CoreGraphics is the oracle and the fallback.
+   **Built for a vector layer's grade, per strip (Dec 8, TODO 18's HSV settle).** MEASURED (`BakeCostBench`
+   `testWhatAGradedFrameOfTheOwnersSceneCosts`, Release simulator, 35–38 % idle): a graded frame of the owner's scene
+   (5000², five layers, HSV on one whose ink is one stroke, ~1 % of the rows) cost 3.2–5.7 s on Metal (9–17 strips,
+   43–81 chunks) and 1.3–2.1 s on CoreGraphics, against 0.2–0.6 s ungraded (streamed). As built,
+   `StripedCompositor.hidingGradesWithNoInkIn` composites each strip whose buffer (apron included) holds none of the
+   graded layer's ink with that layer hidden — exact, since the grade is mixed back through that ink — and under
+   `.automatic` such a strip resolves to CoreGraphics, so only the ink's strips pay the GPU grade. The check runs inside
+   the frame's destination and reads the leaf's own band (what the strip resolves anyway), so it asks the budget for
+   nothing new and composites no row twice; a first design that cut out bands of the ink's rows did both (a refused bake
+   with no room, 209 walks against 87–114 on the hide scene) and was replaced. Not covered: a frame that fits in one
+   strip (no cut), an adjustment layer's or a folder's grade (whole input). Settle before → after and the bench's
+   after-figure: see the worker's report (tmp/dec8-hsvsettle).
 6. **Tighter invalidation (e).** Nothing to build: 39.1 item 5 — the sweep over-marks on purpose (its tiers 2 and 3)
    and the key makes every over-marked frame a mint and a `contains`.
 
