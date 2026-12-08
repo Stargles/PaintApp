@@ -258,8 +258,10 @@ final class RasterSource: RasterResidencyCandidate {
         lock.unlock()
         // A version that is only tiles (it gave its picture up) is assembled for the one draw, as a file is decoded.
         if !isResident, backing == nil, let cells {
-            return Self.assemble(cells, using: residency, excluding: [residencyID]).flatMap { $0.image() }.map { full in
-                UIGraphicsImageRenderer(size: size, format: format).image { _ in full.draw(in: CGRect(origin: .zero, size: size)) }
+            return autoreleasepool {
+                Self.assemble(cells, using: residency, excluding: [residencyID]).flatMap { $0.image() }.map { full in
+                    UIGraphicsImageRenderer(size: size, format: format).image { _ in full.draw(in: CGRect(origin: .zero, size: size)) }
+                }
             }
         }
         if !isResident, let backing {
