@@ -18,20 +18,11 @@ extension CanvasManager {
 
     // MARK: - Entering
 
-    /// **A tap with the Select panel open on a 3D layer** (§5.6): on a figure selects it, waking the engine; on
-    /// empty paper puts a selected one down. The pick is the engine's ray-cast, off main.
+    /// **A tap with the Select panel open on a 3D layer** (§5.6): on a figure selects it, waking the engine. While a
+    /// figure is selected a tap away from a dot lets the tapped joint go and **never leaves** (owner, Dec 7: *"tapping
+    /// the screen must not exit the 3D session — Done does that"*). The pick is the engine's ray-cast, off main.
     func scene3DTapped(at point: CGPoint) {
-        if let session = scene3DSession {
-            requestScene3DWork(session) { engine, scene, camera, frame, canvas in
-                let hit = try? engine.pick(scene, camera: camera, frame: frame, canvas: canvas, at: point)
-                return { [weak self] in
-                    guard let self, self.scene3DSession === session else { return }
-                    // On empty paper the figure is put down; on the figure away from a dot, the joint is let go.
-                    if hit == nil { self.leaveScene3D(.deselect) } else { self.selectScene3DJoint(nil) }
-                }
-            }
-            return
-        }
+        if scene3DSession != nil { return selectScene3DJoint(nil) }
         scene3DTapTrail.taps += 1
         guard let index = scene3DActiveLayerIndex, isLayerEffectivelyVisible(index),
               let scene = layers[index].layerScene3D?.resolved(atFrame: currentFrame), let canvas = scene3DCanvas else {
@@ -76,7 +67,7 @@ extension CanvasManager {
 
     func beginScene3DOrbit() {
         guard let session = scene3DSession else { return }
-        session.gestureBase = (session.editor.freeView, 1)
+        session.gestureBase = (session.editor.freeView, 1, 0)
         beginLiveEdit(.scene3D(HeldScene3D(layerID: session.layerID, gesture: .orbit)))
     }
 
@@ -88,26 +79,28 @@ extension CanvasManager {
 
     func endScene3DOrbit() { endScene3DGesture() }
 
-    // MARK: - Two fingers: pan and pinch (`CanvasTouchCore`'s 3D navigation target)
+    // MARK: - Two fingers: pan, pinch and roll (`CanvasTouchCore`'s 3D navigation target)
 
-    func beginScene3DNavigation(scale: CGFloat = 1) {
+    func beginScene3DNavigation(scale: CGFloat = 1, turn: CGFloat = 0) {
         guard let session = scene3DSession else { return }
-        session.gestureBase = (session.editor.freeView, scale)
+        session.gestureBase = (session.editor.freeView, scale, turn)
         beginLiveEdit(.scene3D(HeldScene3D(layerID: session.layerID, gesture: .navigate)))
     }
 
     /// A finger joined or left: what follows is measured from here, as the canvas's own navigation does.
-    func rebaseScene3DNavigation(scale: CGFloat) {
+    func rebaseScene3DNavigation(scale: CGFloat, turn: CGFloat) {
         guard let session = scene3DSession else { return }
-        session.gestureBase = (session.editor.freeView, scale)
+        session.gestureBase = (session.editor.freeView, scale, turn)
     }
 
-    /// The pair's centroid moved `pan` canvas points since the base, and its spread is `scale` (cumulative).
-    func navigateScene3D(pan: CGVector, scale: CGFloat) {
+    /// The pair's centroid moved `pan` canvas points since the base, where it was `centroid`; its spread is `scale`
+    /// and its turn `turn` radians, clockwise on the glass (both the whole gesture's so far).
+    func navigateScene3D(pan: CGVector, scale: CGFloat, turn: CGFloat, around centroid: CGPoint) {
         guard let session = scene3DSession, let base = session.gestureBase,
               let canvas = scene3DCanvas, let shot = scene3DShot else { return }
-        let panned = Scene3DFreeView.panned(base.view, by: pan, canvasHeight: canvas.height)
-        moveScene3DFreeView(to: Scene3DFreeView.dollied(panned, scale: scale / max(base.scale, 0.01), shot: shot))
+        moveScene3DFreeView(to: Scene3DFreeView.navigated(base.view, pan: pan, scale: scale / max(base.scale, 0.01),
+                                                          turn: turn - base.turn, around: centroid, canvas: canvas,
+                                                          shot: shot))
     }
 
     func endScene3DNavigation() { endScene3DGesture() }

@@ -105,7 +105,7 @@ final class Scene3DKeyLogicTests: XCTestCase {
         let rest = try stored(manager).figures[0].pose[Self.elbow]?.bend ?? 0
 
         try write(manager, try posing(manager, Self.elbow, bend: 40))
-        XCTAssertTrue(try stored(manager).tracks.isEmpty, "no keyframes: a slider is a slider")
+        XCTAssertTrue(try stored(manager).tracks.isEmpty, "no keyframes: a pose edit is an edit")
         XCTAssertEqual(try stored(manager).figures[0].pose[Self.elbow]?.bend, 40)
         manager.undo()
 

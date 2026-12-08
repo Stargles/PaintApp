@@ -8,9 +8,9 @@ import XCTest
 ///
 /// What the artist does next, at every step: with the figure selected (Select, then tap it), blue dots sit on its
 /// joints. Drag a hand or a foot dot and the limb follows; an elbow or knee dot swings the limb; the hips' dot moves
-/// the whole figure. Tap a dot to see its angles as sliders on the bar; tap a hand or a foot dot, then Pin, to keep
-/// it where it is (it turns into an orange ring). The bar's Pose and Hands menus set a whole pose or a hand; Reset
-/// Pose stands the figure up again. Each drag, slider, preset or reset is one Undo.
+/// the whole figure. Tap a dot to name it on the bar; tap a hand or a foot dot, then Pin, to keep it where it is (it
+/// turns into an orange ring). The bar's Pose and Hands menus set a whole pose or a hand; Reset Pose stands the figure
+/// up again. Each drag, preset or reset is one Undo.
 final class Scene3DPoseUITests: PaintUITestCase {
 
     func testDragAHandDotPinAFootDragTheHipsAndUndo() throws {
@@ -67,7 +67,7 @@ final class Scene3DPoseUITests: PaintUITestCase {
         XCTAssertGreaterThan(distance(moved, handAt), 100, "the hand moved on screen: \(moved) from \(handAt) — \(readField(app, "scene3D:"))")
         XCTAssertLessThan(distance(try XCTUnwrap(dots(app)["shoulderR"]), shoulderAt), 2, "the shoulder did not")
         XCTAssertTrue(waitForLabel(app.descendants(matching: .any)["scene3D.jointName"], "Right hand"),
-                      "the dragged joint's sliders are on the bar")
+                      "the dragged joint is named on the bar")
         let posed = waitForChange(canvas, paper, from: before)
         XCTAssertLessThan(overlap(posed, before), 0.97, "the figure is drawn in the new pose")
 

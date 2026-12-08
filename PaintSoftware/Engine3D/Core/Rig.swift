@@ -350,8 +350,14 @@ nonisolated extension Engine3D {
         }
 
         /// The first joint's angles that turn the chain's effector toward `d` (in the joint's frame before
-        /// its own rotation): the least turn from the current one, else the nearest legal swivel about `d`,
-        /// with how far outside its box that still is.
+        /// its own rotation): the least turn from the current one, else a legal swivel about `d` reached from it
+        /// **without leaving the way the limb is turned** — with how far outside its box that still is.
+        ///
+        /// The swivel walks from the least turn each way about `d`, one degree at a time, only while the box is
+        /// left by less: the limb slides along its limit to the nearest legal swivel joined to where it is, and
+        /// where none is joined it stops at the limit (the hand then falls short of the finger) rather than
+        /// jumping to a legal swivel on the far side. The owner's Dec 7 recording (an arm dragged backwards past
+        /// the shoulder's bend limit) is that jump: the elbow swung 46 cm between two moves of the finger.
         private func aim(_ u: Int, _ chain: Chain, _ pose: [JointAngles], at d: Vec3, frame: Mat4) -> (angles: JointAngles, violation: Float) {
             let model = skeleton.forwardKinematics(pose)
             let current = pose[u].rotation
@@ -360,14 +366,23 @@ nonisolated extension Engine3D {
             let turned = Self.arc(reach, d) * current
             let limits = skeleton.joints[u].limits
             let axis = normalize(d)
-            var best = Self.legalReading(turned, limits, near: pose[u])
-            guard best.violation > 0 else { return best }
-            for step in 1...180 {
-                for psi in [Float(step), -Float(step)] {
-                    let reading = Self.legalReading(Quat(axis: axis, degrees: psi) * turned, limits, near: pose[u])
-                    if reading.violation < best.violation { best = reading }
+            let start = Self.legalReading(turned, limits, near: pose[u])
+            guard start.violation > 0 else { return start }
+            var best = start, bestTurn = Float.infinity
+            for sign: Float in [1, -1] {
+                var here = start
+                for step in 1...180 {
+                    let reading = Self.legalReading(Quat(axis: axis, degrees: sign * Float(step)) * turned, limits,
+                                                    near: here.angles)
+                    guard reading.violation < here.violation - 1e-4 else { break }
+                    here = reading
+                    if reading.violation < best.violation - 1e-4
+                        || (abs(reading.violation - best.violation) <= 1e-4 && Float(step) < bestTurn) {
+                        best = reading
+                        bestTurn = Float(step)
+                    }
+                    if reading.violation == 0 { break }
                 }
-                if best.violation == 0 { break }
             }
             return best
         }

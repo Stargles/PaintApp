@@ -3,24 +3,44 @@ import Foundation
 
 // MARK: - The free view's gestures
 
-/// **How fingers move the free view** (FIGURE_3D.md §5.4, Q4): one finger orbits as a turntable, two fingers pan,
-/// pinch dollies. Pure numbers on an `Engine3D.Camera`, so a logic test reaches every rule. The shot camera is the
-/// document's and never moves here; only Camera to View copies a free view into it.
+/// **How fingers move the free view** (FIGURE_3D.md §5.4, Q4; owner Dec 7): one finger orbits as CAD programs do,
+/// two fingers pan, pinch dollies and turn rolls. Pure numbers on an `Engine3D.Camera`, so a logic test reaches every
+/// rule. The shot camera is the document's and never moves here; only Camera to View copies a free view into it.
 enum Scene3DFreeView {
     /// Degrees of turn per screen point a finger travels.
     static let degreesPerPoint: Float = 0.4
-    /// The tilt stops short of straight up and down, so the view never flips (§5.4).
-    static let pitchLimit: Float = 85
     /// How near and how far a pinch may take the view, as multiples of the shot's distance.
     static let dollyRange: ClosedRange<Float> = 0.1 ... 20
 
-    /// Turntable: left–right turns about the world's up, up–down tilts. `screen` is the finger's travel in screen
-    /// points, y down; dragging right swings the figure's front to the right, dragging down tilts it toward you.
+    /// **The CAD orbit** (owner, Dec 7: *"viewport-based rotation"*, not a gimbal about the world's up): the view
+    /// turns about the pivot on the **screen's** axes — a left–right drag about the screen's up, an up–down drag
+    /// about the screen's right — so the figure turns the way the finger pushes it from any angle, over the top
+    /// included (no tilt stop: nothing flips, the numbers are read nearest the last, `Camera.oriented`). `screen`
+    /// is the finger's travel in screen points, y down; dragging right swings the figure's front to the right,
+    /// dragging down tilts it toward you.
     static func orbited(_ view: Engine3D.Camera, by screen: CGVector) -> Engine3D.Camera {
-        var c = view
-        c.yaw -= Float(screen.dx) * degreesPerPoint
-        c.pitch = min(pitchLimit, max(-pitchLimit, c.pitch + Float(screen.dy) * degreesPerPoint))
-        return c
+        let turned = view.orientation
+            * Engine3D.Quat(axis: Engine3D.Vec3(0, 1, 0), degrees: -Float(screen.dx) * degreesPerPoint)
+            * Engine3D.Quat(axis: Engine3D.Vec3(1, 0, 0), degrees: -Float(screen.dy) * degreesPerPoint)
+        return view.oriented(turned)
+    }
+
+    /// **Two fingers** (Q4; owner Dec 7: *"two fingers also roll the camera, as they rotate the canvas"*), measured
+    /// from `base`, the view when the pair began or was rebased: the pair turned `turn` radians (clockwise on the
+    /// screen positive, as `CanvasTouchCore` reports it) about `centroid` (canvas points, where the pair was then),
+    /// moved `pan` canvas points and spread `scale`. The picture turns with the fingers about the point between
+    /// them, as the canvas does under Move Canvas: the view rolls about its line of sight, then slides so what was
+    /// under the fingers stays under them; then the pinch dollies.
+    static func navigated(_ base: Engine3D.Camera, pan: CGVector, scale: CGFloat, turn: CGFloat, around centroid: CGPoint,
+                          canvas: Engine3D.CanvasSize, shot: Engine3D.Camera) -> Engine3D.Camera {
+        var rolled = base
+        rolled.roll = base.roll + Float(turn) * 180 / .pi
+        // The canvas point under the fingers, turned with the picture about the frame's centre (the pivot's point).
+        let centre = CGPoint(x: CGFloat(canvas.width) / 2, y: CGFloat(canvas.height) / 2)
+        let (dx, dy) = (centroid.x - centre.x, centroid.y - centre.y)
+        let carried = CGPoint(x: centre.x + dx * cos(turn) - dy * sin(turn), y: centre.y + dx * sin(turn) + dy * cos(turn))
+        let slide = CGVector(dx: centroid.x + pan.dx - carried.x, dy: centroid.y + pan.dy - carried.y)
+        return dollied(panned(rolled, by: slide, canvasHeight: canvas.height), scale: scale, shot: shot)
     }
 
     /// World units one canvas point covers at the pivot: the frame's height at the pivot over the canvas's.
@@ -76,7 +96,7 @@ struct Scene3DEditor: Equatable {
     var figure: Engine3D.NodeID
     /// The free view (§5.4): the camera the fingers orbit, pan and dolly.
     var freeView: Engine3D.Camera
-    /// The joint whose dot was tapped (§5.3): the bar shows its sliders. Nil when none is.
+    /// The joint whose dot was tapped (§5.3): Pin and the hand's preset and curls act on it. Nil when none is.
     var joint: String?
     /// The pinned hands and feet (§5.3, Q6): held where they are in the world while a drag moves the rest.
     var pins: Set<Engine3D.RoleChain> = []
@@ -87,9 +107,10 @@ struct Scene3DSelection: Equatable {
     var layerID: UUID
     /// The figure's name as the bar shows it ("Figure 1").
     var figureName: String
-    /// The free view is not the shot: the canvas shows "Looking around — not the shot" (§5.4).
+    /// The free view is not the shot (§5.4): Camera View and Camera to View are live, and the canvas draws the shot's
+    /// frame dashed. Greyed out on the shot (owner, Dec 7: the badge that said so is gone).
     var lookingAround: Bool
-    /// The tapped joint's sliders (§5.3), nil when no dot is selected.
+    /// The tapped joint (§5.3): its name, and the limb a Pin holds; nil when no dot is selected.
     var joint: Scene3DJointInfo? = nil
     /// The tapped joint is a pinned hand or foot.
     var pinned = false
@@ -101,7 +122,7 @@ struct Scene3DSelection: Equatable {
 
 /// **The six ways a session ends** (FIGURE_3D.md §4.1): each settles, leaves the image behind and returns the grant.
 enum Scene3DLeave: String, CaseIterable {
-    /// The bar's Done, or a tap on empty paper.
+    /// The bar's Done (a tap on the canvas never leaves: owner, Dec 7).
     case deselect
     case selectPanelClosed
     case otherLayer
@@ -258,8 +279,8 @@ final class Scene3DSession {
     let grant: MemoryBudget.Grant
     /// The live renders: one at a time, the newest request wins (SCHEDULER rule 4).
     let lane: LatestWins
-    /// The free view when the gesture in hand began or was rebased, and the pinch scale then.
-    var gestureBase: (view: Engine3D.Camera, scale: CGFloat)?
+    /// The free view when the gesture in hand began or was rebased, and the pinch's scale and turn then.
+    var gestureBase: (view: Engine3D.Camera, scale: CGFloat, turn: CGFloat)?
     /// **The pose a gesture holds** (§5.3) — a dot drag or a slider — drawn in place of the document's figure until
     /// its lift writes it, once.
     var held: Scene3DHeldPose?

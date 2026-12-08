@@ -54,18 +54,37 @@ final class Scene3DSessionLogicTests: XCTestCase {
 
     // MARK: - The free view's gestures
 
-    /// **Turntable, pan and dolly** (§5.4): one finger turns about the world's up and tilts, stopping short of the
-    /// poles; two fingers slide the pivot with the fingers; a pinch dollies within its range of the shot. And the
-    /// shot's frame seen from the shot itself is exactly the canvas rectangle — the oracle for the dashed frame.
+    /// **The CAD orbit, pan and dolly** (§5.4; owner Dec 7: *"viewport-based rotation"*): one finger turns the view
+    /// about the pivot on the screen's own axes — across about the screen's up, which stays where it is; down about
+    /// the screen's right — over the top with no stop; two fingers slide the pivot with the fingers; a pinch dollies
+    /// within its range of the shot. And the shot's frame seen from the shot itself is exactly the canvas rectangle
+    /// — the oracle for the dashed frame.
+    ///
+    /// Mutation: the turntable back (`yaw -= dx`) fails "about the screen's up"; a tilt stop fails "over the top".
     func testTheFreeViewsGestures() throws {
-        let shot = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 96, height: 72)).camera
+        var shot = Scene3DLayer.standingFigure(canvas: Engine3D.CanvasSize(width: 96, height: 72)).camera
+        shot.pitch = 50
+        shot.roll = 15
+        let up = shot.orientation.rotate(Engine3D.Vec3(0, 1, 0)), back = shot.orientation.rotate(Engine3D.Vec3(0, 0, 1))
         let turned = Scene3DFreeView.orbited(shot, by: CGVector(dx: 100, dy: 0))
-        XCTAssertEqual(turned.yaw, shot.yaw - 40, accuracy: 1e-4, "100 pt across turns 40°")
-        XCTAssertEqual(turned.pitch, shot.pitch, "…and does not tilt")
+        let turnedUp = turned.orientation.rotate(Engine3D.Vec3(0, 1, 0))
+        XCTAssertEqual(Engine3D.length(turnedUp - up), 0, accuracy: 1e-4, "across turns about the screen's up")
+        let turnedBack = turned.orientation.rotate(Engine3D.Vec3(0, 0, 1))
+        XCTAssertEqual(acos(min(1, Engine3D.dot(back, turnedBack))) * 180 / .pi, 40, accuracy: 0.05,
+                       "100 pt across turns 40°")
         XCTAssertEqual(turned.pivot, shot.pivot, "…about the pivot")
-        let over = Scene3DFreeView.orbited(shot, by: CGVector(dx: 0, dy: 10_000))
-        XCTAssertEqual(over.pitch, Scene3DFreeView.pitchLimit, "the tilt stops short of straight down")
-        XCTAssertEqual(Scene3DFreeView.orbited(shot, by: CGVector(dx: 0, dy: -10_000)).pitch, -Scene3DFreeView.pitchLimit)
+        XCTAssertEqual(turned.distance, shot.distance)
+
+        let right = shot.orientation.rotate(Engine3D.Vec3(1, 0, 0))
+        let over = Scene3DFreeView.orbited(shot, by: CGVector(dx: 0, dy: 150))
+        XCTAssertEqual(Engine3D.length(over.orientation.rotate(Engine3D.Vec3(1, 0, 0)) - right), 0, accuracy: 1e-4,
+                       "down turns about the screen's right")
+        XCTAssertEqual(over.pitch, shot.pitch + 60, accuracy: 0.05, "over the top, with no stop and no jump")
+        XCTAssertEqual(over.roll, shot.roll, accuracy: 0.05)
+        var path = shot
+        for _ in 0..<15 { path = Scene3DFreeView.orbited(path, by: CGVector(dx: 0, dy: 10)) }
+        XCTAssertEqual(path.pitch, over.pitch, accuracy: 0.05, "fifteen small drags read the same numbers as one")
+        XCTAssertEqual(path.yaw, over.yaw, accuracy: 0.05)
 
         // Two fingers 10 canvas points right: the figure follows, so the pivot's projection moves 10 points left
         // relative to the view (the pivot itself goes the other way in the camera's right direction).
@@ -89,6 +108,33 @@ final class Scene3DSessionLogicTests: XCTestCase {
         }
         let aside = try XCTUnwrap(Scene3DFreeView.shotFrame(shot, in: turned, canvas: size))
         XCTAssertNotEqual(aside.map(\.x), frame.map(\.x), "seen from aside, the frame moves")
+    }
+
+    /// **Two fingers turning roll the view about the point between them** (owner Dec 7: *"two fingers also roll the
+    /// camera, as they rotate the canvas in Move Canvas"*): the picture turns the way the fingers do, and what was
+    /// under them stays under them.
+    ///
+    /// Mutation: the roll's sign flipped fails "the way the fingers turn"; no slide after the roll fails "stays under
+    /// the fingers".
+    func testTwoFingersTurningRollTheViewAboutThem() throws {
+        let size = Engine3D.CanvasSize(width: 96, height: 72)
+        let shot = Scene3DLayer.standingFigure(canvas: size).camera
+        let fingers = CGPoint(x: 70, y: 20)
+        let ray = shot.ray(through: Engine3D.Vec2(70, 20), canvas: size)
+        let under = ray.at(Engine3D.dot(shot.pivot - ray.origin, Engine3D.normalize(shot.pivot - shot.position)) /
+                           Engine3D.dot(ray.direction, Engine3D.normalize(shot.pivot - shot.position)))
+        let rolled = Scene3DFreeView.navigated(shot, pan: .zero, scale: 1, turn: .pi / 6, around: fingers,
+                                               canvas: size, shot: shot)
+        XCTAssertEqual(rolled.roll, shot.roll + 30, accuracy: 1e-3, "a 30° turn rolls 30°")
+        XCTAssertEqual(rolled.distance, shot.distance, accuracy: 1e-4)
+        let seen = try XCTUnwrap(rolled.project(under, canvas: size))
+        XCTAssertEqual(seen.point.x, 70, accuracy: 0.05, "what was under the fingers stays under the fingers")
+        XCTAssertEqual(seen.point.y, 20, accuracy: 0.05)
+        // A point right of the fingers goes down the screen when they turn clockwise (y down).
+        let ahead = try XCTUnwrap(shot.project(shot.pivot, canvas: size)).point
+        let after = try XCTUnwrap(rolled.project(shot.pivot, canvas: size)).point
+        let before = atan2(Double(ahead.y) - 20, Double(ahead.x) - 70), now = atan2(Double(after.y) - 20, Double(after.x) - 70)
+        XCTAssertEqual(remainder(now - before, 2 * .pi), .pi / 6, accuracy: 1e-3, "the picture turns the way the fingers turn")
     }
 
     // MARK: - Entering
@@ -275,7 +321,7 @@ final class Scene3DSessionLogicTests: XCTestCase {
         manager.beginScene3DNavigation()
         guard case .scene3D(let held)? = manager.liveEdit else { return XCTFail("a pair is a held 3D gesture") }
         XCTAssertEqual(held.gesture, .navigate)
-        manager.navigateScene3D(pan: CGVector(dx: 10, dy: 0), scale: 2)
+        manager.navigateScene3D(pan: CGVector(dx: 10, dy: 0), scale: 2, turn: 0, around: centre)
         manager.endScene3DNavigation()
         XCTAssertNotEqual(session.editor.freeView.pivot, shot.pivot, "the pair panned")
         XCTAssertEqual(session.editor.freeView.distance, shot.distance / 2, accuracy: 1e-3, "the pinch dollied")
