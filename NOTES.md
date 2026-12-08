@@ -10,27 +10,21 @@ stroke/eraser/fill/Move/Liquify UI classes) under buildlock + one simlock hold; 
 5e5bf15a, two interleaved pairs, idle/load recorded (iPad preferred); PERFORMANCE §43 updated; rebase last; delete
 sim/DerivedData/evidence. Do NOT merge. Brief: the orchestrator's message that started this session.
 
-## 2. State
-- Branch `tmp/dec8-undorest`, worktree `~/PaintWork/PaintApp-dec8-undorest`, cut from `tmp/dec7-undo` (e676268c) and
-  rebased on origin/main 859d1c5b. Commits: TODO worker line; `UndoAtRestUITests` (new, in pbxproj, ids checked).
-- **No product code changed yet.** Head 42d5480a (+ this NOTES commit).
-- **Run 3 (Release, base = this branch before any fix, 09:01, idle 35 %, load 11.8/15.9/22.4) — MEASURED, red:**
-  pen Undo at rest **2.21 s**, pen Redo at rest **2.75 s**, eraser Erase Undo **2.52 s**, eraser Cut Undo **3.03 s**;
-  every one `tappedAt rest`, `pair:held`, `picture:bake@2500x2500`, **one** live pair before the picture showed,
-  `r1last live_pair,0,1912/2351/2203/2940` (ms ran), and `rasterizes:` +1 per Undo (one whole-cel walk: the changed
-  active layer, which is small here). Log `~/PaintWork/undorest-evidence/run3-base-release.log`.
-  It stopped at the fill step's premise: the fill panel stood over the ring and took the tap (fixed in 42d5480a, not
-  re-run). Fill, Move, Liquify and other-layer steps have **never run** — expect to tune their probes.
-- Run command (note `-configuration Release`; without it test-without-building looks for the Debug app):
-  `tools/simlock.sh xcodebuild test-without-building -project PaintSoftware.xcodeproj -scheme PaintSoftware
-  -configuration Release -destination "platform=iOS Simulator,id=C5868BB7-7E1B-49CD-B020-25F76452C492"
-  -only-testing:PaintSoftwareUITests/UndoAtRestUITests -parallel-testing-enabled NO -derivedDataPath
-  build/DerivedDataRelease` (build first: `tools/buildlock.sh xcodebuild build-for-testing … -configuration Release
-  ONLY_ACTIVE_ARCH=YES …`; the Mac's slots were queued 30–60 min at a time today).
-- Simulator `undorest` C5868BB7-7E1B-49CD-B020-25F76452C492 (mine; delete at the end). Evidence:
-  `~/PaintWork/undorest-evidence/`. DerivedData: `build/DerivedData` (Debug, built), `build/DerivedDataRelease`.
-- Run 1 (Debug, base): void — the seeded 5000² frame never came to rest in 400 s (bar `0-2`, state `live`), BUGS'
-  known Debug/loaded-Mac stall. **This test class runs in Release** (it is a timing bench on a 5000² scene).
+## 2. State (Dec 8 11:20)
+- Branch `tmp/dec8-undorest`, built on unmerged `tmp/dec7-undo` (origin/main d2d58930 lacks e676268c; rebase when it has it).
+- **Product built** (6b173cd8 +2): `Engine/LivePairRepair.swift` (Basis, Held, Plan, plan/picture/repair, `rp:` counts);
+  `VectorCanvas.Frozen.changedInk(since:)`; `PixelOps.FrozenCel.changedExtent(since:inFrameOf:)` (FrameBakeKey.swift);
+  `FrameTileKeys.effects/plainlyDrawnLeaves` and `FrameBaker.composite(_:core:apron:…)` made internal;
+  `SandwichRecipe.compositeHalves/compositeBands(repairing:)`, `bandRecipe`; `LivePicture.basis`, `LivePictureMint.held`;
+  `CanvasView.heldPair(of:)` replaces deleted `halvesStillCurrent`; `rp:reused,repaired,whole` on canvas.host;
+  `rasterizeUncached` `pictureFits` gated on `keepsWholePictures` for answers too.
+- **`LivePairRepairLogicTests` 7/7 Debug (7 static).** Mutations red as designed: M1 swap refusal+apron rows off → 3 tests;
+  M2 repair skips window composite → 4 byte tests; M3 old picture gate → walk test; M4 RasterizeKey window nil → trap test.
+- Release: fix → `build/DerivedDataRelease` (evidence/build-release-fix.log). main & base builds queued by
+  `scratchpad/undorest-ab-builds.sh` (PID evidence/ab-builds.pid) into MY throwaway detached worktrees
+  `~/PaintWork/PaintApp-undorest-main` (d2d58930) and `~/PaintWork/PaintApp-undorest-b5e5` (46aeabb5 =
+  tmp/ship-base-5e5bf15a), each + UndoAtRestUITests copied + 4 pbxproj lines, uncommitted. Delete both at the end.
+- Simulator `undorest` C5868BB7-7E1B-49CD-B020-25F76452C492 (mine). Evidence `~/PaintWork/undorest-evidence/`.
 
 ## 3. Decisions and why
 - Repro = `UndoAtRestUITests` on the HideScene seed (main has it; the ToolScene seed is only on tmp/dec7-tools —
@@ -43,6 +37,9 @@ sim/DerivedData/evidence. Do NOT merge. Brief: the orchestrator's message that s
   and off main.
 
 ## 4. Dead ends
+- The shared base tree `~/PaintWork/PaintApp-dec7-tools-b5e5` may not be edited (auto mode refused) → own worktree.
+- A Release build left running while sources were edited is contaminated (stopped with TaskStop, rebuilt).
+- Wait loops grepping `\*\* TEST` match "TEST BUILD SUCCEEDED": grep `Executed [0-9]+ tests|TEST SUCCEEDED|TEST FAILED`.
 - Debug for this class: the seed's bake does not land on a loaded Mac (see §2).
 - A "repaired bake shown at rest" (patch `sandwichFull`) was weighed and set aside: it needs a new rest-picture
   concept beside `FrameBaker`'s store/levels (§2.15: one producer of `full`).
@@ -87,9 +84,9 @@ Design (pair repair — the answer stays the pair, as SandwichPresentation `.liv
   `regionBase` repair needs a standing memo, which rest drops.
 
 ## 7. Next step
-Rebuild Release (test file changed) and re-run `UndoAtRestUITests` on the base to get the fill/Move/Liquify/other-layer
-reds and fix their probes (screenshots: `xcrun xcresulttool export attachments`; the screen recording's last frame via
-`ffmpeg -sseof -3`). Then build §5 steps 1–5 in that order with logic tests (`Frozen.changedInk` diff cases; band
-reuse/repair/composite choice; the repaired band byte-equal to a whole composite on a small fixture, CPU and Metal),
-commit, mutate. Then add `pairsBeforeShown`-style assertion only if the design keeps "one repaired pair" (the brief's
-"no pair remade" is a hypothesis: on `overHost` the graded leaf is inside the picture, so a picture must change).
+When evidence/build-release-fix.log ends `EXIT 0`: `tools/simlock.sh xcodebuild test-without-building -project
+PaintSoftware.xcodeproj -scheme PaintSoftware -configuration Release -destination "platform=iOS Simulator,id=C5868BB7-7E1B-
+49CD-B020-25F76452C492" -only-testing:PaintSoftwareUITests/UndoAtRestUITests -parallel-testing-enabled NO -derivedDataPath
+build/DerivedDataRelease`; read `UNDOREST` lines (shown s, `rp`). Same command in the main/b5e5 worktrees for the A/B.
+Gotchas: Release needs `-configuration Release` on test-without-building; engine types need `nonisolated` (module default
+MainActor); a new engine file used by FrameRecipe.swift needs 4 pbxproj entries (test target compiles app sources).
