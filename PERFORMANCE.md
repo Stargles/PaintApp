@@ -3308,3 +3308,31 @@ site and reason) were added to read it. All figures MEASURED, one run each, CPU 
 - **Left:** the fill phase sets the peak, 23–31 MiB under the gate in all four greens (`MetalFillEngine:177` 191 among the holders).
   `VectorLayer:7012+95/pastPeak` runs 11–20 a run: a cold leaf walked inside a striped composite's peak that admitted
   fewer leaves than it walks. The GPU strip overdrafts are filed in BUGS.md ("effect phase").
+
+## 43. Vector leaf tiles — what a tile walk costs, and why a cold band is not cut (VIEWPORT_RENDER V3, 2026-12-07)
+
+`VectorLeafTilesLogicTests.testLeafBenchColdDrawThroughTilesAgainstOneWalk` (`PAINTAPP_LEAFBENCH=1`): a 5000² cel of 2,000
+random strokes (4–24 pt, up to 600 pt long), `Frozen.draw` with tiles off and on alternated three times in one process.
+**MEASURED, Debug, own iPad 9 simulator; 40 % → 21 % idle (tile by tile) and 29 % → 16 % idle (row runs).**
+
+| draw | tiles off | tile by tile | tile rows as runs |
+|---|---|---|---|
+| whole canvas, cold | 2.8–3.2 s | 12.2–16.8 s (400 tile walks) | 2.5–3.6 s (plain walk: no tile held) |
+| two bands, cold | — | — | 7.0–8.1 s against 2.9–4.8 s off |
+| sixteen bands, cold | 21.5–28.3 s (no footprints) / 3.6–11.6 s (footprints) | 13.3–14.4 s | 6.2–13.3 s |
+| sixteen bands, the same revision again | 20.6–36.7 s / 3.9–7.1 s | **0.58–1.12 s** | 0.57 s, then 12.6–13.3 s (tiles not held) |
+
+- **Why a cold tile walk costs 4–5 walks:** each tile walks again every stroke that crosses it, with its raster clipped
+  but its dabs placed in full; a 600 pt stroke crosses about nine tiles. Debug overstates the Swift geometry, so Release
+  is INFERRED lower, not measured (the Release A/B was held for the Dec 7 undo regression).
+- **Why not a tile row as one patch:** a 5000-wide patch is a picture-sized `MemoryBudget` ask. Under
+  `BakeStripWalkLogicTests`' tight budget it was refused 32 times, and the refused bands fell back to the clipped walk
+  (4,233 pixels within two steps); `testHideScenesBakeLandsEveryFrameAtTheFirstTry…` missed its 60 s drain.
+- **Shipped rule:** a band reads tiles only when at least three quarters of its tiles are held (a shown cel's, cut from its
+  picture by R3 — a copy, no walk); it walks the rest one tile at a time. A cold band is the plain walk it was on main:
+  `BAKESTRIPBANDS` reads 6,831 of 230,400 pixels within two steps, as on main. Walking tiles cold is V6's, with the dab
+  walk clipped to the tile.
+- **Exactness, MEASURED (swiftc probe on the Mac):** a radial-gradient dab or a path fill cut by the clip or the bitmap edge
+  differs by up to two channel steps from the same one drawn whole, so a walked tile's patch is widened by the largest dab
+  touching it and by the whole box of a fill touching it; the tile walk is then byte-identical
+  (`testATileWalkIsTheWholeWalkByteForByte`).
