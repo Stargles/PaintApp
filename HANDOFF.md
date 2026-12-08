@@ -42,7 +42,7 @@ Scene3DSession after-Done, set-down exposure, Liquify's unadmitted CPU fallback;
 `~/PaintWork/dec4-ab-prep`, `PaintApp-dec5-hide-base` (5e5bf15a, the sweep's base); `tmp/dec3-order`;
 `~/PaintWork/dec5-hide-evidence`; the dec7 evidence folders the open items cite. Release staging: `~/PaintWork/release/rel.sh`.
 
-## Orchestrator state — read first after a compaction (Dec 7, ~11:20 pm Toronto)
+## Orchestrator state — read first after a compaction (Dec 8, ~00:50 am Toronto)
 
 **This session's hook is not live.** `worker-capacity-guard` loads only at a session start, and a compaction does not
 restart, so apply its limits by hand before any Agent/start_session: booted sims ≤ 2, ≤ 3 worktrees compiling or testing
@@ -60,7 +60,8 @@ not by messaging workers.
 | Tool sweep A/B vs 5e5bf15a | session | `local_228e5e66-5081-4565-bc04-4404c200a39b` | **handed off** 00:15 Dec 8, `tmp/dec7-tools` 40d26582 + NOTES.md (not rebased). Findings in TODO's slowdowns item. A run chain (916effab run 1, then run 2 of all three) is still going unattended into `~/PaintWork/dec7-tools-evidence` — the session is left unarchived so it isn't killed. Successor: FRESH worker from NOTES §7 (BUGS/PERFORMANCE/TESTING entries, gate checks, rebase, cleanup of sim dec7-tools and the -b5e5/-b916 trees) |
 | Liquify 2 s + 34 flights | session | `local_b02cb6c7-d07c-4e30-b947-0c312a2794b2` | **done in Debug**, `tmp/dec7-liquify` b21c7769 (fix 6868cc86: the touch-down picture is the memo cut to the reach, 85–390 ms vs never; flights all class (b), fixed bf90d85e); NOTES.md holds the iPad command. Its iPad A/B (LiquifyCadenceUITests, IPADTEST_ALLOW_UI=1) runs in batch 6 from a tree with the iPad launch fix. ~235k: any follow-up is a fresh worker |
 | Two-finger Move pan | subagent | `ab7b797ea3ed77c6f` | **handed off** 00:06 Dec 8, `tmp/dec7-movepan` 64766970 + full NOTES.md. One red left: RotationSnapUITests raster-knob gives −75° (the synthesizer's fake contact for the held finger lands on Rotate −90°); fix planned in NOTES §5 (the together-exemption only for touches landing on the canvas). Fresh worker from NOTES §7 |
-| UI classes on the iPad | subagent | `afef786b992574020` | resumed 10:37 pm to run BuildLabelUITests (Debug, then Release) while the owner's automation authentication lasts; `tmp/dec7-ipadui` |
+| UI classes on the iPad | done | — | `tmp/dec7-ipadui` 285b6e1d, Debug proven on the iPad (BuildLabelUITests 1/1; XCTest's own launcher via TEST_RUNNER_PAINT_PLATFORM_LAUNCH, stamp-build ordering + re-sign). Release check not run (iPad locked); its Release products are warm in that tree's build/DerivedData-ipad. Ready for batch 6 |
+| Dec 8 00:50 workers | subagents | `local_a198fceb…` move-pan finisher (Opus med); `local_1ea918cf…` Move hides the active layer, `tmp/dec8-movehide` (Opus high); `local_b6aa323d…` undo Release A/B + close-out (Sonnet med) | started 00:50; none merges. Batch 6 = Liquify + ipadui + these three, once they report |
 | Reorder/effect-off | session | `local_284ce1b0-6ba1-4c43-86d1-8462d9703a5d` | paused 3f44c62f + NOTES |
 | F6 | session | `local_3256ee52-11f4-4881-8840-be9078993d7f` | paused a1d4e290 + NOTES |
 | V3 | session | `local_80e0ff1d-a117-47de-ad81-e90fb19bca58` | paused ffb3e686 + NOTES |
