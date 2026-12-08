@@ -165,6 +165,13 @@ refusal with no notice). For any change with a visible surface:
     -destination "platform=iOS Simulator,id=$UDID" ... -parallel-testing-enabled NO
   ```
   It holds one of `SIMLOCK_SLOTS` (default 2) for the command's life and reclaims a dead owner's slot.
+- **An idle simulator gets shut down under you, by design** (owner, Dec 7). [tools/sim-reaper.sh](tools/sim-reaper.sh)
+  runs in the background, started by the orchestrator. Any booted simulator with no `xcodebuild test`, no process running
+  inside it and no `simctl` command naming it, idle on two checks 20 s apart and more than 3 min after boot, is shut down.
+  Old worktree copies of simlock never shut down, and four booted simulators held 11 GB. The next `xcodebuild test` boots
+  the simulator again. Never re-boot one just to keep it warm. A builds-only phase doesn't need it, and the reaper ends
+  timed passes that rely on `SIMLOCK_KEEP_BOOTED`. Log: `/tmp/paintapp-sim-reaper.log`.
+  Check it's alive with `kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`.
 - **Build first, under [tools/buildlock.sh](tools/buildlock.sh); test after, under simlock.** Compile with
   `tools/buildlock.sh xcodebuild build-for-testing …` (one Release build and one other build at a time, each kind in its own slot, so a worker's quick Debug gate never queues behind a Release timing build: this Mac has 16 GiB, and two Release builds already fill it), then run
   `tools/simlock.sh xcodebuild test-without-building …` against the same `-derivedDataPath`. Dec 6: nine Release
