@@ -43,6 +43,7 @@ def context(text):
 
 # ---------- usage ----------
 WEEKLY = os.path.expanduser("~/.config/paintapp/weekly.txt")
+ORCH_CONTEXT_MAX = 200_000
 WEEKLY_PER_WINDOW = 12.0   # % of the weekly limit one full 5-h window cost (MEASURED Dec 8: 0->51 % = 62->68 % weekly)
 
 
@@ -241,6 +242,12 @@ def hook(d):
                     f.write(f"{time.time():.0f}\t{wk}\t{allowed5h:.2f}\n")
                 msg += (f" | weekly {wk:.0f}%, {left_h:.0f} h to reset: using it up exactly then allows "
                         f"~{allowed5h:.1f}%/h of the 5-h window (a full window ~{WEEKLY_PER_WINDOW:.0f}% weekly)")
+            c = re.search(r'"session"\s*:\s*"self"[^}]*?"tokensUsed"\s*:\s*(\d+)', text.replace('\\"', '"'))
+            if c and int(c.group(1)) > ORCH_CONTEXT_MAX and not is_worker(d):
+                # Owner, Dec 8: at 424k every orchestrator call processed the whole context; with dozens of calls an
+                # hour that cost most of a 5-h window. Above this, the first act is asking the owner to /compact.
+                msg += (f" | YOUR CONTEXT IS {int(c.group(1))//1000}k (> {ORCH_CONTEXT_MAX//1000}k): every call costs "
+                        "that much. Make sure HANDOFF is current, then ask the owner to /compact now, before any other work.")
             context(msg)
         return
     if tool in ("Agent", "mcp__ccd_session__start_session"):
