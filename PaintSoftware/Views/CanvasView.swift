@@ -1499,11 +1499,12 @@ struct CanvasView: UIViewRepresentable {
             }.joined(separator: ";")
         }
 
-        /// `s3view:<yaw>,<pitch>,<roll>` — the free view the fingers move (owner, Dec 7: the CAD orbit and the roll),
-        /// or `-` with no session.
+        /// `s3view:<yaw>,<pitch>,<roll>,<lens>,<distance>,<p|o>` — the free view the fingers and the left rail move
+        /// (owner, Dec 7: the CAD orbit, the roll, the dolly zoom, ∞ and the cardinal views), or `-` with no session.
         private func scene3DViewField() -> String {
             guard let view = canvasManager.scene3DSession?.editor.freeView else { return "-" }
-            return String(format: "%.1f,%.1f,%.1f", view.yaw, view.pitch, view.roll)
+            return String(format: "%.1f,%.1f,%.1f,%.1f,%.3f,", view.yaw, view.pitch, view.roll, view.lens, view.distance)
+                + (view.projection == .orthographic ? "o" : "p")
         }
 
         private func scene3DField() -> String {

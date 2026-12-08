@@ -61,7 +61,11 @@ struct SideToolbar: View {
             Spacer()
 
             VStack(spacing: 14) {
-                if showsPuppetStiffness {
+                if let selection = canvasManager.scene3DSelection {
+                    // Owner, Dec 7: *"dolly zoom control in place of the left sliders"*, ∞ and the cardinal views
+                    // below it. No eyedropper: there is nothing to draw with on a 3D layer.
+                    Scene3DRail(canvasManager: canvasManager, selection: selection)
+                } else if showsPuppetStiffness {
                     // Owner, Dec 4 (Q4): *"replace the left sliders with the single slider, default as
                     // rigid as possible"* — top is rigid, bottom rubbery (`ARAPSolve.localTarget`).
                     labeledSlider(
@@ -105,7 +109,7 @@ struct SideToolbar: View {
                 // tool's dials. It is the one control here that changes which tool is selected, so it
                 // is the same button whichever of the three the rail is showing — and it is below the
                 // sliders in every one of them, which is what the owner asked for.
-                eyedropperButton
+                if canvasManager.scene3DSelection == nil { eyedropperButton }
             }
 
             Spacer()

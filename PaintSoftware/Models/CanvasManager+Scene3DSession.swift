@@ -105,6 +105,39 @@ extension CanvasManager {
 
     func endScene3DNavigation() { endScene3DGesture() }
 
+    // MARK: - The left rail (owner, Dec 7)
+
+    /// The dolly-zoom control went down: the free view then is the base its travel is measured from.
+    func beginScene3DDollyZoom() {
+        guard let session = scene3DSession, session.editor.freeView.projection == .perspective else { return }
+        session.gestureBase = (session.editor.freeView, 1, 0)
+        beginLiveEdit(.scene3D(HeldScene3D(layerID: session.layerID, gesture: .navigate)))
+    }
+
+    /// The finger is `dy` screen points below where it went down (negative is up): lens and distance together.
+    func dollyZoomScene3D(by dy: CGFloat) {
+        guard let session = scene3DSession, let base = session.gestureBase else { return }
+        moveScene3DFreeView(to: Scene3DFreeView.dollyZoomed(base.view, by: dy), publishing: false)
+    }
+
+    /// The control lifted: the rail's lens caption takes the new number.
+    func endScene3DDollyZoom() {
+        endScene3DGesture()
+        publishScene3DSelection()
+    }
+
+    /// **Infinite focal length** (owner, Dec 7): the free view orthographic, or back to its lens.
+    func toggleScene3DOrthographic() {
+        guard let session = scene3DSession else { return }
+        moveScene3DFreeView(to: Scene3DFreeView.togglingOrthographic(session.editor.freeView))
+    }
+
+    /// **A cardinal view** (owner, Dec 7): the free view looks at its pivot from `side`.
+    func scene3DLook(from side: Scene3DFreeView.Cardinal) {
+        guard let session = scene3DSession else { return }
+        moveScene3DFreeView(to: Scene3DFreeView.looking(session.editor.freeView, from: side))
+    }
+
     // MARK: - The bar
 
     /// **Camera View** (§5.4): the free view snaps back to the shot.
@@ -210,10 +243,12 @@ extension CanvasManager {
         return Int(viewport.window.width * ppp) * Int(viewport.window.height * ppp)
     }
 
-    private func moveScene3DFreeView(to view: Engine3D.Camera) {
+    /// The free view moves to `view` and the lane draws it. `publishing` false leaves the bar and rail as they are
+    /// until the gesture's end (a dolly zoom's lens changes every tick).
+    private func moveScene3DFreeView(to view: Engine3D.Camera, publishing: Bool = true) {
         guard let session = scene3DSession, session.editor.freeView != view else { return }
         session.editor.freeView = view
-        publishScene3DSelection()
+        if publishing { publishScene3DSelection() }
         requestScene3DPicture()
     }
 
@@ -238,7 +273,9 @@ extension CanvasManager {
                                     joint: joint, pinned: pinned,
                                     curls: joint?.hand.flatMap { side in figure?.curls(side) },
                                     step: layers.first { $0.id == session.layerID }?.layerScene3D
-                                        .flatMap { $0.tracks.isEmpty ? nil : $0.step })
+                                        .flatMap { $0.tracks.isEmpty ? nil : $0.step },
+                                    lens: session.editor.freeView.projection == .perspective
+                                        ? session.editor.freeView.lens : nil)
         }
         if next != scene3DSelection { scene3DSelection = next }
     }
@@ -279,6 +316,8 @@ extension CanvasManager {
                                                                  bytes: Data($0.bytes)) }
             let frameShown = camera == scene.camera ? nil
                 : Scene3DFreeView.shotFrame(scene.camera, in: camera, canvas: canvas)
+            let gizmo = camera == scene.camera ? []
+                : Scene3DFreeView.cameraGizmo(scene.camera, in: camera, canvas: canvas)
             let dots = engine.dots(of: figure, in: scene, camera: camera, canvas: canvas)
             var answer: (drag: UUID, moves: Int, figure: Scene3DFigure)?
             if case .drag(let drag)? = held, let solved { answer = (drag.id, drag.moves, solved) }
@@ -287,7 +326,8 @@ extension CanvasManager {
                 if let answer { session.solved = answer }
                 session.dots = dots
                 self.setScene3DShown(Scene3DLivePicture(layerID: session.layerID, image: image,
-                                                        window: viewport.window, shotFrame: frameShown, dots: dots))
+                                                        window: viewport.window, shotFrame: frameShown,
+                                                        cameraGizmo: gizmo, dots: dots))
                 self.landScene3DDragIfLifted(session)
             }
         }

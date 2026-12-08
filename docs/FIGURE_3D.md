@@ -217,6 +217,27 @@ Nothing 3D exists: no mesh, no 3D math, no depth buffer, no `simd` quaternion us
     they light and the shot's frame is drawn dashed. **No joint sliders**: a tapped dot names its joint on the bar (Pin
     and the hand presets act on it); the curl sliders stay (they are a hand's shape, not a joint's rotation).
 
+25. **The left rail is the camera's** while a 3D object is selected (owner Dec 7): in place of the size and opacity
+    sliders, the **dolly-zoom control** — held and moved up or down, the free view's focal length and distance change
+    together so the subject keeps its size (up a longer lens, down a wider one, 14–200 mm, a factor of e per 100 pt;
+    `Scene3DFreeView.dollyZoomed`, `Camera.withLens`) — then **∞** (orthographic, a toggle; the dolly is greyed while
+    on) and the **six cardinal views** in the world's axes (the figure stands on +Y facing +Z: Front looks at its face).
+    Like the orbit, each moves the **free view** only (Q3's answer: looking around never edits the shot; Camera to View
+    keeps it). The lens reaches the bar only at the lift, so a tick of the dolly costs no editor-wide SwiftUI pass —
+    the rail shows its own number while the finger is down.
+26. **The camera gizmo** (owner Dec 7): while looking around, the shot's camera is drawn where it is as a pyramid —
+    its eye, a base the frame's shape a tenth of the way to the pivot (so its spread is the lens's field), and a
+    triangle on the base's top edge for the camera's up, as Blender draws one; an orthographic shot is a box. Canvas
+    chrome in orange beside the dashed frame, worked out on the `3D view` lane with the picture and landed with it.
+
+27. **A 3D layer is a layer type; its objects are added from inside it** (owner, Dec 7: *"instead of 3d figure (new
+    layer) in the add menu, lets have a 3D layer in the add layer type, and those only show up in the add menu
+    there."*). The Add menu's "3D Figure (new layer)" row goes; **"3D Layer"** joins the new-layer types and makes an
+    empty 3D layer (no figure, the default shot); the 3D objects (Figure, and Hand when H3 lands) appear in the Add
+    menu **only while a 3D layer is the active layer**, and each adds into that layer, one undo step. A package with a
+    figure layer opens unchanged (the format already holds a figure list; an empty list is new, and draws nothing).
+    Built in A5c (§5.8).
+
 ## 3. The engine
 
 ### 3.1 The module split
@@ -608,6 +629,48 @@ A selected figure, looking around (free view ≠ shot), left hand pinned, right 
 The bar must lay out at the owner's 1080×810 pt landscape (`BottomDock.minimumWidth` 360 is the floor; the Select
 panel already lives at this width).
 
+### 5.8 Several objects, and the Move tool's two modes (A5c, owner Dec 7) — the design
+
+The owner's words are §0's Dec 7 block. What the code already has, and so what A5c does **not** need:
+- **The saved format already holds several objects.** `Scene3DLayer.figures` is an array (Q10's answer, A1), each
+  with its own `placement` (position, yaw, pitch, roll, scale) and pose; the picture, the identity, the tracks
+  (`fig<n>.<joint>.<axis>`) and the graph band's groups are all per figure already. Moving, rotating, mirroring and
+  posing write existing fields. **So A5c changes no stored property and needs no one-shot repair** — the brief's
+  "migration" premise does not hold while the only kind of object is a figure. The day a second kind lands (H3's hand,
+  an imported model) `figures` becomes `objects: [Scene3DObject]` with a kind, and *that* merge ships the repair
+  (AGENTS.md: rewrite Projects, Backups and Trash at launch; the decoder knows only the new format).
+- **Adding a second object** is ruling 27 (the Add-menu ask): Figure in the Add menu while a 3D layer is active
+  appends one more figure to its `figures` (`fig2`, standing beside the others, the shot unchanged), one undo step;
+  "3D Layer" in the new-layer types makes an empty one. An empty 3D layer (no figure yet) must draw nothing, record,
+  save and open; the session on it has no object selected until one is added.
+
+What A5c builds:
+1. **The door is the Move tool** (owner: *"the 3D session hangs off the Move tool"*). The Move panel opened on a 3D
+   layer wakes the session at once, with the last-selected object (the first, on a new layer) selected; the Select
+   panel's tap-to-select and its 3D bar go (one door). A tap on another object selects it; a tap on empty paper does
+   nothing (ruling 24). Closing the Move panel is the leave trigger the Select panel's closing was.
+2. **Two modes on the 3D bar, Move and Rotate (the default) and Pose** — a segmented control. The orbit, roll, pan,
+   pinch, the rail and the camera buttons work the same in both.
+3. **Move and Rotate — the gizmo** (his reference picture's on-object handles): at the selected object's root, drawn
+   as canvas chrome a fixed size on screen and landed with the picture (rule 10) like the dots: three **axis arrows**
+   (X red, Y green, Z blue, in the world's axes, as Blender's default), three **rotation rings** about the same axes,
+   and a **centre handle**. Dragging an arrow moves the object along its axis by the finger's travel projected on the
+   arrow's screen direction (the plane-through-the-point mapping `dragged` uses, constrained to the line); a ring turns
+   it about its axis by the angle the finger sweeps round the ring's centre on screen; the centre handle moves it in
+   the plane facing the view. Each drag is one held gesture and one undo step (*move 3D object*), keyed per §6 when
+   animated (`placement` numbers are channels already). The rotation is composed as a quaternion and read back as
+   yaw, pitch, roll nearest the last (`Camera.oriented`'s reading, shared). A one-finger drag that starts off every
+   handle orbits, as now. Picking a handle is the dots' reach (22 pt) against the handles' projected shapes.
+4. **Pose — today's dots, and rings in place of the sliders** (*"a better UI for moving the nodes"*): every dot drags
+   by IK as now (ruling 22's sliding included); a tapped joint shows **three rings** — Bend, Side, Twist, only its free
+   axes, each about that axis of the joint's own frame — and a ring's drag turns that angle directly (FK, clamped to its
+   box: `Rig.setting`), so the twist a drag cannot express has a handle again. One undo step per drag.
+5. **Mirror** on the bar (*"a Mirror button on the Move menu may help"*): see Q15.
+6. Tests the brief names: cold-start XCUITests for the mode switch and a gizmo drag; `SceneRecordingLogicTests` must
+   still hold every stored property (none is added) and gains the editor's new state (mode, selected object, the
+   handle in hand); `CanvasTouchOwnerLogicTests` gains the gizmo's chrome rows; no main span over 4 ms during a gizmo
+   or ring drag (Release, simulator).
+
 ## 6. Animation
 
 - **A pose is keyed like a Move** (KEYFRAMES §2.31; Q9). Every joint angle, every object's position and turn, and
@@ -829,7 +892,33 @@ base.
 
 ## 13. Questions for the owner
 
-**Owner answers, Dec 6 (they bind):** Q3 (1) Done shows the shot as it was; Camera to View keeps a new angle. Q4 (1)
+**Open, Dec 7 (A5) — each built as recommended, so another answer is a small change in one place:**
+
+**Q15. What does Mirror do?**
+1. *(recommended)* **Flip the selected figure's pose left to right** — the left arm takes the right arm's angles and
+   the other way round, the turn and the lean reversed — so a pose built on one side is the same pose facing the
+   other way. One Undo. In Move and Rotate it also mirrors where the figure stands and which way it faces (across the
+   middle of the shot).
+2. **Copy one side to the other** (left onto right) — for symmetric poses; the side you last touched is copied.
+3. **Mirror the whole object as a reflection** (a left hand becomes a right hand) — what a 2D flip does.
+
+**Q16. How do you move a joint without the sliders?** (Pose mode)
+1. *(recommended)* **Drag its dot (the limb follows, as now), and tap a dot to get rings round that joint**: drag a ring
+   to bend, lean or twist it on its own — the twist a dot cannot give.
+2. **Drag its dot only** (no rings): twisting comes from presets.
+3. **A long press on a dot opens a small wheel** with the joint's three angles.
+
+**Q17. Where does the session start?** You asked for it on the Move tool.
+1. *(recommended)* **Move on a 3D layer selects its last-used object at once**; tap another to switch. The Select tool
+   then does nothing special on a 3D layer.
+2. **Move on a 3D layer waits for a tap** on an object, as Select does today.
+
+**Q14. Does the dolly zoom (and ∞, and the cardinal views) change the shot, or only the view you look through?**
+1. *(recommended, built)* **Only the view you look through**, like orbiting (your Q3 answer): Camera to View keeps it.
+   Nothing you try changes the picture until you say so.
+2. **The shot, when you are looking through it** (Camera View greyed out): one Undo each; looking around, the view.
+
+ Q3 (1) Done shows the shot as it was; Camera to View keeps a new angle. Q4 (1)
 two-finger drag pans and pinch moves the 3D view. Q5 (1) a drag from a joint dot poses, elsewhere orbits. Q6 (1) pins.
 Q7 (1) full fingers posed by preset plus a curl slider each. Q8 (1) four ready-made bodies. Q9 (1) keyframes per joint,
 like a Move. Q10 (1) one 3D layer holds several figures. Q11 (1) **Convert to Drawings** (AGENTS "Words"; was

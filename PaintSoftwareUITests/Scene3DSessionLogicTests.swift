@@ -371,4 +371,120 @@ final class Scene3DSessionLogicTests: XCTestCase {
                        "the shot is saved, the free view is not")
         manager.leaveScene3D(.deselect)
     }
+
+    // MARK: - The left rail (owner, Dec 7)
+
+    /// **The dolly zoom keeps the subject's size** (owner, Dec 7: *"change focal length and camera distance
+    /// together"*): a point on the pivot's plane lands where it did while lens and distance change together; up is a
+    /// longer lens; the lens stays within its range.
+    ///
+    /// Mutation: `dollyZoomed` setting the lens alone (no `withLens`) fails "the subject keeps its size".
+    func testTheDollyZoomKeepsTheSubjectsSize() throws {
+        let size = Engine3D.CanvasSize(width: 96, height: 72)
+        let shot = Scene3DLayer.standingFigure(canvas: size).camera
+        let up = shot.orientation.rotate(Engine3D.Vec3(0, 1, 0))
+        let head = shot.pivot + up * (shot.distance * shot.halfHeightPerDistance * 0.6)
+        let before = try XCTUnwrap(shot.project(head, canvas: size)).point
+        let longer = Scene3DFreeView.dollyZoomed(shot, by: -CGFloat(Scene3DFreeView.dollyPointsPerE))
+        XCTAssertEqual(longer.lens, min(shot.lens * exp(1), Scene3DFreeView.lensRange.upperBound), accuracy: 1e-3,
+                       "a finger up one e-fold lengthens the lens")
+        XCTAssertGreaterThan(longer.distance, shot.distance, "…and the camera backs away")
+        let after = try XCTUnwrap(longer.project(head, canvas: size)).point
+        XCTAssertEqual(after.x, before.x, accuracy: 0.01, "the subject keeps its size")
+        XCTAssertEqual(after.y, before.y, accuracy: 0.01)
+        XCTAssertEqual(Scene3DFreeView.dollyZoomed(shot, by: 10_000).lens, Scene3DFreeView.lensRange.lowerBound)
+        XCTAssertEqual(Scene3DFreeView.dollyZoomed(shot, by: -10_000).lens, Scene3DFreeView.lensRange.upperBound)
+    }
+
+    /// **Infinite focal length and the six cardinal views** (owner, Dec 7): orthographic keeps the pivot's plane where
+    /// it was and toggles back; Front looks at the figure's face (+Z), Top straight down, each about the pivot at the
+    /// same distance and lens.
+    ///
+    /// Mutation: a cardinal table with Front and Back swapped fails "Front looks from +Z".
+    func testOrthographicAndTheCardinalViews() throws {
+        let size = Engine3D.CanvasSize(width: 96, height: 72)
+        var shot = Scene3DLayer.standingFigure(canvas: size).camera
+        shot.roll = 20
+        let ortho = Scene3DFreeView.togglingOrthographic(shot)
+        XCTAssertEqual(ortho.projection, .orthographic)
+        let up = shot.orientation.rotate(Engine3D.Vec3(0, 1, 0))
+        let edge = shot.pivot + up * (shot.distance * shot.halfHeightPerDistance * 0.5)
+        let p = try XCTUnwrap(shot.project(edge, canvas: size)).point, q = try XCTUnwrap(ortho.project(edge, canvas: size)).point
+        XCTAssertEqual(p.x, q.x, accuracy: 0.01, "the pivot's plane keeps its size")
+        XCTAssertEqual(p.y, q.y, accuracy: 0.01)
+        XCTAssertEqual(Scene3DFreeView.togglingOrthographic(ortho), shot, "and back")
+
+        let backs: [Scene3DFreeView.Cardinal: Engine3D.Vec3] = [
+            .front: Engine3D.Vec3(0, 0, 1), .back: Engine3D.Vec3(0, 0, -1), .right: Engine3D.Vec3(1, 0, 0),
+            .left: Engine3D.Vec3(-1, 0, 0), .top: Engine3D.Vec3(0, 1, 0), .bottom: Engine3D.Vec3(0, -1, 0)]
+        for side in Scene3DFreeView.Cardinal.allCases {
+            let view = Scene3DFreeView.looking(shot, from: side)
+            let eye = Engine3D.normalize(view.position - view.pivot)
+            XCTAssertEqual(Engine3D.length(eye - backs[side]!), 0, accuracy: 1e-4,
+                           "\(side) looks from \(backs[side]!) (Front looks from +Z, the figure's face)")
+            XCTAssertEqual(view.roll, 0)
+            XCTAssertEqual(view.pivot, shot.pivot)
+            XCTAssertEqual(view.distance, shot.distance)
+            XCTAssertEqual(view.lens, shot.lens)
+        }
+    }
+
+    /// **The camera gizmo is a pyramid at the shot's eye** (owner, Dec 7): seen from aside, eleven segments — four
+    /// base edges, four to the eye, the up triangle — and four of them meet where the shot's eye projects; an
+    /// orthographic shot is a box (fifteen). On the shot itself the live picture draws none.
+    ///
+    /// Mutation: the side edges drawn from the base's centre instead of the eye fails "meet at the eye".
+    func testTheCameraGizmoIsAPyramidAtTheShotsEye() throws {
+        let size = Engine3D.CanvasSize(width: 96, height: 72)
+        let shot = Scene3DLayer.standingFigure(canvas: size).camera
+        var aside = Scene3DFreeView.orbited(shot, by: CGVector(dx: 120, dy: 40))
+        aside.distance *= 2.5
+        let segments = Scene3DFreeView.cameraGizmo(shot, in: aside, canvas: size)
+        XCTAssertEqual(segments.count, 11)
+        let eye = try XCTUnwrap(aside.project(shot.position, canvas: size)).point
+        let atEye = segments.filter { hypot($0.0.x - CGFloat(eye.x), $0.0.y - CGFloat(eye.y)) < 0.01 }
+        XCTAssertEqual(atEye.count, 4, "the four side edges meet at the eye")
+        XCTAssertEqual(Scene3DFreeView.cameraGizmo(Scene3DFreeView.togglingOrthographic(shot), in: aside, canvas: size).count, 15)
+
+        let (manager, _) = document()
+        let session = try select(manager)
+        XCTAssertEqual(manager.scene3DShown?.cameraGizmo.count, 0, "on the shot, no gizmo")
+        manager.beginScene3DOrbit()
+        manager.orbitScene3D(by: CGVector(dx: 150, dy: 0))
+        manager.endScene3DOrbit()
+        waitUntil("the picture from aside") { (manager.scene3DShown?.cameraGizmo.count ?? 0) > 0 && !session.lane.isBusy }
+    }
+
+    /// **The rail's controls move the free view and are held like an orbit** (owner, Dec 7): the dolly zoom is one
+    /// held gesture whose lens reaches the bar only at its lift (a tick publishes nothing); ∞ and a cardinal view move
+    /// the free view, never the shot, and write no undo step.
+    ///
+    /// Mutation: `dollyZoomScene3D` publishing each tick fails "nothing published while held".
+    func testTheRailMovesTheFreeViewOnly() throws {
+        let (manager, _) = document()
+        let session = try select(manager)
+        let shot = session.editor.freeView, steps = manager.history.undoStack.count
+        XCTAssertEqual(manager.scene3DSelection?.lens, shot.lens)
+        manager.beginScene3DDollyZoom()
+        guard case .scene3D(let held)? = manager.liveEdit else { return XCTFail("the dolly zoom is a held 3D gesture") }
+        XCTAssertEqual(held.gesture, .navigate)
+        var published = 0
+        let watch = manager.$scene3DSelection.dropFirst().sink { _ in published += 1 }
+        manager.dollyZoomScene3D(by: -40)
+        manager.dollyZoomScene3D(by: -80)
+        XCTAssertEqual(published, 0, "nothing published while held")
+        manager.endScene3DDollyZoom()
+        watch.cancel()
+        XCTAssertNil(manager.liveEdit)
+        XCTAssertEqual(manager.scene3DSelection?.lens ?? 0, session.editor.freeView.lens, accuracy: 1e-3)
+        XCTAssertGreaterThan(session.editor.freeView.lens, shot.lens, "up lengthened the lens")
+        manager.toggleScene3DOrthographic()
+        XCTAssertEqual(session.editor.freeView.projection, .orthographic)
+        XCTAssertNil(manager.scene3DSelection?.lens, "∞ on the rail")
+        manager.scene3DLook(from: .top)
+        XCTAssertEqual(session.editor.freeView.pitch, 90)
+        XCTAssertEqual(manager.scene3DShot, shot, "the shot never moved")
+        XCTAssertEqual(manager.history.undoStack.count, steps, "no undo step")
+        XCTAssertEqual(manager.scene3DSelection?.lookingAround, true)
+    }
 }

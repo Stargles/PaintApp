@@ -11,8 +11,8 @@ import SwiftUI
 /// joint's name and, once the figure is animated, **On 1s / 2s / 3s** (A4: the step every curve of the layer is on);
 /// for a tapped hand a curl slider a finger (Q7). No joint sliders (owner, Dec 7).
 ///
-/// Laid out for the owner's 1080 × 810 (`BottomDock.width(in:)` gives 760 there). The Lens slider and the style
-/// switches are later rows.
+/// Laid out for the owner's 1080 × 810 (`BottomDock.width(in:)` gives 760 there). The lens is the left rail's dolly
+/// zoom (`Scene3DRail`, owner Dec 7); the style switches are a later row.
 struct Scene3DBar: View {
     @ObservedObject var canvasManager: CanvasManager
     let selection: Scene3DSelection

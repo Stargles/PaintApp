@@ -42,7 +42,7 @@ final class Scene3DSessionUITests: PaintUITestCase {
     /// The free view's yaw, pitch and roll off `canvas.host`'s `s3view:` field.
     private func freeView(_ app: XCUIApplication) -> (yaw: Double, pitch: Double, roll: Double)? {
         let parts = readField(app, "s3view:").split(separator: ",").compactMap { Double($0) }
-        return parts.count == 3 ? (parts[0], parts[1], parts[2]) : nil
+        return parts.count >= 3 ? (parts[0], parts[1], parts[2]) : nil
     }
 
     private func waitForFreeView(_ app: XCUIApplication, timeout: TimeInterval = 10,
@@ -201,6 +201,73 @@ final class Scene3DSessionUITests: PaintUITestCase {
         XCTAssertTrue(toast.waitForNonExistence(timeout: 10), "PREMISE: the undo toast clears")
         let restored = waitForFigure(canvas, paper)
         XCTAssertGreaterThan(overlap(restored, standing), 0.9, "…and the paper shows the old angle again")
+    }
+
+    /// The free view's lens and distance, and whether it is orthographic, off `s3view:`.
+    private func lens(_ app: XCUIApplication) -> (lens: Double, distance: Double, orthographic: Bool)? {
+        let parts = readField(app, "s3view:").split(separator: ",").map(String.init)
+        guard parts.count == 6, let lens = Double(parts[3]), let distance = Double(parts[4]) else { return nil }
+        return (lens, distance, parts[5] == "o")
+    }
+
+    /// **The left rail's dolly zoom, ∞ and cardinal views** (owner, Dec 7: *"dolly zoom control in place of the left
+    /// sliders: hold it and move the finger up/down"*; *"infinite focal length"*; *"cardinal views … as in Blender"*).
+    /// The rail shows the control in place of the size and opacity sliders; holding it and moving up lengthens the
+    /// lens and backs the camera away together (the figure keeps its size on screen); ∞ makes the view orthographic;
+    /// Top looks straight down; and looking around, the shot's camera is drawn as a pyramid.
+    ///
+    /// Mutation: `dollyZoomed` changing the lens alone fails "the camera backs away with it".
+    func testTheLeftRailDollyZoomsAndSnapsToCardinalViews() throws {
+        let app = XCUIApplication()
+        let (canvas, paper, standing) = try selectANewFigure(app)
+        XCTAssertFalse(app.descendants(matching: .any)["sideToolbar.brushSizeSlider"].exists, "the size slider gave the rail up")
+        let control = app.descendants(matching: .any)["scene3D.dollyZoom"]
+        XCTAssertTrue(control.waitForExistence(timeout: 5), "the dolly-zoom control is on the left rail")
+        XCTAssertLessThan(control.frame.midX, 60, "…at the screen's left edge")
+        let start = try XCTUnwrap(lens(app), "the lens is on the label: \(readField(app, "s3view:"))")
+        let held = control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        held.press(forDuration: 0.3, thenDragTo: held.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow,
+                   thenHoldForDuration: 0.2)
+        XCTAssertTrue(waitForCondition { (self.lens(app)?.lens ?? 0) > start.lens * 1.5 },
+                      "moving up lengthens the lens: \(readField(app, "s3view:")) from \(start)")
+        let zoomed = try XCTUnwrap(lens(app))
+        XCTAssertEqual(zoomed.distance / start.distance, zoomed.lens / start.lens, accuracy: 0.01,
+                       "the camera backs away with it, so the figure keeps its size")
+        let same = waitForChange(canvas, paper, from: standing)
+        XCTAssertGreaterThan(overlap(same, standing), 0.5, "the figure keeps about its size on screen")
+        XCTAssertTrue(app.staticTexts["scene3D.lensCaption"].label.hasSuffix("mm"), "the rail reads the lens in mm")
+        attachScreenshot(XCUIScreen.main, "A5b-dolly-zoom-rail-1080x810")
+
+        app.buttons["scene3D.view.top"].tap()
+        XCTAssertTrue(waitForFreeView(app) { abs($0.pitch - 90) < 0.1 && abs($0.roll) < 0.1 }, "Top looks straight down")
+        app.buttons["scene3D.orthographicButton"].tap()
+        XCTAssertTrue(waitForCondition { self.lens(app)?.orthographic == true }, "∞ makes the view orthographic")
+        app.buttons["scene3D.view.front"].tap()
+        XCTAssertTrue(waitForFreeView(app) { abs($0.pitch) < 0.1 && abs($0.yaw) < 0.1 }, "Front faces the figure")
+        Thread.sleep(forTimeInterval: 1.5)
+        attachScreenshot(XCUIScreen.main, "A5b-front-orthographic-with-camera-gizmo-1080x810")
+        let gizmo = gizmoPixels(canvas)
+        XCTAssertGreaterThan(gizmo, 8, "looking around, the shot's camera is drawn (orange pyramid): \(gizmo) samples")
+    }
+
+    private func waitForCondition(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    /// Screen pixels in the camera gizmo's orange over the canvas, sampled on a fine grid.
+    private func gizmoPixels(_ canvas: XCUIElement) -> Int {
+        guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return 0 }
+        var count = 0
+        for yi in 0..<200 { for xi in 0..<200 {
+            let p = pixels.pixel(normalizedX: (Double(xi) + 0.5) / 200, normalizedY: (Double(yi) + 0.5) / 200)
+            if Int(p.r) > 200, Int(p.g) > 100, Int(p.g) < 190, Int(p.b) < 80 { count += 1 }
+        } }
+        return count
     }
 
     // MARK: - Reading the figure off the screen (A1's sampling)

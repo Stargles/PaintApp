@@ -67,6 +67,84 @@ enum Scene3DFreeView {
         return c
     }
 
+    // MARK: The left rail (owner, Dec 7: a dolly-zoom control, infinite focal length, the six cardinal views)
+
+    /// The lenses the dolly-zoom control reaches, 35 mm-equivalent (§5.4).
+    static let lensRange: ClosedRange<Float> = 14 ... 200
+    /// Screen points of travel that change the lens by a factor of e: the whole range in about 265 pt.
+    static let dollyPointsPerE: Float = 100
+
+    /// **The dolly zoom** (owner, Dec 7: *"hold it and move the finger up/down to change focal length and camera
+    /// distance together"*): the finger `dy` screen points down from where it went down (negative is up) on `base`,
+    /// the view then. Up lengthens the lens and down widens it, the distance moving with it so the subject keeps its
+    /// size (`Camera.withLens`); within `lensRange`.
+    static func dollyZoomed(_ base: Engine3D.Camera, by dy: CGFloat) -> Engine3D.Camera {
+        let lens = base.lens * exp(-Float(dy) / dollyPointsPerE)
+        return base.withLens(min(lensRange.upperBound, max(lensRange.lowerBound, lens)))
+    }
+
+    /// The six cardinal views (owner, Dec 7: *"as in Blender"*), in the world's axes: the figure stands on +Y and
+    /// faces +Z, so Front looks at its face.
+    enum Cardinal: String, CaseIterable {
+        case front, back, left, right, top, bottom
+
+        /// The camera's yaw and pitch for this view (roll 0).
+        var angles: (yaw: Float, pitch: Float) {
+            switch self {
+            case .front: return (0, 0)
+            case .back: return (180, 0)
+            case .right: return (90, 0)
+            case .left: return (-90, 0)
+            case .top: return (0, 90)
+            case .bottom: return (0, -90)
+            }
+        }
+    }
+
+    /// `view` turned to look from `side` at its pivot, its distance, lens and projection kept.
+    static func looking(_ view: Engine3D.Camera, from side: Cardinal) -> Engine3D.Camera {
+        var c = view
+        (c.yaw, c.pitch, c.roll) = (side.angles.yaw, side.angles.pitch, 0)
+        return c
+    }
+
+    /// **Infinite focal length** (owner, Dec 7): `view` orthographic, or back to perspective — the subject's size at
+    /// the pivot kept either way (`Camera`'s orthographic height is the perspective one's at the pivot).
+    static func togglingOrthographic(_ view: Engine3D.Camera) -> Engine3D.Camera {
+        var c = view
+        c.projection = view.projection == .orthographic ? .perspective : .orthographic
+        return c
+    }
+
+    /// **The camera gizmo** (owner, Dec 7: *"a square-based pyramid, as in Blender"*): where the shot's camera is and
+    /// which way it looks, seen from `view`, as line segments in canvas points — the eye, the four edges to a base the
+    /// shape of the frame (its field of view, a tenth of the way to the pivot), and a triangle on the base's top edge
+    /// for the camera's up. An orthographic shot is a box (its sides do not meet). A segment with an end behind the
+    /// free view is left out.
+    static func cameraGizmo(_ shot: Engine3D.Camera, in view: Engine3D.Camera,
+                            canvas: Engine3D.CanvasSize) -> [(CGPoint, CGPoint)] {
+        let depth = shot.distance / 10
+        let halfH = shot.halfHeightPerDistance * depth, halfW = halfH * canvas.width / max(canvas.height, 1)
+        let world = shot.worldMatrix
+        let ortho = shot.projection == .orthographic
+        let base = [(-halfW, halfH), (halfW, halfH), (halfW, -halfH), (-halfW, -halfH)].map { Engine3D.Vec3($0.0, $0.1, -depth) }
+        let near = ortho ? base.map { Engine3D.Vec3($0.x, $0.y, 0) } : Array(repeating: Engine3D.Vec3(0, 0, 0), count: 4)
+        var edges: [(Engine3D.Vec3, Engine3D.Vec3)] = []
+        for i in 0..<4 {
+            edges.append((base[i], base[(i + 1) % 4]))
+            edges.append((near[i], base[i]))
+            if ortho { edges.append((near[i], near[(i + 1) % 4])) }
+        }
+        let up = [Engine3D.Vec3(-halfW / 2, halfH * 1.15, -depth), Engine3D.Vec3(halfW / 2, halfH * 1.15, -depth),
+                  Engine3D.Vec3(0, halfH * 1.7, -depth)]
+        edges += [(up[0], up[1]), (up[1], up[2]), (up[2], up[0])]
+        return edges.compactMap { a, b in
+            guard let p = view.project(world.transformPoint(a), canvas: canvas),
+                  let q = view.project(world.transformPoint(b), canvas: canvas) else { return nil }
+            return (CGPoint(x: CGFloat(p.point.x), y: CGFloat(p.point.y)), CGPoint(x: CGFloat(q.point.x), y: CGFloat(q.point.y)))
+        }
+    }
+
     /// **The shot's frame as the free view sees it** (§5.4): the shot's view rectangle at its pivot's depth,
     /// projected into `view`, in canvas points — the dashed rectangle drawn while looking around. Nil when a corner
     /// is behind the free view.
@@ -118,6 +196,9 @@ struct Scene3DSelection: Equatable {
     var curls: [Float]? = nil
     /// The step the layer's curves are on (1, 2 or 3 — ones, twos, threes, §6), nil while the layer has none.
     var step: Int? = nil
+    /// The free view's lens in mm, or nil while it is orthographic (the left rail's caption; owner, Dec 7). Written
+    /// at a dolly zoom's lift, never per tick of it (the rail shows its own number while the finger is down).
+    var lens: Float? = nil
 }
 
 /// **The six ways a session ends** (FIGURE_3D.md §4.1): each settles, leaves the image behind and returns the grant.
@@ -138,6 +219,8 @@ struct Scene3DLivePicture {
     let image: CGImage
     let window: CGRect
     let shotFrame: [CGPoint]?
+    /// The shot's camera as a pyramid (`Scene3DFreeView.cameraGizmo`) while looking around; empty on the shot.
+    let cameraGizmo: [(CGPoint, CGPoint)]
     /// The selected figure's joint dots as this picture draws it (§5.3), in canvas points.
     let dots: [Scene3DJointDot]
 }
