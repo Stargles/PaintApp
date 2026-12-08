@@ -916,6 +916,12 @@ base.
 1. *(recommended)* **Move on a 3D layer selects its last-used object at once**; tap another to switch. The Select tool
    then does nothing special on a 3D layer.
 2. **Move on a 3D layer waits for a tap** on an object, as Select does today.
+*(1 built in A5c part 1.)*
+
+**Q18. What does Move do on an empty 3D layer?** (A new "3D Layer" has no object until Add → Figure.)
+1. *(recommended, built)* **Nothing** — the Move icon does not light; Add → Figure is the way in, and the new figure
+   is the one Move then selects.
+2. **A notice** saying to add a figure from the Add menu.
 
 **Q14. Does the dolly zoom (and ∞, and the cardinal views) change the shot, or only the view you look through?**
 1. *(recommended, built)* **Only the view you look through**, like orbiting (your Q3 answer): Camera to View keeps it.
