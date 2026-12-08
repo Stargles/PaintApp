@@ -13,6 +13,7 @@ Hooks (registered in ~/.claude/settings.json; they load at the next session star
                                                -> refuse machine housekeeping by message (simulators, locks, swap:
                                                   fix it with a tool); refuse a pause/stop message until it carries
                                                   "[cache: ...]" (the target's context and when its cache lapses).
+  PreToolUse  Bash (background)              -> refuse a sleep that outlasts the orchestrator's 1-hour cache.
   PreToolUse  AskUserQuestion                  -> refuse asking the owner for a fingerprint/passcode; asking
                                                   him to unlock is fine, blocking on it is not.
 Commands:
@@ -198,6 +199,18 @@ def hook(d):
             deny("orchestrator-counters: a pause lets the target's cache lapse after its TTL (sessions 1 h). "
                  f"Account for it first: {info}. Record the resume mode in HANDOFF, then resend with "
                  "'[cache: <ctx>k, lapses <time>, resume by message|fresh]' in the message.")
+        return
+    if tool == "Bash" and ti.get("run_in_background"):
+        # The orchestrator's own 1-hour cache (global CLAUDE.md: waits stay under an hour). Dec 7: a wake set 1 h 40 m
+        # out would have re-read ~230k uncached.
+        cmd = ti.get("command") or ""
+        if re.search(r"\bsleep\s+\$", cmd):
+            deny("orchestrator-counters: a computed background sleep can outlast your 1-hour prompt cache. Pass a "
+                 "literal of at most 3300 s; for a later time, chain wakes under 55 min each.")
+        long = [int(n) for n in re.findall(r"\bsleep\s+(\d+)", cmd) if int(n) > 3300]
+        if long:
+            deny(f"orchestrator-counters: background sleep {long[0]} s outlasts your 1-hour prompt cache; the next "
+                 "turn would re-read your whole context uncached. Wake at most 3300 s out and chain.")
         return
     if tool == "AskUserQuestion":
         blob = json.dumps(ti)
