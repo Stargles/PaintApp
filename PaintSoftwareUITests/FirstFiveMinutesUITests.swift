@@ -36,16 +36,20 @@ final class FirstFiveMinutesUITests: ToolSceneUITestCase {
             self.sandwichState(app) == "rest" && self.bakeBarValue(app) == "" }, object: nil)], timeout: 300) == .completed
         print("FIRSTFIVE setup: every frame baked before the first close: \(baked ? "yes" : "NO, bar \(bakeBarValue(app))")")
         // The probes' geometry, read from the editor at fit in landscape: the same window after every open.
-        let setupClock = Stopwatch(self, app, canvas: canvas, tag: "FIRSTFIVE", previous: [:])
-        let (seeded, _) = setupClock.read()
+        let clock = Stopwatch(self, app, canvas: canvas, tag: "FIRSTFIVE", previous: [:])
+        let (seeded, _) = clock.read()
+        clock.previous = seeded
         XCTAssertEqual(code(seeded), code(rest()), "PREMISE: the seeded scene at rest, every probe on screen and as drawn")
         // The gallery shows once the save has landed (`ContentView.returnToGallery`): only then may the app end.
         app.buttons["toolbar.galleryButton"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "Untitled")).firstMatch
             .waitForExistence(timeout: Bound.open), "setup: the scene saved and its tile in the gallery")
-        print("FIRSTFIVE build: \(Self.stampedBuild)")
-        let clock = Stopwatch(self, app, canvas: canvas, tag: "FIRSTFIVE", previous: seeded)
-        clock.fit = setupClock.fit
+        // The commit, from the test bundle's stamp or else the gallery's label (`Build <sha>[+] · <when>`).
+        let galleryLabel = app.staticTexts["galleryBuildLabel"]
+        let build = Self.stampedBuild != "unknown" ? Self.stampedBuild
+            : (galleryLabel.waitForExistence(timeout: 10) ? galleryLabel.label.split(separator: " ").dropFirst().first.map(String.init) : nil)
+            ?? "unknown"
+        print("FIRSTFIVE build: \(build)")
 
         let paper = clock.paper
         let undo = app.buttons["sideToolbar.undoButton"], redo = app.buttons["sideToolbar.redoButton"]
@@ -260,6 +264,6 @@ final class FirstFiveMinutesUITests: ToolSceneUITestCase {
                           bound: Bound.edit))
         openCold("reopen-cold", expect: { inked })
 
-        clock.finish()
+        clock.finish(build: build)
     }
 }

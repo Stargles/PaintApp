@@ -299,8 +299,8 @@ class ToolSceneUITestCase: PaintUITestCase {
 
         /// Prints the table, attaches it (`attachSweepTable`) and asserts every step: no wrong picture, and the
         /// right one shown within its bound.
-        func finish() {
-            ToolSceneUITestCase.attachSweepTable(test, tag: tag, steps: steps)
+        func finish(build: String = ToolSceneUITestCase.stampedBuild) {
+            ToolSceneUITestCase.attachSweepTable(test, tag: tag, build: build, steps: steps)
             for s in steps {
                 XCTAssertEqual(s.wrong, [], "\(s.name): a wrong picture on screen (the active layer over the layers above it, or missing)")
                 XCTAssertNotNil(s.shown, "\(s.name): the right picture did not show within \(Int(s.bound)) s")
@@ -312,7 +312,7 @@ class ToolSceneUITestCase: PaintUITestCase {
     /// One row a step: `step,act_s,shown_s,settled_s,total_s,bound_s,wrong,odd,result`, where `total` is the touch
     /// to the right picture (act + shown) and `result` is `ok`, `wrong` or `never`; the first line names the build
     /// the run drove (`stampedBuild`), for the gate to match its sha.
-    static func attachSweepTable(_ test: XCTestCase, tag: String, steps: [Step]) {
+    static func attachSweepTable(_ test: XCTestCase, tag: String, build: String = stampedBuild, steps: [Step]) {
         func seconds(_ value: Double?) -> String { value.map { String(format: "%.2f", $0) } ?? "never" }
         let rows = steps.map { s -> String in
             let result = !s.wrong.isEmpty ? "wrong" : (s.shown == nil ? "never" : "ok")
@@ -320,7 +320,7 @@ class ToolSceneUITestCase: PaintUITestCase {
                     seconds(s.shown.map { s.act + $0 }), String(format: "%.0f", s.bound), String(s.wrong.count),
                     String(s.odd), result].joined(separator: ",")
         }
-        let table = (["# \(tag) build: \(stampedBuild)", "step,act_s,shown_s,settled_s,total_s,bound_s,wrong,odd,result"] + rows)
+        let table = (["# \(tag) build: \(build)", "step,act_s,shown_s,settled_s,total_s,bound_s,wrong,odd,result"] + rows)
             .joined(separator: "\n") + "\n"
         print("\(tag) table:\n\(table)")
         let attachment = XCTAttachment(string: table)
