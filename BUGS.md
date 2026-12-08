@@ -172,6 +172,17 @@ runs) and *"the fill landed where it was tapped"* (`5870bc68`, load ~140–180).
 not be lost when main is late. Reopen with the run's evidence if it recurs. Dec 7, once at 20–42 % idle: *"Done must take
 the editor down"* — the second eraser editor's Done chevron tap was synthesized and the editor stayed (the fix branch's
 fix3); the step passed its other 18 times (six runs × three erasers, both greens included).
+Dec 8, **three of three** Debug playchecks at 0–6 % idle (`tmp/dec8-movehide`, its fix and its mutant — product code
+identical to main before the Move): the fill read white (255) at (0.5, 0.272) for the whole 20 s; the rest of the run
+passed. Release not tried.
+
+## While a Move box is up, the rest of the active layer is drawn over the layers above it — December8
+Seen in `GuideUnderLassoMoveUITests`' rest-of-the-layer test (Guide over Layer 1): with the box up the line outside the
+loop is drawn over the Guide's grid, which crosses it at rest. Cause: the lift makes the active layer a held host, so
+`leavesLeftOutOfThePicture` leaves its leaf out and its host draws its hole over the one picture (`LivePairCut.overHost`)
+— the TODO 20 picture (*"it displayed the current layer on top"*) for the length of a Move. The same cut as on 5e5bf15a,
+so not a regression (INFERRED from the code; 5e5bf15a not driven). Keeping the leaf in the picture means the picture
+holds the hole, not the host — a design question before any fix.
 
 ## Playcheck's "6 quick strokes" read hairlines once: the size slider landed short under load — December3
 `layQuickTranslucentStrokes`' slider set landed short (ink 0 of 6, once, load ~15). A precise set broke
