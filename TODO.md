@@ -293,6 +293,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   not reproduced / INFERRED; show whether it reproduced and what it added; remove what fixed nothing (AGENTS.md "No fix
   without the failure"). First case: TODO 3a `65b23b99` (Recolour pick reads a band, +26 lines).
 
+- [ ] **Slowdowns on the installed build d2adfd87 (owner, Dec 7 evening): *"everything is slow"*.** His recordings,
+  pulled to `~/PaintWork/dec7-ipad-recs/` (34 `flight-*` saves in 35 min, every one triggered by the canvas not answering
+  a hand). Named so far: **an undone stroke stays up 1.2 s** until the bake lands (`dec7-undo-evidence/rec.jsonl`;
+  worker on it); **Liquify updates about once every 2 s** (`dec7-liquify-evidence/`). The tool sweep (ToolLatencyUITests)
+  times every tool against 5e5bf15a; each slower action becomes a line here. Nothing installs until none is slower.
+
 - [ ] **Intermittent whole-iPad failures during rapid edits.** Black screen and brief restart during draw → Undo → draw;
   a crash after repeated Fill (Nov 11); **rapid To Cross erasing on Test1 (4096²)** triggers it. Coincided with a running
   stream. Compare with and without a stream; check native stream-host rebuilds, Fill's full-size reference image
@@ -433,6 +439,24 @@ None is designed; each needs its own conversation with the owner before it start
   live only while its layer is selected and edited, and on leaving it *"offloads itself leaving behind an image"*. Later:
   import from Blender, rigs on imported objects, plain reference; shadows, a rotatable sun, added lights. The design must
   leave room for all of these.
+  **Owner, Dec 7 evening, on the iPad (build d2adfd87) — the 3D asks (A5).** Recording of the arm:
+  `~/PaintWork/dec7-3d-asks/recording-20261207-202711-*.jsonl`; his reference picture for the gizmo:
+  `~/PaintWork/dec7-3d-asks/gizmo-reference.png` (only the on-object handles, not its menu).
+  - **Orbit like CAD, not a gimbal:** today one finger orbits as a gimbal about the z axis; he wants viewport-based
+    rotation (the drag turns the view about the screen's axes). **Two fingers also roll the camera**, as they rotate the
+    canvas in Move Canvas.
+  - **Arm janky when moved backwards** (the recording) — a bug.
+  - **UI:** the "Looking around, not the shot" banner takes too much space — drop it and **grey out Camera View** when
+    already in the camera's view. **Drop the joint rotation sliders**; he wants a better UI for moving the nodes.
+    **Tapping the screen must not exit** the 3D session — Done does that.
+  - **Dolly zoom control** in place of the left sliders: hold it and move the finger up/down to change focal length and
+    camera distance together (not a plain slider). Buttons below it: **infinite focal length** (orthographic) and
+    **cardinal views** (front/back/left/right/top/bottom, as in Blender).
+  - **Several 3D objects in one 3D layer.** So the 3D session hangs off the **Move tool** with two modes: **Move and
+    Rotate** (default) — an on-object gizmo with axis arrows and rotation rings, as in his picture — and **Pose**. A
+    **Mirror** button on the Move menu may help.
+  - **Show the camera:** a camera gizmo (a square-based pyramid, as in Blender) where the camera is, when looking
+    around.
   **State:** E1–E4, C1, H1, H2 merged (nothing in the app calls the engine yet); A1 (the 3D layer, offloaded only) built on `tmp/dec7-a1`: Debug gate and
   cold-start XCUITest green; playcheck and the timed sweep not run; the look for the owner: `~/PaintWork/dec7-a1-evidence/`. A2 (live: select, orbit, pan and pinch, the 3D bar, Camera View / Camera to View, undo) built on `tmp/dec7-a2`: Debug gate and cold-start XCUITest green; on the iPad 9 a fresh process's first orbit has no main span over 4 ms (FIGURE_3D §10 A2), and the main thread names a 3D picture without posing the figure (A1's thumbnail flush was 29 ms there); playcheck and the timed sweep not run. A3 (posing: joint dots, drag with pins, joint sliders, pose and hand presets, curls, Reset Pose; one undo step each) built on `tmp/dec7-a3`: logic tests mutation-checked, cold-start XCUITest green, a 3 s pose drag on the iPad 9 keeps main under 0.3 ms (Release); playcheck and the timed sweep not run. A4 (animation: per-channel keys on Pose edits, seeding, step, crop, graph-band groups; the frame's picture from the scene at that frame) built on `tmp/dec7-a4`: logic tests mutation-checked, cold-start XCUITest green, gate 759/767 (the reds pass alone or fail on main too); on the iPad 9 (Release) scrubbing and playing an animated figure keep every mint and main span under 4 ms, the first included (FIGURE_3D §10 A4); playcheck and the timed sweep not run. Q1/Q2
   pictures for the owner: `~/PaintWork/dec6-3d-evidence/`; E4's sheet: `~/PaintWork/dec6-e4-evidence/`.
