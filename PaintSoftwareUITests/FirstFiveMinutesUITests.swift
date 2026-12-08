@@ -10,7 +10,7 @@ import XCTest
 ///
 /// Every step is judged on the screen's pixels at the scene's probes (`ToolSceneUITestCase`): the right picture,
 /// no wrong one on the way, within the step's bound (a hang fails, not only a wrong picture). The touch-to-picture
-/// times are attached as `FIRSTFIVE.csv` with the build label on its first line — `tools/ship-gate.sh` reads it from
+/// times are attached as `FIRSTFIVE.csv` with the build's commit on its first line — `tools/ship-gate.sh` reads it from
 /// the xcresult of the iPad's Release run. It writes nothing to Photos and touches only its own gallery.
 final class FirstFiveMinutesUITests: ToolSceneUITestCase {
 
@@ -39,9 +39,11 @@ final class FirstFiveMinutesUITests: ToolSceneUITestCase {
         let setupClock = Stopwatch(self, app, canvas: canvas, tag: "FIRSTFIVE", previous: [:])
         let (seeded, _) = setupClock.read()
         XCTAssertEqual(code(seeded), code(rest()), "PREMISE: the seeded scene at rest, every probe on screen and as drawn")
+        // The gallery shows once the save has landed (`ContentView.returnToGallery`): only then may the app end.
         app.buttons["toolbar.galleryButton"].tap()
-        let build = Self.galleryBuildLabel(app)
-        print("FIRSTFIVE build: \(build)")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "Untitled")).firstMatch
+            .waitForExistence(timeout: Bound.open), "setup: the scene saved and its tile in the gallery")
+        print("FIRSTFIVE build: \(Self.stampedBuild)")
         let clock = Stopwatch(self, app, canvas: canvas, tag: "FIRSTFIVE", previous: seeded)
         clock.fit = setupClock.fit
 
@@ -258,6 +260,6 @@ final class FirstFiveMinutesUITests: ToolSceneUITestCase {
                           bound: Bound.edit))
         openCold("reopen-cold", expect: { inked })
 
-        clock.finish(build: build)
+        clock.finish()
     }
 }

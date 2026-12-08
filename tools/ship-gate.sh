@@ -183,8 +183,8 @@ if made_by("(c)", "firstfive", "Release", True):
         else:
             open(os.path.join(folder, "firstfive.csv"), "w").write(text)
             first = text.splitlines()[0] if text else ""
-            if ("Build %s " % sha[:8]) not in first + " ":
-                refuse("(c)", "FIRSTFIVE.csv drove another build: %s" % first)
+            if first.strip() != "# FIRSTFIVE build: %s" % sha[:8]:
+                refuse("(c)", "FIRSTFIVE.csv was not built from a clean %s: %s" % (sha[:8], first))
             rows = table(text)
             if not rows:
                 refuse("(c)", "FIRSTFIVE.csv has no steps")

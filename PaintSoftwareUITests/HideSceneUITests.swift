@@ -245,9 +245,7 @@ final class HideSceneUITests: PaintUITestCase {
         }
         print("HIDESCENE table (shown/settled s): \(table.joined(separator: " "))")
         // The same table for tools/ship-gate.sh's sweep (the edit is a tap: its act is not timed apart).
-        app.buttons["toolbar.galleryButton"].tap()
-        ToolSceneUITestCase.attachSweepTable(self, tag: "HIDESCENE", build: ToolSceneUITestCase.galleryBuildLabel(app),
-                                             steps: timings.map {
+        ToolSceneUITestCase.attachSweepTable(self, tag: "HIDESCENE", steps: timings.map {
             ToolSceneUITestCase.Step(name: $0.name, act: 0, shown: $0.shown, settled: $0.settled, wrong: $0.wrong, odd: 0,
                                      bound: 40)
         })

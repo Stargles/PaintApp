@@ -169,7 +169,6 @@ final class ToolLatencyUITests: ToolSceneUITestCase {
             "\($0.name)=\(String(format: "%.2f", $0.act))/\(seconds($0.shown))/\(seconds($0.settled)),w\($0.wrong.count),o\($0.odd)"
         }.joined(separator: " "))
         XCTAssertTrue(premise, "PREMISE: the scene at rest, every probe on screen and as drawn: \(code(before)) blank \(beforeBlank)")
-        app.buttons["toolbar.galleryButton"].tap()
-        clock.finish(build: Self.galleryBuildLabel(app))
+        clock.finish()
     }
 }
