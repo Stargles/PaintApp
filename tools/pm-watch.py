@@ -14,6 +14,8 @@ Cache: a session or subagent (active in the last 6 h) idle for TTL - 10 min -> a
 context and the resume mode after the lapse.
 Lock: a buildlock or simlock slot held LOCK_MIN (30) minutes -> alert once per hold with the holder's worktree and how
 many other lock wrappers are waiting (Dec 8: undo waited 70+ min on the one Release slot behind a 40-min compile).
+Disk: free space under DISK_MIN_GIB (50) -> alert every 2 h with the biggest simulators and worktree build folders
+(Dec 8: free went from over 90 GiB to 21 GiB unnoticed; the owner: "Remember to housekeep").
 It never kills, messages or changes anything.
 """
 import glob, json, os, re, subprocess, sys, time
@@ -26,6 +28,8 @@ PIDFILE = "/tmp/paintapp-pm-watch.pid"
 OVERLOAD_MIN = 5
 REPEAT_MIN = 15
 LOCK_MIN = 30
+DISK_MIN_GIB = 50
+DISK_REPEAT = 7200
 LOCKS = {"Release build": "/tmp/paintapp-buildlock", "Debug build": "/tmp/paintapp-buildlock-debug",
          "simulator": "/tmp/paintapp-simlock"}
 WARN_BEFORE = 600          # seconds before a cache lapses
@@ -120,6 +124,31 @@ def locks(seen):
                   f"if a worker is blocked on it, plan around it (Debug, or the iPad) rather than messaging.")
 
 
+def disk(state):
+    st = os.statvfs(os.path.expanduser("~"))
+    free = st.f_bavail * st.f_frsize / 2**30
+    if free >= DISK_MIN_GIB or time.time() - state.get("last", 0) < DISK_REPEAT:
+        return
+    state["last"] = time.time()
+    sims = []
+    try:
+        devs = json.loads(sh("xcrun simctl list devices -j")).get("devices", {})
+        for rt in devs.values():
+            for x in rt:
+                p = os.path.expanduser("~/Library/Developer/CoreSimulator/Devices/" + x["udid"])
+                mb = int((sh(f"du -sm '{p}'").split() or ["0"])[0])
+                if mb > 500: sims.append((mb, f"sim {x['name']} {mb // 1024} GiB"))
+    except Exception:
+        pass
+    builds = []
+    for b in glob.glob(os.path.expanduser("~/PaintWork/PaintApp-*/build")):
+        mb = int((sh(f"du -sm '{b}'").split() or ["0"])[0])
+        if mb > 500: builds.append((mb, f"{os.path.basename(os.path.dirname(b))}/build {mb // 1024} GiB"))
+    top = ", ".join(t for _, t in sorted(sims + builds, reverse=True)[:10])
+    alert(f"DISK {free:.0f} GiB free (floor {DISK_MIN_GIB}). Housekeep now: delete what merged or was archived, "
+          f"erase paused workers' simulators at their resume. Biggest: {top}")
+
+
 def main():
     once = "--once" in sys.argv
     if once:
@@ -127,6 +156,7 @@ def main():
         print("culprits:", culprits())
         caches(set())
         locks(set())
+        disk({})
         return
     try:
         if os.path.exists(PIDFILE) and os.kill(int(open(PIDFILE).read()), 0) is None:
@@ -134,7 +164,7 @@ def main():
     except Exception:
         pass
     open(PIDFILE, "w").write(str(os.getpid()))
-    since, last_alert, seen, held = None, 0.0, set(), set()
+    since, last_alert, seen, held, dstate = None, 0.0, set(), set(), {}
     alert("WATCH started")
     while True:
         why = machine()
@@ -150,6 +180,7 @@ def main():
             since, last_alert = None, 0.0
         caches(seen)
         locks(held)
+        disk(dstate)
         time.sleep(30)
 
 
