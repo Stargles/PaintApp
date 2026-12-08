@@ -420,7 +420,9 @@ final class UnlandedInkLogicTests: XCTestCase {
         let a = UUID(), b = UUID(), s = UUID(), t = UUID(), old = UUID()
         let basis = UnlandedInk.Basis(canvas: ObjectIdentifier(Self.self), revision: 5, elements: [a, b, old])
         var ink = UnlandedInk()
-        // A picture the basis already holds (minted after it was committed, landing still to come).
+        // Pictures the basis already holds (minted after they were committed, landing still to come) — an eraser's
+        // window among them, which the picture shows, so it asks for no new one.
+        ink.hold(UnlandedInk.Picture(id: 0, version: 4, windowRect: .zero, alpha: 1, replacesBase: true, image: UIImage()))
         ink.hold(Self.heldStroke(id: 1, version: 5, ink: [old]))
         ink.hold(Self.heldStroke(id: 2, version: 6, ink: [s]))
         XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old, s], since: basis), "the stroke, held")

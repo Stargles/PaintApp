@@ -78,13 +78,15 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
         let name: String; let shown: Double?; let settled: Double?; let wrong: [String]
         /// The canvas state at the first right screenshot: "rest" there means the edit waited for the bake.
         let shownAt: String
+        /// Live pairs asked for while the edit was watched (`rebuilds:`).
+        let pairsAsked: Int
     }
 
     /// Taps `button` and watches the screen until the stroke reads `strokeShown` and the frame is at rest.
     private func timeEdit(_ app: XCUIApplication, _ canvas: XCUIElement, paper: CGRect, _ name: String,
                           strokeShown: Bool, button: XCUIElement, limit: TimeInterval = 40) -> Timing {
         XCTAssertTrue(button.waitForExistence(timeout: 5), "setup: \(name)'s button")
-        let rebuildsBefore = readField(app, "rebuilds:")
+        let rebuildsBefore = Int(readField(app, "rebuilds:")) ?? 0
         button.tap()
         let tapped = Date()
         var shown: Double?, settled: Double?, shownAt = "never"
@@ -110,13 +112,14 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
                 break
             }
         }
-        print(String(format: "UNDOSTROKE %@ shown %@ s settled %@ s wrong %d shownAt %@; rebuilds %@ -> %@ r1last %@ tdb %@; samples %@",
+        print(String(format: "UNDOSTROKE %@ shown %@ s settled %@ s wrong %d shownAt %@; rebuilds %ld -> %@ r1last %@ tdb %@; samples %@",
                      name, shown.map { String(format: "%.2f", $0) } ?? "never",
                      settled.map { String(format: "%.2f", $0) } ?? "never", wrong.count, shownAt,
                      rebuildsBefore, readField(app, "rebuilds:"), readField(app, "r1last:"), readField(app, "tdb:"),
                      (samples.prefix(12) + (samples.count > 12 ? ["… \(samples.count) in all"] : [])).joined(separator: " ")))
         attachScreenshot(XCUIScreen.main, "\(name)-end")
-        return Timing(name: name, shown: shown, settled: settled, wrong: wrong, shownAt: shownAt)
+        return Timing(name: name, shown: shown, settled: settled, wrong: wrong, shownAt: shownAt,
+                      pairsAsked: (Int(readField(app, "rebuilds:")) ?? 0) - rebuildsBefore)
     }
 
     func testAStrokeUndoneAndRedoneShowsTheRightPictureAtOnce() throws {
@@ -148,7 +151,7 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
             timings.append(timeEdit(app, canvas, paper: paper, "redo\(suffix)", strokeShown: true, button: redo))
             // Back to the scene as it started, untimed.
             undo.tap()
-            waitSettled(app, "the stroke undone again\(suffix)", timeout: 60)
+            waitSettled(app, "the stroke undone again\(suffix)")
         }
         strokeUndoRedo("")
         // The owner's state: the HSV Shift above the active layer hidden.
@@ -156,7 +159,7 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
         let eye = app.buttons["layerPanel.row.\(Scene.gradedLayer).visibility"]
         XCTAssertTrue(eye.waitForExistence(timeout: 5), "setup: row 1's eye")
         eye.tap()
-        waitSettled(app, "the grade hidden", timeout: 120)
+        waitSettled(app, "the grade hidden")
         strokeUndoRedo("-gradeHidden")
 
         let table = timings.map { t in
@@ -168,6 +171,8 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
             XCTAssertNotNil(t.shown, "\(t.name): the edit never showed")
             // The owner's defect: the undone stroke stayed up until the bake brought the canvas to rest.
             XCTAssertNotEqual(t.shownAt, "rest", "\(t.name): the edit was shown only once the bake landed")
+            // The picture under the held ink is the frame without the stroke: the held ink alone answers both.
+            XCTAssertEqual(t.pairsAsked, 0, "\(t.name): a live pair was remade for ink the active layer's host draws")
         }
     }
 }
