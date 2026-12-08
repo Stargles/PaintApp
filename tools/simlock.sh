@@ -114,6 +114,26 @@ while :; do
 done
 
 echo "simlock: acquired $(basename "$held") after ${waited}s" >&2
+
+# **A fresh simulator's media analysis is switched off before the run** (Dec 8: a new iPad simulator's
+# mediaanalysisd took 2 cores for its first ~15 min and left the Mac at 0.5 % idle with only two heavy jobs held,
+# so the heavy-job cap could not see it). Disabling is persistent in the simulator, so it costs one boot per device.
+pre_udid=""
+for a in "$@"; do
+    if [[ "$a" =~ id=([0-9A-Fa-f-]{36}) ]]; then pre_udid="${BASH_REMATCH[1]}"; fi
+done
+if [ -n "$pre_udid" ] && [ "${SIMLOCK_KEEP_ANALYSIS:-0}" != 1 ]; then
+    mark="$HOME/Library/Developer/CoreSimulator/Devices/$pre_udid/.paintapp-analysis-off"
+    if [ ! -e "$mark" ] && xcrun simctl bootstatus "$pre_udid" -b >/dev/null 2>&1; then
+        for svc in com.apple.mediaanalysisd com.apple.photoanalysisd com.apple.mediaanalysisd.service; do
+            xcrun simctl spawn "$pre_udid" launchctl disable "user/foreground/$svc" >/dev/null 2>&1
+            xcrun simctl spawn "$pre_udid" launchctl disable "system/$svc" >/dev/null 2>&1
+        done
+        lpid=$(pgrep -f "Devices/$pre_udid/data/var/run/launchd_bootstrap.plist" | head -1)
+        [ -n "$lpid" ] && pkill -P "$lpid" -x mediaanalysisd; [ -n "$lpid" ] && pkill -P "$lpid" -x photoanalysisd
+        touch "$mark" && echo "simlock: media analysis off in $pre_udid" >&2
+    fi
+fi
 "$@"
 status=$?
 
