@@ -149,7 +149,7 @@ gate itself is Release (PERFORMANCE.md), where this passes.
 Two Release playchecks on main's code (sim 40–60 % idle): app peak 1,166 MiB at "4 undos" and 1,196 at "move" against
 1,165, both past the fill. At the fill the budget showed `StripedComposite:180 +190 MiB [waited]` past its limit: the
 live pair minted beside the fill because a fill on the active layer moved the cut — fixed on `tmp/dec8-playfix`
-(48499f58): two Release playchecks there peaked 1,137 and 1,055 MiB at the fill (main 1,140 and 1,145), no overdraft at
+(b6813438): two Release playchecks there peaked 1,137 and 1,055 MiB at the fill (main 1,140 and 1,145), no overdraft at
 the fill. **Still red at the Move** once (1,175 MiB; the other run passed the Move at 1,137 and went red at "6 quick strokes",
 `watched=0`, the known flake below): the Move's peak is two 190 MiB strips, 381 MiB of layer pictures and a
 `VectorLayer:7012 +95 MiB [pastPeak]` overdraft — the Move lift's own cut (`tmp/dec8-movehide` changes it); not fixed here.
