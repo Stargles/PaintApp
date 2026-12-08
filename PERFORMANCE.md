@@ -3377,3 +3377,26 @@ onto main, Release, same simulator, T M M T. Its Undos are tapped at rest, which
 
 Pair 2 (main r2, fix r2) is the clean one: the same 1.5–2.8 s on both sides, a pair remade per Undo. An Undo at rest
 still costs one live-pair composite. That is the next item, not this fix.
+
+## 45. Liquify's first live picture on Test1 — the touch-down walk (2026-12-07)
+
+Owner, Dec 7, d2adfd87: Liquify "updates about once every 2 s" on Test1. The cause and fix are in LIQUIFY.md §8.5.
+`LiquifyCadenceUITests` uses the HideScene Test1 seed (5000², 4,140 strokes on the active cel), iPad 9 budget, and
+three 2.8 s drags. It prints each drag's pictures (ms after touch-down), the gaps between them, and the touch-down
+picture's time and route.
+
+**MEASURED, Debug, own iPad 9 simulator on this Mac.** The Mac was overloaded (0–38 % idle at start, 20–60 % at end,
+swap 14–19 GB), so the milliseconds are ±2× or worse; the claim is the count of pictures and the route. The before side
+is the fix's own commit with the fast path switched off (mutant A), which is exactly the pre-fix touch-down.
+
+| side | touch-down picture | pictures in a 2.8 s drag | first picture | gaps p50 / p95 |
+|---|---|---|---|---|
+| before, stroke 1 (idle 37 %) | not done by the lift | 0 | — | — |
+| fix, stroke 1, run 1 (idle 32 %) | 123 ms, cut | 65 | 428 ms | 17 / 130 ms |
+| fix, run 2 (idle 0 %), strokes 1/2/3 | 390 / 244 / 85 ms, all cut | 25 / 3 / 7 | 1,040 / 626 / 253 ms | all 35 gaps: 25 / 1,025 ms |
+
+Run 2 let the frame settle between strokes (135 s, 96 s and 60 s in Debug). The 1 s gaps in strokes 2 and 3 each come
+with a live pair's walk during the drag. The cause suspected is the shared render group (LIQUIFY.md §8.5, open,
+INFERRED). **Not measured:** Release, and the iPad. The Mac's Release timings that night are void; the iPad run, via
+`tools/ipad-test.sh`, is to follow.
+

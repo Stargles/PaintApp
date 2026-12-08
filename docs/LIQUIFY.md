@@ -443,6 +443,33 @@ must merge first; L5 needs nothing else and can go any time.
   is"), so those tests allow one row of the Liquify's patch to change (MEASURED: 4 and 13 probes on one row); the
   stroke's own patch must not.
 
+### 8.5 The first live picture waited on a walk of the ink (owner, Dec 7)
+
+- **Owner, Dec 7, Test1 on d2adfd87:** Liquify "updates about once every 2 s" while he drags. His recording
+  (`20261207-201912`): a 400 px Round Soft grab on 'Layer 6' (3,418 strokes on the cel shown, Rough Ink) at 5000², a
+  2.7 s drag; main busy 226 ms over those 2 s (max 28 ms), and no refusal at a Liquify site. Neither main, nor the
+  budget, nor the CPU fallback (BUGS.md) explains it.
+- **Cause.** The live lane's first tick makes the touch-down picture (`LiquifySession.touchDownPicture`), and it drew
+  the cel's ink as `CelContentPicture.Ink.ordinary` with every ink element marked rewritten. So it walked every stroke
+  under the screen plus one brush of apron, at full quality, before the first picture could leave the lane. Every later
+  tick is the §8.2 tick of a few ms, but a drag shorter than the walk shows one picture or none. The host was already
+  showing those pixels: the layer's memo (`VectorCanvas.Frozen`, a `LayerPicture`).
+- **Fix.** When the memo stands (`Frozen.standingPicture`: current, nothing suppressed), nothing is posed, the layer
+  has no ink placement and no stream, the touch-down picture is the memo cut to the reach on its own pixel grid
+  (`LiquifySession.cut`). A cut drawn through the memo's fenced provider is re-checked current after the draw, because
+  the memo is repaired in place; if it was written meanwhile, or any condition fails, the walk runs as before.
+- **Pinned:** `LiquifyLogicTests.testTheTouchDownPictureIsTheLayersOwnPictureNotAWalkOfItsInk`. With a standing memo
+  there are no walks (`WalkProbe`), and the pixels are the walk's within 2 levels.
+- **Timed:** `LiquifyCadenceUITests`, on the HideScene Test1 seed (4,140 strokes on the cel), three 2.7 s drags. It
+  prints `LIQUIFYCADENCE`: the first picture after touch-down and the gaps between pictures. Each live picture's time
+  is read from `lqshown:` (`StrokeCanvasView.lastLiquifyCadence`), whose last part is the touch-down picture's time on
+  the lane and its route (`cut`, or `walk-<why>`, `LiquifyTouchDownClock`). The figures are in PERFORMANCE.md §45.
+  Before the fix the touch-down never finished inside a 2.8 s drag (no picture at all); after it every touch-down took
+  the cut route.
+- **Open (PERFORMANCE §45):** after a lift, the next drag shows gaps of about 1 s while a live pair's walk runs (`walks:` +1 during
+  the drag). The suspected cause is the presenter waiting behind that render on the shared `StrokeCanvasView.render`
+  group. It is INFERRED, not yet timed on the iPad.
+
 ## 9. Test plan
 
 Every assertion mutation-tested (break it, see red, restore), per AGENTS.md "the bar for done".

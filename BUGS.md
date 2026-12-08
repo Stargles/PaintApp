@@ -70,6 +70,10 @@ reports Nov 30 / Dec 3 show it at 1,160 and 1,259 MiB frontmost), or a texture f
 0.3–5 s of one core for a 120 px drag over 480² (paper tip slowest), so a canvas-sized lift could take tens of seconds on
 its lane. Frontmost it is slow, not killed. Next: count those fallbacks in a recording before changing anything. (Found
 while fixing the iPad tier's killed Liquify tests, `8517cbc3`: the test runner hit iOS's background CPU limit.)
+**Not the Dec 7 "once every 2 s"** (recording `20261207-201912`): the budget refused nothing at a Liquify site through
+the drag (refusals only at FrameBakeStore, the compositor and a bake's give-back); that was the touch-down picture's walk
+(LIQUIFY.md §8.5). Liquify ticks are recorded now (`liquifyTick`, `liquifyTouchDown` spans): a fallback tick shows as a
+`liquifyTick` of hundreds of ms with no refusal beside it.
 
 ## The raster Duplicate's lift, and a Puppet bend landed without its settling job, still run on main — December7
 The raster Move's lift and set-down and Puppet's vector commit moved onto their lanes on Dec 7 (LASSO_MOVE.md §4 rule
