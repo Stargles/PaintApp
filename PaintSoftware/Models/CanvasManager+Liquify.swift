@@ -294,7 +294,10 @@ extension CanvasManager {
                 guard self?.heldLiquify?.gesture == gesture else { return nil }
                 return {
                     if !live.isPrepared {
-                        guard let picture = PlaybackTrace.span(.liquifyTouchDown, { snapshot.touchDownPicture(for: live, from: source) }),
+                        let started = CACurrentMediaTime()
+                        let made = PlaybackTrace.span(.liquifyTouchDown, { snapshot.touchDownPicture(for: live, from: source) })
+                        LiquifyTouchDownClock.record(Int(((CACurrentMediaTime() - started) * 1000).rounded()))
+                        guard let picture = made,
                               live.prepare(picture: picture) else {
                             // Refused before any ink moved (SCHEDULER.md rule 5): say why and let the gesture go —
                             // memory when the live peak was refused, otherwise the cel could not be read.
@@ -491,4 +494,13 @@ extension CanvasManager {
               let cel = layers[layer].cels.first(where: { $0.id == session.celID }) else { return nil }
         return CelContentIdentity(cel)
     }
+}
+
+/// **How long the last Liquify's touch-down picture took on its lane** (ms; -1 before one is made) — `lqshown:`'s third
+/// part, so a test can tell the walk of the ink (LIQUIFY.md §8.5) from the cut of the layer's picture.
+nonisolated enum LiquifyTouchDownClock {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var ms = -1
+    static var last: Int { lock.lock(); defer { lock.unlock() }; return ms }
+    static func record(_ value: Int) { lock.lock(); ms = value; lock.unlock() }
 }

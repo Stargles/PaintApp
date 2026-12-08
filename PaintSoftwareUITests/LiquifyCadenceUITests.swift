@@ -24,15 +24,18 @@ final class LiquifyCadenceUITests: PaintUITestCase {
         static let currentFrame = 1
     }
 
-    /// One drag's `lqshown:`, `ms,ms,…/lift`: the pictures' times after touch-down and the lift's.
+    /// One drag's `lqshown:`, `ms,ms,…/lift/touchDown`: the pictures' times after touch-down, the lift's, and how long
+    /// the touch-down picture took on the lane (-1 when none was made, absent on a build without it).
     private struct Cadence {
         let shown: [Int]
         let lift: Int
+        let touchDown: Int?
         init?(_ field: String) {
-            let halves = field.split(separator: "/", omittingEmptySubsequences: false)
-            guard halves.count == 2, let lift = Int(halves[1]) else { return nil }
-            self.shown = halves[0].split(separator: ",").compactMap { Int($0) }
+            let parts = field.split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count == 2 || parts.count == 3, let lift = Int(parts[1]) else { return nil }
+            self.shown = parts[0].split(separator: ",").compactMap { Int($0) }
             self.lift = lift
+            self.touchDown = parts.count == 3 ? Int(parts[2]) : nil
         }
         /// The waits the artist sees: touch-down to the first picture, then picture to picture.
         var intervals: [Int] { zip([0] + shown, shown).map { $1 - $0 } }
@@ -87,7 +90,7 @@ final class LiquifyCadenceUITests: PaintUITestCase {
             canvas.coordinate(withNormalizedOffset: CGVector(dx: paper.minX + paper.width * x,
                                                              dy: paper.minY + paper.height * y))
         }
-        let bench = ProcessInfo.processInfo.environment["PAINTAPP_BENCH"] != nil
+        let bench = ProcessInfo.processInfo.environment["PAINTAPP_BENCH"]?.isEmpty == false
         var all: [Int] = []
         for (stroke, y) in Scene.rows.enumerated() {
             let before = readField(app, "lqshown:"), walksBefore = readField(app, "walks:")
@@ -111,7 +114,7 @@ final class LiquifyCadenceUITests: PaintUITestCase {
             all += intervals
             print("LIQUIFYCADENCE stroke=\(stroke) pictures=\(cadence.shown.count) first=\(cadence.shown.first ?? -1)"
                   + " p50=\(percentile(intervals, 0.5)) p95=\(percentile(intervals, 0.95)) max=\(intervals.max() ?? -1)"
-                  + " lift=\(cadence.lift) walks=\(walksBefore)->\(readField(app, "walks:")) intervals=\(intervals.map(String.init).joined(separator: ","))")
+                  + " lift=\(cadence.lift) touchDown=\(cadence.touchDown.map(String.init) ?? "?") walks=\(walksBefore)->\(readField(app, "walks:")) intervals=\(intervals.map(String.init).joined(separator: ","))")
             XCTAssertGreaterThan(cadence.shown.count, 1, "stroke \(stroke): the live picture moved during the drag")
             if bench {
                 XCTAssertLessThanOrEqual(cadence.shown.first ?? .max, 100, "stroke \(stroke): the first picture within R1")
