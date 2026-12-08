@@ -81,8 +81,9 @@ final class LiquifyCadenceUITests: PaintUITestCase {
         liquify.tap()
         let paper = paperRect(in: canvas, canvasSize: Scene.canvasSize)
         func point(_ x: Double, _ y: Double) -> XCUICoordinate {
-            canvas.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: paper.minX + paper.width * x, dy: paper.minY + paper.height * y))
+            // `paperRect` is in the host's normalized coordinates.
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: paper.minX + paper.width * x,
+                                                             dy: paper.minY + paper.height * y))
         }
         let bench = ProcessInfo.processInfo.environment["PAINTAPP_BENCH"] != nil
         var all: [Int] = []
@@ -90,7 +91,7 @@ final class LiquifyCadenceUITests: PaintUITestCase {
             let before = readField(app, "lqshown:"), walksBefore = readField(app, "walks:")
             // About 2.7 s across the scribbles, as the owner's drag was.
             point(0.2, y).press(forDuration: 0.05, thenDragTo: point(0.8, y),
-                                withVelocity: XCUIGestureVelocity(paper.width * 0.6 / 2.7), thenHoldForDuration: 0)
+                                withVelocity: XCUIGestureVelocity(canvas.frame.width * paper.width * 0.6 / 2.7), thenHoldForDuration: 0)
             // A field that cannot be read (the label mid-update) is not a new cadence: wait for one that parses.
             let lifted = NSPredicate { _, _ in
                 let now = self.readField(app, "lqshown:")
