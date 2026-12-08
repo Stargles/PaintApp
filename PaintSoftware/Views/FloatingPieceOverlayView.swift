@@ -433,6 +433,14 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
         drag?.landsTogether(at: time) ?? false
     }
 
+    /// Whether a point in window coordinates is on the piece — its band, a grip or the knob, every one a
+    /// subview — rather than on the rest of this total-claim view, for a finger that lands together with
+    /// a drag's (LASSO_MOVE.md §5.34, `ModifierHold.dragTakes`).
+    func isOnBox(windowPoint: CGPoint) -> Bool {
+        guard let hit = hitTest(convert(windowPoint, from: nil), with: nil) else { return false }
+        return hit !== self
+    }
+
     /// The point every arm reads for its gesture's current position: the pen's own while the pen is
     /// alone, a fifth of its travel while another touch is down — except on the rotate knob, which
     /// always gets the pen's own and snaps its angle instead (`PrecisionDrag.snapsAngle`).

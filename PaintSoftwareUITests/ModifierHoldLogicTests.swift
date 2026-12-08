@@ -35,7 +35,7 @@ final class ModifierHoldLogicTests: XCTestCase {
         let drag = StubDrag()
         hold.register(drag) { _ in drag.isLive }
         drag.isLive = true
-        XCTAssertTrue(hold.claimsLanding(.init(time: 0)), "the drag's own touch is down and a second lands: that is the hold")
+        XCTAssertTrue(hold.claimsLanding(.init(time: 0, point: .zero)), "the drag's own touch is down and a second lands: that is the hold")
     }
 
     /// A pan or a pinch lands its fingers a few milliseconds apart, and a tap lands alone.
@@ -43,11 +43,11 @@ final class ModifierHoldLogicTests: XCTestCase {
         counter.activeCount = 1
         let drag = StubDrag()
         hold.register(drag) { _ in drag.isLive }
-        XCTAssertFalse(hold.claimsLanding(.init(time: 0)), "a second finger with no drag under way keeps its ordinary meaning")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 0, point: .zero)), "a second finger with no drag under way keeps its ordinary meaning")
         drag.isLive = true
-        XCTAssertTrue(hold.claimsLanding(.init(time: 0)))
+        XCTAssertTrue(hold.claimsLanding(.init(time: 0, point: .zero)))
         drag.isLive = false
-        XCTAssertFalse(hold.claimsLanding(.init(time: 0)), "…and again once the drag has lifted: a new touch is not a hold")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 0, point: .zero)), "…and again once the drag has lifted: a new touch is not a hold")
     }
 
     /// A drag's own touch lands with the glass empty. A source that is stale — it never heard its touch
@@ -57,7 +57,7 @@ final class ModifierHoldLogicTests: XCTestCase {
         let drag = StubDrag()
         drag.isLive = true
         hold.register(drag) { _ in drag.isLive }
-        XCTAssertFalse(hold.claimsLanding(.init(time: 0)), "a drag's own touch is never a hold, and a stale drag swallows nothing")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 0, point: .zero)), "a drag's own touch is never a hold, and a stale drag swallows nothing")
     }
 
     func testAnyOneLiveSourceMakesTheLandingAHold() {
@@ -65,12 +65,12 @@ final class ModifierHoldLogicTests: XCTestCase {
         let graph = StubDrag(), canvas = StubDrag()
         hold.register(graph) { _ in graph.isLive }
         hold.register(canvas) { _ in canvas.isLive }
-        XCTAssertFalse(hold.claimsLanding(.init(time: 0)))
+        XCTAssertFalse(hold.claimsLanding(.init(time: 0, point: .zero)))
         canvas.isLive = true
-        XCTAssertTrue(hold.claimsLanding(.init(time: 0)), "the canvas's drag is enough")
+        XCTAssertTrue(hold.claimsLanding(.init(time: 0, point: .zero)), "the canvas's drag is enough")
         graph.isLive = true
         canvas.isLive = false
-        XCTAssertTrue(hold.claimsLanding(.init(time: 0)), "…and so is the graph's, whichever of them it is")
+        XCTAssertTrue(hold.claimsLanding(.init(time: 0, point: .zero)), "…and so is the graph's, whichever of them it is")
     }
 
     func testARegistrationReplacesTheOwnersEarlierOne() {
@@ -78,16 +78,16 @@ final class ModifierHoldLogicTests: XCTestCase {
         let owner = StubDrag()
         hold.register(owner) { _ in true }
         hold.register(owner) { _ in false }
-        XCTAssertFalse(hold.claimsLanding(.init(time: 0)), "one source per owner: the second registration is the one asked")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 0, point: .zero)), "one source per owner: the second registration is the one asked")
     }
 
     func testASourceGoesWithItsOwner() {
         counter.activeCount = 1
         var owner: StubDrag? = StubDrag()
         hold.register(owner!) { _ in true }
-        XCTAssertTrue(hold.claimsLanding(.init(time: 0)))
+        XCTAssertTrue(hold.claimsLanding(.init(time: 0, point: .zero)))
         owner = nil
-        XCTAssertFalse(hold.claimsLanding(.init(time: 0)), "a coordinator that has gone declares no drag")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 0, point: .zero)), "a coordinator that has gone declares no drag")
     }
 
     /// **A source is asked about the landing's own time** — a Move-box drag does not take a finger that
@@ -102,50 +102,44 @@ final class ModifierHoldLogicTests: XCTestCase {
             asked.append(landing.time)
             return drag.isLive && landing.time >= 10.25
         }
-        XCTAssertFalse(hold.claimsLanding(.init(time: 10.1)), "a finger the drag does not take is not a hold")
-        XCTAssertTrue(hold.claimsLanding(.init(time: 10.4)), "…and one it takes is")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 10.1, point: .zero)), "a finger the drag does not take is not a hold")
+        XCTAssertTrue(hold.claimsLanding(.init(time: 10.4, point: .zero)), "…and one it takes is")
         XCTAssertEqual(asked, [10.1, 10.4])
     }
 
-    /// **Together counts only on the canvas** (LASSO_MOVE.md §5.34): a finger that comes down with a
-    /// Move-box drag's own on the canvas is the second finger of a pan, not a hold; one that comes down
-    /// with it on chrome — the Move bar's Rotate −90° button, a panel — is still an inert hold, or it
-    /// would press what it landed on. Walked as `CanvasView` asks it: the landing's view against the
-    /// canvas host, the rule `dragTakes`.
-    func testAFingerLandingTogetherWithTheDragIsTheCanvassOnlyOnTheCanvas() {
-        let window = UIView()
-        let canvas = UIView(), chrome = UIView()
-        let box = UIView(), button = UIView()
-        window.addSubview(canvas); window.addSubview(chrome)
-        canvas.addSubview(box); chrome.addSubview(button)
-
+    /// **Together counts only on the box** (LASSO_MOVE.md §5.34): a finger that comes down with a
+    /// Move-box drag's own on the box is the second finger of a pan, not a hold; one that comes down with
+    /// it anywhere else — the Move bar's Rotate −90° button drawn over the canvas, a panel — is still an
+    /// inert hold, or it would press what it landed on. Walked as `CanvasView` asks it: the landing's
+    /// point against the box, the rule `dragTakes`.
+    func testAFingerLandingTogetherWithTheDragIsTheCanvassOnlyOnTheBox() {
         counter.activeCount = 1
         let drag = StubDrag()
         drag.isLive = true
         let dragLanded: TimeInterval = 10
+        let box = CGRect(x: 400, y: 200, width: 300, height: 200)
         hold.register(drag) { landing in
             let together = abs(landing.time - dragLanded) < PrecisionDrag.joinDelay
             return ModifierHold.dragTakes(live: drag.isLive, landsTogether: together,
-                                          onCanvas: landing.lands(in: canvas))
+                                          onBox: together && box.contains(landing.point))
         }
-        XCTAssertFalse(hold.claimsLanding(.init(time: 10.05) { box }),
+        let onTheBox = CGPoint(x: 550, y: 300), moveBar = CGPoint(x: 207, y: 636)
+        XCTAssertFalse(hold.claimsLanding(.init(time: 10.05, point: onTheBox)),
                        "together, on the Move box: the canvas's pan, not a hold")
-        XCTAssertFalse(hold.claimsLanding(.init(time: 10.05) { canvas }), "…and on the canvas beside it")
-        XCTAssertTrue(hold.claimsLanding(.init(time: 10.05) { button }),
+        XCTAssertTrue(hold.claimsLanding(.init(time: 10.05, point: moveBar)),
                       "together, on the Move bar with the drag still held: an inert hold, it presses nothing")
-        XCTAssertTrue(hold.claimsLanding(.init(time: 10.05) { nil }), "together, on nothing: a hold")
-        XCTAssertTrue(hold.claimsLanding(.init(time: 10.4) { box }), "a quarter second later, on the canvas: precision")
-        XCTAssertTrue(hold.claimsLanding(.init(time: 10.4) { button }), "…and on chrome, a hold")
+        XCTAssertTrue(hold.claimsLanding(.init(time: 10.4, point: onTheBox)), "a quarter second later, on the box: precision")
+        XCTAssertTrue(hold.claimsLanding(.init(time: 10.4, point: moveBar)), "…and off it, a hold")
         drag.isLive = false
-        XCTAssertFalse(hold.claimsLanding(.init(time: 10.05) { button }), "no drag, no hold")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 10.05, point: moveBar)), "no drag, no hold")
     }
 
-    func testTheTogetherExemptionIsTheCanvassAlone() {
-        XCTAssertTrue(ModifierHold.dragTakes(live: true, landsTogether: false, onCanvas: true))
-        XCTAssertTrue(ModifierHold.dragTakes(live: true, landsTogether: false, onCanvas: false))
-        XCTAssertTrue(ModifierHold.dragTakes(live: true, landsTogether: true, onCanvas: false))
-        XCTAssertFalse(ModifierHold.dragTakes(live: true, landsTogether: true, onCanvas: true))
-        XCTAssertFalse(ModifierHold.dragTakes(live: false, landsTogether: false, onCanvas: false))
+    func testTheTogetherExemptionIsTheBoxsAlone() {
+        XCTAssertTrue(ModifierHold.dragTakes(live: true, landsTogether: false, onBox: true))
+        XCTAssertTrue(ModifierHold.dragTakes(live: true, landsTogether: false, onBox: false))
+        XCTAssertTrue(ModifierHold.dragTakes(live: true, landsTogether: true, onBox: false))
+        XCTAssertFalse(ModifierHold.dragTakes(live: true, landsTogether: true, onBox: true))
+        XCTAssertFalse(ModifierHold.dragTakes(live: false, landsTogether: false, onBox: false))
     }
 
     func testTheLandingsAreTheCountersAndNoneWithoutAWindow() {
@@ -170,6 +164,6 @@ final class ModifierHoldLogicTests: XCTestCase {
         hold.counter = nil
         XCTAssertEqual(hold.touchesDown(including: nil), 0, "no window, no touches")
         XCTAssertEqual(hold.fingers, 0)
-        XCTAssertFalse(hold.claimsLanding(.init(time: 0)), "…and so no hold")
+        XCTAssertFalse(hold.claimsLanding(.init(time: 0, point: .zero)), "…and so no hold")
     }
 }

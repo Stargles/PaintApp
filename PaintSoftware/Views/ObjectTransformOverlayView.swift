@@ -324,6 +324,12 @@ final class ObjectTransformOverlayView: CanvasPlaneView {
         isActive && !isHidden && isUserInteractionEnabled && target(at: point) != nil
     }
 
+    /// Whether a point in window coordinates is on the box — a grip or the band — for a finger that
+    /// lands together with a drag's (LASSO_MOVE.md §5.34, `ModifierHold.dragTakes`).
+    func isOnBox(windowPoint: CGPoint) -> Bool {
+        claimsTouch(at: convert(windowPoint, from: nil))
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard claimsTouch(at: point) else { return nil }
         return self

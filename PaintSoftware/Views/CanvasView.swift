@@ -679,15 +679,15 @@ struct CanvasView: UIViewRepresentable {
         }
         /// **Whether a drag that a held finger qualifies takes `landing`** — a handle drag
         /// (`assistedDragIsLive`) or a smart shape following the pen, the three things a finger beside the
-        /// pen means more control of (`ModifierHold`). Not a finger that came down on the canvas with a
-        /// Move-box drag's own: the two are the canvas's (LASSO_MOVE.md §5.34).
+        /// pen means more control of (`ModifierHold`). Not a finger that came down on a Move box together
+        /// with its drag's own: the two are the canvas's (LASSO_MOVE.md §5.34).
         private func modifierDragTakesLanding(_ landing: ModifierHold.Landing) -> Bool {
-            let live = assistedDragIsLive || canvasManager.isShapeFollowingFinger
-            guard live else { return false }
-            let together = transformOverlay?.landsTogether(at: landing.time) == true
-                || floatingOverlay?.landsTogether(at: landing.time) == true
-            return ModifierHold.dragTakes(live: live, landsTogether: together,
-                                          onCanvas: together && landing.lands(in: hostView))
+            let vector = transformOverlay?.landsTogether(at: landing.time) == true
+            let piece = floatingOverlay?.landsTogether(at: landing.time) == true
+            let onBox = (vector && transformOverlay?.isOnBox(windowPoint: landing.point) == true)
+                || (piece && floatingOverlay?.isOnBox(windowPoint: landing.point) == true)
+            return ModifierHold.dragTakes(live: assistedDragIsLive || canvasManager.isShapeFollowingFinger,
+                                          landsTogether: vector || piece, onBox: onBox)
         }
 
         /// A pair is about to move the view: a Move-box drag whose finger came down together with another

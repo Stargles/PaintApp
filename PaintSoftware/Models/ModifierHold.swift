@@ -14,13 +14,14 @@ import UIKit
 /// ones. A touch is therefore never a hold *and* a tap; which one it is is settled at touch-down and
 /// does not change.
 ///
-/// **Unless it came down on the canvas together with the drag's own** (LASSO_MOVE.md §5.34): a Move-box
+/// **Unless it came down on the Move box together with the drag's own** (LASSO_MOVE.md §5.34): a Move-box
 /// drag whose finger landed less than `PrecisionDrag.joinDelay` before this one does not take it, so it
 /// is the second finger of a canvas gesture. A finger that comes down together with the drag *off* the
-/// canvas — on the Move bar, a panel, a button — is a hold as it always was: two fingers that move the
-/// view are both on it, and a together-landing on chrome would otherwise press what it landed on. That
-/// is why a source is asked about the landing (`Landing`): its time, and what it would have touched.
-/// `dragTakes(live:landsTogether:onCanvas:)` is that rule.
+/// box — on the Move bar, a panel, a button, bare canvas — is a hold as it always was: chrome is drawn
+/// over the canvas, and a together-landing there would otherwise press what it landed on. That is why a
+/// source is asked about the landing (`Landing`): its time and its point. `dragTakes(live:landsTogether:onBox:)`
+/// is that rule; the box answers for its own geometry, since the SwiftUI host the chrome is drawn in does
+/// not answer a hit-test the same way twice (MEASURED, Dec 8) and so cannot say what a point is on.
 ///
 /// ## What a hold does
 ///
@@ -68,20 +69,8 @@ final class ModifierHold {
     struct Landing {
         /// The touch-down's event timestamp.
         let time: TimeInterval
-        /// The view the touch would be bound to were it not a hold — asked only by a source that needs
-        /// it, since finding it is a hit-test of the window.
-        let viewUnder: () -> UIView?
-
-        init(time: TimeInterval, viewUnder: @escaping () -> UIView? = { nil }) {
-            self.time = time
-            self.viewUnder = viewUnder
-        }
-
-        /// Whether the touch lands in `view` or anything inside it.
-        func lands(in view: UIView?) -> Bool {
-            guard let view, let under = viewUnder() else { return false }
-            return under.isDescendant(of: view)
-        }
+        /// Where it lands, in window coordinates.
+        let point: CGPoint
     }
 
     private struct Source {
@@ -118,10 +107,10 @@ final class ModifierHold {
     }
 
     /// Whether a live drag takes a landing as its modifier (LASSO_MOVE.md §5.34): every landing, except
-    /// one that came down together with a Move-box drag's own **on the canvas** — the pair is a canvas
-    /// gesture. Together off the canvas, it is a hold like any other.
-    static func dragTakes(live: Bool, landsTogether: Bool, onCanvas: Bool) -> Bool {
-        live && !(landsTogether && onCanvas)
+    /// one that came down together with a Move-box drag's own **on the box** — the pair is a canvas
+    /// gesture. Together off the box, it is a hold like any other.
+    static func dragTakes(live: Bool, landsTogether: Bool, onBox: Bool) -> Bool {
+        live && !(landsTogether && onBox)
     }
 
     // MARK: - Counting

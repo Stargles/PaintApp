@@ -1893,8 +1893,8 @@ Six more came on **2026-10-12**, all about how the Select tool is *used* rather 
     pen's drag never gives way — the pen is down long before the hand that steadies it. One rule
     (`PrecisionDrag.landsTogether`) for every Move box: the vector box, a raster or placed piece, and a
     transformation layer's box; a text box's or a smart shape's knob keeps the hold as before. Together counts
-    only **on the canvas**: a finger that comes down with the drag on chrome (the Move bar, a panel) is the inert
-    hold it always was, or it would press what it landed on (`ModifierHold.dragTakes`).
+    only **on the box**: a finger that comes down with the drag anywhere else (the Move bar drawn over the canvas,
+    a panel) is the inert hold it always was, or it would press what it landed on (`ModifierHold.dragTakes`).
 
 
 ## 6. Open risks
