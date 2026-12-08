@@ -978,13 +978,23 @@ final class StripedCompositeLogicTests: XCTestCase {
     }
 
     /// A blur above reads across a strip's core, so the grade's change reaches a strip whose apron holds the
-    /// stroke: the ink is looked for over the strip's whole buffer, or the rows beside the stroke differ.
+    /// stroke: the ink is looked for over the strip's whole buffer, or the rows beside the stroke differ. A
+    /// second stroke is drawn in the second strip's apron, inside the first strip's core.
     func testAKernelAboveTheGradeLooksForItsInkOverTheStripsApron() throws {
-        let (manager, _) = try CanvasFixture.gradedStrokeStack(blurAbove: true)
-        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
-        XCTAssertGreaterThan(StripedCompositor.apron(of: recipe.tree, maskStacks: recipe.maskStacks, frameSize: (64, 64)), 0,
-                             "PREMISE: the blur has an apron")
-        try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "under a blur")
+        let (manager, graded) = try CanvasFixture.gradedStrokeStack(blurAbove: true)
+        let plain = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        let strips = StripedCompositor.plan(for: plain, budgetBytes: budgetBytes(forStripBufferRows: 12, recipe: plain))
+        XCTAssertGreaterThan(strips.count, 3, "PREMISE: the frame is cut into strips")
+        let second = strips[1]
+        let apron = second.core.minY - second.buffer.minY
+        XCTAssertGreaterThanOrEqual(apron, 4, "PREMISE: the blur's apron holds a stroke two rows wide clear of the core")
+        let vector = try XCTUnwrap(manager.layers[graded].cels.first?.vector)
+        vector.addStroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
+                                      color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 2, opacity: 1,
+                                      samples: [VectorSample(x: 4, y: second.core.minY - 2, pressure: 1),
+                                                VectorSample(x: 60, y: second.core.minY - 2, pressure: 1)],
+                                      composite: .paint))
+        try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "under a blur, a stroke in a strip's apron")
     }
 
     /// A stroke down every row reaches every strip: each is composited with the grade, and nothing is lost.
