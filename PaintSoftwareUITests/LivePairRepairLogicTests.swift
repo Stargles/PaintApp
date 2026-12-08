@@ -41,7 +41,7 @@ final class LivePairRepairLogicTests: XCTestCase {
 
     /// Bottom to top: a vector layer of lines across the canvas, the active vector layer, and `effect` over both
     /// (a value layer) when given. The active layer is selected.
-    private struct Scene {
+    @MainActor private struct Scene {
         let manager: CanvasManager
         let lower = 0, active = 1
         func canvas(_ index: Int) -> VectorCanvas { manager.layers[index].cels[0].vector! }
