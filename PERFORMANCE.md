@@ -3399,6 +3399,7 @@ load = 1-minute average at start → end; a run over 24 (3× cores) at either en
 | fix f5 | 5 → 24 | 0.26 | 0.71 | 0.59 | 0.73 | 0.38 | 1.57 | 0.65 | 0.28 |
 | main m3 (void, end 31) | 24 → 31 | 2.66 | 2.58 | 2.02 | 1.83 | 0.36 | 1.83 | 2.64 | 4.27 |
 | main m4 | 6 → 23 | 1.98 | 1.79 | 1.67 | 1.78 | 0.38 | 2.02 | 1.69 | 1.75 |
+| fix f6 (the committed test) | 3 → 6 | 0.24 | 0.60 | 0.68 | 0.63 | 0.45 | 1.61 | 0.59 | 0.73 |
 
 ¹ An adjustable fill keeps the canvas live until the next edit (main and fix alike), so its Undo is tapped live.
 ² That Undo's band was composited whole (`rp` whole +1); every other fix Undo was one repaired band, no cel walked.
