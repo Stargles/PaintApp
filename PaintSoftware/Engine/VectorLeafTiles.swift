@@ -32,6 +32,10 @@ nonisolated final class VectorLeafTiles: @unchecked Sendable {
     /// 5000² layer's 3–4 s walk over its ~400 tiles, MEASURED sim, TODO 190 run7).
     static let walkMs = 10.0
 
+    /// Whether `VectorCanvas.Frozen.draw` reads a 1:1 band through the tiles. Always true in the app; a bench turns it
+    /// off to time the whole walk against the tiled one in one process.
+    nonisolated(unsafe) static var drawsThroughTiles = true
+
     let store: TileStore
     private let lock = NSLock()
     private var walked = 0
@@ -130,6 +134,11 @@ nonisolated final class VectorLeafTiles: @unchecked Sendable {
             }
         }
         return true
+    }
+
+    /// Whether the store holds this one tile (resident or on disk).
+    func holds(_ revision: Revision, stamp: Int, column: Int, row: Int) -> Bool {
+        store.state(of: revision.key(stamp: stamp, column: column, row: row)) != nil
     }
 
     /// **One tile, from the store or walked** — nil when it is not held and `walk` is nil or refuses. A walked tile

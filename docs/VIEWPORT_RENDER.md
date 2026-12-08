@@ -351,17 +351,24 @@ per-field key test).
   the tiles under its patch. R3 (`VectorLeafTiles.write`, latest-wins per canvas) cuts the tiles the store lacks
   straight to disk (`TileStore.putOnDisk`), one fence read a tile, stopping when the picture is written again — a stroke
   writes the tile under it, not the layer.
-- **A revision is walked once.** A render with no memo, at a revision whose tiles are held, assembles the picture from
-  them (decodes, no walk) and installs it as the memo — a layer picture, so the next edit repairs it in place. A strip
-  with no room for the picture reads its band from tiles (`Frozen.draw`): held ones decoded, missing ones walked once
-  and kept. `BakeStripWalkLogicTests`' band bake is now the whole frame byte for byte (was 6,831 pixels within two steps).
+- **A shown revision is walked once.** Only a shown (pinned) cel is cut, from the picture it already has — a copy, no
+  walk. A render with no memo, at a revision whose tiles are held, assembles the picture from them (decodes, no walk) and
+  installs it as the memo — a layer picture, so the next edit repairs it in place. A band (`Frozen.draw`: a strip, a
+  bake's) of a cel holding at least three quarters of the band's tiles reads them, and walks the few it lacks one tile
+  at a time and keeps them. A band holding fewer is walked as before tiles: **walking a cold cel's tiles costs more than
+  walking its band** (MEASURED, a 5000² cel of 2,000 strokes, Debug, own simulator, 21–40 % idle: a whole cold draw
+  12–17 s tile by tile against 3 s as one walk, since every tile walks again each stroke that crosses it; a tile row as
+  one patch is a picture-sized ask the budget refuses a striped bake). So an unshown cel's strip walk is unchanged
+  (`BakeStripWalkLogicTests`' band bake stays within two channel steps); a tile walk per band is V6's, with tiles walked
+  from a dab-level clip rather than whole strokes.
 - **A tile walk is the whole walk, byte for byte** (§2.3's step, named): CoreGraphics evaluates a radial gradient's rows,
   and a path fill's coverage, from how much of it the clip or the bitmap's edge leaves (MEASURED, swiftc on the Mac: a
   band edge that cuts no dab is exact, one that cuts a dab is up to two steps off; an ellipse cut on its far side changes
   two pixels at its near edge). So a tile is walked into a patch widened by the largest dab touching it
   (`VectorStrokeRenderWalk.reach`, one geometry walk a stroke a revision) and by the whole box of a fill, image or text
-  touching it, and only the tile is kept. **The one step left:** a non-stroke element reaching more than a tile past the
-  tile is drawn cut, and may differ by a channel step at a few of its edge pixels.
+  touching it, and only the tile is kept. A tile cut from a picture is that picture's bytes. **The one step left:** a
+  non-stroke element reaching more than a tile past a walked tile is drawn cut, and may differ by a channel step at a
+  few of its edge pixels.
 - **Moved to V4, and why.** The whole-cel memo stays: it is the picture the layer hosts show and the base a landing
   repairs in place — V4's presentation over visible tiles and its dirty tiles on landing replace both. `reducedRender`
   stays: an exact coarse level is a level-0 walk of a cel nobody showed, and an at-level walk needs Q3's side-by-side
@@ -425,7 +432,9 @@ for V0, V1, V2's mechanical readers, V8, V9.
 - **Scope.** Every reader of a canvas-sized picture changes (V2 exists to make that mechanical first). INFERRED
   ≈ 8–12k lines touched across V1–V9. The owner's Dec 5 rule (no regressions) makes each step's sweep the real cost.
 - **Seams and exactness.** Settled by V3: a tile walk is the whole walk byte for byte (§4, "V3 as built"), except a
-  non-stroke element reaching more than a tile past the tile.
+  non-stroke element reaching more than a tile past the tile. **Cost found by V3:** a cold tile walk re-walks every
+  stroke crossing the tile, so walking a cel tile by tile costs 4–5 whole walks (MEASURED, Debug) — V6's per-tile bake
+  needs the dab walk clipped to the tile, not whole strokes clipped.
 - **Coarse-level look** (§2.3, §2.6): thin ink and grain/halftone effects differ zoomed out until the exact tiles land.
   Unmeasured (V0/M3). If it is visible, either the owner accepts the two-step (Q3) or coarse levels must come from
   level 0, and a 16k fit view costs a level-0 walk of the visible canvas (seconds) before it is sharp.
