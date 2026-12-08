@@ -59,7 +59,7 @@ build and the pre-scheduler base, pictures compared).
 - Paused, resumed one at a time as slots free: **reorder/effect-off** (`tmp/dec7-reorder`, 3f44c62f; its A/B is
   HideSceneUITests on the iPad once UI classes run there), **F6** (`tmp/dec7-f6`, a1d4e290), **V3**, **V5**, **3D A5**
   (TODO 31; A5c part 2 needs a fresh worker). Then **F7**.
-- **192** bake wins (`tmp/dec6-bakewins`, not mergeable yet); **40** step 8 after the owner's iPad test; **11**/**12**
+- **192** bake wins 3–8 (wins 1–2 merged and installed in d2adfd87; 3 still scene once a span, 4 dedupe, 5 effects over their coverage, 7 single-colour tile as its colour, 8 stronger codec: not built, after the ship bar); **40** step 8 after the owner's iPad test; **11**/**12**
   iPad figures.
 - After the install, re-check the paused bug items: **20** (owner's check), **3b** (data loss, small), **2** (medium),
   **3** (large), **9** (medium; overlaps 18), **6**, **7** (medium each).
