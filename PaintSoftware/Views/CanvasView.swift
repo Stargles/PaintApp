@@ -1479,6 +1479,9 @@ struct CanvasView: UIViewRepresentable {
                 // The last answer to land, `name,waitedMs,ranMs` (spaces as underscores) — what a timed
                 // edit reads to say where its time went (TODO 190).
                 + " r1last:\(Scheduler.shared.stats.lastAnswerField)"
+                // **The last Liquify stroke's live pictures** (`StrokeCanvasView.lastLiquifyCadence`): when each
+                // reached the screen after touch-down, then the lift, in ms — the cadence a UI test times.
+                + " lqshown:\(StrokeCanvasView.lastLiquifyCadence)"
                 // **Fill taps queued behind a fill still drawing** (owner ruling, Nov 26) — monotonic.
                 + " fillsQueued:\(canvasManager.fillsQueued)"
                 // **Canvas-sized mask work done on the main thread** (TODO (18), rule 1) — monotonic.

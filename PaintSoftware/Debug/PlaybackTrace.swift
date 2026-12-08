@@ -106,6 +106,12 @@ final class PlaybackTrace: @unchecked Sendable {
         case sandwichComposite
         /// The baker compositing one frame, off the main thread.
         case bakeComposite
+        /// A Liquify stroke's touch-down picture — what its live lane resamples every tick (LIQUIFY.md §5), made by
+        /// the first tick on the lane. Its length is how long the stroke shows nothing move.
+        case liquifyTouchDown
+        /// One Liquify tick on the live lane: the new dabs into the map, their footprint resampled, the picture
+        /// handed to the presenter. Its count over a drag's seconds is the rate the preview kept up with the pen.
+        case liquifyTick
         /// The whole frame of a grade held under an effect slider (TODO (179)), composited off the
         /// main thread and drawn into the held frame's surface. Its count over a drag's seconds is the
         /// preview rate the device actually achieved.

@@ -637,6 +637,15 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// Static because exactly one gesture is ever in flight, across every layer's stroke view.
     static private(set) var lastVectorGestureTrace = "none,0,0,0,0"
 
+    /// **When the last Liquify stroke's live pictures reached the screen** — `ms,ms,…/lift`, each time in ms after
+    /// touch-down, then the lift's (`none` before any stroke). The `lqshown:` field of `canvas.host`: the live cadence
+    /// a UI test times (SCHEDULER.md R1 — the picture follows the pen), which no screenshot can see while XCUITest's
+    /// drag holds the main thread. Static for the same reason as `lastVectorGestureTrace`.
+    static private(set) var lastLiquifyCadence = "none"
+    /// The Liquify stroke's touch-down, and its pictures' times after it (ms), for `lastLiquifyCadence`.
+    private var liquifyTouchDownAt: CFTimeInterval = 0
+    private var liquifyShownMs: [Int] = []
+
     /// The rest of the trace, per gesture: whole-layer base renders started while the finger was down,
     /// how many times the picture on screen went back to an older revision of the cel than one it had
     /// already shown (erased ink coming back), and the eraser ring's on-screen diameter in points.
@@ -989,7 +998,10 @@ final class StrokeCanvasView: CanvasPlaneView {
         let finished = { [weak self] (shown: Bool) in
             guard let self, shown, self.heldEditSurface === surface else { return }
             self.heldEditPresentedTick = edit.tick
-            if edit.liquify != nil { self.livePreviewFrames += 1 }
+            if edit.liquify != nil {
+                self.livePreviewFrames += 1
+                self.liquifyShownMs.append(Int(((CACurrentMediaTime() - self.liquifyTouchDownAt) * 1000).rounded()))
+            }
             // **A held window over a floating piece draws the piece itself** (a Puppet bend rewrites the
             // lifted ink — `LiveCelContentEdit.contentPicture`), so the latched picture of it stands down
             // from the moment the window is on screen, never before: the piece is never missing.
@@ -1999,6 +2011,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         }
         liquifySession = session
         livePreviewFrames = 0
+        liquifyTouchDownAt = CACurrentMediaTime()
+        liquifyShownMs = []
         gestureRingDiameter = 0
         let input = StrokeInput(touch: touch, in: poseSpace)
         appendLiquifySample(liveSample(input, at: input.position))
@@ -2047,6 +2061,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         liquifySession = nil
         canvasManager?.commitLiquify(session)
         Self.lastVectorGestureTrace = "liquify,\(livePreviewFrames),0,0,\(Int(gestureRingDiameter.rounded()))"
+        Self.lastLiquifyCadence = liquifyShownMs.map(String.init).joined(separator: ",")
+            + "/\(Int(((CACurrentMediaTime() - liquifyTouchDownAt) * 1000).rounded()))"
         updateNibRing(at: nil)
         endGesture(); refreshDisplay(); onStrokeEnded?()
     }

@@ -259,7 +259,8 @@ extension CanvasManager {
                 guard self?.heldLiquify?.gesture == gesture else { return nil }
                 return {
                     if !live.isPrepared {
-                        guard let picture = snapshot.touchDownPicture(for: live, from: source), live.prepare(picture: picture) else {
+                        guard let picture = PlaybackTrace.span(.liquifyTouchDown, { snapshot.touchDownPicture(for: live, from: source) }),
+                              live.prepare(picture: picture) else {
                             // Refused before any ink moved (SCHEDULER.md rule 5): say why and let the gesture go —
                             // memory when the live peak was refused, otherwise the cel could not be read.
                             let notice: CanvasNotice.Kind = live.wasRefused ? .liquifyNeedsMemory : .drawingSourceUnavailable
@@ -270,8 +271,11 @@ extension CanvasManager {
                             }
                         }
                     }
-                    guard let dirty = live.advance(), !dirty.isNull, let image = live.image(),
-                          let grant = live.grant else { return {} }
+                    let ticked = PlaybackTrace.span(.liquifyTick) { () -> CGImage? in
+                        guard let dirty = live.advance(), !dirty.isNull else { return nil }
+                        return live.image()
+                    }
+                    guard let image = ticked, let grant = live.grant else { return {} }
                     let frame = LiquifyFrame(gesture: gesture,
                         picture: CelContentPicture.RenderedWindow(image: UIImage(cgImage: image, scale: live.scale, orientation: .up),
                                                                   window: live.region,

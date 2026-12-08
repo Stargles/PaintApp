@@ -1,0 +1,98 @@
+import XCTest
+
+/// **Dec 7, on build d2adfd87: Liquify on the owner's Test1 "updates about once every 2 s" while he drags.** His
+/// recording: a 400 px Round Soft grab on 'Layer 6' (3,987 strokes) in a folder with an HSV Shift layer, at 5000²;
+/// main was idle through the drag. This drives the same thing cold: `UITestSeeds.seedHideSceneIfRequested`'s Test1
+/// shape, the top heavy layer selected (its cel holds 4,140 strokes), Liquify, and three slow drags across the
+/// scribbles. After each lift it reads `lqshown:` (`StrokeCanvasView.lastLiquifyCadence`: when each live picture
+/// reached the screen after touch-down) and prints one `LIQUIFYCADENCE` line — the first picture's wait and the
+/// gaps between pictures, p50/p95/max — which the A/B against the pre-scheduler base reads.
+///
+/// What it asserts always: each drag put live pictures on screen before its lift (the preview ran). The real-time
+/// bar (SCHEDULER.md R1: the first picture and every gap ≤ 100 ms) is wall clock, so it is asserted only under
+/// `PAINTAPP_BENCH` (TESTING.md: no wall-clock assertions in a clone run); the line is printed either way.
+final class LiquifyCadenceUITests: PaintUITestCase {
+
+    /// `UITestSeeds.HideScene`, which this target does not compile.
+    private enum Scene {
+        static let canvasSize = CGSize(width: 5000, height: 5000)
+        /// The top heavy layer — 6,900 × 3/5 strokes on its cel, the owner's Layer 6 — above the graded layer.
+        static let heavyLayer = 3
+        /// Its scribbles fill the paper's top third.
+        static let rows = [0.12, 0.20, 0.28]
+    }
+
+    /// One drag's `lqshown:`, `ms,ms,…/lift`: the pictures' times after touch-down and the lift's.
+    private struct Cadence {
+        let shown: [Int]
+        let lift: Int
+        init?(_ field: String) {
+            let halves = field.split(separator: "/", omittingEmptySubsequences: false)
+            guard halves.count == 2, let lift = Int(halves[1]) else { return nil }
+            self.shown = halves[0].split(separator: ",").compactMap { Int($0) }
+            self.lift = lift
+        }
+        /// The waits the artist sees: touch-down to the first picture, then picture to picture.
+        var intervals: [Int] { zip([0] + shown, shown).map { $1 - $0 } }
+    }
+
+    private func percentile(_ values: [Int], _ p: Double) -> Int {
+        let sorted = values.sorted()
+        guard !sorted.isEmpty else { return -1 }
+        return sorted[min(sorted.count - 1, Int((Double(sorted.count - 1) * p).rounded()))]
+    }
+
+    func testLiquifyLivePicturesFollowASlowDragOnTest1() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-resetGallery", "-uiTestSeedHideScene",
+                                "-uiTestTextureBudgetBytes", String(OwnersScene.iPad9BudgetBytes)]
+        XCTAssertTrue(launchIntoEditor(app, size: Scene.canvasSize, orientationBeforeCreatingCanvas: .landscapeLeft),
+                      "setup: a 5000×5000 document in landscape")
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10), "setup: the canvas")
+        let rest = NSPredicate { _, _ in self.sandwichState(app) == "rest" }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: rest, object: nil)], timeout: 120),
+                       .completed, "PREMISE: the scene drawn and at rest; \(sandwichState(app))")
+        openLayerPanel(app)
+        let row = app.staticTexts["layerPanel.row.\(Scene.heavyLayer)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "setup: the heavy layer's row")
+        row.tap()
+        closeLayerRail(app)
+        let liquify = app.buttons["toolbar.liquifyButton"]
+        XCTAssertTrue(liquify.waitForExistence(timeout: 5), "setup: Liquify")
+        liquify.tap()
+        let paper = paperRect(in: canvas, canvasSize: Scene.canvasSize)
+        func point(_ x: Double, _ y: Double) -> XCUICoordinate {
+            canvas.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: paper.minX + paper.width * x, dy: paper.minY + paper.height * y))
+        }
+        let bench = ProcessInfo.processInfo.environment["PAINTAPP_BENCH"] != nil
+        var all: [Int] = []
+        for (stroke, y) in Scene.rows.enumerated() {
+            let before = readField(app, "lqshown:")
+            // About 2.7 s across the scribbles, as the owner's drag was.
+            point(0.2, y).press(forDuration: 0.05, thenDragTo: point(0.8, y),
+                                withVelocity: XCUIGestureVelocity(paper.width * 0.6 / 2.7), thenHoldForDuration: 0)
+            let lifted = NSPredicate { _, _ in self.readField(app, "lqshown:") != before }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: lifted, object: nil)], timeout: 30),
+                           .completed, "stroke \(stroke): the lift reported its cadence")
+            let field = readField(app, "lqshown:")
+            let cadence = try XCTUnwrap(Cadence(field), "stroke \(stroke): lqshown:\(field)")
+            let intervals = cadence.intervals
+            all += intervals
+            print("LIQUIFYCADENCE stroke=\(stroke) pictures=\(cadence.shown.count) first=\(cadence.shown.first ?? -1)"
+                  + " p50=\(percentile(intervals, 0.5)) p95=\(percentile(intervals, 0.95)) max=\(intervals.max() ?? -1)"
+                  + " lift=\(cadence.lift) intervals=\(intervals.map(String.init).joined(separator: ","))")
+            XCTAssertGreaterThan(cadence.shown.count, 1, "stroke \(stroke): the live picture moved during the drag")
+            if bench {
+                XCTAssertLessThanOrEqual(cadence.shown.first ?? .max, 100, "stroke \(stroke): the first picture within R1")
+                XCTAssertLessThanOrEqual(percentile(intervals, 0.95), 100, "stroke \(stroke): p95 gap within R1")
+            }
+            // The lift lands before the next touch-down, so each drag starts from rest.
+            let landed = NSPredicate { _, _ in self.sandwichState(app) == "rest" }
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 30)
+        }
+        print("LIQUIFYCADENCE all n=\(all.count) p50=\(percentile(all, 0.5)) p95=\(percentile(all, 0.95)) max=\(all.max() ?? -1)")
+        attachScreenshot(XCUIScreen.main, "after three drags")
+    }
+}
