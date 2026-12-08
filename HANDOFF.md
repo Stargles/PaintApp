@@ -68,8 +68,11 @@ restart, so apply its limits by hand before any Agent/start_session: booted sims
 - Reorder's resume answer: its A/B is HideSceneUITests on the iPad after the iPad fix. F6 likewise times on the iPad.
 - Pausing a worker takes one message from the orchestrator (it kills its own runs, commits, writes NOTES, ends). Auto mode
   refuses killing another session's processes; stop_session alone lets it re-queue.
-- Resume order as slots free: reorder → F6 → V3 → V5 → A5c (fresh). Paused sessions' caches have lapsed: resume
-  fresh from their NOTES.md where their context is large.
+- Resume order as slots free: reorder → F6 → V3 → V5 → A5c. Their caches lapse ~1 h after they paused (V3 already;
+  V5 ~10:50 pm, A5 ~11 pm, F6/reorder ~11:20 pm Toronto); slots won't free before then, and keep-warm pings would cost
+  a turn each, so the lapse is accepted. Context at pause (MEASURED from transcripts): reorder ~167k, F6 ~115k, V5 ~183k
+  → resume by one message (a cold re-read costs about what a fresh worker spends learning, and keeps what they know);
+  V3 ~239k, A5 ~320k → over 200k cold: fresh worker from the branch + NOTES.md, never a resume.
 - Three leftover sessions can't be archived from here (Remote Control attached): "Make UI tests run on the iPad"
   (`local_4efb825a…`, superseded), "3D A2 successor", "Scheduling seam check fix". The owner was told to use the sidebar.
 
