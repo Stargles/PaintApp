@@ -89,5 +89,25 @@ done
 echo "simlock: acquired $(basename "$held") after ${waited}s" >&2
 "$@"
 status=$?
+
+# **A test run leaves its simulator shut down** (owner, Dec 7: *"why are 6 simulators allowed to run at the same time,
+# last i checked there was locks for this"*). The slots bound running commands, but a simulator stays booted after its
+# run ends: with a worker's own simulator each, seven sat booted at once — 25 GB of swap, free disk 90 → 11 GiB, and
+# every timing run beside them at 0 % idle. So the simulator a test command named goes down with the slot, and booted
+# simulators can never outnumber the slots. A caller that runs many timed passes back to back and wants the device warm
+# sets SIMLOCK_KEEP_BOOTED=1. Builds are left alone (they boot nothing).
+udid=""
+is_test=0
+for a in "$@"; do
+    case "$a" in
+        test|test-without-building) is_test=1 ;;
+    esac
+    if [[ "$a" =~ id=([0-9A-Fa-f-]{36}) ]]; then udid="${BASH_REMATCH[1]}"; fi
+done
+if [ "$is_test" = 1 ] && [ -n "$udid" ] && [ "${SIMLOCK_KEEP_BOOTED:-0}" != 1 ] \
+   && xcrun simctl list devices 2>/dev/null | grep -q "($udid) (Booted)"; then
+    xcrun simctl shutdown "$udid" >/dev/null 2>&1 && echo "simlock: shut down simulator $udid" >&2
+fi
+
 release
 exit $status
