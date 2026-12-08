@@ -410,8 +410,10 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// is rasterized for it); the live stroke (`scratchView`) and the ink held past the lift
     /// (`unlandedInk`) still show, in their own colour, as on any layer — the owner's Dec 3 ruling:
     /// *"when you draw the stroke it appears in its original color, then when it bakes it bakes to the
-    /// hsv"*. No base lands to retire the held ink, so it stays until the composite that grades with
-    /// it takes the host over (`hostBlankingChanged`), the same edge a normal host drops it on.
+    /// hsv"*. No base lands to retire the held ink: a live pair whose picture holds this layer's leaf retires
+    /// what it contains when it goes up (`pictureLanded`), and the rest stays until the composite takes the host
+    /// over (`hostBlankingChanged`), the same edge a normal host drops it on. Ink an Undo took out of the document
+    /// is not drawn meanwhile (`UnlandedInk.inDocument`) — the owner's Dec 7 stroke stayed up 1.2 s after its Undo.
     var inkIsOnlyAMask = false {
         didSet {
             guard inkIsOnlyAMask != oldValue else { return }
@@ -1761,7 +1763,19 @@ final class StrokeCanvasView: CanvasPlaneView {
         // not change when it changes hands.
         let alpha = scratch.replacesBase ? 1 : scratch.opacity
         holdUnlandedPicture(.image(image), rect: scratch.windowRect, alpha: alpha,
-                            replacesBase: scratch.replacesBase, at: version)
+                            replacesBase: scratch.replacesBase, at: version,
+                            ink: scratch.replacesBase ? [] : appendedInk())
+    }
+
+    /// **The elements this gesture appended to the canvas**, in order — the held picture's `UnlandedInk.Picture.ink`.
+    /// Empty unless the canvas now is the list the gesture began on with elements added after it (a paint stroke);
+    /// anything else (a cut, a rewrite) is not one run of appended ink.
+    private func appendedInk() -> [UUID] {
+        guard let before = vectorElementsBeforeSnapshot, let canvas = vectorCanvas else { return [] }
+        let now = canvas.elements
+        guard now.count > before.count, now.prefix(before.count).lazy.map(\.id).elementsEqual(before.lazy.map(\.id))
+        else { return [] }
+        return now.dropFirst(before.count).map(\.id)
     }
 
     /// Holds a committed fill's preview window in the same set as finished stroke and edit
@@ -1774,15 +1788,16 @@ final class StrokeCanvasView: CanvasPlaneView {
     }
 
     private func holdUnlandedPicture(_ contents: UnlandedInk.Picture.Contents, rect: CGRect, alpha: CGFloat,
-                                    replacesBase: Bool, at version: Int) {
+                                    replacesBase: Bool, at version: Int, ink: [UUID] = []) {
         guard let canvas = vectorCanvas, canvas.version == version else {
             noteInk("notHeld", revision: contentRevisions.current, detail: "canvas moved past the stroke")
             return
         }
         let revision = contentRevisions.committed(canvas)
-        unlandedInk.hold(UnlandedInk.Picture(id: nextUnlandedInkID, version: revision,
-                                             windowRect: rect, alpha: alpha,
-                                             replacesBase: replacesBase, contents: contents))
+        var picture = UnlandedInk.Picture(id: nextUnlandedInkID, version: revision, windowRect: rect, alpha: alpha,
+                                          replacesBase: replacesBase, contents: contents)
+        picture.ink = ink
+        unlandedInk.hold(picture)
         nextUnlandedInkID += 1
         noteInk("held", revision: revision, detail: "picture")
     }
@@ -1830,12 +1845,13 @@ final class StrokeCanvasView: CanvasPlaneView {
             punchHeldEdit(nil)
             return nil
         }
-        let ids = unlandedInk.pictures.map(\.id)
+        let shown = unlandedInkInDocument()
+        let ids = shown.pictures.map(\.id)
         let level = CanvasInk.level(in: heldInkView)
         let picturesChanged = ids != heldInkIDsOnScreen || contentPlacement != heldInkPlacement
             || level != heldInkLevel
         guard picturesChanged || covering != heldInkCoveringPaths else { return heldInkBaseHole }
-        let plan = unlandedInk.displayPlan(placement: contentPlacement, coveringPaths: Array(covering.dropLast(heldEdit == nil ? 0 : 1)),
+        let plan = shown.displayPlan(placement: contentPlacement, coveringPaths: Array(covering.dropLast(heldEdit == nil ? 0 : 1)),
                                            heldEdit: heldEdit)
         punchHeldEdit(plan.heldEditHole)
         heldInkIDsOnScreen = ids
@@ -1856,8 +1872,47 @@ final class StrokeCanvasView: CanvasPlaneView {
             }
         }
         for (visible, view) in zip(plan.pictures, heldInkView.subviews) { visible.applyClip(to: view) }
-        heldInkView.isHidden = unlandedInk.isEmpty
+        heldInkView.isHidden = shown.isEmpty
         return plan.baseHole
+    }
+
+    /// The held pictures whose ink the canvas holds now (`UnlandedInk.inDocument`). The canvas's ids are read once
+    /// per canvas version, and only while a held picture knows its ink.
+    private func unlandedInkInDocument() -> UnlandedInk {
+        guard let canvas = vectorCanvas, unlandedInk.pictures.contains(where: { !$0.ink.isEmpty }) else { return unlandedInk }
+        if documentIDs?.canvas !== canvas || documentIDs?.version != canvas.version {
+            documentIDs = (canvas, canvas.version, Set(canvas.elements.lazy.map(\.id)))
+        }
+        let ids = documentIDs?.ids ?? []
+        return unlandedInk.inDocument { ids.contains($0) }
+    }
+
+    /// The canvas's element ids at one version, for `unlandedInkInDocument`.
+    private var documentIDs: (canvas: VectorCanvas, version: Int, ids: Set<UUID>)?
+
+    // MARK: The picture an ink-only host draws over
+
+    /// **What a picture of this layer made now holds** — the live pair's mint asks, for a host whose leaf is in its
+    /// picture (`LivePairCut.inkOnlyLayerIDs`). Nil off a vector canvas.
+    func pictureBasis() -> UnlandedInk.Basis? {
+        guard let canvas = vectorCanvas else { return nil }
+        return UnlandedInk.Basis(canvas: ObjectIdentifier(canvas), revision: contentRevisions.committed(canvas),
+                                 elements: canvas.elements.map(\.id))
+    }
+
+    /// **A picture holding `basis` of this layer is on screen**, in this turn: the held ink it contains comes down
+    /// with it, as it does when a base lands (`retireUnlandedInk`). Only while this host draws over that picture.
+    func pictureLanded(holding basis: UnlandedInk.Basis) {
+        guard inkIsOnlyAMask, let canvas = vectorCanvas, basis.canvas == ObjectIdentifier(canvas) else { return }
+        retireUnlandedInk(coveredByRevision: basis.revision, base: "live pair")
+    }
+
+    /// **Whether every change to this layer since a picture holding `basis` is ink this host draws** — then that
+    /// picture with the held ink is the layer, and the live pair needs no new picture for it (`UnlandedInk
+    /// .isTheWholeChange`).
+    func heldInkIsTheWholeChange(since basis: UnlandedInk.Basis) -> Bool {
+        guard inkIsOnlyAMask, let canvas = vectorCanvas, basis.canvas == ObjectIdentifier(canvas) else { return false }
+        return unlandedInk.isTheWholeChange(to: canvas.elements.map(\.id), since: basis)
     }
 
     /// **What is newer than the held edit's picture shows through it**: the live eraser window, and an eraser stroke

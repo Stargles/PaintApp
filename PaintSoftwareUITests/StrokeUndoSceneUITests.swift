@@ -114,7 +114,7 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
                      name, shown.map { String(format: "%.2f", $0) } ?? "never",
                      settled.map { String(format: "%.2f", $0) } ?? "never", wrong.count, shownAt,
                      rebuildsBefore, readField(app, "rebuilds:"), readField(app, "r1last:"), readField(app, "tdb:"),
-                     samples.joined(separator: " ")))
+                     (samples.prefix(12) + (samples.count > 12 ? ["… \(samples.count) in all"] : [])).joined(separator: " ")))
         attachScreenshot(XCUIScreen.main, "\(name)-end")
         return Timing(name: name, shown: shown, settled: settled, wrong: wrong, shownAt: shownAt)
     }

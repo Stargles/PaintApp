@@ -107,6 +107,12 @@ struct UnlandedInk {
             }
         }
         let contents: Contents
+        /// **The elements whose ink this picture is**, in canvas order: the ids its commit appended to the canvas.
+        /// Empty where the picture is not one run of appended elements (an eraser's window, an edit, a fill) — such
+        /// a picture shows until a base retires it. With them, the picture is shown only while the document holds
+        /// its ink (`inDocument`): an Undo of a held stroke takes it off the screen in the Undo's own turn, a Redo
+        /// puts it back, and neither waits for a picture to be made.
+        var ink: [UUID] = []
 
         /// The version of a picture no base retires: a stroke waiting for a Liquify lift, taken down by `remove(id:)`
         /// once it is written over the lift's pixels.
@@ -182,6 +188,17 @@ struct UnlandedInk {
         }
     }
 
+    /// **What a picture made of a canvas holds of it** — the canvas, the host's committed-content revision, and the
+    /// canvas's element ids in order. A live pair whose picture holds a layer's committed ink (`LivePairCut
+    /// .inkOnlyLayerIDs`) records one per such layer when it is minted; when it lands, the held ink up to `revision`
+    /// is in it (`retire(upTo:)`), and until another lands, a change of that layer that is only held ink needs no
+    /// new picture (`isTheWholeChange`).
+    struct Basis: Equatable {
+        let canvas: ObjectIdentifier
+        let revision: Int
+        let elements: [UUID]
+    }
+
     /// **In commit order, which is z-order.** Source-over of finished strokes in the order they were
     /// made is precisely what `VectorCanvas.renderLocalContent` does to a run of `.normal` paint
     /// strokes — each stroke flattened at its own opacity, then composited — so the screen and the
@@ -255,6 +272,32 @@ struct UnlandedInk {
         }
         return DisplayPlan(pictures: visible.reversed(), baseHole: heldEdit.map { union(newer, $0) } ?? newer,
                            heldEditHole: heldEdit == nil ? nil : newer)
+    }
+
+    /// **The pictures whose ink the document holds now** — `holds` answers whether an element is in the canvas. A
+    /// picture of a stroke an Undo took out is not drawn, and is kept: a Redo shows it again at once. A picture with
+    /// no known ink (`Picture.ink` empty) always shows. The held set itself is unchanged; only a base retires.
+    func inDocument(_ holds: (UUID) -> Bool) -> UnlandedInk {
+        var shown = self
+        shown.pictures.removeAll { !$0.ink.allSatisfy(holds) }
+        return shown
+    }
+
+    /// **Whether the held ink is the whole of what changed on a canvas since a picture of it** — `elements` (the
+    /// canvas's element ids now) are `basis.elements` with the ink of the held pictures newer than the basis
+    /// appended, in order, each either there whole or undone whole. Then the picture under the held ink, and the
+    /// held ink the document holds (`inDocument`), are the layer exactly, and no new picture of it is needed: a
+    /// stroke, its Undo and its Redo are answered by the held ink alone. A newer picture that is not appended ink
+    /// (a replacement, or no known ink) is a change only a new picture can show.
+    func isTheWholeChange(to elements: [UUID], since basis: Basis) -> Bool {
+        guard elements.count >= basis.elements.count,
+              elements.prefix(basis.elements.count).elementsEqual(basis.elements) else { return false }
+        var tail = elements.dropFirst(basis.elements.count)
+        for picture in pictures where picture.version > basis.revision {
+            guard !picture.ink.isEmpty, !picture.replacesBase else { return false }
+            if tail.starts(with: picture.ink) { tail = tail.dropFirst(picture.ink.count) }
+        }
+        return tail.isEmpty
     }
 
     /// Every finished window survives until a base containing it lands. In particular, a second

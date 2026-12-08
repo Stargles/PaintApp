@@ -89,3 +89,16 @@ struct SandwichKey: Equatable {
     /// backdrop and an effect grading nothing, which is the whole subject there.
     let isCanvasBackgroundVisible: Bool
 }
+
+extension SandwichKey {
+    /// **Whether this key is `other` but for layer `index`'s content** — the one way a pair's picture can still be
+    /// the frame after an edit: when that layer's host draws the change itself (`UnlandedInk.isTheWholeChange`).
+    func differsOnlyInContent(ofLayer index: Int, from other: SandwichKey) -> Bool {
+        guard contents.count == other.contents.count, contents.indices.contains(index) else { return false }
+        var theirs = contents
+        theirs[index] = other.contents[index]
+        return SandwichKey(tree: tree, activeLayerIndex: activeLayerIndex, drawnByHosts: drawnByHosts, contents: theirs,
+                           renderResolution: renderResolution, canvasBackgroundColor: canvasBackgroundColor,
+                           isCanvasBackgroundVisible: isCanvasBackgroundVisible) == other
+    }
+}

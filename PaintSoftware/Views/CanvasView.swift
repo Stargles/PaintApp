@@ -2173,7 +2173,11 @@ struct CanvasView: UIViewRepresentable {
             case .rest, .live, .midStroke:
                 halves = livePicture.flatMap { $0.cut.hostLayerIDs != nil ? ($0.below, $0.above) : nil } ?? (nil, nil)
             }
-            showHalves(halves, smooth: pairIsReduced)
+            // The held ink a picture holds comes down in the turn that picture goes up (`UnlandedInk.Basis`).
+            let inkBases = halves.below != nil && halves.below === livePicture?.below ? livePicture?.inkBases ?? [:] : [:]
+            showHalves(halves, smooth: pairIsReduced) { [weak self] in
+                for (id, basis) in inkBases { self?.layerHosts[id]?.strokeView.pictureLanded(holding: basis) }
+            }
             let halvesHidden = presentation == .rest && wholeShowsFrame != nil
             for view in [belowHalf, aboveHalf] where view.isHidden != halvesHidden { view.isHidden = halvesHidden }
             pairEntry.setNextUse(LivePairAtRest.budgetMayTakeIt(presentation: presentation, bakedFrameIsUp: wholeShowsFrame != nil,
@@ -3249,13 +3253,19 @@ struct CanvasView: UIViewRepresentable {
         /// Hands the halves their pictures. A new picture holds the presenter, so the halves go up
         /// together, with whatever the hosts drew for the same pass — never one half of a pair beside
         /// the other half of the last.
-        private func showHalves(_ halves: (below: UIImage?, above: UIImage?), smooth: Bool) {
+        /// `landed` runs in the turn both are on screen, once per new pair.
+        private func showHalves(_ halves: (below: UIImage?, above: UIImage?), smooth: Bool,
+                                landed: (() -> Void)? = nil) {
             guard let belowHalf = belowHalfView, let aboveHalf = aboveHalfView,
                   belowHalf.image !== halves.below || aboveHalf.image !== halves.above else { return }
             presenter.hold()
+            var waiting = 2
             for (view, image) in [(belowHalf, halves.below), (aboveHalf, halves.above)] {
                 view.smoothWhenMagnified = smooth
-                view.show(image)
+                view.show(image) {
+                    waiting -= 1
+                    if waiting == 0 { landed?() }
+                }
             }
         }
 
@@ -3641,8 +3651,23 @@ struct CanvasView: UIViewRepresentable {
         /// the key has moved, or when the picture held is of the other kind of cut. Asked by the pass that
         /// requests one, and again by the mint, which may run a rebuild later against a newer pass.
         private func liveRebuildIsDue(key: SandwichKey, cut: LivePairCut) -> Bool {
-            let heldFits = livePicture.map { $0.cut.isSameKind(as: cut) } ?? false
-            return key != livePicture?.key || !heldFits
+            guard let picture = livePicture, picture.cut.isSameKind(as: cut) else { return true }
+            return key != picture.key && !heldInkIsTheWholeChange(from: picture, to: key)
+        }
+
+        /// **The picture held is still the frame when the only change is the active layer's, and its host draws all
+        /// of it** — its leaf is in the picture (`LivePairCut.inkOnlyLayerIDs`) and what changed since the picture
+        /// was minted is the ink it holds over it: a stroke, its Undo, its Redo (`UnlandedInk.isTheWholeChange`).
+        /// The owner, Dec 7: an Undo 0.3 s after a stroke left the stroke up for 1.2 s, until the bake; a pair
+        /// remade for it is two composites of the frame (~0.6 s on the iPad 9 at 5000²), and the picture it would
+        /// make is the one on screen. The bake still joins the stroke down (`SandwichPresentation`).
+        private func heldInkIsTheWholeChange(from picture: LivePicture, to key: SandwichKey) -> Bool {
+            let active = key.activeLayerIndex
+            guard canvasManager.layers.indices.contains(active) else { return false }
+            let id = canvasManager.layers[active].id
+            guard picture.cut.inkOnlyLayerIDs.contains(id), let basis = picture.inkBases[id],
+                  key.differsOnlyInContent(ofLayer: active, from: picture.key) else { return false }
+            return layerHosts[id]?.strokeView.heldInkIsTheWholeChange(since: basis) ?? false
         }
 
         /// **Asks for the live picture of the key the canvas is on** — through `sandwichRebuilds`, so one
@@ -3731,9 +3756,16 @@ struct CanvasView: UIViewRepresentable {
                 }
                 guard let recipe else { return nil }
                 // A host whose leaf is in the picture draws no committed picture of its own.
-                mint = LivePictureMint(
+                var hostMint = LivePictureMint(
                     key: key, frame: frame, recipe: recipe, cut: host.cut, edit: nil, mintMaps: [],
                     active: host.hidden.compactMap { liveActivePicture(ofLayerAt: $0, in: walk) })
+                // What the picture holds of each layer whose host draws only the ink no picture holds, read
+                // with the recipe: its landing retires that ink (`showHalves`), and a change that is only that
+                // ink is answered by the host alone (`liveRebuildIsDue`).
+                for id in host.cut.inkOnlyLayerIDs {
+                    hostMint.inkBases[id] = layerHosts[id]?.strokeView.pictureBasis()
+                }
+                mint = hostMint
                 reusedHalves = halvesStillCurrent(for: key, cut: host.cut, run: host.run, recipe: recipe)
             }
 
