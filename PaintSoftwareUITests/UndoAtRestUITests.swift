@@ -235,6 +235,10 @@ final class UndoAtRestUITests: PaintUITestCase {
         tool("selectPanel.mode.rectangle")
         let ringEdges = [Probe(x: left, y: Scene.laneY), Probe(x: right + 0.08, y: Scene.laneY)]
         dragOnCanvas(app, from: at(left - 0.02, top - 0.02), to: at(right + 0.02, bottom + 0.02))
+        // The select panel stands over the band and the post at the owner's landscape size: closed, the selection kept.
+        let rectangleMode = app.buttons["selectPanel.mode.rectangle"]
+        if rectangleMode.exists { tool("toolbar.selectButton") }
+        XCTAssertTrue(rectangleMode.waitForNonExistence(timeout: 5), "setup: the select panel closed, the band clear")
         editThenUndoAtRest("move", probes: ringEdges) {
             tool("toolbar.moveButton")
             _ = app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5)
