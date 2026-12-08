@@ -8,8 +8,9 @@ import UIKit
 /// The pins: the window comes from an exact diff of the two recipes' frozen elements (`Frozen.changedInk`); a band no
 /// changed leaf reaches is the held picture itself; a repaired band equals the whole band's composite in every byte,
 /// on both backends, with a grade that reads only its own pixel (the window is the ink) and with a blur (whole rows
-/// grown by the apron); two repairs of equal-sized windows in two places are each their own (RENDER §3.8's size-keyed
-/// memo trap); and the cel a repair changed is walked over its window, never made a whole picture.
+/// grown by the apron); two repairs of equal-sized windows in two places are each their own, and a window is never
+/// a whole flatten of its size (RENDER §3.8's size-keyed memo trap); and the cel a repair changed is walked over its
+/// window, never made a whole picture.
 @MainActor
 final class LivePairRepairLogicTests: XCTestCase {
 
@@ -78,6 +79,33 @@ final class LivePairRepairLogicTests: XCTestCase {
 
     private func held(_ recipe: SandwichRecipe, _ pictures: [CGImage?]) -> LivePairRepair.Held {
         LivePairRepair.Held(basis: LivePairRepair.Basis(recipe), pictures: pictures)
+    }
+
+    /// **The owner's scene shape** (`UITestSeeds.seedHideSceneIfRequested`, the Test1 shape `UndoAtRestUITests` times):
+    /// four vector layers in a folder, the drawing (0) at the bottom and selected, layer 1 graded by its own HSV Shift
+    /// (a mask stack: the grade reaches only through its own ink), lines across the canvas on each. The recipe is
+    /// the live pair's, hiding what the live host run leaves out.
+    @MainActor private struct OwnersShape {
+        let scene: Scene
+        let hidden: [Int]
+        func recipe() -> SandwichRecipe? { scene.manager.makeSandwichRecipe(atFrame: 0, over: hidden) }
+    }
+
+    private func ownersShape() throws -> OwnersShape {
+        let manager = CanvasFixture.manager(layerCount: 0)
+        manager.canvasSize = canvas
+        let folder = try XCTUnwrap(manager.addFolder(name: "Folder"))
+        for _ in 0..<4 { XCTAssertTrue(manager.addVectorLayer()) }
+        for index in 0..<4 {
+            manager.layers[index].parentFolderID = folder
+            let y = CGFloat(40 + 60 * index)
+            manager.layers[index].cels[0].vector?.addStroke(stroke(from: CGPoint(x: 20, y: y), to: CGPoint(x: 400, y: y + 10),
+                                                                    width: 30, hue: CGFloat(index) / 4))
+        }
+        manager.layers[1].effect = .hsvShift(Effect.HSVShift(hueDegrees: 180))
+        manager.currentLayerIndex = 0
+        let hidden = manager.leavesLeftOutOfThePicture(run: manager.liveHostRun(tree: manager.renderTree(atFrame: 0)))
+        return OwnersShape(scene: Scene(manager: manager), hidden: hidden)
     }
 
     private func bytes(_ image: CGImage?, file: StaticString = #filePath, line: UInt = #line) throws -> [UInt8] {
@@ -166,27 +194,13 @@ final class LivePairRepairLogicTests: XCTestCase {
     /// times). An Undo of the drawing's last stroke repairs the one picture, byte for byte.
     func testTheOwnersSceneShapeRepairsAnUndoUnderAGradedVectorLayer() throws {
         try forEachBackend { backend in
-            let manager = CanvasFixture.manager(layerCount: 0)
-            manager.canvasSize = canvas
-            let folder = try XCTUnwrap(manager.addFolder(name: "Folder"))
-            for _ in 0..<4 { XCTAssertTrue(manager.addVectorLayer()) }
-            for index in 0..<4 {
-                manager.layers[index].parentFolderID = folder
-                let y = CGFloat(40 + 60 * index)
-                manager.layers[index].cels[0].vector?.addStroke(stroke(from: CGPoint(x: 20, y: y), to: CGPoint(x: 400, y: y + 10),
-                                                                        width: 30, hue: CGFloat(index) / 4))
-            }
-            manager.layers[1].effect = .hsvShift(Effect.HSVShift(hueDegrees: 180))
-            manager.currentLayerIndex = 0
-            let s = Scene(manager: manager)
-            s.canvas(0).addStroke(stroke(from: CGPoint(x: 100, y: 200), to: CGPoint(x: 160, y: 230)))
-            let tree = manager.renderTree(atFrame: 0)
-            let hidden = manager.leavesLeftOutOfThePicture(run: manager.liveHostRun(tree: tree))
-            let old = try XCTUnwrap(manager.makeSandwichRecipe(atFrame: 0, over: hidden))
+            let owner = try ownersShape()
+            owner.scene.canvas(0).addStroke(stroke(from: CGPoint(x: 100, y: 200), to: CGPoint(x: 160, y: 230)))
+            let old = try XCTUnwrap(owner.recipe())
             let pictures = try XCTUnwrap(old.compositeBands())
-            s.edit(0) { Array($0.dropLast()) }
-            let new = try XCTUnwrap(manager.makeSandwichRecipe(atFrame: 0, over: hidden))
-            let why = "hidden \(hidden) masks \(old.maskStacks.count) bands equal \(old.bands == new.bands) "
+            owner.scene.edit(0) { Array($0.dropLast()) }
+            let new = try XCTUnwrap(owner.recipe())
+            let why = "hidden \(owner.hidden) masks \(old.maskStacks.count) bands equal \(old.bands == new.bands) "
                 + "plain \(FrameTileKeys.plainlyDrawnLeaves(new.bandRecipe(0)).sorted()) leaves \(new.bands[0].leafLayerIndices)"
             guard case .repair = LivePairRepair.plan(band: 0, of: new, held: LivePairRepair.Basis(old)) else {
                 return XCTFail("\(backend): repaired, not \(LivePairRepair.plan(band: 0, of: new, held: LivePairRepair.Basis(old))): \(why)")
@@ -252,25 +266,28 @@ final class LivePairRepairLogicTests: XCTestCase {
 
     // MARK: - RENDER §3.8's trap, and the walk
 
-    /// **Two repairs of equal-sized windows in two places are each their own** — the rasterize memo, the mask cache
-    /// and the GPU upload cache are keyed on a buffer's size and must carry the window (RENDER §3.8): collided, the
-    /// second repair would paste the first window's pixels over the second place.
+    /// **Two repairs of equal-sized windows in two places are each their own** — the mask cache and the GPU upload
+    /// cache are keyed on a buffer's size and must carry the window (RENDER §3.8): collided, the second repair would
+    /// be handed the first window's coverage of the graded layer's ink, or its textures of the layers no edit reached.
+    /// On the owner's shape, so a mask stack (layer 1's ink) and unchanged leaves above the edit are both in the
+    /// window: the first window crosses layer 1's ink, the second crosses layer 3's and none of layer 1's.
     func testTwoRepairsOfEqualWindowsInTwoPlacesAreEachTheirOwn() throws {
         try forEachBackend { backend in
-            let s = scene(effect: .hsvShift(Effect.HSVShift(hueDegrees: 40)))
-            s.edit(s.active) { _ in [] }
-            let left = VectorElement.stroke(stroke(from: CGPoint(x: 40, y: 50), to: CGPoint(x: 120, y: 70)))
-            let right = VectorElement.stroke(stroke(from: CGPoint(x: 340, y: 230), to: CGPoint(x: 420, y: 250)))
-            s.edit(s.active) { _ in [left, right] }
-            var recipe = try XCTUnwrap(s.over())
+            let owner = try ownersShape()
+            let s = owner.scene
+            let left = VectorElement.stroke(stroke(from: CGPoint(x: 40, y: 95), to: CGPoint(x: 120, y: 105)))
+            let right = VectorElement.stroke(stroke(from: CGPoint(x: 300, y: 215), to: CGPoint(x: 380, y: 225)))
+            s.edit(0) { $0 + [left, right] }
+            var recipe = try XCTUnwrap(owner.recipe())
+            XCTAssertFalse(recipe.maskStacks.isEmpty, "PREMISE: the graded layer's ink is a mask stack")
             var pictures = try XCTUnwrap(recipe.compositeBands())
             var cores: [CGRect] = []
             for gone in [left.id, right.id] {
-                // No layer holds its picture, so the unchanged layer is walked into each window and memoized
-                // under the window's key — where a size-only key would hand the second window the first's band.
+                // No layer holds its picture, so each unchanged layer is walked into each window — uploaded and
+                // masked under the window's key, where a size-only key would hand the second window the first's.
                 VectorRenderCache.removeAll()
-                s.edit(s.active) { $0.filter { $0.id != gone } }
-                let next = try XCTUnwrap(s.over())
+                s.edit(0) { $0.filter { $0.id != gone } }
+                let next = try XCTUnwrap(owner.recipe())
                 if case .repair(let core, _) = LivePairRepair.plan(band: 0, of: next, held: LivePairRepair.Basis(recipe)) {
                     cores.append(core)
                 }
@@ -287,6 +304,30 @@ final class LivePairRepairLogicTests: XCTestCase {
             XCTAssertEqual(cores.first?.size, cores.last?.size, "PREMISE: equal windows")
             XCTAssertNotEqual(cores.first?.origin, cores.last?.origin, "PREMISE: in two places")
         }
+    }
+
+    /// **A window is never served the whole flatten of a cel at the window's size** — `PixelOps.RasterizeKey.window`.
+    /// A repair walks an unchanged raster cel into its window; the same cel flattened whole into a buffer of that size
+    /// (a thumbnail, a timeline tile) is memoized, and a key holding only the size would hand the window that
+    /// squeezed picture instead of its band.
+    func testAWindowIsNeverServedTheWholeFlattenOfItsSize() throws {
+        let cel = Cel(id: UUID(), startFrame: 0, frameCount: 1, raster: .empty(size: canvas))
+        cel.raster.beginStroke()
+        for x in stride(from: CGFloat(30), to: canvas.width - 20, by: 40) {
+            cel.raster.stampCircle(at: CGPoint(x: x, y: 40 + x / 2), radius: 14, color: .red, alpha: 1, hardness: 1)
+        }
+        cel.raster.endStroke()
+        let frozen = PixelOps.FrozenCel(cel: cel, derived: nil, quality: .full)
+        let rows = CGSize(width: canvas.width, height: 80), top: CGFloat = 160
+        let whole = try XCTUnwrap(PixelOps.rasterize(frozen, canvasSize: canvas, quality: .full)?.cgImage)
+        XCTAssertNotNil(PixelOps.rasterize(frozen, canvasSize: rows, quality: .full), "PREMISE: a flatten the band's size")
+        let band = PixelOps.rasterize(frozen, canvasSize: rows, quality: .full,
+                                      window: StripWindow(frameSize: canvas, origin: CGPoint(x: 0, y: top)))
+        let expected = try bytes(whole.cropping(to: CGRect(origin: CGPoint(x: 0, y: top), size: rows)))
+        let mine = try bytes(band?.cgImage)
+        XCTAssertLessThanOrEqual(maxDelta(mine, expected), 2, "the window is the cel's rows \(Int(top))–\(Int(top + rows.height))")
+        XCTAssertNotEqual(expected, try bytes(PixelOps.rasterize(frozen, canvasSize: rows, quality: .full)?.cgImage),
+                          "PREMISE: the band and the squeezed whole differ")
     }
 
     /// **The cel a repair changed is walked over its window, not made a whole picture** — a whole picture of it is
