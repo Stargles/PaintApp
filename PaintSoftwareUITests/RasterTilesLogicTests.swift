@@ -150,21 +150,31 @@ final class RasterTilesLogicTests: XCTestCase {
 
     func testAPictureLetGoIsTilesWithBlankAndOneColourCellsAsDirectoryEntries() throws {
         let (residency, budget) = owner()
-        // 4096² (256 cells): one cell painted with detail, the rest blank.
-        let raster = try cel(4096, 4096, colour: nil, spot: CGRect(x: 1000, y: 1000, width: 17, height: 9), using: residency)
+        // 2048² (64 cells): one cell painted with detail, the rest blank.
+        let raster = try cel(2048, 2048, colour: nil, spot: CGRect(x: 1000, y: 1000, width: 17, height: 9), using: residency)
         let version = try XCTUnwrap(raster.versionWithTiles())
         let original = try bytes(version)
         XCTAssertTrue(version.releaseResidentPixels())
         XCTAssertNil(version.nativeLease)
-        XCTAssertEqual(budget.entryBytes, tileBytes, "one painted cell is the only tile that costs memory")
-        XCTAssertEqual(residency.tileStore.tileCount, 256, "every cell is in the store's directory")
+        XCTAssertEqual(residency.usage.pixelBytes, 0, "the picture is gone from memory")
+        XCTAssertEqual(residency.tileStore.counters.diskWrites, 1, "one painted cell is the only tile written")
+        XCTAssertEqual(budget.entryBytes, 0, "an evicted picture's tiles are asked onto disk, not kept in memory")
+        XCTAssertEqual(residency.tileStore.tileCount, 64, "every cell is in the store's directory")
         XCTAssertEqual(try bytes(version), original, "the picture assembles back byte for byte")
     }
 
     func testTilesWrittenToDiskComeBackForUndo() throws {
         // A budget of two tiles: the undo step's tiles are written out as they are stored.
         let (residency, budget) = owner(tileBudget: 2 * 256 * 256 * 4)
-        let raster = try cel(1024, 1024, using: residency)
+        // A gradient, so the replaced tiles are pixels (a one-colour tile is a directory entry and never a file).
+        let size = CGSize(width: 1024, height: 1024)
+        let graded = try RasterSource.render(size: size, using: residency) { context in
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                      colors: [UIColor.red.cgColor, UIColor.yellow.cgColor] as CFArray, locations: [0, 1])!
+            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1024, y: 1024), options: [])
+            return true
+        }.get()
+        let raster = RasterLayerTexture(size: size, source: graded, strokeCount: 1, residency: residency)
         let original = try bytes(raster.snapshot())
         var edits: [RasterTileEdit] = []
         for index in 0..<4 { edits.append(try paint(raster, CGRect(x: index * 256 + 5, y: 5, width: 20, height: 20))) }
