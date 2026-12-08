@@ -91,55 +91,90 @@ final class VectorLeafTilesLogicTests: XCTestCase {
 
     // MARK: - Exact
 
+    /// The revision a fresh picture of `canvas` is cut under, and the stamp of each of its tiles (its version).
+    private static func revision(of canvas: VectorCanvas) -> VectorLeafTiles.Revision {
+        VectorLeafTiles.Revision(canvas: canvas.residencyID, quality: .full, suppressed: [],
+                                 width: Int(size.width), height: Int(size.height))
+    }
+
+    /// Holds every tile of `canvas`'s picture but `missing`, each the crop of one whole walk in the tile's byte layout —
+    /// what `scheduleLeafTileWrites` cuts for a shown cel.
+    private func seed(_ canvas: VectorCanvas, missing: Set<[Int]>) throws {
+        let whole = try XCTUnwrap(VectorCanvas(size: Self.size, elements: canvas.elements).render()?.cgImage)
+        let revision = Self.revision(of: canvas)
+        for row in 0..<revision.rows {
+            for column in 0..<revision.columns where !missing.contains([column, row]) {
+                let rect = revision.rect(column: column, row: row)
+                let crop = try XCTUnwrap(whole.cropping(to: CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)))
+                var bytes = [UInt8](repeating: 0, count: rect.byteCount)
+                let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                bytes.withUnsafeMutableBytes { out in
+                    let cg = CGContext(data: out.baseAddress, width: rect.width, height: rect.height, bitsPerComponent: 8,
+                                       bytesPerRow: rect.width * 4, space: PixelOps.sRGBColorSpace, bitmapInfo: info)
+                    cg?.setBlendMode(.copy)
+                    cg?.draw(crop, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
+                }
+                VectorLeafTiles.shared.write(try XCTUnwrap(Tile(width: rect.width, height: rect.height, bytes: bytes)),
+                                             revision, stamp: canvas.version, column: column, row: row)
+            }
+        }
+    }
+
     /// **A tile walk is the whole walk, byte for byte** — §2.3's claim, made exact rather than "within two channel
-    /// steps": every tile is walked on its own (nothing is cut from a picture), and the band assembled from them is
-    /// the layer picture of one whole walk.
+    /// steps": a held cel missing its centre tile — the one every interior edge, the fill and the multiply run cross —
+    /// walks that tile on its own into a patch at its own pixels, and the frame read through the tiles is the layer
+    /// picture of one whole walk.
     ///
-    /// Mutations that redden it: `tileWalkSlack` 0 with `paintedBounds(of:)` shrunk by a point (a stroke skipped in a
-    /// tile it paints); `walkTile` without `cg.clip` (a neighbour's dabs leak in); the tile's context moved by a
-    /// fraction of a pixel.
+    /// Mutations that redden it: `walkTiles` without its margin (a dab straddling the tile's edge drawn cut, two
+    /// channel steps off); without `cg.clip` (a neighbour's dabs leak in); the patch moved by a fraction of a pixel.
     func testATileWalkIsTheWholeWalkByteForByte() throws {
         let whole = try rgba(VectorCanvas(size: Self.size, elements: Self.elements()).render())
-        let cold = VectorCanvas(size: Self.size, elements: Self.elements())
-        let frozen = cold.freeze(quality: .full)
-        XCTAssertFalse(frozen.hasStandingPicture, "PREMISE: nothing to cut the tiles from")
+        let held = VectorCanvas(size: Self.size, elements: Self.elements())
+        try seed(held, missing: [[1, 1]])
+        let frozen = held.freeze(quality: .full)
+        XCTAssertFalse(frozen.hasStandingPicture, "PREMISE: nothing to cut the missing tile from")
         let before = VectorLeafTiles.shared.tileWalks
-        let tiled = try drawnInBands(frozen, bandHeight: 100)
-        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 9, "every tile of the 3x3 grid is walked once")
+        let tiled = try drawnInBands(frozen, bandHeight: Int(Self.size.height))
+        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 1, "the missing tile is walked, and only it")
         XCTAssertEqual(tiled.count, whole.count)
         let differing = stride(from: 0, to: whole.count, by: 4).filter { tiled[$0..<$0 + 4] != whole[$0..<$0 + 4] }.count
-        XCTAssertEqual(differing, 0, "tiled bands must be the whole walk byte for byte: \(differing) pixels differ")
+        XCTAssertEqual(differing, 0, "the tiled frame must be the whole walk byte for byte: \(differing) pixels differ")
     }
 
-    /// **A revision's tiles are walked once**: six bands touch each tile row two or three times, and a second pass
-    /// over the frame walks nothing — the store answers (§2.3: "never walking a cel revision twice").
+    /// **A revision's tiles are walked once, and a cold band is not walked tile by tile**: the two tiles a held cel is
+    /// missing are walked by the first read, and a second pass in other bands walks nothing — the store answers
+    /// (§2.3: "never walking a cel revision twice"). A new revision holds no tile, so its bands are walked as before
+    /// tiles (walking them tile by tile costs 4–5 band walks: `VectorCanvas.walkTiles`).
     ///
-    /// Mutation that reddens it: `VectorLeafTiles.tile` not storing what it walked (the rebuild handed `nil`).
+    /// Mutations that redden it: `VectorLeafTiles.tile` not storing what it walked (the rebuild handed `nil`); the
+    /// quarter rule in `drawLeafTiles` dropped (the new revision's nine tiles walked).
     func testATileIsWalkedOncePerRevision() throws {
         let canvas = VectorCanvas(size: Self.size, elements: Self.elements())
-        let frozen = canvas.freeze(quality: .full)
+        try seed(canvas, missing: [[1, 1], [2, 2]])
         let before = VectorLeafTiles.shared.tileWalks
-        let first = try drawnInBands(frozen, bandHeight: 90)
-        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 9, "each tile walked once across six bands")
+        let first = try drawnInBands(canvas.freeze(quality: .full), bandHeight: Int(Self.size.height))
+        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 2, "the two missing tiles walked once")
         let second = try drawnInBands(canvas.freeze(quality: .full), bandHeight: 64)
-        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 9, "a second pass at the same revision walks nothing")
+        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 2, "a second pass at the same revision walks nothing")
         XCTAssertEqual(first, second)
         canvas.addStroke(Self.stroke(CGPoint(x: 10, y: 10), CGPoint(x: 80, y: 60), seed: 9))
-        _ = try drawnInBands(canvas.freeze(quality: .full), bandHeight: 200)
-        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 18, "a new revision is a new set of tiles")
+        let fresh = try drawnInBands(canvas.freeze(quality: .full), bandHeight: 200)
+        XCTAssertEqual(VectorLeafTiles.shared.tileWalks - before, 2, "a revision holding no tile walks its bands, not tiles")
+        XCTAssertEqual(fresh.count, first.count)
     }
 
-    /// **RENDER §3.8's pin, for the leaf memo**: the four interior-and-corner tiles of equal size (256²) hold four
-    /// different pictures, each its own crop of the whole — a store keyed by size would answer the first for all.
+    /// **RENDER §3.8's pin, for the leaf memo**: the four interior-and-corner tiles of equal size (256²) a shown cel is
+    /// cut into hold four different pictures, each its own crop of the whole — a store keyed by size would answer the
+    /// first for all.
     ///
     /// Mutation that reddens it: `Revision.key` dropping the column and row (every 256² tile one key).
     func testEqualSizedTilesNeverAnswerEachOther() throws {
         let canvas = VectorCanvas(size: Self.size, elements: Self.elements())
         let whole = try XCTUnwrap(canvas.render()?.cgImage)
-        let frozen = canvas.freeze(quality: .full)
-        _ = try drawnInBands(frozen, bandHeight: Int(Self.size.height))
-        let revision = VectorLeafTiles.Revision(canvas: canvas.residencyID, quality: .full, suppressed: [],
-                                                width: Int(Self.size.width), height: Int(Self.size.height))
+        let shown = VectorRenderCache.DisplayPin(canvas)
+        defer { withExtendedLifetime(shown) {} }
+        try waitForTiles(canvas, "after it was shown")
+        let revision = Self.revision(of: canvas)
         var seen: [[UInt8]] = []
         for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             let content = try XCTUnwrap(VectorLeafTiles.shared.tile(revision, stamp: canvas.version, column: column,
@@ -253,6 +288,74 @@ final class VectorLeafTilesLogicTests: XCTestCase {
         XCTAssertEqual(WalkProbe.walks, 0, "the repaired revision was walked again")
         XCTAssertEqual(back, try rgba(VectorCanvas(size: Self.size, elements: canvas.elements).render()),
                        "the assembled picture is not a cold walk of the list")
+    }
+
+    // MARK: - Bench
+
+    /// **What a cold draw costs through the tiles against one whole walk** — a 5000² cel of 2,000 strokes, drawn whole
+    /// and as sixteen bands (a striped composite's reads), alternating tiles off and on three times in one process so
+    /// the Mac's load hits both alike. Prints `LEAFBENCH` lines; runs only with `PAINTAPP_LEAFBENCH=1`.
+    func testLeafBenchColdDrawThroughTilesAgainstOneWalk() throws {
+        guard ProcessInfo.processInfo.environment["PAINTAPP_LEAFBENCH"] == "1" else { throw XCTSkip("bench") }
+        let side = 5000
+        let size = CGSize(width: side, height: side)
+        var random = SystemRandomNumberGenerator()
+        let elements: [VectorElement] = (0..<2000).map { index in
+            let a = CGPoint(x: .random(in: 0..<CGFloat(side), using: &random), y: .random(in: 0..<CGFloat(side), using: &random))
+            let b = CGPoint(x: a.x + .random(in: -600...600, using: &random), y: a.y + .random(in: -600...600, using: &random))
+            return .stroke(Self.stroke(a, b, seed: UInt64(index), size: .random(in: 4...24, using: &random)))
+        }
+        func whole(_ frozen: VectorCanvas.Frozen) -> Double {
+            let start = CACurrentMediaTime()
+            _ = UIGraphicsImageRenderer(size: size, format: PixelOps.transparentFormat()).image { context in
+                _ = frozen.draw(into: context.cgContext, frameRect: CGRect(origin: .zero, size: size), quality: .full)
+            }
+            return CACurrentMediaTime() - start
+        }
+        func bands(_ frozen: VectorCanvas.Frozen, _ count: Int = 16) -> Double {
+            let rows = (side + count - 1) / count
+            let start = CACurrentMediaTime()
+            var y = 0
+            while y < side {
+                let height = min(rows, side - y)
+                _ = UIGraphicsImageRenderer(size: CGSize(width: side, height: height), format: PixelOps.transparentFormat()).image { band in
+                    band.cgContext.clip(to: CGRect(x: 0, y: 0, width: side, height: height))
+                    _ = frozen.draw(into: band.cgContext, frameRect: CGRect(x: 0, y: -CGFloat(y), width: size.width, height: size.height),
+                                    quality: .full)
+                }
+                y += height
+            }
+            return CACurrentMediaTime() - start
+        }
+        defer { VectorLeafTiles.drawsThroughTiles = true }
+        // As in the app, a cel's strokes carry their measured footprints (one render), so a band walk skips the
+        // strokes that miss it; the picture itself is let go.
+        func prepared() -> VectorCanvas {
+            let canvas = VectorCanvas(size: size, elements: elements)
+            _ = canvas.render()
+            canvas.dropCachedImage()
+            return canvas
+        }
+        for round in 0..<3 {
+            for tiles in [false, true] {
+                VectorLeafTiles.drawsThroughTiles = tiles
+                VectorLeafTiles.shared.removeAll()
+                let first = prepared()
+                VectorLeafTiles.shared.removeAll()
+                let cold = whole(first.freeze(quality: .full))
+                let walks = VectorLeafTiles.shared.tileWalks
+                VectorLeafTiles.shared.removeAll()
+                let half = prepared()
+                VectorLeafTiles.shared.removeAll()
+                let halves = bands(half.freeze(quality: .full), 2)
+                let canvas = prepared()
+                VectorLeafTiles.shared.removeAll()
+                let striped = bands(canvas.freeze(quality: .full))
+                let again = bands(canvas.freeze(quality: .full))
+                print(String(format: "LEAFBENCH round %d tiles %@ whole-cold %.3f s (tile walks %d) 2-bands-cold %.3f s 16-bands-cold %.3f s 16-bands-again %.3f s",
+                             round, tiles ? "on " : "off", cold, walks, halves, striped, again))
+            }
+        }
     }
 }
 
