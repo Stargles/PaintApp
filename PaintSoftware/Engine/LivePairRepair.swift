@@ -26,7 +26,7 @@ nonisolated enum LivePairRepair {
         let paper: RenderBackground?
         let quality: RenderQuality
         let frame: Int
-        let masked: Bool
+        let maskStacks: [MaskSource: [RenderNode]]
         let leaves: [Leaf?]
 
         struct Leaf {
@@ -41,7 +41,7 @@ nonisolated enum LivePairRepair {
             paper = recipe.paper
             quality = recipe.quality
             frame = recipe.frame
-            masked = !recipe.maskStacks.isEmpty
+            maskStacks = recipe.maskStacks
             leaves = recipe.leaves.map { leaf in
                 leaf.map { leaf in
                     guard case .cel(let cel)? = leaf.content, cel.derived == nil, cel.display == nil,
@@ -69,26 +69,28 @@ nonisolated enum LivePairRepair {
         case composite
     }
 
-    /// **Band `index` of `recipe` against the band held.** Same band tree, size, paper, quality and frame, and
-    /// no mask stacks (a mask reads a layer from outside its band) — or the band is composited whole. A leaf
-    /// whose identity (`LeafSnapshot.version`) is unchanged reads as before; a changed one must be drawn plainly
-    /// by its own node (`FrameTileKeys.plainlyDrawnLeaves`) and show its vector tier alone, both times.
+    /// **Band `index` of `recipe` against the band held.** Same band tree, mask stacks, size, paper, quality and
+    /// frame — or the band is composited whole. A leaf whose identity (`LeafSnapshot.version`) is unchanged reads as
+    /// before; a changed one must be drawn plainly by its own node (`FrameTileKeys.plainlyDrawnLeaves`), read by no
+    /// mask (a mask carries a layer's ink across the frame, the owner's HSV vector layer graded through its own ink),
+    /// and show its vector tier alone, both times. Every leaf a mask reads must be unchanged, so every mask is.
     static func plan(band index: Int, of recipe: SandwichRecipe, held: Basis) -> Plan {
         guard recipe.bands.indices.contains(index), held.bands.count == recipe.bands.count,
-              held.bands[index] == recipe.bands[index], !held.masked, recipe.maskStacks.isEmpty,
+              held.bands[index] == recipe.bands[index], held.maskStacks == recipe.maskStacks,
               held.canvasSize == recipe.canvasSize, held.paper == recipe.paper, held.quality == recipe.quality,
               held.frame == recipe.frame, held.leaves.count == recipe.leaves.count else { return .composite }
         let band = recipe.bandRecipe(index)
         let plain = FrameTileKeys.plainlyDrawnLeaves(band)
+        let masked = Set(recipe.maskStacks.values.flatMap(\.leafLayerIndices))
         var changed = CGRect.null
-        for leaf in Set(recipe.bands[index].leafLayerIndices) {
+        for leaf in Set(recipe.bands[index].leafLayerIndices).union(masked) {
             switch (held.leaves[leaf], recipe.leaves[leaf]) {
             case (nil, nil):
                 continue
             case let (before?, after?) where before.version == after.version:
                 continue
             case let (before?, after?):
-                guard plain.contains(leaf), let older = before.ink, case .cel(let cel)? = after.content
+                guard plain.contains(leaf), !masked.contains(leaf), let older = before.ink, case .cel(let cel)? = after.content
                 else { return .composite }
                 switch cel.changedExtent(since: older, inFrameOf: recipe.canvasSize) {
                 case .nothing: continue

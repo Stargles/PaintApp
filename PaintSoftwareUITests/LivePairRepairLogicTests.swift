@@ -84,6 +84,10 @@ final class LivePairRepairLogicTests: XCTestCase {
         try XCTUnwrap(FrameBakeStore.bgraBytes(try XCTUnwrap(image, file: file, line: line)), file: file, line: line).bytes
     }
 
+    private func maxDelta(_ a: [UInt8], _ b: [UInt8]) -> Int {
+        a.count == b.count ? zip(a, b).map { abs(Int($0) - Int($1)) }.max() ?? 0 : 255
+    }
+
     private func forEachBackend(_ body: (CompositorBackend) throws -> Void) rethrows {
         for backend in [CompositorBackend.coreGraphics, .metal] {
             Compositor.backend = backend
@@ -154,6 +158,42 @@ final class LivePairRepairLogicTests: XCTestCase {
             let whole = try XCTUnwrap(new.compositeBands())
             XCTAssertEqual(try bytes(repaired[0]), try bytes(whole[0]), "\(backend): the repair is the whole picture")
             XCTAssertNotEqual(try bytes(pictures[0]), try bytes(whole[0]), "PREMISE: the Undo changed the picture")
+        }
+    }
+
+    /// **The owner's scene shape: the drawing at the bottom of a folder, a vector layer graded by its own HSV Shift
+    /// above it, scribbles above that** (`UITestSeeds.seedHideSceneIfRequested`, the Test1 shape `UndoAtRestUITests`
+    /// times). An Undo of the drawing's last stroke repairs the one picture, byte for byte.
+    func testTheOwnersSceneShapeRepairsAnUndoUnderAGradedVectorLayer() throws {
+        try forEachBackend { backend in
+            let manager = CanvasFixture.manager(layerCount: 0)
+            manager.canvasSize = canvas
+            let folder = try XCTUnwrap(manager.addFolder(name: "Folder"))
+            for _ in 0..<4 { XCTAssertTrue(manager.addVectorLayer()) }
+            for index in 0..<4 {
+                manager.layers[index].parentFolderID = folder
+                let y = CGFloat(40 + 60 * index)
+                manager.layers[index].cels[0].vector?.addStroke(stroke(from: CGPoint(x: 20, y: y), to: CGPoint(x: 400, y: y + 10),
+                                                                        width: 30, hue: CGFloat(index) / 4))
+            }
+            manager.layers[1].effect = .hsvShift(Effect.HSVShift(hueDegrees: 180))
+            manager.currentLayerIndex = 0
+            let s = Scene(manager: manager)
+            s.canvas(0).addStroke(stroke(from: CGPoint(x: 100, y: 200), to: CGPoint(x: 160, y: 230)))
+            let tree = manager.renderTree(atFrame: 0)
+            let hidden = manager.leavesLeftOutOfThePicture(run: manager.liveHostRun(tree: tree))
+            let old = try XCTUnwrap(manager.makeSandwichRecipe(atFrame: 0, over: hidden))
+            let pictures = try XCTUnwrap(old.compositeBands())
+            s.edit(0) { Array($0.dropLast()) }
+            let new = try XCTUnwrap(manager.makeSandwichRecipe(atFrame: 0, over: hidden))
+            let why = "hidden \(hidden) masks \(old.maskStacks.count) bands equal \(old.bands == new.bands) "
+                + "plain \(FrameTileKeys.plainlyDrawnLeaves(new.bandRecipe(0)).sorted()) leaves \(new.bands[0].leafLayerIndices)"
+            guard case .repair = LivePairRepair.plan(band: 0, of: new, held: LivePairRepair.Basis(old)) else {
+                return XCTFail("\(backend): repaired, not \(LivePairRepair.plan(band: 0, of: new, held: LivePairRepair.Basis(old))): \(why)")
+            }
+            let repaired = try XCTUnwrap(new.compositeBands(repairing: held(old, pictures)))
+            let whole = try bytes(try XCTUnwrap(new.compositeBands())[0]), mine = try bytes(repaired[0])
+            XCTAssertEqual(mine, whole, "\(backend): the repair is the whole picture (max delta \(maxDelta(mine, whole)))")
         }
     }
 
@@ -236,7 +276,10 @@ final class LivePairRepairLogicTests: XCTestCase {
                 }
                 let repaired = try XCTUnwrap(next.compositeBands(repairing: held(recipe, pictures)))
                 let whole = try XCTUnwrap(next.compositeBands())
-                XCTAssertEqual(try bytes(repaired[0]), try bytes(whole[0]), "\(backend): repair \(cores.count) is whole")
+                // Walked into its window, a cel is within two channel steps of its whole picture's band
+                // (`BakeStripWalkLogicTests`); a band served from another window's entry is another place's pixels.
+                let delta = maxDelta(try bytes(repaired[0]), try bytes(whole[0]))
+                XCTAssertLessThanOrEqual(delta, 2, "\(backend): repair \(cores.count) is the whole picture's, walked")
                 recipe = next
                 pictures = repaired
             }
