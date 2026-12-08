@@ -2279,21 +2279,15 @@ final class StrokeCanvasView: CanvasPlaneView {
             .intersection(CGRect(origin: .zero, size: raster.size))
         guard let dirty, dirty.width >= 1, dirty.height >= 1 else { return true }
         if tool == .eraser, !raster.hasContent { return true }
-        let before: RasterSource
-        let after: RasterSource
-        do {
-            guard let patch = try raster.copiedPatch(in: dirty).get() else { return true }
-            before = patch
-            after = try scratch.preparedPatch(over: before, in: dirty).get()
-            let image = try after.resolveImage().get()
-            try raster.restore(patch: image, at: dirty.origin).get()
-        } catch {
+        let edit: RasterTileEdit
+        switch scratch.land(into: raster, in: dirty) {
+        case .success(let landed): edit = landed
+        case .failure:
             canvasManager?.raise(.drawingSourceUnavailable)
             return false
         }
         raster.setStrokeCount(beforeCount + 1)
-        registerRasterUndo(raster: raster, in: dirty, before: before, after: after,
-                           fromCount: beforeCount, toCount: raster.strokeCount, tool: tool)
+        registerRasterUndo(raster: raster, edit: edit, fromCount: beforeCount, toCount: raster.strokeCount, tool: tool)
         return true
     }
 
@@ -2427,35 +2421,33 @@ final class StrokeCanvasView: CanvasPlaneView {
         onStrokeCancelled?()
     }
 
-    /// Registers one step on the global `CanvasManager.history`, storing only the region the stroke
-    /// touched rather than two whole-canvas images — on a 4000×4000 canvas that used to cost
-    /// ~128 MB per stroke against a 300 MB budget, i.e. two undoable strokes total. Patches replace
-    /// pixels via `.copy` blend, not composite, since undo must be able to remove ink.
+    /// Registers one step on the global `CanvasManager.history`: the tiles the stroke replaced and the tiles it
+    /// wrote (`RasterTileEdit`, VIEWPORT_RENDER §2.4) — priced by the cells it touched, never by the canvas (TODO 6).
+    /// Undo and Redo each prepare a version with those cells written back over a copy-on-write copy of the picture
+    /// (`RasterLayerTexture.version(replacing:with:)`), then land it as metadata.
     ///
-    /// **There is no whole-image fallback, and none is missing.** Both patches are cropped from the
-    /// cel around a rect the scratch always has once a dab has landed, and a stroke with no dirty
-    /// rect drew nothing and has nothing to undo.
+    /// **There is no whole-image fallback, and none is missing.** A stroke with no dirty rect drew nothing and has
+    /// nothing to undo.
     ///
     /// Labelled `.erase` rather than `.brushStroke` while erasing, matching the vector path's own
     /// `registerVectorUndo` — both are the same drag gesture through `BrushStamper`, so the raster
     /// side undoing an erase and reporting "brush stroke" would be exactly the label mismatch
     /// `HistoryActionLabel`'s doc warns a `String` parameter can't catch.
-    private func registerRasterUndo(raster: RasterLayerTexture, in rect: CGRect,
-                                    before: RasterSource, after: RasterSource,
+    private func registerRasterUndo(raster: RasterLayerTexture, edit: RasterTileEdit,
                                     fromCount: Int, toCount: Int, tool: StrokeTool) {
-        let origin = rect.origin
-        var preparedUndo: Result<RasterSource?, RasterResidency.Failure>?
-        var preparedRedo: Result<RasterSource?, RasterResidency.Failure>?
-        canvasManager?.recordUndo(label: tool == .eraser ? .erase : .brushStroke, spillables: [before, after],
+        guard !edit.cells.isEmpty else { return }
+        var preparedUndo: Result<RasterSource, RasterResidency.Failure>?
+        var preparedRedo: Result<RasterSource, RasterResidency.Failure>?
+        canvasManager?.recordUndo(label: tool == .eraser ? .erase : .brushStroke, spillables: edit.kept,
             prepareUndo: { [weak self] in
-                let result = raster.replacingPatch(with: before, at: origin)
+                let result = raster.version(replacing: edit.cells, with: edit.before)
                 preparedUndo = result
                 switch result {
                 case .success: return true
                 case .failure: self?.canvasManager?.raise(.drawingSourceUnavailable); return false
                 }
             }, prepareRedo: { [weak self] in
-                let result = raster.replacingPatch(with: after, at: origin)
+                let result = raster.version(replacing: edit.cells, with: edit.after)
                 preparedRedo = result
                 switch result {
                 case .success: return true

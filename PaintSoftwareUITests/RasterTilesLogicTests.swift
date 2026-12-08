@@ -1,0 +1,189 @@
+import XCTest
+import UIKit
+
+/// **Tiled raster cels** (VIEWPORT_RENDER.md §2.4, step V5): a cel's versions share every 256² tile an edit did not
+/// touch, an undo step keeps the tiles it replaced and wrote (TODO 6: priced by the damage, never the canvas), Undo
+/// and Redo write those tiles back over a copy of the picture, and a picture let go of becomes tiles in the store —
+/// blank and one-colour cells as directory entries — and comes back byte for byte.
+final class RasterTilesLogicTests: XCTestCase {
+
+    private let side = Tile.side
+    private var tileBytes: Int { side * side * 4 }
+
+    /// A residency whose tiles are charged in a budget of the test's own, spilled synchronously.
+    private func owner(tileBudget bytes: Int = 1 << 30) -> (residency: RasterResidency, budget: MemoryBudget) {
+        let budget = MemoryBudget(totalBytes: bytes)
+        budget.spiller = { $0() }
+        return (RasterResidency(budgetBytes: 1 << 32, makeRoom: { _ in true }, tileBudget: budget), budget)
+    }
+
+    /// A `width × height` cel painted `colour` everywhere, `spot` painted blue.
+    private func cel(_ width: Int, _ height: Int, colour: UIColor? = .red, spot: CGRect? = nil,
+                     using residency: RasterResidency) throws -> RasterLayerTexture {
+        let size = CGSize(width: width, height: height)
+        let source = try RasterSource.render(size: size, using: residency) { context in
+            if let colour { context.setFillColor(colour.cgColor); context.fill(CGRect(origin: .zero, size: size)) }
+            if let spot { context.setFillColor(UIColor.blue.cgColor); context.fill(spot) }
+            return true
+        }.get()
+        return RasterLayerTexture(size: size, source: source, strokeCount: 1, residency: residency)
+    }
+
+    private func bytes(_ version: RasterSource?) throws -> [UInt8] {
+        let version = try XCTUnwrap(version)
+        let image = try XCTUnwrap(version.resolveImage().get().cgImage)
+        return try XCTUnwrap(CoreGraphicsCompositor.premultipliedBytes(image, width: image.width, height: image.height))
+    }
+
+    /// Paints a green square at `rect` through the stroke's landing seam.
+    private func paint(_ raster: RasterLayerTexture, _ rect: CGRect) throws -> RasterTileEdit {
+        try raster.write(in: rect) { context in
+            context.setFillColor(UIColor.green.cgColor)
+            context.fill(rect)
+        }.get()
+    }
+
+    // MARK: - An edit replaces only the tiles it touches
+
+    func testAnEditsNewVersionSharesEveryTileItDidNotTouch() throws {
+        let (residency, _) = owner()
+        let raster = try cel(1024, 1024, using: residency)
+        let first = try XCTUnwrap(raster.versionWithTiles()?.tileGrid)
+        let edit = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
+        XCTAssertEqual(edit.cells, [5], "(300, 300) is column 1, row 1 of a 4×4 grid")
+        let second = try XCTUnwrap(raster.versionWithTiles()?.tileGrid)
+        for index in first.cells.indices where index != 5 {
+            XCTAssertTrue(first[index] === second[index], "cell \(index) is the same tile in both versions")
+        }
+        XCTAssertFalse(first[5] === second[5], "the touched cell is a new tile")
+        XCTAssertTrue(edit.before[0] === first[5])
+        XCTAssertTrue(edit.after[0] === second[5])
+        XCTAssertTrue(try XCTUnwrap(edit.before[0]).isStored, "the replaced tile left the picture it borrowed for the store")
+        // A third edit elsewhere keeps the second's tiles too: sharing carries across versions.
+        _ = try paint(raster, CGRect(x: 900, y: 10, width: 4, height: 4))
+        let third = try XCTUnwrap(raster.versionWithTiles()?.tileGrid)
+        XCTAssertTrue(third[5] === second[5])
+    }
+
+    func testAnUndoStepKeepsTheDamageWhateverTheCanvasSize() throws {
+        let (residency, _) = owner()
+        var prices: [Int] = []
+        for side in [1024, 4096] {
+            let raster = try cel(side, side, using: residency)
+            let edit = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
+            XCTAssertEqual(edit.kept.count, 2, "the tile before and the tile after")
+            prices.append(edit.kept.reduce(0) { $0 + $1.spillableBytes })
+        }
+        XCTAssertEqual(prices, [2 * tileBytes, 2 * tileBytes], "a step's bytes follow its damage, not the canvas")
+    }
+
+    // MARK: - Undo and Redo write tiles back
+
+    func testUndoAndRedoAreTileWritesOverACopyAndRestoreTheExactPixels() throws {
+        let (residency, _) = owner()
+        let raster = try cel(700, 600, spot: CGRect(x: 10, y: 10, width: 50, height: 50), using: residency)
+        let original = try bytes(raster.snapshot())
+        // Across a cell edge and the ragged last column, so every cell shape is written back.
+        let edit = try paint(raster, CGRect(x: 240, y: 200, width: 450, height: 120))
+        let painted = try bytes(raster.snapshot())
+        XCTAssertNotEqual(painted, original, "PREMISE: the edit changed pixels")
+        let undone = try raster.version(replacing: edit.cells, with: edit.before).get()
+        raster.reset(toSource: undone, strokeCount: 1)
+        XCTAssertEqual(try bytes(raster.snapshot()), original, "Undo is the picture before, byte for byte")
+        let redone = try raster.version(replacing: edit.cells, with: edit.after).get()
+        raster.reset(toSource: redone, strokeCount: 2)
+        XCTAssertEqual(try bytes(raster.snapshot()), painted, "Redo is the picture after, byte for byte")
+        let cells = try XCTUnwrap(redone.tileGrid)
+        let untouched = try XCTUnwrap(undone.tileGrid)
+        for index in cells.cells.indices where !edit.cells.contains(index) {
+            XCTAssertTrue(cells[index] === untouched[index], "Undo and Redo share every cell the edit did not touch")
+        }
+    }
+
+    func testABlankCelsFirstEditKeepsBlankCellsAsNothing() throws {
+        let (residency, _) = owner()
+        let raster = RasterLayerTexture(size: CGSize(width: 1024, height: 1024), residency: residency)
+        let edit = try paint(raster, CGRect(x: 10, y: 10, width: 20, height: 20))
+        XCTAssertEqual(edit.cells, [0])
+        XCTAssertNil(edit.before[0], "a blank cell has no tile")
+        let grid = try XCTUnwrap(raster.versionWithTiles()?.tileGrid)
+        XCTAssertEqual(grid.cells.compactMap { $0 }.count, 1, "only the painted cell holds a tile")
+        let undone = try raster.version(replacing: edit.cells, with: edit.before).get()
+        XCTAssertEqual(Set(try bytes(undone)), [0], "Undo of the first stroke is blank paper")
+    }
+
+    // MARK: - A whole-picture edit shares what it left alone
+
+    func testAWholePictureEditKeepsOnlyTheCellsItChangedAndTheOldVersionLetsItsPictureGo() throws {
+        let (residency, _) = owner()
+        let before = try cel(1024, 1024, spot: CGRect(x: 10, y: 10, width: 5, height: 5), using: residency)
+        let oldVersion = try XCTUnwrap(before.versionWithTiles())
+        let oldBytes = try bytes(oldVersion)
+        // A fill-like flatten: the whole picture drawn again, one cell changed.
+        let redrawn = try RasterSource.render(size: before.size, using: residency) { context in
+            context.setFillColor(UIColor.red.cgColor); context.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
+            context.setFillColor(UIColor.blue.cgColor); context.fill(CGRect(x: 10, y: 10, width: 5, height: 5))
+            context.setFillColor(UIColor.green.cgColor); context.fill(CGRect(x: 600, y: 600, width: 30, height: 30))
+            return true
+        }.get()
+        redrawn.sharingCells(with: oldVersion)
+        let after = RasterLayerTexture(size: before.size, source: redrawn, strokeCount: 1, residency: residency)
+        let kept = RasterUndoCost.kept(from: RasterUndoCost.sources(rasters: [before]),
+                                       to: RasterUndoCost.sources(rasters: [after]))
+        XCTAssertEqual(kept.count, 2, "cell 10's tile before and after — the other fifteen are shared")
+        XCTAssertEqual(kept.reduce(0) { $0 + $1.spillableBytes }, 2 * tileBytes)
+        XCTAssertNil(oldVersion.nativeLease, "the version the step took off the cel let its picture go")
+        XCTAssertEqual(try bytes(oldVersion), oldBytes, "and assembles back from its tiles byte for byte")
+    }
+
+    func testAVersionSharingNothingIsKeptWholeAndCopiesNothingOnThePress() throws {
+        let (residency, budget) = owner()
+        let deleted = try cel(512, 512, using: residency)
+        let charged = budget.entryBytes
+        let kept = RasterUndoCost.kept(from: RasterUndoCost.sources(rasters: [deleted]), to: [:])
+        XCTAssertEqual(kept.count, 1, "a deleted layer's version is the step's whole")
+        XCTAssertTrue(kept.first is RasterSource)
+        XCTAssertEqual(budget.entryBytes, charged, "nothing was copied into the store on the press")
+    }
+
+    // MARK: - Letting a picture go, and getting it back
+
+    func testAPictureLetGoIsTilesWithBlankAndOneColourCellsAsDirectoryEntries() throws {
+        let (residency, budget) = owner()
+        // 4096² (256 cells): one cell painted with detail, the rest blank.
+        let raster = try cel(4096, 4096, colour: nil, spot: CGRect(x: 1000, y: 1000, width: 17, height: 9), using: residency)
+        let version = try XCTUnwrap(raster.versionWithTiles())
+        let original = try bytes(version)
+        XCTAssertTrue(version.releaseResidentPixels())
+        XCTAssertNil(version.nativeLease)
+        XCTAssertEqual(budget.entryBytes, tileBytes, "one painted cell is the only tile that costs memory")
+        XCTAssertEqual(residency.tileStore.tileCount, 256, "every cell is in the store's directory")
+        XCTAssertEqual(try bytes(version), original, "the picture assembles back byte for byte")
+    }
+
+    func testTilesWrittenToDiskComeBackForUndo() throws {
+        // A budget of two tiles: the undo step's tiles are written out as they are stored.
+        let (residency, budget) = owner(tileBudget: 2 * 256 * 256 * 4)
+        let raster = try cel(1024, 1024, using: residency)
+        let original = try bytes(raster.snapshot())
+        var edits: [RasterTileEdit] = []
+        for index in 0..<4 { edits.append(try paint(raster, CGRect(x: index * 256 + 5, y: 5, width: 20, height: 20))) }
+        for edit in edits { edit.kept.forEach { _ = $0.spill() } }
+        XCTAssertLessThanOrEqual(budget.entryBytes, 2 * tileBytes, "PREMISE: the tiles are on disk, not in memory")
+        XCTAssertGreaterThan(residency.tileStore.counters.diskWrites, 0, "PREMISE: tiles were written")
+        for edit in edits.reversed() {
+            raster.reset(toSource: try raster.version(replacing: edit.cells, with: edit.before).get(), strokeCount: 1)
+        }
+        XCTAssertGreaterThan(residency.tileStore.counters.diskReads, 0, "Undo read its tiles back")
+        XCTAssertEqual(try bytes(raster.snapshot()), original)
+    }
+
+    func testTheSavedPictureOfATiledVersionIsTheSameFile() throws {
+        let (residency, _) = owner()
+        let raster = try cel(700, 300, spot: CGRect(x: 280, y: 20, width: 100, height: 200), using: residency)
+        let version = try XCTUnwrap(raster.versionWithTiles())
+        let saved = try version.portablePNGData().get()
+        XCTAssertTrue(version.giveUpPicture())
+        XCTAssertEqual(try version.portablePNGData().get(), saved, "the PNG a save writes is unchanged by tiling")
+    }
+}

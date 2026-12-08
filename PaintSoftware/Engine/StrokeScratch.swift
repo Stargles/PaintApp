@@ -630,22 +630,26 @@ nonisolated final class StrokeScratch: DabTarget {
     ///   statement for the eraser — see the type comment for why one punch of the sum is not the sum
     ///   of the punches.
     /// - `.replacing` is a display-only native geometry snapshot and has no raster commit.
-    /// Prepare both undo pictures before the live tier changes. The final picture is drawn directly
-    /// into owned storage; the live write is one admitted copy and cannot leave a half-stroke.
-    func preparedPatch(over before: RasterSource, in rect: CGRect) -> Result<RasterSource, RasterResidency.Failure> {
+    ///
+    /// Answers what changed, tile by tile — the cells the stroke touched, the tiles there before (the step keeps
+    /// them) and after (`RasterLayerTexture.write`). The draw runs into the cel's own picture clipped to `rect` (the
+    /// stroke's dirty rect): the base, then the window over it in the role's blend, drawn in place.
+    func land(into texture: RasterLayerTexture, in rect: CGRect) -> Result<RasterTileEdit, RasterResidency.Failure> {
         if case .failure(let error) = lastMutationResult { return .failure(error) }
         guard let contents = windowContents else { return .failure(failure ?? .unreadableBacking) }
-        return before.resolveImage().flatMap { base in
-            RasterSource.render(size: rect.size, using: residency) { _ in
-                base.draw(at: .zero)
-                let origin = CGPoint(x: windowRect.minX - rect.minX, y: windowRect.minY - rect.minY)
-                switch role {
-                case .additive: contents.draw(at: origin, blendMode: blendMode, alpha: opacity)
-                case .subtractive: contents.draw(at: origin, blendMode: .destinationOut, alpha: opacity)
-                case .replacing: return false
-                }
-                return true
-            }
+        let blend: CGBlendMode, alpha: CGFloat
+        switch role {
+        case .additive: blend = blendMode; alpha = opacity
+        case .subtractive: blend = .destinationOut; alpha = opacity
+        case .replacing: return .failure(.unreadableBacking)
+        }
+        return texture.write(in: rect) { context in
+            context.saveGState()
+            context.clip(to: rect)
+            UIGraphicsPushContext(context)
+            contents.draw(at: windowRect.origin, blendMode: blend, alpha: alpha)
+            UIGraphicsPopContext()
+            context.restoreGState()
         }
     }
 
@@ -655,12 +659,7 @@ nonisolated final class StrokeScratch: DabTarget {
         if case .replacing = role { return .success(()) }
         guard !windowRect.isNull else { return .success(()) }
         if case .subtractive(let backdrop) = role, backdrop == nil, !texture.hasContent { return .success(()) }
-        return texture.copiedPatch(in: windowRect).flatMap { before in
-            guard let before else { return .success(()) }
-            return preparedPatch(over: before, in: windowRect).flatMap { after in
-                after.resolveImage().flatMap { texture.restore(patch: $0, at: windowRect.origin) }
-            }
-        }
+        return land(into: texture, in: windowRect).map { _ in }
     }
 
     // MARK: - The window
