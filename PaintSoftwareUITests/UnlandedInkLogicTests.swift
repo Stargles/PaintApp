@@ -393,6 +393,76 @@ final class UnlandedInkLogicTests: XCTestCase {
         }
     }
 
+    // MARK: - An Undo of a held stroke (owner, Dec 7)
+
+    /// **The owner's Dec 7 defect: a stroke undone 0.3 s after its lift stayed on screen 1.2 s**, until the bake —
+    /// its held picture was retired by nothing but a base, and a host drawing over the pair's picture has none.
+    /// Operands: the picture of the stroke the Undo took out, and the held set as the canvas then shows it.
+    func testAHeldStrokeIsDrawnOnlyWhileTheDocumentHoldsIt() {
+        let stroke = UUID(), unknown = UUID()
+        var ink = UnlandedInk()
+        ink.hold(Self.heldStroke(id: 1, version: 6, ink: [stroke]))
+        ink.hold(Self.heldStroke(id: 2, version: 7, ink: []))
+        var document: Set<UUID> = [stroke, unknown]
+        XCTAssertEqual(ink.inDocument { document.contains($0) }.pictures.map(\.id), [1, 2], "both drawn at the lift")
+        document.remove(stroke)   // Undo
+        XCTAssertEqual(ink.inDocument { document.contains($0) }.pictures.map(\.id), [2],
+                       "the undone stroke's picture is off the screen in the Undo's own turn; a picture with no known ink stays")
+        XCTAssertEqual(ink.pictures.count, 2, "and is kept, for a Redo")
+        document.insert(stroke)   // Redo
+        XCTAssertEqual(ink.inDocument { document.contains($0) }.pictures.map(\.id), [1, 2], "a Redo shows it again at once")
+    }
+
+    /// **The held ink is the whole change since the pair's picture, so no new picture is made** — a stroke, its
+    /// Undo and its Redo are the held ink alone; anything else needs the pair remade. Operands: the canvas's element
+    /// ids after each edit, against the picture's basis.
+    func testHeldInkIsTheWholeChangeOnlyWhenEveryOtherElementIsThePictures() {
+        let a = UUID(), b = UUID(), s = UUID(), t = UUID(), old = UUID()
+        let basis = UnlandedInk.Basis(canvas: ObjectIdentifier(Self.self), revision: 5, elements: [a, b, old])
+        var ink = UnlandedInk()
+        // A picture the basis already holds (minted after it was committed, landing still to come).
+        ink.hold(Self.heldStroke(id: 1, version: 5, ink: [old]))
+        ink.hold(Self.heldStroke(id: 2, version: 6, ink: [s]))
+        XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old, s], since: basis), "the stroke, held")
+        XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old], since: basis), "its Undo")
+        XCTAssertFalse(ink.isTheWholeChange(to: [a, b], since: basis), "an Undo past the picture needs a new one")
+        XCTAssertFalse(ink.isTheWholeChange(to: [b, a, old, s], since: basis), "a reorder needs a new one")
+        XCTAssertFalse(ink.isTheWholeChange(to: [a, b, old, s, t], since: basis), "ink no picture holds needs a new one")
+        ink.hold(Self.heldStroke(id: 3, version: 7, ink: [t]))
+        XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old, s, t], since: basis), "two strokes, held")
+        XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old, t], since: basis), "the first undone, a stroke after it held")
+        ink.hold(UnlandedInk.Picture(id: 4, version: 8, windowRect: .zero, alpha: 1, replacesBase: true,
+                                     image: UIImage()))
+        XCTAssertFalse(ink.isTheWholeChange(to: [a, b, old, s, t], since: basis),
+                       "an eraser's window is not appended ink: only a new picture shows it")
+    }
+
+    /// **A pair's key moves with the active layer's content; it is still the pair's picture when only that moved.**
+    func testAKeyDiffersOnlyInOneLayersContent() {
+        let size = CGSize(width: 8, height: 8)
+        func version() -> LayerContentVersion {
+            LayerContentVersion(cel: Cel(id: UUID(), startFrame: 0, frameCount: 1, raster: .empty(size: size),
+                                         vector: .empty(size: size)))
+        }
+        let (one, two, three) = (version(), version(), version())
+        func key(_ contents: [LayerContentVersion?], active: Int = 0) -> SandwichKey {
+            SandwichKey(tree: [], activeLayerIndex: active, drawnByHosts: [], contents: contents, renderResolution: .full,
+                        canvasBackgroundColor: .white, isCanvasBackgroundVisible: true)
+        }
+        XCTAssertTrue(key([three, two]).differsOnlyInContent(ofLayer: 0, from: key([one, two])))
+        XCTAssertFalse(key([three, three]).differsOnlyInContent(ofLayer: 0, from: key([one, two])),
+                       "another layer's content moved too")
+        XCTAssertFalse(key([three, two], active: 1).differsOnlyInContent(ofLayer: 0, from: key([one, two])),
+                       "the cut moved too")
+    }
+
+    private static func heldStroke(id: Int, version: Int, ink: [UUID]) -> UnlandedInk.Picture {
+        var picture = UnlandedInk.Picture(id: id, version: version, windowRect: CGRect(x: 0, y: 0, width: 4, height: 4),
+                                          alpha: 1, replacesBase: false, image: UIImage())
+        picture.ink = ink
+        return picture
+    }
+
     // MARK: - Pixel plumbing
 
     /// Small on purpose: these run in the fast tier and the comparison is over every pixel.
