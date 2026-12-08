@@ -39,12 +39,17 @@ file in a commit, rebase last, delete sim 9535BB6E / DerivedData / ~/PaintWork/h
 - A/B probe (HSV bars s): main 11.71 / 10.84 / 17.81; base 5e5bf15a: cold bake never in 300 s (run 1), HSV never in 150 s
   (run 2). Loads mostly > 24 (3×8 cores) → strictly void, but base never settles: not a regression from base.
 
+- FIX Release (bea760b0 + probe, uncommitted, built 13:4x): EffectSwitchSettle GREEN ×2, HSV bars 10.13 / 9.07 s (load
+  5→32, 32→49; idle 72 / 53 %); probe HSV 13.48 / 12.30 s. Bench graded frame (owner's scene): automatic 1.69–2.41 s
+  (9–15 strips, 35–58 chunks), CG 0.71–1.27 s; normal automatic (streamed) 0.23–0.29 s. Main settles 9–18 s when not
+  stalled, so the settle gain is within noise here; main's red is a stall (1 run of 5). NOT YET: playcheck.
+
 ## 6. Gotchas
+- hsv-test.sh writes a RELATIVE log path inside the tree (it cds first): pass absolute paths.
 - Release slot (buildlock) is one machine-wide; waits of 30–60 min behind other workers are normal.
 - `hsv-test.sh` uses ONE simulator; never two jobs at once. Bench/settle need `TEST_RUNNER_` env vars.
 
 ## 7. Next step
-When build-fix-rel.log says EXIT 0: `TEST_RUNNER_PAINTAPP_BAKEBOUND=1 ~/PaintWork/hsv-evidence/hsv-test.sh
-~/PaintWork/PaintApp-dec8-hsvsettle Release ~/PaintWork/hsv-evidence/settle-fix1.log EffectSwitchSettleUITests
-HSVSettleABProbeUITests` (twice), then `TEST_RUNNER_PAINTAPP_BENCH=1 … BakeCostBench/testWhatAGradedFrameOfTheOwnersSceneCosts`,
-then `tools/playcheck.sh 9535BB6E-5315-40E2-B4BE-437527D4F90D -configuration Release`; then section 1's (6).
+`PLAYCHECK_OUT=~/PaintWork/hsv-evidence/playcheck tools/playcheck.sh 9535BB6E-5315-40E2-B4BE-437527D4F90D -configuration Release`
+(log ~/PaintWork/hsv-evidence/playcheck.log); then section 1's (6) minus what is done (PERFORMANCE entry baf61eaf, static
+checks clean).

@@ -3008,8 +3008,11 @@ sweep. "Can build now" below means it can be built in a worktree in parallel; "w
    the frame's destination and reads the leaf's own band (what the strip resolves anyway), so it asks the budget for
    nothing new and composites no row twice; a first design that cut out bands of the ink's rows did both (a refused bake
    with no room, 209 walks against 87–114 on the hide scene) and was replaced. Not covered: a frame that fits in one
-   strip (no cut), an adjustment layer's or a folder's grade (whole input). Settle before → after and the bench's
-   after-figure: see the worker's report (tmp/dec8-hsvsettle).
+   strip (no cut), an adjustment layer's or a folder's grade (whole input). After (MEASURED, same bench, 53–72 % idle):
+   1.7–2.4 s a graded frame under `.automatic`, 0.7–1.3 s on CoreGraphics, 0.23–0.29 s ungraded — INFERRED ~2× on the
+   graded frame (the before-figures were taken at 35–38 % idle). `EffectSwitchSettleUITests` (Release): HSV bars 9.1 and
+   10.1 s after; before, 9.1 s green once and never at 30 s once (a stalled bake, "2-5" held) — the settle on this Mac is
+   within noise when nothing stalls. 5e5bf15a never settled HSV (150 s), so the slow settle is not a regression.
 6. **Tighter invalidation (e).** Nothing to build: 39.1 item 5 — the sweep over-marks on purpose (its tiers 2 and 3)
    and the key makes every over-marked frame a mint and a `contains`.
 
