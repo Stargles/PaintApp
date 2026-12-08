@@ -677,15 +677,17 @@ struct CanvasView: UIViewRepresentable {
                 || (puppetOverlay?.isDragging ?? false)
                 || (textTransformOverlay?.isTurning ?? false) || (shapeOverlay?.isTurning ?? false)
         }
-        /// **Whether a drag that a held finger qualifies takes a finger landing at `time`** — a handle
-        /// drag (`assistedDragIsLive`) or a smart shape following the pen, the three things a finger beside
-        /// the pen means more control of (`ModifierHold`). Not a Move-box drag whose finger came down
-        /// with this one: the two are the canvas's (LASSO_MOVE.md §5.34).
-        private func modifierDragTakesLanding(at time: TimeInterval) -> Bool {
-            if transformOverlay?.landsTogether(at: time) == true || floatingOverlay?.landsTogether(at: time) == true {
-                return false
-            }
-            return assistedDragIsLive || canvasManager.isShapeFollowingFinger
+        /// **Whether a drag that a held finger qualifies takes `landing`** — a handle drag
+        /// (`assistedDragIsLive`) or a smart shape following the pen, the three things a finger beside the
+        /// pen means more control of (`ModifierHold`). Not a finger that came down on the canvas with a
+        /// Move-box drag's own: the two are the canvas's (LASSO_MOVE.md §5.34).
+        private func modifierDragTakesLanding(_ landing: ModifierHold.Landing) -> Bool {
+            let live = assistedDragIsLive || canvasManager.isShapeFollowingFinger
+            guard live else { return false }
+            let together = transformOverlay?.landsTogether(at: landing.time) == true
+                || floatingOverlay?.landsTogether(at: landing.time) == true
+            return ModifierHold.dragTakes(live: live, landsTogether: together,
+                                          onCanvas: together && landing.lands(in: hostView))
         }
 
         /// A pair is about to move the view: a Move-box drag whose finger came down together with another
@@ -5473,7 +5475,7 @@ struct CanvasView: UIViewRepresentable {
             // The drags a held finger qualifies declare themselves to the hold, which tells the shape's
             // snap when a finger joined or lifted (`ModifierHold`).
             let hold = canvasManager.modifierHold
-            hold.register(self) { [weak self] time in self?.modifierDragTakesLanding(at: time) ?? false }
+            hold.register(self) { [weak self] landing in self?.modifierDragTakesLanding(landing) ?? false }
             hold.onTouchesChanged = { [weak self] in self?.refreshShapeConstraint() }
 
             // One-finger press-drag driving the fill tool: press applies the fill, dragging adjusts

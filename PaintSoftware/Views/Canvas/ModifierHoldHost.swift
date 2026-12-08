@@ -33,9 +33,21 @@ final class HoldShieldView: UIView {
     /// UIKit asks the window to choose a hit-tested view when a touch begins; a hover or an
     /// eventless probe falls through.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let event, event.type == .touches, event.timestamp > 0,
-              hold.claimsLanding(at: event.timestamp) else { return nil }
-        return self
+        guard let event, event.type == .touches, event.timestamp > 0 else { return nil }
+        let landing = ModifierHold.Landing(time: event.timestamp) { [weak self] in
+            self?.viewUnder(point, with: event)
+        }
+        return hold.claimsLanding(landing) ? self : nil
+    }
+
+    /// The view a touch at `point` is bound to if the shield lets it through: the window's own hit-test
+    /// of the views beside the shield, front to back.
+    private func viewUnder(_ point: CGPoint, with event: UIEvent) -> UIView? {
+        guard let window = superview else { return nil }
+        for sibling in window.subviews.reversed() where sibling !== self {
+            if let hit = sibling.hitTest(convert(point, to: sibling), with: event) { return hit }
+        }
+        return nil
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {}

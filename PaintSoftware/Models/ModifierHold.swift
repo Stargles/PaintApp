@@ -14,9 +14,13 @@ import UIKit
 /// ones. A touch is therefore never a hold *and* a tap; which one it is is settled at touch-down and
 /// does not change.
 ///
-/// **Unless it came down together with the drag's own** (LASSO_MOVE.md §5.34): a Move-box drag whose
-/// finger landed less than `PrecisionDrag.joinDelay` before this one does not take it, so it is the
-/// second finger of a canvas gesture. That is why a source is asked about the landing's time.
+/// **Unless it came down on the canvas together with the drag's own** (LASSO_MOVE.md §5.34): a Move-box
+/// drag whose finger landed less than `PrecisionDrag.joinDelay` before this one does not take it, so it
+/// is the second finger of a canvas gesture. A finger that comes down together with the drag *off* the
+/// canvas — on the Move bar, a panel, a button — is a hold as it always was: two fingers that move the
+/// view are both on it, and a together-landing on chrome would otherwise press what it landed on. That
+/// is why a source is asked about the landing (`Landing`): its time, and what it would have touched.
+/// `dragTakes(live:landsTogether:onCanvas:)` is that rule.
 ///
 /// ## What a hold does
 ///
@@ -60,27 +64,47 @@ final class ModifierHold {
     /// Told when the count changes, for whoever must re-read it at that moment (the smart shape's snap).
     var onTouchesChanged: (() -> Void)?
 
+    /// A touch landing, as a source is asked about it.
+    struct Landing {
+        /// The touch-down's event timestamp.
+        let time: TimeInterval
+        /// The view the touch would be bound to were it not a hold — asked only by a source that needs
+        /// it, since finding it is a hit-test of the window.
+        let viewUnder: () -> UIView?
+
+        init(time: TimeInterval, viewUnder: @escaping () -> UIView? = { nil }) {
+            self.time = time
+            self.viewUnder = viewUnder
+        }
+
+        /// Whether the touch lands in `view` or anything inside it.
+        func lands(in view: UIView?) -> Bool {
+            guard let view, let under = viewUnder() else { return false }
+            return under.isDescendant(of: view)
+        }
+    }
+
     private struct Source {
         weak var owner: AnyObject?
-        let takesLanding: (TimeInterval) -> Bool
+        let takesLanding: (Landing) -> Bool
     }
     private var sources: [ObjectIdentifier: Source] = [:]
 
     /// Declares a drag that takes a modifier: `takesLanding` answers whether one is under way **right
-    /// now** that takes a touch landing at the time it is handed as its modifier, asked fresh at every
-    /// touch-down. One source per `owner`, which is held weakly and whose source goes with it; a second
-    /// registration replaces the first.
-    func register(_ owner: AnyObject, takesLanding: @escaping (TimeInterval) -> Bool) {
+    /// now** that takes the landing it is handed as its modifier, asked fresh at every touch-down. One
+    /// source per `owner`, which is held weakly and whose source goes with it; a second registration
+    /// replaces the first.
+    func register(_ owner: AnyObject, takesLanding: @escaping (Landing) -> Bool) {
         sources[ObjectIdentifier(owner)] = Source(owner: owner, takesLanding: takesLanding)
     }
 
-    /// Whether a touch landing at `time` is a hold. Asked at hit-test, once per landing touch.
-    func claimsLanding(at time: TimeInterval) -> Bool {
+    /// Whether `landing` is a hold. Asked at hit-test, once per landing touch.
+    func claimsLanding(_ landing: Landing) -> Bool {
         var dragLive = false
         for (key, source) in sources {
             if source.owner == nil {
                 sources.removeValue(forKey: key)
-            } else if source.takesLanding(time) {
+            } else if source.takesLanding(landing) {
                 dragLive = true
             }
         }
@@ -91,6 +115,13 @@ final class ModifierHold {
     /// touch is never a hold, and a stale `dragLive` with the glass empty cannot swallow anything.
     static func claims(dragLive: Bool, touchesDown: Int) -> Bool {
         dragLive && touchesDown >= 1
+    }
+
+    /// Whether a live drag takes a landing as its modifier (LASSO_MOVE.md §5.34): every landing, except
+    /// one that came down together with a Move-box drag's own **on the canvas** — the pair is a canvas
+    /// gesture. Together off the canvas, it is a hold like any other.
+    static func dragTakes(live: Bool, landsTogether: Bool, onCanvas: Bool) -> Bool {
+        live && !(landsTogether && onCanvas)
     }
 
     // MARK: - Counting
