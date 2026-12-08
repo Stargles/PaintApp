@@ -108,6 +108,34 @@ final class Scene3DOrbitBench: XCTestCase {
     }
 
     func testAThreeSecondOrbit() throws {
+        try threeSeconds("orbit", begin: { $0.beginScene3DOrbit() },
+                         tick: { manager, _ in manager.orbitScene3D(by: CGVector(dx: 2, dy: 0.3)) },
+                         end: { $0.endScene3DOrbit() })
+    }
+
+    /// **A5a's roll** (owner, Dec 7: *"two fingers also roll the camera"*): a pair turning 90°/s while it spreads and
+    /// slides, through `navigateScene3D` at 120 Hz — the same gate.
+    func testAThreeSecondTwoFingerRoll() throws {
+        let centre = CGPoint(x: 540, y: 405)
+        try threeSeconds("roll", begin: { $0.beginScene3DNavigation() },
+                         tick: { manager, i in
+                             let t = CGFloat(i) / 120
+                             manager.navigateScene3D(pan: CGVector(dx: 20 * t, dy: -10 * t), scale: 1 + 0.1 * t,
+                                                     turn: .pi / 2 * t, around: centre)
+                         },
+                         end: { $0.endScene3DNavigation() })
+    }
+
+    /// **A5b's dolly zoom** (owner, Dec 7): the rail's control held and moved 40 pt/s, through `dollyZoomScene3D` at
+    /// 120 Hz — the same gate, and nothing published while held.
+    func testAThreeSecondDollyZoom() throws {
+        try threeSeconds("dolly zoom", begin: { $0.beginScene3DDollyZoom() },
+                         tick: { manager, i in manager.dollyZoomScene3D(by: CGFloat(i) / 3) },
+                         end: { $0.endScene3DDollyZoom() })
+    }
+
+    private func threeSeconds(_ name: String, begin: (CanvasManager) -> Void, tick: (CanvasManager, Int) -> Void,
+                              end: (CanvasManager) -> Void) throws {
         let canvas = CGSize(width: 1080, height: 810)
         MainStacks.install()
         let manager = CanvasManager()
@@ -159,17 +187,19 @@ final class Scene3DOrbitBench: XCTestCase {
         MainStacks.lastActivity = CACurrentMediaTime()
         MainStacks.watching = true
         let b0 = CACurrentMediaTime()
-        manager.beginScene3DOrbit()
+        begin(manager)
         let beginMs = (CACurrentMediaTime() - b0) * 1000
         let start = CACurrentMediaTime()
+        var ticks = 0
         while CACurrentMediaTime() - start < 3 {
+            ticks += 1
             let t0 = CACurrentMediaTime()
-            manager.orbitScene3D(by: CGVector(dx: 2, dy: 0.3))      // a finger at 240 pt/s, one report a 120 Hz frame
+            tick(manager, ticks)      // the orbit: a finger at 240 pt/s, one report a 120 Hz frame
             callsMs.append((CACurrentMediaTime() - t0) * 1000)
             RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
         }
         let e0 = CACurrentMediaTime()
-        manager.endScene3DOrbit()
+        end(manager)
         let endMs = (CACurrentMediaTime() - e0) * 1000
         deadline = Date().addingTimeInterval(10)
         while session.lane.isBusy, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
@@ -180,7 +210,7 @@ final class Scene3DOrbitBench: XCTestCase {
         let superseded = session.lane.supersededCount
         let cancelled = after.cancelled - stats.cancelled
         let late = (after.lateByName["3D view"] ?? 0) - (stats.lateByName["3D view"] ?? 0)
-        let report = String(format: "Scene3DOrbitBench: %d orbit calls, max %.2f ms; main spans %d, max %.2f ms, >4 ms %d, "
+        let report = String(format: "Scene3DOrbitBench: %d \(name) calls, max %.2f ms; main spans %d, max %.2f ms, >4 ms %d, "
                             + ">16.7 ms %d; pictures landed %d (%.1f/s); stale dropped %d + scheduler-cancelled %d; "
                             + "late 3D answers %d; begin %.2f ms, end %.2f ms; spans >4 ms at %@", callsMs.count, callsMs.max() ?? 0, passes.passesMs.count,
                             passes.maxMs, passes.over(4), passes.over(1000.0 / 60), landed, Double(landed) / 3,
