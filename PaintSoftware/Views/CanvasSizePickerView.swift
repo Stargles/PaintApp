@@ -218,6 +218,9 @@ struct CanvasSizePickerView: View {
         // bending arm and guided ball, generated, for the pictures the new engine is judged by.
         UITestSeeds.seedInbetweenIfRequested(into: canvasManager)
         LiquifyRasterUITestSeeds.seedIfRequested(into: canvasManager)
+        // Inert unless an XCUITest passed `-uiTestSeedToolScene` — the timed tool sweep's Test1
+        // (`ToolLatencyUITests`).
+        ToolSceneSeed.seedIfRequested(into: canvasManager)
         // Inert unless an XCUITest passed `-uiTestSeedSound` — Add → Import Sound's verb on a silent file, for
         // `seedVideoIfRequested`'s reason (the Files picker is another process). Last, so it sounds over
         // whatever scene the seeds above laid down (the playcheck's included).
