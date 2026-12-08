@@ -31,19 +31,20 @@ final class Scheduler: @unchecked Sendable {
         var lateByName: [String: Int] = [:]
         /// The last answer to land: its name, and how long it waited and ran, in ms.
         var lastAnswer: (name: String, waitedMs: Int, ranMs: Int)?
-        /// The last late answer: its name, how long it waited for a worker and ran, and how long after it was
-        /// asked for it landed on main, in ms — where a late answer's time went (the wait, the work, or main).
-        var lastLate: (name: String, waitedMs: Int, ranMs: Int, landedMs: Int)?
+        /// Each kind's last late answer: how long it waited for a worker and ran, and how long after it was asked
+        /// for it landed on main, in ms — where a late answer's time went (the wait, the work, or main's turn).
+        var lastLateByName: [String: (waitedMs: Int, ranMs: Int, landedMs: Int)] = [:]
 
         /// `name,waitedMs,ranMs` of the last answer, or `none` — a trace field (spaces become underscores).
         var lastAnswerField: String {
             guard let last = lastAnswer else { return "none" }
             return "\(last.name.replacingOccurrences(of: " ", with: "_")),\(last.waitedMs),\(last.ranMs)"
         }
-        /// `name,waitedMs,ranMs,landedMs` of the last late answer, or `none` — a trace field.
+        /// `name=waitedMs/ranMs/landedMs,…` of each kind's last late answer, or `none` — a trace field.
         var lastLateField: String {
-            guard let late = lastLate else { return "none" }
-            return "\(late.name.replacingOccurrences(of: " ", with: "_")),\(late.waitedMs),\(late.ranMs),\(late.landedMs)"
+            let parts = lastLateByName.sorted { $0.key < $1.key }
+                .map { "\($0.key.replacingOccurrences(of: " ", with: "_"))=\($0.value.waitedMs)/\($0.value.ranMs)/\($0.value.landedMs)" }
+            return parts.isEmpty ? "none" : parts.joined(separator: ",")
         }
         /// `name=count,…` of the late answers, or `none` — a trace field (spaces become underscores).
         var lateField: String {
@@ -282,7 +283,7 @@ final class Scheduler: @unchecked Sendable {
                 if total > JobClass.answerDeadline {
                     self.counters.lateAnswers += 1
                     self.counters.lateByName[pending.name, default: 0] += 1
-                    self.counters.lastLate = (pending.name, waited, ran, Int((total * 1000).rounded()))
+                    self.counters.lastLateByName[pending.name] = (waited, ran, Int((total * 1000).rounded()))
                 }
                 self.counters.lastAnswer = (pending.name, waited, ran)
             }

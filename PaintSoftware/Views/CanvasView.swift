@@ -1478,8 +1478,8 @@ struct CanvasView: UIViewRepresentable {
                 + " draws:\(WindowSurfaceView.presentedTotal)"
                 + " r1late:\(Scheduler.shared.stats.lateAnswers)"
                 + " r1lateBy:\(Scheduler.shared.stats.lateField)"
-                // The last late answer, `name,waitedMs,ranMs,landedMs` — whether its time went to the wait, the work
-                // or main's turn to land it.
+                // Each kind's last late answer, `name=waitedMs/ranMs/landedMs` — whether its time went to the wait,
+                // the work or main's turn to land it.
                 + " r1lateLast:\(Scheduler.shared.stats.lastLateField)"
                 // The last answer to land, `name,waitedMs,ranMs` (spaces as underscores) — what a timed
                 // edit reads to say where its time went (TODO 190).
