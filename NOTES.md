@@ -10,21 +10,27 @@ stroke/eraser/fill/Move/Liquify UI classes) under buildlock + one simlock hold; 
 5e5bf15a, two interleaved pairs, idle/load recorded (iPad preferred); PERFORMANCE §43 updated; rebase last; delete
 sim/DerivedData/evidence. Do NOT merge. Brief: the orchestrator's message that started this session.
 
-## 2. State (Dec 8 11:20)
+## 2. State (Dec 8 ~12:00, head 134ac319 + this NOTES commit)
 - Branch `tmp/dec8-undorest`, built on unmerged `tmp/dec7-undo` (origin/main d2d58930 lacks e676268c; rebase when it has it).
-- **Product built** (6b173cd8 +2): `Engine/LivePairRepair.swift` (Basis, Held, Plan, plan/picture/repair, `rp:` counts);
+- **Product built**: `Engine/LivePairRepair.swift` (Basis incl. maskStacks, Held, Plan, plan/picture/repair, `rp:` counts);
   `VectorCanvas.Frozen.changedInk(since:)`; `PixelOps.FrozenCel.changedExtent(since:inFrameOf:)` (FrameBakeKey.swift);
-  `FrameTileKeys.effects/plainlyDrawnLeaves` and `FrameBaker.composite(_:core:apron:…)` made internal;
+  `FrameTileKeys.effects/plainlyDrawnLeaves` + `FrameBaker.composite(_:core:apron:…)` internal;
   `SandwichRecipe.compositeHalves/compositeBands(repairing:)`, `bandRecipe`; `LivePicture.basis`, `LivePictureMint.held`;
   `CanvasView.heldPair(of:)` replaces deleted `halvesStillCurrent`; `rp:reused,repaired,whole` on canvas.host;
   `rasterizeUncached` `pictureFits` gated on `keepsWholePictures` for answers too.
-- **`LivePairRepairLogicTests` 7/7 Debug (7 static).** Mutations red as designed: M1 swap refusal+apron rows off → 3 tests;
-  M2 repair skips window composite → 4 byte tests; M3 old picture gate → walk test; M4 RasterizeKey window nil → trap test.
-- Release: fix → `build/DerivedDataRelease` (evidence/build-release-fix.log). main & base builds queued by
-  `scratchpad/undorest-ab-builds.sh` (PID evidence/ab-builds.pid) into MY throwaway detached worktrees
-  `~/PaintWork/PaintApp-undorest-main` (d2d58930) and `~/PaintWork/PaintApp-undorest-b5e5` (46aeabb5 =
-  tmp/ship-base-5e5bf15a), each + UndoAtRestUITests copied + 4 pbxproj lines, uncommitted. Delete both at the end.
-- Simulator `undorest` C5868BB7-7E1B-49CD-B020-25F76452C492 (mine). Evidence `~/PaintWork/undorest-evidence/`.
+- **`LivePairRepairLogicTests` 8/8 Debug** (8 static). Mutations: M1 swap refusal+apron rows off → 3 red; M2 repair skips
+  window composite → 4 byte tests red; M3 old picture gate → walk test red; mask refusal (pre-134ac319 code) → owner-shape
+  test red (the real failure). **M4b `RasterizeKey.window = nil` → trap test GREEN = trap test has no teeth** (see §5).
+- **Release UI, fix before 134ac319 (run5, load 25→>200, VOID for timing)**: pen undo 1.58 s, redo 1.73, eraser-erase
+  1.64, eraser-cut 1.71, all `rp` whole (mask refusal); then the test failed at line 73 (a settle premise timed out,
+  XCTWaiter 2) — fill/Move/Liquify/other-layer still never run. Run4 died launching (Mach -308, load 320).
+- Release fix build in `build/DerivedDataRelease` is STALE (pre-134ac319): rebuild before the next UI run.
+- main & base Release builds still queued/running (`scratchpad/undorest-ab-builds.sh`, PID in evidence/ab-builds.pid) into
+  MY throwaway detached worktrees `~/PaintWork/PaintApp-undorest-main` (d2d58930) and `~/PaintWork/PaintApp-undorest-b5e5`
+  (46aeabb5 = tmp/ship-base-5e5bf15a), each + UndoAtRestUITests + 4 pbxproj lines, uncommitted. Logs
+  evidence/build-release-{main,b5e5}.log. Delete both worktrees (and their build/) at the end.
+- Simulator `undorest` C5868BB7-7E1B-49CD-B020-25F76452C492 (mine; the reaper shuts it when idle). Evidence
+  `~/PaintWork/undorest-evidence/`. Mutation script `scratchpad/undorest-mut.sh <name>` (Debug build + this class).
 
 ## 3. Decisions and why
 - Repro = `UndoAtRestUITests` on the HideScene seed (main has it; the ToolScene seed is only on tmp/dec7-tools —
@@ -84,9 +90,12 @@ Design (pair repair — the answer stays the pair, as SandwichPresentation `.liv
   `regionBase` repair needs a standing memo, which rest drops.
 
 ## 7. Next step
-When evidence/build-release-fix.log ends `EXIT 0`: `tools/simlock.sh xcodebuild test-without-building -project
-PaintSoftware.xcodeproj -scheme PaintSoftware -configuration Release -destination "platform=iOS Simulator,id=C5868BB7-7E1B-
-49CD-B020-25F76452C492" -only-testing:PaintSoftwareUITests/UndoAtRestUITests -parallel-testing-enabled NO -derivedDataPath
-build/DerivedDataRelease`; read `UNDOREST` lines (shown s, `rp`). Same command in the main/b5e5 worktrees for the A/B.
-Gotchas: Release needs `-configuration Release` on test-without-building; engine types need `nonisolated` (module default
-MainActor); a new engine file used by FrameRecipe.swift needs 4 pbxproj entries (test target compiles app sources).
+1. Fix the trap test (§5), mutation-check it. 2. Rebuild Release (`tools/buildlock.sh xcodebuild build-for-testing …
+-configuration Release … -derivedDataPath build/DerivedDataRelease ONLY_ACTIVE_ARCH=YES`), then when load < 24:
+`tools/simlock.sh xcodebuild test-without-building -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration
+Release -destination "platform=iOS Simulator,id=C5868BB7-7E1B-49CD-B020-25F76452C492" -only-testing:PaintSoftwareUITests/
+UndoAtRestUITests -parallel-testing-enabled NO -derivedDataPath build/DerivedDataRelease`; read `UNDOREST` (shown s, `rp`
+must show repaired). 3. Same in the main/b5e5 worktrees, two interleaved pairs, load recorded. 4. Debug gate, static checks,
+PERFORMANCE §43, BUGS case 2, TODO line 333 worker line → "fix on tmp/dec8-undorest", delete NOTES, rebase, cleanup.
+Gotchas: wait loops must grep `Executed [0-9]+ tests|TEST SUCCEEDED|TEST FAILED` (not `\*\* TEST`); Release needs
+`-configuration Release` on test-without-building; new engine types `nonisolated`; test fixture structs `@MainActor`.
