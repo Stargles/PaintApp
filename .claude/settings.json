@@ -20,5 +20,22 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "mcp__Claude_Browser",
+      "mcp__claude-artifacts",
+      "mcp__visualize",
+      "mcp__Claude_Code_iOS_Simulator",
+      "mcp__terminal",
+      "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c",
+      "mcp__50336775-85a7-482e-911c-40d25370efa1",
+      "mcp__bd672090-fd0a-404a-abbc-68e82ac5f6b4",
+      "mcp__claude-in-chrome",
+      "mcp__computer-use",
+      "mcp__easel",
+      "mcp__mcp-registry",
+      "mcp__scheduled-tasks"
+    ]
   }
 }

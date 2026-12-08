@@ -54,7 +54,8 @@ own branch, so `main`'s HANDOFF.md can be behind.
   HANDOFF.md "Resume here" (orchestrator) — so a cut-off at any moment loses nothing. Above ~97% start no new long run.
 - **Spend tokens on the work, not the start (owner, 2026-12-02).** Always-loaded files stay short (CLAUDE.md is
   pointers; detail lives in docs/ and is read when needed); briefs name the files to read; nobody re-reads what is
-  already loaded.
+  already loaded. Tools nobody here uses (browser, artifacts, Gmail, Drive, Chrome, computer use, the simulator panel) are
+  denied in `.claude/settings.json`, which takes them off every agent's start (~25k of a worker's ~78k, Dec 8).
 - **Never ask him how many agents to run** (see pacing above); put cheap models on mechanical work.
   Set model and effort explicitly for routine delegation. Use a low-cost model at low
   effort for known test commands, log checks and simple record reconciliation. Use Sol
