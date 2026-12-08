@@ -58,7 +58,7 @@ not by messaging workers.
 |---|---|---|---|
 | Undo held 1.2 s | session | `local_e3bc589f-3fbe-43a4-bb2c-d2f14c148ee6` | working, `tmp/dec7-undo` cf35166d |
 | Tool sweep A/B vs 5e5bf15a | session | `local_228e5e66-5081-4565-bc04-4404c200a39b` | pause sent 10:47 pm (its simulator A/B under load 145 is void anyway); ~302k context → after 12:40 am a **FRESH worker** from `tmp/dec7-tools` + NOTES.md, never a resume message (my pause message said "resumed": wrong) |
-| Liquify 2 s + 34 flights | session | `local_b02cb6c7-d07c-4e30-b947-0c312a2794b2` | working, Debug only; its iPad timing after the sweep |
+| Liquify 2 s + 34 flights | session | `local_b02cb6c7-d07c-4e30-b947-0c312a2794b2` | **done in Debug**, `tmp/dec7-liquify` b21c7769 (fix 6868cc86: the touch-down picture is the memo cut to the reach, 85–390 ms vs never; flights all class (b), fixed bf90d85e); NOTES.md holds the iPad command. Its iPad A/B (LiquifyCadenceUITests, IPADTEST_ALLOW_UI=1) runs in batch 6 from a tree with the iPad launch fix. ~235k: any follow-up is a fresh worker |
 | Two-finger Move pan | subagent | `ab7b797ea3ed77c6f` | finishing, `tmp/dec7-movepan`; ~341k context: no follow-up by message, a fresh worker if anything remains |
 | UI classes on the iPad | subagent | `afef786b992574020` | resumed 10:37 pm to run BuildLabelUITests (Debug, then Release) while the owner's automation authentication lasts; `tmp/dec7-ipadui` |
 | Reorder/effect-off | session | `local_284ce1b0-6ba1-4c43-86d1-8462d9703a5d` | paused 3f44c62f + NOTES |

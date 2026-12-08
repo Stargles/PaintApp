@@ -149,6 +149,9 @@ fix3); the step passed its other 18 times (six runs × three erasers, both green
 `79776dc8` run pc11: 1,183.7 MiB (gate 1,165) at load 330; the budget held 1,096 of 888 MiB. A touch's answer is granted
 over budget when nothing evictable is left: the manager does not yet spill a held picture (SCHEDULER_DESIGN §10).
 
+## Red on main: `CanvasPresentationLogicTests.testNoSystemMenuIsDeclaredOverTheCanvas` — Dec 7
+Fails on `Scene3DBar.swift:85`'s `Menu` (found by the Liquify worker, from origin/main, not its branch). Batch 6 fixes it or the 3D owner does. The test, not the menu, may be what is wrong: read the test's rule first.
+
 ## "Timed out while enabling automation mode" on an iPad that was not locked — December3
 Twice, Mac load 96–163; `devicectl` launches worked before and after. DEVICE.md reads the message as the lock screen.
 Cause unknown (load, or a prompt on the iPad).
