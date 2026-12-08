@@ -242,8 +242,9 @@ enum CanvasFixture {
     /// every row and a half-transparent band, under a green block that crosses the stroke. `inFolder`
     /// puts the band and the graded layer in an isolated folder — TODO 190's scene's shape, where the
     /// grade is what makes the folder buffer. `blurAbove` adds an adjustment layer whose reach carries
-    /// the grade past the stroke's rows. Returns the graded layer's index.
-    static func gradedStrokeStack(inFolder: Bool = false, blurAbove: Bool = false) throws -> (CanvasManager, graded: Int) {
+    /// the grade past the stroke's rows (`blurRadius` wide). Returns the graded layer's index.
+    static func gradedStrokeStack(inFolder: Bool = false, blurAbove: Bool = false,
+                                  blurRadius: Double = 2) throws -> (CanvasManager, graded: Int) {
         let manager = manager(layerCount: 2)
         setBakedContent(manager, layerIndex: 0, solidImage(UIColor(red: 0.9, green: 0.3, blue: 0.1, alpha: 1),
                                                            rect: CGRect(origin: .zero, size: canvasSize)))
@@ -265,7 +266,7 @@ enum CanvasFixture {
             manager.layers[1].parentFolderID = folder
             manager.layers[graded].parentFolderID = folder
         }
-        if blurAbove { manager.addValueLayer(effect: .blur(Effect.Blur(radius: 2))) }
+        if blurAbove { manager.addValueLayer(effect: .blur(Effect.Blur(radius: blurRadius))) }
         XCTAssertNotNil(manager.layers[graded].layerEffect, "PREMISE: the vector layer grades")
         return (manager, graded)
     }

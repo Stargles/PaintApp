@@ -981,18 +981,18 @@ final class StripedCompositeLogicTests: XCTestCase {
     /// stroke: the ink is looked for over the strip's whole buffer, or the rows beside the stroke differ. A
     /// second stroke is drawn in the second strip's apron, inside the first strip's core.
     func testAKernelAboveTheGradeLooksForItsInkOverTheStripsApron() throws {
-        let (manager, graded) = try CanvasFixture.gradedStrokeStack(blurAbove: true)
+        let (manager, graded) = try CanvasFixture.gradedStrokeStack(blurAbove: true, blurRadius: 5)
         let plain = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
         let strips = StripedCompositor.plan(for: plain, budgetBytes: budgetBytes(forStripBufferRows: 12, recipe: plain))
         XCTAssertGreaterThan(strips.count, 3, "PREMISE: the frame is cut into strips")
         let second = strips[1]
         let apron = second.core.minY - second.buffer.minY
-        XCTAssertGreaterThanOrEqual(apron, 4, "PREMISE: the blur's apron holds a stroke two rows wide clear of the core")
+        XCTAssertGreaterThanOrEqual(apron, 4, "PREMISE: the blur's apron holds a stroke two rows wide, two rows clear of the core")
         let vector = try XCTUnwrap(manager.layers[graded].cels.first?.vector)
         vector.addStroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
                                       color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 2, opacity: 1,
-                                      samples: [VectorSample(x: 4, y: second.core.minY - 2, pressure: 1),
-                                                VectorSample(x: 60, y: second.core.minY - 2, pressure: 1)],
+                                      samples: [VectorSample(x: 4, y: second.core.minY - 3, pressure: 1),
+                                                VectorSample(x: 60, y: second.core.minY - 3, pressure: 1)],
                                       composite: .paint))
         try assertTheGradeIsCompositedOnlyWhereItsInkIs(manager, "under a blur, a stroke in a strip's apron")
     }
