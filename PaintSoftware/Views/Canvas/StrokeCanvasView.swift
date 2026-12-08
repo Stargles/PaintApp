@@ -1894,15 +1894,15 @@ final class StrokeCanvasView: CanvasPlaneView {
 
     /// **What a picture of this layer made now holds** — the live pair's mint asks, for a host whose leaf is in its
     /// picture (`LivePairCut.inkOnlyLayerIDs`). Nil off a vector canvas.
-    func pictureBasis() -> UnlandedInk.Basis? {
+    func pictureBasis() -> UnlandedInk.Basis<VectorElement>? {
         guard let canvas = vectorCanvas else { return nil }
         return UnlandedInk.Basis(canvas: ObjectIdentifier(canvas), revision: contentRevisions.committed(canvas),
-                                 elements: canvas.elements.map(\.id))
+                                 elements: canvas.elements)
     }
 
     /// **A picture holding `basis` of this layer is on screen**, in this turn: the held ink it contains comes down
     /// with it, as it does when a base lands (`retireUnlandedInk`). Only while this host draws over that picture.
-    func pictureLanded(holding basis: UnlandedInk.Basis) {
+    func pictureLanded(holding basis: UnlandedInk.Basis<VectorElement>) {
         guard inkIsOnlyAMask, let canvas = vectorCanvas, basis.canvas == ObjectIdentifier(canvas) else { return }
         retireUnlandedInk(coveredByRevision: basis.revision, base: "live pair")
     }
@@ -1910,9 +1910,9 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// **Whether every change to this layer since a picture holding `basis` is ink this host draws** — then that
     /// picture with the held ink is the layer, and the live pair needs no new picture for it (`UnlandedInk
     /// .isTheWholeChange`).
-    func heldInkIsTheWholeChange(since basis: UnlandedInk.Basis) -> Bool {
+    func heldInkIsTheWholeChange(since basis: UnlandedInk.Basis<VectorElement>) -> Bool {
         guard inkIsOnlyAMask, let canvas = vectorCanvas, basis.canvas == ObjectIdentifier(canvas) else { return false }
-        return unlandedInk.isTheWholeChange(to: canvas.elements.map(\.id), since: basis)
+        return unlandedInk.isTheWholeChange(to: canvas.elements, since: basis)
     }
 
     /// **What is newer than the held edit's picture shows through it**: the live eraser window, and an eraser stroke

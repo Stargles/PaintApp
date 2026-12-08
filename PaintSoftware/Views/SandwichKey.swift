@@ -91,14 +91,28 @@ struct SandwichKey: Equatable {
 }
 
 extension SandwichKey {
-    /// **Whether this key is `other` but for layer `index`'s content** — the one way a pair's picture can still be
-    /// the frame after an edit: when that layer's host draws the change itself (`UnlandedInk.isTheWholeChange`).
-    func differsOnlyInContent(ofLayer index: Int, from other: SandwichKey) -> Bool {
-        guard contents.count == other.contents.count, contents.indices.contains(index) else { return false }
-        var theirs = contents
-        theirs[index] = other.contents[index]
-        return SandwichKey(tree: tree, activeLayerIndex: activeLayerIndex, drawnByHosts: drawnByHosts, contents: theirs,
+    /// **Whether this key is `other` but for layer `index`'s vector document** — the one way a pair's picture can
+    /// still be the frame after an edit: when that layer's host draws the change itself (`UnlandedInk
+    /// .isTheWholeChange`). Only the document's version may have moved: the same cel, canvas, raster, grade and pose,
+    /// and no derivation (a posed or interpolated cel shows something other than its elements).
+    func differsOnlyInVectorDocument(ofLayer index: Int, from other: SandwichKey) -> Bool {
+        guard contents.count == other.contents.count, contents.indices.contains(index),
+              let mine = contents[index], let theirs = other.contents[index],
+              mine.differsOnlyInVectorVersion(from: theirs) else { return false }
+        var replaced = contents
+        replaced[index] = theirs
+        return SandwichKey(tree: tree, activeLayerIndex: activeLayerIndex, drawnByHosts: drawnByHosts, contents: replaced,
                            renderResolution: renderResolution, canvasBackgroundColor: canvasBackgroundColor,
                            isCanvasBackgroundVisible: isCanvasBackgroundVisible) == other
+    }
+}
+
+extension LayerContentVersion {
+    /// The same cel and vector canvas, with nothing else moved but the canvas's document version.
+    func differsOnlyInVectorVersion(from other: LayerContentVersion) -> Bool {
+        vector != nil && derived == nil && other.derived == nil
+            && celID == other.celID && raster == other.raster && rasterVersion == other.rasterVersion
+            && vector == other.vector && bakedImage == other.bakedImage && valueFill == other.valueFill
+            && effect == other.effect && pose == other.pose
     }
 }

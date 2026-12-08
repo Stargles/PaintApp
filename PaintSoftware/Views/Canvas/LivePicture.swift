@@ -35,7 +35,7 @@ struct LivePicture {
     let mintMaps: [PoseMap]
     /// What the picture holds of each layer whose host draws only the ink no picture holds (`LivePairCut
     /// .inkOnlyLayerIDs`), as it was when the picture was minted (`StrokeCanvasView.pictureBasis`).
-    var inkBases: [UUID: UnlandedInk.Basis] = [:]
+    var inkBases: [UUID: UnlandedInk.Basis<VectorElement>] = [:]
 
     var below: UIImage? { bands.first ?? nil }
     var above: UIImage? { bands.count > 1 ? bands[bands.count - 1] : nil }
@@ -122,7 +122,7 @@ struct LivePictureMint {
     let mintMaps: [PoseMap]
     let active: [LiveActivePicture]
     /// `LivePicture.inkBases`, read on the main actor with the recipe.
-    var inkBases: [UUID: UnlandedInk.Basis] = [:]
+    var inkBases: [UUID: UnlandedInk.Basis<VectorElement>] = [:]
 
     /// What `render` produced, for the main actor to adopt or discard.
     struct Rendered {

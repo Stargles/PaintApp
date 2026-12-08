@@ -69,7 +69,17 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
     }
 
     private func waitSettled(_ app: XCUIApplication, _ what: String, timeout: TimeInterval = 400) {
-        let settled = NSPredicate { _, _ in self.currentFrameSettled(app) }
+        // A trace every 30 s, so a settle that never comes shows what the canvas did meanwhile.
+        let start = Date()
+        var traced = start
+        let settled = NSPredicate { _, _ in
+            if Date().timeIntervalSince(traced) >= 30 {
+                traced = Date()
+                print("UNDOSTROKE settle \(what) +\(Int(traced.timeIntervalSince(start)))s bar \(self.bakeBarValue(app)); "
+                      + app.otherElements["canvas.host"].label.prefix(400))
+            }
+            return self.currentFrameSettled(app)
+        }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: timeout),
                        .completed, "PREMISE: \(what); bar \(bakeBarValue(app)); \(app.otherElements["canvas.host"].label)")
     }

@@ -189,14 +189,14 @@ struct UnlandedInk {
     }
 
     /// **What a picture made of a canvas holds of it** — the canvas, the host's committed-content revision, and the
-    /// canvas's element ids in order. A live pair whose picture holds a layer's committed ink (`LivePairCut
-    /// .inkOnlyLayerIDs`) records one per such layer when it is minted; when it lands, the held ink up to `revision`
-    /// is in it (`retire(upTo:)`), and until another lands, a change of that layer that is only held ink needs no
-    /// new picture (`isTheWholeChange`).
-    struct Basis: Equatable {
+    /// canvas's elements in order, by value (`VectorCanvas.elements` is copy-on-write: holding it costs a reference).
+    /// A live pair whose picture holds a layer's committed ink (`LivePairCut.inkOnlyLayerIDs`) records one per such
+    /// layer when it is minted; when it lands, the held ink up to `revision` is in it (`retire(upTo:)`), and until
+    /// another lands, a change of that layer that is only held ink needs no new picture (`isTheWholeChange`).
+    struct Basis<Element: Identifiable & Equatable> where Element.ID == UUID {
         let canvas: ObjectIdentifier
         let revision: Int
-        let elements: [UUID]
+        let elements: [Element]
     }
 
     /// **In commit order, which is z-order.** Source-over of finished strokes in the order they were
@@ -284,15 +284,17 @@ struct UnlandedInk {
     }
 
     /// **Whether the held ink is the whole of what changed on a canvas since a picture of it** — `elements` (the
-    /// canvas's element ids now) are `basis.elements` with the ink of the held pictures newer than the basis
-    /// appended, in order, each either there whole or undone whole. Then the picture under the held ink, and the
-    /// held ink the document holds (`inDocument`), are the layer exactly, and no new picture of it is needed: a
-    /// stroke, its Undo and its Redo are answered by the held ink alone. A newer picture that is not appended ink
-    /// (a replacement, or no known ink) is a change only a new picture can show.
-    func isTheWholeChange(to elements: [UUID], since basis: Basis) -> Bool {
-        guard elements.count >= basis.elements.count,
-              elements.prefix(basis.elements.count).elementsEqual(basis.elements) else { return false }
-        var tail = elements.dropFirst(basis.elements.count)
+    /// canvas's elements now) are `basis.elements`, unchanged by value, with the ink of the held pictures newer than
+    /// the basis appended, in order, each either there whole or undone whole. Then the picture under the held ink, and
+    /// the held ink the document holds (`inDocument`), are the layer exactly, and no new picture of it is needed: a
+    /// stroke, its Undo and its Redo are answered by the held ink alone. An element changed in place (same id), and a
+    /// newer picture that is not appended ink (a replacement, or no known ink), are changes only a new picture shows.
+    func isTheWholeChange<Element>(to elements: [Element], since basis: Basis<Element>) -> Bool {
+        let held = basis.elements.count
+        guard elements.count >= held,
+              elements.count == held ? elements == basis.elements : elements.prefix(held).elementsEqual(basis.elements)
+        else { return false }
+        var tail = elements.dropFirst(held).map(\.id)[...]
         for picture in pictures where picture.version > basis.revision {
             guard !picture.ink.isEmpty, !picture.replacesBase else { return false }
             if tail.starts(with: picture.ink) { tail = tail.dropFirst(picture.ink.count) }

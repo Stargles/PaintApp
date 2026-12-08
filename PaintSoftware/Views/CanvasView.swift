@@ -3668,7 +3668,7 @@ struct CanvasView: UIViewRepresentable {
             guard !bakeHoldsTheDocument, canvasManager.layers.indices.contains(active) else { return false }
             let id = canvasManager.layers[active].id
             guard picture.cut.inkOnlyLayerIDs.contains(id), let basis = picture.inkBases[id],
-                  key.differsOnlyInContent(ofLayer: active, from: picture.key) else { return false }
+                  key.differsOnlyInVectorDocument(ofLayer: active, from: picture.key) else { return false }
             return layerHosts[id]?.strokeView.heldInkIsTheWholeChange(since: basis) ?? false
         }
 

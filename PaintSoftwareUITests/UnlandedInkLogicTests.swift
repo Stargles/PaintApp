@@ -414,23 +414,30 @@ final class UnlandedInkLogicTests: XCTestCase {
     }
 
     /// **The held ink is the whole change since the pair's picture, so no new picture is made** — a stroke, its
-    /// Undo and its Redo are the held ink alone; anything else needs the pair remade. Operands: the canvas's element
-    /// ids after each edit, against the picture's basis.
+    /// Undo and its Redo are the held ink alone; anything else needs the pair remade. Operands: the canvas's elements
+    /// after each edit, against the picture's basis.
     func testHeldInkIsTheWholeChangeOnlyWhenEveryOtherElementIsThePictures() {
-        let a = UUID(), b = UUID(), s = UUID(), t = UUID(), old = UUID()
+        struct Element: Identifiable, Equatable { let id = UUID(); var colour = 0 }
+        let a = Element(), b = Element(), s = Element(), t = Element(), old = Element()
         let basis = UnlandedInk.Basis(canvas: ObjectIdentifier(Self.self), revision: 5, elements: [a, b, old])
         var ink = UnlandedInk()
         // Pictures the basis already holds (minted after they were committed, landing still to come) — an eraser's
         // window among them, which the picture shows, so it asks for no new one.
         ink.hold(UnlandedInk.Picture(id: 0, version: 4, windowRect: .zero, alpha: 1, replacesBase: true, image: UIImage()))
-        ink.hold(Self.heldStroke(id: 1, version: 5, ink: [old]))
-        ink.hold(Self.heldStroke(id: 2, version: 6, ink: [s]))
+        ink.hold(Self.heldStroke(id: 1, version: 5, ink: [old.id]))
+        ink.hold(Self.heldStroke(id: 2, version: 6, ink: [s.id]))
         XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old, s], since: basis), "the stroke, held")
         XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old], since: basis), "its Undo")
         XCTAssertFalse(ink.isTheWholeChange(to: [a, b], since: basis), "an Undo past the picture needs a new one")
         XCTAssertFalse(ink.isTheWholeChange(to: [b, a, old, s], since: basis), "a reorder needs a new one")
+        var recoloured = a
+        recoloured.colour = 1
+        XCTAssertFalse(ink.isTheWholeChange(to: [recoloured, b, old], since: basis),
+                       "an element changed in place, same id, needs a new one")
+        XCTAssertFalse(ink.isTheWholeChange(to: [recoloured, b, old, s], since: basis),
+                       "and so with held ink after it")
         XCTAssertFalse(ink.isTheWholeChange(to: [a, b, old, s, t], since: basis), "ink no picture holds needs a new one")
-        ink.hold(Self.heldStroke(id: 3, version: 7, ink: [t]))
+        ink.hold(Self.heldStroke(id: 3, version: 7, ink: [t.id]))
         XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old, s, t], since: basis), "two strokes, held")
         XCTAssertTrue(ink.isTheWholeChange(to: [a, b, old, t], since: basis), "the first undone, a stroke after it held")
         ink.hold(UnlandedInk.Picture(id: 4, version: 8, windowRect: .zero, alpha: 1, replacesBase: true,
@@ -439,23 +446,40 @@ final class UnlandedInkLogicTests: XCTestCase {
                        "an eraser's window is not appended ink: only a new picture shows it")
     }
 
-    /// **A pair's key moves with the active layer's content; it is still the pair's picture when only that moved.**
-    func testAKeyDiffersOnlyInOneLayersContent() {
+    /// **A pair's key moves with the active layer's vector document; it is still the pair's picture when only that
+    /// moved** — the same cel and canvas, nothing else of the layer's content and no other layer.
+    func testAKeyDiffersOnlyInOneLayersVectorDocument() {
         let size = CGSize(width: 8, height: 8)
-        func version() -> LayerContentVersion {
-            LayerContentVersion(cel: Cel(id: UUID(), startFrame: 0, frameCount: 1, raster: .empty(size: size),
-                                         vector: .empty(size: size)))
-        }
-        let (one, two, three) = (version(), version(), version())
+        let canvas = VectorCanvas.empty(size: size)
+        let cel = Cel(id: UUID(), startFrame: 0, frameCount: 1, raster: .empty(size: size), vector: canvas)
+        let other = LayerContentVersion(cel: Cel(id: UUID(), startFrame: 0, frameCount: 1, raster: .empty(size: size),
+                                                 vector: .empty(size: size)))
+        let before = LayerContentVersion(cel: cel)
+        canvas.bumpVersion()
+        let after = LayerContentVersion(cel: cel)
+        XCTAssertNotEqual(before, after, "premise: the edit moved the layer's content")
         func key(_ contents: [LayerContentVersion?], active: Int = 0) -> SandwichKey {
             SandwichKey(tree: [], activeLayerIndex: active, drawnByHosts: [], contents: contents, renderResolution: .full,
                         canvasBackgroundColor: .white, isCanvasBackgroundVisible: true)
         }
-        XCTAssertTrue(key([three, two]).differsOnlyInContent(ofLayer: 0, from: key([one, two])))
-        XCTAssertFalse(key([three, three]).differsOnlyInContent(ofLayer: 0, from: key([one, two])),
+        XCTAssertTrue(key([after, other]).differsOnlyInVectorDocument(ofLayer: 0, from: key([before, other])))
+        XCTAssertFalse(key([after, after]).differsOnlyInVectorDocument(ofLayer: 0, from: key([before, other])),
                        "another layer's content moved too")
-        XCTAssertFalse(key([three, two], active: 1).differsOnlyInContent(ofLayer: 0, from: key([one, two])),
+        XCTAssertFalse(key([after, other], active: 1).differsOnlyInVectorDocument(ofLayer: 0, from: key([before, other])),
                        "the cut moved too")
+        XCTAssertFalse(key([other, other]).differsOnlyInVectorDocument(ofLayer: 0, from: key([before, other])),
+                       "another cel")
+        let posed = LayerContentVersion(cel: cel, pose: PoseMap(CGAffineTransform(translationX: 1, y: 0)))
+        XCTAssertFalse(key([posed, other]).differsOnlyInVectorDocument(ofLayer: 0, from: key([before, other])),
+                       "a pose moved too")
+        let derived = LayerContentVersion(cel: cel, derived: AnyHashable(1))
+        XCTAssertFalse(key([derived, other]).differsOnlyInVectorDocument(ofLayer: 0, from: key([before, other])),
+                       "a derived cel shows something other than its elements")
+        canvas.bumpVersion()
+        let rasterMoved = LayerContentVersion(cel: Cel(id: cel.id, startFrame: 0, frameCount: 1,
+                                                       raster: .empty(size: size), vector: canvas))
+        XCTAssertFalse(key([rasterMoved, other]).differsOnlyInVectorDocument(ofLayer: 0, from: key([before, other])),
+                       "the raster tier moved too")
     }
 
     private static func heldStroke(id: Int, version: Int, ink: [UUID]) -> UnlandedInk.Picture {
