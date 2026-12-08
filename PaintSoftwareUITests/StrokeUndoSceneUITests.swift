@@ -130,6 +130,8 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
         waitSettled(app, "frame \(Scene.currentFrame) baked")
         let paper = paperRect(in: canvas, canvasSize: Scene.canvasSize)
         let undo = app.buttons["sideToolbar.undoButton"], redo = app.buttons["sideToolbar.redoButton"]
+        // A pen wide enough to read at fit zoom on a 5000² paper (InteractionHitchUITests' width).
+        setBrushSize(app, normalized: 0.3)
 
         var timings: [Timing] = []
         func strokeUndoRedo(_ suffix: String) {
@@ -138,7 +140,9 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
                            "PREMISE\(suffix): bare paper where the stroke goes, the band and post in place")
             drawLine(on: canvas, from: onHost(paper, Scene.strokeFrom, Scene.strokeY),
                      to: onHost(paper, Scene.strokeTo, Scene.strokeY))
-            XCTAssertTrue(read(canvas, paper: paper).stroke, "PREMISE\(suffix): the stroke is on screen at its lift")
+            let lifted = read(canvas, paper: paper)
+            attachScreenshot(XCUIScreen.main, "lifted\(suffix)")
+            XCTAssertTrue(lifted.stroke, "PREMISE\(suffix): the stroke is on screen at its lift (\(lifted.code))")
             // The owner's: Undo a moment after the lift, while the frame's picture is still being made.
             timings.append(timeEdit(app, canvas, paper: paper, "undo\(suffix)", strokeShown: false, button: undo))
             timings.append(timeEdit(app, canvas, paper: paper, "redo\(suffix)", strokeShown: true, button: redo))
