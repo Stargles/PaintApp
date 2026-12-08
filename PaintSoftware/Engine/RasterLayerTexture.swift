@@ -1044,8 +1044,8 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         settledCells().flatMap { before in
             let cells = before.cells(touching: rect)
             guard !cells.isEmpty else { return .success(RasterTileEdit(cells: [], before: [], after: [])) }
+            // The settle after the write stores the replaced tiles (`versionWithTiles()`: the written cells' old tiles).
             let replaced = cells.map { before[$0] }
-            for tile in replaced { tile?.materialize() }
             return mutate(touching: rect, draw).flatMap { _ in
                 settledCells().map { after in RasterTileEdit(cells: cells, before: replaced, after: cells.map { after[$0] }) }
             }
