@@ -29,6 +29,9 @@ final class FrameBakerLogicTests: XCTestCase {
         super.setUp()
         Compositor.backend = .coreGraphics
         MaskResolver.clearCache()
+        // The ceiling is the one disk limit less every other holder's bytes: a shown cel's leaf tiles an earlier test
+        // left behind (VIEWPORT_RENDER V3) are one of them.
+        VectorLeafTiles.shared.removeAll()
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("FrameBakerLogicTests-" + UUID().uuidString, isDirectory: true)
     }

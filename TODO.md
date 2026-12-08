@@ -582,8 +582,11 @@ None is designed; each needs its own conversation with the owner before it start
   consumption?"* Design [VIEWPORT_RENDER.md](docs/VIEWPORT_RENDER.md) — owner answered Dec 6 (§6): big stills and idea
   boards to 16k, a big fill spreads in tile by tile; replaces S6; implementation waits for the timed sweep green.
   **State:** V1 (the tile store) and V2 (`PictureSource`: every reader asks for a rect at a level; today's pictures
-  answer whole, byte-identical) built; the one disk limit (`DiskLedger`) shared by bakes and the 3D pictures. Next: V0
-  (measurements) and V3 (tiled vector leaves).
+  answer whole, byte-identical) built; the one disk limit (`DiskLedger`) shared by bakes and the 3D pictures. V3 (tiled
+  vector leaves, `Engine/VectorLeafTiles.swift`) built on `tmp/dec7-v3`: a shown cel's picture is cut into 256² tiles on
+  disk, one tile per revision; a let-go memo comes back from its tiles without a walk; a band walks only its tiles,
+  byte-identical. The memo, `reducedRender` and the three size keys moved to V4 (VIEWPORT_RENDER "V3 as built"). Next:
+  V0 (measurements) and V4 (tile composite).
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue
