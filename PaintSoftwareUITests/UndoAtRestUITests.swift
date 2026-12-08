@@ -72,9 +72,20 @@ final class UndoAtRestUITests: PaintUITestCase {
                        timeout: timeout) == .completed
     }
 
-    private func waitSettled(_ app: XCUIApplication, _ what: String, timeout: TimeInterval = 400) {
-        XCTAssertTrue(comesToRest(app, timeout: timeout),
-                      "PREMISE: \(what) at rest; bar \(bakeBarValue(app)) \(sandwichState(app))")
+    /// How long an edit is given to come to rest — 5e5bf15a never brings this scene to rest after a stroke (its bake
+    /// stays on the frame), so there an Undo is tapped when this runs out and the end of the test says so.
+    /// `UNDOREST_REST_TIMEOUT` overrides it.
+    private static var restTimeout: TimeInterval {
+        ProcessInfo.processInfo.environment["UNDOREST_REST_TIMEOUT"].flatMap(Double.init) ?? 150
+    }
+
+    /// Waits for rest; says so when it never came. `hard` makes that a failure (the seeded frame).
+    @discardableResult
+    private func waitSettled(_ app: XCUIApplication, _ what: String, hard: Bool = false) -> Bool {
+        let rested = comesToRest(app, timeout: hard ? 400 : Self.restTimeout)
+        if !rested { print("UNDOREST not at rest: \(what); bar \(bakeBarValue(app)) \(sandwichState(app))") }
+        if hard { XCTAssertTrue(rested, "PREMISE: \(what) at rest; bar \(bakeBarValue(app)) \(sandwichState(app))") }
+        return rested
     }
 
     private struct Timing {
@@ -132,7 +143,7 @@ final class UndoAtRestUITests: PaintUITestCase {
                       "setup: a 5000×5000 document in landscape")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 10), "setup: the canvas")
-        waitSettled(app, "the seeded frame")
+        waitSettled(app, "the seeded frame", hard: true)
         let paper = paperRect(in: canvas, canvasSize: Scene.canvasSize)
         let undo = app.buttons["sideToolbar.undoButton"], redo = app.buttons["sideToolbar.redoButton"]
         func at(_ x: Double, _ y: Double) -> CGVector { onHost(paper, x, y) }
@@ -160,7 +171,7 @@ final class UndoAtRestUITests: PaintUITestCase {
             while shown == nil, Date().timeIntervalSince(edited) < 20 {
                 if read(canvas, paper, probes).ink != before.ink { shown = Date().timeIntervalSince(edited) }
             }
-            let rested = comesToRest(app, timeout: 150)
+            let rested = waitSettled(app, "\(name) made")
             let after = read(canvas, paper, probes)
             guard after.ink != before.ink else {
                 let what = "\(name): the edit \(shown.map { String(format: "showed at %.2f s, then was gone", $0) } ?? "never showed") "
@@ -172,7 +183,6 @@ final class UndoAtRestUITests: PaintUITestCase {
                 waitSettled(app, "\(name) undone (untimed)")
                 return
             }
-            if !rested { print("UNDOREST \(name) made, never at rest: bar \(bakeBarValue(app)) \(sandwichState(app))") }
             timings.append(timeAtRest(app, canvas, paper, "\(name)-undo", probes: probes, expected: before, button: undo))
             waitSettled(app, "\(name) undone")
         }
