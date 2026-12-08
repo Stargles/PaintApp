@@ -291,11 +291,16 @@ struct SandwichRecipe {
     /// the same backend. The one difference is that each half now resolves **only the leaves its own
     /// half reads** (§3.4 rule 4's subset) rather than sharing one whole-document resolve with the
     /// other, and the two halves are disjoint, so that is less rasterization rather than more.
-    func compositeHalves(budgetBytes: Int = CompositorBudget.textureBudgetBytes)
-    -> (below: CGImage, above: CGImage)? {
-        guard let below = belowRecipe.composite(budgetBytes: budgetBytes),
+    ///
+    /// **`held` is the pair the canvas holds** (`LivePairRepair`): a half no changed leaf reaches is the held
+    /// one, a half whose change is bounded vector ink is the held one repaired over that window, and anything
+    /// else is composited whole as above.
+    func compositeHalves(budgetBytes: Int = CompositorBudget.textureBudgetBytes,
+                         repairing held: LivePairRepair.Held? = nil) -> (below: CGImage, above: CGImage)? {
+        guard let below = LivePairRepair.picture(ofBand: 0, of: self, held: held, budgetBytes: budgetBytes),
               JobContext.current?.token.isCancelled != true,
-              let above = aboveRecipe.composite(budgetBytes: budgetBytes) else { return nil }
+              let above = LivePairRepair.picture(ofBand: bands.count - 1, of: self, held: held,
+                                                 budgetBytes: budgetBytes) else { return nil }
         return (below, above)
     }
 
@@ -376,20 +381,24 @@ struct SandwichRecipe {
     /// lowest, which carries the paper whatever it holds — and **all or none** otherwise, for
     /// `compositeHalves`' reason: a band from this mint beside one from the last is a
     /// coherent-looking picture that is wrong.
+    /// `held`: `compositeHalves`'.
     func compositeBands(budgetBytes: Int = CompositorBudget.textureBudgetBytes,
-                        skipping skippedIndex: Int? = nil) -> [CGImage?]? {
+                        skipping skippedIndex: Int? = nil, repairing held: LivePairRepair.Held? = nil) -> [CGImage?]? {
         var images: [CGImage?] = []
         for (index, band) in bands.enumerated() {
             guard index != skippedIndex, !band.isEmpty || index == 0 else {
                 images.append(nil)
                 continue
             }
-            guard let image = frameRecipe(band, background: index == 0 ? paper : nil)
-                .composite(budgetBytes: budgetBytes) else { return nil }
+            guard let image = LivePairRepair.picture(ofBand: index, of: self, held: held, budgetBytes: budgetBytes)
+            else { return nil }
             images.append(image)
         }
         return images
     }
+
+    /// Band `index` as an ordinary frame recipe — the paper in the lowest band only (`belowRecipe`, `aboveRecipe`).
+    func bandRecipe(_ index: Int) -> FrameRecipe { frameRecipe(bands[index], background: index == 0 ? paper : nil) }
 
     /// The `below` half as an ordinary frame recipe — **the paper goes in here**, exactly as it does
     /// in `resolve()`'s `below`.

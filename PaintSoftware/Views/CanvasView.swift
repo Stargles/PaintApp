@@ -1439,6 +1439,8 @@ struct CanvasView: UIViewRepresentable {
                     return " walks:\(t.total),\(t.pairStarted),\(t.pairCompleted),\(t.bake),\(FrameStepCensus.pairWalksBeforeShownField)" }()
                 // Pair rebuilds a step cancelled, and pairs of a frame already left that landed anyway.
                 + " pairStale:\(pairRebuildsCancelled),\(pairRebuildsRunStale)"
+                // Bands taken from the pair held (`LivePairRepair`): reused, repaired, composited whole.
+                + { let c = LivePairRepair.counts; return " rp:\(c.reused),\(c.repaired),\(c.whole)" }()
                 // **Why the bake is still over a live pair** (`takeDownTheBakeOnceTheLiveHostsDraw`): `down`, or
                 // `g` + its four guards as 0/1, or `h` + each host not ready, `<layer index>:<pictureReadyWhy>`.
                 + " tdb:\(takeDownBlock)"
@@ -3732,7 +3734,6 @@ struct CanvasView: UIViewRepresentable {
         /// any more: the pass that asked may be several passes old by the time the worker frees.
         private func mintSandwichRebuild() -> LatestWins.Work? {
             guard let key = sandwichKey else { return nil }
-            var reusedHalves: [CGImage?]?
             // **The halves are a pre-warm for a stroke or an edit, and neither happens while the
             // animation is playing.** `SandwichKey` carries every layer's content version, so every
             // frame flip moves it — which queued *two canvas-sized composites per playback tick* for
@@ -3797,8 +3798,8 @@ struct CanvasView: UIViewRepresentable {
                 for id in host.cut.inkOnlyLayerIDs {
                     hostMint.inkBases[id] = layerHosts[id]?.strokeView.pictureBasis()
                 }
+                hostMint.held = heldPair(of: host.cut)
                 mint = hostMint
-                reusedHalves = halvesStillCurrent(for: key, cut: host.cut, run: host.run, recipe: recipe)
             }
 
             sandwichRebuildCount += 1
@@ -3812,12 +3813,7 @@ struct CanvasView: UIViewRepresentable {
                 // of the class it always had (an answer: nothing bound) so its walks stop when a step
                 // cancels it (`requestSandwichRebuild`).
                 let rendered = JobContext.$current.withValue(JobContext(token: token, jobClass: JobClass.current,
-                                                                        scheduler: .shared)) {
-                    reusedHalves.map {
-                        LivePictureMint.Rendered(bands: $0, celBand: nil,
-                                                 activeImages: mint.active.map { $0.render() })
-                    } ?? mint.render()
-                }
+                                                                        scheduler: .shared)) { mint.render() }
                 // Cancelled part-way, it is not a picture of anything the canvas wants: nothing lands.
                 let cancelled = token.isCancelled
                 let landing = cancelled ? LivePictureMint.Rendered(bands: nil, celBand: nil, activeImages: [])
@@ -3835,29 +3831,13 @@ struct CanvasView: UIViewRepresentable {
             }
         }
 
-        /// **The halves held, when the key moved only inside the layers the hosts draw** — a stroke, an
-        /// Undo or a fill on the active layer changes its content version, which moves `SandwichKey`, but
-        /// a cut around the host composites only the two halves, and they read none of the run's leaves.
-        /// Re-compositing them walked every other layer's cel again whenever its memo had gone: at the
-        /// iPad 9's budget at 5000², where two canvas-sized memos fit, that was ~5 whole-cel walks per
-        /// stroke against one on the tree before S5 (`RapidUndoSurfaceUITests`, TODO (18)). Only a cut
-        /// around the host (a cut over it hides leaves the band still lists) with no mask stacks (a mask
-        /// reads a layer from outside its band), the same cut, tree and document state, and the same
-        /// content at every leaf the halves read; anything else composites as before.
-        private func halvesStillCurrent(for key: SandwichKey, cut: LivePairCut, run: [Int],
-                                        recipe: SandwichRecipe) -> [CGImage?]? {
-            guard let held = livePicture, held.edit == nil, held.cut == cut, case .aroundHost = cut,
-                  recipe.maskStacks.isEmpty, recipe.bands.count == 3, held.bands.count == 3,
-                  held.key.tree == key.tree, held.key.activeLayerIndex == key.activeLayerIndex,
-                  held.key.drawnByHosts == key.drawnByHosts, held.key.renderResolution == key.renderResolution,
-                  held.key.canvasBackgroundColor == key.canvasBackgroundColor,
-                  held.key.isCanvasBackgroundVisible == key.isCanvasBackgroundVisible,
-                  held.key.contents.count == key.contents.count else { return nil }
-            let read = Set(recipe.below.leafLayerIndices + recipe.above.leafLayerIndices)
-            guard read.isDisjoint(with: run),
-                  read.allSatisfy({ key.contents.indices.contains($0) && held.key.contents[$0] == key.contents[$0] })
-            else { return nil }
-            return held.bands.map { $0?.cgImage }
+        /// **The pair held, when it is of this cut** — what the mint reuses, or repairs over the window an edit
+        /// changed, band by band (`LivePairRepair`): an Undo at rest moves the key, and a pair composited again
+        /// for it was a whole frame under a grade (`overHost`), 1.9–2.9 s at 5000² for a few hundred pixels of
+        /// ink (PERFORMANCE §43). Never a transform edit's bands.
+        private func heldPair(of cut: LivePairCut) -> LivePairRepair.Held? {
+            guard let held = livePicture, held.edit == nil, held.cut == cut, let basis = held.basis else { return nil }
+            return LivePairRepair.Held(basis: basis, pictures: held.bands.map { $0?.cgImage })
         }
 
         private func finishSandwichRebuild(_ mint: LivePictureMint, _ rendered: LivePictureMint.Rendered) {

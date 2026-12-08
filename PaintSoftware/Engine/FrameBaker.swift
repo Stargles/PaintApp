@@ -395,9 +395,11 @@ final class FrameBaker {
         return made ? (bytes, width, height) : nil
     }
 
-    /// `core` of the frame, composited over a window grown by `apron` rows and written into `frame`.
-    private nonisolated static func composite(_ recipe: FrameRecipe, core: CGRect, apron: Int, budgetBytes: Int,
-                                              into frame: UnsafeMutableRawPointer, width: Int) -> Bool {
+    /// `core` of the frame, composited over a window grown by `apron` rows and written into `frame` (32-bit
+    /// BGRA, premultiplied first, `width` pixels a row) — byte for byte the whole frame's `core`. A bake's tiles
+    /// (`frame(_:taking:of:budgetBytes:)`) and the live pair's repair (`LivePairRepair`) are made through it.
+    nonisolated static func composite(_ recipe: FrameRecipe, core: CGRect, apron: Int, budgetBytes: Int,
+                                      into frame: UnsafeMutableRawPointer, width: Int) -> Bool {
         // SCHEDULER.md rules 3, 4 and 5, at the same checkpoint as a strip's: parked holding the frame while
         // an answer waits for room, the bake gives it back and goes back to be tried again (`.deferred`).
         if JobClass.current == .later, !Scheduler.shared.parkWhileOutranked() { return false }

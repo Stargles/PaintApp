@@ -271,9 +271,29 @@ extension PixelOps.FrozenCel {
     /// tier alone (no derivation, pose, display, raster or baked tier: those are `.unknown`), its ink drawn
     /// across the frame as `rasterizeUncached` draws it, grown by a resample's reach and two pixels.
     func paintedExtent(inFrameOf frameSize: CGSize) -> PaintedExtent {
+        guard let vector = vectorAlone else { return .unknown }
+        return framed(vector.paintedExtent, inFrameOf: frameSize)
+    }
+
+    /// **Where this cel paints differently from `older` in a frame of `frameSize` pixels** — the vector diff
+    /// (`VectorCanvas.Frozen.changedInk`) framed as `paintedExtent` frames ink, for two cels that each show
+    /// their vector tier alone at one size; `.unknown` otherwise. What the live pair repairs (`LivePairRepair`).
+    func changedExtent(since older: PixelOps.FrozenCel, inFrameOf frameSize: CGSize) -> PaintedExtent {
+        guard let vector = vectorAlone, let before = older.vectorAlone, size == older.size else { return .unknown }
+        return framed(vector.changedInk(since: before), inFrameOf: frameSize)
+    }
+
+    /// The vector tier, for a cel that shows it alone (no derivation, pose, display, raster or baked tier).
+    private var vectorAlone: VectorCanvas.Frozen? {
         guard derived == nil, display == nil, bakedImage == nil, strokesImage == nil, pose == nil,
-              let vector, size.width > 0, size.height > 0 else { return .unknown }
-        guard case .within(let ink) = vector.paintedExtent else { return vector.paintedExtent }
+              size.width > 0, size.height > 0 else { return nil }
+        return vector
+    }
+
+    /// Ink in the cel's points drawn across the frame as `rasterizeUncached` draws it, grown by a resample's
+    /// reach and two pixels.
+    private func framed(_ extent: PaintedExtent, inFrameOf frameSize: CGSize) -> PaintedExtent {
+        guard case .within(let ink) = extent else { return extent }
         let sx = frameSize.width / size.width, sy = frameSize.height / size.height
         let reach = 2 + 2 * max(1, sx, sy)
         return .within(CGRect(x: ink.minX * sx, y: ink.minY * sy, width: ink.width * sx, height: ink.height * sy)
@@ -352,7 +372,7 @@ nonisolated struct FrameTileKeys: Equatable {
     }
 
     /// Every effect the frame applies, in its tree and its masks' stacks.
-    private static func effects(_ recipe: FrameRecipe) -> [Effect] {
+    static func effects(_ recipe: FrameRecipe) -> [Effect] {
         var found: [Effect] = []
         func walk(_ nodes: [RenderNode]) {
             for node in nodes {
@@ -367,7 +387,7 @@ nonisolated struct FrameTileKeys: Equatable {
 
     /// The leaves every node drawing them draws plainly — normal blend, no effect — at the root, in a folder
     /// or in a mask's stack. A leaf one node draws otherwise is in every tile's key.
-    private static func plainlyDrawnLeaves(_ recipe: FrameRecipe) -> Set<Int> {
+    static func plainlyDrawnLeaves(_ recipe: FrameRecipe) -> Set<Int> {
         var plain: Set<Int> = [], other: Set<Int> = []
         func walk(_ nodes: [RenderNode]) {
             for node in nodes {

@@ -6062,6 +6062,42 @@ nonisolated final class VectorCanvas {
             return VectorCanvas.inkBounds(of: elements, known: known).map(PaintedExtent.within) ?? .unknown
         }
 
+        /// **Where these values paint differently from `older`'s**, in the canvas's own points — an exact diff
+        /// of the two element lists by id, for the live pair to repair only that window (`LivePairRepair`):
+        /// an element that left is bounded where it was (`older`'s footprints), one that arrived where it is,
+        /// one rewritten in both. `.nothing` when the lists paint the same; `.unknown` when the change cannot
+        /// be bounded: another size or suppression, a repeated id, an element `inkBounds` cannot bound, or
+        /// two unchanged elements that changed places (their overlap would change with no element changed).
+        func changedInk(since older: Frozen) -> PaintedExtent {
+            guard size == older.size, suppressed == older.suppressed else { return .unknown }
+            var before: [UUID: Int] = [:]
+            before.reserveCapacity(older.elements.count)
+            for (index, element) in older.elements.enumerated() where before.updateValue(index, forKey: element.id) != nil {
+                return .unknown
+            }
+            var departed = Set(before.keys)
+            var gone: [VectorElement] = [], came: [VectorElement] = []
+            var lastKept = -1
+            for element in elements {
+                guard let index = before[element.id] else { came.append(element); continue }
+                guard departed.remove(element.id) != nil else { return .unknown }
+                if older.elements[index] == element {
+                    guard index > lastKept else { return .unknown }
+                    lastKept = index
+                } else {
+                    gone.append(older.elements[index])
+                    came.append(element)
+                }
+            }
+            gone += older.elements.filter { departed.contains($0.id) }
+            var changed = CGRect.null
+            for (list, footprints) in [(gone, older.known), (came, known)] where !list.isEmpty {
+                guard let bounds = VectorCanvas.inkBounds(of: list, known: footprints) else { return .unknown }
+                changed = changed.union(bounds)
+            }
+            return changed.isNull ? .nothing : .within(changed)
+        }
+
         /// A held replacement reuses untouched footprints while invalidating only rewritten ink.
         /// Stream frames cross the worker boundary by value, exactly as live display freezing does.
         func replacingDisplayElements(_ replacement: [VectorElement], rewriting: Set<UUID>,

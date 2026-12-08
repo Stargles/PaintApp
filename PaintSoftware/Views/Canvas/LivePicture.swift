@@ -36,6 +36,9 @@ struct LivePicture {
     /// What the picture holds of each layer whose host draws only the ink no picture holds (`LivePairCut
     /// .inkOnlyLayerIDs`), as it was when the picture was minted (`StrokeCanvasView.pictureBasis`).
     var inkBases: [UUID: UnlandedInk.Basis<VectorElement>] = [:]
+    /// What the bands were composited from, for the next mint to reuse or repair them (`LivePairRepair`) —
+    /// nil for a transform edit's bands, which are always composited.
+    let basis: LivePairRepair.Basis?
 
     var below: UIImage? { bands.first ?? nil }
     var above: UIImage? { bands.count > 1 ? bands[bands.count - 1] : nil }
@@ -123,6 +126,9 @@ struct LivePictureMint {
     let active: [LiveActivePicture]
     /// `LivePicture.inkBases`, read on the main actor with the recipe.
     var inkBases: [UUID: UnlandedInk.Basis<VectorElement>] = [:]
+    /// The pair the canvas holds, of this same cut: each band is taken from it where it still stands, or
+    /// repaired where only bounded ink changed (`LivePairRepair`). Nil for a transform edit's bands.
+    var held: LivePairRepair.Held?
 
     /// What `render` produced, for the main actor to adopt or discard.
     struct Rendered {
@@ -156,8 +162,8 @@ struct LivePictureMint {
             case .aroundRuns:
                 let bands = edit.flatMap { recipe.compositeMovingBands(for: $0) }
                 return (bands?.images, bands?.cel)
-            case .overHost: return (recipe.compositeBands(), nil)
-            case .aroundHost: return (recipe.compositeHalves().map { [$0.below, nil, $0.above] }, nil)
+            case .overHost: return (recipe.compositeBands(repairing: held), nil)
+            case .aroundHost: return (recipe.compositeHalves(repairing: held).map { [$0.below, nil, $0.above] }, nil)
             }
         }
         // A rebuild a step cancelled (rule 4) goes no further: its pictures are of a frame left behind.
@@ -172,7 +178,8 @@ struct LivePictureMint {
     func picture(of bands: [CGImage?], celBand: SandwichRecipe.CelBand?) -> LivePicture {
         LivePicture(key: key, cut: cut, frame: frame,
                     bands: bands.map { $0.map { UIImage(cgImage: $0, scale: 1, orientation: .up) } },
-                    celBand: celBand, edit: edit, mintMaps: mintMaps, inkBases: inkBases)
+                    celBand: celBand, edit: edit, mintMaps: mintMaps, inkBases: inkBases,
+                    basis: edit == nil ? LivePairRepair.Basis(recipe) : nil)
     }
 }
 

@@ -87,7 +87,7 @@ final class UndoAtRestUITests: PaintUITestCase {
         let tappedAt = sandwichState(app)
         let rebuildsBefore = Int(readField(app, "rebuilds:")) ?? 0
         let walksBefore = readField(app, "rasterizes:")
-        let stateBefore = ["pair:", "picture:", "layers:", "walks:"].map { "\($0)\(readField(app, $0))" }.joined(separator: " ")
+        let stateBefore = ["pair:", "picture:", "layers:", "walks:", "rp:"].map { "\($0)\(readField(app, $0))" }.joined(separator: " ")
         button.tap()
         let tapped = Date()
         var shown: Double?, wrong: [String] = [], samples: [String] = [], pairs = 0
@@ -111,9 +111,10 @@ final class UndoAtRestUITests: PaintUITestCase {
             }
             if shown != nil, samples.count >= 3, seconds - (shown ?? 0) > 0.5 { break }
         }
-        print(String(format: "UNDOREST %@ tappedAt %@ [%@] shown %@ s wrong %ld pairsBeforeShown %ld rasterizes %@ -> %@ walks %@ r1last %@; samples %@",
+        print(String(format: "UNDOREST %@ tappedAt %@ [%@] shown %@ s wrong %ld pairsBeforeShown %ld rasterizes %@ -> %@ walks %@ rp %@ r1last %@; samples %@",
                      name, tappedAt, stateBefore, shown.map { String(format: "%.2f", $0) } ?? "never", wrong.count, pairs,
-                     walksBefore, readField(app, "rasterizes:"), readField(app, "walks:"), readField(app, "r1last:"),
+                     walksBefore, readField(app, "rasterizes:"), readField(app, "walks:"), readField(app, "rp:"),
+                     readField(app, "r1last:"),
                      samples.prefix(14).joined(separator: " ")))
         attachScreenshot(XCUIScreen.main, "\(name)-shown")
         return Timing(name: name, shown: shown, wrong: wrong, pairsBeforeShown: pairs, tappedAt: tappedAt)

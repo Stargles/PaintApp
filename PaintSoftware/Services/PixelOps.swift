@@ -630,10 +630,12 @@ enum PixelOps {
             // under HSV, no frame baked). Asked before the render, so a strip that would be refused does
             // not ask (a refusal is counted, and read). **Nor when the bake's plan has given that room to
             // its strips** (`StripedCompositor.keepsWholePictures`): one more picture fitting is not room
-            // for it beside the strip being made (TODO 192, the retry that never landed).
-            let pictureFits = window == nil || vector.hasStandingPicture || JobClass.current != .later
-                || (StripedCompositor.keepsWholePictures
-                    && MemoryBudget.shared.roomForLaterWork >= Int(content.width.rounded()) * Int(content.height.rounded()) * 4)
+            // for it beside the strip being made (TODO 192, the retry that never landed). **Nor for a window
+            // that is a small repair of a picture** (`LivePairRepair`): its band of a cel walks the band, since
+            // the whole picture of the cel it changed is the cost the repair exists to avoid.
+            let pictureFits = window == nil || vector.hasStandingPicture
+                || (StripedCompositor.keepsWholePictures && (JobClass.current != .later
+                    || MemoryBudget.shared.roomForLaterWork >= Int(content.width.rounded()) * Int(content.height.rounded()) * 4))
             if pictureFits, let rendered = vector.render(quality: quality, fittingInto: content.size) {
                 vectorImage = rendered
             } else if window == nil { return nil }
