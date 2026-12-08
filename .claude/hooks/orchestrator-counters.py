@@ -47,13 +47,18 @@ def readings():
     try:
         for line in open(LOG):
             t, pct, reset = line.split("\t")[:3]
-            out.append((float(t), float(pct), reset.strip()))
+            out.append((float(t), float(pct), norm(reset)))
     except Exception:
         pass
     return out
 
 
+def norm(reset):
+    return reset.strip()[:16]          # to the minute: the same window reports resetsAt with varying milliseconds
+
+
 def log_reading(pct, reset):
+    reset = norm(reset)
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     with open(LOG, "a") as f:
         f.write(f"{time.time():.0f}\t{pct}\t{reset}\n")
@@ -67,7 +72,7 @@ def projection():
     t1, p1, reset = r[-1]
     age = time.time() - t1
     try:
-        reset_t = datetime.fromisoformat(reset.replace("Z", "+00:00")).timestamp()
+        reset_t = datetime.fromisoformat(reset + ":00+00:00").timestamp()
     except Exception:
         return f"{p1:.0f}% (reset time unreadable)", None, age
     left_h = max(0.0, (reset_t - time.time()) / 3600)
