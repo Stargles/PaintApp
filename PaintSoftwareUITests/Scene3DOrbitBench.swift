@@ -250,7 +250,11 @@ final class Scene3DOrbitBench: XCTestCase {
         var deadline = Date().addingTimeInterval(30)
         while manager.scene3DShown == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         let session = try XCTUnwrap(manager.scene3DSession, "PREMISE: the figure is selected")
-        while session.lane.isBusy { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        manager.setScene3DMode(.pose)   // the dots are Pose's (§5.8)
+        deadline = Date().addingTimeInterval(30)
+        while session.dots.isEmpty || session.lane.isBusy, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         for foot in Content3D.Side.allCases {
             manager.selectScene3DJoint(Mannequin.J.ankle(foot))
             manager.toggleScene3DPin()

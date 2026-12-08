@@ -34,6 +34,7 @@ final class Scene3DPoseUITests: PaintUITestCase {
         app.buttons["toolbar.moveButton"].tap()   // the 3D session is the Move tool's (§5.8)
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.figureName"].waitForExistence(timeout: 10),
                       "tapping the figure selects it")
+        enter3DPoseMode(app)
         XCTAssertNotNil(dot(app, "wristR"), "the right hand's dot is drawn: \(readField(app, "s3dots:"))")
         // The bar's card covers the canvas's foot: orbit to look down on the figure (one finger on the paper beside
         // it, A2's orbit) so its feet stand above the card.

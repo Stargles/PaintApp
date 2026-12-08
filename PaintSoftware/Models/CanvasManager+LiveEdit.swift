@@ -199,8 +199,9 @@ enum HeldEdit {
 ///   target's, as the lift writes them (`writeGraphNodeCurve`).
 /// The 3D gesture held (`HeldEdit.scene3D`): which layer's figure, and which gesture.
 struct HeldScene3D: Equatable {
-    /// `pose`: a joint dot's drag, a joint slider or a curl slider (§5.3) — held until its lift writes the figure.
-    enum Gesture: Equatable { case orbit, navigate, pose }
+    /// `pose`: a joint dot's drag, a joint ring's or a curl slider's (§5.3, §5.8) — held until its lift writes the
+    /// figure. `move`: the gizmo's drag (§5.8), likewise.
+    enum Gesture: Equatable { case orbit, navigate, pose, move }
     let layerID: UUID
     let gesture: Gesture
 }

@@ -248,7 +248,7 @@ extension CanvasManager {
 
     // MARK: - Private
 
-    private var scene3DCanvas: Engine3D.CanvasSize? {
+    var scene3DCanvas: Engine3D.CanvasSize? {
         canvasSize.map { Engine3D.CanvasSize(width: Float($0.width), height: Float($0.height)) }
     }
 
@@ -307,7 +307,8 @@ extension CanvasManager {
                                     step: layers.first { $0.id == session.layerID }?.layerScene3D
                                         .flatMap { $0.tracks.isEmpty ? nil : $0.step },
                                     lens: session.editor.freeView.projection == .perspective
-                                        ? session.editor.freeView.lens : nil)
+                                        ? session.editor.freeView.lens : nil,
+                                    mode: session.editor.mode)
         }
         if next != scene3DSelection { scene3DSelection = next }
     }
@@ -335,7 +336,9 @@ extension CanvasManager {
         let budget = scene3DBudget
         // Read at the mint, as the scene is: the pose a gesture holds, the figure and the pins.
         requestScene3DWork(session) { [held = session.held, figure = session.editor.figure,
-                                       pins = session.editor.pins] engine, document, camera, frame, canvas in
+                                       pins = session.editor.pins, mode = session.editor.mode,
+                                       joint = session.editor.joint,
+                                       handle = session.editor.handle] engine, document, camera, frame, canvas in
             let (scene, solved) = engine.holding(held, figure: figure, in: document, camera: camera, canvas: canvas,
                                                  pins: pins)
             let window = Engine3D.CanvasWindow(x: Float(viewport.window.minX), y: Float(viewport.window.minY),
@@ -350,16 +353,24 @@ extension CanvasManager {
                 : Scene3DFreeView.shotFrame(scene.camera, in: camera, canvas: canvas)
             let gizmo = camera == scene.camera ? []
                 : Scene3DFreeView.cameraGizmo(scene.camera, in: camera, canvas: canvas)
-            let dots = engine.dots(of: figure, in: scene, camera: camera, canvas: canvas)
+            // Pose shows the dots and a tapped joint's rings; Move and Rotate the gizmo (§5.8).
+            let dots = mode == .pose ? engine.dots(of: figure, in: scene, camera: camera, canvas: canvas) : []
+            let selected = scene.figures.first { $0.id == figure }
+            var handles = selected.flatMap { selected in
+                mode == .moveRotate ? Scene3DGizmo.object(selected, camera: camera, canvas: canvas)
+                    : joint.flatMap { Scene3DGizmo.joint($0, of: selected, camera: camera, canvas: canvas) }
+            }
+            handles?.held = handle
             var answer: (drag: UUID, moves: Int, figure: Scene3DFigure)?
             if case .drag(let drag)? = held, let solved { answer = (drag.id, drag.moves, solved) }
             return { [weak self] in
                 guard let self, self.scene3DSession === session, let image else { return }
                 if let answer { session.solved = answer }
                 session.dots = dots
+                session.handles = handles
                 self.setScene3DShown(Scene3DLivePicture(layerID: session.layerID, image: image,
                                                         window: viewport.window, shotFrame: frameShown,
-                                                        cameraGizmo: gizmo, dots: dots))
+                                                        cameraGizmo: gizmo, dots: dots, handles: handles))
                 self.landScene3DDragIfLifted(session)
             }
         }

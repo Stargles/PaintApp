@@ -1119,6 +1119,15 @@ class PaintUITestCase: XCTestCase {
         layersButton.tap()
     }
 
+    /// **Pose on the 3D bar** (FIGURE_3D.md §5.8 item 2): the joint dots are Pose's; Move and Rotate, the default,
+    /// shows the gizmo.
+    func enter3DPoseMode(_ app: XCUIApplication) {
+        let pose = app.buttons["scene3D.mode.pose"]
+        XCTAssertTrue(pose.waitForExistence(timeout: 10), "the 3D bar offers Pose")
+        pose.tap()
+        XCTAssertTrue(app.buttons["scene3D.poseMenu"].waitForExistence(timeout: 5), "Pose shows the pose presets")
+    }
+
     /// **A 3D layer with one figure, the way the artist makes it** (FIGURE_3D.md §2 ruling 27): Layers → + → 3D Layer
     /// (an empty one), the rail shut, then Add → Figure, which the Add menu offers only while a 3D layer is active.
     func addA3DLayerWithAFigure(_ app: XCUIApplication) {

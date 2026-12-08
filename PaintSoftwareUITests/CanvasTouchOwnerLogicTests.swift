@@ -71,11 +71,11 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // Puppet's pins are up in the box's place, on the same state (`updateTransformOverlay`), and over
             // a raster piece above the floating overlay (`updateFloatingOverlay`, PUPPET_WARP.md P3).
             return i.hasVectorFloat || i.hasFloatingPiece
-        case .jointDot:
-            // The dots are drawn on a selected figure only (`Scene3DTouchView.showDots`, FIGURE_3D.md §5.3), and
+        case .scene3DHandle:
+            // The handles are drawn on a selected object only (`Scene3DTouchView.showChrome`, FIGURE_3D.md §5.3), and
             // `claimsTouch` answers only while the view takes touches. That last half reads the tool (an armed pick
             // stands the view down), which no clause here may: the one state it leaves is the
-            // `scene3DJointDot+eyedropper` row below, offered but owned by the dot.
+            // `scene3DHandle+eyedropper` row below, offered but owned by the handle.
             return i.scene3DSelected
         case .shapeHandleOrOutline, .textBoxOrBand, .textHandle:
             // A pending shape and a live text session are both baked by
@@ -560,8 +560,8 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // layer on screen — the Move tool's door, FIGURE_3D.md §5.8 — so the notice for a hidden layer never
             // sits behind it.)
             // A joint dot (§5.3) with the pick armed: in the app the dots' view takes no touch then, so the chrome
-            // is never answered; `isReachable` cannot see that without reading the tool (see its `.jointDot` arm).
-            "scene3DJointDot+eyedropper",
+            // is never answered; `isReachable` cannot see that without reading the tool (see its `.scene3DHandle` arm).
+            "scene3DHandle+eyedropper",
         ]
 
         XCTAssertEqual(found, expected,
@@ -696,15 +696,15 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
     /// every tool, and no recognizer under it acts; a dot is never reached without a selected figure; and off the dot
     /// the same state is the 3D view's (it orbits).
     ///
-    /// Mutation: `CanvasTouchChrome.jointDot.owner` answering `.scene3DView` fails the first assertion on every row.
+    /// Mutation: `CanvasTouchChrome.scene3DHandle.owner` answering `.scene3DView` fails the first assertion on every row.
     func testATouchOnAJointDotPosesAndNothingElseActs() {
         var dotRows = 0
         forEachReachableInput { inputs in
-            guard inputs.chrome == .jointDot else { return }
+            guard inputs.chrome == .scene3DHandle else { return }
             dotRows += 1
             XCTAssertTrue(inputs.scene3DSelected, "a dot only on a selected figure, at \(self.signature(inputs))")
-            XCTAssertEqual(CanvasTouchOwner.owner(in: inputs), .scene3DJointDot, "at \(self.signature(inputs))")
-            XCTAssertEqual(CanvasTouchOwner.actors(in: inputs), [.scene3DJointDot], "at \(self.signature(inputs))")
+            XCTAssertEqual(CanvasTouchOwner.owner(in: inputs), .scene3DHandle, "at \(self.signature(inputs))")
+            XCTAssertEqual(CanvasTouchOwner.actors(in: inputs), [.scene3DHandle], "at \(self.signature(inputs))")
             var off = inputs
             off.chrome = .none
             if off.scene3DViewIsCapturing {

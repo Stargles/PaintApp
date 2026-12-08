@@ -178,6 +178,10 @@ struct Scene3DEditor: Equatable {
     var joint: String?
     /// The pinned hands and feet (§5.3, Q6): held where they are in the world while a drag moves the rest.
     var pins: Set<Engine3D.RoleChain> = []
+    /// The Move tool's mode on the 3D layer (§5.8 item 2): the gizmo, or the dots and a joint's rings.
+    var mode: Scene3DMode = .moveRotate
+    /// The gizmo's or a joint ring's handle a drag holds (§5.8), nil between drags.
+    var handle: Scene3DGizmo.Handle?
 }
 
 /// **What the dock and the badge read** (published only when it changes, never per frame of an orbit).
@@ -199,6 +203,8 @@ struct Scene3DSelection: Equatable {
     /// The free view's lens in mm, or nil while it is orthographic (the left rail's caption; owner, Dec 7). Written
     /// at a dolly zoom's lift, never per tick of it (the rail shows its own number while the finger is down).
     var lens: Float? = nil
+    /// The Move tool's mode (§5.8 item 2), the bar's segmented control.
+    var mode: Scene3DMode = .moveRotate
 }
 
 /// **The six ways a session ends** (FIGURE_3D.md §4.1): each settles, leaves the image behind and returns the grant.
@@ -221,8 +227,10 @@ struct Scene3DLivePicture {
     let shotFrame: [CGPoint]?
     /// The shot's camera as a pyramid (`Scene3DFreeView.cameraGizmo`) while looking around; empty on the shot.
     let cameraGizmo: [(CGPoint, CGPoint)]
-    /// The selected figure's joint dots as this picture draws it (§5.3), in canvas points.
+    /// The selected figure's joint dots as this picture draws it (§5.3), in canvas points — in Pose only.
     let dots: [Scene3DJointDot]
+    /// The gizmo (Move and Rotate) or the tapped joint's rings (Pose) as this picture draws them (§5.8).
+    let handles: Scene3DGizmo.Basis?
 }
 
 /// **One answer of the live lane** (§4.5): the picture, and the figure it drew in place of the document's while a
@@ -371,6 +379,10 @@ final class Scene3DSession {
     var solved: (drag: UUID, moves: Int, figure: Scene3DFigure)?
     /// The dots of the picture on screen (§5.3), for the touch that lands on one.
     var dots: [Scene3DJointDot] = []
+    /// The handles of the picture on screen (§5.8), for the touch that lands on one.
+    var handles: Scene3DGizmo.Basis?
+    /// The gizmo's or a joint ring's drag in hand (§5.8): what it began from, and the sweep so far.
+    var handleDrag: Scene3DHandleDrag?
 
     init(editor: Scene3DEditor, engine: Scene3DLiveEngine, grant: MemoryBudget.Grant) {
         self.layerID = editor.layerID

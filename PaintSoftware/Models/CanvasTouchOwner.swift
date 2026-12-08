@@ -119,15 +119,16 @@ enum CanvasTouchOwner: String, CaseIterable, Hashable {
     /// overlay's own tap-away (`.floatingPiece`), the pins being raised above it.
     case puppetPins
 
-    /// **The 3D view** (FIGURE_3D.md §5.6): with the Select panel open on a 3D layer, a tap picks a figure (or puts
-    /// the selected one down on empty paper) and a one-finger drag orbits the selected figure's free view
+    /// **The 3D view** (FIGURE_3D.md §5.6, §5.8): with the Move tool's session live on a 3D layer, a tap picks another
+    /// object (on empty paper it lets a tapped joint go and never leaves) and a one-finger drag orbits the free view
     /// (`Scene3DTouchView`). The Pencil acts as a finger here.
     case scene3DView
 
-    /// **A joint dot of the selected 3D figure** (FIGURE_3D.md §5.3, owner Q5): a drag from a dot poses the figure
-    /// and a tap selects the joint — the same view as `.scene3DView` (`Scene3DTouchView`), a different action, so a
-    /// different owner, as `.lassoFill` is from `.selectionOverlay`. Reached through `CanvasTouchChrome.jointDot`.
-    case scene3DJointDot
+    /// **A handle of the selected 3D object** (FIGURE_3D.md §5.3, §5.8; owner Q5, Q16): a joint dot (a drag poses, a
+    /// tap selects the joint), a tapped joint's ring (turns that angle) or the gizmo's arrows, rings and centre (move
+    /// and turn the object) — the same view as `.scene3DView` (`Scene3DTouchView`), a different action, so a different
+    /// owner, as `.lassoFill` is from `.selectionOverlay`. Reached through `CanvasTouchChrome.scene3DHandle`.
+    case scene3DHandle
 
     /// The tap **away** from that same Move box, which settles it — `moveBoxCommitRecognizer` on the
     /// container.
@@ -261,9 +262,9 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
     case transformBoxOrHandle
     /// `PuppetOverlayView.claimsTouch(at:)` answered — a pin, or the inside of the piece in Puppet.
     case puppetPinOrPiece
-    /// `Scene3DTouchView.claimsTouch(at:)` answered — a joint dot of the selected 3D figure (FIGURE_3D.md §5.3). The
-    /// dots are drawn only while a figure is selected and the view takes touches.
-    case jointDot
+    /// `Scene3DTouchView.claimsTouch(at:)` answered — a joint dot, a joint's ring or a gizmo handle of the selected 3D
+    /// object (FIGURE_3D.md §5.3, §5.8). They are drawn only while the session is live and the view takes touches.
+    case scene3DHandle
 
     /// The overlay that owns a touch on this chrome. Exhaustive, no `default:`: a sixth overlay that
     /// learns to claim a target has to say who that makes the owner.
@@ -275,7 +276,7 @@ enum CanvasTouchChrome: String, CaseIterable, Hashable {
         case .textHandle: return .textTransformOverlay
         case .transformBoxOrHandle: return .objectTransformOverlay
         case .puppetPinOrPiece: return .puppetPins
-        case .jointDot: return .scene3DJointDot
+        case .scene3DHandle: return .scene3DHandle
         }
     }
 }
@@ -642,7 +643,7 @@ extension CanvasTouchOwner {
             return true
         case .activeLayerStroke, .selectionOverlay, .lassoFill, .floatingPiece,
              .shapeOverlay, .textOverlay, .textTransformOverlay, .objectTransformOverlay, .puppetPins, .scene3DView,
-             .scene3DJointDot, .nobody:
+             .scene3DHandle, .nobody:
             return false
         }
     }

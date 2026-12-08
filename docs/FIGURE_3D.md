@@ -580,7 +580,7 @@ raster layer when the artist wants the pixels.
   (`selectionOverlayIsCapturing` gains a clause), and the dock shows **the 3D bar** in the Select panel's place —
   the `editObjectTabs` hand-off, without the loop. Tapping the layer's row while the Select panel is closed does not
   select a figure: one door, the owner's.
-- **One finger** — a new `CanvasTouchOwner.scene3DView`, with `CanvasTouchChrome.jointDot` beside
+- **One finger** — a new `CanvasTouchOwner.scene3DView`, with `CanvasTouchChrome.scene3DHandle` (a dot, a ring or the gizmo, §5.8) beside
   `puppetPinOrPiece`: a touch on a dot poses, anywhere else orbits (Q5). `CanvasTouchOwnerLogicTests`' enumeration
   gains the new inputs' rows (a 3D object selected × every tool, panel and float).
 - **Two fingers** — the one real change: `CanvasTouchCore` gains a **navigation target**, the canvas's view or the
@@ -655,7 +655,8 @@ What A5c builds:
    nothing (ruling 24). Closing the Move panel is the leave trigger the Select panel's closing was.
 2. **Two modes on the 3D bar, Move and Rotate (the default) and Pose** — a segmented control. The orbit, roll, pan,
    pinch, the rail and the camera buttons work the same in both.
-3. **Move and Rotate — the gizmo** (his reference picture's on-object handles): at the selected object's root, drawn
+3. **Move and Rotate — the gizmo** (his reference picture's on-object handles): at the selected object's root joint
+   (a figure's hips: at the feet the bar's card covered it on his 1080 × 810, and the hips are what a ring turns about), drawn
    as canvas chrome a fixed size on screen and landed with the picture (rule 10) like the dots: three **axis arrows**
    (X red, Y green, Z blue, in the world's axes, as Blender's default), three **rotation rings** about the same axes,
    and a **centre handle**. Dragging an arrow moves the object along its axis by the finger's travel projected on the
@@ -669,7 +670,17 @@ What A5c builds:
    by IK as now (ruling 22's sliding included); a tapped joint shows **three rings** — Bend, Side, Twist, only its free
    axes, each about that axis of the joint's own frame — and a ring's drag turns that angle directly (FK, clamped to its
    box: `Rig.setting`), so the twist a drag cannot express has a handle again. One undo step per drag.
-5. **Mirror** on the bar (*"a Mirror button on the Move menu may help"*): see Q15.
+5. **Mirror** on the bar (*"a Mirror button on the Move menu may help"*): see Q15 (built as its recommendation).
+
+**Built (A5c part 2)**: `Models/Scene3DGizmo.swift` — `Scene3DMode`, `Scene3DGrab`, `Scene3DGizmo` (the `Basis` the
+lane lands with the picture: anchor, canvas origin, each handle's axis in view space; `shapes`/`handle(at:)`/`grabPoint`
+on main; the drags `moved` (the arrow's line nearest the finger's ray), `slid`, `swept`/`turn`/`turned` (about the
+anchor, read back by `Quat.yawPitchRoll(nearest:)`, now shared with `Camera.oriented`), a joint ring through
+`Rig.setting`), `Scene3DFigure.mirroredPose`/`mirrored(across:)`; `CanvasManager+Scene3DGizmo.swift` (the mode, the
+grab dispatch, `Scene3DHandleDrag` held as a figure, *move 3D object* / *pose figure* at the lift, Mirror);
+`Scene3DTouchView` draws and grabs any handle (`grabAt`), `CanvasTouchChrome.scene3DHandle` → owner `.scene3DHandle`
+(was `jointDot`/`scene3DJointDot`); the bar's Move & Rotate | Pose control and Mirror (Pose's presets, Pin and the joint
+name show in Pose only); `canvas.host`'s label carries `s3giz:`.
 6. Tests the brief names: cold-start XCUITests for the mode switch and a gizmo drag; `SceneRecordingLogicTests` must
    still hold every stored property (none is added) and gains the editor's new state (mode, selected object, the
    handle in hand); `CanvasTouchOwnerLogicTests` gains the gizmo's chrome rows; no main span over 4 ms during a gizmo
@@ -898,7 +909,7 @@ base.
 
 **Open, Dec 7 (A5) — each built as recommended, so another answer is a small change in one place:**
 
-**Q15. What does Mirror do?**
+**Q15. What does Mirror do?** *(1 built in A5c part 2.)*
 1. *(recommended)* **Flip the selected figure's pose left to right** — the left arm takes the right arm's angles and
    the other way round, the turn and the lean reversed — so a pose built on one side is the same pose facing the
    other way. One Undo. In Move and Rotate it also mirrors where the figure stands and which way it faces (across the
@@ -906,7 +917,7 @@ base.
 2. **Copy one side to the other** (left onto right) — for symmetric poses; the side you last touched is copied.
 3. **Mirror the whole object as a reflection** (a left hand becomes a right hand) — what a 2D flip does.
 
-**Q16. How do you move a joint without the sliders?** (Pose mode)
+**Q16. How do you move a joint without the sliders?** (Pose mode) *(1 built in A5c part 2.)*
 1. *(recommended)* **Drag its dot (the limb follows, as now), and tap a dot to get rings round that joint**: drag a ring
    to bend, lean or twist it on its own — the twist a dot cannot give.
 2. **Drag its dot only** (no rings): twisting comes from presets.

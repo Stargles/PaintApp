@@ -66,25 +66,10 @@ nonisolated extension Engine3D {
         /// the one nearest this camera's numbers, each moved by whole turns next to its own. So a view orbited
         /// over the top keeps numbers that change smoothly, and a keyed camera eases the short way.
         func oriented(_ q: Quat) -> Camera {
-            let back = q.rotate(Vec3(0, 0, 1)), right = q.rotate(Vec3(1, 0, 0)), up = q.rotate(Vec3(0, 1, 0))
-            let degrees: (Float) -> Float = { $0 * 180 / .pi }
-            let pitchUp = degrees(asin(min(max(back.y, -1), 1)))
-            var readings: [(yaw: Float, pitch: Float, roll: Float)]
-            if (back.x * back.x + back.z * back.z).squareRoot() < 1e-4 {
-                // Straight up or down: yaw and roll turn about one line; roll keeps its value.
-                let level = q * Quat(axis: Vec3(0, 0, 1), degrees: -roll)
-                let x = level.rotate(Vec3(1, 0, 0))
-                readings = [(degrees(atan2(-x.z, x.x)), pitchUp, roll)]
-            } else {
-                let yaw = degrees(atan2(back.x, back.z)), turn = degrees(atan2(right.y, up.y))
-                readings = [(yaw, pitchUp, turn), (yaw + 180, 180 - pitchUp, turn + 180)]
-            }
-            func near(_ angle: Float, _ to: Float) -> Float { angle + 360 * ((to - angle) / 360).rounded() }
-            let best = readings.map { (near($0.yaw, yaw), near($0.pitch, pitch), near($0.roll, roll)) }
-                .min { abs($0.0 - yaw) + abs($0.1 - pitch) + abs($0.2 - roll)
-                    < abs($1.0 - yaw) + abs($1.1 - pitch) + abs($1.2 - roll) }!
+            // The camera's turn is `yawPitchRoll(yaw, -pitch, roll)`: its pitch is read with the sign turned.
+            let read = q.yawPitchRoll(nearest: (yaw, -pitch, roll))
             var c = self
-            (c.yaw, c.pitch, c.roll) = best
+            (c.yaw, c.pitch, c.roll) = (read.yaw, -read.pitch, read.roll)
             return c
         }
 

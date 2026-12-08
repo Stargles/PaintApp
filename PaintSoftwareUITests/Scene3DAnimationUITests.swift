@@ -29,6 +29,7 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         app.buttons["toolbar.moveButton"].tap()   // the 3D session is the Move tool's (§5.8)
         XCTAssertTrue(app.descendants(matching: .any)["scene3D.figureName"].waitForExistence(timeout: 10),
                       "tapping the figure selects it")
+        enter3DPoseMode(app)
         // The head's dot: the top of the figure stands clear of the 3D bar's card with the timeline open.
         let rest = try XCTUnwrap(dot(app, "head"), "the head's dot is drawn: \(readField(app, "s3dots:"))")
         let card = app.otherElements["bottomDock.card"].frame.insetBy(dx: -24, dy: -24)

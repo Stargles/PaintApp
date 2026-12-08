@@ -11,7 +11,7 @@ import Foundation
 extension CanvasManager {
 
     /// How far from a dot a touch still takes it, in screen points (Puppet's pins' reach, §5.3).
-    static let scene3DDotReach: CGFloat = 22
+    static let scene3DDotReach: CGFloat = Scene3DGizmo.reach
 
     // MARK: - The dots
 
@@ -37,7 +37,8 @@ extension CanvasManager {
         guard let session = scene3DSession, session.editor.joint != joint else { return }
         session.editor.joint = joint
         publishScene3DSelection()
-        onScene3DPictureMoved?()
+        // Its rings (Pose; Q16) are worked out with the next picture, on the lane.
+        requestScene3DPicture()
     }
 
     /// **Pin** (§5.3, Q6): the selected hand or foot stays where it is in the world while a drag moves the rest; a
@@ -132,6 +133,7 @@ extension CanvasManager {
 
     /// **Settle a held pose on leaving** (§4.1): a drag lands as the lane last drew it, a curl as it holds.
     func settleScene3DPose(_ session: Scene3DSession) {
+        if session.handleDrag != nil { return endScene3DHandleDrag() }
         switch session.held {
         case .drag(let drag)?:
             finishScene3DHeld(session, writing: session.solved.flatMap { $0.drag == drag.id ? $0.figure : nil })
@@ -145,7 +147,7 @@ extension CanvasManager {
     // MARK: - Private
 
     /// The selected figure as the document holds it.
-    private var scene3DFigure: Scene3DFigure? {
+    var scene3DFigure: Scene3DFigure? {
         guard let session = scene3DSession else { return nil }
         return scene3DAtPlayhead(layerID: session.layerID)?.figures.first { $0.id == session.editor.figure }
     }
@@ -157,32 +159,33 @@ extension CanvasManager {
     }
 
     /// One tick of a slider: the figure is held and drawn; nothing is written.
-    private func holdScene3DFigure(_ figure: Scene3DFigure) {
+    func holdScene3DFigure(_ figure: Scene3DFigure) {
         guard let session = scene3DSession, case .figure(let held)? = session.held, held != figure else { return }
         session.held = .figure(figure)
         publishScene3DSelection()
         requestScene3DPicture()
     }
 
-    /// The gesture is over: `figure` (if any) is written, the hold let go.
-    private func finishScene3DHeld(_ session: Scene3DSession, writing figure: Scene3DFigure?) {
+    /// The gesture is over: `figure` (if any) is written under `label`, the hold let go.
+    func finishScene3DHeld(_ session: Scene3DSession, writing figure: Scene3DFigure?,
+                           label: HistoryActionLabel = .scene3DPose) {
         session.held = nil
         session.solved = nil
-        if let figure { writeScene3DFigure(figure) }
+        if let figure { writeScene3DFigure(figure, label: label) }
         if case .scene3D? = liveEdit { endLiveEdit() }
         publishScene3DSelection()
         onScene3DPictureMoved?()
     }
 
-    /// **The one write** of a pose edit: the selected figure becomes `figure` — one undo step, or nothing when it is
-    /// the figure already there.
-    private func writeScene3DFigure(_ figure: Scene3DFigure) {
+    /// **The one write** of an edit to the selected figure — a pose, a gizmo's move or turn, a Mirror: it becomes
+    /// `figure`, one undo step under `label`, or nothing when it is the figure already there.
+    func writeScene3DFigure(_ figure: Scene3DFigure, label: HistoryActionLabel = .scene3DPose) {
         guard let session = scene3DSession, var shown = scene3DAtPlayhead(layerID: session.layerID),
               let index = shown.figures.firstIndex(where: { $0.id == figure.id }),
               shown.figures[index] != figure else { return }
         shown.figures[index] = figure
         // Keyed like a Move (§6): only the channels this pose changed key, each by its own arm.
-        writeScene3D(shown, layerID: session.layerID, label: .scene3DPose)
+        writeScene3D(shown, layerID: session.layerID, label: label)
         publishScene3DSelection()
         requestScene3DPicture()
     }

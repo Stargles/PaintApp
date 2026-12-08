@@ -40,7 +40,9 @@ final class Scene3DPoseLogicTests: XCTestCase {
         if manager.scene3DSession == nil, !manager.scene3DWakeWanted { manager.toggleMove() }
         waitUntil("the session and its first picture") { manager.scene3DSession != nil && manager.scene3DShown != nil }
         let session = try XCTUnwrap(manager.scene3DSession, "Move on a 3D layer selects its figure")
-        waitUntil("the lane is idle") { !session.lane.isBusy }
+        // The dots are Pose's (§5.8 item 2): Move and Rotate, the default, shows the gizmo.
+        manager.setScene3DMode(.pose)
+        waitUntil("Pose's dots, and the lane idle") { !session.dots.isEmpty && !session.lane.isBusy }
         return session
     }
 
