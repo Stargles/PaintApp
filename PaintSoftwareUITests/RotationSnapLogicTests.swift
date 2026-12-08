@@ -115,7 +115,7 @@ final class RotationSnapLogicTests: XCTestCase {
     /// **On a knob it snaps and never slows**: the point is the pen's own, to the bit, and the turn is
     /// the one asked to land on the grid.
     func testATouchThatJoinsAKnobDragSnapsTheTurnAndLeavesThePointAlone() {
-        var drag = PrecisionDrag(startingAt: p(10, 10), touchesDown: 1, turns: true)
+        var drag = PrecisionDrag(startingAt: p(10, 10), touchesDown: 1, fingerLandedAt: nil, turns: true)
         XCTAssertEqual(drag.point(for: p(40, 30), touchesDown: 1), p(40, 30))
         XCTAssertFalse(drag.snapsAngle, "the pen alone turns freely")
         XCTAssertEqual(drag.point(for: p(90, 60), touchesDown: 2), p(90, 60),
@@ -129,7 +129,7 @@ final class RotationSnapLogicTests: XCTestCase {
     /// **The baseline still decides which touch counts** — a hand already resting on the glass when
     /// the knob was taken must not snap every turn.
     func testARestingPalmDoesNotSnapTheTurnButAFingerLandingAfterItDoes() {
-        var drag = PrecisionDrag(startingAt: .zero, touchesDown: 2, turns: true)
+        var drag = PrecisionDrag(startingAt: .zero, touchesDown: 2, fingerLandedAt: nil, turns: true)
         _ = drag.point(for: p(10, 0), touchesDown: 2)
         XCTAssertFalse(drag.snapsAngle, "the palm was there first")
         _ = drag.point(for: p(20, 0), touchesDown: 1)       // the palm lifts
@@ -139,7 +139,7 @@ final class RotationSnapLogicTests: XCTestCase {
 
     /// Every handle that is not a knob keeps (146)'s rule exactly: slowed, and never asking for a snap.
     func testAHandleThatDoesNotTurnIsSlowedAndNeverSnaps() {
-        var drag = PrecisionDrag(startingAt: .zero, touchesDown: 1)
+        var drag = PrecisionDrag(startingAt: .zero, touchesDown: 1, fingerLandedAt: nil)
         _ = drag.point(for: .zero, touchesDown: 2)
         XCTAssertEqual(drag.point(for: p(50, 0), touchesDown: 2).x, 10, accuracy: 1e-9)
         XCTAssertTrue(drag.isPrecise)
