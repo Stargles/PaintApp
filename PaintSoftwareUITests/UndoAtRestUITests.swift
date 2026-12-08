@@ -186,7 +186,10 @@ final class UndoAtRestUITests: PaintUITestCase {
         }
         waitSettled(app, "the ring drawn")
         XCTAssertTrue(openFillPanel(app), "setup: the fill panel")
-        tool("toolbar.fillButton")
+        // The panel stands over the ring's right half: closed, with the Fill tool still chosen.
+        let fillPanel = app.sliders["fillPanel.edgeOverlapSlider"]
+        if fillPanel.exists { tool("toolbar.fillButton") }
+        XCTAssertTrue(fillPanel.waitForNonExistence(timeout: 5), "setup: the fill panel closed, the ring clear")
         let inside = [Probe(x: 0.66, y: Scene.laneY), Probe(x: 0.70, y: Scene.laneY)]
         editThenUndoAtRest("fill", probes: inside) {
             canvas.coordinate(withNormalizedOffset: at(0.68, Scene.laneY)).tap()
