@@ -58,7 +58,7 @@ final class UndoAtRestUITests: PaintUITestCase {
                        postBlue: isBlue(pixels?.pixel(at: point(Scene.postX, Scene.bandY))))
     }
 
-    private func settled(_ app: XCUIApplication) -> Bool {
+    private func atRest(_ app: XCUIApplication) -> Bool {
         guard sandwichState(app) == "rest" else { return false }
         return !bakeBarValue(app).split(separator: "|").contains { span in
             let ends = span.split(separator: "-").compactMap { Int($0.filter(\.isNumber)) }
@@ -68,7 +68,7 @@ final class UndoAtRestUITests: PaintUITestCase {
     }
 
     private func waitSettled(_ app: XCUIApplication, _ what: String, timeout: TimeInterval = 400) {
-        let done = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.settled(app) },
+        let done = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.atRest(app) },
                                                                   object: nil)], timeout: timeout)
         XCTAssertEqual(done, .completed, "PREMISE: \(what) at rest; bar \(bakeBarValue(app)) \(sandwichState(app))")
     }
