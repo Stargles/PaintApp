@@ -6029,6 +6029,10 @@ nonisolated final class VectorCanvas {
         }
         /// Whether these values' picture is already made — a render that costs nothing.
         var hasStandingPicture: Bool { standing != nil }
+        /// These values' picture when it is already made and shows every element (the memo the host shows), else nil —
+        /// never a render. A repaired-in-place memo can be written after this answers: a reader that must have these
+        /// values' pixels asks `LayerPicture.isCurrent` again after it has drawn them.
+        var standingPicture: UIImage? { suppressed.isEmpty ? standing : nil }
         /// The canvas whose memo these values render through, for an answer to keep that memo while it
         /// runs (`VectorRenderCache.pinning`). Nil for a canvas that holds reference.
         var memoOwner: VectorCanvas? { source }

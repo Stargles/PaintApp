@@ -88,11 +88,31 @@ struct LiquifySession {
             reach.union((pose?.inverse?.mapped(region) ?? region).boundingBoxOfPath)
         }.intersection(cel)
         guard !reach.isNull, !reach.isEmpty else { return nil }
+        // **The layer's own picture, when it stands and shows the ink as it is** (owner, Dec 7, Test1: Liquify "updates
+        // about once every 2 s"): those are the pixels the host is showing, so the touch-down picture is them, cut to
+        // the reach. Walking the ink again redrew every stroke on screen — 3,418 on his cel — before the first live
+        // picture could be made (LIQUIFY.md §8.5). Nothing posed (a pose redraws its strokes elsewhere), no ink
+        // placement (the memo is in ink space), no stream (a live reference is drawn in place, not from the memo).
+        // The memo is repaired in place, so it must still be the same revision once drawn, or the walk runs after all.
+        if source.poses.isEmpty, placement.ink == nil, !source.elementsBefore.contains(where: { $0.stream != nil }),
+           let standing = source.renderSource?.standingPicture, let shown = Self.cut(standing, to: reach, of: size),
+           let pixels = draw(live, size: size, window: shown.window, backing: source.pixelSnapshot,
+                             ink: .rendered(shown.image)),
+           LayerPicture.isCurrent(standing) {
+            return pixels
+        }
         let ink = source.renderSource.map { frozen -> CelContentPicture.Ink in
             .ordinary(source: frozen, elements: CanvasManager.posed(source.elementsBefore, by: source.poses),
                       rewriting: Set(source.poses.keys))
         }
-        let picture = CelContentPicture(size: size, window: reach, backing: source.pixelSnapshot, ink: ink)
+        return draw(live, size: size, window: reach, backing: source.pixelSnapshot, ink: ink)
+    }
+
+    /// `window` of the cel's content (`backing` under `ink`), into the live grid's pixels.
+    private func draw(_ live: LiquifyLive, size: CGSize, window: CGRect, backing: CelPixelSnapshot?,
+                      ink: CelContentPicture.Ink?) -> [UInt8]? {
+        let cel = CGRect(origin: .zero, size: size)
+        let picture = CelContentPicture(size: size, window: window, backing: backing, ink: ink)
         let width = live.width, height = live.height
         guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                  space: CGColorSpaceCreateDeviceRGB(),
@@ -106,6 +126,21 @@ struct LiquifySession {
         UIGraphicsPopContext()
         guard drawn, let data = cg.data else { return nil }
         return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: width * height * 4))
+    }
+
+    /// `picture` (the whole cel, `size` points) cut to `rect` on its own pixel grid — the piece, and the window it
+    /// covers (`rect` grown to whole pixels). Nil when there is no picture, or it is not the cel's size. The piece
+    /// reads the picture's bytes when it is drawn, not now.
+    static func cut(_ picture: UIImage?, to rect: CGRect, of size: CGSize) -> (image: UIImage, window: CGRect)? {
+        guard let picture, picture.size == size, let image = picture.cgImage, picture.scale > 0 else { return nil }
+        let scale = picture.scale
+        let pixels = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale,
+                            height: rect.height * scale).integral
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard !pixels.isNull, !pixels.isEmpty, let part = image.cropping(to: pixels) else { return nil }
+        let window = CGRect(x: pixels.minX / scale, y: pixels.minY / scale,
+                            width: pixels.width / scale, height: pixels.height / scale)
+        return (UIImage(cgImage: part, scale: scale, orientation: .up), window)
     }
 }
 

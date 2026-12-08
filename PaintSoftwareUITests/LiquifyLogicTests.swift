@@ -759,6 +759,47 @@ final class LiquifyLogicTests: XCTestCase {
         XCTAssertNotEqual(canvas.elements.first?.stroke?.samples, ink.samples)
     }
 
+    /// **The touch-down picture is the layer's own picture cut to the screen — never a walk of its ink** (owner, Dec 7,
+    /// Test1: Liquify "updates about once every 2 s"). The first live picture waited on a walk of every stroke on
+    /// screen (3,418 on his cel) for pixels the host was already showing. Where no picture stands, the walk still makes
+    /// it, and the two are the same picture.
+    @MainActor
+    func testTheTouchDownPictureIsTheLayersOwnPictureNotAWalkOfItsInk() throws {
+        func scene() throws -> (manager: CanvasManager, canvas: VectorCanvas, layer: UUID) {
+            let manager = CanvasFixture.manager(); manager.addVectorLayer()
+            let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
+            for row in 0..<10 {
+                let y = CGFloat(6 + 5 * row)
+                canvas.addStroke(stroke(dense(CGPoint(x: 4, y: y), CGPoint(x: 60, y: y + 2), every: 2)))
+            }
+            manager.history.removeAll()
+            return (manager, canvas, layer.id)
+        }
+        let profile = ToolProfile(preset: TestBrushes.hardRound, size: 20, opacity: 1)
+        func touchDown(_ manager: CanvasManager, _ layer: UUID) throws -> (pixels: [UInt8], walks: Int, standing: Bool) {
+            let session = try XCTUnwrap(manager.beginLiquify(layerID: layer, profile: profile, size: 20, seed: 7,
+                screen: (visible: CGRect(x: 10, y: 8, width: 40, height: 44), pixelsPerPoint: 1)))
+            let live = try XCTUnwrap(session.live), source = try XCTUnwrap(session.source)
+            let walks = WalkProbe.walks
+            let pixels = try XCTUnwrap(session.touchDownPicture(for: live, from: source))
+            return (pixels, WalkProbe.walks - walks, source.renderSource?.hasStandingPicture == true)
+        }
+        let shown = try scene()
+        XCTAssertNotNil(shown.canvas.render(quality: .full), "PREMISE: the layer's picture, as the host shows it")
+        let cut = try touchDown(shown.manager, shown.layer)
+        XCTAssertTrue(cut.standing, "PREMISE: the gesture found the layer's picture standing")
+        XCTAssertEqual(cut.walks, 0, "the touch-down picture walked the ink the host already shows")
+        let unshown = try scene()
+        let walked = try touchDown(unshown.manager, unshown.layer)
+        XCTAssertFalse(walked.standing, "PREMISE: no picture made, so the walk")
+        XCTAssertGreaterThan(walked.walks, 0, "PREMISE: no picture made, so the walk")
+        XCTAssertGreaterThan(walked.pixels.enumerated().filter { $0.offset % 4 == 3 && $0.element > 0 }.count, 200,
+                             "PREMISE: ink on screen")
+        XCTAssertEqual(cut.pixels.count, walked.pixels.count)
+        let worst = zip(cut.pixels, walked.pixels).map { abs(Int($0) - Int($1)) }.max() ?? .max
+        XCTAssertLessThanOrEqual(worst, 2, "the layer's picture cut to the screen is the picture the walk makes")
+    }
+
     /// A stroke cancelled with its tick still on the lane, then a new stroke begun: the old tick's picture must not
     /// land in the new stroke (nor notify it). `endLiveEdit` cancels the lane and the landing checks the gesture.
     @MainActor
