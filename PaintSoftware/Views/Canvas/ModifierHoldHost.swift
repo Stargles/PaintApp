@@ -33,7 +33,8 @@ final class HoldShieldView: UIView {
     /// UIKit asks the window to choose a hit-tested view when a touch begins; a hover or an
     /// eventless probe falls through.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let event, event.type == .touches, event.timestamp > 0, hold.claimsLanding else { return nil }
+        guard let event, event.type == .touches, event.timestamp > 0,
+              hold.claimsLanding(at: event.timestamp) else { return nil }
         return self
     }
 

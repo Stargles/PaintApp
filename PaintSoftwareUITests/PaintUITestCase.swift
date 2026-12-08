@@ -2044,9 +2044,11 @@ class PaintUITestCase: XCTestCase {
     /// **One finger drags while a second lands on the glass beside it** — the shape of TODO (146)'s
     /// gesture with a finger standing in for the pen, since XCUITest cannot synthesise a Pencil.
     ///
-    /// The dragging finger sits still until 0.3 s and then travels `delta` over `travel` seconds. The
+    /// The dragging finger sits still until 0.6 s and then travels `delta` over `travel` seconds. The
     /// second finger lands (`holdLandsAt`) *after the drag has begun* and *before it has moved* — the
-    /// order in which a hand presses to steady a pen — and rests, drifting by `holdDrift` over the same
+    /// order in which a hand presses to steady a pen — and, by default, past `PrecisionDrag.joinDelay`:
+    /// sooner and the two came down together, which on a Move box is a canvas gesture (LASSO_MOVE.md
+    /// §5.34). It rests, drifting by `holdDrift` over the same
     /// stretch as a resting finger does and as a two-finger pan is made of, so a drag that is meant to
     /// own the canvas is tested against both. `holding` nil is the control: the same drag with nothing
     /// beside it.
@@ -2063,11 +2065,12 @@ class PaintUITestCase: XCTestCase {
     ///   - from: where the dragging finger lands, normalised within `element`.
     ///   - holding: where the second lands, normalised within `element`; nil for none.
     ///   - holdLandsAt: when it lands, in seconds from the dragging finger's touch-down. The drag moves
-    ///     from 0.3 s to 1.3 s, so a value past 0.3 lands the second finger in the middle of it.
+    ///     from 0.6 s to 1.6 s, so a value past 0.6 lands the second finger in the middle of it.
     func dragWithAFingerHeldBeside(_ element: XCUIElement, from: CGVector, delta: CGVector,
                                    holding: CGVector?, holdDrift: CGVector = .zero,
-                                   holdLandsAt: TimeInterval = 0.1, travel: TimeInterval = 1.0) throws {
-        let begin = 0.3, steps = 20
+                                   holdLandsAt: TimeInterval = PrecisionDrag.joinDelay + 0.15,
+                                   travel: TimeInterval = 1.0) throws {
+        let begin = 0.6, steps = 20
         let screenToPortrait = SynthesizedTouch.screenToPortrait()
         // Logical window points, from the frame the geometry assertions read: `XCUICoordinate.screenPoint`
         // is already the rotated portrait point once the device is landscape, which `screenToPortrait`

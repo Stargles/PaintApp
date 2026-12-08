@@ -106,7 +106,7 @@ appending status:
   Grading paper makes the composite opaque, and filling paper destroys the alpha Outline/Sobel/Bloom read —
   hence their ink-only input choice.
 - [LASSO_FILL.md](docs/LASSO_FILL.md) — the lasso fill algorithm and edge cases.
-- [LASSO_MOVE.md](docs/LASSO_MOVE.md) — lasso *move*. **§5 holds thirty-three owner rulings; read it, do
+- [LASSO_MOVE.md](docs/LASSO_MOVE.md) — lasso *move*. **§5 holds thirty-four owner rulings; read it, do
   not re-litigate** (selection by centre line, split strokes become two, one undo step per nudge,
   membership belongs to the selection, on-screen meaning on every frame — `activeVectorMoveTarget`'s
   `celPoseIsResting` refusal is gone — open lasso acts as closed, Freeform stretch scales ink by

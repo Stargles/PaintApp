@@ -1996,6 +1996,19 @@ extension CanvasManager {
         }
     }
 
+    /// **Puts the box back where its gesture found it and drops the gesture** — a drag that gave way to a
+    /// canvas gesture, two fingers having come down together (`moveBoxGaveWay`, LASSO_MOVE.md §5.34). The
+    /// preview is shown back at the origin first, so a lifted bitmap's ants and a transformation layer's
+    /// bands follow the box home; then nothing is landed and no step is made. Not while a live take owns
+    /// the box, for `settleBoxNudge`'s reason.
+    func withdrawBoxNudge() {
+        guard let nudge = boxNudge, !recordingOwnsMoveBox else { return }
+        boxNudge?.transform = nudge.originTransform
+        boxNudge?.distortQuad = nudge.originQuad
+        showBoxNudge()
+        cancelBoxNudge()
+    }
+
     /// **The piece learns where its box is** — the gesture's travel, written once, when the gesture is
     /// over: the one publish of the box's pose a drag makes, and none for a gesture that went nowhere.
     private func placeBox(where nudge: BoxNudge) {

@@ -35,6 +35,12 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
     /// claimed it.
     var onBoxTouchUp: (() -> Void)?
 
+    /// **The drag gave way to a canvas gesture** — a second finger came down together with its own
+    /// (`HandleDrag.isCanvasGesture`, LASSO_MOVE.md §5.34). In place of `onBoxTouchUp`, with this view
+    /// already laid out where the drag found the piece: the consumer puts the box back there too, drops
+    /// the gesture with no step and ends the live edit (`CanvasManager.moveBoxGaveWay`).
+    var onBoxGaveWay: (() -> Void)?
+
     /// What a touch that joins a drag does to it, and the pill that says what angle the rotate knob
     /// has the piece at — pushed down by `CanvasView`. A touch that joins mid-drag slows the drag or
     /// snaps a turn to a round angle (`PrecisionDrag`, TODO (146), (151)), and a take over a
@@ -89,6 +95,8 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
     private var dragStartTouch: CGPoint = .zero
     /// The pan that owns the touch in flight, and the point it is read through — see `isDragging`.
     private var drag: HandleDrag<UIPanGestureRecognizer>?
+    /// The piece's pose when the drag took its touch — where it goes back to if the drag gives way.
+    private var claimedPose: (transform: FloatingTransform, distortQuad: Quad?)?
     /// Where the finger came down — the origin the Move arm's translation is measured from.
     private var dragOrigin: CGPoint = .zero
     /// The Uniform/Freeform corner or edge drag in flight, latched at touch-down so the resize
@@ -175,13 +183,13 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
         pan.maximumNumberOfTouches = 1
         pan.delegate = self
         pan.onTouchDown = { [weak self, weak pan] in
-            guard let self, let pan else { return }
-            self.claim(with: pan)
+            guard let self, let pan, self.claim(with: pan) else { return }
             self.onBoxTouchDown?()
         }
         pan.onSequenceEnded = { [weak self, weak pan] in
             guard let self, let pan, let ended = self.drag, ended.handle === pan else { return }
             self.drag = nil
+            self.claimedPose = nil
             ended.finish()
             self.onBoxTouchUp?()
         }
@@ -212,6 +220,7 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
             // only touch-up that drag gets, and the live transform edit's hold on the baker ends with it.
             if let ended = drag {
                 drag = nil
+                claimedPose = nil
                 ended.abandon()
                 onBoxTouchUp?()
             }
@@ -376,13 +385,48 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
     /// from, and not where the pan *began*, a slop later — and the baseline is the touches on the
     /// canvas at that instant, so a finger that is already down by the time the pen moves is a finger
     /// that joined the drag. The first pan to be touched keeps the claim; the others wait for it.
-    private func claim(with pan: UIPanGestureRecognizer) {
-        guard drag == nil else { return }
-        drag = HandleDrag(pan, touch: (pan as? TouchDownPanGestureRecognizer)?.landedTouch,
-                          at: pan.location(in: self),
-                          precision: pan.view === rotateHandle ? .snapsAngle : .slowsPoint, assist: assist)
+    ///
+    /// **No claim for a finger that came down together with one already on the glass** (LASSO_MOVE.md
+    /// §5.34): the two are the canvas's. Returns whether the box has a drag now — this one or the one
+    /// that already had the claim.
+    private func claim(with pan: UIPanGestureRecognizer) -> Bool {
+        guard drag == nil else { return true }
+        let landed = HandleDrag(pan, touch: (pan as? TouchDownPanGestureRecognizer)?.landedTouch,
+                                at: pan.location(in: self),
+                                precision: pan.view === rotateHandle ? .snapsAngle : .slowsPoint, assist: assist)
+        guard let piece, !landed.isCanvasGesture else { return false }
+        drag = landed
+        claimedPose = (piece.transform, piece.distortQuad)
         dragOrigin = pan.location(in: self)
         showReadoutIfTurning()
+        return true
+    }
+
+    /// **The drag gives way if a finger on the glass came down together with its own** — asked by
+    /// `CanvasView` whenever the count changes. The pan is cancelled, so its touch is a canvas finger
+    /// with nothing of this view's holding it (`CanvasView.Coordinator.mayNavigate`), and the piece goes
+    /// back to where the drag found it.
+    func giveWayIfCanvasGesture() {
+        guard let given = drag, given.isCanvasGesture else { return }
+        drag = nil
+        given.abandon()
+        given.handle.isEnabled = false
+        given.handle.isEnabled = true
+        distortDrag = nil
+        resizeDrag = nil
+        if let claimedPose, piece != nil {
+            piece?.transform = claimedPose.transform
+            piece?.distortQuad = claimedPose.distortQuad
+            layoutFromPiece()
+        }
+        claimedPose = nil
+        onBoxGaveWay?()
+    }
+
+    /// Whether a finger landing at `time` would come down together with the drag's own — so it is not a
+    /// hold (`ModifierHold`) but the second finger of a canvas gesture.
+    func landsTogether(at time: TimeInterval) -> Bool {
+        drag?.landsTogether(at: time) ?? false
     }
 
     /// The point every arm reads for its gesture's current position: the pen's own while the pen is
@@ -511,12 +555,13 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
     }
 
     /// **One drag at a time**: a second finger on another grip would start a second pan beside the
-    /// pen's and fight it for the piece. The pan that owns the drag begins; every other waits.
+    /// pen's and fight it for the piece. The pan that owns the drag begins; every other waits — and so
+    /// does one that claimed nothing, a finger that came down together with another (`claim(with:)`).
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer is TouchDownPanGestureRecognizer else {
             return isTwoFingers?() != true && super.gestureRecognizerShouldBegin(gestureRecognizer)
         }
-        return drag == nil || drag?.handle === gestureRecognizer
+        return drag?.handle === gestureRecognizer
     }
 
     /// **The one funnel every arm writes through**, so no gesture can update the model and the layout

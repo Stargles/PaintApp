@@ -15,9 +15,11 @@ final class TouchCountRecognizer: ListeningGestureRecognizer, ModifierHold.Count
 
     /// Non-pencil touches currently down. The pen is not one of these even while it is drawing, so
     /// `fingerCount >= 1` during a pen stroke means exactly "a finger joined".
-    var fingerCount: Int { active.filter { $0.type != .pencil }.count }
+    var fingerCount: Int { active.keys.filter { $0.type != .pencil }.count }
 
-    private var active: Set<UITouch> = []
+    /// Every touch down, and when it landed — which is what says whether two fingers came down together
+    /// (`PrecisionDrag.landsTogether`).
+    private var active: [UITouch: TimeInterval] = [:]
 
     /// **The count with `touch` in it, whether or not this recognizer has heard of it yet.** Recognizers
     /// on different views are handed a touch-down in an order nothing promises, and a Move box's own
@@ -27,7 +29,11 @@ final class TouchCountRecognizer: ListeningGestureRecognizer, ModifierHold.Count
     /// MEASURED as exactly that, once in a handful of runs. Passing nil asks for the count as it stands
     /// (every later read).
     func activeCount(including touch: UITouch?) -> Int {
-        active.count + (touch.map { active.contains($0) ? 0 : 1 } ?? 0)
+        active.count + (touch.map { active[$0] == nil ? 1 : 0 } ?? 0)
+    }
+
+    func fingerLandings(excluding touch: UITouch?) -> [TimeInterval] {
+        active.compactMap { $0.key.type != .pencil && $0.key !== touch ? $0.value : nil }
     }
 
     private func report() { onTouchesChanged?(active.count) }
@@ -46,19 +52,19 @@ final class TouchCountRecognizer: ListeningGestureRecognizer, ModifierHold.Count
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesBegan(touches, with: event)
-        active.formUnion(touches)
+        for touch in touches { active[touch] = touch.timestamp }
         report()
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesEnded(touches, with: event)
-        active.subtract(touches)
+        for touch in touches { active[touch] = nil }
         report()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesCancelled(touches, with: event)
-        active.subtract(touches)
+        for touch in touches { active[touch] = nil }
         report()
     }
 

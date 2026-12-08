@@ -212,7 +212,7 @@ struct TimelineTrackView: UIViewRepresentable {
         /// **A node or handle drag is a drag a held finger qualifies** (`ModifierHold`): live from its
         /// touch-down until that touch lifts.
         private func declareGraphDrag() {
-            canvasManager.modifierHold.register(self) { [weak self] in
+            canvasManager.modifierHold.register(self) { [weak self] _ in
                 guard let self, let touch = self.graphBandTouch, self.graphBandDrag?.takesAxisLock == true else {
                     return false
                 }

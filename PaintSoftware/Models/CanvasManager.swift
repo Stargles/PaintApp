@@ -1128,9 +1128,21 @@ final class CanvasManager: ObservableObject {
     /// (`releaseMoveBoxAfterTake`) — let go here, the drawing would jump back to where the take found
     /// it for the rest of the take.
     func moveBoxLifted() {
+        releaseMoveBox(landing: true)
+    }
+
+    /// **The fingers on the Move box were a canvas gesture** — either overlay's `onBoxGaveWay`: a second
+    /// finger came down together with the drag's own (LASSO_MOVE.md §5.34, `PrecisionDrag.landsTogether`).
+    /// The box goes back where the drag found it and the gesture is dropped, not landed, so no step is
+    /// made (`withdrawBoxNudge`); the live edit ends as at a lift.
+    func moveBoxGaveWay() {
+        releaseMoveBox(landing: false)
+    }
+
+    private func releaseMoveBox(landing: Bool) {
         moveBoxIsTouched = false
         guard !recordingOwnsMoveBox else { return }
-        settleBoxNudge()
+        landing ? settleBoxNudge() : withdrawBoxNudge()
         endLiveTransformEdit()
         // The vector overlay has delivered its nudge before this lift. A same-cel scrub that
         // arrived under the pointer can now land its accepted edit and prepare the incoming box.

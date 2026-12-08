@@ -79,6 +79,12 @@ final class ObjectTransformOverlayView: CanvasPlaneView {
     /// writes is what the baker bakes.
     var onBoxTouchUp: (() -> Void)?
 
+    /// **The drag gave way to a canvas gesture** — a second finger came down together with its own
+    /// (`HandleDrag.isCanvasGesture`, LASSO_MOVE.md §5.34). In place of `onHandleDragEnded` and
+    /// `onBoxTouchUp`: the consumer drops what the drag moved, so the box is where the drag found it and
+    /// no step is made, and ends the live edit.
+    var onBoxGaveWay: (() -> Void)?
+
     /// What a touch that joins a drag does to it, and the pill that reads a held knob out — pushed down
     /// by `CanvasView` (`PrecisionDrag`, TODO (146), (151)).
     var assist = HandleDragAssist()
@@ -198,7 +204,7 @@ final class ObjectTransformOverlayView: CanvasPlaneView {
         // included, which is what ends the live transform edit and with it the baker's hold. Dropped
         // without it, a box that vanished mid-drag left `FrameBaker.isSuspended` held until some later
         // box gesture happened to end.
-        endDrag(abandoned: true)
+        endDrag(.abandoned)
         isActive = false
         isHidden = true
         isUserInteractionEnabled = false
@@ -335,8 +341,11 @@ final class ObjectTransformOverlayView: CanvasPlaneView {
         guard drag == nil, let touch = touches.first else { return }
         let point = touch.location(in: self)
         guard let handle = target(at: point) else { return }
-        drag = HandleDrag(handle, touch: touch, at: point, precision: handle.turns ? .snapsAngle : .slowsPoint,
-                          assist: assist)
+        let landed = HandleDrag(handle, touch: touch, at: point,
+                                precision: handle.turns ? .snapsAngle : .slowsPoint, assist: assist)
+        // A finger already down that came down with this one: the two are the canvas's, not a drag.
+        guard !landed.isCanvasGesture else { return }
+        drag = landed
         showReadoutIfTurning()
         // **Before the drag's own latch and its undo bracket**, which is §5.1's load-bearing ordering:
         // the take's bracket has to be the outer one or the undo step takes the inner surface's label.
@@ -365,12 +374,33 @@ final class ObjectTransformOverlayView: CanvasPlaneView {
         endDrag()
     }
 
-    /// **The one way a drag ends** — lifted, cancelled, or `abandoned` by the box standing down under
-    /// it — so `onBoxTouchDown` is answered by exactly one `onBoxTouchUp` whichever happened.
-    private func endDrag(abandoned: Bool = false) {
+    /// **The drag gives way if a finger on the glass came down together with its own** — asked by
+    /// `CanvasView` whenever the count changes, since a finger landing in the same event can reach the
+    /// counter after this view's touch-down. The touch stays on this view and moves nothing more.
+    func giveWayIfCanvasGesture() {
+        guard drag?.isCanvasGesture == true else { return }
+        endDrag(.gaveWay)
+    }
+
+    /// Whether a finger landing at `time` would come down together with the drag's own — so it is not a
+    /// hold (`ModifierHold`) but the second finger of a canvas gesture.
+    func landsTogether(at time: TimeInterval) -> Bool {
+        drag?.landsTogether(at: time) ?? false
+    }
+
+    private enum DragEnd { case lifted, abandoned, gaveWay }
+
+    /// **The one way a drag ends** — lifted, cancelled, `abandoned` by the box standing down under it, or
+    /// given way to a canvas gesture — so `onBoxTouchDown` is answered by exactly one `onBoxTouchUp` or
+    /// `onBoxGaveWay` whichever happened.
+    private func endDrag(_ end: DragEnd = .lifted) {
         guard let ended = drag else { return }
         drag = nil
-        abandoned ? ended.abandon() : ended.finish()
+        end == .lifted ? ended.finish() : ended.abandon()
+        guard end != .gaveWay else {
+            onBoxGaveWay?()
+            return
+        }
         onHandleDragEnded?()
         onBoxTouchUp?()
     }

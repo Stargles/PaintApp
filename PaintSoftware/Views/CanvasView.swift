@@ -391,6 +391,14 @@ struct CanvasView: UIViewRepresentable {
         transformOverlay.onHandleDragEnded = { [weak coordinator = context.coordinator] in
             coordinator?.endObjectTransformDrag()
         }
+        // **Two fingers put down together on either box are the canvas's** (LASSO_MOVE.md §5.34): the
+        // drag gives way, the box goes back where it found it, and the pair pans, zooms and turns.
+        transformOverlay.onBoxGaveWay = { [weak coordinator = context.coordinator] in
+            coordinator?.objectTransformDragGaveWay()
+        }
+        floatingOverlay.onBoxGaveWay = { [weak coordinator = context.coordinator] in
+            coordinator?.canvasManager.moveBoxGaveWay()
+        }
         // **A touch on the piece in Puppet is a canvas touch and one pin action** — not a Move-box touch:
         // `moveBoxTouched` would open the box's live transform edit over the bend's held windows, and a
         // take cannot record a pin.
@@ -652,23 +660,39 @@ struct CanvasView: UIViewRepresentable {
             assist.touchesDown = { [weak self] touch in
                 self?.canvasManager.modifierHold.touchesDown(including: touch) ?? 0
             }
+            assist.fingerLandings = { [weak self] touch in
+                self?.canvasManager.modifierHold.fingerLandings(excluding: touch) ?? []
+            }
             return assist
         }()
 
         /// **Whether a drag that a joined touch assists is live right now** — a Move box dragged by
         /// either overlay, or a text box's or a shape's rotate knob held (`PrecisionDrag`). A finger
-        /// that lands while it is live is a hold (`ModifierHold`); a pair of fingers that were already
-        /// down before the drag began is the one thing left for this to refuse (`mayNavigate`).
+        /// that lands while it is live is a hold (`ModifierHold`), unless it came down together with a
+        /// Move-box drag's own, when the drag gives way and the pair navigates (LASSO_MOVE.md §5.34); a
+        /// hand already resting before the drag began is the one thing left for this to refuse
+        /// (`mayNavigate`).
         private var assistedDragIsLive: Bool {
             (transformOverlay?.isDragging ?? false) || (floatingOverlay?.isDragging ?? false)
                 || (puppetOverlay?.isDragging ?? false)
                 || (textTransformOverlay?.isTurning ?? false) || (shapeOverlay?.isTurning ?? false)
         }
-        /// **Whether a drag that a held finger qualifies is live** — a handle drag
-        /// (`assistedDragIsLive`) or a smart shape following the pen, the three things a finger beside
-        /// the pen means more control of (`ModifierHold`).
-        private var modifierDragIsLive: Bool {
-            assistedDragIsLive || canvasManager.isShapeFollowingFinger
+        /// **Whether a drag that a held finger qualifies takes a finger landing at `time`** — a handle
+        /// drag (`assistedDragIsLive`) or a smart shape following the pen, the three things a finger beside
+        /// the pen means more control of (`ModifierHold`). Not a Move-box drag whose finger came down
+        /// with this one: the two are the canvas's (LASSO_MOVE.md §5.34).
+        private func modifierDragTakesLanding(at time: TimeInterval) -> Bool {
+            if transformOverlay?.landsTogether(at: time) == true || floatingOverlay?.landsTogether(at: time) == true {
+                return false
+            }
+            return assistedDragIsLive || canvasManager.isShapeFollowingFinger
+        }
+
+        /// A finger landed or lifted: a Move-box drag whose finger came down together with another gives
+        /// way to the canvas gesture they are (LASSO_MOVE.md §5.34).
+        private func moveDragsGiveWayToCanvasGestures() {
+            transformOverlay?.giveWayIfCanvasGesture()
+            floatingOverlay?.giveWayIfCanvasGesture()
         }
         /// Fingers already on the glass at the moment a shape started following the pen, against the
         /// window's count — so a *resting hand* cannot snap a shape nobody asked to snap. See
@@ -4234,6 +4258,17 @@ struct CanvasView: UIViewRepresentable {
             }
         }
 
+        /// **The drag gave way to a canvas gesture** (LASSO_MOVE.md §5.34): what it moved is dropped
+        /// unlanded — no nudge, so no step — the piece and its box are shown where the float has them,
+        /// and the live edit ends as at a lift.
+        func objectTransformDragGaveWay() {
+            activeVectorFloatDrag = nil
+            liveVectorFloatPose = nil
+            updateVectorFloat()
+            updateTransformOverlay()
+            canvasManager.moveBoxGaveWay()
+        }
+
         func endObjectTransformDrag() {
             guard let drag = activeVectorFloatDrag else { return }
             let pose = liveVectorFloatPose
@@ -5438,8 +5473,11 @@ struct CanvasView: UIViewRepresentable {
             // The drags a held finger qualifies declare themselves to the hold, which tells the shape's
             // snap when a finger joined or lifted (`ModifierHold`).
             let hold = canvasManager.modifierHold
-            hold.register(self) { [weak self] in self?.modifierDragIsLive ?? false }
-            hold.onTouchesChanged = { [weak self] in self?.refreshShapeConstraint() }
+            hold.register(self) { [weak self] time in self?.modifierDragTakesLanding(at: time) ?? false }
+            hold.onTouchesChanged = { [weak self] in
+                self?.moveDragsGiveWayToCanvasGestures()
+                self?.refreshShapeConstraint()
+            }
 
             // One-finger press-drag driving the fill tool: press applies the fill, dragging adjusts
             // settings live. `minimumPressDuration = 0` makes a plain tap a one-shot fill. Disabled

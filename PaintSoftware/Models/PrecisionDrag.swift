@@ -38,13 +38,35 @@ import CoreGraphics
 /// dragging touch included — whatever its type, which is also what lets a finger-driven drag with a
 /// second finger stand in for the pen in a test.
 ///
-/// A pure value with no clock and no view, so `MoveBoxPrecisionLogicTests` walks every ordering of a
-/// landing, a lift and a movement without a simulator. XCUITest cannot synthesise a Pencil, and this is
-/// what lets the rule be asserted anyway.
+/// ## Two fingers put down together are the canvas's
+///
+/// The owner, Dec 7 (LASSO_MOVE.md §5.34): *"when moving a big image, sometimes i like to move around my
+/// canvas too. However pressing down two fingers automatically activates the slow movement feature so i
+/// cant. Make it so that the move in increments happens only when the user puts one finger down and then
+/// the next after something like a quarter second delay"*. So a finger is the precision finger only if
+/// it lands at least `joinDelay` after the drag's own touch; one that lands within it, before or after,
+/// came down **with** it, and the pair is a two-finger pan, zoom and turn of the canvas
+/// (`landsTogether`). The drag gives way to it — the box goes back to where the drag found it and no step
+/// is made — which is the overlays' to do; the clock comparison is here, once. A pencil's drag never gives
+/// way: the pen is down long before the hand that steadies it, and a pencil with fingers beside it is
+/// never a canvas gesture (`CanvasTouchCore`).
+///
+/// A pure value with no clock and no view — times are handed in — so `MoveBoxPrecisionLogicTests` walks
+/// every ordering of a landing, a lift and a movement without a simulator. XCUITest cannot synthesise a
+/// Pencil, and this is what lets the rule be asserted anyway.
 struct PrecisionDrag {
 
     /// How many times slower the point moves while precision is held — the owner's "5x less".
     static let slowdown: CGFloat = 5
+
+    /// **How long after the drag's own touch a finger has to land to be the precision finger** — the
+    /// owner's *"something like a quarter second delay"*. Sooner, before or after, and the two came down
+    /// together: a canvas gesture (`landsTogether`).
+    static let joinDelay: TimeInterval = 0.25
+
+    /// When the drag's own touch landed, if it is a finger — nil for a pencil, which is never one of two
+    /// fingers put down together.
+    private let fingerLanded: TimeInterval?
 
     private var rawAnchor: CGPoint
     private var effectiveAnchor: CGPoint
@@ -68,13 +90,25 @@ struct PrecisionDrag {
     ///   - point: where the drag began, which is also where the effective point starts.
     ///   - touchesDown: the touches on the canvas at that moment, **including the dragging one** —
     ///     the baseline everything after is measured from.
+    ///   - fingerLandedAt: when the dragging touch landed, on the touches' own clock, if it is a finger;
+    ///     nil for a pencil.
     ///   - turns: whether the handle sets the box's angle rather than moving or sizing it.
-    init(startingAt point: CGPoint, touchesDown: Int, turns: Bool = false) {
+    init(startingAt point: CGPoint, touchesDown: Int, fingerLandedAt: TimeInterval?, turns: Bool = false) {
         rawAnchor = point
         effectiveAnchor = point
         lastRaw = point
         joinedTouches = JoinedTouches(baseline: touchesDown)
+        fingerLanded = fingerLandedAt
         self.turns = turns
+    }
+
+    /// **Whether a finger that landed at `time` came down together with the drag's own** — within
+    /// `joinDelay` of it, before or after — so the two are a canvas gesture and the drag gives way to
+    /// them. Never for a pencil's drag. Asked about every finger on the glass but the drag's own, as the
+    /// drag begins and whenever one lands; a finger that lands later is a hold, and slows the drag.
+    func landsTogether(at time: TimeInterval) -> Bool {
+        guard let fingerLanded else { return false }
+        return abs(time - fingerLanded) < Self.joinDelay
     }
 
     /// The point the drag should act on for the pen's current position `raw`, with `touchesDown`

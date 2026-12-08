@@ -14,6 +14,10 @@ import UIKit
 /// ones. A touch is therefore never a hold *and* a tap; which one it is is settled at touch-down and
 /// does not change.
 ///
+/// **Unless it came down together with the drag's own** (LASSO_MOVE.md §5.34): a Move-box drag whose
+/// finger landed less than `PrecisionDrag.joinDelay` before this one does not take it, so it is the
+/// second finger of a canvas gesture. That is why a source is asked about the landing's time.
+///
 /// ## What a hold does
 ///
 /// **Nothing, wherever it lands, until it lifts** — it hit-tests to `HoldShieldView`, which has no
@@ -46,6 +50,8 @@ final class ModifierHold {
         var fingerCount: Int { get }
         /// The count with `touch` in it, whether or not the counter has heard of it yet.
         func activeCount(including touch: UITouch?) -> Int
+        /// When each touch down now that is not the pencil landed, `touch` left out.
+        func fingerLandings(excluding touch: UITouch?) -> [TimeInterval]
     }
 
     /// The window's counter, installed by `ModifierHoldHost` for as long as the editor is on a window.
@@ -56,24 +62,25 @@ final class ModifierHold {
 
     private struct Source {
         weak var owner: AnyObject?
-        let isDragLive: () -> Bool
+        let takesLanding: (TimeInterval) -> Bool
     }
     private var sources: [ObjectIdentifier: Source] = [:]
 
-    /// Declares a drag that takes a modifier: `isDragLive` answers whether one is under way **right
-    /// now**, asked fresh at every touch-down. One source per `owner`, which is held weakly and whose
-    /// source goes with it; a second registration replaces the first.
-    func register(_ owner: AnyObject, isDragLive: @escaping () -> Bool) {
-        sources[ObjectIdentifier(owner)] = Source(owner: owner, isDragLive: isDragLive)
+    /// Declares a drag that takes a modifier: `takesLanding` answers whether one is under way **right
+    /// now** that takes a touch landing at the time it is handed as its modifier, asked fresh at every
+    /// touch-down. One source per `owner`, which is held weakly and whose source goes with it; a second
+    /// registration replaces the first.
+    func register(_ owner: AnyObject, takesLanding: @escaping (TimeInterval) -> Bool) {
+        sources[ObjectIdentifier(owner)] = Source(owner: owner, takesLanding: takesLanding)
     }
 
-    /// Whether a touch landing now is a hold. Asked at hit-test, once per landing touch.
-    var claimsLanding: Bool {
+    /// Whether a touch landing at `time` is a hold. Asked at hit-test, once per landing touch.
+    func claimsLanding(at time: TimeInterval) -> Bool {
         var dragLive = false
         for (key, source) in sources {
             if source.owner == nil {
                 sources.removeValue(forKey: key)
-            } else if source.isDragLive() {
+            } else if source.takesLanding(time) {
                 dragLive = true
             }
         }
@@ -96,4 +103,9 @@ final class ModifierHold {
 
     /// The touches that are not the pencil. A pen stroke's "a finger joined" is `fingers >= 1`.
     var fingers: Int { counter?.fingerCount ?? 0 }
+
+    /// When each finger down now landed, `touch` left out. Empty until the editor is on a window.
+    func fingerLandings(excluding touch: UITouch?) -> [TimeInterval] {
+        counter?.fingerLandings(excluding: touch) ?? []
+    }
 }

@@ -15,6 +15,10 @@ final class HandleDragAssist {
     /// nil asks for the count as it stands.
     var touchesDown: (UITouch?) -> Int = { _ in 0 }
 
+    /// When each finger on the glass now landed, `touch` left out — the same counter's. What a drag asks
+    /// to know whether a finger came down together with its own (`PrecisionDrag.landsTogether`).
+    var fingerLandings: (UITouch?) -> [TimeInterval] = { _ in [] }
+
     /// The one pill for the whole canvas, which says what angle a held knob has its box at
     /// (`RotationReadoutView`, TODO (151)).
     weak var readout: RotationReadoutView?
@@ -68,7 +72,26 @@ struct HandleDrag<Handle> {
         self.assist = assist
         turns = kind == .snapsAngle
         precision = kind == .unassisted
-            ? nil : PrecisionDrag(startingAt: point, touchesDown: assist.touchesDown(touch), turns: turns)
+            ? nil : PrecisionDrag(startingAt: point, touchesDown: assist.touchesDown(touch),
+                                  fingerLandedAt: touch.flatMap { $0.type == .pencil ? nil : $0.timestamp },
+                                  turns: turns)
+    }
+
+    // MARK: - Two fingers together
+
+    /// Whether a finger landing at `time` would come down together with this drag's own, and so be the
+    /// second finger of a canvas gesture rather than a hold (`PrecisionDrag.landsTogether`). Never for an
+    /// unassisted handle, which no finger makes precise.
+    func landsTogether(at time: TimeInterval) -> Bool {
+        precision?.landsTogether(at: time) ?? false
+    }
+
+    /// **Whether a finger on the glass now came down together with this drag's own** — the owner's Dec 7
+    /// ask (LASSO_MOVE.md §5.34): two fingers put down together pan, zoom and turn the canvas, so the
+    /// drag gives way to them. Asked as the drag begins, and by the overlay holding it whenever the
+    /// count changes — a finger that lands in the same event can reach the counter after the drag's own.
+    var isCanvasGesture: Bool {
+        assist.fingerLandings(touch).contains(where: landsTogether(at:))
     }
 
     // MARK: - The touch

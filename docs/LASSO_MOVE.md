@@ -1882,6 +1882,18 @@ Six more came on **2026-10-12**, all about how the Select tool is *used* rather 
     replacement calls, is that and the abandon). Switching tool, panel or selection mode, Deselect and
     the Select icon still put an open lasso down (§5.29).
 
+34. **Two fingers put down together on a Move box move the canvas; one that lands later is precision.** The
+    owner, Dec 7: *"when moving a big image, sometimes i like to move around my canvas too. However pressing
+    down two fingers automatically activates the slow movement feature so i cant. Make it so that the move in
+    increments happens only when the user puts one finger down and then the next after something like a
+    quarter second delay"*. A second finger is the precision finger (TODO 146, 151) only if it lands at least
+    `PrecisionDrag.joinDelay` (0.25 s) after the drag's own; one that lands within it, before or after, is the
+    second finger of a two-finger pan, zoom and turn of the canvas, exactly as with no box up. The drag gives
+    way: the box goes back where the drag found it and no step is made (`CanvasManager.moveBoxGaveWay`). A
+    pen's drag never gives way — the pen is down long before the hand that steadies it. One rule
+    (`PrecisionDrag.landsTogether`) for every Move box: the vector box, a raster or placed piece, and a
+    transformation layer's box; a text box's or a smart shape's knob keeps the hold as before.
+
 
 ## 6. Open risks
 
