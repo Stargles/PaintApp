@@ -8,7 +8,9 @@ comments still cite.
 ## Move hides the rest of the active layer while the Move box is up — December7 (regression vs 5e5bf15a)
 MEASURED (`ToolLatencyUITests`, the iPad 9 simulator, Release, one run a side on a loaded Mac — provisional): on main the
 band and this frame's flag go white while a lifted piece stands in the Move box — `move-lift` 19 wrong readings,
-`move-drag` 42; only the lifted piece draws. 5e5bf15a: `move-lift` 0 wrong. The owner sees the rest of his drawing vanish
+`move-drag` 42; only the lifted piece draws. 5e5bf15a: `move-lift` 0 wrong. **Reproduced Dec 8 on main (363d15a2), Debug,
+own simulator:** `FirstFiveMinutesUITests` move-lift 17 wrong, move-drag never right (113 wrong); `ToolLatencyUITests` 18 and
+106 (`~/PaintWork/ship-ffm-evidence/gate.log`). The owner sees the rest of his drawing vanish
 when he lifts a selection. Evidence `~/PaintWork/dec7-tools-evidence/r1-{main,b5e5}.log` (TOOLSCENE lines). Next: a worker
 on the Move host (the layer under the box must keep drawing what the selection left); `FirstFiveMinutesUITests`'
 `move-lift`/`move-drag` and the sweep go green with the fix.
@@ -16,7 +18,10 @@ on the Move host (the layer under the box must keep drawing what the selection l
 ## A fill tap draws the active layer over the layers above it and drops the grade for ~30 s — December7 (pre-existing)
 MEASURED (`ToolLatencyUITests`' `fill-tap`, the iPad 9 simulator, Release, loaded Mac — provisional): after a fill inside
 the ring the post reads red (the active layer over the layers above it) and the grade is gone for the whole 30 s watched,
-on main (94 wrong readings) **and** on 5e5bf15a (91) — so it predates the scheduler. Not yet seen on the iPad. Next: run
+on main (94 wrong readings) **and** on 5e5bf15a (91) — so it predates the scheduler. **Reproduced Dec 8 on main (363d15a2),
+Debug, own simulator:** both `FirstFiveMinutesUITests` and `ToolLatencyUITests` read every probe red from 5 s after the tap
+(the active layer over the post, the mark and the grade) — 101 wrong readings each, never right in 30 s
+(`~/PaintWork/ship-ffm-evidence/gate.log`). Not yet seen on the iPad. Next: run
 `FirstFiveMinutesUITests` on the iPad (its `fill-tap` step); if it shows there, a worker on how a fill's answer is
 composited against the layers above (the live pair or the fill's own preview).
 
