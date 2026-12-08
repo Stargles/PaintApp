@@ -73,7 +73,9 @@ final class LiquifyCadenceUITests: PaintUITestCase {
                        .completed, "PREMISE: the frame on screen settled and at rest; bar \(bakeBarValue(app))")
         openLayerPanel(app)
         let row = app.staticTexts["layerPanel.row.\(Scene.heavyLayer)"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "setup: the heavy layer's row")
+        // A Debug build drawing the scene can drop the first tap on the button (a run saw the panel stay shut).
+        if !row.waitForExistence(timeout: 10), !app.buttons["toolbar.layersButton"].isSelected { openLayerPanel(app) }
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "setup: the heavy layer's row")
         row.tap()
         closeLayerRail(app)
         let liquify = app.buttons["toolbar.liquifyButton"]
