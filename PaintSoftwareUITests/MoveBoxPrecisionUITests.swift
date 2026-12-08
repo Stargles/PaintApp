@@ -207,7 +207,9 @@ final class MoveBoxPrecisionUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let filled = try liftAFilledBlockIntoTheRasterMoveBox(app, on: canvas)
-        let window = CGRect(x: 0.40, y: 0.10, width: 0.55, height: 0.50)
+        // Below the paper's top edge even once the canvas has come down and above the Move bar: the
+        // surround and the bar are dark, and a window that reached either would find "ink" at its edge.
+        let window = CGRect(x: 0.45, y: 0.19, width: 0.50, height: 0.30)
         func top() throws -> CGPoint {
             try inkTopLeft(try settledProbe(canvas, window: window), in: window)
         }

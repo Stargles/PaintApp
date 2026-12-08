@@ -164,9 +164,11 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
         // `handleTapOutside` and `pencilOnlyDrawing`'s doc comment (TODO 47). Its delegate is what
         // decides, at touch-down, whether a touch is outside the piece at all — see
         // `gestureRecognizer(_:shouldReceive:)`.
-        // A view hears of one touch at a time unless told otherwise, and the second of two fingers that
-        // land here is the canvas's to hear of.
-        isMultipleTouchEnabled = true
+        // A view hears of one touch at a time unless told otherwise — UIKit drops a second that lands on
+        // it, from the canvas's own recognizers too — and the second of two fingers that land here is the
+        // canvas's to hear of. So is the second of two put down together on the piece itself, the band or
+        // a grip (LASSO_MOVE.md §5.34); each pan still takes one touch (`reportingPan`).
+        for view in [self, outlineView, rotateHandle] + corners + edges as [UIView] { view.isMultipleTouchEnabled = true }
         let tap = TouchTypeTapGestureRecognizer(target: self, action: #selector(handleTapOutside(_:)))
         tap.delegate = self
         addGestureRecognizer(tap)
@@ -403,7 +405,7 @@ final class FloatingPieceOverlayView: TransformOverlayView, UIGestureRecognizerD
     }
 
     /// **The drag gives way if a finger on the glass came down together with its own** — asked by
-    /// `CanvasView` whenever the count changes. The pan is cancelled, so its touch is a canvas finger
+    /// `CanvasView` as a pair of fingers begins to move the view (`mayNavigate`). The pan is cancelled, so its touch is a canvas finger
     /// with nothing of this view's holding it (`CanvasView.Coordinator.mayNavigate`), and the piece goes
     /// back to where the drag found it.
     func giveWayIfCanvasGesture() {

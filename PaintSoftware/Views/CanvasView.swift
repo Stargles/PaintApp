@@ -688,8 +688,8 @@ struct CanvasView: UIViewRepresentable {
             return assistedDragIsLive || canvasManager.isShapeFollowingFinger
         }
 
-        /// A finger landed or lifted: a Move-box drag whose finger came down together with another gives
-        /// way to the canvas gesture they are (LASSO_MOVE.md §5.34).
+        /// A pair is about to move the view: a Move-box drag whose finger came down together with another
+        /// gives way to the canvas gesture they are (LASSO_MOVE.md §5.34).
         private func moveDragsGiveWayToCanvasGestures() {
             transformOverlay?.giveWayIfCanvasGesture()
             floatingOverlay?.giveWayIfCanvasGesture()
@@ -5474,10 +5474,7 @@ struct CanvasView: UIViewRepresentable {
             // snap when a finger joined or lifted (`ModifierHold`).
             let hold = canvasManager.modifierHold
             hold.register(self) { [weak self] time in self?.modifierDragTakesLanding(at: time) ?? false }
-            hold.onTouchesChanged = { [weak self] in
-                self?.moveDragsGiveWayToCanvasGestures()
-                self?.refreshShapeConstraint()
-            }
+            hold.onTouchesChanged = { [weak self] in self?.refreshShapeConstraint() }
 
             // One-finger press-drag driving the fill tool: press applies the fill, dragging adjusts
             // settings live. `minimumPressDuration = 0` makes a plain tap a one-shot fill. Disabled
@@ -5841,8 +5838,12 @@ struct CanvasView: UIViewRepresentable {
         /// drifts would move the canvas out from under the pen. Any other is a recognizer of an overlay's
         /// own that has begun — the lasso's, a floating piece's, the live text's. The presses on the
         /// container are not drags and share their touch with everything.
+        ///
+        /// **Unless the pair came down together with a Move-box drag's own finger** (LASSO_MOVE.md §5.34):
+        /// that drag gives way first, and the pair is the canvas's.
         private func mayNavigate(_ touches: Set<UITouch>) -> Bool {
             guard let container = containerView else { return false }
+            moveDragsGiveWayToCanvasGestures()
             let held = assistedDragIsLive || touches.contains { touch in
                 (touch.gestureRecognizers ?? []).contains { recognizer in
                     guard recognizer.state == .began || recognizer.state == .changed,

@@ -150,6 +150,10 @@ final class ObjectTransformOverlayView: CanvasPlaneView {
         backgroundColor = .clear
         isHidden = true
         isUserInteractionEnabled = false
+        // A view hears of one touch at a time unless told otherwise, and UIKit drops a second that lands
+        // on it — from the canvas's own recognizers too. Two fingers put down together on the box are the
+        // canvas's to hear of (LASSO_MOVE.md §5.34); the drag still follows only its own touch.
+        isMultipleTouchEnabled = true
         outlineLayer.fillColor = nil
         outlineLayer.strokeColor = UIColor.systemBlue.cgColor
         layer.addSublayer(outlineLayer)
@@ -375,8 +379,8 @@ final class ObjectTransformOverlayView: CanvasPlaneView {
     }
 
     /// **The drag gives way if a finger on the glass came down together with its own** — asked by
-    /// `CanvasView` whenever the count changes, since a finger landing in the same event can reach the
-    /// counter after this view's touch-down. The touch stays on this view and moves nothing more.
+    /// `CanvasView` as a pair of fingers begins to move the view (`mayNavigate`). The touch stays on this
+    /// view and moves nothing more.
     func giveWayIfCanvasGesture() {
         guard drag?.isCanvasGesture == true else { return }
         endDrag(.gaveWay)

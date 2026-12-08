@@ -88,8 +88,9 @@ struct HandleDrag<Handle> {
 
     /// **Whether a finger on the glass now came down together with this drag's own** — the owner's Dec 7
     /// ask (LASSO_MOVE.md §5.34): two fingers put down together pan, zoom and turn the canvas, so the
-    /// drag gives way to them. Asked as the drag begins, and by the overlay holding it whenever the
-    /// count changes — a finger that lands in the same event can reach the counter after the drag's own.
+    /// drag gives way to them. Asked as the drag begins, and as a pair of fingers begins to move the view
+    /// (`CanvasView.Coordinator.mayNavigate`) — not at each landing: a contact that is down for an instant
+    /// and gone (the UI tests' event synthesiser puts one down with the first finger) is no pair.
     var isCanvasGesture: Bool {
         assist.fingerLandings(touch).contains(where: landsTogether(at:))
     }
