@@ -455,6 +455,9 @@ None is designed; each needs its own conversation with the owner before it start
   - **Several 3D objects in one 3D layer.** So the 3D session hangs off the **Move tool** with two modes: **Move and
     Rotate** (default) — an on-object gizmo with axis arrows and rotation rings, as in his picture — and **Pose**. A
     **Mirror** button on the Move menu may help.
+  - **Add menu (Dec 7):** *"instead of 3d figure (new layer) in the add menu, lets have a 3D layer in the add layer type,
+    and those only show up in the add menu there."* — "3D Layer" joins the new-layer types (an empty 3D layer); the 3D
+    objects (Figure, later Hand) show in the Add menu only while a 3D layer is active, and add into it.
   - **Show the camera:** a camera gizmo (a square-based pyramid, as in Blender) where the camera is, when looking
     around.
   **State:** E1–E4, C1, H1, H2 merged (nothing in the app calls the engine yet); A1 (the 3D layer, offloaded only) built on `tmp/dec7-a1`: Debug gate and
