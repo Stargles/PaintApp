@@ -77,7 +77,8 @@ def culprits():
         out.append(f"{os.path.basename(cwd)} {conf} {kind} {et}")
     sims = re.findall(r"^\s*(\S.*?) \([0-9A-F-]{36}\) \(Booted\)", sh("xcrun simctl list devices booted"), re.M)
     if sims: out.append("booted: " + ", ".join(sims))
-    return "; ".join(out) or "no xcodebuild running"
+    out.append("top CPU: " + top_cpu())
+    return "; ".join(out)
 
 
 def caches(seen):
@@ -149,6 +150,33 @@ def disk(state):
           f"erase paused workers' simulators at their resume. Biggest: {top}")
 
 
+ANALYSIS = ("mediaanalysisd", "photoanalysisd")
+
+
+def fix_sim_analysis():
+    """Dec 8: a fresh simulator's mediaanalysisd took 2 cores and left the Mac at 0.5 % idle; the heavy-job cap only
+    counts builds and tests, and the OVERLOAD line named jobs, not the process. Fix it on sight: a simulator's media
+    analysis is never part of what a test measures. Disabled persistently in that device, then the process ends."""
+    for line in sh("ps -axo pid=,ppid=,%cpu=,comm=").splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 4 or os.path.basename(parts[3]) not in ANALYSIS or float(parts[2]) < 30:
+            continue
+        m = re.search(r"Devices/([0-9A-F-]{36})/", sh(f"ps -o command= -p {parts[1]}"))
+        if not m:
+            continue
+        udid, name = m.group(1), os.path.basename(parts[3])
+        for svc in ("com.apple.mediaanalysisd", "com.apple.photoanalysisd", "com.apple.mediaanalysisd.service"):
+            for dom in ("user/foreground", "system"):
+                sh(f"xcrun simctl spawn {udid} launchctl disable {dom}/{svc}")
+        sh(f"kill {parts[0]}")
+        alert(f"FIXED {name} at {float(parts[2]):.0f}% CPU in simulator {udid}: disabled and stopped")
+
+
+def top_cpu():
+    rows = sh("ps -axo %cpu=,comm= -r | head -4").splitlines()
+    return ", ".join(f"{os.path.basename(r.split(None, 1)[1])} {float(r.split()[0]):.0f}%" for r in rows if len(r.split()) > 1)
+
+
 def main():
     once = "--once" in sys.argv
     if once:
@@ -178,6 +206,7 @@ def main():
             if since and last_alert:
                 alert(f"OVERLOAD cleared after {(now - since)/60:.0f} min")
             since, last_alert = None, 0.0
+        fix_sim_analysis()
         caches(seen)
         locks(held)
         disk(dstate)

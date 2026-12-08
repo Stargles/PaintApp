@@ -21,7 +21,7 @@ Commands:
   orchestrator-counters.py usage <percent> <resetsAt ISO>   log a reading by hand and print the projection
   orchestrator-counters.py ledger                           every session/subagent: context, cache lapse, resume mode
 """
-import glob, json, os, re, sys, time
+import glob, json, os, re, subprocess, sys, time
 from datetime import datetime, timezone
 
 LOG = os.path.expanduser("~/.config/paintapp/usage-log.tsv")
@@ -210,10 +210,40 @@ def is_worker(d):
     return False
 
 
+MAIN_CHECKOUT = "/Users/juliapark/Desktop/Kevin.P/PaintSoftware"
+ALERT_WAIT_PID = "/tmp/paintapp-alert-wait.pid"
+
+
+def alert_wait_alive():
+    try:
+        os.kill(int(open(ALERT_WAIT_PID).read().strip()), 0)
+        return True
+    except Exception:
+        return False
+
+
+def stop_gate(d):
+    """Dec 8 (owner): pm-watch logged OVERLOAD but nothing woke the orchestrator — the alert wait had not been re-armed
+    after a compaction. The orchestrator may not end a turn while builds or tests run and tools/alert-wait.sh is not
+    waiting."""
+    if d.get("stop_hook_active") or is_worker(d) or not (d.get("cwd") or "").startswith(MAIN_CHECKOUT):
+        return
+    if alert_wait_alive():
+        return
+    if not subprocess.run(["pgrep", "-x", "xcodebuild"], capture_output=True).stdout.strip():
+        return
+    print(json.dumps({"decision": "block", "reason":
+        "Builds or tests are running and no alert wait is armed, so an OVERLOAD/LOCK/DISK alert would not wake you. "
+        "Run tools/alert-wait.sh as a background Bash command (run_in_background), then end the turn."}))
+    sys.exit(0)
+
+
 def hook(d):
     tool = d.get("tool_name", "")
     ti = d.get("tool_input") or {}
     event = d.get("hook_event_name", "")
+    if event == "Stop":
+        return stop_gate(d)
     if tool.endswith("archive_session") and is_worker(d):
         # Dec 8 (owner): every worker spent an extra turn trying to archive itself, being refused by auto mode, and
         # reporting it. The orchestrator archives workers after reading their report.

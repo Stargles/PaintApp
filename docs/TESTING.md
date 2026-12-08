@@ -180,6 +180,7 @@ refusal with no notice). For any change with a visible surface:
   timed passes that rely on `SIMLOCK_KEEP_BOOTED`. Log: `/tmp/paintapp-sim-reaper.log`.
   Check it's alive with `kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`.
 - **simlock switches off a simulator's media analysis before its first run** (Dec 8): a fresh iPad simulator's `mediaanalysisd` took 2 cores for ~15 min and left the Mac at 0.5 % idle with only two heavy jobs held. It boots the device once, disables the analysis daemons (persistent) and marks the device `.paintapp-analysis-off`. Judge overload by `top`'s idle %, not the load average (macOS counts I/O waits).
+- **pm-watch fixes a simulator's media analysis on sight** (Dec 8) — any `mediaanalysisd`/`photoanalysisd` over 30 % CPU in a simulator is disabled there and stopped (a `FIXED` line), and OVERLOAD lines name the top CPU processes. The orchestrator waits on alerts with `tools/alert-wait.sh` (background); a Stop hook refuses to end its turn while builds run and no wait is armed.
 - **At most two builds or tests run at once, across all three locks** (Dec 8): simlock and buildlock wait while two slots
   are held between the simulator, Release-build and Debug-build locks, up to 30 min, then go ahead (`SIMLOCK_HEAVY_MAX`,
   `SIMLOCK_HEAVY_WAIT`; `SIMLOCK_HEAVY_MAX=0` turns it off). The slots alone allowed four at once: 6–7 GiB swap, load 120–320.
