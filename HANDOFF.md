@@ -18,26 +18,23 @@ on main on the iPad; main no longer poses the figure) and **A3** (`9d788cf8`, po
 (`8517cbc3`), **playcheck memory** (`05146ec7`: app peak 1,134 MiB vs 1,165, two greens), **V2** (`dc8ba801`,
 `PictureSource`, 173 digests byte-identical), playcheck's compile under buildlock (`3270d494`).
 
-**Install gate.** Batch 5 (Agent worker "Batch 5: gates on main", `~/PaintWork/batch5-evidence`, worktree
-`PaintApp-batch`, base build `PaintApp-batch5-base`) found 05146ec7's Release fast tier RED with three deterministic reds
-on main from A2/A3 ("Camera to View" phrase uppercase; `scene3DLiveView` has no minificationFilter; Scene3DBar declared a
-SwiftUI `Menu`). Fix on `tmp/dec7-batch5` (044962c1 so far) — **merge it, then the candidate is main head + fix**: Release
-fast tier, playcheck, and the timed sweep (HideSceneUITests on the iPad via `tools/ipad-test.sh`, interleaved vs installed
-916effab and pre-scheduler 5e5bf15a). Install only if playcheck AND the sweep are green on that exact commit. Also open:
-HideSceneUITests failed at setup once ("layerPanel.row.2" not found) — the worker is triaging; a Move UI test
-(`testMoveWithNoSelectionLiftsWholeLayerAndCommits`) flakes 1 in 2 on main.
+**Installed (Dec 7, ~7 pm): d2adfd87** — 1.0.43 (3809), profile expires 2026-12-13T01:21Z, `resign_state` names
+`~/PaintWork/device-d2adfd87-Release-202612060121`. Gates on b93cb995 (same app code): Release fast tier GREEN 6,253 = 6,253;
+playcheck GREEN (app peak 1,134 MiB); simulator sweep better than the old 916effab on every edit, 0 wrong pictures, but slower
+than pre-scheduler 5e5bf15a on reorder and effect-off shown (`~/PaintWork/batch5-sweep-table.md`) — the reorder worker is on
+it. Merged since: 3D **A4** (3f39fa42; iPad 9 Release every mint ≤ 3.06 ms) — not yet through a batch's tier/playcheck/sweep.
+Open: the Move UI test flakes 1 in 2 on main; HideSceneUITests can fail at setup ("layerPanel.row.2") under load.
 
-**Workers running (Agent subagents, ~4:20 pm):** batch 5 (above; its fix branch `tmp/dec7-batch5` b93cb995 also files
-"UI classes through ipad-test.sh die at the .tests app's launch" — proved the owner's app is never launched; logic classes
-and in-process benches still run on the iPad); 3D **A4** successor (`tmp/dec7-a4` c8fe52cc: built, landing-signal fix
-in; iPad Release scrub 1.56 ms / play 0.44 ms max span, one cold 9.98 ms first `makeFrameRecipe` on main to warm off
-main, pin, re-run on the iPad, then merge); film **F6** (`tmp/dec7-f6`, testing). **Test rules (TESTING "Who runs what",
-d2e508ee):** workers gate once, Debug, own classes, no clones; the batch runs the full tier; ≤ 2 simulator workers while
-one times — V3 waits for a slot.
+**Workers running (~7 pm):** **V3** tiled vector leaves (`tmp/dec7-v3`, gated, Release A/B queued); **V5** tiled raster cels
+(`tmp/dec7-v5`, beside V3, merges after it); **F6** successor (`tmp/dec7-f6`: its Release A/B showed effect-off shown
+5.7–6.3 s vs main 3.7–7.3 s — suspected the per-save preview cut; fixing, then merge); **reorder/effect-off** successor
+(`tmp/dec7-reorder`: keep the shown frame's leaf pictures through other frames' bakes; Release A/B decides). Test rules:
+TESTING "Who runs what" (d2e508ee). Installs on the iPad are pre-authorized by the owner — the orchestrator runs them.
 
-**Next:** the install; V3 and V5 (now unblocked; V3 Opus, V5 beside it, disjoint files); BUGS: effect-phase GPU strip
-overdrafts (`MetalCompositor:694/696`), the Scene3DSession after-Done flake, Liquify's unadmitted CPU fallback, the
-set-down exposure; the paused bugs 2, 3, 3b, 6, 7, 9 after the install.
+**Next:** batch 6 on main once F6/reorder merge (fast tier, UI classes, playcheck, sweep; covers A4); F7 (the film screen —
+must fix F6's uninterruptible decode and assemble-on-main first); timing the tools in the sweep; BUGS: the iPad .tests
+launch, effect-phase GPU strip overdrafts (`MetalCompositor:694/696`), the Scene3DSession after-Done remainder, Liquify's
+unadmitted CPU fallback, the set-down exposure; the paused bugs 2, 3, 3b, 6, 7, 9 (now unblocked by the install).
 
 **Owner, Dec 7 ~3:40 am Toronto (before sleep):** install on his iPad without waiting **if playcheck and the timed sweep
 are green on that exact commit** (check the profile, report what went in); the iPad is set up as a test machine
