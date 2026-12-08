@@ -3030,15 +3030,18 @@ extension CanvasManager {
     /// A fallible commit prepares its replacement before releasing the held picture or saved tiers.
     /// An allocated transparent context is valid; a missing allocation must never become empty paint.
     func preparedRasterTexture(image: UIImage, likeExisting existing: RasterLayerTexture) -> RasterLayerTexture? {
-        switch RasterLayerTexture.capturing(image, size: existing.size,
-            strokeCount: max(existing.strokeCount, 1), using: existing.residency) {
-        case .success(let raster): return raster
+        switch RasterSource.capture(image, using: existing.residency) {
+        case .success(let source): return preparedRasterTexture(source: source, likeExisting: existing)
         case .failure: raise(.drawingSourceUnavailable); return nil
         }
     }
 
+    /// The cel `existing` replaced by a whole new picture — which keeps `existing`'s tiles wherever the picture is
+    /// the same (`RasterSource.sharingCells`), so the step that records the change keeps only the cells it changed.
     func preparedRasterTexture(source: RasterSource, likeExisting existing: RasterLayerTexture) -> RasterLayerTexture {
-        RasterLayerTexture(size: existing.size, source: source, strokeCount: max(existing.strokeCount, 1))
+        if let base = existing.versionWithTiles() { source.sharingCells(with: base) }
+        return RasterLayerTexture(size: existing.size, source: source, strokeCount: max(existing.strokeCount, 1),
+                                  residency: existing.residency)
     }
 
     private func applyCelChange(layerID: UUID, celID: UUID, raster: RasterLayerTexture, baked: RasterSource?,

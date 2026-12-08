@@ -1519,37 +1519,6 @@ enum VectorElement: Identifiable, Equatable {
     }
 }
 
-/// **The picture versions one undo step keeps alive** — the sources in one of its two states and not the
-/// other. They are `RasterResidency`'s: counted there while in memory, written to the raster store when
-/// it lets them go, so a step does not price them (`UndoHistory.Action.spillables`). Deduplicated by
-/// source across every changed tier and canvas of the action.
-enum RasterUndoCost {
-    typealias Sources = [UUID: RasterSource]
-    static func sources(rasters: [RasterLayerTexture] = [], baked: [RasterSource?] = [],
-                        elements: [[VectorElement]] = []) -> Sources {
-        var result: Sources = [:]
-        func include(_ source: RasterSource?) {
-            guard let source else { return }
-            result[source.residencyID] = source
-        }
-        for raster in rasters { include(raster.snapshot()) }
-        for source in baked { include(source) }
-        for list in elements {
-            for element in list { if case .image(let image) = element { include(image.source) } }
-        }
-        return result
-    }
-    static func sources(in layers: [Layer]) -> Sources {
-        let cels = layers.flatMap(\.cels)
-        return sources(rasters: cels.map(\.raster), baked: cels.map(\.bakedImage),
-                       elements: cels.compactMap { $0.vector?.elements })
-    }
-    /// The versions in `from` or `to` but not both — what the step alone keeps alive.
-    static func kept(from: Sources, to: Sources) -> [RasterSource] {
-        from.filter { to[$0.key] == nil }.map(\.value) + to.filter { from[$0.key] == nil }.map(\.value)
-    }
-}
-
 /// **What an undo step's element edit retains, priced in bytes** — the step holds a
 /// `VectorElementsDelta`, so what it costs is the elements the edit removed and the ones it inserted:
 /// their slots in the two arrays, plus the geometry buffers one side owns and the other does not.
@@ -1580,9 +1549,9 @@ enum VectorUndoCost {
     /// The step's `spillables`: the placed pictures one side holds and the other does not, **and the
     /// deltas' elements themselves**, which `UndoHistory` writes to disk past the newest steps.
     static func kept(of deltas: [VectorElementsDelta]) -> [any UndoSpillable] {
-        let pictures: [RasterSource] = RasterUndoCost.kept(from: RasterUndoCost.sources(elements: deltas.map(\.removed)),
-                                                           to: RasterUndoCost.sources(elements: deltas.map(\.inserted)))
-        return pictures + deltas.map(\.storage).filter(\.canSpill)
+        let pictures = RasterUndoCost.kept(from: RasterUndoCost.sources(elements: deltas.map(\.removed)),
+                                           to: RasterUndoCost.sources(elements: deltas.map(\.inserted)))
+        return pictures + deltas.map(\.storage).filter(\.canSpill).map { $0 as any UndoSpillable }
     }
 
     private enum Identity: Hashable {

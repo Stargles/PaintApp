@@ -15,11 +15,24 @@ extension ProjectStore {
         private var created = false
 
         init(url: URL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PaintRasterSources-\(UUID().uuidString)", isDirectory: true)) {
+            .appendingPathComponent(sourcesPrefix + UUID().uuidString, isDirectory: true)) {
             self.url = url
         }
 
         static func cleanupStaleSessionsOnLaunch() { _ = launchCleanup }
+
+        private static let sourcesPrefix = "PaintRasterSources-", tilesPrefix = "PaintRasterTiles-"
+
+        /// **A new session folder for a residency's raster tiles** (`RasterResidency.tileStore`), beside the source
+        /// folders and swept with them when a launch finds it abandoned; live from now on, so a sweep never takes it.
+        /// Its store creates it on the first write.
+        static func tileDirectory() -> URL {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(tilesPrefix + UUID().uuidString, isDirectory: true)
+            liveLock.lock()
+            livePaths.insert(url.standardizedFileURL)
+            liveLock.unlock()
+            return url
+        }
 
         /// Only this source owner's temporary namespace. A process crash skips deinits; startup
         /// maintenance removes those abandoned directories while all current owners remain pinned.
@@ -30,10 +43,10 @@ extension ProjectStore {
                 liveLock.unlock()
                 guard let children = try? FileManager.default.contentsOfDirectory(at: temporaryRoot,
                     includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return }
-                let prefix = "PaintRasterSources-"
                 for child in children {
                     let name = child.lastPathComponent
-                    guard name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil,
+                    guard let prefix = [sourcesPrefix, tilesPrefix].first(where: { name.hasPrefix($0) }),
+                          UUID(uuidString: String(name.dropFirst(prefix.count))) != nil,
                           !live.contains(child.standardizedFileURL),
                           let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                           values.isDirectory == true, values.isSymbolicLink != true else { continue }

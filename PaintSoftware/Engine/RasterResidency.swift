@@ -83,13 +83,33 @@ final class RasterResidency {
     private var clock: UInt64 = 0
     private var candidates: [UUID: Candidate] = [:]
 
+    /// The budget this owner's tiles are charged in (`tileStore`).
+    private let tileBudget: MemoryBudget
+    private var tiles: TileStore?
+
     init(budgetBytes: Int, storage: ProjectStore.RasterStorage = ProjectStore.RasterStorage(),
          makeRoom: @escaping (Int) -> Bool = { MemoryBudget.shared.makeRoom(for: $0) },
-         charge: MemoryBudget.Entry? = nil) {
+         charge: MemoryBudget.Entry? = nil, tileBudget: MemoryBudget = .shared) {
         self.charge = charge
+        self.tileBudget = tileBudget
         self.budgetBytes = max(0, budgetBytes)
         self.storage = storage
         self.makeRoom = makeRoom
+    }
+
+    /// **Where this owner's raster tiles go when a resident picture lets them go** (VIEWPORT_RENDER §2.4, V5): one
+    /// `TileStore` a residency, its tiles `.irreplaceable` (written before they leave memory, never dropped), each a
+    /// `MemoryBudget` entry the manager spills, in a session folder of its own (`RasterStorage.tileDirectory`) whose
+    /// bytes count in the one disk limit (`DiskLedger`). Made on first use.
+    var tileStore: TileStore {
+        lock.lock(); defer { lock.unlock() }
+        if let tiles { return tiles }
+        let directory = ProjectStore.RasterStorage.tileDirectory()
+        let made = TileStore(budget: tileBudget, files: DirectoryTileFiles(directory: directory), diskLimit: {
+            BakeDiskLimit.sharedLimit(at: FileManager.default.temporaryDirectory) ?? 0
+        }, ledger: .shared, name: "RasterTile")
+        tiles = made
+        return made
     }
 
     var usage: Usage {

@@ -824,16 +824,19 @@ final class RasterResidencyLogicTests: XCTestCase {
         let before = RasterSource.snapshot(of: try surface(owner), size: CGSize(width: width, height: height))
         let after = RasterSource.snapshot(of: try surface(owner, color: .blue), size: CGSize(width: width, height: height))
         let raster = RasterLayerTexture(size: before.size, source: after, strokeCount: 4)
+        let cells = Array(try XCTUnwrap(after.tileGrid).cells.indices)
+        let beforeTiles = cells.map { try? XCTUnwrap(before.tileGrid)[$0] }
+        let afterTiles = cells.map { try? XCTUnwrap(after.tileGrid)[$0] }
         let history = UndoHistory(budget: MemoryBudget(totalBytes: pictureBytes * 12))
         var preparedUndo: RasterSource?
         var preparedRedo: RasterSource?
         var bodies: [String] = []
         history.record(.init(label: .brushStroke, cost: pictureBytes * 2,
             prepareUndo: {
-                guard case .success(let source) = raster.replacingPatch(with: before, at: .zero) else { return false }
+                guard case .success(let source) = raster.version(replacing: cells, with: beforeTiles) else { return false }
                 preparedUndo = source; return true
             }, prepareRedo: {
-                guard case .success(let source) = raster.replacingPatch(with: after, at: .zero) else { return false }
+                guard case .success(let source) = raster.version(replacing: cells, with: afterTiles) else { return false }
                 preparedRedo = source; return true
             }, undo: {
                 raster.reset(toSource: preparedUndo, strokeCount: 3); preparedUndo = nil; bodies.append("undo")
@@ -1481,10 +1484,8 @@ final class RasterResidencyLogicTests: XCTestCase {
                 try scratch.lastMutationResult.get()
                 XCTAssertLessThan(scratch.windowPixelCount, 256 * 256)
                 let rect = try XCTUnwrap(scratch.dirtyRect).integral
-                let before = try XCTUnwrap(raster.copiedPatch(in: rect).get())
-                let after = try scratch.preparedPatch(over: before, in: rect).get()
-                let image = try after.resolveImage().get()
-                try raster.restore(patch: image, at: rect.origin).get()
+                let edit = try scratch.land(into: raster, in: rect).get()
+                XCTAssertEqual(edit.cells, [0], "a stroke at (32, 32) touches the first tile alone")
                 raster.setStrokeCount(2)
                 let current = try XCTUnwrap(raster.snapshot())
                 let spot = try current.cropped(to: CGRect(x: 31, y: 31, width: 2, height: 2)).get()
@@ -1981,8 +1982,10 @@ extension RasterResidencyLogicTests {
         XCTAssertEqual(VectorUndoCost.bytes(from: [.image(a)], to: [.image(translated)]), 2 * MemoryLayout<VectorElement>.stride)
         let shared = RasterUndoCost.sources(baked: [versions[0]], elements: [[.image(a)], [.image(a)]])
         XCTAssertEqual(shared.count, 1)
-        XCTAssertEqual(RasterUndoCost.kept(from: [:], to: shared).map(\.residencyID), [versions[0].residencyID],
-                       "One source shared by placed/baked tiers is one version the action keeps")
+        let once = RasterUndoCost.kept(from: [:], to: [versions[0].residencyID: versions[0]])
+        XCTAssertFalse(once.isEmpty)
+        XCTAssertEqual(RasterUndoCost.kept(from: [:], to: shared).map { ObjectIdentifier($0) }, once.map { ObjectIdentifier($0) },
+                       "One source shared by placed/baked tiers is kept once")
         versions.removeAll()
         XCTAssertLessThanOrEqual(owner.usage.highWaterBytes, owner.budgetBytes)
     }
