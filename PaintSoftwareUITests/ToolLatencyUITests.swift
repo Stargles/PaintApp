@@ -59,8 +59,9 @@ final class ToolLatencyUITests: PaintUITestCase {
         Probe(name: "liquify", x: 0.30, y: 0.575),
     ] + (0..<Scene.frames).map { Probe(name: "flag\($0)", x: Scene.flagX($0), y: Scene.flagY) }
 
-    /// The probes above Select's panel and the Move bar, which stand over the band while they are up.
-    private static let aboveTheBand = Set(["pen", "blockOld", "blockNew"] + (0..<Scene.frames).map { "flag\($0)" })
+    /// The probes above Select's panel and the Move bar, which stand over the band while they are up
+    /// (the first frame's flag is under the left rail Select's sliders stand on).
+    private static let aboveTheBand = Set(["pen", "blockOld", "blockNew"] + (1..<Scene.frames).map { "flag\($0)" })
 
     /// The probes clear of the layer rail, for an action made with it open.
     private static let leftProbes = Set(probes.filter { $0.x <= 0.5 }.map(\.name))
