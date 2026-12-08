@@ -2,7 +2,7 @@
 # Build phase: stamps the built Info.plist with the commit and time this binary was built from.
 # Writes only into the built product, never a tracked file. CFBundleVersion = commit count (monotonic).
 #
-# Two traps, both MEASURED Dec 7 on device builds into a reused DerivedData (BUGS.md, closed):
+# Two traps, both MEASURED Dec 7 on device builds into a reused DerivedData:
 # - **Order.** The phase lists $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH) as an input (both targets, project.pbxproj).
 #   Without it nothing ordered it after ProcessInfoPlistFile, which then rewrote the plist unstamped (CFBundleVersion 1).
 # - **The seal.** Xcode does not know this phase changes the plist, so on an incremental build its CodeSign step is

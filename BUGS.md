@@ -25,18 +25,16 @@ Debug, own simulator:** both `FirstFiveMinutesUITests` and `ToolLatencyUITests` 
 `FirstFiveMinutesUITests` on the iPad (its `fill-tap` step); if it shows there, a worker on how a fill's answer is
 composited against the layers above (the live pair or the fill's own preview).
 
-## On the iPad, UI classes through tools/ipad-test.sh die at the .tests app's launch — December7
-MEASURED (batch 5, Release, `HideSceneUITests`, the iPad 9 awake and trusted, the owner's app 1.0.43 / 3477 unchanged
-before and after every run): at 05146ec7 and 916effab alike the runner starts, installs `Starg.PaintSoftware.tests`,
-logs `Launch Starg.PaintSoftware.tests`, and fails 0.2–1 s later with *"Failed to get launch progress … the process
-identifier of the launched application could not be determined. It may have already terminated."* No PaintSoftware
-crash log on the iPad that day. **Proved, Mac side only:** the built app's id is `.tests`, the runner's
-`.xctrunner`, the `.xctestrun`'s `UITargetAppPath` is that app and names no `Starg.PaintSoftware`; no UI test names the
-owner's id (`XCUIApplication(bundleIdentifier:)` is used only for springboard and the runner); the owner's id appears in
-the logs only in an installer error listing installed apps. So the owner's app was never launched. Also seen: a free
-developer profile holds three apps (his, a WDA runner and ours filled it; installs then fail, MIInstallerErrorDomain 13).
-Open: why the `.tests` app dies before its pid is read (no UI class had run through the script before; logic classes
-never launch the app). Next: look at it with the owner at the iPad, never by launching apps with `devicectl`.
+## Xcode cannot launch an app on the owner's iPad (CoreDeviceError 10004) — December7 (worked around for UI tests)
+MEASURED (Dec 7, Debug, `BuildLabelUITests` through `tools/ipad-test.sh`): `XCUIApplication.launch()` asks Xcode to launch
+`Starg.PaintSoftware.tests`; CoreDevice's launch action fails 0.2 s later with *"The process identifier of the launched
+application could not be determined"*. No crash log. The same app, installed the same way, launches from `devicectl` (by
+id and by path, with the test's environment, with the runner installed, right after a reinstall). Not the cause, each
+tried alone: the antipattern checker, the Main Thread Checker, the executable's name (his app runs as `PaintSoftware`
+too), the signature. INFERRED cause: Xcode 26.6 (SDK 26.5) has no device support for the iPad's iOS 27.2.1 (*"Error
+locating DeviceSupport directory"*). Workaround: `RunnerInFront` sends the launch to XCTest's platform launcher when the
+script asks — red without it, green with it, same build. Next: after an Xcode update, run one UI class with
+`TEST_RUNNER_PAINT_PLATFORM_LAUNCH` unset; if green, drop the workaround.
 
 ## A 3D layer drawn blank after Done or Add under load — December7 (half fixed: the bake; the hosts unverified)
 MEASURED: `Scene3DSessionUITests` read blank paper for 15 s after Done 1 run in 2 (A3 worker, 56–80 % idle); A4's

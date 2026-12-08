@@ -21,7 +21,7 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   without it (docs/DEVICE.md "The ship gate"). `ToolLatencyUITests` and `FirstFiveMinutesUITests` share `ToolSceneUITestCase`
   (the scene's probes and stopwatch); all three attach their table as `<TAG>.csv` to the xcresult.
 - ****Enforced:** `.claude/hooks/worker-capacity-guard.sh` (registered as a PreToolUse hook on `Agent|mcp__ccd_session__start_session` in `~/.claude/settings.json`) refuses a new worker while booted simulators > simlock slots, three worktrees are running xcodebuild, memory level < 20 %, load > 3×cores, or free disk < 10 GiB. At most three items in flight, and never more booted simulators than simlock slots** (owner, Dec 7: seven booted at once cost 25 GB of swap and 80 GiB of disk). simlock now shuts a test run's simulator down when it ends (`SIMLOCK_KEEP_BOOTED=1` keeps it for back-to-back timed passes); the orchestrator starts no worker while `xcrun simctl list devices booted` shows more than the slots or swap is in use. **At most two simulator workers while one is timing**; a third only if it needs no simulator. Logic classes and
-  in-process benches may run on the iPad (`tools/ipad-test.sh`); UI classes may not yet (BUGS, Dec 7).
+  in-process benches may run on the iPad (`tools/ipad-test.sh`), and UI classes that write nothing to Photos (`IPADTEST_ALLOW_UI=1`).
 
 - **Fast tier (~14 min Debug, ~8 min Release, ~4800 tests)** — the headless `*LogicTests`. Use constantly.
 - **Full run (~76 min, 5438 tests, 363 classes)** — XCUITests are 99% of it. Phase boundaries only;
@@ -222,7 +222,13 @@ tools/ipad-test.sh            # no selector: the whole fast tier, Release (the d
   Prints the xcresult counts (and the static `func test` count for the fast tier or whole-class selectors), failures and wall time. Result and
   log: `build/ipad-test/` in your tree, replaced every run. Exit 0 green, 1 build/test failure, 2 locked or unavailable
   (at once, no retry), 3 owner's app changed, 75 iPad-lock timeout (`IPADLOCK_TIMEOUT`).
-- **UI classes do not run there yet (Dec 7):** with `IPADTEST_ALLOW_UI=1` the `.tests` app dies at launch (BUGS.md).
+- **UI classes run there (Dec 7, proven in Debug):** `BuildLabelUITests` passed on the iPad, 1 run = 1 static.
+  Xcode's launch of the `.tests` app fails on this iPad (CoreDeviceError 10004, "could not determine the process
+  identifier"; INFERRED cause: Xcode 26.6 has no device support for its iOS 27.2.1), so the script sets
+  `TEST_RUNNER_PAINT_PLATFORM_LAUNCH=1` and `RunnerInFront` sends `XCUIApplication.launch()` to the iPad's own launcher;
+  the script installs the app itself. The app's stdout is then not in the xcresult.
+- **iOS asks for the owner's passcode / Touch ID to enable UI automation, about once a day.** A run that times out
+  *"enabling automation mode"* exits 2 and is not retried; nobody asks the owner to authenticate.
 - **What it cannot do:** UI classes are refused unless `IPADTEST_ALLOW_UI=1` (some write to the iPad's shared Photos
   library, which is his); no parallel clones; a lock screen mid-run fails the run (exit 2) — keep it awake. Timing
   assertions are A13 numbers, not the simulator's. It does not replace the install gate (`tools/playcheck.sh`).
