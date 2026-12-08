@@ -42,6 +42,19 @@ def context(text):
 
 
 # ---------- usage ----------
+WEEKLY = os.path.expanduser("~/.config/paintapp/weekly.txt")
+WEEKLY_PER_WINDOW = 12.0   # % of the weekly limit one full 5-h window cost (MEASURED Dec 8: 0->51 % = 62->68 % weekly)
+
+
+def weekly_allowed():
+    """The 5-h-window burn (%/h) that spends the weekly limit exactly at its reset (owner, Dec 8), or None."""
+    try:
+        t, wk, allowed = open(WEEKLY).read().split("\t")[:3]
+        return float(allowed) if time.time() - float(t) < 3600 else None
+    except Exception:
+        return None
+
+
 def readings():
     out = []
     try:
@@ -59,6 +72,8 @@ def norm(reset):
 
 def log_reading(pct, reset):
     reset = norm(reset)
+    if os.environ.get("COUNTERS_DRYRUN"):
+        return   # pipe-tests set this so a synthetic reading never lands in the live log (Dec 8: two did)
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     # Usage never falls within one window. Dec 8: a hand-run `usage 44` replayed an old figure after a 49 % reading and
     # skewed the projection; a lower reading for the same reset is stale, so it is refused.
@@ -212,7 +227,21 @@ def hook(d):
                       text.replace('\\"', '"'))
         if m:
             log_reading(float(m.group(1)), m.group(2))
-            context("usage pace: " + projection()[0])
+            msg = "usage pace: " + projection()[0]
+            w = re.search(r'Weekly · all models[^}]*?"percentUsed"\s*:\s*([\d.]+)[^}]*?"resetsAt"\s*:\s*"([^"]+)"',
+                          text.replace('\\"', '"'))
+            if w:
+                # Owner, Dec 8: use the weekly limit up before it resets, else tokens are wasted. A full 5-h window
+                # cost ~12 % weekly (measured Dec 8), so the most the remaining windows can spend is ~12 % each.
+                from datetime import datetime as _dt
+                left_h = (_dt.fromisoformat(w.group(2).replace("Z", "+00:00")).timestamp() - time.time()) / 3600
+                wk = float(w.group(1))
+                allowed5h = (100.0 - wk) / max(left_h, 1e-6) * (100.0 / WEEKLY_PER_WINDOW)
+                with open(os.devnull if os.environ.get("COUNTERS_DRYRUN") else WEEKLY, "w") as f:
+                    f.write(f"{time.time():.0f}\t{wk}\t{allowed5h:.2f}\n")
+                msg += (f" | weekly {wk:.0f}%, {left_h:.0f} h to reset: using it up exactly then allows "
+                        f"~{allowed5h:.1f}%/h of the 5-h window (a full window ~{WEEKLY_PER_WINDOW:.0f}% weekly)")
+            context(msg)
         return
     if tool in ("Agent", "mcp__ccd_session__start_session"):
         if tool == "Agent" and ti.get("subagent_type") in ("Explore", "web-fetch", "Plan", "claude-code-guide",
@@ -230,6 +259,11 @@ def hook(d):
             deny(f"orchestrator-counters: no get_usage reading in the last 15 min ({text}). Take one first.")
         if proj is not None and proj > TARGET:
             deny(f"orchestrator-counters: usage pace says no new worker: {text}")
+        wa = weekly_allowed()
+        b = re.search(r"burn ([\d.]+)%/h", text)
+        if wa is not None and b and float(b.group(1)) > wa:
+            deny(f"orchestrator-counters: the weekly limit (owner, Dec 8: use it up exactly by its reset) allows "
+                 f"~{wa:.1f}%/h of the 5-h window; burning {b.group(1)}%/h. Start nothing until the burn drops.")
         return
     if tool in ("SendMessage", "mcp__ccd_session_mgmt__send_message"):
         msg = ti.get("message") or ""
