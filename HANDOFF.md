@@ -48,6 +48,11 @@ Scene3DSession after-Done, set-down exposure, Liquify's unadmitted CPU fallback;
 restart, so apply its limits by hand before any Agent/start_session: booted sims ≤ 2, ≤ 3 worktrees compiling or testing
 (one extra allowed only if it needs no simulator), memory level ≥ 20 %, disk ≥ 10 GiB. Check:
 `echo '{"tool_name":"Agent","tool_input":{}}' | .claude/hooks/worker-capacity-guard.sh` (prints a deny or nothing).
+**The sim reaper must be running** (`kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`; if not, start it detached:
+`nohup tools/sim-reaper.sh >/dev/null 2>&1 & disown` from main). It shuts down idle simulators, so no worker ever needs a
+message about one. The owner, Dec 7: *"this is like the 7th time in 30m that you had to change something with simulators.
+Every time you message an agent it breaks their focus and pollutes their context."* Fix machine problems with a tool,
+not by messaging workers.
 
 | Item | Who | Id | State |
 |---|---|---|---|
@@ -55,7 +60,7 @@ restart, so apply its limits by hand before any Agent/start_session: booted sims
 | Tool sweep A/B vs 5e5bf15a | session | `local_228e5e66-5081-4565-bc04-4404c200a39b` | working, simulator A/B (provisional); base tree `PaintApp-dec7-tools-b5e5` |
 | Liquify 2 s + 34 flights | session | `local_b02cb6c7-d07c-4e30-b947-0c312a2794b2` | working, Debug only; its iPad timing after the sweep |
 | Two-finger Move pan | subagent | `ab7b797ea3ed77c6f` | finishing, `tmp/dec7-movepan` |
-| UI classes on the iPad | subagent | `afef786b992574020` | working, `tmp/dec7-ipadui`, no simulator |
+| UI classes on the iPad | subagent | `afef786b992574020` | resumed 10:37 pm to run BuildLabelUITests (Debug, then Release) while the owner's automation authentication lasts; `tmp/dec7-ipadui` |
 | Reorder/effect-off | session | `local_284ce1b0-6ba1-4c43-86d1-8462d9703a5d` | paused 3f44c62f + NOTES |
 | F6 | session | `local_3256ee52-11f4-4881-8840-be9078993d7f` | paused a1d4e290 + NOTES |
 | V3 | session | `local_80e0ff1d-a117-47de-ad81-e90fb19bca58` | paused ffb3e686 + NOTES |
@@ -63,6 +68,9 @@ restart, so apply its limits by hand before any Agent/start_session: booted sims
 | 3D A5 | session | `local_362d0ea5-91ac-4c26-905d-86afcd320d40` | paused 03f54d58 + NOTES; A5c part 2 needs a fresh worker |
 
 **Decisions already made — do not re-ask or re-send:**
+- **Never depend on the owner's fingerprint** (Dec 7, 10:35 pm). iOS asks for his passcode or Touch ID to enable UI
+  automation about once a day. He gave it once at 10:35 pm. When it lapses, iPad UI runs exit 2 ("Timed out while
+  enabling automation mode") and timing falls back to the simulator, labelled provisional. Never ask him for it.
 - Tonight's Mac Release timings are void (overloaded). The sweep's simulator A/B is provisional; the iPad confirms it
   once the iPad worker lands. The install needs no red vs 5e5bf15a on the iPad.
 - Reorder's resume answer: its A/B is HideSceneUITests on the iPad after the iPad fix. F6 likewise times on the iPad.
