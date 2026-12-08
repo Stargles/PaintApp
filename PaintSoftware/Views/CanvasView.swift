@@ -3660,12 +3660,13 @@ struct CanvasView: UIViewRepresentable {
         /// was minted is the ink it holds over it: a stroke, its Undo, its Redo (`UnlandedInk.isTheWholeChange`).
         /// The owner, Dec 7: an Undo 0.3 s after a stroke left the stroke up for 1.2 s, until the bake; a pair
         /// remade for it is two composites of the frame (~0.6 s on the iPad 9 at 5000²), and the picture it would
-        /// make is the one on screen. The bake still joins the stroke down (`SandwichPresentation`), and once it
-        /// holds the document the held ink goes with the hosts' blanking, so the pair is remade then, at rest, for
-        /// the next touch-down to find current (`LivePairAtRest`).
+        /// make is the one on screen. The bake still joins the stroke down (`SandwichPresentation`), and once its
+        /// picture of this key is up the held ink goes with the hosts' blanking, so the pair is remade then, at rest,
+        /// for the next touch-down to find current (`LivePairAtRest`). Asked of the picture up (`sandwichFullKey`),
+        /// never of the baker's store (`holdsPictureOfTheDocument` mints a whole frame recipe on every pass that asks).
         private func heldInkIsTheWholeChange(from picture: LivePicture, to key: SandwichKey) -> Bool {
             let active = key.activeLayerIndex
-            guard !bakeHoldsTheDocument, canvasManager.layers.indices.contains(active) else { return false }
+            guard sandwichFullKey != key, canvasManager.layers.indices.contains(active) else { return false }
             let id = canvasManager.layers[active].id
             guard picture.cut.inkOnlyLayerIDs.contains(id), let basis = picture.inkBases[id],
                   key.differsOnlyInVectorDocument(ofLayer: active, from: picture.key) else { return false }
