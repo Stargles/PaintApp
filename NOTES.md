@@ -1,95 +1,68 @@
-# NOTES — dec7-tools (timed tool sweep), paused by the orchestrator for usage pacing (Dec 8 ~00:40)
+# NOTES — dec7-tools → ship bar tooling (FirstFiveMinutesUITests + tools/ship-gate.sh), Dec 8 ~11:30
 
 ## 1. Goal and done-bar
-Brief: a UITest timing every tool from touch to the **correct** picture on a Test1-shaped scene; a Release interleaved
-A/B/C (origin/main vs pre-scheduler `5e5bf15a` vs `916effab`), ≥ 2 runs a side, each run starting ≥ 20 % idle with idle
-at start and end recorded; table of every action, flag main slower than 5e5bf15a beyond its spread; first-pass cause per
-regression (walks, r1late, budget refusals from the census fields); each regression a BUGS.md entry (MEASURED, idle);
-table in PERFORMANCE.md; class added to TESTING.md's timed sweep. **Do not fix regressions.** Gate: one Debug run
-(executed = static), pbxproj duplicate-id check, `plutil -lint`, `python3 tools/check-scheduling-seam.py`, rebase on
-origin/main last. Orchestrator merges; do not merge.
+Brief (orchestrator, Dec 8): build (1) **FirstFiveMinutesUITests** — cold start on ToolSceneSeed's Test1 shape, the owner's
+first five minutes (open; stroke/undo/redo; both erasers; fill+undo; lasso/Move/drag/Done/undo; Liquify+undo; hide/show,
+reorder, opacity of the layer under the HSV grade; add+delete layer; frame steps; play/stop; scrub; pan/zoom/rotate;
+save/close/reopen), every step judged at the pixels, timed, bounded, CSV the gate reads; reuse ToolLatency's helpers;
+green on main's code in Debug on own sim — any red is a finding (BUGS.md, don't paper over). (2) **tools/ship-gate.sh
+<sha>** — refuses unless ~/PaintWork/ship-<sha8>/ holds (a) full UI suite iPad Release executed=static 0 failed (known-reds
+w/ BUGS refs), (b) playcheck, (c) FFM xcresult+CSV iPad Release, (d) sweep vs 5e5bf15a two-pair rule, (e) fast tier Debug
++Release; wired so an install without green gate is impossible; DEVICE.md + TESTING.md few lines.
+Gate: new classes + ToolLatency (+HideScene, edited) Debug in ONE simlock hold, built under buildlock; check-ui-identifiers/
+helpers, check-scheduling-seam, pbxproj dup ids. Then FFM once on the iPad in Release (`CONFIG=Release IPADTEST_ALLOW_UI=1
+tools/ipad-test.sh -only-testing:PaintSoftwareUITests/FirstFiveMinutesUITests`; exit 2 → don't retry). Rebase last, delete
+NOTES.md in a commit, delete sim/DerivedData/evidence. **Do NOT merge.** Report: built, executed=static, iPad per-step
+times+pictures, reds w/ BUGS refs, sha, not run.
 
 ## 2. State
-- Branch `tmp/dec7-tools` in `~/PaintWork/PaintApp-dec7-tools`, 2 commits on 8dda5e64 (`c42d68cc`, then the flag0 fix).
-  Files: `PaintSoftware/Debug/ToolSceneSeed.swift` (seed, `-uiTestSeedToolScene`), one call in
-  `Views/CanvasSizePickerView.swift`, `PaintSoftwareUITests/ToolLatencyUITests.swift`, pbxproj (ids C7A3E91D…/A2D94F6B…).
-  origin/main has moved (tooling/HANDOFF commits only) — rebase last.
-- Base trees (detached): `~/PaintWork/PaintApp-dec7-tools-b5e5` (5e5bf15a), `-b916` (916effab), seed+test grafted,
-  **their UI-test Sources phase trimmed to PaintUITestCase.swift + ToolLatencyUITests.swift** (timing-only trees; app target
-  untouched). All three Release-built (main in `build/DerivedDataRelease`, bases in `build/DerivedData`).
-- Simulator `dec7-tools`, UDID in `~/PaintWork/dec7-tools-evidence/udid`. Delete at the end.
-- **Nothing running.** The run chain was stopped on the orchestrator's pause (Dec 8 ~00:40): r1-main and r1-b5e5 done,
-  r1-b916 killed mid-run (its files partial — ignore), round 2 never started. Evidence:
-  `~/PaintWork/dec7-tools-evidence/r1-{main,b5e5}.{log,meta,toolscene,xcresult}`.
-- **Orchestrator ruling (Dec 8):** tonight's simulator numbers are provisional at best (the Mac hit load 213 and swapped);
-  do not spend more simulator runs. **The A/B is redone on the iPad**, A/B/A/B, this tree vs the 5e5bf15a base, labelled
-  "iPad, quiet", once BUGS.md's "UI classes through tools/ipad-test.sh die at the .tests app's launch" is fixed (another
-  worker has it). 916effab is dropped from the iPad A/B unless the orchestrator asks.
-- The class writes nothing to Photos (checked: no Photos API in the test or the seed; screenshots are XCTAttachments).
-- Debug proof: `debug4` run executed 1 test of 1 static (`ToolLatencyUITests`, 1 func test), red on its own wrong-picture
-  asserts (fill, Move) — that red is the finding, not a broken harness. The flag0 fix came after; it is in all Release runs.
+- Branch `tmp/dec7-tools` (~/PaintWork/PaintApp-dec7-tools), rebased on origin/main 363d15a2. Commits: harness+FFM
+  (c98a0c8e), gate tooling (c3960461), save-landed fix (877c9fba), BUGS/PERF (b72776d2), one-stopwatch fix (latest).
+- Base branch `tmp/ship-base-5e5bf15a` (46aeabb5) in ~/PaintWork/PaintApp-dec7-tools-b5e5: 5e5bf15a + seeds + the 4 timed
+  test files, UI-test Sources trimmed. **Not compiled yet.** Passes the gate's base-provenance rule (diff names checked).
+- -b916 tree deleted. Simulator `ship-ffm` UDID in ~/PaintWork/ship-ffm-evidence/udid (delete at end). Evidence:
+  ~/PaintWork/ship-ffm-evidence/ (build*.log, ffm*.log/xcresult). Old ~/PaintWork/dec7-tools-evidence/ r1 logs are cited by
+  BUGS (Move, fill) and TODO — keep the .log/.toolscene, delete xcresults.
+- Running at writing: background build+FFM run → ffm3.log/ffm3.xcresult.
+- Verified: `bash tools/resign/test-resign.sh` 20/20; mutations of both resign gate checks go red (cases 18, 19);
+  check-ui-identifiers/helpers, check-scheduling-seam clean; pbxproj dup ids [].
 
 ## 3. Decisions and why
-- Scene = Kevin's Dec 7 recording: folder [active, HSV-graded (visible), lower heavy 536/240/1224/646/267 strokes,
-  upper heavy 569 + one 3,418-cel over frames 2–4 + bare], 6,900 strokes, 5 frames, current frame 3, onion **off**
-  (his recording; a new doc has it on — the test taps `timeline.onionSkinToggle`). Effect kept visible (heavier path).
-- Seed clears the undo history it made (`history.removeAll()`): otherwise a stray Undo takes the seed's add-layer steps
-  apart and the scene vanishes (happened in debug2).
-- Probes in the paper's clear middle band; Select's panel covers paper y ≳ .5 and the timeline y ≳ .75 (landscape iPad 9),
-  so the Move block is at y .42 and Select/Move are judged on `aboveTheBand` probes (flag0 excluded: under Select's rail).
-- Cut eraser is timed on the thin pen line (a Cut on the wide band is closed by its round caps); Erase mode on the band.
-- `xform:` scale is the absolute display scale: pan/zoom use it relative to the reading at fit.
-- "wrong" = post red (active over the layers above), bare not red, or this frame's flag not red (active layer missing).
-- `run-one.sh` waits ≤ 40 min for ≥ 20 % idle, records idle at start/end. `table.py` builds the markdown table + flags.
+- Shared harness `ToolSceneUITestCase` (scene, probes, `readScene` with rotation, `Stopwatch.time(anyOf:)`, `wrongIf`,
+  `waitsToSettle:false` for play) — ToolLatency rewritten on it, steps unchanged; HideScene only attaches its table.
+- Tables attached as `<TAG>.csv` (`attachSweepTable`): `step,act_s,shown_s,settled_s,total_s,bound_s,wrong,odd,result`;
+  header `# TAG build: <sha8>` (bundle PaintBuildCommit; main's test bundle is unstamped until tmp/dec7-ipadui's stamp-build
+  fix → FFM falls back to the gallery label's 2nd word). The iPad can't write Mac files, so the CSV rides in the xcresult.
+- Provenance: `SHIP_EVIDENCE=<name>` on ipad-test.sh/playcheck.sh → tools/ship-evidence.sh writes `<name>.meta` (sha, dirty,
+  config, dest, rc). Gate re-reads counts from the xcresult; device = summary platform "iOS".
+- Sweep bound: both pairs main−base > max(main spread, base spread, 0.25 s floor). Base = commit descending 5e5bf15a whose
+  app diff is only PaintSoftware/Debug/ + CanvasSizePickerView.swift.
+- Install wiring: tools/install-ipad.sh (gate first, stamp/Release/codesign/expiry, devicectl, resign_state LAST_*);
+  resign.sh renews the installed source unless the new sha's gate is green, drops a staged new build at install if red;
+  resign/install.sh pins ship-gate + makes ~/PaintApp/deploy/deploy.sh refuse; .claude/hooks/ship-gate-guard.sh refuses a
+  bare `devicectl … install app`/deploy.sh. **install.sh not run** (would pin from an unmerged branch — orchestrator, after merge).
+- texture-budget arg only `#if targetEnvironment(simulator)` (the iPad reads its own).
 
 ## 4. Dead ends
-- A test-target Release WMO compile of all 663 files took ~60 min under load; trimmed bases build in ~10 min.
-- Closing Select's panel before drawing the loop ends selection mode (it is a panel toggle) — don't.
-- Pen probe as "dark" failed: the default nib reads anti-aliased grey; thin probes accept grey.
+- Run 1: gallery tap then terminate after 10 s → save not landed, no tile on relaunch. The gallery appears only after the
+  save lands (`ContentView.returnToGallery`) — wait for the tile (Bound.open).
+- Run 2: second Stopwatch built while in the gallery → `canvas.host` snapshot failed. One stopwatch, built in the editor.
+- zsh doesn't word-split `$U` — DEVICE.md commands are written out.
 
-## 5. Live findings / hypotheses — provisional: simulator (r1 only, Release, idle main 28.7→60.8 %, 5e5bf15a 64.3→58.7 %)
-- **pen-undo** main 2.20 s shown vs 5e5bf15a 0.29 s (the owner's bug, the other worker's); also eraser/fill/liquify undos
-  and other-layer-undo 1.75–2.8 s on main — undo in general looks ~2 s slower to show. Needs r2 + 916effab to rank.
-- **Move: active layer missing** while the Move box is up on main (move-lift w19, move-drag w42: the band and this frame's
-  flag go white; only the lifted piece draws). 5e5bf15a: move-lift wrong 0. Wrong picture on main only → BUGS entry.
-- **fill-tap**: wrong (active layer drawn over the layers above, grade gone) for 30 s on **both** main and 5e5bf15a →
-  pre-existing, not a regression; still BUGS-worthy (check BUGS.md for an existing entry first).
-- 5e5bf15a could not bake all 5 frames in 600 s (bar 0-1|3-4); its pen-stroke "never" — read its samples before trusting.
-- r1-b5e5's toolscene stops after move-drag (test likely stopped at an `exists()` setup assert — read its log's error).
+## 5. Live hypotheses / open problems
+- Expected reds on main (sim r1): Move hides active layer (BUGS, regression), fill-tap wrong (BUGS, pre-existing), undo ~2 s.
+- Unverified expectations: reorder → grade red; hide active → bare/flag white; rotate mapping sign (xform rotation radians,
+  UIKit convention); freehand lasso closes on lift; layer add's new row found by label diff.
+- iPad run needs tmp/dec7-ipadui (UI classes die at launch with main's ipad-test.sh) — not on main at 11:30. Plan:
+  cherry-pick 8b8b9b2c 91124fe6 on top, run, then `git reset --hard <recorded own sha>` (own branch only); or wait for merge.
 
 ## 6. Gotchas
-- Base trees lack `tools/buildlock.sh`/`simlock.sh`: call `~/PaintWork/PaintApp-dec7-tools/tools/*.sh` by path.
-- zsh: `$c:P` is a path modifier — write `${c}:path` in `git show`.
-- `readField` returns `?(<whole label>)` when a field is absent; the test maps it to `-` (bases lack many counters).
-- Screenshots are landscape images rotated in the xcresult export; export with `xcrun xcresulttool export attachments`.
-
-## 5a. Measured so far, per tool — provisional: simulator, one run a side (shown / settled s; w = wrong readings)
-main vs 5e5bf15a: layer-select-other 0.36/1.89 vs 0.39/1.94; layer-select-back 0.33/1.76 vs 0.31/1.81; tool-to-eraser
-0.27/1.55 vs 0.32/1.64; tool-to-brush 0.27/1.52 vs 0.32/1.65; pen-stroke 0.30/6.57 vs never; pen-undo 2.20/6.64 vs
-0.29/4.88 w2; pen-redo 1.99/3.34 vs 13.96/15.26; eraser-cut 1.97/4.79 vs 8.59/9.96 w19; eraser-cut-undo 2.15/5.10 vs
-8.35/9.70; eraser-erase 2.03/6.17 vs 5.81/7.08 w15; eraser-erase-undo 2.80/5.79 vs 6.44/7.78; fill-tap never w94 vs
-never w91; fill-undo 0.37/6.40 vs 6.34/7.63 w18; select-rectangle 0.38/1.71 vs 0.51/1.86; move-lift 0.35/never w19 vs
-0.45/3.64; move-drag never w42 vs never w0. Main only (base run stopped after move-drag): move-done 7.38/never,
-move-undo 2.08/4.99, liquify-drag 2.03/4.84, liquify-undo 2.78/5.76, tool-liquify-to-brush 0.26/1.61,
-other-layer-stroke 0.58/6.77, other-layer-undo 1.75/7.97, frame-next 0.28/1.52, frame-previous 0.44/1.81,
-scrub-two-frames 0.56/2.05, pan 0.29/1.63, pan-back 0.34/1.63, zoom-in 0.50/1.80, zoom-out 0.35/1.70.
-**Remaining on the base:** move-done, move-undo, Liquify and its undo, the other-layer stroke, frames, scrub, pan, zoom.
-5e5bf15a's bake did not finish in 600 s (bar 0-1|3-4), so its early figures race its bake; on the iPad give the base the
-same bake wait and read whether it finished.
+- `continueAfterFailure = false`: a setup XCTAssert aborts the run; per-step asserts are at `finish`.
+- Nested heredocs: use distinct delimiters (PYEOF) — an inner `EOF` ends the outer one.
+- resign.sh's install-only ticks have no PROJECT_DIR (env sourced only in sign) — ship_gate_green reads it from .env.
+- simlock/buildlock cap 2 across the machine: expect 10–30 min queueing.
 
 ## 7. Next step
-**Resume on the iPad** (only once the .tests launch fix is on main; ask the orchestrator; the iPad must be unlocked):
-```bash
-cd ~/PaintWork/PaintApp-dec7-tools && git fetch origin && git rebase origin/main     # brings the launch fix
-B=~/PaintWork/PaintApp-dec7-tools-b5e5; cp tools/{ipad-test.sh,buildlock.sh,simlock.sh} $B/tools/   # base predates them
-# A/B/A/B, `top -l 2 -n 0 -s 2 | grep "CPU usage" | tail -1` before and after each; copy build/ipad-test/ out after each
-CONFIG=Release IPADTEST_ALLOW_UI=1 tools/ipad-test.sh -only-testing:PaintSoftwareUITests/ToolLatencyUITests       # A (main)
-(cd $B && CONFIG=Release IPADTEST_ALLOW_UI=1 tools/ipad-test.sh -only-testing:PaintSoftwareUITests/ToolLatencyUITests)  # B
-```
-The base also needs the launch fix if it is in the app or runner, not only in the script: read the fix before running B.
-`ipad-test.sh` builds in its own tree (`TREE=$(dirname $0)/..`) and replaces `build/ipad-test/` every run. Feed the TOOLSCENE
-lines to `table.py` (rename the copies `r<N>-main.toolscene` / `r<N>-b5e5.toolscene`, with a `.meta` holding the idle).
-Then, as before:
-`python3 ~/PaintWork/dec7-tools-evidence/table.py pen-undo move-lift` once all six `.meta` have `rc=`; then BUGS.md
-entries, PERFORMANCE.md §43 table, TESTING.md timed-sweep line (`ToolLatencyUITests` beside HideScene), gate checks,
-delete NOTES.md, `git fetch && git rebase origin/main`, report. Cleanup: delete simulator, base worktrees, evidence.
+Read ~/PaintWork/ship-ffm-evidence/ffm3.log (`grep -E "FIRSTFIVE|error:"`); fix harness bugs, record product reds in
+BUGS.md; then the one-hold gate run of FirstFiveMinutes+ToolLatency+HideScene (Debug), checks, the iPad run, rebase,
+delete NOTES.md, clean up, report.
