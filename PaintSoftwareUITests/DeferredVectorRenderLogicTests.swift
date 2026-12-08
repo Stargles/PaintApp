@@ -265,4 +265,20 @@ final class DeferredVectorRenderLogicTests: XCTestCase {
                                                     hostIsBlanked: false, baseIsDerived: false), L.show,
                        "with the base slot its own, the same render is shown — the guard is not 'always refuse'")
     }
+
+    /// **A latched Move piece keeps the hole it drew, and draws one where the slot is empty** — the tool
+    /// sweep's Dec 7 finding: a host ink-only over the rest pair when the piece latched (TODO 190/20) drew no
+    /// hole, and the float's suppression then refused the hole for the whole move, so the rest of the layer
+    /// was missing from the screen while the box was up (`GuideUnderLassoMoveUITests`' rest-of-the-layer test
+    /// drives it).
+    func testALatchedPieceKeepsTheHoleItDrewButNeverAnEmptySlot() {
+        XCTAssertTrue(DeferredVectorRender.floatKeepsTheBase(floatIsLatched: true, baseIsEmpty: false),
+                      "the hole is up: a nudge rasterizes nothing (PERFORMANCE.md item 11)")
+        XCTAssertFalse(DeferredVectorRender.floatKeepsTheBase(floatIsLatched: true, baseIsEmpty: true),
+                       "nothing is up under the piece: the host draws its hole")
+        XCTAssertFalse(DeferredVectorRender.floatKeepsTheBase(floatIsLatched: false, baseIsEmpty: false),
+                       "no piece latched: an ordinary refresh")
+        XCTAssertFalse(DeferredVectorRender.floatKeepsTheBase(floatIsLatched: false, baseIsEmpty: true),
+                       "no piece latched: an ordinary refresh")
+    }
 }

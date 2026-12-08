@@ -209,6 +209,25 @@ enum DeferredVectorRender {
         }
     }
 
+    /// **Whether a latched Move piece keeps the base slot as it is** — `StrokeCanvasView.refreshDisplay`'s
+    /// first answer while a lasso move's piece is up. The lift draws the hole the piece came out of
+    /// (`beginVectorFloat`), and from then on the source's pixels do not change across nudges, so a
+    /// rasterize would only draw the picture already up (PERFORMANCE.md item 11's lesson).
+    ///
+    /// **Only while that picture is up.** A host that was drawing only the ink no picture holds when
+    /// the piece latched — the active layer over the rest pair that keeps its leaf, TODO 190 and 20's
+    /// `LivePairCut.inkOnlyLayerIDs` — draws no hole at the lift: its committed ink was the picture's.
+    /// The lift moves the cut to one that leaves the leaf out, and once that pair lands the host must
+    /// draw its committed ink, the hole. Kept, the slot stayed empty for the whole move and the rest of
+    /// the layer was missing from the screen (the tool sweep, Dec 7: only the lifted piece drawn). So
+    /// is a host the composite blanked while the piece was up, and un-blanked again.
+    ///
+    /// - Parameter baseIsEmpty: the base slot shows nothing — `shownVectorVersion` is the "nothing
+    ///   shown" sentinel.
+    static func floatKeepsTheBase(floatIsLatched: Bool, baseIsEmpty: Bool) -> Bool {
+        floatIsLatched && !baseIsEmpty
+    }
+
     /// Whether a finished rasterize may be shown: the canvas must still be at the version it was
     /// asked for, and this must still be the render the view is waiting on.
     ///

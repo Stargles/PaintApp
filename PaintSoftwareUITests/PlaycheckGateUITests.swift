@@ -2,7 +2,7 @@ import XCTest
 
 /// **The owner's playcheck, run before every install without the iPad** (AGENTS.md, "The install gate
 /// runs without the iPad", 2026-11-18): his five-minute routine on Test1's shape — enter the scene,
-/// let it bake, play, step quickly and slowly, erase with To Cross, Cut and Normal, fill, undo, Move, lay six
+/// let it bake, play, step quickly and slowly, erase with To Cross, Cut and Normal, fill, undo, Move (the rest of the layer drawn while its box is up), lay six
 /// quick translucent strokes, a Liquify grab, pan and zoom — on an iPad 9 simulator at his 1080×810 landscape window, **judged on the real memory of
 /// the two processes the iPad 9 kills**: the simulator's own `backboardd` and the app, as
 /// `phys_footprint` sampled from the Mac (`SimFootprint`). Run it through `tools/playcheck.sh`, which
@@ -166,6 +166,10 @@ final class PlaycheckGateUITests: PaintUITestCase {
         phase(app, "4 undos")
 
         // Move: frame 5's stroke of layer 1, lassoed with the rectangle, lifted, dragged right and set down.
+        // Under Multiply, so the canvas rests on a picture that keeps layer 1's leaf and its host draws only the
+        // ink no picture holds (TODO 190/20) — the state a lift on the owner's Test1 starts from (the tool sweep,
+        // Dec 7: the rest of the layer vanished while the box was up). Back to Normal once it is set down.
+        setBlendMode(app, layerIndex: 0, to: "multiply")
         let row = OwnersScene.row(layer: 0, frame: 4)
         app.buttons["toolbar.selectButton"].tap()
         let rectangle = app.buttons["selectPanel.mode.rectangle"]
@@ -174,9 +178,13 @@ final class PlaycheckGateUITests: PaintUITestCase {
         dragOnCanvas(app, from: onHost(paper, 0.05, row - 0.03), to: onHost(paper, 0.5, row + 0.03))
         app.buttons["toolbar.moveButton"].tap()
         XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the loop into a box")
+        XCTAssertTrue(waitUntil(canvas, at(0.85, layer: 0, frame: 4), isInk, timeout: 10),
+                      "the stroke outside the loop is drawn while the Move box is up")
         let grab = canvas.coordinate(withNormalizedOffset: at(0.3, layer: 0, frame: 4))
         grab.press(forDuration: 0.5, thenDragTo: grab.withOffset(CGVector(dx: canvas.frame.width * paper.width * 0.1, dy: 0)),
                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(waitUntil(canvas, at(0.85, layer: 0, frame: 4), isInk, timeout: 10),
+                      "the stroke outside the loop is drawn while the dragged box is up")
         app.buttons["moveBar.doneButton"].tap()
         // The stroke runs 0.15–0.85 of the paper; the loop took 0.15–0.5 of it, now 0.25–0.6.
         XCTAssertTrue(waitUntil(canvas, at(0.19, layer: 0, frame: 4), { !self.isInk($0) }, timeout: 20),
@@ -186,6 +194,7 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertTrue(waitUntil(canvas, at(0.85, layer: 0, frame: 4), isInk, timeout: 20),
                       "and the stroke outside the loop stayed")
         attachScreenshot(XCUIScreen.main, "playcheck-moved")
+        setBlendMode(app, layerIndex: 0, to: "normal")
         phase(app, "move")
 
         // TODO.md queue (14): the owner's quick translucent strokes, one after another — every one on

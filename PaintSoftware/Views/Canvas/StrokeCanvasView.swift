@@ -1206,7 +1206,11 @@ final class StrokeCanvasView: CanvasPlaneView {
         // A second latch, `liveLayerTransformBase`, guarded this line until TODO item (12) stage 2:
         // the Move tool used to write a whole-layer affine per touch-move and show it the same way.
         // Move with no selection lifts a float now, so there is one latch for both.
-        guard vectorFloatBase == nil else { return false }
+        // **Unless the base slot shows nothing** (`DeferredVectorRender.floatKeepsTheBase`): a host that
+        // was ink-only at the lift, or blanked since, has no hole up, and it draws it here.
+        guard !DeferredVectorRender.floatKeepsTheBase(floatIsLatched: vectorFloatBase != nil,
+                                                      baseIsEmpty: shownVectorVersion == Self.nothingDisplayed)
+        else { return false }
         if vectorCanvas != nil { displayedRasterVersion = raster?.version ?? Self.nothingDisplayed }
         guard let vectorCanvas else {
             // `renderIfNonEmpty` rather than `renderToUIImage`: a blank tier's canvas-sized sheet of
@@ -1462,7 +1466,7 @@ final class StrokeCanvasView: CanvasPlaneView {
     // MARK: - The lasso move's floating piece
 
     /// The live placement affine the float's image was rendered at, latched for the float's life. Nil at all
-    /// other times, and its nil-ness is the switch that suppresses `refreshDisplay`.
+    /// other times; set, it suppresses `refreshDisplay` while the hole is up (`DeferredVectorRender.floatKeepsTheBase`).
     private var vectorFloatBase: CGAffineTransform?
 
     /// Whether a lasso move's piece is currently latched over this layer — read by `CanvasView` so it

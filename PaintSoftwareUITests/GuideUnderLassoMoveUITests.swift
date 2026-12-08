@@ -48,8 +48,11 @@ final class GuideUnderLassoMoveUITests: PaintUITestCase {
     ///
     /// Returns the patch the guide is read in — right of the line, above the dock — and how many of its
     /// points read the guide's blue before anything is lifted.
+    /// `alsoDraw`: a second line on the same layer, above the loop, which the Move must leave where it is
+    /// and keep drawn. `beforeTheLift` runs just before Move is tapped.
     private func liftALineWithAGuide(_ placement: Placement, _ app: XCUIApplication, _ canvas: XCUIElement,
-                                     _ paper: CGRect) -> (guide: [CGPoint], blue: Int) {
+                                     _ paper: CGRect, alsoDraw kept: [CGPoint] = [],
+                                     beforeTheLift: () -> Void = {}) -> (guide: [CGPoint], blue: Int) {
         setBrushSize(app, normalized: 0.15)
         switch placement {
         case .below:
@@ -60,6 +63,7 @@ final class GuideUnderLassoMoveUITests: PaintUITestCase {
             drawLine(on: canvas, from: onHost(paper, 0.15, 0.27), to: onHost(paper, 0.4, 0.27))
         case .above:
             drawLine(on: canvas, from: onHost(paper, 0.15, 0.27), to: onHost(paper, 0.4, 0.27))
+            if !kept.isEmpty { drawLine(on: canvas, from: onHost(paper, 0.15, 0.08), to: onHost(paper, 0.4, 0.08)) }
             addDrawingGuide(app, landingAt: 1)
             openLayerPanel(app)
             let drawing = app.staticTexts["layerPanel.row.0"]
@@ -81,6 +85,11 @@ final class GuideUnderLassoMoveUITests: PaintUITestCase {
         XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
         rectangle.tap()
         dragOnCanvas(app, from: onHost(paper, 0.1, 0.17), to: onHost(paper, 0.45, 0.33))
+        if !kept.isEmpty {
+            XCTAssertGreaterThan(readScreenNow(kept).filter(isInk).count, kept.count / 2,
+                                 "PREMISE: the line outside the loop is drawn before the lift")
+        }
+        beforeTheLift()
         app.buttons["toolbar.moveButton"].tap()
         XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5), "Move lifted the loop into a box")
         return (guide, blue)
@@ -147,6 +156,58 @@ final class GuideUnderLassoMoveUITests: PaintUITestCase {
         dragHoldingAndReading(app, canvas, paper, guide: guide, blue: blue, "guide below")
         attachScreenshot(app, "guide-below-after-the-drag")
         dropAndRead(app, canvas, paper, guide: guide, blue: blue, "guide below")
+    }
+
+    /// **The rest of the layer stays drawn while the Move box is up** — the tool sweep's finding on main
+    /// (TODO, "Slowdowns on the installed build d2adfd87": *Move hides the rest of the active layer while
+    /// the box is up*, the band and the frame's flag white, only the lifted piece drawn; 0 on 5e5bf15a).
+    /// Cold start, the artist's way: two lines on Layer 1, the Guide added over it, Layer 1 chosen again,
+    /// the lower line lassoed, Move, three seconds with the box up, a drag held three seconds, Done. A second
+    /// thread reads the upper line — outside the loop, so the Move leaves it where it is — from just before
+    /// Move is tapped to just before Done: it is ink in every sample, and after the drop's bake.
+    func testTheRestOfTheLayerStaysDrawnUnderAGuideThroughALassoMove() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let paper = paperRect(in: canvas)
+        let kept = (0...15).map { screenPoint(canvas, paper, 0.2 + 0.01 * Double($0), 0.08) }
+        let firstMissing = NSLock()
+        var missingShot: XCUIScreenshot?
+        let sampler = MidGestureSampler(points: kept) { sample, shot in
+            guard sample.pixels.filter(self.isInk).count <= kept.count / 2 else { return }
+            firstMissing.lock(); if missingShot == nil { missingShot = shot }; firstMissing.unlock()
+        }
+        _ = liftALineWithAGuide(.above, app, canvas, paper, alsoDraw: kept) { sampler.start() }
+        Thread.sleep(forTimeInterval: 3)
+        let start = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.27, 0.27))
+        start.press(forDuration: 0.5, thenDragTo: start.withOffset(CGVector(dx: canvas.frame.width * paper.width * 0.1, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 3.0)
+        let state = canvas.label
+        let taken = sampler.stop()
+        let first = taken.first?.finished ?? 0
+        let trace = XCTAttachment(string: taken.map {
+            String(format: "%+.2fs kept=%d/%d", $0.finished - first, $0.pixels.filter(isInk).count, kept.count)
+        }.joined(separator: "\n"))
+        trace.name = "the line outside the loop, sampled from the lift to the end of the held drag"
+        trace.lifetime = .keepAlways
+        add(trace)
+        if let shot = missingShot {
+            let picture = XCTAttachment(screenshot: shot)
+            picture.name = "first-sample-with-the-rest-of-the-layer-missing"
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+        attachScreenshot(XCUIScreen.main, "rest-of-layer-box-up")
+        XCTAssertGreaterThan(taken.count, 10, "the sampler read the screen through the lift and the drag")
+        let missing = taken.filter { $0.pixels.filter(isInk).count <= kept.count / 2 }
+        XCTAssertEqual(missing.count, 0, "the rest of the layer left the canvas while the Move box was up: "
+                       + "\(missing.count) of \(taken.count) samples lacked the line outside the loop "
+                       + "(first at \(String(format: "%+.2f", (missing.first?.finished ?? first) - first)) s; canvas \(state))")
+        app.buttons["moveBar.doneButton"].tap()
+        XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 30, "the drop's bake lands"))
+        XCTAssertGreaterThan(readScreenNow(kept).filter(isInk).count, kept.count / 2,
+                             "the line outside the loop is drawn after the drop")
     }
 
     /// **The guide over the drawing**: an effect above the piece grades nothing over transparency, so a
