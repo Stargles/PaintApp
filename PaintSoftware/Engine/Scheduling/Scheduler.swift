@@ -31,11 +31,19 @@ final class Scheduler: @unchecked Sendable {
         var lateByName: [String: Int] = [:]
         /// The last answer to land: its name, and how long it waited and ran, in ms.
         var lastAnswer: (name: String, waitedMs: Int, ranMs: Int)?
+        /// The last late answer: its name, how long it waited for a worker and ran, and how long after it was
+        /// asked for it landed on main, in ms — where a late answer's time went (the wait, the work, or main).
+        var lastLate: (name: String, waitedMs: Int, ranMs: Int, landedMs: Int)?
 
         /// `name,waitedMs,ranMs` of the last answer, or `none` — a trace field (spaces become underscores).
         var lastAnswerField: String {
             guard let last = lastAnswer else { return "none" }
             return "\(last.name.replacingOccurrences(of: " ", with: "_")),\(last.waitedMs),\(last.ranMs)"
+        }
+        /// `name,waitedMs,ranMs,landedMs` of the last late answer, or `none` — a trace field.
+        var lastLateField: String {
+            guard let late = lastLate else { return "none" }
+            return "\(late.name.replacingOccurrences(of: " ", with: "_")),\(late.waitedMs),\(late.ranMs),\(late.landedMs)"
         }
         /// `name=count,…` of the late answers, or `none` — a trace field (spaces become underscores).
         var lateField: String {
@@ -48,6 +56,7 @@ final class Scheduler: @unchecked Sendable {
             a.started == b.started && a.landed == b.landed && a.cancelled == b.cancelled
                 && a.lateAnswers == b.lateAnswers && a.lateByName == b.lateByName && a.lastAnswer?.name == b.lastAnswer?.name
                 && a.lastAnswer?.waitedMs == b.lastAnswer?.waitedMs && a.lastAnswer?.ranMs == b.lastAnswer?.ranMs
+                && a.lastLateField == b.lastLateField
         }
     }
 
@@ -269,12 +278,13 @@ final class Scheduler: @unchecked Sendable {
             self.counters.landed += 1
             if pending.jobClass == .answer {
                 let total = self.executor.now - pending.submittedAt
+                let waited = Int(((startedAt - pending.submittedAt) * 1000).rounded()), ran = Int((ranFor * 1000).rounded())
                 if total > JobClass.answerDeadline {
                     self.counters.lateAnswers += 1
                     self.counters.lateByName[pending.name, default: 0] += 1
+                    self.counters.lastLate = (pending.name, waited, ran, Int((total * 1000).rounded()))
                 }
-                self.counters.lastAnswer = (pending.name, Int(((startedAt - pending.submittedAt) * 1000).rounded()),
-                                            Int((ranFor * 1000).rounded()))
+                self.counters.lastAnswer = (pending.name, waited, ran)
             }
             self.lock.unlock()
             landing()

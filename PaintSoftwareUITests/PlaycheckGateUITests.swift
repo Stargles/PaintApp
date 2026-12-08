@@ -228,7 +228,9 @@ final class PlaycheckGateUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "playcheck-liquify")
         let lateLiquify = readField(app, "r1lateBy:").split(separator: ",").filter { $0.hasPrefix("liquify") }
         XCTAssertEqual(lateLiquify, lateBefore.split(separator: ",").filter { $0.hasPrefix("liquify") },
-                       "no Liquify picture or lift answered late — r1lateBy: \(readField(app, "r1lateBy:"))")
+                       "no Liquify picture or lift answered late — r1lateBy: \(readField(app, "r1lateBy:")) "
+                       + "r1lateLast: \(readField(app, "r1lateLast:")) lqshown: \(readField(app, "lqshown:"))")
+        print("PLAYCHECK liquify: lqshown=\(readField(app, "lqshown:")) r1lateLast=\(readField(app, "r1lateLast:"))")
         app.buttons["toolbar.brushButton"].tap()
         phase(app, "liquify grab")
 
