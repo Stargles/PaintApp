@@ -347,7 +347,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     PERFORMANCE §44): (1) Undo while the stroke's held ink is still up — **fixed** on `tmp/dec7-undo` e676268c (Release
     0.24–0.34 s vs main 5.8–9.4 s); (2) **Undo at rest remakes the live pair, ~2 s for every tool** (fix vs main, clean
     pair: pen 2.03/2.84, eraser 1.8/1.5–1.7, fill 0.34/0.90, Move 1.78/2.32, Liquify 2.03/2.06, other layer 1.75/1.63 s)
-    — BUGS case 2, MEASURED. Blocks the ship bar. Worker started Dec 8 ~6 am.
+    — BUGS case 2, MEASURED. **Fixed on `tmp/dec8-undorest`** (`LivePairRepair`, PERFORMANCE §44.1; not merged): at rest,
+    every tool's Undo 0.26–0.73 s vs main 1.7–4.8 s, **except Move, 1.1–1.6 s** (main 2.0–9.1 s) — still over the 1.0 s
+    bound, cause open (the canvas sits at rest ~1 s before the repaired pair shows).
   - **Fill tap draws the active layer over the layers above it and drops the grade for ~30 s** — on both main and
     5e5bf15a. **Fixed on `tmp/dec8-playfix`** (b6813438): a fill on the active layer no longer moves the live pair's cut
     (`liveHostsBesidesTheActive`), so the layer stays in the picture and no pair is minted beside the fill. Not yet

@@ -2,7 +2,7 @@ import XCTest
 import UIKit
 
 /// **The live pair held is repaired where an edit changed it, byte for byte the pair composited whole** —
-/// `LivePairRepair`, PERFORMANCE §43. An Undo tapped at rest took 2.2–3.0 s on a Test1-shaped scene (Release): the
+/// `LivePairRepair`, PERFORMANCE §44.1. An Undo tapped at rest took 2.2–3.0 s on a Test1-shaped scene (Release): the
 /// held pair went stale, and under the HSV layer the pair is one picture of the whole frame, composited again.
 ///
 /// The pins: the window comes from an exact diff of the two recipes' frozen elements (`Frozen.changedInk`); a band no

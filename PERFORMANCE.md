@@ -3378,6 +3378,44 @@ onto main, Release, same simulator, T M M T. Its Undos are tapped at rest, which
 Pair 2 (main r2, fix r2) is the clean one: the same 1.5–2.8 s on both sides, a pair remade per Undo. An Undo at rest
 still costs one live-pair composite. That is the next item, not this fix.
 
+### 44.1 Undo at rest: the held live pair repaired, not composited again (`tmp/dec8-undorest`, 2026-12-08)
+
+Cause (MEASURED, census `rp:`/`rasterizes:`): an Undo tapped at rest moves `SandwichKey`, the held pair is stale, and
+under the HSV layer the pair is one picture of the whole 5000² frame (`LivePairCut.overHost`), composited again for a
+few hundred pixels of ink. Fix: `LivePairRepair` takes each band of the new pair from the held one — reused where no
+leaf it reads changed, repaired over the window the frozen-element diff bounds (`VectorCanvas.Frozen.changedInk`),
+composited whole otherwise (`LivePairRepairLogicTests`, 9, mutation-checked; the size-keyed caches' window fields each
+go red when dropped: `RasterizeKey`, `MaskResolver.CacheKey`, Metal `UploadCache.Key`).
+
+Bench: `UndoAtRestUITests` (HideScene seed, 5000², iPad 9 simulator landscape, Release, `ONLY_ACTIVE_ARCH=YES`): each
+tool's edit, let come to rest, Undo tapped, timed to the probes reading as before the edit (**shown**, s). MEASURED;
+load = 1-minute average at start → end; a run over 24 (3× cores) at either end is void.
+
+| run | load | pen | pen redo | eraser Erase | eraser Cut | fill ¹ | Move | Liquify | other layer |
+|---|---|---|---|---|---|---|---|---|---|
+| fix f3 | 3 → 6 | 0.60 | 0.55 | 0.58 | 0.65 | 0.32 | 1.56 | 0.62 | 0.56 |
+| main m2 | 17 → 8 | 1.85 | 1.89 | 2.11 | 1.84 | never (109 wrong frames) | 9.13 | 2.33 | 4.77 |
+| fix f4 | 8 → 5 | 0.54 | 0.57 | 0.58 | 0.58 | 0.32 | 1.08 ² | 0.53 | 0.71 |
+| fix f5 | 5 → 24 | 0.26 | 0.71 | 0.59 | 0.73 | 0.38 | 1.57 | 0.65 | 0.28 |
+| main m3 (void, end 31) | 24 → 31 | 2.66 | 2.58 | 2.02 | 1.83 | 0.36 | 1.83 | 2.64 | 4.27 |
+| main m4 | 6 → 23 | 1.98 | 1.79 | 1.67 | 1.78 | 0.38 | 2.02 | 1.69 | 1.75 |
+
+¹ An adjustable fill keeps the canvas live until the next edit (main and fix alike), so its Undo is tapped live.
+² That Undo's band was composited whole (`rp` whole +1); every other fix Undo was one repaired band, no cel walked.
+
+- Clean pairs, interleaved: f4 after m2, and f5 before m4 (m3 between them is void). **Every tool but Move shows its
+  Undo at rest in 0.26–0.73 s on the fix, against 1.7–4.8 s on main**; one pair each side, but the fix's is a repair
+  (`rasterizes:` unchanged), main's a whole composite (1–4 cel walks). The fill's Undo is 0.32–0.38 s on both, or
+  never right on main (m2: 109 wrong frames).
+- **Move: 1.08–1.57 s on the fix** (main 2.0–9.1 s), over the test's 1.0 s bound — the test is red on the fix for Move
+  alone. The canvas reads `rest` for ~1 s after the tap before the repaired pair shows (`r1last live_pair,…,1287`), so the
+  remaining cost is not the composite; INFERRED: the Move Undo's own document work or the mint's wait. Open.
+- **5e5bf15a is no baseline on this scene** (as above): it never comes to rest after a stroke (bar `0-2`), and while live
+  shows the band and post wrong on every frame (97–99 wrong frames per Undo, the picture never right within 30 s).
+  The 0.29 s figure is the tool sweep's (`ToolLatencyUITests`, ToolScene seed).
+- Fix run 1 (void, load 48): once, after the fill tap, the canvas came to rest with no fill on screen (`fillsQueued:0`);
+  not seen in five later runs. The test now records such an edit (`EDIT-LOST`) and goes on.
+
 ## 45. Liquify's first live picture on Test1 — the touch-down walk (2026-12-07)
 
 Owner, Dec 7, d2adfd87: Liquify "updates about once every 2 s" on Test1. The cause and fix are in LIQUIFY.md §8.5.

@@ -2,7 +2,7 @@ import XCTest
 
 /// **Every tool's Undo, tapped with the canvas at rest, shows the undone picture at once** — on a Test1-shaped scene,
 /// timed. TODO's slowdowns item (owner, Dec 7: *"everything is slow"*), the sweep's Undo row: on main and on the held-ink
-/// fix alike an Undo tapped once the bake has landed took ~2 s for every tool (PERFORMANCE §43, BUGS "Undo of held
+/// fix alike an Undo tapped once the bake has landed took ~2 s for every tool (PERFORMANCE §44.1, BUGS "Undo of held
 /// ink" case 2), against 0.29 s on the pre-scheduler base 5e5bf15a — each such Undo remade the live pair.
 ///
 /// The scene is `UITestSeeds.seedHideSceneIfRequested` (`StrokeUndoSceneUITests.Scene`): the active layer's red band at

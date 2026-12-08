@@ -3834,7 +3834,7 @@ struct CanvasView: UIViewRepresentable {
         /// **The pair held, when it is of this cut** — what the mint reuses, or repairs over the window an edit
         /// changed, band by band (`LivePairRepair`): an Undo at rest moves the key, and a pair composited again
         /// for it was a whole frame under a grade (`overHost`), 1.9–2.9 s at 5000² for a few hundred pixels of
-        /// ink (PERFORMANCE §43). Never a transform edit's bands.
+        /// ink (PERFORMANCE §44.1). Never a transform edit's bands.
         private func heldPair(of cut: LivePairCut) -> LivePairRepair.Held? {
             guard let held = livePicture, held.edit == nil, held.cut == cut, let basis = held.basis else { return nil }
             return LivePairRepair.Held(basis: basis, pictures: held.bands.map { $0?.cgImage })

@@ -36,14 +36,16 @@ locating DeviceSupport directory"*). Workaround: `RunnerInFront` sends the launc
 script asks — red without it, green with it, same build. Next: after an Xcode update, run one UI class with
 `TEST_RUNNER_PAINT_PLATFORM_LAUNCH` unset; if green, drop the workaround.
 
-## Undo of held ink: two cases the Dec 7 fix leaves — December7 (case 2 MEASURED Dec 8, PERFORMANCE §44)
+## Undo of held ink: two cases the Dec 7 fix leaves — December7 (case 2 fixed on `tmp/dec8-undorest` but Move, §44.1)
 The fix (`UnlandedInk.inDocument`, the ink-only pair skip in `CanvasView.liveRebuildIsDue`) draws a held stroke only
 while the document holds it and answers its Undo/Redo without a new pair. Left: (1) an eraser's held window
 (`replacesBase`, no known ink) on an ink-only host stays up after its Undo until the pair or the bake lands — the old
 behaviour, now only for the eraser; (2) an Undo of a stroke the bake already holds (the canvas at rest, held ink gone with
 the blanking) remakes the pair, two composites, as on main — MEASURED Dec 8 (Release, simulator): a Redo tapped at rest
 1.7–2.5 s, and every Undo row of the tool sweep (pen, eraser, fill, Move, Liquify, other layer) 1.5–3.7 s on the fix
-and on main alike. This is TODO's "Undo shows ~2 s late on main for every tool" row; the fix does not cover it. Next: a held
+and on main alike. This is TODO's "Undo shows ~2 s late on main for every tool" row. **Case 2 fixed on
+`tmp/dec8-undorest`** (PERFORMANCE §44.1): the held pair is repaired over the window the Undo changed, 0.26–0.73 s for
+every tool but Move (1.1–1.6 s, the canvas at rest ~1 s before the pair shows — open). Next for case 1: a held
 eraser window carries the elements it replaced, so `inDocument` can drop it too.
 
 ## Release playcheck: the Liquify grab answered late (`liquify_picture=1` in r1lateBy) — December8

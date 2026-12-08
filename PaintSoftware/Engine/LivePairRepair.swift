@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// **The live pair held, repaired where an edit changed it, rather than composited again** — PERFORMANCE §43.
+/// **The live pair held, repaired where an edit changed it, rather than composited again** — PERFORMANCE §44.1.
 ///
 /// An Undo tapped at rest moves the key, so the pair held is stale, and the canvas never shows a stale pair from
 /// rest: it waited for a whole new one. Where the layers above the active one grade (the owner's Test1: HSV over
