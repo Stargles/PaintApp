@@ -1,0 +1,169 @@
+import XCTest
+
+/// **A stroke placed and undone leaves the screen at once, and comes back at once on Redo — on a Test1-shaped
+/// scene, timed.** The owner, Dec 7, his first minute on d2adfd87: a pencil stroke on 'Layer 3' (in a folder
+/// whose sibling 'Layer 7' carries an HSV Shift, hidden, under 'Vector 3' and 'Layer 6' of ~7k strokes),
+/// undone 0.3 s after its lift with a two-finger tap — and the stroke stayed on screen 1.2 s, until the frame's
+/// bake landed (his recording: `ink held rev=6` at the lift, `ink dropped rev=7 "graded by the composite"` at
+/// the bake).
+///
+/// The scene is `UITestSeeds.seedHideSceneIfRequested` (HideSceneUITests' `Scene`): the active layer at the
+/// bottom of a folder, an HSV Shift above it, two heavy layers above that. The stroke is drawn with a finger and
+/// the pen on bare paper, away from every other layer's ink; then Undo, then Redo, each timed from the tap
+/// to the first screenshot that shows the right picture (**shown**) and to the frame at rest on its bake
+/// (**settled**) — once with the grade shown, once hidden (the owner's state). On **every** screenshot from the
+/// tap on, the band stays red and the top layer's post blue (no layer drawn out of its place), and once the
+/// stroke is shown gone (or back) it never flickers the other way. One `UNDOSTROKE` line per edit — AGENTS.md
+/// bar 7's timed sweep reads them.
+final class StrokeUndoSceneUITests: PaintUITestCase {
+
+    /// `UITestSeeds.HideScene`, which this target does not compile.
+    private enum Scene {
+        static let canvasSize = CGSize(width: 5000, height: 5000)
+        static let currentFrame = 1
+        static let gradedLayer = 1
+        static let bandY = 0.5
+        static let postX = 0.38
+        static let bareX = 0.45
+        /// The stroke: on paper above the band, left of the posts, below the grade's reach (its ends' caps).
+        static let strokeY = 0.41
+        static let strokeFrom = 0.08
+        static let strokeTo = 0.30
+    }
+
+    private struct Reading: Equatable {
+        /// Ink at the stroke's probes (any of them dark), the band red at the bare probe, the post blue.
+        var stroke: Bool, bandRed: Bool, postBlue: Bool
+        var code: String { "\(stroke ? "ink" : "paper"),\(bandRed ? "red" : "NOTred"),\(postBlue ? "blue" : "NOTblue")" }
+    }
+
+    private func read(_ canvas: XCUIElement, paper: CGRect) -> Reading {
+        let pixels = ScreenshotPixels(XCUIScreen.main.screenshot().image)
+        let frame = canvas.frame
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            let p = onHost(paper, x, y)
+            return CGPoint(x: frame.minX + p.dx * frame.width, y: frame.minY + p.dy * frame.height)
+        }
+        // The stroke is a few points wide at fit zoom: a short column at three places along it.
+        var stroke = false
+        for x in [0.14, 0.19, 0.24] {
+            let centre = point(x, Scene.strokeY)
+            for dy in stride(from: -3.0, through: 3.0, by: 1.0)
+            where isInk(pixels?.pixel(at: CGPoint(x: centre.x, y: centre.y + dy))) { stroke = true }
+        }
+        return Reading(stroke: stroke, bandRed: isRed(pixels?.pixel(at: point(Scene.bareX, Scene.bandY))),
+                       postBlue: isBlue(pixels?.pixel(at: point(Scene.postX, Scene.bandY))))
+    }
+
+    /// Whether the bake bar (`TimelineBakeBar.encode`: `a|b-c`) still marks `frame` unbaked.
+    private func barCovers(_ value: String, _ frame: Int) -> Bool {
+        value.split(separator: "|").contains { span in
+            let ends = span.split(separator: "-").compactMap { Int($0.filter(\.isNumber)) }
+            guard let first = ends.first else { return false }
+            return (first ... (ends.last ?? first)).contains(frame)
+        }
+    }
+
+    private func currentFrameSettled(_ app: XCUIApplication) -> Bool {
+        sandwichState(app) == "rest" && !barCovers(bakeBarValue(app), Scene.currentFrame)
+    }
+
+    private func waitSettled(_ app: XCUIApplication, _ what: String, timeout: TimeInterval = 400) {
+        let settled = NSPredicate { _, _ in self.currentFrameSettled(app) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: timeout),
+                       .completed, "PREMISE: \(what); bar \(bakeBarValue(app))")
+    }
+
+    private struct Timing {
+        let name: String; let shown: Double?; let settled: Double?; let wrong: [String]
+        /// The canvas state at the first right screenshot: "rest" there means the edit waited for the bake.
+        let shownAt: String
+    }
+
+    /// Taps `button` and watches the screen until the stroke reads `strokeShown` and the frame is at rest.
+    private func timeEdit(_ app: XCUIApplication, _ canvas: XCUIElement, paper: CGRect, _ name: String,
+                          strokeShown: Bool, button: XCUIElement, limit: TimeInterval = 40) -> Timing {
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "setup: \(name)'s button")
+        let rebuildsBefore = readField(app, "rebuilds:")
+        button.tap()
+        let tapped = Date()
+        var shown: Double?, settled: Double?, shownAt = "never"
+        var wrong: [String] = [], samples: [String] = []
+        while Date().timeIntervalSince(tapped) < limit {
+            let reading = read(canvas, paper: paper)
+            let seconds = Date().timeIntervalSince(tapped)
+            let state = sandwichState(app)
+            samples.append(String(format: "%.2f:%@:%@", seconds, state, reading.code))
+            // A layer out of its place, or the edit shown and then taken back (a flicker), is a wrong picture.
+            if !reading.bandRed || !reading.postBlue || (shown != nil && reading.stroke != strokeShown) {
+                wrong.append(String(format: "%.2f s %@ %@", seconds, state, reading.code))
+                if wrong.count <= 3 { attachScreenshot(XCUIScreen.main, String(format: "%@-wrong-%.2f", name, seconds)) }
+            }
+            if shown == nil, reading.stroke == strokeShown {
+                shown = seconds
+                shownAt = state
+            }
+            if shown != nil, currentFrameSettled(app) {
+                settled = Date().timeIntervalSince(tapped)
+                let last = read(canvas, paper: paper)
+                if last.stroke != strokeShown || !last.bandRed || !last.postBlue { wrong.append("settled on \(last.code)") }
+                break
+            }
+        }
+        print(String(format: "UNDOSTROKE %@ shown %@ s settled %@ s wrong %d shownAt %@; rebuilds %@ -> %@ r1last %@ tdb %@; samples %@",
+                     name, shown.map { String(format: "%.2f", $0) } ?? "never",
+                     settled.map { String(format: "%.2f", $0) } ?? "never", wrong.count, shownAt,
+                     rebuildsBefore, readField(app, "rebuilds:"), readField(app, "r1last:"), readField(app, "tdb:"),
+                     samples.joined(separator: " ")))
+        attachScreenshot(XCUIScreen.main, "\(name)-end")
+        return Timing(name: name, shown: shown, settled: settled, wrong: wrong, shownAt: shownAt)
+    }
+
+    func testAStrokeUndoneAndRedoneShowsTheRightPictureAtOnce() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-resetGallery", "-uiTestSeedHideScene",
+                                "-uiTestTextureBudgetBytes", String(OwnersScene.iPad9BudgetBytes)]
+        XCTAssertTrue(launchIntoEditor(app, size: Scene.canvasSize, orientationBeforeCreatingCanvas: .landscapeLeft),
+                      "setup: a 5000×5000 document in landscape")
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10), "setup: the canvas")
+        waitSettled(app, "frame \(Scene.currentFrame) baked")
+        let paper = paperRect(in: canvas, canvasSize: Scene.canvasSize)
+        let undo = app.buttons["sideToolbar.undoButton"], redo = app.buttons["sideToolbar.redoButton"]
+
+        var timings: [Timing] = []
+        func strokeUndoRedo(_ suffix: String) {
+            let before = read(canvas, paper: paper)
+            XCTAssertEqual(before, Reading(stroke: false, bandRed: true, postBlue: true),
+                           "PREMISE\(suffix): bare paper where the stroke goes, the band and post in place")
+            drawLine(on: canvas, from: onHost(paper, Scene.strokeFrom, Scene.strokeY),
+                     to: onHost(paper, Scene.strokeTo, Scene.strokeY))
+            XCTAssertTrue(read(canvas, paper: paper).stroke, "PREMISE\(suffix): the stroke is on screen at its lift")
+            // The owner's: Undo a moment after the lift, while the frame's picture is still being made.
+            timings.append(timeEdit(app, canvas, paper: paper, "undo\(suffix)", strokeShown: false, button: undo))
+            timings.append(timeEdit(app, canvas, paper: paper, "redo\(suffix)", strokeShown: true, button: redo))
+            // Back to the scene as it started, untimed.
+            undo.tap()
+            waitSettled(app, "the stroke undone again\(suffix)", timeout: 60)
+        }
+        strokeUndoRedo("")
+        // The owner's state: the HSV Shift above the active layer hidden.
+        openLayerPanel(app)
+        let eye = app.buttons["layerPanel.row.\(Scene.gradedLayer).visibility"]
+        XCTAssertTrue(eye.waitForExistence(timeout: 5), "setup: row 1's eye")
+        eye.tap()
+        waitSettled(app, "the grade hidden", timeout: 120)
+        strokeUndoRedo("-gradeHidden")
+
+        let table = timings.map { t in
+            "\(t.name)=\(t.shown.map { String(format: "%.2f", $0) } ?? "never")/\(t.settled.map { String(format: "%.2f", $0) } ?? "never")"
+        }
+        print("UNDOSTROKE table (shown/settled s): \(table.joined(separator: " "))")
+        for t in timings {
+            XCTAssertEqual(t.wrong, [], "\(t.name): a wrong picture on screen")
+            XCTAssertNotNil(t.shown, "\(t.name): the edit never showed")
+            // The owner's defect: the undone stroke stayed up until the bake brought the canvas to rest.
+            XCTAssertNotEqual(t.shownAt, "rest", "\(t.name): the edit was shown only once the bake landed")
+        }
+    }
+}
