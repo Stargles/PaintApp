@@ -42,6 +42,41 @@ Scene3DSession after-Done, set-down exposure, Liquify's unadmitted CPU fallback;
 `~/PaintWork/dec4-ab-prep`, `PaintApp-dec5-hide-base` (5e5bf15a, the sweep's base); `tmp/dec3-order`;
 `~/PaintWork/dec5-hide-evidence`; the dec7 evidence folders the open items cite. Release staging: `~/PaintWork/release/rel.sh`.
 
+## Orchestrator state — read first after a compaction (Dec 7, ~11:20 pm Toronto)
+
+**This session's hook is not live.** `worker-capacity-guard` loads only at a session start, and a compaction does not
+restart, so apply its limits by hand before any Agent/start_session: booted sims ≤ 2, ≤ 3 worktrees compiling or testing
+(one extra allowed only if it needs no simulator), memory level ≥ 20 %, disk ≥ 10 GiB. Check:
+`echo '{"tool_name":"Agent","tool_input":{}}' | .claude/hooks/worker-capacity-guard.sh` (prints a deny or nothing).
+
+| Item | Who | Id | State |
+|---|---|---|---|
+| Undo held 1.2 s | session | `local_e3bc589f-3fbe-43a4-bb2c-d2f14c148ee6` | working, `tmp/dec7-undo` cf35166d |
+| Tool sweep A/B vs 5e5bf15a | session | `local_228e5e66-5081-4565-bc04-4404c200a39b` | working, simulator A/B (provisional); base tree `PaintApp-dec7-tools-b5e5` |
+| Liquify 2 s + 34 flights | session | `local_b02cb6c7-d07c-4e30-b947-0c312a2794b2` | working, Debug only; its iPad timing after the sweep |
+| Two-finger Move pan | subagent | `ab7b797ea3ed77c6f` | finishing, `tmp/dec7-movepan` |
+| UI classes on the iPad | subagent | `afef786b992574020` | working, `tmp/dec7-ipadui`, no simulator |
+| Reorder/effect-off | session | `local_284ce1b0-6ba1-4c43-86d1-8462d9703a5d` | paused 3f44c62f + NOTES |
+| F6 | session | `local_3256ee52-11f4-4881-8840-be9078993d7f` | paused a1d4e290 + NOTES |
+| V3 | session | `local_80e0ff1d-a117-47de-ad81-e90fb19bca58` | paused ffb3e686 + NOTES |
+| V5 | session | `local_834f6fc2-0656-4ecd-af38-71ec54c77637` | paused c398c4a7 + NOTES |
+| 3D A5 | session | `local_362d0ea5-91ac-4c26-905d-86afcd320d40` | paused 03f54d58 + NOTES; A5c part 2 needs a fresh worker |
+
+**Decisions already made — do not re-ask or re-send:**
+- Tonight's Mac Release timings are void (overloaded). The sweep's simulator A/B is provisional; the iPad confirms it
+  once the iPad worker lands. The install needs no red vs 5e5bf15a on the iPad.
+- Reorder's resume answer: its A/B is HideSceneUITests on the iPad after the iPad fix. F6 likewise times on the iPad.
+- Pausing a worker takes one message from the orchestrator (it kills its own runs, commits, writes NOTES, ends). Auto mode
+  refuses killing another session's processes; stop_session alone lets it re-queue.
+- Resume order as slots free: reorder → F6 → V3 → V5 → A5c (fresh). Paused sessions' caches have lapsed: resume
+  fresh from their NOTES.md where their context is large.
+- Three leftover sessions can't be archived from here (Remote Control attached): "Make UI tests run on the iPad"
+  (`local_4efb825a…`, superseded), "3D A2 successor", "Scheduling seam check fix". The owner was told to use the sidebar.
+
+**When things land:** the iPad worker's fix → resume the sweep on the iPad (tools session) and reorder; tools' table →
+each slower tool becomes a TODO line, fixes before batch 6; undo/Liquify/movepan merge → batch 6 (fast tier once,
+playcheck, sweep) → install only if nothing is slower, via DEVICE.md (installs pre-authorized).
+
 ## How to work (owner rulings, 2026-11-27)
 
 - Global rules in `~/.claude/CLAUDE.md` bind every session: pace against the 5-hour window only;
