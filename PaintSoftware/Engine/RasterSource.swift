@@ -18,6 +18,9 @@ final class RasterSource: RasterResidencyCandidate {
     private var isCheckpointing = false
     private var transparencyProven: Bool?
     private weak var originalAllocation: RasterResidency.Allocation?
+    /// This version's cells (VIEWPORT_RENDER §2.4, V5): handed over when it is made from another version, else made
+    /// on first ask from its resident picture. Once a version has cells it needs no file to let its picture go.
+    private var grid: RasterTileGrid?
 
     private init(size: CGSize, residency: RasterResidency, backing: ProjectStore.RasterBacking?,
                  lease: RasterSurface.ReadLease? = nil) {
@@ -201,7 +204,8 @@ final class RasterSource: RasterResidencyCandidate {
         }
         let lease = self.lease
         let backing = self.backing
-        guard lease != nil || backing != nil else {
+        let grid = self.grid
+        guard lease != nil || backing != nil || grid != nil else {
             lock.unlock()
             return .failure(.unreadableBacking)
         }
@@ -219,6 +223,11 @@ final class RasterSource: RasterResidencyCandidate {
                 transparent = $0.isTransparent
                 decodedLease = $0.lease
                 return $0.lease.image()
+            }
+        } else if let grid {
+            result = Self.assemble(grid, using: residency, excluding: [residencyID]).flatMap {
+                decodedLease = $0
+                return $0.image()
             }
         } else { result = .failure(.unreadableBacking) }
         lock.lock()
@@ -343,11 +352,117 @@ final class RasterSource: RasterResidencyCandidate {
         }
     }
 
+    // MARK: - Tiles (VIEWPORT_RENDER §2.4)
+
+    /// **This version's cells**: the ones it was made with, or — first asked for — every cell of its resident picture
+    /// (no copy: each tile is its cell of the picture). Nil for a version that is not resident in the app's own layout
+    /// (a file not yet decoded, a placed picture in a foreign layout): such a version is kept whole.
+    var tileGrid: RasterTileGrid? {
+        lock.lock(); defer { lock.unlock() }
+        if let grid { return grid }
+        guard let lease, lease.descriptor.isNativeRGBA8 else { return nil }
+        let made = RasterTileGrid.homed(in: lease)
+        grid = made
+        return made
+    }
+
+    /// **Gives this version `cells`** (`RasterLayerTexture`'s versions, a fill sharing its base's cells) unless it has
+    /// cells already — a version's cells are given once — and answers the ones it has.
+    @discardableResult
+    func settleTileGrid(_ cells: RasterTileGrid) -> RasterTileGrid {
+        lock.lock(); defer { lock.unlock() }
+        if let grid { return grid }
+        grid = cells
+        return cells
+    }
+
+    /// The cells this version was given or has made, without making any.
+    var existingTileGrid: RasterTileGrid? { lock.lock(); defer { lock.unlock() }; return grid }
+
+    /// This version's resident picture, when it is in the app's own layout.
+    var nativeLease: RasterPixelBuffer.ReadLease? {
+        lock.lock(); defer { lock.unlock() }
+        return lease.flatMap { $0.descriptor.isNativeRGBA8 ? $0 : nil }
+    }
+
+    /// **`tile` — one of this version's cells — has its pixels in this version's picture from now on**, so whatever
+    /// picture held them can go.
+    func adopt(_ tile: RasterTile) {
+        if let lease = nativeLease { tile.rehome(to: lease) }
+    }
+
+    /// **Lets this version's picture go, keeping its pixels as tiles**: every cell whose pixels the picture holds is
+    /// copied into the store (only the cells no newer picture holds — see `adopt`), then the picture is released. A
+    /// later read assembles it again (`resolveImage`). False when it is busy or has no cells.
+    /// `nextUse` is what the store is told of those tiles: `.unlikely` (an eviction, a spill) asks for them on disk.
+    @discardableResult
+    func giveUpPicture(nextUse: MemoryBudget.NextUse = .soon(rank: 0)) -> Bool {
+        guard let grid = tileGrid else { return false }
+        lock.lock()
+        guard let lease, loading == nil, !isCheckpointing else { lock.unlock(); return false }
+        lock.unlock()
+        for tile in grid.tiles where tile.isHomed(in: lease) { tile.materialize(nextUse: nextUse) }
+        lock.lock(); defer { lock.unlock() }
+        guard self.lease === lease, loading == nil, !isCheckpointing else { return false }
+        image = nil
+        self.lease = nil
+        return true
+    }
+
+    /// **`cells` drawn into a picture of their own** — a zeroed buffer, so blank cells cost no write — charged to
+    /// `residency` as any resident version is. Its pixels are the tiles', so it needs no checkpoint to go again.
+    private static func assemble(_ cells: RasterTileGrid, using residency: RasterResidency,
+                                 excluding: Set<UUID>) -> Result<RasterPixelBuffer.ReadLease, RasterResidency.Failure> {
+        RasterSurface.allocate(width: cells.width, height: cells.height, using: residency, excluding: excluding).flatMap { surface in
+            surface.mutate { context -> Bool in
+                guard let base = context.data else { return false }
+                return cells.write(into: base, rowBytes: context.bytesPerRow, skippingBlank: true)
+            }.flatMap { written in
+                guard written else { return .failure(.unreadableBacking) }
+                surface.allocation.markDurable()
+                return .success(surface.readLease())
+            }
+        }
+    }
+
+    /// **Shares `base`'s cells where this version's pixels are the same** — a whole-picture edit (a fill) that left
+    /// most of the cel as it was keeps those cells as `base`'s tiles, so an undo step holds only the cells it changed.
+    /// Each cell is compared once (the edit already drew the whole picture). The shared tiles move into this
+    /// picture when the step records (`RasterUndoCost.kept`), not before: a discarded edit leaves `base` as it was.
+    func sharingCells(with base: RasterSource) {
+        guard let lease = nativeLease, let theirs = base.tileGrid, theirs.width == lease.descriptor.width,
+              theirs.height == lease.descriptor.height else { return }
+        let cells = RasterTileGrid.homed(in: lease)
+        let rowBytes = lease.descriptor.bytesPerRow
+        var scratch = [UInt8](repeating: 0, count: Tile.side * Tile.side * Tile.bytesPerPixel)
+        var shared: [Int] = []
+        lease.withBytes { mine in
+            for index in cells.cells.indices {
+                let rect = cells.rect(ofCell: index)
+                let tileRow = rect.width * Tile.bytesPerPixel
+                let first = mine.baseAddress! + rect.y * rowBytes + rect.x * Tile.bytesPerPixel
+                let same: Bool = scratch.withUnsafeMutableBytes { buffer in
+                    if let tile = theirs[index] {
+                        guard tile.copyPixels(into: buffer.baseAddress!, rowBytes: tileRow) else { return false }
+                    } else {
+                        buffer.initializeMemory(as: UInt8.self, repeating: 0)
+                    }
+                    return (0..<rect.height).allSatisfy { memcmp(first + $0 * rowBytes, buffer.baseAddress! + $0 * tileRow, tileRow) == 0 }
+                }
+                if same { shared.append(index) }
+            }
+        }
+        settleTileGrid(cells.replacing(shared, with: shared.map { theirs[$0] }))
+    }
+
     func releaseResidentPixels() -> Bool {
         guard lock.try() else { return false }
         guard image != nil || lease != nil, loading == nil, !isCheckpointing else { lock.unlock(); return false }
         let needsCheckpoint = backing == nil
         lock.unlock()
+        // A version in the app's own layout lets its picture go into the tile store, cell by cell; only a placed
+        // picture in a foreign layout still needs its whole-picture checkpoint.
+        if needsCheckpoint, tileGrid != nil { return giveUpPicture(nextUse: .unlikely) }
         if needsCheckpoint {
             guard case .success = checkpointForEviction() else { return false }
         }

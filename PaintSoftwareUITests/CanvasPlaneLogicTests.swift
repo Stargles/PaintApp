@@ -347,7 +347,7 @@ final class CanvasPlaneLogicTests: XCTestCase {
         let here = try draw(raw, on: canvas).renderToUIImage().get()
         let wider = try draw(raw.map { var shifted = $0; shifted.x += margin; return shifted },
                              on: CGSize(width: canvas.width + margin, height: canvas.height))
-        let extended = try XCTUnwrap(try wider.copiedPatch(in: CGRect(origin: CGPoint(x: margin, y: 0), size: canvas)).get())
+        let extended = try XCTUnwrap(wider.snapshot()).cropped(to: CGRect(origin: CGPoint(x: margin, y: 0), size: canvas)).get()
         let report = try XCTUnwrap(RasterVectorParity.report(raster: here,
             vector: try extended.resolveImage().get(), size: canvas))
         XCTAssertGreaterThan(RasterVectorParity.report(raster: here, vector: try RasterLayerTexture.empty(size: canvas)

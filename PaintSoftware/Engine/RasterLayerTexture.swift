@@ -818,6 +818,11 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     private var group: StrokeGroupBuffer?
     private var dirty: CGRect?
     private var mutationFailure: Failure?
+    /// **The cells of the last version whose tiles were settled** (`versionWithTiles`) **and the cells written since**
+    /// — what makes the next version share every other cell (VIEWPORT_RENDER §2.4, V5). Nil until a cel's tiles are
+    /// first asked for: a stroke's scratch window never is, and pays nothing for it.
+    private var cellGrid: RasterTileGrid?
+    private var dirtyCells = Set<Int>()
     private let dabGradients = DabGradientCache()
     private let dabImages = DabImageCache()
     private static let transparentPixel = PixelOps.transparentImage(size: CGSize(width: 1, height: 1))
@@ -833,6 +838,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         self.source = source
         logicalContent = source != nil
         count = strokeCount
+        cellGrid = source?.existingTileGrid
     }
 
     deinit { residency.unregister(residencyID) }
@@ -913,6 +919,10 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         let prepared: Result<RasterSurface, Failure>
         if let held {
             prepared = held.preparedForWrite(excluding: [residencyID])
+        } else if let lease = backing?.nativeLease, let copied = RasterSurface.copying(lease, using: residency) {
+            // A resident version in the app's layout (an Undo's, a fill's) is copied page by page, copy-on-write —
+            // never drawn again.
+            prepared = copied
         } else if let backing {
             // UIImage drawing can autorelease a native alias of this borrowed old version. Drain
             // that alias before returning the new owned context, rather than pinning every prior
@@ -943,11 +953,27 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         }
     }
 
-    private func mutate(_ body: (CGContext) -> Void) -> Result<Void, Failure> {
+    /// Writes the surface. `touching` is every pixel `body` may write (nil: any); once this cel's tiles are settled,
+    /// those cells are marked written and `body` is clipped to them, so every other cell is the settled tile's pixels
+    /// exactly — what lets the next version share it.
+    private func mutate(touching rect: CGRect?, _ body: (CGContext) -> Void) -> Result<Void, Failure> {
         prepareForEditing().flatMap { _ in
             lock.lock(); defer { lock.unlock() }
             guard let surface else { return .failure(.writeNotAdmitted) }
-            return surface.mutate(body).map {
+            var clip: CGRect?
+            if let cellGrid {
+                let cells = rect.map { cellGrid.cells(touching: $0) } ?? Array(cellGrid.cells.indices)
+                dirtyCells.formUnion(cells)
+                clip = cells.reduce(CGRect.null) { $0.union(cellGrid.bounds(ofCell: $1)) }
+            }
+            return surface.mutate { context in
+                guard let clip else { return body(context) }
+                guard !clip.isNull else { return }
+                context.saveGState()
+                context.clip(to: clip)
+                body(context)
+                context.restoreGState()
+            }.map {
                 source = nil
                 logicalContent = true
                 revision += 1
@@ -955,25 +981,102 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         }
     }
 
-    func copiedPatch(in rect: CGRect) -> Result<RasterSource?, Failure> {
-        let clamped = rect.integral.intersection(CGRect(origin: .zero, size: size))
-        guard clamped.width >= 1, clamped.height >= 1 else { return .success(nil) }
-        return renderIfNonEmpty().flatMap { image in
-            RasterSource.render(size: clamped.size, using: residency) { _ in
-                if let image {
-                    image.draw(at: CGPoint(x: -clamped.minX, y: -clamped.minY))
-                }
-                return true
-            }.map(Optional.some)
+    // MARK: - Tiles (VIEWPORT_RENDER §2.4)
+
+    /// **This cel's version, with its cells settled**: the cells of the last settled version, except those written
+    /// since — those become tiles of this version's picture, and the tiles they replace are copied into the store
+    /// first (the picture they borrow is going) — every kept tile moving into this picture. Work in proportion to
+    /// the cells written, never to the canvas. Nil when blank; a version not resident in the app's own layout (a file
+    /// not yet decoded) comes back without cells, and is kept whole.
+    func versionWithTiles() -> RasterSource? {
+        guard let version = snapshot() else { return nil }
+        lock.lock()
+        let previous = cellGrid, written = dirtyCells, seen = revision
+        lock.unlock()
+        let settled: RasterTileGrid
+        if let cells = version.existingTileGrid {
+            settled = cells
+        } else {
+            guard let lease = version.nativeLease else { return version }
+            if let previous {
+                let indices = Array(written)
+                for index in indices { previous[index]?.materialize() }
+                let fresh = indices.map { RasterTile.viewing(lease, column: $0 % previous.columns, row: $0 / previous.columns) }
+                let cells = previous.replacing(indices, with: fresh)
+                for tile in previous.tiles { tile.rehome(to: lease) }
+                settled = version.settleTileGrid(cells)
+            } else {
+                settled = version.settleTileGrid(.homed(in: lease))
+            }
+        }
+        lock.lock()
+        cellGrid = settled
+        // A write since `seen` may have marked a cell again: keep every mark then (a cell marked needlessly costs a
+        // fresh tile, never a wrong one).
+        if revision == seen { dirtyCells.subtract(written) }
+        lock.unlock()
+        return version
+    }
+
+    /// The settled cells of this cel as it stands, decoding a file-only version into the app's layout first. A
+    /// blank cel's cells are all blank.
+    private func settledCells() -> Result<RasterTileGrid, Failure> {
+        lock.lock()
+        let blank = !logicalContent
+        if blank, cellGrid == nil { cellGrid = RasterTileGrid(width: pixelWidth, height: pixelHeight) }
+        let cells = cellGrid
+        lock.unlock()
+        if blank, let cells { return .success(cells) }
+        if let cells = versionWithTiles()?.existingTileGrid { return .success(cells) }
+        return prepareForEditing().flatMap { _ in
+            // The surface now holds the decoded pixels in the app's layout; it is this cel's version from here on.
+            lock.lock()
+            if surface != nil { source = nil; revision += 1 }
+            lock.unlock()
+            return versionWithTiles()?.existingTileGrid.map { .success($0) } ?? .failure(.unreadableBacking)
         }
     }
 
-    /// Undo prepares a complete private replacement first. Its history preflight can refuse while
-    /// leaving both the live version and the history stacks unchanged; landing is metadata-only.
-    func replacingPatch(with patch: RasterSource, at origin: CGPoint) -> Result<RasterSource?, Failure> {
-        patch.resolveImage().flatMap { image in
-            let prepared = makeCopy()
-            return prepared.restore(patch: image, at: origin).map { prepared.snapshot() }
+    /// **Draws into `rect` of this cel and answers what changed, tile by tile** — the cells `rect` touches, the
+    /// tiles there before (copied into the store: the step keeps them) and the tiles there now. A raster stroke's
+    /// landing (BRUSH.md §2.11's merge): `draw` runs clipped to those cells. A refusal leaves the cel as it was.
+    func write(in rect: CGRect, _ draw: (CGContext) -> Void) -> Result<RasterTileEdit, Failure> {
+        settledCells().flatMap { before in
+            let cells = before.cells(touching: rect)
+            guard !cells.isEmpty else { return .success(RasterTileEdit(cells: [], before: [], after: [])) }
+            let replaced = cells.map { before[$0] }
+            for tile in replaced { tile?.materialize() }
+            return mutate(touching: rect, draw).flatMap { _ in
+                settledCells().map { after in RasterTileEdit(cells: cells, before: replaced, after: cells.map { after[$0] }) }
+            }
+        }
+    }
+
+    /// **A new version of this cel with `tiles` in `cells`** — an Undo or Redo of a raster edit, prepared without
+    /// touching the cel (history can still refuse; landing is `reset(toSource:)`). The picture is a copy-on-write copy
+    /// of the current one with those cells written over (`RasterSurface.copying`): it costs the cells, never a draw of
+    /// the canvas. The tiles it replaces go into the store, which the other direction of the step reads them from.
+    func version(replacing indices: [Int], with tiles: [RasterTile?]) -> Result<RasterSource, Failure> {
+        settledCells().flatMap { current in
+            let base = snapshot()?.nativeLease
+            let surface = base.map { RasterSurface.copying($0, using: residency) ?? .failure(.unreadableBacking) }
+                ?? RasterSurface.allocate(width: pixelWidth, height: pixelHeight, using: residency)
+            let cells = current.replacing(indices, with: tiles)
+            return surface.flatMap { copy in
+                copy.mutate { context -> Bool in
+                    guard let data = context.data else { return false }
+                    return cells.write(into: data, rowBytes: context.bytesPerRow, only: indices, skippingBlank: false)
+                }.flatMap { written -> Result<RasterSource, Failure> in
+                    guard written else { return .failure(.unreadableBacking) }
+                    let made = RasterSource.snapshot(of: copy, size: size)
+                    guard let lease = made.nativeLease else { return .failure(.unreadableBacking) }
+                    for index in indices { current[index]?.materialize() }
+                    let replaced = Set(indices)
+                    for index in cells.cells.indices where !replaced.contains(index) { cells[index]?.rehome(to: lease) }
+                    made.settleTileGrid(cells)
+                    return .success(made)
+                }
+            }
         }
     }
 
@@ -1030,7 +1133,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         let failed = mutationFailure != nil
         lock.unlock()
         guard let pending, !failed, !pending.isEmpty, !pending.bounds.isNull else { return }
-        let result = mutate { context in
+        let result = mutate(touching: pending.bounds.offsetBy(dx: -canvasOrigin.x, dy: -canvasOrigin.y)) { context in
             CGContextDabTarget(context, canvasOrigin: canvasOrigin, gradients: dabGradients, images: dabImages).merge(pending)
         }
         if case .failure(let failure) = result { noteFailure(failure) }
@@ -1058,7 +1161,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         dirty = dirty?.union(bounds) ?? bounds
         if group != nil { group?.add(dab, painting: bounds); lock.unlock(); return }
         lock.unlock()
-        let result = mutate { context in
+        let result = mutate(touching: bounds.offsetBy(dx: -canvasOrigin.x, dy: -canvasOrigin.y)) { context in
             switch dab.tip {
             case .round(let hardness):
                 dabGradients.stamp(into: context, at: dab.center, radius: dab.radius, color: dab.color,
@@ -1075,7 +1178,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     func setStrokeCount(_ count: Int) { lock.lock(); self.count = count; lock.unlock() }
 
     func restore(patch: UIImage, at origin: CGPoint) -> Result<Void, Failure> {
-        mutate { context in
+        mutate(touching: CGRect(origin: origin, size: patch.size)) { context in
             UIGraphicsPushContext(context)
             patch.draw(in: CGRect(origin: origin, size: patch.size), blendMode: .copy, alpha: 1)
             UIGraphicsPopContext()
@@ -1084,7 +1187,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
 
     func composite(patch: UIImage, at origin: CGPoint, opacity: CGFloat = 1,
                    blendMode: CGBlendMode = .normal) -> Result<Void, Failure> {
-        mutate { context in
+        mutate(touching: CGRect(origin: origin, size: patch.size)) { context in
             UIGraphicsPushContext(context)
             patch.draw(in: CGRect(origin: origin, size: patch.size), blendMode: blendMode, alpha: opacity)
             UIGraphicsPopContext()
@@ -1092,7 +1195,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     }
 
     func erase(patch: UIImage, at origin: CGPoint, opacity: CGFloat) -> Result<Void, Failure> {
-        mutate { context in
+        mutate(touching: CGRect(origin: origin, size: patch.size)) { context in
             UIGraphicsPushContext(context)
             patch.draw(in: CGRect(origin: origin, size: patch.size), blendMode: .destinationOut, alpha: opacity)
             UIGraphicsPopContext()
@@ -1103,6 +1206,8 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         lock.lock(); defer { lock.unlock() }
         self.source = source
         surface = nil
+        cellGrid = source?.existingTileGrid
+        dirtyCells = []
         logicalContent = source != nil
         count = strokeCount
         dabImages.removeAll()
@@ -1133,10 +1238,10 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
             return true
         }
         if source == nil { source = RasterSource.snapshot(of: surface, size: size) }
-        let source = self.source
         self.surface = nil
         lock.unlock()
-        _ = source?.releaseResidentPixels()
+        // Settled first, so the picture lets go only the cells no other version's picture holds, as tiles.
+        _ = versionWithTiles()?.releaseResidentPixels()
         return true
     }
 
