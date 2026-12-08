@@ -35,15 +35,21 @@ where i playtest for 5 minuites and find tens of bugs and regressions. NONE."***
 timed sweep (every tool and one-tap stack edit on a Test1-shaped scene, touch-to-correct-picture against the installed
 build and the pre-scheduler base, pictures compared).
 
-**Remaining work, in the recommended order** (rewritten Dec 7 from `origin/main` `ca51e3bc`; HANDOFF.md has what is
-running):
-- **Install gate:** the next Release fast-tier batch covering 190 and F4b, then the timed sweep (bar 7), then staging.
+**Remaining work, in the recommended order** (rewritten Dec 7 ~11 pm; HANDOFF.md has who is running what):
+- **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
+  the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
+  Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
+  `.tests` app dies at launch, BUGS Dec 7) so the sweep is confirmed on the iPad. Then batch 6 on main (fast tier once,
+  playcheck, sweep; covers A4), then install.
+- **Move: two fingers landing together pan the canvas** (below), finishing (`tmp/dec7-movepan`).
+- Paused, resumed one at a time as slots free: **reorder/effect-off** (`tmp/dec7-reorder`, 3f44c62f; its A/B is
+  HideSceneUITests on the iPad once UI classes run there), **F6** (`tmp/dec7-f6`, a1d4e290), **V3**, **V5**, **3D A5**
+  (TODO 31; A5c part 2 needs a fresh worker). Then **F7**.
 - **192** bake wins (`tmp/dec6-bakewins`, not mergeable yet); **40** step 8 after the owner's iPad test; **11**/**12**
-  iPad figures; **31** 3D A1 and on; **28/30** F6 on.
+  iPad figures.
 - After the install, re-check the paused bug items: **20** (owner's check), **3b** (data loss, small), **2** (medium),
   **3** (large), **9** (medium; overlaps 18), **6**, **7** (medium each).
-- **Red UI tests:** of main's 35 (Dec 4), all fixed but the load-dependent **PlaycheckGateUITests** (memory inside the
-  gate every run; red at the HSV settle or fill only at 0–51 % idle) — confirm on the next full suite.
+- **Red UI tests:** load-dependent **PlaycheckGateUITests**; the Move UI test flakes 1 in 2 on main.
 - Intermittent whole-iPad failures — unclear until it happens again with the crash catcher on.
 - **Audits**: fixes that never reproduced, Nov 16 findings, legacy decoders, warnings — medium.
 - **5** scheduler S6–S9 — large (VIEWPORT_RENDER replaces S6).
@@ -292,6 +298,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   problem to fix" and left bloat. After the current queue: list every merged fix for an owner report whose record says
   not reproduced / INFERRED; show whether it reproduced and what it added; remove what fixed nothing (AGENTS.md "No fix
   without the failure"). First case: TODO 3a `65b23b99` (Recolour pick reads a band, +26 lines).
+
+- [ ] **Move: two fingers landing together pan the canvas (owner, Dec 7 evening).** *"when moving a big image, sometimes
+  i like to move around my canvas too. However pressing down two fingers automatically activates the slow movement
+  feature so i cant. Make it so that the move in increments happens only when the user puts one finger down and then the
+  next after something like a quarter second delay."* Precision (slow) Move only when the second finger lands ≥ 0.25 s
+  after the first; two landing together pan/zoom the canvas. Worker on it (`tmp/dec7-movepan`).
 
 - [ ] **Slowdowns on the installed build d2adfd87 (owner, Dec 7 evening): *"everything is slow"*.** His recordings,
   pulled to `~/PaintWork/dec7-ipad-recs/` (34 `flight-*` saves in 35 min, every one triggered by the canvas not answering

@@ -24,9 +24,10 @@ The owner found it slower than before in his first minute (stroke then undo: und
 its sweep RED vs pre-scheduler 5e5bf15a and the tools never timed — a mistake. **Nothing installs until no tool and no
 stack edit is slower than 5e5bf15a, timed on the iPad** (`tools/ipad-test.sh`, A/B two pairs).
 
-**In flight (three):** undo fix (`tmp/dec7-undo`); tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`, c42d68cc; told to run
-the A/B on the iPad vs 5e5bf15a); Liquify 2 s + flight triage (`tmp/dec7-liquify`, base worktree `-liquify-base`). A Move
-subagent (`tmp/dec7-movepan`: two fingers together pan, precision only if the second lands ≥ 0.25 s later) is finishing.
+**In flight (three):** undo fix (`tmp/dec7-undo`); tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`, c42d68cc; simulator A/B vs
+5e5bf15a, provisional until the iPad confirms); Liquify 2 s + flight triage (`tmp/dec7-liquify`, base worktree `-liquify-base`). A Move
+subagent (`tmp/dec7-movepan`: two fingers together pan, precision only if the second lands ≥ 0.25 s later) is finishing. **UI classes on the iPad** (`tmp/dec7-ipadui`, fresh worker, no simulator): the `.tests` app dies
+at launch (BUGS Dec 7); this is what lets the sweep and reorder's HideScene A/B be timed on the iPad.
 
 **Paused (resume one at a time as slots free, fresh from NOTES.md where context is large):** F6 successor (`tmp/dec7-f6`),
 reorder/effect-off (`tmp/dec7-reorder`), iPad UI tests (`tmp/dec7-ipadui`), V3 (`tmp/dec7-v3`, gated), V5 (`tmp/dec7-v5`,
