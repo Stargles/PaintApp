@@ -348,6 +348,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     5e5bf15a 0). A regression: blocks the install.
   - **Fill tap draws the active layer over the layers above it and drops the grade for ~30 s** — on both main and
     5e5bf15a, so it predates the scheduler.
+  - **Move-hides-layer worker (Dec 8, `tmp/dec8-movehide`, `~/PaintWork/PaintApp-dec8-movehide`)**: reproduce with a
+    cold-start XCUITest (lift a piece on a layer with other ink, assert the rest is drawn), root-cause fix, gate assertion.
   - 5e5bf15a could not bake all 5 frames in 600 s (its log says why); pen, eraser, select, frames, scrub, pan, zoom were
     ≤ 2 s on main and at or under 5e5bf15a.
 
