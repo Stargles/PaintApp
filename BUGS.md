@@ -5,7 +5,7 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## Move hides the rest of the active layer while the Move box is up — December7 (regression vs 5e5bf15a; **fixed** in batch 6, 558a24c9 from `tmp/dec8-movehide` — re-time on the sweep)
+## Move hides the rest of the active layer while the Move box is up — December7 (regression vs 5e5bf15a; **fixed** in batch 6, dc8a32d5 from `tmp/dec8-movehide` — FirstFiveMinutes Debug green on it, re-time on the sweep)
 MEASURED (`ToolLatencyUITests`, the iPad 9 simulator, Release, one run a side on a loaded Mac — provisional): on main the
 band and this frame's flag go white while a lifted piece stands in the Move box — `move-lift` 19 wrong readings,
 `move-drag` 42; only the lifted piece draws. 5e5bf15a: `move-lift` 0 wrong. **Reproduced Dec 8 on main (363d15a2), Debug,
@@ -15,7 +15,7 @@ when he lifts a selection. Evidence `~/PaintWork/dec7-tools-evidence/r1-{main,b5
 on the Move host (the layer under the box must keep drawing what the selection left); `FirstFiveMinutesUITests`'
 `move-lift`/`move-drag` and the sweep go green with the fix.
 
-## A fill tap draws the active layer over the layers above it and drops the grade for ~30 s — December7 (pre-existing; **fixed** in batch 6, 112eee55 from `tmp/dec8-playfix` — re-time on the sweep)
+## A fill tap draws the active layer over the layers above it and drops the grade for ~30 s — December7 (pre-existing; **fixed** in batch 6, ed11994a from `tmp/dec8-playfix` — FirstFiveMinutes Debug green on it, re-time on the sweep)
 MEASURED (`ToolLatencyUITests`' `fill-tap`, the iPad 9 simulator, Release, loaded Mac — provisional): after a fill inside
 the ring the post reads red (the active layer over the layers above it) and the grade is gone for the whole 30 s watched,
 on main (94 wrong readings) **and** on 5e5bf15a (91) — so it predates the scheduler. **Reproduced Dec 8 on main (363d15a2),
@@ -45,6 +45,27 @@ the blanking) remakes the pair, two composites, as on main — MEASURED Dec 8 (R
 1.7–2.5 s, and every Undo row of the tool sweep (pen, eraser, fill, Move, Liquify, other layer) 1.5–3.7 s on the fix
 and on main alike. This is TODO's "Undo shows ~2 s late on main for every tool" row; the fix does not cover it. Next: a held
 eraser window carries the elements it replaced, so `inDocument` can drop it too.
+
+## Release playcheck: the Liquify grab answered late (`liquify_picture=1` in r1lateBy) — December8
+MEASURED (batch 6, Release, own iPad 9 simulator, Mac swapping 3–8 GB): `PlaycheckGateUITests.swift:230` red, *"no
+Liquify picture or lift answered late"*, on the batch tip twice and at the batch's playfix landing (before
+`tmp/dec7-liquify`) once — so not the Liquify branch. Earlier Release playchecks never reached this phase (red at the Move's
+app budget, entry below); the Move fix lets the run get here, so this may be old. Move peak in these runs: 1,137 / 1,107
+/ 1,135 MiB (bound 1,165). Evidence `~/PaintWork/b6-evidence/playcheck*`. Next: run playcheck once on an idle Mac; if
+still red, a worker on the grab's live lane (which `liquify picture` answer was late, and behind what).
+
+## Fast tier: `Scene3DLayerLogicTests.testAnAnswerNeverWaitsOnTheBakesParkedRender` red in the serial run, green alone — December8
+MEASURED: red (answer `timedOut` after 20 s, Scene3DLayerLogicTests.swift:360) in batch 6's Debug and Release fast tiers
+and on main's code (d2d58930: the fast-tier classes up to this one, Release); the class alone at the batch tip is 17/17
+green, and so is it beside every logic class batch 6 changed. A leak from an earlier class (a parked or outranked job, a
+shared picture table) — pre-existing, not batch 6's. Next: bisect the preceding classes (alphabetical order) on main.
+
+## FirstFiveMinutesUITests: one Undo tap lost or late, the rest of the run reads odd — December8 (flake, not reproduced)
+Batch 6 Debug run 1: `eraser-cut-undo` never showed the stroke back in 30 s, and the next Undo (`pen-undo-again`) brought
+it back ~6 s later. That reads as the cut-undo's tap not taken, so the document ran one step behind and every later
+stroke-dependent step read `odd`. Three later runs (batch tip, playfix landing, Undo landing) showed `eraser-cut-undo` in
+5.5–6.3 s, and run 2 at the tip passed whole (1,263 s). Evidence `~/PaintWork/b6-evidence/ffm-debug.log`. Next: if it recurs, log the Undo button's taps against the
+history's step count.
 
 ## A 3D layer drawn blank after Done or Add under load — December7 (half fixed: the bake; the hosts unverified)
 MEASURED: `Scene3DSessionUITests` read blank paper for 15 s after Done 1 run in 2 (A3 worker, 56–80 % idle); A4's
