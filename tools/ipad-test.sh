@@ -20,6 +20,7 @@
 #
 # UI classes (*UITests) are refused unless IPADTEST_ALLOW_UI=1: some write to the iPad's Photos library, which every
 # app shares (export, the BrushMenu photo tip), and the owner's camera roll is his.
+# UI classes run (Dec 7, BuildLabelUITests): their app is launched through the iPad's launcher, not Xcode's — see below.
 #
 # The iPad must be awake and unlocked: a locked or unavailable iPad exits 2 at once with a message, never a retry.
 # The compile holds a tools/buildlock.sh slot (released before the device run, which holds only the iPad lock).
@@ -174,8 +175,15 @@ say "owner's app before: $OWNER_BEFORE"
 [ "$OWNER_BEFORE" != MISSING ] || { say "the owner's app $OWNER_ID is not installed — not running"; exit 3; }
 say "running on the iPad ($CONFIG, built in ${BUILD_S}s) — result $XCRESULT"
 INSTALLED=1
+# A UI test's app is launched by the iPad's own launcher, not by Xcode (RunnerInFront.swift has the measurement: Xcode's
+# launch fails on this iPad with CoreDeviceError 10004). Xcode installs the app only when it launches it, so install it
+# here (the first install after a while can fail with NWError 54: once more).
+for try in 1 2; do
+    xcrun devicectl device install app --device "$DEV" "$APP" >> "$OUT/devicectl.log" 2>&1 && break
+    [ "$try" = 2 ] && { say "could not install $APP_ID — $OUT/devicectl.log"; exit 1; }
+done
 START=$SECONDS
-xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS,id=$DEV" \
+TEST_RUNNER_PAINT_PLATFORM_LAUNCH=1 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS,id=$DEV" \
     -resultBundlePath "$XCRESULT" -parallel-testing-enabled NO ${ARGS[@]+"${ARGS[@]}"} >> "$LOG" 2>&1
 RC=$?
 TEST_S=$((SECONDS - START))
