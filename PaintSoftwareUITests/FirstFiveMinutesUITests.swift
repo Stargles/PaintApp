@@ -197,7 +197,12 @@ final class FirstFiveMinutesUITests: ToolSceneUITestCase {
         let added = (0..<8).first { row($0).exists && !rowsBefore.contains(row($0).label) }
         XCTAssertNotNil(added, "layer-add: a new row in the panel (rows before \(rowsBefore))")
         if let added {
-            clock.time("layer-delete", rest(), only: left, limit: Bound.tap) { swipeDeleteLayerRow(app, layerIndex: added) }
+            // The delete selects the graded layer, whose settings bar then covers the probes: the active row is
+            // tapped once the clock has started, as HideSceneUITests does after its Undo.
+            clock.time("layer-delete", rest(), only: left, limit: Bound.tap,
+                       then: { self.tapWhenHittable(row(Scene.activeLayer), "row 0") }) {
+                swipeDeleteLayerRow(app, layerIndex: added)
+            }
             XCTAssertEqual((0..<8).filter { row($0).exists }.count, rowsBefore.count, "layer-delete: the panel's rows as before")
         }
         tapWhenHittable(row(Scene.activeLayer), "row 0")
@@ -252,7 +257,7 @@ final class FirstFiveMinutesUITests: ToolSceneUITestCase {
         }
         print("FIRSTFIVE rotate: view from fit \(clock.viewFromFit())")
         clock.time("rotate-back", rest(), limit: Bound.tap, followsView: true, blankEdge: true) {
-            canvas.rotate(-0.5, withVelocity: 1)
+            canvas.rotate(-0.5, withVelocity: -1)
         }
 
         // 12. A stroke kept, the project closed to the gallery (which saves it), the app ended and the project

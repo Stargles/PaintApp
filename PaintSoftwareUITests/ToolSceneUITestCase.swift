@@ -227,19 +227,22 @@ class ToolSceneUITestCase: PaintUITestCase {
 
         func time(_ name: String, _ expect: Reading, only names: Set<String>? = nil, limit: TimeInterval = 30,
                   frameChanges: Bool = false, followsView: Bool = false, blankEdge: Bool = false,
-                  waitsToSettle: Bool = true, wrongIf: ((Reading) -> Bool)? = nil, _ act: () -> Void) {
+                  waitsToSettle: Bool = true, wrongIf: ((Reading) -> Bool)? = nil, then: (() -> Void)? = nil,
+                  _ act: () -> Void) {
             time(name, anyOf: { [expect] }, only: names, limit: limit, frameChanges: frameChanges,
-                 followsView: followsView, blankEdge: blankEdge, waitsToSettle: waitsToSettle, wrongIf: wrongIf, act)
+                 followsView: followsView, blankEdge: blankEdge, waitsToSettle: waitsToSettle, wrongIf: wrongIf,
+                 then: then, act)
         }
 
         /// Makes one action (`act` ends with the touch that makes it; the clock starts as it returns) and watches
         /// the screen until one of the pictures `anyOf` gives (asked once the action returns) shows and the frame
         /// settles, or `limit` seconds. `waitsToSettle: false` stops at the picture (playback never settles).
-        /// `wrongIf` replaces the layer-order rule for a step that hides the active layer.
+        /// `wrongIf` replaces the layer-order rule for a step that hides the active layer; `then` runs once the clock
+        /// has started (a tap that only clears a settings bar off the probes).
         func time(_ name: String, anyOf expected: () -> [Reading], only names: Set<String>? = nil,
                   limit: TimeInterval = 30, frameChanges: Bool = false, followsView: Bool = false,
                   blankEdge: Bool = false, waitsToSettle: Bool = true, wrongIf: ((Reading) -> Bool)? = nil,
-                  _ act: () -> Void) {
+                  then: (() -> Void)? = nil, _ act: () -> Void) {
             let counters = ["rasterizes:", "walks:", "rebuilds:", "r1late:", "presented:", "fillsQueued:"]
             let countersBefore = counters.map { test.counterField(app, $0) }
             let frameBefore = test.currentFrameIndex(app)
@@ -247,6 +250,8 @@ class ToolSceneUITestCase: PaintUITestCase {
             act()
             let tapped = Date()
             let actSeconds = tapped.timeIntervalSince(started)
+            // A tap that only clears the screen for the probes, once the clock has started.
+            then?()
             let pictures = expected()
             let viewNow = followsView ? viewFromFit() : (1, 0, 0, 0)
             let wanted = names ?? Set(pictures.flatMap(\.keys))
