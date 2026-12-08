@@ -67,10 +67,14 @@ final class UndoAtRestUITests: PaintUITestCase {
         }
     }
 
+    private func comesToRest(_ app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.atRest(app) }, object: nil)],
+                       timeout: timeout) == .completed
+    }
+
     private func waitSettled(_ app: XCUIApplication, _ what: String, timeout: TimeInterval = 400) {
-        let done = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.atRest(app) },
-                                                                  object: nil)], timeout: timeout)
-        XCTAssertEqual(done, .completed, "PREMISE: \(what) at rest; bar \(bakeBarValue(app)) \(sandwichState(app))")
+        XCTAssertTrue(comesToRest(app, timeout: timeout),
+                      "PREMISE: \(what) at rest; bar \(bakeBarValue(app)) \(sandwichState(app))")
     }
 
     private struct Timing {
@@ -141,14 +145,34 @@ final class UndoAtRestUITests: PaintUITestCase {
         setBrushSize(app, normalized: 0.3)
         var timings: [Timing] = []
 
-        /// One edit made, let come to rest, then undone at rest and timed to the picture before the edit.
+        /// Edits that did not stay on screen until rest, said at the end so every other tool is still timed.
+        var lostEdits: [String] = []
+
+        /// One edit made, seen on screen, let come to rest, then undone at rest and timed to the picture before the
+        /// edit. An edit that never shows, or shows and is gone once the canvas is at rest, is a wrong picture: it is
+        /// recorded, undone untimed, and the next tool goes on.
         func editThenUndoAtRest(_ name: String, probes: [Probe], edit: () -> Void) {
             let before = read(canvas, paper, probes)
             XCTAssertTrue(before.bandRed && before.postBlue, "PREMISE \(name): the band and post in place (\(before.code))")
             edit()
-            waitSettled(app, "\(name) made")
+            let edited = Date()
+            var shown: Double?
+            while shown == nil, Date().timeIntervalSince(edited) < 20 {
+                if read(canvas, paper, probes).ink != before.ink { shown = Date().timeIntervalSince(edited) }
+            }
+            let rested = comesToRest(app, timeout: 150)
             let after = read(canvas, paper, probes)
-            XCTAssertNotEqual(after.ink, before.ink, "PREMISE \(name): the edit changed the probes (\(after.code))")
+            guard after.ink != before.ink else {
+                let what = "\(name): the edit \(shown.map { String(format: "showed at %.2f s, then was gone", $0) } ?? "never showed") "
+                    + "\(rested ? "at rest" : "(never at rest)") (\(after.code))"
+                print("UNDOREST \(name) EDIT-LOST \(what) label \(canvas.label)")
+                attachScreenshot(XCUIScreen.main, "\(name)-edit-lost")
+                lostEdits.append(what)
+                undo.tap()
+                waitSettled(app, "\(name) undone (untimed)")
+                return
+            }
+            if !rested { print("UNDOREST \(name) made, never at rest: bar \(bakeBarValue(app)) \(sandwichState(app))") }
             timings.append(timeAtRest(app, canvas, paper, "\(name)-undo", probes: probes, expected: before, button: undo))
             waitSettled(app, "\(name) undone")
         }
@@ -238,6 +262,7 @@ final class UndoAtRestUITests: PaintUITestCase {
         print("UNDOREST table (shown s, pairs before shown): " + timings.map {
             "\($0.name)=\($0.shown.map { String(format: "%.2f", $0) } ?? "never")/\($0.pairsBeforeShown)"
         }.joined(separator: " "))
+        XCTAssertEqual(lostEdits, [], "an edit left the screen")
         for t in timings {
             XCTAssertEqual(t.tappedAt, "rest", "PREMISE \(t.name): tapped with the canvas at rest")
             XCTAssertEqual(t.wrong, [], "\(t.name): a wrong picture on screen")
