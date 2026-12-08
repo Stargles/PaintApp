@@ -501,10 +501,14 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     /// Repeats until it fits or nothing is left to take: a picture whose pixels a job still draws from
     /// stays counted after its eviction (`charged: false`), so one pass can free less than it named.
     /// Undo pictures are written out, never dropped; what nothing can take stays held past the budget.
-    func settle(keeping kept: Entry? = nil) {
+    ///
+    /// **`asker`: whose picture it is.** A picture background work made takes only what background work may
+    /// (`.unlikely`) — a bake of another frame memoizing its cels took the frame on screen's pictures kept
+    /// for the next edit (`.soon`, `VectorRenderCache.keepForTheNextAnswer`) when it settled as an answer.
+    func settle(keeping kept: Entry? = nil, as asker: JobClass = .answer) {
         while true {
             lockState()
-            let victims = victimsLocked(need: residentBytes + grantedBytes - total, asker: .answer,
+            let victims = victimsLocked(need: residentBytes + grantedBytes - total, asker: asker,
                                         ignoringFloors: false, keeping: kept)
             condition.unlock()
             guard !victims.isEmpty else { return }

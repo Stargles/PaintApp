@@ -112,7 +112,7 @@ enum VectorRenderCache {
         noteHoldingLocked(canvas, bytes > 0)
         lock.unlock()
         entry.update(bytes: bytes)
-        MemoryBudget.shared.settle(keeping: entry)
+        MemoryBudget.shared.settle(keeping: entry, as: JobClass.current)
     }
 
     /// **What a canvas holds has changed without a render happening** — an invalidation that dropped

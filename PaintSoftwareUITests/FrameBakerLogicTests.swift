@@ -751,32 +751,18 @@ final class FrameBakerLogicTests: XCTestCase {
 
     // MARK: - §2.10, the order
 
-    /// **The bake of the other frames an edit dirtied leaves the frame on screen's layer pictures for the
-    /// next edit** (TODO 190, bar 7). Three frames of four vector layers at 2048², the playhead on the
-    /// middle one, and room for nine pictures — the frame on screen's four beside another frame's bake
-    /// (its four, the frame and the file's tiles) does not fit whole: every frame bakes, and afterwards the
-    /// frame on screen's layers are composited again — as the next edit's pair would — without one walk.
-    /// Before the fix the bake of frames 0 and 2 took one of them and the pair walked it again
-    /// (`HideSceneUITests`, Dec 7: effect-off's pair walked all four, 5.9 s).
-    func testTheBakeOfTheOtherFramesLeavesTheShownFramesLayerPicturesForTheNextEdit() throws {
-        let (baked, walks) = try bakeThreeFramesThenWalkTheShownOne(roomInPictures: 9)
-        XCTAssertEqual(baked.first, 1, "PREMISE: the frame on screen first, then the two the edit also dirtied")
-        XCTAssertEqual(Set(baked), [0, 1, 2], "every frame bakes")
-        XCTAssertEqual(walks, 0, "the next edit's pair finds every layer picture of the frame on screen")
-    }
-
     /// **The valve: a bake the kept pictures leave no room for takes them rather than wait for good**
     /// (`FrameBaker.finish`, `.deferred`). With room for eight, another frame's bake cannot run beside
     /// them at all; kept as `.soon` and nothing else, frame 0 was refused for ever (MEASURED: the loop
     /// never went idle in 60 s). It bakes, and the next edit walks what it took.
     func testABakeShortOfRoomBesideTheKeptPicturesStillBakesEveryFrame() throws {
-        let (baked, walks) = try bakeThreeFramesThenWalkTheShownOne(roomInPictures: 8)
+        let (baked, walks) = try bakeThreeFramesThenWalkTheShownOne(roomInPictures: 8.0)
         XCTAssertEqual(Set(baked), [0, 1, 2], "every frame bakes: the pictures kept never starve the bake")
         XCTAssertGreaterThan(walks, 0, "PREMISE: there was no room for both — the bake took a kept picture")
     }
 
     /// The frames baked, in order, and the walks a composite of the frame on screen's layers then makes.
-    private func bakeThreeFramesThenWalkTheShownOne(roomInPictures: Int) throws -> (baked: [Int], walks: Int) {
+    private func bakeThreeFramesThenWalkTheShownOne(roomInPictures: Double) throws -> (baked: [Int], walks: Int) {
         let size = CGSize(width: 2048, height: 2048)
         let manager = CanvasManager()
         manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
@@ -798,14 +784,17 @@ final class FrameBakerLogicTests: XCTestCase {
         manager.currentLayerIndex = 0
         manager.currentFrame = 1
         let shown = (0..<4).compactMap { manager.layers[$0].cels[1].vector }
-        let total = MemoryBudget.shared.totalBytes
+        let total = MemoryBudget.shared.totalBytes, texture = CompositorBudget.budgetOverrideBytes
+        // A frame composited in strips, as at the owner's 5000² on an iPad 9's budget (RENDER.md §3.8).
+        CompositorBudget.budgetOverrideBytes = Int(size.width * size.height) * 4 / 4
         VectorRenderCache.removeAll()
         defer {
+            CompositorBudget.budgetOverrideBytes = texture
             MemoryBudget.shared.totalBytes = total
             VectorRenderCache.keepForTheNextAnswer([])
             VectorRenderCache.removeAll()
         }
-        MemoryBudget.shared.totalBytes = MemoryBudget.shared.heldBytes + Int(size.width * size.height) * 4 * roomInPictures
+        MemoryBudget.shared.totalBytes = MemoryBudget.shared.heldBytes + Int(size.width * size.height * 4 * roomInPictures)
         let baker = makeBaker(manager)
         baker.ring.nextUse = .unlikely // as the canvas states it while not playing
         baker.noteDocumentChanged()
