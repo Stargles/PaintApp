@@ -8979,7 +8979,7 @@ extension VectorCanvas {
     /// larger one is drawn cut at the patch's edge and may differ from the whole picture by a channel step at a few
     /// of its edge pixels: **the one step left, named** (VIEWPORT_RENDER §2.3).
     fileprivate static func walkTile(_ visible: [VectorElement], reach: [UUID: VectorLeafTiles.Reach], rect: PixelRect,
-                                     canvas: (width: Int, height: Int), quality: RenderQuality) -> Tile? {
+                                     canvas: (width: Int, height: Int), quality: RenderQuality) -> (tile: Tile, dabs: Int)? {
         let tile = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
         var largest: CGFloat = 0
         var whole = tile
@@ -9000,11 +9000,13 @@ extension VectorCanvas {
         let clip = CGRect(x: wide.x, y: wide.y, width: wide.width, height: wide.height)
         // Measured footprints are what the walk skips by: a stroke whose dabs all miss the patch.
         let known = reach.mapValues(\.bounds)
-        let drawn = patch.draw { cg in
+        var dabs: Int?
+        _ = patch.draw { cg in
             cg.clip(to: clip)
-            return drawLocalContent(into: cg, elements: visible, quality: quality, clippedTo: clip, known: known) != nil
+            dabs = drawLocalContent(into: cg, elements: visible, quality: quality, clippedTo: clip, known: known)?.dabCount
+            return dabs != nil
         }
-        guard drawn else { return nil }
+        guard let dabs else { return nil }
         var bytes = [UInt8](repeating: 0, count: rect.byteCount)
         bytes.withUnsafeMutableBytes { out in
             for row in 0..<rect.height {
@@ -9012,7 +9014,7 @@ extension VectorCanvas {
                        patch.bytes + (rect.y - wide.y + row) * patch.bytesPerRow + (rect.x - wide.x) * 4, rect.width * 4)
             }
         }
-        return Tile(width: rect.width, height: rect.height, bytes: bytes)
+        return Tile(width: rect.width, height: rect.height, bytes: bytes).map { ($0, dabs) }
     }
 
     /// A tile's pixels as an image in the layer picture's layout, for a draw.
@@ -9043,6 +9045,7 @@ extension VectorCanvas.Frozen {
         let band = PixelRect(x: Int(clip.minX), y: Int(clip.minY), width: Int(clip.width), height: Int(clip.height))
         let visible = VectorCanvas.visible(elements, suppressing: suppressed)
         var reach: [UUID: VectorLeafTiles.Reach]?
+        var dabs = 0  // what this draw stamped: a tile already held costs none
         var pieces: [(Tile, PixelRect)] = []
         for (column, row) in revision.tiles(touching: band) {
             let rect = revision.rect(column: column, row: row)
@@ -9052,8 +9055,11 @@ extension VectorCanvas.Frozen {
                     VectorCanvas.tileWalkReach(visible)
                 }
                 reach = strokes
-                return VectorCanvas.walkTile(visible, reach: strokes, rect: rect,
-                                             canvas: (revision.width, revision.height), quality: quality)
+                guard let walked = VectorCanvas.walkTile(visible, reach: strokes, rect: rect,
+                                                         canvas: (revision.width, revision.height), quality: quality)
+                else { return nil }
+                dabs += walked.dabs
+                return walked.tile
             }) else { return nil }
             switch content {
             case .empty: continue
@@ -9071,6 +9077,6 @@ extension VectorCanvas.Frozen {
                 .draw(in: CGRect(x: frameRect.minX + CGFloat(rect.x), y: frameRect.minY + CGFloat(rect.y),
                                  width: CGFloat(rect.width), height: CGFloat(rect.height)))
         }
-        return 0
+        return dabs
     }
 }
