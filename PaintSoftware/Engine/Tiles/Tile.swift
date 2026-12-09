@@ -44,14 +44,18 @@ nonisolated struct Tile: Equatable, Sendable {
 
     /// **What this tile is, for the directory** (owner, Dec 6: *"most of it is probably going to be just
     /// white"*): all-zero is `.empty`, any other single colour is `.solid`, anything else keeps its pixels.
-    /// Compared a pixel (four bytes) at a time; stops at the first pixel that differs.
+    /// The first row is compared a pixel (four bytes) at a time, every other row against the first a row at a time
+    /// (`memcmp`, wide); stops at the first that differs.
     var content: TileContent {
         let uniform: UInt32? = bytes.withUnsafeBytes { raw in
             let head = raw.loadUnaligned(as: UInt32.self)
-            for offset in stride(from: Self.bytesPerPixel, to: raw.count, by: Self.bytesPerPixel)
+            let row = width * Self.bytesPerPixel
+            for offset in stride(from: Self.bytesPerPixel, to: row, by: Self.bytesPerPixel)
             where raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self) != head {
                 return nil
             }
+            let first = raw.baseAddress!
+            for line in 1..<height where memcmp(first, first + line * row, row) != 0 { return nil }
             return UInt32(littleEndian: head)
         }
         guard let uniform else { return .pixels(self) }

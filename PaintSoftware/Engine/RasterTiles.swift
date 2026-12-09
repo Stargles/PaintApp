@@ -97,8 +97,11 @@ nonisolated final class RasterTile {
             held.setNextUse(nextUse, for: key)
         case .picture(let lease):
             let store = lease.residency.tileStore
-            var bytes = [UInt8](repeating: 0, count: byteCount)
-            bytes.withUnsafeMutableBytes { copyFromView(lease, into: $0.baseAddress!, rowBytes: width * Tile.bytesPerPixel) }
+            // Every byte is written by the copy: no fill first.
+            let bytes = [UInt8](unsafeUninitializedCapacity: byteCount) { buffer, count in
+                copyFromView(lease, into: buffer.baseAddress!, rowBytes: width * Tile.bytesPerPixel)
+                count = byteCount
+            }
             guard let tile = Tile(width: width, height: height, bytes: bytes) else { return }
             let key = Self.newKey(column: column, row: row)
             store.put(tile, for: key, origin: .irreplaceable, nextUse: nextUse)
