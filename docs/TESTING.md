@@ -13,10 +13,11 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   covers it.
 - **The orchestrator's batch on main** runs the Release fast tier, the touched areas' UI classes, playcheck and the
   timed sweep, once per batch of merges.
-- **The ship bar (owner, Dec 8)** — before any new build installs, on the iPad in Release, for the exact sha: the full UI
-  suite, playcheck, `FirstFiveMinutesUITests` (his first five minutes on Test1's shape, every step's picture judged at
+- **The ship bar (owner, Dec 8; where each piece runs, Dec 9)** — before any new build installs, in Release, for the
+  exact sha: the full UI suite (on an iPad 9 simulator, `tools/sim-ship-test.sh`), playcheck, `FirstFiveMinutesUITests` (on the iPad) (his first five minutes on Test1's shape, every step's picture judged at
   the pixels and timed, bounded so a hang fails), the **timed sweep** (`ToolLatencyUITests` every tool,
-  `HideSceneUITests` every one-tap stack edit; A/B/A/B against 5e5bf15a) and the fast tier Debug and Release. Each run
+  `HideSceneUITests` every one-tap stack edit; A/B/A/B against 5e5bf15a, on the iPad) and the fast tier Debug and Release
+  (on the simulator). Each run
   is filed with `SHIP_EVIDENCE=<name>`; `tools/ship-gate.sh <sha>` judges the folder and `tools/install-ipad.sh` refuses
   without it (docs/DEVICE.md "The ship gate"). `ToolLatencyUITests` and `FirstFiveMinutesUITests` share `ToolSceneUITestCase`
   (the scene's probes and stopwatch); all three attach their table as `<TAG>.csv` to the xcresult.
