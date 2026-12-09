@@ -36,12 +36,13 @@ timed sweep (every tool and one-tap stack edit on a Test1-shaped scene, touch-to
 build and the pre-scheduler base, pictures compared).
 
 **Remaining work, in the recommended order** (rewritten Dec 7 ~11 pm; HANDOFF.md has who is running what):
-- **Stability first; feature freeze (owner, Dec 9 ~2:30 am):** *"I have not gotten a solid bugless stable build for a couple
-  weeks now … when you finally do ship a version onto my ipad, i go inside of it, spend five minutes and find regression
-  after regression … you are just going to do test after test and never give it to me."* Decision (orchestrator): no new
-  feature work (3D A, viewport V, sound/film F, interpolation, Liquify extras) until he calls a build stable; the only work is
-  getting 9b68c93d onto his iPad, then what he finds in it, each find a test in FirstFiveMinutes/playcheck first. One
-  thing at a time on the Mac. The memory audit (item 10) is the one exception: it needs no Mac time.
+- **Ship AND build features, in parallel (owner, Dec 9 ~2:45 am, overruling my feature freeze):** *"if you do a feature
+  freeze, things are going to crawl even slower because all the features like 16k canvas … will be backlogged … One job at
+  a time on the mac exacerbates that issue even further. Just be a good project manager."* So: 9b68c93d ships this morning
+  with the bar split (iPad: FirstFive + the timed sweep vs 5e5bf15a; Mac: full UI suite in Release + playcheck; fast tiers
+  from batch 8 7c194258, not rerun), while feature work resumes now — the 16k canvas (VIEWPORT_RENDER V3, then V5) first,
+  the O(k) memory audit (item 10) beside it — and scales up when the weekly usage resets (Wed Dec 9, 4 pm): A5, F6,
+  reorder, interpolation. Each regression he finds becomes a FirstFive/playcheck step with its fix.
 - **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
   version of the app, and be met with regressions and bugs in the first 5 minuites … When you ship, you will have complete
   confidence that every single thing in the app is working as it should without some critical oversight from your part.
