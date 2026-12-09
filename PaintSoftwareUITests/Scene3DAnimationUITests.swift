@@ -47,6 +47,20 @@ final class Scene3DAnimationUITests: PaintUITestCase {
         XCTAssertGreaterThan(distance(posed, rest), 40, "the head moved on frame 12: \(posed) from \(rest)")
         XCTAssertTrue(app.buttons["scene3D.stepMenu"].waitForExistence(timeout: 5),
                       "the figure is animated: the bar offers ones, twos and threes")
+        // The step opens as the app's own menu over the canvas (`CanvasMenu`), never a UIKit one, and a choice sets the
+        // step and closes it. Twos, then back to ones so the frames below are timed as before.
+        let stepMenu = app.buttons["scene3D.stepMenu"]
+        for n in [2, 1] {
+            stepMenu.tap()
+            XCTAssertTrue(canvasMenu(app, "scene3DStepMenu").waitForExistence(timeout: 5),
+                          "the step opens the app's menu over the canvas")
+            let row = app.buttons["scene3D.step.\(n)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "On \(n)s is a row of the step menu")
+            row.tap()
+            XCTAssertTrue(canvasMenu(app, "scene3DStepMenu").waitForNonExistence(timeout: 5), "a choice closes the menu")
+            XCTAssertTrue(waitFor { stepMenu.value as? String == "\(n)" },
+                          "the bar reads On \(n)s: \(String(describing: stepMenu.value))")
+        }
 
         // Scrub: frame 1 shows the head where it was, frame 6 between.
         scrub(app, frame: 0)
