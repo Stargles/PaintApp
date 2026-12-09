@@ -1402,8 +1402,27 @@ class PaintUITestCase: XCTestCase {
             return false
         }
         guard element.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+            #if targetEnvironment(simulator)
             XCTFail("\(message.isEmpty ? "Element" : message): appeared but never became tappable")
             return false
+            #else
+            // **On the owner's iPad, XCUITest's hittable is not the artist's reach.** The suite runs portrait
+            // (`setUpWithError`) on an iPad held in landscape, and there XCUITest never reports a brush menu's
+            // brush row hittable — on screen, unobstructed, its group list beside it hittable — while a touch at its
+            // centre reaches it (Dec 9, 9b68c93d: five AnimationGroupMembership tests and one BlendModes test; the
+            // same rows pass hittable in landscape on the iPad and in both orientations on an iPad 9 simulator).
+            // So on a device the row is touched at its centre when it lies inside the window, and the caller's
+            // assertion on what the touch did is the proof the artist reaches it.
+            let window = XCUIApplication().windows.firstMatch.frame
+            let centre = CGPoint(x: element.frame.midX, y: element.frame.midY)
+            guard element.isEnabled, window.contains(centre) else {
+                XCTFail("\(message.isEmpty ? "Element" : message): appeared but never became tappable (\(element.frame), window \(window))")
+                return false
+            }
+            print("tapWhenHittable: \(message.isEmpty ? "element" : message) not reported hittable on the device — touched at its centre \(centre)")
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return true
+            #endif
         }
         element.tap()
         return true
