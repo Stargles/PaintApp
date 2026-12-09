@@ -22,9 +22,15 @@ GREEN; report sha + gate output. Never run install-ipad.sh, never touch Starg.Pa
 - Before the fix (same build + NSLog instrumentation): 4 of 8 red (Cut mode) — run1.log, run1.inkdbg (the trace).
 - Superseded predecessor chain3 (PIDs 24093/16106 chain3.sh, 16107 ipad-test.sh, gate tree) still running: the auto-mode
   classifier REFUSED my kill of those PIDs. It holds /tmp/paintapp-ipadlock — the iPad runs (c)/(d) queue behind it.
-- Orchestrator asked (no answer yet when written): landscape — the suite forces portrait in PaintUITestCase.setUpWithError;
-  a run-wide landscape default is TEST_OVERHAUL's PAINT_TEST_ORIENTATION. My recommendation (1): run as written on the iPad
-  9 sim. tools/sim-ship-test.sh already passes PAINT_TEST_ORIENTATION through as TEST_RUNNER_… if (2) is chosen.
+- **LANDSCAPE RULED (orchestrator relaying the owner, Dec 9 ~6:40 pm): option (2).** Add PAINT_TEST_ORIENTATION to
+  PaintUITestCase.setUpWithError (default LANDSCAPE for the ship run; tests that need portrait set it themselves), run the
+  full suite on the iPad 9 sim, triage EACH landscape red: a test-geometry artifact → fix the test; something the artist
+  can't reach or see at 1080×810 → product red that BLOCKS, fix it (Dec 8 rehearsal already saw brush rows never tappable
+  ×6 and a slider in landscape). Record PAINT_TEST_ORIENTATION in docs/TESTING.md and docs/TEST_OVERHAUL.md (mark its item
+  "done by the ship bar"). tools/sim-ship-test.sh already hands PAINT_TEST_ORIENTATION to the runner as
+  TEST_RUNNER_PAINT_TEST_ORIENTATION (the runner sees it as PAINT_TEST_ORIENTATION in ProcessInfo.environment); the gate
+  should then also require `:landscape` in full-ui's meta dest (simulator:<udid>:iPad-9th-generation:landscape).
+  A product fix changes app sources → every piece reruns on the new sha (fast tiers/playcheck from bar-chain included).
 
 ## 3. Decisions and why
 - Root cause (trace run1.inkdbg): the active layer under the grade is an ink-only host (`inkIsOnlyAMask`). ~2.0 s after the
@@ -46,9 +52,8 @@ GREEN; report sha + gate output. Never run install-ipad.sh, never touch Starg.Pa
   `simctl spawn <udid> log show --start …`, then shut it down.
 
 ## 5. Open
-- Bar left: (a) full-ui on the sim — waits on the orchestrator's landscape answer (`CONFIG=Release SHIP_EVIDENCE=full-ui
-  tools/sim-ship-test.sh 9CFD410A-41B1-4D7D-A377-3E8177947A57 full`, + PAINT_TEST_ORIENTATION=landscape only if they choose
-  (2) AND the suite reads it — it does not yet); (c) firstfive and (d) sweep main-1/base-1/main-2/base-2 on the iPad (DEVICE.md
+- Bar left: (a) full-ui on the sim in landscape (`PAINT_TEST_ORIENTATION=landscape CONFIG=Release SHIP_EVIDENCE=full-ui
+  tools/sim-ship-test.sh 9CFD410A-41B1-4D7D-A377-3E8177947A57 full`) once the seam exists and its reds are triaged; (c) firstfive and (d) sweep main-1/base-1/main-2/base-2 on the iPad (DEVICE.md
   commands; base tree ~/PaintWork/PaintApp-dec7-tools-b5e5, copy this tree's tools/ in untracked); then tools/ship-gate.sh.
 - tools/sim-ship-test.sh is NEW and untested until bar-chain.out shows its first filing — check its meta/xcresult count.
 - The iPad lock: chain3 (gate tree, PIDs above) may still hold it.
@@ -61,7 +66,8 @@ GREEN; report sha + gate output. Never run install-ipad.sh, never touch Starg.Pa
 - Memory pressure drops simlock/buildlock caps to 1; Release build ~25 min when queued.
 
 ## 7. Next step
-`tail ~/PaintWork/ship-shipfix-triage/bar-chain.out`; check the orchestrator's landscape answer; queue (a) after the chain and
+`tail ~/PaintWork/ship-shipfix-triage/bar-chain.out`; build the PAINT_TEST_ORIENTATION seam (§2 ruling), run the full suite
+in landscape on the sim, triage; queue (a) after the chain and
 (c)/(d) on the iPad (one iPad run at a time), then `tools/ship-gate.sh <HEAD>` and report sha + gate output.
 
 ## Owned (delete when the item closes)
