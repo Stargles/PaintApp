@@ -25,9 +25,9 @@ final class RasterStrokeUndoUITests: PaintUITestCase {
                       "PREMISE: both places start on blank paper")
 
         drawLine(on: canvas, from: first.from, to: first.to)
-        XCTAssertTrue(waitUntil(canvas, first.mid, isInk), "the first stroke lands: \(probe(canvas, at: first.mid))")
+        XCTAssertTrue(waitUntil(canvas, first.mid, isMarked), "the first stroke lands: \(probe(canvas, at: first.mid))")
         drawLine(on: canvas, from: second.from, to: second.to)
-        XCTAssertTrue(waitUntil(canvas, second.mid, isInk), "the second stroke lands: \(probe(canvas, at: second.mid))")
+        XCTAssertTrue(waitUntil(canvas, second.mid, isMarked), "the second stroke lands: \(probe(canvas, at: second.mid))")
         app.buttons["toolbar.layersButton"].tap()
         XCTAssertEqual(readLayerStrokeCount(app, layerIndex: 1), 2, "PREMISE: both strokes are on the raster layer")
         app.buttons["toolbar.layersButton"].tap()
@@ -35,7 +35,7 @@ final class RasterStrokeUndoUITests: PaintUITestCase {
         let undo = app.buttons["sideToolbar.undoButton"], redo = app.buttons["sideToolbar.redoButton"]
         undo.tap()
         XCTAssertTrue(waitUntil(canvas, second.mid, isWhitish), "Undo takes the second stroke off: \(probe(canvas, at: second.mid))")
-        XCTAssertTrue(isInk(rgbaPixel(of: canvas, at: first.mid)), "…and leaves the first: \(probe(canvas, at: first.mid))")
+        XCTAssertTrue(isMarked(rgbaPixel(of: canvas, at: first.mid)), "…and leaves the first: \(probe(canvas, at: first.mid))")
         undo.tap()
         XCTAssertTrue(waitUntil(canvas, first.mid, isWhitish), "Undo again takes the first off: \(probe(canvas, at: first.mid))")
         XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: second.mid)), "…and the second stays off")
@@ -43,12 +43,19 @@ final class RasterStrokeUndoUITests: PaintUITestCase {
         let shot = XCTAttachment(screenshot: blank); shot.name = "raster-undo-both"; shot.lifetime = .keepAlways; add(shot)
 
         redo.tap()
-        XCTAssertTrue(waitUntil(canvas, first.mid, isInk), "Redo brings the first stroke back: \(probe(canvas, at: first.mid))")
+        XCTAssertTrue(waitUntil(canvas, first.mid, isMarked), "Redo brings the first stroke back: \(probe(canvas, at: first.mid))")
         XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: second.mid)), "…and only the first")
         redo.tap()
-        XCTAssertTrue(waitUntil(canvas, second.mid, isInk), "Redo again brings the second back: \(probe(canvas, at: second.mid))")
-        XCTAssertTrue(isInk(rgbaPixel(of: canvas, at: first.mid)), "…with the first still there")
+        XCTAssertTrue(waitUntil(canvas, second.mid, isMarked), "Redo again brings the second back: \(probe(canvas, at: second.mid))")
+        XCTAssertTrue(isMarked(rgbaPixel(of: canvas, at: first.mid)), "…with the first still there")
         let shotBack = XCTAttachment(screenshot: canvas.screenshot()); shotBack.name = "raster-redo-both"
         shotBack.lifetime = .keepAlways; add(shotBack)
+    }
+
+    /// Clearly darker than the paper: the default brush's stroke reads mid-grey (r 110, MEASURED Dec 9), above
+    /// `isInk`'s bound, and a removed stroke reads `isWhitish`.
+    private func isMarked(_ pixel: RGBA?) -> Bool {
+        guard let pixel else { return false }
+        return pixel.r < 180 && pixel.g < 180 && pixel.b < 180
     }
 }
