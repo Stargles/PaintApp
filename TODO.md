@@ -51,6 +51,9 @@ build and the pre-scheduler base, pictures compared).
   3 GiB. Then the overhaul, a worker after the weekly reset: count tests per class and what each proves, find duplicates
   and dead ones, the Release build-for-testing time (25–40 min) and what compiles in it, DerivedData inside worktrees (file
   churn under watched folders), simulator size; propose one clean structure before deleting anything.
+  MEASURED Dec 9 03:05: **one Release compile is a single swift-frontend at 7.7 GiB** (whole-module optimisation of one
+  app module), so two Release builds cannot share this 16 GiB Mac and each takes 25–40 min. Part of the overhaul: split the
+  engine/model code into its own module(s) so a build compiles what changed and no single compile needs 7 GiB.
 - **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
   version of the app, and be met with regressions and bugs in the first 5 minuites … When you ship, you will have complete
   confidence that every single thing in the app is working as it should without some critical oversight from your part.
