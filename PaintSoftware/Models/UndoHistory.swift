@@ -53,7 +53,7 @@ protocol UndoSpillable: AnyObject {
 ///   (a 5000² raster stroke priced its two patches into a `.never` entry the manager could not take).
 ///   A step past the `residentSteps` newest of its stack states its spillables `.unlikely`, and the
 ///   manager writes them out (`MemoryBudget.entry(spill:)`); Undo back to it reads them in.
-/// Past `spillLimitBytes` on disk, or past `stepLimit` steps (what their records hold in memory), the oldest
+/// Past `spillLimitBytes` on disk, or past `recordLimitBytes` of step records in memory, the oldest
 /// steps go, silently.
 final class UndoHistory {
     struct Action {
@@ -234,15 +234,20 @@ final class UndoHistory {
 
     /// **What a step keeps in memory however far back it is** — its closures, the handles to what it wrote
     /// out and its entry in the manager: a closure cannot be written to disk, so this stays while the step
-    /// does. Not charged to the manager (its tests price undo exactly); bounded by `stepLimit` instead. MEASURED Dec 9
+    /// does. Not charged to the manager (its tests price undo exactly); bounded by `recordLimitBytes` instead. MEASURED Dec 9
     /// on the iPad 9 simulator: 810 B per one-stroke step, what emptying a 10k-step history gives back
     /// (`UndoHistoryDepthLogicTests.testAStepsRecordFitsRecordBytes`, which fails if a record outgrows this).
     static let recordBytes = 1_024
 
-    /// **The most steps both stacks hold** (TODO 10: nothing grows past a bound with the history): their
-    /// records may take a sixteenth of the one budget, read from the machine — about 56,000 steps on an
-    /// iPad 9 (888 MiB budget). Never fewer than both stacks' newest steps and one more.
-    var stepLimit: Int { max(2 * Self.residentSteps + 1, budget.totalBytes / 16 / Self.recordBytes) }
+    /// **The most memory the steps' own records may hold** (TODO 10: nothing grows past a bound with the
+    /// history): a sixteenth of the one budget, read from the machine — so the iPad 9's 888 MiB budget keeps
+    /// about 56,000 one-stroke steps, a larger machine more. Past it the oldest steps go, silently, as past the
+    /// disk limit (owner, TODO (13)). Unlimited depth would need steps whose closures are rebuilt from data on
+    /// disk (MEMORY_AUDIT row 5, option B).
+    var recordLimitBytes: Int { budget.totalBytes / 16 }
+
+    /// What both stacks' records hold now, at `recordBytes` a step.
+    var recordBytesHeld: Int { UndoCost.payloadBytes(count: undoSteps.count + redoSteps.count, stride: Self.recordBytes) }
 
     func record(_ action: Action) {
         redos.removeAll()
@@ -260,7 +265,7 @@ final class UndoHistory {
         restatePictures()
         restateCharges()
         dropOldestPastTheDiskLimit()
-        dropOldestPastTheStepLimit()
+        dropOldestPastTheRecordLimit()
     }
 
     /// **Folds another pair of closures into the step already on top of the stack**, so a change made
@@ -430,12 +435,16 @@ final class UndoHistory {
         onStacksChanged?()
     }
 
-    /// Drops the oldest undo steps past `stepLimit` — the records' bound, as the disk limit is the written
+    /// Drops the oldest undo steps while the records hold more than `recordLimitBytes` — never the newest
+    /// steps of the stack — the records' bound, as the disk limit is the written
     /// steps' — so a million strokes keep the newest steps the limit allows, not a million records.
-    private func dropOldestPastTheStepLimit() {
-        let over = undoSteps.count + redoSteps.count - stepLimit
+    private func dropOldestPastTheRecordLimit() {
+        let over = (recordBytesHeld - recordLimitBytes + Self.recordBytes - 1) / Self.recordBytes
         guard over > 0 else { return }
-        undos.dropOldest(min(over, undoSteps.count - Self.residentSteps))
+        // Never the newest steps: a budget too small for even those keeps them, past the cap.
+        let drop = min(over, undoSteps.count - Self.residentSteps)
+        guard drop > 0 else { return }
+        undos.dropOldest(drop)
         onStacksChanged?()
     }
 }
