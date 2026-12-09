@@ -53,7 +53,8 @@ protocol UndoSpillable: AnyObject {
 ///   (a 5000² raster stroke priced its two patches into a `.never` entry the manager could not take).
 ///   A step past the `residentSteps` newest of its stack states its spillables `.unlikely`, and the
 ///   manager writes them out (`MemoryBudget.entry(spill:)`); Undo back to it reads them in.
-/// Past `spillLimitBytes` on disk the oldest steps go, silently.
+/// Past `spillLimitBytes` on disk, or past `stepLimit` steps (what their records hold in memory), the oldest
+/// steps go, silently.
 final class UndoHistory {
     struct Action {
         let label: HistoryActionLabel
@@ -231,6 +232,17 @@ final class UndoHistory {
     /// The manager's name for undo steps.
     static let budgetName = "UndoHistory"
 
+    /// **What a step keeps in memory however far back it is** — its closures, the handles to what it wrote
+    /// out and its entry in the manager: a closure cannot be written to disk, so this stays while the step
+    /// does. Not charged to the manager (its tests price undo exactly); bounded by `stepLimit` instead. MEASURED Dec 9 on the iPad 9 simulator: 1,761 B per one-stroke step, flat from 1k to 100k steps
+    /// (`UndoHistoryDepthLogicTests`).
+    static let recordBytes = 1_792
+
+    /// **The most steps both stacks hold** (TODO 10: nothing grows past a bound with the history): their
+    /// records may take a sixteenth of the one budget, read from the machine — about 32,000 steps on an
+    /// iPad 9 (888 MiB budget). Never fewer than both stacks' newest steps and one more.
+    var stepLimit: Int { max(2 * Self.residentSteps + 1, budget.totalBytes / 16 / Self.recordBytes) }
+
     func record(_ action: Action) {
         redos.removeAll()
         guard Self.isTrustedCost(action) else {
@@ -247,6 +259,7 @@ final class UndoHistory {
         restatePictures()
         restateCharges()
         dropOldestPastTheDiskLimit()
+        dropOldestPastTheStepLimit()
     }
 
     /// **Folds another pair of closures into the step already on top of the stack**, so a change made
@@ -413,6 +426,15 @@ final class UndoHistory {
         }
         guard drop > 0 else { return }
         undos.dropOldest(drop)
+        onStacksChanged?()
+    }
+
+    /// Drops the oldest undo steps past `stepLimit` — the records' bound, as the disk limit is the written
+    /// steps' — so a million strokes keep the newest steps the limit allows, not a million records.
+    private func dropOldestPastTheStepLimit() {
+        let over = undoSteps.count + redoSteps.count - stepLimit
+        guard over > 0 else { return }
+        undos.dropOldest(min(over, undoSteps.count - Self.residentSteps))
         onStacksChanged?()
     }
 }
