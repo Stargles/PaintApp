@@ -570,3 +570,11 @@ scene, stroke 1 took the cut route (touch-down 324 ms, first picture 1,369 ms); 
 first picture 139 / 378 ms; gap p50 17 ms, p95 27 ms). Before 7c194258 the first stroke was always cut (123–390 ms, PERFORMANCE
 §45). The filter refused once: its band-box budget (`admitFromFree`) or the picture's layout, not yet told apart. Cadence bounds
 are asserted only under `PAINTAPP_BENCH`. Next: a worker logs which refusal fired on stroke 1, then fixes that one.
+
+## Fast tier, Debug: two reds in the serial run, green alone — December9 (flakes, batch 8 7c194258)
+MEASURED (own iPad 9 simulator, Debug, the Mac loaded by two other runs): `NearlyFullDeviceLogicTests.testAnErrorNoticeSavesAFlightRecordingNamedForItAndOthersDoNot`
+red (repeated `notice:drawingSourceUnavailable` — a notice from an earlier class leaking into its recording) and
+`PerfBaselineTests.testRenderResolutionScalesRebuildCost` red (half resolution 0.040 s vs bound 0.031 s, a timing under
+load). Both classes rerun alone at 77 % idle: 61 passed, 0 failed. Release's serial run had neither. Next: the
+NearlyFullDevice one is order-dependent state (a notice sink not reset between classes) — a worker finds what leaks.
+Evidence `~/PaintWork/batch8-evidence/`.
