@@ -3487,7 +3487,7 @@ random strokes (4–24 pt, up to 600 pt long), `Frozen.draw` with tiles off and 
 `HideSceneUITests` (every one-tap stack edit) and `ToolLatencyUITests` (every tool) on `ToolSceneSeed`'s Test1-shaped scene,
 plus FILLBENCH and `LongEditSessionMemoryUITests`. Own iPad 9 simulator, Release, `ONLY_ACTIVE_ARCH=YES`, each run under
 `SIMLOCK_TIMING=1` (the Mac to itself). Interleaved main (52315f02) / V3 / V5 / main / V3 / V5. Idle % at each run's
-start → end: main 87 → 70, 75 → 44; V3 74 → 89, 92 → ?. **MEASURED**, total s (touch to the right picture, settled
+start → end: main 87 → 70, 75 → 44; V3 74 → 89, 92 → 70; V5 55 → 72, 73 → 93 (V5 in §47). **MEASURED**, total s (touch to the right picture, settled
 excluded). Two-pair rule as `tools/ship-gate.sh` (slower only when both pairs differ by more than the larger spread and 0.25 s).
 
 | edit | main r1 / r2 | V3 r1 / r2 |
@@ -3503,3 +3503,6 @@ excluded). Two-pair rule as `tools/ship-gate.sh` (slower only when both pairs di
   tiles (R3's cut) instead of a walk when the stack edit invalidates the composite.
 - `LongEditSessionMemoryUITests`: both tests green on both sides; the budget's held bytes end at 35 MiB and peak at 977 MiB
   on both. Evictions 233 → 470 / 441: V3's tiles written out by R3 are budget evictions, not memory held.
+- **FILLBENCH** (tap to the fill's first render, 5000²): one sample a run read 1.35/1.42 s main against 1.62/1.65 s V3,
+  so it was re-run with five samples a run, interleaved main/V3/V5 twice (idle 85, 6 (V3 r1: void-ish), 70, 92, 87, 94 %):
+  medians main **1.74 / 1.36 s**, V3 **1.47 / 1.37 s**, V5 1.41 / 1.40 s. No difference; the single samples were noise.
