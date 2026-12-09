@@ -303,6 +303,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    spill/load, (d), (e), (g) re-measured; A/B of the long session on `eb58e751` vs main; leak check; the long session in
    the install gate; still unbounded: `RasterResidency` (an entry that can hold the whole budget), kept-pixel patches;
    the bake cannot finish while he edits (R3 refusals climb); the memory breakdown.
+   **Restated (owner, Dec 9):** *"nothing in the program should have anything past an O(k) memory complexity scaling with
+   anything in the app … the user can enter in a million strokes or layers or canvas size."* So the bound covers stroke
+   count, layer/cel count and canvas size, not only pixels: the 16k viewport work (VIEWPORT_RENDER.md) bounds pixels by
+   tiles, but stroke geometry and per-layer/per-cel records still live whole in RAM (unverified). **Next, right after the
+   install:** a no-simulator audit table — every memory consumer, what it scales with, its bound, its spill path — then
+   one fix item per unbounded row, each with a test that grows the input and asserts the resident bytes stay flat.
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
     point under the pen, not just drag it like a smudge."* Also: *"liquify needs a visual indicator of how big the brush
