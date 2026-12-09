@@ -258,6 +258,54 @@ final class LiquifyBench: XCTestCase {
         }
     }
 
+    /// **The first live answer, piece by piece**, on playcheck's shape: a vector layer at 5000² whose picture stands,
+    /// seen whole at the owner's fit (1,400² grid). The touch-down picture, the admission, the first tick (textures,
+    /// upload, map, resample) and the image the presenter is handed — the first `liquify picture` answer is their sum,
+    /// and R1's deadline is 100 ms (`JobClass.answerDeadline`).
+    @MainActor
+    func testTheFirstLiveAnswerByPieceAt5000Squared() throws {
+        try XCTSkipUnless(bench, "explicit 5000² first-answer timing")
+        let size = CGSize(width: 5000, height: 5000)
+        for pass in 1...4 {
+            try autoreleasepool {
+                let manager = CanvasFixture.manager()
+                manager.canvasSize = size
+                manager.addVectorLayer()
+                let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
+                for row in 0..<60 {
+                    let y = CGFloat(200 + 75 * row)
+                    canvas.addStroke(VectorStroke(brush: BrushLibrary.roundSoft, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 18, opacity: 1,
+                        samples: StrokeSamples(line(from: CGPoint(x: 300, y: y), to: CGPoint(x: 4700, y: y + 40), every: 6)
+                            .map { VectorSample(point: $0) }, channels: .pressureOnly)))
+                }
+                XCTAssertNotNil(canvas.render(quality: .full), "PREMISE: the layer's picture stands")
+                manager.history.removeAll()
+                let profile = ToolProfile(preset: BrushLibrary.roundSoft, size: 120, opacity: 1)
+                var session = try XCTUnwrap(manager.beginLiquify(layerID: layer.id, profile: profile, size: 120, seed: 5,
+                    screen: (visible: CGRect(origin: .zero, size: size), pixelsPerPoint: 1400 / 5000)))
+                let live = try XCTUnwrap(session.live), source = try XCTUnwrap(session.source)
+                var walk = BrushStamper.LiveWalk(seed: 5)
+                let collector = BrushStamper.CollectingDabTarget(tracksSites: true)
+                for point in line(from: CGPoint(x: 2500, y: 2500), to: CGPoint(x: 2530, y: 2500)) {
+                    let sample = VectorSample(point: point)
+                    session.samples.append(sample)
+                    walk.stamp(to: sample, into: collector, brush: profile.preset, color: .white, brushSize: 120)
+                }
+                session.include(collector.drain())
+                var t = CACurrentMediaTime()
+                func lap() -> Double { let now = CACurrentMediaTime(); defer { t = now }; return (now - t) * 1000 }
+                let pixels = try XCTUnwrap(session.touchDownPicture(for: live, from: source)); let touchDown = lap()
+                XCTAssertTrue(live.prepare(picture: pixels)); let prepare = lap()
+                live.offer(session.field); _ = try XCTUnwrap(live.advance()); let tick = lap()
+                _ = try XCTUnwrap(live.image()); let image = lap()
+                print(String(format: "LIQUIFY FIRST ANSWER pass=%d grid=%dx%d route=%@ touchDownMs=%.1f prepareMs=%.1f "
+                             + "firstTickMs=%.1f imageMs=%.1f sumMs=%.1f", pass, live.width, live.height,
+                             LiquifyTouchDownClock.route, touchDown, prepare, tick, image, touchDown + prepare + tick + image))
+                manager.endLiveEdit()
+            }
+        }
+    }
+
     /// **Before/after pictures** at the iPad 9's landscape canvas (1080 × 810 pt): a 100 % grab, a 50 % grab, Pinch
     /// and Twirl, through the production commit. Written to `PAINTAPP_EVIDENCE_DIR` when set, and attached.
     func testEvidencePicturesAtIPad9Landscape() throws {

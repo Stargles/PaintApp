@@ -768,9 +768,13 @@ final class LiquifyLogicTests: XCTestCase {
         func scene() throws -> (manager: CanvasManager, canvas: VectorCanvas, layer: UUID) {
             let manager = CanvasFixture.manager(); manager.addVectorLayer()
             let layer = manager.layers[1], canvas = try XCTUnwrap(layer.cels[0].vector)
+            // Red, so a picture whose channels came out in the wrong order cannot match the walk.
+            let red = CodableColor(red: 0.9, green: 0.1, blue: 0.2, alpha: 1)
             for row in 0..<10 {
                 let y = CGFloat(6 + 5 * row)
-                canvas.addStroke(stroke(dense(CGPoint(x: 4, y: y), CGPoint(x: 60, y: y + 2), every: 2)))
+                canvas.addStroke(VectorStroke(brush: TestBrushes.hardRound, color: red, size: 5, opacity: 1,
+                    samples: StrokeSamples(dense(CGPoint(x: 4, y: y), CGPoint(x: 60, y: y + 2), every: 2)
+                        .map { VectorSample(point: $0) }, channels: .pressureOnly)))
             }
             manager.history.removeAll()
             return (manager, canvas, layer.id)
@@ -789,6 +793,9 @@ final class LiquifyLogicTests: XCTestCase {
         let cut = try touchDown(shown.manager, shown.layer)
         XCTAssertTrue(cut.standing, "PREMISE: the gesture found the layer's picture standing")
         XCTAssertEqual(cut.walks, 0, "the touch-down picture walked the ink the host already shows")
+        // Through the host's own filter, on every core (LIQUIFY.md §8.6): CoreGraphics' one-core cut of the 5000²
+        // picture was most of the first live answer at the owner's fit, past R1's 100 ms.
+        XCTAssertEqual(LiquifyTouchDownClock.route, "filter", "the standing picture is filtered onto the grid")
         let unshown = try scene()
         let walked = try touchDown(unshown.manager, unshown.layer)
         XCTAssertFalse(walked.standing, "PREMISE: no picture made, so the walk")

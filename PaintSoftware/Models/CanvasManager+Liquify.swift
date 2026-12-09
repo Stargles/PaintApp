@@ -1,3 +1,4 @@
+import Accelerate
 import CoreGraphics
 import UIKit
 
@@ -95,12 +96,23 @@ struct LiquifySession {
         // placement (the memo is in ink space), no stream (a live reference is drawn in place, not from the memo).
         // The memo is repaired in place, so it must still be the same revision once drawn, or the walk runs after all.
         if source.poses.isEmpty, placement.ink == nil, !source.elementsBefore.contains(where: { $0.stream != nil }),
-           let standing = source.renderSource?.standingPicture, let shown = Self.cut(standing, to: reach, of: size),
-           let pixels = draw(live, size: size, window: shown.window, backing: source.pixelSnapshot,
-                             ink: .rendered(shown.image)),
-           LayerPicture.isCurrent(standing) {
-            LiquifyTouchDownClock.route = "cut"
-            return pixels
+           let standing = source.renderSource?.standingPicture {
+            // On every core, through the filter the host draws the same picture with (SCHEDULER.md rule 6): drawn on
+            // one core through CoreGraphics this was 51–100 ms of the first live answer at the owner's fit, over R1's
+            // 100 ms (playcheck's late `liquify picture`, LIQUIFY.md §8.6). The cut stays for a cel with pixels under
+            // its ink and for a picture the filter cannot read.
+            if source.pixelSnapshot == nil, let pixels = Self.filtered(standing, onto: live, size: size),
+               LayerPicture.isCurrent(standing) {
+                LiquifyTouchDownClock.route = "filter"
+                return pixels
+            }
+            if let shown = Self.cut(standing, to: reach, of: size),
+               let pixels = draw(live, size: size, window: shown.window, backing: source.pixelSnapshot,
+                                 ink: .rendered(shown.image)),
+               LayerPicture.isCurrent(standing) {
+                LiquifyTouchDownClock.route = "cut"
+                return pixels
+            }
         }
         LiquifyTouchDownClock.route = !source.poses.isEmpty ? "walk-posed" : placement.ink != nil ? "walk-placed"
             : source.renderSource == nil ? "walk-nosource" : source.renderSource?.hasStandingPicture != true ? "walk-nomemo"
@@ -130,6 +142,42 @@ struct LiquifySession {
         UIGraphicsPopContext()
         guard drawn, let data = cg.data else { return nil }
         return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: width * height * 4))
+    }
+
+    /// **`picture` (the whole cel, `size` points) onto the live grid** — premultiplied RGBA8, `live.width`×`live.height` —
+    /// by `CanvasFilter.draw`: the picture's bytes read where they are, boxed to the level the grid's scale reaches and
+    /// sampled bilinearly, in bands on every core, as the host draws it on screen. Drawn in the picture's own layout and
+    /// turned to RGBA in place. Nil when the filter cannot take the picture (its layout, or no room for its boxes).
+    static func filtered(_ picture: UIImage, onto live: LiquifyLive, size: CGSize) -> [UInt8]? {
+        guard picture.size == size, picture.scale > 0, let image = picture.cgImage, let space = image.colorSpace else { return nil }
+        let format = CanvasFilter.workingFormat(of: image)
+        let order = CGBitmapInfo(rawValue: format).intersection(.byteOrderMask)
+        let bgra = format & CGBitmapInfo.alphaInfoMask.rawValue == CGImageAlphaInfo.premultipliedFirst.rawValue
+            && order == .byteOrder32Little
+        let rgba = format & CGBitmapInfo.alphaInfoMask.rawValue == CGImageAlphaInfo.premultipliedLast.rawValue
+            && (order == .byteOrder32Big || order == [])
+        guard bgra || rgba else { return nil }
+        let width = live.width, height = live.height, scale = picture.scale
+        // A grid texel's corner to the picture's pixels: texel → canvas point → picture pixel.
+        let toSource = CGAffineTransform(scaleX: 1 / live.scale, y: 1 / live.scale)
+            .concatenating(CGAffineTransform(translationX: live.region.minX, y: live.region.minY))
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+        let level = CanvasFilter.level(sourcePixelsPerScreenPixel: scale / live.scale) ?? 0
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let base = raw.baseAddress,
+                  let cg = CGContext(data: base, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                     space: space, bitmapInfo: format) else { return false }
+            cg.translateBy(x: 0, y: CGFloat(height)); cg.scaleBy(x: 1, y: -1)
+            guard CanvasFilter.draw(image, into: cg, width: width, height: height, toSource: toSource, level: level,
+                                    over: false) else { return false }
+            guard bgra else { return true }
+            var buffer = vImage_Buffer(data: base, height: vImagePixelCount(height), width: vImagePixelCount(width),
+                                       rowBytes: width * 4)
+            return vImagePermuteChannels_ARGB8888(&buffer, &buffer, [2, 1, 0, 3], vImage_Flags(kvImageNoFlags))
+                == kvImageNoError
+        }
+        return drawn ? pixels : nil
     }
 
     /// `picture` (the whole cel, `size` points) cut to `rect` on its own pixel grid — the piece, and the window it
