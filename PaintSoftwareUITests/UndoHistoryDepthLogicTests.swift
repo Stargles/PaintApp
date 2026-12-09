@@ -63,15 +63,18 @@ final class UndoHistoryDepthLogicTests: XCTestCase {
         return stats.size_in_use
     }
 
-    /// **1k → 10k → 100k one-stroke steps: what undo holds in memory stays where it was.** The manager is
-    /// charged for the newest steps only, every older step's elements are on disk, and they share a few pages.
-    /// The heap's growth per step (the step's own record: its closures and handles) is printed.
+    /// **1k → 10k → 100k one-stroke steps: what undo holds in memory stops growing.** The manager is charged
+    /// for the newest steps only (every older step's elements are on disk, in a few shared pages), and the
+    /// steps' own records stop at `stepLimit` — here 5,000, from a budget sized for it — so the heap holds
+    /// the same from 10k to 100k steps.
     func testResidentUndoBytesStayFlatAsTheHistoryGrows() {
-        let budget = budget()
+        let budget = MemoryBudget(totalBytes: 5_000 * 16 * UndoHistory.recordBytes)
+        budget.spiller = { $0() }
         let pages = UndoPages(directory: directory)
         let history = UndoHistory(budget: budget, pages: pages, spillLimit: { .max })
+        XCTAssertEqual(history.stepLimit, 5_000)
         let stepCost = VectorUndoCost.bytes(of: [VectorElementsDelta(from: [], to: [.stroke(stroke(0))], pages: pages)])
-        var charged: [Int] = [], heap: [Int] = [], disk: [Int] = []
+        var charged: [Int] = [], heap: [Int] = [], disk: [Int] = [], steps: [Int] = []
         var recorded = 0
         let heapBefore = heapInUse()
         for target in [1_000, 10_000, 100_000] {
@@ -81,17 +84,37 @@ final class UndoHistoryDepthLogicTests: XCTestCase {
             charged.append(budget.entryBytes(named: UndoHistory.budgetName))
             heap.append(heapInUse() - heapBefore)
             disk.append(pages.diskBytes)
+            steps.append(history.undoStack.count)
         }
-        print("UNDO-DEPTH steps 1k/10k/100k: charged \(charged) B; heap growth \(heap) B; "
-              + "heap per step \((heap[2] - heap[0]) / 99_000) B; pages \(pages.pageFiles.count), on disk \(disk) B; "
-              + "step cost \(stepCost) B")
-        XCTAssertEqual(history.undoStack.count, 100_000, "no step was lost")
+        print("UNDO-DEPTH steps recorded 1k/10k/100k: kept \(steps); charged \(charged) B; heap growth \(heap) B; "
+              + "pages \(pages.pageFiles.count), on disk \(disk) B; step cost \(stepCost) B")
+        XCTAssertEqual(steps, [1_000, 5_000, 5_000], "every step up to the limit, then the newest 5,000")
         XCTAssertEqual(charged[0], UndoHistory.residentSteps * stepCost, "only the newest steps are charged")
         XCTAssertEqual(charged[1], charged[0], "flat from 1k to 10k steps")
         XCTAssertEqual(charged[2], charged[0], "flat from 1k to 100k steps")
-        XCTAssertGreaterThan(disk[2], disk[1], "the older steps' elements are on disk")
-        XCTAssertLessThanOrEqual(pages.pageFiles.count, disk[2] / UndoPages.pageBytes + 1,
-                                 "they share pages: not a file per step")
+        XCTAssertLessThan(heap[2] - heap[1], 8 << 20,
+                          "the heap holds the same from 10k to 100k steps (90k records would be ~150 MB)")
+        XCTAssertLessThanOrEqual(disk[2], disk[1] + disk[1] / 10, "and so does the disk")
+        XCTAssertLessThanOrEqual(pages.pageFiles.count, 3, "the elements share pages: not a file per step")
+    }
+
+    /// **`recordBytes` is what a step's record really takes** — 1k → 10k steps under the limit, the heap's
+    /// growth per step, which `stepLimit` divides the budget by. Red if a record outgrows the constant.
+    func testAStepsRecordFitsRecordBytes() {
+        let budget = budget()
+        let pages = UndoPages(directory: directory)
+        let history = UndoHistory(budget: budget, pages: pages, spillLimit: { .max })
+        var recorded = 0, heap: [Int] = []
+        for target in [1_000, 10_000] {
+            autoreleasepool {
+                while recorded < target { recordStroke(history, recorded, pages: pages); recorded += 1 }
+            }
+            heap.append(heapInUse())
+        }
+        XCTAssertEqual(history.undoStack.count, 10_000, "PREMISE: under the limit")
+        let perStep = (heap[1] - heap[0]) / 9_000
+        print("UNDO-DEPTH a one-stroke step's record: \(perStep) B (recordBytes \(UndoHistory.recordBytes))")
+        XCTAssertLessThanOrEqual(perStep, UndoHistory.recordBytes)
     }
 
     /// **Undo and Redo across the spill boundary put each list back exactly** — adds, an erase that splits
