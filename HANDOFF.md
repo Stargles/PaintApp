@@ -93,6 +93,11 @@ not by messaging workers.
   Batch 10 dropped (the ship bar's fast tiers cover the onion fix).
 - Started 12:30 pm Dec 9 (owner: use the weekly up before 4 pm): `local_97cff290…` V5 successor (landing regression,
   `tmp/dec9-v5`), `local_e87ecd61…` memory row 5 undo steps (`tmp/dec9-undomem`). Both Opus; foreground waits.
+- **Ship worker `local_298c625d…` hands off at ~241k (2:15 pm, resume FRESH)** from NOTES.md on `tmp/dec9-shipfix`. Done
+  there: b7f5164c (3D step menu → CanvasMenu, 13/13), 07ee92bd (InkContinuityProbe watched the eraser's own stroke — most
+  of red #2). Open: a rare real ink dip (1 in 7, Release) when the eraser's cut commits before the line's picture is held
+  (StrokeCanvasView.observeDocument / UnlandedInk heirs) — the successor's first job, then the candidate build and the
+  whole-bar rerun after the owner's A/B/C ruling.
 - **Owner rulings pending:** where the ship bar's full UI suite + fast tiers run (the device can't pass them: tests read the
   Mac's repo via #filePath, test hooks are simulator-only by design, portrait vs landscape; options A Mac sim / B make the
   device work / C skip — I recommended A); onion skin in interpolate mode once two key drawings are picked (TODO).
