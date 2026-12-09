@@ -427,11 +427,16 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
 - **Hybrid, not tiles-only.** The cel's contiguous buffer stays the resident working form, so every reader (V2) is
   unchanged and zero-copy. Each version also has a `RasterTileGrid`: one shared immutable `RasterTile` a 256² cell, nil
   for a blank cell. A tile's home is either a **view** (that cell of an immutable native buffer, no bytes of its own) or
-  **stored** (a key in the residency's `TileStore`, `.irreplaceable`). Invariant: a tile viewing lease L belongs to L's
-  version; a new version rehomes the cells it kept and stores the cells it replaced first, so the work is ∝ damage.
+  **stored** (a key in the residency's `TileStore`, `.irreplaceable`). A view tile reaches its picture through a
+  `RasterTileHome`; a cel owns one (weakly — its tiles keep it), and every tile homed in it is a cell of the cel's
+  settled grid, so a new version takes over every kept cell by **moving the home** (one pointer swap), never a pass over
+  the grid. A grid the cel did not settle (a cleared cel, a version given cells elsewhere) gets a new home once, tile by
+  tile. Other homes (a version's own `tileGrid`, a fill's shared cells, an adopted tile) read one picture and never move.
   Grids are lazy (`versionWithTiles()`), so a scratch window or an untouched cel never pays.
 - **Landing a stroke** is `StrokeScratch.land(into:in:)` → `RasterLayerTexture.write(in:)`: the cells the rect touches
-  are stored, drawn clipped to their union, and returned as a `RasterTileEdit` (cells, before, after). The undo step
+  are drawn clipped to their union and returned as a `RasterTileEdit` (cells, before, after). Their old tiles keep the
+  old picture (`RasterTile.keep`) and are stored **off the lift** (`RasterResidency.storeLater`, an answer job; the next
+  settle stores any left, so one old picture at most waits on them) — a copy and fresh pages a cell only Undo needs. The undo step
   keeps only those tiles (`spillables: edit.kept`); Undo/Redo is `version(replacing:with:)` — a page-wise
   copy-on-write copy (`RasterSurface.copying`) plus a blit of the step's tiles, no whole-canvas draw.
 - **Structure steps** (`RasterUndoCost.kept`): a superseded version that shares tiles with the new one keeps only its
@@ -443,9 +448,9 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
 - **The memory rule** (owner, Dec 9): the tiles a cel holds in memory are flat in canvas size and stroke count
   (`testTileBytesInMemoryStayFlatAsTheCanvasAndTheStrokeCountGrow`, PERFORMANCE §47); the working picture is not — it is
   the one contiguous buffer a resident version, until V4/V7 make the surface tiles.
-- **Slower than main, to fix before merge:** a raster stroke's landing, +0.35–0.49 ms at 5000² (PERFORMANCE §47): the
-  settle copies replaced cells whole and re-homes every tile of the grid each stroke. Re-homing a tile at a time grows
-  with the canvas; a shared home a version (one pointer swap) would not.
+- **A landing's tile work follows its damage** (PERFORMANCE §47.1): the first build re-homed every tile a stroke (grew
+  with the canvas) and stored the replaced cells on the lift (most of its +0.35–0.49 ms). The home moves instead
+  (`testALandingMovesNoTileOneByOneWhateverTheCanvasSize`), and the store runs off the lift.
 - **Left:** a version assembled after giving up its picture costs one full memcpy of its painted tiles (INFERRED tens
   of ms at 5000²; derive it from the nearest live view instead); `RasterResidency`'s checkpoint reservation is still
   sized for whole checkpoints; lasso Move's pricing (V7) and Canvas Resize's raster arm are untouched; eviction would be
