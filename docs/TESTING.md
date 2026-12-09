@@ -232,8 +232,9 @@ tools/ipad-test.sh            # no selector: the whole fast tier, Release (the d
   `TEST_RUNNER_PAINT_PLATFORM_LAUNCH=1` and `RunnerInFront` sends `XCUIApplication.launch()` to the iPad's own launcher;
   the script installs the app itself. The app's stdout is then not in the xcresult.
 - **iOS asks for the owner's passcode / Touch ID to enable UI automation, about once a day.** A run that times out
-  *"enabling automation mode"* exits 2 and is not retried. Nobody waits on him, but he is **told** the moment a run takes
-  the iPad (owner, Dec 9): `~/.claude/paintapp-orchestrator/pm-watch.py` shows a Mac notification and writes a TOUCHID
+  *"enabling automation mode"* is **retried every 2 min for up to 12 h** (`IPAD_AUTH_WAIT`, `IPAD_AUTH_RETRY`), holding the
+  iPad, so he authenticates whenever he gets to it (owner, Dec 9: *"you can never expect me to do an action at a certain
+  time"*); only then does it exit 2. He is **told once per lapse**, not per run (owner, Dec 9): `~/.claude/paintapp-orchestrator/pm-watch.py` shows a Mac notification and writes a TOUCHID
   alert, and the orchestrator pushes *"Please unlock the iPad with your fingerprint now — needed for <step>"* to his phone.
 - **What it cannot do:** UI classes are refused unless `IPADTEST_ALLOW_UI=1` (some write to the iPad's shared Photos
   library, which is his); no parallel clones; a lock screen mid-run fails the run (exit 2) — keep it awake. Timing

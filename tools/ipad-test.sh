@@ -183,15 +183,28 @@ for try in 1 2; do
     [ "$try" = 2 ] && { say "could not install $APP_ID — $OUT/devicectl.log"; exit 1; }
 done
 START=$SECONDS
-TEST_RUNNER_PAINT_PLATFORM_LAUNCH=1 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS,id=$DEV" \
-    -resultBundlePath "$XCRESULT" -parallel-testing-enabled NO ${ARGS[@]+"${ARGS[@]}"} >> "$LOG" 2>&1
-RC=$?
+# iOS asks for the owner's Touch ID to enable UI automation about once a day, and Xcode gives up on it within a minute.
+# The owner cannot act on cue (Dec 9: "you can never expect me to do an action at a certain time"), so a run that times
+# out there WAITS for him: it keeps the iPad and retries every IPAD_AUTH_RETRY s (each try shows the prompt again) for
+# up to IPAD_AUTH_WAIT s (default 12 h). pm-watch tells him once per lapse, not once per run.
+AUTH_WAIT=${IPAD_AUTH_WAIT:-43200}; AUTH_RETRY=${IPAD_AUTH_RETRY:-120}; AUTH_START=$SECONDS
+while :; do
+    MARK=$(wc -l < "$LOG" 2>/dev/null || echo 0)
+    TEST_RUNNER_PAINT_PLATFORM_LAUNCH=1 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS,id=$DEV" \
+        -resultBundlePath "$XCRESULT" -parallel-testing-enabled NO ${ARGS[@]+"${ARGS[@]}"} >> "$LOG" 2>&1
+    RC=$?
+    tail -n +"$((MARK + 1))" "$LOG" | grep -q "Timed out while enabling automation mode" || break
+    [ $((SECONDS - AUTH_START)) -ge "$AUTH_WAIT" ] && break
+    say "UI automation is waiting for the owner's Touch ID on the iPad — retrying in ${AUTH_RETRY}s (waited $(( (SECONDS - AUTH_START) / 60 )) min)"
+    rm -rf "$XCRESULT"; sleep "$AUTH_RETRY"
+    check_available
+done
 TEST_S=$((SECONDS - START))
 
 # ---------------------------------------------------------------- report
 OWNER_AFTER=$(owner_app)
-if grep -qiE "Timed out while enabling automation mode|device is locked|is passcode protected|Unlock .* to Continue" "$LOG"; then
-    say "the iPad did not enable UI automation (see $LOG): its Touch ID prompt went unanswered or the screen locked — the owner is told by pm-watch's TOUCHID alert; run again once he has authenticated"
+if tail -n +"$((MARK + 1))" "$LOG" | grep -qiE "Timed out while enabling automation mode|device is locked|is passcode protected|Unlock .* to Continue"; then
+    say "the iPad did not enable UI automation (see $LOG): its Touch ID prompt went unanswered or the screen locked — the owner is told by pm-watch's TOUCHID alert; the run waited IPAD_AUTH_WAIT s for it"
     RC_LOCK=1
 fi
 if [ -d "$XCRESULT" ]; then
