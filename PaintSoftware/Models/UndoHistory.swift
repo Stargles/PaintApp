@@ -234,12 +234,13 @@ final class UndoHistory {
 
     /// **What a step keeps in memory however far back it is** — its closures, the handles to what it wrote
     /// out and its entry in the manager: a closure cannot be written to disk, so this stays while the step
-    /// does. Not charged to the manager (its tests price undo exactly); bounded by `stepLimit` instead. MEASURED Dec 9 on the iPad 9 simulator: 1,761 B per one-stroke step, flat from 1k to 100k steps
-    /// (`UndoHistoryDepthLogicTests`).
-    static let recordBytes = 1_792
+    /// does. Not charged to the manager (its tests price undo exactly); bounded by `stepLimit` instead. MEASURED Dec 9
+    /// on the iPad 9 simulator: 810 B per one-stroke step, what emptying a 10k-step history gives back
+    /// (`UndoHistoryDepthLogicTests.testAStepsRecordFitsRecordBytes`, which fails if a record outgrows this).
+    static let recordBytes = 1_024
 
     /// **The most steps both stacks hold** (TODO 10: nothing grows past a bound with the history): their
-    /// records may take a sixteenth of the one budget, read from the machine — about 32,000 steps on an
+    /// records may take a sixteenth of the one budget, read from the machine — about 56,000 steps on an
     /// iPad 9 (888 MiB budget). Never fewer than both stacks' newest steps and one more.
     var stepLimit: Int { max(2 * Self.residentSteps + 1, budget.totalBytes / 16 / Self.recordBytes) }
 
