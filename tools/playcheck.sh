@@ -32,7 +32,7 @@ tools/buildlock.sh xcodebuild build-for-testing "${ARGS[@]}" > "$OUT/build.log" 
 tools/sim-footprint-sampler.sh "$UDID" "$OUT/footprint.csv" &
 SAMPLER=$!
 trap 'kill $SAMPLER 2>/dev/null' EXIT
-TEST_RUNNER_PLAYCHECK_FOOTPRINT_CSV="$OUT/footprint.csv" tools/simlock.sh xcodebuild test-without-building "${ARGS[@]}" \
+SIMLOCK_TIMING=1 TEST_RUNNER_PLAYCHECK_FOOTPRINT_CSV="$OUT/footprint.csv" tools/simlock.sh xcodebuild test-without-building "${ARGS[@]}" \
     -resultBundlePath "$OUT/playcheck.xcresult" -only-testing:PaintSoftwareUITests/PlaycheckGateUITests -parallel-testing-enabled NO > "$OUT/test.log" 2>&1
 kill $SAMPLER 2>/dev/null
 

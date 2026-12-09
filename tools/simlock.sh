@@ -78,10 +78,26 @@ heavy_held() {
     done
     echo "$n"
 }
+# **A timed run has the Mac to itself** (Dec 8: playcheck's Release latency run went on beside a Release build at 2 %
+# idle — two jobs, inside the cap, and every figure it took void). A run with SIMLOCK_TIMING=1 waits until no other
+# build or test holds a slot, and while it holds one every other job waits (same SIMLOCK_HEAVY_WAIT bound).
+timing_held() {
+    local d pid
+    for d in /tmp/paintapp-simlock/slot.* /tmp/paintapp-buildlock/slot.* /tmp/paintapp-buildlock-debug/slot.*; do
+        [ -f "$d/timing" ] && [ -f "$d/pid" ] || continue
+        pid=$(cat "$d/pid" 2>/dev/null)
+        [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && return 0
+    done
+    return 1
+}
 hw=0
 while [ "$HEAVY_MAX" -gt 0 ]; do
     h=$(heavy_held)
-    [ "$h" -lt "$HEAVY_MAX" ] && break
+    if [ "${SIMLOCK_TIMING:-0}" = 1 ]; then
+        [ "$h" -eq 0 ] && break
+    elif ! timing_held; then
+        [ "$h" -lt "$HEAVY_MAX" ] && break
+    fi
     if [ "$hw" -ge "$HEAVY_WAIT" ]; then
         echo "simlock: still $h heavy jobs after ${hw}s; going ahead" >&2; break
     fi
@@ -96,6 +112,7 @@ while :; do
         if mkdir "$LOCK_ROOT/slot.$i" 2>/dev/null; then
             held="$LOCK_ROOT/slot.$i"
             echo "$$" > "$held/pid"
+            [ "${SIMLOCK_TIMING:-0}" = 1 ] && touch "$held/timing"
             date +%s > "$held/since"
             break
         fi
