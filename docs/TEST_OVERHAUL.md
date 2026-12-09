@@ -1,0 +1,208 @@
+# Test and simulator overhaul — audit and plan (Dec 9, 2026)
+
+TODO's "Why the Mac chokes … test/simulator overhaul" item. **An audit only: no code, test, build or simulator was
+changed or run.** Figures are MEASURED (read from a file or xcresult named beside them) or INFERRED (reasoned, with
+how to confirm). Sources: `origin/main` 52438f35 (static counts); the Dec 9 rehearsal of 02673d13
+(`~/PaintWork/dec8-shiprehearsal-evidence/simA/`: full suite Release on the simulator, 4 clones; fast tier Release and
+Debug) and the iPad full run (`~/PaintWork/ship-02673d13/full-ui.xcresult`). Those folders are evidence for this item;
+keep them until step 1 below lands, then delete.
+
+## 0. Findings in one table
+
+| # | Finding | Number | Kind |
+|---|---|---|---|
+| F1 | **The test bundle compiles 355 app files (147k of the app's 186k lines) a second time**, as part of one module with the 244k lines of tests: 879 files. In Release both modules are `-O -whole-module-optimization` (project-level setting). | 147k + 244k = 391k lines in one WMO frontend vs the app's 186k | MEASURED (pbxproj `8F45156F…` Sources phase; `swiftc -module-name PaintSoftwareUITests -O -whole-module-optimization` in `simA/build-release.log`) |
+| F2 | The 7.7 GiB Release compile is most likely **the test bundle's**, not the app's (twice the lines, same mode); the two are independent targets and can compile at once. | Release build-for-testing 25 min (08:17→08:43) | build time MEASURED (`simA/chain.out`); which frontend INFERRED — confirm with one `ps -axo rss,command \| grep -- '-module-name'` during a Release build |
+| F3 | **UI tests are 10 % of the tests and 96 % of the time.** | 680 UI tests = 31,439 s of 32,916 test-seconds; full suite 7,080 tests, 2 h 25 min wall on 4 clones; 7 h 57 min on the iPad (1 runner) | MEASURED (simA/full-release, ship-02673d13/full-ui) |
+| F4 | **Every UI test pays a cold launch + New Canvas (~8 s) before its first action**, and every `waitForExistence` on an element already there costs ~1.1 s. | ~723 launches × ~8 s ≈ 5,800 s ≈ 18 % of UI time; median UI test 34 s | launch MEASURED on two tests' activity logs (0.55→8.7 s, 0.05→8.2 s); 723 static count; total INFERRED |
+| F5 | **Logic tests live in a UI-test bundle.** Each test case pays a ~0.053 s floor, the iPad needs UI automation (Touch ID) even for logic runs, and `RunnerInFront` exists only to work around it. | Release fast tier: 6,301 tests, floor 0.053 s × 6,301 = 336 s of 805 s (42 %) | MEASURED (simA/fast-release: min 0.053, median 0.066 s) |
+| F6 | **The Debug fast tier is dominated by five CPU-reference oracles at `-Onone`.** | 5 tests = 794 s of 2,487 s (32 %); 10 classes = 64 %. Release: same five ≈ 75 s | MEASURED (simA/fast-debug, fast-release) |
+| F7 | **Timed classes run inside the 4-clone full suite**, against TESTING.md's own rule, and the ship gate runs FirstFive and the sweep again on their own. | FirstFive 973 s, InteractionHitch 801, ToolLatency 600, UndoAtRest 581, LiquifyCadence 334, HideScene 223 = 3,512 s (11 % of UI time) | MEASURED (simA) |
+| F8 | **Benches are compiled into every build and skipped in every run.** | 24 files, 99 tests, 8.6k lines; 81 of 99 skipped (opt-in env var) | MEASURED |
+| F9 | **The brief's "112 files read the Mac's repo" is wrong in scale**: 112 files contain `#filePath`, but ~105 only as XCTFail's `file:` default (harmless on a device). **Six logic classes read the repo** (77 tests): source-text scans and one evidence file. | iPad logic reds: 23, of which 17 are those six classes; the other 6 are real device findings (FrameBakeStore 3, package layout/rename 4 … see §4) | MEASURED (grep; ship-02673d13 failures) |
+| F10 | Textual duplication is low: 16 test names in two or more files, 2 identical bodies. The bloat is **structural** (F1–F8), not copy-paste. Semantic overlap (a UI test re-proving a logic test) needs coverage data (§2.3). | 16 / 7,089 | MEASURED |
+| F11 | TESTING.md's "dedicated simulator" `75C8B97E… eraser-mutex-test` **no longer exists**; its commands are stale. | 16 devices in the default set, none of that UDID | MEASURED (`simctl list`) |
+
+## 1. Inventory (static, 52438f35)
+
+One test target, `PaintSoftwareUITests` (a UI-test bundle, bundle id `Starg.PaintSoftwareUITests`, target app
+`Starg.PaintSoftware.tests` via `APP_BUNDLE_IDENTIFIER`). No unit-test target. App: 437 Swift files, 185.6k lines.
+
+| Kind (by file name, = tier selector) | Files | `func test` | Lines | In fast tier | Sim full-run seconds | Mean s/test |
+|---|---:|---:|---:|---|---:|---:|
+| Logic `*LogicTests` | 320 | 5,954 | 172.1k | yes | 1,248 | 0.21 |
+| Characterization `*CharacterizationTests` | 9 | 296 | 6.5k | yes | 31 | 0.10 |
+| Perf `PerfBaselineTests` | 1 | 59 | 5.8k | yes | 144 | 2.45 |
+| Bench `*Bench` (opt-in) | 24 | 99 | 8.6k | no (full only; 81 skip) | 54 | — |
+| UI `*UITests` | 152 files / 167 classes | 680 | 44.4k | no | **31,439** | **46.2** |
+| Helpers (no tests) | 13 | 0 | 7.0k | — | — | — |
+| `RunnerInFront` | 1 | 1 | 55 | — | — | — |
+| **Total** | **520** | **7,089** | **244.3k** | 6,309 | 32,916 | |
+
+Helpers: `PaintUITestCase` 2,691 lines (shared UI base), `BrushTipGenerator` 1,015, `BrushCandidates` 974,
+`CanvasManagerTestSupport` 714, `InbetweenSceneFixtures` 385, `ToolSceneUITestCase` 348, `FakeLaptopStreamer` 265,
+`StreamUITestCase` 142, five more under 150.
+
+Largest classes — logic: LassoMove 141 tests, ShapeDetector 78, TimelineGraphBand 74, BrushEngine 70, FrameBaker 70.
+UI by seconds: TransformLayerModes 1,394 s (12 tests), FirstFive 973 (1), StreamPlacement 820 (12), InteractionHitch
+801 (5), FillMend 694 (7). **53 UI classes hold a single test** (each still a clone-scheduling unit with its own launch).
+**Six UI files hold 2–5 classes** (Layer, Fill, TimelineAndUndo, ToolsAndSelection, VectorEraser, VectorShapeAndRecovery)
+— TESTING.md's "class name ≠ file name" trap; GraphEditorUITests.swift holds three.
+
+UI time is the cost centre; logic time is small but compile-heavy (F1). Debug fast tier 42 min wall on the loaded Mac
+(2,526 s), Release 14 min (853 s) — MEASURED simA, not the "~14 / ~8 min, ~4,800 tests" TESTING.md still says.
+
+## 2. Bloat
+
+### 2.1 Where the full suite's time goes (simulator, 4 clones, MEASURED unless marked)
+
+| Bucket | Seconds | Share | What removes it |
+|---|---:|---:|---|
+| Cold launch + gallery + New Canvas per UI test | ~5,800 (INFERRED: 723 × ~8 s) | 18 % | Launch once per class, reset the document in-app between tests (a `-uiTestNewDocument` hook behind the test bundle id, §4) |
+| `waitForExistence` on present elements (~1.1 s each) | unknown, likely large | — | Assert with one snapshot (`exists` after one wait), not one wait per element. Count with `grep -c waitForExistence` per test; sample the activity logs to confirm |
+| Timed classes inside the parallel suite (F7) | 3,512 | 11 % | Move to a `Timed` test plan run alone (they are run alone in the gate anyway) |
+| The other ~640 UI tests' real work | ~22,000 | 67 % | Coverage review (2.3) and per-class launch (above) |
+| Logic + char + perf + bench | 1,477 | 4.5 % | Move to a unit-test bundle (F5) |
+
+### 2.2 Specific items
+
+| Item | Count | Evidence | Proposal |
+|---|---:|---|---|
+| Benches compiled, skipped | 99 tests / 8.6k lines | 81 skipped in both full runs | Own scheme/test plan `Benches`; not built for the fast tier or the gate |
+| Five CPU-reference oracles at `-Onone` | 794 s Debug | `LiquifyLogicTests.testTheTiledLift…` 230 s; `LiquifyGrab…testMapsMatch…` 155; `Engine3DMetalRenderer…Mannequin…CPUReference` 118; `LiquifyGrab…testGPUMapAgrees…` 101; `HandFit…TwoHundredRandomHands` 100 | Mark as Release-only (`#if DEBUG throw XCTSkip`) or shrink the sweep (sample tiles/modes; 200 → 20 hands with a fixed seed). Keep exhaustive form in Release |
+| Source-text scans as XCTests | 6 classes, 77 tests | CanvasGeometry (21), CanvasLayerFilter (5), CanvasPresentation (6), CanvasTouchCore (36, reads `docs/bug-evidence/*.jsonl`), Engine3DSeam (2), ScribbleRefusal (7) | Text scans become `tools/check-*.py` (like the existing seam checks: no simulator, seconds); evidence files become bundle resources |
+| 1-test UI classes | 53 | static | Fold by area into their siblings when the per-class launch lands (launch amortised over the class) |
+| Multi-class UI files | 6 files / 23 classes | static | One class per file (TESTING.md rule) — removes the `-only-testing` trap |
+| Identical tests | 2 pairs | `testFullyTransparentPixelsStayTransparentBlack`, `testBrush` | Delete one of each after a coverage check |
+| Same-name tests over sibling types | 14 | Video/Stream element, Glare/LensBlur/CRT effects | Fine as is (same contract, different type); a shared parameterised helper would cut lines, not time |
+
+### 2.3 Re-verification across tiers — how to find it safely (not done: needs a build)
+
+No textual signal finds a UI test that only re-proves a logic test. Method (one Debug build with
+`-enableCodeCoverage YES`, run per class in the night slot):
+1. Per UI test, the app lines it covers; per logic class, the same.
+2. Candidate = a UI test whose covered **non-View** lines are a subset of the logic tier's, and whose asserts read no
+   pixel, no accessibility value of a drawn element and no timing (AGENTS.md "drive it": the UI half must prove what
+   is drawn). Those stay.
+3. Before deleting a candidate, **mutation check**: for each of its asserts, break the line it guards (the
+   assertion's operand source) and show another test goes red. Record the mutation and the red test in the PR.
+Expected yield INFERRED 5–15 % of UI tests; no number until the coverage run.
+
+## 3. Simulators, tools, compile
+
+### 3.1 Simulators (MEASURED Dec 9 ~15:20)
+
+| Set | Devices | Disk | Made by |
+|---|---:|---:|---|
+| Xcode's stock devices | 10 | 17 MiB each (iPad Air 11" 1.5 GiB: used once) | Xcode install |
+| Worker devices (`a5-dec7`, `batch11-fast`, `dec8-shiprehearsal`, `dec9-shipgate`, `dec9-v5`) | 5 | 2.2–2.8 GiB each, 12.4 GiB | per-worker `simctl create` (TESTING.md) |
+| Clones (`XCTestDevices`) | 0 now | 0 | full-suite runs (4 per run), deleted after |
+| `CoreSimulator/Devices` total | 16 | **14 GiB** | |
+
+Plus worktree `build/` folders: 11 of them, **22.6 GiB** (0–5 GiB each; each worktree has its own DerivedData, so
+every worker starts with a cold 25-min Release / ~5-min Debug build). `~/PaintWork` 31 GiB; disk free 45 GiB.
+A fresh simulator's first boot spikes the load (daemons indexing; simlock already disables media analysis).
+
+**Proposal:** a fixed pool of **two** named simulators (`paint-sim-1`, `paint-sim-2`, = simlock's slots), created once,
+handed out by simlock with the slot, erased (not deleted) between owners; no per-worker `create`. The first-boot cost
+is paid once, not per worker, and disk stays ~5 GiB. Delete the 10 stock devices (0.2 GiB, but noise in every list).
+
+### 3.2 Tools and their overlaps
+
+| Tool | Lines | Does | Overlaps with |
+|---|---:|---|---|
+| `tools/simlock.sh` | 201 | sim slot; heavy-job cap; timed-run exclusivity; media-analysis off; shutdown at end | capacity guard (load), sim-reaper (shutdown), pm-watch (media fix) |
+| `tools/buildlock.sh` | 15 | Release / Debug build slots | simlock's heavy cap (same counter) |
+| `tools/sim-reaper.sh` | 112 | shut idle sims | simlock's end-of-run shutdown |
+| `tools/playcheck.sh` | 53 | erase + boot + footprint sampler + PlaycheckGate | its class also runs in the full suite (skipped there) |
+| `tools/ipad-test.sh` | 238 | iPad build + run + owner-app guard + Touch-ID retry | — |
+| `tools/ship-gate.sh` + `ship-evidence.sh` + `install-ipad.sh` | 376 | judge evidence; refuse install | — |
+| `.claude/hooks/worker-capacity-guard.sh`, `pm-watch.py` (outside repo) | — | refuse a worker / alert on load | simlock heavy cap, reaper |
+
+Three places measure "is the Mac too busy" (capacity guard, simlock heavy cap, pm-watch). **Proposal:** one
+`tools/machine.sh` read (booted sims, builds, memory level, idle %, swap) that all three call, so a threshold changes
+in one place. Folding sim-reaper into simlock is possible once sims are a fixed pool (an unowned pool sim is shut down
+when its slot is released, nothing else is booted).
+
+### 3.3 The compile: would modules help? (INFERRED from line counts; MEASURED counts)
+
+| Folder | Files | Lines | In the test bundle's copy |
+|---|---:|---:|---|
+| Engine (+ Audio, Deform, Inbetween, Media, Scheduling, ScreenStream, Tiles, Warp) | 144 | 63.6k | nearly all |
+| Engine3D | 21 | 3.2k | all |
+| Models (+ Film) | 113 | 53.1k | all |
+| Services, Utilities, Platform | 29 | 9.4k | most |
+| Debug | 19 | 7.2k | 4.7k |
+| Views (+ Canvas) | 102 | 47.6k | 29 files, 10.4k |
+
+The test bundle's 355-file subset **already compiles without the app's App/ContentView and 73 of 102 view files** —
+the boundary exists in practice. 42 of the 172 Engine and Engine3D files import SwiftUI/UIKit.
+
+| Option | Compile memory | Build time | Risk |
+|---|---|---|---|
+| A. **`PaintCore` framework = today's 355-file subset**; app and tests import it | INFERRED: Release peak ≈ the larger of core (147k) and tests (244k, no `-O` WMO needed) — the 391k single frontend disappears | test build stops recompiling 147k lines; app-only edit rebuilds 38k | Access control: core symbols the app/tests use must become `public` (large mechanical diff); `@testable` needs `ENABLE_TESTABILITY` in the test config only |
+| B. A + split core into `PaintEngine` (Engine+3D, ~67k) and `PaintModel` (Models+Services, ~63k) | INFERRED: largest WMO frontend ~70k lines, roughly a third of today's | parallel module compiles | Engine files that import SwiftUI/UIKit (42) need the platform seam AGENTS.md already asks for |
+| C. No split: test target Release → incremental `-O` (not WMO) | INFERRED: the 391k frontend becomes batch jobs of a few GiB | similar or faster on 8 cores | Smallest change (one build setting). Note: the Release fast tier already tests a **second copy** of the app code, not the shipped binary, so WMO there buys no fidelity |
+
+Recommended order: **C first** (one setting, measured by peak RSS and build time), then **A**, then **B** where the
+seam is clean. A also fixes F5: logic tests move to a plain **unit-test target** (`PaintCoreTests`) — no UI
+automation, no per-test UI-bundle floor, no Touch ID on the iPad, no `RunnerInFront`.
+
+## 4. The device problem — scope and risk (no code)
+
+| Blocker | Scope | Fix shape | Risk |
+|---|---|---|---|
+| Logic tests need UI automation (F5) | all 6,309 fast-tier tests | Unit-test target (3.3 A); runs on the iPad with no Touch ID | Low once A exists |
+| Repo reads (F9) | 6 classes, 77 tests (17 iPad reds + 7 skips) | Source scans → `tools/check-*.py` on the Mac; `docs/bug-evidence/canvas-touches-*.jsonl` → a bundle resource | Low |
+| Test hooks are simulator-only (`ProjectBackupManager.isSimulator`, `UITestSeeds`, `-resetGallery`, `-simulateProjectCorruption`; 56 launch flags in 12 app files) | most UI tests | Gate on **bundle id = `Starg.PaintSoftware.tests`** (compile-time from `APP_BUNDLE_IDENTIFIER`, like `isSimulator` is today) instead of the simulator. His app `Starg.PaintSoftware` never honours them; the test app has its own container, so a reset reaches only test data | Medium: must be proven his build refuses every hook — a logic test that reads the shipped Info.plist's id plus a Release check that the hook code is compiled out when the id is his |
+| Photos library is shared | 3 tests (skipped in the iPad run) | Keep them simulator-only | — |
+| Orientation: `PaintUITestCase.setUp` forces portrait; he holds landscape 1080×810 | every UI test; 75 files mention landscape | A per-run default (`PAINT_TEST_ORIENTATION`), portrait on the 13" sim, landscape on the iPad; tests that assert a portrait-only layout name it | Medium: layout asserts written for portrait go red in landscape — that is real coverage he wants, but a wave of reds at first |
+| Real device findings already in the iPad run | 6 logic reds (FrameBakeStore 3, ProjectPackageLayout 2, ProjectPackageRename 2, FrameExport 1, ProjectLocation 1, Scene3DLayer 1 — some are CanvasGeometry's device budget) + 119 UI reds in 69 classes | Triage to BUGS.md, not part of the overhaul | — |
+
+## 5. Plan
+
+Each step is one worker, lands on its own, and is proven before the next. Savings are per full run unless marked.
+
+| # | Step | Expected saving | Risk | What proves it safe | Owner? |
+|---|---|---|---|---|---|
+| 1 | **Test target Release → incremental `-O`** (3.3 C); confirm which frontend was 7.7 GiB first | INFERRED: peak compile 7.7 → ~3 GiB; two Release builds can coexist | Low | Peak RSS sampled during the build, before/after; Release fast tier same count, same reds | no |
+| 2 | **Test plans instead of filename selectors**: `Fast` (logic+char+perf), `UI` (no timed classes), `Timed` (FirstFive, ToolLatency, HideScene, UndoAtRest, InteractionHitch, LiquifyCadence, EffectSwitchSettle, PlaycheckGate — run alone), `Benches` (opt-in). One class per file; TESTING.md's commands updated (and the dead UDID, F11) | 3,512 s of clone time out of the parallel run; 99 bench tests out of every run; no more lost selectors | Low | Each plan's xcresult count = static count of its files; the union = today's 7,089 | **yes (Q1)** — FirstFive/sweep leave the full suite |
+| 3 | **Fixed simulator pool of two** handed out by simlock; reaper folded in; one `machine.sh` load read | ~10 GiB disk; no first-boot spikes per worker | Low-medium (shared state between owners: erase on hand-over) | A week of runs with no `simctl create`; no mystery reds attributable to the pool | no |
+| 4 | **Debug oracles shrink** (F6) — exhaustive form Release-only | ~700 s of the Debug fast tier (~28 %) | Low | Mutation: break each oracle's subject once; the Debug and Release forms both go red | no |
+| 5 | **Source scans → `tools/check-*.py`**, evidence → bundle resource (F9) | 77 tests off the bundle; iPad 17 reds + 7 skips gone | Low | Each scan's check run against a mutated source goes red | no |
+| 6 | **Launch once per UI class** (`-uiTestNewDocument` in-app reset between tests) + one-snapshot asserts | INFERRED: ~5,000 s (~1.4 h serial, ~20 min wall on 4 clones) | **Medium**: tests start to share a process — a leak between tests becomes possible (TESTING.md). Cold-start reachability tests (AGENTS.md bar 2) keep their own launch | Run each class serial twice, in order and reversed; any order-dependent red is a leak to fix, not to accept | **yes (Q2)** |
+| 7 | **`PaintCore` framework + `PaintCoreTests` unit-test target** (3.3 A) | Test build no longer recompiles 147k lines; per-test floor 0.053 s → INFERRED ~1 ms (~330 s of the Release fast tier); logic runs on the iPad without Touch ID | Medium-high (big mechanical diff: `public` access) | Same test count before/after; app binary diff limited to symbol visibility; playcheck + full suite green | no |
+| 8 | **Device-safe hooks** gated on the test bundle id; orientation per run (§4) | The full bundle can run on the iPad with hooks and in his orientation | **High** if wrong (his library) | A logic test + Release check that `Starg.PaintSoftware` honours no hook; ipad-test's owner-app version guard; first run on a spare folder only | **yes (Q3)** |
+| 9 | **Coverage review of UI tests** (2.3), deleting only mutation-proven duplicates | INFERRED 5–15 % of UI tests | Medium | Per deleted test: each assert's mutation shown red elsewhere, listed in the PR | **yes (Q4)** |
+| 10 | Split `PaintCore` into `PaintEngine` / `PaintModel` (3.3 B) | INFERRED largest compile a third of today's | Medium | As step 7 | no |
+
+Steps 1–5 are independent and cheap; 6 and 7 are the big wins; 8–10 build on 7.
+
+## 6. Questions for the owner
+
+**Q1 — Should your first-five-minutes test and the timed sweep stop running inside the big all-tests run?**
+Today they run twice: once squeezed in with four copies of the app at once (where their timings mean little), and
+again on their own for the ship check. Removing them from the big run saves about an hour of simulator time per run.
+- (a) Run them only on their own, where the timing counts *(recommended)*
+- (b) Keep them in both places
+- (c) Keep them in both, but don't judge their timing inside the big run
+
+**Q2 — May most screen tests open the app once and reuse it, instead of restarting the app for every test?**
+A restart costs ~8 s and happens ~720 times a run (about 1.5 hours of simulator time). The risk: one test can leave
+something behind for the next; tests that check "from a fresh start, can the artist reach X" keep their own restart.
+- (a) Yes, with the fresh-start tests kept and every class run in two orders to catch leftovers *(recommended)*
+- (b) Only for the fastest areas first (menus, panels), then decide
+- (c) No, keep restarting for every test
+
+**Q3 — Should the whole test bundle be able to run on your iPad, using a separate test copy of the app?**
+The test copy (`Starg.PaintSoftware.tests`) has its own gallery and settings; your app would never obey a test command.
+It would also let tests run the way you hold the iPad (landscape), which will at first turn up a batch of layout reds.
+- (a) Yes, test copy only, landscape on the iPad *(recommended)*
+- (b) Yes, but keep the iPad to logic tests and the ship-gate classes
+- (c) No, keep full runs on the simulator only
+
+**Q4 — When a screen test only re-checks something a fast test already proves, may it be deleted?**
+Only after showing, for each of its checks, that breaking the code still turns another test red.
+- (a) Yes, with that proof listed per deleted test *(recommended)*
+- (b) Yes, but only for tests that check no picture and no timing
+- (c) No, keep every screen test

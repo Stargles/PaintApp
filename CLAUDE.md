@@ -91,6 +91,7 @@ Specs under [docs/](docs/) — read a spec's rulings rather than re-deriving the
 appending status:
 
 - [MEMORY_AUDIT.md](docs/MEMORY_AUDIT.md) — TODO 10: every memory consumer, its bound, spill path and fix shape (Dec 9, static).
+- [TEST_OVERHAUL.md](docs/TEST_OVERHAUL.md) — the test/simulator overhaul: inventory, where the time and compile memory go, the ten-step plan and four owner questions (Dec 9, audit).
 - [RENDER.md](docs/RENDER.md) — background baker, on-disk frame store, export (sixteen rulings in §2;
   the knob is the truth, §2.12: a frame that doesn't fit the budget is composited in strips at full size,
   §3.8, `Engine/StripedComposite.swift`, never smaller). **Trap (§3.8): `PixelOps.RasterizeKey`, `MaskResolver.CacheKey` and

@@ -54,6 +54,7 @@ build and the pre-scheduler base, pictures compared).
   MEASURED Dec 9 03:05: **one Release compile is a single swift-frontend at 7.7 GiB** (whole-module optimisation of one
   app module), so two Release builds cannot share this 16 GiB Mac and each takes 25–40 min. Part of the overhaul: split the
   engine/model code into its own module(s) so a build compiles what changed and no single compile needs 7 GiB.
+  **Audit and plan: [docs/TEST_OVERHAUL.md](docs/TEST_OVERHAUL.md)** (Dec 9) — ten steps, four owner questions (§6).
 - **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
   version of the app, and be met with regressions and bugs in the first 5 minuites … When you ship, you will have complete
   confidence that every single thing in the app is working as it should without some critical oversight from your part.
