@@ -10,6 +10,24 @@ comments still cite.
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then
 loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). **Fixed:** the reaper counts a simulator
 named by a waiting `simlock.sh` or by the sampler as in use.
+## After typing a size in New Canvas on the iPad, the first tap on Create does nothing — December8 (owner-visible; not fixed)
+MEASURED (the owner's iPad, Release 0b5cd41e's harness run; screen recording of FirstFive run 3): a size field raises
+iPadOS's **floating** number pad over the sheet, and the first tap outside it only puts the pad away. With both fields
+reading 5000 the tap on Create was spent so: the sheet stayed and nothing said why. The same tap on the Height field right
+after typing the Width only dismissed the pad (focus stayed on Width). A simulator (hardware keyboard) never shows it. The
+harness puts the pad away first (`PaintUITestCase.setField`/`openNewCanvas`, f3ea5f45, a87e3172); the artist still meets
+it. Next (needs a ruling): the sheet could put the pad away itself when a size is complete, or Create could act on the tap
+that dismisses the pad.
+
+## On the iPad, turning the HSV grade off takes 3.3–3.7 s to show the right picture — December9 (speed item; not a regression by the gate's rule)
+MEASURED (`HideSceneUITests` on the owner's iPad, Release, the ship bar of 9b68c93d, Dec 9): `effect-off` shows the
+correct picture 3.69 s (main-1) and 3.32 s (main-2) after the tap; `hide-grade` 4.43 / 4.52 s, `effect-on-undo` 3.13 /
+3.00 s, `reorder` 4.72 / 9.52 s. 5e5bf15a never reaches the correct picture on `effect-off` (`wrong` in both pairs:
+1.33 / 1.49 s to a picture with a wrong reading first), so by the orchestrator's ruling 2 (docs/DEVICE.md "The ship
+gate") the base row counts as never correct and the gate passes it. Evidence `~/PaintWork/ship-9b68c93d/sweep/`,
+`~/PaintWork/ship-a859fd7e/sweep/`. Next: why turning the grade off on a 5000² vector stack needs ~3.5 s on the iPad 9
+(PERFORMANCE §39.3's per-strip grade), and why `reorder` varied 4.7 → 9.5 s between the two main runs.
+
 ## Held stroke cut by the eraser: the rest of the stroke leaves the screen until the next picture — December8 (regression from f87bb2c3; **fixed** on `tmp/dec8-eraserfix`)
 Found by the pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #1). A stroke cut by the eraser in Cut (a new document's
 mode) or Erase before its picture lands: `UnlandedInk.inDocument` hid the stroke's held picture once its ids left the
@@ -20,6 +38,18 @@ held picture's ink to the ids that replaced it in one step (`heirs`), read by `i
 arrives) still hides it at once. Tests: `UnlandedInkLogicTests.testAHeldStrokeCutIntoPiecesStaysDrawnUntilABaseLands`,
 `StrokeUndoSceneUITests.testAStrokeErasedBeforeItsPictureLandsKeepsItsUncutInkOnScreen`, PlaycheckGate's "stroke cut while
 held" step.
+
+## Release: a stroke the eraser cut leaves the screen for ~300 ms, about one time in eight — December9 (ship blocker, open)
+MEASURED (own iPad 9 simulator, Release, `tmp/dec9-shipfix` 07ee92bd): the test above red 1 of 7 and 1 of 8 runs (Erase
+mode); Debug green 4 of 4. The ink probe's series for the stroke's middle — which the eraser never touches — read paper
+(255) from 2069 to 2350 ms after the stroke's lift, ink (0–7) before and after: ~15 frames with no ink. Screenshots never
+saw it (they sample the stroke's outer points). The stroke takes the replacement path, whose held pictures carry no ink ids
+and are always shown, so it is not `inDocument`. Suspects: a base or `unlandedInk.retire(upTo:)` (StrokeCanvasView ~1837)
+landing at ~2 s with a picture that lacks the stroke, or the "held on landing" path (`installedInkRevision` guard ~1750).
+Earlier reds of this test (3 of 3 in Release at 02673d13) were mostly the probe watching the eraser's own stroke (its
+middle lies on the ink it cuts) — fixed in 07ee92bd: the probe watches brush strokes only. Repro:
+`-only-testing:PaintSoftwareUITests/StrokeUndoSceneUITests/testAStrokeErasedBeforeItsPictureLandsKeepsItsUncutInkOnScreen
+-test-iterations 8`, Release. Evidence `~/PaintWork/dec8-shiprehearsal-evidence/triage7*`, `triage9*`.
 
 ## Minor, from the Dec 8 pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #2–#4) — December8 (status unverified)
 - **A cancelled or refused live-pair repair falls through to a whole-frame composite** (`LivePairRepair.picture(ofBand:)`,
@@ -113,6 +143,8 @@ MEASURED: red (answer `timedOut` after 20 s, Scene3DLayerLogicTests.swift:360) i
 and on main's code (d2d58930: the fast-tier classes up to this one, Release); the class alone at the batch tip is 17/17
 green, and so is it beside every logic class batch 6 changed. A leak from an earlier class (a parked or outranked job, a
 shared picture table) — pre-existing, not batch 6's. Next: bisect the preceding classes (alphabetical order) on main.
+Dec 9 (02673d13, own iPad 9 simulator): red again in both serial fast tiers, Debug and Release; green alone and in the
+parallel full suite. A known red for the ship gate's (e) until the leak is found.
 
 ## FirstFiveMinutesUITests: one Undo tap lost or late, the rest of the run reads odd — December8 (flake, not reproduced)
 Batch 6 Debug run 1: `eraser-cut-undo` never showed the stroke back in 30 s, and the next Undo (`pen-undo-again`) brought
@@ -307,9 +339,12 @@ over budget when nothing evictable is left: the manager does not yet spill a hel
 ## Red on main: `CanvasPresentationLogicTests.testNoSystemMenuIsDeclaredOverTheCanvas` — Dec 7
 Fails on `Scene3DBar.swift:85`'s `Menu` (found by the Liquify worker, from origin/main, not its branch). Batch 6 fixes it or the 3D owner does. The test, not the menu, may be what is wrong: read the test's rule first.
 
-## "Timed out while enabling automation mode" on an iPad that was not locked — December3
-Twice, Mac load 96–163; `devicectl` launches worked before and after. DEVICE.md reads the message as the lock screen.
-Cause unknown (load, or a prompt on the iPad).
+## "Timed out while enabling automation mode" on an iPad that was not locked — December3 (cause found Dec 9)
+Cause: iOS asks for the owner's Touch ID to enable UI automation, about once a day, and the prompt sat unanswered because
+nobody told him (Dec 8 20:07 and 22:19, Dec 9 00:26 — the ship rehearsal's three timeouts; owner, Dec 9: *"I was not able
+to fingerprint the ipad because you never told me"*). Not the lock screen and not load. Counter: `tools/ipad-test.sh` waits
+and retries every 2 min for up to 12 h; pm-watch writes a TOUCHID alert and a Mac notification once per lapse, and the
+orchestrator pushes the sentence to his phone (AGENTS.md, docs/TESTING.md "On the iPad").
 
 ## `LassoFillLogicTests`' empty-fill test only passes when its siblings run first (2026-09-10) (status unverified)
 `testAnEmptyLassoFillShowsTheFenceAndTheCollarBesideTheSentence` fails alone (`lassoFillDiagnostic` nil), passes in the
