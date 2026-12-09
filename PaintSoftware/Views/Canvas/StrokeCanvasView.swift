@@ -411,9 +411,15 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// (`unlandedInk`) still show, in their own colour, as on any layer — the owner's Dec 3 ruling:
     /// *"when you draw the stroke it appears in its original color, then when it bakes it bakes to the
     /// hsv"*. No base lands to retire the held ink: a live pair whose picture holds this layer's leaf retires
-    /// what it contains when it goes up (`pictureLanded`), and the rest stays until the composite takes the host
-    /// over (`hostBlankingChanged`), the same edge a normal host drops it on. Ink an Undo took out of the document
-    /// is not drawn meanwhile (`UnlandedInk.inDocument`) — the owner's Dec 7 stroke stayed up 1.2 s after its Undo.
+    /// what it contains when it goes up (`pictureLanded`), and only that — **not the composite taking the host
+    /// over** (`hostBlankingChanged`). A normal host comes back from a blanking to its own base, rendered from the
+    /// document; this one comes back to the live pair, which a stroke's lift does not remake (`UnlandedInk
+    /// .isTheWholeChange`: the held ink is that change). Dropped at the blanking, the stroke was in neither when a
+    /// touch-down un-blanked the host before the pair remade at rest landed — off the screen for ~0.3 s (Dec 9,
+    /// `StrokeUndoSceneUITests`' eraser test, 1 in 2–8 Release runs: the bake landed 2.0 s after the lift, the eraser
+    /// touched down 85 ms later). Blanked, the host's held ink is masked with it; the pair remade at rest retires it.
+    /// Ink an Undo took out of the document is not drawn meanwhile (`UnlandedInk.inDocument`) — the owner's Dec 7
+    /// stroke stayed up 1.2 s after its Undo.
     var inkIsOnlyAMask = false {
         didSet {
             guard inkIsOnlyAMask != oldValue else { return }
@@ -459,12 +465,8 @@ final class StrokeCanvasView: CanvasPlaneView {
             removeStreamSurfaces()
             takeDownHeldEdit(landing: false)
             showHeldDerivation(nil)
-            // A mask's held ink has no base to retire it: the composite taking the host over is the
-            // picture that grades with it (`inkIsOnlyAMask`).
-            if inkIsOnlyAMask {
-                dropUnlandedInk("graded by the composite")
-                showOverlays(scratch)
-            }
+            // A mask's held ink stays (`inkIsOnlyAMask`): the host comes back to the live pair, not to a base
+            // of its own, and the pair it comes back to may be older than the ink.
         } else {
             refreshDisplayIfStale()
         }
@@ -1248,7 +1250,6 @@ final class StrokeCanvasView: CanvasPlaneView {
         // grade (`inkIsOnlyAMask`, TODO (17)); only the previews show, and nothing is rasterized.
         if inkIsOnlyAMask {
             pendingVectorRender = nil
-            if hostIsBlanked { dropUnlandedInk("graded by the composite") }
             showOverlays(plan.showsScratchLayer ? scratch : nil)
             return true
         }
