@@ -129,17 +129,16 @@ final class VectorElementsDeltaLogicTests: XCTestCase {
     }
 
     /// TODO 16's closing figure: the largest single delta, over a 4,000-stroke cel of 60-sample strokes.
-    /// MEASURED 2026-12-03: an erase that splits one stroke is 4,896 B; Clear is 8,448,000 B (~8 MiB), which is
-    /// why a delta's elements spill (`ElementStorage`) rather than stay `.never`.
-    func testTheLargestDeltaIsAClearAndItIsOverTheSpillFloor() {
+    /// MEASURED 2026-12-03: an erase that splits one stroke is 4,896 B; Clear is 8,448,000 B (~8 MiB). Both
+    /// spill past the newest steps (`ElementStorage`); a step's size follows the edit, never the cel.
+    func testTheLargestDeltaIsAClearAndAnEraseFollowsTheEdit() {
         let old = (0..<4000).map { VectorElement.stroke(stroke($0, samples: 60)) }
         var erased = old
         erased.remove(at: 2000)
         erased.insert(contentsOf: [.stroke(stroke(5000, samples: 30)), .stroke(stroke(5001, samples: 30))], at: 2000)
         let erase = VectorUndoCost.bytes(from: old, to: erased), clear = VectorUndoCost.bytes(from: old, to: [])
-        XCTAssertLessThan(erase, UndoHistory.spillFloor, "an erase stays in memory")
-        XCTAssertGreaterThan(clear, 1 << 20, "a Clear is the step that must spill")
-        XCTAssertGreaterThanOrEqual(clear, UndoHistory.spillFloor)
+        XCTAssertLessThan(erase, 8 << 10, "an erase costs the strokes it touched")
+        XCTAssertGreaterThan(clear, 1 << 20, "a Clear costs the cel")
     }
 
     func testAnElementRunWrittenToDiskComesBackExactly() throws {
@@ -171,7 +170,7 @@ final class VectorElementsDeltaLogicTests: XCTestCase {
         XCTAssertEqual(storage.diskBytes, 0, "read back, it is memory again")
     }
 
-    /// A step that costs more than the floor, written out past the newest steps and read back by Undo.
+    /// A big step, written out past the newest steps and read back by Undo.
     func testABigStepIsWrittenOutPastTheNewestStepsAndUndoReadsItBack() {
         let budget = MemoryBudget(totalBytes: 1 << 30)
         budget.spiller = { $0() }
@@ -180,7 +179,7 @@ final class VectorElementsDeltaLogicTests: XCTestCase {
         let old = canvas.elements
         let delta = VectorElementsDelta(from: old, to: [])
         let cost = VectorUndoCost.bytes(of: [delta])
-        XCTAssertGreaterThan(cost, UndoHistory.spillFloor, "PREMISE: a step big enough to spill")
+        XCTAssertGreaterThan(cost, 1 << 20, "PREMISE: a Clear-sized step")
         canvas.restoreElements(.redo, of: delta, changedInk: nil)
         history.record(.init(label: .erase, cost: cost, spillables: VectorUndoCost.kept(of: [delta]),
                              undo: { canvas.restoreElements(.undo, of: delta, changedInk: nil) },
