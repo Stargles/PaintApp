@@ -30,7 +30,7 @@ final class LiquifyCadenceUITests: PaintUITestCase {
         let shown: [Int]
         let lift: Int
         let touchDown: Int?
-        /// `cut` (the layer's own picture) or `walk-<why>`.
+        /// `filter` or `cut` (the layer's own picture), or `walk-<why>`.
         let route: String
         init?(_ field: String) {
             let parts = field.split(separator: "/", omittingEmptySubsequences: false)

@@ -637,8 +637,9 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// Static because exactly one gesture is ever in flight, across every layer's stroke view.
     static private(set) var lastVectorGestureTrace = "none,0,0,0,0"
 
-    /// **When the last Liquify stroke's live pictures reached the screen** — `ms,ms,…/lift`, each time in ms after
-    /// touch-down, then the lift's (`none` before any stroke). The `lqshown:` field of `canvas.host`: the live cadence
+    /// **When the last Liquify stroke's live pictures reached the screen** — `ms,ms,…/lift/touchDown:route:advance+image`,
+    /// each time in ms after touch-down, then the lift's, then the first answer's touch-down picture, its route and its
+    /// first tick on the lane (`LiquifyTouchDownClock`; `none` before any stroke). The `lqshown:` field of `canvas.host`: the live cadence
     /// a UI test times (SCHEDULER.md R1 — the picture follows the pen), which no screenshot can see while XCUITest's
     /// drag holds the main thread. Static for the same reason as `lastVectorGestureTrace`.
     static private(set) var lastLiquifyCadence = "none"
@@ -2063,7 +2064,7 @@ final class StrokeCanvasView: CanvasPlaneView {
         canvasManager?.commitLiquify(session)
         Self.lastVectorGestureTrace = "liquify,\(livePreviewFrames),0,0,\(Int(gestureRingDiameter.rounded()))"
         Self.lastLiquifyCadence = liquifyShownMs.map(String.init).joined(separator: ",")
-            + "/\(Int(((CACurrentMediaTime() - liquifyTouchDownAt) * 1000).rounded()))/\(LiquifyTouchDownClock.last):\(LiquifyTouchDownClock.route)"
+            + "/\(Int(((CACurrentMediaTime() - liquifyTouchDownAt) * 1000).rounded()))/\(LiquifyTouchDownClock.last):\(LiquifyTouchDownClock.route):\(LiquifyTouchDownClock.firstTick)"
         updateNibRing(at: nil)
         endGesture(); refreshDisplay(); onStrokeEnded?()
     }

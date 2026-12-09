@@ -361,9 +361,16 @@ extension CanvasManager {
                             }
                         }
                     }
+                    let tickStarted = CACurrentMediaTime(), firstTick = live.ticks == 0
+                    var advanced = tickStarted
                     let ticked = PlaybackTrace.span(.liquifyTick) { () -> CGImage? in
                         guard let dirty = live.advance(), !dirty.isNull else { return nil }
+                        advanced = CACurrentMediaTime()
                         return live.image()
+                    }
+                    if firstTick {
+                        let ms = { (seconds: Double) in Int((seconds * 1000).rounded()) }
+                        LiquifyTouchDownClock.firstTick = "\(ms(advanced - tickStarted))+\(ms(CACurrentMediaTime() - advanced))"
                     }
                     guard let image = ticked, let grant = live.grant else { return {} }
                     let frame = LiquifyFrame(gesture: gesture,
@@ -555,7 +562,14 @@ nonisolated enum LiquifyTouchDownClock {
     nonisolated(unsafe) private static var ms = -1
     nonisolated(unsafe) private static var path = "none"
     static var last: Int { lock.lock(); defer { lock.unlock() }; return ms }
-    static func record(_ value: Int) { lock.lock(); ms = value; if value < 0 { path = "none" }; lock.unlock() }
+    nonisolated(unsafe) private static var tick = "none"
+    static func record(_ value: Int) { lock.lock(); ms = value; if value < 0 { path = "none"; tick = "none" }; lock.unlock() }
+    /// The gesture's first tick on the lane, `advanceMs+imageMs` — the rest of the first live answer after its touch-down
+    /// picture.
+    static var firstTick: String {
+        get { lock.lock(); defer { lock.unlock() }; return tick }
+        set { lock.lock(); tick = newValue; lock.unlock() }
+    }
     /// Which picture the last touch-down drew: `cut` (the layer's own), or `walk-<why>`.
     static var route: String {
         get { lock.lock(); defer { lock.unlock() }; return path }
