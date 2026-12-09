@@ -335,8 +335,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    also TileStore writes irreplaceable tiles past the disk limit with no refusal. (3)–(5) and the disk refusal: workers
    after the weekly reset (Wed Dec 9, 4 pm).
    **Row 5 done (Dec 9, `tmp/dec9-undomem`):** every undo step's elements past the newest five spill whatever their size,
-   into shared page files; the steps' own records (~1.8 KB each, closures that cannot go to disk) are capped at
-   budget/16 (~32k steps on iPad 9), oldest dropped silently like the disk limit. Owner ruling asked: keep that cap, or
+   into shared page files; the steps' own records (~0.8 KB each MEASURED, closures that cannot go to disk) are capped at
+   budget/16 (~56k steps on iPad 9), oldest dropped silently like the disk limit. Owner ruling asked: keep that cap, or
    make stroke steps fully serialisable (no cap, much bigger). TileStore refusal: no production writer yet — goes with
    tile cels.
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
