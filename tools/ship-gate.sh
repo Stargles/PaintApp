@@ -87,7 +87,8 @@ def attachments(name, wanted):
             for a in test.get("attachments", []):
                 label = a.get("suggestedHumanReadableName", "")
                 for tag in wanted:
-                    if label.startswith(tag + ".csv"):
+                    # Xcode files `<tag>.csv` as `<tag>_<n>_<UUID>.csv` (Xcode 26.6, MEASURED Dec 8).
+                    if re.match(re.escape(tag) + r"(_\d+_[0-9A-Fa-f-]+)?\.csv$", label):
                         found[tag] = open(os.path.join(out_dir, a["exportedFileName"])).read()
         return found
     finally:
