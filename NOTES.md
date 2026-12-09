@@ -12,8 +12,13 @@ GREEN; report sha + gate output. Never run install-ipad.sh, never touch Starg.Pa
   `tmp/dec9-shipfix2` before the fix. On top: harness/gate commits, af691306 (= b7f5164c), bdcec868 (= 07ee92bd), BUGS,
   onion ee051025 + 3f4c9ff2 (TODO conflict: kept main's text — undo-depth ruling and onion (b) item stay), 3a6861a8 (gate:
   (a)+(e) on an iPad 9 sim, tools/sim-ship-test.sh, DEVICE/TESTING text), 82d6f5c4 (THE FIX).
-- Fix verification: Release build DerivedData-rel, eraser test ×16 and classes StrokeUndoScene, InkContinuity,
-  EffectInkIsOnlyAMask, UnlandedInk, HSLShift → ~/PaintWork/ship-shipfix-triage/fix-{iter16,classes}.{log,xcresult}.
+- **Fix VERIFIED** (Release, own sim): eraser test ×16 = 16/16 green, ink 0 dips both modes (fix-iter16.*); classes
+  StrokeUndoScene, InkContinuity, EffectInkIsOnlyAMask, UnlandedInk, HSLShift 17/17 = static (fix-classes.*); MUTATION (fix
+  reverted, throwaway commit since reset away) 1/8 red (mut.*). BUGS entry deleted in 3b52b962.
+- **CANDIDATE: app sources of 3b52b962** (= 82d6f5c4's). Named to the orchestrator. Later NOTES/harness commits keep evidence
+  (gate ruling 4). Sim bar chain started detached: ~/PaintWork/ship-shipfix-triage/bar-chain.sh → bar-chain.out
+  (fast-debug, fast-release via tools/sim-ship-test.sh on 9CFD410A, then playcheck Release) — files into ship-<sha8>.
+  known-reds.txt written in ~/PaintWork/ship-3b52b962 (Scene3D order leak).
 - Before the fix (same build + NSLog instrumentation): 4 of 8 red (Cut mode) — run1.log, run1.inkdbg (the trace).
 - Superseded predecessor chain3 (PIDs 24093/16106 chain3.sh, 16107 ipad-test.sh, gate tree) still running: the auto-mode
   classifier REFUSED my kill of those PIDs. It holds /tmp/paintapp-ipadlock — the iPad runs (c)/(d) queue behind it.
@@ -41,9 +46,12 @@ GREEN; report sha + gate output. Never run install-ipad.sh, never touch Starg.Pa
   `simctl spawn <udid> log show --start …`, then shut it down.
 
 ## 5. Open
-- Verify fix: iter16 0 red, classes green; mutation run; then delete BUGS "Release: a stroke the eraser cut leaves the screen"
-  (line ~52) and commit; push tmp/dec9-shipfix (force on own branch is allowed, or new name).
-- Then name the candidate sha to the orchestrator; run the bar (DEVICE.md "The ship gate" as edited in 3a6861a8).
+- Bar left: (a) full-ui on the sim — waits on the orchestrator's landscape answer (`CONFIG=Release SHIP_EVIDENCE=full-ui
+  tools/sim-ship-test.sh 9CFD410A-41B1-4D7D-A377-3E8177947A57 full`, + PAINT_TEST_ORIENTATION=landscape only if they choose
+  (2) AND the suite reads it — it does not yet); (c) firstfive and (d) sweep main-1/base-1/main-2/base-2 on the iPad (DEVICE.md
+  commands; base tree ~/PaintWork/PaintApp-dec7-tools-b5e5, copy this tree's tools/ in untracked); then tools/ship-gate.sh.
+- tools/sim-ship-test.sh is NEW and untested until bar-chain.out shows its first filing — check its meta/xcresult count.
+- The iPad lock: chain3 (gate tree, PIDs above) may still hold it.
 - Scene3DLayerLogicTests.testAnAnswerNeverWaitsOnTheBakesParkedRender: known red for (e) (serial order leak; BUGS line ~145)
   → known-reds.txt in the sha's folder.
 
@@ -53,7 +61,8 @@ GREEN; report sha + gate output. Never run install-ipad.sh, never touch Starg.Pa
 - Memory pressure drops simlock/buildlock caps to 1; Release build ~25 min when queued.
 
 ## 7. Next step
-Read fix-iter16.log / fix-classes.log counts; if green: mutation (revert 82d6f5c4 in a throwaway commit, rebuild, iter8, restore).
+`tail ~/PaintWork/ship-shipfix-triage/bar-chain.out`; check the orchestrator's landscape answer; queue (a) after the chain and
+(c)/(d) on the iPad (one iPad run at a time), then `tools/ship-gate.sh <HEAD>` and report sha + gate output.
 
 ## Owned (delete when the item closes)
 Trees: ~/PaintWork/PaintApp-dec9-shipfix (this), -dec9-shipgate (delete after chain3 ends), -dec7-tools-b5e5 (base graft for the
