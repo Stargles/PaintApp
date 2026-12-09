@@ -38,9 +38,8 @@ build and the pre-scheduler base, pictures compared).
 **Remaining work, in the recommended order** (rewritten Dec 7 ~11 pm; HANDOFF.md has who is running what):
 - **Ship AND build features, in parallel (owner, Dec 9 ~2:45 am, overruling my feature freeze):** *"if you do a feature
   freeze, things are going to crawl even slower because all the features like 16k canvas … will be backlogged … One job at
-  a time on the mac exacerbates that issue even further. Just be a good project manager."* So: 9b68c93d ships this morning
-  with the bar split (iPad: FirstFive + the timed sweep vs 5e5bf15a; Mac: full UI suite in Release + playcheck; fast tiers
-  from batch 8 7c194258, not rerun), while feature work resumes now — the 16k canvas (VIEWPORT_RENDER V3, then V5) first,
+  a time on the mac exacerbates that issue even further. Just be a good project manager."* So: 9b68c93d runs his Dec 8 bar on the
+  iPad (a split — full UI suite and fast tiers on the Mac — needs his explicit yes, asked Dec 9 ~2:50 am), while feature work resumes now — the 16k canvas (VIEWPORT_RENDER V3, then V5) first,
   the O(k) memory audit (item 10) beside it — and scales up when the weekly usage resets (Wed Dec 9, 4 pm): A5, F6,
   reorder, interpolation. Each regression he finds becomes a FirstFive/playcheck step with its fix.
 - **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
