@@ -108,20 +108,36 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertEqual(try bytes(older), expected, "assembled from its tiles, the older version is its own pixels")
     }
 
-    /// A cel handed back an older version (a whole-version Undo) gives up its home: the newer version's tiles read it,
-    /// and a move over the older version's grid would put the next edit's picture under them.
-    func testACelHandedAnOlderVersionLeavesTheNewerVersionsTilesAlone() throws {
+    /// A cleared cel gives up its home: the last version's tiles read it, and moving it to the next edit's picture would
+    /// put that picture under them.
+    func testAClearedCelLeavesItsLastVersionsTilesAlone() throws {
+        let (residency, _) = owner()
+        let raster = try cel(1024, 1024, using: residency)
+        _ = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
+        let last = try XCTUnwrap(raster.versionWithTiles())
+        let expected = try bytes(last)
+        raster.clear()
+        _ = try paint(raster, CGRect(x: 10, y: 10, width: 10, height: 10))
+        XCTAssertTrue(last.giveUpPicture(), "the last version lets its picture go")
+        XCTAssertEqual(try bytes(last), expected, "assembled from its tiles, the last version is its own pixels")
+    }
+
+    /// A version that was given its cells by a reader before the cel settled it (`tileGrid`) is not the home's: the cel
+    /// gives the home up rather than move it over cells that version's edit wrote and never stored.
+    func testAVersionGivenCellsElsewhereLeavesTheOlderVersionsTilesAlone() throws {
         let (residency, _) = owner()
         let raster = try cel(1024, 1024, using: residency)
         _ = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
         let older = try XCTUnwrap(raster.versionWithTiles())
-        _ = try paint(raster, CGRect(x: 600, y: 600, width: 10, height: 10))
-        let newer = try XCTUnwrap(raster.versionWithTiles())
-        let expected = try bytes(newer)
-        raster.reset(toSource: older, strokeCount: 1)
+        let expected = try bytes(older)
+        let hole = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
+            UIColor.black.setFill(); context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+        _ = try raster.erase(patch: hole, at: CGPoint(x: 600, y: 600), opacity: 1).get()
+        XCTAssertNotNil(raster.snapshot()?.tileGrid, "a reader gives the erased version its own cells")
         _ = try paint(raster, CGRect(x: 10, y: 10, width: 10, height: 10))
-        XCTAssertTrue(newer.giveUpPicture(), "the newer version lets its picture go")
-        XCTAssertEqual(try bytes(newer), expected, "assembled from its tiles, the newer version is its own pixels")
+        XCTAssertTrue(older.giveUpPicture(), "the older version lets its picture go")
+        XCTAssertEqual(try bytes(older), expected, "assembled from its tiles, the older version is its own pixels")
     }
 
     // MARK: - Undo and Redo write tiles back
