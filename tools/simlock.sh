@@ -104,18 +104,24 @@ if [ "${SIMLOCK_TIMING:-0}" != 1 ] && [[ " $* " == *"platform=iOS Simulator"* ]]
    && [[ " $* " =~ only-testing:[^\ ]*($TIMED_CLASSES) ]]; then
     SIMLOCK_TIMING=1; echo "simlock: timed class in the run — it gets the Mac to itself" >&2
 fi
+# **Memory decides the second job (Dec 9).** Two builds inside the cap still left the Mac at 2 % idle, 61 % system time,
+# 4.6 GiB swapped and 181 MB free: a Release and a Debug compile together do not fit in 16 GiB beside the simulators. So a
+# second heavy job starts only while the kernel's memory pressure is normal (kern.memorystatus_vm_pressure_level 1), and
+# the starvation bound below never overrides a warn/critical level.
+pressure() { sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1; }
 hw=0
 while [ "$HEAVY_MAX" -gt 0 ]; do
     h=$(heavy_held)
     if [ "${SIMLOCK_TIMING:-0}" = 1 ]; then
         [ "$h" -eq 0 ] && break
     elif ! timing_held; then
-        [ "$h" -lt "$HEAVY_MAX" ] && break
+        [ "$h" -eq 0 ] && break
+        [ "$h" -lt "$HEAVY_MAX" ] && [ "$(pressure)" -le 1 ] && break
     fi
-    if [ "$hw" -ge "$HEAVY_WAIT" ]; then
+    if [ "$hw" -ge "$HEAVY_WAIT" ] && [ "$(pressure)" -le 1 ]; then
         echo "simlock: still $h heavy jobs after ${hw}s; going ahead" >&2; break
     fi
-    [ $((hw % 60)) -eq 0 ] && echo "simlock: $h builds/tests already running (cap $HEAVY_MAX), waiting up to ${HEAVY_WAIT}s" >&2
+    [ $((hw % 60)) -eq 0 ] && echo "simlock: $h builds/tests already running (cap $HEAVY_MAX, memory pressure $(pressure)), waiting" >&2
     sleep 5; hw=$((hw + 5))
 done
 
