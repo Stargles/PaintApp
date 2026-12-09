@@ -97,6 +97,18 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertEqual(moved, [0, 0], "three landings move no tile one by one, whatever the canvas size")
     }
 
+    /// **The tiles an edit replaced are stored off the lift by the app's own runner** (`RasterResidency.storeLater`, an
+    /// answer job) — not left reading the old picture, which would keep it in memory.
+    func testReplacedTilesAreStoredOffTheLiftByTheScheduler() throws {
+        let residency = RasterResidency(budgetBytes: 1 << 32, makeRoom: { _ in true },
+                                        tileBudget: MemoryBudget(totalBytes: 1 << 30))
+        let raster = try cel(1024, 1024, using: residency)
+        let edit = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
+        let replaced = try XCTUnwrap(edit.before.first ?? nil)
+        let stored = expectation(for: NSPredicate { _, _ in replaced.isStored }, evaluatedWith: nil)
+        wait(for: [stored], timeout: 10)
+    }
+
     /// The home's moves leave every older version its own pixels: a cell the newer edits wrote was stored before the move.
     func testAnOlderVersionKeepsItsPixelsAsTheCelsHomeMoves() throws {
         let (residency, _) = owner()
