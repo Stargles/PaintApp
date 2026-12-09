@@ -3481,3 +3481,25 @@ random strokes (4–24 pt, up to 600 pt long), `Frozen.draw` with tiles off and 
   differs by up to two channel steps from the same one drawn whole, so a walked tile's patch is widened by the largest dab
   touching it and by the whole box of a fill touching it; the tile walk is then byte-identical
   (`testATileWalkIsTheWholeWalkByteForByte`).
+
+### 46.1 Release A/B on the timed sweep (2026-12-09)
+
+`HideSceneUITests` (every one-tap stack edit) and `ToolLatencyUITests` (every tool) on `ToolSceneSeed`'s Test1-shaped scene,
+plus FILLBENCH and `LongEditSessionMemoryUITests`. Own iPad 9 simulator, Release, `ONLY_ACTIVE_ARCH=YES`, each run under
+`SIMLOCK_TIMING=1` (the Mac to itself). Interleaved main (52315f02) / V3 / V5 / main / V3 / V5. Idle % at each run's
+start → end: main 87 → 70, 75 → 44; V3 74 → 89, 92 → ?. **MEASURED**, total s (touch to the right picture, settled
+excluded). Two-pair rule as `tools/ship-gate.sh` (slower only when both pairs differ by more than the larger spread and 0.25 s).
+
+| edit | main r1 / r2 | V3 r1 / r2 |
+|---|---|---|
+| hide-grade | 3.68 / 3.48 | **1.19 / 1.20** |
+| effect-off | 4.25 / 4.22 | **0.27 / 0.25** |
+| reorder | 3.63 / 5.49 | **0.60 / 0.89** |
+| hide-layer | 0.88 / 1.16 | 0.86 / 1.18 |
+| opacity-down | 0.56 / 0.56 | 0.55 / 0.89 (one pair only) |
+| every other HIDESCENE edit (11) and every TOOLSCENE step (30) | 0.24–2.69 | within ±0.05 s of main, or faster (eraser-cut 2.41/2.18 → 2.23/2.24, liquify-drag 1.27/1.15 → 1.12/1.16) |
+
+- **No step slower, no wrong picture** on either side. The three wins are the shown cels' pictures coming back from their
+  tiles (R3's cut) instead of a walk when the stack edit invalidates the composite.
+- `LongEditSessionMemoryUITests`: both tests green on both sides; the budget's held bytes end at 35 MiB and peak at 977 MiB
+  on both. Evictions 233 → 470 / 441: V3's tiles written out by R3 are budget evictions, not memory held.
