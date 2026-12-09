@@ -69,7 +69,28 @@ not by messaging workers.
 | V5 | session | `local_834f6fc2-0656-4ecd-af38-71ec54c77637` | paused c398c4a7 + NOTES |
 | 3D A5 | — | — | 2nd successor handed off at 300k (04:27 Dec 8): `tmp/dec7-a5` 68d27ed8, rebased on 79e54c56, NOTES §7 next. Part 1 compiles; its run1 (CanvasTouchOwnerLogicTests rows, 7 red, predicted) in `~/PaintWork/dec7-a5-evidence/a5c/`. Part 2 (gizmo, Pose rings, Mirror) written, not compiled. Main's Scene3DBar Menu red fixed on the branch (c4cf0549). Simulator a5-dec7 130F036F kept for the successor. Next: FRESH worker after the reset; hand-off at ~350–400k (my brief said 300k: wrong). The 46 %/h burn then was every session together, not A5 alone |
 
-**Now (Dec 9, ~3:15 am) — read this first after a compaction.** Running (both Agent-launched, Opus high):
+**Now (Dec 9, ~4:05 pm) — read this first after a compaction.** Weekly reset 4 pm Dec 9 (next Wed); 5-h window low.
+- Running: `local_323ce7ef…` **ship successor** (tmp/dec9-shipfix → candidate `tmp/dec9-shipfix2` = main + onion + menu fix
+  b7f5164c + probe 07ee92bd + eraser-vanish fix; bar per the owner's ruling below, full suite in LANDSCAPE via a new
+  PAINT_TEST_ORIENTATION — I chose landscape-now; it triages test-geometry vs real layout reds). On its green gate I run
+  tools/install-ipad.sh on its sha. `local_97cff290…` **V5** successor (landing regression, tmp/dec9-v5).
+- My **batch 11** (undomem 99d88806) runs in background (scratchpad batch11-fast.sh → ~/PaintWork/batch11-evidence/result):
+  Release done = only the 2 known reds; Debug, 6 undo UI classes, playcheck pending. Green → in ~/PaintWork/PaintApp-dec9-undomem
+  `git rebase origin/main` (TODO.md conflict: keep main's text + its TODO 10 lines), check `git diff --quiet 99d88806 HEAD --
+  PaintSoftware/`, ff-merge, SESSION_LOG line, remove its worktree, delete evidence.
+- Next to start (guard: ≤3 building): **test overhaul** worker — docs/TEST_OVERHAUL.md plan steps 1–8, all approved (Q1–Q4 (a));
+  PAINT_TEST_ORIENTATION comes from the ship worker. Then the **onion (b)** worker (TODO), then 3D A5 / F6 / reorder /
+  interpolation / memory rows 3–4 (MEMORY_AUDIT) — 3–4 at once while the Mac allows.
+- Idle, to archive (archive_session is refused by auto mode for sessions whose folder is the main checkout — tell the
+  owner he can archive them from the sidebar): local_5b6d548a (16k), local_298c625d (old ship), local_40af325d (rehearsal),
+  local_8e152bbe (onion, done), local_e87ecd61 (undomem, done), local_1082982e (test audit, merged d91a1723).
+- New counters today: worker-stop-gate.py + worker-wait.sh (workers wait in the foreground — no turn-end notes);
+  fingerprint-claim-gate.py (I may ask for his fingerprint only while /tmp/paintapp-touchid-told exists — never relay a
+  worker's claim); pm-watch single-instance + persisted told-state; sim-reaper spares a sim a queued simlock run names;
+  weekly no longer gates a start (owner: drain the weekly before its reset, every week; add workers one at a time).
+- My session id for the gates: /tmp/paintapp-orchestrator-session (a new orchestrator appends its own).
+
+**Earlier (Dec 9, ~3:15 am).** Running (both Agent-launched, Opus high):
 - `local_298c625d…` **finishes the iPad bar on 9b68c93d** (successor of the rehearsal `local_40af325d…`, idle, archive it once
   this one reports — its worktree ~/PaintWork/PaintApp-dec8-shiprehearsal is the successor's now). FirstFive GREEN on the iPad;
   sweep main-1 / landscape triage of the 7 rehearsal full-UI reds running; left: base-2, main-2, full UI suite, fast tiers, gate.
