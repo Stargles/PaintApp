@@ -57,7 +57,26 @@ tools/ship-gate.sh <sha>          # one line per missing or red piece; "ship-gat
 A red in (a) or (e) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
 BUGS.md holds; (c) allows none. (d) flags a row slower than 5e5bf15a when both pairs agree beyond max(each side's spread,
 0.25 s); a wrong picture on main passes only if the base shows it in both pairs and known-reds lists it. The evidence
-folder is deleted once the build is superseded. Then install:
+folder is deleted once the build is superseded.
+
+**The orchestrator's rulings on the gate (Dec 9), each enforced by the script:**
+1. *A tool the base refuses is never correct.* 5e5bf15a refuses the sweep's Move on the iPad ("Not enough memory"). The
+   base graft's `ToolLatencyUITests` marks those rows `refused` and goes on, and a stopped run still attaches its rows
+   (`Stopwatch`'s teardown). (d) counts a base `refused` row as never correct, so main cannot be slower on it. A base
+   table missing a row main timed is red: a refusal is a row, not a gap.
+2. *The bar is the touch to the **correct** picture.* A base row whose result is `wrong` or `never` never reached it and
+   counts as never correct, as in rule 1. A main row that is `wrong`, `never` or `refused` is red unless the base shows
+   the same in both pairs and known-reds lists it.
+3. *His Photos are never touched.* `tools/ship-skips.txt` declares the tests that write to or read the Photos library
+   (ToolPanels' frame and video export, the BrushMenu photo tip), each with its reason; `tools/ipad-test.sh` skips them
+   on every iPad run. (a) requires executed = static − declared skips and refuses a run that executed one. Nothing else
+   may be skipped.
+4. *Harness-only commits keep the evidence.* Evidence made on an ancestor of the sha holds when
+   `git diff --quiet <ancestor> <sha> -- PaintSoftware/` shows the app's sources unchanged (first-parent line). The gate
+   reads every such ancestor's `ship-<sha8>/` folder, nearest first, and says which pieces it took from an older sha;
+   the install then uses the new sha. Any app-source change means running everything again.
+
+Then install:
 
 ### The install gate — playcheck (piece (b) of the ship gate)
 

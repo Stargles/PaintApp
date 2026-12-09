@@ -95,14 +95,19 @@ final class ToolLatencyUITests: ToolSceneUITestCase {
             app.buttons["toolbar.moveButton"].tap()
             _ = app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5)
         }
-        let moved = with(rest(), ["blockOld": .white, "blockNew": .red])
-        clock.time("move-drag", moved, only: Self.aboveTheBand) {
-            let grab = canvas.coordinate(withNormalizedOffset: at(0.61, 0.42))
-            grab.press(forDuration: 0.5, thenDragTo: grab.withOffset(CGVector(dx: canvas.frame.width * paper.width * 0.08, dy: 0)),
-                       withVelocity: .slow, thenHoldForDuration: 0.3)
+        // A Move the app refuses for memory (5e5bf15a, the sweep's base, on the iPad) is four `refused` rows; the run goes on.
+        let moveRefused = !app.buttons["moveBar.doneButton"].exists
+            && clock.refusedForMemory(["move-lift", "move-drag", "move-done", "move-undo"])
+        if !moveRefused {
+            let moved = with(rest(), ["blockOld": .white, "blockNew": .red])
+            clock.time("move-drag", moved, only: Self.aboveTheBand) {
+                let grab = canvas.coordinate(withNormalizedOffset: at(0.61, 0.42))
+                grab.press(forDuration: 0.5, thenDragTo: grab.withOffset(CGVector(dx: canvas.frame.width * paper.width * 0.08, dy: 0)),
+                           withVelocity: .slow, thenHoldForDuration: 0.3)
+            }
+            clock.time("move-done", moved, only: Self.aboveTheBand) { exists(app.buttons["moveBar.doneButton"], "Done").tap() }
+            clock.time("move-undo", rest(), only: Self.aboveTheBand) { undo.tap() }
         }
-        clock.time("move-done", moved, only: Self.aboveTheBand) { exists(app.buttons["moveBar.doneButton"], "Done").tap() }
-        clock.time("move-undo", rest(), only: Self.aboveTheBand) { undo.tap() }
         // The selection is dropped, or Liquify below would act inside it alone.
         if !app.buttons["selectPanel.deselectButton"].exists { app.buttons["toolbar.selectButton"].tap() }
         let deselect = app.buttons["selectPanel.deselectButton"]

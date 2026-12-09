@@ -1,0 +1,7 @@
+# The tests the owner's iPad never runs (orchestrator ruling, Dec 9): each writes to or reads his Photos library,
+# which every app on the iPad shares and his iPad must never allow. tools/ipad-test.sh passes -skip-testing for each,
+# whatever the selectors; tools/ship-gate.sh (a) requires executed = static − these, and none of them executed.
+# Nothing else may be skipped. One `<Class>/<test>  <reason>` a line; `#` comments. They still run on a simulator.
+ToolPanelsUITests/testAFrameExportIsSavedToThePhotosLibraryFromTheSheet   saves a frame to the Photos library
+ToolPanelsUITests/testAVideoExportIsSavedToThePhotosLibraryFromTheSheet   saves a video to the Photos library
+BrushMenuUITests/testAColdPhotoTipImportAndSamePhotoReimportSelectAndDrawTheirVerticalTip   reads the newest Photos item through the system picker
