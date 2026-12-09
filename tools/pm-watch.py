@@ -128,9 +128,14 @@ def locks(seen):
 def disk(state):
     st = os.statvfs(os.path.expanduser("~"))
     free = st.f_bavail * st.f_frsize / 2**30
-    if free >= DISK_MIN_GIB or time.time() - state.get("last", 0) < DISK_REPEAT:
+    # Re-alert only when free space has fallen another 5 GiB since the last alert (owner, Dec 8: every wake costs
+    # usage; a repeat at the same level, with nothing deletable left, is a wake that cannot be acted on).
+    if free >= DISK_MIN_GIB:
+        state.pop("at", None)
         return
-    state["last"] = time.time()
+    if "at" in state and free > state["at"] - 5:
+        return
+    state["at"] = free
     sims = []
     try:
         devs = json.loads(sh("xcrun simctl list devices -j")).get("devices", {})
