@@ -107,7 +107,7 @@ not by messaging workers.
   - Test overhaul (docs/TEST_OVERHAUL.md §6): Q1 (a) FirstFive/sweep only on their own; Q2 (a) one launch per screen-test
     class, fresh-start tests kept, two orders; Q3 (a) full bundle on the iPad via Starg.PaintSoftware.tests, landscape;
     Q4 (a) delete re-check screen tests with per-check mutation proof.
-- **Ship successor next:** fresh worker from NOTES.md on `tmp/dec9-shipfix` (ship worker pushing it now): eraser stroke
+- **Ship successor STARTED 3:35 pm: `local_323ce7ef…`** (old ship worker `local_298c625d…` closed out, notes 79b12c77; archive it). Was next: fresh worker from NOTES.md on `tmp/dec9-shipfix` (ship worker pushing it now): eraser stroke
   vanishes ~300 ms in 1 of 8 Release runs (5(a)), then candidate = origin/main + onion + b7f5164c + 07ee92bd + fix, rerun
   the bar per the ruling above, then tools/install-ipad.sh (I run it).
 - **Batch 11** (undomem 99d88806: fast tier Release+Debug, 6 undo UI classes, playcheck) → ~/PaintWork/batch11-evidence/result
