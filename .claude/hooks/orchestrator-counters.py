@@ -24,6 +24,8 @@ Commands:
 import glob, json, os, re, subprocess, sys, time
 from datetime import datetime, timezone
 
+PM_ASK = re.compile(r"\b(purge|delete|erase|clean ?up|housekeep|disk|cache|simulator|archive|merge|rebase|branch|worker|"
+                    r"session|lock|hook|worktree|deriveddata|build folder|restart|retry|rerun|re-run)", re.I)
 LOG = os.path.expanduser("~/.config/paintapp/usage-log.tsv")
 TARGET = 95.0                 # pace-to-95 ruling (until Wed Dec 9); afterwards the plain rule is 100
 FRESH_LIMIT = 200_000         # over this and cold: a fresh worker from branch + NOTES, never a resume
@@ -334,6 +336,14 @@ def hook(d):
             deny(f"orchestrator-counters: background sleep {long[0]} s outlasts your 1-hour prompt cache; the next "
                  "turn would re-read your whole context uncached. Wake at most 3300 s out and chain.")
         return
+    if tool == "AskUserQuestion" or tool.endswith("wrap_up"):
+        # Owner, Dec 8: "This is your decision to make, not mine. I put you in charge of project management and I will
+        # not babysit you" — after I asked him whether to purge simulator caches. His calls are product, his own
+        # iPad/data and physical actions; housekeeping, merges, workers, locks and tooling are mine.
+        q = json.dumps(ti.get("ask", "") if tool.endswith("wrap_up") else ti, ensure_ascii=False).lower()
+        if PM_ASK.search(q):
+            deny("orchestrator-counters: that question is project management — yours to decide, not the owner's "
+                 "(owner, Dec 8: 'I will not babysit you'). Decide, act, and report what you did.")
     if tool == "AskUserQuestion":
         blob = json.dumps(ti)
         if "ipad" in blob.lower() and IPAD_ASK.search(blob):
