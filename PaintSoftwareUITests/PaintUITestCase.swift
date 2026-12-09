@@ -245,6 +245,9 @@ class PaintUITestCase: XCTestCase {
         if let size {
             setField(app.textFields["sizePicker.widthField"], to: String(Int(size.width)))
             setField(app.textFields["sizePicker.heightField"], to: String(Int(size.height)))
+            // On the owner's iPad the number pad floats over the sheet, and the first tap outside it only puts it away:
+            // Create's tap was spent so and the editor never opened (Release, Dec 8). Put it away on a plain label first.
+            app.staticTexts["Presets"].tap()
         }
         createButton.tap()
 
