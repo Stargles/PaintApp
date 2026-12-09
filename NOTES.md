@@ -34,11 +34,15 @@ unchanged; tests mutation-checked; a cold-start UI test on the artist's path. Do
 - PROFILE (Release, throwaway probes, ~/PaintWork/dec9-v5-evidence/probe.diff + probe-run.log), per landing, 6 cells written:
   re-home all tiles 0.013/0.042/0.119 ms at 2048²/5000²/8192² (grows with canvas, small); storing replaced cells ≈1.1 ms
   (zeroed alloc+copy 0.52, Tile.content classify ~0.27 — the bulk of the regression).
-- DONE: 6be3981d/next — `RasterTileHome` (cel owns one, weak; one swap per landing; abandoned on clear and on a version given
-  cells elsewhere); 6c452590 — uninitialized copy + memcmp-row classify. Tests: RasterTilesLogicTests +4 (14 green), mutants
-  M1–M4 red (~/PaintWork/dec9-v5-evidence/mut2.status). Strong `home` made RasterResidency/RasterTiles residency tests red (fixed: weak).
-- RUNNING: Release build of V5 then ~/PaintWork/dec9-ab/bench.sh (bench-only timed pairs) → bench.status. Then full ab.sh A/B
-  (≥2 pairs) and the Debug gate (gate-classes.txt + gate-ui.txt + TileContentLogicTests) in one simlock hold.
+- DONE: 6be3981d `RasterTileHome` (cel owns one, weak; one swap a landing; abandoned on clear / foreign grid);
+  6c452590 uninitialized copy + memcmp-row classify; d186001a replaced tiles stored OFF THE LIFT (`RasterTile.keep` a
+  never-moving home of the old picture, `RasterResidency.storeLater` answer job, `unstored` flushed at the next settle).
+  Bench after 6c452590 only: main 2.49/2.53 ms, V5 2.93 (other V5 run void, 0 % idle) → still slower → d186001a.
+  Debug: 99 = 99 static green (RasterTiles/RasterResidency/TileContent/CanvasPlane/EraserOffMain). Mutants M1–M4 red
+  (mut2.status); M1b/M2b re-run on d186001a in progress.
+- RUNNING (detached chain): mut2.sh → rel.sh (V5 Release) → bench.sh → ~/PaintWork/dec9-ab/bench.status. Then: full ab.sh
+  (repoint UDID to dec9-ab/udid; RUNS="main1 v5_1 main2 v5_2"), Debug gate (gate-classes + gate-ui + TileContentLogicTests,
+  one simlock hold), PERFORMANCE §47 + VIEWPORT_RENDER "V5 as built" rewrite (regression gone), delete NOTES, push.
 
 ## 6. Gotchas
 - `tools/simlock.sh` with `SIMLOCK_TIMING=1` waits for every other session's job; a run can queue 15–30 min.
