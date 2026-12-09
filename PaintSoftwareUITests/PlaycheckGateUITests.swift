@@ -212,6 +212,22 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertEqual(strokes.dips, 0, "a committed frame lacked a lifted stroke, drew it twice, or spilled it: \(strokes.state)")
         phase(app, "6 quick strokes")
 
+        // BUGS, "Held stroke cut by the eraser": one more stroke, cut across its end by Cut a moment after its lift while
+        // its picture is still being made; the probe reads its middle, clear of the eraser, on every committed frame.
+        selectVectorEraserMode(app, "Cut")
+        app.buttons["toolbar.brushButton"].tap()
+        drawLine(on: canvas, from: onHost(paper, 0.30, 0.12), to: onHost(paper, 0.60, 0.12))
+        app.buttons["toolbar.eraserButton"].tap()
+        drawLine(on: canvas, from: onHost(paper, 0.56, 0.09), to: onHost(paper, 0.56, 0.15))
+        let cutWhile = readField(app, "sandwich:")
+        Thread.sleep(forTimeInterval: 4)
+        let cutInk = readField(app, "ink:").split(separator: ",").compactMap { Int($0) }
+        print("PLAYCHECK stroke cut while held: erased at \(cutWhile), ink \(readField(app, "ink:"))")
+        XCTAssertEqual(cutInk.count == 2 ? cutInk[1] : -1, strokes.dips,
+                       "the stroke the eraser cut lost its uncut ink on a committed frame: \(canvas.label)")
+        app.buttons["toolbar.brushButton"].tap()
+        phase(app, "stroke cut while held")
+
         // TODO 11 (LIQUIFY.md §9.5): a short Liquify grab carries the ink under the finger to where it lifts — the
         // grab at 100 % on the owner's scene, its live lane and its lift — with no answer late (rule 8) and no notice
         // (checked below). Taken on the end point of frame 5's stroke, a point Liquify can move (it moves points only).

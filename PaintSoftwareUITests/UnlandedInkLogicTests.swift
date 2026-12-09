@@ -413,6 +413,38 @@ final class UnlandedInkLogicTests: XCTestCase {
         XCTAssertEqual(ink.inDocument { document.contains($0) }.pictures.map(\.id), [1, 2], "a Redo shows it again at once")
     }
 
+    /// **A held stroke the eraser cut keeps its picture until a base lands** (BUGS, "Held stroke cut by the eraser"):
+    /// every cutter gives the pieces fresh ids, so read by id alone the stroke's picture left the screen at the cut and
+    /// the ink outside the eraser's window with it. Operands: the held set as the canvas shows it after each step.
+    func testAHeldStrokeCutIntoPiecesStaysDrawnUntilABaseLands() {
+        let stroke = UUID(), other = UUID(), left = UUID(), right = UUID(), a = UUID(), b = UUID()
+        var ink = UnlandedInk()
+        ink.hold(Self.heldStroke(id: 1, version: 6, ink: [stroke]))
+        var document: Set<UUID> = [other, stroke]
+        func step(_ departed: Set<UUID>, _ arrived: Set<UUID>) {
+            ink.documentChanged(departed: departed, arrived: arrived)
+            document.subtract(departed)
+            document.formUnion(arrived)
+        }
+        func shown() -> [Int] { ink.inDocument { document.contains($0) }.pictures.map(\.id) }
+        step([stroke], [left, right])
+        XCTAssertEqual(shown(), [1], "the cut's pieces keep the stroke's picture")
+        step([left], [a, b])
+        XCTAssertEqual(shown(), [1], "and the pieces of a piece cut again")
+        step([a, b], [left])
+        step([left, right], [stroke])
+        XCTAssertEqual(shown(), [1], "both cuts undone: the stroke itself")
+        step([stroke], [])
+        XCTAssertEqual(shown(), [], "an Undo of the stroke still takes its picture off in the Undo's own turn")
+        step([], [stroke])
+        XCTAssertEqual(shown(), [1], "and a Redo puts it back")
+        step([stroke], [left, right])
+        ink.retire(upTo: 7)
+        XCTAssertEqual(ink.pictures.count, 0, "the pieces' own picture (a base) retires it")
+        step([left], [a])
+        XCTAssertTrue(ink.heirs.isEmpty, "nothing is kept for a picture no longer held")
+    }
+
     /// **The held ink is the whole change since the pair's picture, so no new picture is made** — a stroke, its
     /// Undo and its Redo are the held ink alone; anything else needs the pair remade. Operands: the canvas's elements
     /// after each edit, against the picture's basis.

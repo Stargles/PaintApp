@@ -277,10 +277,37 @@ struct UnlandedInk {
     /// **The pictures whose ink the document holds now** — `holds` answers whether an element is in the canvas. A
     /// picture of a stroke an Undo took out is not drawn, and is kept: a Redo shows it again at once. A picture with
     /// no known ink (`Picture.ink` empty) always shows. The held set itself is unchanged; only a base retires.
+    ///
+    /// **An element an edit rewrote under new ids is still held** (`heirs`): the eraser's Cut and Erase, To Cross and a
+    /// lasso's split leave a stroke's ink as pieces with fresh ids, and the stroke's picture is that ink until the
+    /// pieces' own picture lands — a base, which retires it. Read by id alone, the rest of a just-drawn stroke left the
+    /// screen at the eraser's lift and came back with the next base (BUGS, "Held stroke cut by the eraser").
     func inDocument(_ holds: (UUID) -> Bool) -> UnlandedInk {
         var shown = self
-        shown.pictures.removeAll { !$0.ink.allSatisfy(holds) }
+        shown.pictures.removeAll { picture in
+            !picture.ink.allSatisfy { id in holds(id) || heirs[id]?.contains(where: holds) == true }
+        }
         return shown
+    }
+
+    /// **The ids a held picture's ink is in now, where an edit rewrote it** — keyed by an id of some picture's `ink`,
+    /// the elements that took its place. Values only; kept only while a picture names the key.
+    private(set) var heirs: [UUID: Set<UUID>] = [:]
+
+    /// **The document changed: `departed` left it and `arrived` came in, in one step** — what a held picture's ink is
+    /// in from now on. Ink that left with nothing arriving was taken out (an Undo), and stays gone; ink that left while
+    /// others arrived was rewritten (a cut, a split), and lives on in what arrived. An Undo of the rewrite brings the
+    /// original back, and it is that again. Conservative by design: an unrelated arrival in the same step keeps a
+    /// picture up until a base retires it, which is how every held picture behaved before `inDocument`.
+    mutating func documentChanged(departed: Set<UUID>, arrived: Set<UUID>) {
+        let named = Set(pictures.lazy.flatMap(\.ink))
+        heirs = heirs.filter { named.contains($0.key) }
+        guard !departed.isEmpty, !arrived.isEmpty else { return }
+        for id in named {
+            let lineage = heirs[id] ?? [id]
+            guard !lineage.isDisjoint(with: departed) else { continue }
+            heirs[id] = lineage.subtracting(departed).union(arrived)
+        }
     }
 
     /// **Whether the held ink is the whole of what changed on a canvas since a picture of it** — `elements` (the

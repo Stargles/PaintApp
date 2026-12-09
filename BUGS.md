@@ -5,6 +5,29 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Held stroke cut by the eraser: the rest of the stroke leaves the screen until the next picture — December8 (regression from f87bb2c3; **fixed** on `tmp/dec8-eraserfix`)
+Found by the pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #1). A stroke cut by the eraser in Cut (a new document's
+mode) or Erase before its picture lands: `UnlandedInk.inDocument` hid the stroke's held picture once its ids left the
+document, and every cutter gives the pieces fresh ids (`VectorCanvas.piece`). The eraser's own picture covers only its
+swept box, so the rest of the stroke was off the screen until the next base or live pair landed — seconds of window on
+Test1's shape, where the active layer's held ink stays up until the bake. Fix: `UnlandedInk.documentChanged` carries a
+held picture's ink to the ids that replaced it in one step (`heirs`), read by `inDocument`; an Undo (ids leave, nothing
+arrives) still hides it at once. Tests: `UnlandedInkLogicTests.testAHeldStrokeCutIntoPiecesStaysDrawnUntilABaseLands`,
+`StrokeUndoSceneUITests.testAStrokeErasedBeforeItsPictureLandsKeepsItsUncutInkOnScreen`, PlaycheckGate's "stroke cut while
+held" step.
+
+## Minor, from the Dec 8 pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #2–#4) — December8 (status unverified)
+- **A cancelled or refused live-pair repair falls through to a whole-frame composite** (`LivePairRepair.picture(ofBand:)`,
+  the `.repair` case): a mint cancelled by a step (rule 4), or whose 100 MiB repair buffer the budget refused at 5000²,
+  then starts a whole composite of the band — wasted R1 work or a second refusal; no wrong pixel (a cancelled mint lands
+  nothing). Next: return nil when the token is cancelled after a failed repair; a logic test with a pre-cancelled token.
+- **The 3D spill-folder sweep can delete a still-live table's folder** (`Scene3DPictures.folder(in:)` removes every other
+  entry under `bakes/<project>/scene3D/`): reopening a document while the earlier manager's table still spills or reads
+  off main loses its tiles; the frame's composite fails until the next 3D picture lands. 3D layers only.
+- **Every 3D picture landing re-queues every failed frame** (`FrameBaker.retryFailedFrames`, observer `object: nil`):
+  a frame that fails for a non-3D reason is re-baked, and fails again, once per 3D picture that lands (one per frame in
+  playback of an animated 3D layer) — bounded, not a spin. Next: retry only frames that read a 3D leaf.
+
 ## Move hides the rest of the active layer while the Move box is up — December7 (regression vs 5e5bf15a; **fixed** in batch 6, aff38d73 from `tmp/dec8-movehide` — FirstFiveMinutes Debug green on it, re-time on the sweep)
 MEASURED (`ToolLatencyUITests`, the iPad 9 simulator, Release, one run a side on a loaded Mac — provisional): on main the
 band and this frame's flag go white while a lifted piece stands in the Move box — `move-lift` 19 wrong readings,

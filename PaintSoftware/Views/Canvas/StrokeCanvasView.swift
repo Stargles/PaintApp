@@ -1814,6 +1814,8 @@ final class StrokeCanvasView: CanvasPlaneView {
         var picture = UnlandedInk.Picture(id: nextUnlandedInkID, version: revision, windowRect: rect, alpha: alpha,
                                           replacesBase: replacesBase, contents: contents)
         picture.ink = ink
+        // The document as this picture's ink went into it, so the next change is read against it (`observeDocument`).
+        if !ink.isEmpty { observeDocument(canvas) }
         unlandedInk.hold(picture)
         nextUnlandedInkID += 1
         noteInk("held", revision: revision, detail: "picture")
@@ -1897,11 +1899,20 @@ final class StrokeCanvasView: CanvasPlaneView {
     /// per canvas version, and only while a held picture knows its ink.
     private func unlandedInkInDocument() -> UnlandedInk {
         guard let canvas = vectorCanvas, unlandedInk.pictures.contains(where: { !$0.ink.isEmpty }) else { return unlandedInk }
-        if documentIDs?.canvas !== canvas || documentIDs?.version != canvas.version {
-            documentIDs = (canvas, canvas.version, Set(canvas.elements.lazy.map(\.id)))
-        }
+        observeDocument(canvas)
         let ids = documentIDs?.ids ?? []
         return unlandedInk.inDocument { ids.contains($0) }
+    }
+
+    /// **The canvas's ids at its version now, and what changed since the last read** — told to the held set
+    /// (`UnlandedInk.documentChanged`), so ink an edit rewrote under new ids keeps its picture until a base lands.
+    private func observeDocument(_ canvas: VectorCanvas) {
+        guard documentIDs?.canvas !== canvas || documentIDs?.version != canvas.version else { return }
+        let ids = Set(canvas.elements.lazy.map(\.id))
+        if let before = documentIDs, before.canvas === canvas {
+            unlandedInk.documentChanged(departed: before.ids.subtracting(ids), arrived: ids.subtracting(before.ids))
+        }
+        documentIDs = (canvas, canvas.version, ids)
     }
 
     /// The canvas's element ids at one version, for `unlandedInkInDocument`.
