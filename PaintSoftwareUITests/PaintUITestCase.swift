@@ -1406,35 +1406,45 @@ class PaintUITestCase: XCTestCase {
     /// without a fixed delay.
     @discardableResult
     func tapWhenHittable(_ element: XCUIElement, _ message: String = "") -> Bool {
+        let what = message.isEmpty ? "Element" : message
         guard element.waitForExistence(timeout: 5) else {
-            XCTFail("\(message.isEmpty ? "Element" : message): never appeared")
+            XCTFail("\(what): never appeared")
             return false
         }
+        #if targetEnvironment(simulator)
         guard element.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
-            #if targetEnvironment(simulator)
-            XCTFail("\(message.isEmpty ? "Element" : message): appeared but never became tappable")
+            XCTFail("\(what): appeared but never became tappable")
             return false
-            #else
-            // **On the owner's iPad, XCUITest's hittable is not the artist's reach.** The suite runs portrait
-            // (`setUpWithError`) on an iPad held in landscape, and there XCUITest never reports a brush menu's
-            // brush row hittable — on screen, unobstructed, its group list beside it hittable — while a touch at its
-            // centre reaches it (Dec 9, 9b68c93d: five AnimationGroupMembership tests and one BlendModes test; the
-            // same rows pass hittable in landscape on the iPad and in both orientations on an iPad 9 simulator).
-            // So on a device the row is touched at its centre when it lies inside the window, and the caller's
-            // assertion on what the touch did is the proof the artist reaches it.
-            let window = XCUIApplication().windows.firstMatch.frame
-            let centre = CGPoint(x: element.frame.midX, y: element.frame.midY)
-            guard element.isEnabled, window.contains(centre) else {
-                XCTFail("\(message.isEmpty ? "Element" : message): appeared but never became tappable (\(element.frame), window \(window))")
-                return false
-            }
-            print("tapWhenHittable: \(message.isEmpty ? "element" : message) not reported hittable on the device — touched at its centre \(centre)")
-            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            return true
-            #endif
         }
         element.tap()
         return true
+        #else
+        // **On the owner's iPad, XCUITest's hittability is not the artist's reach, so it is never asked.** The suite
+        // runs portrait (`setUpWithError`) on an iPad held in landscape, and there XCUITest never reports a brush
+        // menu's row hittable — on screen, unobstructed, its group list beside it hittable — or fails outright to
+        // determine a brush editor item's hittability ("Activation point invalid"), while a touch at the centre of
+        // either reaches it (Dec 9, 9b68c93d: AnimationGroupMembership ×5, BlendModes ×1, BrushEditor; the same rows
+        // are hittable in landscape on the iPad and in both orientations on an iPad 9 simulator). So on a device the
+        // element is touched at its centre once it is enabled, its centre lies in the window and its frame has held
+        // still for 0.2 s (a list still being rebuilt moves its rows), and the caller's assertion on what the touch
+        // did is the proof that the artist reaches it.
+        let window = XCUIApplication().windows.firstMatch.frame
+        func ready(_ frame: CGRect) -> Bool { element.isEnabled && window.contains(CGPoint(x: frame.midX, y: frame.midY)) }
+        let deadline = Date().addingTimeInterval(5)
+        var frame = element.frame
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
+            let now = element.frame
+            if now == frame, ready(now) { break }
+            frame = now
+        }
+        guard ready(element.frame) else {
+            XCTFail("\(what): appeared but never became tappable (\(element.frame), window \(window))")
+            return false
+        }
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        return true
+        #endif
     }
 
     /// Opens a stroke tool's **brushes menu** — the two-column library, BRUSH.md §7.1.
