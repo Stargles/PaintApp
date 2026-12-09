@@ -198,4 +198,78 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
             if t.tappedAt != "rest" { XCTAssertEqual(t.pairsAsked, 0, "\(t.name): a live pair was remade for ink the active layer's host draws") }
         }
     }
+
+    // MARK: - The eraser on a stroke whose picture has not landed (BUGS, "Held stroke cut by the eraser")
+
+    /// **A stroke the eraser cuts a moment after its lift keeps the ink outside the eraser's path on screen, on every
+    /// frame** — Cut (a new document's mode) and Erase, each across one end of a stroke drawn a moment before, while
+    /// its held picture is still up (the active layer under the grade: the held ink stays until the bake lands). On
+    /// 7c194258 the cut pieces' fresh ids took the stroke's whole held picture down at the eraser's lift, and the rest of
+    /// the stroke was off the screen until the next picture landed. Read two ways: the in-app probe on every committed
+    /// frame at the stroke's middle (`InkContinuityProbe`, `ink:` dips — the eraser crosses the stroke's far end, clear
+    /// of the middle), and screenshots at two points outside the eraser's path until the frame is at rest.
+    func testAStrokeErasedBeforeItsPictureLandsKeepsItsUncutInkOnScreen() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-resetGallery", "-uiTestSeedHideScene", "-uiTestInkProbe",
+                                "-uiTestTextureBudgetBytes", String(OwnersScene.iPad9BudgetBytes)]
+        XCTAssertTrue(launchIntoEditor(app, size: Scene.canvasSize, orientationBeforeCreatingCanvas: .landscapeLeft),
+                      "setup: a 5000×5000 document in landscape")
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10), "setup: the canvas")
+        waitSettled(app, "frame \(Scene.currentFrame) baked")
+        let paper = paperRect(in: canvas, canvasSize: Scene.canvasSize)
+        let undo = app.buttons["sideToolbar.undoButton"]
+        setBrushSize(app, normalized: 0.3)
+        // The tool sweep's eraser: wide enough that a synthesized drag cuts the stroke full width.
+        setBrushSize(app, tool: "eraser", normalized: 0.35)
+        closeEraserPanel(app)
+        /// The eraser's path: across the stroke's far end, clear of the probe at its middle and of the outer probes.
+        let eraserX = 0.27, outer = [0.11, 0.16]
+
+        func uncutInkShown() -> Bool {
+            let pixels = ScreenshotPixels(XCUIScreen.main.screenshot().image)
+            let frame = canvas.frame
+            return outer.allSatisfy { x in
+                let p = onHost(paper, x, Scene.strokeY)
+                let centre = CGPoint(x: frame.minX + p.dx * frame.width, y: frame.minY + p.dy * frame.height)
+                return stride(from: -3.0, through: 3.0, by: 1.0).contains { dy in
+                    isInk(pixels?.pixel(at: CGPoint(x: centre.x, y: centre.y + dy)))
+                }
+            }
+        }
+
+        for mode in ["Cut", "Erase"] {
+            selectVectorEraserMode(app, mode)
+            app.buttons["toolbar.brushButton"].tap()
+            let dipsBefore = Int(readField(app, "ink:").split(separator: ",").last ?? "") ?? -1
+            drawLine(on: canvas, from: onHost(paper, Scene.strokeFrom, Scene.strokeY),
+                     to: onHost(paper, Scene.strokeTo, Scene.strokeY))
+            XCTAssertTrue(uncutInkShown(), "PREMISE \(mode): the stroke is on screen at its lift")
+            app.buttons["toolbar.eraserButton"].tap()
+            drawLine(on: canvas, from: onHost(paper, eraserX, Scene.strokeY - 0.04),
+                     to: onHost(paper, eraserX, Scene.strokeY + 0.04))
+            let erasedAt = readField(app, "sandwich:")
+            var wrong: [String] = []
+            let lifted = Date()
+            while Date().timeIntervalSince(lifted) < 40 {
+                let seconds = Date().timeIntervalSince(lifted)
+                if !uncutInkShown() {
+                    wrong.append(String(format: "%.2f s %@", seconds, readField(app, "sandwich:")))
+                    if wrong.count <= 2 { attachScreenshot(XCUIScreen.main, String(format: "%@-uncut-gone-%.2f", mode, seconds)) }
+                }
+                if seconds > 4, currentFrameSettled(app) { break }
+            }
+            let ink = readField(app, "ink:")
+            let dipsAfter = Int(ink.split(separator: ",").last ?? "") ?? -1
+            print("ERASEHELD \(mode) erasedAt \(erasedAt) wrong \(wrong.count) \(wrong.prefix(6)) ink \(ink) trace \(canvas.value ?? "")")
+            attachScreenshot(XCUIScreen.main, "\(mode)-end")
+            // Exercised only while the stroke's picture had not landed: at rest the held ink was already retired.
+            XCTAssertNotEqual(erasedAt, "rest", "PREMISE \(mode): the eraser lifted before the stroke's picture landed")
+            XCTAssertEqual(dipsAfter, dipsBefore, "\(mode): a committed frame lost the stroke's uncut ink (\(ink))")
+            XCTAssertEqual(wrong, [], "\(mode): the ink outside the eraser's path left the screen")
+            // Back to the scene as it started: the erase, then the stroke.
+            undo.tap(); undo.tap()
+            waitSettled(app, "the stroke and its erase undone (\(mode))")
+        }
+    }
 }
