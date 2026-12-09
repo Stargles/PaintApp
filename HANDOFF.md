@@ -73,7 +73,7 @@ not by messaging workers.
 `local_5c9ad604…` playcheck worker (`tmp/dec8-playcheck` 7c194258: Liquify first answer on every core, playcheck green 3 in a
 row; Move memory was noise) — asked to run LiquifyRasterUITests + LiquifyCadenceUITests in Release; ~301k context, archive after
 it reports. `local_40af325d…` ship rehearsal on the iPad (`tmp/dec8-shiprehearsal`, evidence `~/PaintWork/ship-0b5cd41e`):
-FirstFive GREEN on the iPad, sweep main-1 GREEN; the iPad locked at 22:19 mid-sweep (owner asked to unlock + Auto-Lock Never);
+FirstFive GREEN on the iPad, sweep main-1 GREEN; UI automation timed out at 20:07 and 22:19 **with the iPad open the whole time (owner) — not a lock; cause under investigation by the rehearsal worker, never relay "the iPad locked" without checking**;
 full UI suite on its simulator; it fixes ship-gate.sh's attachment names (FIRSTFIVE_0_<uuid>.csv) and two iPad number-pad
 harness fixes — merge those with batch 8. **Batch 8** = `tmp/dec8-batch8` (= 7c194258), worktree `~/PaintWork/PaintApp-dec8-batch8`,
 fast tier Release then Debug running (script in my scratchpad, result in `~/PaintWork/batch8-evidence/result`). Then: merge
