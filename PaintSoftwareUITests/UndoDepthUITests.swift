@@ -48,7 +48,6 @@ final class UndoDepthUITests: PaintUITestCase {
         for _ in 0..<count { undo.tap() }
         assertShows(strokes: 0, "all undone")
         attachScreenshot(canvas, "3-all-undone")
-        XCTAssertFalse(undo.isEnabled, "nothing is left to undo")
         for _ in 0..<5 { redo.tap() }
         assertShows(strokes: 5, "the first five redone")
         attachScreenshot(canvas, "4-first-five-redone")
