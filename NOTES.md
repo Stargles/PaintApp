@@ -27,14 +27,21 @@ unchanged; tests mutation-checked; a cold-start UI test on the artist's path. Do
 - `isInk` (<100) for the default brush on a raster layer: it lands mid-grey (110) → test uses "< 180".
 - `VectorEraserUITests` is not a class (file holds ModePicker/Mode1/CuttingModes).
 
-## 5. Live hypotheses / open problems
-- Landing cost (CODE, not profiled): `RasterLayerTexture.write(in:)` → `settledCells()` twice; `versionWithTiles()`
-  materializes each replaced cell whole (256 KiB copy + `Tile` classification) and re-homes **every** grid tile
-  (`for tile in previous.tiles { tile.rehome(to: lease) }`, plus `tiles`' Set) — O(canvas tiles) a stroke.
-  Fix idea: one shared home object per version (tiles point at it; re-home = one pointer swap), and/or materialize the
-  replaced cells after the lift returns (they are only needed by the undo step). Profile first (Instruments or
-  timestamps in RasterLandingBench), then fix, then re-run RASTERLAND A/B (main build exists).
-- Eviction could use V3's `TileStore.putOnDisk` now that V3 is underneath.
+## 5. Live hypotheses / open problems (successor 2, Dec 9)
+- Rebased onto origin/main b202b1ba (V3 merged) — clean, pbxproj ids unique. A/B main side rebuilt: ~/PaintWork/PaintApp-dec9-base
+  detached at b202b1ba + graft (diff in ~/PaintWork/dec9-ab/graft/graft.diff), Release built OK. Own sim UDID in ~/PaintWork/dec9-ab/udid
+  (ab.sh still reads ~/PaintWork/dec9-v3-udid — point it at dec9-ab/udid). Release builds need `-destination id=$UDID` (generic
+  compiles x86_64 and times out type-checking).
+- Profiling: throwaway probes (uncommitted `landProbe`/`landTime` in RasterTiles.swift + RasterLayerTexture.swift, bench sweeping
+  2048/5000/8192) → ~/PaintWork/dec9-v5-evidence/probe.sh, probe-run.log. Revert them (`git checkout -- <files>`) before the fix.
+- FIX DESIGN (being implemented): `RasterTileHome` (final class, `lease` swapped under RasterTile.homes): a view tile points at a
+  home, not a lease. The cel owns one home (`RasterLayerTexture.home`); invariant: every tile homed in it is a cell of `cellGrid`.
+  Settle (versionWithTiles / version(replacing:)): materialize replaced cells, then `home.move(to: newLease)` — one swap, no grid pass.
+  No home (init, foreign grid) → new home, per-tile rehome once. reset(toSource:) keeps the home only if `home.lease === source.lease`
+  (the version it last moved into); versionWithTiles' existing-grid branch the same; settleTileGrid not taken → home = nil.
+  Other homes (RasterSource.tileGrid, sharingCells, adopt) are per-version and never move. Test: count of per-tile moves
+  (`RasterTile` static counter) is 0 for a landing at 1024² and 4096²; an older version's tiles stay its pixels after swaps; reset
+  to an older version then paint keeps the redo version's pixels (mutation: no abandon in reset).
 
 ## 6. Gotchas
 - `tools/simlock.sh` with `SIMLOCK_TIMING=1` waits for every other session's job; a run can queue 15–30 min.
