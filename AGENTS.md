@@ -81,8 +81,9 @@ own branch, so `main`'s HANDOFF.md can be behind.
   simulator test (`tools/playcheck.sh`, docs/DEVICE.md "The install gate"); no install without it green.
   A device run may ask him to unlock the iPad, but never expects it at once or blocks on it: carry on with the simulator
   meanwhile (owner, 2026-12-07, correcting an earlier wording here). Never block on his fingerprint or passcode, but **tell him plainly the moment an iPad run needs it** (owner, Dec 9: *"I
-  was not able to fingerprint the ipad because you never told me"*): `pm-watch` raises a TOUCHID alert and a Mac
-  notification when a run takes the iPad, and the orchestrator pushes the same sentence to his phone.
+  was not able to fingerprint the ipad because you never told me"*): it lapses about once a day; a run that times out on it
+  waits and retries for hours (`tools/ipad-test.sh`), and `pm-watch` tells him **once per lapse** (Mac notification + a push
+  from the orchestrator), never once per run (owner, Dec 9: *"you can never expect me to do an action at a certain time"*).
   Every fix gets a test on the path the artist uses, not only on the code it changed: the play crash
   shipped three times because each guard covered the edit path and nothing ever pressed Play.
 - **A real scene is 300–1000 drawn cels.** Design memory around a window or budget, never "load it

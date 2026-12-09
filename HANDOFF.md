@@ -100,8 +100,10 @@ known-red (owner declined). Owner's fill-speed A/B ruling still pending (render 
 - **Tell the owner the moment an iPad run needs his fingerprint; never block on it** (owner, Dec 9: *"I was not able to
   fingerprint the ipad because you never told me. You have made this failure more than 10 times now."*). iOS asks for Touch ID
   to enable UI automation (about once a day); the 20:07 and 22:19 Dec 8 timeouts were that prompt, unanswered because nobody
-  told him. Counter: pm-watch writes a TOUCHID alert (and a Mac notification) when any run takes `/tmp/paintapp-ipadlock`;
-  alert-wait always wakes on it; I push the sentence with PushNotification and say it in my reply.
+  told him. Counter: pm-watch writes a TOUCHID alert (and a Mac notification) **once per lapse**, when a run's UI automation actually
+  times out — never per run (owner, Dec 9: 'why do i have to keep unlocking my Ipad?'; I had pinged him on 3 runs that did
+  not need it); `tools/ipad-test.sh` then waits and retries every 2 min for up to 12 h, so he acts whenever he can; alert-wait
+  always wakes on TOUCHID; I push the sentence with PushNotification and say it in my reply.
 - Tonight's Mac Release timings are void (overloaded). The sweep's simulator A/B is provisional; the iPad confirms it
   once the iPad worker lands. The install needs no red vs 5e5bf15a on the iPad.
 - Reorder's resume answer: its A/B is HideSceneUITests on the iPad after the iPad fix. F6 likewise times on the iPad.
