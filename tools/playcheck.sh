@@ -3,8 +3,8 @@
 #
 #   tools/playcheck.sh <simulator-udid> [extra xcodebuild args, e.g. -configuration Release]
 #
-# Erases and boots the simulator (an iPad (9th generation) one — the owner's device), so its
-# `backboardd` starts fresh and its peak is this run's; samples that `backboardd` and the app once a
+# Erases and boots the simulator (an iPad (9th generation) one — the owner's device) once it holds the simulator
+# slot, so its `backboardd` starts fresh and its peak is this run's; samples that `backboardd` and the app once a
 # second from the Mac (tools/sim-footprint-sampler.sh); runs `PlaycheckGateUITests` against the
 # samples (TEST_RUNNER_PLAYCHECK_FOOTPRINT_CSV), which asserts the budgets after every phase; then
 # checks that exactly one test ran and passed. Exit 0 is green. No install without it (CLAUDE.md).
@@ -16,10 +16,6 @@ OUT=${PLAYCHECK_OUT:-$HOME/PaintWork/playcheck-$UDID}
 rm -rf "$OUT"; mkdir -p "$OUT"
 cd "$ROOT"
 
-xcrun simctl shutdown "$UDID" 2>/dev/null
-xcrun simctl erase "$UDID" || exit 1
-xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null || exit 1
-
 ARGS=(-project PaintSoftware.xcodeproj -scheme PaintSoftware -destination "platform=iOS Simulator,id=$UDID"
       -derivedDataPath build/DerivedData "$@")
 # SHIP_EVIDENCE=<name> (and SHIP_DIR) files the result for tools/ship-gate.sh — see tools/ship-evidence.sh.
@@ -29,12 +25,20 @@ ARGS=(-project PaintSoftware.xcodeproj -scheme PaintSoftware -destination "platf
 tools/buildlock.sh xcodebuild build-for-testing "${ARGS[@]}" > "$OUT/build.log" 2>&1 \
     || { echo "playcheck: BUILD FAILED — $OUT/build.log"; exit 1; }
 
-tools/sim-footprint-sampler.sh "$UDID" "$OUT/footprint.csv" &
-SAMPLER=$!
-trap 'kill $SAMPLER 2>/dev/null' EXIT
-SIMLOCK_TIMING=1 TEST_RUNNER_PLAYCHECK_FOOTPRINT_CSV="$OUT/footprint.csv" tools/simlock.sh xcodebuild test-without-building "${ARGS[@]}" \
-    -resultBundlePath "$OUT/playcheck.xcresult" -only-testing:PaintSoftwareUITests/PlaycheckGateUITests -parallel-testing-enabled NO > "$OUT/test.log" 2>&1
-kill $SAMPLER 2>/dev/null
+# Erased, booted and sampled inside the simulator slot, right before the test: a simulator booted before the build sat
+# idle through it (and through simlock's wait for an idle Mac) and tools/sim-reaper.sh shut it down, so the sampler found
+# no backboardd and the gate went red on "no footprint sample" (Dec 9, 5A04CCD4 shut down at 02:02 mid-build).
+SIMLOCK_TIMING=1 TEST_RUNNER_PLAYCHECK_FOOTPRINT_CSV="$OUT/footprint.csv" tools/simlock.sh bash -c '
+    udid=$1 csv=$2; shift 2
+    xcrun simctl shutdown "$udid" 2>/dev/null
+    xcrun simctl erase "$udid" || exit 1
+    xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || exit 1
+    tools/sim-footprint-sampler.sh "$udid" "$csv" & sampler=$!
+    xcodebuild "$@"; rc=$?
+    kill $sampler 2>/dev/null
+    exit $rc' playcheck "$UDID" "$OUT/footprint.csv" test-without-building "${ARGS[@]}" \
+    -resultBundlePath "$OUT/playcheck.xcresult" -only-testing:PaintSoftwareUITests/PlaycheckGateUITests -parallel-testing-enabled NO \
+    > "$OUT/test.log" 2>&1
 
 grep "^PLAYCHECK " "$OUT/test.log"
 SUMMARY=$(xcrun xcresulttool get test-results summary --path "$OUT/playcheck.xcresult" 2>/dev/null)
