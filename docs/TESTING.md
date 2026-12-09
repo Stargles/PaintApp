@@ -237,7 +237,7 @@ tools/ipad-test.sh            # no selector: the whole fast tier, Release (the d
   time"*); only then does it exit 2. He is **told once per lapse**, not per run (owner, Dec 9): `~/.claude/paintapp-orchestrator/pm-watch.py` shows a Mac notification and writes a TOUCHID
   alert, and the orchestrator pushes *"Please unlock the iPad with your fingerprint now — needed for <step>"* to his phone.
 - **What it cannot do:** UI classes are refused unless `IPADTEST_ALLOW_UI=1` (some write to the iPad's shared Photos
-  library, which is his); no parallel clones; a lock screen mid-run fails the run (exit 2) — keep it awake. Timing
+  library, which is his), and the tests in `tools/ship-skips.txt` (the ones that touch Photos) are skipped on every run; no parallel clones; a lock screen mid-run fails the run (exit 2) — keep it awake. Timing
   assertions are A13 numbers, not the simulator's. It does not replace the install gate (`tools/playcheck.sh`).
 - **The runner needs UI automation even for logic classes** (`PaintSoftwareUITests` is a UI-test bundle). Dec 6:
   `lockState` said `passcodeRequired=false` and the run still failed with *"Timed out while enabling automation mode"*

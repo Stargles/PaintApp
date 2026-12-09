@@ -185,10 +185,12 @@ class ToolSceneUITestCase: PaintUITestCase {
         if onion.waitForExistence(timeout: 5), (onion.value as? String) == "on" { onion.tap() }
     }
 
-    /// One timed action's outcome. `bound`: the seconds the right picture had to show within.
+    /// One timed action's outcome. `bound`: the seconds the right picture had to show within. `refused`: the app
+    /// refused the action (its memory notice) — the step never reached its picture (`tools/ship-gate.sh` (d)).
     struct Step {
         let name: String; let act: Double; let shown: Double?; let settled: Double?
         let wrong: [String]; let odd: Int; let bound: TimeInterval
+        var refused = false
     }
 
     /// Times actions on one editor screen: `time` makes an action and watches the screen until the right picture
@@ -203,6 +205,7 @@ class ToolSceneUITestCase: PaintUITestCase {
         var fit: View
         var previous: Reading
         private(set) var steps: [Step] = []
+        private var finished = false
 
         init(_ test: ToolSceneUITestCase, _ app: XCUIApplication, canvas: XCUIElement, tag: String, previous: Reading) {
             self.test = test
@@ -213,6 +216,11 @@ class ToolSceneUITestCase: PaintUITestCase {
             band = Double(test.toolbarBottom(app, canvas)) + 0.01 ... Double(test.dockTop(app, canvas)) - 0.01
             fit = test.viewTransform(app)
             self.previous = previous
+            // A run a failure stops still attaches the rows it timed, so the gate reads what the build reached.
+            test.addTeardownBlock { [self] in
+                guard !finished, !steps.isEmpty else { return }
+                ToolSceneUITestCase.attachSweepTable(test, tag: tag, build: "unfinished", steps: steps)
+            }
         }
 
         func read(_ view: View = (1, 0, 0, 0)) -> (Reading, Double) {
@@ -308,11 +316,32 @@ class ToolSceneUITestCase: PaintUITestCase {
         /// A step with no picture to judge (closing to the gallery): its act alone, bounded.
         func record(_ step: Step) { steps.append(step) }
 
+        /// The app refused the action (`canvasNotice` says there is not enough memory): `name`'s row, timed or not,
+        /// is `refused`. False, and nothing recorded, when no such notice is on screen.
+        func refusedForMemory(_ names: [String]) -> Bool {
+            let notice = app.staticTexts["canvasNotice"]
+            guard notice.exists, notice.label.hasPrefix("Not enough memory") else { return false }
+            print("\(tag) refused for memory: \(names.joined(separator: " ")) — \(notice.label)")
+            for name in names {
+                if let index = steps.firstIndex(where: { $0.name == name }) {
+                    steps[index].refused = true
+                } else {
+                    steps.append(Step(name: name, act: 0, shown: nil, settled: nil, wrong: [], odd: 0, bound: 0, refused: true))
+                }
+            }
+            return true
+        }
+
         /// Prints the table, attaches it (`attachSweepTable`) and asserts every step: no wrong picture, and the
         /// right one shown within its bound.
         func finish(build: String = ToolSceneUITestCase.stampedBuild) {
+            finished = true
             ToolSceneUITestCase.attachSweepTable(test, tag: tag, build: build, steps: steps)
             for s in steps {
+                if s.refused {
+                    XCTFail("\(s.name): the app refused it (not enough memory)")
+                    continue
+                }
                 XCTAssertEqual(s.wrong, [], "\(s.name): a wrong picture on screen (the active layer over the layers above it, or missing)")
                 XCTAssertNotNil(s.shown, "\(s.name): the right picture did not show within \(Int(s.bound)) s")
             }
@@ -321,12 +350,12 @@ class ToolSceneUITestCase: PaintUITestCase {
 
     /// A timed run's table, printed and attached to the xcresult as `<tag>.csv` — what `tools/ship-gate.sh` reads.
     /// One row a step: `step,act_s,shown_s,settled_s,total_s,bound_s,wrong,odd,result`, where `total` is the touch
-    /// to the right picture (act + shown) and `result` is `ok`, `wrong` or `never`; the first line names the build
+    /// to the right picture (act + shown) and `result` is `ok`, `wrong`, `never` or `refused`; the first line names the build
     /// the run drove (`stampedBuild`), for the gate to match its sha.
     static func attachSweepTable(_ test: XCTestCase, tag: String, build: String = stampedBuild, steps: [Step]) {
         func seconds(_ value: Double?) -> String { value.map { String(format: "%.2f", $0) } ?? "never" }
         let rows = steps.map { s -> String in
-            let result = !s.wrong.isEmpty ? "wrong" : (s.shown == nil ? "never" : "ok")
+            let result = s.refused ? "refused" : (!s.wrong.isEmpty ? "wrong" : (s.shown == nil ? "never" : "ok"))
             return [s.name, String(format: "%.2f", s.act), seconds(s.shown), seconds(s.settled),
                     seconds(s.shown.map { s.act + $0 }), String(format: "%.0f", s.bound), String(s.wrong.count),
                     String(s.odd), result].joined(separator: ",")

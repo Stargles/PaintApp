@@ -19,7 +19,8 @@
 # never shows a second "PaintSoftware" icon the owner could draw in — and `uninstall_ours` refuses any other id.
 #
 # UI classes (*UITests) are refused unless IPADTEST_ALLOW_UI=1: some write to the iPad's Photos library, which every
-# app shares (export, the BrushMenu photo tip), and the owner's camera roll is his.
+# app shares (export, the BrushMenu photo tip), and the owner's camera roll is his. Those tests, listed in
+# tools/ship-skips.txt, are skipped here on every run whatever the selectors (orchestrator ruling, Dec 9).
 # UI classes run (Dec 7, BuildLabelUITests): their app is launched through the iPad's launcher, not Xcode's — see below.
 #
 # The iPad must be awake and unlocked: a locked or unavailable iPad exits 2 at once with a message, never a retry.
@@ -77,6 +78,12 @@ else   # whole-class selectors only (one class per file, named after it): count 
     esac; done
     [ -n "$FILES" ] && STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
 fi
+
+# The tests that touch the owner's Photos never run on his iPad (tools/ship-skips.txt); a static count leaves them out.
+for s in $(grep -vE '^[[:space:]]*(#|$)' "$TREE/tools/ship-skips.txt" | awk '{print $1}'); do
+    ARGS+=("-skip-testing:PaintSoftwareUITests/$s")
+    if [ -n "$STATIC" ] && [ -n "$FILES" ] && cat $FILES | grep -qE "func[[:space:]]+${s#*/}\("; then STATIC=$((STATIC - 1)); fi
+done
 
 HELD=0
 INSTALLED=0
