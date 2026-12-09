@@ -42,6 +42,15 @@ build and the pre-scheduler base, pictures compared).
   iPad (a split — full UI suite and fast tiers on the Mac — needs his explicit yes, asked Dec 9 ~2:50 am), while feature work resumes now — the 16k canvas (VIEWPORT_RENDER V3, then V5) first,
   the O(k) memory audit (item 10) beside it — and scales up when the weekly usage resets (Wed Dec 9, 4 pm): A5, F6,
   reorder, interpolation. Each regression he finds becomes a FirstFive/playcheck step with its fix.
+- **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
+  3-4 agents working at once with little to no overload … I think that all the simulations and tests may need an overhaul …
+  more than a thousand, each project makes hundreds of tests … serious bloatware in the simulators and tests, and all this
+  is just not cleanly organized to the high bar."* MEASURED Dec 9 02:38: **fseventsd holds 12 GiB** of the 16 GiB Mac
+  (up 69 days; 1.3 GiB resident, the rest compressed/swapped; swap 8.7 GiB) and topped CPU in every overload since Dec 8 —
+  the heavy-job caps never saw it. Owner restarts it (`sudo killall fseventsd`) or the Mac; pm-watch now alerts HOG over
+  3 GiB. Then the overhaul, a worker after the weekly reset: count tests per class and what each proves, find duplicates
+  and dead ones, the Release build-for-testing time (25–40 min) and what compiles in it, DerivedData inside worktrees (file
+  churn under watched folders), simulator size; propose one clean structure before deleting anything.
 - **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
   version of the app, and be met with regressions and bugs in the first 5 minuites … When you ship, you will have complete
   confidence that every single thing in the app is working as it should without some critical oversight from your part.
