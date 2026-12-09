@@ -87,6 +87,10 @@ not by messaging workers.
 - `local_8e152bbe…` onion skin — **fixed** on `tmp/dec9-onion` 334d68b7 (rebased on V3; done, idle). Batch 10 (fast tier
   Release+Debug, its 6 UI classes Debug, playcheck Release) runs from ~/PaintWork/PaintApp-dec9-onion into
   ~/PaintWork/batch10-evidence/result (script batch10-fast.sh in my scratchpad); green → ff-merge. Not in the 9b68c93d ship.
+- **Ship candidate changes (10:55 am):** the 3D step menu (58567f73, A4) is a SwiftUI Menu over the canvas — a stroke
+  begun outside it is lost; NOT in his d2adfd87, so it blocks the ship. Ship worker fixes it (A5's c4cf0549 menu part) on
+  `tmp/dec9-shipfix`, rebased on origin/main (V3) + `tmp/dec9-onion`; the whole bar reruns on that sha after his A/B ruling.
+  Batch 10 dropped (the ship bar's fast tiers cover the onion fix).
 - **Owner rulings pending:** where the ship bar's full UI suite + fast tiers run (the device can't pass them: tests read the
   Mac's repo via #filePath, test hooks are simulator-only by design, portrait vs landscape; options A Mac sim / B make the
   device work / C skip — I recommended A); onion skin in interpolate mode once two key drawings are picked (TODO).
