@@ -8,8 +8,12 @@
 # was clean, configuration, destination, exit code). Every count is read again here from the xcresult, never from
 # the meta. The five pieces (TODO's ship bar, docs/DEVICE.md "The ship gate"):
 #
-#  (a) full-ui      the full UI suite on the iPad in Release (`IPADTEST_ALLOW_UI=1 tools/ipad-test.sh
-#                   -only-testing:PaintSoftwareUITests`): executed = the sha's static `func test` count less the
+# Where each piece runs (owner, Dec 9): (a) and (e) on an iPad (9th generation) simulator (tools/sim-ship-test.sh — the
+# suite's test hooks are simulator-only and its tests read the Mac's repo), (c) and (d) on the iPad, (b) on its own
+# simulator. The xcresult's own device is checked, not only the meta.
+#
+#  (a) full-ui      the full UI suite on an iPad 9 simulator in Release (`tools/sim-ship-test.sh <udid> full`):
+#                   executed = the sha's static `func test` count less the
 #                   declared skips (tools/ship-skips.txt at the sha: the tests that touch the owner's Photos; none of
 #                   them may appear in the run, and nothing else may be missing), 0 failed — except a test listed in
 #                   known-reds.txt with a BUGS.md reference that BUGS.md at the sha holds.
@@ -26,7 +30,8 @@
 #                   A base table must hold every row main timed (a refused tool is a `refused` row, not a gap).
 #                   A wrong, never-shown or refused row on main is a regression unless the base shows the same in
 #                   both pairs and known-reds.txt lists it (`TOOLSCENE/fill-tap BUGS.md: <heading words>`).
-#  (e) fast-debug, fast-release   the fast tier (tools/ipad-test.sh with no selector, CONFIG=Debug and Release):
+#  (e) fast-debug, fast-release   the fast tier on an iPad 9 simulator (`tools/sim-ship-test.sh <udid> fast`,
+#                   CONFIG=Debug and Release):
 #                   executed = static, 0 failed (known reds as in (a)).
 #
 # known-reds.txt: one `<test id or TAG/step> BUGS.md: <words of the entry's heading>` a line; `#` comments.
@@ -144,7 +149,9 @@ for known_path in [os.path.join(f, "known-reds.txt") for f in folders]:
             continue
         known[m.group(1)] = m.group(2).strip()
 
-def made_by(piece, name, config, on_ipad, commit=sha):
+IPAD9 = "iPad (9th generation)"
+
+def made_by(piece, name, config, on_ipad, commit=sha, on_ipad9_sim=False):
     """The meta exists, names the commit, a clean tree, the configuration and the destination."""
     m = meta(name)
     if m is None:
@@ -163,6 +170,8 @@ def made_by(piece, name, config, on_ipad, commit=sha):
         refuse(piece, "%s ran in %s, not %s" % (name, m.get("config"), config)); ok = False
     if on_ipad and not m.get("dest", "").startswith("ipad:"):
         refuse(piece, "%s ran on %s, not the iPad" % (name, m.get("dest"))); ok = False
+    if on_ipad9_sim and not m.get("dest", "").startswith("simulator:"):
+        refuse(piece, "%s ran on %s, not an iPad 9 simulator" % (name, m.get("dest"))); ok = False
     return m if ok else None
 
 def executed(name):
@@ -202,7 +211,7 @@ def declared_skips():
         skips[test] = reason.strip()
     return skips
 
-def counted(piece, name, static, on_ipad, known_ok=True):
+def counted(piece, name, static, on_ipad, known_ok=True, on_ipad9_sim=False):
     """The xcresult ran every static test, and none failed but a known red."""
     s = summary(name)
     if s is None:
@@ -213,6 +222,11 @@ def counted(piece, name, static, on_ipad, known_ok=True):
         platforms = {d.get("device", {}).get("platform") for d in s.get("devicesAndConfigurations", [])}
         if platforms != {"iOS"}:
             refuse(piece, "%s.xcresult ran on %s, not a device" % (name, sorted(p or "?" for p in platforms))); ok = False
+    if on_ipad9_sim:
+        devices = {(d.get("device", {}).get("platform"), d.get("device", {}).get("modelName"))
+                   for d in s.get("devicesAndConfigurations", [])}
+        if devices != {("iOS Simulator", IPAD9)}:
+            refuse(piece, "%s.xcresult ran on %s, not an %s simulator" % (name, sorted(devices), IPAD9)); ok = False
     total = s.get("totalTestCount")
     if total != static:
         refuse(piece, "%s executed %s tests, static count %d" % (name, total, static)); ok = False
@@ -248,13 +262,13 @@ def to_correct(row):
     """Seconds from the touch to the correct picture; never (inf) for a row that did not reach it."""
     return seconds(row["total_s"]) if outcome(row) == "ok" else float("inf")
 
-# (a) The full UI suite, less the declared skips (ruling 3).
-if made_by("(a)", "full-ui", "Release", True):
+# (a) The full UI suite, less the declared skips (ruling 3), on an iPad 9 simulator (owner, Dec 9).
+if made_by("(a)", "full-ui", "Release", False, on_ipad9_sim=True):
     skips = declared_skips()
     ran_skipped = sorted(set(skips) & executed("full-ui"))
     if ran_skipped:
         refuse("(a)", "full-ui ran tests the iPad must never run (tools/ship-skips.txt): %s" % " ".join(ran_skipped))
-    counted("(a)", "full-ui", static_count(r"\.swift$") - len(skips), True)
+    counted("(a)", "full-ui", static_count(r"\.swift$") - len(skips), False, on_ipad9_sim=True)
 
 # (b) Playcheck.
 m = made_by("(b)", "playcheck", None, False)
@@ -349,8 +363,8 @@ if len(runs) == 4:
 fast = static_count(r"(LogicTests|CharacterizationTests)\.swift$|^PerfBaselineTests\.swift$")
 for config in ("Debug", "Release"):
     name = "fast-%s" % config.lower()
-    if made_by("(e)", name, config, False):
-        counted("(e)", name, fast, False)
+    if made_by("(e)", name, config, False, on_ipad9_sim=True):
+        counted("(e)", name, fast, False, on_ipad9_sim=True)
 
 for line in notes + problems:
     print(line)

@@ -38,9 +38,14 @@ otherwise), `tools/resign/install.sh` makes the old `~/PaintApp/deploy/deploy.sh
 `~/PaintWork/ship-<sha8>/`, filled by running each piece with `SHIP_EVIDENCE=<name>` (the script files the result and a
 `.meta` saying which clean sha, configuration and destination ran it — `tools/ship-evidence.sh`):
 
+**Where each piece runs (owner, Dec 9):** the full UI suite (a) and the fast tier (e) on an iPad (9th generation)
+simulator of your own — the suite's test hooks are simulator-only by design and its tests read the Mac's repo, so the
+device cannot pass them; FirstFive (c) and the timed sweep (d) on the iPad, Release, on the exact sha; playcheck (b) on
+its own simulator. The gate checks each xcresult's own device.
+
 ```bash
-# every run from the sha's own committed tree (a dirty tree is refused); the iPad unlocked and awake
-CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=full-ui tools/ipad-test.sh -only-testing:PaintSoftwareUITests      # (a)
+# every run from the sha's own committed tree (a dirty tree is refused); the iPad unlocked and awake for (c) and (d)
+CONFIG=Release SHIP_EVIDENCE=full-ui tools/sim-ship-test.sh <own-ipad9-sim-udid> full                              # (a)
 SHIP_EVIDENCE=playcheck tools/playcheck.sh <own-sim-udid> -configuration Release ONLY_ACTIVE_ARCH=YES                 # (b)
 CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=firstfive tools/ipad-test.sh \
     -only-testing:PaintSoftwareUITests/FirstFiveMinutesUITests                                                     # (c)
@@ -50,8 +55,8 @@ CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=sweep/main-1 tools/ipad-test.sh
     -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests
 (cd <base-tree> && CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_DIR=~/PaintWork/ship-<sha8> SHIP_EVIDENCE=sweep/base-1 \
     tools/ipad-test.sh -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests)
-CONFIG=Debug SHIP_EVIDENCE=fast-debug tools/ipad-test.sh                                                           # (e)
-CONFIG=Release SHIP_EVIDENCE=fast-release tools/ipad-test.sh
+CONFIG=Debug SHIP_EVIDENCE=fast-debug tools/sim-ship-test.sh <own-ipad9-sim-udid> fast                            # (e)
+CONFIG=Release SHIP_EVIDENCE=fast-release tools/sim-ship-test.sh <own-ipad9-sim-udid> fast
 tools/ship-gate.sh <sha>          # one line per missing or red piece; "ship-gate: GREEN" and exit 0 only when all hold
 ```
 A red in (a) or (e) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
