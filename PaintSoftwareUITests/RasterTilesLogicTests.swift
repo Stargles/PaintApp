@@ -188,6 +188,51 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertEqual(try bytes(raster.snapshot()), original)
     }
 
+    // MARK: - The owner's memory rule (TODO (9), Dec 9): nothing grows with the canvas or the stroke count
+
+    /// **What a raster cel's tiles hold in memory is the same at every canvas size and every stroke count.** A
+    /// gradient cel (every tile real pixels) takes 8 or 16 strokes, each in a cell of its own, recorded on the history
+    /// as the canvas records one (`StrokeCanvasView.registerRasterUndo`: the step keeps `edit.kept`), on one budget for
+    /// the tiles and the history as in the app. The tiles' resident bytes must be the same at 1024², 2048² and 4096²
+    /// and with 8 or 16 strokes: the newest five steps' tiles in memory, the rest on disk. The cel's own picture (what
+    /// the canvas draws from) is one picture whatever the stroke count — the one canvas-sized holder left, V4/V7's.
+    func testTileBytesInMemoryStayFlatAsTheCanvasAndTheStrokeCountGrow() throws {
+        var tileBytesHeld: [String: Int] = [:]
+        for canvas in [1024, 2048, 4096] {
+            var pictureBytes: Set<Int> = []
+            for strokes in [8, 16] {
+                let (residency, budget) = owner()
+                let history = UndoHistory(budget: budget, spillLimit: { .max })
+                let size = CGSize(width: canvas, height: canvas)
+                let graded = try RasterSource.render(size: size, using: residency) { context in
+                    let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                              colors: [UIColor.red.cgColor, UIColor.yellow.cgColor] as CFArray,
+                                              locations: [0, 1])!
+                    context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: canvas, y: canvas), options: [])
+                    return true
+                }.get()
+                let raster = RasterLayerTexture(size: size, source: graded, strokeCount: 1, residency: residency)
+                for index in 0..<strokes {
+                    // Cells of the top-left 1024², the same ones at every canvas size.
+                    let rect = CGRect(x: (index % 4) * side + 30, y: (index / 4) * side + 30, width: 40, height: 40)
+                    let edit = try paint(raster, rect)
+                    XCTAssertEqual(edit.cells.count, 1, "PREMISE: each stroke touches one cell")
+                    history.record(.init(label: .brushStroke, cost: 0, spillables: edit.kept, undo: {}, redo: {}))
+                }
+                _ = raster.versionWithTiles()
+                tileBytesHeld["\(canvas)² × \(strokes) strokes"] = budget.entryBytes
+                pictureBytes.insert(residency.usage.pixelBytes)
+                XCTAssertGreaterThan(residency.tileStore.counters.diskWrites, 0,
+                                     "PREMISE: steps past the newest five wrote their tiles out")
+                withExtendedLifetime(history) {}
+            }
+            XCTAssertEqual(pictureBytes.count, 1, "\(canvas)²: the cel's pictures do not grow with strokes \(pictureBytes)")
+        }
+        XCTAssertEqual(Set(tileBytesHeld.values).count, 1, "tiles in memory are flat: \(tileBytesHeld)")
+        XCTAssertLessThanOrEqual(tileBytesHeld.values.max() ?? .max, 2 * UndoHistory.residentSteps * tileBytes,
+                                 "at most the newest five steps' tiles, before and after: \(tileBytesHeld)")
+    }
+
     func testTheSavedPictureOfATiledVersionIsTheSameFile() throws {
         let (residency, _) = owner()
         let raster = try cel(700, 300, spot: CGRect(x: 280, y: 20, width: 100, height: 200), using: residency)
