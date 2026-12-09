@@ -12,8 +12,9 @@ import Foundation
 ///   they leave memory, never dropped). Empty and single-colour tiles are directory entries there and cost nothing.
 ///
 /// **The invariant that makes a view safe to let go**: a tile homed in a view belongs to that view's version's grid.
-/// A version made from another hands it the cells it kept (`rehome`), and a tile it replaced is copied into the
-/// store before the old view can go (`materialize`) — work in proportion to the damage, never to the canvas.
+/// A tile reaches its view through a `RasterTileHome`, so a cel's next version takes over every cell it kept by moving
+/// that one home (`RasterTileHome.move`), and a tile it replaced is copied into the store before the home moves
+/// (`materialize`) — work in proportion to the damage, never to the canvas.
 nonisolated final class RasterTile {
     let column: Int
     let row: Int
@@ -21,24 +22,28 @@ nonisolated final class RasterTile {
     let height: Int
 
     private enum Home {
-        case view(RasterPixelBuffer.ReadLease)
+        case view(RasterTileHome)
         case stored(TileKey, TileStore)
     }
 
-    /// Homes move between views and into the store under one lock: a pointer swap, never held across a copy,
-    /// the store or the budget.
-    private static let homes = NSLock()
+    /// Homes move between views and into the store, and views between pictures, under one lock: a pointer swap, never
+    /// held across a copy, the store or the budget.
+    fileprivate static let homes = NSLock()
     private var home: Home
+
+    /// **Tiles moved into another view one at a time** since launch (`rehome`) — what a cel does once when it takes over
+    /// a grid it did not settle itself, and never when it lands an edit (its home moves instead).
+    static var movedOneByOne: Int { homes.lock(); defer { homes.unlock() }; return moves }
+    private static var moves = 0
 
     private init(column: Int, row: Int, width: Int, height: Int, home: Home) {
         self.column = column; self.row = row; self.width = width; self.height = height; self.home = home
     }
 
-    /// Cell `column`, `row` of `lease`, whose bytes are its pixels. The lease must be native RGBA8.
-    static func viewing(_ lease: RasterPixelBuffer.ReadLease, column: Int, row: Int) -> RasterTile {
-        let rect = RasterTileGrid.cellRect(column: column, row: row, width: lease.descriptor.width,
-                                           height: lease.descriptor.height)
-        return RasterTile(column: column, row: row, width: rect.width, height: rect.height, home: .view(lease))
+    /// Cell `column`, `row` of the picture `view` reads, whose bytes are its pixels.
+    static func viewing(_ view: RasterTileHome, column: Int, row: Int) -> RasterTile {
+        let rect = RasterTileGrid.cellRect(column: column, row: row, width: view.width, height: view.height)
+        return RasterTile(column: column, row: row, width: rect.width, height: rect.height, home: .view(view))
     }
 
     deinit {
@@ -57,28 +62,40 @@ nonisolated final class RasterTile {
     /// Whether this tile's pixels are `lease`'s.
     func isHomed(in lease: RasterPixelBuffer.ReadLease) -> Bool {
         Self.homes.lock(); defer { Self.homes.unlock() }
-        if case .view(let held) = home { return held === lease }
+        if case .view(let held) = home { return held.lease === lease }
         return false
     }
 
-    /// **The same pixels in another view** — `lease`, a newer version's picture that holds this cell unchanged.
-    /// A stored tile stays stored (its file or resident copy is already its own).
-    func rehome(to lease: RasterPixelBuffer.ReadLease) {
+    /// **The same pixels in another view** — `view`, whose picture holds this cell unchanged. A stored tile stays
+    /// stored (its file or resident copy is already its own).
+    func rehome(to view: RasterTileHome) {
         Self.homes.lock(); defer { Self.homes.unlock() }
-        if case .view = home { home = .view(lease) }
+        guard case .view(let held) = home, held !== view else { return }
+        home = .view(view)
+        Self.moves += 1
+    }
+
+    /// Where this tile's pixels are now: the picture its view reads, or the store.
+    private enum Pixels {
+        case picture(RasterPixelBuffer.ReadLease)
+        case stored(TileKey, TileStore)
+    }
+    private var pixels: Pixels {
+        Self.homes.lock(); defer { Self.homes.unlock() }
+        switch home {
+        case .view(let view): return .picture(view.lease)
+        case .stored(let key, let store): return .stored(key, store)
+        }
     }
 
     /// **Into the store** (the view's residency's): the pixels copied out of the view they borrow, so that view can
     /// be let go. `nextUse` is what the budget is told — `.unlikely` asks it to write the tile out (R3). A stored
     /// tile is only restated.
     func materialize(nextUse: MemoryBudget.NextUse = .soon(rank: 0)) {
-        Self.homes.lock()
-        let current = home
-        Self.homes.unlock()
-        switch current {
+        switch pixels {
         case .stored(let key, let held):
             held.setNextUse(nextUse, for: key)
-        case .view(let lease):
+        case .picture(let lease):
             let store = lease.residency.tileStore
             var bytes = [UInt8](repeating: 0, count: byteCount)
             bytes.withUnsafeMutableBytes { copyFromView(lease, into: $0.baseAddress!, rowBytes: width * Tile.bytesPerPixel) }
@@ -96,11 +113,8 @@ nonisolated final class RasterTile {
     /// **Writes this tile's pixels into `destination`**, whose rows are `rowBytes` apart and whose first byte is
     /// this tile's top-left. False when the store has lost the tile (a damaged file) — never read as empty.
     func copyPixels(into destination: UnsafeMutableRawPointer, rowBytes: Int) -> Bool {
-        Self.homes.lock()
-        let current = home
-        Self.homes.unlock()
-        switch current {
-        case .view(let lease):
+        switch pixels {
+        case .picture(let lease):
             copyFromView(lease, into: destination, rowBytes: rowBytes)
             return true
         case .stored(let key, let store):
@@ -148,6 +162,40 @@ nonisolated final class RasterTile {
     static let contentTag: UInt8 = 0x52
 }
 
+/// **The picture a set of view tiles reads** — one indirection between a tile and its view, so that moving every tile
+/// of a version into the next version's picture is one swap (`move`), never a pass over the grid (VIEWPORT_RENDER
+/// §2.4: a landing's work follows its damage, not the canvas).
+///
+/// **Only its owner moves it, and only over its own tiles**: a cel (`RasterLayerTexture`) owns one home, and every tile
+/// homed in it is a cell of that cel's settled grid, so a move changes the picture of no tile anyone else holds at a
+/// cell that differs. A version's own grid (`RasterSource.tileGrid`, a fill's `sharingCells`) and a tile adopted into a
+/// version get a home of that version's picture, which never moves.
+nonisolated final class RasterTileHome {
+    fileprivate var lease: RasterPixelBuffer.ReadLease
+    let width: Int
+    let height: Int
+
+    /// A home reading `lease` (native RGBA8).
+    init(_ lease: RasterPixelBuffer.ReadLease) {
+        self.lease = lease
+        width = lease.descriptor.width; height = lease.descriptor.height
+    }
+
+    /// Whether this home reads `lease` now.
+    func reads(_ lease: RasterPixelBuffer.ReadLease) -> Bool {
+        RasterTile.homes.lock(); defer { RasterTile.homes.unlock() }
+        return self.lease === lease
+    }
+
+    /// **Every tile homed here reads `lease` from now on** — the same size, holding every one of their cells unchanged:
+    /// the caller has stored (`RasterTile.materialize`) each tile whose cell `lease` holds differently.
+    func move(to lease: RasterPixelBuffer.ReadLease) {
+        precondition(lease.descriptor.width == width && lease.descriptor.height == height, "a home moves to a picture of its size")
+        RasterTile.homes.lock(); defer { RasterTile.homes.unlock() }
+        self.lease = lease
+    }
+}
+
 /// An undo step keeps the tiles an edit replaced and the tiles it wrote: written out past the newest steps
 /// (`UndoHistory.restatePictures`) and read back by the store when an Undo reaches them.
 extension RasterTile: UndoSpillable {
@@ -175,11 +223,11 @@ nonisolated struct RasterTileGrid {
         cells = Array(repeating: nil, count: columns * rows)
     }
 
-    /// Every cell of `lease` (native RGBA8), each a tile homed in it.
-    static func homed(in lease: RasterPixelBuffer.ReadLease) -> RasterTileGrid {
-        var grid = RasterTileGrid(width: lease.descriptor.width, height: lease.descriptor.height)
+    /// Every cell of the picture `view` reads, each a tile homed in it.
+    static func homed(in view: RasterTileHome) -> RasterTileGrid {
+        var grid = RasterTileGrid(width: view.width, height: view.height)
         for index in grid.cells.indices {
-            grid.cells[index] = .viewing(lease, column: index % grid.columns, row: index / grid.columns)
+            grid.cells[index] = .viewing(view, column: index % grid.columns, row: index / grid.columns)
         }
         return grid
     }
