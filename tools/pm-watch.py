@@ -189,15 +189,20 @@ def stale_trees(seen):
         name = os.path.basename(w)[len("PaintApp-"):]
         if name in KEEP_TREES or w in seen:
             continue
-        newest = max((os.path.getmtime(p) for p in glob.glob(f"{w}/build/*") + [f"{w}/.git"] if os.path.exists(p)),
-                     default=time.time())
-        if time.time() - newest < 3 * 3600:
+        # Any file written in the last 3 h, at any depth (Dec 8: top-level mtimes do not move when a build writes
+        # deep inside build/, so a running worker's A/B tree was called stale), or a process working in the tree.
+        # A worker's comparison tree (<id>-main / <id>-base) lives as long as the worker's own tree <id> is active.
+        owner = re.sub(r"-(main|base)$", "", w)
+        if owner != w and os.path.isdir(owner) and sh(f"find '{owner}' -mmin -180 -print -quit 2>/dev/null").strip():
+            continue
+        if sh(f"find '{w}' -mmin -180 -print -quit 2>/dev/null").strip() \
+                or sh(f"lsof +D '{w}/build' 2>/dev/null | head -2").strip():
             continue
         mb = int((sh(f"du -sm '{w}'").split() or ["0"])[0])
         if mb < 500:
             continue
         seen.add(w)
-        alert(f"STALE worktree {name} ({mb // 1024} GiB) untouched 3 h: close it out — branch + NOTES on origin, "
+        alert(f"STALE worktree {name} ({mb} MiB) untouched 3 h: close it out — branch + NOTES on origin, "
               f"archive its session, delete the worktree, its build and its simulator. No parked workers.")
 
 
@@ -236,7 +241,8 @@ def main():
                 alert(f"OVERLOAD cleared after {(now - since)/60:.0f} min")
             since, last_alert = None, 0.0
         fix_sim_analysis()
-        stale_trees(stale_seen)
+        if int(now) % 600 < 30:
+            stale_trees(stale_seen)
         caches(seen)
         locks(held)
         disk(dstate)
