@@ -947,7 +947,16 @@ class PaintUITestCase: XCTestCase {
         var tried: [(travel: CGFloat, value: CGFloat)] = []
         var travel = quantised(40 + (position - 0.46) / 0.0099)
         var value: CGFloat = 0
-        for _ in 0..<10 {
+        // 24 probes, not 10: one 2x pixel of travel (0.5 pt) moves the 90 pt opacity slider by about 0.008, so a
+        // ±0.005 window holds at most one travel and the search can need a walk of several half points to it (Dec 9,
+        // the owner's iPad, 9b68c93d: FadingAndMerging ended 10 probes at 0.566 once and landed the next run).
+        defer {
+            if abs(value - position) > tolerance {
+                print("slideFromTheStart: missed \(position)±\(tolerance); probes (travel pt → value): "
+                      + tried.map { String(format: "%.1f→%.4f", $0.travel, $0.value) }.joined(separator: " "))
+            }
+        }
+        for _ in 0..<24 {
             value = probe(travel: travel)
             if abs(value - position) <= tolerance { return value }
             tried.append((travel, value))
