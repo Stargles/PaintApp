@@ -592,7 +592,7 @@ None is designed; each needs its own conversation with the owner before it start
   disk, one tile per revision; a let-go memo comes back from its tiles without a walk; a band of a shown cel reads its
   tiles. A cold cel's band is walked as before (tile by tile costs 4–5 walks, MEASURED). The memo, `reducedRender` and
   the three size keys moved to V4 (VIEWPORT_RENDER "V3 as built"). V5 (tiled raster cels: versions share 256² tiles, a
-  raster undo step keeps only its damaged tiles) built on `tmp/dec9-v5`, stacked on V3. Next: V0 (measurements) and V4
+  raster undo step keeps only its damaged tiles) built on `tmp/dec9-v5`, stacked on V3; blocked on a raster landing +0.35–0.49 ms vs main (PERFORMANCE §47). Next: V0 (measurements) and V4
   (tile composite).
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
