@@ -1,4 +1,11 @@
 #!/bin/bash
+# **Every copy runs main's rules** (Dec 8: a lock fix merged to main never reached workers branched before it — each runs
+# tools/simlock.sh from its own worktree — and two of them ran a timed playcheck beside a Release build at load 145).
+# A worktree's copy hands over to the main checkout's copy, so a lock rule takes effect machine-wide the moment it merges.
+SIMLOCK_MAIN=/Users/juliapark/Desktop/Kevin.P/PaintSoftware/tools/simlock.sh
+if [ -z "${SIMLOCK_DELEGATED:-}" ] && [ -x "$SIMLOCK_MAIN" ] && [ "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" != "$SIMLOCK_MAIN" ]; then
+    exec env SIMLOCK_DELEGATED=1 "$SIMLOCK_MAIN" "$@"
+fi
 # Run a command while holding one of N test slots, so concurrent sessions queue instead of
 # saturating the machine.
 #
@@ -90,6 +97,13 @@ timing_held() {
     done
     return 1
 }
+# A timed class run on a simulator is a timing run whether or not its caller set SIMLOCK_TIMING (old worktree copies of
+# playcheck.sh do not), so main's copy recognises them by name.
+TIMED_CLASSES='PlaycheckGate|UndoAtRest|EffectSwitchSettle|ToolLatency|FirstFiveMinutes|HideScene|PerfBaseline|Bench'
+if [ "${SIMLOCK_TIMING:-0}" != 1 ] && [[ " $* " == *"platform=iOS Simulator"* ]] && [[ " $* " == *" test"* ]] \
+   && [[ " $* " =~ only-testing:[^\ ]*($TIMED_CLASSES) ]]; then
+    SIMLOCK_TIMING=1; echo "simlock: timed class in the run — it gets the Mac to itself" >&2
+fi
 hw=0
 while [ "$HEAVY_MAX" -gt 0 ]; do
     h=$(heavy_held)
