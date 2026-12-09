@@ -154,6 +154,9 @@ final class UndoHistoryDepthLogicTests: XCTestCase {
         autoreleasepool {
             let history = UndoHistory(budget: budget(), pages: pages, spillLimit: { .max })
             for index in 0..<200 { recordStroke(history, index, pages: pages) }
+            // One trip down and back first: the newest five are written the first time they fall deep.
+            for _ in 0..<50 { history.undo() }
+            for _ in 0..<50 { history.redo() }
             let written = pages.diskBytes
             XCTAssertGreaterThan(written, 0)
             for _ in 0..<50 { history.undo() }
