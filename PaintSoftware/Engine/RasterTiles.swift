@@ -75,6 +75,19 @@ nonisolated final class RasterTile {
         Self.moves += 1
     }
 
+    /// **Keeps reading the picture it reads now, whatever its view does next** — `held`, a home of that picture alone
+    /// (`RasterTileHome.holding`), which never moves — so its view can move to a newer picture before this tile is
+    /// stored (`storeIfViewed`, off the lift). A stored tile stays stored.
+    func keep(_ held: RasterTileHome) {
+        Self.homes.lock(); defer { Self.homes.unlock() }
+        if case .view = home { home = .view(held) }
+    }
+
+    /// Stores this tile (`materialize`) if it is still in a view; a stored tile is left as it is.
+    func storeIfViewed() {
+        if case .picture = pixels { materialize() }
+    }
+
     /// Where this tile's pixels are now: the picture its view reads, or the store.
     private enum Pixels {
         case picture(RasterPixelBuffer.ReadLease)
@@ -182,6 +195,12 @@ nonisolated final class RasterTileHome {
     init(_ lease: RasterPixelBuffer.ReadLease) {
         self.lease = lease
         width = lease.descriptor.width; height = lease.descriptor.height
+    }
+
+    /// A home reading what this one reads now, which never moves (`RasterTile.keep`).
+    func holding() -> RasterTileHome {
+        RasterTile.homes.lock(); defer { RasterTile.homes.unlock() }
+        return RasterTileHome(lease)
     }
 
     /// Whether this home reads `lease` now.

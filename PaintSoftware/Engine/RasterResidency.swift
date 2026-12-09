@@ -97,6 +97,13 @@ final class RasterResidency {
         self.makeRoom = makeRoom
     }
 
+    /// **Where tiles an edit replaced are stored off the lift** (`RasterLayerTexture`'s settle): an answer job — part
+    /// of the stroke's landing, never held by the touch. A test hands its own (synchronous) runner.
+    var storeLater: (@escaping () -> Void) -> Void = { store in
+        Scheduler.shared.submit(Job(key: JobKey("RasterTile.store", UUID()), jobClass: .answer, name: "store replaced tiles",
+                                    work: { _ in store() }, land: { _ in }))
+    }
+
     /// **Where this owner's raster tiles go when a resident picture lets them go** (VIEWPORT_RENDER §2.4, V5): one
     /// `TileStore` a residency, its tiles `.irreplaceable` (written before they leave memory, never dropped), each a
     /// `MemoryBudget` entry the manager spills, in a session folder of its own (`RasterStorage.tileDirectory`) whose
