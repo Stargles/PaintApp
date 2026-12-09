@@ -358,7 +358,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
 
 ## Open reports and asks
 
-- **Undo depth (owner question, Dec 9).** `tmp/dec9-undomem` (88d791be, batch 11 running) makes undo memory flat: every step's
+- **Undo depth — RULED (owner, Dec 9 ~3:25 pm): keep the silent budget cap (A).** `tmp/dec9-undomem` (88d791be, batch 11 running) makes undo memory flat: every step's
   data goes to disk past the newest 5, and each step's small record (810 B MEASURED) is capped by the memory budget, about
   56,000 steps on an iPad 9 (more on bigger devices); past that the oldest go quietly, as the disk limit already does.
   (A) keep; (B) no limit at all — rebuild every tool's undo recording so the record goes to disk too (a day+); (C) A plus a
@@ -370,7 +370,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   check the ship candidate 9b68c93d, fix root cause, playcheck assert (bar 6). **State: fixed on `tmp/dec9-onion` 8fcfcac0**
   (interpolate mode swapped in a key-drawing onion source that draws nothing until two key drawings are picked; both
   d2adfd87 and 9b68c93d have it). Merges with the next batch after V3; not in the 9b68c93d ship (would void its evidence).
-  **Owner question open:** once two key drawings are picked, interpolate mode's onion skin shows only those two (blue/red)
+  **RULED (b) (owner, Dec 9 ~3:25 pm, "every answer as your recommendations"): show the two key drawings only on the
+  in-betweens between them, else the neighbours — needs a worker.** Was: once two key drawings are picked, interpolate mode's onion skin shows only those two (blue/red)
   on every frame, even after he moves on — (a) keep; (b) show them only on the in-betweens between them, else the
   neighbours; (c) leaving interpolate mode stays the only way back.
 
