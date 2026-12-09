@@ -76,7 +76,14 @@ not by messaging workers.
   My rulings in its brief: a base row `refused` or `wrong` counts as never correct; 3 Photos tests a declared skip; harness-only
   commits keep evidence valid when `git diff --quiet 9b68c93d HEAD -- PaintSoftware/`. Owner: no hurry, but not garbage; keep the
   full bar on the iPad (auto mode refused moving parts to the Mac). On its verdict: tools/install-ipad.sh (I run it).
-- `local_5b6d548a…` **16k canvas** (VIEWPORT V3 on `tmp/dec9-v3`, then V5 `tmp/dec9-v5`); no iPad; reports merge-ready branches.
+- `local_5b6d548a…` **16k canvas** — closed out 06:35 (306k, resume FRESH). **V3 merge-ready** `tmp/dec9-v3` dbec1c32 (on origin;
+  Debug gate 2071 = 2071 static; A/B vs main: hide-grade 3.6→1.2 s, effect-off 4.2→0.26 s, reorder 3.6–5.5→0.6–0.9 s, nothing
+  slower). My batch 9 (fast tier Release+Debug + playcheck Release) runs from ~/PaintWork/PaintApp-dec9-v3 into
+  ~/PaintWork/batch9-evidence/result (script batch9-fast.sh in my scratchpad); green → ff-merge V3. **V5 not ready**
+  `tmp/dec9-v5` 4d764da4 (on origin, NOTES.md): raster stroke landing +0.35–0.49 ms vs main (re-homes every tile per
+  landing; fix: one shared home per version). Fresh worker after the reset; keeps ~/PaintWork/PaintApp-dec9-base + dec9-ab.
+- `local_8e152bbe…` **onion skin does nothing** (owner bug, Dec 9 ~4:10 am, recording on the iPad), `tmp/dec9-onion`.
+- Weekly may drain early (owner, Dec 9 ~4:50 am); add workers one at a time. Workers wait in the foreground (Stop hook).
 - Owner overruled my feature freeze: ship AND build features in parallel (TODO top). After the weekly reset (Wed Dec 9 4 pm)
   start: memory fixes (TODO 10 rows 3–5 + TileStore disk refusal, docs/MEMORY_AUDIT.md), the test/simulator overhaul + module
   split (TODO, "Why the Mac chokes"), 3D A5, F6, reorder, interpolation — 3–4 at once now the Mac is healthy.
