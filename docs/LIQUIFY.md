@@ -470,6 +470,25 @@ must merge first; L5 needs nothing else and can go any time.
   the drag). The suspected cause is the presenter waiting behind that render on the shared `StrokeCanvasView.render`
   group. It is INFERRED, not yet timed on the iPad.
 
+### 8.6 The first live answer drew the layer's picture on one core (Dec 8)
+
+- **Seen:** the install gate's Liquify grab (`PlaycheckGateUITests`, Release) red on every run since the phase was
+  reached, on main and on the HSV branch alike: one late `liquify picture`. The scheduler's per-kind late record
+  (`r1lateLast:`, `name=waited/ran/landed` ms) read `liquify_picture=0/141/141`: it never waited for a worker and ran 141 ms,
+  85 ms of it the touch-down picture on the cut route (`lqshown:` …`/85:cut`).
+- **Cause.** The touch-down picture drew the 5000² layer picture onto the 1,401² grid (the owner's fit) through
+  CoreGraphics' `UIImage.draw`, a one-core resample of every source pixel, inside the first answer.
+- **Fix.** When the picture stands and the cel has no pixels under its ink, it is drawn onto the grid by
+  `CanvasFilter.draw`, the filter the host draws the same picture with: its bytes read in place, boxed to the grid's
+  level, sampled bilinearly in bands on every core (SCHEDULER.md rule 6), then turned to RGBA in place
+  (`LiquifySession.filtered`, route `filter`). The cut stays for a cel with pixels under its ink and for a picture the
+  filter refuses (its layout, or no room for its boxes).
+- **MEASURED** (`LiquifyBench.testTheFirstLiveAnswerByPieceAt5000Squared`, Release, iPad 9 simulator; a vector layer at
+  5000² seen whole, 1,401² grid; four passes): before, touch-down 51–100 ms of a 61–114 ms answer (46 → 57 % idle);
+  after, touch-down 18–58 ms of a 39–77 ms answer (68 % idle). The first tick itself is 9–31 ms either way.
+- **Pinned:** `LiquifyLogicTests.testTheTouchDownPictureIsTheLayersOwnPictureNotAWalkOfItsInk` asserts the route and
+  the pixels (red ink, so a channel swap cannot pass); the gate's Liquify grab is the timed proof.
+
 ## 9. Test plan
 
 Every assertion mutation-tested (break it, see red, restore), per AGENTS.md "the bar for done".
