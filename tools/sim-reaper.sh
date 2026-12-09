@@ -62,6 +62,10 @@ in_use_reason() {
     # a real xcodebuild running a test against it
     if grep -E "/usr/bin/xcodebuild .*(^| )(test|test-without-building)( |$)" <<< "$procs" | grep -q "id=$u"; then
         echo "xcodebuild test"; return; fi
+    # a run queued on it: simlock.sh still waiting for its slot or timing hold, or playcheck's footprint sampler
+    # (Dec 9: playcheck boots first, then waits in SIMLOCK_TIMING; reaping it then lost the sampler's backboardd)
+    if grep -E "(simlock\.sh|sim-footprint-sampler\.sh)" <<< "$procs" | grep -q "$u"; then
+        echo "queued run"; return; fi
     # anything running inside it (apps, test runner, spawned tools), launchd_sim and its daemons aside
     if grep -F "/Devices/$u/data/Containers/" <<< "$procs" | grep -q .; then echo "app running"; return; fi
     # a simctl / xcrun command naming it

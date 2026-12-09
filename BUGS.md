@@ -8,7 +8,8 @@ comments still cite.
 
 ## Tool: `tools/playcheck.sh` boots its simulator before `SIMLOCK_TIMING` waits — Dec 9
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then
-loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). Fix: boot inside the timing hold.
+loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). **Fixed:** the reaper counts a simulator
+named by a waiting `simlock.sh` or by the sampler as in use.
 ## Held stroke cut by the eraser: the rest of the stroke leaves the screen until the next picture — December8 (regression from f87bb2c3; **fixed** on `tmp/dec8-eraserfix`)
 Found by the pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #1). A stroke cut by the eraser in Cut (a new document's
 mode) or Erase before its picture lands: `UnlandedInk.inDocument` hid the stroke's held picture once its ids left the
