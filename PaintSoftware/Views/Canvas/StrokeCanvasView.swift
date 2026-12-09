@@ -2091,7 +2091,8 @@ final class StrokeCanvasView: CanvasPlaneView {
               prepared.settle() else { return }
         let timingCelsBefore = beginTimingTakeIfArmed(timing)
         prepared.begin()
-        InkContinuityProbe.strokeBegan(at: touch.location(in: nil), in: window)
+        // Only the brush's ink is watched: the eraser's own path is meant to lose what it crosses (see the probe).
+        if strokeTool == .brush { InkContinuityProbe.strokeBegan(at: touch.location(in: nil), in: window) }
         // BRUSH.md §4: the field exists from the first dab, so what the pen lays down and what the
         // stored stroke replays are drawn from the same randomness.
         strokeSeed = DabRandom.freshSeed()

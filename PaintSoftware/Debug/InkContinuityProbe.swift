@@ -58,7 +58,10 @@ enum InkContinuityProbe {
     private static var dips = 0
     private static var firstDip = ""
 
-    /// A stroke's first touch, in `window`'s coordinates.
+    /// A stroke's first touch, in `window`'s coordinates. **Brush strokes only** (`StrokeCanvasView` asks): an
+    /// eraser's path is meant to take the ink it crosses, so watching its middle — on the ink it cut whenever the
+    /// touches crowd there — counted the cut itself as a dip (Dec 9: `StrokeUndoSceneUITests`' eraser test red in
+    /// Release exactly when the eraser's stroke was watched, never otherwise).
     static func strokeBegan(at point: CGPoint, in window: UIWindow?) {
         guard isOn, let window else { return }
         // A new stroke may be drawn across another's bare-paper point; from here only its ink is watched.
