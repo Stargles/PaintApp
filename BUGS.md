@@ -563,3 +563,10 @@ sibling layer (`VectorPreviewPlan`); 3.9 ms at 4096² on the simulator (PERFORMA
 
 ## The `resolvedBackend(for:) == .metal` premise was a tautology in one Metal suite — fixed
 `LiveHalvesStripMetalLogicTests` now also requires a leaf with pixels; `.attempt == .image` alone is not a witness.
+
+## Liquify: the first stroke on a cold scene still takes the cut route — December8 (not a regression)
+MEASURED (`tmp/dec8-playcheck` 7c194258, Release, own iPad 9 simulator, 47–53 % idle): LiquifyCadenceUITests on a cold Test1
+scene, stroke 1 took the cut route (touch-down 324 ms, first picture 1,369 ms); strokes 2–3 took the filter route (8 / 16 ms,
+first picture 139 / 378 ms; gap p50 17 ms, p95 27 ms). Before 7c194258 the first stroke was always cut (123–390 ms, PERFORMANCE
+§45). The filter refused once: its band-box budget (`admitFromFree`) or the picture's layout, not yet told apart. Cadence bounds
+are asserted only under `PAINTAPP_BENCH`. Next: a worker logs which refusal fired on stroke 1, then fixes that one.
