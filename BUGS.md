@@ -5,6 +5,17 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Onion skin draws nothing in interpolate mode until two key drawings are picked — December9 (owner, on d2adfd87; also in 9b68c93d; **fixed** on `tmp/dec9-onion`)
+*"onion skin does not work … turned it on and it doesn't work … because I was playing around with interpolation."* Interpolate
+mode swapped the skin to its two-reference source (`InterpolationReferenceOnionSkinSource`), which answers nothing with fewer
+than two key drawings that still resolve (none picked, Clear References, a picked drawing deleted), so the canvas showed no
+ghost with the toggle on. Now one predicate, `CanvasManager.onionSkinShowsInterpolationReferences`. Red before / green after:
+`InterpolateModeOnionSkinUITests`, `OnionSkinLogicTests.testInterpolateModeShowsTheNeighbouringDrawingsUntilTwoKeyDrawingsArePicked`,
+playcheck phase "onion skin in interpolate mode". **Not proven from his file:** his recording (`recording-20261209-044256`) could not
+say whether the mode was on — the recorder did not carry it; `selection.interpolateMode` and `interpolationReferences` are
+recorded from this branch on. Everything else in it matches (one visible layer, drawing on frame 0, blank frame 1, onion on,
+off, on, no ghost). If he sees it again outside interpolate mode, the next recording names the mode.
+
 ## Held stroke cut by the eraser: the rest of the stroke leaves the screen until the next picture — December8 (regression from f87bb2c3; **fixed** on `tmp/dec8-eraserfix`)
 Found by the pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #1). A stroke cut by the eraser in Cut (a new document's
 mode) or Erase before its picture lands: `UnlandedInk.inDocument` hid the stroke's held picture once its ids left the
