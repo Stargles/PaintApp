@@ -81,7 +81,8 @@ not by messaging workers.
   slower). My batch 9 (fast tier Release+Debug + playcheck Release) runs from ~/PaintWork/PaintApp-dec9-v3 into
   ~/PaintWork/batch9-evidence/result (script batch9-fast.sh in my scratchpad); green → ff-merge V3. **V5 not ready**
   `tmp/dec9-v5` 4d764da4 (on origin, NOTES.md): raster stroke landing +0.35–0.49 ms vs main (re-homes every tile per
-  landing; fix: one shared home per version). Fresh worker after the reset; keeps ~/PaintWork/PaintApp-dec9-base + dec9-ab.
+  landing; fix: one shared home per version). Fresh worker after the reset; keeps ~/PaintWork/PaintApp-dec9-base (main's Release build at 52315f02 with the
+  RasterLandingBench graft: once V3 or other app code lands, rebuild it at the new main, keeping the graft) + dec9-ab.
 - `local_8e152bbe…` **onion skin does nothing** (owner bug, Dec 9 ~4:10 am, recording on the iPad), `tmp/dec9-onion`.
 - Weekly may drain early (owner, Dec 9 ~4:50 am); add workers one at a time. Workers wait in the foreground (Stop hook).
 - Owner overruled my feature freeze: ship AND build features in parallel (TODO top). After the weekly reset (Wed Dec 9 4 pm)
