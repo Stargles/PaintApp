@@ -98,6 +98,36 @@ final class UndoHistoryDepthLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(pages.pageFiles.count, 3, "the elements share pages: not a file per step")
     }
 
+    /// DIAGNOSTIC (temporary): what each stage of making a one-stroke step leaves on the heap, 10k times over.
+    func testDiagnosticWhatEachStageLeaves() {
+        let pages = UndoPages(directory: directory)
+        func perIteration(_ name: String, _ body: (Int) -> Void) {
+            let before = heapInUse()
+            autoreleasepool { for index in 0..<10_000 { body(index) } }
+            print("UNDO-DIAG \(name): \((heapInUse() - before) / 10_000) B per iteration")
+        }
+        perIteration("nothing") { _ in }
+        perIteration("stroke") { _ = stroke($0) }
+        perIteration("delta") { _ = VectorElementsDelta(from: [], to: [.stroke(stroke($0))], pages: pages) }
+        perIteration("delta+cost") { _ = VectorUndoCost.bytes(of: [VectorElementsDelta(from: [], to: [.stroke(stroke($0))], pages: pages)]) }
+        perIteration("delta+kept") { _ = VectorUndoCost.kept(of: [VectorElementsDelta(from: [], to: [.stroke(stroke($0))], pages: pages)]) }
+        perIteration("delta+spill") { _ = VectorElementsDelta(from: [], to: [.stroke(stroke($0))], pages: pages).storage.spill() }
+        perIteration("delta+spill+load") {
+            let delta = VectorElementsDelta(from: [], to: [.stroke(stroke($0))], pages: pages)
+            _ = delta.storage.spill(); _ = delta.storage.load()
+        }
+        let budget = budget()
+        perIteration("history of 11, recorded through") { index in
+            let history = UndoHistory(budget: budget, pages: pages, spillLimit: { .max })
+            recordStroke(history, index, pages: pages)
+        }
+        let history = UndoHistory(budget: MemoryBudget(totalBytes: 11 * 16 * UndoHistory.recordBytes), pages: pages,
+                                  spillLimit: { .max })
+        perIteration("one history capped at 11") { recordStroke(history, $0, pages: pages) }
+        history.removeAll()
+        perIteration("after removeAll, nothing") { _ in }
+    }
+
     /// **`recordBytes` is what a step's record really takes** — 1k → 10k steps under the limit, the heap's
     /// growth per step, which `stepLimit` divides the budget by. Red if a record outgrows the constant.
     func testAStepsRecordFitsRecordBytes() {
