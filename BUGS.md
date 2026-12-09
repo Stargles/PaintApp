@@ -57,9 +57,13 @@ CoreGraphics on one core. The new per-kind late record (`r1lateLast:` on `canvas
 `liquify_picture=0/141/141` with the touch-down picture 85 ms (`lqshown:` …`/85:cut`); red on main d65a221f and on the
 HSV branch alike (3 of 3 runs). **Fix** (LIQUIFY.md §8.6): the standing picture is filtered onto the grid by
 `CanvasFilter.draw`, in bands on every core (`LiquifySession.filtered`, route `filter`). Bench, Release: touch-down
-51–100 → 18–58 ms, first answer 61–114 → 39–77 ms. Playcheck after: run 3 GREEN (touch-down 9 ms, 70 % idle); run 4 red
-`liquify_picture=4/108/112` (touch-down 15 ms) on an overloaded Mac (1-min load 8 → 71, 5-min 88: void by the 3×cores
-rule). Fix sha: FIXSHA.
+51–100 → 18–58 ms, first answer 61–114 → 39–77 ms. Playcheck after (Release, idle % and 1-min load at start → end): run 3 GREEN
+(72 → 70 %, 40 → 9; touch-down 9 ms); run 4 red `liquify_picture=4/108/112` (load 8 → 71, 5-min 88: void by the
+3×cores rule); run 5 red `0/128/130` (61 → 63 %, 38 → 18); runs 6, 7, 8 GREEN (68 → 79 %, 76 → 81 %, 81 → 82 %; load 18 → 6,
+5 → 7, 7 → 34), touch-down 5–9 ms. Fix sha: 30cb256b. **Open, thin margin:** the first tick's advance (first textures, upload
+and two waited command buffers on a GPU shared with the bake and the live pair; `lqshown:`'s `advance+image`) was 33+1 and
+82+7 ms in runs 7–8, so a loaded Mac can still push the first answer past 100 ms. Next if it reds again: make the grid's
+textures and upload part of the touch-down's admission, or time the advance's GPU wait against the bake's in-flight strips.
 
 ## Release playcheck: Move memory 1,176.8 MiB vs 1,165 on the HSV branch — noise, not the branch — December8
 MEASURED (Release, own iPad 9 simulator, app peak by "move"): main d65a221f 1,103 (47 → 1 % idle); `tmp/dec8-hsvsettle`

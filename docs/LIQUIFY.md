@@ -486,6 +486,10 @@ must merge first; L5 needs nothing else and can go any time.
 - **MEASURED** (`LiquifyBench.testTheFirstLiveAnswerByPieceAt5000Squared`, Release, iPad 9 simulator; a vector layer at
   5000² seen whole, 1,401² grid; four passes): before, touch-down 51–100 ms of a 61–114 ms answer (46 → 57 % idle);
   after, touch-down 18–58 ms of a 39–77 ms answer (68 % idle). The first tick itself is 9–31 ms either way.
+- **Playcheck, Release** (own iPad 9 simulator): before, 3 of 3 red (main and branch). After, touch-down 5–15 ms on the
+  filter route; GREEN 4 of 6 and the last three in a row. The two reds (`ran` 108 and 128 ms) came with load 38–71 on 8
+  cores. The rest of the first answer is the first tick's advance, 33–82 ms in the green runs (`lqshown:`'s last part,
+  `advance+image`): its first textures and two waited GPU command buffers. Open: BUGS.md, the Dec 8 Liquify entry.
 - **Pinned:** `LiquifyLogicTests.testTheTouchDownPictureIsTheLayersOwnPictureNotAWalkOfItsInk` asserts the route and
   the pixels (red ink, so a channel swap cannot pass); the gate's Liquify grab is the timed proof.
 
