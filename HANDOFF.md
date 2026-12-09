@@ -83,7 +83,13 @@ not by messaging workers.
   `tmp/dec9-v5` 4d764da4 (on origin, NOTES.md): raster stroke landing +0.35–0.49 ms vs main (re-homes every tile per
   landing; fix: one shared home per version). Fresh worker after the reset; keeps ~/PaintWork/PaintApp-dec9-base (main's Release build at 52315f02 with the
   RasterLandingBench graft: once V3 or other app code lands, rebuild it at the new main, keeping the graft) + dec9-ab.
-- `local_8e152bbe…` **onion skin does nothing** (owner bug, Dec 9 ~4:10 am, recording on the iPad), `tmp/dec9-onion`.
+- **V3 MERGED** (74c6ef08; batch 9 green: 6309 = 6309 static, Debug+Release, only the 2 known reds; playcheck Release green).
+- `local_8e152bbe…` onion skin — **fixed** on `tmp/dec9-onion` 334d68b7 (rebased on V3; done, idle). Batch 10 (fast tier
+  Release+Debug, its 6 UI classes Debug, playcheck Release) runs from ~/PaintWork/PaintApp-dec9-onion into
+  ~/PaintWork/batch10-evidence/result (script batch10-fast.sh in my scratchpad); green → ff-merge. Not in the 9b68c93d ship.
+- **Owner rulings pending:** where the ship bar's full UI suite + fast tiers run (the device can't pass them: tests read the
+  Mac's repo via #filePath, test hooks are simulator-only by design, portrait vs landscape; options A Mac sim / B make the
+  device work / C skip — I recommended A); onion skin in interpolate mode once two key drawings are picked (TODO).
 - Weekly may drain early (owner, Dec 9 ~4:50 am); add workers one at a time. Workers wait in the foreground (Stop hook).
 - Owner overruled my feature freeze: ship AND build features in parallel (TODO top). After the weekly reset (Wed Dec 9 4 pm)
   start: memory fixes (TODO 10 rows 3–5 + TileStore disk refusal, docs/MEMORY_AUDIT.md), the test/simulator overhaul + module
