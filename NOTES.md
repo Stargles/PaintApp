@@ -28,20 +28,17 @@ unchanged; tests mutation-checked; a cold-start UI test on the artist's path. Do
 - `VectorEraserUITests` is not a class (file holds ModePicker/Mode1/CuttingModes).
 
 ## 5. Live hypotheses / open problems (successor 2, Dec 9)
-- Rebased onto origin/main b202b1ba (V3 merged) — clean, pbxproj ids unique. A/B main side rebuilt: ~/PaintWork/PaintApp-dec9-base
-  detached at b202b1ba + graft (diff in ~/PaintWork/dec9-ab/graft/graft.diff), Release built OK. Own sim UDID in ~/PaintWork/dec9-ab/udid
-  (ab.sh still reads ~/PaintWork/dec9-v3-udid — point it at dec9-ab/udid). Release builds need `-destination id=$UDID` (generic
-  compiles x86_64 and times out type-checking).
-- Profiling: throwaway probes (uncommitted `landProbe`/`landTime` in RasterTiles.swift + RasterLayerTexture.swift, bench sweeping
-  2048/5000/8192) → ~/PaintWork/dec9-v5-evidence/probe.sh, probe-run.log. Revert them (`git checkout -- <files>`) before the fix.
-- FIX DESIGN (being implemented): `RasterTileHome` (final class, `lease` swapped under RasterTile.homes): a view tile points at a
-  home, not a lease. The cel owns one home (`RasterLayerTexture.home`); invariant: every tile homed in it is a cell of `cellGrid`.
-  Settle (versionWithTiles / version(replacing:)): materialize replaced cells, then `home.move(to: newLease)` — one swap, no grid pass.
-  No home (init, foreign grid) → new home, per-tile rehome once. reset(toSource:) keeps the home only if `home.lease === source.lease`
-  (the version it last moved into); versionWithTiles' existing-grid branch the same; settleTileGrid not taken → home = nil.
-  Other homes (RasterSource.tileGrid, sharingCells, adopt) are per-version and never move. Test: count of per-tile moves
-  (`RasterTile` static counter) is 0 for a landing at 1024² and 4096²; an older version's tiles stay its pixels after swaps; reset
-  to an older version then paint keeps the redo version's pixels (mutation: no abandon in reset).
+- Rebased onto origin/main b202b1ba (V3 merged). A/B main side: ~/PaintWork/PaintApp-dec9-base detached b202b1ba + graft
+  (~/PaintWork/dec9-ab/graft/graft.diff), Release built. Own sim UDID: ~/PaintWork/dec9-ab/udid (ab.sh still reads
+  ~/PaintWork/dec9-v3-udid — repoint). Release builds need `-destination id=$UDID` (generic compiles x86_64, type-check timeout).
+- PROFILE (Release, throwaway probes, ~/PaintWork/dec9-v5-evidence/probe.diff + probe-run.log), per landing, 6 cells written:
+  re-home all tiles 0.013/0.042/0.119 ms at 2048²/5000²/8192² (grows with canvas, small); storing replaced cells ≈1.1 ms
+  (zeroed alloc+copy 0.52, Tile.content classify ~0.27 — the bulk of the regression).
+- DONE: 6be3981d/next — `RasterTileHome` (cel owns one, weak; one swap per landing; abandoned on clear and on a version given
+  cells elsewhere); 6c452590 — uninitialized copy + memcmp-row classify. Tests: RasterTilesLogicTests +4 (14 green), mutants
+  M1–M4 red (~/PaintWork/dec9-v5-evidence/mut2.status). Strong `home` made RasterResidency/RasterTiles residency tests red (fixed: weak).
+- RUNNING: Release build of V5 then ~/PaintWork/dec9-ab/bench.sh (bench-only timed pairs) → bench.status. Then full ab.sh A/B
+  (≥2 pairs) and the Debug gate (gate-classes.txt + gate-ui.txt + TileContentLogicTests) in one simlock hold.
 
 ## 6. Gotchas
 - `tools/simlock.sh` with `SIMLOCK_TIMING=1` waits for every other session's job; a run can queue 15–30 min.
