@@ -89,13 +89,7 @@ not by messaging workers.
 - Tonight's Mac Release timings are void (overloaded). The sweep's simulator A/B is provisional; the iPad confirms it
   once the iPad worker lands. The install needs no red vs 5e5bf15a on the iPad.
 - Reorder's resume answer: its A/B is HideSceneUITests on the iPad after the iPad fix. F6 likewise times on the iPad.
-- Pausing a worker takes one message from the orchestrator (it kills its own runs, commits, writes NOTES, ends). Auto mode
-  refuses killing another session's processes; stop_session alone lets it re-queue.
-- Resume order as slots free: reorder → F6 → V3 → V5 → A5c. Their caches lapse ~1 h after they paused (V3 already;
-  V5 ~10:50 pm, A5 ~11 pm, F6/reorder ~11:20 pm Toronto); slots won't free before then, and keep-warm pings would cost
-  a turn each, so the lapse is accepted. Context at pause (MEASURED from transcripts): reorder ~167k, F6 ~115k, V5 ~183k
-  → resume by one message (a cold re-read costs about what a fresh worker spends learning, and keeps what they know);
-  V3 ~239k, A5 ~320k → over 200k cold: fresh worker from the branch + NOTES.md, never a resume.
+- Paused workers are gone (Dec 8): F6, reorder, V5 closed out — branches + NOTES on origin (`tmp/dec7-f6`, `tmp/dec7-reorder`, `tmp/dec7-v5`, `tmp/dec7-v3`, `tmp/dec7-a5`); each restarts as a fresh worker. Never park a worker again.
 - Three leftover sessions can't be archived from here (Remote Control attached): "Make UI tests run on the iPad"
   (`local_4efb825a…`, superseded), "3D A2 successor", "Scheduling seam check fix". The owner was told to use the sidebar.
 
