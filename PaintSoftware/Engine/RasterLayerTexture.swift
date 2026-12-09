@@ -829,6 +829,9 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     /// next settle then moves that grid's tiles into a new home one by one, once. Weak: the tiles homed in it keep it, so
     /// once every one is stored the picture it reads can go.
     private weak var home: RasterTileHome?
+    /// The tiles the last settle replaced, stored off the lift (`RasterResidency.storeLater`); the next settle stores
+    /// whatever is left first, so at most one replaced picture waits on them.
+    private var unstored: [RasterTile] = []
     private let dabGradients = DabGradientCache()
     private let dabImages = DabImageCache()
     private static let transparentPixel = PixelOps.transparentImage(size: CGSize(width: 1, height: 1))
@@ -1033,24 +1036,30 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         return version
     }
 
-    /// **`grid` moved into `lease`, with `indices` holding the tiles `replacements` makes there** — the tiles it replaces
-    /// stored first (the picture they read is going), every other tile reading `lease` from now on. With this cel's
-    /// home that is one move of the home; without, each tile moves into a new home, once.
+    /// **`grid` moved into `lease`, with `indices` holding the tiles `replacements` makes there** — every kept tile
+    /// reading `lease` from now on: with this cel's home that is one move of the home; without, each tile moves into a
+    /// new home, once. The tiles it replaces keep reading the picture they read (a home that never moves) and are
+    /// stored off the lift — a copy and a fresh allocation a cell that only the undo step needs.
     private func moving(_ grid: RasterTileGrid, into lease: RasterPixelBuffer.ReadLease, replacing indices: [Int],
                         with replacements: (RasterTileHome) -> [RasterTile?]) -> RasterTileGrid {
-        for index in indices { grid[index]?.materialize() }
         lock.lock()
-        let held = home
+        let held = home, leftover = unstored
         lock.unlock()
+        for tile in leftover { tile.storeIfViewed() }
+        let replaced = indices.compactMap { grid[$0] }
         let target: RasterTileHome
         if let held {
+            let previous = held.holding()
+            for tile in replaced { tile.keep(previous) }
             held.move(to: lease)
             target = held
         } else {
             target = RasterTileHome(lease)
-            for tile in grid.tiles { tile.rehome(to: target) }
+            let written = Set(indices)
+            for (index, tile) in grid.cells.enumerated() where !written.contains(index) { tile?.rehome(to: target) }
         }
-        lock.lock(); home = target; lock.unlock()
+        lock.lock(); home = target; unstored = replaced; lock.unlock()
+        residency.storeLater { for tile in replaced { tile.storeIfViewed() } }
         return grid.replacing(indices, with: replacements(target))
     }
 
@@ -1083,13 +1092,13 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     }
 
     /// **Draws into `rect` of this cel and answers what changed, tile by tile** — the cells `rect` touches, the
-    /// tiles there before (copied into the store: the step keeps them) and the tiles there now. A raster stroke's
+    /// tiles there before (stored off the lift: the step keeps them) and the tiles there now. A raster stroke's
     /// landing (BRUSH.md §2.11's merge): `draw` runs clipped to those cells. A refusal leaves the cel as it was.
     func write(in rect: CGRect, _ draw: (CGContext) -> Void) -> Result<RasterTileEdit, Failure> {
         settledCells().flatMap { before in
             let cells = before.cells(touching: rect)
             guard !cells.isEmpty else { return .success(RasterTileEdit(cells: [], before: [], after: [])) }
-            // The settle after the write stores the replaced tiles (`versionWithTiles()`: the written cells' old tiles).
+            // The settle after the write stores the replaced tiles, off the lift (`moving`).
             let replaced = cells.map { before[$0] }
             return mutate(touching: rect, draw).flatMap { _ in
                 settledCells().map { after in RasterTileEdit(cells: cells, before: replaced, after: cells.map { after[$0] }) }

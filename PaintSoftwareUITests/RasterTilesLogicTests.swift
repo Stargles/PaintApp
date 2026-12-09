@@ -10,11 +10,13 @@ final class RasterTilesLogicTests: XCTestCase {
     private let side = Tile.side
     private var tileBytes: Int { side * side * 4 }
 
-    /// A residency whose tiles are charged in a budget of the test's own, spilled synchronously.
+    /// A residency whose tiles are charged in a budget of the test's own, spilled and stored synchronously.
     private func owner(tileBudget bytes: Int = 1 << 30) -> (residency: RasterResidency, budget: MemoryBudget) {
         let budget = MemoryBudget(totalBytes: bytes)
         budget.spiller = { $0() }
-        return (RasterResidency(budgetBytes: 1 << 32, makeRoom: { _ in true }, tileBudget: budget), budget)
+        let residency = RasterResidency(budgetBytes: 1 << 32, makeRoom: { _ in true }, tileBudget: budget)
+        residency.storeLater = { $0() }
+        return (residency, budget)
     }
 
     /// A `width × height` cel painted `colour` everywhere, `spot` painted blue.
