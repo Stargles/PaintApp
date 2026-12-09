@@ -69,6 +69,11 @@ not by messaging workers.
 | V5 | session | `local_834f6fc2-0656-4ecd-af38-71ec54c77637` | paused c398c4a7 + NOTES |
 | 3D A5 | — | — | 2nd successor handed off at 300k (04:27 Dec 8): `tmp/dec7-a5` 68d27ed8, rebased on 79e54c56, NOTES §7 next. Part 1 compiles; its run1 (CanvasTouchOwnerLogicTests rows, 7 red, predicted) in `~/PaintWork/dec7-a5-evidence/a5c/`. Part 2 (gizmo, Pose rings, Mirror) written, not compiled. Main's Scene3DBar Menu red fixed on the branch (c4cf0549). Simulator a5-dec7 130F036F kept for the successor. Next: FRESH worker after the reset; hand-off at ~350–400k (my brief said 300k: wrong). The 46 %/h burn then was every session together, not A5 alone |
 
+**Update (Dec 9, ~5:05 pm):** batch 11 green → **memory row 5 merged (06f0a36f)**; its worktree/evidence deleted (origin branch
+left: auto mode refuses origin deletes). **Started `local_04bd36ec…` TEST_OVERHAUL step 1** (Release compile memory, `tmp/dec9-testO1`,
+Opus high, Agent-launched). Next, one at a time as the guard allows: overhaul steps 4/5 (independent), then onion (b), 3D A5, F6, …
+Steps 2/6/8 wait for the ship branch (it edits PaintUITestCase, ship-gate, ipad-test, TESTING.md).
+
 **Now (Dec 9, ~4:05 pm) — read this first after a compaction.** Weekly reset 4 pm Dec 9 (next Wed); 5-h window low.
 - Running: `local_323ce7ef…` **ship successor** (tmp/dec9-shipfix → candidate `tmp/dec9-shipfix2` = main + onion + menu fix
   b7f5164c + probe 07ee92bd + eraser-vanish fix; bar per the owner's ruling below, full suite in LANDSCAPE via a new
