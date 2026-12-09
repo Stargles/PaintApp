@@ -185,6 +185,10 @@ done
 if [ "$is_test" = 1 ] && [ -n "$udid" ] && [ "${SIMLOCK_KEEP_BOOTED:-0}" != 1 ] \
    && xcrun simctl list devices 2>/dev/null | grep -q "($udid) (Booted)"; then
     xcrun simctl shutdown "$udid" >/dev/null 2>&1 && echo "simlock: shut down simulator $udid" >&2
+    # Its own simulator's dead app containers and symbol cache: junk every run adds (owner, Dec 8: "one simulator costs
+    # 20GB … is that even normal?" — no: fresh is ~1.4 GiB, ours reached 5-7 GiB, 2-4 GiB of it these two caches).
+    dev="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Caches"
+    rm -rf "$dev/com.apple.containermanagerd/Dead" "$dev/com.apple.coresymbolicationd"
 fi
 
 release
