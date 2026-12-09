@@ -3504,5 +3504,5 @@ excluded). Two-pair rule as `tools/ship-gate.sh` (slower only when both pairs di
 - `LongEditSessionMemoryUITests`: both tests green on both sides; the budget's held bytes end at 35 MiB and peak at 977 MiB
   on both. Evictions 233 → 470 / 441: V3's tiles written out by R3 are budget evictions, not memory held.
 - **FILLBENCH** (tap to the fill's first render, 5000²): one sample a run read 1.35/1.42 s main against 1.62/1.65 s V3,
-  so it was re-run with five samples a run, interleaved main/V3/V5 twice (idle 85, 6 (V3 r1: void-ish), 70, 92, 87, 94 %):
+  so it was re-run with five samples a run, interleaved main/V3/V5 twice (idle at start 85, 6, 70, 92, 87, 94 %; V3 r1 began loaded and still read lower than main r1):
   medians main **1.74 / 1.36 s**, V3 **1.47 / 1.37 s**, V5 1.41 / 1.40 s. No difference; the single samples were noise.
