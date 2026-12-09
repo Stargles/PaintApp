@@ -255,8 +255,17 @@ class PaintUITestCase: XCTestCase {
     /// Types `value` into `field` in place of what it holds. Cleared one `delete` at a time: the size
     /// picker's and the resize sheet's fields raise a number pad, and the stream's address field a
     /// keyboard, and neither has a select-all.
+    ///
+    /// The tap is repeated until the field holds the keyboard focus: on the owner's iPad (Release, Dec 8) the tap on the
+    /// size picker's height field, made right after typing the width, left the focus on the width field, and typing then
+    /// failed with "Neither element nor any descendant has keyboard focus" — a simulator, with its hardware keyboard, never
+    /// showed it.
     func setField(_ field: XCUIElement, to value: String) {
-        field.tap()
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<3 {
+            field.tap()
+            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 2) == .completed { break }
+        }
         let currentLength = (field.value as? String)?.count ?? 0
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentLength) + value)
     }
