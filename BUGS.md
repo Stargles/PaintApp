@@ -51,10 +51,24 @@ eraser window carries the elements it replaced, so `inDocument` can drop it too.
 ## Release playcheck: the Liquify grab answered late (`liquify_picture=1` in r1lateBy) — December8
 MEASURED (batch 6, Release, own iPad 9 simulator, Mac swapping 3–8 GB): `PlaycheckGateUITests.swift:230` red, *"no
 Liquify picture or lift answered late"*, on the batch tip twice and at the batch's playfix landing (before
-`tmp/dec7-liquify`) once — so not the Liquify branch. Earlier Release playchecks never reached this phase (red at the Move's
-app budget, entry below); the Move fix lets the run get here, so this may be old. Move peak in these runs: 1,137 / 1,107
-/ 1,135 MiB (bound 1,165). Evidence `~/PaintWork/b6-evidence/playcheck*`. Next: run playcheck once on an idle Mac; if
-still red, a worker on the grab's live lane (which `liquify picture` answer was late, and behind what).
+`tmp/dec7-liquify`) once — so not the Liquify branch.
+**Cause (Dec 8, `tmp/dec8-playcheck`):** the first live answer drew the 5000² layer picture onto the 1,401² live grid through
+CoreGraphics on one core. The new per-kind late record (`r1lateLast:` on `canvas.host`, `name=waited/ran/landed` ms) read
+`liquify_picture=0/141/141` with the touch-down picture 85 ms (`lqshown:` …`/85:cut`); red on main d65a221f and on the
+HSV branch alike (3 of 3 runs). **Fix** (LIQUIFY.md §8.6): the standing picture is filtered onto the grid by
+`CanvasFilter.draw`, in bands on every core (`LiquifySession.filtered`, route `filter`). Bench, Release: touch-down
+51–100 → 18–58 ms, first answer 61–114 → 39–77 ms. Playcheck after: run 3 GREEN (touch-down 9 ms, 70 % idle); run 4 red
+`liquify_picture=4/108/112` (touch-down 15 ms) on an overloaded Mac (1-min load 8 → 71, 5-min 88: void by the 3×cores
+rule). Fix sha: FIXSHA.
+
+## Release playcheck: Move memory 1,176.8 MiB vs 1,165 on the HSV branch — noise, not the branch — December8
+MEASURED (Release, own iPad 9 simulator, app peak by "move"): main d65a221f 1,103 (47 → 1 % idle); `tmp/dec8-hsvsettle`
++ this branch 1,057 (42 → 61 % idle), 1,137 (62 → 67 %), 1,115, 1,118; batch 6 on main 1,107 / 1,137 / 1,135. The HSV
+branch's code (`StripedCompositor.hidingGradesWithNoInkIn`) returns the strip untouched when no leaf carries an
+ink-bounded grade, and the scene has none before the gate's HSV phase, so it cannot move the Move's peak. One reading of
+1,176.8 against 1,057–1,137 elsewhere is run-to-run spread; no product change. The margin is thin (bound 1,165): the
+Move's budget peak is 1,268–1,321 with `MetalCompositor:694` (a strip's working set) granted past the budget `[holds]`
+14 times a run — the Dec 7 entry below.
 
 ## Fast tier: `Scene3DLayerLogicTests.testAnAnswerNeverWaitsOnTheBakesParkedRender` red in the serial run, green alone — December8
 MEASURED: red (answer `timedOut` after 20 s, Scene3DLayerLogicTests.swift:360) in batch 6's Debug and Release fast tiers
