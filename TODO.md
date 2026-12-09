@@ -315,6 +315,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    tiles, but stroke geometry and per-layer/per-cel records still live whole in RAM (unverified). **Next, right after the
    install:** a no-simulator audit table — every memory consumer, what it scales with, its bound, its spill path — then
    one fix item per unbounded row, each with a test that grows the input and asserts the resident bytes stay flat.
+   **Audit done (Dec 9, docs/MEMORY_AUDIT.md, 7a2b9e17):** TileStore's only production user is 3D; layers, masks and raster
+   cels are still whole pictures. Unbounded, worst first: (1) raster cel pixels (`RasterResidency`, 1 GiB/cel at 16k) and
+   (2) whole-canvas copies per write/undo step — both in the 16k worker's V5 scope (`tmp/dec9-v3` → `tmp/dec9-v5`);
+   (3) vector stroke geometry, no bound (~1.5–2 GB at 1M strokes, INFERRED); (4) per-layer/cel records and structural undo
+   snapshots copying `Layer.cels` whole; (5) undo steps under the 256 KiB spill floor never spill and have no count cap;
+   also TileStore writes irreplaceable tiles past the disk limit with no refusal. (3)–(5) and the disk refusal: workers
+   after the weekly reset (Wed Dec 9, 4 pm).
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
     point under the pen, not just drag it like a smudge."* Also: *"liquify needs a visual indicator of how big the brush
