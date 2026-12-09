@@ -177,6 +177,30 @@ def fix_sim_analysis():
         alert(f"FIXED {name} at {float(parts[2]):.0f}% CPU in simulator {udid}: disabled and stopped")
 
 
+KEEP_TREES = ("ab-base", "dec3-order", "dec3-s18-base", "dec4-docs", "dec5-hide-base", "dec7-tools-b5e5", "dec7-liquify-base")
+
+
+def stale_trees(seen):
+    """Owner, Dec 8: "I dont even know why we have paused workers anyway, a good project manager should have not done
+    that in the first place unless necessary." A worker is running or closed out (branch + NOTES on origin, worktree,
+    build and simulator deleted, session archived) — never parked holding GiB. Alert once per worktree over 500 MiB
+    untouched for 3 h."""
+    for w in glob.glob(os.path.expanduser("~/PaintWork/PaintApp-*")):
+        name = os.path.basename(w)[len("PaintApp-"):]
+        if name in KEEP_TREES or w in seen:
+            continue
+        newest = max((os.path.getmtime(p) for p in glob.glob(f"{w}/build/*") + [f"{w}/.git"] if os.path.exists(p)),
+                     default=time.time())
+        if time.time() - newest < 3 * 3600:
+            continue
+        mb = int((sh(f"du -sm '{w}'").split() or ["0"])[0])
+        if mb < 500:
+            continue
+        seen.add(w)
+        alert(f"STALE worktree {name} ({mb // 1024} GiB) untouched 3 h: close it out — branch + NOTES on origin, "
+              f"archive its session, delete the worktree, its build and its simulator. No parked workers.")
+
+
 def top_cpu():
     rows = sh("ps -axo %cpu=,comm= -r | head -4").splitlines()
     return ", ".join(f"{os.path.basename(r.split(None, 1)[1])} {float(r.split()[0]):.0f}%" for r in rows if len(r.split()) > 1)
@@ -197,7 +221,7 @@ def main():
     except Exception:
         pass
     open(PIDFILE, "w").write(str(os.getpid()))
-    since, last_alert, seen, held, dstate = None, 0.0, set(), set(), {}
+    since, last_alert, seen, held, dstate, stale_seen = None, 0.0, set(), set(), {}, set()
     alert("WATCH started")
     while True:
         why = machine()
@@ -212,6 +236,7 @@ def main():
                 alert(f"OVERLOAD cleared after {(now - since)/60:.0f} min")
             since, last_alert = None, 0.0
         fix_sim_analysis()
+        stale_trees(stale_seen)
         caches(seen)
         locks(held)
         disk(dstate)
