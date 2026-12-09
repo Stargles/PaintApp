@@ -158,5 +158,8 @@ enum CanvasPresentation: String, CaseIterable, Hashable, Identifiable {
     /// The 3D bar's Pose and Hands presets (FIGURE_3D.md §5.3), under a selected figure.
     case scene3DPresetMenu
 
+    /// The 3D bar's On 1s / 2s / 3s step, once the figure is animated (FIGURE_3D.md §6).
+    case scene3DStepMenu
+
     var id: String { rawValue }
 }
