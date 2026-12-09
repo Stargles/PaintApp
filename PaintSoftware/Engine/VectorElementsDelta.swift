@@ -30,7 +30,7 @@ import Foundation
 struct VectorElementsDelta {
     /// The elements between two survivors: `removed` stood there in the old list, `inserted` stand
     /// there in the new one. `anchor` is the survivor before them, nil at the head.
-    struct Hunk {
+    struct Hunk: Codable {
         let anchor: UUID?
         /// Where this hunk's removed and inserted elements sit in `removed` and `inserted`.
         let removed: Range<Int>
@@ -45,26 +45,24 @@ struct VectorElementsDelta {
         case redo
     }
 
-    private(set) var hunks: [Hunk] = []
-    /// The elements themselves, in one object so an undo step can write them to disk and read them back
-    /// (`ElementStorage`) — the hunks only say where each run sits.
+    /// The hunks and the elements themselves, in one object so an undo step can write all of it to disk and
+    /// read it back (`ElementStorage`): a step past the newest few keeps only this reference in memory.
     let storage: ElementStorage
+    /// Where each run sits.
+    var hunks: [Hunk] { storage.hunks }
     /// Every removed element, hunk by hunk — what the old list had that the new one does not.
     var removed: [VectorElement] { storage.removed }
     /// Every inserted element, hunk by hunk.
     var inserted: [VectorElement] { storage.inserted }
-    private let removedIDs: Set<UUID>
-    private let insertedIDs: Set<UUID>
 
-    var isEmpty: Bool { hunks.isEmpty }
+    let isEmpty: Bool
 
-    /// What changed turning `old` into `new`.
-    init(from old: [VectorElement], to new: [VectorElement]) {
+    /// What changed turning `old` into `new`; `pages` is where it goes on disk past the newest steps.
+    init(from old: [VectorElement], to new: [VectorElement], pages: UndoPages = .shared) {
         var removed: [VectorElement] = [], inserted: [VectorElement] = []
-        hunks = Self.hunks(from: old, to: new, removed: &removed, inserted: &inserted)
-        removedIDs = Set(removed.lazy.map(\.id))
-        insertedIDs = Set(inserted.lazy.map(\.id))
-        storage = ElementStorage(removed: removed, inserted: inserted)
+        let hunks = Self.hunks(from: old, to: new, removed: &removed, inserted: &inserted)
+        isEmpty = hunks.isEmpty
+        storage = ElementStorage(hunks: hunks, removed: removed, inserted: inserted, pages: pages)
     }
 
     /// Brings the elements back from disk if they were written out, ready for a press. False when they
@@ -74,8 +72,10 @@ struct VectorElementsDelta {
     /// The list a press leaves: `list` with the elements the step did not leave there swapped for the
     /// ones it did. `list` is the list the step was recorded against, in the other state.
     func applied(_ direction: Direction, to list: [VectorElement]) -> [VectorElement] {
-        let leaving = direction == .undo ? insertedIDs : removedIDs
-        let removed = storage.removed, inserted = storage.inserted
+        let (hunks, removed, inserted) = storage.contents
+        // Derived here rather than kept: the press already walks the list, and a step in the history then
+        // holds no per-element memory once its storage is on disk.
+        let leaving = Set((direction == .undo ? inserted : removed).lazy.map(\.id))
         func arriving(_ hunk: Hunk) -> ArraySlice<VectorElement> {
             direction == .undo ? removed[hunk.removed] : inserted[hunk.inserted]
         }
@@ -189,33 +189,44 @@ extension VectorCanvas {
 /// finds the elements gone.
 final class ElementStorage: UndoSpillable {
     private let lock = NSLock()
+    private var heldHunks: [VectorElementsDelta.Hunk]?
     private var removedElements: [VectorElement]?
     private var insertedElements: [VectorElement]?
     private let removedCount: Int, insertedCount: Int
     /// What stayed in memory while the rest was on disk, by position in `removed + inserted`.
     private var stayed: [Int: VectorElement] = [:]
-    private var file: URL?
-    private var written = 0
+    /// Where the payload sits in the shared pages once written (`UndoPages`). Kept after a read: the payload
+    /// never changes, so writing it out again only lets the memory go.
+    private var blob: UndoPages.Blob?
+    private let pages: UndoPages
     /// Whether there is anything to write: strokes and text. The rest stays put.
     let canSpill: Bool
 
-    init(removed: [VectorElement], inserted: [VectorElement]) {
+    init(hunks: [VectorElementsDelta.Hunk], removed: [VectorElement], inserted: [VectorElement],
+         pages: UndoPages = .shared) {
+        heldHunks = hunks
         removedElements = removed
         insertedElements = inserted
         canSpill = (removed + inserted).contains(where: Self.spillsToDisk)
         removedCount = removed.count
         insertedCount = inserted.count
+        self.pages = pages
     }
 
-    deinit { if let file { try? FileManager.default.removeItem(at: file) } }
-
-    var removed: [VectorElement] { lock.lock(); defer { lock.unlock() }; _ = loadLocked(); return removedElements ?? [] }
-    var inserted: [VectorElement] { lock.lock(); defer { lock.unlock() }; _ = loadLocked(); return insertedElements ?? [] }
+    /// The hunks and both runs, read back first if they are on disk.
+    var contents: (hunks: [VectorElementsDelta.Hunk], removed: [VectorElement], inserted: [VectorElement]) {
+        lock.lock(); defer { lock.unlock() }
+        _ = loadLocked()
+        return (heldHunks ?? [], removedElements ?? [], insertedElements ?? [])
+    }
+    var hunks: [VectorElementsDelta.Hunk] { contents.hunks }
+    var removed: [VectorElement] { contents.removed }
+    var inserted: [VectorElement] { contents.inserted }
 
     /// Whether the elements are in memory now.
     var isResident: Bool { lock.lock(); defer { lock.unlock() }; return removedElements != nil }
     /// Bytes this holds on disk, 0 while in memory.
-    var diskBytes: Int { lock.lock(); defer { lock.unlock() }; return removedElements == nil ? written : 0 }
+    var diskBytes: Int { lock.lock(); defer { lock.unlock() }; return removedElements == nil ? (blob?.length ?? 0) : 0 }
     var spillableBytes: Int { diskBytes }
 
     /// **Only what comes back bit for bit goes to disk.** A saved project is lossy on purpose (a pressure is
@@ -301,11 +312,17 @@ final class ElementStorage: UndoSpillable {
         }
     }
 
-    /// Writes the strokes and text out and lets their memory go. True when written (or when there
-    /// is nothing to write); false when the write failed, and the elements stay.
+    /// The page payload: the hunks, and the strokes and text in order.
+    private struct Page: Codable {
+        var hunks: [VectorElementsDelta.Hunk]
+        var items: [Persisted]
+    }
+
+    /// Writes the hunks, strokes and text out and lets their memory go. True when written (or when there
+    /// is nothing to write); false when the write failed, and everything stays.
     func spill() -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard let removedElements, let insertedElements else { return true }
+        guard let removedElements, let insertedElements, let heldHunks, canSpill else { return true }
         var items: [Persisted] = [], stay: [Int: VectorElement] = [:]
         for (position, element) in (removedElements + insertedElements).enumerated() {
             switch element {
@@ -314,38 +331,35 @@ final class ElementStorage: UndoSpillable {
             default: stay[position] = element
             }
         }
-        guard !items.isEmpty else { return true }
-        do {
+        if blob == nil {
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary
-            let data = try encoder.encode(items)
-            let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("UndoElementRuns")
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let url = file ?? directory.appendingPathComponent(UUID().uuidString)
-            try data.write(to: url, options: .atomic)
-            file = url
-            written = data.count
-        } catch { return false }
+            guard let data = try? encoder.encode(Page(hunks: heldHunks, items: items)),
+                  let written = pages.write(data) else { return false }
+            blob = written
+        }
         stayed = stay
+        self.heldHunks = nil
         self.removedElements = nil
         self.insertedElements = nil
         return true
     }
 
-    /// Reads the elements back if they are on disk. False if the file could not be read.
+    /// Reads the elements back if they are on disk. False if the page could not be read.
     func load() -> Bool { lock.lock(); defer { lock.unlock() }; return loadLocked() }
 
     private func loadLocked() -> Bool {
-        guard removedElements == nil, let file else { return removedElements != nil }
-        guard let data = try? Data(contentsOf: file),
-              let items = try? PropertyListDecoder().decode([Persisted].self, from: data) else { return false }
+        guard removedElements == nil, let blob else { return removedElements != nil }
+        guard let data = pages.read(blob),
+              let page = try? PropertyListDecoder().decode(Page.self, from: data) else { return false }
         var all: [VectorElement] = []
         all.reserveCapacity(removedCount + insertedCount)
-        var next = items.makeIterator()
+        var next = page.items.makeIterator()
         for position in 0..<(removedCount + insertedCount) {
             if let element = stayed[position] { all.append(element) } else if let item = next.next() { all.append(item.element) }
         }
         guard all.count == removedCount + insertedCount else { return false }
+        heldHunks = page.hunks
         removedElements = Array(all[0..<removedCount])
         insertedElements = Array(all[removedCount...])
         stayed = [:]
