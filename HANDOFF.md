@@ -69,7 +69,22 @@ not by messaging workers.
 | V5 | session | `local_834f6fc2-0656-4ecd-af38-71ec54c77637` | paused c398c4a7 + NOTES |
 | 3D A5 | — | — | 2nd successor handed off at 300k (04:27 Dec 8): `tmp/dec7-a5` 68d27ed8, rebased on 79e54c56, NOTES §7 next. Part 1 compiles; its run1 (CanvasTouchOwnerLogicTests rows, 7 red, predicted) in `~/PaintWork/dec7-a5-evidence/a5c/`. Part 2 (gizmo, Pose rings, Mirror) written, not compiled. Main's Scene3DBar Menu red fixed on the branch (c4cf0549). Simulator a5-dec7 130F036F kept for the successor. Next: FRESH worker after the reset; hand-off at ~350–400k (my brief said 300k: wrong). The 46 %/h burn then was every session together, not A5 alone |
 
-**Now (Dec 9, ~1 am) — read this first after a compaction.** The ship candidate is **main 9b68c93d** = batch 8 (Liquify first answer, fast tier 6300: only the 2 known reds + 2 Debug flakes green alone) + the eraser ship-blocker fix + the rehearsal's two number-pad harness fixes + ship-gate.sh attachment names. The rehearsal worker `local_40af325d…` runs the real bar on 9b68c93d on the iPad (FirstFive, sweep A/B/A/B vs 5e5bf15a reusing its base runs, full UI suite, playcheck, fast tiers Debug+Release, ship-gate.sh; Move UndoAtRest known-red) and reports the verdict; I run tools/install-ipad.sh. Watch: InkContinuity AtTheIPadsPace setup red and a Debug playcheck fill red seen by the eraser worker. Reviewer and playcheck workers archived; their trees, the batch8 tree and simulator deleted (origin branches tmp/dec8-{eraserfix,batch8,playcheck} left: auto mode refused deleting them). After the install: the O(k) memory audit (TODO 10), then the queue.
+**Now (Dec 9, ~3:15 am) — read this first after a compaction.** Running (both Agent-launched, Opus high):
+- `local_298c625d…` **finishes the iPad bar on 9b68c93d** (successor of the rehearsal `local_40af325d…`, idle, archive it once
+  this one reports — its worktree ~/PaintWork/PaintApp-dec8-shiprehearsal is the successor's now). FirstFive GREEN on the iPad;
+  sweep main-1 / landscape triage of the 7 rehearsal full-UI reds running; left: base-2, main-2, full UI suite, fast tiers, gate.
+  My rulings in its brief: a base row `refused` or `wrong` counts as never correct; 3 Photos tests a declared skip; harness-only
+  commits keep evidence valid when `git diff --quiet 9b68c93d HEAD -- PaintSoftware/`. Owner: no hurry, but not garbage; keep the
+  full bar on the iPad (auto mode refused moving parts to the Mac). On its verdict: tools/install-ipad.sh (I run it).
+- `local_5b6d548a…` **16k canvas** (VIEWPORT V3 on `tmp/dec9-v3`, then V5 `tmp/dec9-v5`); no iPad; reports merge-ready branches.
+- Owner overruled my feature freeze: ship AND build features in parallel (TODO top). After the weekly reset (Wed Dec 9 4 pm)
+  start: memory fixes (TODO 10 rows 3–5 + TileStore disk refusal, docs/MEMORY_AUDIT.md), the test/simulator overhaul + module
+  split (TODO, "Why the Mac chokes"), 3D A5, F6, reorder, interpolation — 3–4 at once now the Mac is healthy.
+- Mac: fseventsd (12 GiB) was the overload cause; owner force-quit it ~2:50 am. One Release compile = 7.7 GiB, so simlock now
+  holds a second heavy job while memory pressure is high. pm-watch: OVERLOAD = memory pressure or a system process burning
+  cores (not load average); HOG > 3 GiB; TOUCHID once per lapse (ipad-test.sh waits up to 12 h).
+- **Worker briefs from now on: wait with ONE chained background wait (deadline ≤45 min) per phase** — every turn a worker ends
+  sends me a side-session note that costs my context (owner, Dec 9: "why do you keep on getting these useless messages?").
 
 **Earlier (Dec 8, ~11 pm).** Main has batch 7 (0029bdc9: undo at rest, HSV settle). Running:
 `local_5c9ad604…` playcheck worker (`tmp/dec8-playcheck` 7c194258: Liquify first answer on every core, playcheck green 3 in a
