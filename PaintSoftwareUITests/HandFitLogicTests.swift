@@ -168,7 +168,8 @@ final class HandFitLogicTests: XCTestCase {
     func testTwoHundredRandomHandsRoundTrip() throws {
         var rng = Engine3DFixtures.Seeded(seed: 7)
         var errors = [Float](), worst = [Float](), turns = [Float](), lost = 0
-        for _ in 0..<200 {
+        let hands = OracleSweep.count(release: 200, debug: 20)
+        for _ in 0..<hands {
             let side: Hand.Side = Bool.random(using: &rng) ? .left : .right
             let t = truth(side, randomAngles(side, &rng), randomRotation(&rng),
                           offset: E.Vec2(Float.random(in: -0.08...0.08, using: &rng), Float.random(in: -0.08...0.08, using: &rng)))
@@ -184,8 +185,8 @@ final class HandFitLogicTests: XCTestCase {
         errors.sort(); worst.sort(); turns.sort()
         func at(_ a: [Float], _ p: Float) -> Float { a[min(a.count - 1, Int(Float(a.count) * p))] }
         print(String(format: "HandFit round trip: joints median %.2f°, p95 %.2f°, max %.1f°; per hand worst median %.1f°, " +
-                     "%d of 200 hands with a joint past 8°; palm turn p95 %.2f°, max %.1f°; fits that lost to the truth %d",
-                     at(errors, 0.5), at(errors, 0.95), errors.last!, at(worst, 0.5), worst.filter { $0 > 8 }.count,
+                     "%d of %d hands with a joint past 8°; palm turn p95 %.2f°, max %.1f°; fits that lost to the truth %d",
+                     at(errors, 0.5), at(errors, 0.95), errors.last!, at(worst, 0.5), worst.filter { $0 > 8 }.count, hands,
                      at(turns, 0.95), turns.last!, lost))
         XCTAssertEqual(lost, 0, "a fit missed the points by more than the true pose does")
         XCTAssertLessThanOrEqual(at(errors, 0.5), 2)

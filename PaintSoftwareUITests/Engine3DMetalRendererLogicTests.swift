@@ -146,7 +146,7 @@ final class Engine3DMetalRendererLogicTests: XCTestCase {
         let cameras = [E.Camera(yaw: 35, pitch: 25, distance: 4, lens: 40),
                        E.Camera(projection: .orthographic, yaw: -20, pitch: 10, distance: 4, lens: 35)]
         for (name, meshes) in looks {
-            for (c, camera) in cameras.enumerated() {
+            for (c, camera) in cameras.enumerated() where OracleSweep.includes(debug: c == 0) {
                 let scene = try F.renderScene(meshes, camera: camera, canvas: canvas)
                 for ppp: Float in [1, 2] {
                     assertParity(try cpu(scene, pixelsPerPoint: ppp), try gpu(renderer, scene, pixelsPerPoint: ppp),
@@ -177,7 +177,7 @@ final class Engine3DMetalRendererLogicTests: XCTestCase {
             ("wooden, two-tone, reach", Mannequin.Figure(look: .wooden, style: .twoTone, pose: .reach, hands: .open, placement: E.Placement(yaw: 15))),
             ("blocks, blue line, sit", Mannequin.Figure(look: .blocks, style: .blueLine, pose: .sit, hands: .fist, placement: E.Placement(yaw: -50))),
         ]
-        for (name, figure) in figures {
+        for (name, figure) in figures where OracleSweep.includes(debug: name == figures[0].0) {
             let (scene, meshes) = Mannequin.shot([(E.NodeID("fig1"), figure)], canvas: canvas)
             let render = try E.RenderScene(posed: scene.posed(atFrame: 0, channels: E.ChannelValues()), canvas: canvas, meshes: meshes)
             assertParity(try cpu(render, pixelsPerPoint: 2), try gpu(renderer, render, pixelsPerPoint: 2), name)
