@@ -10,6 +10,7 @@ comments still cite.
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then
 loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). **Fixed:** the reaper counts a simulator
 named by a waiting `simlock.sh` or by the sampler as in use.
+
 ## After typing a size in New Canvas on the iPad, the first tap on Create does nothing — December8 (owner-visible; not fixed)
 MEASURED (the owner's iPad, Release 0b5cd41e's harness run; screen recording of FirstFive run 3): a size field raises
 iPadOS's **floating** number pad over the sheet, and the first tap outside it only puts the pad away. With both fields
@@ -48,18 +49,6 @@ held picture's ink to the ids that replaced it in one step (`heirs`), read by `i
 arrives) still hides it at once. Tests: `UnlandedInkLogicTests.testAHeldStrokeCutIntoPiecesStaysDrawnUntilABaseLands`,
 `StrokeUndoSceneUITests.testAStrokeErasedBeforeItsPictureLandsKeepsItsUncutInkOnScreen`, PlaycheckGate's "stroke cut while
 held" step.
-
-## Release: a stroke the eraser cut leaves the screen for ~300 ms, about one time in eight — December9 (ship blocker, open)
-MEASURED (own iPad 9 simulator, Release, `tmp/dec9-shipfix` 07ee92bd): the test above red 1 of 7 and 1 of 8 runs (Erase
-mode); Debug green 4 of 4. The ink probe's series for the stroke's middle — which the eraser never touches — read paper
-(255) from 2069 to 2350 ms after the stroke's lift, ink (0–7) before and after: ~15 frames with no ink. Screenshots never
-saw it (they sample the stroke's outer points). The stroke takes the replacement path, whose held pictures carry no ink ids
-and are always shown, so it is not `inDocument`. Suspects: a base or `unlandedInk.retire(upTo:)` (StrokeCanvasView ~1837)
-landing at ~2 s with a picture that lacks the stroke, or the "held on landing" path (`installedInkRevision` guard ~1750).
-Earlier reds of this test (3 of 3 in Release at 02673d13) were mostly the probe watching the eraser's own stroke (its
-middle lies on the ink it cuts) — fixed in 07ee92bd: the probe watches brush strokes only. Repro:
-`-only-testing:PaintSoftwareUITests/StrokeUndoSceneUITests/testAStrokeErasedBeforeItsPictureLandsKeepsItsUncutInkOnScreen
--test-iterations 8`, Release. Evidence `~/PaintWork/dec8-shiprehearsal-evidence/triage7*`, `triage9*`.
 
 ## Minor, from the Dec 8 pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #2–#4) — December8 (status unverified)
 - **A cancelled or refused live-pair repair falls through to a whole-frame composite** (`LivePairRepair.picture(ofBand:)`,
