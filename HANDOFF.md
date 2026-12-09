@@ -98,7 +98,22 @@ not by messaging workers.
   of red #2). Open: a rare real ink dip (1 in 7, Release) when the eraser's cut commits before the line's picture is held
   (StrokeCanvasView.observeDocument / UnlandedInk heirs) — the successor's first job, then the candidate build and the
   whole-bar rerun after the owner's A/B/C ruling.
-- **Owner rulings pending:** where the ship bar's full UI suite + fast tiers run (the device can't pass them: tests read the
+- **OWNER RULINGS, Dec 9 ~3:25 pm ("lets go with every answer as your reccomendations"):**
+  - Ship bar: the full UI suite and the fast tiers (Debug+Release) run on an iPad 9 **simulator in landscape**; FirstFive and
+    the A/B sweep stay on the physical iPad (option A). Owner-authorized change to the bar — update ship-gate.sh/DEVICE.md.
+  - Undo depth: keep the budget-derived silent cap (~56k steps on iPad 9) — `tmp/dec9-undomem` as is.
+  - Onion skin with two key drawings picked: (b) show them only on the in-betweens between them, else the neighbours
+    (I recommended (b) after he answered; tell him in the next report).
+  - Test overhaul (docs/TEST_OVERHAUL.md §6): Q1 (a) FirstFive/sweep only on their own; Q2 (a) one launch per screen-test
+    class, fresh-start tests kept, two orders; Q3 (a) full bundle on the iPad via Starg.PaintSoftware.tests, landscape;
+    Q4 (a) delete re-check screen tests with per-check mutation proof.
+- **Ship successor next:** fresh worker from NOTES.md on `tmp/dec9-shipfix` (ship worker pushing it now): eraser stroke
+  vanishes ~300 ms in 1 of 8 Release runs (5(a)), then candidate = origin/main + onion + b7f5164c + 07ee92bd + fix, rerun
+  the bar per the ruling above, then tools/install-ipad.sh (I run it).
+- **Batch 11** (undomem 99d88806: fast tier Release+Debug, 6 undo UI classes, playcheck) → ~/PaintWork/batch11-evidence/result
+  (script batch11-fast.sh in my scratchpad); green → rebase on main (TODO conflict: its TODO 10 lines win) and ff-merge.
+- **After the 4 pm reset:** overhaul worker for TEST_OVERHAUL plan steps 1–8 in order (all approved now).
+- Earlier owner rulings pending (now settled above): where the ship bar's full UI suite + fast tiers run (the device can't pass them: tests read the
   Mac's repo via #filePath, test hooks are simulator-only by design, portrait vs landscape; options A Mac sim / B make the
   device work / C skip — I recommended A); onion skin in interpolate mode once two key drawings are picked (TODO).
 - Weekly may drain early (owner, Dec 9 ~4:50 am); add workers one at a time. Workers wait in the foreground (Stop hook).
