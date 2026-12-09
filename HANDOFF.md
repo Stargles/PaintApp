@@ -76,8 +76,8 @@ it reports. `local_40af325d…` ship rehearsal on the iPad (`tmp/dec8-shiprehear
 FirstFive GREEN on the iPad, sweep main-1 GREEN; UI automation timed out at 20:07 and 22:19 **with the iPad open the whole time (owner) — not a lock; cause under investigation by the rehearsal worker, never relay "the iPad locked" without checking**;
 full UI suite on its simulator; it fixes ship-gate.sh's attachment names (FIRSTFIVE_0_<uuid>.csv) and two iPad number-pad
 harness fixes — merge those with batch 8. **Batch 8** = `tmp/dec8-batch8` (= 7c194258), worktree `~/PaintWork/PaintApp-dec8-batch8`,
-fast tier Release then Debug running (script in my scratchpad, result in `~/PaintWork/batch8-evidence/result`). Then: merge
-batch 8 + the rehearsal's fixes → the final ship-bar run on the iPad on that exact sha (FirstFive, sweep A/B/A/B vs 5e5bf15a,
+fast tier Release then Debug running (script in my scratchpad, result in `~/PaintWork/batch8-evidence/result`). **Ship-blocker found by the pre-ship review (23:07, ~/PaintWork/dec8-review/FINDINGS.md):** a just-drawn stroke vanishes outside the eraser's path when Cut/Erase cuts it before its picture lands (regression from f87bb2c3; UnlandedInk.inDocument). The reviewer `local_3ca5153f…` fixes it on `tmp/dec8-eraserfix` (from tmp/dec8-batch8) with a red-first test and a playcheck assert; it merges with batch 8. Then: merge
+batch 8 + the eraser fix + the rehearsal's fixes → the final ship-bar run on the iPad on that exact sha (FirstFive, sweep A/B/A/B vs 5e5bf15a,
 full UI suite, playcheck, fast tiers; SHIP_EVIDENCE; tools/ship-gate.sh) → tools/install-ipad.sh. Move's UndoAtRest is a
 known-red (owner declined). Owner's fill-speed A/B ruling still pending (render it). Orchestrator tools: ~/.claude/paintapp-orchestrator.
 
