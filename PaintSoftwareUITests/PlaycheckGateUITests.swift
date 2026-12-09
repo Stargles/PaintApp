@@ -2,7 +2,7 @@ import XCTest
 
 /// **The owner's playcheck, run before every install without the iPad** (AGENTS.md, "The install gate
 /// runs without the iPad", 2026-11-18): his five-minute routine on Test1's shape — enter the scene,
-/// let it bake, play, step quickly and slowly, erase with To Cross, Cut and Normal, fill, undo, Move (the rest of the layer drawn while its box is up), lay six
+/// let it bake, play, step quickly and slowly, the onion skin in interpolate mode, erase with To Cross, Cut and Normal, fill, undo, Move (the rest of the layer drawn while its box is up), lay six
 /// quick translucent strokes, a Liquify grab, pan and zoom — on an iPad 9 simulator at his 1080×810 landscape window, **judged on the real memory of
 /// the two processes the iPad 9 kills**: the simulator's own `backboardd` and the app, as
 /// `phys_footprint` sampled from the Mac (`SimFootprint`). Run it through `tools/playcheck.sh`, which
@@ -126,6 +126,27 @@ final class PlaycheckGateUITests: PaintUITestCase {
                      census.count == 4 ? String(census[2]) : "?", Date().timeIntervalSince(stepStarted)))
         forward.tap()
         phase(app, "4 slow steps")
+
+        // Dec 9 (bar 6): the onion skin draws in interpolate mode before any key drawing is picked — it drew
+        // nothing there on d2adfd87 ("turned it on and it doesn't work"). On frame 3, the ghost of frame 2's
+        // stroke of the active layer, which no phase below edits; read along its middle in one screenshot.
+        goToFrame(app, 3)
+        let ghostShown = { () -> Bool in
+            let ghost = NSPredicate { _, _ in
+                guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return false }
+                return stride(from: 0.4, through: 0.6, by: 0.05).contains { x in
+                    let p = at(x, layer: 0, frame: 1)
+                    return !self.isWhitish(pixels.pixel(normalizedX: p.dx, normalizedY: p.dy))
+                }
+            }
+            return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ghost, object: nil)], timeout: 15) == .completed
+        }
+        XCTAssertTrue(ghostShown(), "PREMISE: on frame 3 the onion skin draws frame 2's stroke")
+        enterInterpolateModeAndRetoggleTheOnionSkin(app)
+        XCTAssertTrue(ghostShown(), "in interpolate mode with no key drawing picked the onion skin still draws frame 2's stroke")
+        attachScreenshot(XCUIScreen.main, "playcheck-onion-in-interpolate-mode")
+        leaveInterpolateMode(app)
+        phase(app, "onion skin in interpolate mode")
 
         // Each eraser on its own frame's stroke of the active layer (layer 1, the lowest rows).
         for (mode, frame, x) in [("To Cross", 5, 0.3), ("Cut", 6, 0.45), ("Erase", 4, 0.6)] {

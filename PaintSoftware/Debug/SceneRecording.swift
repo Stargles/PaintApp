@@ -558,7 +558,11 @@ extension CanvasManager {
                 ("soundClip", selectedSoundClipID.map { .str($0.uuidString) } ?? .null),
                 // FIGURE_3D.md §2 ruling 12: the selected figure and its free view while the engine is live, else
                 // null (the engine is offloaded).
-                ("scene3D", .raw(scene3DSession.map { SceneReflection.json($0.editor) } ?? "null"))],
+                ("scene3D", .raw(scene3DSession.map { SceneReflection.json($0.editor) } ?? "null")),
+                // Interpolate mode and the key drawings picked in it: the mode decides what the onion skin
+                // draws (`onionSkinShowsInterpolationReferences`) and puts its bar on the dock (Dec 9).
+                ("interpolateMode", .bool(isInterpolateMode)),
+                ("interpolationReferences", .raw(SceneReflection.json(interpolationReferences)))],
             selection: selection, openLassoPoints: openLasso?.points.count, targets: targets,
             membership: selectionMembership, float: vectorFloat, piece: floatingPiece,
             moveBounds: vectorFloat.map { float in
