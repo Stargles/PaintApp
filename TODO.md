@@ -357,6 +357,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
 
 ## Open reports and asks
 
+- **Undo depth (owner question, Dec 9).** `tmp/dec9-undomem` (88d791be, batch 11 running) makes undo memory flat: every step's
+  data goes to disk past the newest 5, and each step's small record (810 B MEASURED) is capped by the memory budget, about
+  56,000 steps on an iPad 9 (more on bigger devices); past that the oldest go quietly, as the disk limit already does.
+  (A) keep; (B) no limit at all — rebuild every tool's undo recording so the record goes to disk too (a day+); (C) A plus a
+  one-time notice when old steps start being dropped.
+
 - **Onion skin does nothing (owner, Dec 9 ~4:10 am, installed build d2adfd87).** *"onion skin does not work for some reason.
   turned it on and it doesn't work. could potentially be because I was playing around with interpolation before this."*
   He saved a recording on the iPad. Worker: pull it (`tools/recording-scene.py`), reproduce red on d2adfd87's code and
