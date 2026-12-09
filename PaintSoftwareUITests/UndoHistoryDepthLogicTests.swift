@@ -72,17 +72,19 @@ final class UndoHistoryDepthLogicTests: XCTestCase {
     /// the heap (malloc's in-use figure moves with its own caches — MEASURED Dec 9: making and dropping a stroke
     /// "leaves" 827 B): the manager is charged for the newest steps only, every older step's elements are on
     /// disk in a few shared pages, and the steps themselves — each one's storage is alive exactly while the
-    /// step is — stop at `stepLimit`, here 5,000 from a budget sized for it.
+    /// step is — stop where their records reach `recordLimitBytes`: 5,000 steps' worth here, from a budget
+    /// sized for it, so 10k and 100k are both past the cap.
     func testResidentUndoBytesStayFlatAsTheHistoryGrows() {
         let budget = MemoryBudget(totalBytes: 5_000 * 16 * UndoHistory.recordBytes)
         budget.spiller = { $0() }
         let pages = UndoPages(directory: directory)
         let history = UndoHistory(budget: budget, pages: pages, spillLimit: { .max })
-        XCTAssertEqual(history.stepLimit, 5_000)
+        XCTAssertEqual(history.recordLimitBytes, 5_000 * UndoHistory.recordBytes)
         let stepCost = VectorUndoCost.bytes(of: [VectorElementsDelta(from: [], to: [.stroke(stroke(0))], pages: pages)])
         var census: [Weak] = []
         census.reserveCapacity(100_000)
         var charged: [Int] = [], alive: [Int] = [], resident: [Int] = [], disk: [Int] = [], steps: [Int] = []
+        var records: [Int] = []
         for target in [1_000, 10_000, 100_000] {
             autoreleasepool {
                 while census.count < target { census.append(Weak(recordStroke(history, census.count, pages: pages))) }
@@ -93,11 +95,16 @@ final class UndoHistoryDepthLogicTests: XCTestCase {
             resident.append(live.filter(\.isResident).count)
             disk.append(pages.diskBytes)
             steps.append(history.undoStack.count)
+            records.append(history.recordBytesHeld)
         }
         print("UNDO-DEPTH steps recorded 1k/10k/100k: kept \(steps); steps alive \(alive); elements in memory \(resident); "
               + "charged \(charged) B; pages \(pages.pageFiles.count), on disk \(disk) B; step cost \(stepCost) B")
         XCTAssertEqual(steps, [1_000, 5_000, 5_000], "every step up to the limit, then the newest 5,000")
         XCTAssertEqual(alive, [1_000, 5_000, 5_000], "and a dropped step is gone from memory, not only from the stack")
+        for (index, held) in records.enumerated() {
+            XCTAssertLessThanOrEqual(held, history.recordLimitBytes, "step \(index): the records stay within the cap")
+            XCTAssertEqual(held, alive[index] * UndoHistory.recordBytes, "and count every live step")
+        }
         XCTAssertEqual(resident, [5, 5, 5], "only the newest steps' elements are in memory")
         XCTAssertEqual(charged[0], UndoHistory.residentSteps * stepCost, "only the newest steps are charged")
         XCTAssertEqual(charged[1], charged[0], "flat from 1k to 10k steps")
@@ -106,7 +113,7 @@ final class UndoHistoryDepthLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(pages.pageFiles.count, 3, "the elements share pages: not a file per step")
     }
 
-    /// **`recordBytes` is what a step's record really takes**, so `stepLimit` bounds real memory: 10k
+    /// **`recordBytes` is what a step's record really takes**, so `recordLimitBytes` bounds real memory: 10k
     /// one-stroke steps, their elements on disk, and what emptying the history gives back, per step.
     func testAStepsRecordFitsRecordBytes() {
         let pages = UndoPages(directory: directory)
