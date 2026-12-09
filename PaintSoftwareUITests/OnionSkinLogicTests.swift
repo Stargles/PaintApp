@@ -143,6 +143,39 @@ final class OnionSkinLogicTests: XCTestCase {
                        "…which, on a fresh document, is the shipped nearest-skin opacity")
     }
 
+    /// **Interpolate mode's two key drawings replace the neighbours only once both are picked** — the
+    /// owner's Dec 9 report, headless: in interpolate mode with fewer than two picked, the canvas switched
+    /// to the reference source and drew no ghost at all (`InterpolateModeOnionSkinUITests` drives it).
+    func testInterpolateModeShowsTheNeighbouringDrawingsUntilTwoKeyDrawingsArePicked() throws {
+        let manager = twoCelManager()
+        manager.currentFrame = 8
+        let layerID = manager.layers[0].id
+        let cels = manager.layers[0].cels
+        XCTAssertEqual(try XCTUnwrap(OnionSkinSettingsSource().ghosts(for: manager)).count, 1,
+                       "PREMISE: the neighbours source has the previous drawing to show")
+
+        // Picked while out of the mode cannot happen from the bar; set by hand, the mode still decides.
+        manager.interpolationReferences = cels.map { CelRef(layerID: layerID, celID: $0.id) }
+        XCTAssertFalse(manager.onionSkinShowsInterpolationReferences, "out of interpolate mode: the neighbours")
+
+        manager.enterInterpolateMode()
+        XCTAssertFalse(manager.onionSkinShowsInterpolationReferences,
+                       "interpolate mode with nothing picked: the neighbours, not an empty skin")
+        manager.toggleInterpolationReference(celID: cels[0].id, inLayer: layerID)
+        XCTAssertFalse(manager.onionSkinShowsInterpolationReferences, "one key drawing picked: still the neighbours")
+        manager.toggleInterpolationReference(celID: cels[1].id, inLayer: layerID)
+        XCTAssertTrue(manager.onionSkinShowsInterpolationReferences, "two picked: the two key drawings")
+        XCTAssertEqual(try XCTUnwrap(InterpolationReferenceOnionSkinSource().ghosts(for: manager)).count, 2,
+                       "…which the reference source then draws")
+
+        // A picked drawing deleted leaves one that resolves: the neighbours again.
+        manager.layers[0].cels.removeLast()
+        XCTAssertFalse(manager.onionSkinShowsInterpolationReferences,
+                       "a picked drawing deleted: one left, so the neighbours")
+        manager.exitInterpolateMode()
+        XCTAssertFalse(manager.onionSkinShowsInterpolationReferences, "out of the mode: the neighbours")
+    }
+
     /// The product owner's bug, headless: a masked layer showed translucent ink outside its mask on
     /// every frame of a block except the first. `addVectorLayer` mints ONE cel spanning the whole
     /// scene, so from frame 5 a `currentFrame - 1` lookup resolves to that very cel and the onion

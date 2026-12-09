@@ -381,6 +381,34 @@ class PaintUITestCase: XCTestCase {
         readField(app, "xform:")
     }
 
+    /// **Interpolate mode on from the timeline with no key drawing picked, then the onion skin off and on**
+    /// — what the owner did before *"onion skin does not work"* (Dec 9). `InterpolateModeOnionSkinUITests`
+    /// and the install gate (`PlaycheckGateUITests`) both drive it; the caller then reads the ghost's pixels.
+    func enterInterpolateModeAndRetoggleTheOnionSkin(_ app: XCUIApplication) {
+        let interpolate = app.buttons["timeline.interpolateButton"]
+        XCTAssertTrue(interpolate.waitForExistence(timeout: 5), "setup: the timeline's interpolate button")
+        interpolate.tap()
+        XCTAssertTrue(app.buttons["interpolate.setReference"].waitForExistence(timeout: 5),
+                      "setup: the interpolate bar is up")
+        let toggle = app.buttons["timeline.onionSkinToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "setup: the timeline's onion-skin toggle")
+        XCTAssertEqual(toggle.value as? String, "on", "setup: the onion skin is on")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "off", "setup: the toggle turns the onion skin off")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "on", "setup: …and on again")
+    }
+
+    /// Interpolate mode off from its options: the button's second tap opens them, Exit Interpolate Mode.
+    func leaveInterpolateMode(_ app: XCUIApplication) {
+        app.buttons["timeline.interpolateButton"].tap()
+        let exit = app.buttons["interpolate.exitMode"]
+        XCTAssertTrue(exit.waitForExistence(timeout: 5), "the interpolate options offer Exit Interpolate Mode")
+        exit.tap()
+        XCTAssertTrue(app.buttons["interpolate.setReference"].waitForNonExistence(timeout: 5),
+                      "out of interpolate mode, its bar leaves the dock")
+    }
+
     /// Parses the "Frame N/M" label into (current, total), both 1-based as displayed.
     func readFrameLabel(_ app: XCUIApplication) -> (current: Int, total: Int)? {
         let label = app.staticTexts["timeline.frameLabel"]

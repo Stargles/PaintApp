@@ -4957,10 +4957,10 @@ struct CanvasView: UIViewRepresentable {
 
             guard canvasManager.isOnionSkinEnabled else { return blank() }
 
-            // Interpolate mode wants the two reference keyframes rather than the neighbouring cels.
-            let source: OnionSkinSource = canvasManager.isInterpolateMode
-                ? InterpolationReferenceOnionSkinSource()
-                : onionSkinSource
+            // Interpolate mode's two reference key drawings once there are two, else the neighbours —
+            // decided on the model (`onionSkinShowsInterpolationReferences`), as the mask below is.
+            let showsReferences = canvasManager.onionSkinShowsInterpolationReferences
+            let source: OnionSkinSource = showsReferences ? InterpolationReferenceOnionSkinSource() : onionSkinSource
             // **`visibleFrames`, never `frames`** — the moment's rules (today: the owner's *"hide it
             // during playback"*) are decided once, on the protocol, so a source cannot forget one.
             // An empty answer falls into the `blank()` below, which hides the view *and* drops the
@@ -4987,7 +4987,7 @@ struct CanvasView: UIViewRepresentable {
             // layer. Interpolate mode's references can span layers, so it is left unclipped — a
             // reference is not the current drawing and has no single mask to inherit.
             let mask: CGImage?
-            if canvasManager.isInterpolateMode { mask = nil }
+            if showsReferences { mask = nil }
             else {
                 // Never resolved here (rule 1): a mask still being resolved leaves the ghost on screen
                 // as it is, and the resolve's landing comes back through this function.

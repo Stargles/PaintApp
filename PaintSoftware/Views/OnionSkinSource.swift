@@ -240,6 +240,20 @@ enum OnionSkinClip {
 
 extension CanvasManager {
 
+    /// **Whether the onion skin shows interpolate mode's two reference key drawings** rather than the
+    /// neighbouring drawings (`InterpolationReferenceOnionSkinSource` against `OnionSkinSettingsSource`) —
+    /// decided here, where a headless test can hold it, and read by `CanvasView.updateOnionSkin` for both the
+    /// source and its layer mask.
+    ///
+    /// **Only once there are two to show.** Interpolate mode with fewer than two key drawings picked —
+    /// entering it, after Clear References, or once a picked drawing has been deleted — used to switch the
+    /// skin to a source with nothing to draw, so the canvas showed no ghost at all while the toggle read on:
+    /// the owner's Dec 9 report (*"turned it on and it doesn't work … because I was playing around with
+    /// interpolation before this"*). Until the pair exists the neighbours are what there is to see.
+    var onionSkinShowsInterpolationReferences: Bool {
+        isInterpolateMode && interpolationKeyframes.count >= 2
+    }
+
     /// The current drawing layer's own content at the playhead, at `size` — what Behind subtracts
     /// from the ghost. Nil when there is nothing to subtract, which is the common case on a fresh
     /// frame and is why this answers before rasterizing anything.

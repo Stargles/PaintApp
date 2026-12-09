@@ -106,6 +106,8 @@ def selection_lines(e, names):
     loop, move, piece = e.get("selection"), e.get("move"), e.get("piece")
     head = (f"selection mode={e['selectionMode']} membership={e['membership']} scope={e['layerScope']} "
             f"transform={e['transformMode']}{' subtract' if e['subtracts'] else ''}")
+    if e.get("interpolateMode"):  # recorded since Dec 9; older recordings cannot say
+        head += f" INTERPOLATE MODE references={len(e.get('interpolationReferences') or [])}"
     if not (loop or move or piece or e.get("openLassoPoints") is not None):
         yield head + " (nothing selected)"
         return
