@@ -191,7 +191,7 @@ TEST_S=$((SECONDS - START))
 # ---------------------------------------------------------------- report
 OWNER_AFTER=$(owner_app)
 if grep -qiE "Timed out while enabling automation mode|device is locked|is passcode protected|Unlock .* to Continue" "$LOG"; then
-    say "the iPad was LOCKED during the run (see $LOG) — unlock it, keep it awake and run again"
+    say "the iPad did not enable UI automation (see $LOG): its Touch ID prompt went unanswered or the screen locked — the owner is told by pm-watch's TOUCHID alert; run again once he has authenticated"
     RC_LOCK=1
 fi
 if [ -d "$XCRESULT" ]; then

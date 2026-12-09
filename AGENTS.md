@@ -80,7 +80,9 @@ own branch, so `main`'s HANDOFF.md can be behind.
   play, step frames, erase in all three modes, undo, pan, fill on a 5000² five-layer scene — is a
   simulator test (`tools/playcheck.sh`, docs/DEVICE.md "The install gate"); no install without it green.
   A device run may ask him to unlock the iPad, but never expects it at once or blocks on it: carry on with the simulator
-  meanwhile (owner, 2026-12-07, correcting an earlier wording here). Never expect a fingerprint or passcode from him.
+  meanwhile (owner, 2026-12-07, correcting an earlier wording here). Never block on his fingerprint or passcode, but **tell him plainly the moment an iPad run needs it** (owner, Dec 9: *"I
+  was not able to fingerprint the ipad because you never told me"*): `pm-watch` raises a TOUCHID alert and a Mac
+  notification when a run takes the iPad, and the orchestrator pushes the same sentence to his phone.
   Every fix gets a test on the path the artist uses, not only on the code it changed: the play crash
   shipped three times because each guard covered the edit path and nothing ever pressed Play.
 - **A real scene is 300–1000 drawn cels.** Design memory around a window or budget, never "load it
@@ -162,8 +164,9 @@ own branch, so `main`'s HANDOFF.md can be behind.
 - Shared-resource rules (no `git stash`, no reset to `origin/main`, your own simulator wrapped in
   `tools/simlock.sh`, never kill by process name, block on one wait): docs/TESTING.md, "Persistent statics,
   shared resources and the simulator host".
-- A device test needs the iPad unlocked ("Timed out while enabling automation mode" is the lock
-  screen, reported as a test failure).
+- A device test needs the iPad unlocked, and iOS asks for his Touch ID to enable UI automation (about once a day).
+  *"Timed out while enabling automation mode"* is that prompt left unanswered (Dec 8: twice with the screen open), not
+  necessarily a lock screen.
 
 ## Reporting back
 

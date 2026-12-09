@@ -95,9 +95,11 @@ known-red (owner declined). Owner's fill-speed A/B ruling still pending (render 
 - **Pace on the weekly limit until it resets Wed Dec 9 4 pm (owner, Dec 8 ~12:45 pm: use it all up before then).** A full 5-h window costs ~12 % weekly, so the weekly binds: about 9 %/h of the 5-h window at 71 % weekly with 27 h left (≈ 45 % a window). The get_usage hook prints the allowed rate and the start gate refuses a worker while the burn exceeds it. Pipe-test the counters only with `COUNTERS_DRYRUN=1`.
 - **I archive every worker after reading its final report** (owner, Dec 8: their self-archive attempts cost an extra turn). The counters hook refuses a worker's archive call; Agent-launched workers show as `local_…` sessions and are archived the same way.
 - **Disk (owner, Dec 8: "we had >90gb … get it back").** pm-watch alerts DISK under 50 GiB. Paused workers' simulators (F6 6.8 GB, reorder 5.4, V5 2.9) are theirs: each resume message tells the worker to `xcrun simctl erase` its own simulator first and to delete its worktree `build/` and evidence at the end. V3 and A5 sessions are archived and their simulators deleted: their fresh successors make new ones. After batch 6 merges, delete the merged worktrees, their simulators and `-base`/`-main` trees.
-- **Never depend on the owner's fingerprint** (Dec 7, 10:35 pm). iOS asks for his passcode or Touch ID to enable UI
-  automation about once a day. He gave it once at 10:35 pm. When it lapses, iPad UI runs exit 2 ("Timed out while
-  enabling automation mode") and timing falls back to the simulator, labelled provisional. Never ask him for it.
+- **Tell the owner the moment an iPad run needs his fingerprint; never block on it** (owner, Dec 9: *"I was not able to
+  fingerprint the ipad because you never told me. You have made this failure more than 10 times now."*). iOS asks for Touch ID
+  to enable UI automation (about once a day); the 20:07 and 22:19 Dec 8 timeouts were that prompt, unanswered because nobody
+  told him. Counter: pm-watch writes a TOUCHID alert (and a Mac notification) when any run takes `/tmp/paintapp-ipadlock`;
+  alert-wait always wakes on it; I push the sentence with PushNotification and say it in my reply.
 - Tonight's Mac Release timings are void (overloaded). The sweep's simulator A/B is provisional; the iPad confirms it
   once the iPad worker lands. The install needs no red vs 5e5bf15a on the iPad.
 - Reorder's resume answer: its A/B is HideSceneUITests on the iPad after the iPad fix. F6 likewise times on the iPad.
