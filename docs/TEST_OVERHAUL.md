@@ -1,7 +1,7 @@
 # Test and simulator overhaul — audit and plan (Dec 9, 2026)
 
-TODO's "Why the Mac chokes … test/simulator overhaul" item. **An audit only: no code, test, build or simulator was
-changed or run.** Figures are MEASURED (read from a file or xcresult named beside them) or INFERRED (reasoned, with
+TODO's "Why the Mac chokes … test/simulator overhaul" item. **Written as an audit (no code, test, build or simulator
+changed or run); step 1 has since landed with MEASURED figures (§3.3).** Figures are MEASURED (read from a file or xcresult named beside them) or INFERRED (reasoned, with
 how to confirm). Sources: `origin/main` 52438f35 (static counts); the Dec 9 rehearsal of 02673d13
 (`~/PaintWork/dec8-shiprehearsal-evidence/simA/`: full suite Release on the simulator, 4 clones; fast tier Release and
 Debug) and the iPad full run (`~/PaintWork/ship-02673d13/full-ui.xcresult`). Those folders are evidence for this item;
@@ -12,7 +12,7 @@ keep them until step 1 below lands, then delete.
 | # | Finding | Number | Kind |
 |---|---|---|---|
 | F1 | **The test bundle compiles 355 app files (147k of the app's 186k lines) a second time**, as part of one module with the 244k lines of tests: 879 files. In Release both modules are `-O -whole-module-optimization` (project-level setting). | 147k + 244k = 391k lines in one WMO frontend vs the app's 186k | MEASURED (pbxproj `8F45156F…` Sources phase; `swiftc -module-name PaintSoftwareUITests -O -whole-module-optimization` in `simA/build-release.log`) |
-| F2 | The 7.7 GiB Release compile is most likely **the test bundle's**, not the app's (twice the lines, same mode); the two are independent targets and can compile at once. | Release build-for-testing 25 min (08:17→08:43) | build time MEASURED (`simA/chain.out`); which frontend INFERRED — confirm with one `ps -axo rss,command \| grep -- '-module-name'` during a Release build |
+| F2 | The 7.7 GiB Release compile **was the test bundle's** whole-module `-O` frontend, not the app's. Fixed by step 1 (§3.3 C, landed). | Test frontend footprint 11–12 GiB (RSS 5.2 GiB under swap) vs the app's 2.6 GiB RSS | MEASURED Dec 9 (§3.3) |
 | F3 | **UI tests are 10 % of the tests and 96 % of the time.** | 680 UI tests = 31,439 s of 32,916 test-seconds; full suite 7,080 tests, 2 h 25 min wall on 4 clones; 7 h 57 min on the iPad (1 runner) | MEASURED (simA/full-release, ship-02673d13/full-ui) |
 | F4 | **Every UI test pays a cold launch + New Canvas (~8 s) before its first action**, and every `waitForExistence` on an element already there costs ~1.1 s. | ~723 launches × ~8 s ≈ 5,800 s ≈ 18 % of UI time; median UI test 34 s | launch MEASURED on two tests' activity logs (0.55→8.7 s, 0.05→8.2 s); 723 static count; total INFERRED |
 | F5 | **Logic tests live in a UI-test bundle.** Each test case pays a ~0.053 s floor, the iPad needs UI automation (Touch ID) even for logic runs, and `RunnerInFront` exists only to work around it. | Release fast tier: 6,301 tests, floor 0.053 s × 6,301 = 336 s of 805 s (42 %) | MEASURED (simA/fast-release: min 0.053, median 0.066 s) |
@@ -144,8 +144,29 @@ the boundary exists in practice. 42 of the 172 Engine and Engine3D files import 
 | B. A + split core into `PaintEngine` (Engine+3D, ~67k) and `PaintModel` (Models+Services, ~63k) | INFERRED: largest WMO frontend ~70k lines, roughly a third of today's | parallel module compiles | Engine files that import SwiftUI/UIKit (42) need the platform seam AGENTS.md already asks for |
 | C. No split: test target Release → incremental `-O` (not WMO) | INFERRED: the 391k frontend becomes batch jobs of a few GiB | similar or faster on 8 cores | Smallest change (one build setting). Note: the Release fast tier already tests a **second copy** of the app code, not the shipped binary, so WMO there buys no fidelity |
 
-Recommended order: **C first** (one setting, measured by peak RSS and build time), then **A**, then **B** where the
-seam is clean. A also fixes F5: logic tests move to a plain **unit-test target** (`PaintCoreTests`) — no UI
+**C landed (step 1, Dec 9): the test target's Release is `SWIFT_COMPILATION_MODE = singlefile`, still `-O`; the app's
+Release is unchanged (whole-module `-O`).** MEASURED with cold Release `build-for-testing` (iPad 9 simulator,
+`ONLY_ACTIVE_ARCH=YES`, own DerivedData each), every `swift-frontend` of the build sampled every 2 s (`ps` RSS; `top`'s
+MEM column = phys footprint, which counts the compressed pages RSS misses):
+
+| | Before (whole-module) | After (incremental) |
+|---|---|---|
+| Test target's frontends | one, footprint **11.0–12 GiB** (sampled 11,264 MiB; `top` read 12 G by hand), RSS peak 5,167 MiB — 9.5 GiB of it compressed, swap 6 GiB | 37 batch jobs, ≤ 8 at once: largest RSS 802 MiB, all at once 3,719 MiB RSS |
+| App's frontend (whole-module, unchanged) | RSS 2,588 MiB | RSS 3,463 MiB, footprint 5,149 MiB — **now the build's peak** |
+| Test target compile | 782 s (406→1,188 s) | 209 s (254→463 s) |
+| Wall time | 1,080 s (CPU 15 % idle at start, swap 5–6 GiB) | 465 s (73 % idle at start) |
+| Release fast tier | 6,315 run = 6,315 static; 3 red | 6,315 run = 6,315 static; the same 3 red |
+
+The wall times ran under different loads (the Mac is shared); the test-target phase alone fell 3.7×. Brief's 7.7 GiB was
+RSS on Dec 9; RSS undercounts a frontend under memory pressure, so later figures should read footprint. Two Release
+builds would now peak at about two app frontends (~10 GiB footprint; INFERRED, not run side by side), not 12 + 5 GiB.
+The 3 reds, identical both runs: `CanvasPresentationLogicTests.testNoSystemMenuIsDeclaredOverTheCanvas`,
+`Scene3DLayerLogicTests.testAnAnswerNeverWaitsOnTheBakesParkedRender` (known) and
+`MemoryBudgetLogicTests.testACanvasAllocatedAtADeadCanvasesAddressIsStillEvictable` ("PREMISE: the allocator never put a
+canvas at a dead canvas's address" — allocator-dependent, BUGS.md). Debug `build-for-testing` green. Evidence:
+`~/PaintWork/dec9-testO1-evidence/` (delete with this item).
+
+Recommended order after C: **A**, then **B** where the seam is clean. A also fixes F5: logic tests move to a plain **unit-test target** (`PaintCoreTests`) — no UI
 automation, no per-test UI-bundle floor, no Touch ID on the iPad, no `RunnerInFront`.
 
 ## 4. The device problem — scope and risk (no code)
@@ -165,7 +186,7 @@ Each step is one worker, lands on its own, and is proven before the next. Saving
 
 | # | Step | Expected saving | Risk | What proves it safe | Owner? |
 |---|---|---|---|---|---|
-| 1 | **Test target Release → incremental `-O`** (3.3 C); confirm which frontend was 7.7 GiB first | INFERRED: peak compile 7.7 → ~3 GiB; two Release builds can coexist | Low | Peak RSS sampled during the build, before/after; Release fast tier same count, same reds | no |
+| 1 | ~~**Test target Release → incremental `-O`** (3.3 C)~~ **landed Dec 9**: it was the test frontend | MEASURED (§3.3): test frontend footprint 11–12 GiB → ≤ 0.8 GiB per job (3.7 GiB all jobs together); build peak is now the app's 5.1 GiB; build 1,080 → 465 s | Low | Release fast tier 6,315 = static before and after, same 3 reds | no |
 | 2 | **Test plans instead of filename selectors**: `Fast` (logic+char+perf), `UI` (no timed classes), `Timed` (FirstFive, ToolLatency, HideScene, UndoAtRest, InteractionHitch, LiquifyCadence, EffectSwitchSettle, PlaycheckGate — run alone), `Benches` (opt-in). One class per file; TESTING.md's commands updated (and the dead UDID, F11) | 3,512 s of clone time out of the parallel run; 99 bench tests out of every run; no more lost selectors | Low | Each plan's xcresult count = static count of its files; the union = today's 7,089 | **yes (Q1)** — FirstFive/sweep leave the full suite |
 | 3 | **Fixed simulator pool of two** handed out by simlock; reaper folded in; one `machine.sh` load read | ~10 GiB disk; no first-boot spikes per worker | Low-medium (shared state between owners: erase on hand-over) | A week of runs with no `simctl create`; no mystery reds attributable to the pool | no |
 | 4 | **Debug oracles shrink** (F6) — exhaustive form Release-only | ~700 s of the Debug fast tier (~28 %) | Low | Mutation: break each oracle's subject once; the Debug and Release forms both go red | no |

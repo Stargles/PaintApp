@@ -102,6 +102,12 @@ ink-bounded grade, and the scene has none before the gate's HSV phase, so it can
 Move's budget peak is 1,268–1,321 with `MetalCompositor:694` (a strip's working set) granted past the budget `[holds]`
 14 times a run — the Dec 7 entry below.
 
+## Fast tier: `MemoryBudgetLogicTests.testACanvasAllocatedAtADeadCanvasesAddressIsStillEvictable` fails its premise — December9
+Red in the Release fast tier twice on Dec 9 (iPad 9 simulator, serial; before and after TEST_OVERHAUL step 1, so not that
+change): *"PREMISE: the allocator never put a canvas at a dead canvas's address"*. The test needs the allocator to reuse a
+freed canvas's address; when it does not, it fails instead of proving anything. Next: make the premise deterministic (or
+`XCTSkip` when the address is never reused) — a premise the run cannot control is not a red.
+
 ## Fast tier: `Scene3DLayerLogicTests.testAnAnswerNeverWaitsOnTheBakesParkedRender` red in the serial run, green alone — December8
 MEASURED: red (answer `timedOut` after 20 s, Scene3DLayerLogicTests.swift:360) in batch 6's Debug and Release fast tiers
 and on main's code (d2d58930: the fast-tier classes up to this one, Release); the class alone at the batch tip is 17/17
