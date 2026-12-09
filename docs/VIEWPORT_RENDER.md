@@ -440,6 +440,12 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
 - **Eviction** of an RGBA8 version stores its tiles `.unlikely` (straight to disk; blank and one-colour cells are
   directory entries, no file); foreign layouts keep the native LZ4 checkpoint. A version with no buffer is assembled
   from its tiles on first read. **The saved format is unchanged** — the save path is the assembled picture's PNG.
+- **The memory rule** (owner, Dec 9): the tiles a cel holds in memory are flat in canvas size and stroke count
+  (`testTileBytesInMemoryStayFlatAsTheCanvasAndTheStrokeCountGrow`, PERFORMANCE §47); the working picture is not — it is
+  the one contiguous buffer a resident version, until V4/V7 make the surface tiles.
+- **Slower than main, to fix before merge:** a raster stroke's landing, +0.35–0.49 ms at 5000² (PERFORMANCE §47): the
+  settle copies replaced cells whole and re-homes every tile of the grid each stroke. Re-homing a tile at a time grows
+  with the canvas; a shared home a version (one pointer swap) would not.
 - **Left:** a version assembled after giving up its picture costs one full memcpy of its painted tiles (INFERRED tens
   of ms at 5000²; derive it from the nearest live view instead); `RasterResidency`'s checkpoint reservation is still
   sized for whole checkpoints; lasso Move's pricing (V7) and Canvas Resize's raster arm are untouched; eviction would be

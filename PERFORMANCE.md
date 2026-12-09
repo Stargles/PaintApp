@@ -3506,3 +3506,25 @@ excluded). Two-pair rule as `tools/ship-gate.sh` (slower only when both pairs di
 - **FILLBENCH** (tap to the fill's first render, 5000²): one sample a run read 1.35/1.42 s main against 1.62/1.65 s V3,
   so it was re-run with five samples a run, interleaved main/V3/V5 twice (idle at start 85, 6, 70, 92, 87, 94 %; V3 r1 began loaded and still read lower than main r1):
   medians main **1.74 / 1.36 s**, V3 **1.47 / 1.37 s**, V5 1.41 / 1.40 s. No difference; the single samples were noise.
+
+## 47. Tiled raster cels — Release A/B and the memory rule (VIEWPORT_RENDER V5, 2026-12-09)
+
+Same runs as §46.1 (V5 is stacked on V3; main 52315f02), plus `RasterLandingBench` (a 5000² painted cel, 12 short strokes
+landed through `StrokeScratch.commit`, median of 11; the bench file grafted onto main's tree). **MEASURED**, own iPad 9
+simulator, Release, timed runs; idle at start → end: main 87 → 70, 75 → 44; V5 55 → 72, 73 → 93.
+
+- **Timed sweep:** every HIDESCENE edit and TOOLSCENE step equals V3's (§46.1) within ±0.05 s — no step slower than main by
+  the two-pair rule, no wrong picture. FILLBENCH (five samples a run) medians 1.41 / 1.40 s against main 1.74 / 1.36 s.
+- **`LongEditSessionMemoryUITests`** green; held 35 MiB at the end, peak 977 MiB, as main.
+- **A raster stroke's landing is slower: median 2.70 / 2.70 ms against main 2.35 / 2.21 ms (p90 3.25 / 2.98 against
+  2.84 / 2.56)** — +0.35 / +0.49 ms, beyond both sides' spread. Where it goes (CODE, not profiled): `write(in:)` settles the
+  cel's grid twice (before and after the draw); each settle copies every replaced cell whole into the store (256 KiB a
+  cell, then classified for one colour) where main copied only the stroke's dirty rect, and re-homes **every** tile of the
+  grid to the new picture (`versionWithTiles`: 400 tiles at 5000², 4,096 at 16k — work that grows with the canvas).
+  Unseen at 60 Hz (a frame is 16.7 ms), but slower than main: see VIEWPORT_RENDER "V5 as built", **Left**.
+- **The memory rule (owner, Dec 9), MEASURED by `RasterTilesLogicTests.testTileBytesInMemoryStayFlatAsTheCanvasAndTheStrokeCountGrow`:**
+  the tiles a raster cel holds in memory are the same at 1024², 2048² and 4096² and with 8 or 16 strokes (the newest five
+  steps' tiles; the rest written out). Mutants: a spill that keeps the tiles grows 2 → 4 MiB with the stroke count; a
+  settle that stores every cell grows 4 → 67 MiB with the canvas — both red. Pixel bytes per cel stay one picture
+  whatever the stroke count. **Still canvas-sized:** the cel's working picture itself (the hybrid: one contiguous buffer
+  a resident version) — MEMORY_AUDIT row 1, V4/V7's.
