@@ -7,12 +7,13 @@
 LOG=/tmp/paintapp-alerts.log
 PIDFILE=/tmp/paintapp-alert-wait.pid
 DEADLINE=${1:-2700}
+# ALERT_WAIT_IGNORE=<regex>: lines that cannot be acted on now (each wake costs usage, owner Dec 8) do not wake.
 echo $$ > "$PIDFILE"
 touch "$LOG"
 start=$(wc -l < "$LOG")
 end=$(( $(date +%s) + DEADLINE ))
 while [ "$(date +%s)" -lt "$end" ]; do
-    new=$(tail -n +"$((start + 1))" "$LOG" | grep -v -E '^[0-9-]+ [0-9:]+ (WATCH|FIXED|OVERLOAD cleared)')
+    new=$(tail -n +"$((start + 1))" "$LOG" | grep -v -E '^[0-9-]+ [0-9:]+ (WATCH|FIXED|OVERLOAD cleared)' | grep -v -E "${ALERT_WAIT_IGNORE:-^\$}")
     if [ -n "$new" ]; then echo "$new"; rm -f "$PIDFILE"; exit 0; fi
     sleep 20
 done
