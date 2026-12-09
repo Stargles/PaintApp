@@ -72,7 +72,7 @@ not by messaging workers.
 **Update (Dec 9, ~5:05 pm):** batch 11 green → **memory row 5 merged (06f0a36f)**; its worktree/evidence deleted (origin branch
 left: auto mode refuses origin deletes). **Started `local_04bd36ec…` TEST_OVERHAUL step 1** (Release compile memory, `tmp/dec9-testO1`,
 Opus high, Agent-launched). Next, one at a time as the guard allows: overhaul steps 4/5 (independent), then onion (b), 3D A5, F6, …
-**Ship candidate 3b52b962** (`tmp/dec9-shipfix`, base 3946602f — no row 5; that ships next time): eraser gap fixed (Release 4/8 red → 0/16); bar chain running (~6 pm). Overhaul step 4 started `local_119e63f7…` (`tmp/dec9-testO4`). Steps 2/6/8 wait for the ship branch (it edits PaintUITestCase, ship-gate, ipad-test, TESTING.md).
+**Overhaul step 1 merged (ac2d31c8):** a Release build now peaks at the app's own frontend (~3.5 GiB RSS, 5.1 GiB footprint) — buildlock's one Release slot could become two once an overlap is MEASURED. New flaky red filed in BUGS (MemoryBudget premise). Ship worker 3 handed off at 330k (NOTES on `tmp/dec9-shipfix` 1ecb0231); successor waits on the 5-h pace. **Ship candidate 3b52b962** (`tmp/dec9-shipfix`, base 3946602f — no row 5; that ships next time): eraser gap fixed (Release 4/8 red → 0/16); bar chain running (~6 pm). Overhaul step 4 started `local_119e63f7…` (`tmp/dec9-testO4`). Steps 2/6/8 wait for the ship branch (it edits PaintUITestCase, ship-gate, ipad-test, TESTING.md).
 
 **Now (Dec 9, ~4:05 pm) — read this first after a compaction.** Weekly reset 4 pm Dec 9 (next Wed); 5-h window low.
 - Running: `local_323ce7ef…` **ship successor** (tmp/dec9-shipfix → candidate `tmp/dec9-shipfix2` = main + onion + menu fix
