@@ -91,6 +91,8 @@ not by messaging workers.
   begun outside it is lost; NOT in his d2adfd87, so it blocks the ship. Ship worker fixes it (A5's c4cf0549 menu part) on
   `tmp/dec9-shipfix`, rebased on origin/main (V3) + `tmp/dec9-onion`; the whole bar reruns on that sha after his A/B ruling.
   Batch 10 dropped (the ship bar's fast tiers cover the onion fix).
+- Started 12:30 pm Dec 9 (owner: use the weekly up before 4 pm): `local_97cff290…` V5 successor (landing regression,
+  `tmp/dec9-v5`), `local_e87ecd61…` memory row 5 undo steps (`tmp/dec9-undomem`). Both Opus; foreground waits.
 - **Owner rulings pending:** where the ship bar's full UI suite + fast tiers run (the device can't pass them: tests read the
   Mac's repo via #filePath, test hooks are simulator-only by design, portrait vs landscape; options A Mac sim / B make the
   device work / C skip — I recommended A); onion skin in interpolate mode once two key drawings are picked (TODO).
