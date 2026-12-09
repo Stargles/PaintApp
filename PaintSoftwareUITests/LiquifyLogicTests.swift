@@ -465,7 +465,7 @@ final class LiquifyLogicTests: XCTestCase {
                                                                     width: width, height: height))
         }
         defer { MemoryBudget.shared.availableOverrideBytes = nil }
-        for mode in LiquifyMode.allCases {
+        for mode in LiquifyMode.allCases where OracleSweep.includes(debug: mode == .push) {
             let points = mode == .push ? dense(CGPoint(x: 250, y: 200), CGPoint(x: 950, y: 230), every: 8)
                                        : dense(CGPoint(x: 300, y: 210), CGPoint(x: 900, y: 210), every: 10)
             let field = LiquifyField(gesture(mode, points: points))

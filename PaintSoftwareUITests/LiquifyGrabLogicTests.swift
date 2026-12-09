@@ -192,7 +192,7 @@ final class LiquifyGrabLogicTests: XCTestCase {
         let path = curve()
         let touched = path[0]
         let picture = dotPicture(at: touched)
-        for (name, brush) in tips {
+        for (name, brush) in tips where OracleSweep.includes(debug: name == "roundHard") {
             let definition = gesture(brush: brush, points: path)
             let all = dabs(definition)
             let field = emptyField(definition)
@@ -267,7 +267,8 @@ final class LiquifyGrabLogicTests: XCTestCase {
         papered.texture = BrushTextureSettings(mask: .builtIn(.paperTooth), tileSize: 64, depth: 0.6)
         let source = drawing()
         for (name, brush) in tips + [("paper", papered)] {
-            for mode in LiquifyMode.allCases {
+            for mode in LiquifyMode.allCases
+            where OracleSweep.includes(debug: (name, mode) == ("roundHard", .push) || (name, mode) == ("paper", .twirl)) {
                 let points = mode == .push ? curve(length: 120, start: CGPoint(x: 180.5, y: 200.5))
                     : [CGPoint(x: 220, y: 230), CGPoint(x: 236, y: 236)]
                 let field = LiquifyField(gesture(mode, brush: brush, size: 80, points: points))
@@ -326,7 +327,8 @@ final class LiquifyGrabLogicTests: XCTestCase {
         let source = drawing()
         for (name, brush) in [("roundSoft", BrushLibrary.roundSoft), ("roundHard", BrushLibrary.roundHard),
                               ("streaky", BrushLibrary.streaky)] {
-            for mode in LiquifyMode.allCases {
+            for mode in LiquifyMode.allCases
+            where OracleSweep.includes(debug: (name, mode) == ("roundHard", .push) || (name, mode) == ("roundSoft", .twirl)) {
                 let points = mode == .push ? curve(length: 120, start: CGPoint(x: 180.5, y: 200.5))
                     : (0..<30).map { CGPoint(x: 220 + CGFloat($0) * 0.6, y: 230 + CGFloat($0) * 0.3) }
                 let field = LiquifyField(gesture(mode, brush: brush, size: 120, points: points))
@@ -386,7 +388,7 @@ final class LiquifyGrabLogicTests: XCTestCase {
         selection.addLine(to: CGPoint(x: 330, y: 330)); selection.addLine(to: CGPoint(x: 90, y: 330)); selection.closeSubpath()
         func inside(_ p: CGPoint) -> Bool { selection.contains(p, using: VectorCanvas.lassoFillRule) }
         let source = drawing()
-        for mode in LiquifyMode.allCases {
+        for mode in LiquifyMode.allCases where OracleSweep.includes(debug: mode == .push || mode == .twirl) {
             // Drags straight through the edge, out of the selection and back.
             let points = mode == .push ? (0...100).map { CGPoint(x: 200 + CGFloat($0) * 0.5, y: 200 - CGFloat($0) * 1.6) }
                 : [CGPoint(x: 210, y: 112), CGPoint(x: 214, y: 114)]

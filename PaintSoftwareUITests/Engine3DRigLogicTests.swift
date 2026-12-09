@@ -303,7 +303,7 @@ final class Engine3DRigLogicTests: XCTestCase {
         for role in [E.RoleChain.spine, .head] {
             let chain = try XCTUnwrap(rig.chain(role))
             var worst: Float = 0
-            for _ in 0..<100 {
+            for _ in 0..<OracleSweep.count(release: 100, debug: 20) {
                 let target = rig.effector(chain, randomPose(chain.joints, &generator))
                 let solved = rig.solve(chain, to: target, from: randomPose(chain.joints, &generator))
                 worst = max(worst, E.length(rig.effector(chain, solved) - target))
