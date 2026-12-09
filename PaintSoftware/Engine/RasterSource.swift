@@ -370,19 +370,19 @@ final class RasterSource: RasterResidencyCandidate {
         lock.lock(); defer { lock.unlock() }
         if let grid { return grid }
         guard let lease, lease.descriptor.isNativeRGBA8 else { return nil }
-        let made = RasterTileGrid.homed(in: lease)
+        let made = RasterTileGrid.homed(in: RasterTileHome(lease))
         grid = made
         return made
     }
 
     /// **Gives this version `cells`** (`RasterLayerTexture`'s versions, a fill sharing its base's cells) unless it has
-    /// cells already — a version's cells are given once — and answers the ones it has.
+    /// cells already — a version's cells are given once. False when it had.
     @discardableResult
-    func settleTileGrid(_ cells: RasterTileGrid) -> RasterTileGrid {
+    func settleTileGrid(_ cells: RasterTileGrid) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        if let grid { return grid }
+        guard grid == nil else { return false }
         grid = cells
-        return cells
+        return true
     }
 
     /// The cells this version was given or has made, without making any.
@@ -397,7 +397,7 @@ final class RasterSource: RasterResidencyCandidate {
     /// **`tile` — one of this version's cells — has its pixels in this version's picture from now on**, so whatever
     /// picture held them can go.
     func adopt(_ tile: RasterTile) {
-        if let lease = nativeLease { tile.rehome(to: lease) }
+        if let lease = nativeLease { tile.rehome(to: RasterTileHome(lease)) }
     }
 
     /// **Lets this version's picture go, keeping its pixels as tiles**: every cell whose pixels the picture holds is
@@ -441,7 +441,7 @@ final class RasterSource: RasterResidencyCandidate {
     func sharingCells(with base: RasterSource) {
         guard let lease = nativeLease, let theirs = base.tileGrid, theirs.width == lease.descriptor.width,
               theirs.height == lease.descriptor.height else { return }
-        let cells = RasterTileGrid.homed(in: lease)
+        let cells = RasterTileGrid.homed(in: RasterTileHome(lease))
         let rowBytes = lease.descriptor.bytesPerRow
         var scratch = [UInt8](repeating: 0, count: Tile.side * Tile.side * Tile.bytesPerPixel)
         var shared: [Int] = []

@@ -77,6 +77,53 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertEqual(prices, [2 * tileBytes, 2 * tileBytes], "a step's bytes follow its damage, not the canvas")
     }
 
+    // MARK: - A landing's work follows its damage, not the canvas
+
+    /// **A landing moves its cel's home, never its tiles one by one** — the same work at 1024² as at 4096². Moving every
+    /// kept tile into the new picture cost a raster stroke +0.35–0.49 ms at 5000² against main (PERFORMANCE §47), and
+    /// grows with the canvas.
+    func testALandingMovesNoTileOneByOneWhateverTheCanvasSize() throws {
+        let (residency, _) = owner()
+        var moved: [Int] = []
+        for side in [1024, 4096] {
+            let raster = try cel(side, side, using: residency)
+            _ = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
+            let before = RasterTile.movedOneByOne
+            for step in 0..<3 { _ = try paint(raster, CGRect(x: 600 + step * 40, y: 40, width: 10, height: 10)) }
+            moved.append(RasterTile.movedOneByOne - before)
+        }
+        XCTAssertEqual(moved, [0, 0], "three landings move no tile one by one, whatever the canvas size")
+    }
+
+    /// The home's moves leave every older version its own pixels: a cell the newer edits wrote was stored before the move.
+    func testAnOlderVersionKeepsItsPixelsAsTheCelsHomeMoves() throws {
+        let (residency, _) = owner()
+        let raster = try cel(1024, 1024, using: residency)
+        _ = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
+        let older = try XCTUnwrap(raster.versionWithTiles())
+        let expected = try bytes(older)
+        for step in 0..<3 { _ = try paint(raster, CGRect(x: 40 + step * 300, y: 600, width: 20, height: 20)) }
+        _ = raster.versionWithTiles()
+        XCTAssertTrue(older.giveUpPicture(), "the older version lets its picture go")
+        XCTAssertEqual(try bytes(older), expected, "assembled from its tiles, the older version is its own pixels")
+    }
+
+    /// A cel handed back an older version (a whole-version Undo) gives up its home: the newer version's tiles read it,
+    /// and a move over the older version's grid would put the next edit's picture under them.
+    func testACelHandedAnOlderVersionLeavesTheNewerVersionsTilesAlone() throws {
+        let (residency, _) = owner()
+        let raster = try cel(1024, 1024, using: residency)
+        _ = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
+        let older = try XCTUnwrap(raster.versionWithTiles())
+        _ = try paint(raster, CGRect(x: 600, y: 600, width: 10, height: 10))
+        let newer = try XCTUnwrap(raster.versionWithTiles())
+        let expected = try bytes(newer)
+        raster.reset(toSource: older, strokeCount: 1)
+        _ = try paint(raster, CGRect(x: 10, y: 10, width: 10, height: 10))
+        XCTAssertTrue(newer.giveUpPicture(), "the newer version lets its picture go")
+        XCTAssertEqual(try bytes(newer), expected, "assembled from its tiles, the newer version is its own pixels")
+    }
+
     // MARK: - Undo and Redo write tiles back
 
     func testUndoAndRedoAreTileWritesOverACopyAndRestoreTheExactPixels() throws {
