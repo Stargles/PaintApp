@@ -83,6 +83,10 @@ not by messaging workers.
 - Mac: fseventsd (12 GiB) was the overload cause; owner force-quit it ~2:50 am. One Release compile = 7.7 GiB, so simlock now
   holds a second heavy job while memory pressure is high. pm-watch: OVERLOAD = memory pressure or a system process burning
   cores (not load average); HOG > 3 GiB; TOUCHID once per lapse (ipad-test.sh waits up to 12 h).
+- **Workers wait in the foreground** (owner, Dec 9: "please fix these messages wasting your context"): a Stop hook
+  (`~/.claude/paintapp-orchestrator/worker-stop-gate.py`) refuses a worker's turn end while its background tasks run and
+  points it at `worker-wait.sh` (≤540 s, repeat). The orchestrator is exempt by its session id in
+  `/tmp/paintapp-orchestrator-session` (a new orchestrator appends its own id); everyone is exempt while a Touch ID lapse waits.
 - **Worker briefs from now on: wait with ONE chained background wait (deadline ≤45 min) per phase** — every turn a worker ends
   sends me a side-session note that costs my context (owner, Dec 9: "why do you keep on getting these useless messages?").
 
