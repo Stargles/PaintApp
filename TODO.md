@@ -65,6 +65,11 @@ build and the pre-scheduler base, pictures compared).
   with the Move-hides-layer fix in.
   **Batch 6 merged (main 28eabcc1, Dec 8 ~2 pm):** fill order and Move fixed (FirstFiveMinutes green whole); Move memory
   1,107–1,137 under its 1,165 bound. **New playcheck red (Release, 2 of 2): the Liquify grab answered late**
+  **Batch 7 merged (main 0029bdc9, Dec 8 ~7:30 pm):** undo at rest (`LivePairRepair`) and the HSV settle (graded rows
+  per strip, PERFORMANCE §39.3 win 5); fast tier 6300 Debug and Release, only the 2 pre-existing reds. **Move's Undo at
+  rest (1.1–1.6 s vs the 1.0 s bound) is declined for now (owner, Dec 8: "entire worker for move tool speedup is a
+  waste")** — it beats the installed build (2–9 s); it goes on the ship gate's known-reds with BUGS case 2, no worker.
+  Playcheck (late Liquify grab, Move memory 1,176.8 vs 1,165 seen on the HSV branch): worker on `tmp/dec8-playcheck`.
   (PlaycheckGateUITests:230, `liquify_picture=1` in r1lateBy) — also red before the Liquify branch landed; needs a
   worker (BUGS). Pre-existing fast-tier red: Scene3DLayerLogicTests' parked-render test leaks from an earlier class.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
@@ -347,9 +352,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     PERFORMANCE §44): (1) Undo while the stroke's held ink is still up — **fixed** on `tmp/dec7-undo` e676268c (Release
     0.24–0.34 s vs main 5.8–9.4 s); (2) **Undo at rest remakes the live pair, ~2 s for every tool** (fix vs main, clean
     pair: pen 2.03/2.84, eraser 1.8/1.5–1.7, fill 0.34/0.90, Move 1.78/2.32, Liquify 2.03/2.06, other layer 1.75/1.63 s)
-    — BUGS case 2, MEASURED. **Fixed on `tmp/dec8-undorest`** (`LivePairRepair`, PERFORMANCE §44.1; not merged): at rest,
+    — BUGS case 2, MEASURED. **Fixed, merged in batch 7 (0029bdc9)** (`LivePairRepair`, PERFORMANCE §44.1): at rest,
     every tool's Undo 0.26–0.73 s vs main 1.7–4.8 s, **except Move, 1.1–1.6 s** (main 2.0–9.1 s) — still over the 1.0 s
-    bound, cause open (the canvas sits at rest ~1 s before the repaired pair shows).
+    bound, cause open (the canvas sits at rest ~1 s before the repaired pair shows); declined by the owner for now, known-red.
   - **Fill tap draws the active layer over the layers above it and drops the grade for ~30 s** — on both main and
     5e5bf15a. **Fixed on `tmp/dec8-playfix`** (b6813438): a fill on the active layer no longer moves the live pair's cut
     (`liveHostsBesidesTheActive`), so the layer stays in the picture and no pair is minted beside the fill. Not yet
