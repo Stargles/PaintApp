@@ -261,7 +261,7 @@ final class StrokeUndoSceneUITests: PaintUITestCase {
             }
             let ink = readField(app, "ink:")
             let dipsAfter = Int(ink.split(separator: ",").last ?? "") ?? -1
-            print("ERASEHELD \(mode) erasedAt \(erasedAt) wrong \(wrong.count) \(wrong.prefix(6)) ink \(ink) trace \(canvas.value ?? "")")
+            print("ERASEHELD \(mode) erasedAt \(erasedAt) wrong \(wrong.count) \(wrong.prefix(6)) ink \(ink) inkdip \(readField(app, "inkdip:")) trace \(canvas.value ?? "")")
             attachScreenshot(XCUIScreen.main, "\(mode)-end")
             // Exercised only while the stroke's picture had not landed: at rest the held ink was already retired.
             XCTAssertNotEqual(erasedAt, "rest", "PREMISE \(mode): the eraser lifted before the stroke's picture landed")
