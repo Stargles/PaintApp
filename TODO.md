@@ -357,6 +357,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
 
 ## Open reports and asks
 
+- **Onion skin does nothing (owner, Dec 9 ~4:10 am, installed build d2adfd87).** *"onion skin does not work for some reason.
+  turned it on and it doesn't work. could potentially be because I was playing around with interpolation before this."*
+  He saved a recording on the iPad. Worker: pull it (`tools/recording-scene.py`), reproduce red on d2adfd87's code and
+  check the ship candidate 9b68c93d, fix root cause, playcheck assert (bar 6). State: worker starting.
+
 - [ ] **Red or untriaged UI tests** — see the Queue's "Red UI tests" line. Noticed, unchanged: landscape effect bar
   overlaps part of the layer options' Delete row (TODO 170 ruling); upright, the Move bar covers an imported picture's
   lower handles unless the timeline is collapsed.
