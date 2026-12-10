@@ -516,7 +516,6 @@ final class CuttingModesUITests: VectorEraserTestSupport {
     /// notch visible over restored geometry, which reads to the artist as corrupted artwork rather
     /// than as a bug in a preview.
     func testACutIsStillOneUndoStepNowThatItPreviews() throws {
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
         let window = app.windows.firstMatch.frame.size

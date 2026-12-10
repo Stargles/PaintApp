@@ -125,7 +125,6 @@ final class GlareUITests: PaintUITestCase {
     /// drag Size to its largest value. A line of screen pixels across the glow is sampled during the
     /// hold and compared with the full-detail bake after the finger lifts.
     func testFogGlowSizePreviewKeepsItsDrawnFootprintThroughLift() throws {
-        defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 2400, height: 2400)))

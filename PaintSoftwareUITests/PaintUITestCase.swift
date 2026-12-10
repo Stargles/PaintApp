@@ -57,12 +57,28 @@ class PaintUITestCase: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // **Every test starts upright, whatever the simulator was left in.** The pixel probes read a
-        // screenshot's displayed coordinate system. The suite starts portrait unless a test says
-        // otherwise — and a test cannot be trusted to put it back itself: with
-        // `continueAfterFailure` off, a failed assertion raises and Swift runs no `defer` through it.
-        // A landscape test therefore sets landscape and leaves the restoring to this line.
-        XCUIDevice.shared.orientation = .portrait
+        // **Every test starts in the suite's orientation, whatever the simulator was left in** — the
+        // owner's iPad held landscape (1080 × 810) unless `PAINT_TEST_ORIENTATION` says otherwise. The
+        // pixel probes read a screenshot's displayed coordinate system. A test cannot be trusted to put
+        // the device back itself: with `continueAfterFailure` off, a failed assertion raises and Swift
+        // runs no `defer` through it. A test that needs another orientation sets it and leaves the
+        // restoring to this line.
+        XCUIDevice.shared.orientation = try Self.suiteOrientation()
+    }
+
+    /// **The orientation every UI test starts in (owner, Dec 9: the ship suite runs the way he holds the
+    /// iPad).** `PAINT_TEST_ORIENTATION` in the runner's environment — `landscape` (the default, and what
+    /// `tools/sim-ship-test.sh full` files) or `portrait`; `xcodebuild` hands the runner
+    /// `TEST_RUNNER_PAINT_TEST_ORIENTATION` under that name. Anything else fails the test rather than
+    /// running it in an orientation nobody asked for.
+    static func suiteOrientation() throws -> UIDeviceOrientation {
+        switch ProcessInfo.processInfo.environment["PAINT_TEST_ORIENTATION"] ?? "" {
+        case "", "landscape": return .landscapeLeft
+        case "portrait": return .portrait
+        case let other:
+            throw NSError(domain: "PaintUITestCase", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                "PAINT_TEST_ORIENTATION=\(other): expected landscape or portrait"])
+        }
     }
 
     /// Whether this test has launched the app through `launchIntoEditor` yet — XCTest makes a fresh
@@ -1911,9 +1927,9 @@ class PaintUITestCase: XCTestCase {
 
     // MARK: - Turning the device
 
-    /// Turns the device and waits until the app is laid out for it, answering the window's frame. The
-    /// suite is portrait (`setUpWithError`); a test that wants landscape sets `XCUIDevice.shared.orientation`
-    /// before it launches, and one that turns mid-test uses this.
+    /// Turns the device and waits until the app is laid out for it, answering the window's frame. Every
+    /// test starts in `suiteOrientation()` (`setUpWithError`); a test that needs a particular one sets
+    /// `XCUIDevice.shared.orientation` before it launches, and one that turns mid-test uses this.
     @discardableResult
     func rotateDevice(_ app: XCUIApplication, to orientation: UIDeviceOrientation) -> CGRect {
         XCUIDevice.shared.orientation = orientation

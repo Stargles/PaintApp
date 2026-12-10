@@ -394,7 +394,6 @@ final class PuppetWarpUITests: PaintUITestCase {
     /// picture of pins on a bend is taken at his size.
     func testTheMoveBarFitsInLandscapeWithPuppetPicked() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app))
         let canvas = app.otherElements["canvas.host"]
