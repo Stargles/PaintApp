@@ -30,6 +30,11 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   then `tools/stage-photo-tip.sh <udid>` (the BrushMenu photo-tip test needs its bar as the newest Photos
   item). Run the UI suite on an iPad (9th generation) simulator — the owner's 1080×810 premises fail on the
   13" one.
+- **Every UI test starts landscape, the way he holds the iPad (owner, Dec 9).** `PaintUITestCase.setUpWithError` sets
+  `suiteOrientation()`: `PAINT_TEST_ORIENTATION` in the runner's environment, `landscape` (the default) or `portrait`
+  (anything else fails the test). Pass it to `xcodebuild` as `TEST_RUNNER_PAINT_TEST_ORIENTATION=portrait`;
+  `tools/sim-ship-test.sh` does so and names it in the meta, and the ship gate takes (a) only in landscape. A test that
+  needs portrait sets `XCUIDevice.shared.orientation` itself and leaves restoring it to the next test's setUp.
 - Parallel work is distributed per test *class*; the constraint is ideal work per clone (class-seconds ÷ 4),
   not the longest class, and over-splitting costs setup per class. Balance splits on measured seconds,
   never below one test; verify a split by xcresult test count; **pull the per-class table right after a

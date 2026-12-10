@@ -24,8 +24,8 @@ own branch, so `main`'s HANDOFF.md can be behind.
 ## The owner, and how to work with them
 
 - **The owner (Kevin) is an artist and the product owner.** He does not read the code; he judges
-  behaviour. His device is an **iPad (9th generation) in landscape, 1080×810 pt** — the UI suite runs
-  portrait on a 13" simulator, so screenshot anything visible at his size too, and brief performance
+  behaviour. His device is an **iPad (9th generation) in landscape, 1080×810 pt** — the UI suite starts every
+  test landscape (`PAINT_TEST_ORIENTATION`); screenshot anything visible at his size, and brief performance
   in counts (publishes, passes, pictures), not simulator milliseconds.
 - **Ask in plain language, with 2–4 concrete options**, one decision per question; name what the
   artist sees, and define any term the code or a spec invented. Never bury a decision in a summary.
