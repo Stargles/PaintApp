@@ -15,6 +15,12 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 `worker-capacity-guard` (≤ 3 trees building/testing, sims ≤ slots, load, memory, disk), `tools/sim-reaper.sh`
 (`kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`), `pm-watch.py` (alerts; SIGKILLs simulator media analysis).
 
+**Dec 9 ~11 pm (owner: "rules too strict that contradicted themselves … backlogged for hours"):** the ship's landscape
+full-suite run (4 clones, ~90 % logic tests orientation cannot affect) held the Mac in 16 GB swap 2.5 h; my alert filter hid
+it, my message filter refused the fix, and the worker could not hear a session message mid-wait. Fixed: sustained overload
+always wakes; message checks are reminders; the inbox reaches a waiting worker. Run cut at 23:02 (swap 15.8 → 1.8 GB).
+Weekly: reset Wed 4 pm, 12 % at 11 pm (line ~12.5 %) — V5 paused, step 4 finishing, no new workers until ship/interp end.
+
 **Pacing (owner, Dec 9 evening; he changes it — latest word wins):** weekly limit full ~12 h before its reset (Wed 4 pm),
 never 100 % of a 5-h window; be token-efficient; the Mac is shared with him — interrupt agents as little as possible.
 Status report once in a while, as a table.
