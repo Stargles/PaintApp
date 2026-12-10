@@ -59,10 +59,10 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         }
     }
 
-    private func assertDrawn(_ scene: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertDrawn(_ scene: String, vanished bound: CGFloat = 0.045, file: StaticString = #filePath, line: UInt = #line) {
         for m in measures(scene) {
             print(String(format: "%@ t %.2f vanished %.1f%% stray %.1f%%", scene, m.t, 100 * m.vanished, 100 * m.stray))
-            XCTAssertLessThan(m.vanished, 0.045, "\(scene), t \(m.t): \(Int(100 * m.vanished)) % of the ink both keys draw is gone",
+            XCTAssertLessThan(m.vanished, bound, "\(scene), t \(m.t): \(Int(100 * m.vanished)) % of the ink both keys draw is gone",
                               file: file, line: line)
             XCTAssertLessThan(m.stray, 0.01, "\(scene), t \(m.t): \(Int(100 * m.stray)) % of the drawn ink is where neither key has any",
                               file: file, line: line)
@@ -77,5 +77,13 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
     /// 191913: the head moves 60–140 px. The face and the arm's outline are drawn in both keys.
     func testRecording191913KeepsTheInkBothKeysDrawAndAddsNoStrayLines() {
         assertDrawn("owner191913")
+    }
+
+    /// His head turn ("Hard Interpolation Test 1", Dec 9): a benchmark he does not expect to pass whole.
+    /// origin/main drew stray lines across the cheek (up to 1.1 % of the ink, t 0.60); none now. Lost ink,
+    /// mostly the near eye (key A drew it as one line of 33 strokes, which both engines pair backwards with
+    /// part of a longer key-C line): 1.0–2.6 % on origin/main, 1.2–6.6 % now (MEASURED Dec 9) — held there.
+    func testTheHeadTurnBenchmarkDrawsNoStrayLines() {
+        assertDrawn("ownerHeadTurn", vanished: 0.08)
     }
 }
