@@ -171,6 +171,9 @@ own branch, so `main`'s HANDOFF.md can be behind.
 
 ## Reporting back
 
+**Status reports — the orchestrator's to the owner and a worker's final report — are a table** (owner, Dec 9): one row per
+item with its state and next step, then the TODO queue.
+
 A worker never archives its own session (or any other): the orchestrator archives it after reading the report.
 
 Short. Per item: the root cause, what changed (files and symbols) and what was deleted, the merged
