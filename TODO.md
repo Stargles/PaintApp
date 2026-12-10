@@ -184,6 +184,14 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    frames and stays; on drawing in-betweens this is wanted once 11 and 12 are done; until then the app refuses both. Open
    at design time: where the correction is kept (against the Dec 4 "never add data" ruling) and how it rides the motion
    when a key changes, as local edits do (step 5).
+   **Owner, Dec 9 ~7:30 pm (iPad recordings, installed d2adfd87):** *"recorded some problems with interpolation on my ipad,
+   especially near the middle of the scrub. The last two recordings are the hardest, and are realistic applications of
+   animation cases. They fail hard. Focus on those."* → worker: pull the newest recordings, reproduce each as a test (red),
+   fix at the root, the last two first. *"liquify is not available on in-betweens and neither is the puppet warp. Important
+   in case I want to adjust the in between a bit."* → the warp-an-in-between step above is now wanted, not later (after the
+   recordings' fixes). *"path tool icon disappears when not on the interpolated frame. When the path tool is selected, the
+   blue icon on the top bar of whatever tool you have is supposed to disappear as the path tool is just another tool."* →
+   Path stays visible on every frame, and selecting it is an ordinary tool selection (the previous tool loses its highlight).
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
@@ -375,8 +383,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   check the ship candidate 9b68c93d, fix root cause, playcheck assert (bar 6). **State: fixed on `tmp/dec9-onion` 8fcfcac0**
   (interpolate mode swapped in a key-drawing onion source that draws nothing until two key drawings are picked; both
   d2adfd87 and 9b68c93d have it). Merges with the next batch after V3; not in the 9b68c93d ship (would void its evidence).
-  **RULED (b) (owner, Dec 9 ~3:25 pm, "every answer as your recommendations"): show the two key drawings only on the
-  in-betweens between them, else the neighbours — needs a worker.** Was: once two key drawings are picked, interpolate mode's onion skin shows only those two (blue/red)
+  **Superseded (owner, Dec 9 ~7:30 pm): *"I realized that the onion skin bug was just me in interpolation mode. Honestly I
+  think onion skin in interpolation does not need to be custom."*** → interpolate mode uses the ordinary onion skin (the
+  neighbours) always; the key-drawing onion source is removed whole (not the (b) worker). Small worker after the ship. Was: once two key drawings are picked, interpolate mode's onion skin shows only those two (blue/red)
   on every frame, even after he moves on — (a) keep; (b) show them only on the in-betweens between them, else the
   neighbours; (c) leaving interpolate mode stays the only way back.
 
