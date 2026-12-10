@@ -15,7 +15,8 @@ Finish: rebase, delete NOTES.md, update TODO 40's state line, commit, push tmp/d
 - Committed efa79446: recorder gap fix — `keyDrawing` event (SceneRecording.swift `keyDrawingEvents`,
   `KeyDrawingText` encode/`elements(from:)`), ActionRecorder stale-key prune, `recording-scene.py --keys DIR`,
   test `SceneRecordingLogicTests.testTheKeysAnInBetweenIsMadeFromAreRecordedStrokeForStroke`. Debug run: 17/17 =
-  17 static. NOT yet mutation-tested (mutate: return [] from keyDrawingEvents → must go red).
+  17 static. Mutation-tested: dropping `keyDrawingEvents()` → 6 failures, restored (the Debug bundle in
+  build/DerivedData is the MUTATED build — plain `test` rebuilds it).
 - Own simulator: interp-dec9 EA19EBC7-770F-4081-9349-A6748955D81A (delete at the end). DerivedData in the worktree's
   build/DerivedData (Debug built).
 - Evidence ~/PaintWork/dec9-interp-recs: the 5 recordings; projects/Untitled-EC65EF3E.paintproj (his keys for the last
