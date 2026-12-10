@@ -79,21 +79,24 @@ extension Inbetween {
                 guard let line = Box(lines[i].curve.map(s.applied(to:))) else { return nil }
                 guard !hints.isEmpty else { return line }
                 return Box(hints.map { q, c in c - s.applied(to: q) }).map(line.sum)
-            })
+            }, slack: LineMatcher.Prior.rigidSlack)
             var pairs: [LinePair] = []
             for round in 0..<2 {
                 try checkpoint()
-                pairs = LineMatcher.match(linesA, linesC, prior: prior, diag: diag)
+                pairs = LineMatcher.match(linesA, linesC, prior: prior, diag: diag, cell: h)
                 if round == 0 {
                     let fitted = Self.sheets(pairs, linesA: linesA, linesC: linesC, pieces: pieces, aligned: aligned)
                     prior = LineMatcher.Prior({ i, p in fitted[pieceOfLine[i]].map(p) },
-                                              reach: { i in fitted[pieceOfLine[i]].reach(of: lines[i]) })
+                                              reach: { i in fitted[pieceOfLine[i]].reach(of: lines[i]) },
+                                              slack: LineMatcher.Prior.fittedSlack)
                 }
             }
             // Round 2's matches, before still lines are re-paired: what each piece's sheet is fitted to
             // when some ink rides no match at all (`Ride.free`).
             let matched = pairs
             pairs = RigidInk.repairStill(pairs, linesA: linesA, linesC: linesC, samples: m, diag: diag, cell: h)
+            // A still line cut down to the stretch both keys drew leaves the rest of its ink free.
+            pairs = LineMatcher.filled(pairs, prior: prior, linesA: linesA, linesC: linesC, diag: diag, cell: h)
             self.pairs = pairs
             pairPiece = pairs.map { pieces.pieceOfLine[$0.a] }
             rigid = RigidInk(pairs: pairs, linesA: linesA, linesC: linesC, pairPiece: pairPiece,
@@ -205,11 +208,20 @@ extension Inbetween {
                     return PlacedStroke(fromA: inA, index: i, points: s.points,
                                         opacity: [CGFloat](repeating: inA ? 1 : 0, count: s.points.count))
                 case .carried(let cs):
-                    return PlacedStroke(fromA: inA, index: i, points: cs.map(place), opacity: cs.map { cr in
+                    let points = cs.map(place)
+                    var opacity = cs.map { cr -> CGFloat in
                         if cr.loose { return inA ? goneA : goneC }
                         let c = handover.showC(at: cr.u, t: t)
                         return inA ? 1 - c : c
-                    })
+                    }
+                    // Torn: where a stroke passes from one matched stretch to another whose partners
+                    // lie apart in the other key (two edges one key drew as one line), the two stretches
+                    // pull its neighbouring samples apart. The gap is not ink: it is not drawn.
+                    for k in cs.indices.dropFirst() where cs[k].pair != cs[k - 1].pair
+                        && Inbetween.dist(points[k], points[k - 1]) > Inbetween.dist(s.points[k], s.points[k - 1]) + 2 * cell {
+                        opacity[k - 1] = 0; opacity[k] = 0
+                    }
+                    return PlacedStroke(fromA: inA, index: i, points: points, opacity: opacity)
                 case .free(let piece, let embedding):
                     return PlacedStroke(fromA: inA, index: i, points: lattices[piece].warp(embedding),
                                         opacity: [CGFloat](repeating: inA ? goneA : goneC, count: s.points.count))

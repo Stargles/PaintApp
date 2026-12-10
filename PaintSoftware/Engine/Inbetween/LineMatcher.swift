@@ -105,15 +105,30 @@ extension Inbetween {
         /// `i`), and a box holding everywhere it can take each line's centreline (`reach(i)`; nil when it
         /// cannot say). The box is what lets matching leave unscored a pair of lines too far apart for
         /// any of their stretches ever to be matched or traded.
+        ///
+        /// `slack` is how far the prior may leave a line from its true partner, in the line's own size
+        /// (`Scorer.believable`). A piece laid on rigidly carries none of its bends (an elbow moves the
+        /// hand off by about its own length); a sheet fitted to the matches carries them, so what is
+        /// still far from its partner after it moved against its own neighbours.
         struct Prior {
             var map: (Int, CGPoint) -> CGPoint
             var reach: (Int) -> Box?
+            var slack: CGFloat
 
             /// A prior with no bound on where it takes a line.
-            init(_ map: @escaping (Int, CGPoint) -> CGPoint, reach: @escaping (Int) -> Box? = { _ in nil }) {
+            init(_ map: @escaping (Int, CGPoint) -> CGPoint, reach: @escaping (Int) -> Box? = { _ in nil }, slack: CGFloat) {
                 self.map = map
                 self.reach = reach
+                self.slack = slack
             }
+
+            /// The slack of a piece's rigid landing (round 1): the bench arm's hand, bent 80° at the elbow,
+            /// lies 1.3–1.4 of its length off; the owner's wrong pairs (Dec 9), a hair strand or a dot
+            /// taken across the head, 2–190.
+            static let rigidSlack: CGFloat = 1.75
+            /// The slack of a fitted sheet (round 2): every bench scene's matches lie within 0.2 of their
+            /// length of it.
+            static let fittedSlack: CGFloat = 0.75
         }
 
         /// The candidate stretches of every pair of lines, scored only when asked for, and a lower bound
@@ -121,14 +136,14 @@ extension Inbetween {
         /// pair whose bound lies past every line it could still take is never scored, so the work follows
         /// the lines near each other rather than every line against every line.
         struct Scorer {
-            let la: [InkLine], lc: [InkLine], prior: Prior, diag: CGFloat
+            let la: [InkLine], lc: [InkLine], prior: Prior, diag: CGFloat, cell: CGFloat
             private let meetsA: Junctions, meetsC: Junctions
             /// Each line's centreline box (A, C) and where the prior can take A's (nil: anywhere).
             private let boxA: [Box], boxC: [Box], reachA: [Box?]
             private var scored: [Int: [LinePair]] = [:]
 
-            init(_ la: [InkLine], _ lc: [InkLine], prior: Prior, diag: CGFloat) {
-                self.la = la; self.lc = lc; self.prior = prior; self.diag = diag
+            init(_ la: [InkLine], _ lc: [InkLine], prior: Prior, diag: CGFloat, cell: CGFloat) {
+                self.la = la; self.lc = lc; self.prior = prior; self.diag = diag; self.cell = cell
                 meetsA = Junctions(la); meetsC = Junctions(lc)
                 // Grown past any rounding of the arithmetic that places a sample in them.
                 func grown(_ b: Box) -> Box {
@@ -146,6 +161,24 @@ extension Inbetween {
                 guard A.colour == C.colour, A.closed == C.closed else { return false }
                 let ratio = A.length / max(C.length, 1e-3)
                 return !(ratio > 6 || ratio < 1 / 6)
+            }
+
+            /// The size a stretch's position is judged against: its length, but never below the few
+            /// footprint cells under which a line has no shape of its own to be told apart by (a dot).
+            func scale(_ length: CGFloat) -> CGFloat { max(length, 4 * cell) }
+
+            /// Whether a stretch sits where its partner could believably be: after the prior, no farther
+            /// from it on average than the prior's slack times the stretch's size. Judged on the line, not
+            /// the page: on a drawing of many lines, a look-alike a head away is near on the page's scale.
+            func believable(_ p: LinePair) -> Bool {
+                let lA = la[p.a].length * abs(p.a1 - p.a0), lC = lc[p.c].length * abs(p.c1 - p.c0)
+                return p.pos * diag < prior.slack * scale((lA + lC) / 2)
+            }
+
+            /// Whether any stretch of lines `i` and `j` can be believable: their bound against the
+            /// largest size a stretch of theirs can have.
+            func mayBelieve(_ i: Int, _ j: Int) -> Bool {
+                bound(i, j).pos * diag < prior.slack * scale(max(la[i].length, lc[j].length))
             }
 
             /// No candidate of lines `i` and `j` has `pos` below `pos` or a cost below `cost` (infinite for
@@ -172,7 +205,15 @@ extension Inbetween {
                 return made
             }
 
-            private func score(_ i: Int, _ j: Int) -> [LinePair] {
+            /// The same within the stretch `ra` of A's line and `rc` of C's (an open line's ink no match
+            /// explained yet; a closed line only whole).
+            func candidates(_ i: Int, _ ra: ClosedRange<CGFloat>, _ j: Int, _ rc: ClosedRange<CGFloat>) -> [LinePair] {
+                guard la[i].colour == lc[j].colour, la[i].closed == lc[j].closed else { return [] }
+                let ratio = la[i].length * (ra.upperBound - ra.lowerBound) / max(lc[j].length * (rc.upperBound - rc.lowerBound), 1e-3)
+                return ratio > 6 || ratio < 1 / 6 ? [] : score(i, j, ra, rc)
+            }
+
+            private func score(_ i: Int, _ j: Int, _ ra: ClosedRange<CGFloat> = 0...1, _ rc: ClosedRange<CGFloat> = 0...1) -> [LinePair] {
                 let m = samples, A = la[i], C = lc[j], diag = diag, prior = prior.map
                 var cands: [LinePair] = []
                 func eval(_ a0: CGFloat, _ a1: CGFloat, _ c0: CGFloat, _ c1: CGFloat, cut: CGFloat = 0) {
@@ -210,67 +251,57 @@ extension Inbetween {
                     }
                     return cands
                 }
-                // Whole to whole, and the shorter against stretches of the longer.
-                eval(0, 1, 0, 1); eval(0, 1, 1, 0)
+                // Whole to whole, and the shorter against stretches of the longer (whole: the stretches
+                // `ra` and `rc` given).
+                let (a0, a1, c0, c1) = (ra.lowerBound, ra.upperBound, rc.lowerBound, rc.upperBound)
+                eval(a0, a1, c0, c1); eval(a0, a1, c1, c0)
                 // A stretch stops where its line ends or meets another line. Cutting a line short
                 // of an end where it meets another (a corner), anywhere but at a junction, costs
                 // more: an edge that only got shorter or longer in depth keeps its corners (R8),
                 // while a sketch that overshoots a corner is cut there at the ordinary price. A line
                 // cut to less than half of itself (turned partly out of view) is cut freely.
-                func cut(_ f: CGFloat, _ o: CGFloat, _ k: Int, _ junctions: Junctions) -> CGFloat {
+                func cut(_ f: CGFloat, _ o: CGFloat, _ w: CGFloat, _ r: ClosedRange<CGFloat>, _ k: Int, _ junctions: Junctions) -> CGFloat {
                     guard f >= 0.5 else { return abs(log(f)) }
                     func dangling(_ s: CGFloat, end: CGFloat) -> Bool {
                         abs(s - end) > 0.02 && junctions.meets(k, at: end) && !junctions.meets(k, at: s)
                     }
-                    return abs(log(f)) + (dangling(o, end: 0) ? joinedEndPrice : 0) + (dangling(o + f, end: 1) ? joinedEndPrice : 0)
+                    return abs(log(f)) + (dangling(o, end: r.lowerBound) ? joinedEndPrice : 0)
+                        + (dangling(o + f * w, end: r.upperBound) ? joinedEndPrice : 0)
                 }
-                if A.length > 1.1 * C.length {
-                    let f = C.length / A.length
+                let wA = a1 - a0, wC = c1 - c0, lenA = A.length * wA, lenC = C.length * wC
+                if lenA > 1.1 * lenC {
+                    let f = lenC / lenA
                     for k in 0...8 {
-                        let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, i, meetsA)
-                        eval(o, o + f, 0, 1, cut: c); eval(o, o + f, 1, 0, cut: c)
+                        let o = a0 + wA * (1 - f) * CGFloat(k) / 8, c = cut(f, o, wA, ra, i, meetsA)
+                        eval(o, o + f * wA, c0, c1, cut: c); eval(o, o + f * wA, c1, c0, cut: c)
                     }
-                } else if C.length > 1.1 * A.length {
-                    let f = A.length / C.length
+                } else if lenC > 1.1 * lenA {
+                    let f = lenA / lenC
                     for k in 0...8 {
-                        let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, j, meetsC)
-                        eval(0, 1, o, o + f, cut: c); eval(0, 1, o + f, o, cut: c)
+                        let o = c0 + wC * (1 - f) * CGFloat(k) / 8, c = cut(f, o, wC, rc, j, meetsC)
+                        eval(a0, a1, o, o + f * wC, cut: c); eval(a0, a1, o + f * wC, o, cut: c)
                     }
                 }
                 return cands
             }
         }
 
-        /// The matched stretches: greedy cheapest-first with coverage bookkeeping (32 bins a line), so a
+        /// The matched stretches: greedy cheapest-first with coverage bookkeeping (`bins` a line), so a
         /// line can be split among several partners and part of a line can have none.
         ///
         /// Candidates are visited in one fixed order, cheapest first (ties by line A, line C, then the
         /// stretch's place in `Scorer.candidates`). A pair of lines is scored only when that order
         /// reaches its bound and neither line is yet wholly taken (a wholly taken line refuses every
         /// later stretch), so the result is what scoring every pair first and sorting gives.
-        static func match(_ la: [InkLine], _ lc: [InkLine], prior: Prior, diag: CGFloat) -> [LinePair] {
-            var scorer = Scorer(la, lc, prior: prior, diag: diag)
-            let B = 32
-            var covA = la.map { _ in [Bool](repeating: false, count: B) }
-            var covC = lc.map { _ in [Bool](repeating: false, count: B) }
-            var takenA = [Int](repeating: 0, count: la.count), takenC = [Int](repeating: 0, count: lc.count)
-            func bins(_ s0: CGFloat, _ s1: CGFloat, closed: Bool) -> [Int] {
-                if closed && abs(s1 - s0) > 0.99 { return Array(0..<B) }
-                let lo = min(s0, s1), hi = max(s0, s1)
-                let first = Int(lo * CGFloat(B))
-                return (first..<max(first + 1, Int(ceil(hi * CGFloat(B))))).map { min(max($0, 0), B - 1) }
-            }
-            func take(_ p: LinePair, _ ba: [Int], _ bc: [Int]) {
-                for b in ba where !covA[p.a][b] { covA[p.a][b] = true; takenA[p.a] += 1 }
-                for b in bc where !covC[p.c][b] { covC[p.c][b] = true; takenC[p.c] += 1 }
-            }
+        static func match(_ la: [InkLine], _ lc: [InkLine], prior: Prior, diag: CGFloat, cell: CGFloat) -> [LinePair] {
+            var scorer = Scorer(la, lc, prior: prior, diag: diag, cell: cell)
+            var cover = Coverage(la, lc)
             var out: [LinePair] = []
             // First pass: every pair that can hold a candidate it accepts, by its bound.
             var pending: [(bound: CGFloat, i: Int, j: Int)] = []
             for i in la.indices {
                 for j in lc.indices {
-                    let b = scorer.bound(i, j)
-                    if b.pos < 0.6 { pending.append((b.cost, i, j)) }
+                    if scorer.mayBelieve(i, j) { pending.append((scorer.bound(i, j).cost, i, j)) }
                 }
             }
             pending.sort { ($0.bound, $0.i, $0.j) < ($1.bound, $1.i, $1.j) }
@@ -279,39 +310,122 @@ extension Inbetween {
                 while next < pending.count, queue.cheapest.map({ pending[next].bound <= $0 }) ?? true {
                     let (_, i, j) = pending[next]
                     next += 1
-                    if takenA[i] == B || takenC[j] == B { continue }
-                    for (k, p) in scorer.candidates(i, j).enumerated() where p.shp < 0.3 && p.len < 0.8 && p.pos < 0.6 {
+                    if cover.whole(a: i) || cover.whole(c: j) { continue }
+                    for (k, p) in scorer.candidates(i, j).enumerated() where p.shp < 0.3 && p.len < 0.8 && scorer.believable(p) {
                         queue.push(p, order: k)
                     }
                 }
                 guard let p = queue.pop() else { break }
-                let ba = bins(p.a0, p.a1, closed: la[p.a].closed), bc = bins(p.c0, p.c1, closed: lc[p.c].closed)
-                let usedA = CGFloat(ba.filter { covA[p.a][$0] }.count) / CGFloat(ba.count)
-                let usedC = CGFloat(bc.filter { covC[p.c][$0] }.count) / CGFloat(bc.count)
+                let (usedA, usedC) = cover.used(p)
                 if usedA > 0.2 || usedC > 0.2 { continue }
-                take(p, ba, bc)
+                cover.take(p)
                 out.append(p)
             }
-            // Second pass: a line nothing explained takes its best free partner if it sits in a
-            // believable place, however much it has to bend to get there (an S becoming a C is still
-            // the same line).
-            let freeA = la.indices.filter { takenA[$0] == 0 }, freeC = lc.indices.filter { takenC[$0] == 0 }
-            var second: [(p: LinePair, k: Int)] = []
-            for i in freeA {
-                for j in freeC where scorer.bound(i, j).pos < 0.4 {
-                    for (k, p) in scorer.candidates(i, j).enumerated() where p.pos < 0.4 && p.len < 0.7 && p.shp < 0.9 {
-                        second.append((p, k))
-                    }
-                }
-            }
-            second.sort { ($0.p.cost, $0.p.a, $0.p.c, $0.k) < ($1.p.cost, $1.p.a, $1.p.c, $1.k) }
-            for (p, _) in second {
-                if takenA[p.a] > 0 || takenC[p.c] > 0 { continue }
-                take(p, bins(p.a0, p.a1, closed: la[p.a].closed), bins(p.c0, p.c1, closed: lc[p.c].closed))
-                out.append(p)
-            }
+            out = filled(out, &scorer, cover: &cover)
             return exchanged(out, &scorer)
         }
+
+        /// `pairs` and, after them, the ink they leave free matched: a whole line, or the stretch of a
+        /// line the first pass or a still line's re-pairing left (the two keys split the same ink into
+        /// lines differently: a neck and collar drawn as one line in key A and two in key C), takes its
+        /// best free partner if it sits in a believable place, however much it has to bend to get there
+        /// (an S becoming a C is still the same ink). Repeated on what is still free, so a line that took
+        /// part of its partner can then give its own remainder to another.
+        static func filled(_ pairs: [LinePair], prior: Prior, linesA la: [InkLine], linesC lc: [InkLine],
+                           diag: CGFloat, cell: CGFloat) -> [LinePair] {
+            var scorer = Scorer(la, lc, prior: prior, diag: diag, cell: cell)
+            var cover = Coverage(la, lc)
+            for p in pairs { cover.take(p) }
+            return filled(pairs, &scorer, cover: &cover)
+        }
+
+        private static func filled(_ pairs: [LinePair], _ scorer: inout Scorer, cover: inout Coverage) -> [LinePair] {
+            let la = scorer.la, lc = scorer.lc
+            var out = pairs
+            for _ in 0..<fillRounds {
+                let runsA = la.indices.flatMap { i in free(cover.a[i], line: la[i]).map { (i, $0) } }
+                let runsC = lc.indices.flatMap { j in free(cover.c[j], line: lc[j]).map { (j, $0) } }
+                var found: [(p: LinePair, k: Int)] = []
+                for (i, ra) in runsA {
+                    for (j, rc) in runsC where scorer.mayBelieve(i, j) {
+                        for (k, p) in scorer.candidates(i, ra, j, rc).enumerated() where p.len < 0.7 && p.shp < 0.9 && scorer.believable(p) {
+                            found.append((p, k))
+                        }
+                    }
+                }
+                found.sort { ($0.p.cost, $0.p.a, $0.p.c, $0.k) < ($1.p.cost, $1.p.a, $1.p.c, $1.k) }
+                var took = false
+                for (p, _) in found where cover.used(p) == (0, 0) {
+                    cover.take(p)
+                    out.append(p)
+                    took = true
+                }
+                if !took { break }
+            }
+            return out
+        }
+
+        /// At most this many rounds of `filled`, each on the ink the ones before left free.
+        static let fillRounds = 4
+
+        /// Which stretch of each line the matches cover, in `bins` equal bins along it.
+        struct Coverage {
+            static let bins = 32
+            let closedA: [Bool], closedC: [Bool]
+            private(set) var a: [[Bool]], c: [[Bool]]
+            private var takenA: [Int], takenC: [Int]
+
+            init(_ la: [InkLine], _ lc: [InkLine]) {
+                closedA = la.map(\.closed); closedC = lc.map(\.closed)
+                a = la.map { _ in [Bool](repeating: false, count: Self.bins) }
+                c = lc.map { _ in [Bool](repeating: false, count: Self.bins) }
+                takenA = [Int](repeating: 0, count: la.count); takenC = [Int](repeating: 0, count: lc.count)
+            }
+
+            /// The bins a stretch from `s0` to `s1` spans (a closed line's full turn: all of them).
+            static func span(_ s0: CGFloat, _ s1: CGFloat, closed: Bool) -> [Int] {
+                if closed && abs(s1 - s0) > 0.99 { return Array(0..<bins) }
+                let lo = min(s0, s1), hi = max(s0, s1)
+                let first = Int(lo * CGFloat(bins))
+                return (first..<max(first + 1, Int(ceil(hi * CGFloat(bins))))).map { min(max($0, 0), bins - 1) }
+            }
+
+            func whole(a i: Int) -> Bool { takenA[i] == Self.bins }
+            func whole(c j: Int) -> Bool { takenC[j] == Self.bins }
+
+            /// The share of each of the pair's two stretches already covered.
+            func used(_ p: LinePair) -> (a: CGFloat, c: CGFloat) {
+                let ba = Self.span(p.a0, p.a1, closed: closedA[p.a]), bc = Self.span(p.c0, p.c1, closed: closedC[p.c])
+                return (CGFloat(ba.filter { a[p.a][$0] }.count) / CGFloat(ba.count),
+                        CGFloat(bc.filter { c[p.c][$0] }.count) / CGFloat(bc.count))
+            }
+
+            mutating func take(_ p: LinePair) {
+                for b in Self.span(p.a0, p.a1, closed: closedA[p.a]) where !a[p.a][b] { a[p.a][b] = true; takenA[p.a] += 1 }
+                for b in Self.span(p.c0, p.c1, closed: closedC[p.c]) where !c[p.c][b] { c[p.c][b] = true; takenC[p.c] += 1 }
+            }
+        }
+
+        /// The stretches of a line no match covers (`covered`: its bins), each as a range along it: an
+        /// open line's runs of free bins at least `minRun` bins and two footprint cells long (shorter is
+        /// a seam between two matches), a closed line only when wholly free.
+        static func free(_ covered: [Bool], line: InkLine) -> [ClosedRange<CGFloat>] {
+            let B = covered.count
+            if !covered.contains(true) { return [0...1] }
+            guard !line.closed else { return [] }
+            var runs: [ClosedRange<CGFloat>] = [], start: Int?
+            for b in 0...B {
+                if b < B && !covered[b] { if start == nil { start = b }; continue }
+                if let s = start, b - s >= minRun, line.length * CGFloat(b - s) / CGFloat(B) >= 2 * line.footprint.cell {
+                    runs.append(CGFloat(s) / CGFloat(B)...CGFloat(b) / CGFloat(B))
+                }
+                start = nil
+            }
+            return runs
+        }
+
+        /// The fewest bins a free stretch of a partly matched line spans to be matched on its own.
+        static let minRun = 3
 
         /// Candidates waiting to be visited, cheapest first; ties by line A, line C and `order`, the
         /// candidate's place among its pair's.
@@ -370,8 +484,8 @@ extension Inbetween {
                 let key = a * countC + c
                 if let done = cheapest[key] { return done }
                 var found: LinePair?
-                if scorer.bound(a, c).pos < 0.4 {
-                    for p in scorer.candidates(a, c) where p.pos < 0.4 && p.len < 0.7 && p.shp < 0.9 {
+                if scorer.mayBelieve(a, c) {
+                    for p in scorer.candidates(a, c) where p.len < 0.7 && p.shp < 0.9 && scorer.believable(p) {
                         if found == nil || p.cost < found!.cost { found = p }
                     }
                 }

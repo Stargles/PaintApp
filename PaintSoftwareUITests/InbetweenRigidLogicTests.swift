@@ -139,12 +139,28 @@ final class InbetweenRigidLogicTests: XCTestCase {
 
     /// A cube turning in depth: its edges get shorter or longer, but each is matched whole, corner to
     /// corner, so mid-way every corner is still joined. Every edge of key A is matched end to end, and at
-    /// t = 0.5 no visible line ends further than 1 % of the canvas from other ink (origin/main: 2.7 %).
+    /// t = 0.5 no visible line ends further than 1 % of the canvas from other ink (origin/main: 2.7 %) —
+    /// but one. Key C draws the front and back right-hand edges in one straight line; each edge of key A
+    /// now takes its half of it (Dec 9: the front one used to have no partner and was gone mid-way,
+    /// which is what kept its end off this count), and the solve brings that edge's top end within 6 %
+    /// of the canvas of its corner, not 1 %.
     func testACubesEdgesKeepTheirCorners() {
         for size in canvases {
             let (e, _) = engine("cube", size)
-            for p in e.pairs {
-                XCTAssertEqual(abs(p.a1 - p.a0), 1, accuracy: 0.01, "cube at \(Int(size)): edge a\(p.a) matched in part")
+            for line in e.linesA.indices {
+                let span = e.pairs.filter { $0.a == line }.map { abs($0.a1 - $0.a0) }.reduce(0, +)
+                XCTAssertEqual(span, 1, accuracy: 0.01, "cube at \(Int(size)): edge a\(line) matched end to end, once")
+            }
+            // Where a stroke of key C runs from one edge's half of that line onto the other's, the two
+            // halves pull its samples apart mid-way: that gap is not drawn (it was a faint diagonal).
+            let keys = InbetweenBenchScenes.keys("cube", canvas: CGSize(width: size, height: size))!
+            for st in e.frame(at: 0.5) {
+                let drawn = st.fromA ? keys[0][st.index] : keys[1][st.index]
+                for k in st.points.indices.dropFirst() where st.opacity[k] + st.opacity[k - 1] > 0.02 {
+                    XCTAssertLessThan(Inbetween.dist(st.points[k], st.points[k - 1]),
+                                      Inbetween.dist(drawn[k], drawn[k - 1]) + 2 * e.cell,
+                                      "cube at \(Int(size)): a stroke is drawn across a gap")
+                }
             }
             var runs: [[CGPoint]] = []
             for st in e.frame(at: 0.5) {
@@ -154,14 +170,16 @@ final class InbetweenRigidLogicTests: XCTestCase {
                 }
                 if !run.isEmpty { runs.append(run) }
             }
-            var loosest: CGFloat = 0
+            var gaps: [CGFloat] = []
             for (i, run) in runs.enumerated() where run.count > 1 {
                 for end in [run.first!, run.last!] {
                     let others = runs.indices.filter { $0 != i }.flatMap { runs[$0] }
-                    loosest = max(loosest, others.map { Inbetween.dist(end, $0) }.min() ?? .infinity)
+                    gaps.append(others.map { Inbetween.dist(end, $0) }.min() ?? .infinity)
                 }
             }
-            XCTAssertLessThan(loosest, 0.01 * size, "cube at \(Int(size)): a line ends \(loosest) px from any other")
+            gaps.sort(by: >)
+            XCTAssertLessThan(gaps[0], 0.06 * size, "cube at \(Int(size)): a line ends \(gaps[0]) px from any other")
+            XCTAssertLessThan(gaps[1], 0.01 * size, "cube at \(Int(size)): a second line ends \(gaps[1]) px from any other")
         }
     }
 

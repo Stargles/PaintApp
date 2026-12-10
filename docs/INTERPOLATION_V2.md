@@ -756,3 +756,15 @@ arm 10.1 → 15.1, face 19.0 → 28.1 (1.33–1.50×); 100 strokes a key 428 →
 A scrub step is unchanged: engine frame 0.03–0.08 ms, mint on main 0.012–0.019 ms (0.013–0.015 before). In Debug
 the fit is relatively dearer (ball 337 → 686 ms). The fit's cost is the rough turn scan (`turnSteps`).
 
+*As built (Dec 9, the owner's recordings 191748 and 191913, `InbetweenOwnerScenesLogicTests`):* at t 0.4–0.6 about 11 % of
+the ink both keys drew was gone (his neck and collar) and up to 8 % of what was drawn lay where neither key has ink. Two
+causes in `LineMatcher`. (a) The keys split the same ink into lines differently, and a line's leftover stretch never
+matched, so it faded out both ways (R2). Now `LineMatcher.filled` matches the ink every match leaves free — stretch to
+stretch, repeated until nothing more pairs — after the first pass and again after `RigidInk.repairStill` cuts a still
+line to the stretch both keys drew. (b) Position was accepted against the whole drawing (any pair within 0.6 or 0.4 of
+its size), so a dot or a hair strand could pair with a look-alike across the head. Now a stretch is `believable` only
+within the prior's `slack` of its own length (floored at 4 footprint cells): 1.75 after the rigid landing, 0.75 after
+the fitted sheet. A stroke whose samples two stretches pull apart is not drawn across the tear. Measured: vanished
+≤ 3.9 % (the rest is his jaw line, slid along itself as before), stray ≤ 0.2 %; the cube scores nearer the truth (shorter
+turn 4.2 → 2.3 px) and draws a front edge it used to drop, whose top end now stops within 6 % of its corner.
+
