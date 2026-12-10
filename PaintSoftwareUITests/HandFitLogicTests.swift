@@ -168,7 +168,7 @@ final class HandFitLogicTests: XCTestCase {
     func testTwoHundredRandomHandsRoundTrip() throws {
         var rng = Engine3DFixtures.Seeded(seed: 7)
         var errors = [Float](), worst = [Float](), turns = [Float](), lost = 0
-        let hands = OracleSweep.count(release: 200, debug: 20)
+        let hands = OracleSweep.count(release: 200, debug: 40)
         for _ in 0..<hands {
             let side: Hand.Side = Bool.random(using: &rng) ? .left : .right
             let t = truth(side, randomAngles(side, &rng), randomRotation(&rng),
