@@ -40,9 +40,12 @@ unchanged; tests mutation-checked; a cold-start UI test on the artist's path. Do
   Bench after 6c452590 only: main 2.49/2.53 ms, V5 2.93 (other V5 run void, 0 % idle) → still slower → d186001a.
   Debug: 99 = 99 static green (RasterTiles/RasterResidency/TileContent/CanvasPlane/EraserOffMain). Mutants M1–M4 red
   (mut2.status); M1b/M2b re-run on d186001a in progress.
-- RUNNING (detached chain): mut2.sh → rel.sh (V5 Release) → bench.sh → ~/PaintWork/dec9-ab/bench.status. Then: full ab.sh
-  (repoint UDID to dec9-ab/udid; RUNS="main1 v5_1 main2 v5_2"), Debug gate (gate-classes + gate-ui + TileContentLogicTests,
-  one simlock hold), PERFORMANCE §47 + VIEWPORT_RENDER "V5 as built" rewrite (regression gone), delete NOTES, push.
+- ffb105d5 test: replaced tiles stored by the scheduler (expectation). c0032c88 docs (VIEWPORT_RENDER, TODO). Mutants M1b, M2b,
+  M3, M4 red. Bench-only pairs (noisy, p90 7–18 ms): main 5.19/3.26, V5 3.53/4.34 — inconclusive; full A/B decides.
+- Debug gate: 1005 run / 1006 static, 6 red: 5 LiquifyRasterUITests "signal kill" + 1 missing = my timed A/B v5_1 ran on the
+  SAME sim at once (simlock lets a waiter go ahead after 30 min) — both void; MemoryBudget allocator-address PREMISE (no
+  raster code in it). RUNNING: after.sh waits for ab.sh DONE, re-runs v5_1, then LiquifyRasterUITests + that test → regate.log.
+- A/B so far: main1 bench 2.29 ms (ab-main1.log). PERFORMANCE §47.1 still to write (profile + A/B table). Then delete NOTES, push.
 
 ## 6. Gotchas
 - `tools/simlock.sh` with `SIMLOCK_TIMING=1` waits for every other session's job; a run can queue 15–30 min.
