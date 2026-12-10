@@ -503,7 +503,7 @@ final class LayerFolderAndMaskMenuUITests: PaintUITestCase {
         // there measures the ink and nothing else. `paperLeft`/`width` come back with it so a caller
         // can assert the ruler itself did not move rather than silently comparing two of them.
         func inkColumn() -> (x: Double, paperLeft: Int, width: Int)? {
-            guard let cg = canvas.screenshot().image.cgImage else { return nil }
+            guard let cg = canvas.screenshot().image.uprightCGImage else { return nil }
             let w = cg.width, h = cg.height, bpr = w * 4
             var buf = [UInt8](repeating: 0, count: h * bpr)
             guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8,
@@ -904,6 +904,9 @@ final class LayerPanelControlsUITests: PaintUITestCase {
     /// where only the last 23 points of the slider are under the panel: a thumb under the panel is a press on
     /// the panel, the slider stays at its top, and `adjustSlider` says so.
     func testAnEffectBarThatRunsOntoTheOptionsPanelStandsAboveIt() throws {
+        // Portrait is the premise: the bar runs onto the options panel only where the window is narrow
+        // (landscape's is 1080 wide and the bar keeps to the rail's left).
+        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app))
         openLayerPanel(app)
@@ -1144,7 +1147,7 @@ final class LayerPanelControlsUITests: PaintUITestCase {
         /// capture per sample, which both costs sixty of them and steps clean over a hairline stroke;
         /// the first draft of this test did exactly that and reported a blank canvas.
         func inkColumn() -> Double? {
-            guard let cg = canvas.screenshot().image.cgImage else { return nil }
+            guard let cg = canvas.screenshot().image.uprightCGImage else { return nil }
             let w = cg.width, h = cg.height, bpr = w * 4
             var buf = [UInt8](repeating: 0, count: h * bpr)
             guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8,
@@ -1250,7 +1253,7 @@ final class LayerPanelControlsUITests: PaintUITestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
 
         func inkColumn() -> Double? {
-            guard let cg = canvas.screenshot().image.cgImage else { return nil }
+            guard let cg = canvas.screenshot().image.uprightCGImage else { return nil }
             let w = cg.width, h = cg.height, bpr = w * 4
             var buf = [UInt8](repeating: 0, count: h * bpr)
             guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8,

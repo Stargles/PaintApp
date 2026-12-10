@@ -203,6 +203,7 @@ struct AnimationTimeline: View {
         .canvasPresentationRegistration(.timelineSlotMenu, isPresented: isTimelineMenuPresented,
                                         canvasManager: canvasManager)
         .overlay(alignment: .bottom) { anchoredMenuLayer }
+        .preference(key: TimelineMenuOpenKey.self, value: openAnchoredMenu != nil)
         .alert("Rasterize this block?",
                isPresented: Binding(get: { pendingRasterizeDrop != nil },
                                     set: { if !$0 { pendingRasterizeDrop = nil } })) {

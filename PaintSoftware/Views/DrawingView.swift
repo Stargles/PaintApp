@@ -64,6 +64,9 @@ struct DrawingView: View {
     /// Whether the docked card meets the layer rail, derived from the frames they report through
     /// `BottomDockOverlapKey` — what stands the dock above the rail.
     @State private var dockStandsAboveRail = false
+    /// Whether a timeline menu is up (`TimelineMenuOpenKey`): the timeline's column then stands above the
+    /// dock, lifted or not.
+    @State private var timelineMenuIsOpen = false
 
     /// Timed, so that "what a SwiftUI pass costs" is a row of a `PlaybackTrace` report
     /// rather than part of its unattributed remainder — see `PlaybackTrace.Phase.bodyDrawing`.
@@ -176,6 +179,11 @@ struct DrawingView: View {
                         AnimationTimeline(canvasManager: canvasManager, availableHeight: proxy.size.height)
                     }
                 }
+                // **Above the dock and the rail while one of its menus is up** — the dock's lift over the rail
+                // (`dockStandsAboveRail`) must not cover a menu that hangs from the timeline over the canvas;
+                // the menu is the topmost thing there is, and closes on the touch that would reach what it
+                // covers. Otherwise the order above holds (the rail over the timeline's right end).
+                .zIndex(timelineMenuIsOpen ? 2 : 0)
 
                 // The perf HUD's numbers (see PerfHUD.swift) — below the top toolbar on the leading side,
                 // **under the layer rail and the dropdowns that follow**, so a leading dropdown covers them
@@ -258,6 +266,7 @@ struct DrawingView: View {
         .onPreferenceChange(BottomDockCardHeightKey.self) { height in
             dockedCardHeight = height
         }
+        .onPreferenceChange(TimelineMenuOpenKey.self) { timelineMenuIsOpen = $0 }
         .onPreferenceChange(BottomDockOverlapKey.self) { frames in
             dockStandsAboveRail = BottomDock.standsAbove(frames)
         }

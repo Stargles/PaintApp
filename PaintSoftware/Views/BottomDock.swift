@@ -154,6 +154,18 @@ struct TimelineOccupiedHeightKey: PreferenceKey {
     }
 }
 
+/// **Whether one of the timeline's anchored menus is up**, reported by `AnimationTimeline` to `DrawingView`, which
+/// then stands the timeline's column above the dock and the rail. The menus hang upward from the panel over the
+/// canvas and are the one thing the dock must never cover, however far it has been lifted (`BottomDock.standsAbove`):
+/// in landscape an effect bar's card meets the rail, so the dock is lifted over it, and with the order the lift
+/// alone gives the onion-skin panel's Resolution picker was under the card.
+struct TimelineMenuOpenKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 /// Where the docked card is, and where the layer rail and the options panel hanging off it are, in the canvas
 /// area (`BottomDock.areaSpace`) — reported by `bottomDockCard` and `underBottomDockCards` to `DrawingView`,
 /// which stands the dock above the rail while `BottomDock.standsAbove` holds. A preference because the
