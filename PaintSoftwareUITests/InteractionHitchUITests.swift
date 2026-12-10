@@ -69,7 +69,6 @@ final class InteractionHitchUITests: PaintUITestCase {
 
     func testStrokesAndPansOnFiveVectorLayersAtTheOwnersSize() throws {
         let (app, canvas) = openOwnersScene(brush: 5.0 / 199)
-        defer { XCUIDevice.shared.orientation = .portrait }
         let pt = paperPoints(app, canvas)
         print("HITCH-BURST-START \(Date().timeIntervalSince1970)")
         for i in 0..<12 {
@@ -93,7 +92,6 @@ final class InteractionHitchUITests: PaintUITestCase {
     /// quick succession, each watched by screenshot from its lift until well after its base lands.
     func testAFinishedStrokeStaysOnScreenUntilItsBaseLands() throws {
         let (app, canvas) = openOwnersScene(brush: 0.4)
-        defer { XCUIDevice.shared.orientation = .portrait }
         let pt = paperPoints(app, canvas)
         var report: [String] = []
         var worst = 1.0
@@ -181,7 +179,6 @@ final class InteractionHitchUITests: PaintUITestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestTextureBudgetBytes", "201326592", "-uiTestSlowVectorRenderMillis", "700"]
         XCTAssertTrue(launchIntoEditor(app, size: canvasSize, orientationBeforeCreatingCanvas: .landscapeLeft))
-        defer { XCUIDevice.shared.orientation = .portrait }
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let onion = app.buttons["timeline.onionSkinToggle"]
@@ -271,7 +268,6 @@ final class InteractionHitchUITests: PaintUITestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestSlowVectorRenderMillis", "300"]
         let canvas = openOwnersScene(brush: brush, app: app)
-        defer { XCUIDevice.shared.orientation = .portrait }
         let pt = paperPoints(app, canvas)
         func shot() -> ScreenshotPixels? { ScreenshotPixels(XCUIScreen.main.screenshot().image) }
         let rows = [0.2, 0.35, 0.5, 0.65]

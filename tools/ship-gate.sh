@@ -12,7 +12,7 @@
 # suite's test hooks are simulator-only and its tests read the Mac's repo), (c) and (d) on the iPad, (b) on its own
 # simulator. The xcresult's own device is checked, not only the meta.
 #
-#  (a) full-ui      the full UI suite on an iPad 9 simulator in Release (`tools/sim-ship-test.sh <udid> full`):
+#  (a) full-ui      the full UI suite on an iPad 9 simulator held landscape, in Release (`tools/sim-ship-test.sh <udid> full`):
 #                   executed = the sha's static `func test` count less the
 #                   declared skips (tools/ship-skips.txt at the sha: the tests that touch the owner's Photos; none of
 #                   them may appear in the run, and nothing else may be missing), 0 failed — except a test listed in
@@ -262,8 +262,12 @@ def to_correct(row):
     """Seconds from the touch to the correct picture; never (inf) for a row that did not reach it."""
     return seconds(row["total_s"]) if outcome(row) == "ok" else float("inf")
 
-# (a) The full UI suite, less the declared skips (ruling 3), on an iPad 9 simulator (owner, Dec 9).
-if made_by("(a)", "full-ui", "Release", False, on_ipad9_sim=True):
+# (a) The full UI suite, less the declared skips (ruling 3), on an iPad 9 simulator held landscape (owner, Dec 9:
+# 1080 × 810, the way he holds the iPad; PaintUITestCase.suiteOrientation reads PAINT_TEST_ORIENTATION).
+m = made_by("(a)", "full-ui", "Release", False, on_ipad9_sim=True)
+if m and not m.get("dest", "").endswith(":landscape"):
+    refuse("(a)", "full-ui ran on %s, not landscape — run it with PAINT_TEST_ORIENTATION=landscape" % m.get("dest"))
+elif m:
     skips = declared_skips()
     ran_skipped = sorted(set(skips) & executed("full-ui"))
     if ran_skipped:

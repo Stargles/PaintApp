@@ -3,11 +3,6 @@ import XCTest
 /// TODO (15) — the All visible layers switch, driven cold the way the artist reaches it.
 final class SelectionLayerScopeUITests: PaintUITestCase {
 
-    override func tearDownWithError() throws {
-        XCUIDevice.shared.orientation = .portrait
-        try super.tearDownWithError()
-    }
-
     /// The setup every test here starts from, cold: the owner's iPad 9 held landscape (1080 × 810); red
     /// ink on the vector layer the document is born with, blue ink on a raster layer added over it; the
     /// Select panel on Rectangle with All Layers on; one loop round both lines.

@@ -37,7 +37,6 @@ final class FillMendUITests: PaintUITestCase {
     /// screen pixels wide rather than the sliver the default tucks under a single thin line.
     func testTheMendOptionIsOnFromAFreshDocumentAndClosesTheSeamBetweenTwoFills() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         let canvasSize = CGSize(width: 2048, height: 1024)
         XCTAssertTrue(launchIntoEditor(app, size: canvasSize))
@@ -260,7 +259,6 @@ final class FillMendUITests: PaintUITestCase {
     /// layer-wide action or pre-existing destination paint can supply either patch.
     func testOneNewFillWithMendOnCoversDetachedAndAttachedInkWithoutGrowingItsOutline() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         let scene = try makeInternalMendScene(app, mendsGaps: true)
         XCTAssertTrue(waitUntil(scene.canvas, scene.attached, isRed), "one fill covers the attached interior stem")
@@ -278,7 +276,6 @@ final class FillMendUITests: PaintUITestCase {
 
     func testBucketOnAnotherVectorLayerCoversTheShortLineInsideADrawnCircle() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         let size = CGSize(width: 2048, height: 1024)
         XCTAssertTrue(launchIntoEditor(app, size: size))
@@ -375,7 +372,6 @@ final class FillMendUITests: PaintUITestCase {
 
     func testRecordedCircleMendsFromTheLayerUnderItsInk() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         let size = RecordedMendScene.canvasSize
         XCTAssertTrue(launchIntoEditor(app, size: size))
@@ -443,7 +439,6 @@ final class FillMendUITests: PaintUITestCase {
     /// The hidden line art remains an explicit reference, so the picture reads the fill itself.
     func testMendAllFillsIsVectorOnlyRepairsAnAttachedStemAndUndoesAsOneStep() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         let scene = try makeInternalMendScene(app, mendsGaps: false)
         XCTAssertTrue(waitUntil(scene.canvas, scene.attached, isWhitish), "PREMISE: Mend OFF leaves the attached stroke bare")
@@ -493,7 +488,6 @@ final class FillMendUITests: PaintUITestCase {
     /// the other.
     func testTheExtensionBufferSliderCarriesTheFillBoundaryIntoThePadding() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 2048, height: 2048)))
         let canvas = app.otherElements["canvas.host"]
@@ -566,7 +560,6 @@ final class FillMendUITests: PaintUITestCase {
         app.launchArguments += ["-uiTestTextureBudgetBytes", "201326592"]
         let size = CGSize(width: 5000, height: 5000)
         XCTAssertTrue(launchIntoEditor(app, size: size, orientationBeforeCreatingCanvas: .landscapeLeft))
-        defer { XCUIDevice.shared.orientation = .portrait }
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
 

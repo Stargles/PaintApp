@@ -337,7 +337,6 @@ final class GalleryRecoveryUITests: PaintUITestCase {
         let sceneName = "Text Cancel 7F81"
         let size = CGSize(width: 64, height: 64)
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         app.launch()
         let window = rotateDevice(app, to: .landscapeLeft)

@@ -11,8 +11,9 @@
 # 1080×810 premises fail on the 13" one). `full` is every UI test less tools/ship-skips.txt (the tests that write
 # Photos stay declared skips on every destination, so (a)'s count rule is one rule), in parallel clones as the scheme
 # carries; the simulator is shut down and erased first (its own device only — never `shutdown all`). `fast` is the
-# fast tier of docs/TESTING.md, serial. PAINT_TEST_ORIENTATION, when set, is handed to the runner
-# (TEST_RUNNER_PAINT_TEST_ORIENTATION) for a suite that reads it.
+# fast tier of docs/TESTING.md, serial. PAINT_TEST_ORIENTATION (landscape, the default — the owner's 1080×810 — or
+# portrait) is handed to the runner as TEST_RUNNER_PAINT_TEST_ORIENTATION; PaintUITestCase starts every UI test in it,
+# and the meta's destination names it (the gate requires landscape for `full`).
 # The compile holds a tools/buildlock.sh slot, the run a tools/simlock.sh slot. Result and log: build/sim-ship/<mode>/
 # in this tree, replaced every run. Exit: 0 green, 1 build or test failure, 64 usage. Sandbox off. bash 3.2.
 set -u -o pipefail
@@ -20,10 +21,12 @@ set -u -o pipefail
 TREE=$(cd "$(dirname "$0")/.." && pwd)
 UDID=${1:-}; MODE=${2:-}
 CONFIG=${CONFIG:-Release}
+ORIENT=${PAINT_TEST_ORIENTATION:-landscape}
 say() { echo "sim-ship-test: $*" >&2; }
 [ -n "$UDID" ] && { [ "$MODE" = full ] || [ "$MODE" = fast ]; } \
     || { say "usage: CONFIG=Release|Debug [SHIP_EVIDENCE=<name>] tools/sim-ship-test.sh <udid> full|fast"; exit 64; }
 case $CONFIG in Debug|Release) ;; *) say "CONFIG must be Debug or Release"; exit 64 ;; esac
+case $ORIENT in landscape|portrait) ;; *) say "PAINT_TEST_ORIENTATION must be landscape or portrait"; exit 64 ;; esac
 TYPE=$(xcrun simctl list devices -j | python3 -c "
 import json, sys
 for runtime, devices in json.load(sys.stdin)['devices'].items():
@@ -66,7 +69,7 @@ if [ "$MODE" = full ]; then
     xcrun simctl erase "$UDID" || { say "could not erase $UDID"; exit 1; }
 fi
 START=$SECONDS
-(cd "$TREE" && TEST_RUNNER_PAINT_TEST_ORIENTATION=${PAINT_TEST_ORIENTATION:-} tools/simlock.sh xcodebuild test-without-building \
+(cd "$TREE" && TEST_RUNNER_PAINT_TEST_ORIENTATION=$ORIENT tools/simlock.sh xcodebuild test-without-building \
     -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration "$CONFIG" -destination "$DEST" \
     -derivedDataPath "$DD" -resultBundlePath "$XCRESULT" "${ARGS[@]}") >> "$LOG" 2>&1
 TEST_S=$((SECONDS - START))
@@ -89,6 +92,6 @@ else
 fi
 say "test ${TEST_S}s, exit $FINAL"
 source "$TREE/tools/ship-evidence.sh"
-ship_record "$TREE" "$XCRESULT" "$CONFIG" "simulator:$UDID:iPad-9th-generation${PAINT_TEST_ORIENTATION:+:$PAINT_TEST_ORIENTATION}" \
+ship_record "$TREE" "$XCRESULT" "$CONFIG" "simulator:$UDID:iPad-9th-generation:$ORIENT" \
     "$FINAL" "$MODE ${ARGS[*]:0:3}" "$LOG"
 exit $FINAL

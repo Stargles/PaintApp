@@ -17,7 +17,6 @@ final class VectorUndoDeltaUITests: PaintUITestCase {
     }
 
     func testDrawEraseToCrossAndMoveALassoSplitThenUndoAllAndRedoAllDrawTheSameInk() throws {
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         app.launchArguments.append("-uiTestContentsCensus")
         XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
