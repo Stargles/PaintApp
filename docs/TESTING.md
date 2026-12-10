@@ -24,6 +24,8 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   in-process benches may run on the iPad (`tools/ipad-test.sh`), and UI classes that write nothing to Photos (`IPADTEST_ALLOW_UI=1`).
 
 - **Fast tier (~14 min Debug, ~8 min Release, ~4800 tests)** — the headless `*LogicTests`. Use constantly.
+- **A CPU-reference oracle or seeded random sweep sweeps exhaustively in Release only** (`OracleSweep`, TEST_OVERHAUL step 4):
+  Debug runs a sample, sized by a mutation of the subject that the sample must turn red.
 - **Full run (~76 min, 5438 tests, 363 classes)** — XCUITests are 99% of it. Phase boundaries only;
   `simctl shutdown all` + `erase` immediately before (leftover clones cause nearly every mystery failure),
   then `tools/stage-photo-tip.sh <udid>` (the BrushMenu photo-tip test needs its bar as the newest Photos
