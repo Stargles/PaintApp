@@ -294,7 +294,8 @@ final class ActionRecorder: ObservableObject {
         if parts.contains(.stack) {
             let live = Set(events.map(\.key))
             for key in lastSceneFingerprints.keys
-            where (key.hasPrefix("celTable:") || key.hasPrefix("elements:")) && !live.contains(key) {
+            where (key.hasPrefix("celTable:") || key.hasPrefix("elements:") || key.hasPrefix("keyDrawing:"))
+                && !live.contains(key) {
                 lastSceneFingerprints[key] = nil
             }
         }

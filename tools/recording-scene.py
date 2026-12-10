@@ -7,13 +7,16 @@ and fades), each vector layer's element counts per cel, the timeline's baked-fra
 Move selection, the undo and redo stacks, notices and memory refusals, in time order. A recording from before the scene was
 recorded says so.
 
-    tools/recording-scene.py recording-20261203-190159-<uuid>.jsonl [--full]
+    tools/recording-scene.py recording-20261203-190159-<uuid>.jsonl [--full] [--keys DIR]
 
 `--full` also prints every undo step in every snapshot (otherwise only the ones that changed) and each
 snapshot's layers as raw JSON: every property of every layer, as the model holds
-it (cels are in the `celTable` events, the tools in `tools`, folders in `scene.folders`).
+it (cels are in the `celTable` events, the tools in `tools`, folders in `scene.folders`). `--keys DIR` writes each
+interpolation key drawing (`keyDrawing`: the strokes an in-between is made from, in the saved format) to
+`DIR/key-<cel>-v<version>.json`, which `KeyDrawingText.elements(from:)` reads back as a test fixture.
 """
 import json
+import os
 import sys
 
 
@@ -152,6 +155,7 @@ def main():
         sys.exit(__doc__)
     events, bad = load(sys.argv[1])
     full = "--full" in sys.argv
+    keys_dir = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else None
     header = next((e for e in events if e.get("event") == "header"), {})
     print("build", header.get("app"), "| commit", header.get("git"), "| device", header.get("device"), header.get("os"),
           "| physical", header.get("physicalMemoryMiB"), "MiB | app limit", header.get("appLimitMiB"),
@@ -189,6 +193,16 @@ def main():
                 print(f"[{t:>8}s] {line}" if index == 0 else line)
             if kind == "undo":
                 last_undo = e
+        elif kind == "keyDrawing":
+            ink = e.get("ink") or {}
+            slots = (ink.get("drawing") or {}).get("elements", [])
+            strokes = sum(1 for slot in slots if slot.get("kind") == "stroke")
+            print(f"[{t:>8}s] keyDrawing {names.get(e['layer'], e['layer'][:8])} cel {e['cel'][:8]} v{e['version']}: "
+                  f"{strokes} strokes, {len(slots) - strokes} other (in-between key; --keys DIR writes it out)")
+            if keys_dir:
+                os.makedirs(keys_dir, exist_ok=True)
+                with open(os.path.join(keys_dir, f"key-{e['cel'][:8]}-v{e['version']}.json"), "w") as out:
+                    json.dump(ink, out)
         elif kind == "model" and e.get("key") == "rasterizeBlockPrompt":
             print(f"[{t:>8}s] 'Rasterize this block?' {e['value']}")
         elif kind == "canvasState":

@@ -29,6 +29,8 @@ import CoreGraphics
 /// - `selection` — the loop, the open lasso, the Move float or floating piece: bounds, modes, layers
 ///   taken and element counts (TODO 21b).
 /// - `undo` — every undo and redo step's kind and bytes, never its contents (TODO 21b).
+/// - `keyDrawing` — the strokes of each key an in-between is made from, in the saved format (TODO 40, Dec 9):
+///   the one place a recording carries the artist's ink, because an in-between cannot be rebuilt without it.
 ///
 /// **Cost.** The main thread only copies values (copy-on-write: retains, no walk): the document, the
 /// layers, the undo stacks, what the bake bar is made of and the selection's inputs — nothing that grows
@@ -347,6 +349,32 @@ nonisolated struct SceneCapture: @unchecked Sendable {
                 ]))
             }
         }
+        return events + keyDrawingEvents()
+    }
+
+    /// **The key drawings the in-betweens are made from, stroke for stroke** (owner, Dec 9: five
+    /// interpolation recordings could not be rebuilt, because a key is a `VectorCanvas`, which the
+    /// reflection names and never walks). One `keyDrawing` event per cel an interpolation recipe references,
+    /// rewritten only when that key changes (`KeyDrawingText`).
+    private func keyDrawingEvents() -> [Event] {
+        var wanted: [CelRef] = []
+        for layer in layers {
+            for cel in layer.cels {
+                for reference in cel.interpolation?.references ?? [] {
+                    for ref in reference.cels where !wanted.contains(ref) { wanted.append(ref) }
+                }
+            }
+        }
+        var events: [Event] = []
+        for ref in wanted {
+            guard let cel = layers.first(where: { $0.id == ref.layerID })?.cels.first(where: { $0.id == ref.celID }),
+                  let vector = cel.vector else { continue }
+            let text = KeyDrawingText.shared.json(vector)
+            events.append(Event(key: "keyDrawing:" + ref.celID.uuidString, name: "keyDrawing", fields: [
+                ("layer", .str(ref.layerID.uuidString)), ("cel", .str(ref.celID.uuidString)),
+                ("version", .int(text.version)), ("ink", .raw(text.json))
+            ]))
+        }
         return events
     }
 
@@ -372,6 +400,56 @@ nonisolated struct SceneCapture: @unchecked Sendable {
                 + "\"texts\":\(texts),\"videos\":\(videos),\"streams\":\(streams)}")
         }
         return rows.isEmpty ? nil : "[" + rows.joined(separator: ",") + "]"
+    }
+}
+
+/// **A key drawing in the saved format**: `{"brushes": BrushTable, "drawing": VectorCanvasData}`, encoded as
+/// the clipboard encodes a copy, so `elements(from:)` gives back exactly the strokes a save would hold — a
+/// test fixture of the artist's own key. Remembered per canvas and version: the stack is captured on every
+/// change, a key is re-encoded only when it changes.
+nonisolated final class KeyDrawingText: @unchecked Sendable {
+    static let shared = KeyDrawingText()
+    private let lock = NSLock()
+    private var held: [UUID: (version: Int, json: String)] = [:]
+
+    func json(_ vector: VectorCanvas) -> (version: Int, json: String) {
+        let version = vector.version
+        lock.lock()
+        if let known = held[vector.residencyID], known.version == version { lock.unlock(); return known }
+        lock.unlock()
+        let canvas = VectorCanvas(size: vector.size, elements: vector.elements)
+        var collector = BrushTable.Collector()
+        collector.add(elements: canvas.elements)
+        let table = collector.table
+        let encoder = JSONEncoder()
+        encoder.userInfo[.brushTable] = table.identityRemap
+        let text: String
+        if let brushes = try? JSONEncoder().encode(table),
+           let drawing = try? encoder.encode(VectorCanvasData(from: canvas, imageFileNames: [:])) {
+            text = "{\"size\":[\(Double(vector.size.width)),\(Double(vector.size.height))],\"brushes\":"
+                + String(decoding: brushes, as: UTF8.self) + ",\"drawing\":" + String(decoding: drawing, as: UTF8.self) + "}"
+        } else {
+            text = "null"
+        }
+        lock.lock(); defer { lock.unlock() }
+        if held.count >= 16 { held.removeAll() }
+        held[vector.residencyID] = (version, text)
+        return (version, text)
+    }
+
+    /// The elements a recorded `keyDrawing`'s `ink` holds, with its brushes interned in this process.
+    static func elements(from ink: Data) throws -> [VectorElement] {
+        struct Brushes: Decodable { let brushes: BrushTable }
+        struct Drawing: Decodable { let drawing: VectorCanvasData }
+        let decoder = JSONDecoder()
+        decoder.userInfo[.brushTable] = try JSONDecoder().decode(Brushes.self, from: ink).brushes.resolvingIntoPool()
+        return try decoder.decode(Drawing.self, from: ink).drawing.elements.compactMap { slot in
+            switch slot {
+            case .stroke(let stroke): return .stroke(stroke)
+            case .fill(let fill): return .fill(fill)
+            default: return nil
+            }
+        }
     }
 }
 

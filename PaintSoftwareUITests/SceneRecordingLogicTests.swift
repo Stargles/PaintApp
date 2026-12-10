@@ -385,6 +385,53 @@ final class SceneRecordingLogicTests: XCTestCase {
                        "the raster layer has no vector cel and no counts")
     }
 
+    /// **The keys an in-between is made from, stroke for stroke** (TODO 40, Dec 9): five of the owner's
+    /// interpolation recordings could not be rebuilt because a key's strokes were never written. Each key an
+    /// interpolation recipe references is written once, in the saved format, and reads back as its own strokes;
+    /// a cel no recipe references is not written, and a key that changes is written again.
+    func testTheKeysAnInBetweenIsMadeFromAreRecordedStrokeForStroke() throws {
+        let (manager, keyA) = try drawnScene()
+        let index = manager.currentLayerIndex
+        let layerID = manager.layers[index].id
+        let first = manager.layers[index].cels[0]
+        let size = CGSize(width: 8, height: 8)
+        let slanted = VectorStroke(id: UUID(), brush: TestBrushes.hardRound, color: CodableColor(red: 0.2, green: 0.6, blue: 1, alpha: 1),
+                                   size: 4, opacity: 1,
+                                   samples: [VectorSample(x: 3.25, y: 7.5, pressure: 0.4), VectorSample(x: 61.75, y: 33, pressure: 0.9)],
+                                   composite: .paint)
+        let keyC = VectorCanvas(size: keyA.size, elements: [.stroke(slanted)])
+        let c = Cel(id: UUID(), startFrame: first.startFrame + 2, frameCount: 1, raster: RasterLayerTexture(size: size), vector: keyC)
+        var between = Cel(id: UUID(), startFrame: first.startFrame + 1, frameCount: 1, raster: RasterLayerTexture(size: size),
+                          vector: VectorCanvas(size: keyA.size, elements: []))
+        between.interpolation = InterpolationRecipe(references: [InterpolationReference(layerID: layerID, celID: first.id),
+                                                                 InterpolationReference(layerID: layerID, celID: c.id)], t: 0.5)
+        manager.layers[index].cels[0].frameCount = 1
+        manager.layers[index].cels += [between, c]
+
+        func keys() throws -> [String: [VectorElement]] {
+            var out: [String: [VectorElement]] = [:]
+            for event in manager.sceneCapture().events() where event.name == "keyDrawing" {
+                let record = try parse(event)
+                let ink = try JSONSerialization.data(withJSONObject: try XCTUnwrap(record["ink"] as? [String: Any]))
+                out[try XCTUnwrap(record["cel"] as? String)] = try KeyDrawingText.elements(from: ink)
+            }
+            return out
+        }
+        func points(_ elements: [VectorElement]?) -> [[CGPoint]] {
+            (elements ?? []).compactMap { $0.stroke?.samples.positions }
+        }
+        var recorded = try keys()
+        XCTAssertEqual(Set(recorded.keys), [first.id.uuidString, c.id.uuidString], "both keys, and not the in-between")
+        XCTAssertEqual(points(recorded[first.id.uuidString]), points(keyA.elements), "key A's strokes, point for point")
+        XCTAssertEqual(points(recorded[c.id.uuidString]), [slanted.samples.positions], "key C's stroke, point for point")
+        XCTAssertEqual(recorded[first.id.uuidString]?.filter { $0.stroke == nil }.count, 1, "key A's fill rides along")
+        XCTAssertEqual(recorded[c.id.uuidString]?.first?.stroke?.color, slanted.color, "the colour, which links lines (R3)")
+
+        keyC.addStroke(stroke(y: 50))
+        recorded = try keys()
+        XCTAssertEqual(points(recorded[c.id.uuidString]).count, 2, "a key drawn on is written again")
+    }
+
     /// **A loop and the Move it becomes**: bounds, modes, the layers taken and the element counts, and
     /// every stored property of the loop and the float.
     func testALassoAndItsMoveAreRecordedWithBoundsLayersAndElementCounts() throws {
