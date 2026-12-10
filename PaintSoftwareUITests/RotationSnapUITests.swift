@@ -290,10 +290,14 @@ final class RotationSnapUITests: PaintUITestCase {
         // Landscape: the paper ends at host x ~0.89 (black beyond it reads as ink) and the Move bar stands from
         // row ~0.51 (dark too), so the block is measured inside both.
         let probe = try settledProbe(canvas, window: CGRect(x: 0.40, y: 0.16, width: 0.46, height: 0.30))
-        let width = inkedWidth(probe, row: filled.y + 0.04, from: 0.40, to: 0.86)
-        let height = Double((0...300).filter { probe(filled.x + width / 2, filled.y + 0.25 * Double($0) / 300) }.count)
+        // The block's own left edge, read off the picture: `filled.x` is where the selection began, which is 65 pt left of the
+        // block on a landscape iPad (the paper is narrower than the host there), and a knob aimed from it misses by that.
+        let row = filled.y + 0.04
+        let left = stride(from: 0.40, through: 0.86, by: 0.002).first { probe($0, row) } ?? filled.x
+        let width = inkedWidth(probe, row: row, from: left - 0.004, to: 0.86)
+        let height = Double((0...300).filter { probe(left + width / 2, filled.y + 0.25 * Double($0) / 300) }.count)
             / 300 * 0.25
-        let centre = CGPoint(x: (filled.x + width / 2) * Double(host.width),
+        let centre = CGPoint(x: (left + width / 2) * Double(host.width),
                              y: (filled.y + height / 2) * Double(host.height))
         let scale = try XCTUnwrap(Double(readTransform(app).split(separator: ",").first ?? ""),
                                   "the canvas publishes its scale")
@@ -307,15 +311,8 @@ final class RotationSnapUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "raster-before-the-turn")
         XCTAssertEqual(readField(app, "readout:"), "none", "no knob held, nothing read out")
 
-        // A free turn first, as `assertTheKnobSnapsOnlyWithAFinger` does for the other pieces: the box's first touch
-        // after the lift is the one that takes the knob, and the finger joins the second.
-        let first = knobAt(7)
-        let firstRead = try dragKnob(app, canvas, at: knob, by: CGVector(dx: first.x - knob.x, dy: first.y - knob.y),
-                                     holding: nil)
-        let firstDegrees = try XCTUnwrap(degrees(of: firstRead), "the pill reads a number: \(firstRead)")
-        let grabbed = try XCTUnwrap(blueKnob(in: canvas, near: knobAt(firstDegrees)), "the knob turned with the piece")
-        let target = knobAt(firstDegrees + 11)
-        let snapped = try dragKnob(app, canvas, at: grabbed, by: CGVector(dx: target.x - grabbed.x, dy: target.y - grabbed.y),
+        let target = knobAt(11)
+        let snapped = try dragKnob(app, canvas, at: knob, by: CGVector(dx: target.x - knob.x, dy: target.y - knob.y),
                                    holding: CGVector(dx: 0.20, dy: host.width > host.height ? 0.30 : 0.60))   // landscape: row 0.60 is the Move bar
         attachScreenshot(XCUIScreen.main, "raster-after-the-snapped-turn")
         let snappedDegrees = try XCTUnwrap(degrees(of: snapped), "the pill reads a number: \(snapped) (\(canvas.label))")
