@@ -45,23 +45,37 @@ extension PaintUITestCase {
         if toggle.value as? String == "on" { toggle.tap() }
         let paper = paperRect(in: canvas, canvasSize: side)
         let keys = try XCTUnwrap(InbetweenBenchScenes.ownerKeys(scene))
-        let inkC = keys[1].flatMap { $0 }
-        let both = keys[0].flatMap { $0 }.enumerated().filter { k, p in
-            k % 3 == 0 && p.x >= 0 && p.y >= 0 && p.x <= side.width && p.y <= side.height
-                && inkC.contains { hypot($0.x - p.x, $0.y - p.y) <= 30 }
-        }.map(\.element)
+        let inkC: [CGPoint] = keys[1].flatMap { $0 }
+        let inkA: [CGPoint] = keys[0].flatMap { $0 }
+        var both: [CGPoint] = []
+        for k in stride(from: 0, to: inkA.count, by: 3) {
+            let p = inkA[k]
+            guard p.x >= 0, p.y >= 0, p.x <= side.width, p.y <= side.height else { continue }
+            let shared = inkC.contains { (q: CGPoint) -> Bool in
+                let dx: Double = q.x - p.x, dy: Double = q.y - p.y
+                return dx * dx + dy * dy <= 900
+            }
+            if shared { both.append(p) }
+        }
         XCTAssertGreaterThan(both.count, 200, "PREMISE: his keys share ink on the page")
+        // Probes within 30 px of a point, every 10 px.
+        var ring: [CGVector] = []
+        for i in -3...3 {
+            for j in -3...3 where i * i + j * j <= 9 { ring.append(CGVector(dx: Double(i) * 10, dy: Double(j) * 10)) }
+        }
+        let probes = ring
         func reading() throws -> Double {
             let pixel = try pixelProbe(canvas)
-            let ring = (-3...3).flatMap { i in (-3...3).map { j in (Double(i) * 10, Double(j) * 10) } }
-                .filter { hypot($0.0, $0.1) <= 30 }
-            let gone = both.filter { p in
-                !ring.contains { dx, dy in
-                    isInk(pixel(paper.minX + paper.width * (p.x + dx) / side.width,
-                                paper.minY + paper.height * (p.y + dy) / side.height))
+            var gone = 0
+            for p in both {
+                let drawn = probes.contains { (o: CGVector) -> Bool in
+                    let x: Double = paper.minX + paper.width * (p.x + o.dx) / side.width
+                    let y: Double = paper.minY + paper.height * (p.y + o.dy) / side.height
+                    return isInk(pixel(x, y))
                 }
+                if !drawn { gone += 1 }
             }
-            return Double(gone.count) / Double(both.count)
+            return Double(gone) / Double(both.count)
         }
         return {
             // The span is built off the main thread: read until two readings 0.5 s apart agree.
