@@ -27,7 +27,7 @@ Status report once in a while, as a table.
 | Overhaul step 4 (Debug oracles) | paused (`local_119e63f7…`) | `tmp/dec9-testO4` (check it pushed) | paused for pacing | resume FRESH from NOTES |
 
 **Queue after those (one at a time):** Path tool icon (TODO 40, small) → onion in interpolate mode = ordinary onion, key-drawing
-source removed (after the ship merges) → Liquify/Puppet on in-betweens (TODO 40) → overhaul steps 5, 2/6/8 (after the ship) →
+source removed (after the ship merges) → Liquify/Puppet on in-betweens (TODO 40) → slim simulators (TODO "Disk", after the ship) → overhaul steps 5, 2/6/8 (after the ship) →
 3D A5, F6, reorder, memory rows 3–4. Merged today: V3, undo memory row 5 (06f0a36f), overhaul step 1 (ac2d31c8: Release test
 compile 11–12 GiB → ≤ 0.8 GiB/job; buildlock's single Release slot could become two once an overlap is MEASURED).
 
