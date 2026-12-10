@@ -7,19 +7,17 @@ special-casing his shapes; AGENTS "no fix without the failure"); logic tests mut
 cold-start XCUITest that draws keys, scrubs to the middle, asserts what is drawn; a cheap PlaycheckGateUITests
 assertion; before/after PNGs of the middle in-betweens at 1080×810 pt in ~/PaintWork/dec9-interp-recs; scrub timing
 of an unbaked in-between before/after (counts + ms, MEASURED). A case needing a ruling → owner question with images.
-Finish: rebase, delete NOTES.md, update TODO 40's state line, commit, push tmp/dec9-interp. Don't merge.
+Owner, Dec 9: "basically try to create a gap between two drawing frames and interpolate it" — focus on the last
+two (Untitled); skip 1–3 (not recreatable). Finish: rebase, delete NOTES.md, update TODO 40's state line, commit, push tmp/dec9-interp. Don't merge.
 
 ## 2. State
 - Worktree ~/PaintWork/PaintApp-dec9-interp, branch tmp/dec9-interp from origin/main 3b1cf43d. Engine files are
   identical to the installed d2adfd87 (`git diff d2adfd87 origin/main -- PaintSoftware/Engine/Inbetween` is empty).
-- Committed efa79446: recorder gap fix — `keyDrawing` event (SceneRecording.swift `keyDrawingEvents`,
-  `KeyDrawingText` encode/`elements(from:)`), ActionRecorder stale-key prune, `recording-scene.py --keys DIR`,
-  test `SceneRecordingLogicTests.testTheKeysAnInBetweenIsMadeFromAreRecordedStrokeForStroke`. Debug run: 17/17 =
-  17 static. Mutation-tested: dropping `keyDrawingEvents()` → 6 failures, restored (the Debug bundle in
-  build/DerivedData is the MUTATED build — plain `test` rebuilds it).
+- Recorder (separate item, not this task): efa79446 adds a `keyDrawing` event (interpolation keys' strokes); its
+  test is green in Debug (17 = 17 static) and goes red under mutation. The Debug bundle in build/DerivedData is the mutated build: rebuild.
 - Own simulator: interp-dec9 EA19EBC7-770F-4081-9349-A6748955D81A (delete at the end). DerivedData in the worktree's
   build/DerivedData (Debug built).
-- Evidence ~/PaintWork/dec9-interp-recs: the 5 recordings; projects/Untitled-EC65EF3E.paintproj (his keys for the last
+- Evidence ~/PaintWork/dec9-interp-recs: the 5 recordings; projects/Untitled-EC65EF3E.paintproj (arrived as "1.paintproj"; a read-only copy; his keys for the last
   two recordings — stroke counts match exactly, package saved before the recordings); projects/Test.paintproj
   (recordings 1–3's project, but saved 00:17:03Z AFTER recording 3 with key A 1→4 strokes and recordings 1–2's key
   A467D354 deleted: recordings 1–3's keys are gone; the recorder fix means it can't happen again). The other
