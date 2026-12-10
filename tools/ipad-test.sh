@@ -67,7 +67,7 @@ STATIC=""
 if [ "$FAST_TIER" = 1 ]; then
     FILES=$(ls "$TREE"/PaintSoftwareUITests/*.swift | grep -E "LogicTests\.swift$|CharacterizationTests\.swift$|/PerfBaselineTests\.swift$")
     for f in $FILES; do ARGS+=("-only-testing:PaintSoftwareUITests/$(basename "$f" .swift)"); done
-    STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
+    STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(\)")
 else   # whole-class selectors only (one class per file, named after it): count their tests too
     FILES=""
     for a in "$@"; do case $a in
@@ -76,7 +76,7 @@ else   # whole-class selectors only (one class per file, named after it): count 
             [ -f "$f" ] || { say "no file for ${a##*/} — resolve the class (docs/TESTING.md)"; exit 64; }
             FILES="$FILES $f" ;;
     esac; done
-    [ -n "$FILES" ] && STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
+    [ -n "$FILES" ] && STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(\)")
 fi
 
 # The tests that touch the owner's Photos never run on his iPad (tools/ship-skips.txt); a static count leaves them out.

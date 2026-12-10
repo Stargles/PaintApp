@@ -90,7 +90,7 @@ def static_count(pattern):
     count = 0
     for name in names:
         if name.endswith(".swift") and re.search(pattern, os.path.basename(name)):
-            count += len(re.findall(r"^\s*(?:@\w+\s+)*(?:override\s+)?func\s+test[A-Za-z0-9_]*\(", at_sha(name) or "", re.M))
+            count += len(re.findall(r"^\s*(?:@\w+\s+)*(?:override\s+)?func\s+test[A-Za-z0-9_]*\(\)", at_sha(name) or "", re.M))
     return count
 
 def meta(name):
@@ -150,6 +150,8 @@ for known_path in [os.path.join(f, "known-reds.txt") for f in folders]:
         known[m.group(1)] = m.group(2).strip()
 
 IPAD9 = "iPad (9th generation)"
+FAST_FILES = r"(LogicTests|CharacterizationTests)\.swift$|^PerfBaselineTests\.swift$"   # (e), the fast tier
+UI_FILES = r"^(?!.*(LogicTests|CharacterizationTests)\.swift$)(?!PerfBaselineTests\.swift$).*\.swift$"   # (a), the rest
 
 def made_by(piece, name, config, on_ipad, commit=sha, on_ipad9_sim=False):
     """The meta exists, names the commit, a clean tree, the configuration and the destination."""
@@ -272,7 +274,7 @@ elif m:
     ran_skipped = sorted(set(skips) & executed("full-ui"))
     if ran_skipped:
         refuse("(a)", "full-ui ran tests the iPad must never run (tools/ship-skips.txt): %s" % " ".join(ran_skipped))
-    counted("(a)", "full-ui", static_count(r"\.swift$") - len(skips), False, on_ipad9_sim=True)
+    counted("(a)", "full-ui", static_count(UI_FILES) - len(skips), False, on_ipad9_sim=True)
 
 # (b) Playcheck.
 m = made_by("(b)", "playcheck", None, False)
@@ -364,7 +366,7 @@ if len(runs) == 4:
                           "" if base_bad else "; the base reaches the right picture — a regression"))
 
 # (e) The fast tier, Debug and Release.
-fast = static_count(r"(LogicTests|CharacterizationTests)\.swift$|^PerfBaselineTests\.swift$")
+fast = static_count(FAST_FILES)
 for config in ("Debug", "Release"):
     name = "fast-%s" % config.lower()
     if made_by("(e)", name, config, False, on_ipad9_sim=True):
