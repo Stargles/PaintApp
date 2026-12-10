@@ -144,7 +144,7 @@ model changes, one clock). **Reach for it before spending runs reproducing somet
   ```bash
   xcrun devicectl device copy from --device E3B83820-DF74-5042-B52B-0D5BA17E4877 \
     --domain-type appDataContainer --domain-identifier Starg.PaintSoftware \
-    --source "Documents/Recordings/<file>" --destination ./
+    --source "Documents/Recordings/<file>" --destination ./<file>   # a bare ./ fails (Dec 9)
   ```
 - A tap on SwiftUI chrome records `"target": null` (no accessibility client on the iPad); canvas and timeline
   touches record fully — use `hitClass` and the next `model` line (`WindowEventTap.resolveTarget`'s doc comment has the
