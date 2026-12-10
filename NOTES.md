@@ -18,7 +18,9 @@ output as a table. Never install, never touch Starg.PaintSoftware/Photos, never 
 - Release test build for this tree is in build/DerivedData-ship-Release (built at ba7789a4; test sources unchanged since):
   `test-without-building` reruns need no rebuild until you edit tests.
 - Evidence held: (e) fast-debug + fast-release in ship-1ecb0231 (only the known reds; known-reds.txt in ship-3b52b962 has
-  Scene3D + MemoryBudget); (c) firstfive GREEN in ship-533009c8 (iPad, Release). NOT held: (a), (b), (d).
+  Scene3D + MemoryBudget). (c) firstfive ran GREEN on the iPad at 533009c8 (20:31 Dec 9, 1 = 1 static) but its folder
+  ~/PaintWork/ship-533009c8 was DELETED by someone else's cleanup before 00:50 Dec 10 (with ship-9b68c93d, ship-a859fd7e)
+  and the tree's copy was replaced — rerun it. NOT held: (a), (b), (c), (d).
 - (b) playcheck RED at 1ecb0231 is VOID: HSV re-bake 39.7 s vs 30 s bound, run while my 4-clone suite held 16 GB swap
   (simlock's 30-min starvation bound let the timing run start beside it). Rerun on a calm Mac.
 - (d) all four sweep runs exit 2 at 23:19 Dec 9: "the iPad is LOCKED". Rerun when unlocked (pm-watch tells the owner).
