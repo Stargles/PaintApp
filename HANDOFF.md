@@ -27,10 +27,10 @@ Status report once in a while, as a table.
 
 | Item | Who | Branch / sha | State | Next |
 |---|---|---|---|---|
-| **Ship** (candidate app code 3b52b962: main 3946602f + onion + 3D step menu + probe + eraser fix 82d6f5c4) | `local_b336c71d…` (Agent, Opus high, 4th ship worker) | `tmp/dec9-shipfix` (+ trees -landscape, -ipadrun) | landscape seam + triage, full UI suite on the sim (heavy: swap ~13 GiB with him on the Mac), then FirstFive + sweep on the iPad, ship-gate | on a GREEN gate I run tools/install-ipad.sh on its sha |
-| **Interpolation** (TODO 40: his last two recordings, mid-scrub ink vanishes + stray lines) | `local_47f4297c…` (Agent, Opus high, fresh from NOTES) | `tmp/dec9-interp` ef47b482 (has recorder fix efa79446) | causes (a) line splits differ, (b) whole-drawing-scaled cost — fixing | send him its before/after PNGs; batch-merge |
-| V5 (16k canvas, raster landing regression) | paused (`local_97cff290…`) | `tmp/dec9-v5` d6568754 + NOTES | paused for pacing | resume FRESH from NOTES |
-| Overhaul step 4 (Debug oracles) | paused (`local_119e63f7…`) | `tmp/dec9-testO4` (check it pushed) | paused for pacing | resume FRESH from NOTES |
+| **Ship** (candidate app code 3b52b962) | `local_b336c71d…` (Opus high) | `tmp/dec9-shipfix` (+ -landscape, -ipadrun) | run 1 cut at 23:02 (81 reds in ship-shipfix-triage/landscape-run1-reds.txt); rerun = unfinished/red *UITests classes only, 2 clones; then triage, iPad FirstFive + sweep, ship-gate | on GREEN I run tools/install-ipad.sh on its sha |
+| **Interpolation** (TODO 40, his last two recordings) | done (`local_47f4297c…`) | `tmp/dec9-interp` 091c69c0 | Debug 157/157; ink lost 11.2→≤1.2 % / 14.0→≤3.9 %, stray 7.7→0; head turn lost ink 2.6→6.6 % (near eye reversed), jaw still slides; PNGs sent to him | batch-merge with step 4 once the ship's trees free a build slot (fast tier D+R, touched UI classes, playcheck) |
+| Overhaul step 4 (Debug oracles) | done (`local_119e63f7…`) | `tmp/dec9-testO4` 3ac5e30c | finished, pushed | same batch |
+| V5 (16k canvas) | paused (`local_97cff290…`) | `tmp/dec9-v5` a92f5c0a + NOTES | paused for weekly pace; dec9-base Release at 52315f02 must be rebuilt at new main keeping the RasterLandingBench graft | resume FRESH from NOTES |
 
 **Queue after those (one at a time):** Path tool icon (TODO 40, small) → onion in interpolate mode = ordinary onion, key-drawing
 source removed (after the ship merges) → Liquify/Puppet on in-betweens (TODO 40) → slim simulators (TODO "Disk", after the ship) → overhaul steps 5, 2/6/8 (after the ship) →
