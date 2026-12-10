@@ -81,17 +81,12 @@ final class DraftDragLiveUITests: PaintUITestCase {
     /// (`glyphs:`); then the box is dragged by its move band and lands where the finger left it. What the
     /// artist does next: keep typing, or tap away to put the words down.
     func testTheSizeSliderAndABoxDragRestyleAndMoveTheWordsWithNoPassATick() throws {
-        // Portrait by premise: the slider is pressed with the software keyboard up, and on a landscape iPad the keyboard
-        // is the lower half of the screen and covers it (BUGS.md, "the Text panel's Size and Tracking sliders"). Do not
-        // reach it by tapping the keyboard's own "Hide keyboard" key: that left the simulator serving every later test a
-        // keyboard that is in the accessibility tree and not on the glass, until a `simctl erase`.
-        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app), "setup: a brand-new document")
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         _ = writeWords("Hello", app, canvas)
-        let words = wordsWindow(in: canvas.frame)
+        let words = wordsStrip(app, in: canvas)   // the card stands on the keyboard: the words are panned above it
         let wordsGrid = grid(words)
         let inkBefore = inked(readScreenNow(wordsGrid))
         XCTAssertGreaterThan(inkBefore, 10, "PREMISE: the words are on the canvas")
@@ -120,7 +115,9 @@ final class DraftDragLiveUITests: PaintUITestCase {
         //    corner's grip and the edge's own — left and down a little, and held.
         let box = try XCTUnwrap(textBox(app, in: canvas), "the box is up")
         let band = CGPoint(x: box.minX + box.width / 4, y: box.minY - 10)
-        let travel = CGVector(dx: -120, dy: 40)
+        // Level, not down: with the keyboard up the card stands on it and the box sits at the foot of the strip of paper
+        // above the card, where the text follow holds it, so a drop is panned straight back up and reads as no move.
+        let travel = CGVector(dx: -120, dy: 0)
         passesBefore = try count(app, "passes:")
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(CGVector(dx: band.x, dy: band.y))
@@ -129,7 +126,7 @@ final class DraftDragLiveUITests: PaintUITestCase {
         attachScreenshot(app, "text-2-after-the-box-drag")
         let moved = try XCTUnwrap(textBox(app, in: canvas), "the box is still up")
         XCTAssertEqual(moved.minX - box.minX, travel.dx, accuracy: 30, "the box went left with the finger")
-        XCTAssertEqual(moved.minY - box.minY, travel.dy, accuracy: 30, "and down with it")
+        XCTAssertEqual(moved.minY - box.minY, travel.dy, accuracy: 12, "and stayed level, above the card")
         passes = try count(app, "passes:") - passesBefore
         XCTAssertLessThanOrEqual(passes, 3, "\(passes) SwiftUI passes reached the canvas across the box drag and its lift")
         XCTAssertNotEqual(readTextState(app), "none", "the box is still the open session")

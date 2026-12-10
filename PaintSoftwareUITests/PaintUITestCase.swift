@@ -1908,6 +1908,21 @@ class PaintUITestCase: XCTestCase {
                width: (host.width > host.height ? 0.42 : 0.54) * host.width, height: 0.09 * host.height)
     }
 
+    /// **The paper the Text card leaves visible while the keyboard is up, from the toolbar to the card's own top edge** —
+    /// the words' window when they are read with the keyboard still up. On a landscape iPad the card stands on the
+    /// keyboard (about host row 0.17) and the box being typed into is panned above it, so the fixed `wordsWindow` is
+    /// under the card. Read after the keyboard has gone, the card is back on the dock and the same call answers the
+    /// old window (its bottom is held to `wordsWindow`'s). Measure it when it is read: it moves with the keyboard.
+    func wordsStrip(_ app: XCUIApplication, in canvas: XCUIElement) -> CGRect {
+        let host = canvas.frame
+        let top = toolbarBottom(app, canvas) + 0.01
+        // 0.035 above the card (28 pt): its shadow is cast up over the paper and reads as "not white" for ~20 pt.
+        let bottom = min(dockTop(app, canvas) - 0.035, 0.235)
+        return CGRect(x: host.minX + 0.45 * host.width, y: host.minY + top * host.height,
+                      width: (host.width > host.height ? 0.42 : 0.54) * host.width,
+                      height: max(0.02, bottom - top) * host.height)
+    }
+
     /// Add → Add Text, a tap at the supplied host offset (default `wordsOffset`) and `string` typed
     /// into the box — the box left open, the keyboard up. Returns its top-left in screen points.
     func writeWords(_ string: String, _ app: XCUIApplication, _ canvas: XCUIElement,

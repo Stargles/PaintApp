@@ -1160,8 +1160,16 @@ final class LayerPanelControlsUITests: PaintUITestCase {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             else { return nil }
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            // Only the paper's own columns (first to last white pixel of the row): on a landscape iPad the black beside
+            // the paper is a third of the row and is "dark" to the sum below, which dilutes the ink's travel to nothing.
+            func isWhite(_ x: Int) -> Bool {
+                let o = (h / 2) * bpr + x * 4
+                return Int(buf[o]) + Int(buf[o + 1]) + Int(buf[o + 2]) > 700
+            }
+            let paper = (0..<w).filter(isWhite)
+            guard let paperFirst = paper.first, let paperLast = paper.last else { return nil }
             var sum = 0.0, weight = 0.0
-            for x in 0..<w {
+            for x in paperFirst...paperLast {
                 let o = (h / 2) * bpr + x * 4
                 if Int(buf[o]) + Int(buf[o + 1]) + Int(buf[o + 2]) < 500 { sum += Double(x); weight += 1 }
             }
@@ -1266,8 +1274,16 @@ final class LayerPanelControlsUITests: PaintUITestCase {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             else { return nil }
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            // Only the paper's own columns (first to last white pixel of the row): on a landscape iPad the black beside
+            // the paper is a third of the row and is "dark" to the sum below, which dilutes the ink's travel to nothing.
+            func isWhite(_ x: Int) -> Bool {
+                let o = (h / 2) * bpr + x * 4
+                return Int(buf[o]) + Int(buf[o + 1]) + Int(buf[o + 2]) > 700
+            }
+            let paper = (0..<w).filter(isWhite)
+            guard let paperFirst = paper.first, let paperLast = paper.last else { return nil }
             var sum = 0.0, weight = 0.0
-            for x in 0..<w {
+            for x in paperFirst...paperLast {
                 let o = (h / 2) * bpr + x * 4
                 if Int(buf[o]) + Int(buf[o + 1]) + Int(buf[o + 2]) < 500 { sum += Double(x); weight += 1 }
             }

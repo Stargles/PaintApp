@@ -76,9 +76,13 @@ final class DistortUITests: PaintUITestCase {
         XCTAssertFalse(app.staticTexts["moveBar.modeCaption"].exists,
                        "Distort on a raster piece is not refused, so the bar has nothing to caption")
 
-        // The top-left grip sits on the block's own top-left. Pull it a fifth of the canvas right.
+        // The top-left grip sits on the block's own top-left. Pull it most of the way across the block (a fifth of the
+        // canvas on an upright iPad, where the block is about that wide; on a landscape one the block is 0.18 of the host
+        // and a fifth would carry the grip past its far side, leaving no top edge to read).
+        let blockWidth = inkedWidth(filledProbe, row: filled.y + blockHeight / 2, from: region.minX, to: region.maxX)
+        let pull = min(0.20, 0.7 * blockWidth)
         dragOnCanvas(app, from: CGVector(dx: filled.x, dy: filled.y),
-                     to: CGVector(dx: filled.x + 0.20, dy: filled.y))
+                     to: CGVector(dx: filled.x + pull, dy: filled.y))
         XCTAssertTrue(app.buttons["moveBar.resetButton"].isEnabled,
                       "a pulled corner is a change Reset has to be able to put back")
 

@@ -67,6 +67,11 @@ struct DrawingView: View {
     /// Whether a timeline menu is up (`TimelineMenuOpenKey`): the timeline's column then stands above the
     /// dock, lifted or not.
     @State private var timelineMenuIsOpen = false
+    /// How much of the dock column's bottom the software keyboard covers (`keyboardCoveredBottom`), and the part of
+    /// it the dock stands over: only the Text card lifts (`keyboardLift`), because it is the one card with a
+    /// keyboard over it — the box being typed into is what the keyboard is for, and its Size slider is on the card.
+    @State private var keyboardCovered: CGFloat = 0
+    private var keyboardLift: CGFloat { activePanel == .text ? keyboardCovered : 0 }
 
     /// Timed, so that "what a SwiftUI pass costs" is a row of a `PlaybackTrace` report
     /// rather than part of its unattributed remainder — see `PlaybackTrace.Phase.bodyDrawing`.
@@ -94,7 +99,8 @@ struct DrawingView: View {
                 CanvasView(canvasManager: canvasManager, activePanel: activePanel,
                            onEditorOpened: { activePanel = $0.panel },
                            coveredBottom: BottomDock.coveredBottom(timeline: timelineOccupiedHeight,
-                                                                   card: dockedCardHeight))
+                                                                   card: dockedCardHeight,
+                                                                   keyboard: keyboardLift))
 
                 // **The dock is drawn above the canvas and below everything else that stands over it**,
                 // which is why it comes before the timeline's column and the rail and dropdowns after it. A
@@ -120,6 +126,7 @@ struct DrawingView: View {
                     let card = BottomDock.width(in: room)
                     bottomDock(width: card)
                         .frame(width: card, height: proxy.size.height)
+                        .keyboardCoveredBottom($keyboardCovered)
                         .padding(.leading, BottomDock.leadingInset(cardWidth: card, in: room))
                         .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                 }
@@ -694,7 +701,7 @@ struct DrawingView: View {
         // the timeline and every drag of the grab handle buried it further. `timelineOccupiedHeight`
         // is what the timeline actually rendered at, and the Move menu is precisely the one an artist
         // has open while editing a Move's keyframes in the graph band underneath it.
-        .padding(.bottom, BottomDock.bottomInset(clearing: timelineOccupiedHeight))
+        .padding(.bottom, BottomDock.dockInset(clearing: timelineOccupiedHeight, keyboardCovers: keyboardLift))
     }
 
     /// Which grade's bar is docked, and why — nil whenever the effect bar should not be on screen at

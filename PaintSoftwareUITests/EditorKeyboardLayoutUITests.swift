@@ -222,7 +222,9 @@ final class EditorKeyboardLayoutUITests: PaintUITestCase {
     /// keyboard, whose frames are the lines the box has to stand above.
     ///
     /// **10 points, because on a landscape iPad 9 the panel's top (474) is only 17 under the keyboard's
-    /// (457):** a wider margin has no paper both above the panel and behind the keyboard.
+    /// (457):** a wider margin has no paper both above the panel and behind the keyboard. Once the keyboard is up the
+    /// Text card is lifted onto it (`BottomDock.dockInset`), so the box has to be panned above the card, which is higher
+    /// than the keyboard: the card is answered live, and `placedAt` is where the tap went.
     private func placeABoxBelowTheKeyboardsTop(_ app: XCUIApplication, _ canvas: XCUIElement) throws
         -> (card: XCUIElement, keyboard: XCUIElement) {
         app.buttons["toolbar.addButton"].tap()
@@ -232,13 +234,15 @@ final class EditorKeyboardLayoutUITests: PaintUITestCase {
         XCTAssertTrue(app.buttons["textPanel.fontButton"].waitForExistence(timeout: 5), "PREMISE: the text panel is up")
         let card = app.otherElements["bottomDock.card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "PREMISE: the Text panel is docked")
-        let lowest = (card.frame.minY - 10 - canvas.frame.minY) / canvas.frame.height
+        // Where the card stands now, before the keyboard: once it is up the card is lifted onto it.
+        let placedAt = card.frame.minY - 10
+        let lowest = (placedAt - canvas.frame.minY) / canvas.frame.height
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: lowest)).tap()
         XCTAssertTrue(waitForTextState(app, "editing"), "PREMISE: a live text box (text:\(readTextState(app)))")
         let keyboard = try softwareKeyboard(app)
-        XCTAssertLessThan(keyboard.frame.minY, card.frame.minY - 10,
+        XCTAssertLessThan(keyboard.frame.minY, placedAt,
                           "PREMISE: the keyboard (top \(keyboard.frame.minY)) reaches higher than the place the box "
-                          + "was put (\(card.frame.minY - 10)), so only the keyboard can take it out of view")
+                          + "was put (\(placedAt)), so only the keyboard can take it out of view")
         return (card, keyboard)
     }
 
@@ -259,20 +263,22 @@ final class EditorKeyboardLayoutUITests: PaintUITestCase {
         let transformBefore = readTransform(app)
         let panBefore = verticalPan(app)
 
-        let (_, keyboard) = try placeABoxBelowTheKeyboardsTop(app, canvas)
+        let (card, keyboard) = try placeABoxBelowTheKeyboardsTop(app, canvas)
+        // The line the box must clear: the card stands on the keyboard, so its top is the higher of the two.
+        let line = { min(card.frame.minY, keyboard.frame.minY) }
 
-        let lifted = try XCTUnwrap(waitForTheBox(app, in: canvas, toStandAbove: { keyboard.frame.minY }),
+        let lifted = try XCTUnwrap(waitForTheBox(app, in: canvas, toStandAbove: line),
                                    "the session has a box on the glass")
         attachScreenshot(app, "box-placed-low-with-the-keyboard-up")
-        XCTAssertLessThanOrEqual(lifted.maxY, keyboard.frame.minY,
-                                 "the box (bottom \(lifted.maxY)) stands above the keyboard (top \(keyboard.frame.minY)) "
+        XCTAssertLessThanOrEqual(lifted.maxY, line(),
+                                 "the box (bottom \(lifted.maxY)) stands above the keyboard and the card on it (top \(line())) "
                                  + "— the canvas panned to keep it in view; xform \(readTransform(app))")
         XCTAssertLessThan(verticalPan(app), panBefore, "…and it did so by panning the canvas up, as the artist does")
         XCTAssertEqual(landmarkFrames(app), landmarksBefore, "…while nothing in the editor moved, the host included")
 
         typeIntoTextBox("Hi", app, at: CGPoint(x: lifted.minX + 4, y: lifted.midY))
         let typed = try XCTUnwrap(textBox(app, in: canvas))
-        XCTAssertLessThanOrEqual(typed.maxY, keyboard.frame.minY, "still above the keyboard once the words are typed")
+        XCTAssertLessThanOrEqual(typed.maxY, line(), "still above the keyboard and its card once the words are typed")
         attachScreenshot(app, "words-typed-above-the-keyboard")
 
         app.buttons["toolbar.brushButton"].tap()
@@ -291,8 +297,8 @@ final class EditorKeyboardLayoutUITests: PaintUITestCase {
         collapseTheTimeline(app)
         let transformBefore = readTransform(app)
 
-        let (_, keyboard) = try placeABoxBelowTheKeyboardsTop(app, canvas)
-        XCTAssertNotNil(waitForTheBox(app, in: canvas, toStandAbove: { keyboard.frame.minY }))
+        let (card, keyboard) = try placeABoxBelowTheKeyboardsTop(app, canvas)
+        XCTAssertNotNil(waitForTheBox(app, in: canvas, toStandAbove: { min(card.frame.minY, keyboard.frame.minY) }))
         let followed = readTransform(app)
         XCTAssertNotEqual(followed, transformBefore, "PREMISE: the canvas followed the box")
 

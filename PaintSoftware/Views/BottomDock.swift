@@ -140,8 +140,19 @@ enum BottomDock {
         return scene3DSelected ? .scene3DBar : .selectPanel
     }
 
-    static func coveredBottom(timeline occupiedHeight: CGFloat, card cardHeight: CGFloat) -> CGFloat {
-        cardHeight > 0 ? bottomInset(clearing: occupiedHeight) + cardHeight : max(0, occupiedHeight)
+    static func coveredBottom(timeline occupiedHeight: CGFloat, card cardHeight: CGFloat,
+                              keyboard keyboardCovered: CGFloat = 0) -> CGFloat {
+        cardHeight > 0 ? dockInset(clearing: occupiedHeight, keyboardCovers: keyboardCovered) + cardHeight
+                       : max(0, occupiedHeight)
+    }
+
+    /// **How far the dock stands above the bottom of the area: over the timeline, and over the software keyboard
+    /// while one covers that much of the area's bottom** (the Text card, whose Size slider the keyboard otherwise
+    /// sits on in landscape, where it is half the screen: the owner's iPad, 1080 x 810, keyboard top at row ~0.5).
+    /// `keyboardCovered` is what the keyboard's reported frame covers (`UIView.keyboardOverlap`), never a number
+    /// written here; zero when it is away, which is the timeline's inset alone.
+    static func dockInset(clearing occupiedHeight: CGFloat, keyboardCovers keyboardCovered: CGFloat = 0) -> CGFloat {
+        max(bottomInset(clearing: occupiedHeight), keyboardCovered > 0 ? keyboardCovered + timelineGap : 0)
     }
 }
 

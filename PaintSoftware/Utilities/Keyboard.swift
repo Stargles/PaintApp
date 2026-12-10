@@ -25,6 +25,17 @@ extension View {
 }
 
 enum KeyboardFrame {
+    /// The keyboard's frame as last reported (screen coordinates), or nil before any report. `willChange` only speaks
+    /// when the keyboard moves, so a view that appears while it is already up would never hear of it: this is what
+    /// it asks. Kept by `startTracking`, called once at launch.
+    private(set) static var last: CGRect?
+    private static var tracking: AnyCancellable?
+
+    static func startTracking() {
+        guard tracking == nil else { return }
+        tracking = willChange.sink { last = $0 }
+    }
+
     /// The keyboard's frame in screen coordinates as it is about to be: each time it rises, moves or goes
     /// away. A keyboard on its way out reports a frame below the screen.
     static var willChange: AnyPublisher<CGRect, Never> {
@@ -71,6 +82,13 @@ private struct KeyboardCoveredReader: UIViewRepresentable {
                     guard let self else { return }
                     self.onChange?(self.keyboardOverlap(frame))
                 }
+            // Born under a keyboard that is already up: `willChange` will not repeat it.
+            if window != nil, let frame = KeyboardFrame.last {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.window != nil else { return }
+                    self.onChange?(self.keyboardOverlap(frame))
+                }
+            }
         }
     }
 }

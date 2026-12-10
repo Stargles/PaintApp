@@ -211,6 +211,10 @@ refusal with no notice). For any change with a visible surface:
   re-run whole on a **newly created** device. **A regression fails the same tests twice** — two runs of
   the same bytes failing *disjoint* sets means the run is the variable. Parallel clones also contend with
   each other on a fresh device: failures that pass in a serial re-run are timing, not stale state.
+- **Never tap the software keyboard's own "Hide keyboard" key in a test** (Dec 10). It leaves the simulator serving every later
+  test a keyboard that is in the accessibility tree and not on the glass (its keys report hit point -1,-1; typing fails with
+  "Failed to scroll to visible" on the "H" key), even across a shutdown; only `xcrun simctl erase <udid>` clears it. To reach a
+  control under the keyboard, fix the app (the Text card now stands on the keyboard) or tap away; a restoring tap is unreliable.
 - **A harness that measures growth is measuring its autorelease pool** until proven otherwise: wrap
   measurement loops in `autoreleasepool { }` and prefer counting your own allocations (cache bytes,
   `MTLBuffer.length`) over `phys_footprint`; say so if you use the proxy.

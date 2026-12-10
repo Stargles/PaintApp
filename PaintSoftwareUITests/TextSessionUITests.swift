@@ -18,8 +18,16 @@ final class TextSessionUITests: PaintUITestCase {
     }
 
     /// A point on the paper clear of the box and of the docked panel, in screen points.
-    private func awayPoint(in host: CGRect) -> CGPoint {
-        CGPoint(x: host.minX + 0.20 * host.width, y: host.minY + 0.19 * host.height)
+    /// "scale,rotation" of an `xform:` reading ("scale,rotation,dx,dy"): the part typing must not move. The paper pans up
+    /// to clear the Text card, which stands on the keyboard.
+    private func scaleAndTurn(_ transform: String) -> [Substring] { Array(transform.split(separator: ",").prefix(2)) }
+
+    /// Measured when it is tapped: with the keyboard up the card stands on it, high, and the clear paper is the strip
+    /// between the toolbar and the card's top; with the keyboard gone it is the old row 0.19 above the dock.
+    private func awayPoint(_ app: XCUIApplication, _ canvas: XCUIElement) -> CGPoint {
+        let host = canvas.frame
+        let top = toolbarBottom(app, canvas), bottom = min(dockTop(app, canvas), 0.30)
+        return CGPoint(x: host.minX + 0.20 * host.width, y: host.minY + (top + bottom) / 2 * host.height)
     }
 
     /// **The panel is there while the box is being written, and what it changes is the box.** The
@@ -27,11 +35,6 @@ final class TextSessionUITests: PaintUITestCase {
     /// the size slider enlarges the words under the finger. What the artist does next: put the text
     /// down by tapping away or by picking a tool.
     func testThePanelStaysUpAfterPlacingTheBoxAndRestylesTheWordsBeingWritten() throws {
-        // Portrait by premise: the Size slider is dragged with the software keyboard up, and on a landscape iPad the keyboard
-        // is the lower half of the screen and covers it (BUGS.md, "the Text panel's Size and Tracking sliders"). Do not
-        // reach it by tapping the keyboard's own "Hide keyboard" key: that left the simulator serving every later test a
-        // keyboard that is in the accessibility tree and not on the glass, until a `simctl erase`.
-        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app), "setup: a brand-new document")
         let canvas = app.otherElements["canvas.host"]
@@ -45,7 +48,7 @@ final class TextSessionUITests: PaintUITestCase {
         XCTAssertTrue(app.buttons["textPanel.fontButton"].exists, "…with its font control")
         attachScreenshot(app, "panel-up-while-typing")
 
-        let words = wordsWindow(in: host)
+        let words = wordsStrip(app, in: canvas)
         let before = try inkReading(canvas, in: words)
         XCTAssertGreaterThan(before.ink, 40, "PREMISE: the words are on the canvas")
         size.adjust(toNormalizedSliderPosition: 0.30)
@@ -66,22 +69,23 @@ final class TextSessionUITests: PaintUITestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let host = canvas.frame
         _ = writeWords("Hello", app, canvas)
-        let words = wordsWindow(in: host)
+        var words = wordsStrip(app, in: canvas)
         XCTAssertGreaterThan(try inkReading(canvas, in: words).ink, 40, "PREMISE: the words are on the canvas")
 
-        tap(app, at: awayPoint(in: host))
+        tap(app, at: awayPoint(app, canvas))
         XCTAssertTrue(waitForTextState(app, "none"), "the tap put the box down (text:\(readTextState(app)))")
         // A box the tap placed would be republished on the next SwiftUI pass, so a single read right
         // after it can still say "none" — hold the question open for a moment.
         Thread.sleep(forTimeInterval: 1.0)
         XCTAssertEqual(readTextState(app), "none", "…and placed nothing under the finger")
         waitForTheKeyboardToLeave(app)
+        words = wordsStrip(app, in: canvas)   // the card is back on the dock and the paper has panned back down
         let after = try inkReading(canvas, in: words)
         XCTAssertGreaterThan(after.ink, 40, "the words are still on the canvas, put down where they were written")
         XCTAssertTrue(app.buttons["textPanel.fontButton"].exists, "the Text panel is still up for the next box")
         attachScreenshot(app, "tap-away-put-the-box-down")
 
-        tap(app, at: awayPoint(in: host))
+        tap(app, at: awayPoint(app, canvas))
         XCTAssertTrue(waitForTextState(app, "editing"), "the next tap places the next box (text:\(readTextState(app)))")
     }
 
@@ -106,7 +110,7 @@ final class TextSessionUITests: PaintUITestCase {
         let rectangle = app.buttons["selectPanel.mode.rectangle"]
         XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
         rectangle.tap()
-        let words = wordsWindow(in: host)
+        let words = wordsStrip(app, in: canvas)
         let written = try inkReading(canvas, in: words)
         XCTAssertGreaterThan(written.ink, 40, "PREMISE: visible text is present before reopening")
         attachScreenshot(XCUIScreen.main, "text-edit-1-before-reopening")
@@ -118,7 +122,7 @@ final class TextSessionUITests: PaintUITestCase {
         XCTAssertTrue(waitForTextState(app, "box", "editing"), "Edit Text opens the box (text:\(readTextState(app)))")
         attachScreenshot(XCUIScreen.main, "text-edit-2-overlay-open")
 
-        tap(app, at: awayPoint(in: host))
+        tap(app, at: awayPoint(app, canvas))
         XCTAssertTrue(waitForTextState(app, "none"), "the tap put the edited box down (text:\(readTextState(app)))")
         Thread.sleep(forTimeInterval: 1.0)
         XCTAssertEqual(readTextState(app), "none", "…and no new box came up under it")
@@ -166,7 +170,7 @@ final class TextSessionUITests: PaintUITestCase {
         let visible = CGRect(x: host.minX + paper.minX * host.width,
                              y: host.minY + paper.minY * host.height,
                              width: paper.width * host.width, height: paper.height * host.height)
-        let window = wordsWindow(in: host).intersection(visible)
+        let window = wordsStrip(app, in: canvas).intersection(visible)
         XCTAssertFalse(window.isEmpty, "PREMISE: the colour sample is visible paper, not a black margin")
         assertAboveTheDock(app, canvas, dy: (window.maxY - host.minY) / host.height, "the colour sample")
         let words = canvasWindow(window, in: canvas)
@@ -326,14 +330,14 @@ final class TextSessionUITests: PaintUITestCase {
                       "PREMISE: a real W/w software key is available")
         let inside = CGPoint(x: boxTopLeft.x + 0.01 * host.width, y: boxTopLeft.y + 0.01 * host.height)
         typeIntoTextBox(letter, app, at: inside)
-        XCTAssertEqual(readTransform(app), transform, "PREMISE: typing here does not pan the paper")
+        XCTAssertEqual(scaleAndTurn(readTransform(app)), scaleAndTurn(transform), "PREMISE: typing here does not rescale or turn the paper (it pans up, clear of the card)")
         XCTAssertEqual(canvas.frame, host, "PREMISE: the host geometry stays fixed")
 
         let paper = visiblePaperRect(app, in: canvas)
         let visible = CGRect(x: host.minX + paper.minX * host.width,
                              y: host.minY + paper.minY * host.height,
                              width: paper.width * host.width, height: paper.height * host.height)
-        let words = wordsWindow(in: host).intersection(visible)
+        let words = wordsStrip(app, in: canvas).intersection(visible)
         XCTAssertFalse(words.isEmpty, "PREMISE: the words have a visible paper window")
         assertAboveTheDock(app, canvas, dy: (words.maxY - host.minY) / host.height, "the words window")
         let single = try inkReading(canvas, in: words)
@@ -361,12 +365,13 @@ final class TextSessionUITests: PaintUITestCase {
             }
             return hits
         }
-        XCTAssertEqual(try count(in: far, matching: { !isWhitish($0) }), 0,
+        // Settled: the card is still rising onto the keyboard and the paper panning above it when the glyph lands.
+        XCTAssertEqual(try settled { try count(in: far, matching: { !isWhitish($0) }) }, 0,
                        "PREMISE: the single glyph leaves the entire measured far band white")
-        XCTAssertEqual(try count(in: exterior, matching: { !isWhitish($0) }), 0,
+        XCTAssertEqual(try settled { try count(in: exterior, matching: { !isWhitish($0) }) }, 0,
                        "PREMISE: untouched exterior paper starts white")
         typeIntoTextBox(String(repeating: letter, count: 3), app, at: inside)
-        XCTAssertEqual(readTransform(app), transform, "PREMISE: the four-glyph word does not pan the paper")
+        XCTAssertEqual(scaleAndTurn(readTransform(app)), scaleAndTurn(transform), "PREMISE: the four-glyph word does not rescale or turn the paper")
         XCTAssertEqual(canvas.frame, host, "PREMISE: the host geometry stays fixed while typing")
         XCTAssertGreaterThan(try settled { try count(in: far, matching: { isInk($0) }) }, 0,
                              "PREMISE: the actual old word occupies the far band")
@@ -443,7 +448,15 @@ final class TextSessionUITests: PaintUITestCase {
                       "PREMISE: the SAME physical W/w key is actually hittable, without refocusing")
         XCTAssertEqual(readTransform(app), transform, "PREMISE: restyling does not move the measured picture")
         XCTAssertEqual(canvas.frame, host, "PREMISE: restyling keeps the host geometry")
-        XCTAssertGreaterThan(try settled { try count(in: far, matching: { isRed($0) }) }, 0,
+        // The toolbar's colour panel took the dock from the Text card, so the card is off the keyboard and the paper has
+        // panned back down: the bands are the same columns on the strip as it is now.
+        func bandsNow() -> (near: CGRect, far: CGRect, exterior: CGRect) {
+            let strip = wordsStrip(app, in: canvas)
+            return (CGRect(x: near.minX, y: strip.minY, width: near.width, height: strip.height),
+                    CGRect(x: far.minX, y: strip.minY, width: far.width, height: strip.height),
+                    CGRect(x: exterior.minX, y: strip.minY, width: exterior.width, height: strip.height))
+        }
+        XCTAssertGreaterThan(try settled { try count(in: bandsNow().far, matching: { isRed($0) }) }, 0,
                              "PREMISE: the selected old word is actually drawn red in the far band")
         attachScreenshot(XCUIScreen.main, "text-selection-restyled")
 
@@ -451,9 +464,9 @@ final class TextSessionUITests: PaintUITestCase {
                       "PREMISE: the replacement key was delivered without another editor touch")
         XCTAssertTrue(waitForTextState(app, "editing"), "PREMISE: the replacement is still being edited")
         let drawn = try settled {
-            [try count(in: near, matching: { isRed($0) }),
-             try count(in: far, matching: { isRed($0) }),
-             try count(in: exterior, matching: { !isWhitish($0) })]
+            [try count(in: bandsNow().near, matching: { isRed($0) }),
+             try count(in: bandsNow().far, matching: { isRed($0) }),
+             try count(in: bandsNow().exterior, matching: { !isWhitish($0) })]
         }
         XCTAssertEqual(readTransform(app), transform, "PREMISE: replacement keeps the measured picture in place")
         XCTAssertEqual(canvas.frame, host, "PREMISE: replacement keeps the host geometry")

@@ -1,64 +1,68 @@
-# Ship bar, Dec 10 (4th worker) — hand-off notes (temporary: delete before this branch merges)
+# NOTES — ship worker 5 (Dec 10). Temporary: delete before the branch merges.
 
 ## 1. Goal and done-bar
-Brief (orchestrator `local_67cea0ce…`): ship app code 3b52b962 (eraser fix 82d6f5c4). `tools/ship-gate.sh <sha>` GREEN:
-(a) full UI suite LANDSCAPE on own iPad 9 sim, Release — **since Dec 10 the UI classes only** (every class outside the fast
-tier, two clones; orchestrator: orientation cannot change a logic test); (e) fast tier Debug + Release on the sim;
-(c) FirstFive + (d) sweep A/B/A/B vs 5e5bf15a on the iPad, Release; (b) playcheck. Evidence ~/PaintWork/ship-<sha8>.
-Triage EVERY landscape red: test geometry → fix the test; something the artist can't reach/see at 1080×810 → product red,
-fix at the root with a red-then-green test (then rebase on origin/main FIRST and rerun every piece). Report sha + gate
-output as a table. Never install, never touch Starg.PaintSoftware/Photos, never archive a session.
+`tools/ship-gate.sh <sha>` GREEN on ONE candidate sha of `tmp/dec9-landscape`, reported as a table (piece, sha, result, evidence
+path) plus what was not run. The orchestrator installs; I never install, never touch Starg.PaintSoftware/Photos, never delete a
+`~/PaintWork/ship-*` folder. Owner (Dec 10): tomorrow is fine, it better be good: no gate piece cut, no red waved through.
+Pieces: (e) fast tier Debug+Release; (a) every `*UITests` class, landscape, `-parallel-testing-worker-count 2`; (b) playcheck;
+(c) FirstFive + (d) timed sweep on the iPad via `tools/ipad-test.sh` (a locked iPad waits, pm-watch tells the owner, carry on).
 
 ## 2. State
-- Work branch `tmp/dec9-landscape` (~/PaintWork/PaintApp-dec9-landscape; `tmp/dec9-shipfix` fast-forwarded to the same
-  commit). App sources = 3b52b962's. Commits on top of 1ecb0231: ba7789a4 the seam (PaintUITestCase.suiteOrientation,
-  PAINT_TEST_ORIENTATION, default landscape; portrait-restoring defers removed; gate requires `:landscape`), 533009c8 docs
-  (TESTING/TEST_OVERHAUL/AGENTS) + BUGS MemoryBudget entry, d1df4f0e + 0ca5fa9b static-count fixes (attributes;
-  only no-arg `test…()`) and (a) = UI classes on `-parallel-testing-worker-count 2` (UI 780 + fast 6310 = 7090).
-- Release test build for this tree is in build/DerivedData-ship-Release (built at ba7789a4; test sources unchanged since):
-  `test-without-building` reruns need no rebuild until you edit tests.
-- Evidence held: (e) fast-debug + fast-release in ship-1ecb0231 (only the known reds; known-reds.txt in ship-3b52b962 has
-  Scene3D + MemoryBudget). (c) firstfive ran GREEN on the iPad at 533009c8 (20:31 Dec 9, 1 = 1 static) but its folder
-  ~/PaintWork/ship-533009c8 was DELETED by someone else's cleanup before 00:50 Dec 10 (with ship-9b68c93d, ship-a859fd7e)
-  and the tree's copy was replaced — rerun it. NOT held: (a), (b), (c), (d).
-- (b) playcheck RED at 1ecb0231 is VOID: HSV re-bake 39.7 s vs 30 s bound, run while my 4-clone suite held 16 GB swap
-  (simlock's 30-min starvation bound let the timing run start beside it). Rerun on a calm Mac.
-- (d) all four sweep runs exit 2 at 23:19 Dec 9: "the iPad is LOCKED". Rerun when unlocked (pm-watch tells the owner).
-- Nothing of mine is running. Own sims: C47C7AFF-AFDF-4A22-9225-8B223EB69ECF (dec9-landscape), 9CFD410A-… (dec9-shipgate).
+- Branch `tmp/dec9-landscape`, rebased on origin/main c09d87ad. My commits (top four): product fix, then three test-fix commits. Use
+  `git log --oneline -6` for the current sha. **Uncommitted: this NOTES.md and any edit after the last class run.**
+- Worktree `~/PaintWork/PaintApp-dec9-landscape`; my sim `C47C7AFF-AFDF-4A22-9225-8B223EB69ECF`; Release build-for-testing in
+  `build/DerivedData-ship-Release` (build14 = this tree).
+- Scratch `/private/tmp/claude-501/s/289419927111/scratchpad/`: `rc.sh <tag> <Class[/test]>...` (test-without-building on my sim, writes
+  `~/PaintWork/ship-landscape-w5/<tag>/{r.xcresult,log.txt,summary.txt}`), `lf.sh <tag> <Class/test> [s-from-end]` (last upright video
+  frame), `classes.txt` (the 49 classes my commits touch), `redlist.txt` (the original 64 reds). Evidence folder
+  `~/PaintWork/ship-landscape-w5/` (cls1 = the 49-class run; delete red*/build* logs when done; it is not a ship-<sha> folder).
+- Product red FIXED: timeline menus / effect card stand above the dock. `TimelineMenuOpenKey` preference (BottomDock.swift) is set by
+  AnimationTimeline while `openAnchoredMenu != nil` and lifts the timeline column to zIndex 2 in DrawingView. LayerPanelControlsUITests 14/14.
 
 ## 3. Decisions and why
-- Seam default is landscape even with the env unset (brief: "default landscape"); `portrait` opts out; anything else throws.
-- Landscape triage evidence: ~/PaintWork/ship-shipfix-triage/LANDSCAPE_TRIAGE.md (also in the side-session notes folder):
-  66 deterministic reds (run 2, calm Mac, 2 clones) grouped G1/G2/G3 geometry, R? reach checks, P? product candidate.
-  Run 1's other 39 reds passed in run 2 = environmental (overload).
-- Root of nearly all: at 1080×810 the timeline fills the bottom ~36%; tests draw/probe at canvas.host fractions chosen in
-  portrait. Fix in the test: place gestures/probes inside `visiblePaperRect` / `rowAboveTheDock` (PaintUITestCase).
+- The other reds were tests, not product: probes and gestures sat under the toolbar, cards or timeline (the paper is as tall as the host
+  in landscape; the visible band is host rows ~0.075-0.63). Fixed by aiming inside `visiblePaperRect` / above the card.
+- `UIImage.uprightCGImage` (PaintUITestCase) replaces raw `screenshot().image.cgImage` (landscape cgImage is stored sideways).
+- Surround tests use a 2048x1024 canvas (OutsideTheCanvas, RotationSnap line tests): the black above the paper exists in landscape.
+- LiquifyRaster: a vector landing may redraw 2 edge rows (was 1: a line has two edges); stream stationary stripes may differ by <= 8 edge
+  probes (5 seen, the same 5 in every held frame; the stream display resamples with another phase at 3.16x). Judged invisible, not proven.
+- RotationSnap raster knob: the helper's `filled.x` is where the selection began, 65 pt LEFT of the block in landscape; the knob is a 9.6 pt
+  target, so the test aims from the block's own left edge. Not a product bug (a drag from the drawn dot read 17.62 deg).
+- BUGS.md: the landscape dock entry removed (fixed). The Text-under-keyboard entry was filed, then FIXED in this ship (orchestrator
+  ruling Dec 10: anything an artist sees in landscape is fixed, not set portrait): see the next bullets.
+- **Text card stands on the keyboard** (`BottomDock.dockInset(clearing:keyboardCovers:)`, DrawingView `keyboardLift`, only while
+  `activePanel == .text`; the covered strip given to the canvas is `coveredBottom(..., keyboard:)`, so the text follow pans the box above
+  the card). `KeyboardFrame.last` + `startTracking()` (PaintApp.init) let a menu born under an already-up keyboard (the Text card's colour
+  picker) place itself above it: before, `keyboardCoveredBottom` only heard keyboard changes after it appeared. Logic test:
+  BottomDockLogicTests.testTheDockStandsOverTheKeyboard…. The two Text tests are LANDSCAPE again (no portrait premise left).
+- Test consequences: with the keyboard up the visible paper is only host rows ~0.075-0.17, the box is panned into it. Tests read words
+  through `wordsStrip(app, in: canvas)` (measured when read, bottom 0.035 above the card for its shadow), tap away at `awayPoint(app, canvas)`,
+  compare `scaleAndTurn(readTransform)` not the pan, and EditorKeyboardLayout clears the card line, not only the keyboard's.
 
 ## 4. Dead ends
-- "App laid out landscape on a portrait screen" (the Glare PNG) — wrong: an `app.screenshot()` PNG in landscape is stored
-  sideways/unrotated. Read the run's .mp4 instead: `ffmpeg -sseof -0.5 -i <mp4> -frames:v 1 -vf transpose=2 out.png`.
-- Whole-bundle run on 4 clones: 3 h, 16 GB swap, owner on the Mac — never again; (a) is UI classes on 2 clones now.
+- Tapping the keyboard's own "Hide keyboard" in a test: every later text test then sees a keyboard that is in the AX tree and not on the
+  glass (key hit point -1,-1, "Failed to scroll to visible"), even across sim shutdown; only `xcrun simctl erase <udid>` clears it, and a
+  restoring tap did not reliably help. Never use it.
+- `worker-wait.sh` ignores `nohup`/subshell jobs; use `run_in_background: true`. `sleep` in Bash is blocked.
+- Guessing the knob miss from geometry cost three build+run cycles; an NSLog + native-drag experiment found it in one. Do that first.
 
-## 5. Open
-- **PRODUCT RED (BUGS.md "Landscape: with an effect bar up…")**: `DrawingView.swift:123` lifts the dock over the rail AND the
-  timeline's anchored menus at once; fix = timeline menus always above the dock. Its sibling test
-  testAnEffectBarThatRunsOntoTheOptionsPanelStandsAboveIt fails only its portrait premise → set `.portrait` in that test.
-- (was P?) LayerPanelControlsUITests testAnEffectBarOnANarrowWindowLeavesTheTimelinesMenusAboveIt / …RunsOntoTheOptionsPanel…:
-  in landscape the effect bar's card (Brightness/Contrast) draws OVER the Onion Skin panel (screen: run2 mp4). If a real
-  artist state, it is a product red (z-order of the effect card vs timeline menus) → fix + rebase + rerun all.
-- R?: ColorPickerLive ×3 (Colour button visible; panel never opened from the test's tap), TimelineRuler (collapse button
-  visible at the end), Recolor, SceneRecording — likely geometry; confirm per test.
-- 60 geometry reds to fix (G1 12, G2 16, G3 32). Suggest split by file across workers; each reruns its classes with
-  `test-without-building` after a Release build-for-testing under buildlock.
+## 5. Live hypotheses and open problems
+- The LiquifyRaster stream-display 5-probe difference might be a real sub-pixel product difference in landscape: unproven.
+- The product fix is not mutation-checked yet (revert the zIndex, expect LayerPanelControlsUITests.testAnEffectBarOnANarrowWindow… red).
+- (b) playcheck needs a calm Mac (overloaded-Mac timings are void); the Mac raised OVERLOAD alerts during my runs.
 
 ## 6. Gotchas
-- Parallel xcodebuild logs have no failure text: read `xcresulttool get test-results summary` (run2: landscape-run2/).
-- simlock's HEAVY_WAIT (30 min) lets a SIMLOCK_TIMING run start beside a heavy job if pressure is level 1 → void timings.
-- `testCaseWillStart(_:)` in RunnerInFront matched the old static regex; `@MainActor func test…` did not.
+- `XCUICoordinate.screenPoint` is already rotated in landscape; `fingerStroke`/`dragWithAFingerHeldBeside` rotate again. Build points from
+  `element.frame` / `logicalAppPoint(in:normalizedOffset:)`.
+- `settledProbe(window:)` only fingerprints the window; `inkProbe` reads the whole host: black surround, toolbar and cards count as ink.
+- A dark "Undo Move" notice hangs under the toolbar after an Undo (KeepStrokeWidth's window starts 0.06 below the toolbar).
+- Landscape host rows: Text card top ~0.30, keyboard top ~0.50, Move bar top ~0.51, Select/Gradient cards ~0.45-0.57, timeline from ~0.63.
+- A timeline drag of -170 collapses a landscape panel (opens ~283 pt, min expanded 130): the TimelineRuler test clamps to 165.
+- Bash calls that run xcodebuild/simctl need the sandbox disabled.
 
 ## 7. Next step
-Read LANDSCAPE_TRIAGE.md; settle P? first (read LayerPanelControlsUITests' two tests + the run2 mp4). Rerun a class:
-`cd ~/PaintWork/PaintApp-dec9-landscape && tools/simlock.sh xcodebuild test-without-building -project PaintSoftware.xcodeproj
- -scheme PaintSoftware -configuration Release -destination "platform=iOS Simulator,id=C47C7AFF-AFDF-4A22-9225-8B223EB69ECF"
- -derivedDataPath build/DerivedData-ship-Release -only-testing:PaintSoftwareUITests/<Class> -parallel-testing-enabled NO`
-Sweep when unlocked: ~/PaintWork/ship-shipfix-triage/ipad-chain.sh minus its firstfive line (files into ship-533009c8).
+1. Read `~/PaintWork/ship-landscape-w5/cls1/summary.txt`; rerun and fix any red with `rc.sh`, commit.
+2. Delete this NOTES.md in its own commit last, then take `git rev-parse HEAD` as the candidate sha.
+3. Gate pieces on it: docs/DEVICE.md "The ship gate" and `tools/sim-ship-test.sh <udid> fast|full` (CONFIG=Debug and Release for fast;
+   full with 2 clones), then `tools/playcheck.sh`, then `tools/ipad-test.sh` for FirstFive and the sweep. Evidence in `~/PaintWork/ship-<sha8>/`.
+4. Report the table and what was not run.

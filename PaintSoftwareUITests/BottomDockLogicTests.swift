@@ -246,6 +246,25 @@ final class BottomDockLogicTests: XCTestCase {
         XCTAssertEqual(BottomDock.coveredBottom(timeline: -4, card: 0), 0, accuracy: 1e-9, "never negative")
     }
 
+    /// **A card over the keyboard stands on it, not under it** (the Text card on a landscape iPad, where the software
+    /// keyboard is half the screen and the Size slider was beneath it): the dock's inset is the larger of the
+    /// timeline's and the keyboard's cover plus the gap, and the canvas is told it is covered up to the card's top.
+    func testTheDockStandsOverTheKeyboardWhileOneCoversTheAreaAndDropsBackWhenItGoes() {
+        XCTAssertEqual(BottomDock.dockInset(clearing: 250), BottomDock.bottomInset(clearing: 250), accuracy: 1e-9,
+                       "no keyboard: the timeline's inset, as before")
+        XCTAssertEqual(BottomDock.dockInset(clearing: 250, keyboardCovers: 0), BottomDock.bottomInset(clearing: 250),
+                       accuracy: 1e-9, "a keyboard that is away covers nothing")
+        XCTAssertEqual(BottomDock.dockInset(clearing: 250, keyboardCovers: 408), 408 + BottomDock.timelineGap,
+                       accuracy: 1e-9, "a keyboard taller than the timeline lifts the card onto itself")
+        XCTAssertEqual(BottomDock.dockInset(clearing: 250, keyboardCovers: 120), BottomDock.bottomInset(clearing: 250),
+                       accuracy: 1e-9, "a keyboard lower than the timeline's top lifts nothing")
+        XCTAssertEqual(BottomDock.coveredBottom(timeline: 250, card: 260, keyboard: 408),
+                       408 + BottomDock.timelineGap + 260, accuracy: 1e-9,
+                       "the canvas keeps its box clear of the card, which is above the keyboard")
+        XCTAssertEqual(BottomDock.coveredBottom(timeline: 250, card: 0, keyboard: 408), 250, accuracy: 1e-9,
+                       "no card, no lift: the keyboard is the text tool's own concern then")
+    }
+
     /// Cards on screen at once add up — they stack in the dock's column.
     func testTheCardHeightPreferenceSumsTheCardsOnScreen() {
         var value = BottomDockCardHeightKey.defaultValue

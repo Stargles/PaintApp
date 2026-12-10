@@ -6,16 +6,6 @@ Each entry: symptom, evidence, cause if known, next step. The last section keeps
 comments still cite.
 
 
-## Landscape: the Text panel's Size and Tracking sliders are under the software keyboard — December10 (artist-visible; not fixed)
-Found by the landscape UI suite (`DraftDragLiveUITests`, `TextSessionUITests`): on a 1080x810 iPad the soft keyboard is the
-lower half of the screen (top at host row ~0.50) and the docked Text card (rows 0.30-0.62) is not lifted over it, so while
-words are being written the Size slider (row ~0.55) is under the keys. The artist can put the keyboard away with its own key
-and drag the slider, but typing and restyling are one act in portrait and two in landscape. Next (needs a
-ruling): lift the card over the keyboard while it is up, or compact the card to Size only.
-`DraftDragLiveUITests.testTheSizeSliderAndABox…` and `TextSessionUITests.testThePanelStaysUp…` are portrait by premise for it.
-**Harness trap found with it:** tapping the keyboard's own "Hide keyboard" in a test leaves the simulator serving every later
-test a keyboard that is in the accessibility tree and not on the glass (its keys report hit point -1,-1) until `simctl erase`.
-
 ## Tool: `tools/playcheck.sh` boots its simulator before `SIMLOCK_TIMING` waits — Dec 9
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then
 loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). **Fixed:** the reaper counts a simulator
