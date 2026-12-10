@@ -25,7 +25,7 @@ enum InbetweenBenchScenes {
             let turn = scene == "ballTurned" ? ballTurn : 0
             return [0, 1].map { k in movedBall(key: k, turn: turn, canvas: size).map { hand($0, canvas: size, phase: CGFloat(k) * 1.7) } }
         case "face": return [0, 1].map { face(turn: $0, canvas: size).map { hand($0, canvas: size) } }
-        default: return nil
+        default: return ownerKeys(scene)
         }
     }
 

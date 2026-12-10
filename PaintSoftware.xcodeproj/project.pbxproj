@@ -549,6 +549,7 @@
 		DEC0DE2F000000000000000A /* PaintSoftware/Models/CanvasManager+Interpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE2F0000000000000009 /* PaintSoftware/Models/CanvasManager+Interpolation.swift */; };
 		DEC0DE00000000000000004C /* PaintSoftware/Engine/Deform/DeformFactorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004B /* PaintSoftware/Engine/Deform/DeformFactorization.swift */; };
 		2B27E9792382004E81B1CA0B /* PaintSoftware/Debug/InbetweenBenchScenes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */; };
+		4845C451913674CA0AC7FD37 /* PaintSoftware/Debug/InbetweenOwnerKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC2B8ADF61CE3D7D43BAC14F /* PaintSoftware/Debug/InbetweenOwnerKeys.swift */; };
 		0639F5C2CC046BC811B84F71 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = B278A60CBEC3DE56784A25A2 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift */; };
 		9BF00F858B21D4E0F402D98C /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 016B7D6978A8FF15B36960C9 /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift */; };
 		53C10FA1031AE5CB1F959DF7 /* PaintSoftware/Engine/Inbetween/InkLines.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2863B91701B137DA03156A2 /* PaintSoftware/Engine/Inbetween/InkLines.swift */; };
@@ -564,6 +565,7 @@
 		8925263F30EBE4BAD7BBED73 /* InbetweenPicturesBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00B29DBB5B5CF4436366BCBB /* InbetweenPicturesBench.swift */; };
 		5AC69B6007A9FE66E5F029AB /* InbetweenEngineLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */; };
 		0C3BA5170D8C367021265413 /* InbetweenRigidLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECDF377CAB8F03D98D714767 /* InbetweenRigidLogicTests.swift */; };
+		6C2FF181DCAFE499695A157A /* InbetweenOwnerScenesLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51E110E36D17BC428AE6314 /* InbetweenOwnerScenesLogicTests.swift */; };
 		24C4ACFFACEEEB56A42F38BD /* InterpolationGuideLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0D3AF9E5BF50A1C315BE93 /* InterpolationGuideLogicTests.swift */; };
 		DEC0DE00000000000000004E /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004D /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift */; };
 		DEC0DEDF0000000000000001 /* ARAPLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004F /* ARAPLogicTests.swift */; };
@@ -1469,6 +1471,7 @@
 		DEC0DE2F0000000000000009 /* PaintSoftware/Models/CanvasManager+Interpolation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Interpolation.swift"; sourceTree = "<group>"; };
 		DEC0DE00000000000000004B /* PaintSoftware/Engine/Deform/DeformFactorization.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/DeformFactorization.swift; sourceTree = "<group>"; };
 		27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Debug/InbetweenBenchScenes.swift; sourceTree = "<group>"; };
+		AC2B8ADF61CE3D7D43BAC14F /* PaintSoftware/Debug/InbetweenOwnerKeys.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Debug/InbetweenOwnerKeys.swift; sourceTree = "<group>"; };
 		B278A60CBEC3DE56784A25A2 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift; sourceTree = "<group>"; };
 		016B7D6978A8FF15B36960C9 /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/PieceAlignment.swift; sourceTree = "<group>"; };
 		F2863B91701B137DA03156A2 /* PaintSoftware/Engine/Inbetween/InkLines.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Inbetween/InkLines.swift; sourceTree = "<group>"; };
@@ -1484,6 +1487,7 @@
 		93B24326DA43231D21C6F86F /* InbetweenSeamLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenSeamLogicTests.swift; sourceTree = "<group>"; };
 		2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenEngineLogicTests.swift; sourceTree = "<group>"; };
 		ECDF377CAB8F03D98D714767 /* InbetweenRigidLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenRigidLogicTests.swift; sourceTree = "<group>"; };
+		B51E110E36D17BC428AE6314 /* InbetweenOwnerScenesLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenOwnerScenesLogicTests.swift; sourceTree = "<group>"; };
 		CF0D3AF9E5BF50A1C315BE93 /* InterpolationGuideLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InterpolationGuideLogicTests.swift; sourceTree = "<group>"; };
 		DEC0DE00000000000000004D /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/ARAPInterpolation.swift; sourceTree = "<group>"; };
 		DEC0DE00000000000000004F /* ARAPLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ARAPLogicTests.swift; sourceTree = "<group>"; };
@@ -2308,6 +2312,7 @@
 				4A2E9C71A1E4FBF19D56A68A /* PuppetRasterLogicTests.swift */,
 				2F2881962550801C9D1CF5AA /* InbetweenEngineLogicTests.swift */,
 				ECDF377CAB8F03D98D714767 /* InbetweenRigidLogicTests.swift */,
+				B51E110E36D17BC428AE6314 /* InbetweenOwnerScenesLogicTests.swift */,
 				CF0D3AF9E5BF50A1C315BE93 /* InterpolationGuideLogicTests.swift */,
 				93B24326DA43231D21C6F86F /* InbetweenSeamLogicTests.swift */,
 				6BC36C8BB0B78F3DF271FC02 /* InbetweenScrubBench.swift */,
@@ -2779,6 +2784,7 @@
 				DEC0DE00000000000000004D /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift */,
 				DEC0DE00000000000000004B /* PaintSoftware/Engine/Deform/DeformFactorization.swift */,
 				27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */,
+				AC2B8ADF61CE3D7D43BAC14F /* PaintSoftware/Debug/InbetweenOwnerKeys.swift */,
 				B278A60CBEC3DE56784A25A2 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift */,
 				F2863B91701B137DA03156A2 /* PaintSoftware/Engine/Inbetween/InkLines.swift */,
 				016B7D6978A8FF15B36960C9 /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift */,
@@ -3804,6 +3810,7 @@
 				DEC0DE00000000000000004E /* PaintSoftware/Engine/Deform/ARAPInterpolation.swift in Sources */,
 				DEC0DE00000000000000004C /* PaintSoftware/Engine/Deform/DeformFactorization.swift in Sources */,
 				2B27E9792382004E81B1CA0B /* PaintSoftware/Debug/InbetweenBenchScenes.swift in Sources */,
+				4845C451913674CA0AC7FD37 /* PaintSoftware/Debug/InbetweenOwnerKeys.swift in Sources */,
 				0639F5C2CC046BC811B84F71 /* PaintSoftware/Engine/Inbetween/InbetweenGeometry.swift in Sources */,
 				53C10FA1031AE5CB1F959DF7 /* PaintSoftware/Engine/Inbetween/InkLines.swift in Sources */,
 				9BF00F858B21D4E0F402D98C /* PaintSoftware/Engine/Inbetween/PieceAlignment.swift in Sources */,
@@ -3816,6 +3823,7 @@
 				9F8158B269E1D7E450551AA8 /* InbetweenSceneFixtures.swift in Sources */,
 				5AC69B6007A9FE66E5F029AB /* InbetweenEngineLogicTests.swift in Sources */,
 				0C3BA5170D8C367021265413 /* InbetweenRigidLogicTests.swift in Sources */,
+				6C2FF181DCAFE499695A157A /* InbetweenOwnerScenesLogicTests.swift in Sources */,
 				24C4ACFFACEEEB56A42F38BD /* InterpolationGuideLogicTests.swift in Sources */,
 				D95687EA283085D8B9B5EDF6 /* InbetweenSeamLogicTests.swift in Sources */,
 				3949426B017CD440CDA064A0 /* InbetweenScrubBench.swift in Sources */,
