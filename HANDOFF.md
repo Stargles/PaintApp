@@ -28,8 +28,8 @@ Status report once in a while, as a table.
 | Item | Who | Branch / sha | State | Next |
 |---|---|---|---|---|
 | **Ship** (candidate app code 3b52b962) | `local_b336c71d…` (Opus high) | `tmp/dec9-shipfix` (+ -landscape, -ipadrun) | run 1 cut at 23:02 (81 reds in ship-shipfix-triage/landscape-run1-reds.txt); rerun = unfinished/red *UITests classes only, 2 clones; then triage, iPad FirstFive + sweep, ship-gate | on GREEN I run tools/install-ipad.sh on its sha |
-| **Interpolation** (TODO 40, his last two recordings) | done (`local_47f4297c…`) | `tmp/dec9-interp` 091c69c0 | Debug 157/157; ink lost 11.2→≤1.2 % / 14.0→≤3.9 %, stray 7.7→0; head turn lost ink 2.6→6.6 % (near eye reversed), jaw still slides; PNGs sent to him | batch-merge with step 4 once the ship's trees free a build slot (fast tier D+R, touched UI classes, playcheck) |
-| Overhaul step 4 (Debug oracles) | done (`local_119e63f7…`) | `tmp/dec9-testO4` 3ac5e30c | finished, pushed | same batch |
+| **Interpolation** (TODO 40, his last two recordings) | done (`local_47f4297c…`) | `tmp/dec9-interp` 091c69c0 | Debug 157/157; ink lost 11.2→≤1.2 % / 14.0→≤3.9 %, stray 7.7→0; head turn lost ink 2.6→6.6 % (near eye reversed), jaw still slides; PNGs sent to him | **NOT merged — owner, Dec 10: still mangled (mouth, hair), "may need heavy fixes or a new approach"** (TODO 40). Next: FIRST worker the weekly line allows (Opus high, fresh): judge by eye on his two scenes, heavy fix vs new approach, A/B images to him before merge |
+| Overhaul step 4 (Debug oracles) | done (`local_119e63f7…`) | `tmp/dec9-testO4` 3ac5e30c | finished, pushed | merge alone once the ship's trees free a build slot |
 | V5 (16k canvas) | paused (`local_97cff290…`) | `tmp/dec9-v5` a92f5c0a + NOTES | paused for weekly pace; dec9-base Release at 52315f02 must be rebuilt at new main keeping the RasterLandingBench graft | resume FRESH from NOTES |
 
 **Queue after those (one at a time):** Path tool icon (TODO 40, small) → onion in interpolate mode = ordinary onion, key-drawing
