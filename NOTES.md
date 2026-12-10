@@ -38,7 +38,10 @@ output as a table. Never install, never touch Starg.PaintSoftware/Photos, never 
 - Whole-bundle run on 4 clones: 3 h, 16 GB swap, owner on the Mac — never again; (a) is UI classes on 2 clones now.
 
 ## 5. Open
-- P?: LayerPanelControlsUITests testAnEffectBarOnANarrowWindowLeavesTheTimelinesMenusAboveIt / …RunsOntoTheOptionsPanel…:
+- **PRODUCT RED (BUGS.md "Landscape: with an effect bar up…")**: `DrawingView.swift:123` lifts the dock over the rail AND the
+  timeline's anchored menus at once; fix = timeline menus always above the dock. Its sibling test
+  testAnEffectBarThatRunsOntoTheOptionsPanelStandsAboveIt fails only its portrait premise → set `.portrait` in that test.
+- (was P?) LayerPanelControlsUITests testAnEffectBarOnANarrowWindowLeavesTheTimelinesMenusAboveIt / …RunsOntoTheOptionsPanel…:
   in landscape the effect bar's card (Brightness/Contrast) draws OVER the Onion Skin panel (screen: run2 mp4). If a real
   artist state, it is a product red (z-order of the effect card vs timeline menus) → fix + rebase + rerun all.
 - R?: ColorPickerLive ×3 (Colour button visible; panel never opened from the test's tap), TimelineRuler (collapse button
