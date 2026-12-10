@@ -73,6 +73,9 @@ build and the pre-scheduler base, pictures compared).
   analysis off, caches stripped) that workers and clones copy; simlock strips caches after each run; a worker's `build/` is
   deleted when it pauses or merges; pm-watch DISK names the biggest offenders (it does). Done when a worker simulator is
   under 0.8 GiB MEASURED and a full UI suite leaves no clone behind.
+- **Owner, Dec 10 ~1:40 am:** *"you can give the build tomorrow or something if you'd like, but it BETTER be good … Im
+  going to be very disappointed if i recieve it and catch something in five minutes again"* — quality over time; the ship
+  gate in full on the final sha, no red waved through.
 - **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
   version of the app, and be met with regressions and bugs in the first 5 minuites … When you ship, you will have complete
   confidence that every single thing in the app is working as it should without some critical oversight from your part.
