@@ -102,18 +102,27 @@ XCRESULT=$OUT/result.xcresult
 
 # ---------------------------------------------------------------- the iPad: available, unlocked
 device_state() { xcrun devicectl list devices 2>/dev/null | grep "$DEV"; }
-locked_exit() { say "the iPad is LOCKED — unlock it (and keep it awake) and run again. $1"; exit 2; }
-check_unlocked() {
+# A locked, asleep or unreachable iPad WAITS for the owner (Dec 10: the ship's sweep exited 2 four times on a locked
+# iPad at 23:19 and nobody was told). The owner is told once per wait through the alert log (TOUCHID wakes the
+# orchestrator, which pushes it to him); the run retries every 60 s for up to IPAD_AUTH_WAIT s (12 h), then exits 2.
+ipad_ready() {
+    device_state | grep -v unavailable | grep -qE "available \(paired\)|connected" || return 1
     local j=$OUT/lockstate.json
-    xcrun devicectl device info lockState --device "$DEV" --json-output "$j" >/dev/null 2>&1 \
-        || { say "could not read the iPad's lock state: $(device_state)"; exit 2; }
-    [ "$(plutil -extract result.passcodeRequired raw "$j" -o - 2>/dev/null)" = false ] || locked_exit ""
+    xcrun devicectl device info lockState --device "$DEV" --json-output "$j" >/dev/null 2>&1 || return 1
+    [ "$(plutil -extract result.passcodeRequired raw "$j" -o - 2>/dev/null)" = false ]
 }
-check_available() {
-    device_state | grep -v unavailable | grep -qE "available \(paired\)|connected" \
-        || { say "the iPad is not available (asleep, locked or off the network): $(device_state)"; exit 2; }
+wait_for_ipad() {
+    local start=$SECONDS told=
+    until ipad_ready; do
+        if [ -z "$told" ]; then
+            say "the iPad is locked, asleep or unreachable — waiting for the owner to unlock it (retry every 60 s)"
+            echo "$(date '+%F %T') TOUCHID Please unlock the iPad and keep it awake when you can — ${IPAD_STEP:-an iPad test run} is waiting for it (no rush; it retries for hours)." >> /tmp/paintapp-alerts.log
+            told=1
+        fi
+        [ $((SECONDS - start)) -lt "${IPAD_AUTH_WAIT:-43200}" ] || { say "the iPad stayed locked for ${IPAD_AUTH_WAIT:-43200}s"; exit 2; }
+        sleep 60
+    done
 }
-check_available   # fail fast, before a compile nobody can use
 take_ipad_lock() {   # held from here to exit: the device run only, never the compile
     local waited=0 pid
     while :; do
@@ -168,8 +177,7 @@ EOF
 
 # ---------------------------------------------------------------- test (holding the iPad lock)
 take_ipad_lock
-check_available
-check_unlocked
+wait_for_ipad
 OWNER_BEFORE=$(owner_app)
 say "owner's app before: $OWNER_BEFORE"
 [ "$OWNER_BEFORE" != MISSING ] || { say "the owner's app $OWNER_ID is not installed — not running"; exit 3; }
@@ -197,7 +205,7 @@ while :; do
     [ $((SECONDS - AUTH_START)) -ge "$AUTH_WAIT" ] && break
     say "UI automation is waiting for the owner's Touch ID on the iPad — retrying in ${AUTH_RETRY}s (waited $(( (SECONDS - AUTH_START) / 60 )) min)"
     rm -rf "$XCRESULT"; sleep "$AUTH_RETRY"
-    check_available
+    wait_for_ipad
 done
 TEST_S=$((SECONDS - START))
 
