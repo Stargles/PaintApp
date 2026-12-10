@@ -181,7 +181,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **"Path"** ("Clear Paths"). Dec 5, on the guide screenshots: the in-between ball was garbled — the engine must be
    rigid first (R8). **Owner to confirm**: the Path button and its tool swap, per-span paths, no path editing, Clear Paths.
    **State:** steps 1–6, R8 (`0b4d6fc0`), Generate at 1,000 strokes (`3f09cddf`: 7.6 s → 0.29 s) and 191 (`071e6b16`) are
-   merged. Open: the bench arm's fingers trade partners at 1024. **Next: step 8** (polish from the owner's iPad test).
+   merged. Open: the bench arm's fingers trade partners at 1024. Dec 9 recordings (neck/collar vanishing, stray ink):
+   fixed on `tmp/dec9-interp` (keys that split ink differently now match by remainder; acceptance scaled by the
+   stretch, not the drawing), awaiting merge. Head turn (`ownerHeadTurn`) is the hard benchmark; its near eye still
+   pairs reversed. **Next: step 8** (polish from the owner's iPad test).
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
