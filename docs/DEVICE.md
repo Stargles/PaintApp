@@ -146,6 +146,9 @@ model changes, one clock). **Reach for it before spending runs reproducing somet
     --domain-type appDataContainer --domain-identifier Starg.PaintSoftware \
     --source "Documents/Recordings/<file>" --destination ./<file>   # a bare ./ fails (Dec 9)
   ```
+- **His projects are not in the app container** (Dec 9): he chose Files' *On My iPad → PaintApp* (a bookmark,
+  `ProjectLocation`), which devicectl cannot read and the app's own `Documents/Projects` is empty. A project package
+  needs him to AirDrop it from Files; the recording must carry what a worker needs (TODO 40's recorder gap).
 - A tap on SwiftUI chrome records `"target": null` (no accessibility client on the iPad); canvas and timeline
   touches record fully — use `hitClass` and the next `model` line (`WindowEventTap.resolveTarget`'s doc comment has the
   measurement); record under an XCUITest runner to name every element.
