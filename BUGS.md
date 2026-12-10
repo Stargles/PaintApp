@@ -6,13 +6,15 @@ Each entry: symptom, evidence, cause if known, next step. The last section keeps
 comments still cite.
 
 
-## Landscape: with an effect bar up, the Onion Skin panel's lower controls are under the bar's card — December10 (blocks the ship; not fixed)
-Found by the landscape UI suite (ship bar, `PAINT_TEST_ORIENTATION`): `LayerPanelControlsUITests.testAnEffectBarOnANarrowWindowLeavesTheTimelinesMenusAboveIt`
-red at 1080×810 — `onionPanel.resolutionPicker` is under `bottomDock.card`, a touch lands on the card (screen: the run's mp4,
-~/PaintWork/ship-shipfix-triage/landscape-run2). Cause: `DrawingView` lifts the whole dock (`.zIndex(dockStandsAboveRail ? 1 : 0)`)
-when `BottomDock.standsAbove` sees the card meet the rail or its options panel — in landscape the effect card does — and that
-one lift also puts the card above the timeline's anchored menus, which hang upward over the canvas and must stay above it
-(`52dc221`). Fix shape: order the timeline's menus above the dock always; the lift orders the dock against the rail only.
+## Landscape: the Text panel's Size and Tracking sliders are under the software keyboard — December10 (artist-visible; not fixed)
+Found by the landscape UI suite (`DraftDragLiveUITests`, `TextSessionUITests`): on a 1080x810 iPad the soft keyboard is the
+lower half of the screen (top at host row ~0.50) and the docked Text card (rows 0.30-0.62) is not lifted over it, so while
+words are being written the Size slider (row ~0.55) is under the keys. The artist can put the keyboard away with its own key
+and drag the slider, but typing and restyling are one act in portrait and two in landscape. Next (needs a
+ruling): lift the card over the keyboard while it is up, or compact the card to Size only.
+`DraftDragLiveUITests.testTheSizeSliderAndABox…` and `TextSessionUITests.testThePanelStaysUp…` are portrait by premise for it.
+**Harness trap found with it:** tapping the keyboard's own "Hide keyboard" in a test leaves the simulator serving every later
+test a keyboard that is in the accessibility tree and not on the glass (its keys report hit point -1,-1) until `simctl erase`.
 
 ## Tool: `tools/playcheck.sh` boots its simulator before `SIMLOCK_TIMING` waits — Dec 9
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then

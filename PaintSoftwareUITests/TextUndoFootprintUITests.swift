@@ -196,7 +196,7 @@ final class TextUndoFootprintUITests: PaintUITestCase {
     /// How many pixels in `region` — in screen points — are not paper-white.
     private func inkPixels(in region: CGRect) -> Int {
         let shot = XCUIScreen.main.screenshot().image
-        guard let cgImage = shot.cgImage else { return 0 }
+        guard let cgImage = shot.uprightCGImage else { return 0 }
         let width = cgImage.width, height = cgImage.height
         let scale = CGFloat(width) / shot.size.width
         let bytesPerRow = width * 4

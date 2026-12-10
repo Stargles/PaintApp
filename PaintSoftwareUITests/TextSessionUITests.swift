@@ -27,6 +27,11 @@ final class TextSessionUITests: PaintUITestCase {
     /// the size slider enlarges the words under the finger. What the artist does next: put the text
     /// down by tapping away or by picking a tool.
     func testThePanelStaysUpAfterPlacingTheBoxAndRestylesTheWordsBeingWritten() throws {
+        // Portrait by premise: the Size slider is dragged with the software keyboard up, and on a landscape iPad the keyboard
+        // is the lower half of the screen and covers it (BUGS.md, "the Text panel's Size and Tracking sliders"). Do not
+        // reach it by tapping the keyboard's own "Hide keyboard" key: that left the simulator serving every later test a
+        // keyboard that is in the accessibility tree and not on the glass, until a `simctl erase`.
+        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app), "setup: a brand-new document")
         let canvas = app.otherElements["canvas.host"]

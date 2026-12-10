@@ -46,7 +46,11 @@ final class AnimatedDistortUITests: PaintUITestCase {
         // Columns read: the whole width on a portrait iPad (where the paper fills it), the paper alone on a
         // landscape one — beside it is the black surround, which a dark-pixel probe reads as ink on every row.
         let window = XCUIApplication().windows.firstMatch.frame
-        let (colLo, colSpan) = window.width > window.height ? (0.18, 0.70) : (0.05, 0.90)
+        let landscape = window.width > window.height
+        let (colLo, colSpan) = landscape ? (0.18, 0.70) : (0.05, 0.90)
+        // …and rows: the toolbar's lower edge (to ~0.07) and the timeline (from ~0.63) are anti-aliased dark rows too,
+        // which would join the lines' clusters.
+        let (y0, y1) = landscape ? (max(y0, 0.09), min(y1, 0.55)) : (y0, y1)
         var rows: [(y: Double, left: Double, width: Double)] = []
         for i in 0...rowSteps {
             let y = y0 + (y1 - y0) * Double(i) / Double(rowSteps)

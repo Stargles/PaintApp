@@ -29,7 +29,9 @@ final class EditSelectedObjectUITests: PaintUITestCase {
         XCTAssertTrue(addText.waitForExistence(timeout: 5))
         addText.tap()
         XCTAssertTrue(app.buttons["textPanel.fontButton"].waitForExistence(timeout: 5), "PREMISE: the text panel is up")
-        let origin = CGVector(dx: 0.55, dy: 0.30)
+        // High, like `wordsOffset`: the Text card tops out at ~0.30 of the host on a landscape iPad, and a box lower than
+        // that is panned out of the way while it is edited, which moves the words under the measuring window.
+        let origin = CGVector(dx: 0.55, dy: 0.16)
         // The box's top-left is the point that was tapped (`beginTextSession(at:)`), which is what lets
         // step 5 aim at the box's edge without reading the box.
         let boxTopLeft = CGPoint(x: host.minX + origin.dx * host.width, y: host.minY + origin.dy * host.height)
@@ -50,8 +52,8 @@ final class EditSelectedObjectUITests: PaintUITestCase {
         // **Above the text panel's top edge (0.336 of the host), and below the black margin over the
         // paper (0.14)**: the panel is a dark card and a dark pixel is "ink" to the probe, so a window
         // that reached it would measure the card.
-        let words = CGRect(x: host.minX + 0.45 * host.width, y: host.minY + 0.18 * host.height,
-                           width: 0.42 * host.width, height: 0.22 * host.height)
+        let words = CGRect(x: host.minX + 0.45 * host.width, y: host.minY + 0.145 * host.height,
+                           width: 0.42 * host.width, height: 0.145 * host.height)
         let before = try inkReading(canvas, in: words)
         XCTAssertGreaterThan(before.ink, 40, "PREMISE: the words are on the canvas")
         attachScreenshot(app, "words-placed")

@@ -1893,18 +1893,6 @@ class PaintUITestCase: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
-    /// Puts the software keyboard away with its own "hide" key, when it is up. In landscape the keyboard is half the
-    /// screen and covers the lower half of the docked Text panel — its Size slider included — so a finger-drag on
-    /// that slider has to start from a clear panel. The box stays open: only the keyboard goes.
-    func hideTheKeyboardIfUp(_ app: XCUIApplication) {
-        let keyboard = app.keyboards.firstMatch
-        guard keyboard.exists else { return }
-        let hide = keyboard.buttons["Hide keyboard"]
-        if hide.exists { hide.tap() }
-        _ = keyboard.waitForNonExistence(timeout: 5)
-        Thread.sleep(forTimeInterval: 0.6)
-    }
-
     // MARK: - Writing words
 
     /// **Where the first words go, and why it is high.** The docked Text panel and the keyboard cover the
@@ -1915,8 +1903,9 @@ class PaintUITestCase: XCTestCase {
 
     /// The high words window within the supplied rectangle, in that rectangle's coordinate units.
     func wordsWindow(in host: CGRect) -> CGRect {
+        // To 0.87 of the host in landscape, where the paper ends at ~0.89 and the black beyond it reads as ink.
         CGRect(x: host.minX + 0.45 * host.width, y: host.minY + 0.145 * host.height,
-               width: 0.42 * host.width, height: 0.09 * host.height)
+               width: (host.width > host.height ? 0.42 : 0.54) * host.width, height: 0.09 * host.height)
     }
 
     /// Add → Add Text, a tap at the supplied host offset (default `wordsOffset`) and `string` typed

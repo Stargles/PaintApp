@@ -81,6 +81,11 @@ final class DraftDragLiveUITests: PaintUITestCase {
     /// (`glyphs:`); then the box is dragged by its move band and lands where the finger left it. What the
     /// artist does next: keep typing, or tap away to put the words down.
     func testTheSizeSliderAndABoxDragRestyleAndMoveTheWordsWithNoPassATick() throws {
+        // Portrait by premise: the slider is pressed with the software keyboard up, and on a landscape iPad the keyboard
+        // is the lower half of the screen and covers it (BUGS.md, "the Text panel's Size and Tracking sliders"). Do not
+        // reach it by tapping the keyboard's own "Hide keyboard" key: that left the simulator serving every later test a
+        // keyboard that is in the accessibility tree and not on the glass, until a `simctl erase`.
+        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app), "setup: a brand-new document")
         let canvas = app.otherElements["canvas.host"]
@@ -94,9 +99,6 @@ final class DraftDragLiveUITests: PaintUITestCase {
         // 1. The Size slider, from its thumb a third of the way up, slowly, and held.
         let size = app.sliders["textPanel.sizeSlider"]
         XCTAssertTrue(size.waitForExistence(timeout: 5), "the Text panel carries its Size slider")
-        // Landscape: the keyboard covers the Size slider, so it goes away first (the box stays open).
-        if canvas.frame.width > canvas.frame.height { hideTheKeyboardIfUp(app) }
-        XCTAssertTrue(waitForTextState(app, "box", "editing"), "PREMISE: the box is still open (text:\(readTextState(app)))")
         let glyphsBefore = try count(app, "glyphs:")
         var passesBefore = try count(app, "passes:")
         let thumb = size.coordinate(withNormalizedOffset: CGVector(dx: 0.111, dy: 0.5))

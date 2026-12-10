@@ -73,7 +73,8 @@ final class ImageMoveBoxUITests: PaintUITestCase {
         numbers.lifetime = .keepAlways
         add(numbers)
 
-        XCTAssertGreaterThan(picture.width / picture.height, 3.5,
+        // In points: the host's units are a different length across and down, and 4:1 reads as 3.1 in them on a landscape iPad.
+        XCTAssertGreaterThan((picture.width * canvas.frame.width) / (picture.height * canvas.frame.height), 3.5,
                              "setup: the seeded picture is 4:1 and is drawn that shape")
         let tolerance = 0.005
         XCTAssertEqual(box.minX, picture.minX, accuracy: tolerance, "left edge: box \(box) picture \(picture)")

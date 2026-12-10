@@ -522,19 +522,22 @@ final class LayerFolderAndMaskMenuUITests: PaintUITestCase {
             // kind of near-miss that returns a plausible number about the wrong thing. The run has
             // to be long because the ink itself splits the paper into two of them, so "longest run"
             // is not usable either: which side of the ink wins changes as the ink travels.
-            var paperLeft: Int?, runStart = 0, run = 0
+            var paperLeft: Int?, paperRight = w, runStart = 0, run = 0
             for x in 0..<w {
                 if luma(x) > 700 {
                     if run == 0 { runStart = x }
                     run += 1
                     if run > w / 16, paperLeft == nil { paperLeft = runStart }
+                    if run > w / 16 { paperRight = x + 1 }
                 } else {
                     run = 0
                 }
             }
             guard let left = paperLeft else { return nil }
+            // To the paper's right edge (the last substantial white run's end), not the screenshot's: on a landscape
+            // iPad the black beside the paper is as wide as a third of it, and it is "dark" to the sum below.
             var sum = 0.0, weight = 0.0
-            for x in left..<w where luma(x) < 200 { sum += Double(x); weight += 1 }
+            for x in left..<paperRight where luma(x) < 200 { sum += Double(x); weight += 1 }
             guard weight > 0 else { return nil }
             return ((sum / weight - Double(left)) / Double(w), left, w)
         }

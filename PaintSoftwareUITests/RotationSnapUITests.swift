@@ -307,9 +307,16 @@ final class RotationSnapUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "raster-before-the-turn")
         XCTAssertEqual(readField(app, "readout:"), "none", "no knob held, nothing read out")
 
-        let target = knobAt(11)
-        let snapped = try dragKnob(app, canvas, at: knob, by: CGVector(dx: target.x - knob.x, dy: target.y - knob.y),
-                                   holding: CGVector(dx: 0.20, dy: 0.60))
+        // A free turn first, as `assertTheKnobSnapsOnlyWithAFinger` does for the other pieces: the box's first touch
+        // after the lift is the one that takes the knob, and the finger joins the second.
+        let first = knobAt(7)
+        let firstRead = try dragKnob(app, canvas, at: knob, by: CGVector(dx: first.x - knob.x, dy: first.y - knob.y),
+                                     holding: nil)
+        let firstDegrees = try XCTUnwrap(degrees(of: firstRead), "the pill reads a number: \(firstRead)")
+        let grabbed = try XCTUnwrap(blueKnob(in: canvas, near: knobAt(firstDegrees)), "the knob turned with the piece")
+        let target = knobAt(firstDegrees + 11)
+        let snapped = try dragKnob(app, canvas, at: grabbed, by: CGVector(dx: target.x - grabbed.x, dy: target.y - grabbed.y),
+                                   holding: CGVector(dx: 0.20, dy: host.width > host.height ? 0.30 : 0.60))   // landscape: row 0.60 is the Move bar
         attachScreenshot(XCUIScreen.main, "raster-after-the-snapped-turn")
         let snappedDegrees = try XCTUnwrap(degrees(of: snapped), "the pill reads a number: \(snapped) (\(canvas.label))")
         assertOnTheGrid(snappedDegrees, "with a finger beside the knob")
@@ -406,6 +413,10 @@ final class RotationSnapUITests: PaintUITestCase {
     /// finger rests on is paper rather than the black beside the square.
     private static let wideDocument = CGSize(width: 2048, height: 1024)
 
+    /// How far along the line the "not along the pen's own angle" probes sit. The two angles are 4° apart, which at 0.6 of
+    /// the line is ~10 pt: inside the stroke's own half-width (~6 pt) plus the probe's 5 pt side step. At 0.9 it is ~15 pt.
+    private static let farAlong: CGFloat = 0.9
+
     private func seededLineEnds(_ canvas: XCUIElement) -> (start: CGPoint, end: CGPoint) {
         let paper = paperRect(in: canvas, canvasSize: Self.wideDocument)
         let host = canvas.frame.size
@@ -429,12 +440,12 @@ final class RotationSnapUITests: PaintUITestCase {
     /// `bearing` degrees ends, `length` out — read just beside the line's centre, where the shape's blue
     /// guide outline is drawn over the ink and is not dark.
     private func inked(_ probe: (Double, Double) -> Bool, _ canvas: XCUIElement, pivot: CGPoint, length: CGFloat,
-                       bearing: Double, fraction: CGFloat) -> Bool {
+                       bearing: Double, fraction: CGFloat, side: Double = 5) -> Bool {
         let host = canvas.frame.size
         let radians = bearing * .pi / 180
         let along = CGPoint(x: pivot.x + length * fraction * CGFloat(cos(radians)),
                             y: pivot.y + length * fraction * CGFloat(sin(radians)))
-        return [-5.0, 5.0].contains { side in
+        return [-side, side].contains { side in
             let at = CGPoint(x: along.x - CGFloat(sin(radians) * side), y: along.y + CGFloat(cos(radians) * side))
             return probe(Double(at.x / host.width), Double(at.y / host.height))
         }
@@ -470,7 +481,7 @@ final class RotationSnapUITests: PaintUITestCase {
         let probe = try settledProbe(canvas, window: CGRect(x: 0.0, y: 0.0, width: 1, height: 1))
         XCTAssertTrue(inked(probe, canvas, pivot: ends.end, length: length, bearing: 75, fraction: 0.6),
                       "the line on the glass lies along 75°")
-        XCTAssertFalse(inked(probe, canvas, pivot: ends.end, length: length, bearing: 79, fraction: 0.6),
+        XCTAssertFalse(inked(probe, canvas, pivot: ends.end, length: length, bearing: 79, fraction: Self.farAlong),
                        "…and not along the pen's own 79°")
         // The finger that rested at `aside` is a hold (TODO (168)): with fingers painting it left no dab.
         XCTAssertFalse(inkNear(aside, probe), "…and the finger that rested at \(aside) left no dab where it lifted")
@@ -485,7 +496,7 @@ final class RotationSnapUITests: PaintUITestCase {
         let afterFree = try settledProbe(canvas, window: CGRect(x: 0.0, y: 0.0, width: 1, height: 1))
         XCTAssertTrue(inked(afterFree, canvas, pivot: ends.end, length: length, bearing: freeDegrees, fraction: 0.6),
                       "the line on the glass lies along the pen's own angle")
-        XCTAssertFalse(inked(afterFree, canvas, pivot: ends.end, length: length, bearing: 75, fraction: 0.6),
+        XCTAssertFalse(inked(afterFree, canvas, pivot: ends.end, length: length, bearing: 75, fraction: Self.farAlong),
                        "…and has left the grid angle")
     }
 
@@ -518,7 +529,7 @@ final class RotationSnapUITests: PaintUITestCase {
         let probe = try settledProbe(canvas, window: CGRect(x: 0.0, y: 0.0, width: 1, height: 1))
         XCTAssertTrue(inked(probe, canvas, pivot: ends.start, length: length, bearing: -105, fraction: 0.6),
                       "the line on the glass lies along −105° about the start")
-        XCTAssertFalse(inked(probe, canvas, pivot: ends.start, length: length, bearing: -101, fraction: 0.6),
+        XCTAssertFalse(inked(probe, canvas, pivot: ends.start, length: length, bearing: -101, fraction: 0.8, side: 3),
                        "…and not along the pen's own −101°")
     }
 
