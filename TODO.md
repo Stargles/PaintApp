@@ -42,6 +42,16 @@ build and the pre-scheduler base, pictures compared).
   iPad (a split — full UI suite and fast tiers on the Mac — needs his explicit yes, asked Dec 9 ~2:50 am), while feature work resumes now — the 16k canvas (VIEWPORT_RENDER V3, then V5) first,
   the O(k) memory audit (item 10) beside it — and scales up when the weekly usage resets (Wed Dec 9, 4 pm): A5, F6,
   reorder, interpolation. Each regression he finds becomes a FirstFive/playcheck step with its fix.
+- **Nothing PaintSoftware outside the repo and ~/PaintWork (owner, Dec 10 ~1 am):** *"if for some reason there is
+  paintsoftware stuff OUTSIDE of the paintsoftware directory … that is a big problem. Exception is paintwork which is a
+  separate folder in which junk gets piled up."* Step 1 done (8029ff04): the orchestrator tools are `tools/orchestrator/`,
+  their hooks in the repo's `.claude/settings.json`, their state in `~/PaintWork/.state`; old build logs deleted. **Step 2,
+  after the ship installs (it uses these paths):** the deploy checkout `~/PaintApp` (706 MB, `.env` PROJECT_DIR; Xcode
+  cannot read the Desktop) → `~/PaintWork/PaintApp-deploy`; the resign agent's pinned scripts, state and logs
+  (`~/.config/paintapp/bin`, `resign_*`, logs) → `~/PaintWork/resign/`, its plist re-pointed, `--dry-run` green; tools
+  and docs (install-ipad.sh, ipad-test.sh, ab-ipad.sh, resign/*, DEVICE.md, RESIGN.md) follow. Stays outside by
+  necessity: the signing secret `~/.config/paintapp/.env` (never in git, never in a junk folder), the launchd plist
+  (macOS reads only `~/Library/LaunchAgents`), Xcode's simulators, /tmp locks (cleared at reboot), Claude's own memory.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
   3-4 agents working at once with little to no overload … I think that all the simulations and tests may need an overhaul …
   more than a thousand, each project makes hundreds of tests … serious bloatware in the simulators and tests, and all this
