@@ -388,7 +388,7 @@ final class LiquifyGrabLogicTests: XCTestCase {
         selection.addLine(to: CGPoint(x: 330, y: 330)); selection.addLine(to: CGPoint(x: 90, y: 330)); selection.closeSubpath()
         func inside(_ p: CGPoint) -> Bool { selection.contains(p, using: VectorCanvas.lassoFillRule) }
         let source = drawing()
-        for mode in LiquifyMode.allCases where OracleSweep.includes(debug: mode == .push || mode == .twirl) {
+        for mode in LiquifyMode.allCases where OracleSweep.includes(debug: mode == .twirl) {
             // Drags straight through the edge, out of the selection and back.
             let points = mode == .push ? (0...100).map { CGPoint(x: 200 + CGFloat($0) * 0.5, y: 200 - CGFloat($0) * 1.6) }
                 : [CGPoint(x: 210, y: 112), CGPoint(x: 214, y: 114)]
