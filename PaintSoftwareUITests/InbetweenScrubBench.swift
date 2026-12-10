@@ -60,61 +60,82 @@ final class InbetweenScrubBench: XCTestCase {
 
     func testGenerateAndScrubAt8_100_1000Strokes() throws {
         for count in [8, 100, 1000, 8, 100, 1000] {
-            let manager = CanvasManager()
-            manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
-            manager.canvasSize = Self.canvas
-            manager.streamCoordinator.startsClients = false
-            manager.addVectorLayer()
-            let layer = manager.currentLayerIndex
-            let cels = (0..<3).map { i in
-                Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: Self.canvas),
-                    vector: .empty(size: Self.canvas))
-            }
-            manager.layers[layer].cels = cels
             let (a, c) = keys(count)
-            for s in a { cels[0].vector?.addStroke(s) }
-            for s in c { cels[2].vector?.addStroke(s) }
-            manager.enterInterpolateMode()
-            for cel in [cels[0], cels[2]] {
-                manager.toggleInterpolationReference(celID: cel.id, inLayer: manager.layers[layer].id)
-            }
-
-            // Generate: the press (main), then until the span lands.
-            let pressed = now()
-            XCTAssertNil(manager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1))
-            let pressMain = now() - pressed
-            let deadline = Date().addingTimeInterval(120)
-            while manager.inbetweens.isBuilding && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.0005)) }
-            let generate = now() - pressed
-            XCTAssertFalse(manager.inbetweens.isBuilding, "the span landed")
-
-            // The engine's own build, the same keys, nothing else.
-            let built = now()
-            let span = InbetweenSpan(keyA: a.map { .stroke($0) }, keyC: c.map { .stroke($0) })
-            let engineBuild = now() - built
-
-            // Scrub: twenty ticks across the span.
-            var mint: [Double] = [], render: [Double] = [], ink: [Double] = []
-            let cel = manager.layers[layer].cels[1]
-            for step in 0..<20 {
-                let t = 0.025 + 0.95 * CGFloat(step) / 19
-                let m0 = now()
-                let content = try XCTUnwrap(manager.derivedCelContent(for: cel, atFrame: cel.startFrame, overridingT: t))
-                mint.append(now() - m0)
-                XCTAssertFalse(content.isProvisional)
-                let r0 = now()
-                XCTAssertNotNil(content.render(.preview))
-                render.append(now() - r0)
-                let i0 = now()
-                _ = span.ink(at: t)
-                ink.append(now() - i0)
-            }
-            let points = (a + c).reduce(0) { $0 + $1.samples.count }
-            print(String(format: "INBETWEEN | strokes %4d/key | points %6d | generate %8.1f ms (press on main %6.2f) | engine build %8.1f ms | scrub step: mint on main %6.3f ms, render off main %7.1f ms, engine frame %6.2f ms (medians of 20)",
-                         count, points, generate, pressMain, engineBuild, median(mint), median(render), median(ink)))
+            try measure(a, c, label: String(format: "strokes %4d/key", count))
         }
     }
 
+    /// The same on the owner's own keys (TODO 40, Dec 9: recordings 191748 and 191913, and his head turn),
+    /// one black stroke each as he drew it; each scene twice, read the second.
+    func testGenerateAndScrubOnTheOwnersKeys() throws {
+        for scene in InbetweenBenchScenes.ownerNames + InbetweenBenchScenes.ownerNames {
+            let keys = try XCTUnwrap(InbetweenBenchScenes.ownerKeys(scene))
+            func strokes(_ key: [[CGPoint]]) -> [VectorStroke] {
+                key.map { points in
+                    VectorStroke(id: UUID(), brush: TestBrushes.hardRound, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1),
+                                 size: 2, opacity: 1,
+                                 samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) }, channels: .pressureOnly))
+                }
+            }
+            try measure(strokes(keys[0]), strokes(keys[1]), label: scene)
+        }
+    }
+
+    /// Generate through `CanvasManager` until the span lands, the engine's own build, and twenty scrub ticks
+    /// across the span (mint on main, render off main, the engine's frame), printed as one `INBETWEEN |` line.
+    private func measure(_ a: [VectorStroke], _ c: [VectorStroke], label: String) throws {
+        let manager = CanvasManager()
+        manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
+        manager.canvasSize = Self.canvas
+        manager.streamCoordinator.startsClients = false
+        manager.addVectorLayer()
+        let layer = manager.currentLayerIndex
+        let cels = (0..<3).map { i in
+            Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: Self.canvas),
+                vector: .empty(size: Self.canvas))
+        }
+        manager.layers[layer].cels = cels
+        for s in a { cels[0].vector?.addStroke(s) }
+        for s in c { cels[2].vector?.addStroke(s) }
+        manager.enterInterpolateMode()
+        for cel in [cels[0], cels[2]] {
+            manager.toggleInterpolationReference(celID: cel.id, inLayer: manager.layers[layer].id)
+        }
+
+        // Generate: the press (main), then until the span lands.
+        let pressed = now()
+        XCTAssertNil(manager.interpolate(mode: .generate, layerIndex: layer, celIndex: 1))
+        let pressMain = now() - pressed
+        let deadline = Date().addingTimeInterval(120)
+        while manager.inbetweens.isBuilding && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.0005)) }
+        let generate = now() - pressed
+        XCTAssertFalse(manager.inbetweens.isBuilding, "the span landed")
+
+        // The engine's own build, the same keys, nothing else.
+        let built = now()
+        let span = InbetweenSpan(keyA: a.map { .stroke($0) }, keyC: c.map { .stroke($0) })
+        let engineBuild = now() - built
+
+        // Scrub: twenty ticks across the span.
+        var mint: [Double] = [], render: [Double] = [], ink: [Double] = []
+        let cel = manager.layers[layer].cels[1]
+        for step in 0..<20 {
+            let t = 0.025 + 0.95 * CGFloat(step) / 19
+            let m0 = now()
+            let content = try XCTUnwrap(manager.derivedCelContent(for: cel, atFrame: cel.startFrame, overridingT: t))
+            mint.append(now() - m0)
+            XCTAssertFalse(content.isProvisional)
+            let r0 = now()
+            XCTAssertNotNil(content.render(.preview))
+            render.append(now() - r0)
+            let i0 = now()
+            _ = span.ink(at: t)
+            ink.append(now() - i0)
+        }
+        let points = (a + c).reduce(0) { $0 + $1.samples.count }
+        print(String(format: "INBETWEEN | %@ | points %6d | generate %8.1f ms (press on main %6.2f) | engine build %8.1f ms | scrub step: mint on main %6.3f ms, render off main %7.1f ms, engine frame %6.2f ms (medians of 20)",
+                     label, points, generate, pressMain, engineBuild, median(mint), median(render), median(ink)))
+    }
 
     /// **What a guide costs (TODO 40 step 6, §12 R4), on the bench scenes**: the ball with its hand-drawn
     /// arc; every other scene (`InbetweenBenchScenes.names`) with an arc from key A's middle to key C's,
