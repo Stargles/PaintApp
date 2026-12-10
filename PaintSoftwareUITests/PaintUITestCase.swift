@@ -1182,6 +1182,18 @@ class PaintUITestCase: XCTestCase {
         let layersButton = app.buttons["toolbar.layersButton"]
         XCTAssertTrue(layersButton.waitForExistence(timeout: 5))
         layersButton.tap()
+        // The rail slides in from the right: a tap on its first row while it is still moving is lost (BUGS.md, "StreamLive: a
+        // layer-row tap is lost"), most under a loaded Mac. Return once the row has stopped.
+        let row = app.staticTexts["layerPanel.row.0"]
+        if row.waitForExistence(timeout: 2) {
+            var last = row.frame
+            for _ in 0..<20 {
+                Thread.sleep(forTimeInterval: 0.15)
+                let now = row.frame
+                if now == last { break }
+                last = now
+            }
+        }
     }
 
     /// Shuts the layer rail, and the options panel hanging off it, leaving the canvas clear.

@@ -15,9 +15,18 @@ final class SceneRecordingUITests: PaintUITestCase {
     private func savedRecording(since date: Date) -> [[String: Any]]? {
         let environment = ProcessInfo.processInfo.environment
         guard let home = environment["SIMULATOR_HOST_HOME"], let udid = environment["SIMULATOR_UDID"] else { return nil }
-        let containers = URL(fileURLWithPath: home)
-            .appendingPathComponent("Library/Developer/CoreSimulator/Devices/\(udid)/data/Containers/Data/Application")
-        let found = ((try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil)) ?? [])
+        // The device's own data folder, wherever this runner's device lives: a parallel clone is under XCTestDevices, not
+        // CoreSimulator/Devices (the full suite runs on clones), but the runner's own home is inside it either way.
+        var dataRoots = ["Library/Developer/CoreSimulator/Devices/\(udid)/data"].map {
+            URL(fileURLWithPath: home).appendingPathComponent($0)
+        }
+        if let range = NSHomeDirectory().range(of: "/data/Containers/") {
+            dataRoots.append(URL(fileURLWithPath: String(NSHomeDirectory()[..<range.lowerBound]) + "/data"))
+        }
+        let found = dataRoots.flatMap { root -> [URL] in
+            let containers = root.appendingPathComponent("Containers/Data/Application")
+            return (try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil)) ?? []
+        }
             .flatMap { container -> [URL] in
                 let folder = container.appendingPathComponent("Documents/Recordings")
                 return ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
