@@ -6,6 +6,14 @@ Each entry: symptom, evidence, cause if known, next step. The last section keeps
 comments still cite.
 
 
+## Landscape: with an effect bar up, the Onion Skin panel's lower controls are under the bar's card — December10 (blocks the ship; not fixed)
+Found by the landscape UI suite (ship bar, `PAINT_TEST_ORIENTATION`): `LayerPanelControlsUITests.testAnEffectBarOnANarrowWindowLeavesTheTimelinesMenusAboveIt`
+red at 1080×810 — `onionPanel.resolutionPicker` is under `bottomDock.card`, a touch lands on the card (screen: the run's mp4,
+~/PaintWork/ship-shipfix-triage/landscape-run2). Cause: `DrawingView` lifts the whole dock (`.zIndex(dockStandsAboveRail ? 1 : 0)`)
+when `BottomDock.standsAbove` sees the card meet the rail or its options panel — in landscape the effect card does — and that
+one lift also puts the card above the timeline's anchored menus, which hang upward over the canvas and must stay above it
+(`52dc221`). Fix shape: order the timeline's menus above the dock always; the lift orders the dock against the rail only.
+
 ## Tool: `tools/playcheck.sh` boots its simulator before `SIMLOCK_TIMING` waits — Dec 9
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then
 loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). **Fixed:** the reaper counts a simulator
