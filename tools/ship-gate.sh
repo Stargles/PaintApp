@@ -90,7 +90,7 @@ def static_count(pattern):
     count = 0
     for name in names:
         if name.endswith(".swift") and re.search(pattern, os.path.basename(name)):
-            count += len(re.findall(r"^\s*(?:override\s+)?func\s+test[A-Za-z0-9_]*\(", at_sha(name) or "", re.M))
+            count += len(re.findall(r"^\s*(?:@\w+\s+)*(?:override\s+)?func\s+test[A-Za-z0-9_]*\(", at_sha(name) or "", re.M))
     return count
 
 def meta(name):

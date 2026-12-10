@@ -51,7 +51,7 @@ if [ "$MODE" = fast ]; then
 else
     ARGS+=(-only-testing:PaintSoftwareUITests)
 fi
-STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
+STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
 if [ "$MODE" = full ]; then
     for s in $(grep -vE '^[[:space:]]*(#|$)' "$TREE/tools/ship-skips.txt" | awk '{print $1}'); do
         ARGS+=("-skip-testing:PaintSoftwareUITests/$s"); STATIC=$((STATIC - 1))
