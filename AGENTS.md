@@ -70,7 +70,7 @@ own branch, so `main`'s HANDOFF.md can be behind.
   verification with clear acceptance criteria. Root coordinates the shared native lane, reviews
   results and makes integration/release decisions without pulling routine test detail into its context.
 - **Every orchestrator mistake gets a hard counter (owner, 2026-12-07: *"Every time you make a mistake, you must build a
-  hard counter for it"*)**: a hook, lock or script that refuses or flags the mistake. A memory or a note is not a counter. Current ones: `.claude/hooks/worker-capacity-guard.sh`, `~/.claude/paintapp-orchestrator/orchestrator-counters.py` (usage pace, worker ledger, no machine housekeeping by message, cache accounting before a pause, no fingerprint asks), `tools/sim-reaper.sh`, `~/.claude/paintapp-orchestrator/pm-watch.py` (overload and cache-lapse alerts), `worker-stop-gate.py` (a worker may not end its turn while its background runs go: it waits in the foreground with `worker-wait.sh`, so the orchestrator gets a note only with a result — owner, Dec 9).
+  hard counter for it"*)**: a hook, lock or script that refuses or flags the mistake. A memory or a note is not a counter. Current ones: `.claude/hooks/worker-capacity-guard.sh`, `~/.claude/paintapp-orchestrator/orchestrator-counters.py` (usage pace, worker ledger, no machine housekeeping by message, cache accounting before a pause, no fingerprint asks), `tools/sim-reaper.sh`, `~/.claude/paintapp-orchestrator/pm-watch.py` (overload and cache-lapse alerts), `owner-file-ask-gate.py` (never ask him for files or steps a recording failed to carry — fix the recorder), `worker-stop-gate.py` (a worker may not end its turn while its background runs go: it waits in the foreground with `worker-wait.sh`, so the orchestrator gets a note only with a result — owner, Dec 9).
 - **Keep the project and the machine lean (2026-11-17):** delete, never archive — CLAUDE.md, "Keep storage lean".
 - **Keep going until you genuinely need him or the queue is done (owner, 2026-11-16, restated
   2026-11-18).** After a merge or install, start the next TODO item in the same turn. Asking "start the
@@ -117,8 +117,8 @@ own branch, so `main`'s HANDOFF.md can be behind.
   or stop and ask if it needs a ruling.
 - **No fix without the failure (owner, 2026-12-03: *"agents hallucinated a problem to fix without fixing my problem and
   just ended up bolting bloat"*).** A fix for something the owner saw ships only once a test reproduces his failure (red
-  before, green after). If it cannot be reproduced, change no product code: report what was ruled out and what is needed
-  (his file, a recording, steps), and record it in BUGS.md. An inferred cause is never a licence to add code.
+  before, green after). If it cannot be reproduced, change no product code: report what was ruled out and what the
+  recorder must capture to rebuild it (never his files or steps), and record it in BUGS.md. An inferred cause is never a licence to add code.
 
 ## The bar for done
 

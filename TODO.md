@@ -187,7 +187,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **Owner, Dec 9 ~7:30 pm (iPad recordings, installed d2adfd87):** *"recorded some problems with interpolation on my ipad,
    especially near the middle of the scrub. The last two recordings are the hardest, and are realistic applications of
    animation cases. They fail hard. Focus on those."* → worker: pull the newest recordings, reproduce each as a test (red),
-   fix at the root, the last two first. *"liquify is not available on in-betweens and neither is the puppet warp. Important
+   fix at the root, the last two first. **The recordings held no stroke geometry (keys drawn before recording): a recorder failure (owner: *"the
+   recorder failing to accurately recreate what I did is a recorder failure, not a problem on my end"*).** First deliverable:
+   every recording carries the whole document at its start plus each edit, so it rebuilds the exact scene; a logic test
+   rebuilds a recorded session and asserts it equals the live document stroke for stroke. *"liquify is not available on in-betweens and neither is the puppet warp. Important
    in case I want to adjust the in between a bit."* → the warp-an-in-between step above is now wanted, not later (after the
    recordings' fixes). *"path tool icon disappears when not on the interpolated frame. When the path tool is selected, the
    blue icon on the top bar of whatever tool you have is supposed to disappear as the path tool is just another tool."* →
