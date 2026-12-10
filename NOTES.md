@@ -11,10 +11,14 @@ push, report to the orchestrator (never merge).
 - Branch tmp/dec9-v5 rebased on origin/main b202b1ba (V3 merged), pushed. Worktree ~/PaintWork/PaintApp-dec9-v5.
 - Fix commits: 6be3981d RasterTileHome; 6c452590 uninitialized copy + memcmp-row Tile.content; d186001a replaced tiles
   stored off the lift; ffb105d5 scheduler-path test; c0032c88 docs (VIEWPORT_RENDER V5 as built, TODO 32).
-- A/B main side: ~/PaintWork/PaintApp-dec9-base detached b202b1ba + uncommitted RasterLandingBench graft
-  (~/PaintWork/dec9-ab/graft/graft.diff); Release built in build/DerivedDataRelease. V5 Release built at d186001a (app
+- A/B main side: ~/PaintWork/PaintApp-dec9-base is ALREADY rebuilt at b202b1ba (not 52315f02) + uncommitted
+  RasterLandingBench graft (~/PaintWork/dec9-ab/graft/graft.diff); Release built in build/DerivedDataRelease. If main
+  gains app code past b202b1ba first: `git -C ~/PaintWork/PaintApp-dec9-base checkout -f --detach <new main sha>`, then
+  `git apply --3way ~/PaintWork/dec9-ab/graft/graft.diff` (pbxproj may conflict: keep both lines, check duplicate ids),
+  rebuild Release with `-destination "platform=iOS Simulator,id=$(cat ~/PaintWork/dec9-ab/udid)" ONLY_ACTIVE_ARCH=YES`. V5 Release built at d186001a (app
   code final). Own sim: UDID in ~/PaintWork/dec9-ab/udid (ab.sh/bench.sh read it).
-- RUNNING: ~/PaintWork/dec9-ab/ab.sh (RUNS="main1 v5_1 main2 v5_2", status ab.status; main1 done, v5_1 VOID — see 6;
+- PAUSED by the orchestrator (weekly pacing), NOTHING RUNNING; my ab.sh/after.sh were killed. Was running:
+  ~/PaintWork/dec9-ab/ab.sh (RUNS="main1 v5_1 main2 v5_2", status ab.status; main1 done, v5_1 VOID — see 6;
   main2 queued since 20:20 behind dec9-landscape's 3 h run) and ~/PaintWork/dec9-v5-evidence/after.sh (waits for ab DONE,
   re-runs v5_1, then LiquifyRasterUITests + MemoryBudgetLogicTests/testACanvasAllocatedAtADeadCanvasesAddressIsStillEvictable
   → regate.log / regate.xcresult). Read results: `python3 ~/PaintWork/dec9-ab/compare.py`.
@@ -48,6 +52,9 @@ push, report to the orchestrator (never merge).
 - Mutation logs: mut2.sh / mut2.status (M1b, M2b, M3, M4 red on the final code). quick.sh TAG=x <classes> = Debug build+run.
 
 ## 7. Next step
-Wait for after.sh to end, then: `python3 ~/PaintWork/dec9-ab/compare.py` (two-pair rule; RASTERLAND medians from logs),
+Run `~/PaintWork/dec9-v5-evidence/after.sh`-style, ONE run at a time on the own sim (create a new one if the UDID in
+~/PaintWork/dec9-ab/udid is gone; keep ab.sh pointed at it): `cd ~/PaintWork/dec9-ab && : > ab.status &&
+RUNS="main1 v5_1 main2 v5_2" ./ab.sh` (V5 Release must be rebuilt first if tmp/dec9-v5 app code changed after d186001a —
+it has not), THEN re-run LiquifyRasterUITests + the MemoryBudget test in Debug (after.sh's last command). Then: `python3 ~/PaintWork/dec9-ab/compare.py` (two-pair rule; RASTERLAND medians from logs),
 read regate.xcresult; write PERFORMANCE §47.1 (profile above + A/B table + idle), commit; delete NOTES.md, commit, push;
 delete build products (both trees' build/, sim `xcrun simctl delete $(cat ~/PaintWork/dec9-ab/udid)`), report.
