@@ -14,7 +14,7 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
 - **The orchestrator's batch on main** runs the Release fast tier, the touched areas' UI classes, playcheck and the
   timed sweep, once per batch of merges.
 - **The ship bar (owner, Dec 8; where each piece runs, Dec 9)** — before any new build installs, in Release, for the
-  exact sha: the full UI suite (on an iPad 9 simulator, `tools/sim-ship-test.sh`), playcheck, `FirstFiveMinutesUITests` (on the iPad) (his first five minutes on Test1's shape, every step's picture judged at
+  exact sha: the full UI suite (every class outside the fast tier — orientation cannot change a logic test — landscape, two clones, on an iPad 9 simulator, `tools/sim-ship-test.sh`), playcheck, `FirstFiveMinutesUITests` (on the iPad) (his first five minutes on Test1's shape, every step's picture judged at
   the pixels and timed, bounded so a hang fails), the **timed sweep** (`ToolLatencyUITests` every tool,
   `HideSceneUITests` every one-tap stack edit; A/B/A/B against 5e5bf15a, on the iPad) and the fast tier Debug and Release
   (on the simulator). Each run

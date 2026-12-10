@@ -8,9 +8,9 @@
 #   CONFIG=Release SHIP_EVIDENCE=fast-release tools/sim-ship-test.sh <udid> fast
 #
 # <udid> must be an iPad (9th generation) simulator — the owner's device class (docs/TESTING.md: the owner's
-# 1080×810 premises fail on the 13" one). `full` is every UI test less tools/ship-skips.txt (the tests that write
+# 1080×810 premises fail on the 13" one). `full` is every test outside the fast tier less tools/ship-skips.txt (the tests that write
 # Photos stay declared skips on every destination, so (a)'s count rule is one rule), in parallel clones as the scheme
-# carries; the simulator is shut down and erased first (its own device only — never `shutdown all`). `fast` is the
+# carries, two at a time; the simulator is shut down and erased first (its own device only — never `shutdown all`). `fast` is the
 # fast tier of docs/TESTING.md, serial. PAINT_TEST_ORIENTATION (landscape, the default — the owner's 1080×810 — or
 # portrait) is handed to the runner as TEST_RUNNER_PAINT_TEST_ORIENTATION; PaintUITestCase starts every UI test in it,
 # and the meta's destination names it (the gate requires landscape for `full`).
@@ -43,15 +43,21 @@ XCRESULT=$OUT/result.xcresult
 DEST="platform=iOS Simulator,id=$UDID"
 
 ARGS=()
-FILES=$(ls "$TREE"/PaintSoftwareUITests/*.swift)
+ALL=$(ls "$TREE"/PaintSoftwareUITests/*.swift)
+FAST=$(echo "$ALL" | grep -E "LogicTests\.swift$|CharacterizationTests\.swift$|/PerfBaselineTests\.swift$")
 if [ "$MODE" = fast ]; then
-    FILES=$(echo "$FILES" | grep -E "LogicTests\.swift$|CharacterizationTests\.swift$|/PerfBaselineTests\.swift$")
+    FILES=$FAST
     for f in $FILES; do ARGS+=("-only-testing:PaintSoftwareUITests/$(basename "$f" .swift)"); done
     ARGS+=(-parallel-testing-enabled NO)
 else
+    # The UI suite is every class outside the fast tier (orchestrator, Dec 9: orientation cannot change a logic test,
+    # and (e) runs those) — on two clones, so the Mac stays usable (four held 16 GB of swap for 2.5 h).
+    FILES=$(echo "$ALL" | grep -vxF "$FAST")
     ARGS+=(-only-testing:PaintSoftwareUITests)
+    for f in $FAST; do ARGS+=("-skip-testing:PaintSoftwareUITests/$(basename "$f" .swift)"); done
+    ARGS+=(-parallel-testing-worker-count 2)
 fi
-STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(")
+STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(\)")
 if [ "$MODE" = full ]; then
     for s in $(grep -vE '^[[:space:]]*(#|$)' "$TREE/tools/ship-skips.txt" | awk '{print $1}'); do
         ARGS+=("-skip-testing:PaintSoftwareUITests/$s"); STATIC=$((STATIC - 1))
