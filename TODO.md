@@ -203,6 +203,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    recordings' fixes). *"path tool icon disappears when not on the interpolated frame. When the path tool is selected, the
    blue icon on the top bar of whatever tool you have is supposed to disappear as the path tool is just another tool."* →
    Path stays visible on every frame, and selecting it is an ordinary tool selection (the previous tool loses its highlight).
+   **Owner, Dec 10 ~12:15 am, on `tmp/dec9-interp` 091c69c0's t 0.5 shots (ink lost 11–14 % → ≤ 4 %, stray 7.7 % → 0):**
+   *"The interpolation still needs work. Its producing a mangled in between image (look at the mouth or parts of the hair)
+   and it just looks very bad. It may need quite some heavy fixes or a new approach all together."* → the bar is what an
+   animator sees, not ink percentages: a fresh worker judges the engine against his two scenes by eye (mouth, hair), decides
+   heavy fix vs new approach (INTERPOLATION_V2 §12 rulings bind), and sends him rendered A/B images before merging. 091c69c0
+   is not merged.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
