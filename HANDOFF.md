@@ -10,7 +10,7 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 ## Orchestrator state — read first after a compaction (Dec 9, ~9:40 pm Toronto)
 
 **Start-up:** read AGENTS.md, this section, memory (pm_rules, pacing, release_gate, owner_authority, env_traps); run
-`get_usage` and `~/.claude/paintapp-orchestrator/orchestrator-counters.py ledger`; append your session id to
+`get_usage` and `tools/orchestrator/orchestrator-counters.py ledger`; append your session id to
 /tmp/paintapp-orchestrator-session; re-arm `alert-wait.sh` in the background (≤ 45 min). Machine counters:
 `worker-capacity-guard` (≤ 3 trees building/testing, sims ≤ slots, load, memory, disk), `tools/sim-reaper.sh`
 (`kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`), `pm-watch.py` (alerts; SIGKILLs simulator media analysis).

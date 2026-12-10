@@ -27,6 +27,85 @@
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/graphify-guard.sh read"
           }
         ]
+      },
+      {
+        "matcher": "Agent|mcp__ccd_session__start_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/worker-capacity-guard.sh",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|mcp__ccd_session__start_session|SendMessage|mcp__ccd_session_mgmt__send_message|AskUserQuestion|Bash|mcp__ccd_session_mgmt__archive_session|mcp__ccd_turn__wrap_up",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/orchestrator/orchestrator-counters.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__ccd_session_mgmt__get_usage|SendMessage|mcp__ccd_session_mgmt__send_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/orchestrator/orchestrator-counters.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null && python3 -c 'import json,sys; print(json.dumps({\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":sys.argv[1]}}))' \"After compaction, before anything else (owner, Dec 7): read AGENTS.md whole, HANDOFF.md 'Orchestrator state', and the memory files pm_rules, release_gate, owner_authority, env_traps; run get_usage and tools/orchestrator/orchestrator-counters.py ledger; re-arm tools/orchestrator/alert-wait.sh as a background Bash command (a compaction drops the old wait); on a CACHE alert, message that worker at once. On a TOUCHID alert, push its sentence to the owner at once (PushNotification) and say it in your reply (owner, Dec 9). Mistakes get hard counters, not memories.\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || exit 0; kill -0 $(cat /tmp/paintapp-sim-reaper.pid 2>/dev/null) 2>/dev/null || (nohup tools/sim-reaper.sh >/dev/null 2>&1 &); kill -0 $(cat /tmp/paintapp-pm-watch.pid 2>/dev/null) 2>/dev/null || (nohup tools/orchestrator/pm-watch.py >/dev/null 2>&1 &); exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/orchestrator/orchestrator-counters.py",
+            "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/orchestrator/worker-stop-gate.py",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/orchestrator/fingerprint-claim-gate.py",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/orchestrator/owner-file-ask-gate.py",
+            "timeout": 15
+          }
+        ]
       }
     ]
   },
