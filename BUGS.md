@@ -6,6 +6,15 @@ Each entry: symptom, evidence, cause if known, next step. The last section keeps
 comments still cite.
 
 
+## Landscape: the text box's rotate knob is under the top toolbar while words are typed — December10 (artist-visible; not fixed)
+With the keyboard up the Text card stands on it (host row ~0.17 on the 1080x810 iPad) and the follow pans the box above the card,
+so a one-line box at the default size sits at y ~80-125 and its knob (36 pt above the top edge) at ~45, under the toolbar
+(bottom 56). The words and the box's grips are in view; the knob is not. Not reachable by shrinking the text either (box +
+knob need ~65 pt, the strip has ~70 minus the follow's margin). The knob is back when the Text card is away (the toolbar's colour
+panel takes the dock) or the box is moved/edited without the keyboard. `RotationSnapUITests.testAFingerPressedBesideTheTextBoxKnob…`
+reaches it that way in landscape. Next (needs a ruling): a shorter Text card while the keyboard is up (Size and Tracking only,
+the other rows behind a "more"), or the knob drawn beside the box when its top is under the toolbar.
+
 ## Tool: `tools/playcheck.sh` boots its simulator before `SIMLOCK_TIMING` waits — Dec 9
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then
 loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). **Fixed:** the reaper counts a simulator

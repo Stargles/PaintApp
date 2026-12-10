@@ -349,6 +349,15 @@ final class RotationSnapUITests: PaintUITestCase {
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.20)).tap()
         XCTAssertTrue(waitForTextState(app, "editing"), "PREMISE: the tap puts a live box on screen (text:\(readTextState(app)))")
         Thread.sleep(forTimeInterval: 0.8)   // the host settles under the keyboard
+        if canvas.frame.width > canvas.frame.height {
+            // Landscape: the Text card stands on the keyboard and the box is panned up under the top toolbar's reach, so its
+            // knob (36 pt above it) is under the toolbar: BUGS.md. The toolbar's colour panel takes the dock from the card
+            // and the paper comes back down with the keyboard still up: the box is being written with its knob in view.
+            openColorPanel(app)
+            closeColorPanel(app)
+            XCTAssertTrue(waitForTextState(app, "editing"), "PREMISE: the box is still open (text:\(readTextState(app)))")
+            Thread.sleep(forTimeInterval: 0.8)
+        }
         attachScreenshot(XCUIScreen.main, "text-before-the-turns")
 
         try assertTheKnobSnapsOnlyWithAFinger(app, canvas, { self.greenKnob(in: canvas) },
