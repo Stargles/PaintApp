@@ -22,11 +22,14 @@ final class KeepStrokeWidthUITests: PaintUITestCase {
         let paper = paperRect(in: canvas)
         func at(_ dx: Double, _ dy: Double) -> CGVector { onHost(paper, dx, dy) }
         let lineRow = at(0.5, 0.30).dy, column = at(0.5, 0.30).dx
-        let searchWindow = CGRect(x: at(0.05, 0.05).dx, y: at(0.05, 0.05).dy,
+        // Between the top toolbar and the Move bar: on a landscape iPad the paper reaches under both, and the
+        // black of either reads as ink (the toolbar's row ~0.075, the bar's top at ~0.51 of the host).
+        let top = toolbarBottom(app, canvas) + 0.01, bottom = 0.49
+        let searchWindow = CGRect(x: at(0.05, 0.05).dx, y: top,
                                   width: at(0.95, 0).dx - at(0.05, 0).dx,
-                                  height: at(0, 0.55).dy - at(0, 0.05).dy)
+                                  height: bottom - top)
         func thickness(_ probe: (Double, Double) -> Bool) -> Double {
-            inkedHeight(probe, column: column, from: at(0, 0.05).dy, to: at(0, 0.55).dy)
+            inkedHeight(probe, column: column, from: top, to: bottom)
         }
         func length(_ probe: (Double, Double) -> Bool) -> Double {
             inkedWidth(probe, row: lineRow, from: at(0.02, 0).dx, to: at(0.98, 0).dx)

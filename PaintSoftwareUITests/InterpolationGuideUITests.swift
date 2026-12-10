@@ -18,6 +18,10 @@ import UIKit
 /// `TEST_RUNNER_` on the command line) when it is set.
 final class InterpolationGuideUITests: PaintUITestCase {
 
+    /// The paper row (a fraction of the paper's height) the ball is looked for from: below the top toolbar,
+    /// whose black ground reads as ink where a landscape iPad's paper reaches under it. Set once the editor is up.
+    private var ballScanTop = 0.0
+
     func testAGuideDrawnOnTheCanvasMovesTheInBetweenAlongItAtThePensPace() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestSeedInbetween", "ball"]
@@ -29,6 +33,7 @@ final class InterpolationGuideUITests: PaintUITestCase {
         XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 10),
                       "PREMISE: the interpolate bar is up on the in-between")
         let paper = paperRect(in: canvas, canvasSize: side)
+        ballScanTop = max(0, (toolbarBottom(app, canvas) - Double(paper.minY)) / Double(paper.height))
         let unit = CGSize(width: 1, height: 1)
         let guide = InbetweenBenchScenes.ballGuide(canvas: unit)
 
@@ -147,7 +152,7 @@ final class InterpolationGuideUITests: PaintUITestCase {
         let pixel = try pixelProbe(canvas)
         let ground = InbetweenBenchScenes.ball(at: 0, canvas: CGSize(width: 1, height: 1))[2][0].y
         var box = CGRect.null
-        for y in stride(from: 0.0, through: ground - 0.015, by: 0.004) {
+        for y in stride(from: ballScanTop, through: ground - 0.015, by: 0.004) {
             for x in stride(from: 0.02, through: 0.98, by: 0.004)
             where isInk(pixel(paper.minX + paper.width * x, paper.minY + paper.height * y)) {
                 box = box.union(CGRect(x: x, y: y, width: 0, height: 0))

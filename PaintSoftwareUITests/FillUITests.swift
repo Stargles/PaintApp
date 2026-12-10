@@ -156,20 +156,25 @@ final class FillContainmentUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
 
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.3), to: CGVector(dx: 0.7, dy: 0.3)) // top
-        drawLine(on: canvas, from: CGVector(dx: 0.7, dy: 0.3), to: CGVector(dx: 0.7, dy: 0.7)) // right
-        drawLine(on: canvas, from: CGVector(dx: 0.7, dy: 0.7), to: CGVector(dx: 0.3, dy: 0.7)) // bottom
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.7), to: CGVector(dx: 0.3, dy: 0.3)) // left
+        // The square in the paper the chrome leaves visible: on a landscape iPad the lower part of the paper is
+        // under the timeline, and an outline drawn there is not the picture's.
+        let visible = visiblePaperRect(app, in: canvas)
+        func at(_ x: Double, _ y: Double) -> CGVector { onHost(visible, x, y) }
+        let middle = at(0.5, 0.5)
+        drawLine(on: canvas, from: at(0.3, 0.3), to: at(0.7, 0.3)) // top
+        drawLine(on: canvas, from: at(0.7, 0.3), to: at(0.7, 0.7)) // right
+        drawLine(on: canvas, from: at(0.7, 0.7), to: at(0.3, 0.7)) // bottom
+        drawLine(on: canvas, from: at(0.3, 0.7), to: at(0.3, 0.3)) // left
 
-        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, dx: 0.5, dy: 0.5)), "Square's interior should still be blank paper before filling")
+        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, dx: middle.dx, dy: middle.dy)), "Square's interior should still be blank paper before filling")
 
         let fillButton = app.buttons["toolbar.fillButton"]
         XCTAssertTrue(fillButton.waitForExistence(timeout: 5))
         fillButton.tap() // First tap just selects the fill tool; its menu stays closed (no canvas overlay).
 
-        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        canvas.coordinate(withNormalizedOffset: middle).tap()
 
-        XCTAssertTrue(waitUntilFilled(canvas, dx: 0.5, dy: 0.5), "Tapping inside the closed square with the fill tool should color its interior")
+        XCTAssertTrue(waitUntilFilled(canvas, dx: middle.dx, dy: middle.dy), "Tapping inside the closed square with the fill tool should color its interior")
     }
 
     /// **TODO (158), from a new document**: a square drawn by hand with a gap in its right side, Gap
@@ -580,11 +585,15 @@ final class FillLiveAdjustUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
 
-        // Default brush is Round Soft (feathered edges) — exactly what leaves an unfilled fringe.
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.3), to: CGVector(dx: 0.7, dy: 0.3)) // top
-        drawLine(on: canvas, from: CGVector(dx: 0.7, dy: 0.3), to: CGVector(dx: 0.7, dy: 0.7)) // right
-        drawLine(on: canvas, from: CGVector(dx: 0.7, dy: 0.7), to: CGVector(dx: 0.3, dy: 0.7)) // bottom
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.7), to: CGVector(dx: 0.3, dy: 0.3)) // left
+        // Default brush is Round Soft (feathered edges) — exactly what leaves an unfilled fringe. The square is in
+        // the paper the chrome leaves visible (a landscape iPad's timeline covers host rows 0.65 and down).
+        let visible = visiblePaperRect(app, in: canvas)
+        func at(_ x: Double, _ y: Double) -> CGVector { onHost(visible, x, y) }
+        let middle = at(0.5, 0.5), topRow = at(0.5, 0.3).dy
+        drawLine(on: canvas, from: at(0.3, 0.3), to: at(0.7, 0.3)) // top
+        drawLine(on: canvas, from: at(0.7, 0.3), to: at(0.7, 0.7)) // right
+        drawLine(on: canvas, from: at(0.7, 0.7), to: at(0.3, 0.7)) // bottom
+        drawLine(on: canvas, from: at(0.3, 0.7), to: at(0.3, 0.3)) // left
 
         let fillButton = app.buttons["toolbar.fillButton"]
         XCTAssertTrue(fillButton.waitForExistence(timeout: 5))
@@ -600,15 +609,19 @@ final class FillLiveAdjustUITests: PaintUITestCase {
         }
         fillButton.tap() // close panel so the canvas tap fills
 
-        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(waitUntilFilled(canvas, dx: 0.5, dy: 0.5), "Fill should color the square's interior")
+        canvas.coordinate(withNormalizedOffset: middle).tap()
+        XCTAssertTrue(waitUntilFilled(canvas, dx: middle.dx, dy: middle.dy), "Fill should color the square's interior")
 
         // The anti-aliased fringe pixel at the top edge (dx 0.5 crosses the top stroke drawn at dy 0.3).
         func brightness(_ dx: Double, _ dy: Double) -> Int {
             guard let p = rgbaPixel(of: canvas, dx: dx, dy: dy) else { return -1 }
             return Int(p.r) + Int(p.g) + Int(p.b)
         }
-        let fringeBefore = brightness(0.5, 0.300)
+        // The first pixel inside the line's centre that is not fully dark: the host is 810 pt tall on a landscape
+        // iPad and 1080 upright, so "row 0.300" is the line's black core in one and its fringe in the other.
+        let pixelRow = 1 / Double(max(canvas.frame.height, 1))
+        let fringeRow = (0...24).map { topRow + Double($0) * pixelRow / 2 }.first { brightness(middle.dx, $0) > 0 } ?? topRow
+        let fringeBefore = brightness(middle.dx, fringeRow)
         XCTAssertGreaterThan(fringeBefore, 0,
                              "Sanity: at edge-overlap 0 the boundary fringe should be only partially filled, not already solid")
 
@@ -624,7 +637,7 @@ final class FillLiveAdjustUITests: PaintUITestCase {
         let deadline = Date().addingTimeInterval(10)
         var fringeAfter = fringeBefore
         while Date() < deadline {
-            fringeAfter = brightness(0.5, 0.300)
+            fringeAfter = brightness(middle.dx, fringeRow)
             if fringeAfter < fringeBefore { break }
             Thread.sleep(forTimeInterval: 0.3)
         }

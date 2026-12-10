@@ -40,7 +40,7 @@ final class InkUnderTransformUITests: PaintUITestCase {
         // **The premise, drawn before the Move layer exists**: a short mark that the move has to
         // carry, so a Move that did not happen cannot pass for a stroke that landed right.
         let paper = paperRect(in: canvas)
-        dragOnCanvas(app, from: onHost(paper, 0.2, 0.6), to: onHost(paper, 0.3, 0.6))
+        dragOnCanvas(app, from: onHost(paper, 0.2, 0.4), to: onHost(paper, 0.3, 0.4))
         openLayerPanel(app)
         addTransformLayerFromAddMenu(app)
         let row = app.staticTexts["layerPanel.row.\(drawing + 1)"]
@@ -62,11 +62,11 @@ final class InkUnderTransformUITests: PaintUITestCase {
         ink.tap()
         closeLayerRail(app)
         app.buttons["toolbar.brushButton"].tap()
-        let probe = try settledProbe(canvas, window: CGRect(x: paper.minX, y: paper.minY + paper.height * 0.5,
+        let probe = try settledProbe(canvas, window: CGRect(x: paper.minX, y: paper.minY + paper.height * 0.3,
                                                             width: paper.width, height: paper.height * 0.2))
-        XCTAssertTrue(inkColumns(probe, paper, row: 0.6, span: 0.21...0.29).isEmpty,
+        XCTAssertTrue(inkColumns(probe, paper, row: 0.4, span: 0.21...0.29).isEmpty,
                       "PREMISE: the mark drawn before the Move layer is still where it was drawn — nothing moved")
-        XCTAssertGreaterThan(inkColumns(probe, paper, row: 0.6, span: 0.41...0.49).count, 100,
+        XCTAssertGreaterThan(inkColumns(probe, paper, row: 0.4, span: 0.41...0.49).count, 100,
                              "PREMISE: the Move layer did not carry the earlier mark a fifth of the paper right")
     }
 
@@ -216,27 +216,27 @@ final class InkUnderTransformUITests: PaintUITestCase {
         let rectangle = app.buttons["selectPanel.mode.rectangle"]
         XCTAssertTrue(rectangle.waitForExistence(timeout: 5), "the Select panel offers Rectangle")
         rectangle.tap()
-        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.70).dy, "the loop's lower edge")
-        dragOnCanvas(app, from: onHost(paper, 0.33, 0.50), to: onHost(paper, 0.57, 0.70))
+        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.46).dy, "the loop's lower edge")
+        dragOnCanvas(app, from: onHost(paper, 0.33, 0.30), to: onHost(paper, 0.57, 0.46))
 
         app.buttons["toolbar.moveButton"].tap()
         let done = app.buttons["moveBar.doneButton"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Move raised no box over the selection")
-        dragOnCanvas(app, from: onHost(paper, 0.45, 0.60), to: onHost(paper, 0.65, 0.60))
+        dragOnCanvas(app, from: onHost(paper, 0.45, 0.40), to: onHost(paper, 0.65, 0.40))
         attachScreenshot(canvas, "raster-piece-dragged-under-the-transform-layer")
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5), "Done must put the box down")
         if app.buttons["selectPanel.deselectButton"].exists { app.buttons["selectPanel.deselectButton"].tap() }
 
-        let probe = try settledProbe(canvas, window: CGRect(x: paper.minX, y: paper.minY + paper.height * 0.5,
+        let probe = try settledProbe(canvas, window: CGRect(x: paper.minX, y: paper.minY + paper.height * 0.3,
                                                             width: paper.width, height: paper.height * 0.2))
         attachScreenshot(canvas, "raster-piece-set-down")
-        XCTAssertGreaterThan(inkColumns(probe, paper, row: 0.6, span: 0.61...0.69).count, 100,
+        XCTAssertGreaterThan(inkColumns(probe, paper, row: 0.4, span: 0.61...0.69).count, 100,
                              "the piece is not under the pen: the loop was drawn round the mark where it is "
                              + "shown, so the mark should be shown a fifth of the paper right of there")
-        XCTAssertTrue(inkColumns(probe, paper, row: 0.6, span: 0.41...0.49).isEmpty,
+        XCTAssertTrue(inkColumns(probe, paper, row: 0.4, span: 0.41...0.49).isEmpty,
                       "the mark is still where it was shown — Move lifted nothing, or left a copy")
-        XCTAssertTrue(inkColumns(probe, paper, row: 0.6, span: 0.81...0.89).isEmpty,
+        XCTAssertTrue(inkColumns(probe, paper, row: 0.4, span: 0.81...0.89).isEmpty,
                       "the Move layer carried the dropped piece a second fifth of the paper right")
     }
 
@@ -309,8 +309,8 @@ final class InkUnderTransformUITests: PaintUITestCase {
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let bystander = paperRect(in: canvas)
-        dragOnCanvas(app, from: onHost(bystander, 0.2, 0.3), to: onHost(bystander, 0.3, 0.3))
-        try moveATransformLayerAboveTheDrawing(app, canvas)   // draws the tapped mark at row 0.6 first
+        dragOnCanvas(app, from: onHost(bystander, 0.2, 0.2), to: onHost(bystander, 0.3, 0.2))
+        try moveATransformLayerAboveTheDrawing(app, canvas)   // draws the tapped mark at row 0.4 first
         collapseTheTimeline(app)
 
         let paper = paperRect(in: canvas)
@@ -318,10 +318,10 @@ final class InkUnderTransformUITests: PaintUITestCase {
         let wand = app.buttons["selectPanel.mode.automatic"]
         XCTAssertTrue(wand.waitForExistence(timeout: 5), "the Select panel offers the wand")
         wand.tap()
-        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.62).dy, "the wand's tap on the shown mark")
+        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.42).dy, "the wand's tap on the shown mark")
         let clear = app.buttons["selectPanel.clearButton"]
         XCTAssertFalse(clear.isEnabled, "PREMISE: nothing is selected before the tap")
-        canvas.coordinate(withNormalizedOffset: onHost(paper, 0.45, 0.6)).tap()
+        canvas.coordinate(withNormalizedOffset: onHost(paper, 0.45, 0.4)).tap()
         let deadline = Date().addingTimeInterval(5)
         while !clear.isEnabled, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
         XCTAssertTrue(clear.isEnabled, "the tap on the shown mark selected nothing")
@@ -331,9 +331,9 @@ final class InkUnderTransformUITests: PaintUITestCase {
         let probe = try settledProbe(canvas, window: CGRect(x: paper.minX, y: paper.minY + paper.height * 0.2,
                                                             width: paper.width, height: paper.height * 0.5))
         attachScreenshot(canvas, "after-clearing-the-wanded-mark")
-        XCTAssertTrue(inkColumns(probe, paper, row: 0.6, span: 0.41...0.49).isEmpty,
+        XCTAssertTrue(inkColumns(probe, paper, row: 0.4, span: 0.41...0.49).isEmpty,
                       "the mark that was tapped is still on the canvas — the wand selected something else")
-        XCTAssertGreaterThan(inkColumns(probe, paper, row: 0.3, span: 0.41...0.49).count, 100,
+        XCTAssertGreaterThan(inkColumns(probe, paper, row: 0.2, span: 0.41...0.49).count, 100,
                              "the bystander mark went with it — the wand took more than the tapped mark")
     }
 

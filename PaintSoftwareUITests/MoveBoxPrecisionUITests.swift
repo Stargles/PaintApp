@@ -95,7 +95,8 @@ final class MoveBoxPrecisionUITests: PaintUITestCase {
         let filled = try liftAFilledBlockIntoTheRasterMoveBox(app, on: canvas)
         attachScreenshot(XCUIScreen.main, "raster-before-the-drags")
 
-        let window = CGRect(x: 0.40, y: 0.16, width: 0.55, height: 0.50)
+        // Inside the paper: in landscape its right edge is at host x ~0.89 and the black beyond it reads as ink.
+        let window = CGRect(x: 0.40, y: 0.16, width: 0.46, height: 0.30)
         func top() throws -> CGPoint {
             try inkTopLeft(try settledProbe(canvas, window: window), in: window)
         }
@@ -183,14 +184,17 @@ final class MoveBoxPrecisionUITests: PaintUITestCase {
 
         // **And one finger dragging with a second 0.4 s later is still the precision drag.**
         let control = try XCTUnwrap(settledMoveBox(app))
-        let centre = CGVector(dx: control.midX, dy: control.midY)
+        // A quarter of the way down the box, not its middle: the pan carried the middle down under the Move bar
+        // on a landscape iPad, where a drag grabs the bar and not the box.
+        func grab(_ box: CGRect) -> CGVector { CGVector(dx: box.midX, dy: box.minY + box.height * 0.25) }
+        let centre = grab(control)
         let up = CGVector(dx: 0, dy: -150)
         try dragWithAFingerHeldBeside(canvas, from: centre, delta: up, holding: nil)
         let alone = try XCTUnwrap(settledMoveBox(app))
         let fullTravel = control.minY - alone.minY
         XCTAssertGreaterThan(fullTravel, 0.10, "PREMISE: one finger alone drags the box (\(fullTravel))")
         let beforePrecise = try canvasOffset(app)
-        try dragWithAFingerHeldBeside(canvas, from: CGVector(dx: alone.midX, dy: alone.midY), delta: up,
+        try dragWithAFingerHeldBeside(canvas, from: grab(alone), delta: up,
                                       holding: CGVector(dx: 0.12, dy: 0.20), holdLandsAt: 0.4)
         let precise = try XCTUnwrap(settledMoveBox(app))
         XCTAssertEqual((alone.minY - precise.minY) / fullTravel, 0.2, accuracy: 0.06,
@@ -209,7 +213,7 @@ final class MoveBoxPrecisionUITests: PaintUITestCase {
         let filled = try liftAFilledBlockIntoTheRasterMoveBox(app, on: canvas)
         // Below the paper's top edge even once the canvas has come down and above the Move bar: the
         // surround and the bar are dark, and a window that reached either would find "ink" at its edge.
-        let window = CGRect(x: 0.45, y: 0.19, width: 0.50, height: 0.30)
+        let window = CGRect(x: 0.45, y: 0.19, width: 0.41, height: 0.30)
         func top() throws -> CGPoint {
             try inkTopLeft(try settledProbe(canvas, window: window), in: window)
         }

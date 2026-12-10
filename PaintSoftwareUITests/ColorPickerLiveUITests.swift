@@ -40,16 +40,13 @@ final class ColorPickerLiveUITests: PaintUITestCase {
     private func dragRound(_ element: XCUIElement, fraction: CGFloat, laps: Int = 3, pointsPerLap: Int = 30) throws {
         let frame = element.frame
         let radius = min(frame.width, frame.height) / 2 * fraction
-        func screen(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
-            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                .withOffset(CGVector(dx: dx, dy: dy)).screenPoint
-        }
-        let origin = screen(0, 0), alongX = screen(100, 0), alongY = screen(0, 100)
+        // Logical window points, which `fingerStroke` turns into the device's portrait event space itself.
+        // (`XCUICoordinate.screenPoint` is already that rotated point once the device is landscape, and
+        // `fingerStroke` would rotate it a second time: the drag lands somewhere else and 0 ticks arrive.)
+        let origin = CGPoint(x: frame.midX, y: frame.midY)
         let points = (0..<(laps * pointsPerLap)).map { step -> CGPoint in
             let angle = 0.6 + 2 * Double.pi * Double(step) / Double(pointsPerLap)
-            let dx = radius * CGFloat(cos(angle)), dy = radius * CGFloat(sin(angle))
-            return CGPoint(x: origin.x + (alongX.x - origin.x) * dx / 100 + (alongY.x - origin.x) * dy / 100,
-                           y: origin.y + (alongX.y - origin.y) * dx / 100 + (alongY.y - origin.y) * dy / 100)
+            return CGPoint(x: origin.x + radius * CGFloat(cos(angle)), y: origin.y + radius * CGFloat(sin(angle)))
         }
         try fingerStroke(through: points, interval: 0.05)
     }

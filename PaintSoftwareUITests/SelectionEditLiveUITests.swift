@@ -70,7 +70,7 @@ final class SelectionEditLiveUITests: PaintUITestCase {
     /// in the comparison, and to *between* the selection's edges, so the loop's marching ants are not
     /// either: both move between any two shots. `UnlandedInkUITests.canvasBytes`' reasoning.
     private func lineBytes(_ canvas: XCUIElement) -> [UInt8] {
-        guard let cg = canvas.screenshot().image.cgImage else { return [] }
+        guard let cg = canvas.screenshot().image.uprightCGImage else { return [] }
         let paper = paperRect(in: canvas)
         func strip(_ x: ClosedRange<Double>) -> [UInt8] {
             let region = CGRect(x: CGFloat(cg.width) * (paper.minX + x.lowerBound * paper.width),

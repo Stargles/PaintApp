@@ -34,7 +34,11 @@ final class TimelineRulerUITests: PaintUITestCase {
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app))
         for _ in 0..<6 { addVectorLayer(app) }
-        dragTimelineGrabHandle(app, by: -170)
+        // Shrunk to about 165 pt, never below `minExpandedHeight` (130), which settles as collapsed: a landscape
+        // iPad opens the panel at ~283 pt, so the portrait 170 pt drag would collapse it.
+        let opened = app.otherElements["timeline.panel"]
+        XCTAssertTrue(opened.waitForExistence(timeout: 5))
+        dragTimelineGrabHandle(app, by: -min(170, opened.frame.height - 165))
 
         let ruler = app.otherElements["timeline.ruler"]
         let panel = app.otherElements["timeline.panel"]

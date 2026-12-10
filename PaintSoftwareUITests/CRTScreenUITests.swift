@@ -15,7 +15,7 @@ final class CRTScreenUITests: PaintUITestCase {
     /// screenshot, many samples. Scanlines are a row every few render pixels and the canvas is shown
     /// scaled, so one pixel could land on a bright row by luck; a run's mean cannot.
     private func meanOfColumn(_ element: XCUIElement, dx: Double, dy: Double, count: Int = 12) -> Double? {
-        guard let cgImage = element.screenshot().image.cgImage else { return nil }
+        guard let cgImage = element.screenshot().image.uprightCGImage else { return nil }
         let width = cgImage.width, height = cgImage.height
         let bytesPerRow = width * 4
         var buffer = [UInt8](repeating: 0, count: height * bytesPerRow)

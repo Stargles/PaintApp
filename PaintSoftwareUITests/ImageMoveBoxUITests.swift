@@ -59,7 +59,9 @@ final class ImageMoveBoxUITests: PaintUITestCase {
         // the measurement of the picture with it. It stops just short of the Move bar, whose top is
         // measured: its dark panel counts as ink.
         let bottom = dockTop(app, canvas) - 0.005
-        let window = CGRect(x: 0.02, y: 0.25, width: 0.96, height: bottom - 0.25)
+        // Inside the paper's own columns: on a landscape iPad the black either side of it reads as ink.
+        let paper = paperRect(in: canvas)
+        let window = CGRect(x: Double(paper.minX) + 0.01, y: 0.25, width: Double(paper.width) - 0.02, height: bottom - 0.25)
         XCTAssertGreaterThan(window.maxY, box.maxY + 0.01,
                              "PREMISE: there is paper between the box (\(box)) and the Move bar's top (\(bottom)) "
                              + "for a picture that overhangs it to show")

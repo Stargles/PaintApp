@@ -69,7 +69,8 @@ final class AnimationGroupMembershipUITests: PaintUITestCase {
     /// The window D1 lives in at every point in this test, and D2 never enters — see the class doc.
     /// D2 sits at paper x 0.62…0.74 throughout and only ever moves downward, so a window stopping at
     /// 0.56 holds exactly one drawing however the edit goes.
-    private var windowAroundD1: CGRect { CGRect(x: 0.03, y: 0.03, width: 0.53, height: 0.47) }
+    // From paper row 0.09: on a landscape iPad the paper reaches under the top toolbar (to ~0.075), whose black reads as ink.
+    private var windowAroundD1: CGRect { CGRect(x: 0.03, y: 0.09, width: 0.53, height: 0.41) }
 
     // MARK: - Driving the app
 

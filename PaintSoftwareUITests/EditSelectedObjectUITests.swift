@@ -51,7 +51,7 @@ final class EditSelectedObjectUITests: PaintUITestCase {
         // paper (0.14)**: the panel is a dark card and a dark pixel is "ink" to the probe, so a window
         // that reached it would measure the card.
         let words = CGRect(x: host.minX + 0.45 * host.width, y: host.minY + 0.18 * host.height,
-                           width: 0.54 * host.width, height: 0.15 * host.height)
+                           width: 0.42 * host.width, height: 0.22 * host.height)
         let before = try inkReading(canvas, in: words)
         XCTAssertGreaterThan(before.ink, 40, "PREMISE: the words are on the canvas")
         attachScreenshot(app, "words-placed")

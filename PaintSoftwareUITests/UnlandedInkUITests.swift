@@ -207,7 +207,7 @@ final class UnlandedInkUITests: PaintUITestCase {
     /// something this test is not asking after, which is the shape CLAUDE.md calls measuring a proxy
     /// and reporting it as the thing.
     private func canvasBytes(_ element: XCUIElement) -> [UInt8] {
-        guard let cg = element.screenshot().image.cgImage else { return [] }
+        guard let cg = element.screenshot().image.uprightCGImage else { return [] }
         let region = CGRect(x: CGFloat(cg.width) * 0.30, y: CGFloat(cg.height) * 0.38,
                             width: CGFloat(cg.width) * 0.35, height: CGFloat(cg.height) * 0.24)
         guard let cropped = cg.cropping(to: region) else { return [] }

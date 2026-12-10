@@ -258,7 +258,7 @@ final class OptionsPanelUITests: PaintUITestCase {
     /// .inkProbe`'s shape, restated here rather than shared, for the same per-class-helper reason
     /// every fixture function in this suite is duplicated instead of factored out.
     private func canvasBytes(_ canvas: XCUIElement) throws -> (width: Int, height: Int, bytes: [UInt8]) {
-        let image = try XCTUnwrap(canvas.screenshot().image.cgImage)
+        let image = try XCTUnwrap(canvas.screenshot().image.uprightCGImage)
         let width = image.width, height = image.height
         var buffer = [UInt8](repeating: 0, count: width * height * 4)
         let context = try XCTUnwrap(CGContext(data: &buffer, width: width, height: height,
@@ -736,7 +736,8 @@ final class OptionsPanelUITests: PaintUITestCase {
         // to name rather than a guess about the default brush's — a single line left the sampled
         // patch straddling the stroke's edge and picking up white paper (255) alongside the ink,
         // which mutation testing caught as a fixture premise failure rather than a real dither defect.
-        for dy in stride(from: 0.44, through: 0.56, by: 0.02) {
+        // Rows 0.22–0.34 and read at 0.26–0.30: the effect cards stand from host row ~0.4–0.49 on a landscape iPad.
+        for dy in stride(from: 0.22, through: 0.34, by: 0.02) {
             drawLine(on: canvas, from: CGVector(dx: 0.2, dy: dy), to: CGVector(dx: 0.8, dy: dy))
         }
 
@@ -748,7 +749,7 @@ final class OptionsPanelUITests: PaintUITestCase {
         posterizeItem.tap()
         app.buttons["layerOptions.close"].tap()
         openLayerPanel(app)
-        let flat = try settled { try inkRedValues(canvas, dxRange: 0.3...0.7, dyRange: 0.48...0.52) }
+        let flat = try settled { try inkRedValues(canvas, dxRange: 0.3...0.7, dyRange: 0.26...0.30) }
         attachScreenshot(app, "posterize-flat")
 
         openLayerPanel(app)
@@ -763,7 +764,7 @@ final class OptionsPanelUITests: PaintUITestCase {
                       "Dither's Screen Strength slider did not open — the artist cannot reach it")
         app.buttons["layerOptions.close"].tap()
         openLayerPanel(app)
-        let dithered = try settled { try inkRedValues(canvas, dxRange: 0.3...0.7, dyRange: 0.48...0.52) }
+        let dithered = try settled { try inkRedValues(canvas, dxRange: 0.3...0.7, dyRange: 0.26...0.30) }
         attachScreenshot(app, "posterize-dithered")
 
         XCTAssertGreaterThan(flat.count, 10, "Fixture premise: the patch must be mostly ink. Got \(flat)")
@@ -812,7 +813,7 @@ final class OptionsPanelUITests: PaintUITestCase {
 
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
-        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.5), to: CGVector(dx: 0.7, dy: 0.5))
+        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.25), to: CGVector(dx: 0.7, dy: 0.25))   // above the HSV card (top ~0.35 on a landscape iPad)
 
         openLayerPanel(app)
         addEffectLayerFromAddMenu(app)
@@ -870,7 +871,7 @@ final class OptionsPanelUITests: PaintUITestCase {
         hueSlider.adjust(toNormalizedSliderPosition: 0.0)   // −180°, cyan-ish
         app.buttons["layerOptions.close"].tap()
         openLayerPanel(app)
-        let cyanish = try settled { try maxRedness(canvas, dx: 0.5, dyRange: 0.4...0.6) }
+        let cyanish = try settled { try maxRedness(canvas, dx: 0.5, dyRange: 0.2...0.3) }
         attachScreenshot(app, "hue-colorize-cyan")
 
         openLayerPanel(app)
@@ -881,7 +882,7 @@ final class OptionsPanelUITests: PaintUITestCase {
         adjustSlider(hueSlider, to: 0.5, tolerance: 0.1)
         app.buttons["layerOptions.close"].tap()
         openLayerPanel(app)
-        let reddish = try settled { try maxRedness(canvas, dx: 0.5, dyRange: 0.4...0.6) }
+        let reddish = try settled { try maxRedness(canvas, dx: 0.5, dyRange: 0.2...0.3) }
         attachScreenshot(app, "hue-colorize-red")
 
         XCTAssertGreaterThan(reddish, cyanish + 15, """

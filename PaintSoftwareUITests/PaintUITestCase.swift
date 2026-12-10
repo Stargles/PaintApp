@@ -1893,6 +1893,18 @@ class PaintUITestCase: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
+    /// Puts the software keyboard away with its own "hide" key, when it is up. In landscape the keyboard is half the
+    /// screen and covers the lower half of the docked Text panel — its Size slider included — so a finger-drag on
+    /// that slider has to start from a clear panel. The box stays open: only the keyboard goes.
+    func hideTheKeyboardIfUp(_ app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.exists else { return }
+        let hide = keyboard.buttons["Hide keyboard"]
+        if hide.exists { hide.tap() }
+        _ = keyboard.waitForNonExistence(timeout: 5)
+        Thread.sleep(forTimeInterval: 0.6)
+    }
+
     // MARK: - Writing words
 
     /// **Where the first words go, and why it is high.** The docked Text panel and the keyboard cover the
@@ -1904,7 +1916,7 @@ class PaintUITestCase: XCTestCase {
     /// The high words window within the supplied rectangle, in that rectangle's coordinate units.
     func wordsWindow(in host: CGRect) -> CGRect {
         CGRect(x: host.minX + 0.45 * host.width, y: host.minY + 0.145 * host.height,
-               width: 0.54 * host.width, height: 0.09 * host.height)
+               width: 0.42 * host.width, height: 0.09 * host.height)
     }
 
     /// Add → Add Text, a tap at the supplied host offset (default `wordsOffset`) and `string` typed
@@ -1964,7 +1976,10 @@ class PaintUITestCase: XCTestCase {
         start.press(forDuration: 0.2,
                     thenDragTo: start.withOffset(CGVector(dx: 0, dy: -points)),
                     withVelocity: .slow, thenHoldForDuration: 0.2)
-        return before - app.buttons["timeline.collapseButton"].frame.minY
+        // The bar re-lays out as the handle lets go (a short panel is rebuilt around its smaller height), so the
+        // chevron is waited for rather than read at once.
+        XCTAssertTrue(handle.waitForExistence(timeout: 5), "the collapse chevron is back after the drag")
+        return before - handle.frame.minY
     }
 
     // MARK: - Staggered multi-touch
@@ -2769,5 +2784,23 @@ struct ScreenshotPixels {
         }
         let offset = (raw.y * rawWidth + raw.x) * 4
         return (bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3])
+    }
+}
+
+extension UIImage {
+    /// **The screenshot's pixels the way the screen shows them.** A screenshot taken with the device in
+    /// landscape is stored unrotated and carries the turn in `imageOrientation`, so a reader that takes
+    /// `cgImage` raw (and `canvas.frame`'s portrait-shaped scale) reads the picture sideways — a probe at
+    /// host fraction (x, y) lands on another pixel. Read through `ScreenshotPixels` where a point is wanted;
+    /// where a whole bitmap is wanted, this is the raw bitmap turned upright. Same object when already up.
+    var uprightCGImage: CGImage? {
+        guard let raw = cgImage else { return nil }
+        if imageOrientation == .up { return raw }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = scale
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: size))
+        }.cgImage
     }
 }

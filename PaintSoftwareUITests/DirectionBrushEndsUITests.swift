@@ -123,7 +123,7 @@ final class DirectionBrushEndsUITests: PaintUITestCase {
             return CGPoint(x: host.minX + host.width * p.dx, y: host.minY + host.height * p.dy)
         }
         let start = at(0.30, 0).x, end = at(0.70, 0).x
-        let controlLine = at(0, 0.62).y, hookedLine = at(0, 0.30).y
+        let controlLine = at(0, 0.55).y, hookedLine = at(0, 0.30).y   // the control, with the 24 pt the scan reads each side, stays above the timeline (host row ~0.64) on a landscape iPad
 
         // The control: straight, along the line, no wobble and no hook.
         try fingerStroke(through: (0...30).map { step in

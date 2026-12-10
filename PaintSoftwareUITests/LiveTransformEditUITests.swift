@@ -263,7 +263,7 @@ final class LiveTransformEditUITests: PaintUITestCase {
         // TODO (139): a turn about the box's centre keys Rotation alone, so it is the one row drawn.
         XCTAssertEqual(band.value as? String, "containerPose.rotation:0,6", "PREMISE: one pose row, keyed at 0 and 6")
         XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 40, "Setup: the Move's bake lands"))
-        let turned = try XCTUnwrap(canvas.screenshot().image.cgImage)
+        let turned = try XCTUnwrap(canvas.screenshot().image.uprightCGImage)
 
         let range = TimelineGraphBand.anchoredRange(
             reference: 0, minimumSpan: PoseComponents.Component.rotation.minimumAxisSpan, keyValues: [0, -45])
@@ -277,7 +277,7 @@ final class LiveTransformEditUITests: PaintUITestCase {
         let followed = moves(app) - before
         let raised = passes(app) - passesBefore
         let state = sandwichState(app)
-        let after = try XCTUnwrap(canvas.screenshot().image.cgImage)
+        let after = try XCTUnwrap(canvas.screenshot().image.uprightCGImage)
         attachScreenshot(canvas, "after-the-node-drag-before-its-bake")
         XCTContext.runActivity(named: "the picture followed \(followed) updates over \(raised) passes; "
                                + "canvas \(state)") { _ in }
@@ -293,7 +293,7 @@ final class LiveTransformEditUITests: PaintUITestCase {
 
         XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 40, "the drag's bake lands"))
         let picture = dockTop(app, canvas)
-        let landed = try XCTUnwrap(canvas.screenshot().image.cgImage)
+        let landed = try XCTUnwrap(canvas.screenshot().image.uprightCGImage)
         XCTAssertGreaterThan(try darkPixelsThatMoved(turned, landed, above: picture), 200,
                              "the lift wrote the turn the drag showed — the bake carries it")
         app.buttons["sideToolbar.undoButton"].tap()
@@ -302,7 +302,7 @@ final class LiveTransformEditUITests: PaintUITestCase {
         var left = Int.max
         let deadline = Date().addingTimeInterval(40)
         while Date() < deadline, left >= 40 {
-            left = try darkPixelsThatMoved(turned, try XCTUnwrap(canvas.screenshot().image.cgImage),
+            left = try darkPixelsThatMoved(turned, try XCTUnwrap(canvas.screenshot().image.uprightCGImage),
                                            above: picture)
             if left >= 40 { Thread.sleep(forTimeInterval: 0.5) }
         }

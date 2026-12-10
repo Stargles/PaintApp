@@ -511,7 +511,9 @@ final class LayerFolderAndMaskMenuUITests: PaintUITestCase {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             else { return nil }
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-            let row = (h / 2) * bpr
+            // The row 30 % of the way down the canvas, where the ink is: the middle row is under the folder's
+            // Move bar on a landscape iPad (its card stands from host row ~0.47), and a read there is the card's.
+            let row = Int(Double(h) * 0.30) * bpr
             func luma(_ x: Int) -> Int {
                 Int(buf[row + x * 4]) + Int(buf[row + x * 4 + 1]) + Int(buf[row + x * 4 + 2])
             }
@@ -541,7 +543,7 @@ final class LayerFolderAndMaskMenuUITests: PaintUITestCase {
         // to move once that layer is dragged inside it. Seven passes so it is a band, not a hairline.
         for i in 0..<7 {
             let x = 0.30 + Double(i) * 0.006
-            drawLine(on: canvas, from: CGVector(dx: x, dy: 0.40), to: CGVector(dx: x, dy: 0.60))
+            drawLine(on: canvas, from: CGVector(dx: x, dy: 0.20), to: CGVector(dx: x, dy: 0.40))
         }
         XCTAssertNotNil(inkColumn(), "Sanity: the stroke landed")
 
@@ -591,8 +593,8 @@ final class LayerFolderAndMaskMenuUITests: PaintUITestCase {
         // **The drag starts on the ink**, which is inside the box: a Move box hugs the drawing it
         // holds (LASSO_MOVE.md §5.22), so a finger put down on bare paper is a touch away from the
         // box and puts the piece down (§5.12) rather than moving it.
-        let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.50))
-        let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.50))
+        let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.30))
+        let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.30))
         start.press(forDuration: 0.4, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
         attachScreenshot(app, "folder-move-mid-drag")
 

@@ -49,7 +49,7 @@ final class TextUndoFootprintUITests: PaintUITestCase {
         // 2. Add Text, tap the canvas, type, and leave by picking the brush — which is what commits
         //    the session (`TopToolbar.selectBrushToolAndTogglePanel` runs `commitAllInteractiveState`).
         //    What the artist does next: Actions → Add Text, tap where the words go, type them.
-        let boxOrigin = CGVector(dx: 0.62, dy: 0.32)
+        let boxOrigin = CGVector(dx: 0.62, dy: 0.18)   // above the Text card, whose top is at host row ~0.30 on a landscape iPad
         placeText("Hello", app, on: canvas, at: boxOrigin)
         waitForTheKeyboardToLeave(app)
         let textRegion = Self.regionUnderTheWords(from: screenPoint(boxOrigin), hostWidth: host.width)

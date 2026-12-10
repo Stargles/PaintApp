@@ -58,6 +58,16 @@ final class FolderMoveScopeUITests: PaintUITestCase {
 
     private func frameNow(_ app: XCUIApplication) -> Int? { readFrameLabel(app)?.current }
 
+    /// **The timeline down to its bar** (the transport stays): on a landscape iPad it stands over the lower third
+    /// of the square paper, and the seed's third layer draws its lines at paper rows 0.6 and 0.7, under it — a read
+    /// there is the timeline's pixel, not the line's.
+    private func collapseTheTimeline(_ app: XCUIApplication) {
+        let collapse = app.buttons["timeline.collapseButton"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5), "the timeline's collapse chevron")
+        collapse.tap()
+        Thread.sleep(forTimeInterval: 0.6)
+    }
+
     func testFolderMoveBoxStaysOpenWhenTheArtistStepsToTheNextFrame() throws {
         for allFrames in [false, true] {
             let app = XCUIApplication()
@@ -138,6 +148,7 @@ final class FolderMoveScopeUITests: PaintUITestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let paper = paperRect(in: canvas)
         XCTAssertEqual(frameNow(app), 1, "PREMISE: the document opens on its first frame")
+        collapseTheTimeline(app)
 
         openLayerPanel(app)
         addFolderFromAddMenu(app)
@@ -242,6 +253,7 @@ final class FolderMoveScopeUITests: PaintUITestCase {
         }
         XCTAssertTrue(delete.waitForExistence(timeout: 5), "the cel's menu offers Delete")
         delete.tap()
+        collapseTheTimeline(app)
 
         openLayerPanel(app)
         addFolderFromAddMenu(app)

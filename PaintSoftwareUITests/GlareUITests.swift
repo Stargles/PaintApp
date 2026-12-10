@@ -46,11 +46,16 @@ final class GlareUITests: PaintUITestCase {
         // 1. A black cross, generously thick, so both probes below land on dark ink rather than paper.
         // **Centred on `rowAboveTheDock`, not on the host's middle**: the effect's settings card stands
         // over the middle of the host, and a probe under it reads the card.
-        let cy = rowAboveTheDock(canvas)
+        // Landscape (1080×810): the paper is as tall as the host and Glare's card stands over everything below
+        // host row 0.258, so the cross sits in the strip between the toolbar and the card — `rowAboveTheDock`
+        // is a quarter of the way down, which is already under the card there.
+        let landscape = canvas.frame.width > canvas.frame.height
+        let cy = landscape ? 0.17 : rowAboveTheDock(canvas)
+        let arm = landscape ? 0.05 : 0.15
         setBrushColor(app, hex: "000000")
         setBrushSize(app, normalized: 0.9)
         drawLine(on: canvas, from: CGVector(dx: 0.35, dy: cy), to: CGVector(dx: 0.65, dy: cy))
-        drawLine(on: canvas, from: CGVector(dx: 0.5, dy: cy - 0.15), to: CGVector(dx: 0.5, dy: cy + 0.15))
+        drawLine(on: canvas, from: CGVector(dx: 0.5, dy: cy - arm), to: CGVector(dx: 0.5, dy: cy + arm))
         XCTAssertTrue(waitUntilFilled(canvas, dx: 0.5, dy: cy), "The cross landed")
 
         let beforeRight = settled { probe(canvas, dx: 0.52, dy: cy) }

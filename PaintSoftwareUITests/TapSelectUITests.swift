@@ -37,7 +37,7 @@ final class TapSelectUITests: PaintUITestCase {
     /// Add → Rectangle, dragged out from the middle of the paper: a solid square, put down by the lift.
     private func addRectangle(_ app: XCUIApplication, _ paper: CGRect) {
         placeFromTheAddMenu(app, row: "add.rectangleRow", primedName: "rectangle",
-                            from: onHost(paper, 0.5, 0.5), to: onHost(paper, 0.8, 0.5))
+                            from: onHost(paper, 0.5, 0.25), to: onHost(paper, 0.8, 0.25))
     }
 
     // MARK: - Text
@@ -71,7 +71,7 @@ final class TapSelectUITests: PaintUITestCase {
     func testTappingAGradientOpensEditGradientAtOnce() throws {
         let (app, canvas, paper) = launch()
         placeFromTheAddMenu(app, row: "add.linearGradientRow", primedName: "gradient",
-                            from: onHost(paper, 0.1, 0.5), to: onHost(paper, 0.9, 0.5))
+                            from: onHost(paper, 0.1, 0.25), to: onHost(paper, 0.9, 0.25))
         let done = app.buttons["gradientPanel.doneButton"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "PREMISE: the gradient's card is up")
         done.tap()
@@ -79,7 +79,7 @@ final class TapSelectUITests: PaintUITestCase {
 
         chooseTapMode(app)
         XCTAssertFalse(app.sliders["gradientPanel.angleSlider"].exists, "PREMISE: no gradient card until something is tapped")
-        tapPaper(canvas, paper, 0.5, 0.5)
+        tapPaper(canvas, paper, 0.5, 0.25)
 
         XCTAssertTrue(app.sliders["gradientPanel.angleSlider"].waitForExistence(timeout: 5),
                       "the tap opened the gradient's card")
@@ -184,26 +184,26 @@ final class TapSelectUITests: PaintUITestCase {
     func testTappingAShapeSelectsItAndATapOnBareCanvasClearsTheSelection() throws {
         let (app, canvas, paper) = launch()
         addRectangle(app, paper)
-        let centre = onHost(paper, 0.5, 0.5)
+        let centre = onHost(paper, 0.5, 0.25)
         XCTAssertTrue(waitUntil(canvas, centre, isInk), "PREMISE: the rectangle is on the paper")
 
         chooseTapMode(app)
         let clear = app.buttons["selectPanel.clearButton"]
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
-        tapPaper(canvas, paper, 0.5, 0.5)
+        tapPaper(canvas, paper, 0.5, 0.25)
         XCTAssertTrue(waitUntil(canvas, centre, isInk), "the tap changed nothing about the picture")
         XCTAssertTrue(clear.isEnabled, "the tap selected the rectangle")
         XCTAssertFalse(app.buttons["textPanel.fontButton"].exists, "a flat shape opens no editor of its own")
         XCTAssertFalse(app.sliders["gradientPanel.angleSlider"].exists)
         attachScreenshot(app, "tap-on-shape-selected")
 
-        tapPaper(canvas, paper, 0.06, 0.06)
+        tapPaper(canvas, paper, 0.06, 0.14)
         let deadline = Date().addingTimeInterval(5)
         while clear.isEnabled, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
         XCTAssertFalse(clear.isEnabled, "a tap on bare paper put the selection down")
         XCTAssertTrue(waitUntil(canvas, centre, isInk), "…and the rectangle is still there")
 
-        tapPaper(canvas, paper, 0.5, 0.5)
+        tapPaper(canvas, paper, 0.5, 0.25)
         XCTAssertTrue(clear.isEnabled)
         clear.tap()
         XCTAssertTrue(waitUntil(canvas, centre, isWhitish), "Clear took away the rectangle that was selected")

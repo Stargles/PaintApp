@@ -46,14 +46,14 @@ final class DraftDragLiveUITests: PaintUITestCase {
         let paper = paperRect(in: canvas)
 
         // The seed's rectangle runs (0.3, 0.4)–(0.7, 0.6) of the paper; its right edge moves to 0.85.
-        let newEdge = paperPatch(canvas, paper, x: 0.845...0.855, y: 0.50...0.66)
+        let newEdge = paperPatch(canvas, paper, x: 0.845...0.855, y: 0.42...0.53)
         XCTAssertEqual(inked(readScreenNow(newEdge)), 0, "PREMISE: the paper where the edge goes is blank")
         attachScreenshot(app, "shape-1-before")
 
         let drawsBefore = try count(app, "shapeDraws:")
         let passesBefore = try count(app, "passes:")
         let corner = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.7, 0.6))
-        let target = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.85, 0.75))
+        let target = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.85, 0.56))
         let held = samplesDuring(newEdge, "corner drag") {
             corner.press(forDuration: 0.2, thenDragTo: target, withVelocity: XCUIGestureVelocity(200),
                          thenHoldForDuration: 3.0)
@@ -94,6 +94,9 @@ final class DraftDragLiveUITests: PaintUITestCase {
         // 1. The Size slider, from its thumb a third of the way up, slowly, and held.
         let size = app.sliders["textPanel.sizeSlider"]
         XCTAssertTrue(size.waitForExistence(timeout: 5), "the Text panel carries its Size slider")
+        // Landscape: the keyboard covers the Size slider, so it goes away first (the box stays open).
+        if canvas.frame.width > canvas.frame.height { hideTheKeyboardIfUp(app) }
+        XCTAssertTrue(waitForTextState(app, "box", "editing"), "PREMISE: the box is still open (text:\(readTextState(app)))")
         let glyphsBefore = try count(app, "glyphs:")
         var passesBefore = try count(app, "passes:")
         let thumb = size.coordinate(withNormalizedOffset: CGVector(dx: 0.111, dy: 0.5))
@@ -155,9 +158,10 @@ final class DraftDragLiveUITests: PaintUITestCase {
         func screen(_ v: CGVector) -> CGPoint {
             CGPoint(x: host.minX + v.dx * host.width, y: host.minY + v.dy * host.height)
         }
-        // The block runs (0.55, 0.22)–(0.80, 0.40) of the host; its middle goes 0.2 left and 0.2 down.
+        // The block runs (0.55, 0.22)–(0.80, 0.40) of the host; its middle goes 0.25 left and 0.06 down.
         let grab = CGVector(dx: block.x + 0.12, dy: block.y + 0.09)
-        let drop = CGVector(dx: grab.dx - 0.2, dy: grab.dy + 0.2)
+        // Left and a little down, not 0.2 down: in landscape the Move bar stands from host row 0.51.
+        let drop = CGVector(dx: grab.dx - 0.25, dy: grab.dy + 0.06)
         let landing = grid(CGRect(origin: screen(CGVector(dx: drop.dx - 0.02, dy: drop.dy - 0.02)),
                                   size: CGSize(width: 0.04 * host.width, height: 0.04 * host.height)))
         XCTAssertEqual(inked(readScreenNow(landing)), 0, "PREMISE: the paper where the piece goes is blank")

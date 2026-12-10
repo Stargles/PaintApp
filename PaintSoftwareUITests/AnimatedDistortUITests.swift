@@ -43,14 +43,18 @@ final class AnimatedDistortUITests: PaintUITestCase {
                            from y0: Double = 0.02, to y1: Double = 0.75)
         -> [(y: Double, left: Double, width: Double)] {
         let rowSteps = 1500, columnSteps = 320
+        // Columns read: the whole width on a portrait iPad (where the paper fills it), the paper alone on a
+        // landscape one — beside it is the black surround, which a dark-pixel probe reads as ink on every row.
+        let window = XCUIApplication().windows.firstMatch.frame
+        let (colLo, colSpan) = window.width > window.height ? (0.18, 0.70) : (0.05, 0.90)
         var rows: [(y: Double, left: Double, width: Double)] = []
         for i in 0...rowSteps {
             let y = y0 + (y1 - y0) * Double(i) / Double(rowSteps)
-            let hits = (0...columnSteps).filter { probe(0.05 + 0.90 * Double($0) / Double(columnSteps), y) }
+            let hits = (0...columnSteps).filter { probe(colLo + colSpan * Double($0) / Double(columnSteps), y) }
             guard let first = hits.first, let last = hits.last else { continue }
-            let width = 0.90 * Double(last - first) / Double(columnSteps)
-            guard width < 0.85 else { continue }   // a solid row is the letterbox
-            rows.append((y, 0.05 + 0.90 * Double(first) / Double(columnSteps), width))
+            let width = colSpan * Double(last - first) / Double(columnSteps)
+            guard width < 0.95 * colSpan else { continue }   // a solid row is the letterbox
+            rows.append((y, colLo + colSpan * Double(first) / Double(columnSteps), width))
         }
         return rows
     }

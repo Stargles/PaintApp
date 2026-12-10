@@ -44,7 +44,7 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
     /// white dot with a blue rim; the surround it stands on is black, so "brightest" finds it and the
     /// brightness is what says it is really there.
     private func brightestPoint(_ canvas: XCUIElement, in window: CGRect) throws -> (point: CGPoint, level: Int) {
-        let image = try XCTUnwrap(canvas.screenshot().image.cgImage)
+        let image = try XCTUnwrap(canvas.screenshot().image.uprightCGImage)
         let width = image.width, height = image.height
         var buffer = [UInt8](repeating: 0, count: width * height * 4)
         let context = try XCTUnwrap(CGContext(data: &buffer, width: width, height: height,
@@ -68,6 +68,12 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
         return best
     }
 
+    /// **A document wider than it is tall, so that there is a black surround above the paper in any orientation.**
+    /// A square one fills the host's height on a landscape iPad (1080×810) and its top edge is under the top
+    /// toolbar: there is no surround to start a stroke, hold a node or put a grip in. At 2:1 the paper is the
+    /// host's width and about two-thirds of its height, centred: ~135 pt of black above it, below the toolbar.
+    private static let wide = CGSize(width: 2048, height: 1024)
+
     // MARK: - A stroke started outside the canvas
 
     /// The owner: *"Starting a brushstroke outside of canvas also does not work."* A drag that begins
@@ -76,10 +82,10 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
     /// which no stroke recognizer is on, and drew nothing at all.
     func testAStrokeStartedOnTheSurroundDrawsWhereItCrossesOntoThePaper() throws {
         let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
+        XCTAssertTrue(launchIntoEditor(app, size: Self.wide))
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
-        let paper = paperRect(in: canvas)
+        let paper = paperRect(in: canvas, canvasSize: Self.wide)
         let start = onHost(paper, 0.5, -0.04)
         XCTAssertLessThan(start.dy, Double(paper.minY), "the stroke starts on the paper, not off it")
         XCTAssertGreaterThan(start.dy, 0.06, "the stroke starts under the top toolbar")
@@ -114,11 +120,11 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
     func testASmartShapeNodeOnTheSurroundTakesADrag() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestSeedPendingLine"]
-        XCTAssertTrue(launchIntoEditor(app))
+        XCTAssertTrue(launchIntoEditor(app, size: Self.wide))
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         XCTAssertEqual(readField(app, "shape:"), "adjustable", "the seeded line is not a pending shape")
-        let paper = paperRect(in: canvas)
+        let paper = paperRect(in: canvas, canvasSize: Self.wide)
 
         // The seed's far end: the paper's middle, 6% of the paper above its top edge.
         let node = onHost(paper, 0.5, -0.06)
@@ -160,17 +166,20 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
     /// the box to bring one of the nodes inside the canvas and then tap that node to scale it down."*
     func testAMoveBoxGripOnTheSurroundScalesTheBoxBackDown() throws {
         let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
+        XCTAssertTrue(launchIntoEditor(app, size: Self.wide))
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
-        let paper = paperRect(in: canvas)
-        XCTAssertGreaterThan(paper.minY, 0.05,
+        let paper = paperRect(in: canvas, canvasSize: Self.wide)
+        // The surround this test uses is the strip between the top toolbar's bottom and the paper's top.
+        let surroundTop = toolbarBottom(app, canvas) + 0.01
+        XCTAssertGreaterThan(Double(paper.minY), surroundTop + 0.05,
                              "there is no black surround to put a grip in — \(paper)")
 
         // A tall, narrow stroke on the default vector layer. Tall and narrow on purpose: the box
         // hugs the ink, and a scale about the centre moves the corner along the box's own diagonal,
         // so a tall box puts the corner high in the surround without also putting it off the side.
-        dragOnCanvas(app, from: CGVector(dx: 0.45, dy: 0.35), to: CGVector(dx: 0.55, dy: 0.65))
+        let strokeFrom = onHost(paper, 0.46, 0.30), strokeTo = onHost(paper, 0.54, 0.65)
+        dragOnCanvas(app, from: strokeFrom, to: strokeTo)
 
         // Move with no selection lifts the whole cel, which is the box this is about.
         app.buttons["toolbar.moveButton"].tap()
@@ -180,16 +189,16 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
 
         // Scale up by the top-left grip, which starts **on** the paper. It ends in the surround,
         // above the paper and below the top toolbar.
-        let liftedTopLeft = CGVector(dx: 0.45, dy: 0.35)
-        let outside = CGVector(dx: 0.37, dy: 0.10)
+        let liftedTopLeft = strokeFrom
+        let outside = CGVector(dx: Double(strokeFrom.dx) - 0.06, dy: (surroundTop + Double(paper.minY)) / 2)
         XCTAssertLessThan(outside.dy, Double(paper.minY), "the target is on the paper, not off it")
         dragOnCanvas(app, from: liftedTopLeft, to: outside)
         attachScreenshot(canvas, "02-scaled-up-grip-off-canvas")
 
         // Where the grip actually landed, measured rather than assumed — a white dot on black.
         // The window stops short of the top toolbar, which is bright chrome over the same host.
-        let grip = try brightestPoint(canvas, in: CGRect(x: 0.20, y: 0.06,
-                                                         width: 0.40, height: Double(paper.minY) - 0.07))
+        let grip = try brightestPoint(canvas, in: CGRect(x: 0.20, y: surroundTop,
+                                                         width: 0.40, height: Double(paper.minY) - surroundTop - 0.01))
         XCTAssertGreaterThan(grip.level, 450,
                              "no grip is drawn in the surround, so there is nothing to grab — "
                              + "brightest was \(grip.level) at \(grip.point)")
@@ -200,7 +209,7 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
 
         // The drag that starts in the black surround.
         dragOnCanvas(app, from: CGVector(dx: grip.point.x, dy: grip.point.y),
-                     to: CGVector(dx: 0.47, dy: 0.34))
+                     to: CGVector(dx: Double(strokeFrom.dx) + 0.01, dy: Double(strokeFrom.dy)))
         attachScreenshot(canvas, "03-after-dragging-the-off-canvas-grip")
 
         XCTAssertTrue(app.buttons["moveBar.doneButton"].exists,
@@ -212,8 +221,8 @@ final class OutsideTheCanvasUITests: PaintUITestCase {
 
         // And the grip it was dragged by has left the surround, which is the same fact seen from
         // the chrome rather than from the drawing.
-        let moved = try brightestPoint(canvas, in: CGRect(x: 0.20, y: 0.06,
-                                                          width: 0.40, height: Double(paper.minY) - 0.07))
+        let moved = try brightestPoint(canvas, in: CGRect(x: 0.20, y: surroundTop,
+                                                          width: 0.40, height: Double(paper.minY) - surroundTop - 0.01))
         XCTAssertLessThan(moved.level, 450,
                           "a grip is still sitting in the surround at \(moved.point)")
     }

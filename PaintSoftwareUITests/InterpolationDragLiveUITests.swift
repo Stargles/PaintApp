@@ -81,7 +81,7 @@ final class InterpolationDragLiveUITests: PaintUITestCase {
     /// does next: let go, scrub, or draw on the in-between.
     func testDraggingTheTimingSliderDrawsTheInBetweenUnderTheFingerWithNoPassATick() throws {
         let (app, canvas, paper) = try seededEditor()
-        let arm = paperPatch(canvas, paper, x: 0.89...0.91, y: 0.36...0.46)
+        let arm = paperPatch(canvas, paper, x: 0.89...0.91, y: 0.32...0.42)   // above the bar: its card tops out at host row ~0.45 in landscape
         XCTAssertEqual(inked(readScreenNow(arm)), 0, "PREMISE: at t 0.5 the in-between's red arm is not at 0.9")
         attachScreenshot(app, "timing-1-before")
 

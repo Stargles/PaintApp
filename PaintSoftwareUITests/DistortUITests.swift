@@ -135,8 +135,8 @@ final class DistortUITests: PaintUITestCase {
         let row = rowAboveTheDock(canvas)
         dragOnCanvas(app, from: CGVector(dx: 0.25, dy: row), to: CGVector(dx: 0.80, dy: row))
         let drawn = try settledProbe(canvas)
-        let leftBefore = inkedHeight(drawn, column: 0.35)
-        let rightBefore = inkedHeight(drawn, column: 0.70)
+        let leftBefore = inkedHeight(drawn, column: 0.35, from: 0.09, to: 0.45)
+        let rightBefore = inkedHeight(drawn, column: 0.70, from: 0.09, to: 0.45)
         XCTAssertGreaterThan(leftBefore, 0.001, "setup: there is a line on the canvas")
         XCTAssertEqual(leftBefore, rightBefore, accuracy: 0.006,
                        "setup: and it is the same width at both ends before anything distorts it")
@@ -145,7 +145,7 @@ final class DistortUITests: PaintUITestCase {
         let rectangleMode = app.buttons["selectPanel.mode.rectangle"]
         XCTAssertTrue(rectangleMode.waitForExistence(timeout: 5))
         rectangleMode.tap()
-        dragOnCanvas(app, from: CGVector(dx: 0.15, dy: row - 0.12), to: CGVector(dx: 0.90, dy: row + 0.12))
+        dragOnCanvas(app, from: CGVector(dx: 0.15, dy: row - 0.12), to: CGVector(dx: 0.85, dy: row + 0.12))   // inside the paper: its right edge is at host x ~0.89 on a landscape iPad
         app.buttons["toolbar.moveButton"].tap()
 
         XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5),
@@ -162,7 +162,7 @@ final class DistortUITests: PaintUITestCase {
         // The box hugs the ink, so its top-left grip sits a little above the line's left end. Pull it
         // up and left: the left edge of the box grows and the right edge does not, which is a
         // keystone and not any affine of a rectangle.
-        let box = try inkTopLeft(drawn, in: CGRect(x: 0.15, y: row - 0.12, width: 0.75, height: 0.24))
+        let box = try inkTopLeft(drawn, in: CGRect(x: 0.15, y: row - 0.12, width: 0.70, height: 0.24))
         dragOnCanvas(app, from: CGVector(dx: box.x, dy: box.y),
                      to: CGVector(dx: box.x - 0.06, dy: box.y - 0.14))
         XCTAssertTrue(app.buttons["moveBar.resetButton"].isEnabled,
@@ -172,8 +172,8 @@ final class DistortUITests: PaintUITestCase {
         XCTAssertTrue(rectangleMode.waitForExistence(timeout: 5), "the piece baked")
 
         let after = try settledProbe(canvas)
-        let leftAfter = inkedHeight(after, column: 0.35)
-        let rightAfter = inkedHeight(after, column: 0.70)
+        let leftAfter = inkedHeight(after, column: 0.35, from: 0.09, to: 0.45)
+        let rightAfter = inkedHeight(after, column: 0.70, from: 0.09, to: 0.45)
         // The picture, saved so a person can open it. `xcresulttool export attachments` pulls it out
         // of the run's bundle.
         attachScreenshot(canvas, "distorted-ink")

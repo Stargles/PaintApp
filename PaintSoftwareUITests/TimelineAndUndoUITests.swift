@@ -886,11 +886,13 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         slider.adjust(toNormalizedSliderPosition: 0.5)
 
         // A row just below the L, clear of every keyframe's ink at every `t`, so anything found on it
-        // can only be the edit.
-        let editRow = 0.60
+        // can only be the edit. Above the L, not below it: on a landscape iPad the interpolate bar's card stands
+        // from host row ~0.45, and the columns stop short of the paper's right edge (~0.89), beyond which the
+        // black surround reads as ink.
+        let editRow = 0.34
         func inkedColumns() throws -> [Double] {
             let pixels = try pixelProbe(canvas)
-            return stride(from: 0.14, through: 0.92, by: 0.02).filter {
+            return stride(from: 0.14, through: 0.86, by: 0.02).filter {
                 isInk(pixels($0, editRow))
             }
         }

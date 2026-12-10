@@ -285,10 +285,11 @@ final class TransformLayerModesUITests: PaintUITestCase {
         guard let total = readFrameLabel(app)?.total else { return XCTFail("No frame label") }
         attachScreenshot(app, "0-launch")
 
-        // A band 0.15 of the paper right of the middle of what is visible — near enough the centre
-        // that a quarter turn lands it well clear of the timeline panel, which covers the paper's
-        // lower third.
-        let at = hostPoint(blank.paper, u: 0.65, v: 0.5)
+        // A band 0.15 of the paper *left* of the middle of what is visible: a clockwise quarter turn swings what
+        // is left of the centre to above it, clear of the timeline panel, which covers the paper's lower third
+        // (a band to the right would be swung down under the panel on a landscape iPad, where the canvas's
+        // centre is only ~120 pt above the panel's top).
+        let at = hostPoint(blank.paper, u: 0.35, v: 0.5)
         drawBand(on: canvas, x: Double(at.dx), y: Double(at.dy), halfHeight: 0.04)
         attachScreenshot(app, "0-band-drawn")
         guard let rest = currentPaper(app, canvas, "after drawing"),
@@ -296,7 +297,7 @@ final class TransformLayerModesUITests: PaintUITestCase {
             return XCTFail("The band did not land: paper at launch \(blank.paper), drawn at \(at)")
         }
         let restCentroid = paperRelative(restInk, in: rest.paper)
-        XCTAssertEqual(restCentroid.u, 0.65, accuracy: 0.04, "Sanity: the band is right of centre")
+        XCTAssertEqual(restCentroid.u, 0.35, accuracy: 0.04, "Sanity: the band is left of centre")
         XCTAssertEqual(restCentroid.v, 0.5, accuracy: 0.04, "Sanity: …where it was aimed")
 
         openLayerPanel(app)
@@ -364,7 +365,7 @@ final class TransformLayerModesUITests: PaintUITestCase {
                        "frame 7: the band is on the centre column — turned about the box's centre, not slid "
                        + "(read \(atSeventh), expected \(expected))")
         XCTAssertEqual(misses(atSeventh).y, 0, accuracy: tolerance,
-                       "frame 7: …and below it, as far below as it was to the right "
+                       "frame 7: …and above it, as far above as it was to the left "
                        + "(read \(atSeventh), expected \(expected))")
     }
 

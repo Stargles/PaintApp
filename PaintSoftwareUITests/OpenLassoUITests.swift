@@ -526,14 +526,15 @@ final class OpenLassoUITests: PaintUITestCase {
         func at(_ dx: Double, _ dy: Double) -> CGVector { onHost(paper, dx, dy) }
 
         placeFromTheAddMenu(app, row: "add.linearGradientRow", primedName: "gradient",
-                            from: at(0.1, 0.5), to: at(0.9, 0.5))
+                            from: at(0.1, 0.25), to: at(0.9, 0.25))   // above the Select card (host row ~0.47 on a landscape iPad)
         let done = app.buttons["gradientPanel.doneButton"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "PREMISE: the gradient's card is up")
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5), "PREMISE: …and closed")
 
-        let middle = canvas.coordinate(withNormalizedOffset: at(0.5, 0.5))
-        let centre = middle.screenPoint
+        // The app's own (logical) window points: `XCUICoordinate.screenPoint` is the rotated portrait point once the
+        // device is landscape, and `addToTheSelectionByTap` taps through `app.coordinate`.
+        let centre = logicalAppPoint(in: canvas.frame, normalizedOffset: at(0.5, 0.25))
         addToTheSelectionByTap(app, at: centre)
         let edit = app.buttons["selectPanel.editGradientButton"]
         XCTAssertTrue(edit.waitForExistence(timeout: 5), "PREMISE: the tap selected the gradient, so Edit Gradient is offered")

@@ -160,7 +160,7 @@ final class RotationSnapUITests: PaintUITestCase {
     /// colour wheel in an open Text panel is a thin ring with the same green in it.
     private func centroid(in canvas: XCUIElement, near: CGPoint? = nil, radius: CGFloat = 0,
                           where match: (_ r: Int, _ g: Int, _ b: Int) -> Bool) -> CGPoint? {
-        guard let cg = canvas.screenshot().image.cgImage else { return nil }
+        guard let cg = canvas.screenshot().image.uprightCGImage else { return nil }
         let width = cg.width, height = cg.height, bytesPerRow = width * 4
         var buffer = [UInt8](repeating: 0, count: height * bytesPerRow)
         guard let context = CGContext(data: &buffer, width: width, height: height,
@@ -287,10 +287,12 @@ final class RotationSnapUITests: PaintUITestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let filled = try liftAFilledBlockIntoTheRasterMoveBox(app, on: canvas)
         let host = canvas.frame.size
-        let probe = try settledProbe(canvas, window: CGRect(x: 0.40, y: 0.16, width: 0.55, height: 0.50))
-        let width = inkedWidth(probe, row: filled.y + 0.04, from: 0.40, to: 0.95)
-        let height = Double((0...300).filter { probe(filled.x + width / 2, filled.y + 0.5 * Double($0) / 300) }.count)
-            / 300 * 0.5
+        // Landscape: the paper ends at host x ~0.89 (black beyond it reads as ink) and the Move bar stands from
+        // row ~0.51 (dark too), so the block is measured inside both.
+        let probe = try settledProbe(canvas, window: CGRect(x: 0.40, y: 0.16, width: 0.46, height: 0.30))
+        let width = inkedWidth(probe, row: filled.y + 0.04, from: 0.40, to: 0.86)
+        let height = Double((0...300).filter { probe(filled.x + width / 2, filled.y + 0.25 * Double($0) / 300) }.count)
+            / 300 * 0.25
         let centre = CGPoint(x: (filled.x + width / 2) * Double(host.width),
                              y: (filled.y + height / 2) * Double(host.height))
         let scale = try XCTUnwrap(Double(readTransform(app).split(separator: ",").first ?? ""),
@@ -398,8 +400,14 @@ final class RotationSnapUITests: PaintUITestCase {
     }
 
     /// Where the seed's two ends are on the host, in host points: `start` on the paper, `end` above it.
+    /// **The two line tests use a document twice as wide as tall.** The seeded line's far end stands 0.06 of the
+    /// canvas above its top edge, which on a square canvas in landscape is under the top toolbar (the paper fills the
+    /// window's height there); on a 2:1 canvas it is on the glass in either orientation, and the bare spot the second
+    /// finger rests on is paper rather than the black beside the square.
+    private static let wideDocument = CGSize(width: 2048, height: 1024)
+
     private func seededLineEnds(_ canvas: XCUIElement) -> (start: CGPoint, end: CGPoint) {
-        let paper = paperRect(in: canvas)
+        let paper = paperRect(in: canvas, canvasSize: Self.wideDocument)
         let host = canvas.frame.size
         func point(_ x: Double, _ y: Double) -> CGPoint {
             let at = onHost(paper, x, y)
@@ -438,7 +446,7 @@ final class RotationSnapUITests: PaintUITestCase {
     func testAFingerPressedBesideALinesStartEndSnapsTheLineToARoundAngleAndTheReadoutSaysSo() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-resetGallery", "-uiTestSeedPendingLine"]
-        XCTAssertTrue(launchIntoEditor(app))
+        XCTAssertTrue(launchIntoEditor(app, size: Self.wideDocument))
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let pending = NSPredicate { _, _ in self.readField(app, "shape:") == "adjustable" }
@@ -487,7 +495,7 @@ final class RotationSnapUITests: PaintUITestCase {
     func testAFingerPressedBesideALinesFarEndSnapsAboutTheStartEnd() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-resetGallery", "-uiTestSeedPendingLine"]
-        XCTAssertTrue(launchIntoEditor(app))
+        XCTAssertTrue(launchIntoEditor(app, size: Self.wideDocument))
         let canvas = app.otherElements["canvas.host"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let pending = NSPredicate { _, _ in self.readField(app, "shape:") == "adjustable" }

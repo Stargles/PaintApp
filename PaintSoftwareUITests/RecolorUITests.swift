@@ -52,7 +52,8 @@ final class RecolorUITests: PaintUITestCase {
         XCTAssertTrue(launchIntoEditor(app))
 
         // 1.
-        let onRed = CGVector(dx: 0.5, dy: 0.30), onGreen = CGVector(dx: 0.5, dy: 0.40)
+        // Both above the Recolour card, whose top is ~0.35 of the host on a landscape iPad (and below the toolbar, ~0.075).
+        let onRed = CGVector(dx: 0.5, dy: 0.15), onGreen = CGVector(dx: 0.5, dy: 0.26)
         paintLine(app, hex: "FF0000", at: onRed.dy)
         paintLine(app, hex: "00FF00", at: onGreen.dy)
         let canvas = app.otherElements["canvas.host"]

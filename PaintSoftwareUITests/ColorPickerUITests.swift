@@ -229,7 +229,7 @@ final class ColorPickerUITests: PaintUITestCase {
         XCTAssertTrue(ring.waitForExistence(timeout: 5))
         dragWithinElement(ring, from: CGVector(dx: 0.5, dy: 0.03), to: CGVector(dx: 0.97, dy: 0.5)) // hue 0
 
-        guard let cgImage = triangle.screenshot().image.cgImage else {
+        guard let cgImage = triangle.screenshot().image.uprightCGImage else {
             XCTFail("Could not capture the triangle's own screenshot")
             return
         }

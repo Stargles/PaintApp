@@ -48,17 +48,17 @@ final class GuideSliderUITests: PaintUITestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         let paper = paperRect(in: canvas)
         setBrushSize(app, normalized: 0.2)
-        drawLine(on: canvas, from: onHost(paper, 0.15, 0.3), to: onHost(paper, 0.45, 0.3))
+        drawLine(on: canvas, from: onHost(paper, 0.15, 0.24), to: onHost(paper, 0.45, 0.24))
         addDrawingGuide(app, landingAt: 1)
         XCTAssertTrue(waitForSandwichState(app, "rest", timeout: 30, "PREMISE: the Guide engages the compositor and its bake lands"))
 
-        let guide = paperPatch(canvas, paper, x: 0.55...0.85, y: 0.12...0.2)
+        let guide = paperPatch(canvas, paper, x: 0.55...0.85, y: 0.10...0.18)
         // **Across the line's thickness, not along its centre**: the Guide draws its lines *over* the ink,
         // and a spacing that puts a horizontal on the line's centre row turns that whole row blue while
         // the line plainly stays — the held frame shows every spacing the slider passes through
         // (TODO (179)), so one of them is reached.
-        let line = paperPatch(canvas, paper, x: 0.2...0.4, y: 0.29...0.31)
-        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.3).dy, "the line's row")
+        let line = paperPatch(canvas, paper, x: 0.2...0.4, y: 0.23...0.25)
+        assertAboveTheDock(app, canvas, dy: onHost(paper, 0, 0.25).dy, "the line's row")
         let before = readScreenNow(guide + line)
         let blue = before.prefix(guide.count).filter(isGuideBlue).count
         XCTAssertGreaterThan(blue, 10, "PREMISE: the grid is on the paper (\(blue) of \(guide.count) probes)")

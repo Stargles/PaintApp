@@ -1258,10 +1258,10 @@ final class GraphEditorFingerUITests: PaintUITestCase {
         }
         let ppf = TimelineKeyMarkers.basePixelsPerFrame
         let height = band.frame.height
-        let origin = band.coordinate(withNormalizedOffset: .zero)
-        let key = origin.withOffset(CGVector(
-            dx: TimelineGraphBand.x(ofFrame: 6, pixelsPerFrame: ppf),
-            dy: TimelineGraphBand.y(ofValue: authored.end, in: 0...2, bandHeight: height))).screenPoint
+        // In the window's own (logical) points, from the band's frame: `XCUICoordinate.screenPoint` is the rotated
+        // portrait point once the device is landscape, and `normalized(_:)` below reads window points.
+        let key = CGPoint(x: band.frame.minX + TimelineGraphBand.x(ofFrame: 6, pixelsPerFrame: ppf),
+                          y: band.frame.minY + TimelineGraphBand.y(ofValue: authored.end, in: 0...2, bandHeight: height))
 
         // Where the second finger rests, and what a tap there does.
         let row = app.otherElements["timeline.cel.0.0"]

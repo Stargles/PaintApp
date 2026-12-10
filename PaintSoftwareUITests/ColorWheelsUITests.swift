@@ -50,7 +50,11 @@ final class ColorWheelsUITests: PaintUITestCase {
         // wheels' bar is the tallest there is — on an upright iPad 9 its top is over a third of the way up
         // the host from the paper's own top. `assertAboveTheDock` says so once the bar is up.
         let paper = paperRect(in: canvas)
-        let darkY = Double(paper.minY + paper.height * 0.07), lightY = Double(paper.minY + paper.height * 0.24)
+        // Landscape: the paper's top 7 % is under the top toolbar (to ~0.075 of the host) and the wheels' bar tops out
+        // near 0.3, so the two strokes are 0.115 and 0.21 of the way down.
+        let landscape = canvas.frame.width > canvas.frame.height
+        let darkY = Double(paper.minY + paper.height * (landscape ? 0.115 : 0.07))
+        let lightY = Double(paper.minY + paper.height * (landscape ? 0.21 : 0.24))
         setBrushSize(app, normalized: 0.9)
         setBrushColor(app, hex: "1A1A1A")
         drawLine(on: canvas, from: CGVector(dx: 0.3, dy: darkY), to: CGVector(dx: 0.7, dy: darkY))

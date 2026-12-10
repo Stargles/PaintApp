@@ -317,7 +317,7 @@ final class BakeWiringUITests: PaintUITestCase {
     /// One screenshot, then across that row: `rgbaPixel` captures once per sample, which is far too
     /// slow to sweep with and steps clean over anything thin.
     private func inkSpanOnPaper(_ canvas: XCUIElement) -> (left: Int, right: Int, paperWidth: Int)? {
-        guard let cg = canvas.screenshot().image.cgImage else { return nil }
+        guard let cg = canvas.screenshot().image.uprightCGImage else { return nil }
         let width = cg.width, height = cg.height, bytesPerRow = width * 4
         var buffer = [UInt8](repeating: 0, count: height * bytesPerRow)
         guard let context = CGContext(data: &buffer, width: width, height: height,

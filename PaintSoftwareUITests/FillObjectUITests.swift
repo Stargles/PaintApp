@@ -219,7 +219,8 @@ final class FillObjectUITests: PaintUITestCase {
             XCTAssertTrue(isInk(rgbaPixel(of: canvas, at: onHost(paper, x, 0.5))),
                           "the picture reaches out to x = \(x)")
         }
-        for y in [0.3, 0.7] {
+        // 0.35 and 0.6, not 0.3 and 0.7: a square picture would reach them too, and 0.7 is under the timeline in landscape
+        for y in [0.35, 0.6] {
             XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: onHost(paper, 0.5, y))),
                           "…and no further up or down than its own height (y = \(y)), which a square would have")
         }
@@ -302,17 +303,18 @@ final class FillObjectUITests: PaintUITestCase {
         let paper = paperRect(in: canvas)
         prime(app, row: "add.linearGradientRow", named: "gradient")
 
-        dragOnCanvas(app, from: onHost(paper, 0.5, 0.15), to: onHost(paper, 0.5, 0.65))
+        // Landscape: the gradient panel's card tops out at host row 0.569, so the whole ramp is drawn above it.
+        dragOnCanvas(app, from: onHost(paper, 0.5, 0.12), to: onHost(paper, 0.5, 0.52))
         attachScreenshot(app, "gradient-top-to-bottom")
 
-        let top = onHost(paper, 0.5, 0.2), bottom = onHost(paper, 0.5, 0.6)
+        let top = onHost(paper, 0.5, 0.17), bottom = onHost(paper, 0.5, 0.48)
         assertAboveTheDock(app, canvas, dy: bottom.dy, "The ramp's probes")
         XCTAssertTrue(waitUntil(canvas, top, { self.red($0) < 90 }), "dark at the press, the top")
         XCTAssertTrue(waitUntil(canvas, bottom, { self.red($0) > 170 }), "light at the lift, the bottom")
-        let left = red(rgbaPixel(of: canvas, at: onHost(paper, 0.1, 0.4)))
-        let right = red(rgbaPixel(of: canvas, at: onHost(paper, 0.9, 0.4)))
+        let left = red(rgbaPixel(of: canvas, at: onHost(paper, 0.1, 0.3)))
+        let right = red(rgbaPixel(of: canvas, at: onHost(paper, 0.9, 0.3)))
         XCTAssertLessThanOrEqual(abs(left - right), 6, "a top-to-bottom ramp is constant along a row, across the whole band")
-        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: onHost(paper, 0.5, 0.08))),
+        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: onHost(paper, 0.5, 0.095))),
                       "and it begins at the press: bare paper above it")
     }
 
@@ -321,13 +323,15 @@ final class FillObjectUITests: PaintUITestCase {
         let (app, canvas) = launch()
         let paper = paperRect(in: canvas)
         placeFromTheAddMenu(app, row: "add.linearGradientRow", primedName: "gradient",
-                            from: onHost(paper, 0.1, 0.5), to: onHost(paper, 0.9, 0.5))
+                            from: onHost(paper, 0.1, 0.3), to: onHost(paper, 0.9, 0.3))
 
         let slider = app.sliders["gradientPanel.angleSlider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5), "the panel is up with the direction")
         XCTAssertEqual(slider.value as? String, "0", "the drag ran left to right, so the angle reads 0")
         slider.adjust(toNormalizedSliderPosition: 0.25)
-        let top = onHost(paper, 0.5, 0.2), lower = onHost(paper, 0.5, 0.6)
+        // Placed at row 0.3, so turned about its middle it runs from above the visible paper to well below row 0.48 —
+        // the Gradient card covers rows from 0.569, so the probes stay above it (a ramp centred at 0.5 reads ~121 at 0.48).
+        let top = onHost(paper, 0.5, 0.12), lower = onHost(paper, 0.5, 0.48)
         assertAboveTheDock(app, canvas, dy: lower.dy, "The turned ramp's probes")
         XCTAssertTrue(waitUntil(canvas, top, { self.red($0) < 90 }), "the top is now the dark end")
         XCTAssertTrue(waitUntil(canvas, lower, { self.red($0) > 110 }), "…and further down is lighter")
