@@ -27,6 +27,8 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   clones. InteractionHitch and EffectSwitchSettle keep their simulator-only render delay and picture-count fixtures
   here. EffectSwitch's bake deadline is opt-in for focused testing. **Benches** run separately with the timing lock.
   Set each bench's documented opt-in flag when taking measurements.
+- **CPU reference checks and seeded random tests** use `OracleSweep` for exhaustive coverage in Release.
+  In Debug use a sample large enough to catch a deliberate break in the code under test.
 - **Every UI test starts landscape, the way he holds the iPad (owner, Dec 9).** `PaintUITestCase.setUpWithError` sets
   `suiteOrientation()`: `PAINT_TEST_ORIENTATION` in the runner's environment, `landscape` (the default) or `portrait`
   (anything else fails the test). Pass it to `xcodebuild` as `TEST_RUNNER_PAINT_TEST_ORIENTATION=portrait`;
