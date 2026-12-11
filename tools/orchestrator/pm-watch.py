@@ -357,6 +357,36 @@ def resigner(state):
           f"push it to him now (PushNotification) in one plain sentence, and say it in your reply.")
 
 
+def xcode_account(state):
+    """Catch the next Xcode sign-out in the act (owner, Dec 10: "this is like the 5th time xcode has randomly signed me
+    out"). Cause unproven: Dec 7's came within 10 min of three iPad builds of ours, Nov 25's had none before it, and ~860
+    iPad builds never did it. So every loop reads Xcode's account list (a local read, as the user) and, the moment it
+    goes from listed to empty, writes every running process to ~/PaintWork/.state/xcode-signout-<time>.txt and alerts."""
+    try:
+        out = subprocess.run(["defaults", "read", "com.apple.dt.Xcode", "DVTDeveloperAccountManagerAppleIDLists"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return
+    if not out.strip():
+        return                       # unreadable: say nothing (no false alarm)
+    listed = "identifier" in out
+    was = state.get("listed")
+    state["listed"] = listed
+    if was and not listed:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        path = os.path.expanduser(f"~/PaintWork/.state/xcode-signout-{stamp}.txt")
+        try:
+            ps = subprocess.run(["ps", "-Ao", "pid,ppid,lstart,etime,command"], capture_output=True, text=True,
+                                timeout=10).stdout
+            with open(path, "w") as f:
+                f.write(f"Xcode's account list went empty between the last two reads (30 s apart), seen {stamp}.\n\n{ps}")
+        except Exception:
+            path = "(could not write the process list)"
+        alert(f"OWNERSTEP Xcode just signed out (account list empty; processes at that moment: {path}). "
+              f"ORCHESTRATOR: push to the owner now — 'Xcode signed you out again; please sign in (Xcode > Settings > "
+              f"Accounts). I captured what was running to find the cause.' — then read that file for the culprit.")
+
+
 def main():
     once = "--once" in sys.argv
     if once:
@@ -373,7 +403,7 @@ def main():
         pass
     open(PIDFILE, "w").write(str(os.getpid()))
     since, last_alert, seen, held, dstate, stale_seen = None, 0.0, set(), set(), {}, set()
-    ipad_state, hog_state, resign_state = {}, {}, {}
+    ipad_state, hog_state, resign_state, xcode_state = {}, {}, {}, {}
     alert("WATCH started")
     while True:
         # A copy the pid file no longer names is an orphan (Dec 9: two copies wrote every TOUCHID twice).
@@ -401,6 +431,7 @@ def main():
         locks(held)
         disk(dstate)
         hogs(hog_state)
+        xcode_account(xcode_state)
         for _ in range(6):          # the iPad check every 5 s: automation mode asks within seconds of the run
             ipad_touchid(ipad_state)
             time.sleep(5)
