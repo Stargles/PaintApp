@@ -111,4 +111,9 @@ resigner never writes Xcode's preferences or keychain items (and runs Xcode's to
 Xcode app logged nothing in the window (Nov 20 22:31 – Nov 25 00:10), the resigner called no
 `xcodebuild` in it, and the unified log keeps no record of preference writes. The 2026-10-07 report
 was a misdiagnosis (the portal not yet minting). Whatever removes it, the per-tick check above turns
-the next one into a notification days before the profile dies.
+the next one into a notification days before the profile dies. **The fifth (owner's count), Dec 7:** the account list emptied
+between the 03:26 and 03:31 ticks; three of our iPad builds ran 03:20–03:28 (one unsandboxed `-allowProvisioningUpdates`
+warm build of `Starg.PaintSoftware.tests` after `security unlock-keychain`), but Nov 25's had no device build before it and
+~860 device builds never did it, so still unproven. It sat three days unseen by the orchestrator; since Dec 10 pm-watch
+raises OWNERSTEP on a resigner FAIL and, the moment the list goes listed → empty, writes every running process to
+`~/PaintWork/.state/xcode-signout-<time>.txt` — read that file first next time.
