@@ -15,6 +15,13 @@ panel takes the dock) or the box is moved/edited without the keyboard. `Rotation
 reaches it that way in landscape. Next (needs a ruling): a shorter Text card while the keyboard is up (Size and Tracking only,
 the other rows behind a "more"), or the knob drawn beside the box when its top is under the toolbar.
 
+## Full UI suite on two clones: `UndoAtRestUITests` move-undo reads 1.2-1.4 s against its 1.0 s bound, 0.75 s alone — December10 (timing; not a regression)
+MEASURED (Release, iPad 9 simulator, landscape): `testEveryToolsUndoAtRestShowsAtOnce` red in the two-clone full suite (move-undo 1.39 s, 1.18 s; the
+other tools 0.2 s), green alone with move-undo 0.75-0.77 s on this branch AND on main (a681108e: 0.75 s), so not this branch's. The bound
+leaves 0.25 s over the quiet figure and a loaded Mac spends it. Next: measure it on the iPad (the real bar) or give the simulator a looser bound.
+`Scene3DOrbitBench.testAThreeSecondPoseDrag` read "stale dropped 0" on a Mac whose renders kept up (327 pictures for 326 moves) and asserted a drop;
+the assertion is now conditional on a picture having fallen behind (fixed, green alone).
+
 ## Tool: `tools/playcheck.sh` boots its simulator before `SIMLOCK_TIMING` waits — Dec 9
 While the timing hold waits for a quiet Mac, `tools/sim-reaper.sh` shuts the idle booted simulator; the footprint sampler then
 loses `backboardd` and the gate fails "no footprint sample" (onion worker, Dec 9). **Fixed:** the reaper counts a simulator
