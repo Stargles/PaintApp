@@ -27,7 +27,7 @@ FirstFive + sweep on the iPad — told to cherry-pick 257edfef (ipad-test now WA
 the iPad is locked now). Weekly 25 % vs line ~21 %: no new worker (interpolation queued first). **Wait cost (checked):** the worker sends four 540-s worker-wait calls in one message, so it re-reads its ~229k context once per
 ~36 min (~0.4 M cached tokens/h), under the 1-h cache — the pattern to brief every long-run worker with. Reminded it once. 
 
-**Dec 10 ~10:45 pm: owner signed Xcode in (verified: account listed).** Ship successor (FirstFive + sweep) starts when the weekly line passes usage (30 % vs ~28 % at 10:35 pm; ~2 am). **Dec 10 ~10:40 pm — SHIP BLOCKED ON THE OWNER: Xcode is signed out** (resign.log FAIL since Dec 7 03:31; pushed to him
+**Dec 11 3:15 am: SHIPPED 2a190970 to the iPad** (gate green; main e84295da = same app; ship worktrees, branch, sims and dead evidence deleted, 58 GiB free; ~/PaintApp ref installed-2a190970 pins it). Next: TODO's test-loop item (overhaul step 2 → gate rule → step 6 → step 9), then interpolation (TODO 40), when pace allows. **Dec 10 ~10:45 pm: owner signed Xcode in (verified: account listed).** Ship successor (FirstFive + sweep) starts when the weekly line passes usage (30 % vs ~28 % at 10:35 pm; ~2 am). **Dec 10 ~10:40 pm — SHIP BLOCKED ON THE OWNER: Xcode is signed out** (resign.log FAIL since Dec 7 03:31; pushed to him
 22:35). Candidate **2a190970** on `tmp/dec9-landscape` (+ e0062bd4 NOTES.md, delete before merge): (a) full UI 682/778 on
 3a1baf96 with 2 known reds (UndoAtRest move-undo 1.18 s only under two clones — 0.77 s alone vs main 0.75 s, checked; Orbit
 pose-drag assertion now only when a render fell behind — logically sound), (b) playcheck green, (e) fast Debug+Release

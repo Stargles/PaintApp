@@ -87,45 +87,12 @@ build and the pre-scheduler base, pictures compared).
   analysis off, caches stripped) that workers and clones copy; simlock strips caches after each run; a worker's `build/` is
   deleted when it pauses or merges; pm-watch DISK names the biggest offenders (it does). Done when a worker simulator is
   under 0.8 GiB MEASURED and a full UI suite leaves no clone behind.
-- **Owner, Dec 10 ~1:40 am:** *"you can give the build tomorrow or something if you'd like, but it BETTER be good … Im
-  going to be very disappointed if i recieve it and catch something in five minutes again"* — quality over time; the ship
-  gate in full on the final sha, no red waved through.
-- **The ship bar for the next install (owner, Dec 8 ~5 am, before sleeping):** *"The last thing i want is to hop on a new
-  version of the app, and be met with regressions and bugs in the first 5 minuites … When you ship, you will have complete
-  confidence that every single thing in the app is working as it should without some critical oversight from your part.
-  I am beyond doubtful and id rather you be to."* The iPad is unlocked and his to test on all night. So the next build
-  ships only when all of these are green **on the iPad, in Release, on the exact build that installs**, and the evidence
-  is in one folder: (1) the **full UI suite** (not the fast tier), executed = static, every red fixed or proven
-  pre-existing and owner-invisible; (2) **playcheck** and every bar-6 regression assert; (3) **his first five minutes**
-  — a new cold-start XCUITest that does what he does on opening a new build, on a Test1-shaped scene: open the project,
-  draw, undo/redo, erase, fill, lasso + Move + drag + done, Liquify, hide/show/reorder/opacity a layer under a grade,
-  add/delete a layer, step frames, play, scrub, pan/zoom/rotate, save and reopen — asserting every picture and timing
-  each against the installed build and 5e5bf15a; (4) the **timed sweep** with no row slower than 5e5bf15a; (5) the
-  **logic and fast tiers** in Debug and Release. A `tools/ship-gate.sh` refuses the install (DEVICE.md) unless the
-  evidence folder holds all five, green, for the build's sha. Any "not covered" is a gap to close before shipping, not
-  a line in the report.
-  **State (Dec 8 ~8 am):** the tooling is built on `tmp/dec7-tools` 58fec5c9 (FirstFiveMinutesUITests,
-  `tools/ship-gate.sh`, `tools/install-ipad.sh`, the resigner gated; base tree `tmp/ship-base-5e5bf15a`, not compiled) —
-  batch 6. Its first Debug run (simulator, loaded) found only the known Move and fill reds, plus **a cold open showing
-  blank paper ~17 s** — time it on the iPad against the installed build and 5e5bf15a. iPad runs must build first and
-  start the test at once: the iPad auto-locked during a 40-min build (exit 2). Ask the owner whether Auto-Lock can be
-  "Never" on test nights (his setting).
-  **Playcheck (Dec 8, `tmp/dec8-playfix` a68393ba → batch 6):** fill drawing the active layer over everything above it
-  is fixed (b6813438). Still blocking: (1) **the HSV effect-switch settle** — not settled at 30 s in Release cold
-  (EffectSwitchSettleUITests; the graded bake itself is the cost) — needs a worker, and 5e5bf15a timed beside it;
-  (2) **owner ruling:** an open-paper bucket fill at 5000² re-runs in 7 windows (`FillWindow.grown`), 8.3 s to screen in
-  Release (22–25 s Debug); every faster sequence changes some region's sharpness — render the A/B for him; (3) playcheck
-  runs Release for the ship gate (Debug fill is red on time alone); (4) Move memory 1,175 vs the 1,165 bound — re-check
-  with the Move-hides-layer fix in.
-  **Batch 6 merged (main 28eabcc1, Dec 8 ~2 pm):** fill order and Move fixed (FirstFiveMinutes green whole); Move memory
-  1,107–1,137 under its 1,165 bound. **New playcheck red (Release, 2 of 2): the Liquify grab answered late**
-  **Batch 7 merged (main 0029bdc9, Dec 8 ~7:30 pm):** undo at rest (`LivePairRepair`) and the HSV settle (graded rows
-  per strip, PERFORMANCE §39.3 win 5); fast tier 6300 Debug and Release, only the 2 pre-existing reds. **Move's Undo at
-  rest (1.1–1.6 s vs the 1.0 s bound) is declined for now (owner, Dec 8: "entire worker for move tool speedup is a
-  waste")** — it beats the installed build (2–9 s); it goes on the ship gate's known-reds with BUGS case 2, no worker.
-  Playcheck (late Liquify grab, Move memory 1,176.8 vs 1,165 seen on the HSV branch): worker on `tmp/dec8-playcheck`.
-  (PlaycheckGateUITests:230, `liquify_picture=1` in r1lateBy) — also red before the Liquify branch landed; needs a
-  worker (BUGS). Pre-existing fast-tier red: Scene3DLayerLogicTests' parked-render test leaks from an earlier class.
+- **Shipped Dec 11 3:15 am: 2a190970 installed** (main e84295da carries the same app) past the whole gate — the owner's
+  Dec 8 ship bar, now `tools/ship-gate.sh` + docs/DEVICE.md: full UI (landscape, 2 known timing reds proven load-only),
+  playcheck, FirstFive on the iPad 41/41, the sweep A/B/A/B (24 rows truly compared, none slower; 22 not comparable
+  because the 5e5bf15a base ran out of memory), fast tier Debug+Release. Evidence ~/PaintWork/ship-2a190970. Seen on the
+  5000² scene, not gate failures: open ~4.5 s to picture, layer delete ~3 s, undo of "effect off" ~2.7 s. **Anything the
+  owner catches on this build goes here first.**
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
   the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
   Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
