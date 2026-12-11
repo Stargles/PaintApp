@@ -52,6 +52,15 @@ build and the pre-scheduler base, pictures compared).
   and docs (install-ipad.sh, ipad-test.sh, ab-ipad.sh, resign/*, DEVICE.md, RESIGN.md) follow. Stays outside by
   necessity: the signing secret `~/.config/paintapp/.env` (never in git, never in a junk folder), the launchd plist
   (macOS reads only `~/Library/LaunchAgents`), Xcode's simulators, /tmp locks (cleared at reboot), Claude's own memory.
+- **End the 4-hour test → fix → rerun loop (owner, Dec 11 ~12:15 am):** *"you keep going on this cycle where its 4hr test,
+  fix, another test, fix etc. Its wasting a ton of time and effort … its going to go like this endlessly and keep on adding
+  bloat to the program."* This ship's three full UI runs (3.6 h each) went red 7 → 5 → 2, almost all on timing asserts
+  measured on a loaded Mac (Undo ≤ 1.0 s, orbit drops, stream colour) or test-harness bugs; the app diff was 117 lines,
+  the test diff 740. **Next worker after the ship, in this order:** (1) TEST_OVERHAUL step 2 — timed classes leave the
+  simulator UI run and run on the iPad only (the owner's rule: overloaded-Mac timings are void); (2) the gate rule — one
+  full UI run per ship; a red's fix is proven by rerunning that class plus the classes covering the changed files, not
+  another full run; (3) step 6 — launch once per UI class (INFERRED −1.4 h serial); (4) step 9 — delete mutation-proven
+  duplicate UI tests (the bloat). Done when a ship's simulator pass is under an hour and a red costs minutes, not hours.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
   3-4 agents working at once with little to no overload … I think that all the simulations and tests may need an overhaul …
   more than a thousand, each project makes hundreds of tests … serious bloatware in the simulators and tests, and all this
