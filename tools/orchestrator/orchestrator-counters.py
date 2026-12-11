@@ -370,7 +370,10 @@ def hook(d):
             t, wk, _, left_h = open(WEEKLY).read().split("\t")[:4]
             # Owner, Dec 9 ~8:40 pm: "Filling the weekly limit ~half a day before is the target" -> 100 % at 156 h.
             line = min(100.0, (168.0 - float(left_h)) / 156.0 * 100.0) + WEEKLY_SLACK
-            if float(wk) > line:
+            go = os.path.expanduser("~/PaintWork/.state/owner-go")   # the owner's own words, quoted in the file
+            if float(wk) > line and os.path.exists(go) and time.time() - os.path.getmtime(go) < 1800:
+                os.remove(go)          # one start per override (owner, Dec 11: "just start the agent")
+            elif float(wk) > line:
                 deny(f"orchestrator-counters: weekly pace says no new worker: {float(wk):.0f}% used, the line is "
                      f"{line:.0f}% ({168 - float(left_h):.0f} h of 168 elapsed + {WEEKLY_SLACK:.0f} slack). Owner, Dec 9: "
                      "'Pace for weekly limit'. Let running workers finish; start nothing.")
