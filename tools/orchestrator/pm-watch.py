@@ -350,6 +350,13 @@ def resigner(state):
         return
     if age > 2 * 3600:
         state.pop("at", None); return
+    try:   # signed in again since that verdict: nothing to tell
+        if "identifier" in subprocess.run(["defaults", "read", "com.apple.dt.Xcode",
+                                           "DVTDeveloperAccountManagerAppleIDLists"],
+                                          capture_output=True, text=True, timeout=10).stdout:
+            return
+    except Exception:
+        pass
     if time.time() - state.get("at", 0) < 6 * 3600:
         return
     state["at"] = time.time()
