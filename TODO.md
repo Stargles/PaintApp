@@ -61,6 +61,11 @@ build and the pre-scheduler base, pictures compared).
   full UI run per ship; a red's fix is proven by rerunning that class plus the classes covering the changed files, not
   another full run; (3) step 6 — launch once per UI class (INFERRED −1.4 h serial); (4) step 9 — delete mutation-proven
   duplicate UI tests (the bloat). Done when a ship's simulator pass is under an hour and a red costs minutes, not hours.
+  **Also (Dec 11, iPad):** the sweep's baseline (5e5bf15a, ~/PaintWork/PaintApp-dec7-tools-b5e5) fails HideScene and
+  ToolLatency on the iPad every run: its own banner says it ran out of memory drawing the test scene. And each failed iPad
+  run turned UI automation off: 12:52 am first prompt, three runs on one fingerprint, then a prompt right after each failed
+  base run (1:42, 2:20); the owner: the iPad "doesnt even lock its on all the time". So: a baseline that runs clean
+  (a smaller scene both builds can hold, or a newer base), and no iPad step that is expected to fail.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
   3-4 agents working at once with little to no overload … I think that all the simulations and tests may need an overhaul …
   more than a thousand, each project makes hundreds of tests … serious bloatware in the simulators and tests, and all this
