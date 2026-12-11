@@ -7,34 +7,31 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 > Resume PaintSoftware from HANDOFF.md. Read AGENTS.md and the top of TODO.md (CLAUDE.md is already
 > loaded); verify `main` equals `origin/main`; follow "Resume here".
 
-## Orchestrator state — read first after a compaction (Dec 9, ~9:40 pm Toronto)
+## Orchestrator state — read first after a compaction (Dec 11, ~3:40 am Toronto)
 
 **Start-up:** read AGENTS.md, this section, memory (pm_rules, pacing, release_gate, owner_authority, env_traps); run
 `get_usage` and `tools/orchestrator/orchestrator-counters.py ledger`; append your session id to
 /tmp/paintapp-orchestrator-session; re-arm `alert-wait.sh` in the background (≤ 45 min). Machine counters:
 `worker-capacity-guard` (≤ 3 trees building/testing, sims ≤ slots, load, memory, disk), `tools/sim-reaper.sh`
 (`kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`), `pm-watch.py` (alerts; SIGKILLs simulator media analysis).
+**State at hand-off (Dec 11 ~3:40 am; the owner ended the session to save usage).** No worker is running; no alert-wait
+is armed (re-arm it). pm-watch and the sim reaper keep running.
+- **Shipped:** 2a190970 installed on the iPad 3:15 am, past the full gate (evidence ~/PaintWork/ship-2a190970; main
+  e84295da carries the same app; ~/PaintApp ref `installed-2a190970` pins it). The owner's check is pending: anything he
+  catches goes first (TODO, top "Shipped" item).
+- **Next, in order (TODO):** (1) the owner's test-loop ask (Dec 11): TEST_OVERHAUL step 2 (timed classes off the
+  simulator, iPad only) → the gate rule (one full UI run per ship; a red's fix proven by its class + the classes covering the
+  diff) → step 6 → step 9, plus a sweep baseline that runs on the iPad (5e5bf15a runs out of memory there; a failed iPad
+  run costs the owner a fingerprint). (2) Interpolation (TODO 40, Opus high, judge by eye, A/B images before merge).
+  (3) testO4 merge (fast tier Debug+Release). Then the queue below.
+- **Pace:** weekly 31 % at 00:15 Dec 11 (line ~28 %; reset Wed Dec 16 4 pm). The hook refuses new workers over the line;
+  the owner overrides with words — write them into ~/PaintWork/.state/owner-go (one start, 30 min).
+- **Xcode sign-outs (5th, Dec 7):** pm-watch now raises OWNERSTEP on a resigner FAIL and, the moment the account list
+  empties, writes every process to ~/PaintWork/.state/xcode-signout-<time>.txt — read it first next time (docs/RESIGN.md).
+- **Workers:** brief long waits as four worker-wait calls per message (one context re-read per ~36 min).
+- **Dec 10 lessons:** a locked iPad now waits (tools/ipad-test.sh); evidence under ship-<sha> is guarded while its branch
+  lives; never relay a worker's claim unchecked (the Xcode claim and the gate change were both verified before acting).
 
-**Dec 9 ~11 pm (owner: "rules too strict that contradicted themselves … backlogged for hours"):** the ship's landscape
-full-suite run (4 clones, ~90 % logic tests orientation cannot affect) held the Mac in 16 GB swap 2.5 h; my alert filter hid
-it, my message filter refused the fix, and the worker could not hear a session message mid-wait. Fixed: sustained overload
-always wakes; message checks are reminders; the inbox reaches a waiting worker. Run cut at 23:02 (swap 15.8 → 1.8 GB).
-Weekly: reset Wed 4 pm, 12 % at 11 pm (line ~12.5 %) — V5 paused, step 4 finishing, no new workers until ship/interp end.
-
-**Dec 10 ~12:30 pm:** ship worker (Agent a0162450…, Sonnet high, ~227k, up 11 h) on `tmp/dec9-landscape` 964a2691: product
-fixes in (effect card over Onion Skin; Text card above the soft keyboard), landscape UI run 523/778 with 5 reds, then
-FirstFive + sweep on the iPad — told to cherry-pick 257edfef (ipad-test now WAITS on a locked iPad and writes TOUCHID once;
-the iPad is locked now). Weekly 25 % vs line ~21 %: no new worker (interpolation queued first). **Wait cost (checked):** the worker sends four 540-s worker-wait calls in one message, so it re-reads its ~229k context once per
-~36 min (~0.4 M cached tokens/h), under the 1-h cache — the pattern to brief every long-run worker with. Reminded it once. 
-
-**Dec 11 3:15 am: SHIPPED 2a190970 to the iPad** (gate green; main e84295da = same app; ship worktrees, branch, sims and dead evidence deleted, 58 GiB free; ~/PaintApp ref installed-2a190970 pins it). Next: TODO's test-loop item (overhaul step 2 → gate rule → step 6 → step 9), then interpolation (TODO 40), when pace allows. **Dec 10 ~10:45 pm: owner signed Xcode in (verified: account listed).** Ship successor (FirstFive + sweep) starts when the weekly line passes usage (30 % vs ~28 % at 10:35 pm; ~2 am). **Dec 10 ~10:40 pm — SHIP BLOCKED ON THE OWNER: Xcode is signed out** (resign.log FAIL since Dec 7 03:31; pushed to him
-22:35). Candidate **2a190970** on `tmp/dec9-landscape` (+ e0062bd4 NOTES.md, delete before merge): (a) full UI 682/778 on
-3a1baf96 with 2 known reds (UndoAtRest move-undo 1.18 s only under two clones — 0.77 s alone vs main 0.75 s, checked; Orbit
-pose-drag assertion now only when a render fell behind — logically sound), (b) playcheck green, (e) fast Debug+Release
-known reds only. Missing: (c) FirstFive, (d) sweep A/B/A/B vs ~/PaintWork/PaintApp-dec7-tools-b5e5 — both need the
-UITests xctrunner profile, i.e. Xcode signed in. Ship worker a0162450 finished (321k): next is a FRESH Sonnet worker
-from NOTES.md §7 once `defaults read com.apple.dt.Xcode DVTDeveloperAccountManagerAppleIDLists` is non-empty. Installed
-app profile expires 2026-12-13 01:21Z (Sat ~8:20 pm EST). pm-watch now raises OWNERSTEP on a resigner FAIL (38130c2a).
 
 **Pacing (owner, Dec 9 evening; he changes it — latest word wins):** weekly limit full ~12 h before its reset (Wed 4 pm),
 never 100 % of a 5-h window; be token-efficient; the Mac is shared with him — interrupt agents as little as possible.
