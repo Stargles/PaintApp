@@ -27,6 +27,15 @@ FirstFive + sweep on the iPad — told to cherry-pick 257edfef (ipad-test now WA
 the iPad is locked now). Weekly 25 % vs line ~21 %: no new worker (interpolation queued first). **Wait cost (checked):** the worker sends four 540-s worker-wait calls in one message, so it re-reads its ~229k context once per
 ~36 min (~0.4 M cached tokens/h), under the 1-h cache — the pattern to brief every long-run worker with. Reminded it once. 
 
+**Dec 10 ~10:40 pm — SHIP BLOCKED ON THE OWNER: Xcode is signed out** (resign.log FAIL since Dec 7 03:31; pushed to him
+22:35). Candidate **2a190970** on `tmp/dec9-landscape` (+ e0062bd4 NOTES.md, delete before merge): (a) full UI 682/778 on
+3a1baf96 with 2 known reds (UndoAtRest move-undo 1.18 s only under two clones — 0.77 s alone vs main 0.75 s, checked; Orbit
+pose-drag assertion now only when a render fell behind — logically sound), (b) playcheck green, (e) fast Debug+Release
+known reds only. Missing: (c) FirstFive, (d) sweep A/B/A/B vs ~/PaintWork/PaintApp-dec7-tools-b5e5 — both need the
+UITests xctrunner profile, i.e. Xcode signed in. Ship worker a0162450 finished (321k): next is a FRESH Sonnet worker
+from NOTES.md §7 once `defaults read com.apple.dt.Xcode DVTDeveloperAccountManagerAppleIDLists` is non-empty. Installed
+app profile expires 2026-12-13 01:21Z (Sat ~8:20 pm EST). pm-watch now raises OWNERSTEP on a resigner FAIL (38130c2a).
+
 **Pacing (owner, Dec 9 evening; he changes it — latest word wins):** weekly limit full ~12 h before its reset (Wed 4 pm),
 never 100 % of a 5-h window; be token-efficient; the Mac is shared with him — interrupt agents as little as possible.
 Status report once in a while, as a table.
