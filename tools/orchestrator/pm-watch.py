@@ -331,6 +331,32 @@ def ipad_touchid(st):
         alert(f"TOUCHID {msg} ORCHESTRATOR: push this sentence to the owner now (PushNotification) and say it in your reply.")
 
 
+def resigner(state):
+    """The resigner's own verdict (Dec 10: Xcode sat signed out from Dec 7 03:31 for three days; resign.log said so every
+    hour and notified the Mac, but nothing reached the orchestrator, and the ship's iPad build hit it at the last step).
+    A FAIL verdict in the last two hours is an OWNER step: alerted once, then again every 6 h while it lasts."""
+    try:
+        with open(os.path.expanduser("~/.config/paintapp/resign.log"), "rb") as f:
+            f.seek(0, 2); f.seek(max(0, f.tell() - 200_000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except Exception:
+        return
+    last = next((l for l in reversed(lines) if "VERDICT: FAIL" in l), "")   # the daemon's SKIP lines interleave
+    if not last:
+        return
+    try:
+        age = time.time() - time.mktime(time.strptime(last[:19], "%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        return
+    if age > 2 * 3600:
+        state.pop("at", None); return
+    if time.time() - state.get("at", 0) < 6 * 3600:
+        return
+    state["at"] = time.time()
+    alert(f"OWNERSTEP resigner {last[20:].split('VERDICT: ', 1)[1][:300]} ORCHESTRATOR: only the owner can fix this — "
+          f"push it to him now (PushNotification) in one plain sentence, and say it in your reply.")
+
+
 def main():
     once = "--once" in sys.argv
     if once:
@@ -347,7 +373,7 @@ def main():
         pass
     open(PIDFILE, "w").write(str(os.getpid()))
     since, last_alert, seen, held, dstate, stale_seen = None, 0.0, set(), set(), {}, set()
-    ipad_state, hog_state = {}, {}
+    ipad_state, hog_state, resign_state = {}, {}, {}
     alert("WATCH started")
     while True:
         # A copy the pid file no longer names is an orphan (Dec 9: two copies wrote every TOUCHID twice).
@@ -370,6 +396,7 @@ def main():
         fix_sim_analysis()
         if int(now) % 600 < 30:
             stale_trees(stale_seen)
+            resigner(resign_state)
         caches(seen)
         locks(held)
         disk(dstate)
