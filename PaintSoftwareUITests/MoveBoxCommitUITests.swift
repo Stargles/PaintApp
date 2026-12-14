@@ -204,4 +204,84 @@ final class MoveBoxCommitUITests: PaintUITestCase {
         XCTAssertEqual(freeform.maxY, before.maxY, accuracy: slack, "the bottom-right corner stays — y")
         XCTAssertTrue(app.buttons["moveBar.doneButton"].exists, "neither drag put the piece down")
     }
+
+    /// **The Move bar's Duplicate stamps the piece and keeps it up, and Clear deletes what the box holds** — the
+    /// owner, Dec 14: *"the move menu should also have a clear button and duplicate button like the select menu."*
+    /// A short line is lassoed, stamped, dragged, stamped, dragged and put down; three lines are on the paper.
+    /// Undo takes them back one at a time. Then Clear on a lassoed one deletes it.
+    func testDuplicateStampsCopiesAndClearDeletesTheHeldPiece() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+
+        /// The columns the line is expected in: where it was drawn, one drag right, two drags right.
+        let columns = [0.30, 0.45, 0.60]
+        dragOnCanvas(app, from: CGVector(dx: columns[0], dy: 0.28), to: CGVector(dx: columns[0], dy: 0.40))
+
+        /// Which of the three places have a line, read off one screenshot: any dark pixel across a short span.
+        func lines() throws -> [Bool] {
+            let pixel = try pixelProbe(canvas)
+            return columns.map { x in
+                stride(from: -0.012, through: 0.012, by: 0.002).contains { offset in
+                    let colour = pixel(x + offset, 0.34)
+                    return Int(colour.r) + Int(colour.g) + Int(colour.b) < 300
+                }
+            }
+        }
+        func lassoAndMove(around x: Double) {
+            app.buttons["toolbar.selectButton"].tap()
+            let rectangleMode = app.buttons["selectPanel.mode.rectangle"]
+            XCTAssertTrue(rectangleMode.waitForExistence(timeout: 5))
+            rectangleMode.tap()
+            dragOnCanvas(app, from: CGVector(dx: x - 0.06, dy: 0.22), to: CGVector(dx: x + 0.06, dy: 0.46))
+            app.buttons["toolbar.moveButton"].tap()
+            XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 10), "Move raised no bar")
+        }
+        func dragThePiece(from x: Double, to next: Double) {
+            dragOnCanvas(app, from: CGVector(dx: x, dy: 0.34), to: CGVector(dx: next, dy: 0.34))
+            XCTAssertNotNil(settledMoveBox(app), "the box is still up after the drag")
+        }
+
+        lassoAndMove(around: columns[0])
+        let duplicate = app.buttons["moveBar.duplicateButton"]
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 5), "the Move bar has no Duplicate")
+        XCTAssertTrue(app.buttons["moveBar.clearButton"].exists, "the Move bar has no Clear")
+        attachScreenshot(XCUIScreen.main, "move-bar")
+
+        duplicate.tap()
+        XCTAssertNotNil(settledMoveBox(app), "Duplicate keeps the piece up")
+        dragThePiece(from: columns[0], to: columns[1])
+        duplicate.tap()
+        dragThePiece(from: columns[1], to: columns[2])
+        dragOnCanvas(app, from: CGVector(dx: 0.80, dy: 0.20), to: CGVector(dx: 0.80, dy: 0.20))
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForNonExistence(timeout: 5), "a tap away puts it down")
+        attachScreenshot(XCUIScreen.main, "three-copies")
+        XCTAssertEqual(try lines(), [true, true, true], "three copies on the paper")
+
+        // Back one at a time: the last drag, the second stamp, the first drag, the first stamp.
+        let undo = app.buttons["sideToolbar.undoButton"]
+        undo.tap()
+        XCTAssertEqual(try lines(), [true, true, false], "the last drag")
+        undo.tap()
+        XCTAssertEqual(try lines(), [true, true, false], "the second stamp lay under the piece")
+        undo.tap()
+        XCTAssertEqual(try lines(), [true, false, false], "the first drag")
+        let redo = app.buttons["sideToolbar.redoButton"]
+        redo.tap()
+        redo.tap()
+        redo.tap()
+        XCTAssertEqual(try lines(), [true, true, true])
+
+        app.buttons["toolbar.selectButton"].tap()
+        let deselect = app.buttons["selectPanel.deselectButton"]
+        if deselect.waitForExistence(timeout: 3), deselect.isEnabled { deselect.tap() }
+        lassoAndMove(around: columns[2])
+        app.buttons["moveBar.clearButton"].tap()
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForNonExistence(timeout: 5), "Clear takes the box down")
+        attachScreenshot(XCUIScreen.main, "cleared")
+        XCTAssertEqual(try lines(), [true, true, false], "the held line is gone, the others are not")
+        undo.tap()
+        XCTAssertEqual(try lines(), [true, true, true], "and Undo brings it back")
+    }
 }

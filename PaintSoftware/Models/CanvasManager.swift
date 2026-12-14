@@ -2263,7 +2263,10 @@ final class CanvasManager: ObservableObject {
         if heldLiquify?.lifting == true { return true }
         // Nor is a raster piece being set down, for the same reason (`MoveSetDown`). A lift still computing is dropped.
         cancelMoveLift()
-        if moveSetDown != nil { return true }
+        if moveSetDown != nil {
+            putDownAfterStamp()
+            return true
+        }
         guard commitEditsInFlight() else { return false }
         // The tool is being replaced, and an open lasso is the Select tool's own unfinished work —
         // unlike a save (`settleInteractiveState`), which must not take it from under the artist's pen.
@@ -2283,7 +2286,10 @@ final class CanvasManager: ObservableObject {
         // A raster piece on its way down — already, or started by the settle below — lands on its own lane: what
         // interrupts or replaces the tool passes meanwhile (Liquify's rule, LIQUIFY.md §8.3); an edit that needs the
         // canvas is refused by its own `beginCanvasEdit`, and a save waits (`whenHeldEditsLand`).
-        if moveSetDown != nil { return true }
+        if moveSetDown != nil {
+            putDownAfterStamp()
+            return true
+        }
         guard settleInteractiveState() || moveSetDown != nil else { return false }
         return floatingPiece == nil || commitFloatingPieceIfNeeded()
     }

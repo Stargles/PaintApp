@@ -2,7 +2,7 @@ import SwiftUI
 
 /// **The Move menu** — the bottom bar shown whenever anything is floating: a raster Move/Duplicate
 /// piece *or* a lassoed vector region. Mirror horizontal/vertical, rotate 45° and 90° either way,
-/// Reset, Done, and the Freeform/Uniform/Distort/Puppet mode picker. In Puppet, Done is the commit
+/// Reset, Duplicate, Clear, Done, and the Freeform/Uniform/Distort/Puppet mode picker. In Puppet, Done is the commit
 /// button: it applies the bend and puts the piece down (owner, Dec 4, Q1). Procreate reference: the Transform
 /// tool's bottom toolbar.
 ///
@@ -55,8 +55,12 @@ struct MoveTransformBottomBar: View {
     ///
     /// **Puppet shares the slot** (TODO 12): a piece Puppet cannot bend — text, a picture or a video in it
     /// (owner, Dec 4, Q5), a raster layer, a transformation layer's pose — says so here, in the words of
-    /// `CanvasManager.puppetUnavailableReason`, while Puppet is the picked mode.
-    private var caption: String? { canvasManager.moveModeUnavailableReason }
+    /// `CanvasManager.puppetUnavailableReason`, while Puppet is the picked mode. **So does Duplicate or Clear
+    /// when it is off**, over a box that offers them.
+    private var caption: String? {
+        canvasManager.moveModeUnavailableReason
+            ?? (canvasManager.floatHoldsDrawing ? canvasManager.floatDuplicateUnavailableReason : nil)
+    }
 
     /// **Two rows, not four** — TODO item (49), the owner: *"too tall and obstructs your view. Make
     /// all of them wider and flatter."* The mode picker used to be a line of its own under the icons
@@ -204,7 +208,39 @@ struct MoveTransformBottomBar: View {
                     .accessibilityLabel("Actual Size, One to One")
                     .accessibilityIdentifier("moveBar.actualSizeButton")
             }
+
+            // The Select bar's two verbs, drawn as it draws them (owner, Dec 14: *"the move menu should
+            // also have a clear button and duplicate button like the select menu"*). Not offered on a box
+            // that poses or grades: it holds no drawing.
+            if canvasManager.floatHoldsDrawing {
+                Spacer(minLength: 0)
+                actionTab("Duplicate", symbol: "plus.square.on.square",
+                          enabled: canvasManager.floatDuplicateUnavailableReason == nil) {
+                    canvasManager.duplicateFloatingPiece()
+                }
+                .accessibilityIdentifier("moveBar.duplicateButton")
+                actionTab("Clear", symbol: "xmark.square",
+                          enabled: canvasManager.floatClearUnavailableReason == nil) {
+                    canvasManager.clearFloatingDrawing()
+                }
+                .accessibilityIdentifier("moveBar.clearButton")
+            }
         }
+    }
+
+    private func actionTab(_ title: String, symbol: String, enabled: Bool,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.body)
+                Text(title).font(.caption2)
+            }
+            .foregroundColor(.white)
+            .frame(minWidth: 56)
+            .contentShape(Rectangle())
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
     }
 
     /// **Center and 1:1 — TODO (150).** Offered only while the box holds exactly one picture, video or

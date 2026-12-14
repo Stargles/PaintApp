@@ -230,8 +230,8 @@ struct VectorFloatPart {
     let poses: [UUID: PoseMap]
 
     /// The whole display list before the split — what a cancel or an undo past the first nudge puts
-    /// back, verbatim.
-    let elementsBeforeLift: [VectorElement]
+    /// back, verbatim. A Duplicate's stamp joins it (`stampVectorFloat`), so a cancel keeps the stamp.
+    var elementsBeforeLift: [VectorElement]
 
     /// `vector.contentVersion` as this float last left it. Anything else means the document moved
     /// under the float — an undo of something else, a layer edit — and the float abandons rather than
@@ -1822,6 +1822,122 @@ extension CanvasManager {
         return .stroke(stroke.markedPrecise())
     }
 
+    // MARK: The Move bar's Duplicate and Clear
+
+    /// **Stamps the lassoed piece where it is now and keeps it up** (owner, Dec 14): a copy of what the box
+    /// carries goes into each part's list just under it, as one undo step shaped like a nudge, so the box,
+    /// the next drag and the next Duplicate carry on from the same piece. Undo takes back that copy alone —
+    /// or, when nothing had moved the piece yet, the lift with it, as the first nudge's Undo does.
+    func stampVectorFloat() {
+        guard var float = vectorFloat else { return }
+        var canvases: [VectorCanvas] = []
+        for part in float.parts {
+            guard let vector = vectorCanvas(of: part), vector.contentVersion == part.sourceVersion
+            else { return cancelVectorFloat() }
+            canvases.append(vector)
+        }
+        let oldLift = float.lift
+        var swaps: [VectorFloatSwap] = []
+        for (index, vector) in canvases.enumerated() {
+            let part = float.parts[index]
+            let oldElements = vector.elements
+            let newElements = Self.stamping(part.insideIDs, in: oldElements)
+            swaps.append(VectorFloatSwap(vector: vector, part: part,
+                                         oldElements: oldElements, newElements: newElements))
+            float.parts[index].elementsBeforeLift = VectorElementsDelta(from: oldElements, to: newElements)
+                .applied(.redo, to: part.elementsBeforeLift)
+            vector.restoreElements(newElements, changedInk: nil)
+            float.parts[index].sourceVersion = vector.contentVersion
+        }
+        float.nudges += 1
+        vectorFloat = float
+        let frame = float.frame.transform, aspect = float.frame.aspect, axis = float.frame.stretchAxis
+        registerVectorFloatNudgeUndo(swaps: swaps,
+                                     oldSelection: selection, newSelection: selection,
+                                     oldFrameTransform: frame, newFrameTransform: frame,
+                                     oldAspect: aspect, newAspect: aspect,
+                                     oldStretchAxis: axis, newStretchAxis: axis,
+                                     oldDistort: float.distort, newDistort: float.distort,
+                                     oldMirror: float.mirror, newMirror: float.mirror,
+                                     oldLift: oldLift, newLift: float.lift,
+                                     endsFloat: float.nudges == 1, label: .duplicatePiece)
+        for part in float.parts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
+        refreshUndoRedoState()
+    }
+
+    /// `elements` with a fresh-id copy of each run of `ids` just before that run — under the piece in z,
+    /// which is where a stamp of it belongs.
+    static func stamping(_ ids: Set<UUID>, in elements: [VectorElement]) -> [VectorElement] {
+        var result: [VectorElement] = []
+        var run: [VectorElement] = []
+        func closeRun() {
+            result += run.map { $0.reidentified() }
+            result += run
+            run = []
+        }
+        for element in elements {
+            if ids.contains(element.id) { run.append(element) }
+            else { closeRun(); result.append(element) }
+        }
+        closeRun()
+        return result
+    }
+
+    /// **The Select bar's Clear, on the lassoed piece the box holds**: what the box carries is deleted
+    /// from every cel it came off and the box comes down, as one undo step — with nothing moved yet, that
+    /// step's Undo gives back the uncut drawing.
+    func clearVectorFloat() {
+        guard let float = vectorFloat else { return }
+        var canvases: [VectorCanvas] = []
+        for part in float.parts {
+            guard let vector = vectorCanvas(of: part), vector.contentVersion == part.sourceVersion
+            else { return cancelVectorFloat() }
+            canvases.append(vector)
+        }
+        withCompoundUndo(label: .clearSelection) {
+            for (part, vector) in zip(float.parts, canvases) {
+                let old = float.nudges == 0 ? part.elementsBeforeLift : vector.elements
+                let kept = vector.elements.filter { !part.insideIDs.contains($0.id) }
+                vector.suppressedElementIDs = []
+                vector.restoreElements(kept, changedInk: nil)
+                registerVectorElementsUndo(vectorCanvas: vector, oldElements: old, newElements: kept,
+                                           layerID: part.layerID, celID: part.celID, label: .clearSelection,
+                                           swap: .addsAndRemoves(ink: nil))
+            }
+            for part in float.rasterParts { clearRasterPart(part, of: float) }
+        }
+        vectorFloat = nil
+        selection = nil
+        for part in float.parts { celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID) }
+        refreshUndoRedoState()
+    }
+
+    /// A spanning Move's pixel layer under Clear: the cel keeps the hole. Undo puts the piece back where
+    /// the box held it.
+    private func clearRasterPart(_ part: RasterFloatPart, of float: VectorFloat) {
+        let map = VectorFloat.rasterPieceMap(of: float, transform: float.frame.transform, aspect: float.frame.aspect,
+                                             stretchAxis: float.frame.stretchAxis, distort: float.distort,
+                                             mirror: float.mirror)
+        let moved = float.nudges > 0
+        let holed = RasterLayerTexture(size: part.rasterBeforeLift.size, source: part.remainder,
+                                       strokeCount: max(part.rasterBeforeLift.strokeCount, 1),
+                                       residency: part.rasterBeforeLift.residency)
+        let clear: () -> Void = { [weak self] in
+            guard let self else { return }
+            self.restoreRasterBeforeLift(part)
+            guard let at = self.celIndices(forCel: part.celID, inLayer: part.layerID) else { return }
+            self.layers[at.layer].cels[at.cel].raster = holed
+            self.layers[at.layer].cels[at.cel].bakedImage = nil
+            self.celContentChangedOutsideStroke(layerID: part.layerID, celID: part.celID)
+        }
+        clear()
+        let canvasBytes = canvasSize.map { Int($0.width) * Int($0.height) * 4 } ?? 0
+        recordUndo(label: .clearSelection, cost: canvasBytes, undo: { [weak self] in
+            if moved { self?.requestRasterMoveLanding(part, at: map) }
+            else { self?.restoreRasterBeforeLift(part) }
+        }, redo: clear)
+    }
+
     // MARK: Settling
 
     /// Bakes the float: the geometry is already where it belongs, so all this owes is un-suppressing
@@ -2649,18 +2765,26 @@ extension CanvasManager {
 // MARK: - A bend rebases the lift (PUPPET_WARP.md §8 Q6)
 
 extension VectorFloat {
-    /// What every nudge is measured from — each part's lifted elements, and the ink the box is fitted to.
+    /// What every nudge is measured from — each part's lifted elements, the list a cancel puts back, and the
+    /// ink the box is fitted to.
     struct Lift {
         let liftedInside: [[UUID: VectorElement]]
+        let elementsBeforeLift: [[VectorElement]]
         let ink: MoveBoxInk
         let isBent: Bool
     }
 
-    var lift: Lift { Lift(liftedInside: parts.map(\.liftedInside), ink: ink, isBent: liftIsBent) }
+    var lift: Lift {
+        Lift(liftedInside: parts.map(\.liftedInside), elementsBeforeLift: parts.map(\.elementsBeforeLift),
+             ink: ink, isBent: liftIsBent)
+    }
 
     mutating func restore(_ lift: Lift) {
         guard lift.liftedInside.count == parts.count else { return }
-        for index in parts.indices { parts[index].liftedInside = lift.liftedInside[index] }
+        for index in parts.indices {
+            parts[index].liftedInside = lift.liftedInside[index]
+            parts[index].elementsBeforeLift = lift.elementsBeforeLift[index]
+        }
         ink = lift.ink
         liftIsBent = lift.isBent
     }
@@ -2680,7 +2804,8 @@ extension VectorFloat {
             lifted.append(Dictionary(uniqueKeysWithValues: zip(ids, moved).map { ($0, $1) }))
             shown += CanvasManager.posed(moved, by: part.poses)
         }
-        return Lift(liftedInside: lifted, ink: MoveBoxInk(of: shown), isBent: true)
+        return Lift(liftedInside: lifted, elementsBeforeLift: parts.map(\.elementsBeforeLift),
+                    ink: MoveBoxInk(of: shown), isBent: true)
     }
 }
 

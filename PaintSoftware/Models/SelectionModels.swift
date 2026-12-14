@@ -479,6 +479,10 @@ struct MoveSetDown {
     let oldRaster: RasterLayerTexture
     let oldBaked: RasterSource?
     let cancel = CancelToken()
+    /// The Move bar's Duplicate: the piece is drawn into its cel and stays floating. A door that asks for it
+    /// down meanwhile sets `putsDownAfter`.
+    var stamps = false
+    var putsDownAfter = false
     /// What runs once it has landed or ended, in order — saves, strokes drawn meanwhile, an Undo behind them.
     var waiters: [() -> Void] = []
     /// How many strokes drawn meanwhile wait to land after it.
@@ -518,6 +522,10 @@ struct FloatingPiece {
     /// What the source cel should render instead of its real `bakedImage`/`drawing` while this piece
     /// is floating. Nil for `.duplicate`, where the source isn't touched at all.
     var remainderPreview: RasterSource?
+
+    /// The cel already holds everything but this piece — a Duplicate has stamped it — so the piece is a copy
+    /// still to be written, and Clear has nothing to take from the cel.
+    var celHoldsRemainder = false
 
     var transform: FloatingTransform
     /// `transform` as the lift produced it. Every canvas-space delta the piece has travelled is
@@ -2193,6 +2201,92 @@ extension CanvasManager {
         return raster || vector
     }
 
+    // MARK: The Move bar's Duplicate and Clear
+
+    /// Whether the box up carries drawing — a lassoed region or a lifted bitmap — rather than a pose or a
+    /// grade, which there is nothing to duplicate or clear of.
+    var floatHoldsDrawing: Bool {
+        if vectorFloat != nil { return true }
+        return floatingPiece?.kind == .move || floatingPiece?.kind == .duplicate
+    }
+
+    /// Why Duplicate and Clear are off, in the artist's terms; nil when they work.
+    var floatClearUnavailableReason: String? {
+        puppet == nil ? nil : "Tap Done to set the pins down before duplicating or clearing."
+    }
+
+    var floatDuplicateUnavailableReason: String? {
+        if let reason = floatClearUnavailableReason { return reason }
+        guard let float = vectorFloat else { return nil }
+        if !float.rasterParts.isEmpty { return "Duplicate can't stamp pixel layers under All Layers yet." }
+        // A Move on a keyframed drawing is written as a key when the box comes down, which would carry a
+        // stamp along with it.
+        let keyed = float.parts.contains { part in
+            guard let shown = part.displayed else { return false }
+            let channel = existingAnimationChannel(forMovedElementIDs: part.insideIDs,
+                                                   layerID: part.layerID, celID: part.celID)
+            return transformWrite(layerID: part.layerID, celID: part.celID, channel: channel,
+                                  atFrame: shown.frame) != .storedValue
+        }
+        return keyed ? "Duplicate can't stamp a keyframed drawing yet." : nil
+    }
+
+    /// **Duplicate**: the piece is stamped where it is now, as one undo step, and stays up.
+    func duplicateFloatingPiece() {
+        guard floatDuplicateUnavailableReason == nil else { return }
+        if vectorFloat != nil { stampVectorFloat() } else { stampFloatingPiece() }
+    }
+
+    /// **Clear**: the Select bar's Clear, on the piece the box holds — its drawing is deleted and the box
+    /// comes down.
+    func clearFloatingDrawing() {
+        guard floatClearUnavailableReason == nil else { return }
+        if vectorFloat != nil { clearVectorFloat() } else { clearFloatingPiece() }
+    }
+
+    /// A lifted bitmap's Duplicate: the set-down, drawn on its lane, that keeps the piece up.
+    private func stampFloatingPiece() {
+        guard moveSetDown == nil, floatHoldsDrawing, var piece = floatingPiece else { return }
+        if let nudge = boxNudge {
+            piece.transform = nudge.transform
+            piece.distortQuad = nudge.distortQuad
+            boxNudge = nil
+            floatingPiece = piece
+        }
+        guard let layer = layerIndex(ofID: piece.targetLayerID),
+              let cel = layers[layer].cels.first(where: { $0.id == piece.targetCelID }) else { return }
+        startMoveSetDown(piece, cel: cel, layerID: piece.targetLayerID, stamps: true)
+    }
+
+    /// A lifted bitmap's Clear: the cel keeps what the lift left in it. A Duplicate's piece, which was never
+    /// written, takes its empty layer with it.
+    private func clearFloatingPiece() {
+        guard moveSetDown == nil, floatHoldsDrawing, let piece = floatingPiece else { return }
+        floatingPiece = nil
+        boxNudge = nil
+        if piece.kind == .duplicate { return removeUnwrittenDuplicate(piece) }
+        selection = nil
+        guard let at = piece.targetCelID.flatMap({ celIndices(forCel: $0, inLayer: piece.targetLayerID) }) else { return }
+        let cel = layers[at.layer].cels[at.cel]
+        guard !piece.celHoldsRemainder else {
+            return celContentChangedOutsideStroke(layerID: piece.targetLayerID, celID: cel.id)
+        }
+        let holed = RasterLayerTexture(size: cel.raster.size, source: piece.remainderPreview,
+                                       strokeCount: max(cel.raster.strokeCount, 1), residency: cel.raster.residency)
+        registerUndoableCelChange(layerID: piece.targetLayerID, celID: cel.id,
+                                  oldRaster: cel.raster, oldBaked: cel.bakedImage,
+                                  newRaster: holed, newBaked: nil, label: .clearSelection)
+    }
+
+    /// Takes away the layer a Duplicate inserted for a piece it never wrote.
+    private func removeUnwrittenDuplicate(_ piece: FloatingPiece) {
+        if let index = layerIndex(ofID: piece.targetLayerID) {
+            layers.remove(at: index)
+            currentLayerIndex = layerIndex(ofID: piece.sourceLayerID) ?? min(currentLayerIndex, max(0, layers.count - 1))
+        }
+        refreshUndoRedoState()
+    }
+
     /// Why the membership picker cannot be *changed* on the active layer, or nil when it can. Shown
     /// under the picker in `SelectPanel`, in the artist's terms — the shape `selectionEditUnavailableReason`
     /// already uses, and for its reason: a control that is off says why.
@@ -2382,7 +2476,10 @@ extension CanvasManager {
     @discardableResult
     func commitFloatingPieceIfNeeded() -> Bool {
         // Already on its way down: it lands on its own, in order.
-        if moveSetDown != nil { return true }
+        if moveSetDown != nil {
+            putDownAfterStamp()
+            return true
+        }
         if recordingOwnsMoveBox {
             stopRecording()
             if floatingPiece == nil { return true }
@@ -2428,10 +2525,11 @@ extension CanvasManager {
     /// **Starts the set-down on its lane.** Main reads only references — the piece, the target cel's tiers; the job draws
     /// the piece at its transform, pulls it back through `landingPose`, composites it over the cel's remainder (a Move)
     /// or its own picture (a Duplicate) and answers the new raster; the landing swaps it in as the one undo step.
-    private func startMoveSetDown(_ piece: FloatingPiece, cel: Cel, layerID: UUID) {
+    private func startMoveSetDown(_ piece: FloatingPiece, cel: Cel, layerID: UUID, stamps: Bool = false) {
         guard let canvasSize else { return }
-        let held = MoveSetDown(piece: piece, targetLayerID: layerID, targetCelID: cel.id,
+        var held = MoveSetDown(piece: piece, targetLayerID: layerID, targetCelID: cel.id,
                                source: CelContentIdentity(cel), oldRaster: cel.raster, oldBaked: cel.bakedImage)
+        held.stamps = stamps
         moveSetDown = held
         let cancel = held.cancel
         let base = piece.kind == .move ? piece.remainderPreview ?? cel.bakedImage : cel.bakedImage
@@ -2487,6 +2585,7 @@ extension CanvasManager {
               CelContentIdentity(layers[at.layer].cels[at.cel]) == held.source else {
             raise(.drawingSourceUnavailable); return
         }
+        if held.stamps { return landStamp(raster, of: held, layerIndex: at.layer) }
         // The selection and held picture are released only once the complete landing is ready.
         floatingPiece = nil
         boxNudge = nil
@@ -2500,6 +2599,48 @@ extension CanvasManager {
         case .duplicate:
             registerUndoableLayerInsertion(layerIndex: at.layer, finalRaster: raster, label: .duplicatePiece)
         }
+    }
+
+    /// **A stamp's answer on main**: the cel takes the picture with the piece drawn in as one undo step, and the
+    /// piece stays up over it, a copy still to be written.
+    private func landStamp(_ raster: RasterLayerTexture, of held: MoveSetDown, layerIndex: Int) {
+        // A Duplicate's new layer is not in the history until something is written to it.
+        if held.piece.kind == .duplicate {
+            registerUndoableLayerInsertion(layerIndex: layerIndex, finalRaster: held.oldRaster, label: .duplicatePiece)
+        }
+        let before = held.piece
+        var after = before
+        after.kind = .move
+        after.sourceLayerID = held.targetLayerID
+        after.sourceCelID = held.targetCelID
+        after.remainderPreview = raster.snapshot()
+        after.celHoldsRemainder = true
+        // The piece's picture names the box: once it is down or replaced, a press leaves the next box alone.
+        let box: (FloatingPiece) -> Void = { [weak self] state in
+            guard let self, self.floatingPiece?.pieceImage === state.pieceImage else { return }
+            self.floatingPiece?.remainderPreview = state.remainderPreview
+            self.floatingPiece?.celHoldsRemainder = state.celHoldsRemainder
+        }
+        floatingPiece?.kind = after.kind
+        floatingPiece?.sourceLayerID = after.sourceLayerID
+        floatingPiece?.sourceCelID = after.sourceCelID
+        box(after)
+        registerUndoableCelChange(layerID: held.targetLayerID, celID: held.targetCelID,
+                                  oldRaster: held.oldRaster, oldBaked: held.oldBaked,
+                                  newRaster: raster, newBaked: nil, label: .duplicatePiece,
+                                  beside: { undoing in
+                                      var state = undoing ? before : after
+                                      // A new layer's Duplicate had no hole to show: its cel was empty.
+                                      if undoing, state.kind == .duplicate { state.celHoldsRemainder = true }
+                                      box(state)
+                                  })
+    }
+
+    /// Asked for the box down while a stamp computes: it goes down once the stamp has landed.
+    func putDownAfterStamp() {
+        guard let held = moveSetDown, held.stamps, !held.putsDownAfter else { return }
+        moveSetDown?.putsDownAfter = true
+        moveSetDown?.waiters.append { [weak self] in self?.commitFloatingPieceIfNeeded() }
     }
 
     private func runMoveSetDownWaiters(_ waiters: [() -> Void]) {
@@ -2546,14 +2687,17 @@ extension CanvasManager {
         held.cancel.cancel()
         MainActor.assumeIsolated { moveSetDownLane.cancel() }
         moveSetDown = nil
+        // A stamp still computing is all Undo takes back: the box stays where it is.
+        if held.stamps {
+            runMoveSetDownWaiters(held.waiters)
+            refreshUndoRedoState()
+            return true
+        }
         floatingPiece = nil
         boxNudge = nil
         if held.piece.kind == .move { selection = nil }
         // A Duplicate inserted its empty layer at the lift; taking the Duplicate back takes the layer too.
-        if held.piece.kind == .duplicate, let index = layerIndex(ofID: held.targetLayerID) {
-            layers.remove(at: index)
-            currentLayerIndex = layerIndex(ofID: held.piece.sourceLayerID) ?? min(currentLayerIndex, max(0, layers.count - 1))
-        }
+        if held.piece.kind == .duplicate { removeUnwrittenDuplicate(held.piece) }
         runMoveSetDownWaiters(held.waiters)
         refreshUndoRedoState()
         return true
@@ -2999,7 +3143,8 @@ extension CanvasManager {
                                     oldRaster: RasterLayerTexture, oldBaked: RasterSource?,
                                     newRaster: RasterLayerTexture, newBaked: RasterSource?,
                                     vector: CelVectorChange? = nil,
-                                    label: HistoryActionLabel) {
+                                    label: HistoryActionLabel,
+                                    beside: ((_ undoing: Bool) -> Void)? = nil) {
         applyCelChange(layerID: layerID, celID: celID, raster: newRaster, baked: newBaked,
                        vector: vector.map { ($0.canvas, $0.delta, .redo, $0.rewriting) })
         let beforeSources = RasterUndoCost.sources(rasters: [oldRaster], baked: [oldBaked],
@@ -3030,11 +3175,13 @@ extension CanvasManager {
             undo: { [weak self] in
             guard let pictures = preparedPictures else { preconditionFailure("Cel undo requires successful source admission") }
             defer { preparedPictures = nil; withExtendedLifetime(pictures) {} }
+            beside?(true)
             self?.applyCelChange(layerID: layerID, celID: celID, raster: oldRaster, baked: oldBaked,
                                  vector: vector.map { ($0.canvas, $0.delta, .undo, $0.rewriting) })
         }, redo: { [weak self] in
             guard let pictures = preparedPictures else { preconditionFailure("Cel redo requires successful source admission") }
             defer { preparedPictures = nil; withExtendedLifetime(pictures) {} }
+            beside?(false)
             self?.applyCelChange(layerID: layerID, celID: celID, raster: newRaster, baked: newBaked,
                                  vector: vector.map { ($0.canvas, $0.delta, .redo, $0.rewriting) })
         })
