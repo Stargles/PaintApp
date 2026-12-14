@@ -1322,6 +1322,9 @@ struct CanvasView: UIViewRepresentable {
         private var sandwichPresentation: SandwichPresentation = .rest {
             didSet {
                 if sandwichPresentation == .midStroke, oldValue != .midStroke { midStrokeEntryCount += 1 }
+                if sandwichPresentation == .rest, oldValue != .rest, sandwichKey != nil, sandwichFullKey != sandwichKey {
+                    olderBakeEntryCount += 1
+                }
                 publishCanvasState()
             }
         }
@@ -1394,6 +1397,7 @@ struct CanvasView: UIViewRepresentable {
             else { textState = "box" }
             let state = "sandwich:\(sandwichPresentation.rawValue)"
                 + " entries:\(midStrokeEntryCount)"
+                + " older:\(olderBakeEntryCount)"
                 + " rebuilds:\(sandwichRebuildCount)"
                 + " moves:\(liveMoveCount)"
                 // Strokes drawn over the bake for want of a pair, and why the last one could not be.
@@ -1705,6 +1709,13 @@ struct CanvasView: UIViewRepresentable {
         /// the same time. A latch is what closes that gap — a stroke that never entered `.midStroke`
         /// is exactly a stroke the artist watched produce no ink until they lifted.
         private var midStrokeEntryCount = 0
+
+        /// **How many times the canvas has stepped from a live picture back onto a bake that is not of what
+        /// it holds** — published as `older:`. A live picture is the edit on screen; a bake of an older key is
+        /// the frame from before it, so the step shows the edit undone until the next picture lands: the
+        /// owner's Dec 13–14 flicker under a layer above (an eraser stroke, a Liquify drag, a lasso Move's
+        /// drop). It lasts a pair rebuild, too short for a screenshot to catch reliably, hence a latch.
+        private var olderBakeEntryCount = 0
 
         /// The reduced whole frame under everything (`showUnderPicture`) — at rest only.
         weak var sandwichBelowView: UIImageView?

@@ -393,6 +393,36 @@ final class SandwichPresentationLogicTests: XCTestCase {
         XCTAssertEqual(LivePairCut.aroundHost(frame: 3, layerIDs: [layerA]).inkOnlyLayerIDs, [])
     }
 
+    /// **A picture that leaves the hosts out stands in for one that keeps them in, until that one lands** — the
+    /// owner, Dec 13–14: *"eraser + liquify, screen flickers … also flickers during move. Both happen when
+    /// there is a layer above the current."* Under a layer that grades or blends, an eraser stroke, a Liquify
+    /// edit or a lasso float leaves the active layer out of the picture and its host draws all of it; the
+    /// moment the edit lands the cut wants the layer back in. Taken for no pair, the held picture gave way to
+    /// the frame's previous bake — the picture from before the edit — until a new pair landed. It is a
+    /// coherent picture of this frame (its hosts draw their committed ink, read off the pair held), one edit
+    /// behind at most: kept while it is up, never entered, and remade (`isSameKind` still says no).
+    /// Never the other way: a picture holding a leaf an eraser or a lift needs out would show the ink through.
+    func testAPictureLeavingMoreOutStandsInForOneLeavingLessOut() {
+        let leaving = LivePairCut.overHost(frame: 3, layerIDs: [layerA], hiding: [layerA])
+        let holding = LivePairCut.overHost(frame: 3, layerIDs: [layerA], hiding: [])
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: leaving), key: key(1), cut: holding), .stale,
+                       "the edit landed and moved the key: the picture on screen is kept while the next one mints")
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: leaving), key: key(0), cut: holding), .stale,
+                       "at one key too — it is still not the cut wanted, so never current")
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: holding), key: key(1), cut: leaving), .none,
+                       "a picture holding the leaf never stands in for one that must leave it out")
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: leaving), key: key(1),
+                                   cut: .overHost(frame: 4, layerIDs: [layerA], hiding: [])), .none, "another frame")
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: leaving), key: key(1),
+                                   cut: .overHost(frame: 3, layerIDs: [layerB], hiding: [])), .none, "other hosts")
+        XCTAssertFalse(leaving.isSameKind(as: holding), "a pair for the cut wanted is still minted")
+
+        // The three edits pass by pass: the live picture on screen through the landing, never the older bake.
+        XCTAssertEqual(next(.live, bake: false, pair: .stale), .live, "Liquify's commit, the drop of a lasso move")
+        XCTAssertEqual(next(.midStroke, bake: false, pair: .stale), .midStroke, "an eraser stroke's lift (trap 2)")
+        XCTAssertEqual(next(.rest, bake: false, pair: .stale), .rest, "and never entered from the bake")
+    }
+
     /// Both host cuts name the hosts that draw themselves and the frame they draw; bands name neither.
     func testBothHostCutsNameTheirHostsAndFrame() {
         XCTAssertEqual(LivePairCut.aroundHost(frame: 2, layerIDs: [layerA]).hostLayerIDs, [layerA])

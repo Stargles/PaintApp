@@ -293,6 +293,7 @@
 		1930421BD77B58AED1E84806 /* VectorLayerEffectLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523EB63C9D093C688C522E4B /* VectorLayerEffectLogicTests.swift */; };
 		54584DF7D28E24C20FACC976 /* GuideUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F9FB5A6E28AEDEF2460543 /* GuideUITests.swift */; };
 		8BB7D438C425855DCF10ED6D /* GuideOverStrokeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29EF3F368D1AA6C8325A64F8 /* GuideOverStrokeUITests.swift */; };
+		35BF9836C964614C005039E4 /* EditUnderALayerAboveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A8F500956B861B65E22EB48 /* EditUnderALayerAboveUITests.swift */; };
 		0012C24993208CE9232502A7 /* GuideSliderUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D433D126267BB4DBDD8921FD /* GuideSliderUITests.swift */; };
 		9C9543432049909D7A855421 /* EffectSliderLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B7D00D5BA7CF3BD03253EB /* EffectSliderLiveUITests.swift */; };
 		C642D0F20EB66540E2EA1639 /* OpacitySliderLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FCEA8E4238D113ACE696CD9 /* OpacitySliderLiveUITests.swift */; };
@@ -1214,6 +1215,7 @@
 		523EB63C9D093C688C522E4B /* VectorLayerEffectLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VectorLayerEffectLogicTests.swift; sourceTree = "<group>"; };
 		F1F9FB5A6E28AEDEF2460543 /* GuideUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GuideUITests.swift; sourceTree = "<group>"; };
 		29EF3F368D1AA6C8325A64F8 /* GuideOverStrokeUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "GuideOverStrokeUITests.swift"; sourceTree = "<group>"; };
+		0A8F500956B861B65E22EB48 /* EditUnderALayerAboveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "EditUnderALayerAboveUITests.swift"; sourceTree = "<group>"; };
 		D433D126267BB4DBDD8921FD /* GuideSliderUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "GuideSliderUITests.swift"; sourceTree = "<group>"; };
 		03B7D00D5BA7CF3BD03253EB /* EffectSliderLiveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "EffectSliderLiveUITests.swift"; sourceTree = "<group>"; };
 		0FCEA8E4238D113ACE696CD9 /* OpacitySliderLiveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "OpacitySliderLiveUITests.swift"; sourceTree = "<group>"; };
@@ -2223,6 +2225,7 @@
 				523EB63C9D093C688C522E4B /* VectorLayerEffectLogicTests.swift */,
 				F1F9FB5A6E28AEDEF2460543 /* GuideUITests.swift */,
 				29EF3F368D1AA6C8325A64F8 /* GuideOverStrokeUITests.swift */,
+				0A8F500956B861B65E22EB48 /* EditUnderALayerAboveUITests.swift */,
 				D433D126267BB4DBDD8921FD /* GuideSliderUITests.swift */,
 				03B7D00D5BA7CF3BD03253EB /* EffectSliderLiveUITests.swift */,
 				0FCEA8E4238D113ACE696CD9 /* OpacitySliderLiveUITests.swift */,
@@ -3349,6 +3352,7 @@
 				1930421BD77B58AED1E84806 /* VectorLayerEffectLogicTests.swift in Sources */,
 				54584DF7D28E24C20FACC976 /* GuideUITests.swift in Sources */,
 				8BB7D438C425855DCF10ED6D /* GuideOverStrokeUITests.swift in Sources */,
+				35BF9836C964614C005039E4 /* EditUnderALayerAboveUITests.swift in Sources */,
 				0012C24993208CE9232502A7 /* GuideSliderUITests.swift in Sources */,
 				9C9543432049909D7A855421 /* EffectSliderLiveUITests.swift in Sources */,
 				C642D0F20EB66540E2EA1639 /* OpacitySliderLiveUITests.swift in Sources */,
