@@ -123,6 +123,22 @@ final class MoveBarActionsLogicTests: XCTestCase {
         XCTAssertFalse(manager.history.canUndo)
     }
 
+    /// The loop cuts a stroke in two and the box holds the inside half. Clear takes that half, and its Undo
+    /// gives back the one stroke, since nothing but the Clear is on the stack to un-cut it.
+    func testClearOfACutStrokeUndoesToTheWholeStroke() throws {
+        let (manager, vector) = try vectorPiece()
+        manager.cancelVectorFloat()
+        let loop = CGRect(x: 2, y: 2, width: 10, height: 28)
+        manager.selection = Selection(path: CGPath(rect: loop, transform: nil), bounds: loop)
+        let original = vector.elements
+        XCTAssertTrue(manager.beginVectorLassoMove())
+        XCTAssertEqual(vector.elements.count, 4, "PREMISE: both strokes were cut")
+        manager.clearFloatingDrawing()
+        XCTAssertEqual(starts(vector), [12, 12], "the halves outside the loop stay")
+        manager.undo()
+        XCTAssertEqual(vector.elements, original)
+    }
+
     func testClearOfAMovedPieceUndoesToWhereItWasHeld() throws {
         let (manager, vector) = try vectorPiece()
         try slide(manager, 16)
