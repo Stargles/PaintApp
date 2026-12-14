@@ -13,7 +13,7 @@ move whole or not at all. An eraser mark is an ordinary element and does all of 
 
 The lassoed part **floats** while you work it — uncommitted, in a blue box with a white node at each
 corner and a green knob above the top edge, the marching ants travelling with it. Drag inside the box
-to slide it, a corner to grow or shrink it about its centre keeping its proportions, the knob to turn
+to slide it, a corner to grow or shrink it from the corner across keeping its proportions, the knob to turn
 it. It bakes into the drawing when you tap away, clearing the selection as it goes. Each gesture —
 one drag of one node — is its own undo step.
 
@@ -1895,6 +1895,10 @@ Six more came on **2026-10-12**, all about how the Select tool is *used* rather 
     transformation layer's box; a text box's or a smart shape's knob keeps the hold as before. Together counts
     only **on the box**: a finger that comes down with the drag anywhere else (the Move bar drawn over the canvas,
     a panel) is the inert hold it always was, or it would press what it landed on (`ModifierHold.dragTakes`).
+35. **A corner moves that corner, and the one across from it stays.** The owner, Dec 14: *"clicking and
+    dragging the nodes scales from the center and not just that node."* In Uniform and Freeform, on the
+    vector box and the raster piece alike (`ObjectTransformDrag`, `FloatingResizeDrag`); Freeform's raster
+    edge grips hold the opposite edge. The knobs turn about the centre.
 
 
 ## 6. Open risks

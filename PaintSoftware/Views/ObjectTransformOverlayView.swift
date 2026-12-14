@@ -1,7 +1,7 @@
 import UIKit
 
 /// The Move tool's on-canvas box for the whole active vector layer: an outline you drag to move, a
-/// grip at each corner to scale about the centre, a green knob above the top edge to turn the box
+/// grip at each corner to size it from the corner across, a green knob above the top edge to turn the box
 /// and the drawing together about that centre, and a **yellow knob below the bottom edge that turns
 /// the box alone** and leaves the drawing exactly where it is (LASSO_MOVE.md §5.19–21, stage 3b).
 ///

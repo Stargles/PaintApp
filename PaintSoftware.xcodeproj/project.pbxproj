@@ -710,6 +710,7 @@
 		23646AF05A85FB19D06D7B02 /* TextHitTestLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23646AF05A85FB19D06D7B01 /* TextHitTestLogicTests.swift */; };
 		0789BD4706C24D697B17B585 /* TextTransformLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0935736759FEE47DC1C2146C /* TextTransformLogicTests.swift */; };
 		F07C2B782428CEB32ACA255F /* ObjectTransformLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75CBE473A285415901A09832 /* ObjectTransformLogicTests.swift */; };
+		4F3D5AE84D8D9BB6C6F83673 /* MoveCornerAnchorLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0925BBD5663A3F9D70BF17A0 /* MoveCornerAnchorLogicTests.swift */; };
 		0997C0EA936D7E159238B002 /* FontResolveLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0997C0EA936D7E159238B001 /* FontResolveLogicTests.swift */; };
 		7F1EC86AAE98AC9EBE2C6C02 /* TextBakeCharacterizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1EC86AAE98AC9EBE2C6C01 /* TextBakeCharacterizationTests.swift */; };
 		D5F38D4131EF5A758BC466D8 /* PaintSoftware/Views/GalleryOpenState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AD76CAA4B073F1308285DFF /* PaintSoftware/Views/GalleryOpenState.swift */; };
@@ -1632,6 +1633,7 @@
 		23646AF05A85FB19D06D7B01 /* TextHitTestLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TextHitTestLogicTests.swift; sourceTree = "<group>"; };
 		0935736759FEE47DC1C2146C /* TextTransformLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TextTransformLogicTests.swift; sourceTree = "<group>"; };
 		75CBE473A285415901A09832 /* ObjectTransformLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ObjectTransformLogicTests.swift; sourceTree = "<group>"; };
+		0925BBD5663A3F9D70BF17A0 /* MoveCornerAnchorLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoveCornerAnchorLogicTests.swift; sourceTree = "<group>"; };
 		0997C0EA936D7E159238B001 /* FontResolveLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FontResolveLogicTests.swift; sourceTree = "<group>"; };
 		7F1EC86AAE98AC9EBE2C6C01 /* TextBakeCharacterizationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TextBakeCharacterizationTests.swift; sourceTree = "<group>"; };
 		3AD76CAA4B073F1308285DFF /* PaintSoftware/Views/GalleryOpenState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Views/GalleryOpenState.swift; sourceTree = "<group>"; };
@@ -2010,6 +2012,7 @@
 				5B74E61948504D11B601E201 /* RasterSamplingLogicTests.swift */,
 				83A52AB211004A949CCFB501 /* RasterSamplingBench.swift */,
 				75CBE473A285415901A09832 /* ObjectTransformLogicTests.swift */,
+				0925BBD5663A3F9D70BF17A0 /* MoveCornerAnchorLogicTests.swift */,
 				0997C0EA936D7E159238B001 /* FontResolveLogicTests.swift */,
 				7F1EC86AAE98AC9EBE2C6C01 /* TextBakeCharacterizationTests.swift */,
 				61971EE24E783BEF3AAAAF0F /* CanvasLayerFilterLogicTests.swift */,
@@ -3170,6 +3173,7 @@
 				23646AF05A85FB19D06D7B02 /* TextHitTestLogicTests.swift in Sources */,
 				0789BD4706C24D697B17B585 /* TextTransformLogicTests.swift in Sources */,
 				F07C2B782428CEB32ACA255F /* ObjectTransformLogicTests.swift in Sources */,
+				4F3D5AE84D8D9BB6C6F83673 /* MoveCornerAnchorLogicTests.swift in Sources */,
 				0997C0EA936D7E159238B002 /* FontResolveLogicTests.swift in Sources */,
 				7F1EC86AAE98AC9EBE2C6C02 /* TextBakeCharacterizationTests.swift in Sources */,
 				5B37DD56067E721840FE9C66 /* PaintSoftware/Models/CanvasPresentation.swift in Sources */,

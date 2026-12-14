@@ -529,7 +529,7 @@ extension CanvasManager {
             vector.bumpVersion()
             return false
         }
-        // Every handle: the four corners scale the piece uniformly about its centre and the knob turns
+        // Every handle: the four corners size the piece from the corner across and the knob turns
         // it, the same six the whole-cel box has always offered. What used to restrict this to the
         // move band was a real correctness bound and is now discharged — `VectorCanvas.mapping`
         // carries the similarity's scale and angle into the three places that hold a width or an
@@ -2209,6 +2209,23 @@ extension CanvasManager {
                                                            y: fitted.midY - anchor.y),
                                     boxAngle: pose.boxAngle, stretchAxis: pose.stretchAxis,
                                     allowedHandles: float.frame.allowedHandles)
+    }
+
+    /// **One drag of the Move box, latched from the box as *drawn*, not from `float.frame`.** A Distort
+    /// corner is measured against the box the artist can see — the re-fitted one (LASSO_MOVE.md §5.22),
+    /// or the frozen distort box once a corner has been pulled — and `BoxDistort` carries that box with
+    /// the quad so the residue starts as the identity and the first pulled corner moves no ink at all.
+    /// The other five handles are blind to which frame they are handed: every field they read
+    /// (`transform`, `aspect`, `boxAngle`, `stretchAxis`, `centre`) is identical in the two, since the
+    /// fit writes only `contentSize` and `contentOffset`.
+    static func moveBoxDrag(of float: VectorFloat, handle: ObjectTransformFrame.Handle, at point: CGPoint,
+                            freeform: Bool, distort: Bool) -> ObjectTransformDrag {
+        let drawn = fittedFrame(of: float, at: ObjectTransformDrag.Pose(
+            transform: float.frame.transform, aspect: float.frame.aspect, boxAngle: float.frame.boxAngle,
+            stretchAxis: float.frame.stretchAxis, distort: float.distort))
+        return ObjectTransformDrag(frame: drawn, handle: handle, at: point,
+                                   freeform: freeform, distort: distort,
+                                   fit: { fittedFrame(of: float, at: $0) })
     }
 
     /// **The map every nudge has written the lifted ink through** — lift to now, in shown space: the

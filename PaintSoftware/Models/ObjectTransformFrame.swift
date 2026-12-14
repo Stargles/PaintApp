@@ -11,8 +11,9 @@ import Foundation
 /// "where nothing could unit-test it". `ObjectTransformLogicTests` is what this buys.
 ///
 /// The semantics are the ones the owner ruled correct on 2026-08-21 and are unchanged by the port:
-/// dragging inside the box moves the whole layer, a corner scales it uniformly about its centre, and
-/// the knob above the top edge turns it about the same centre.
+/// dragging inside the box moves the whole layer and the knob above the top edge turns it about its
+/// centre. **A corner is the exception (owner, Dec 14): it moves that corner and holds the opposite one
+/// still**, as the raster piece's `FloatingResizeDrag` does.
 ///
 /// **The lasso move's floating piece borrows the same box**, and since stage 3a it can be *stretched*
 /// as well as scaled — see `aspect`. Its defaults describe the unstretched lift.
@@ -81,10 +82,11 @@ struct ObjectTransformFrame: Equatable {
     /// to give back. So the box's centre moves and the geometry's anchor does not, which is the same
     /// separation phase 1 established for the *angle*, extended to the size.
     ///
-    /// **`centre` is deliberately still `transform.position`.** That is the point a corner drag
-    /// scales about and a knob turns about (`ObjectTransformDrag.anchor`), and it has to stay the
-    /// geometry's fixed point: a drag anchored on the drawn box's centre would scale the ink about a
-    /// point `affine(…)` does not hold still, and the piece would slide under the finger. Only
+    /// **`centre` is deliberately still `transform.position`.** That is the point a knob turns about
+    /// (`ObjectTransformDrag.anchor`), and it has to stay the geometry's fixed point: a turn anchored
+    /// on the drawn box's centre would turn the ink about a point `affine(…)` does not hold still, and
+    /// the piece would slide under the finger. (A corner drag holds the opposite corner instead, by
+    /// moving `transform.position` itself.) Only
     /// `projected` and its inverse `local` read this field, so everything drawn or hit — the four
     /// corners, both knobs, the move band — moves with the box while the anchor stays put.
     ///
@@ -328,7 +330,7 @@ struct ObjectTransformFrame: Equatable {
     /// four fields can hold. Two stretches made about two different axes compose into a general 2×2
     /// that `(scale, aspect, rotation, stretchAxis)` cannot hold *as written*; the fix is that the
     /// form already **is** the SVD, so the answer is to multiply the matrices and read the pose back
-    /// out. `ObjectTransformDrag.stretched(to:)` is the only caller.
+    /// out. `ObjectTransformDrag.stretched(x:y:)` is the only caller.
     ///
     /// ## The arithmetic
     ///
@@ -650,16 +652,20 @@ struct ObjectTransformFrame: Equatable {
 ///
 /// Pure, and a function of the latched values alone — driving one delta or sixty produces the same
 /// answer for the same final point, which is the property `ObjectTransformLogicTests` pins.
-struct ObjectTransformDrag: Equatable {
+struct ObjectTransformDrag {
 
     /// The layer's transform when the finger went down. Every delta is measured against this.
     let start: LayerTransform
     /// Where the finger went down, in canvas space.
     let startPoint: CGPoint
     let handle: ObjectTransformFrame.Handle
-    /// The canvas point this drag holds still. The centre for a scale and for a rotation; for the
-    /// move band there is nothing to hold still, and it is the centre only so the type stays simple.
+    /// The box's centre, which the two knobs turn about. A corner holds the opposite corner instead
+    /// (`startCorners`), and the move band holds nothing.
     let anchor: CGPoint
+
+    /// The four corners in canvas space when the finger went down: a corner drag moves the grabbed one
+    /// and holds the one across from it.
+    let startCorners: [CGPoint]
 
     /// `ObjectTransformFrame.aspect` when the finger went down, latched for the same reason `start`
     /// is: every delta is measured from the pose the drag began in, never from the one the previous
@@ -717,6 +723,11 @@ struct ObjectTransformDrag: Equatable {
     /// move what the first is measured against.
     let canvasToLocal: CGAffineTransform?
 
+    /// The box a pose is drawn as — `CanvasManager.fittedFrame(of:at:)` for a float's, which re-hugs the
+    /// ink. A corner drag asks it where the held corner of the *new* box lands, since a Freeform stretch
+    /// keeps the ink's round footprint and so does not scale the box's padding with its axes.
+    let fit: ((Pose) -> ObjectTransformFrame)?
+
     /// What the box stored when the finger went down, in the shape every arm passes through.
     private var startDistort: BoxDistort? {
         startDistortQuad.map {
@@ -755,12 +766,15 @@ struct ObjectTransformDrag: Equatable {
         var distort: BoxDistort?
     }
 
+    /// `fit` left out means a box that does not re-hug its content: the same size and offset, at the new pose.
     init(frame: ObjectTransformFrame, handle: ObjectTransformFrame.Handle, at point: CGPoint,
-         freeform: Bool = false, distort: Bool = false) {
+         freeform: Bool = false, distort: Bool = false, fit: ((Pose) -> ObjectTransformFrame)? = nil) {
         self.start = frame.transform
         self.startPoint = point
         self.handle = handle
         self.anchor = frame.centre
+        self.startCorners = frame.corners
+        self.fit = fit
         self.startAspect = frame.aspect
         self.startBoxAngle = frame.boxAngle
         self.startStretchAxis = frame.stretchAxis
@@ -794,12 +808,7 @@ struct ObjectTransformDrag: Equatable {
                         stretchAxis: startStretchAxis, distort: startDistort)
         case .topLeft, .topRight, .bottomRight, .bottomLeft:
             if isDistort { return distorted(to: point) }
-            guard isFreeform else {
-                return Pose(transform: uniformlyScaled(to: point), aspect: startAspect,
-                            boxAngle: startBoxAngle, stretchAxis: startStretchAxis,
-                            distort: startDistort)
-            }
-            return stretched(to: point)
+            return resized(to: point)
         case .rotation:
             var turned = start
             turned.rotation = start.rotation + turnedBy(point, snapping: snapsRotation)
@@ -877,16 +886,56 @@ struct ObjectTransformDrag: Equatable {
         return RotationAngle.snapped(drawnAtStart + sweep) - drawnAtStart
     }
 
-    /// **Uniform**: one factor, the ratio of the two radii, on both axes. Unchanged since the port.
-    private func uniformlyScaled(to point: CGPoint) -> LayerTransform {
-        let startDistance = hypot(startPoint.x - anchor.x, startPoint.y - anchor.y)
-        // A grab that starts on the centre has no radius to scale against, and dividing by it
-        // would send the layer to infinity on the first pixel of movement.
-        guard startDistance > 1 else { return start }
-        let currentDistance = hypot(point.x - anchor.x, point.y - anchor.y)
-        var scaled = start
-        scaled.scale = max(start.scale * (currentDistance / startDistance), Self.minimumScale)
-        return scaled
+    /// **A corner goes where the finger takes it and the opposite corner stays** — `FloatingResizeDrag`'s
+    /// rule, and measured the same way, in the box's own axes. The corner travels exactly as the finger
+    /// does (where on the node the finger landed is carried along, so nothing jumps on the first delta).
+    ///
+    /// **Uniform** takes one factor, the ratio of the two distances from the held corner; **Freeform** takes
+    /// one per axis. Either way a finger that crosses the held corner takes the box to the other side of
+    /// it, without mirroring the ink.
+    private func resized(to point: CGPoint) -> Pose {
+        let unchanged = Pose(transform: start, aspect: startAspect, boxAngle: startBoxAngle,
+                             stretchAxis: startStretchAxis, distort: startDistort)
+        guard let index = handle.cornerIndex else { return unchanged }
+        let held = (index + 2) % 4
+        let pinned = startCorners[held], grabbed = startCorners[index]
+        let target = CGPoint(x: grabbed.x + point.x - startPoint.x, y: grabbed.y + point.y - startPoint.y)
+        let r = -(start.rotation + startBoxAngle)
+        let span = inBoxAxes(grabbed, from: pinned, cosR: cos(r), sinR: sin(r))
+        let pull = inBoxAxes(target, from: pinned, cosR: cos(r), sinR: sin(r))
+        // An axis the box is under a point wide on has no lever to read a factor or a side from.
+        let fx = abs(span.0) > 1 ? pull.0 / span.0 : 1
+        let fy = abs(span.1) > 1 ? pull.1 / span.1 : 1
+
+        let pose: Pose
+        if isFreeform {
+            pose = stretched(x: abs(fx), y: abs(fy))
+        } else {
+            let length = hypot(span.0, span.1)
+            guard length > 1 else { return unchanged }
+            var scaled = start
+            scaled.scale = max(start.scale * (hypot(pull.0, pull.1) / length), Self.minimumScale)
+            pose = Pose(transform: scaled, aspect: startAspect, boxAngle: startBoxAngle,
+                        stretchAxis: startStretchAxis, distort: startDistort)
+        }
+        return holding(corner: held, at: pinned, flippedX: fx < 0, flippedY: fy < 0, pose)
+    }
+
+    /// `pose` slid so that the box it is drawn as has its `corner` on `pinned` — or, past the pinned
+    /// corner on an axis, the corner mirrored across the box on that axis.
+    private func holding(corner: Int, at pinned: CGPoint, flippedX: Bool, flippedY: Bool, _ pose: Pose) -> Pose {
+        let box = fit?(pose)
+            ?? ObjectTransformFrame(transform: pose.transform, contentSize: boxSize, aspect: pose.aspect,
+                                    contentOffset: boxOffset, boxAngle: pose.boxAngle,
+                                    stretchAxis: pose.stretchAxis, distortQuad: startDistortQuad)
+        var local = box.localQuad[corner]
+        if flippedX { local.x = -local.x }
+        if flippedY { local.y = -local.y }
+        let lands = box.projected(local)
+        var held = pose
+        held.transform.position = CGPoint(x: pose.transform.position.x + pinned.x - lands.x,
+                                          y: pose.transform.position.y + pinned.y - lands.y)
+        return held
     }
 
     /// **Freeform**: each axis grows by its own factor, measured in the *box's* axes rather than the
@@ -939,16 +988,8 @@ struct ObjectTransformDrag: Equatable {
     /// `ObjectTransformLogicTests.testTwoStretchesAboutDifferentAxesComposeIntoTheProductMatrix`
     /// asserts the pose against the directly-multiplied matrix, which is the only claim worth making
     /// about it.
-    private func stretched(to point: CGPoint) -> Pose {
+    private func stretched(x fx: CGFloat, y fy: CGFloat) -> Pose {
         let r = -(start.rotation + startBoxAngle)
-        let (d0x, d0y) = inBoxAxes(startPoint, cosR: cos(r), sinR: sin(r))
-        let (d1x, d1y) = inBoxAxes(point, cosR: cos(r), sinR: sin(r))
-        // A grab on one of the box's own axes has no lever on the *other* one, and dividing by it
-        // would send that axis to infinity on the first pixel — the uniform arm's centre guard,
-        // applied per axis instead of to the radius. It is reachable without a degenerate grab: a
-        // corner of a box one point tall sits within a point of its own horizontal axis.
-        let fx = abs(d0x) > 1 ? abs(d1x / d0x) : 1
-        let fy = abs(d0y) > 1 ? abs(d1y / d0y) : 1
         let base = ObjectTransformFrame.axisScales(scale: start.scale, aspect: startAspect)
 
         if startAspect == 1 || startBoxAngle == startStretchAxis {
@@ -992,9 +1033,10 @@ struct ObjectTransformDrag: Equatable {
                     stretchAxis: stretchAxis, distort: startDistort)
     }
 
-    /// `point`'s offset from the anchor, turned back into the box's own unrotated axes.
-    private func inBoxAxes(_ point: CGPoint, cosR: CGFloat, sinR: CGFloat) -> (CGFloat, CGFloat) {
-        let dx = point.x - anchor.x, dy = point.y - anchor.y
+    /// `point`'s offset from `origin`, turned back into the box's own unrotated axes.
+    private func inBoxAxes(_ point: CGPoint, from origin: CGPoint,
+                           cosR: CGFloat, sinR: CGFloat) -> (CGFloat, CGFloat) {
+        let dx = point.x - origin.x, dy = point.y - origin.y
         return (dx * cosR - dy * sinR, dx * sinR + dy * cosR)
     }
 }

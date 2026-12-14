@@ -3029,11 +3029,10 @@ final class LassoMoveLogicTests: XCTestCase {
 
         manager.turnVectorFloatBox(to: .pi / 2)
         guard let frame = manager.vectorFloat?.frame else { return XCTFail("no float") }
-        let centre = frame.centre
-        let (cw, ch) = (frame.contentSize.width, frame.contentSize.height)
-        // The grip's offset from the centre is (+cw/2, +ch/2) in the box's own axes; a quarter turn
-        // maps that to canvas (−ch/2, +cw/2), so tripling the box's x means tripling the canvas y.
-        let pulled = CGPoint(x: centre.x - ch / 2, y: centre.y + 3 * cw / 2)
+        // A quarter turn maps the box's x to canvas y, so tripling the box's width from the corner
+        // across pulls the bottom-right grip three times as far down.
+        let held = frame.corners[0], grip = frame.corners[2]
+        let pulled = CGPoint(x: grip.x, y: held.y + 3 * (grip.y - held.y))
         let pose = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: frame.corners[2],
                                        freeform: true).pose(draggedTo: pulled)
         XCTAssertEqual(pose.aspect, 3, accuracy: 1e-9, "the drag read a pull along the box's width")
@@ -3041,13 +3040,16 @@ final class LassoMoveLogicTests: XCTestCase {
         manager.nudgeVectorFloat(to: pose.transform, aspect: pose.aspect,
                                  stretchAxis: pose.stretchAxis)
 
+        // The box holds its far corner, so the piece also slides by what the pose's position moved.
+        let slide = CGPoint(x: pose.transform.position.x - frame.transform.position.x,
+                            y: pose.transform.position.y - frame.transform.position.y)
         let after = vector.elements.compactMap(\.stroke).map(\.samples)
         XCTAssertEqual(after.count, before.count)
         for (b, a) in zip(before, after) {
             for (was, now) in zip(b, a) {
-                XCTAssertEqual(now.x, was.x, accuracy: 1e-6, "canvas x is untouched")
-                XCTAssertEqual(now.y, pivot.y + 3 * (was.y - pivot.y), accuracy: 1e-6,
-                               "and canvas y is tripled about the pivot")
+                XCTAssertEqual(now.x, was.x + slide.x, accuracy: 1e-6, "canvas x is not scaled")
+                XCTAssertEqual(now.y, pivot.y + 3 * (was.y - pivot.y) + slide.y, accuracy: 1e-6,
+                               "and canvas y is tripled")
             }
         }
     }

@@ -154,4 +154,54 @@ final class MoveBoxCommitUITests: PaintUITestCase {
         XCTAssertTrue(app.buttons["moveBar.doneButton"].exists,
                       "closing the dropdown must not have baked the move")
     }
+
+    /// **Dragging a corner of a lassoed piece moves that corner and leaves the one across where it is** —
+    /// the owner, Dec 14: *"clicking and dragging the nodes scales from the center and not just that node."*
+    /// Both corners' places are read off the box as it is drawn, in Uniform and then in Freeform.
+    func testDraggingACornerOfALassoedPieceHoldsTheCornerAcross() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+
+        dragOnCanvas(app, from: CGVector(dx: 0.40, dy: 0.25), to: CGVector(dx: 0.55, dy: 0.40))
+        app.buttons["toolbar.selectButton"].tap()
+        let rectangleMode = app.buttons["selectPanel.mode.rectangle"]
+        XCTAssertTrue(rectangleMode.waitForExistence(timeout: 5))
+        rectangleMode.tap()
+        dragOnCanvas(app, from: CGVector(dx: 0.30, dy: 0.15), to: CGVector(dx: 0.65, dy: 0.50))
+        app.buttons["toolbar.moveButton"].tap()
+        let picker = app.segmentedControls["moveBar.modePicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), "Move raised no bar")
+        picker.buttons["Uniform"].tap()
+
+        /// The host-normalized place a movebox corner is on the glass.
+        func corner(_ box: CGRect, right: Bool, bottom: Bool) -> CGVector {
+            CGVector(dx: right ? box.maxX : box.minX, dy: bottom ? box.maxY : box.minY)
+        }
+        /// A tolerance in the box's own units: about three screen points.
+        let slack = 3 / canvas.frame.width
+
+        let first = try XCTUnwrap(settledMoveBox(app), "PREMISE: the lassoed ink is in a box")
+        dragOnCanvas(app, from: corner(first, right: true, bottom: true),
+                     to: CGVector(dx: first.maxX + 0.08, dy: first.maxY + 0.08))
+        let uniform = try XCTUnwrap(settledMoveBox(app))
+        attachScreenshot(XCUIScreen.main, "corner-uniform")
+        XCTAssertGreaterThan(uniform.maxX, first.maxX + 0.04, "the grabbed corner goes with the finger")
+        XCTAssertEqual(uniform.minX, first.minX, accuracy: slack, "the corner across stays — x")
+        XCTAssertEqual(uniform.minY, first.minY, accuracy: slack, "the corner across stays — y")
+        XCTAssertEqual(uniform.width / uniform.height, first.width / first.height, accuracy: 0.05,
+                       "and Uniform keeps the proportions")
+
+        picker.buttons["Freeform"].tap()
+        let before = try XCTUnwrap(settledMoveBox(app))
+        dragOnCanvas(app, from: corner(before, right: false, bottom: false),
+                     to: CGVector(dx: before.minX - 0.08, dy: before.minY))
+        let freeform = try XCTUnwrap(settledMoveBox(app))
+        attachScreenshot(XCUIScreen.main, "corner-freeform")
+        XCTAssertLessThan(freeform.minX, before.minX - 0.04, "the top-left corner goes with the finger")
+        XCTAssertEqual(freeform.maxX, before.maxX, accuracy: slack, "the bottom-right corner stays — x")
+        XCTAssertEqual(freeform.maxY, before.maxY, accuracy: slack, "the bottom-right corner stays — y")
+        XCTAssertTrue(app.buttons["moveBar.doneButton"].exists, "neither drag put the piece down")
+    }
 }

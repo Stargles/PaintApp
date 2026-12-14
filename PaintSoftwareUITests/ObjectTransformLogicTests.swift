@@ -46,6 +46,18 @@ final class ObjectTransformLogicTests: XCTestCase {
         XCTAssertEqual(actual.y, expected.y, accuracy: accuracy, message, file: file, line: line)
     }
 
+    /// Where corner `index` goes when the box is sized `x` × `y` from the corner across, in the box's own
+    /// axes — what a finger dragging that corner there asks for.
+    private func sized(_ frame: ObjectTransformFrame, corner index: Int, x: CGFloat, y: CGFloat) -> CGPoint {
+        let held = frame.corners[(index + 2) % 4], corner = frame.corners[index]
+        let angle = frame.transform.rotation + frame.boxAngle
+        let dx = corner.x - held.x, dy = corner.y - held.y
+        let along = (dx * cos(angle) + dy * sin(angle)) * x
+        let across = (dy * cos(angle) - dx * sin(angle)) * y
+        return CGPoint(x: held.x + along * cos(angle) - across * sin(angle),
+                       y: held.y + along * sin(angle) + across * cos(angle))
+    }
+
     private func position(of handle: ObjectTransformFrame.Handle,
                           in frame: ObjectTransformFrame,
                           rotationOffset: CGFloat = 36) -> CGPoint? {
@@ -401,17 +413,16 @@ final class ObjectTransformLogicTests: XCTestCase {
         XCTAssertEqual(moved.rotation, frame.transform.rotation)
     }
 
-    func testACornerScalesAboutTheCentreAndTurnsNothing() {
+    func testACornerScalesFromTheCornerAcrossAndTurnsNothing() {
         let frame = upright()
-        // Grab the bottom-right corner and pull it twice as far from the centre.
-        let corner = frame.corners[2]
-        let centre = frame.centre
-        let doubled = CGPoint(x: centre.x + (corner.x - centre.x) * 2,
-                              y: centre.y + (corner.y - centre.y) * 2)
-        let drag = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: corner)
+        // Grab the bottom-right corner and pull it twice as far from the top-left one.
+        let doubled = sized(frame, corner: 2, x: 2, y: 2)
+        let drag = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: frame.corners[2])
         let scaled = drag.transform(draggedTo: doubled)
         XCTAssertEqual(scaled.scale, 2, accuracy: Self.loose)
-        assertPoint(scaled.position, centre, "the centre is what a scale holds still")
+        let after = ObjectTransformFrame(transform: scaled, contentSize: frame.contentSize)
+        assertPoint(after.corners[0], frame.corners[0], "the corner across is what a scale holds still")
+        assertPoint(after.corners[2], doubled, "and the grabbed one goes with the finger")
         XCTAssertEqual(scaled.rotation, frame.transform.rotation)
     }
 
@@ -427,34 +438,41 @@ final class ObjectTransformLogicTests: XCTestCase {
         XCTAssertEqual(turned.scale, frame.transform.scale)
     }
 
-    func testAGrabOnTheCentreCannotSendTheLayerToInfinity() {
-        let frame = upright()
-        // Half a point from the centre: no radius to scale against, and a division that would send
-        // the layer off the canvas on the first pixel of movement.
-        let drag = ObjectTransformDrag(frame: frame, handle: .topLeft,
-                                       at: CGPoint(x: frame.centre.x + 0.5, y: frame.centre.y))
-        XCTAssertEqual(drag.transform(draggedTo: CGPoint(x: 1900, y: 900)), frame.transform)
+    func testABoxWithNoSizeCannotSendTheLayerToInfinity() {
+        var frame = upright()
+        // Half a point wide: no lever to read a factor from, and a division that would send the layer
+        // off the canvas on the first pixel of movement.
+        frame.contentSize = CGSize(width: 0.5, height: 0.5)
+        for freeform in [false, true] {
+            let drag = ObjectTransformDrag(frame: frame, handle: .topLeft, at: frame.corners[0],
+                                           freeform: freeform)
+            let pose = drag.pose(draggedTo: CGPoint(x: 1900, y: 900))
+            XCTAssertEqual(pose.transform.scale, frame.transform.scale, "freeform \(freeform)")
+            XCTAssertEqual(pose.aspect, 1, "freeform \(freeform)")
+        }
     }
 
     func testScaleCannotBeDraggedBelowItsFloor() {
         let frame = upright()
         let drag = ObjectTransformDrag(frame: frame, handle: .topLeft, at: frame.corners[0])
-        // A hair off the centre: the ratio is essentially zero.
-        let collapsed = drag.transform(draggedTo: CGPoint(x: frame.centre.x, y: frame.centre.y + 0.001))
+        // A hair off the corner across: the ratio is essentially zero.
+        let held = frame.corners[2]
+        let collapsed = drag.transform(draggedTo: CGPoint(x: held.x, y: held.y - 0.001))
         XCTAssertEqual(collapsed.scale, ObjectTransformDrag.minimumScale, accuracy: Self.epsilon)
     }
 
-    func testTheAnchorIsLatchedAtTheCentreTheDragStartedFrom() {
+    func testTheCentreAndCornersTheDragStartedFromAreLatched() {
         let frame = upright()
         let drag = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: frame.corners[2])
         assertPoint(drag.anchor, frame.centre)
+        XCTAssertEqual(drag.startCorners, frame.corners)
         XCTAssertEqual(drag.start, frame.transform)
     }
 
     // MARK: - Freeform (Move stage 3a)
 
     /// **A Freeform corner pulls one axis and leaves the other where it was.** The 400×300 box's
-    /// bottom-right corner dragged three times as far from the centre *horizontally only* comes back
+    /// bottom-right corner dragged three times as far from the top-left one *horizontally only* comes back
     /// 1200×300 — which is `aspect == 3` (three times as wide as tall for the same artwork) with the
     /// area factor `sqrt(3)` in `scale`.
     ///
@@ -468,9 +486,8 @@ final class ObjectTransformLogicTests: XCTestCase {
     /// pulling sideways grows the box vertically by 2.47× as well.
     func testAFreeformCornerStretchesOnlyTheAxisTheFingerPulled() {
         let frame = upright()
-        let centre = frame.centre
         let corner = frame.corners[2]                       // bottom-right, (1200, 650)
-        let pulled = CGPoint(x: centre.x + (corner.x - centre.x) * 3, y: corner.y)
+        let pulled = sized(frame, corner: 2, x: 3, y: 1)
         let drag = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: corner, freeform: true)
         let pose = drag.pose(draggedTo: pulled)
 
@@ -481,7 +498,7 @@ final class ObjectTransformLogicTests: XCTestCase {
         let stretched = ObjectTransformFrame(transform: pose.transform, contentSize: frame.contentSize,
                                              aspect: pose.aspect)
         assertPoint(stretched.corners[2], pulled, "the corner arrives under the finger")
-        assertPoint(stretched.centre, centre, "and the centre is still what a scale holds still")
+        assertPoint(stretched.corners[0], frame.corners[0], "and the corner across is held")
         XCTAssertEqual(stretched.corners[1].x - stretched.corners[0].x, 1200, accuracy: Self.loose)
         XCTAssertEqual(stretched.corners[3].y - stretched.corners[0].y, 300, accuracy: Self.loose,
                        "the axis the finger did not pull is untouched")
@@ -497,15 +514,11 @@ final class ObjectTransformLogicTests: XCTestCase {
     ///
     /// It is an invariant rather than a coordinate, so it is true of any correct split — every
     /// symmetric mean of two equal numbers is that number. What it fails against is an arm that is
-    /// not a superset of the uniform one at all: watched failing with the stretch measured from the
-    /// touch-down point instead of from the anchor (the shape of the *raster* corner arm, which
-    /// anchors the opposite corner), *("1.0") is not equal to ("2.0")*.
+    /// not a superset of the uniform one at all.
     func testAFreeformDragAlongTheDiagonalIsTheUniformDrag() {
         let frame = upright()
-        let centre = frame.centre
         let corner = frame.corners[2]
-        let doubled = CGPoint(x: centre.x + (corner.x - centre.x) * 2,
-                              y: centre.y + (corner.y - centre.y) * 2)
+        let doubled = sized(frame, corner: 2, x: 2, y: 2)
         let free = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: corner, freeform: true)
         let fixed = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: corner)
 
@@ -525,11 +538,10 @@ final class ObjectTransformLogicTests: XCTestCase {
     /// ("3.0")*.
     func testAFreeformStretchFollowsTheBoxsOwnAxesThroughARotation() {
         let frame = upright(rotation: .pi / 2)
-        let centre = frame.centre
         let corner = frame.corners[2]
-        // The corner's offset from the centre, in the box's own axes, is (+200, +150); a quarter turn
-        // maps that to canvas (-150, +200). Tripling the box's *x* means tripling the canvas y term.
-        let pulled = CGPoint(x: centre.x - 150, y: centre.y + 600)
+        // A quarter turn maps the box's x to canvas y, so tripling the box's width pulls the corner down.
+        let pulled = sized(frame, corner: 2, x: 3, y: 1)
+        XCTAssertEqual(pulled.x, corner.x, accuracy: Self.loose, "fixture precondition: straight down")
         let drag = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: corner, freeform: true)
         let pose = drag.pose(draggedTo: pulled)
 
@@ -551,9 +563,7 @@ final class ObjectTransformLogicTests: XCTestCase {
                                              contentSize: CGSize(width: 400, height: 300),
                                              aspect: 3)
         let corner = stretched.corners[2]
-        let centre = stretched.centre
-        let doubled = CGPoint(x: centre.x + (corner.x - centre.x) * 2,
-                              y: centre.y + (corner.y - centre.y) * 2)
+        let doubled = sized(stretched, corner: 2, x: 2, y: 2)
         let pose = ObjectTransformDrag(frame: stretched, handle: .bottomRight, at: corner)
             .pose(draggedTo: doubled)
 
@@ -581,7 +591,7 @@ final class ObjectTransformLogicTests: XCTestCase {
     }
 
     /// Neither axis can be collapsed on its own — `minimumScale` is applied per axis before the pose
-    /// is derived, so a corner dragged onto the box's own centre line leaves a piece the artist can
+    /// is derived, so a corner dragged onto the box's own far edge leaves a piece the artist can
     /// still grab rather than an invisible sliver.
     ///
     /// Watched failing with the corner arm forced back to the uniform one: *("1.8") is not equal to
@@ -590,8 +600,8 @@ final class ObjectTransformLogicTests: XCTestCase {
         let frame = upright()
         let drag = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: frame.corners[2],
                                        freeform: true)
-        // Dragged back onto the centre in x, and out to 3× in y.
-        let pose = drag.pose(draggedTo: CGPoint(x: frame.centre.x, y: frame.centre.y + 450))
+        // Dragged back onto the corner across in x, and out to 3× in y.
+        let pose = drag.pose(draggedTo: sized(frame, corner: 2, x: 0, y: 3))
         let axes = ObjectTransformFrame.axisScales(scale: pose.transform.scale, aspect: pose.aspect)
         XCTAssertEqual(axes.x, ObjectTransformDrag.minimumScale, accuracy: Self.loose)
         XCTAssertEqual(axes.y, 3, accuracy: Self.loose, "and the other axis is unaffected by the floor")
@@ -945,7 +955,7 @@ final class ObjectTransformLogicTests: XCTestCase {
     ///
     /// The 400×300 box is turned a quarter turn by the yellow knob alone, so the drawing is still
     /// upright and the box's own +x axis points *down* the screen. Pulling the bottom-right grip
-    /// three times as far down therefore triples the box's **width**, and the map it implies is
+    /// three times as far down from the corner across therefore triples the box's **width**, and the map it implies is
     /// `R(π/2)·diag(3,1)·R(−π/2)`, which is `diag(1, 3)` — canvas x untouched, canvas y tripled.
     ///
     /// Phase 1 measured this drag from `start.rotation`, the *ink's* angle, which here is 0 — so it
@@ -954,11 +964,8 @@ final class ObjectTransformLogicTests: XCTestCase {
     /// rather than doing, and what the recorded axis replaces.
     func testAStretchOnATurnedBoxPullsAlongTheBoxsVisibleAxes() {
         let frame = turned(.pi / 2)
-        let centre = frame.centre
-        let (cw, ch) = (frame.contentSize.width, frame.contentSize.height)
-        // The grip's offset from the centre is (+cw/2, +ch/2) in the box's own axes; a quarter turn
-        // maps that to canvas (−ch/2, +cw/2). Tripling the box's x means tripling the canvas y term.
-        let pulled = CGPoint(x: centre.x - ch / 2, y: centre.y + 3 * cw / 2)
+        // A quarter turn maps the box's x to canvas y: tripling the box's width pulls the corner down.
+        let pulled = sized(frame, corner: 2, x: 3, y: 1)
         let drag = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: frame.corners[2],
                                        freeform: true)
         let pose = drag.pose(draggedTo: pulled)
@@ -1002,10 +1009,8 @@ final class ObjectTransformLogicTests: XCTestCase {
         XCTAssertEqual(first.axisScales.x, 3, accuracy: Self.loose, "fixture precondition")
         XCTAssertEqual(first.axisScales.y, 1, accuracy: Self.loose)
 
-        // The grip's offset in the box's own axes is (600, 150); doubling the x term is the drag.
-        let root = CGFloat(2).squareRoot()
-        let centre = first.centre
-        let pulled = CGPoint(x: centre.x + (1200 - 150) / root, y: centre.y + (1200 + 150) / root)
+        // Twice as wide, from the corner across, along the box's own (turned) axes.
+        let pulled = sized(first, corner: 2, x: 2, y: 1)
         let pose = ObjectTransformDrag(frame: first, handle: .bottomRight, at: first.corners[2],
                                        freeform: true).pose(draggedTo: pulled)
 
@@ -1035,13 +1040,9 @@ final class ObjectTransformLogicTests: XCTestCase {
                                                                        scale: sqrt(3), rotation: 0.35),
                                              contentSize: CGSize(width: 400, height: 300),
                                              aspect: 3, boxAngle: axis, stretchAxis: axis)
-            let centre = frame.centre
             let axes = frame.axisScales
-            let beta = frame.transform.rotation + axis
-            // Double the box's x, in the box's own axes, turned out into canvas space by hand.
-            let (bx, by) = (2 * axes.x * 200, axes.y * 150)
-            let pulled = CGPoint(x: centre.x + bx * cos(beta) - by * sin(beta),
-                                 y: centre.y + bx * sin(beta) + by * cos(beta))
+            // Twice as wide, from the corner across, along the box's own axes.
+            let pulled = sized(frame, corner: 2, x: 2, y: 1)
             let pose = ObjectTransformDrag(frame: frame, handle: .bottomRight, at: frame.corners[2],
                                            freeform: true).pose(draggedTo: pulled)
 

@@ -115,10 +115,12 @@ build and the pre-scheduler base, pictures compared).
     bake — red 1 each before, 0 after) and `SandwichPresentationLogicTests.testAPictureLeavingMoreOutStandsInForOneLeavingLessOut`.
     **The partial re-bake he suspected is not involved**: the bake was right; the canvas showed an old one. The full
     re-bake of all 12 frames per edit is TODO 192's cost, not this flicker.
-  - **Move corner drag scales about the centre (regression, Freeform and Uniform).** *"clicking and dragging the nodes
-    scales from the center and not just that node … some agent must have touched it somewhere, and that is worrying."*
-    The node dragged moves and the opposite corner stays (`FloatingResizeDrag`); find the commit that broke it (bisect),
-    fix, and a test that pins the opposite corner for raster and vector lassoed pieces in both modes.
+  - **Move corner drag scales about the centre** — *"clicking and dragging the nodes scales from the center and not
+    just that node … some agent must have touched it somewhere, and that is worrying."* **Done on `tmp/dec14-move`.
+    No commit broke it:** the box round a vector selection has scaled about its centre since it first had corners
+    (the whole-layer handler before `2e0c5564` did too; lasso pieces got corners in `9b73083f`, Aug 23), while the
+    raster piece always anchored the opposite corner. `ObjectTransformDrag` now holds the corner across in Uniform and
+    Freeform (LASSO_MOVE §5.35); `MoveCornerAnchorLogicTests` pins both kinds of piece. Owner's iPad check pending.
   - **Move bar: Clear and Duplicate, as on the Select bar.** Duplicate stamps the piece down where it is and keeps a
     copy floating, so the artist can keep stamping.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:

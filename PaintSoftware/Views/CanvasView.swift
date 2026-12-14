@@ -4208,19 +4208,9 @@ struct CanvasView: UIViewRepresentable {
             // **The mode is latched here, once**, with the rest of the drag — see
             // `ObjectTransformDrag.isFreeform`. The Move bar's picker stays live while a piece
             // floats, and reading it per delta would change what the finger already down means.
-            //
-            // **Built from the box as *drawn*, not from `float.frame`.** A Distort corner is measured
-            // against the box the artist can see — the re-fitted one (LASSO_MOVE.md §5.22), or the
-            // frozen distort box once a corner has been pulled — and `BoxDistort` carries that box
-            // with the quad so the residue starts as the identity and the first pulled corner moves
-            // no ink at all. The other five handles are blind to which frame they are handed: every
-            // field they read (`transform`, `aspect`, `boxAngle`, `stretchAxis`, `centre`) is
-            // identical in the two, since the fit writes only `contentSize` and `contentOffset`.
-            let drawn = CanvasManager.fittedFrame(of: float, at: Self.pose(of: float))
-            activeVectorFloatDrag = ObjectTransformDrag(frame: drawn, handle: handle,
-                                                        at: point,
-                                                        freeform: canvasManager.vectorFloatIsFreeform,
-                                                        distort: canvasManager.vectorFloatIsDistort)
+            activeVectorFloatDrag = CanvasManager.moveBoxDrag(of: float, handle: handle, at: point,
+                                                              freeform: canvasManager.vectorFloatIsFreeform,
+                                                              distort: canvasManager.vectorFloatIsDistort)
             // **A box-only turn never arms the latch.** `beginVectorFloatDrag` re-suppresses the
             // piece so a drag can be shown as a Core Animation transform on its own bitmap; this
             // gesture moves no ink, so there is nothing to show — and on a `mayDiverge` float, which
