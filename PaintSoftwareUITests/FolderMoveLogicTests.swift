@@ -185,6 +185,28 @@ final class FolderMoveLogicTests: XCTestCase {
         }
     }
 
+    /// The Move bar's Duplicate and Clear on a folder's box reach every layer it carries, each as one step.
+    func testDuplicateAndClearReachEveryLayerTheFolderBoxCarries() throws {
+        let fx = try fixture()
+        XCTAssertTrue(fx.manager.beginVectorFolderMove(fx.folder))
+        var moved = try XCTUnwrap(fx.manager.vectorFloat?.frame.transform)
+        moved.position.x += 7
+        fx.manager.nudgeVectorFloat(to: moved)
+
+        fx.manager.duplicateFloatingPiece()
+        for layer in fx.inner { XCTAssertEqual(canvas(fx.manager, layer).elements.count, 2, "stamped") }
+        XCTAssertEqual(canvas(fx.manager, fx.outside).elements.count, 1)
+        XCTAssertEqual(fx.manager.history.undoStack.count, 2, "the nudge, and one step for the stamp")
+
+        fx.manager.clearFloatingDrawing()
+        for layer in fx.inner { XCTAssertEqual(canvas(fx.manager, layer).elements.count, 1, "the held piece went") }
+        XCTAssertEqual(fx.manager.history.undoStack.count, 3, "one step for Clear")
+        fx.manager.undo()
+        for layer in fx.inner { XCTAssertEqual(canvas(fx.manager, layer).elements.count, 2) }
+        fx.manager.undo()
+        for layer in fx.inner { XCTAssertEqual(canvas(fx.manager, layer).elements.count, 1) }
+    }
+
     /// A real cel pose changes each part's stored-space delta while both shown drawings move seven points.
     func testALayerUnderACelPoseMovesTheSameShownCanvasDistance() throws {
         let fx = try fixture()

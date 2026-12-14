@@ -121,8 +121,10 @@ build and the pre-scheduler base, pictures compared).
     (the whole-layer handler before `2e0c5564` did too; lasso pieces got corners in `9b73083f`, Aug 23), while the
     raster piece always anchored the opposite corner. `ObjectTransformDrag` now holds the corner across in Uniform and
     Freeform (LASSO_MOVE §5.35); `MoveCornerAnchorLogicTests` pins both kinds of piece. Owner's iPad check pending.
-  - **Move bar: Clear and Duplicate, as on the Select bar.** Duplicate stamps the piece down where it is and keeps a
-    copy floating, so the artist can keep stamping.
+  - **Move bar: Clear and Duplicate, as on the Select bar** — *"Duplicate button should basically stamp down the current
+    while keeping the duplicate so user can continue stamping."* **Done on `tmp/dec14-move`**, lassoed drawings and
+    pixel pieces: each stamp is one undo step, Clear deletes what the box holds. Duplicate is off, and says why, on a
+    keyframed drawing, with a pixel layer in an All Layers box, and while Puppet pins are out. Owner's iPad check pending.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
   the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
   Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
