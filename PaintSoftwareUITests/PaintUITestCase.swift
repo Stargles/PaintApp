@@ -1307,8 +1307,13 @@ class PaintUITestCase: XCTestCase {
         let row = app.staticTexts["layerPanel.row.\(layerIndex)"]
         XCTAssertTrue(row.waitForExistence(timeout: 5), "the value layer landed at \(layerIndex)")
         row.tap()
-        app.buttons["layerOptions.blendModeButton"].tap()
+        let menu = app.buttons["layerOptions.blendModeButton"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "the value layer's options are up")
+        menu.tap()
         let guide = app.buttons["layerOptions.blendMode.guide"]
+        // A tap that lands while the options are still sliding in opens nothing (Dec 14: twice in six runs,
+        // the options up and the menu shut); a menu that did open is never tapped shut again.
+        if !guide.waitForExistence(timeout: 2) { menu.tap() }
         XCTAssertTrue(guide.waitForExistence(timeout: 5), "the Blend Mode menu lists Guide")
         guide.tap()
         closeLayerRail(app)

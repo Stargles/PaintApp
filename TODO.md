@@ -102,6 +102,19 @@ build and the pre-scheduler base, pictures compared).
     rest → live → rest/stroke while all 12 frames go unbaked; the flicker is a swap between pictures that disagree, to be
     found and fixed at its root (a test that every presentation shows the layer above). The damaged-region re-bake he
     names is 192 step 3 / VIEWPORT_RENDER V6 — not built, and not on V5's branch (V5 is tiled raster cels).
+    **State (Dec 14, `tmp/dec14-flicker`, not merged):** the canvas stepped back onto the frame's **previous bake** —
+    the picture from before the edit — for one pair rebuild after each edit landed. Under an effect above, the live
+    pair is cut over the hosts; an eraser stroke, a Liquify edit or a lasso float leaves the active layer out of that
+    picture (`leavesLeftOutOfThePicture`), and once it lands the cut wants the layer back in. `LivePairFit` took the
+    held pair for no pair (`.none`), so `SandwichPresentation.next` fell to `.rest` over the older bake: the erase, the
+    warp or the moved piece undone for ~0.3–0.4 s, then back (in the recordings: `live bakeCurrent=True` →
+    `rest bakeCurrent=False frameBaked=False` → `live` → `rest`). Fix: `LivePairCut.standsIn(for:)` — a held pair
+    over the same hosts at this frame that leaves *more* leaves out is `.stale` (kept while up, never entered, still
+    remade); its hosts already draw their committed ink off the held cut. Tests: `EditUnderALayerAboveUITests`
+    (eraser, Liquify, lasso Move + Undo under the Guide; `canvas.host` now publishes `older:`, the steps onto an older
+    bake — red 1 each before, 0 after) and `SandwichPresentationLogicTests.testAPictureLeavingMoreOutStandsInForOneLeavingLessOut`.
+    **The partial re-bake he suspected is not involved**: the bake was right; the canvas showed an old one. The full
+    re-bake of all 12 frames per edit is TODO 192's cost, not this flicker.
   - **Move corner drag scales about the centre (regression, Freeform and Uniform).** *"clicking and dragging the nodes
     scales from the center and not just that node … some agent must have touched it somewhere, and that is worrying."*
     The node dragged moves and the opposite corner stays (`FloatingResizeDrag`); find the commit that broke it (bisect),
