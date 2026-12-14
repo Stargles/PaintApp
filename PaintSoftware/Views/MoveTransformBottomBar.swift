@@ -166,10 +166,14 @@ struct MoveTransformBottomBar: View {
     /// scale with it (LASSO_MOVE.md §5.17, the ruling and the default); on, they keep the width they
     /// were drawn at. `CanvasManager.keepsStrokeWidthOnMove` carries the one limit — a keystoned
     /// stroke has no single width to keep.
+    ///
+    /// **Everything in the row has to fit `BottomDock.preferredWidth` at its own size**, Center and 1:1 or the
+    /// folder picker included: a squeezed control wraps, and the bar grows up over the box it serves. That is
+    /// what the smaller labels and the tighter spacing are for.
     private var precisionRow: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 10) {
             Toggle(isOn: $canvasManager.keepsStrokeWidthOnMove) {
-                Text("Keep Stroke Width").foregroundColor(.white)
+                Text("Keep Stroke Width").font(.subheadline).foregroundColor(.white)
             }
             .tint(.blue)
             .fixedSize()
@@ -178,7 +182,7 @@ struct MoveTransformBottomBar: View {
             divider
 
             Toggle(isOn: $canvasManager.preserveMovePrecision) {
-                Text("Keep Full Precision").foregroundColor(.white)
+                Text("Keep Full Precision").font(.subheadline).foregroundColor(.white)
             }
             .tint(.blue)
             .fixedSize()
@@ -195,7 +199,7 @@ struct MoveTransformBottomBar: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(minWidth: 190)
+                .frame(minWidth: 170)
                 .accessibilityIdentifier("moveBar.folderScopePicker")
             }
 
@@ -231,12 +235,13 @@ struct MoveTransformBottomBar: View {
     private func actionTab(_ title: String, symbol: String, enabled: Bool,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: symbol).font(.body)
+            VStack(spacing: 1) {
+                Image(systemName: symbol).font(.subheadline)
                 Text(title).font(.caption2)
             }
             .foregroundColor(.white)
-            .frame(minWidth: 56)
+            .frame(minWidth: 44)
+            .fixedSize()
             .contentShape(Rectangle())
         }
         .disabled(!enabled)
@@ -261,6 +266,7 @@ struct MoveTransformBottomBar: View {
             .padding(.vertical, 6)
             .background(Color.white.opacity(0.14))
             .cornerRadius(8)
+            .fixedSize()
         }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
