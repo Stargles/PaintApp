@@ -93,6 +93,21 @@ build and the pre-scheduler base, pictures compared).
   because the 5e5bf15a base ran out of memory), fast tier Debug+Release. Evidence ~/PaintWork/ship-2a190970. Seen on the
   5000² scene, not gate failures: open ~4.5 s to picture, layer delete ~3 s, undo of "effect off" ~2.7 s. **Anything the
   owner catches on this build goes here first.**
+  **Owner, Dec 13–14, on the installed e84295da (iPad):**
+  - **Flicker with a layer above the active one.** *"fbd36 is eraser + liquidify, screen flickers. f16e7 screen also
+    flickers during move. both happen when there is a layer above the current. Calls into question if the bake
+    optimization where only the pixels that are being changed are re-rendered instead of entire sections."* Recordings
+    `~/PaintWork/dec14-flicker/` (…F0F358AFBD36 = fbd36, …135EE55F16E7 = f16e7; `*.scene.txt` beside them): 5000²,
+    `Layer 1` vector (189 / 284 strokes) under a `Guide` value layer (effect=guide). Every edit sends the canvas
+    rest → live → rest/stroke while all 12 frames go unbaked; the flicker is a swap between pictures that disagree, to be
+    found and fixed at its root (a test that every presentation shows the layer above). The damaged-region re-bake he
+    names is 192 step 3 / VIEWPORT_RENDER V6 — not built, and not on V5's branch (V5 is tiled raster cels).
+  - **Move corner drag scales about the centre (regression, Freeform and Uniform).** *"clicking and dragging the nodes
+    scales from the center and not just that node … some agent must have touched it somewhere, and that is worrying."*
+    The node dragged moves and the opposite corner stays (`FloatingResizeDrag`); find the commit that broke it (bisect),
+    fix, and a test that pins the opposite corner for raster and vector lassoed pieces in both modes.
+  - **Move bar: Clear and Duplicate, as on the Select bar.** Duplicate stamps the piece down where it is and keeps a
+    copy floating, so the artist can keep stamping.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
   the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
   Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
