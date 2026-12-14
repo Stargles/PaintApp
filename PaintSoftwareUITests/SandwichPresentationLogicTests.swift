@@ -384,9 +384,10 @@ final class SandwichPresentationLogicTests: XCTestCase {
         XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(1),
                                    cut: .overHost(frame: 3, layerIDs: [layerA, layerB], hiding: [layerA])), .regrouped)
         // TODO 190: a picture that holds the host's leaf is not one that leaves it out — shown for it,
-        // the host would draw the layer a second time, or not at all.
+        // the host would draw the layer a second time, or not at all. The other way it stands in until the
+        // pair that holds it lands (Dec 13–14, `testAPictureLeavingMoreOutStandsInForOneLeavingLessOut`).
         let holding = LivePairCut.overHost(frame: 3, layerIDs: [layerA], hiding: [])
-        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(0), cut: holding), .none)
+        XCTAssertEqual(LivePairFit(held: (key: key(0), cut: over), key: key(0), cut: holding), .stale)
         XCTAssertEqual(LivePairFit(held: (key: key(0), cut: holding), key: key(0), cut: over), .none)
         XCTAssertEqual(holding.inkOnlyLayerIDs, [layerA], "its host draws only the ink no picture holds")
         XCTAssertEqual(over.inkOnlyLayerIDs, [], "its host draws its committed ink")

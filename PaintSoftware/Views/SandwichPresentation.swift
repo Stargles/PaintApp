@@ -166,7 +166,9 @@ enum LivePairFit: Equatable {
     case regrouped
 
     /// Cut here, minted for an older key. It differs from the current picture by exactly the edits
-    /// made since, and each of them has moved the key and so is on its way.
+    /// made since, and each of them has moved the key and so is on its way. **Or cut over the same hosts
+    /// leaving more of them out** (`LivePairCut.standsIn(for:)`): the edit that needed them out has landed,
+    /// and the pair that keeps them in is on its way.
     case stale
 
     /// Minted for this key. `SandwichKey`'s sufficiency argument makes that byte-identical to a pair
@@ -181,7 +183,11 @@ enum LivePairFit: Equatable {
     /// the other a picture, and showing either as the other blanks or doubles a layer. Bands fit
     /// only bands around the same runs, which is what makes them one edit's.
     init(held: (key: SandwichKey, cut: LivePairCut)?, key: SandwichKey, cut: LivePairCut?) {
-        guard let held, let cut, held.cut.isSameKind(as: cut) else { self = .none; return }
+        guard let held, let cut else { self = .none; return }
+        guard held.cut.isSameKind(as: cut) else {
+            self = held.cut.standsIn(for: cut) ? .stale : .none
+            return
+        }
         if held.key == key {
             self = .current
         } else if held.cut == cut {
@@ -300,6 +306,24 @@ enum LivePairCut: Equatable {
     var inkOnlyLayerIDs: Set<UUID> {
         guard case .overHost(_, let ids, let hiding) = self else { return [] }
         return Set(ids).subtracting(hiding)
+    }
+
+    /// **A picture over the hosts that leaves more of their leaves out stands in for one that leaves fewer
+    /// out** — at this frame, around the same hosts — until that one lands (the owner, Dec 13–14: *"eraser +
+    /// liquify, screen flickers … also flickers during move. Both happen when there is a layer above the
+    /// current"*). An eraser stroke, a Liquify edit or a lasso float leaves the active layer out under a layer
+    /// that grades or blends (`CanvasManager.leavesLeftOutOfThePicture`); the moment the edit lands the cut
+    /// wants the leaf back in. The held picture is still the frame as the edit showed it — its hosts draw
+    /// their committed ink, read off the pair held (`CanvasView.pictureDrawsTheCommittedInk`), §5.2's near
+    /// picture — and the frame's last bake is the picture from *before* the edit: taken for no pair, the
+    /// canvas stepped back onto it for a rebuild and showed the edit undone. Never the other way: a picture
+    /// holding a leaf whose host draws only unlanded ink would show an eraser's ink, or a lifted piece's
+    /// hole, through. Not the same kind (`isSameKind`), so the pair for the cut wanted is still minted.
+    func standsIn(for wanted: LivePairCut) -> Bool {
+        guard case .overHost(let frame, let ids, let hiding) = self,
+              case .overHost(let wantedFrame, let wantedIDs, let wantedHiding) = wanted,
+              frame == wantedFrame, ids == wantedIDs else { return false }
+        return Set(hiding).isStrictSuperset(of: wantedHiding)
     }
 
     /// Of one shape both — around hosts, or over them, at any frame — or around the same runs both.
