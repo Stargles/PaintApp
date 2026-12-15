@@ -14,6 +14,10 @@ From `/Users/juliapark/Desktop/Kevin.P/PaintSoftware`, use this prompt:
 /tmp/paintapp-orchestrator-session; re-arm `alert-wait.sh` in the background (≤ 45 min). Machine counters:
 `worker-capacity-guard` (≤ 3 trees building/testing, sims ≤ slots, load, memory, disk), `tools/sim-reaper.sh`
 (`kill -0 $(cat /tmp/paintapp-sim-reaper.pid)`), `pm-watch.py` (alerts; SIGKILLs simulator media analysis).
+**Dec 14 evening (owner: "stop after these two agents finish").** His Dec 13–14 iPad findings merged in one batch (flicker
+under a layer above; Move corners hold the corner across; Move bar Duplicate/Clear) — not installed; his iPad check pending
+(TODO, "Owner, Dec 13–14"). No worker running. The Dec 11 queue below is unchanged and still next: test-loop overhaul step 2 →
+interpolation → testO4 merge → V5. Recordings ~/PaintWork/dec14-flicker (kept while the TODO item is open).
 **State at hand-off (Dec 11 ~3:40 am; the owner ended the session to save usage).** No worker is running; no alert-wait
 is armed (re-arm it). pm-watch and the sim reaper keep running.
 - **Shipped:** 2a190970 installed on the iPad 3:15 am, past the full gate (evidence ~/PaintWork/ship-2a190970; main

@@ -6,6 +6,12 @@ Each entry: symptom, evidence, cause if known, next step. The last section keeps
 comments still cite.
 
 
+## UI tests: a tap on Blend Mode while the layer options slide in opens nothing — December 14 (test harness; not fixed)
+`DuplicateOffsetUITests.testAnArtistCanReachDuplicateOffsetAndTheBoxDragPaintsTheRim` failed once in the Dec 14 batch
+(Release, "The Blend Mode menu must list Duplicate Offset") and passed alone on the same build. The same race the flicker
+worker fixed in `PaintUITestCase.addDrawingGuide` (wait for `layerOptions.blendModeButton`, re-tap if the item is not up in
+2 s). Next: one shared helper that opens the Blend Mode menu, used by every test that taps `layerOptions.blendModeButton`.
+
 ## Landscape: the text box's rotate knob is under the top toolbar while words are typed — December10 (artist-visible; not fixed)
 With the keyboard up the Text card stands on it (host row ~0.17 on the 1080x810 iPad) and the follow pans the box above the card,
 so a one-line box at the default size sits at y ~80-125 and its knob (36 pt above the top edge) at ~45, under the toolbar

@@ -102,7 +102,7 @@ build and the pre-scheduler base, pictures compared).
     rest → live → rest/stroke while all 12 frames go unbaked; the flicker is a swap between pictures that disagree, to be
     found and fixed at its root (a test that every presentation shows the layer above). The damaged-region re-bake he
     names is 192 step 3 / VIEWPORT_RENDER V6 — not built, and not on V5's branch (V5 is tiled raster cels).
-    **State (Dec 14, `tmp/dec14-flicker`, not merged):** the canvas stepped back onto the frame's **previous bake** —
+    **State (Dec 14, merged in the Dec 14 batch; owner's iPad check pending):** the canvas stepped back onto the frame's **previous bake** —
     the picture from before the edit — for one pair rebuild after each edit landed. Under an effect above, the live
     pair is cut over the hosts; an eraser stroke, a Liquify edit or a lasso float leaves the active layer out of that
     picture (`leavesLeftOutOfThePicture`), and once it lands the cut wants the layer back in. `LivePairFit` took the
@@ -116,13 +116,13 @@ build and the pre-scheduler base, pictures compared).
     **The partial re-bake he suspected is not involved**: the bake was right; the canvas showed an old one. The full
     re-bake of all 12 frames per edit is TODO 192's cost, not this flicker.
   - **Move corner drag scales about the centre** — *"clicking and dragging the nodes scales from the center and not
-    just that node … some agent must have touched it somewhere, and that is worrying."* **Done on `tmp/dec14-move`.
+    just that node … some agent must have touched it somewhere, and that is worrying."* **Merged Dec 14 (batch).
     No commit broke it:** the box round a vector selection has scaled about its centre since it first had corners
     (the whole-layer handler before `2e0c5564` did too; lasso pieces got corners in `9b73083f`, Aug 23), while the
     raster piece always anchored the opposite corner. `ObjectTransformDrag` now holds the corner across in Uniform and
     Freeform (LASSO_MOVE §5.35); `MoveCornerAnchorLogicTests` pins both kinds of piece. Owner's iPad check pending.
   - **Move bar: Clear and Duplicate, as on the Select bar** — *"Duplicate button should basically stamp down the current
-    while keeping the duplicate so user can continue stamping."* **Done on `tmp/dec14-move`**, lassoed drawings and
+    while keeping the duplicate so user can continue stamping."* **Merged Dec 14 (batch)**, lassoed drawings and
     pixel pieces: each stamp is one undo step, Clear deletes what the box holds. Duplicate is off, and says why, on a
     keyframed drawing, with a pixel layer in an All Layers box, and while Puppet pins are out. Owner's iPad check pending.
 - **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
