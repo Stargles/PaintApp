@@ -786,8 +786,17 @@ a partial match that leaves a corner open costs more, and pair and free-line tra
 and for the moved-and-turned ball at 1024), a ball that only moved within 15 % of round and never faint, bending no
 more by *t* than its share of the keys' difference, the turned ball aligned turned within 0.15 rad, the eyes on their
 sides (origin/main crossed them, +94 → −56 px), the cube's edges matched whole with every end within 1 % of the canvas
-of other ink at ½ (origin/main 2.7 %). Open: the bench arm's two fingers still trade partners at 1024 (as on
-origin/main); the sketchy fixture cube scores 12.8 px against 11.7 (two top edges swap on a 0.05 cost difference).
+of other ink at ½ (origin/main 2.7 %). The sketchy fixture cube scores 12.8 px against 11.7 (two top edges
+swap on a 0.05 cost difference).
+
+On the bending arm, the scale-free shape comparison magnified tiny differences in the pen wobble.
+At 1024 and 1536 two nearly straight marks traded partners and the hand lost a finger halfway through
+the turn. If both open lines follow their straight chords to within one footprint cell, `LineMatcher`
+uses position, length and turn without charging for a difference in shape. The drawn curves keep
+their wobble. Colour links can still make lines cross. MEASURED across 101 Timing positions, the
+smallest signed gap between visible fingertips went from −12 to 38 px at 1024 and −20 to 58 px at
+1536. It stayed at 75 px at 2048. A negative gap means the tips crossed.
+
 Cost (MEASURED Dec 6, `InbetweenScrubBench`, iPad simulator on the Mac, Release, best of two passes, origin/main's
 engine → R8): engine build ball 10.4 → 14.2 ms, ball moved 10.9 → 14.7, ball turned 10.3 → 15.0, cube 35.4 → 47.3,
 arm 10.1 → 15.1, face 19.0 → 28.1 (1.33–1.50×); 100 strokes a key 428 → 485 ms, 1,000 strokes 6.4 → 7.3 s (1.13×). (Since made faster with identical results: §5, "As built, Dec 6".)
