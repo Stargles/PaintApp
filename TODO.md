@@ -63,8 +63,6 @@ build and the pre-scheduler base, pictures compared).
   measured on a loaded Mac (Undo ≤ 1.0 s, orbit drops, stream colour) or test-harness bugs; the app diff was 117 lines,
   the test diff 740. **Next** is step 6, sharing a launch within a UI class where safe while keeping cold starts
   (INFERRED saving of 1.4 h serial).
-  **Dec 19, Playcheck.** Both checks passed in Release and the wrapper reported failure because it expected
-  one test. Make playcheck and the ship gate agree with the exact declared inventory. Reject missing checks.
   Verify the split and focused rerun on a real ship. The target is under an hour for the simulator pass
   and minutes per fix.
   On the next ship verify the installed-build comparison on both 5000² scenes (docs/DEVICE.md).

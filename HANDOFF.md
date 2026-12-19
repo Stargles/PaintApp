@@ -14,17 +14,19 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   Comparisons shown before merge. Focused Debug 168/168 and Release 11/11. Keep ~/PaintWork/dec9-interp-recs,
   ~/PaintWork/dec19-curves (final/, *-clean.png) and ~/PaintWork/dec19-turn (clean-owner*.json) through review.
   The new method uses local motion for well-supported single-colour drawings. See docs/INTERPOLATION_V2.md.
-- **Batch in progress.** 97e9c266 adds test overhaul step 4 to the interpolation changes. The oracles worker
-  owns the native lane in tmp/dec19-curves. Check fast Debug and Release against 6,348 each, Release playcheck,
-  and triage any new failures before merging tmp/dec19-integration. The app is unchanged by step 4.
+- **Batch verified.** 97e9c266 adds test overhaul step 4. Fast Debug and Release 6,348 each, five opt-in
+  skips each. The known 3D timeout in both passed in isolation. The known Release allocator premise still
+  fails. Playcheck 2/2 passed. ab1bd661 checks both IDs and rejected incomplete or substituted runs.
+  Evidence in ~/PaintWork/dec19-oracles. The full UI suite and physical iPad runs remain for the next ship.
 - **Test loop.** Step 2 split simulator and device tests (a95224bd). Static counts and gate fixtures passed.
   The gate now accepts one full run and one cumulative rerun of the failed classes and all classes covering
   a fix (42330984). Review coverage per changed file. See docs/DEVICE.md and ~/PaintWork/dec19-rerun-fixture.
-  Real runs, timing savings and pinning the gate remain unverified. Resume tmp/dec19-launch from NOTES.md
-  after interpolation frees the Mac. The step 9 static review found no safe deletions. ab213a84 compares
+  Real ship timings and pinning the gate remain unverified. tmp/dec19-launch owns the single build lane
+  for step 6 verification. The step 9 static review found no safe deletions. ab213a84 compares
   all 46 steps with the installed source and the 24 usable historical pairs. See ~/PaintWork/dec19-sweep.
   Pin both Python companions with the gate before staging a build. Never rerun the failing graft on the iPad.
-- **Queue after those.** Finish V5 (16k canvas, read NOTES.md, keep the RasterLandingBench graft). Then Path icon,
+- **Queue after those.** Resume tmp/dec19-v5 from 8d941c31 (read NOTES.md, keep the RasterLandingBench graft).
+  It contains pending disk-limit tests, no fix yet. Then Path icon,
   ordinary onion in Interpolate, Liquify and Puppet on in-betweens, recorder, slim simulators,
   further test overhaul, 3D A5, F6, reorder and memory rows 3–4. TODO.md holds the full list.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
