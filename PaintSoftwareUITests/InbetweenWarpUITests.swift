@@ -34,33 +34,35 @@ final class InbetweenWarpUITests: PaintUITestCase {
                 }
                 if ink(0.42) == smiling && ink(0.35) != smiling { return }
             } while Date() < end
-            attachScreenshot(app, "mouth-missing-\(tool)-\(line)")
+            attachScreenshot(XCUIScreen.main, "mouth-missing-\(tool)-\(line)")
             XCTFail("Expected the middle of the mouth at \(x), \(smiling ? 0.42 : 0.35)", file: file, line: line)
         }
         try assertMouth(0.50, smiling: false)
-        attachScreenshot(app, "\(tool)-before")
+        attachScreenshot(XCUIScreen.main, "\(tool)-before")
         button.tap()
         if tool == "puppet" {
             XCTAssertTrue(app.sliders["sideToolbar.puppetStiffnessSlider"].waitForExistence(timeout: 5))
-            at(0.42, 0.35).tap()
-            at(0.58, 0.35).tap()
+            try assertMouth(0.50, smiling: false)
+            at(0.42, 0.33).tap()
+            at(0.58, 0.33).tap()
         } else {
             XCTAssertTrue(app.sliders["sideToolbar.liquifyPowerSlider"].waitForExistence(timeout: 5))
         }
         at(0.50, 0.35).press(forDuration: 0.08, thenDragTo: at(0.50, 0.42))
         if tool == "puppet" {
-            attachScreenshot(app, "puppet-pins")
+            try assertMouth(0.50, smiling: true)
+            attachScreenshot(XCUIScreen.main, "puppet-pins")
             app.buttons["interpolate.applyPuppet"].tap()
         }
         try assertMouth(0.50, smiling: true)
-        attachScreenshot(app, "\(tool)-corrected")
+        attachScreenshot(XCUIScreen.main, "\(tool)-corrected")
         app.buttons["sideToolbar.undoButton"].tap()
         try assertMouth(0.50, smiling: false)
         app.buttons["sideToolbar.redoButton"].tap()
         try assertMouth(0.50, smiling: true)
         slider.adjust(toNormalizedSliderPosition: 0.80)
         try assertMouth(0.62, smiling: true)
-        attachScreenshot(app, "\(tool)-timing")
+        attachScreenshot(XCUIScreen.main, "\(tool)-timing")
         app.buttons["interpolate.convertToDrawing"].tap()
         XCTAssertTrue(slider.waitForNonExistence(timeout: 5))
         XCTAssertFalse(button.exists)

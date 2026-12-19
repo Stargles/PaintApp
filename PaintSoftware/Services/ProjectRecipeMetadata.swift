@@ -45,7 +45,40 @@ nonisolated enum ProjectRecipeMetadata {
         }
     }
 
-    static func validate(in package: URL, manifestData: Data) -> Bool {
+    /// TODO 40 temporary, remove with the launch repair after the owner's confirmation. Validate
+    /// the exact bytes that will replace each version-1 recipe, including its document brush remap.
+    /// The regular load and restore paths accept only the current format.
+    static func updatedRecipe(_ data: Data, decoder: JSONDecoder) throws -> Data? {
+        var object = try object(from: data)
+        guard object["geometryVersion"] as? Int == 1 else { return nil }
+        guard object["correction"] == nil else { throw InvalidMetadata() }
+        object["geometryVersion"] = InterpolationRecipe.geometryVersion
+        object["correction"] = ["id": UUID().uuidString, "lines": []] as [String: Any]
+        let bytes = try JSONSerialization.data(withJSONObject: object)
+        _ = try decoder.decode(InterpolationRecipe.self, from: bytes)
+        return bytes
+    }
+
+    /// Sidecars are independent and atomically replaced. Interrupted upgrades can restart.
+    /// Skip existing unreadable data for normal corruption handling. A failed write, on the
+    /// other hand, must stop automatic restores and retention before either can replace artwork.
+    static func upgradeRecipes(in package: URL) throws {
+        let reader: Reader
+        do { reader = try self.reader(in: package) }
+        catch let error as CocoaError { throw error }
+        catch { return }
+        for url in reader.urls {
+            try autoreleasepool {
+                let data = try Data(contentsOf: url)
+                let bytes: Data?
+                do { bytes = try updatedRecipe(data, decoder: reader.decoder) }
+                catch { return }
+                if let bytes { try bytes.write(to: url, options: .atomic) }
+            }
+        }
+    }
+
+    static func validate(in package: URL, manifestData: Data, preparingUpdate: Bool = false) -> Bool {
         do {
             _ = try JSONDecoder().decode(ProjectManifest.GeometryVersion.self, from: manifestData)
             let manifest = try object(from: manifestData)
@@ -55,7 +88,9 @@ nonisolated enum ProjectRecipeMetadata {
                 .reduce(into: Set<String>()) { $0.formUnion($1.importedTextureFileNames) }, in: package)
             for url in reader.urls {
                 try autoreleasepool {
-                    _ = try reader.decoder.decode(InterpolationRecipe.self, from: Data(contentsOf: url))
+                    let bytes = try Data(contentsOf: url)
+                    if preparingUpdate, try updatedRecipe(bytes, decoder: reader.decoder) != nil { return }
+                    _ = try reader.decoder.decode(InterpolationRecipe.self, from: bytes)
                 }
             }
             for url in reader.vectorURLs {

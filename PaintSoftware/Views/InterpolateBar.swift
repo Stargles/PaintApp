@@ -46,23 +46,24 @@ struct InterpolateBar: View {
                         .accessibilityIdentifier("interpolate.applyPuppet")
                 }
             } else {
-            if activeRecipe != nil { timing }
-            commands
-            HStack(spacing: 10) {
-                status
-                if canvasManager.isRegisteringInterpolation {
-                    ProgressView().controlSize(.small)
-                    Text("Registering…")
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.8))
+                if activeRecipe != nil { timing }
+                commands
+                HStack(spacing: 10) {
+                    status
+                    if canvasManager.isRegisteringInterpolation {
+                        ProgressView().controlSize(.small)
+                        Text("Registering…")
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    Spacer(minLength: 10)
+                    if activeRecipe == nil { pathButton }
+                    convertButton
+                    removeButton
                 }
-                Spacer(minLength: 10)
-                if activeRecipe == nil { pathButton }
-                convertButton
-                removeButton
-            }
             }
         }
+        .disabled(canvasManager.heldLiquify != nil)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         // No identifier on this container on purpose: an accessibility modifier on a SwiftUI
