@@ -312,7 +312,10 @@ enum InterpolationEvaluator {
                 sample.deltaTime = p.deltaTime + (q.deltaTime - p.deltaTime) * weight
                 return sample
             }
-            var output = StrokeSamples(channels: a.channels.union(b.channels))
+            // Build each channel once. Appending through the dynamic channel
+            // subscript for every point copies arrays during a live Timing drag.
+            var output = [VectorSample]()
+            output.reserveCapacity(a.count + b.count)
             output.append(mixed(a[0], other(0)))
             var i = 1, j = 1, previous: CGFloat = 0
             while i < a.count && j < b.count {
@@ -330,7 +333,11 @@ enum InterpolationEvaluator {
                 if u <= v { i += 1 }
                 if v <= u { j += 1 }
             }
-            return output
+            var result = StrokeSamples(points: output.map(\.point))
+            for channel in a.channels.union(b.channels).channels {
+                result.setChannel(channel, to: output.map { $0[channel] })
+            }
+            return result
         }
     }
 
