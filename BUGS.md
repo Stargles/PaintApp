@@ -304,7 +304,8 @@ was 1,108.2 MiB for the app and 332.4 MiB for backboardd. Mac CPU idle was 94.64
 58.2% at pan, with memory pressure reported during the run. No CPU sample at the deadline.
 Interpolate had closed before erasing. The toolbar can still check Path selection, which is false
 and skips the span lookup. The card, guide capture and Path button do no work during the HSV bake.
-No change to grading, baking or the deadline. Check the combined Release gate. Evidence in
+No change to grading, baking or the deadline. The combined Dec 19 Release Playcheck passed both tests.
+HSV settled in 7.2 s and Normal in 1.1 s. Debug evidence in
 `~/PaintWork/dec19-path/gate/{test.log,playcheck.xcresult,footprint.csv}`.
 
 ## Playcheck's play tap started nothing once on a 0 %-idle Mac; the sound assertion took the blame — December7

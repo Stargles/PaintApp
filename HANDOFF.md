@@ -26,11 +26,15 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   The step 9 static review found no safe deletions. ab213a84 compares
   all 46 steps with the installed source and the 24 usable historical pairs. See ~/PaintWork/dec19-sweep.
   Pin both Python companions with the gate before staging a build. Never rerun the failing graft on the iPad.
-- **Running now.** tmp/dec19-v5 at 5ff97c9e includes Path and ordinary onion skin. Focused checks
-  passed. The combined fast tiers and isolated Release Playcheck are running in the single native lane.
-  Preserve the Dec 9 base comparison graft. See ~/PaintWork/dec19-{v5,path,onion,batch2}.
-  Check the remaining middle poses of TODO 40. Liquify and Puppet await two owner answers
-  (tmp/dec19-warp, notes only). The recorder follow-up is independent. Then slim simulators,
+- **Dec 19 second batch.** Raster Undo shares unchanged tiles (cf4fdf4d). Full disk preserves the drawing
+  and blocks edits with an explanation. V0 and V4 still precede a 16k canvas. Path stays visible on every
+  drawing (7bae7184). Interpolate shows ordinary neighbouring onion skins (4cad226f). Fast tiers 6,361
+  each, five skipped and the same two known failures each. Only the Release allocator premise failed in
+  isolation. Release Playcheck 2/2 including HSV. Five focused Release UI checks passed. No device run.
+  See ~/PaintWork/dec19-{v5,path,onion,batch2}. Preserve the Dec 9 base comparison graft.
+- **Running now.** tmp/dec19-transition owns the single native lane for the remaining middle poses of
+  TODO 40. Then verify the manual recorder on tmp/dec19-recorder. See each NOTES.md. Liquify and Puppet
+  await two owner answers on storing corrections (tmp/dec19-warp, notes only). Then slim simulators,
   further test overhaul, 3D A5, F6, reorder and memory rows 3–4. TODO.md holds the full list.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
   arm tools/orchestrator/alert-wait.sh. Watch CPU idle and swap. Read docs/TESTING.md before any tests

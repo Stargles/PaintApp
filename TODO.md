@@ -410,17 +410,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   (A) keep; (B) no limit at all — rebuild every tool's undo recording so the record goes to disk too (a day+); (C) A plus a
   one-time notice when old steps start being dropped.
 
-- **Onion skin does nothing (owner, Dec 9 ~4:10 am, installed build d2adfd87).** *"onion skin does not work for some reason.
-  turned it on and it doesn't work. could potentially be because I was playing around with interpolation before this."*
-  He saved a recording on the iPad. Worker: pull it (`tools/recording-scene.py`), reproduce red on d2adfd87's code and
-  check the ship candidate 9b68c93d, fix root cause, playcheck assert (bar 6). **State: fixed on `tmp/dec9-onion` 8fcfcac0**
-  (interpolate mode swapped in a key-drawing onion source that draws nothing until two key drawings are picked; both
-  d2adfd87 and 9b68c93d have it). Merges with the next batch after V3; not in the 9b68c93d ship (would void its evidence).
-  **Superseded (owner, Dec 9 ~7:30 pm): *"I realized that the onion skin bug was just me in interpolation mode. Honestly I
-  think onion skin in interpolation does not need to be custom."*** → interpolate mode uses the ordinary onion skin (the
-  neighbours) always; the key-drawing onion source is removed whole (not the (b) worker). Small worker after the ship. Was: once two key drawings are picked, interpolate mode's onion skin shows only those two (blue/red)
-  on every frame, even after he moves on — (a) keep; (b) show them only on the in-betweens between them, else the
-  neighbours; (c) leaving interpolate mode stays the only way back.
+
 
 - [ ] **Red or untriaged UI tests** — see the Queue's "Red UI tests" line. Noticed, unchanged: landscape effect bar
   overlaps part of the layer options' Delete row (TODO 170 ruling); upright, the Move bar covers an imported picture's
