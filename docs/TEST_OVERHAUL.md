@@ -73,20 +73,26 @@ UI time is the cost centre; logic time is small but compile-heavy (F1). Debug fa
 | Source-text scans as XCTests | 6 classes, 77 tests | CanvasGeometry (21), CanvasLayerFilter (5), CanvasPresentation (6), CanvasTouchCore (36, reads `docs/bug-evidence/*.jsonl`), Engine3DSeam (2), ScribbleRefusal (7) | Text scans become `tools/check-*.py` (like the existing seam checks: no simulator, seconds); evidence files become bundle resources |
 | 1-test UI classes | 53 | static | Fold by area into their siblings when the per-class launch lands (launch amortised over the class) |
 | Multi-class UI files | 6 files / 23 classes | static | One class per file (TESTING.md rule) — removes the `-only-testing` trap |
-| Identical tests | 2 pairs | `testFullyTransparentPixelsStayTransparentBlack`, `testBrush` | Delete one of each after a coverage check |
+| Matching bodies in F10 | 2 apparent pairs | `testBrush` is a private fixture helper. `testFullyTransparentPixelsStayTransparentBlack` runs different effect lists in EffectParity and EffectMultiPass. | Keep both sweeps. Neither finding duplicates a UI test. |
 | Same-name tests over sibling types | 14 | Video/Stream element, Glare/LensBlur/CRT effects | Fine as is (same contract, different type); a shared parameterised helper would cut lines, not time |
 
-### 2.3 Re-verification across tiers — how to find it safely (not done: needs a build)
+### 2.3 UI coverage review (step 9)
 
-No textual signal finds a UI test that only re-proves a logic test. Method (one Debug build with
-`-enableCodeCoverage YES`, run per class in the night slot):
-1. Per UI test, the app lines it covers; per logic class, the same.
-2. Candidate = a UI test whose covered **non-View** lines are a subset of the logic tier's, and whose asserts read no
-   pixel, no accessibility value of a drawn element and no timing (AGENTS.md "drive it": the UI half must prove what
-   is drawn). Those stay.
-3. Before deleting a candidate, **mutation check**: for each of its asserts, break the line it guards (the
-   assertion's operand source) and show another test goes red. Record the mutation and the red test in the PR.
-Expected yield INFERRED 5–15 % of UI tests; no number until the coverage run.
+**Dec 19 static review, e35d26a4.** The ship selector listed 682 UI tests across 165 classes. After the three
+Photos skips, all 679 had distinct names and bodies. Beyond the shared launch, 678 referenced a screen
+query or screenshot directly or through helpers. The remaining test,
+`TimelineGestureUITests.testCreateCanvasReachesEditorWithoutFreezing`, guards the cold start through Create
+to the timeline label. Keep it even though other tests launch the same way. In `FillUndoRedoUITests`,
+`testUndoEnabledAndClearsFillOnBlankCanvas` overlaps the first undo in `testFillUndoRedoCyclesRepeatedly`.
+Both check the filled and cleared pixels. **Zero deletions.** No instrumented coverage or mutations ran.
+
+For any future candidate, compare actual coverage in a Debug build with `-enableCodeCoverage YES`.
+
+1. Collect the app lines covered by each UI test and by each logic class.
+2. Only consider a test if the logic tier covers all its non-View lines. Keep checks of cold starts, gestures,
+   pixels, exposed controls and timing.
+3. For every assertion, break the app line it guards and show another test fails. Record each mutation and
+   failing test in the PR before deleting the duplicate.
 
 ## 3. Simulators, tools, compile
 
@@ -194,7 +200,7 @@ Each step is one worker, lands on its own, and is proven before the next. Saving
 | 6 | **Launch once per UI class** (`-uiTestNewDocument` in-app reset between tests) + one-snapshot asserts | INFERRED: ~5,000 s (~1.4 h serial, ~20 min wall on 4 clones) | **Medium**: tests start to share a process — a leak between tests becomes possible (TESTING.md). Cold-start reachability tests (AGENTS.md bar 2) keep their own launch | Run each class serial twice, in order and reversed; any order-dependent red is a leak to fix, not to accept | **yes (Q2)** |
 | 7 | **`PaintCore` framework + `PaintCoreTests` unit-test target** (3.3 A) | Test build no longer recompiles 147k lines; per-test floor 0.053 s → INFERRED ~1 ms (~330 s of the Release fast tier); logic runs on the iPad without Touch ID | Medium-high (big mechanical diff: `public` access) | Same test count before/after; app binary diff limited to symbol visibility; playcheck + full suite green | no |
 | 8 | **Device-safe hooks** gated on the test bundle id (orientation per run: done, §4) | The full bundle can run on the iPad with hooks and in his orientation | **High** if wrong (his library) | A logic test + Release check that `Starg.PaintSoftware` honours no hook; ipad-test's owner-app version guard; first run on a spare folder only | **yes (Q3)** |
-| 9 | **Coverage review of UI tests** (2.3), deleting only mutation-proven duplicates | INFERRED 5–15 % of UI tests | Medium | Per deleted test: each assert's mutation shown red elsewhere, listed in the PR | **yes (Q4)** |
+| 9 | **Coverage review of UI tests** (§2.3), deleting only mutation-proven duplicates | Dec 19 static review retained all tests | Medium | Per deleted test: each assert's mutation shown red elsewhere, listed in the PR | **yes (Q4)** |
 | 10 | Split `PaintCore` into `PaintEngine` / `PaintModel` (3.3 B) | INFERRED largest compile a third of today's | Medium | As step 7 | no |
 
 Steps 1–5 are independent and cheap; 6 and 7 are the big wins; 8–10 build on 7.
