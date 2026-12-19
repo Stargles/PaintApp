@@ -15,8 +15,12 @@
    (refusal-after). Screenshot raster-storage-refusal.png inspected at 1080×810: banner, six strokes and
    no seventh. First simulator stroke receiving an admission after a failed write is refused; background
    budget spiller retries and a later stroke proceeds if room returns. 4629c3a9 added reservation overlap case.
-   Mutation allowing irreplaceable writes over limit: 4/4 red mutation.xcresult, tree restored. Rebuild required.
-7. Run ../dec19-v5/run.sh debug (1,121 tests), then abbuild and ab (6 per side), one at a time with -jobs 2
-   under the project locks. Inspect gate.xcresult and extract the RasterStrokeUndoUITests screenshots.
-   Use ../dec19-v5/compare.py. Finish PERFORMANCE §47.1 and VIEWPORT_RENDER, MEMORY_AUDIT, TODO. Delete NOTES
-   before integration. Root handles batch, merge, cleanup. No iPad work.
+   Mutation allowing irreplaceable writes over limit: 4/4 red mutation.xcresult, tree restored.
+7. Debug gate at 8869408a, 1,121/1,121 IDs, 1,119 pass, one opt-in vector leaf bench skipped and obsolete
+   FillObjectUITests gradient centre-scaling premise red. 7f3c75d7 instead anchors the corner across. New
+   gesture c277c991, mutation-gradient.xcresult red by 74.75 pt without anchoring. Restored 419b89e7,
+   gradient.xcresult 29/29 across entire class + MoveCornerAnchor, MoveBoxCommit and RasterStrokeUndo.
+   python3 ../dec19-v5/verify.py gate:debug gradient:gradient = 1,132 passed of 1,133 distinct IDs, one bench skip.
+   Run ../dec19-v5/run.sh abbuild then ab (6 per side), one at a time with -jobs 2 under the project locks.
+   Use ../dec19-v5/compare.py. Finish PERFORMANCE §47.1 and TODO 32. Delete NOTES before integration.
+   Root handles batch, merge, cleanup. No iPad work.

@@ -121,8 +121,6 @@ build and the pre-scheduler base, pictures compared).
     (the whole-layer handler before `2e0c5564` did too; lasso pieces got corners in `9b73083f`, Aug 23), while the
     raster piece always anchored the opposite corner. `ObjectTransformDrag` now holds the corner across in Uniform and
     Freeform (LASSO_MOVE §5.35); `MoveCornerAnchorLogicTests` pins both kinds of piece. Owner's iPad check pending.
-    Dec 19, V5 Debug gate: correct the stale centre-scaling premise in FillObjectUITests’ gradient stretch.
-    Keep the original off-axis colour, extent, Undo and Redo checks.
   - **Move bar: Clear and Duplicate, as on the Select bar** — *"Duplicate button should basically stamp down the current
     while keeping the duplicate so user can continue stamping."* **Merged Dec 14 (batch)**, lassoed drawings and
     pixel pieces: each stamp is one undo step, Clear deletes what the box holds. Duplicate is off, and says why, on a
