@@ -172,6 +172,47 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         checkCurves("owner191913", [(14, 12), (136, 115), (137, 116), (138, 126), (139, 127)], tolerance: 9)
     }
 
+    /// A shared edge should move as it does on either side of the wipe. In the second
+    /// profile the lower lip travelled up by less than a pixel per step, then went
+    /// backwards by nearly three as the other drawing took over. Follow the actual
+    /// ink across the interior of each mark, including both copies at the seam.
+    func testRedrawnContoursDoNotJumpWhenTheWipeReachesThem() {
+        func check(_ scene: String, _ a: Int, _ c: Int, _ columns: ClosedRange<Int>,
+                   limit: CGFloat, line: UInt = #line) {
+            let keys = InbetweenBenchScenes.ownerKeys(scene)!
+            let ink = keys.map { $0.map { Inbetween.Stroke(points: $0) } }
+            let engine = Inbetween.Engine(keyA: ink[0], keyC: ink[1])
+            var previous = [[CGFloat]]()
+            var jump: CGFloat = 0
+            for step in 40...60 {
+                let frame = engine.frame(at: CGFloat(step) / 100)
+                let runs = visibleRuns([frame[a], frame[keys[0].count + c]])
+                let crossings = columns.map { column -> [CGFloat] in
+                    let x = CGFloat(column)
+                    var ys = [CGFloat]()
+                    for run in runs {
+                        for (p, q) in zip(run, run.dropFirst()) where min(p.x, q.x) <= x && x < max(p.x, q.x) {
+                            ys.append(p.y + (q.y - p.y) * (x - p.x) / (q.x - p.x))
+                        }
+                    }
+                    return ys
+                }
+                for (before, after) in zip(previous, crossings) {
+                    if before.isEmpty || after.isEmpty { jump = .infinity }
+                    for y in before {
+                        for z in after { jump = max(jump, abs(y - z)) }
+                    }
+                }
+                previous = crossings
+            }
+            XCTAssertLessThan(jump, limit, "\(scene) strokes \(a) → \(c) disappeared or jumped", line: line)
+        }
+        check("owner191748", 56, 41, 1490...1560, limit: 2) // upper lip
+        check("owner191913", 14, 12, 1450...1600, limit: 2) // lower lip
+        check("owner191913", 31, 20, 1556...1568, limit: 3.5) // shared tooth
+        check("ownerHeadTurn", 32, 30, 740...780, limit: 1.5) // far upper eyelid
+    }
+
     /// The shoulder slopes continuously down to the collar. The two drawings use different numbers
     /// of strokes to draw that edge. Look for a hole in the line as the wipe passes through it.
     func testCollarEdgeStaysConnectedAcrossTheWipe() {
