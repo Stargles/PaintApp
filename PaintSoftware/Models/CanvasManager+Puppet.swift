@@ -25,8 +25,15 @@ import UIKit
 /// One pin as the main thread knows it: what the overlay draws.
 struct PuppetPin: Equatable {
     let id: PuppetRig.PinID
+    let droppedAt: CGPoint
     /// Where the pin is now, in the piece's shown space.
     var point: CGPoint
+
+    init(id: PuppetRig.PinID, point: CGPoint) {
+        self.id = id
+        self.droppedAt = point
+        self.point = point
+    }
 }
 
 /// **The lane's half of a Puppet session** — the rig and the lists it bends. Created on the main thread
@@ -220,9 +227,13 @@ struct PuppetPinAction: Equatable {
     let before: [PuppetPin]
     let after: [PuppetPin]
 
-    /// Whether a pin that was there before and after moved — the action bends.
+    /// A drag from bare ink drops a pin and bends on the same touch (Q2). A tap alone
+    /// leaves that new pin exactly where it was dropped.
     var drags: Bool {
-        after.contains { pin in before.contains { $0.id == pin.id && $0.point != pin.point } }
+        after.contains { pin in
+            let start = before.first { $0.id == pin.id }?.point ?? pin.droppedAt
+            return start != pin.point
+        }
     }
 }
 
@@ -328,7 +339,7 @@ extension CanvasManager {
     func beginDrawingPuppet() -> Bool {
         guard isInterpolateMode, commitAllInteractiveState(), heldLiquify == nil, let at = interpolationTarget else { return false }
         let layer = layers[at.layer], cel = layer.cels[at.cel]
-        guard let vector = cel.vector, let input = inbetweenWarp(layerID: layer.id, cel: cel,
+        guard let input = inbetweenWarp(layerID: layer.id, cel: cel,
             placement: celContentPlacement(forLayerID: layer.id)) else {
             raise(.drawingSourceUnavailable)
             return false
@@ -336,9 +347,6 @@ extension CanvasManager {
         pathSelected = false
         let work = PuppetWarpWork(parts: [], drawing: input)
         puppet = PuppetSession(work: work, edits: [])
-        let window = LiveCelContentEdit(layerID: layer.id, celID: cel.id, vectorCanvas: vector,
-            window: CGRect(origin: .zero, size: vector.size), rewriting: [], elements: [])
-        beginLiveEdit(.celContent([window]))
         return true
     }
 
@@ -681,6 +689,7 @@ extension CanvasManager {
                                     rewriting: part.insideIDs, elements: list,
                                     tick: (self.liveCelContentEdits.first?.tick ?? 0) + 1,
                                     previewScale: min(1, self.puppetPicturePixelsPerPoint))
+                                if self.liveCelContentEdits.isEmpty { self.beginLiveEdit(.celContent([window])) }
                                 self.holdLiveEdit(.celContent([window]))
                                 return
                             }
