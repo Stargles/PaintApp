@@ -13,6 +13,65 @@ import UIKit
 /// `TEST_RUNNER_` on the command line) when it is set.
 final class InterpolationOwnerKeysUITests: PaintUITestCase {
 
+    func testTimingDrag191748() throws { try dragTiming("owner191748") }
+    func testTimingDrag191913() throws { try dragTiming("owner191913") }
+
+    /// Sweep through the middle in one touch. Sample only the drawing above the dock, so the moving
+    /// thumb and percentage cannot count as animation. A frozen preview followed by a jump fails even
+    /// if the renderer reports many pictures. Screenshot sampling gives a lower bound, not a frame rate.
+    private func dragTiming(_ scene: String) throws {
+        let app = XCUIApplication()
+        let settledLoss = try launchHisInBetween(app, scene: scene)
+        let canvas = app.otherElements["canvas.host"]
+        let paper = paperRect(in: canvas, canvasSize: CGSize(width: 2048, height: 1024))
+        let probes = paperPatch(canvas, paper, x: 0.12...0.88, y: 0.06...0.20)
+                   + paperPatch(canvas, paper, x: 0.12...0.88, y: 0.23...0.37)
+        func ink(_ pixels: [RGBA?]) -> Set<Int> {
+            Set(pixels.indices.filter { isInk(pixels[$0]) })
+        }
+        func count(_ field: String) throws -> Int { try XCTUnwrap(Int(readField(app, field))) }
+
+        let slider = app.sliders["interpolate.tSlider"]
+        slider.adjust(toNormalizedSliderPosition: 0)
+        _ = try settledLoss()
+        let start = ink(readScreenNow(probes))
+        XCTAssertFalse(start.isEmpty, "The first drawing is visible")
+        let pictures = try count("heldInbetweens:")
+        let passes = try count("passes:")
+        let width = slider.frame.width
+        let thumb = slider.coordinate(withNormalizedOffset: CGVector(dx: 15 / width, dy: 0.5))
+        let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 1.05, dy: 0.5))
+        let held = samplesDuring(probes, scene) {
+            thumb.press(forDuration: 0.3, thenDragTo: end, withVelocity: XCUIGestureVelocity(width / 4),
+                        thenHoldForDuration: 3)
+        }
+        let landed = try count("heldInbetweens:") - pictures
+        let updates = try count("passes:") - passes
+        _ = try settledLoss()
+        let finalInk = ink(readScreenNow(probes))
+        shootInterpolation(app, "\(scene)-lift")
+        XCTAssertFalse(finalInk.isEmpty, "The drawing remains visible after release")
+        let movement = start.symmetricDifference(finalInk).count
+        XCTAssertGreaterThan(movement, 20, "The sweep moved the ink")
+        // Ignore small antialiasing differences between the live surface and the committed drawing.
+        let noise = max(5, movement / 10)
+        var distinct = [start, finalInk]
+        var changes: [Int] = []
+        for (index, sample) in held.enumerated() {
+            let picture = ink(sample.pixels)
+            guard !picture.isEmpty,
+                  distinct.allSatisfy({ $0.symmetricDifference(picture).count > noise }) else { continue }
+            distinct.append(picture)
+            changes.append(index)
+        }
+        print("TIMINGDRAG \(scene) landed=\(landed) passes=\(updates) samples=\(held.count) intermediateSamples=\(changes)")
+        XCTAssertGreaterThanOrEqual(changes.count, 3, "Several different drawings must appear between the endpoints before lift")
+        XCTAssertLessThanOrEqual(ink(try XCTUnwrap(held.last).pixels).symmetricDifference(finalInk).count,
+                                 noise, "Release must keep the last drawing shown under the finger")
+        XCTAssertGreaterThanOrEqual(landed, 4, "The live renderer must deliver the intermediate drawings and endpoint")
+        XCTAssertLessThanOrEqual(updates, 3, "The drag should only write the document on release")
+    }
+
     func testHisKeysInBetweenKeepsTheNeckAndCollarAtTheMiddle() throws {
         let app = XCUIApplication()
         let lost = try launchHisInBetween(app, scene: "owner191748")
