@@ -1486,6 +1486,39 @@ final class FrameBakerLogicTests: XCTestCase {
         XCTAssertEqual(baker.picture(atFrame: 0)?.level, .full)
     }
 
+    /// Changing detail starts the ring and asks for the displayed frame in the same main turn.
+    /// One file serves the whole hold, even if the playhead moves before the answer arrives.
+    func testOneReadAndOneCurrentFrameNotificationWhenMagnifyingAHold() throws {
+        let manager = CanvasFixture.manager(layerCount: 1)
+        CanvasFixture.setCelLayout(manager, layerIndex: 0, [(start: 0, length: 1_000)])
+        CanvasFixture.setBakedContent(manager, layerIndex: 0, frame: 0,
+                                     CanvasFixture.solidImage(.green, rect: CGRect(x: 8, y: 8, width: 40, height: 40)))
+        let baker = makeBaker(manager)
+        baker.displayLevel = .half
+        baker.noteDocumentChanged()
+        drain(baker)
+        let digest = try XCTUnwrap(baker.keyByFrame[0])
+        XCTAssertEqual(baker.keyByFrame[999], digest)
+        XCTAssertEqual(baker.picture(atFrame: 0)?.level, .half)
+
+        let listener = NSObject()
+        var announced: [Int] = []
+        baker.observeFrameFinished(listener) { frame, readiness in
+            if readiness == .resident { announced.append(frame) }
+        }
+        defer { baker.stopObservingFrameFinished(listener) }
+        let before = baker.store.fileReadCount
+        baker.displayLevel = .full
+        XCTAssertNil(baker.picture(atFrame: 0), "the full level starts cold")
+        manager.currentFrame = 999
+        drain(baker)
+        print("ZOOMHOLD reads \(baker.store.fileReadCount - before) callbacks \(announced.count)")
+        XCTAssertEqual(baker.store.fileReadCount - before, 1, "the ring and the display share one read")
+        XCTAssertEqual(announced.count, 1, "one callback per displayed picture, independent of hold length")
+        XCTAssertEqual(announced.first, 999, "follow the playhead across a hold")
+        XCTAssertEqual(baker.picture(atFrame: 999)?.level, .full)
+    }
+
     /// **A full frame already in memory answers a half-level request**: sharper, never less, and no read.
     func testAHalfRequestIsAnsweredByAResidentFullFrame() throws {
         let manager = perFrameDocument(frames: 3)

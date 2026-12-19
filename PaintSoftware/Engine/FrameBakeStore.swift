@@ -537,7 +537,7 @@ nonisolated final class FrameBakeStore {
     }
 
     func read(_ key: FrameBakeKey, level: BakeLevel = .full) -> ReadResult {
-        FrameStepCensus.decodeStarted(onMain: Thread.isMainThread)
+        FrameStepCensus.decodeStarted(onMain: Thread.isMainThread, wholeFullSize: level == .full)
         return PlaybackTrace.span(.storeDecode) { Self.decode(readSnapshot(key, level: level)) }
     }
 
