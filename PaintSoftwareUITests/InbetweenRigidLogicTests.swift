@@ -135,6 +135,30 @@ final class InbetweenRigidLogicTests: XCTestCase {
         }
     }
 
+    /// As the elbow bends, the three fingers turn together. Measure the signed gap between
+    /// visible fingertips across the hand, including the frames where the two drawings hand over.
+    func testFingertipsKeepTheirOrderThroughTheTurn() throws {
+        for size in canvases {
+            let (e, _) = engine("arm", size)
+            let canvas = CGSize(width: size, height: size)
+            var narrowest = CGFloat.infinity
+            for step in 0...100 {
+                let t = CGFloat(step) / 100
+                let pose = InbetweenBenchScenes.arm(bend: InbetweenBenchScenes.armBend * t, canvas: canvas)
+                let across = (pose[4].last! - pose[2].last!) * 0.5
+                let frame = e.frame(at: t)
+                let tips = try (2...4).map { i in
+                    try XCTUnwrap(frame.first { $0.index == i && $0.opacity.last! >= 0.5 }?.points.last,
+                                  "Missing fingertip \(i) on \(size) at \(t)")
+                }
+                for (p, q) in zip(tips, tips.dropFirst()) {
+                    narrowest = min(narrowest, Inbetween.dot(q - p, across) / Inbetween.dot(across, across))
+                }
+            }
+            XCTAssertGreaterThan(narrowest, 0.5, "Fingertips should keep at least half their separation on \(size)")
+        }
+    }
+
     // MARK: - Corners
 
     /// A cube turning in depth: its edges get shorter or longer, but each is matched whole, corner to
