@@ -23,17 +23,6 @@ final class LiquifyUITests: PaintUITestCase {
         try XCTUnwrap(Int(readField(app, "passes:")))
     }
 
-    private func reopenSavedScene(_ app: XCUIApplication, named name: String) {
-        saveEditorAndReturnToGallery(app, named: name)
-        app.terminate(); app.launchArguments = []; app.launch()
-        let tile = app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch
-        XCTAssertTrue(tile.waitForExistence(timeout: 10), "the saved scene")
-        tile.tap()
-        XCTAssertTrue(app.otherElements["canvas.host"].waitForExistence(timeout: 15), "the saved scene opens")
-        app.buttons["timeline.interpolateButton"].tap()
-        XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 5), "Interpolate exposes the saved link")
-    }
-
     func testColdStartVectorPushMovesDrawnInkUnderTheFingerAndOneUndoRestoresIt() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()

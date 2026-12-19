@@ -350,6 +350,46 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertEqual(remaining.applying(correction).ink[0].element, b, "B always existed. It was never the corrected line.")
     }
 
+    func testInvisibleUnmatchedLineAtTheSamePointDoesNotInheritABend() throws {
+        struct Bend: PointWarp {
+            var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
+            var isIdentity: Bool { false }
+            func map(_ p: CGPoint) -> CGPoint { p.x < 32 ? p + CGPoint(x: 0, y: 6) : p }
+        }
+        var red = line(4)
+        red.color = CodableColor(red: 1, green: 0, blue: 0, alpha: 1)
+        let span = InbetweenSpan(keyA: [.stroke(line(4))], keyC: [.stroke(line(36)), .stroke(red)])
+        func frame(_ t: CGFloat) -> DrawingCorrection.Frame {
+            .init(.init(ink: span.ink(at: t), localEdits: []), segment: 0, span: span)
+        }
+        let first = frame(0)
+        XCTAssertEqual(first.original.displayList.count, 1)
+        let correction = try XCTUnwrap(first.correcting(DrawingCorrection(), through: Bend()))
+        XCTAssertEqual(first.applying(correction).ink[0].element.stroke?.samples[12].point.y, 38)
+        let last = frame(1).applying(correction).displayList
+        XCTAssertEqual(last[1].stroke?.samples, red.samples, "red was invisible when the artist bent black")
+        XCTAssertEqual(last[0].stroke?.samples[12].point.y, 38, "black follows its matched partner")
+    }
+
+    func testOneChangedLineAmidSevenThousandStaysSmallAcrossRepeatedLifts() throws {
+        struct Nudge: PointWarp {
+            var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
+            var isIdentity: Bool { false }
+            func map(_ p: CGPoint) -> CGPoint { p.x < 32 ? p + CGPoint(x: 0, y: 1) : p }
+        }
+        let source = (0..<7000).map { VectorElement.stroke(line(CGFloat($0 * 32))) }
+        let span = InbetweenSpan(keyA: source, keyC: [])
+        let frame = DrawingCorrection.Frame(.init(ink: span.ink(at: 0), localEdits: []), segment: 0, span: span)
+        var correction = DrawingCorrection()
+        for _ in 0..<3 { correction = try XCTUnwrap(frame.correcting(correction, through: Nudge())) }
+        XCTAssertEqual(correction.lines.count, 1)
+        XCTAssertEqual(correction.lines.first?.knots.count, 1)
+        XCTAssertLessThan(try JSONEncoder().encode(correction).count, 512)
+        let shown = frame.applying(correction)
+        XCTAssertEqual(shown.ink[0].element.stroke?.samples[12].point.y, 35)
+        XCTAssertEqual(shown.ink.last?.element, source.last)
+    }
+
     func testReprojectAgainKeepsSubjectAndLocalCorrections() throws {
         let m = drawing()
         let id = m.layers[1].cels[1].id, layer = m.layers[1].id
@@ -420,6 +460,8 @@ final class InbetweenWarpLogicTests: XCTestCase {
         m.puppetGestureEnded()
         m.commitPuppet()
         XCTAssertFalse(m.canUndo, "Undo must not remove just one pin after Done")
+        m.undo() // a keyboard or two-finger Undo racing Done must not undo the last pin.
+        XCTAssertTrue(m.puppet?.committing == true)
         waitFor { m.puppet == nil }
         try verify(m, .puppetWarp)
     }
