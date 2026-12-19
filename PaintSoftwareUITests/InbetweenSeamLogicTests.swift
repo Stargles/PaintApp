@@ -40,6 +40,49 @@ final class InbetweenSeamLogicTests: XCTestCase {
 
     // MARK: - Per-sample opacity reaches the display list
 
+    /// Reversing a line in the second drawing changes which end of each segment
+    /// supplies its opacity. With few samples one segment could disappear entirely
+    /// or be painted twice. Check the visible length and strength across each mark.
+    func testReversedAndUnequallySampledInkCoversEachSegmentOnce() throws {
+        for (size, opacity) in [(CGFloat(0.8), 1.0), (12, 0.35)] {
+            func mark(_ x: CGFloat, _ y: CGFloat, _ count: Int, _ reversed: Bool) -> VectorElement {
+                var samples = (0..<count).map { i in
+                    VectorSample(x: x + 32 * CGFloat(i) / CGFloat(count - 1), y: y, pressure: 1)
+                }
+                if reversed { samples.reverse() }
+                var stroke = line(x0: x, y: y)
+                stroke.size = size
+                stroke.opacity = opacity
+                stroke.samples = StrokeSamples(samples, channels: .pressureOnly)
+                return .stroke(stroke)
+            }
+            let a = [mark(10, 100, 3, false), mark(72, 100, 7, false)]
+            let c = [mark(70, 160, 2, true), mark(132, 160, 15, false)]
+            let span = InbetweenSpan(keyA: a, keyC: c)
+            for step in 0...100 {
+                let t = CGFloat(step) / 100
+                let drawn = InterpolationEvaluator.displayList(span.ink(at: t)).compactMap(\.stroke)
+                // Sweep along both centre lines. One continuous application of the pen,
+                // at its original opacity, with 30 px of untouched paper between them.
+                for x in 0..<94 {
+                    let sample = CGFloat(x) + 10.5 + t * 60
+                    var alpha = 0.0
+                    for stroke in drawn {
+                        let points = stroke.samples.positions
+                        if zip(points, points.dropFirst()).contains(where: { p, q in
+                            min(p.x, q.x) <= sample && sample < max(p.x, q.x)
+                        }) { alpha += (1 - alpha) * stroke.opacity }
+                    }
+                    let expected = (32..<62).contains(x) ? 0 : opacity
+                    if abs(alpha - expected) > 0.01 {
+                        XCTFail("At \(step)% on \(size) px ink, x \(x) gave \(alpha) instead of \(expected)")
+                        break
+                    }
+                }
+            }
+        }
+    }
+
     /// Inside the wipe (40–60 % of the way) each matched line shows C's texture on one side of a moving
     /// seam and A's on the other: the strength changes along a stroke, so the display list carries the
     /// stroke as runs, one of them at partial strength, every run with an id of its own.
