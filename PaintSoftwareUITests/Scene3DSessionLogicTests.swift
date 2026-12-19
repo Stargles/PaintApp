@@ -2,7 +2,7 @@ import Combine
 import XCTest
 import UIKit
 
-/// **The 3D layer, Live** — FIGURE_3D.md §10 A2: the free view's gestures, the session a Select tap wakes, its grant
+/// **The 3D layer, Live** — FIGURE_3D.md §10 A2: the free view's gestures, the session Move wakes, its grant
 /// returned after **every one of the six leave triggers**, Camera View and Camera to View (one undo step), the live
 /// picture on the layer's host, and no session after a launch.
 ///
@@ -197,6 +197,35 @@ final class Scene3DSessionLogicTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertNil(empty.scene3DSession, "an empty 3D layer wakes nothing")
         XCTAssertFalse(empty.scene3DWakeWanted)
+    }
+
+    func testAToolChangeCancelsAnUnfinishedMove() {
+        let (manager, budget) = document()
+        manager.toggleMove()
+        XCTAssertTrue(manager.scene3DWakeWanted)
+        manager.selectedTool = .eraser
+        waitUntil("Move admission completes") { !manager.scene3DPickLane.isBusy }
+        XCTAssertFalse(manager.scene3DWakeWanted)
+        XCTAssertNil(manager.scene3DSession, "an older Move cannot take the canvas from the eraser")
+        XCTAssertEqual(budget.inFlightBytes, 0)
+    }
+
+    func testUndoingAddFigureSelectsASurvivingObjectOrEndsMove() throws {
+        let manager = CanvasManager()
+        manager.canvasSize = canvas
+        XCTAssertTrue(manager.addScene3DLayer(standingFigure: false))
+        XCTAssertTrue(manager.addScene3DFigure())
+        _ = try select(manager)
+        XCTAssertTrue(manager.addScene3DFigure())
+        manager.leaveScene3D(.deselect)
+        let session = try select(manager)
+        XCTAssertEqual(session.editor.figure.rawValue, "fig2", "Move remembers the figure Add selected")
+        manager.undo()
+        XCTAssertEqual(session.editor.figure.rawValue, "fig1")
+        XCTAssertEqual(manager.scene3DFigure?.id.rawValue, "fig1", "the remaining figure is editable")
+        manager.undo()
+        XCTAssertNil(manager.scene3DSession, "Undo left an empty layer")
+        XCTAssertNil(manager.scene3DSelection)
     }
 
     // MARK: - Leaving

@@ -2,14 +2,14 @@ import XCTest
 
 /// **Cold-start reachability for the Move tool's two modes on a 3D layer (FIGURE_3D.md §5.8, owner Dec 7).** From a
 /// new document at the owner's landscape size: Layers → + → 3D Layer, Add → Figure, the Move tool — the 3D bar shows
-/// **Move & Rotate** selected and the gizmo is drawn on the figure's feet; drag its red arrow: the figure slides along
+/// **Move & Rotate** selected and the gizmo is drawn on the figure's hips; drag its red arrow: the figure slides along
 /// X (the gizmo's centre is drawn where the arrow took it); **Mirror** takes it to the other side of the shot's middle;
 /// one Undo brings it back, another puts it where it stood. **Pose**: the gizmo goes and the joint dots come; tap the
 /// right shoulder's dot: three rings are drawn round it. The handles are read where they are drawn (`canvas.host`'s
 /// `s3giz:` and `s3dots:` fields, window points).
 ///
 /// What the artist does next, at every step: Move on a 3D layer shows the figure with arrows, rings and a centre at
-/// its feet. Drag an arrow to slide it along that axis, a ring to turn it about that axis, the centre to move it
+/// its hips. Drag an arrow to slide it along that axis, a ring to turn it about that axis, the centre to move it
 /// across the screen; drag anywhere else to look around it. Mirror flips it across the middle of the shot. Pose
 /// swaps the gizmo for the joint dots: drag a dot to move a limb, tap one to get rings round it and drag a ring to
 /// bend, lean or twist that joint. Each drag or Mirror is one Undo.
@@ -32,8 +32,8 @@ final class Scene3DGizmoUITests: PaintUITestCase {
         XCTAssertTrue(app.buttons["scene3D.mirrorButton"].exists, "Mirror is on the bar")
         let gizmo = try XCTUnwrap(handles(app, until: { $0["moveX"] != nil && $0["centre"] != nil }),
                                   "the gizmo is drawn: \(readField(app, "s3giz:"))")
-        XCTAssertEqual(Set(gizmo.keys), ["moveX", "moveY", "moveZ", "turnX", "turnY", "turnZ", "centre"],
-                       "three arrows, three rings and the centre")
+        XCTAssertEqual(Set(gizmo.keys), ["moveX", "moveY", "turnX", "turnY", "turnZ", "centre"],
+                       "the front view hides the depth arrow that points at the eye")
         XCTAssertEqual(readField(app, "s3dots:"), "none", "no joint dots in Move & Rotate")
         attachScreenshot(app, "gizmo on the figure, 1080x810")
 
@@ -53,7 +53,7 @@ final class Scene3DGizmoUITests: PaintUITestCase {
                              "…along the arrow it was dragged by")
         attachScreenshot(app, "after the arrow's drag")
 
-        // Mirror: across the shot's middle, so the figure's feet go to the other side of where they started.
+        // Mirror: across the shot's middle, so the figure's hips go to the other side of where they started.
         app.buttons["scene3D.mirrorButton"].tap()
         let mirrored = try XCTUnwrap(handles(app, until: { now in
             now["centre"].map { hypot($0.x - slid["centre"]!.x, $0.y - slid["centre"]!.y) > 60 } ?? false
