@@ -11,7 +11,10 @@
 5. Check residual landing spread and long-session footprint. MEMORY_AUDIT D.4 requires disk refusal on admission
    since RasterTile is the first irreplaceable writer. No disk work on main.
 6. Evidence and serial commands in ~/PaintWork/dec19-v5. Native lane not yet granted. Nothing running.
-7. Reconfirm base with root. Regenerate inventory from this worktree via python3 ../dec19-v5/inventory.py.
-   Only after lane granted, check the simulator UDID in ../dec19-v5/udid. ../dec19-v5/run.sh debug then abbuild
-   then ab, sequentially. Reconcile failures, counts, compare CSVs, inspect raster-undo-both and raster-redo-both.
+7. 82338e18 adds three regression checks. Reconfirm base with root. Regenerate inventory from this worktree via python3 ../dec19-v5/inventory.py.
+   Only after lane granted, check the simulator UDID in ../dec19-v5/udid. Run ../dec19-v5/run.sh build v5 Debug then
+   ../dec19-v5/run.sh run v5 Debug refusal-before refusal. Confirm red. Keep unwritable art resident and charged,
+   block new edits until a retry succeeds, support Save and Undo, surface rasterStorageFull. Then
+   ../dec19-v5/run.sh debug then abbuild
+   then ab, sequentially. Reconcile failures, counts, compare CSVs (../dec19-v5/compare.py), inspect raster-undo-both and raster-redo-both.
    Write PERFORMANCE §47.1 and update VIEWPORT_RENDER and TODO. Root handles final batch, integration, cleanup.
