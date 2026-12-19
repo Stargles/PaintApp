@@ -663,15 +663,17 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
     func testCommitKeepsAnInBetweenTheArtistDrewOn() throws {
         let manager = manager()
         let cels = generated(manager, cels: threeCels(manager, layerIndex: 1))
+        let points = [CGPoint(x: 20, y: 28), CGPoint(x: 26, y: 32)]
         XCTAssertTrue(manager.recordLocalEdit(
-            canvasSpaceStroke: drawn([CGPoint(x: 20, y: 28), CGPoint(x: 26, y: 32)]),
+            canvasSpaceStroke: drawn(points),
             forCel: cels[1].id, inLayer: manager.layers[1].id))
 
         XCTAssertNil(committed(manager))
 
         let baked = try committedStrokes(manager)
-        XCTAssertGreaterThanOrEqual(baked.count, 3, "the keys' ink, as drawn at t, plus the edit")
+        XCTAssertEqual(baked.count, 2, "One continuous contour and one local edit")
         let edit = try XCTUnwrap(baked.last)
+        XCTAssertEqual(edit.samples.positions, points, "The artist’s mark stays exactly where it was drawn")
         XCTAssertEqual(edit.opacity, 1, "a local edit is the artist's own ink and is never faded")
         XCTAssertNil(edit.visibilityThreshold,
                      "τ is a parameter of a derived frame; a committed drawing has no `t` left to gate on")
