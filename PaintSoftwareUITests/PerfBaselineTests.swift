@@ -5258,7 +5258,7 @@ final class PerfBaselineTests: XCTestCase {
 
     /// Flat colour under ink: what a paint-bucket pass leaves behind. Six colours, large polygons,
     /// hard edges, and no gradient anywhere — §2.8's "a lot of flat colors".
-    private static func celArtFrame(size: CGSize) throws -> CGImage {
+    static func celArtFrame(size: CGSize) throws -> CGImage {
         let inkImage = (try XCTUnwrap(VectorCanvas(size: size, strokes: celInkStrokes(size: size)).render()))
         let w = size.width, h = size.height
         let palette: [UIColor] = [
@@ -5303,7 +5303,7 @@ final class PerfBaselineTests: XCTestCase {
 
     /// A painted background: two-axis gradient plus ±3 of grain. Gradients have no exact byte repeat
     /// to match, so this is the honest pessimistic case rather than the theatrical one below it.
-    private static func paintedFrame(size: CGSize) -> CGImage {
+    static func paintedFrame(size: CGSize) -> CGImage {
         let w = Int(size.width), h = Int(size.height)
         var state: UInt64 = 0x2545F4914F6CDD1D
         func next() -> Int {
