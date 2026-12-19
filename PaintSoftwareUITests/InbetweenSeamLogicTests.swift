@@ -124,6 +124,35 @@ final class InbetweenSeamLogicTests: XCTestCase {
         }
     }
 
+    /// The new stroke touches one line at its end and crosses a second
+    /// before its free tip. Read the pressure and extent of the actual ink
+    /// as it appears, even with the pen travelling the other way.
+    func testACrossingRevealsTheSameTaperInEitherPenDirection() {
+        func stroke(_ samples: [VectorSample]) -> VectorElement {
+            var ink = line(x0: 0, y: 0)
+            ink.samples = StrokeSamples(samples, channels: .pressureOnly)
+            return .stroke(ink)
+        }
+        let bars = (0..<8).map { i in
+            stroke([VectorSample(x: 0, y: CGFloat(i * 45), pressure: 1),
+                    VectorSample(x: 200, y: CGFloat(i * 45), pressure: 1)])
+        }
+        let points = (0...60).map { i in
+            VectorSample(x: 100, y: CGFloat(i), pressure: CGFloat(i + 1) / 64)
+        }
+        for order in [points, Array(points.reversed())] {
+            let span = InbetweenSpan(keyA: bars, keyC: bars + [stroke(order)])
+            let ink = span.ink(at: 0.46)
+            let shown = InterpolationEvaluator.displayList([ink.last!]).compactMap(\.stroke)
+            let samples = shown.filter { $0.opacity == 1 }.flatMap { run in
+                (0..<run.samples.count).map { run.samples[$0] }
+            }
+            XCTAssertTrue(samples.contains { $0.y == 45 } && samples.contains { $0.y < 40 } &&
+                          samples.allSatisfy { $0.y > 15 && $0.y < 55 && $0.pressure == ($0.y + 1) / 64 },
+                          "The tapered line should spread from the second bar with its original pressure")
+        }
+    }
+
     /// With different pens each matched line shows C's texture on one side of a moving
     /// seam and A's on the other: the strength changes along a stroke, so the display list carries the
     /// stroke as runs, one of them at partial strength, every run with an id of its own.
