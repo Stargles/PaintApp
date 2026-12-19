@@ -241,11 +241,15 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         }
         let edges = (0..<8).map { line(20, 40 * $0, 150 - 5 * $0) }
         let hatching = (0..<5).map { line(80 + 2 * $0, 40, 0, 5) }
-        let detailed = edges + hatching
+        // A little nick remains beside them in both drawings.
+        let plain = edges + [line(76, 40, 0, 5)]
+        let detailed = edges + [line(77, 40, 0, 5)] + hatching
         for adding in [false, true] {
-            let engine = Inbetween.Engine(keyA: adding ? edges : detailed, keyC: adding ? detailed : edges)
+            let engine = Inbetween.Engine(keyA: adding ? plain : detailed, keyC: adding ? detailed : plain)
             let frame = engine.frame(at: adding ? 0.675 : 0.325)
-            let marks = frame.filter { $0.fromA != adding && $0.index >= edges.count }
+            let nick = frame[adding ? plain.count + edges.count : edges.count]
+            XCTAssertTrue(nick.opacity.allSatisfy { $0 == 1 }, "The shared nick should stay solid")
+            let marks = frame.filter { $0.fromA != adding && $0.index >= plain.count }
             XCTAssertTrue(marks.count == hatching.count && marks.allSatisfy {
                 $0.opacity.allSatisfy { abs($0 - 0.5) < 1e-5 }
             }, "The hatching should be half visible midway through its fade")
