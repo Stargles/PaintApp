@@ -83,7 +83,7 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
         if scene == "ownerHeadTurn" {
             // Before the strand reaches the eyebrow, it has appeared under
             // the upper fringe. A sideways wipe left both rows blank here.
-            slider.adjust(toNormalizedSliderPosition: 0.45)
+            slider.adjust(toNormalizedSliderPosition: 0.46)
             _ = try settledLoss()
             shootInterpolation("ownerHeadTurn-fringe")
             let pixel = try pixelProbe(canvas)
