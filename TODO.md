@@ -223,6 +223,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Until answered leave the project format alone.
    **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. Capture the whole
    document at the start plus each edit. Verify the reconstructed scene stroke for stroke against the original.
+   Check the final revision is present, audio saved once, bounded back-to-back recordings and explicit
+   notice before sharing the project. Verify save failures and absent media cannot pass as complete.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
