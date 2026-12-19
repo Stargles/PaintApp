@@ -205,10 +205,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    rotation of the cube."* — same-colour lines in two keys are matched (artist's own colours, never auto-assigned); no
    Link tool. Per-part easing: "no idea" — agent decides. A guide steers every in-between of its span; the button is
    **"Path"** ("Clear Paths"). Dec 5, on the guide screenshots: the in-between ball was garbled — the engine must be
-   rigid first (R8). **Owner to confirm**: the Path button and its tool swap, per-span paths, no path editing, Clear Paths.
+   rigid first (R8). **Owner to confirm**: per-span paths, no path editing, Clear Paths.
    **State:** steps 1–6, R8 (`0b4d6fc0`), Generate at 1,000 strokes (`3f09cddf`: 7.6 s → 0.29 s) and 191 (`071e6b16`) are
    merged. The Dec 19 comparisons cover both profile drawings and Hard Interpolation Test 1. Open: the bench
-   arm's fingers trade partners at 1024. Next are Path and the remaining interpolation controls below.
+   arm's fingers trade partners at 1024. Liquify and Puppet Warp follow the drawing fixes.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
@@ -227,10 +227,6 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    detail, clean outlines, fast scrubbing or the existing safeguards. Show the comparison.
    **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. Capture the whole
    document at the start plus each edit. Verify the reconstructed scene stroke for stroke against the original.
-   **Interpolation controls.** The owner moved Liquify and Puppet Warp up to follow these drawing fixes.
-   *"path tool icon disappears when not on the interpolated frame. When the path tool is selected, the
-   blue icon on the top bar of whatever tool you have is supposed to disappear as the path tool is just another tool."* →
-   Path stays visible on every frame, and selecting it is an ordinary tool selection (the previous tool loses its highlight).
    **Next iPad check.** Try Timing on both profile drawings and the difficult face turn. Verify near-real-time
    feedback and generation within a few seconds. Check the hair and the newly drawn teeth at 51–55%, where
    some outlines still overlap briefly. Keep the Dec 9 scenes and the Dec 19 comparison strips for that check.

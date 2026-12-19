@@ -302,6 +302,16 @@ steps before its HSV pick). Neither Release playcheck run on main reached this p
 budget, see "Release playcheck on main reached the app budget"). Next: time one graded frame's bake by stage
 (MaskResolver, strips, the HSV pass) at 5000² — SCHEDULER_DESIGN S6 / VIEWPORT_RENDER territory.
 
+**Dec 19, Debug Playcheck on Path app code `aa618b87`** on the iPad 9 simulator passed the owner drawing,
+then missed the same HSV deadline in the separate memory test. At 30.1 s only bar `3` remained
+(`bake=comp3`). It cleared by 33.6 s. The later assertion printed the already idle state. Peak memory
+was 1,108.2 MiB for the app and 332.4 MiB for backboardd. Mac CPU idle was 94.64% before the run and
+58.2% at pan, with memory pressure reported during the run. No CPU sample at the deadline.
+Interpolate had closed before erasing. The toolbar can still check Path selection, which is false
+and skips the span lookup. The card, guide capture and Path button do no work during the HSV bake.
+No change to grading, baking or the deadline. Check the combined Release gate. Evidence in
+`~/PaintWork/dec19-path/gate/{test.log,playcheck.xcresult,footprint.csv}`.
+
 ## Playcheck's play tap started nothing once on a 0 %-idle Mac; the sound assertion took the blame — December7
 On b6b87b2b's batch run, line 105 read *"the scene's sound played for the 12 s of play (value nil)"*. The value was
 `silent` (a running device always reads `sound N`), because play never started. Test t0 = 02:53:03.6, so the play tap
