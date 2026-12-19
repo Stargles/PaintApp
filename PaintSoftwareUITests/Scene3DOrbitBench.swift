@@ -134,6 +134,25 @@ final class Scene3DOrbitBench: XCTestCase {
                          end: { $0.endScene3DDollyZoom() })
     }
 
+    /// Drag the white centre across the picture and settle one move on lift.
+    func testAThreeSecondGizmoDrag() throws {
+        var origin = CGPoint.zero
+        var steps = 0
+        try threeSeconds("gizmo", begin: { manager in
+            guard let centre = manager.scene3DSession?.handles?.origin else {
+                return XCTFail("Move must expose the object's handles before a drag")
+            }
+            origin = centre
+            steps = manager.history.undoStack.count
+            manager.beginScene3DGrab(.handle(.centre), at: origin)
+        }, tick: { manager, i in
+            manager.moveScene3DGrab(to: CGPoint(x: origin.x + CGFloat(i) / 2, y: origin.y))
+        }, end: { manager in
+            manager.endScene3DGrab()
+            XCTAssertEqual(manager.history.undoStack.count, steps + 1, "a drag is one undo step")
+        })
+    }
+
     private func threeSeconds(_ name: String, begin: (CanvasManager) -> Void, tick: (CanvasManager, Int) -> Void,
                               end: (CanvasManager) -> Void) throws {
         let canvas = CGSize(width: 1080, height: 810)
@@ -223,8 +242,11 @@ final class Scene3DOrbitBench: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
 
-        XCTAssertGreaterThan(landed, 0, "the free view was drawn while the finger moved")
-        XCTAssertGreaterThan(superseded + cancelled, 0, "stale renders are dropped, not finished")
+        XCTAssertGreaterThan(landed, 0, "the live picture was drawn while the finger moved")
+        // As in the pose trace, a fast renderer can finish every frame before the next move.
+        if landed < callsMs.count {
+            XCTAssertGreaterThan(superseded + cancelled, 0, "stale renders are dropped, not finished")
+        }
         if gated {
             XCTAssertLessThanOrEqual(callsMs.max() ?? 0, 4, "main writes numbers only")
             XCTAssertLessThanOrEqual(passes.maxMs, 4, "main's spans stay inside its share of a frame")
