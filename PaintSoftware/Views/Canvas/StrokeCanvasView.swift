@@ -2284,6 +2284,9 @@ final class StrokeCanvasView: CanvasPlaneView {
         let edit: RasterTileEdit
         switch scratch.land(into: raster, in: dirty) {
         case .success(let landed): edit = landed
+        case .failure(.checkpointFailed):
+            canvasManager?.raise(.rasterStorageFull)
+            return false
         case .failure:
             canvasManager?.raise(.drawingSourceUnavailable)
             return false

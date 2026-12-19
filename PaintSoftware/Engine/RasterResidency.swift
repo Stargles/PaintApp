@@ -119,6 +119,12 @@ final class RasterResidency {
         return made
     }
 
+    /// A cold store has no failed writes. Do not open its directory to check admission.
+    func admitTileEdit() -> Bool {
+        lock.lock(); let store = tiles; lock.unlock()
+        return store?.admitEdit() ?? true
+    }
+
     var usage: Usage {
         lock.lock(); defer { lock.unlock() }
         return Usage(pixelBytes: pixelBytes, workingBytes: workingBytes,

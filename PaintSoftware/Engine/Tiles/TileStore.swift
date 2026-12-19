@@ -38,8 +38,8 @@ nonisolated enum TileState: Equatable, Sendable {
 ///   `.unlikely`: R3 writes it, so a later read is a decode and not a walk); otherwise it is dropped.
 /// - **Disk is bounded** by `diskLimit`, a closure the caller answers from the machine — with a `DiskLedger`, the
 ///   one limit bakes and every spilling store share (TODO 9 (d)), less what the others hold. A rebuildable tile
-///   that does not fit is dropped instead of written; an irreplaceable one is written regardless and
-///   counted (`overLimitWrites`), because refusing it would lose the artist's pixels.
+///   that does not fit is dropped. A tile that cannot be rebuilt stays charged until a retry succeeds
+///   or its owner lets go. New edits must wait for that space (`admitEdit`).
 /// - **A key names its tile's content** (`TileKey`), so a tile is immutable under its key; an edit is a new
 ///   key, and `put` under an existing key replaces the old slot and deletes its file.
 ///
@@ -60,7 +60,6 @@ nonisolated final class TileStore: @unchecked Sendable {
         var corruptFiles = 0
         /// An irreplaceable tile that could not be written: kept in memory, over the budget.
         var failedWrites = 0
-        var overLimitWrites = 0
     }
 
     /// About what reading a tile back from disk costs, per tile: a 256 KiB LZ4 decode (INFERRED from
@@ -95,6 +94,10 @@ nonisolated final class TileStore: @unchecked Sendable {
     private var nextSlotID: UInt64 = 0
     private var nextFileSerial: UInt64 = 0
     private var heldDiskBytes = 0
+    /// A file already admitted counts while its write runs with the lock released.
+    private var writingBytes = 0
+    private var blocked: [UInt64: MemoryBudget.Entry] = [:]
+    private var retryQueued = false
     private var stored = Counters()
 
     /// The ledger this store's disk counts in, when it shares the one limit with others.
@@ -116,8 +119,30 @@ nonisolated final class TileStore: @unchecked Sendable {
     // MARK: - Reading
 
     var counters: Counters { lock.lock(); defer { lock.unlock() }; return stored }
-    var diskBytes: Int { lock.lock(); defer { lock.unlock() }; return heldDiskBytes }
+    var diskBytes: Int { lock.lock(); defer { lock.unlock() }; return heldDiskBytes + writingBytes }
     var tileCount: Int { lock.lock(); defer { lock.unlock() }; return slots.count }
+
+    /// The last spill failed. Keep the picture readable, ask the usual background writer to try
+    /// again, and decline a new edit while it is outstanding. No volume queries on a touch.
+    func admitEdit() -> Bool {
+        lock.lock()
+        guard !blocked.isEmpty else { lock.unlock(); return true }
+        guard !retryQueued else { lock.unlock(); return false }
+        retryQueued = true
+        lock.unlock()
+        budget.spiller { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let retry = Array(self.blocked.values)
+            self.lock.unlock()
+            for entry in retry { entry.setNextUse(.unlikely) }
+            self.lock.lock()
+            self.retryQueued = false
+            self.lock.unlock()
+        }
+        lock.lock(); defer { lock.unlock() }
+        return blocked.isEmpty
+    }
 
     func state(of key: TileKey) -> TileState? {
         lock.lock(); defer { lock.unlock() }
@@ -254,7 +279,7 @@ nonisolated final class TileStore: @unchecked Sendable {
         nextSlotID += 1
         let slot = Slot(id: nextSlotID, origin: origin, kind: kind, resident: nil)
         slot.file = file
-        if let file { heldDiskBytes += file.bytes }
+        if let file { writingBytes -= file.bytes; heldDiskBytes += file.bytes }
         let replaced = slots.updateValue(slot, forKey: key)
         lock.unlock()
         if let replaced { discard(replaced) }
@@ -280,6 +305,7 @@ nonisolated final class TileStore: @unchecked Sendable {
         lock.lock()
         let all = Array(slots.values)
         slots.removeAll()
+        blocked.removeAll()
         heldDiskBytes = 0
         lock.unlock()
         all.forEach { $0.entry?.update(bytes: 0) }
@@ -290,6 +316,7 @@ nonisolated final class TileStore: @unchecked Sendable {
     private func discard(_ slot: Slot) {
         lock.lock()
         let file = slot.file
+        blocked[slot.id] = nil
         slot.file = nil
         slot.resident = nil
         if let file { heldDiskBytes -= file.bytes }
@@ -302,21 +329,24 @@ nonisolated final class TileStore: @unchecked Sendable {
 
     private enum Persisted { case written(name: String, bytes: Int), declined, failed }
 
-    /// Writes `tile` to a file of its own. A rebuildable tile is `declined` rather than written past the disk
-    /// limit; an irreplaceable one is written regardless.
+    /// Reserve space before releasing the lock to write. Declining a rebuildable tile drops it.
+    /// A failed write of irreplaceable pixels, including lack of space, must keep its resident copy.
     private func persist(_ tile: Tile, origin: TileOrigin) -> Persisted {
         let data = TileCodec.encode(tile)
         let limit = diskLimit() - (ledger?.heldBytes(excluding: self) ?? 0)
         lock.lock()
-        let overLimit = heldDiskBytes + data.count > limit
-        if overLimit, origin != .irreplaceable { lock.unlock(); return .declined }
+        guard heldDiskBytes + writingBytes + data.count <= limit else {
+            lock.unlock()
+            return origin == .irreplaceable ? .failed : .declined
+        }
+        writingBytes += data.count
         nextFileSerial += 1
         let fileName = String(nextFileSerial, radix: 16) + ".tile"
         lock.unlock()
-        guard files.write(data, name: fileName) else { return .failed }
+        let written = files.write(data, name: fileName)
         lock.lock()
+        guard written else { writingBytes -= data.count; lock.unlock(); return .failed }
         stored.diskWrites += 1
-        if overLimit { stored.overLimitWrites += 1 }
         lock.unlock()
         return .written(name: fileName, bytes: data.count)
     }
@@ -342,13 +372,15 @@ nonisolated final class TileStore: @unchecked Sendable {
         lock.unlock()
         let result = persist(tile, origin: slot.origin)
         lock.lock()
-        guard slots[key] === slot else {
+        if case .written(_, let bytes) = result { writingBytes -= bytes }
+        guard slots[key] === slot, slot.file == nil else {
             lock.unlock()
             if case .written(let written, _) = result { files.remove(name: written) }
             return
         }
         if case .written(let written, let bytes) = result {
             slot.file = (written, bytes)
+            blocked[id] = nil
             heldDiskBytes += bytes
             dropResidentLocked(slot, key: key)
             lock.unlock()
@@ -357,6 +389,7 @@ nonisolated final class TileStore: @unchecked Sendable {
             // again, stated `.now` so the budget does not take it again in a loop it cannot win. The next
             // read states it wanted as it likes, and the next eviction tries the write again.
             stored.failedWrites += 1
+            blocked[id] = slot.entry
             let entry = slot.entry
             lock.unlock()
             entry?.setNextUse(.now)
@@ -379,7 +412,8 @@ nonisolated final class TileStore: @unchecked Sendable {
         let result = persist(tile, origin: slot.origin)
         let wanted = entry?.nextUse != .unlikely
         lock.lock()
-        guard slots[key] === slot else {
+        if case .written(_, let bytes) = result { writingBytes -= bytes }
+        guard slots[key] === slot, slot.file == nil else {
             lock.unlock()
             if case .written(let written, _) = result { files.remove(name: written) }
             return false
@@ -387,6 +421,7 @@ nonisolated final class TileStore: @unchecked Sendable {
         switch result {
         case .written(let written, let bytes):
             slot.file = (written, bytes)
+            blocked[id] = nil
             heldDiskBytes += bytes
             if wanted { lock.unlock(); entry?.setComesBack(.disk(ms: Self.diskReadMs)); return false }
             dropResidentLocked(slot, key: key)
@@ -399,6 +434,10 @@ nonisolated final class TileStore: @unchecked Sendable {
             lock.unlock()
             return true
         case .failed:
+            if slot.origin == .irreplaceable {
+                stored.failedWrites += 1
+                blocked[id] = slot.entry
+            }
             lock.unlock()
             return false
         }

@@ -2154,8 +2154,15 @@ final class CanvasManager: ObservableObject {
     /// `strokeBehindLift`: the caller is a stroke — raster, vector or Liquify — which may start while a Liquify lift
     /// computes and lands after it (`landAfterLiquify`, `WaitingLiquify`; owner, Dec 6 and Dec 7).
     func prepareCanvasEdit(cancellingFingerDrafts: Bool = false,
-                           strokeBehindLift: Bool = false) -> (commit: () -> Bool, cels: [UUID: Cel])? {
+                           strokeBehindLift: Bool = false, settlingOnly: Bool = false) -> (commit: () -> Bool, cels: [UUID: Cel])? {
         guard canvasEditDepth == 0 else { return ({ true }, [:]) }
+        // Leave Save and history available. A new raster gesture, including one behind a lift,
+        // must not change the document while an older edit cannot spill its only copy.
+        if !settlingOnly, !cancellingFingerDrafts, activeLayerKind == .raster {
+            let owner = displayedCelIndex(inLayer: currentLayerIndex, atFrame: currentFrame)
+                .map { layers[currentLayerIndex].cels[$0].raster.residency } ?? .shared
+            guard owner.admitTileEdit() else { raise(.rasterStorageFull); return nil }
+        }
         // A Move lift still computing wrote nothing: an edit started now means the artist moved on (rule 4).
         cancelMoveLift()
         var cels: [UUID: Cel] = [:]
@@ -2237,7 +2244,7 @@ final class CanvasManager: ObservableObject {
     /// lacks is left where the artist put it, so an autosave does not take it away from under them.
     @discardableResult
     func settleInteractiveState() -> Bool {
-        guard beginCanvasEdit() else { return false }
+        guard let pending = prepareCanvasEdit(settlingOnly: true), pending.commit() else { return false }
         // A selection edit still open when the tool changes out from under the artist is committed
         // as the one step it was going to be (TODO (42)) — the lifted-but-adjustable fill's rule. A
         // drag with nothing applied yet commits to nothing and records nothing.

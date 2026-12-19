@@ -1095,7 +1095,9 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     /// tiles there before (stored off the lift: the step keeps them) and the tiles there now. A raster stroke's
     /// landing (BRUSH.md §2.11's merge): `draw` runs clipped to those cells. A refusal leaves the cel as it was.
     func write(in rect: CGRect, _ draw: (CGContext) -> Void) -> Result<RasterTileEdit, Failure> {
-        settledCells().flatMap { before in
+        // A queued stroke may reach this point after another edit failed to spill.
+        guard residency.admitTileEdit() else { return .failure(.checkpointFailed) }
+        return settledCells().flatMap { before in
             let cells = before.cells(touching: rect)
             guard !cells.isEmpty else { return .success(RasterTileEdit(cells: [], before: [], after: [])) }
             // The settle after the write stores the replaced tiles, off the lift (`moving`).
