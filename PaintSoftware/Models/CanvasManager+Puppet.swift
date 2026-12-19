@@ -156,18 +156,26 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         if settling { bent = rig.settle() }
         let warp = LatticeWarp(rest: rig.rest, bent: bent)
         var lists: [UUID: [VectorElement]] = [:]
-        for part in parts {
-            lists[part.celID] = VectorWarp.mapping(part.elements, through: warp, selectedIDs: part.insideIDs,
-                                                   poses: part.poses)
+        var correction: DrawingCorrection?
+        if let drawing, let frame, let part = parts.first {
+            // A tool switch may need to write the last displayed answer immediately. Compute its
+            // correction on this lane from the very points used to show it.
+            lists[part.celID] = part.elements
+            correction = frame.correcting(drawing.recipe.correction, through: warp, pose: drawing.placement.ink) {
+                lists[part.celID] = $0.displayList
+            }
+        } else {
+            for part in parts {
+                lists[part.celID] = VectorWarp.mapping(part.elements, through: warp, selectedIDs: part.insideIDs,
+                                                       poses: part.poses)
+            }
         }
         let picture = pictureScale.flatMap { scale in raster?.picture(rest: rig.rest, bent: bent, scale: scale) }
         var step = Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled,
                         outline: outlineCarrier?.carried(by: bent), picture: picture,
                         pictureScale: picture == nil ? nil : pictureScale)
-        if let drawing, let frame {
-            // Like a floating vector bend, a tool switch or save can land the last answer immediately.
-            step.correction = frame.correcting(drawing.recipe.correction, through: warp, pose: drawing.placement.ink)
-        } else if settling { step.commit = Commit(lists: Self.written(lists, of: parts, marksPrecision: marksPrecision)) }
+        if drawing != nil { step.correction = correction }
+        else if settling { step.commit = Commit(lists: Self.written(lists, of: parts, marksPrecision: marksPrecision)) }
         return step
     }
 
