@@ -829,8 +829,8 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     /// next settle then moves that grid's tiles into a new home one by one, once. Weak: the tiles homed in it keep it, so
     /// once every one is stored the picture it reads can go.
     private weak var home: RasterTileHome?
-    /// The tiles the last settle replaced, stored off the lift (`RasterResidency.storeLater`); the next settle stores
-    /// whatever is left first, so at most one replaced picture waits on them.
+    /// The last edit's replaced tiles normally move to the store off the lift. A second edit can
+    /// beat that job. Release their old picture before admitting the next one, including on Undo.
     private var unstored: [RasterTile] = []
     private let dabGradients = DabGradientCache()
     private let dabImages = DabImageCache()
@@ -924,7 +924,9 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         let expected = revision
         let held = surface
         let backing = source
+        let previous = takePendingTilesLocked()
         lock.unlock()
+        for tile in previous { tile.storeIfViewed() }
         let prepared: Result<RasterSurface, Failure>
         if let held {
             prepared = held.preparedForWrite(excluding: [residencyID])
@@ -1036,6 +1038,12 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         return version
     }
 
+    /// Caller holds the texture lock. Materialize outside it, before requesting another surface.
+    private func takePendingTilesLocked() -> [RasterTile] {
+        defer { unstored = [] }
+        return unstored
+    }
+
     /// **`grid` moved into `lease`, with `indices` holding the tiles `replacements` makes there** — every kept tile
     /// reading `lease` from now on: with this cel's home that is one move of the home; without, each tile moves into a
     /// new home, once. The tiles it replaces keep reading the picture they read (a home that never moves) and are
@@ -1043,9 +1051,8 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     private func moving(_ grid: RasterTileGrid, into lease: RasterPixelBuffer.ReadLease, replacing indices: [Int],
                         with replacements: (RasterTileHome) -> [RasterTile?]) -> RasterTileGrid {
         lock.lock()
-        let held = home, leftover = unstored
+        let held = home
         lock.unlock()
-        for tile in leftover { tile.storeIfViewed() }
         let replaced = indices.compactMap { grid[$0] }
         let target: RasterTileHome
         if let held {
@@ -1115,6 +1122,10 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     /// cel's home moves to the new picture, which holds every other cell as it was.
     func version(replacing indices: [Int], with tiles: [RasterTile?]) -> Result<RasterSource, Failure> {
         settledCells().flatMap { current in
+            lock.lock()
+            let previous = takePendingTilesLocked()
+            lock.unlock()
+            for tile in previous { tile.storeIfViewed() }
             let base = snapshot()?.nativeLease
             let surface = base.map { RasterSurface.copying($0, using: residency) ?? .failure(.unreadableBacking) }
                 ?? RasterSurface.allocate(width: pixelWidth, height: pixelHeight, using: residency)
