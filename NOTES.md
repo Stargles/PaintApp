@@ -1,9 +1,0 @@
-# Dec 19, serial fast test — 3D parked render
-
-1. Queue entry now at TODO.md. Root owns TODO and HANDOFF. Scope is the repeated 20 s wait in Scene3DLayerLogicTests. No retry, skip or changed deadline. Do not merge A5 here.
-2. Root rebased to 70f0b6a9, tmp/dec19-parked test 570e59aa, fix f21b4a56. Native lane awaiting re-grant after the continuity probe.
-3. dec19-batch{2,3} Debug and Release show only the 20 s wait failing in this method. Alone, the original test passes. The isolated test with a listener failed at that same wait (1/1 Debug, ~/PaintWork/dec19-parked/isolated.json, app 70f0b6a9).
-4. FrameBaker observed Scene3DPictures.landed on OperationQueue.main. Even a test dropping the baker without close left the block token registered. NotificationCenter.post waits synchronously for main while main waits on answerDone. The test now holds a live listener and parks from the first checkpoint. The fix uses asynchronous main delivery via Combine and releases the subscription on close and deallocation. Global retry scope remains as in BUGS.md Dec 8.
-5. Next. After lane re-grant run bash ~/PaintWork/dec19-parked/mutate.sh (trap restores). Turning off both the same-picture priority bypass and failed-frame retry should fail two independent guards. Then bash ~/PaintWork/dec19-parked/focused.sh green.
-6. Verify exact IDs, guard scripts, and inspect landscape screenshots after reopen, Done and frame 6. Remove own UDID recorded in ~/PaintWork/dec19-parked/udid, tell root. The initial build booted this device before the first run, so the first simlock command refused to start. The corrected run script shuts it down before simlock.
-7. One native job only and only after root grants it. No push, merge, physical iPad, full UI, fast tier or playcheck by this worker. No usage tool available here.
