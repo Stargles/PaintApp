@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 extension Inbetween {
@@ -69,22 +70,29 @@ extension Inbetween {
                 let p = u.points
                 for k in grid.within(p[4], 14 * h) {
                     let v = cc[k]
-                    guard max(u.length, v.length) < 1.6 * min(u.length, v.length) else { continue }
+                    guard max(u.length, v.length) < 2 * min(u.length, v.length) else { continue }
                     let distance = Inbetween.dist(p[4], v.points[4])
                     for q in [v.points, Array(v.points.reversed())] {
                         let fit = ARAPRegistration.similarity(from: p, to: q)
                         let change = hypot(cos(fit.angle) * fit.scale - 1, sin(fit.angle) * fit.scale)
-                        guard change < 0.51 else { continue }
+                        guard change < 0.75 else { continue }
                         let error = zip(p, q).map { Inbetween.dist(fit.applied(to: $0), $1) }.max()!
-                        let cost = square(error / (0.04 * u.length + 0.2 * h)) + square(distance / (9 * h)) + square(change / 0.32)
+                        let cost = square(error / (0.04 * u.length + 0.2 * h)) + square(distance / (9 * h)) + square(change / 0.58)
                         if cost < 2.5 {
                             candidates.append(Landmark(i: u.index, j: v.index, a: p, c: q, cost: cost))
                         }
                     }
                 }
             }
+            // Settle unambiguous matches first. A lock of hair often has several nearly
+            // parallel edges, and the cheapest of two near-ties may be its neighbour's only fit.
+            let runnerUp = Dictionary(grouping: candidates, by: \.i).mapValues { options in
+                options.map(\.cost).sorted().dropFirst().first ?? 2.5
+            }
+            func priority(_ p: Landmark) -> CGFloat { p.cost / max(1e-6, runnerUp[p.i]!) }
             var picked = [Landmark](), takenA = Set<Int>(), takenC = Set<Int>()
-            for p in candidates.sorted(by: { $0.cost < $1.cost }) where !takenA.contains(p.i) && !takenC.contains(p.j) {
+            for p in candidates.sorted(by: { priority($0) < priority($1) })
+                where !takenA.contains(p.i) && !takenC.contains(p.j) {
                 takenA.insert(p.i); takenC.insert(p.j)
                 picked.append(p)
                 if picked.count == 80 { break }
@@ -204,16 +212,6 @@ extension Inbetween {
                         to.append(q)
                         let t = ((p.x + q.x) / 2 - bounds.minX) / max(bounds.width, 1)
                         phase.append(g.within(q, 4 * h).isEmpty ? -1 : min(1, max(0, t)))
-                    }
-                    // Short, new hatch marks may be close enough to an outline to look matched
-                    // by distance alone. The ink must run their way too. Fade a mark as a whole.
-                    if let first = to.first, let last = to.last, Inbetween.arcLength(to) < 3 * h {
-                        let mid = Inbetween.centroid(to)
-                        let direction = last - first
-                        let supported = g.within(mid, 1.25 * h).contains { k in
-                            abs(Inbetween.dot(direction, target.dirs[k])) >= 0.75 * Inbetween.len(direction)
-                        }
-                        if !supported { phase = Array(repeating: -1, count: phase.count) }
                     }
                     return .mapped(to, phase, pieces[i])
                 }
