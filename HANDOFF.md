@@ -9,11 +9,12 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   has e84295da per resign_state (same app as 2a190970). Keep ~/PaintWork/dec14-flicker until the iPad check and
   ~/PaintWork/ship-2a190970 for the installed build. The last Release fast run had two existing failures
   (BUGS.md, MemoryBudget and Scene3DLayer). Playcheck passed. No new install requested.
-- **TODO 40, Dec 19.** Both profile drawings and Hard Interpolation Test 1 are in 39931337. The near eye,
-  nose and jaw now move together. A few lines change abruptly in the hair and teeth around 51–55%.
-  Comparisons shown before merge. Focused Debug 168/168 and Release 11/11. Keep ~/PaintWork/dec9-interp-recs,
-  ~/PaintWork/dec19-curves (final/, *-clean.png) and ~/PaintWork/dec19-turn (clean-owner*.json) through review.
-  The new method uses local motion for well-supported single-colour drawings. See docs/INTERPOLATION_V2.md.
+- **TODO 40, Dec 19.** Both profiles and Hard Interpolation Test 1 are covered in 39931337. Shared
+  edges meet more closely and new hatching fades in (9dfd7499). All 169 focused Debug checks passed.
+  Some hair and tooth outlines still change abruptly. Strong local motion evidence in a single ink colour
+  is required. See docs/INTERPOLATION_V2.md. Keep ~/PaintWork/dec9-interp-recs, dec19-curves (final/,
+  *-clean.png), dec19-turn (clean-owner*.json) and dec19-transition (final/, *-fade.png and fade-owner*.json)
+  until the artist has tried Timing on the iPad.
 - **Batch verified.** 97e9c266 adds test overhaul step 4. Fast Debug and Release 6,348 each, five opt-in
   skips each. The known 3D timeout in both passed in isolation. The known Release allocator premise still
   fails. Playcheck 2/2 passed. ab1bd661 checks both IDs and rejected incomplete or substituted runs.
@@ -32,12 +33,16 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   each, five skipped and the same two known failures each. Only the Release allocator premise failed in
   isolation. Release Playcheck 2/2 including HSV. Five focused Release UI checks passed. No device run.
   See ~/PaintWork/dec19-{v5,path,onion,batch2}. Preserve the Dec 9 base comparison graft.
-- **Next batch.** tmp/dec19-transition (9dfd7499) aligns the common outlines and brings new detail
-  in gradually. Focused Debug 169/169 including the real drawings. Keep ~/PaintWork/dec19-transition
-  (final/, *-fade.png and fade-owner*.json). tmp/dec19-recorder has the native lane for the manual
-  recorder. Then tmp/dec19-slim measures disposable simulator overhead. Read the worker NOTES.md files.
-  Liquify and Puppet await two owner answers on storing corrections (tmp/dec19-warp, notes only).
-  Then further test overhaul, 3D A5, F6, reorder and memory rows 3–4. TODO.md holds the full list.
+- **Dec 19 third batch.** Manual Record My Actions saves the opening project and committed edits.
+  Manual shares can contain art and audio. The 90 s automatic log is unchanged. Confirmed 300 cels,
+  two edits and rejection of a missing last revision (3f0bced0). Focused Debug 213 passed after the
+  Stop scroll correction, one opt-in skip. ~/PaintWork/dec19-recorder has real reconstruction proof.
+  b4bf6388 makes disposable serial workers smaller by opting in on their own UUID (TESTING.md).
+  Do not use the option for Playcheck, speed comparisons or ship runs.
+- **Running now.** Combined verification on tmp/dec19-recorder (3f0bced0). See ~/PaintWork/dec19-batch3.
+  tmp/dec19-slim includes the same app and tests plus the opt-in simulator script, ready for integration.
+  Liquify and Puppet on live drawing in-betweens need two owner answers on storing corrections
+  (tmp/dec19-warp, notes only). Then further test overhaul, 3D A5, F6, reorder and memory rows 3–4.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
   arm tools/orchestrator/alert-wait.sh. Watch CPU idle and swap. Read docs/TESTING.md before any tests
   and docs/DEVICE.md before device work. Tell the owner once on a Touch ID lapse, continue other work.

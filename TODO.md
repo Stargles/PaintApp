@@ -79,14 +79,9 @@ build and the pre-scheduler base, pictures compared).
   app module), so two Release builds cannot share this 16 GiB Mac and each takes 25–40 min. Part of the overhaul: split the
   engine/model code into its own module(s) so a build compiles what changed and no single compile needs 7 GiB.
   **Audit and plan: [docs/TEST_OVERHAUL.md](docs/TEST_OVERHAUL.md)** (Dec 9) — ten steps, four owner questions (§6).
-  **Disk (owner, Dec 9 ~10:30 pm: *"tests taking this many GB of space isnt right … my biggest fear is that it is a lot
-  of unnecessary stuff, or there has been a buildup of bloat"*).** MEASURED 22:40: his app's data in a test simulator is
-  ~4 MB; a simulator is 2–3.6 GiB of iOS's own downloads (MobileAsset 1.2 GiB, coresymbolicationd/mediaanalysisd caches
-  0.8 GiB, var/db 0.4 GiB), and every parallel test clone copies it (4 clones = 11 GiB). Worktree `build/` folders are
-  1–7 GiB each (29 GiB in ~/PaintWork). Fix, as an overhaul step: one slim template simulator (asset downloads and media
-  analysis off, caches stripped) that workers and clones copy; simlock strips caches after each run; a worker's `build/` is
-  deleted when it pauses or merges; pm-watch DISK names the biggest offenders (it does). Done when a worker simulator is
-  under 0.8 GiB MEASURED and a full UI suite leaves no clone behind.
+  **Disk (owner, Dec 9).** Opt-in disposable workers measured 0.69 GiB after one gallery run and
+  0.71 GiB on repeat (Dec 19, TEST_OVERHAUL §3.1). A clone plus its template used more.
+  On the next ship check that no clone survives the full suite. Check longer worker runs against 0.8 GiB.
 - **Shipped Dec 11 3:15 am: 2a190970 installed** (main e84295da carries the same app) past the whole gate — the owner's
   Dec 8 ship bar, now `tools/ship-gate.sh` + docs/DEVICE.md: full UI (landscape, 2 known timing reds proven load-only),
   playcheck, FirstFive on the iPad 41/41, the sweep A/B/A/B (24 rows truly compared, none slower; 22 not comparable
@@ -221,10 +216,6 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    when a key drawing changes, as local edits do (step 5). Asked Dec 19. Saving a correction on one
    live in-between needs a ruling on storing it and on what should happen to new ink in the same spot.
    Until answered leave the project format alone.
-   **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. Capture the whole
-   document at the start plus each edit. Verify the reconstructed scene stroke for stroke against the original.
-   Check the final revision is present, audio saved once, bounded back-to-back recordings and explicit
-   notice before sharing the project. Verify save failures and absent media cannot pass as complete.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
