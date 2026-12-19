@@ -618,8 +618,8 @@ the untested cases in §10.
 
 ## 12. Owner's rulings (Dec 4) and what was built for them
 
-**R1 — texture hand-over: "you decide, whatever is best."** Decided: **a wipe along each line.** Between
-40 % and 60 % of the way, each matched line swaps from key A's strokes to key C's progressively along
+**R1 — texture hand-over: "you decide, whatever is best."** Decided: **a wipe for different textures.** Between
+40 % and 60 % of the way, such a line swaps from key A's strokes to key C's progressively along
 its length (a 3 %-of-the-line soft seam). Three styles were built and measured on the face (eyes
 linked by colour) and on the cube's first half, at 30/40/50/60/70 %. The measure is the share of visible ink
 drawn at half strength (opacity 0.15–0.85), which is what reads as faint or doubled
@@ -638,6 +638,23 @@ drawing jump. The wipe keeps every bit of every line at full strength from one k
 spreads the change over the 40–60 % frames and along each line. At an ordinary playback spacing only
 the frame nearest the middle shows a seam, and sketchy lines hide it. Tunable: the window (40–60 %)
 and the seam width.
+
+For a complete open stroke that keeps the same plain round pen, the two drawings can
+supply a single stroke throughout the handover. This avoids painting a translucent stroke
+twice or leaving an empty segment when the artist reverses pen direction or changes pen
+spacing. Generate checks that each line consists of one stroke and that the same
+pair of lines covers every sample. The display list uses the motion solver's two traces
+after any drawing correction. Over 40–60% it interpolates their positions and pressure
+at the union of their arc-length samples. The nearer drawing supplies the direction.
+Each original interval contributes its share of elapsed pen time. The key drawings
+themselves remain exact. Stamps, textures, a change of pen, multiple strokes on a line
+and partial matches retain the texture wipe.
+
+MEASURED on the bending arm at 1024², over Timing positions 41–59%, the display list
+for the five strokes went from 526 separate runs to 95, one per stroke per position.
+The source drawing at 100% turns back across itself at the elbow. Its loop emerges
+during the handover. The two profiles and Hard Interpolation Test 1 kept the same
+visible geometry and opacity at all 101 positions.
 
 **R2 — ink with no partner: "fade for now… at the center both may fade to 50 % naively."** Built: a
 **staggered fade.** Key A's unmatched ink fades out over 20–45 % of the way, and key C's fades in over
@@ -733,7 +750,7 @@ move in the interpolation."** Built (§4.1 step 5a), at two strengths:
   place, and pairing them end-to-end made the engine slide the line along itself), then pinned in the
   rigid-ink solve: no move, no turn, no scale, and the rest of the drawing bends around it. Still
   means every matched sample within 2 ink widths or 0.6 % of the drawing's size, whichever is larger.
-  Its texture still hands over by the wipe (R1), since the two drawings of it differ.
+  Its ink still hands over according to R1.
 
 MEASURED on the arm, whose torso does not move (`interp still`; the stray is how far any visible
 torso ink at 10–90 % lies from where either key drew the torso):
@@ -798,6 +815,16 @@ position, length and turn decide the match. A solitary line still uses its shape
 keep their wobble and colour links can still make lines cross. MEASURED across 101 Timing positions, the
 smallest signed gap between visible fingertips went from −12 to 38 px at 1024 and −20 to 58 px at
 1536. It stayed at 75 px at 2048. A negative gap means the tips crossed.
+
+A pen can start or end beyond the smoothed centreline. When judging a partial match,
+`LineMatcher` checks a single stroke's actual footprint at each end, and charges for
+losing a stationary tip as it does for a corner. `RigidInk` keeps coincident endpoints
+in the stationary stretch. This keeps the wrist close to the hand without closing the
+space the artist left between separate marks.
+On the 1024² arm the two drawings leave 8.8 and 6.8 px between the wrist and the
+nearest finger base. MEASURED across all 101 positions, the gap stayed between 6.8
+and 8.8 px. Previously the tip disappeared at nine positions and at 50% the gap
+measured 27.9 px.
 
 Cost (MEASURED Dec 6, `InbetweenScrubBench`, iPad simulator on the Mac, Release, best of two passes, origin/main's
 engine → R8): engine build ball 10.4 → 14.2 ms, ball moved 10.9 → 14.7, ball turned 10.3 → 15.0, cube 35.4 → 47.3,
