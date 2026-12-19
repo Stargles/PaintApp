@@ -57,6 +57,12 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertEqual(m.history.undoStack.map(\.label), [label])
         XCTAssertTrue(cel.vector?.elements.isEmpty == true)
         let id = try XCTUnwrap(m.derivedCelContent(for: cel, atFrame: 4)?.identity)
+        func bake(_ quality: RenderQuality) throws -> String {
+            let picture = try XCTUnwrap(m.makeFrameRecipe(atFrame: 4, quality: quality, includeBackground: true))
+            return FrameBakeKey(recipe: picture, renderResolution: .full, backend: .coreGraphics,
+                                formatVersion: FrameBakeStore.formatVersion).fileName
+        }
+        let full = try bake(.full), preview = try bake(.preview)
         func picture(_ recipe: InterpolationRecipe, at t: CGFloat, in manager: CanvasManager) throws -> [VectorElement] {
             try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: t,
                 content: manager.interpolationContentProvider)).displayList
@@ -74,10 +80,14 @@ final class InbetweenWarpLogicTests: XCTestCase {
         let unbent = try XCTUnwrap(plain.interpolation)
         XCTAssertNotEqual(m.derivedCelContent(for: plain, atFrame: 4)?.identity, id)
         XCTAssertNotEqual(corrected.contentFingerprint, unbent.contentFingerprint)
+        XCTAssertNotEqual(try bake(.full), full)
+        XCTAssertNotEqual(try bake(.preview), preview)
         let points = try picture(unbent, at: 0.5, in: m).flatMap { $0.stroke?.samples.positions ?? [] }
         XCTAssertTrue(points.allSatisfy { abs($0.y - 32) < 0.1 })
         m.redo()
         XCTAssertEqual(m.derivedCelContent(for: m.layers[1].cels[1], atFrame: 4)?.identity, id)
+        XCTAssertEqual(try bake(.full), full)
+        XCTAssertEqual(try bake(.preview), preview)
         for t: CGFloat in [0.15, 0.48, 0.52, 0.85] { try checkBend(corrected, at: t, in: m) }
         XCTAssertEqual(layer.cels[0].vector?.strokes.first?.samples, line(12).samples)
         XCTAssertEqual(layer.cels[2].vector?.strokes.first?.samples, line(28).samples)
@@ -181,6 +191,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
             try XCTUnwrap(m.interpolatedImage(forCel: cels[index].id, inLayer: layer))
         }
         let original = try image()
+        let sourceBytes = try JSONEncoder().encode([cels[0], cels[3]].flatMap { $0.vector?.strokes ?? [] }).count
         let centre = CGPoint(x: 256, y: 179.2), end = CGPoint(x: 256, y: 210)
         if tool == .liquify {
             let profile = ToolProfile(preset: BrushLibrary.roundSoft, size: 84, opacity: 1)
@@ -217,8 +228,14 @@ final class InbetweenWarpLogicTests: XCTestCase {
         let drawing = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5,
             content: m.interpolationContentProvider, spans: spans.spans))
         let bytes = try JSONEncoder().encode(recipe.correction).count
-        let drawingBytes = try JSONEncoder().encode(drawing.displayList.compactMap(\.stroke)).count
-        print("Smile-\(tool): \(bytes) bytes for \(recipe.correction.lines.count) corrected source lines, \(drawingBytes) bytes of displayed strokes")
+        print("Smile-\(tool): \(bytes) correction bytes for \(recipe.correction.lines.count) lines, \(sourceBytes) bytes for both source drawings")
+        XCTAssertLessThan(bytes, sourceBytes)
+        let restored = try JSONDecoder().decode(DrawingCorrection.self, from: JSONEncoder().encode(recipe.correction))
+        var decoded = recipe
+        decoded.correction = restored
+        let loaded = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: decoded, at: 0.5,
+            content: m.interpolationContentProvider, spans: spans.spans))
+        XCTAssertEqual(loaded.displayList, drawing.displayList)
         let mouth = try XCTUnwrap(drawing.ink[3].element.stroke)
         XCTAssertLessThan(Inbetween.dist(mouth.samples[40].point, CGPoint(x: 389.12, y: 210)), 4,
                           "the corrected mouth followed the face, even drawn backwards")
