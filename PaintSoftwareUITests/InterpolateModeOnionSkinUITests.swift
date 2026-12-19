@@ -1,20 +1,17 @@
 import XCTest
 import UIKit
 
-/// **The onion skin draws in interpolate mode before any key drawing is picked** — the owner's report of
-/// Dec 9 (*"onion skin does not work for some reason. turned it on and it doesn't work. could potentially be
-/// because I was playing around with interpolation before this"*, recording on build d2adfd87).
-///
-/// His recording: a 2048² scene at his 1080×810 window, one visible layer with a drawing on frame 0 and a
-/// blank drawing on frame 1, the onion skin on, then off and on again on frame 1, and no ghost. What it
-/// could not say was whether interpolate mode was still on — the recorder did not carry the mode (it does
-/// now, `selection.interpolateMode`). Interpolate mode's onion skin is the two reference key drawings
-/// (`InterpolationReferenceOnionSkinSource`); with fewer than two picked it answered nothing, so the canvas
-/// showed no ghost at all, whatever the toggle said.
-///
-/// Driven from a new document the way the artist gets there: draw, add a blank drawing, press the
-/// timeline's interpolate button, turn the onion skin off and on. What is asserted is the ghost's pixels.
+/// Dec 9: Interpolate keeps the timeline's ordinary onion skin throughout key drawing selection.
 final class InterpolateModeOnionSkinUITests: PaintUITestCase {
+
+    func testPickingTwoKeyDrawingsKeepsTheNeighbourOnTheCanvas() {
+        let size = CGSize(width: 1024, height: 1024)
+        let (app, canvas) = launchOwnersScene(size: size)
+        app.buttons["timeline.stepForwardButton"].tap()
+        app.buttons["timeline.stepForwardButton"].tap()
+        enterInterpolateModeAndRetoggleTheOnionSkin(app)
+        checkOnionAfterPickingKeyDrawings(app, canvas, paper: paperRect(in: canvas, canvasSize: size))
+    }
 
     func testTheOnionSkinDrawsTheNeighbouringDrawingInInterpolateModeBeforeAnyReferenceIsPicked() throws {
         let app = XCUIApplication()

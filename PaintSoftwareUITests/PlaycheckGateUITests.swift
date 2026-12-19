@@ -166,6 +166,7 @@ final class PlaycheckGateUITests: PaintUITestCase {
         enterInterpolateModeAndRetoggleTheOnionSkin(app)
         XCTAssertTrue(ghostShown(), "in interpolate mode with no key drawing picked the onion skin still draws frame 2's stroke")
         attachScreenshot(XCUIScreen.main, "playcheck-onion-in-interpolate-mode")
+        checkOnionAfterPickingKeyDrawings(app, canvas, paper: paper)
         leaveInterpolateMode(app)
         phase(app, "onion skin in interpolate mode")
 

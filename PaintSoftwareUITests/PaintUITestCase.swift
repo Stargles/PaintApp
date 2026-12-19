@@ -417,6 +417,43 @@ class PaintUITestCase: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "on", "setup: …and on again")
     }
 
+    /// On frame 3 of OwnersScene, pick drawings 1 and 3. Drawing 2 is a neighbour and drawing 1
+    /// is out of range. Check both rows in the same picture so neither a stale frame nor blank
+    /// paper can pass. The seed gives every drawing on every layer a distinct row.
+    func checkOnionAfterPickingKeyDrawings(_ app: XCUIApplication, _ canvas: XCUIElement, paper: CGRect) {
+        let pick = app.buttons["interpolate.setReference"]
+        XCTAssertEqual(readFrameLabel(app)?.current, 3, "start on the third drawing")
+        pick.tap()
+        app.buttons["timeline.stepBackButton"].tap()
+        app.buttons["timeline.stepBackButton"].tap()
+        XCTAssertEqual(readFrameLabel(app)?.current, 1, "pick the first drawing too")
+        pick.tap()
+        app.buttons["timeline.stepForwardButton"].tap()
+        app.buttons["timeline.stepForwardButton"].tap()
+        XCTAssertEqual(readFrameLabel(app)?.current, 3, "return to the third drawing")
+        for index in [0, 2] {
+            XCTAssertTrue(readCelIsReference(app, layerIndex: 0, celIndex: index),
+                          "drawing \(index + 1) is marked as a key drawing")
+        }
+
+        let ordinary = NSPredicate { _, _ in
+            guard let pixels = ScreenshotPixels(canvas.screenshot().image) else { return false }
+            func rowHasInk(_ frame: Int) -> Bool {
+                let y = OwnersScene.row(layer: 0, frame: frame)
+                for x in stride(from: 0.4, through: 0.6, by: 0.05) {
+                    let point = self.onHost(paper, x, y)
+                    let pixel = pixels.pixel(normalizedX: point.dx, normalizedY: point.dy)
+                    if !self.isWhitish(pixel) { return true }
+                }
+                return false
+            }
+            return rowHasInk(2) && rowHasInk(1) && !rowHasInk(0)
+        }
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ordinary, object: nil)], timeout: 15)
+        attachScreenshot(XCUIScreen.main, "onion-in-interpolate-mode-two-drawings-picked")
+        XCTAssertEqual(result, .completed, "on drawing 3 the onion skin shows drawing 2 and leaves drawing 1 hidden")
+    }
+
     /// Interpolate mode off from its options: the button's second tap opens them, Exit Interpolate Mode.
     func leaveInterpolateMode(_ app: XCUIApplication) {
         app.buttons["timeline.interpolateButton"].tap()
