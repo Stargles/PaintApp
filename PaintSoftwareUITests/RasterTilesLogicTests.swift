@@ -272,6 +272,7 @@ final class RasterTilesLogicTests: XCTestCase {
                         edits.append(edit)
                     }
                 }
+                XCTAssertEqual(residency.usage.pixelBytes, picture, "no pending job borrows a prior canvas: \(label)")
                 print("RASTERBURST \(label) strokes=\(residency.usage.highWaterBytes)")
                 for edit in edits.reversed() {
                     try autoreleasepool {
@@ -281,6 +282,9 @@ final class RasterTilesLogicTests: XCTestCase {
                         }
                         raster.reset(toSource: previous, strokeCount: 1)
                     }
+                }
+                withExtendedLifetime(raster) {
+                    XCTAssertEqual(residency.usage.pixelBytes, picture, "Undo releases the old canvas too: \(label)")
                 }
                 print("RASTERBURST \(label) peak=\(residency.usage.highWaterBytes)")
                 XCTAssertLessThanOrEqual(residency.usage.highWaterBytes, 2 * picture, label)
