@@ -321,9 +321,24 @@ final class InbetweenWarpLogicTests: XCTestCase {
     }
 
     func testFailedFolderReadDoesNotFinishUpgrade() throws {
+        let suite = "interrupted-upgrade-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let old = ProjectBackupManager.settings
+        ProjectBackupManager.settings = AppSettings(defaults: defaults)
+        defer {
+            ProjectBackupManager.settings = old
+            defaults.removePersistentDomain(forName: suite)
+        }
         let folder = root.appendingPathComponent("Projects")
         try Data().write(to: folder)
         XCTAssertThrowsError(try ProjectBackupManager.upgradeDrawingCorrections())
+        try FileManager.default.removeItem(at: folder)
+        let live = save(drawing())
+        try ProjectBackupManager.upgradeDrawingCorrections()
+        XCTAssertTrue(ProjectBackupManager.validateProject(at: live))
+        let backups = ProjectBackupManager.allProjectPackages(in: ProjectBackupManager.backupsRootDirectory)
+        XCTAssertEqual(backups.filter { $0.lastPathComponent.hasPrefix("preupdate-") }.count, 1,
+                       "a failed scan cannot have completed the pre-update backup")
     }
 
     func testDeletingACorrectedArcDoesNotBendItsUnrelatedTwin() throws {
@@ -388,6 +403,13 @@ final class InbetweenWarpLogicTests: XCTestCase {
         let shown = frame.applying(correction)
         XCTAssertEqual(shown.ink[0].element.stroke?.samples[12].point.y, 35)
         XCTAssertEqual(shown.ink.last?.element, source.last)
+    }
+
+    func testReprojectCanStillReplaceGenerateOnAnAlreadyDrawnCel() throws {
+        let m = drawing()
+        m.layers[1].cels[1].vector?.addStroke(line(12))
+        XCTAssertNil(m.interpolateAtPlayhead(mode: .reproject))
+        XCTAssertEqual(m.layers[1].cels[1].interpolation?.mode, .reproject)
     }
 
     func testReprojectAgainKeepsSubjectAndLocalCorrections() throws {
