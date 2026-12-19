@@ -39,10 +39,15 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   Stop scroll correction, one opt-in skip. ~/PaintWork/dec19-recorder has real reconstruction proof.
   b4bf6388 makes disposable serial workers smaller by opting in on their own UUID (TESTING.md).
   Do not use the option for Playcheck, speed comparisons or ship runs.
-- **Running now.** Combined verification on tmp/dec19-recorder (3f0bced0). See ~/PaintWork/dec19-batch3.
-  tmp/dec19-slim includes the same app and tests plus the opt-in simulator script, ready for integration.
-  Liquify and Puppet on live drawing in-betweens need two owner answers on storing corrections
-  (tmp/dec19-warp, notes only). Then further test overhaul, 3D A5, F6, reorder and memory rows 3–4.
+- **Final verification on 3f0bced0.** Both fast tiers matched 6,369 IDs. Five skipped and two known
+  failures each. Both passed alone in Debug. The allocator premise failed again in Release. Release
+  Playcheck 2/2, changed UI 6/6, broader group 10 passed and one opt-in autosave skip. All four
+  interpolation benchmarks passed. The two profiles and turn produced 182, 163 and 160 preview pictures
+  with two document passes each. See ~/PaintWork/dec19-batch3/NOTES.md. No full UI or iPad run.
+- **Next.** Liquify and Puppet on live drawing in-betweens need two owner answers (TODO 40). Read
+  tmp/dec19-warp NOTES.md and rebase before starting. TEST_OVERHAUL step 5 is deferred until the fast
+  tier needs iPad support. Later work includes 16k V0/V4, test overhaul, 3D A5, F6, reorder and memory
+  rows 3–4. Verify the split, focused rerun and clone cleanup at the next ship.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
   arm tools/orchestrator/alert-wait.sh. Watch CPU idle and swap. Read docs/TESTING.md before any tests
   and docs/DEVICE.md before device work. Tell the owner once on a Touch ID lapse, continue other work.

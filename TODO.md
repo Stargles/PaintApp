@@ -215,7 +215,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    at design time: where the correction is kept (against the Dec 4 "never add data" ruling) and how it rides the motion
    when a key drawing changes, as local edits do (step 5). Asked Dec 19. Saving a correction on one
    live in-between needs a ruling on storing it and on what should happen to new ink in the same spot.
-   Until answered leave the project format alone.
+   Options for the artist: keep Timing live by storing a small correction on just that drawing, or
+   require Convert to Drawings before making the correction. If stored, follow only identifiable lines
+   or affect any new ink in the same area. Until answered leave the project format alone.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
