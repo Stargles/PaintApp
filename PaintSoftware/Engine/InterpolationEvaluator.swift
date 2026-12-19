@@ -49,6 +49,7 @@ enum InterpolationEvaluator {
     struct ShownInk {
         var element: VectorElement
         var opacity: [CGFloat]
+        var handover: StrokeHandover?
     }
 
     /// What to draw at one `t`: the in-between's one display list, with each element's strength, and
@@ -283,6 +284,56 @@ enum InterpolationEvaluator {
 
     // MARK: - The display list
 
+    /// Two complete traces of the same pen already placed by the motion solver.
+    /// Walk the union of their arc-length samples once. Keeping both sets of corners
+    /// makes the handover continuous even for sparse, unequally spaced points.
+    struct StrokeHandover {
+        let partner: Int
+        let reversed: Bool
+        let weight: CGFloat
+
+        func samples(_ a: StrokeSamples, _ b: StrokeSamples) -> StrokeSamples {
+            guard a.count > 1, b.count > 1 else { return a }
+            let left = Inbetween.cumulativeArc(a.positions)
+            let right = Inbetween.cumulativeArc(reversed ? Array(b.positions.reversed()) : b.positions)
+            let l = left.last!, r = right.last!
+            guard l > 0, r > 0 else { return a }
+
+            func other(_ i: Int) -> VectorSample {
+                guard reversed else { return b[i] }
+                let j = b.count - 1 - i
+                var sample = b[j]
+                sample.deltaTime = i == 0 ? 0 : b[j + 1].deltaTime
+                return sample
+            }
+            func mixed(_ p: VectorSample, _ q: VectorSample) -> VectorSample {
+                var sample = VectorSample.lerp(p, q, weight)
+                // Between two drawings these are independent time intervals.
+                sample.deltaTime = p.deltaTime + (q.deltaTime - p.deltaTime) * weight
+                return sample
+            }
+            var output = StrokeSamples(channels: a.channels.union(b.channels))
+            output.append(mixed(a[0], other(0)))
+            var i = 1, j = 1, previous: CGFloat = 0
+            while i < a.count && j < b.count {
+                let u = left[i] / l, v = right[j] / r, next = min(u, v)
+                if next > previous {
+                    func sample(_ p: VectorSample, _ q: VectorSample, _ start: CGFloat, _ end: CGFloat) -> VectorSample {
+                        var result = VectorSample.lerp(p, q, (next - start) / (end - start))
+                        result.deltaTime = q.deltaTime * (next - previous) / (end - start)
+                        return result
+                    }
+                    output.append(mixed(sample(a[i - 1], a[i], left[i - 1] / l, u),
+                                        sample(other(j - 1), other(j), right[j - 1] / r, v)))
+                }
+                previous = next
+                if u <= v { i += 1 }
+                if v <= u { j += 1 }
+            }
+            return output
+        }
+    }
+
     /// Strengths as ordinary elements — the one place a per-sample opacity becomes something the
     /// renderer draws. A stroke at full strength passes through untouched (so the keys come back bit
     /// for bit), one at none is dropped, and one whose strength changes along it is cut into runs of
@@ -304,6 +355,12 @@ enum InterpolationEvaluator {
             result.append(element)
         }
         for item in ink {
+            if let handover = item.handover, var stroke = item.element.stroke,
+               let other = ink[handover.partner].element.stroke {
+                stroke.samples = handover.samples(stroke.samples, other.samples)
+                add(.stroke(stroke), salt: 0)
+                continue
+            }
             guard case .stroke(let stroke) = item.element, item.opacity.count > 1,
                   item.opacity.count == stroke.samples.count else {
                 if let element = faded(item.element, by: item.opacity.first ?? 1) { add(element, salt: 0) }
