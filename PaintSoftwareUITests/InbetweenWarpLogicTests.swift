@@ -216,6 +216,9 @@ final class InbetweenWarpLogicTests: XCTestCase {
         let moved = try image()
         let drawing = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5,
             content: m.interpolationContentProvider, spans: spans.spans))
+        let bytes = try JSONEncoder().encode(recipe.correction).count
+        let drawingBytes = try JSONEncoder().encode(drawing.displayList.compactMap(\.stroke)).count
+        print("Smile-\(tool): \(bytes) bytes for \(recipe.correction.lines.count) corrected source lines, \(drawingBytes) bytes of displayed strokes")
         let mouth = try XCTUnwrap(drawing.ink[3].element.stroke)
         XCTAssertLessThan(Inbetween.dist(mouth.samples[40].point, CGPoint(x: 389.12, y: 210)), 4,
                           "the corrected mouth followed the face, even drawn backwards")
@@ -399,7 +402,10 @@ final class InbetweenWarpLogicTests: XCTestCase {
         for _ in 0..<3 { correction = try XCTUnwrap(frame.correcting(correction, through: Nudge())) }
         XCTAssertEqual(correction.lines.count, 1)
         XCTAssertEqual(correction.lines.first?.knots.count, 1)
-        XCTAssertLessThan(try JSONEncoder().encode(correction).count, 512)
+        let bytes = try JSONEncoder().encode(correction).count
+        XCTAssertLessThan(bytes, 512)
+        let drawingBytes = try JSONEncoder().encode(line(0)).count * source.count
+        print("One of 7000 strokes: \(bytes) correction bytes, ~\(drawingBytes) drawing bytes")
         let shown = frame.applying(correction)
         XCTAssertEqual(shown.ink[0].element.stroke?.samples[12].point.y, 35)
         XCTAssertEqual(shown.ink.last?.element, source.last)
@@ -451,7 +457,12 @@ final class InbetweenWarpLogicTests: XCTestCase {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             if name == "Malformed" { try Data("broken".utf8).write(to: folder.appendingPathComponent("manifest.json")) }
         }
+        let missing = ProjectBackupManager.trashDirectory.appendingPathComponent("MissingRecipe.paintproj")
+        try fm.copyItem(at: live, to: missing)
+        let recipe = try XCTUnwrap(ProjectRecipeMetadata.reader(in: missing).urls.first)
+        try fm.removeItem(at: recipe)
         for _ in 0..<2 { XCTAssertNoThrow(try ProjectBackupManager.upgradeDrawingCorrections()) }
+        XCTAssertFalse(ProjectBackupManager.validateProject(at: missing))
         let backups = ProjectBackupManager.allProjectPackages(in: ProjectBackupManager.backupsRootDirectory)
         XCTAssertEqual(backups.filter { $0.lastPathComponent.hasPrefix("preupdate-") }.count, 1)
         XCTAssertTrue(ProjectBackupManager.validateProject(at: live))
