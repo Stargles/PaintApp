@@ -7,3 +7,11 @@
 5. Open. Need Debug build, scoped tests (317 static), mutations including replay of owner's arm, and Release bench. Review screenshots at 1080×810. Investigate two new red tests and roll. Update docs with proof. No native pass yet.
 6. Traps. Build under tools/buildlock.sh then tools/simlock.sh -parallel-testing-enabled NO, fresh iPad 9. Use own scripts in E=~/PaintWork/dec19-a5. Review E/mutations.py before apply (20 staged mutations; dry check clean, none applied). Ignore previous tree's script. E/classes, E/run and E/ids.py wrap tests and verify actual IDs by repo script. E/guard.py aborts its own compilation on new swap or pressure.
 7. Next. Wait for root granting native lane. Check disk and memory then bash "$E"/build b2 (one job, generic simulator, Debug only). Separate clearance before simulator or Release. Check usage when available.
+
+Owner stop, Dec 19. Checkpoint 4b15c80c, last source edit b90f9510. No background job and no simulator.
+After clearance from the orchestrator, use E="$HOME/PaintWork/dec19-a5" and the build command in step 7.
+For all related Debug passes, create one fresh disposable iPad 9 with the docs/TESTING.md command,
+saving just its UUID in "$E/udid". Run bash "$E/run" red Scene3DSessionLogicTests Scene3DGizmoLogicTests
+Engine3DPosingLogicTests CanvasTouchOwnerLogicTests first, then bash "$E/run" focused for all 317 after fixes.
+Combine independent mutations, restore committed originals and rebuild before the final drive. No earlier
+evidence was generated on these bytes. Preserve tmp/dec7-a5 and its worktree.
