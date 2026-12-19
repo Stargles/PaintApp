@@ -311,7 +311,13 @@ final class InbetweenWarpLogicTests: XCTestCase {
             defaults.removePersistentDomain(forName: suite)
         }
         try ProjectBackupManager.upgradeDrawingCorrections()
+        // A previous launch failed partway through. The destination already has a marker.
+        let oldData = try JSONSerialization.data(withJSONObject: old)
+        try oldData.write(to: XCTUnwrap(ProjectRecipeMetadata.reader(in: live).urls.first), options: .atomic)
+        try Data().write(to: external.appendingPathComponent(".drawing-corrections-v2"))
         try ProjectLocation.adopt(external)
+        let moved = other.deletingLastPathComponent().appendingPathComponent(live.lastPathComponent)
+        XCTAssertTrue(ProjectBackupManager.validateProject(at: moved), "check the source before copying")
         XCTAssertTrue(ProjectBackupManager.validateProject(at: other), "upgrade before returning control to the gallery")
         try ProjectBackupManager.upgradeDrawingCorrections()
         XCTAssertNotNil(ProjectStore.load(from: other))
@@ -319,8 +325,11 @@ final class InbetweenWarpLogicTests: XCTestCase {
         try fm.copyItem(at: other, to: returning)
         let oldFile = try XCTUnwrap(ProjectRecipeMetadata.reader(in: returning).urls.first)
         try JSONSerialization.data(withJSONObject: old).write(to: oldFile, options: .atomic)
+        try oldData.write(to: sidecar, options: .atomic)
         ProjectLocation.revertToAppFolder()
         XCTAssertNotNil(ProjectStore.load(from: returning))
+        XCTAssertTrue(ProjectBackupManager.validateProject(at: returning.deletingLastPathComponent()
+            .appendingPathComponent(other.lastPathComponent)), "check the chosen source when returning too")
     }
 
     func testFailedFolderReadDoesNotFinishUpgrade() throws {
