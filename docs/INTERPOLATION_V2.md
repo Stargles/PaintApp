@@ -906,5 +906,6 @@ hair edges, the lower lip drawn backwards in the second drawing, and the collar 
 Across the 40–60% handover the test follows both lips, a shared tooth and the far eyelid at
 every percentage point, checking the visible edges including both copies at the seam.
 On Hard Interpolation Test 1, it follows the pupils, brow, nose, jaw, cheek, hair and neck across 101
-slider positions. After a continuous drag the UI test checks the new strand above the
-eyebrow at 46% and ink on the bridge of the nose at the middle.
+slider positions. The UI test checks the new strand on the generated midpoint and
+above the eyebrow on the way down. After a continuous drag it checks the bridge
+of the nose near the middle.

@@ -5,6 +5,25 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Interpolate Timing can miss the first drag on a cold simulator — Dec 19 (TODO 40)
+
+In `InterpolationOwnerKeysUITests.testTimingDragHeadTurn`, before changing the fringe,
+the drawing was visible at 50%. XCUITest dragged the thumb from x455.5 to x261.75 to
+reach 0%. The readout stopped at 45%. The next sweep started at x269.5, far from
+the actual thumb at x436, so the drawing stayed still. A warm repeat on the same
+code showed 125 pictures in two passes. The first gesture stopping short remains
+unexplained. Compare the first drag cold and warm, checking the visible thumb and
+stored value before the sweep. Preserve the existing movement assertion.
+
+## Interpolate Timing can stop short of the middle — Dec 19 (TODO 40)
+
+On the same landscape iPad 9 simulator, asking XCUITest for 50% from 46% left the
+readout at 46% twice. The second attempt moved x433.54 to x455.5 in 44 ms. A slower
+drag from 0% to the centre (x269.5 to x455.5, then held 0.3 s) ended at 44%.
+The turn test now checks the exact midpoint as first generated, before moving Timing.
+Compare the touch positions, displayed value and committed drawing during small and
+large drags. Whether this affects an actual finger remains open.
+
 ## Source test can miss unavailable files when run alone — Dec 19 (static review)
 CanvasGeometryLogicTests.literalOccurrences can count zero matches if source files are unreadable.
 The companion picker check catches a missing tree. All six affected classes passed on the Mac.
