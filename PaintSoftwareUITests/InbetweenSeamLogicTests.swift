@@ -76,19 +76,65 @@ final class InbetweenSeamLogicTests: XCTestCase {
                     let expected = (32..<62).contains(x) ? 0 : opacity
                     if abs(alpha - expected) > 0.01 {
                         XCTFail("At \(step)% on \(size) px ink, x \(x) gave \(alpha) instead of \(expected)")
-                        break
+                        return
                     }
                 }
             }
         }
     }
 
-    /// Inside the wipe (40–60 % of the way) each matched line shows C's texture on one side of a moving
+    func testMatchingPensLeaveBothContoursWholeAtTheMiddle() {
+        let (a, c) = keys()
+        let span = InbetweenSpan(keyA: a, keyC: c)
+        let strokes = InterpolationEvaluator.displayList(span.ink(at: 0.5)).compactMap(\.stroke)
+        XCTAssertEqual(strokes.count, 2)
+        for stroke in strokes {
+            XCTAssertEqual(stroke.opacity, 1)
+            XCTAssertEqual(Inbetween.arcLength(stroke.samples.positions), 200, accuracy: 2)
+        }
+    }
+
+    /// At the same physical end of this moving mark, A starts with almost no pressure
+    /// and C finishes with more pressure. Its tip should fill in without swapping ends.
+    func testPressureFollowsTheTipWhenTheArtistReversesTheStroke() throws {
+        func tapered(_ x: CGFloat, _ y: CGFloat, _ reversed: Bool) -> VectorElement {
+            var s = line(x0: x, y: y)
+            let points = (0...20).map { index -> VectorSample in
+                let f = CGFloat(index) / 20
+                let tip: CGFloat = reversed ? 0.5 : 0.1
+                return VectorSample(x: x + 200 * f, y: y, pressure: tip + (1 - tip) * f, deltaTime: 0.01)
+            }
+            s.samples = StrokeSamples(reversed ? Array(points.reversed()) : points, channels: .captured)
+            return .stroke(s)
+        }
+        let a = [tapered(60, 100, false)], c = [tapered(120, 160, true)]
+        let span = InbetweenSpan(keyA: a, keyC: c)
+        for step in 41..<60 {
+            let t = CGFloat(step) / 100
+            let drawn = InterpolationEvaluator.displayList(span.ink(at: t)).compactMap(\.stroke)
+            guard drawn.count == 1, let samples = drawn.first?.samples, samples.count > 1 else {
+                return XCTFail("Expected one uninterrupted taper at \(step)%")
+            }
+            let first = samples[0], last = samples[samples.count - 1]
+            let (tip, base) = first.x < last.x ? (first, last) : (last, first)
+            XCTAssertEqual(tip.pressure, 0.1 + 0.4 * Inbetween.smooth((t - 0.4) / 0.2), accuracy: 0.001)
+            XCTAssertEqual(base.pressure, 1, accuracy: 0.001)
+            XCTAssertEqual(samples.deltaTimes.dropFirst().reduce(0, +), 0.2, accuracy: 0.001)
+            XCTAssertEqual(first.x < last.x, step <= 50)
+        }
+    }
+
+    /// With different pens each matched line shows C's texture on one side of a moving
     /// seam and A's on the other: the strength changes along a stroke, so the display list carries the
     /// stroke as runs, one of them at partial strength, every run with an id of its own.
     func testTheWipesPerSampleOpacityReachesTheDisplayList() throws {
         let (a, c) = keys()
-        let span = InbetweenSpan(keyA: a, keyC: c)
+        let wider = c.map { element -> VectorElement in
+            var stroke = element.stroke!
+            stroke.size *= 2
+            return .stroke(stroke)
+        }
+        let span = InbetweenSpan(keyA: a, keyC: wider)
         let ink = span.ink(at: 0.5)
         XCTAssertEqual(ink.count, a.count + c.count, "key A's elements then key C's, one entry each")
         let partial = ink.filter { $0.opacity.count > 1 && $0.opacity.contains { $0 > 0.01 && $0 < 0.99 } }

@@ -47,7 +47,7 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
     /// one cel spanning the whole scene, so every `addCel` inside it collides and returns false.
     @discardableResult
     private func threeCels(_ manager: CanvasManager, layerIndex: Int,
-                           aOffset: CGFloat = 0, cOffset: CGFloat = 24) -> [Cel] {
+                           aOffset: CGFloat = 0, cOffset: CGFloat = 24, cWidth: CGFloat = 6) -> [Cel] {
         let size = manager.canvasSize ?? CanvasFixture.canvasSize
         let cels = (0..<3).map { i in
             Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: size),
@@ -57,9 +57,11 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         cels[0].vector?.addStroke(stroke([CGPoint(x: 10 + aOffset, y: 20),
                                           CGPoint(x: 30 + aOffset, y: 20),
                                           CGPoint(x: 30 + aOffset, y: 40)]))
-        cels[2].vector?.addStroke(stroke([CGPoint(x: 10 + cOffset, y: 20),
-                                          CGPoint(x: 30 + cOffset, y: 20),
-                                          CGPoint(x: 30 + cOffset, y: 40)]))
+        var last = stroke([CGPoint(x: 10 + cOffset, y: 20),
+                           CGPoint(x: 30 + cOffset, y: 20),
+                           CGPoint(x: 30 + cOffset, y: 40)])
+        last.size = cWidth
+        cels[2].vector?.addStroke(last)
         return cels
     }
 
@@ -633,25 +635,26 @@ final class InterpolationWorkflowLogicTests: XCTestCase {
         }
     }
 
-    /// **The interior case commits the frame as drawn**: the display list at `t`, every stroke carrying
-    /// its strength as its own opacity — a stroke the wipe crosses (R1) arrives as runs, one of them at
-    /// partial strength — because a display list has no per-sample alpha to put it in.
-    ///
-    /// Pinned because it is the *accepted* loss: if this ever changes, the artist's committed drawing
-    /// changes with it, and that must be a decision rather than a side effect.
+    /// A single pen keeps a continuous stroke. Different pens retain their texture
+    /// handover, whose strength lives on the committed pieces of the stroke.
     func testCommittingAtAnInteriorTCommitsTheDisplayListAsDrawn() throws {
-        let manager = manager()
-        generated(manager, cels: threeCels(manager, layerIndex: 1), t: 0.5)
-        let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
-        let shown = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5,
-                                                                  content: manager.interpolationContentProvider))
-
-        XCTAssertNil(committed(manager))
-
-        let baked = try XCTUnwrap(manager.layers[1].cels[1].vector).elements
-        XCTAssertEqual(baked, shown.displayList, "the cel holds exactly the frame that was shown")
-        XCTAssertTrue(baked.compactMap(\.stroke).contains { $0.opacity > 0.01 && $0.opacity < 0.99 },
-                      "mid-wipe, a strength reaches the element as its opacity, since nothing else can hold it")
+        for width: CGFloat in [6, 12] {
+            let manager = manager()
+            generated(manager, cels: threeCels(manager, layerIndex: 1, cWidth: width), t: 0.5)
+            let recipe = try XCTUnwrap(manager.layers[1].cels[1].interpolation)
+            let shown = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5,
+                                                                      content: manager.interpolationContentProvider))
+            XCTAssertNil(committed(manager))
+            let baked = try XCTUnwrap(manager.layers[1].cels[1].vector).elements
+            XCTAssertEqual(baked, shown.displayList, "the cel holds exactly the frame that was shown")
+            if width == 6 {
+                XCTAssertEqual(baked.count, 1)
+                XCTAssertEqual(baked.first?.stroke?.opacity, 1)
+            } else {
+                XCTAssertTrue(baked.compactMap(\.stroke).contains { $0.opacity > 0.01 && $0.opacity < 0.99 },
+                              "mid-wipe, a strength reaches the element as its opacity")
+            }
+        }
     }
 
     /// An in-between the artist has drawn on is the case that made Commit worth building now: a
