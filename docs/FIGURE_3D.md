@@ -176,8 +176,7 @@ Nothing 3D exists: no mesh, no 3D math, no depth buffer, no `simd` quaternion us
     it. Every pose edit — drag, slider, preset, hands, reset — is one undo step labelled *pose figure*.
 15. **The dots: every joint but the fingers** (21 on the mannequin). Fingers are posed by the hand presets and the
     curl sliders (Q7); 30 more dots on two hands would bury the wrists. A dot that ends no limb or chain aims its own
-    bone at the finger (a clavicle, a hip, a toe); a leaf aims its parent's. A drag selects its joint, so the sliders
-    show what was last touched. The dots are worked out on the `3D view` lane with the picture and land with it
+    bone at the finger (a clavicle, a hip, a toe); a leaf aims its parent's. A drag selects its joint and shows its rings. The dots are worked out on the `3D view` lane with the picture and land with it
     (SCHEDULER rule 10): a dot is never drawn where the figure is not.
 16. **Pins are re-anchored at each drag's start** where each pinned hand or foot then is. A pin on the dragged limb,
     or on a chain that shares a joint with it, follows the finger: otherwise the drag would fight its own pin.
@@ -216,7 +215,7 @@ Nothing 3D exists: no mesh, no 3D math, no depth buffer, no `simd` quaternion us
     turn nearest the last ones (`Camera.oriented`), so they change smoothly over the top. Two fingers turning **roll**
     the free view about the point between them, as Move Canvas turns the canvas (`Scene3DFreeView.navigated`).
 24. **Only Done leaves** (owner Dec 7) among the canvas's own touches: a tap on the paper lets a tapped joint go and
-    nothing else. The other leave triggers (another layer, a drawing tool, Play, the Select panel closed, the app in
+    nothing else. The other leave triggers (another layer, a drawing tool, Play, tapping Move again, the app in
     the background) stay. **No badge**: on the shot, Camera View and Camera to View are greyed out; looking around
     they light and the shot's frame is drawn dashed. **No joint sliders**: a tapped dot names its joint on the bar (Pin
     and the hand presets act on it); the curl sliders stay (they are a hand's shape, not a joint's rotation).
@@ -284,7 +283,7 @@ folder's sources, so it can be lifted into a package with no edits.
 
 A **scene** is a tree of **nodes**. Each node has a local transform and any of these components: a mesh instance
 (mesh + material, optionally skinned), a skeleton, a camera, a light. A 3D layer holds one scene, with one camera
-node, one sun and any number of objects. An **object** is the unit the Select tool picks: a figure, a hand, or
+node, one sun and any number of objects. An **object** is the unit Move picks: a figure, a hand, or
 later an imported model. The scene's numbers are the layer's saved payload (`Layer.scene3D`). Its meshes are not:
 they are content output or asset decodes, built when the engine wakes.
 
@@ -338,14 +337,13 @@ is `handL`. So:
 | engine CPU / GPU work | none | only while a finger moves, a slider moves or a frame's picture is rendered |
 | how many | every 3D layer in the document | **at most one session in the whole app** |
 
-**Entering Live** happens only by selecting a 3D object: the Select panel is open on a 3D layer and the artist taps
-the object (§5.6). It is one R1 job: build the meshes from content (milliseconds, INFERRED), make the Metal
+**Entering Live** happens when the artist taps Move on a visible 3D layer with a figure (§5.8). It is one R1 job to build the meshes from content (milliseconds, INFERRED), make the Metal
 pipelines (the system's shader cache makes repeats cheap), and evaluate the scene at the frame. The picture already
 on screen stays until the first live picture replaces it (SCHEDULER rule 10). Nothing else wakes the session.
 
 **Leaving Live** happens on any of these:
-- the bar's **Done**, or a tap on empty canvas (deselect);
-- closing the Select panel;
+- the bar’s **Done**
+- tapping **Move** again
 - choosing another layer;
 - picking a drawing tool;
 - pressing **Play**;
@@ -399,7 +397,7 @@ What triggers one:
   - an undo or redo that returns to an identity whose picture the manager has since dropped.
 - **The picture is gone from disk**: the bake directory dumped between launches (RENDER.md §2.11; Q13 decides
   whether pictures are kept), a damaged file, or a format-version bump.
-- **The Select tap that starts a session.** It loads the full session, not a one-shot job.
+- **The Move tap that starts a session.** It loads the full session, not a one-shot job.
 
 What does **not** wake the engine: the layer's opacity, blend mode, visibility, order, a folder move, an effect
 above or below it, a mask, scrubbing, playing, onion skin, the eyedropper. Those are the node's business, or reads
@@ -512,9 +510,7 @@ What the artist does (recommended; Q5 and Q6 decide the details). Everything her
   by two-bone IK each frame); out of reach, the pelvis stops at full stretch rather than tearing a leg. The solve
   order is fixed and closed-form — root, spine chain, then each limb against its pin — so it cannot creep the way
   ARAP does (PUPPET_WARP.md §3.3); nothing needs a "settle".
-- **Exact angles (FK).** Tapping a dot selects that joint; the bar shows its Bend / Side / Twist as three sliders
-  (only the free ones), the way the Select bar's band works. This is also how a twist — which a drag cannot express
-  — is set.
+- **Exact angles (FK).** Tap a dot for its rings, one per free axis. Drag a ring to bend, lean or twist.
 - **Pose presets and Reset Pose** on the bar (stand, sit, walk, run, reach; hands: open, fist, relaxed, point,
   grip).
 
@@ -575,14 +571,10 @@ raster layer when the artist wants the pixels.
 
 ### 5.6 Selecting it, its menu, and who owns the touches
 
-- **Selecting.** With the Select panel open and the active layer a 3D layer, a **tap on a figure selects it** (the
-  engine's ray-cast, §5.3); a tap on nothing deselects. The Select panel's loop does nothing on a 3D layer
-  (`selectionOverlayIsCapturing` gains a clause), and the dock shows **the 3D bar** in the Select panel's place —
-  the `editObjectTabs` hand-off, without the loop. Tapping the layer's row while the Select panel is closed does not
-  select a figure: one door, the owner's.
-- **One finger** — a new `CanvasTouchOwner.scene3DView`, with `CanvasTouchChrome.scene3DHandle` (a dot, a ring or the gizmo, §5.8) beside
-  `puppetPinOrPiece`: a touch on a dot poses, anywhere else orbits (Q5). `CanvasTouchOwnerLogicTests`' enumeration
-  gains the new inputs' rows (a 3D object selected × every tool, panel and float).
+- **Selecting.** Move opens the 3D bar. Tap another figure to select it. Tapping empty paper releases
+  the selected joint and keeps the session open. Outside a session Select draws its usual loop.
+- **One finger.** `CanvasTouchChrome.scene3DHandle` owns a joint dot, arrow, ring or centre.
+  `CanvasTouchOwner.scene3DView` owns a drag elsewhere and orbits the view. The idle drawing tool stands down.
 - **Two fingers** — the one real change: `CanvasTouchCore` gains a **navigation target**, the canvas's view or the
   3D free view, chosen from one input (a 3D object is selected). The core's state machine is unchanged (pairs,
   slop, a finger joining or leaving); only where the pair's motion is applied differs. This keeps the core's
@@ -593,45 +585,13 @@ raster layer when the artist wants the pixels.
 
 ### 5.7 What the artist sees
 
-The Add menu:
+In Layers, tap **+ → 3D Layer**. On that layer **Add → Figure** puts a standing figure in the shot.
+Repeat to add another figure beside it. **Move** opens the 3D bar with the selected figure’s name,
+**Move & Rotate**, **Pose**, **Camera View**, **Camera to View** and **Done**.
+The left rail controls the lens, orthographic view and six viewing directions.
 
-```
- ┌───────────────────────────────┐
- │ ▢  Insert Photo               │
- │ ▶  Insert Video (new layer)   │
- │ 🖥  Stream Screen (new layer)  │
- │ 🧍 3D Figure (new layer)       │  ← new: a mannequin standing in the middle,
- │ T  Add Text                   │     the shot framing it head to toe
- │ ▭  Rectangle   ◯ Ellipse  ... │
- └───────────────────────────────┘
-```
-
-A selected figure, looking around (free view ≠ shot), left hand pinned, right elbow selected:
-
-```
- ┌─────────────────────────────── canvas ──────────────────────────────────┐
- │                                              ┌───────────────────────┐   │
- │      ┌ ─ ─ ─ ─ ─ shot frame ─ ─ ─ ─ ─ ┐      │ Looking around —      │   │
- │                 •  head                       │ not the shot          │   │
- │      │      •───┼───•  shoulders        │     └───────────────────────┘   │
- │            ╱    •    ╲                                                   │
- │      │   ◉      │  chest  ●  ← right elbow (selected)                    │
- │        left hand│        ╲                                               │
- │      │ (pinned) •  pelvis  •  right hand                                 │
- │                ╱ ╲                                                       │
- │      │        •   •  knees                  │                            │
- │               │   │                                                      │
- │      └ ─ ─ ─ ─•─ ─•─ feet ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘                            │
- │  ┌──────────────────────────── 3D bar (BottomDock, 760 pt) ─────────────┐│
- │  │ Figure 1 ▾  [◎ Camera View] [⤓ Camera to View]   Lens ──●──── 50 mm   ││
- │  │ [Pose ▾] [Reset Pose] [Pin]   Style [Toon + line ▾]  Grid ▢    Done   ││
- │  │ Right elbow   Bend ─────●── 72°           Twist ──●──── −10°          ││
- │  └───────────────────────────────────────────────────────────────────────┘│
- └──────────────────────────────────────────────────────────────────────────┘
-```
-
-The bar must lay out at the owner's 1080×810 pt landscape (`BottomDock.minimumWidth` 360 is the floor; the Select
-panel already lives at this width).
+**Mirror** works in both modes. **Pose** adds the pose and hand presets, **Reset Pose** and **Pin**.
+Select a hand to adjust finger curls. Once the figure is animated, the bar also offers **On 1s / 2s / 3s**.
 
 ### 5.8 Several objects, and the Move tool's two modes (A5c, owner Dec 7) — the design
 
@@ -646,7 +606,7 @@ The owner's words are §0's Dec 7 block. What the code already has, and so what 
 - **Adding a second object** is ruling 27 (the Add-menu ask): Figure in the Add menu while a 3D layer is active
   appends one more figure to its `figures` (`fig2`, standing beside the others, the shot unchanged), one undo step;
   "3D Layer" in the new-layer types makes an empty one. An empty 3D layer (no figure yet) must draw nothing, record,
-  save and open; the session on it has no object selected until one is added.
+  save and open. Move waits until Add → Figure.
 
 What A5c builds:
 1. **The door is the Move tool** (owner: *"the 3D session hangs off the Move tool"*). The Move panel opened on a 3D
@@ -847,7 +807,7 @@ Steps: E = engine, C = content, A = app, H = hand.
 | **A3** | Posing: joint dots, drag (IK) with pins, joint sliders (FK), pose presets, Reset Pose; one undo step per drag | fast tier; cold-start XCUITest (drag a hand dot 200 pt: the hand moved on screen and the shoulder did not; pin a foot and drag the hips: the foot stayed; one undo); `CanvasTouchOwnerLogicTests` dot rows; playcheck; timed sweep | ~1,000; Opus medium | **built on `tmp/dec7-a3`**: `Engine3D/Core/Posing.swift` (what each dot's drag does — `Posing.action` — and `Posing.Drag`, the drag solved from where it began with its pins re-solved after), `Models/Scene3DPosing.swift` (the figure's pose as angles, sliders clamped by `Rig.setting`, presets, curls, Reset), `CanvasManager+Scene3DPose.swift` (dots, pins, the drag as `HeldScene3D.Gesture.pose`, sliders, one *pose figure* step each), the lane solving and drawing each move and landing the dots with the picture, `CanvasTouchOwner.scene3DJointDot` (`.jointDot` chrome), the bar's Pose / Hands / Reset Pose / Pin row, the joint's sliders and the five curls; `canvas.host`'s label carries `s3dots:`. Rulings §2.14–17. Logic tests: `Engine3DPosingLogicTests` 7, `Scene3DPoseLogicTests` 8, `CanvasTouchOwnerLogicTests` +1 (7,280 rows, 561 reachable a pair); thirteen mutations, every new test red under one. Cold-start `Scene3DPoseUITests` green: a hand dot dragged 200 pt moves the hand and not the shoulder, a pinned foot stays while the hips go down, each Undo restores one drag; screenshot `~/PaintWork/dec7-a3-evidence/A3-posed-figure-1080x810.png`. Gate run (36 classes, one simlock run, 80→56 % idle): 333/333 executed = static, 332 green; the red, `Scene3DSessionUITests`, flakes the same way on base (0.0 after Done, 1 in 2 on both). **3 s pose drag on the iPad 9** (`Scene3DOrbitBench.testAThreeSecondPoseDrag`, both feet pinned, the right hand dragged at 120 Hz, `PAINTAPP_BENCH=1`, fresh process, MEASURED Dec 7): Release — main spans max 0.25 ms, move calls ≤ 0.18 ms, begin 1.68 ms, end 1.45 ms, ~114 pictures/s, 5 stale dropped, late answers 0, one undo step; Debug — max 0.60 ms, ~18 pictures/s, 266 stale dropped. **Not yet done:** `tools/playcheck.sh`, the timed sweep |
 | **A4** | Animation: `tracks` + the app's `ChannelSource`; `KeyframeControl.write` routing per channel; the `keyframeFrames(of:)` arm; crop to blocks; graph-band groups from roles; step; leaving Live renders every changed identity (§4.4) | fast tier: Add Keys → drag → only changed channels key; seeding on two primed frames; crop on shortening the bar; an in-between never leaves a limit box over a random sweep; a 24-frame animation on twos leaves 12 pictures; cold-start XCUITest (prime 1 and 12, pose at 12, scrub to 6 → in between, measured on screen); FrameBaker structural-stamp tests; playcheck; timed sweep | ~900; Opus medium | **built on `tmp/dec7-a4`**: `Scene3DLayer.tracks` / `.baselines` (keyed by `ChannelID.rawValue`, absolute frames) and `Models/Scene3DTracks.swift` (the app's `ChannelSource`; `resolved(atFrame:)` — the scene at a frame, curves evaluated and dropped, which is what a frame's request and the session read, so holds and twos name one picture; the layer's channel read/write by the engine's addresses; one step for the layer), `CanvasManager+Scene3DKeys.swift` (`writeScene3D`, the one funnel every Pose, preset and Camera to View edit goes through, routing each changed channel through `KeyframeControl.write`; `setScene3DStep`; crop to blocks; the graph band's rows and groups, `Scene3DChannelGroup`); `KeyframeState` carries the 3D curves (keyed frames, Add Keys' baselines, Clear Keys, undo); the bar's *On 1s / 2s / 3s*; the playhead re-renders the live picture. Rulings §2.18–21. Logic tests `Scene3DKeyLogicTests` 11 + `FrameBakerLogicTests` 1, every one red under one of eleven mutations. Cold-start `Scene3DAnimationUITests` green in 6 isolated runs, red once in the 4-clone gate (no figure after Add: BUGS.md's blank 3D layer) (prime 1 and 12, drag the head at 12: frame 1 holds, frame 6 lies between, measured off `s3dots:`; after Done the paper draws frames 1, 12, 4, 6, three of them distinct; screenshots at 1080×810). Gate run (60 classes incl. `SceneRecordingLogicTests`, 4 clones, 40 % idle): 767/767 executed = static, 759 green; the 8 reds re-run alone: 7 green, `SelectionAndMoveUITests.testMoveWithNoSelectionLiftsWholeLayerAndCommits` red alone and red 1 in 2 on origin/main (not A4). Scrub and play (`Scene3DOrbitBench.testScrubbingAndPlayingAnAnimatedFigure`, 48 frames on ones, every frame a new picture) **on the iPad 9, Release, fresh process (MEASURED Dec 7, `tools/ipad-test.sh`, the owner's app 1.0.43 (3477) before and after)**: scrubbing, 208 frames, every recipe mint ≤ 3.06 ms including the first, main spans max 1.93 ms, none over 4 ms; playing, 71 frames, mints ≤ 0.42 ms, spans max 0.42 ms; no scene posed on main. The first scrub's mint was 9.98 ms cold before the fix — probes split it into the walk's first use in the process (7.9 ms, which the editor's open composite pays, so the bench now mints that first), the picture table's lazy construction deleting the last launch's folder on main (2.2 ms; now a fresh folder per table, earlier ones swept off main: `Scene3DPictures.folder(in:)`) and the animated scene's types' first use (curves, request, numbers, the table's index; warmed off main in `warmRuntime`, `warmAnimatedMint`). Pins in `Scene3DLayerLogicTests`, each red under its mutation. **Not yet done:** playcheck, the timed sweep |
 | **H3** | Hand from a photo: `VisionHandPoseSource`, the Add menu row "3D Hand from Photo", the photo picker, the fit, placing the hand (Q12) | fast tier; Vision on two fixture photos in the logic tier (fitted angles within 15° of hand-measured ones); cold-start XCUITest with a fixture photo; playcheck | ~600; Sonnet high | **after A2 and H2** |
-| **A5** — the owner's Dec 7 asks (§0), three merges | **A5a** the fixes and cuts: the arm jank (§2 ruling 22), only Done leaves, no badge (Camera View greyed on the shot), no joint sliders, the CAD orbit and the two-finger roll (rulings 23–24). **A5b** the dolly-zoom control, orthographic and the six cardinal views, the camera gizmo. **A5c** several objects in one layer, the session on the Move tool with Move and Rotate (a gizmo) and Pose, Mirror, the saved format's one-shot repair | logic tests mutation-checked; a cold-start XCUITest per interaction; no main span over 4 ms during orbit, roll, gizmo or pose drags (simulator, Release); the Debug gate of the touched classes | ~2,500; Opus | **A5a built on `tmp/dec7-a5`**: `Rig.aim`'s swivel walks from the least turn only while the box is left by less (ruling 22; his drag replayed); `Scene3DFreeView.orbited` turns about the screen's axes and `Camera.oriented` reads the numbers back nearest the last; `Scene3DFreeView.navigated` rolls about the fingers (`CanvasTouchCore`'s turn, the centroid in canvas points); `scene3DTapped` never leaves; the badge, `setScene3DJointAngle`, `Scene3DFigure.setting` and the joint row are gone; the label carries `s3view:` (the free view). **A5b built**: the left rail (`Scene3DRail`: the dolly-zoom control, ∞, the six cardinal views), `Scene3DFreeView.dollyZoomed`/`looking(_:from:)`/`togglingOrthographic`/`cameraGizmo`, the gizmo drawn on the layer host. **Gate fixes**: the swivel walk only while a drag steps short (ruling 22); A4's step `Menu` is a `CanvasMenu`. |
+| **A5** — the owner's Dec 7 asks (§0), three merges | **A5a** the fixes and cuts: the arm jank (§2 ruling 22), only Done leaves, no badge (Camera View greyed on the shot), no joint sliders, the CAD orbit and the two-finger roll (rulings 23–24). **A5b** the dolly-zoom control, orthographic and the six cardinal views, the camera gizmo. **A5c** several objects in one layer, the session on the Move tool with Move and Rotate (a gizmo) and Pose, Mirror using existing figure storage | logic tests mutation-checked; a cold-start XCUITest per interaction; no main span over 4 ms during orbit, roll, gizmo or pose drags (simulator, Release); the Debug gate of the touched classes | ~2,500; Opus | **A5a built on `tmp/dec7-a5`**: `Rig.aim`'s swivel walks from the least turn only while the box is left by less (ruling 22; his drag replayed); `Scene3DFreeView.orbited` turns about the screen's axes and `Camera.oriented` reads the numbers back nearest the last; `Scene3DFreeView.navigated` rolls about the fingers (`CanvasTouchCore`'s turn, the centroid in canvas points); `scene3DTapped` never leaves; the badge, `setScene3DJointAngle`, `Scene3DFigure.setting` and the joint row are gone; the label carries `s3view:` (the free view). **A5b built**: the left rail (`Scene3DRail`: the dolly-zoom control, ∞, the six cardinal views), `Scene3DFreeView.dollyZoomed`/`looking(_:from:)`/`togglingOrthographic`/`cameraGizmo`, the gizmo drawn on the layer host. **Gate fixes**: the swivel walk only while a drag steps short (ruling 22); A4's step menu uses main's dedicated `CanvasMenu`. **A5c** Move, Pose, on-object arrows and rings, Mirror and multiple figures share the existing saved scene (§5.8). |
 | **A7** | Convert to Drawings (Q11; was "Rasterize", the old A5) | fast tier; one undo step; holds stay one cel; byte-equal to the picture table | ~400; Sonnet | **after A5** |
 | **A6** | Gates: a `PlaycheckGateUITests` assertion (a 3D layer plays, a pose drag lands, one undo, the session released); the device bench when the iPad is already connected; PERFORMANCE.md entries | as stated | ~300; Sonnet low | last |
 
