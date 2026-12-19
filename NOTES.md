@@ -1,19 +1,18 @@
 # TODO 40 · live drawing in-betweens · Dec 19
 
-1. Goal. Liquify and Puppet Warp buttons in Interpolate, one small saved correction on a live drawing
-   in-between. Preserve Timing, Paths, unrelated ink, other drawings and graph editor workflows.
-2. State. tmp/dec19-warp rebased on fa0d823c. First test committed. Red build in progress under
-   ~/PaintWork/dec19-warp/run red InbetweenWarpLogicTests, own disposable UDID in that folder's id.
-   Root owns native lane scheduling, TODO.md and HANDOFF.md. Two compile jobs. No device or merge.
-3. Owner chose A/A. Correct only identifiable source ink. Show corrected mouth following the face
-   and new unrelated ink through old position unaffected, with images. Build through existing warp.
-4. Dead ends. LocalEdit adds ink or erases, cannot bend a drawing. Display list splits lines and
-   changes IDs during handover, so warp the uncut lines before the display list is made.
-5. Plan. Store compressed adjustments by source and line. Reuse evaluator and VectorWarp. Capture
-   work off-main for brush lift and Puppet. Same identity on derived images and bake/cel fingerprints.
-   Validate/migrate previous recipe sidecars in Projects, Trash and Backups before recovery.
-6. Gotchas. Held Liquify blocks beginCanvasEdit while landing. Dedicate an undo step that writes
-   the recipe alone by cel ID. Puppet lands through commitVectorFloatIfNeeded even without a float.
-   Do not change the unrelated Move paths.
-7. Next. Save original package from red run, verify both tools red, yield lane back to root during
-   coding. Focused mutation, logic and UI evidence. Delete NOTES before merge.
+1. Goal. Liquify and Puppet Warp on one live drawing in-between, leaving Timing, Paths, adjacent
+   drawings and graph editor rules alone. Root owns TODO, HANDOFF, release and the native lane.
+2. State. tmp/dec19-warp rebased on fa0d823c. Tests before product red both refused. Real old package
+   ~/PaintWork/dec19-warp/before.paintproj reopened. First implementation compiled; first.xcresult
+   in progress with InbetweenWarpLogicTests and InbetweenWarpUITests. Own disposable simulator in id.
+   Script: ~/PaintWork/dec19-warp/run <unique-name> <class names>. Serial, two jobs, no device or merge.
+3. Owner chose A/A. Small saved correction on this drawing alone. Move identifiable lines through
+   handover and redraw. Abstain if ambiguous. Show corrected mouth and untouched new mark at old spot.
+4. Dead ends. LocalEdit adds ink or erases. Display list after the wipe splits and changes IDs.
+5. Design. DrawingCorrection stores displacement knots by source and line, before the wipe. Missing
+   curves need a distinctive shape and a unique match. Frame acts on one span, no whole-slide cache.
+   Engine remains VectorWarp over LiquifyField and PuppetWarpWork. Both save a correction on their lane.
+6. Gotchas. Empty Puppet window at start, geometry version 2 requires one-shot repair before deploy.
+   Use ~/PaintWork/dec19-warp/changes.py for repair and previous package/redraw tests.
+7. Next. Inspect first results. Repair, migration evidence, visual proof and gate classes. Mutate after
+   commit. Check full UI helper scripts and test inventory. Delete NOTES before merge.
