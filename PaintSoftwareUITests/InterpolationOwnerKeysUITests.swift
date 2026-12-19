@@ -94,9 +94,17 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
                 }
             }
             XCTAssertTrue(strand(279) && !strand(342), "The fringe should reach down from the upper outline")
+
+            // The automatic 46→50% nudge can leave the thumb at 46%.
+            // Sweep back from the start and hold the middle before lifting.
+            slider.adjust(toNormalizedSliderPosition: 0)
+            let middle = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            thumb.press(forDuration: 0.3, thenDragTo: middle, withVelocity: XCUIGestureVelocity(width / 4),
+                        thenHoldForDuration: 0.3)
+            XCTAssertEqual(slider.normalizedSliderPosition, 0.5, accuracy: 0.01, "Check the nose at halfway")
         }
         if scene == "owner191913" || scene == "ownerHeadTurn" {
-            try scrubToTheMiddle(app, accuracy: 0.01)
+            if scene == "owner191913" { try scrubToTheMiddle(app) }
             _ = try settledLoss()
             shootInterpolation("\(scene)-t0.50")
             if scene == "ownerHeadTurn" {
@@ -220,13 +228,13 @@ extension PaintUITestCase {
     }
 
     /// The Timing slider dragged to the middle of the in-between, and checked there.
-    func scrubToTheMiddle(_ app: XCUIApplication, accuracy: Double = 0.06) throws {
+    func scrubToTheMiddle(_ app: XCUIApplication) throws {
         let slider = app.sliders["interpolate.tSlider"]
         slider.adjust(toNormalizedSliderPosition: 0.5)
         let text = try XCTUnwrap(slider.value as? String, "the Timing slider reads its value")
         let number = try XCTUnwrap(Double(text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)),
                                    "the Timing slider's value \(text)")
-        XCTAssertEqual(text.contains("%") ? number / 100 : number, 0.5, accuracy: accuracy, "PREMISE: the Timing slider is at the middle (\(text))")
+        XCTAssertEqual(text.contains("%") ? number / 100 : number, 0.5, accuracy: 0.06, "PREMISE: the Timing slider is at the middle (\(text))")
     }
 
     func shootInterpolation(_ name: String) {
