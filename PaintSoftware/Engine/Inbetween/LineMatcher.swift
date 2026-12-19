@@ -123,6 +123,7 @@ extension Inbetween {
         struct Scorer {
             let la: [InkLine], lc: [InkLine], prior: Prior, diag: CGFloat
             private let meetsA: Junctions, meetsC: Junctions
+            private let straightA: [Bool], straightC: [Bool]
             /// Each line's centreline box (A, C) and where the prior can take A's (nil: anywhere).
             private let boxA: [Box], boxC: [Box], reachA: [Box?]
             private var scored: [Int: [LinePair]] = [:]
@@ -130,6 +131,18 @@ extension Inbetween {
             init(_ la: [InkLine], _ lc: [InkLine], prior: Prior, diag: CGFloat) {
                 self.la = la; self.lc = lc; self.prior = prior; self.diag = diag
                 meetsA = Junctions(la); meetsC = Junctions(lc)
+                // A line that follows its chord to within one footprint cell has no reliable
+                // bend. On short marks the scale-free fit magnifies sub-cell pen wobble until
+                // it outweighs the layout. Compare these by placement, length and turn alone.
+                func straight(_ line: InkLine) -> Bool {
+                    guard !line.closed, let a = line.curve.first, let b = line.curve.last else { return false }
+                    let steps = CGFloat(max(1, line.curve.count - 1))
+                    return line.curve.indices.allSatisfy { i in
+                        let chord = Inbetween.lerp(a, b, CGFloat(i) / steps)
+                        return Inbetween.dist(line.curve[i], chord) <= line.footprint.cell
+                    }
+                }
+                straightA = la.map(straight); straightC = lc.map(straight)
                 // Grown past any rounding of the arithmetic that places a sample in them.
                 func grown(_ b: Box) -> Box {
                     b.outset(1e-6 + 1e-9 * max(abs(b.minX), abs(b.maxX), abs(b.minY), abs(b.maxY)))
@@ -187,7 +200,7 @@ extension Inbetween {
                     // Position itself is read only in the rigidly aligned frame (R8): a part that
                     // stayed put was aligned where it is, and the page's nearest ink is not a match.
                     raw /= CGFloat(m) * diag
-                    let shp = shapeCost(pa, pc)
+                    let shp = straightA[i] && straightC[j] ? 0 : shapeCost(pa, pc)
                     let pos = posPrior
                     let lA = A.length * abs(a1 - a0), lC = C.length * abs(c1 - c0)
                     let len = abs(log(max(lA, 1) / max(lC, 1)))
