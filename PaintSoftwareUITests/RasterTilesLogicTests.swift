@@ -240,6 +240,38 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertEqual(try bytes(version), original, "the picture assembles back byte for byte")
     }
 
+    /// The stroke that needs more room must fail before it changes the drawing. Older tiles remain
+    /// readable. When the disk has space again, the pending spill and the same stroke can both finish.
+    func testAFullDiskKeepsUndoAndRefusesTheNextStrokeBeforeDrawing() throws {
+        struct FixedDisk: DiskSpace {
+            let free: Int
+            func freeBytes(at url: URL) -> Int? { free }
+        }
+        let disk = BakeDiskLimit.disk
+        defer { BakeDiskLimit.disk = disk }
+        BakeDiskLimit.disk = FixedDisk(free: 0)
+        let (residency, _) = owner()
+        let raster = try cel(512, 512, spot: CGRect(x: 5, y: 5, width: 10, height: 10), using: residency)
+        let original = try bytes(raster.snapshot())
+        let first = try paint(raster, CGRect(x: 32, y: 32, width: 8, height: 8))
+        let held = try XCTUnwrap(first.before[0])
+        _ = held.spill()
+        XCTAssertEqual(residency.tileStore.diskBytes, 0)
+        let afterFirst = try bytes(raster.snapshot())
+        let rect = CGRect(x: 80, y: 80, width: 10, height: 10)
+        XCTAssertThrowsError(try paint(raster, rect)) { error in
+            XCTAssertEqual(error as? RasterResidency.Failure, .checkpointFailed)
+        }
+        XCTAssertEqual(try bytes(raster.snapshot()), afterFirst, "refusing the second stroke left the first intact")
+        let undo = try raster.version(replacing: first.cells, with: first.before).get()
+        XCTAssertEqual(try bytes(undo), original, "the old pixels are still available for Undo")
+        BakeDiskLimit.disk = FixedDisk(free: 100 << 30)
+        _ = held.spill()
+        XCTAssertGreaterThan(residency.tileStore.diskBytes, 0)
+        _ = try paint(raster, rect)
+        XCTAssertNotEqual(try bytes(raster.snapshot()), afterFirst)
+    }
+
     func testTilesWrittenToDiskComeBackForUndo() throws {
         // A budget of two tiles: the undo step's tiles are written out as they are stored.
         let (residency, budget) = owner(tileBudget: 2 * 256 * 256 * 4)

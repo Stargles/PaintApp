@@ -168,7 +168,7 @@ final class TileStoreLogicTests: XCTestCase {
         XCTAssertEqual(files.writes, 1)
     }
 
-    func testARebuildableTileThatDoesNotFitTheDiskIsDroppedAndTheArtistsIsWrittenAnyway() {
+    func testTheDiskLimitDropsARebuildableTileAndKeepsTheArtistsPixelsInMemory() {
         let (store, _, files) = make(budget: 1 << 20, diskLimit: 1500)
         store.put(tile(1), for: key(0), origin: .rebuildable(ms: 400))
         store.put(tile(2), for: key(1), origin: .rebuildable(ms: 400))
@@ -176,9 +176,10 @@ final class TileStoreLogicTests: XCTestCase {
         for column in 0..<3 { store.setNextUse(.unlikely, for: key(column)) }
         XCTAssertEqual(store.state(of: key(0)), .onDisk)
         XCTAssertNil(store.state(of: key(1)), "past the limit, a tile that can be made again is not kept")
-        XCTAssertEqual(store.state(of: key(2)), .onDisk, "but the artist's pixels are never refused")
-        XCTAssertEqual(store.counters.overLimitWrites, 1)
-        XCTAssertEqual(files.fileCount, 2)
+        XCTAssertEqual(store.state(of: key(2)), .resident(alsoOnDisk: false), "the last copy must remain readable")
+        XCTAssertEqual(pixels(store.tile(for: key(2))), tile(3))
+        XCTAssertEqual(files.fileCount, 1)
+        XCTAssertLessThanOrEqual(files.totalBytes, 1500)
     }
 
     // MARK: - Corrupt files
