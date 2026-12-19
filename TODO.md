@@ -61,10 +61,10 @@ build and the pre-scheduler base, pictures compared).
   fix, another test, fix etc. Its wasting a ton of time and effort … its going to go like this endlessly and keep on adding
   bloat to the program."* This ship's three full UI runs (3.6 h each) went red 7 → 5 → 2, almost all on timing asserts
   measured on a loaded Mac (Undo ≤ 1.0 s, orbit drops, stream colour) or test-harness bugs; the app diff was 117 lines,
-  the test diff 740. **Next** is the gate rule. Run the full UI suite once per ship. Verify a fix by rerunning the
-  failing class and the classes covering changed files. Follow with step 6, one launch per UI class (INFERRED −1.4 h
-  serial), and step 9, removing only mutation-proven
-  duplicate UI tests (the bloat). Done when a ship's simulator pass is under an hour and a red costs minutes, not hours.
+  the test diff 740. **Next** is step 6, sharing a launch within a UI class where safe while keeping cold starts
+  (INFERRED saving of 1.4 h serial), then step 9, removing only mutation-proven duplicate UI tests.
+  Verify the split and focused rerun on a real ship. The target is under an hour for the simulator pass
+  and minutes per fix.
   **Also (Dec 11, iPad):** the sweep's baseline (5e5bf15a, ~/PaintWork/PaintApp-dec7-tools-b5e5) fails HideScene and
   ToolLatency on the iPad every run: its own banner says it ran out of memory drawing the test scene. And each failed iPad
   run turned UI automation off: 12:52 am first prompt, three runs on one fingerprint, then a prompt right after each failed
