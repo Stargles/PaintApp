@@ -80,7 +80,7 @@ held" step.
 - **The 3D spill-folder sweep can delete a still-live table's folder** (`Scene3DPictures.folder(in:)` removes every other
   entry under `bakes/<project>/scene3D/`): reopening a document while the earlier manager's table still spills or reads
   off main loses its tiles; the frame's composite fails until the next 3D picture lands. 3D layers only.
-- **Every 3D picture landing re-queues every failed frame** (`FrameBaker.retryFailedFrames`, observer `object: nil`):
+- **Every 3D picture landing re-queues every failed frame** (`FrameBaker.retryFailedFrames`, all documents receive the notification):
   a frame that fails for a non-3D reason is re-baked, and fails again, once per 3D picture that lands (one per frame in
   playback of an animated 3D layer) — bounded, not a spin. Next: retry only frames that read a 3D leaf.
 
@@ -159,13 +159,14 @@ never reused an address. `MemoryBudgetLogicTests` now places a released canvas's
 address in the test bundle. Removing the owner check leaves the live memo after background eviction.
 Omitting the collision fails the setup assertion. Both mutations verified in Debug.
 
-## Fast tier: `Scene3DLayerLogicTests.testAnAnswerNeverWaitsOnTheBakesParkedRender` red in the serial run, green alone — December8
-MEASURED: red (answer `timedOut` after 20 s, Scene3DLayerLogicTests.swift:360) in batch 6's Debug and Release fast tiers
-and on main's code (d2d58930: the fast-tier classes up to this one, Release); the class alone at the batch tip is 17/17
-green, and so is it beside every logic class batch 6 changed. A leak from an earlier class (a parked or outranked job, a
-shared picture table) — pre-existing, not batch 6's. Next: bisect the preceding classes (alphabetical order) on main.
-Dec 9 (02673d13, own iPad 9 simulator): red again in both serial fast tiers, Debug and Release; green alone and in the
-parallel full suite. A known red for the ship gate's (e) until the leak is found.
+## The live 3D render waited for the main thread — fixed Dec 19
+The serial Debug and Release failures started when an earlier test left a picture listener registered.
+An observer on `OperationQueue.main` made the render wait for main to handle its notification while
+main waited for the answer. Keeping a document's listener active in
+`Scene3DLayerLogicTests.testAnAnswerNeverWaitsOnTheBakesParkedRender` reproduced the same 20 s
+timeout alone. `FrameBaker` now schedules the retry asynchronously and cancels the subscription
+on close or release. In Debug, making the answer wait for the bake again reduced two renders to one.
+Disabling the retry left both frames that needed the picture unavailable. Both checks passed after restoration.
 
 ## FirstFiveMinutesUITests: one Undo tap lost or late, the rest of the run reads odd — December8 (flake, not reproduced)
 Batch 6 Debug run 1: `eraser-cut-undo` never showed the stroke back in 30 s, and the next Undo (`pen-undo-again`) brought
