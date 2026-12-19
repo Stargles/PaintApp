@@ -223,6 +223,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    of an edit on Reproject, and adoption of an old library after an upgrade. Check that unrelated ink
    stays still, reopening and Reproject retain the correction, and a damaged Trash project or an
    unreadable folder cannot silently skip the repair or make fresh whole-library backups every launch.
+   When the slider reaches one end, a bend to visible black ink must leave an unrelated hidden
+   colour from the other drawing alone, even when both cross the same location.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
