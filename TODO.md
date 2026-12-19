@@ -235,6 +235,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    animator sees, not ink percentages: a fresh worker judges the engine against his two scenes by eye (mouth, hair), decides
    heavy fix vs new approach (INTERPOLATION_V2 §12 rulings bind), and sends him rendered A/B images before merging. 091c69c0
    is not merged.
+   **Owner, Dec 19.** Prioritize clean vector in-betweens on the real examples, especially the mouth and wobbly
+   lines. Compare mathematical approaches, no neural networks. Check the existing examples and the motion through
+   the middle, show the drawings before merging, and measure generation (ideally a few seconds at most) separately
+   from scrubbing (close to real time with useful feedback). Keep changes lean and serialize heavy Mac work.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
