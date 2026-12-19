@@ -243,6 +243,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    lines. Compare mathematical approaches, no neural networks. Check the existing examples and the motion through
    the middle, show the drawings before merging, and measure generation (ideally a few seconds at most) separately
    from scrubbing (close to real time with useful feedback). Keep changes lean and serialize heavy Mac work.
+   **Owner follow-up, Dec 19.** Give the difficult face turn (Hard Interpolation Test 1) the same visual
+   review and effort. Check the near eye, both sides of the turn and the movement of the jaw.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
