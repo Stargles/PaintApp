@@ -41,7 +41,6 @@ Freeform/Uniform/Distort before entering Puppet keep their own steps. Nothing in
 - On a drawing in-between use Puppet Warp beside Timing. It opens the same pin tool directly.
   Done saves one correction on that drawing and leaves Timing live. The graph editor’s tweened
   frames keep their own restrictions. See [INTERPOLATION_V2 §4.3](INTERPOLATION_V2.md).
-  the owner says otherwise (follows from his Liquify answer — confirm when P4 starts).
 
 ## 2. What exists to reuse
 

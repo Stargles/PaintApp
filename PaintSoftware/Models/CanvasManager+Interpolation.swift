@@ -404,8 +404,11 @@ extension CanvasManager {
         }
         // Reproject can be run again to pick up changed references. Its subject and local ink
         // are still the artist's drawing, including its Timing and point corrections.
-        var recipe = layers[layerIndex].cels[celIndex].interpolation ?? InterpolationRecipe(t: 0.5, mode: mode)
-        recipe.references = interpolationKeyframes
+        var recipe = InterpolationRecipe(references: interpolationKeyframes, t: 0.5, mode: mode)
+        if let previous = layers[layerIndex].cels[celIndex].interpolation, previous.mode == mode {
+            recipe = previous
+            recipe.references = interpolationKeyframes
+        }
         withInterpolationUndo(label: mode == .reproject ? .reproject : .interpolate) {
             layers[layerIndex].cels[celIndex].interpolation = recipe
         }
