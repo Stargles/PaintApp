@@ -221,15 +221,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    when a key drawing changes, as local edits do (step 5). Asked Dec 19. Saving a correction on one
    live in-between needs a ruling on storing it and on what should happen to new ink in the same spot.
    Until answered leave the project format alone.
-   **Drawing polish, Dec 19.** The comparisons still show a brief overlap or jump in redrawn details
-   near the middle, especially teeth, hair and lashes. Check the full motion in the two profiles and
-   the turn. Improve the transition if a reproducible defect can be fixed without losing intentional
-   detail, clean outlines, fast scrubbing or the existing safeguards. Show the comparison.
    **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. Capture the whole
    document at the start plus each edit. Verify the reconstructed scene stroke for stroke against the original.
-   **Next iPad check.** Try Timing on both profile drawings and the difficult face turn. Verify near-real-time
-   feedback and generation within a few seconds. Check the hair and the newly drawn teeth at 51–55%, where
-   some outlines still overlap briefly. Keep the Dec 9 scenes and the Dec 19 comparison strips for that check.
+   **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
+   feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
+   teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
+   scenes and Dec 19 comparison strips until the artist has checked them.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and

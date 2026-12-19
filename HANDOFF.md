@@ -32,10 +32,12 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   each, five skipped and the same two known failures each. Only the Release allocator premise failed in
   isolation. Release Playcheck 2/2 including HSV. Five focused Release UI checks passed. No device run.
   See ~/PaintWork/dec19-{v5,path,onion,batch2}. Preserve the Dec 9 base comparison graft.
-- **Running now.** tmp/dec19-transition owns the single native lane for the remaining middle poses of
-  TODO 40. Then verify the manual recorder on tmp/dec19-recorder. See each NOTES.md. Liquify and Puppet
-  await two owner answers on storing corrections (tmp/dec19-warp, notes only). Then slim simulators,
-  further test overhaul, 3D A5, F6, reorder and memory rows 3–4. TODO.md holds the full list.
+- **Next batch.** tmp/dec19-transition (9dfd7499) aligns the common outlines and brings new detail
+  in gradually. Focused Debug 169/169 including the real drawings. Keep ~/PaintWork/dec19-transition
+  (final/, *-fade.png and fade-owner*.json). tmp/dec19-recorder has the native lane for the manual
+  recorder. Then tmp/dec19-slim measures disposable simulator overhead. Read the worker NOTES.md files.
+  Liquify and Puppet await two owner answers on storing corrections (tmp/dec19-warp, notes only).
+  Then further test overhaul, 3D A5, F6, reorder and memory rows 3–4. TODO.md holds the full list.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
   arm tools/orchestrator/alert-wait.sh. Watch CPU idle and swap. Read docs/TESTING.md before any tests
   and docs/DEVICE.md before device work. Tell the owner once on a Touch ID lapse, continue other work.
