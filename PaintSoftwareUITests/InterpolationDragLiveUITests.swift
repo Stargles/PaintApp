@@ -69,16 +69,17 @@ final class InterpolationDragLiveUITests: PaintUITestCase {
             return count
         }
         shootInterpolation("arm-halfway")
-        // The upper arm is one stroke in both drawings. Scan each column across the
-        // inside edge up to the bend. At 50% the wipe used to expose white paper here.
+        // The two soft ends can just touch and still leave a bright notch.
+        // Compare the thinnest column of the inside edge with its usual width.
         let pixel = try pixelProbe(canvas)
-        let blank = (540...850).filter { column in
-            !(145...205).contains { y in
-                let p = onHost(paper, CGFloat(column) / (2 * size.width), CGFloat(y) / size.height)
+        let widths = (540...850).map { column in
+            (290...410).count { row in
+                let p = onHost(paper, CGFloat(column) / (2 * size.width), CGFloat(row) / (2 * size.height))
                 return isInk(pixel(p.dx, p.dy))
             }
-        }
-        XCTAssertTrue(blank.isEmpty, "Breaks along the inside of the arm at half-pixel columns \(blank)")
+        }.sorted()
+        XCTAssertGreaterThan(widths[0], widths[widths.count / 2] * 2 / 3,
+                             "The inside edge narrows from \(widths[widths.count / 2]) to \(widths[0])")
         XCTAssertEqual(fingers, 3, "Three distinct fingers should be visible during the turn")
     }
 
