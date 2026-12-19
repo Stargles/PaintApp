@@ -240,6 +240,55 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertEqual(try bytes(version), original, "the picture assembles back byte for byte")
     }
 
+    /// The display holds the current picture until its replacement is ready. Background tile copies
+    /// may still be queued when the next stroke arrives. A previous edit must not cost an extra
+    /// canvas-sized buffer or refuse the next edit. Two pictures plus the same checkpoint reserve
+    /// suffice for either schedule, both drawing and stepping through history.
+    func testDelayedTileCopiesDoNotCostAnExtraPictureOrRefuseTheNextEdit() throws {
+        let side = 1024, picture = side * side * 4
+        let reserve = try XCTUnwrap(LZ4Block.checkpointWorkingBytes(picture))
+        for room in [3, 2] {
+            for delayed in [false, true] {
+                let budget = room * picture + reserve
+                let residency = RasterResidency(budgetBytes: budget, makeRoom: { _ in true },
+                                                tileBudget: MemoryBudget(totalBytes: 8 * picture))
+                var waiting: [() -> Void] = []
+                residency.storeLater = { work in
+                    if delayed { waiting.append(work) } else { work() }
+                }
+                defer {
+                    waiting.forEach { $0() }
+                    waiting.removeAll()
+                    residency.storeLater = { $0() }
+                }
+                let raster = try autoreleasepool { try cel(side, side, using: residency) }
+                var edits: [RasterTileEdit] = []
+                let label = "budget=\(budget) delayed=\(delayed)"
+                for index in 0..<3 {
+                    try autoreleasepool {
+                        let shown = try raster.renderToUIImage().get()
+                        let rect = CGRect(x: 12 + index * 256, y: 12, width: 10, height: 10)
+                        let edit = try withExtendedLifetime(shown) { try paint(raster, rect) }
+                        edits.append(edit)
+                    }
+                }
+                print("RASTERBURST \(label) strokes=\(residency.usage.highWaterBytes)")
+                for edit in edits.reversed() {
+                    try autoreleasepool {
+                        let shown = try raster.renderToUIImage().get()
+                        let previous = try withExtendedLifetime(shown) {
+                            try raster.version(replacing: edit.cells, with: edit.before).get()
+                        }
+                        raster.reset(toSource: previous, strokeCount: 1)
+                    }
+                }
+                print("RASTERBURST \(label) peak=\(residency.usage.highWaterBytes)")
+                XCTAssertLessThanOrEqual(residency.usage.highWaterBytes, 2 * picture, label)
+                XCTAssertEqual(residency.usage.evictions, 0, "the current picture was never sacrificed: \(label)")
+            }
+        }
+    }
+
     /// The stroke that needs more room must fail before it changes the drawing. Older tiles remain
     /// readable. When the disk has space again, the pending spill and the same stroke can both finish.
     @MainActor
