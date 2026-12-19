@@ -756,3 +756,30 @@ arm 10.1 → 15.1, face 19.0 → 28.1 (1.33–1.50×); 100 strokes a key 428 →
 A scrub step is unchanged: engine frame 0.03–0.08 ms, mint on main 0.012–0.019 ms (0.013–0.015 before). In Debug
 the fit is relatively dearer (ball 337 → 686 ms). The fit's cost is the rough turn scan (`turnSteps`).
 
+
+### Dense local detail (Dec 19, TODO 40)
+
+A small change between adjacent drawings can be invisible at the scale of the line grid. In the owner's
+first Dec 9 drawing, four hair strokes rotate together by less than a degree. They group as one line in A
+and two in C. The unmatched edge stole the mouth. In the second drawing, the grid joined chin, lips and
+teeth into one line. Forcing that branch through one centreline turned straight edges into zigzags.
+
+For a single ink colour, `CurveRegistration` first looks for longer curves that have kept their shape.
+It compares nine equally spaced points along each curve, in either direction, after a least-squares
+translation, rotation and scale. A curve with a clear partner takes priority over one with two near-ties.
+At most 128 distinct curve centres per drawing and 80 matches inform the fit. Six independent lines must
+match in each drawing, with at least four-fifths of the ink within six footprint cells of that evidence.
+Larger changes without that support and drawings with colour links use the piece matcher (§4.1).
+
+For nearby drawings that pass this check the engine fits a similarity at each occupied grid corner,
+weighting nearby landmarks more and discounting disagreements twice. A final correction pulls across a
+nearby line running the same way. Neighbouring points share this correction so teeth, lips and the corner
+where they meet move together. Both drawings get a fitted destination for every sample. The wipe uses
+the midpoint of that motion on the drawing, with a small overlap at the seam for unequal pen spacing.
+Unmatched marks fade, and identical strokes stay held. Generate computes all destinations off main.
+A slider tick interpolates cached points and applies guide offsets.
+
+The two key drawings do not settle which tiny hatch mark turns into which. Where a feature is redrawn
+differently, the change of texture can still be visible during the wipe. `InbetweenOwnerScenesLogicTests`
+checks visible ink in both directions against traced curves on the original drawings, including individual
+hair edges, the lower lip drawn backwards in the second drawing, and the collar during the wipe.
