@@ -306,10 +306,10 @@ nonisolated enum ProjectBackupManager {
         (try? JSONDecoder().decode(ProjectManifest.self, from: data)) != nil
     }
 
-    /// One pass over each library including the versions from before the update. Keep the marker
-    /// outside packages so a newly selected library gets its own pass.
+    /// Temporary, remove after the artist confirms the upgrade. The marker lives next to Projects,
+    /// Backups and Trash, so moving any of those directories cannot mark another library complete.
     static func upgradeDrawingCorrections() throws {
-        let marker = backupsRootDirectory.appendingPathComponent(".drawing-corrections-v2")
+        let marker = documentsDirectory.appendingPathComponent(".drawing-corrections-v2")
         guard !FileManager.default.fileExists(atPath: marker.path) else { return }
         let signature = currentAppSignature
         if settings.lastAppSignature != signature {
@@ -319,17 +319,12 @@ nonisolated enum ProjectBackupManager {
                 return ProjectRecipeMetadata.validate(in: url, manifestData: data, preparingUpdate: true)
                     && ProjectRecipeMetadata.validateRestoreStreams(in: url, manifestData: data)
             }) else { throw CocoaError(.fileWriteUnknown) }
-        }
-        for directory in [projectsDirectory, backupsRootDirectory, trashDirectory] {
-            for package in allProjectPackages(in: directory) {
-                try autoreleasepool { try ProjectRecipeMetadata.upgradeRecipes(in: package) }
-            }
-        }
-        try Data().write(to: marker, options: .atomic)
-        if settings.lastAppSignature != signature {
-            pruneUpdateSnapshots()
+            // Retry a failed write on next launch without making a second copy of the same snapshot.
             settings.lastAppSignature = signature
         }
+        try ProjectRecipeMetadata.upgradeLibrary(at: documentsDirectory)
+        try Data().write(to: marker, options: .atomic)
+        pruneUpdateSnapshots()
     }
 
     // MARK: - App-update detection & snapshots

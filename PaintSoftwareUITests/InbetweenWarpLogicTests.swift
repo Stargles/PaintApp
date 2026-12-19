@@ -192,9 +192,10 @@ final class InbetweenWarpLogicTests: XCTestCase {
             waitFor { !m.liquifyLiftPending }
         } else {
             XCTAssertTrue(m.beginDrawingPuppet())
-            for x: CGFloat in [215, 297] {
+            for p in [CGPoint(x: 223, y: 127), CGPoint(x: 289, y: 127),
+                      CGPoint(x: 215, y: 169), CGPoint(x: 297, y: 169)] {
                 XCTAssertTrue(m.puppetGestureBegan())
-                _ = m.dropPuppetPin(at: CGPoint(x: x, y: 169))
+                _ = m.dropPuppetPin(at: p)
                 m.puppetGestureEnded()
             }
             XCTAssertTrue(m.puppetGestureBegan())
@@ -418,6 +419,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         m.dragPuppetPin(pin, to: CGPoint(x: 32, y: 44))
         m.puppetGestureEnded()
         m.commitPuppet()
+        XCTAssertFalse(m.canUndo, "Undo must not remove just one pin after Done")
         waitFor { m.puppet == nil }
         try verify(m, .puppetWarp)
     }

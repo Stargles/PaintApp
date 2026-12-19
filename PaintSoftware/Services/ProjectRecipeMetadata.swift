@@ -59,14 +59,39 @@ nonisolated enum ProjectRecipeMetadata {
         return bytes
     }
 
+    /// The ordinary gallery walk tolerates partial results. A one-shot upgrade cannot. Folder
+    /// adoption runs this same pass on the destination before copying or changing the bookmark.
+    static func upgradeLibrary(at root: URL) throws {
+        func visit(_ folder: URL) throws {
+            for url in try ProjectFileTree.children(of: folder) where !url.lastPathComponent.hasPrefix(".") {
+                guard try ProjectFileTree.entry(at: url) == .directory else { continue }
+                if url.pathExtension == ProjectBackupManager.projectExtension {
+                    try autoreleasepool { try upgradeRecipes(in: url) }
+                } else if !ProjectBackupManager.isPackage(url) {
+                    try visit(url)
+                }
+            }
+        }
+        let roots = Set(ProjectLibraryMigration.subdirectories)
+        for folder in try ProjectFileTree.children(of: root) where roots.contains(folder.lastPathComponent) {
+            try visit(folder)
+        }
+    }
+
     /// Sidecars are independent and atomically replaced. Interrupted upgrades can restart.
-    /// Skip existing unreadable data for normal corruption handling. A failed write, on the
-    /// other hand, must stop automatic restores and retention before either can replace artwork.
+    /// Missing/malformed content is left untouched for normal corruption handling. I/O failures
+    /// must stop automatic restores and retention before either can replace unread artwork.
     static func upgradeRecipes(in package: URL) throws {
         let reader: Reader
-        do { reader = try self.reader(in: package) }
-        catch let error as CocoaError { throw error }
-        catch { return }
+        do {
+            let data = try Data(contentsOf: ProjectPackageLayout.resolve("manifest.json", in: package))
+            guard data.range(of: Data("\"interpolationFileName\"".utf8)) != nil else { return }
+            let manifest: [String: Any]
+            do { manifest = try object(from: data) } catch { return }
+            reader = try self.reader(in: package, manifest: manifest)
+        } catch let error as CocoaError where error.code != .fileReadNoSuchFile && error.code != .fileNoSuchFile {
+            throw error
+        } catch { return }
         for url in reader.urls {
             try autoreleasepool {
                 let data = try Data(contentsOf: url)

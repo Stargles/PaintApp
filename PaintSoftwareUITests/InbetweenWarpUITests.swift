@@ -43,6 +43,8 @@ final class InbetweenWarpUITests: PaintUITestCase {
         if tool == "puppet" {
             XCTAssertTrue(app.sliders["sideToolbar.puppetStiffnessSlider"].waitForExistence(timeout: 5))
             try assertMouth(0.50, smiling: false)
+            at(0.435, 0.25).tap()
+            at(0.565, 0.25).tap()
             at(0.42, 0.33).tap()
             at(0.58, 0.33).tap()
         } else {
@@ -53,6 +55,7 @@ final class InbetweenWarpUITests: PaintUITestCase {
             try assertMouth(0.50, smiling: true)
             attachScreenshot(XCUIScreen.main, "puppet-pins")
             app.buttons["interpolate.applyPuppet"].tap()
+            XCTAssertTrue(slider.waitForExistence(timeout: 10), "Done finished and returned to Timing")
         }
         try assertMouth(0.50, smiling: true)
         attachScreenshot(XCUIScreen.main, "\(tool)-corrected")

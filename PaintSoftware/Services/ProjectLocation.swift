@@ -232,6 +232,9 @@ nonisolated enum ProjectLocation {
         let bookmark = try folder.bookmarkData(options: [], includingResourceValuesForKeys: nil,
                                                relativeTo: nil)
 
+        // Existing drawings in the destination need the same one-shot upgrade as a launch.
+        // Keep the old bookmark and every source item in place if this fails.
+        try ProjectRecipeMetadata.upgradeLibrary(at: folder)
         let report: ProjectLibraryMigration.Report
         if folder.standardizedFileURL == source.standardizedFileURL {
             report = .empty
@@ -255,6 +258,8 @@ nonisolated enum ProjectLocation {
     static func revertToAppFolder() -> ProjectLibraryMigration.Report {
         let source = currentRoot
         let destination = appFolder
+        do { try ProjectRecipeMetadata.upgradeLibrary(at: destination) }
+        catch { return ProjectLibraryMigration.Report(failed: [destination.lastPathComponent]) }
         let report = source.standardizedFileURL == destination.standardizedFileURL
             ? .empty
             : ProjectLibraryMigration.migrate(from: source, to: destination)
