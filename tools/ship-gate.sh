@@ -84,6 +84,7 @@ def where(name):
     return folder
 
 # Older shas retain the evidence contract that was in force when they shipped.
+selector = runpy.run_path(selector_path)
 groups = {}
 skips_for_plan = set()
 
@@ -96,7 +97,6 @@ def inventory(commit):
 
 if at_sha("tools/ship-test-selection.py") is not None:
     try:
-        selector = runpy.run_path(selector_path)
         groups, skips_for_plan = inventory(sha)
     except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
         sys.exit(f"ship-gate: REFUSE — cannot read test selection: {error}")
@@ -197,21 +197,7 @@ def made_by(piece, name, config, on_ipad, commit=sha, on_ipad9_sim=False):
     return m if ok else None
 
 def executed(name):
-    """The `Class/test` ids the xcresult ran."""
-    out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path",
-                          os.path.join(where(name), name + ".xcresult")], capture_output=True, text=True)
-    ids = set()
-    def walk(node):
-        if node.get("nodeType") == "Test Case":
-            ids.add(re.sub(r"\(\)$", "", node.get("nodeIdentifier", "")))
-        for child in node.get("children", []):
-            walk(child)
-    try:
-        for node in json.loads(out.stdout).get("testNodes", []):
-            walk(node)
-    except ValueError:
-        pass
-    return ids
+    return selector["executed"](os.path.join(where(name), name + ".xcresult"))
 
 def declared_skips():
     """tools/ship-skips.txt at the sha: `Class/test` → reason. Each must name a test the sha declares."""

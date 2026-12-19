@@ -7,7 +7,7 @@
 # slot, so its `backboardd` starts fresh and its peak is this run's; samples that `backboardd` and the app once a
 # second from the Mac (tools/sim-footprint-sampler.sh); runs `PlaycheckGateUITests` against the
 # samples (TEST_RUNNER_PLAYCHECK_FOOTPRINT_CSV), which asserts the budgets after every phase; then
-# checks that exactly one test ran and passed. Exit 0 is green. No install without it (CLAUDE.md).
+# checks that every declared Playcheck test ran and passed. Exit 0 is green. No install without it (CLAUDE.md).
 # Evidence goes to $PLAYCHECK_OUT (default ~/PaintWork/playcheck-<udid>), deleted by the caller.
 set -u
 UDID=${1:?usage: tools/playcheck.sh <simulator-udid> [xcodebuild args]}; shift
@@ -41,17 +41,17 @@ SIMLOCK_TIMING=1 TEST_RUNNER_PLAYCHECK_FOOTPRINT_CSV="$OUT/footprint.csv" tools/
     > "$OUT/test.log" 2>&1
 
 grep "^PLAYCHECK " "$OUT/test.log"
-SUMMARY=$(xcrun xcresulttool get test-results summary --path "$OUT/playcheck.xcresult" 2>/dev/null)
-TOTAL=$(echo "$SUMMARY" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("totalTestCount",0), d.get("passedTests",0))' 2>/dev/null)
+python3 tools/ship-test-selection.py playcheck "$OUT/playcheck.xcresult"
+RC=$?
 CONFIG=Debug   # the scheme's test action, unless the caller passed -configuration
 PREV=""; for a in "$@"; do [ "$PREV" = -configuration ] && CONFIG=$a; PREV=$a; done
 # SHIP_EVIDENCE=<name>: file this run for tools/ship-gate.sh (tools/ship-evidence.sh).
 . "$ROOT/tools/ship-evidence.sh"
-ship_record "$ROOT" "$OUT/playcheck.xcresult" "$CONFIG" "simulator:$UDID" "$([[ "$TOTAL" == "1 1" ]] && echo 0 || echo 1)" \
+ship_record "$ROOT" "$OUT/playcheck.xcresult" "$CONFIG" "simulator:$UDID" "$RC" \
     "PlaycheckGateUITests $*" "$OUT/test.log"
-if [[ "$TOTAL" != "1 1" ]]; then
+if [ "$RC" -ne 0 ]; then
     grep -E "error:|failed" "$OUT/test.log" | head -20
-    echo "playcheck: RED — tests run/passed: ${TOTAL:-none}; log $OUT/test.log"
+    echo "playcheck: RED — log $OUT/test.log"
     exit 1
 fi
 echo "playcheck: GREEN — evidence in $OUT"

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Partition the XCTest bundle once for the runner and the ship gate."""
 
+import json
 import re
 import subprocess
 import sys
@@ -124,6 +125,36 @@ def rerun_plan(path, root, candidate, groups, skips):
     return original, failed, tests, history[:history.index(original)]
 
 
+def executed(bundle):
+    """The `Class/test` ids the xcresult ran."""
+    out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path",
+                          bundle], capture_output=True, text=True)
+    ids = set()
+    def walk(node):
+        if node.get("nodeType") == "Test Case":
+            ids.add(re.sub(r"\(\)$", "", node.get("nodeIdentifier", "")))
+        for child in node.get("children", []):
+            walk(child)
+    try:
+        for node in json.loads(out.stdout).get("testNodes", []):
+            walk(node)
+    except ValueError:
+        pass
+    return ids
+
+
+def check_playcheck(bundle, expected):
+    summary = json.loads(subprocess.check_output(
+        ["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", bundle]))
+    actual = executed(bundle)
+    if actual != expected:
+        raise ValueError(f"missing {sorted(expected - actual)}, extra {sorted(actual - expected)}")
+    if (summary.get("result") != "Passed" or summary.get("failedTests") != 0
+            or summary.get("passedTests") != len(expected) or summary.get("totalTestCount") != len(expected)):
+        raise ValueError(f"expected all {len(expected)} checks to pass, got {summary.get('passedTests')}")
+    print(f"playcheck: {len(expected)} checks passed")
+
+
 def main():
     group = sys.argv[1]
     root = Path(__file__).resolve().parents[1]
@@ -135,6 +166,8 @@ def main():
     tests = groups[group]
     if not tests - skips:
         raise ValueError(f"no tests in {group}")
+    if group == "playcheck" and len(sys.argv) > 2 and sys.argv[2]:
+        return check_playcheck(sys.argv[2], tests - skips)
     print(len(tests - skips), *selectors(groups, group, skips), sep="\n")
 
 
