@@ -159,6 +159,33 @@ final class InbetweenRigidLogicTests: XCTestCase {
         }
     }
 
+    /// The hand is drawn separately from the forearm. The small space between them belongs
+    /// there in both drawings. A partial match used to make the inside edge fade early, then
+    /// jump from the wrist to the middle of the forearm during the handover.
+    func testTheInsideOfTheWristKeepsTheSpaceToTheHand() {
+        for size in canvases {
+            let (e, _) = engine("arm", size)
+            func distance(_ strokes: [Inbetween.Stroke]) -> CGFloat {
+                Inbetween.dist(strokes[0].points.last!, strokes[4].points.first!)
+            }
+            let a = distance(e.keyA), c = distance(e.keyC)
+            var smallest = CGFloat.infinity, largest = CGFloat.zero
+            for step in 0...100 {
+                let frame = e.frame(at: CGFloat(step) / 100)
+                guard let wrist = frame.first(where: { $0.index == 0 && $0.opacity.last! >= 0.5 }),
+                      let hand = frame.first(where: { $0.index == 4 && $0.opacity.first! >= 0.5 }) else {
+                    XCTFail("A wrist or finger base disappeared at \(step)% on \(size)")
+                    continue
+                }
+                let gap = Inbetween.dist(wrist.points.last!, hand.points.first!)
+                smallest = min(gap, smallest)
+                largest = max(gap, largest)
+            }
+            XCTAssertLessThanOrEqual(largest, max(a, c) + e.cell, "Wrist pulled away on \(size)")
+            XCTAssertGreaterThanOrEqual(smallest, min(a, c) - e.cell, "Wrist gap closed up on \(size)")
+        }
+    }
+
     // MARK: - Corners
 
     /// A cube turning in depth: its edges get shorter or longer, but each is matched whole, corner to
