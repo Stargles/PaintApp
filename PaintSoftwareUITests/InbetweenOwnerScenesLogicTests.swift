@@ -164,6 +164,37 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         }
     }
 
+    /// A new point beside a held edge should arrive together even if the pen
+    /// paused on one side. A retrace, a lone tip and a side shared for most
+    /// of its length must not turn an existing contour into a new point.
+    func testAPointRequiresTwoDistinctUnsharedSides() {
+        func line(_ x: Int, _ y: Int, _ u: Int, _ v: Int) -> [CGPoint] {
+            [CGPoint(x: x, y: y), CGPoint(x: u, y: v)]
+        }
+        let background = [line(0, 0, 200, 0)]
+        let left = line(38, 0, 50, 16)
+        let right = line(50, 16, 62, 0)
+        let trace = line(51, 16, 39, 0)
+        let shared = line(50, 16, 76, 0) + line(76, 0, 175, 0)
+        let field = Inbetween.CurveRegistration.Field([], cell: 3, inA: true)
+        let paper = Inbetween.Footprint(background, cell: 3)
+        func fades(_ lines: [[CGPoint]]) -> [Bool] {
+            let rides = field.rides(lines.map { Inbetween.Stroke(points: $0) },
+                                    midpoints: lines, opposite: background,
+                                    source: Inbetween.Footprint(lines, cell: 3), target: paper,
+                                    destination: paper, held: [], bounds: Inbetween.bounds(paper.pts),
+                                    pieces: lines.map { _ in 0 })
+            return rides.map { ride in
+                guard case .mapped(_, let phase, _) = ride else { return false }
+                return phase.allSatisfy { $0 < 0 }
+            }
+        }
+        XCTAssertEqual(fades([left, right]), [true, true])
+        XCTAssertEqual(fades([Array(repeating: left[0], count: 40) + left, right]), [true, true])
+        XCTAssertEqual(fades([left, trace]), [false, false])
+        XCTAssertEqual(fades([left, shared]), [false, false])
+    }
+
     /// Independent landmarks traced on both drawings. Compare the *visible* polylines in both directions
     /// so neither a gap nor a spike can hide behind a good whole-page average. End order can reverse.
     private func checkCurves(_ scene: String, _ curves: [(Int, Int)], tolerance: CGFloat,
