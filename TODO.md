@@ -225,6 +225,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    unreadable folder cannot silently skip the repair or make fresh whole-library backups every launch.
    When the slider reaches one end, a bend to visible black ink must leave an unrelated hidden
    colour from the other drawing alone, even when both cross the same location.
+   Check that a uniquely identifiable redrawn mouth in a detailed drawing does not lose a bend
+   merely because there are over 128 curves of its colour. Preserve conservative matching, bounded
+   work and exact scrubbing with many surrounding strokes.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
