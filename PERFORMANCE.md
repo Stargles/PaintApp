@@ -3528,3 +3528,29 @@ simulator, Release, timed runs; idle at start → end: main 87 → 70, 75 → 44
   settle that stores every cell grows 4 → 67 MiB with the canvas — both red. Pixel bytes per cel stay one picture
   whatever the stroke count. **Still canvas-sized:** the cel's working picture itself (the hybrid: one contiguous buffer
   a resident version) — MEMORY_AUDIT row 1, V4/V7's.
+
+### 47.1. A raster landing with the old picture released (2026-12-19)
+
+**MEASURED** on the iPad 9 simulator. The Dec 9 Release probes put the pass over a cel's tiles at
+0.04 ms per landing at 5000², 0.12 ms at 8192². Storing six replaced cells cost about 1.1 ms at 5000².
+A cel now moves one shared home to the new picture. Each replaced tile is checked in place, storing
+just a colour for a flat tile and copying the pixels once otherwise. Memory is charged on the lift.
+Only settling the budget runs later, without keeping any reference to the old picture.
+
+**Why the copies have to finish before the home moves.** On Dec 19, with the copies themselves
+queued (39ab9ec2), the §47 bench landed in 1.70 / 1.65 ms against 2.14 / 2.02 on 97e9c266, but
+charged buffers peaked at 401,415,552 bytes against 302,933,312. A queued copy still owned the old
+100 MB picture. Draining the queue at the next edit (8965d2ad) missed a copy already running.
+Five of five overlapping runs still peaked at 401 MB. A separate paired landing check after detaching
+the cells (a351bef9) measured 2.15 / 1.94 ms against 2.18 / 2.30, peak 301,415,552 bytes both times.
+
+**MEASURED** by `RasterTilesLogicTests` at 1024², with the displayed version held, three edits and
+three Undo operations. One picture costs 4 MiB. At a 20 MiB budget the first build peaked at two
+pictures with immediate writes and three with delayed writes. At 16 MiB the delayed run refused a
+valid edit. With the fix all four cases finish, peak at two pictures and keep only one between edits.
+
+**Disk pressure.** Two spills used 2,080 bytes under a 1,500-byte cap, and a stroke's Undo used
+1,202 bytes at a zero-byte cap. The store now counts writes in flight, keeps unwritable pixels in
+memory and refuses new raster edits until the write can finish or the blocked tile is released.
+The cold UI test sees six strokes, a notice and a clear patch where the seventh would have landed.
+Logic tests exercise Save preparation, Undo, Redo and a successful edit once space returns.

@@ -26,7 +26,10 @@
    8965d2ad fixes queued copies but diag1.log showed overlap in 5/5 real runs still keeping an old picture.
    hold-before red retained two pictures instead of one at rest. a351bef9 detaches the replaced tiles directly
    and leaves settlement to the budget spiller. hold-after green at both budgets, peak two pictures.
-   Release land-detached in progress. Next mutate settlement, rerun affected (357) in Debug, then run bash
+8. Release land-detached peak 301,415,552 B, isolated landing 2.55 ms. Paired land-base1,land-hold1,land-base2,
+   land-hold2 no slower or larger than main (PERFORMANCE §47.1). mutation-settle correctly red on removing
+   deferred budget settlement. Source restored. Debug affected (357) in progress with PAINTAPP_LEAFBENCH=1.
+   Run python3 ../dec19-v5/verify.py gate:original gradient:gradient affected:affected and then bash
    ../dec19-v5/final-ab.sh for two interleaved pairs using existing builds (-jobs 2, one at a time).
    Use ../dec19-v5/compare-final.py. Finish PERFORMANCE §47.1 and TODO 32. Delete NOTES before integration.
    Root handles batch, merge, cleanup. No iPad work.
