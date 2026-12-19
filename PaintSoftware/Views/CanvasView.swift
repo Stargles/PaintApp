@@ -3952,7 +3952,7 @@ struct CanvasView: UIViewRepresentable {
 
         private func deactivateTransformOverlay() {
             transformOverlay?.deactivate()
-            if !rasterPuppetIsUp { puppetOverlay?.deactivate() }
+            if !rasterPuppetIsUp && !canvasManager.drawingPuppetIsUp { puppetOverlay?.deactivate() }
         }
 
         /// Puppet is the Move's mode over a raster piece it can bend: the pins are up over the floating overlay.
@@ -4511,7 +4511,13 @@ struct CanvasView: UIViewRepresentable {
             guard let overlay = floatingOverlay, let container = containerView else { return }
             // **Puppet on a raster piece** (PUPPET_WARP.md P3): the pins over the piece, the box's grips down
             // (the overlay hides them in Puppet), and the live bend drawn at the screen's pixels per point.
-            if rasterPuppetIsUp, let piece = canvasManager.floatingPiece {
+            if canvasManager.drawingPuppetIsUp {
+                canvasManager.puppetPicturePixelsPerPoint = canvasContentScale * (container.window?.screen.scale ?? 1)
+                let size = container.bounds.size
+                puppetOverlay?.update(isActive: true, pieceCorners: [.zero, CGPoint(x: size.width, y: 0),
+                    CGPoint(x: size.width, y: size.height), CGPoint(x: 0, y: size.height)],
+                    pins: canvasManager.puppet?.pins ?? [], canvasScale: canvasContentScale)
+            } else if rasterPuppetIsUp, let piece = canvasManager.floatingPiece {
                 canvasManager.puppetPicturePixelsPerPoint = canvasContentScale * (container.window?.screen.scale ?? 2)
                 puppetOverlay?.update(isActive: true, pieceCorners: piece.canvasQuad.points,
                                       pins: canvasManager.puppet?.pins ?? [], canvasScale: canvasContentScale)
@@ -4531,7 +4537,7 @@ struct CanvasView: UIViewRepresentable {
                 container.bringSubviewToFront(overlay)
             }
             // The pins over the piece and its tap-away band, so a touch on the piece is the pins'.
-            if rasterPuppetIsUp, let pins = puppetOverlay { container.bringSubviewToFront(pins) }
+            if rasterPuppetIsUp || canvasManager.drawingPuppetIsUp, let pins = puppetOverlay { container.bringSubviewToFront(pins) }
         }
 
         func updateShapeOverlay() {

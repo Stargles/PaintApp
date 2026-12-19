@@ -252,6 +252,7 @@ extension CanvasManager {
     /// Leaves the mode and drops the reference selection. Recipes stay attached — the selection is a
     /// transient, the recipe is document content — so re-entering keeps every in-between working.
     func exitInterpolateMode() {
+        if drawingPuppetIsUp { landPuppetNow() }
         isInterpolateMode = false
         pathSelected = false
         interpolationReferences.removeAll()
@@ -661,6 +662,7 @@ extension CanvasManager {
         let identity = InterpolatedCelIdentity(
             celID: cel.id, t: t, mode: recipe.mode.rawValue, spacing: recipe.spacing,
             localEditIDs: recipe.localEdits.map(\.id),
+            correctionID: recipe.correction.lines.isEmpty ? nil : recipe.correction.id,
             references: references, keys: keys, ready: ready,
             // `documentVersion`, not `version`: a live stream frame must not mint a new pose
             // identity per tick — see `VectorCanvas.documentVersion`.
@@ -898,6 +900,7 @@ private struct InterpolatedCelIdentity: Hashable {
     /// Ids rather than count, so undo/redo of one edit is told apart from a different edit —
     /// `InterpolationPreviewKey`'s reasoning, and the bug that produced it.
     let localEditIDs: [UUID]
+    let correctionID: UUID?
     /// *Which* cels are read: re-pointing a reference at another cel of the same version is a
     /// different picture.
     let references: [CelRef]
@@ -919,6 +922,7 @@ private struct InterpolatedCelIdentity: Hashable {
         hasher.combine(t)
         hasher.combine(mode)
         hasher.combine(localEditIDs)
+        hasher.combine(correctionID)
         hasher.combine(references)
         hasher.combine(keys)
         hasher.combine(ready)

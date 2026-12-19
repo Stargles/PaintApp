@@ -68,6 +68,7 @@ struct LiquifySession {
         let rewriting: Set<UUID>
         let selectedIDs: Set<UUID>?
         let poses: [UUID: PoseMap]
+        var drawing: InbetweenWarp?
     }
 
     /// Appends the walk's newest dabs (each with its site on the pen's path) and grows the window to what the
@@ -89,6 +90,13 @@ struct LiquifySession {
             reach.union((pose?.inverse?.mapped(region) ?? region).boundingBoxOfPath)
         }.intersection(cel)
         guard !reach.isNull, !reach.isEmpty else { return nil }
+        if let input = source.drawing {
+            guard let frame = input.frame() else { return nil }
+            let elements = input.drawing(frame)
+            let canvas = VectorCanvas(size: size, elements: elements)
+            return draw(live, size: size, window: reach, backing: nil,
+                        ink: .ordinary(source: canvas.freeze(quality: .full), elements: elements, rewriting: []))
+        }
         // **The layer's own picture, when it stands and shows the ink as it is** (owner, Dec 7, Test1: Liquify "updates
         // about once every 2 s"): those are the pixels the host is showing, so the touch-down picture is them, cut to
         // the reach. Walking the ink again redrew every stroke on screen — 3,418 on his cel — before the first live
@@ -224,8 +232,6 @@ extension CanvasManager {
               let index = displayedCelIndex(inLayer: layer, atFrame: currentFrame),
               layers[layer].kind.holdsPixels else { return nil }
         let cel = layers[layer].cels[index]
-        // Owner, Dec 4 (LIQUIFY.md §1): never on an interpolated in-between — liquify the keyframes instead.
-        guard cel.interpolation == nil else { raise(.cannotLiquifyDerivedFrame); return nil }
         let constraint = selection.flatMap { selection -> CGPath? in
             guard selection.acts(onLayer: layerID, cel: cel.id), selection.isRegion else { return nil }
             return Self.layerSpacePath(selection.path, shownThrough: inkPose(forLayerID: layerID))
@@ -250,7 +256,11 @@ extension CanvasManager {
                                                          texture: gesture.brush.texture),
                                      live: live)
         guard behindLift else {
-            session.source = liquifySource(layerID: layerID, cel: cel, placement: placement)
+            guard let input = liquifySource(layerID: layerID, cel: cel, placement: placement) else {
+                raise(.drawingSourceUnavailable)
+                return nil
+            }
+            session.source = input
             return session
         }
         waitingLiquifies[gesture.id] = WaitingLiquify(session: session)
@@ -260,7 +270,13 @@ extension CanvasManager {
     }
 
     /// What a Liquify on `cel` moves, read from the document now.
-    private func liquifySource(layerID: UUID, cel: Cel, placement: CelContentPlacement) -> LiquifySession.Source {
+    private func liquifySource(layerID: UUID, cel: Cel, placement: CelContentPlacement) -> LiquifySession.Source? {
+        if cel.interpolation != nil {
+            guard let input = inbetweenWarp(layerID: layerID, cel: cel, placement: placement) else { return nil }
+            return LiquifySession.Source(vector: cel.vector, renderSource: nil, identity: input.identity,
+                oldRaster: cel.raster, oldBaked: cel.bakedImage, pixelSnapshot: nil, elementsBefore: [],
+                rewriting: [], selectedIDs: nil, poses: [:], drawing: input)
+        }
         let selected = selection?.objects.flatMap {
             $0.layerID == layerID && $0.celID == cel.id ? $0.elements : nil
         }
@@ -293,13 +309,13 @@ extension CanvasManager {
         let session = waiting.session
         guard heldLiquify == nil, session.projectID == projectID,
               let layer = layers.firstIndex(where: { $0.id == session.layerID }),
-              let cel = layers[layer].cels.first(where: { $0.id == session.celID }), cel.interpolation == nil else {
+              let cel = layers[layer].cels.first(where: { $0.id == session.celID }),
+              let source = liquifySource(layerID: session.layerID, cel: cel, placement: session.placement) else {
             waitingLiquifies.removeValue(forKey: gesture)
             raise(.drawingSourceUnavailable)
             if heldLiquify == nil { runLiquifyEndWaiters() }
             return
         }
-        let source = liquifySource(layerID: session.layerID, cel: cel, placement: session.placement)
         waiting.source = source
         waitingLiquifies[gesture] = waiting
         beginLiveEdit(.liquify(HeldLiquify(gesture: gesture, layerID: session.layerID, celID: session.celID)))
@@ -431,6 +447,18 @@ extension CanvasManager {
                     let hold = UserDefaults.standard.double(forKey: "uiTestHoldLiquifyLift")
                     if hold > 0 { Thread.sleep(forTimeInterval: hold) }
                     #endif
+                    if let input = source.drawing {
+                        let correction = input.frame()?.correcting(input.recipe.correction,
+                                                                    through: LiquifyField(gesture))
+                        return { [weak self] in
+                            guard let self, let held = self.heldLiquify, held.gesture == id,
+                                  self.projectID == session.projectID else { return }
+                            if let correction { self.landInbetweenWarp(correction, on: input, label: .liquify) }
+                            self.endLiveEdit {
+                                if let shown = held.shown { self.onLivePictureWillLand?(.liquify(shown)) }
+                            }
+                        }
+                    }
                     let lift = procedure.lift(source.elementsBefore, oldRaster: source.oldRaster, cancel: cancel)
                     return { [weak self] in self?.landLiquify(lift, session, source) }
                 }

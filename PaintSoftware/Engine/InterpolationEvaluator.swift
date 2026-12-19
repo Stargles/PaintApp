@@ -27,8 +27,8 @@ import CoreGraphics
 /// and at any other `t` each element rides **rigidly with the matched sample nearest it**, from its
 /// birth to `t`, through every span in between (`carried`, `Inbetween.ForeignCarrier`): the way the
 /// engine carries key ink no match covers. At its birth it is exactly where it was drawn. No lattice
-/// track, no inverse map, nothing stored but the ink. Liquify is not allowed on an in-between
-/// (LIQUIFY.md §1).
+/// track, no inverse map, nothing stored but the ink. A drawing correction then moves its affected lines
+/// before the wipe splits them into runs.
 ///
 /// No span is cached here: the caller passes the spans it holds (`InbetweenCache`) or the evaluator
 /// builds the one it needs, synchronously, which is right for a test and wrong for the app's main thread.
@@ -137,7 +137,10 @@ enum InterpolationEvaluator {
             guard let visible = visible(edit.stroke, at: t) else { return nil }
             return carried(.stroke(visible), bornAt: segment(of: recipe, at: birth(of: edit.stroke)))
         }
-        return Evaluation(ink: shown, localEdits: edits)
+        let evaluation = Evaluation(ink: shown, localEdits: edits)
+        guard !recipe.correction.lines.isEmpty else { return evaluation }
+        return DrawingCorrection.Frame(evaluation, segment: now.index,
+            span: recipe.mode == .generate ? span(now.index) : nil).applying(recipe.correction)
     }
 
     // MARK: - Ink in neither key

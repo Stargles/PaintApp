@@ -96,6 +96,7 @@ struct LiveCelContentEdit {
     /// A Liquify tick's finished picture (`LiquifyFrame`): the window is the live region and the picture is ready —
     /// the host draws it and never computes it.
     var liquify: LiquifyFrame? = nil
+    var previewScale: CGFloat = 1
 
     /// A complete cel value shared by the host and composite; each renderer keeps native ink
     /// separate from sampled backing until the final window draw.
@@ -114,7 +115,7 @@ struct LiveCelContentEdit {
 
     func presentation(placement: CelContentPlacement) -> CelContentPicture.RenderedWindow? {
         if let liquify { return liquify.placement == placement ? liquify.picture : nil }
-        return contentPicture()?.rendered(placement: placement, scale: 1)
+        return contentPicture()?.rendered(placement: placement, scale: previewScale)
     }
 
     @discardableResult

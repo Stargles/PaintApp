@@ -235,6 +235,7 @@ private struct CanvasReflection {
 
     func recipe(_ recipe: InterpolationRecipe) -> InterpolationRecipe {
         var reflected = recipe
+        reflected.correction = recipe.correction.mapped(by: transform)
         for index in reflected.localEdits.indices {
             let edit = reflected.localEdits[index]
             if case .stroke(let stroke) = VectorCanvas.mapping(.stroke(edit.stroke), throughSimilarity: transform) {
@@ -268,8 +269,8 @@ extension InterpolationRecipe {
     /// interpolation rows, in both arms.
     ///
     /// An in-between's *content* is derived and so there is nothing here to redraw: its motion is the
-    /// keys' (`InbetweenSpan`), and the keys move with the document. The one piece of geometry a recipe
-    /// owns is **`LocalEdit.stroke`**, stored as drawn in canvas coordinates, so it moves exactly once,
+    /// keys' (`InbetweenSpan`), and the keys move with the document. A correction carries vectors through the linear part of M.
+    /// A local stroke is stored in canvas coordinates, so it moves exactly once,
     /// with everything else. It goes through `mapping(_:throughSimilarity:)` and not through a bare
     /// point map for the reason that function exists — under a scale the stroke's *width* has to
     /// travel with its samples. `t`, `spacing` and `references` carry no canvas geometry — normalised
@@ -278,6 +279,7 @@ extension InterpolationRecipe {
         let t = map.transform
         guard !t.isIdentity else { return self }
         var moved = self
+        moved.correction = correction.mapped(by: t)
         moved.localEdits = localEdits.map { edit in
             var edit = edit
             if case .stroke(let stroke) = VectorCanvas.mapping(.stroke(edit.stroke), throughSimilarity: t) {
