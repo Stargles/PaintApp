@@ -8,7 +8,8 @@ import CoreGraphics
 ///
 /// Through `CanvasManager`, not only the engine: Generate is `interpolate(mode: .generate)` until the
 /// span lands; a scrub step is what the slider's drag does a tick — mint the derivation on the main
-/// thread (`derivedCelContent(overridingT:)`), then draw it off it (`render(.preview)`). The engine's
+/// thread (`derivedCelContent(overridingT:)`), then draw it (`render(.preview)`). This benchmark runs
+/// both calls synchronously to isolate their costs. The app draws off the main thread. The engine’s
 /// own share (`InbetweenSpan` build, `ink(at:)`) is printed beside it.
 ///
 /// Opt-in behind `PAINTAPP_BENCH` (`TEST_RUNNER_` on the command line) and named `…Bench`, so the fast
@@ -61,12 +62,12 @@ final class InbetweenScrubBench: XCTestCase {
     func testGenerateAndScrubAt8_100_1000Strokes() throws {
         for count in [8, 100, 1000, 8, 100, 1000] {
             let (a, c) = keys(count)
-            try measure(a, c, label: String(format: "strokes %4d/key", count))
+            try measure(a, c, label: String(format: "strokes %4d/key", count), size: Self.canvas)
         }
     }
 
     /// The same on the owner's own keys (TODO 40, Dec 9: recordings 191748 and 191913, and his head turn),
-    /// one black stroke each as he drew it; each scene twice, read the second.
+    /// the recorded paths with a uniform two-pixel brush; each scene twice, read the second.
     func testGenerateAndScrubOnTheOwnersKeys() throws {
         for scene in InbetweenBenchScenes.ownerNames + InbetweenBenchScenes.ownerNames {
             let keys = try XCTUnwrap(InbetweenBenchScenes.ownerKeys(scene))
@@ -77,22 +78,22 @@ final class InbetweenScrubBench: XCTestCase {
                                  samples: StrokeSamples(points.map { VectorSample(x: $0.x, y: $0.y, pressure: 1) }, channels: .pressureOnly))
                 }
             }
-            try measure(strokes(keys[0]), strokes(keys[1]), label: scene)
+            try measure(strokes(keys[0]), strokes(keys[1]), label: scene, size: CGSize(width: 2048, height: 1024))
         }
     }
 
     /// Generate through `CanvasManager` until the span lands, the engine's own build, and twenty scrub ticks
-    /// across the span (mint on main, render off main, the engine's frame), printed as one `INBETWEEN |` line.
-    private func measure(_ a: [VectorStroke], _ c: [VectorStroke], label: String) throws {
+    /// across the span (mint on main, preview render, the engine's frame), printed as one `INBETWEEN |` line.
+    private func measure(_ a: [VectorStroke], _ c: [VectorStroke], label: String, size: CGSize) throws {
         let manager = CanvasManager()
         manager.brushLibraryOverride = CanvasFixture.isolatedBrushLibrary()
-        manager.canvasSize = Self.canvas
+        manager.canvasSize = size
         manager.streamCoordinator.startsClients = false
         manager.addVectorLayer()
         let layer = manager.currentLayerIndex
         let cels = (0..<3).map { i in
-            Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: Self.canvas),
-                vector: .empty(size: Self.canvas))
+            Cel(id: UUID(), startFrame: i * 4, frameCount: 4, raster: .empty(size: size),
+                vector: .empty(size: size))
         }
         manager.layers[layer].cels = cels
         for s in a { cels[0].vector?.addStroke(s) }
@@ -133,7 +134,7 @@ final class InbetweenScrubBench: XCTestCase {
             ink.append(now() - i0)
         }
         let points = (a + c).reduce(0) { $0 + $1.samples.count }
-        print(String(format: "INBETWEEN | %@ | points %6d | generate %8.1f ms (press on main %6.2f) | engine build %8.1f ms | scrub step: mint on main %6.3f ms, render off main %7.1f ms, engine frame %6.2f ms (medians of 20)",
+        print(String(format: "INBETWEEN | %@ | points %6d | generate %8.1f ms (press on main %6.2f) | engine build %8.1f ms | scrub step: mint on main %6.3f ms, preview render %7.1f ms, engine frame %6.2f ms (medians of 20)",
                      label, points, generate, pressMain, engineBuild, median(mint), median(render), median(ink)))
     }
 
@@ -142,7 +143,7 @@ final class InbetweenScrubBench: XCTestCase {
     /// bowed up. For each: the
     /// engine's build without and with the guide, a scrub step's engine frame without and with it (medians
     /// of 20), and through the manager the guide's own Generate — `recordGuide` until the guided span
-    /// lands — and a scrub step on the guided in-between (mint on main, render off it). Read the
+    /// lands — and a scrub step on the guided in-between (mint on main, preview render). Read the
     /// `INBETWEEN GUIDE |` lines.
     func testGenerateAndScrubWithAGuideOnTheBenchScenes() throws {
         let size = Self.canvas
@@ -227,7 +228,7 @@ final class InbetweenScrubBench: XCTestCase {
                 render.append(now() - r0)
             }
             let points = (strokes[0] + strokes[1]).reduce(0) { $0 + $1.samples.count }
-            print(String(format: "INBETWEEN GUIDE | %@ | strokes %d+%d | points %5d | engine build %6.1f ms → %6.1f with the guide | engine frame %5.2f ms → %5.2f | guide drawn: generate %6.1f ms (main %5.2f) | scrub step, guided: mint on main %5.3f ms, render off main %6.1f ms (medians of 20)",
+            print(String(format: "INBETWEEN GUIDE | %@ | strokes %d+%d | points %5d | engine build %6.1f ms → %6.1f with the guide | engine frame %5.2f ms → %5.2f | guide drawn: generate %6.1f ms (main %5.2f) | scrub step, guided: mint on main %5.3f ms, preview render %6.1f ms (medians of 20)",
                          scene, strokes[0].count, strokes[1].count, points, plainBuild, guidedBuild, frames(plain), frames(guided),
                          generate, pressMain, median(mint), median(render)))
         }
