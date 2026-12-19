@@ -1,7 +1,8 @@
 # VIEWPORT_RENDER — render what the screen shows, for canvases up to 16k
 
-Status: **design (2026-12-06); owner answers in §6; V1 (the tile store, `Engine/Tiles/`), V2 (`PictureSource`, every reader asks for a rect at a level), V3 (vector leaf tiles) and V5 (tiled raster cels) are built — see "V1, V2 and V3 as built" and "V5 as built" under §4.** TODO.md item **(32)**.
-Implementation waits for TODO 190's merge and a green timed sweep (AGENTS.md bar 7). Figures are labelled
+**TODO 32, Dec 19.** V0 simulator measurements are in PERFORMANCE §48. Physical iPad figures are pending.
+Owner answers are in §6. V1 (the tile store, `Engine/Tiles/`), V2 (`PictureSource`, every reader asks for a rect at a level), V3 (vector leaf tiles) and V5 (tiled raster cels) are built — see "V1, V2 and V3 as built" and "V5 as built" under §4.
+TODO 190 merged Dec 7 at `3ca1e72b`. The timed sweep is still required for live changes (AGENTS.md bar 7). Figures are labelled
 MEASURED (with where), CODE (read off the source at `aae8f869`) or INFERRED (arithmetic). "Picture" = one canvas-sized
 RGBA8 bitmap: 95.4 MiB at 5000², 137 MiB at 6000², 256 MiB at 8192², **1,024 MiB at 16383²**.
 
@@ -21,9 +22,9 @@ tile store** — memory for what the window shows, disk for the rest, re-walk on
 
 - memory is O(screen × layers in the working set), not O(canvas) — about **20–63 MiB a picture at any canvas size**
   on an iPad 9 (INFERRED, §2.2), against 95 MiB at 5000² and 1 GiB at 16k today;
-- a one-tap stack edit (hide, opacity, blend, effect on/off) composites only the **visible tiles at the screen's
-  level of detail** from leaf tiles already rendered — at fit zoom on the owner's 5000² scene a quarter of the
-  pixels it composites today, and no vector walk at all (§2.5) — which is what TODO 190's remaining seconds are;
+- zooming into a baked drawing can read just the sharp tiles needed for the window (§4, V4 first milestone).
+  A one-tap stack edit should reuse unchanged leaf tiles. Blending reduced leaves can expose paper at joins,
+  so a fourfold reduction in blend work at fit zoom remains unproven (§2.5).
 - memory stops setting the canvas ceiling. **What sets it then is the saved coordinate format (16383, §2.12),
   disk, and the dab count of strokes drawn zoomed out** — not RAM.
 
@@ -101,16 +102,16 @@ of in-place repairs makes three of them fit in 888 MiB.
   the pose), a raster cel's tile revision, a composite's `FrameBakeKey`-style digest of what it composited. The
   hand-written canonical encoder `FrameBakeKey` uses (no `default:`, a discriminator per case) is reused, because a
   missing field is the wrong picture served with no error (RENDER §3.5).
-- **Pyramid**: level 0 is full size; level ℓ is box-filtered 2×2 from ℓ−1 (the bake's half level is `vImageScale`,
-  RENDER S2 — one resampler, one filter for both). Levels stop at the first level no larger than the screen. A whole
-  pyramid is 4/3 of level 0 (INFERRED).
+- **Pyramid**: level 0 is full size; level ℓ is box-filtered 2×2 from ℓ−1 (`BakeFile.halfTile` and `TilePyramid.reduce` both use
+  `canvas_filter_halve`). Levels stop at the first level no larger than the screen. A whole
+  pyramid approaches 4/3 of level 0 in raw pixels (INFERRED). Disk cost depends on content.
 - **Tiers**: resident (admitted by `MemoryBudget` as entries with `NextUse`/`ComesBack`, S4) → **disk** (LZ4 per tile,
   `BakeFile`'s codec generalised to a tile side parameter: one codec, two sides) → **rebuild** (re-walk or re-composite).
   This is SCHEDULER_DESIGN §3's `PictureStore` — designed in S4, never built — built tiled and viewport-addressed.
 - **Empty tiles are not stored** (a flag in the directory). A sparse 16k idea board costs what is drawn on it.
   **Single-colour tiles too** (owner, Dec 6: *"most of it is probably going to be just white"*): a tile whose pixels
   are all one colour is a directory entry holding that colour — no file, no decode, and the compositor fills it
-  instead of reading it. The same for baked frames (paper white). V0 counts how many tiles of the owner's scenes qualify.
+  instead of reading it. The same for baked frames (paper white). V0 counts uniform tiles on synthetic fixtures. The owner’s art is not part of the bench.
 - **Disk**: the existing one disk limit (`BakeDiskLimit`: min(4 GiB, 10 % of free), 2 GiB kept free), shared by bakes,
   spilled leaf tiles and undo — TODO 9 (d)'s one number. Rebuildable tiles in Caches; raster-cel and undo tiles (no
   rebuild) in the session folder, never evicted, only spilled.
@@ -142,21 +143,19 @@ up). Predictions (R2, from free room only): the ring of tiles one screen beyond 
 centre while a pinch is zooming in. Budget for a pan/zoom's working set: **≤ 3 pictures' window sets ≈ 60–190 MiB**,
 the R0 pot (S4 reserve) sized from the screen, not the canvas.
 
-**Owner's alternative, Dec 6 — measured in V0 before V1 is fixed.** *"store a full render of the current layer on disk,
+**Owner's alternative, Dec 6.** *"store a full render of the current layer on disk,
 and then you only need to access bits of it at a time based on your current viewport … i dont think we need to store a
 low resolution render because we could just sample from the full render on disk smartly … in a pattern that starts low
 resolution and works up to full … use the previous viewports information too … only the pixels that changed need to be
 updated … if this kind of sampling runs into accuracy issues and aliasing, then we could just have it do its first pass
 like that, and then keep on pulling from the disk to get better information."* Already the design: the full render on
 disk, only the window's part read, only changed tiles re-rendered, the old picture kept while the new arrives, coarse
-first then sharp. The difference is the stored pyramid (+⅓ disk) against sampling level 0 progressively. INFERRED
-against it: tiles are LZ4-compressed, so reading any pixel of a tile decodes the whole tile — at fit zoom on 16k every
-one of 4,096 tiles of a layer is touched by the first pass, and the exact picture needs all of level 0 (1 GiB raw a
-layer) re-read on every zoom-out, where the pyramid's level reads ~16 MiB and is exact (each coarse pixel is the true
-average, so thin lines neither vanish nor flicker). Storing level 0 raw instead would make it ~1 GiB a layer on disk.
-**V0 measures both** on the device shape: time from a zoom-out to the exact picture, bytes read, disk used, and the
-first-pass pictures side by side for the owner; the numbers pick. His progressive order (coarse to fine, centre first,
-reusing the previous window) is adopted either way for the order in which tiles arrive.
+first then sharp. **V0 recommendation (MEASURED, simulator, PERFORMANCE §48).** On a sparse 16383² board
+the exact fit surface took 16 compressed files from the saved fit level versus 244 from the original.
+The first-pass alternatives visibly broke fine lines or changed effects. Keep the exact fit level
+and edge cover first, with other levels admitted by use under the shared limit. The two levels add
+16% to this board's compressed bytes, compared with 85% for every level (INFERRED from file sizes).
+Keep showing the last complete picture, reuse the previous window and load the centre first.
 
 ### 2.3 Vector layers, rasterised per tile
 
@@ -167,12 +166,10 @@ byte-identical to one stamp into a whole picture because a stamp's coverage at a
 (the strip walk, `rasterizeUncached`'s `window`, already proves it: "within two channel steps of the whole frame",
 `BakeStripWalkLogicTests` — the logic tests here must make that **exact** or name the step).
 
-**Original proposal for coarse levels, subject to Q3.** Avoid downsampling level 0 for a cel nobody has walked at level 0. At fit zoom on 16k that is
-the whole layer at 1 GiB of work. Instead the proposal walks **at the level** (dabs stamped at 1/2^ℓ scale). This is a different
-picture from "level 0 then box-filtered" by up to a few channel steps on thin ink (INFERRED; M3 below measures it), and
-is the same kind of difference RENDER §2.12's owner exception accepts for a drag on a big scene. When level-0 tiles of
-that region later exist (a zoom-in, the bake), the coarse tiles are re-derived from them by box filter and the screen
-settles to the exact picture — the **owner decides** whether that two-step is acceptable (§6 Q3).
+**Coarse levels.** Reduce finished pixels on the canvas grid. A direct vector walk at ⅛
+resolution changed a channel by up to 110/255 on the thin-ink fixture (MEASURED, PERFORMANCE §48).
+The owner allows an approximation only where the difference cannot be seen (§6 Q3).
+Do not substitute the existing thumbnail renderer for an exact display level.
 
 **What a walk costs is still dabs.** A tile walk at a coarse level visits every visible stroke; it is cheaper in pixels,
 not in dabs. So the design's speed comes from **never walking a cel revision twice** (S6's rule 1, built here): leaf
@@ -311,7 +308,7 @@ So `maxCanvasExtent` stops being a memory fit (its `gradedWorkingSet` constants 
 
 | Item | Verdict |
 |---|---|
-| **TODO 190** (`tmp/dec5-hide`) | **Must come first; this sits on it.** It makes the live pair an R1 job (latest-wins, stale cancelled — `LivePairRebuild.isStale`), parks R3 while an answer runs (`laterWorkIsOutranked`, SCHEDULER rule 3 amended), pins an answer's leaves across strips (`VectorRenderCache.pinning`), and lets edits get a pair without waiting for the bake (`holdsPictureOfTheDocument`). §2.5 is that same job over visible tiles; the pinning becomes "visible leaf tiles are `.soon`". Its measured left-over (one walk per evicted leaf + ~1 s composite) is the cost §2.3/§2.5 remove. |
+| **TODO 190** (`tmp/dec5-hide`) | **Merged.** It makes the live pair an R1 job (latest-wins, stale cancelled — `LivePairRebuild.isStale`), parks R3 while an answer runs (`laterWorkIsOutranked`, SCHEDULER rule 3 amended), pins an answer's leaves across strips (`VectorRenderCache.pinning`), and lets edits get a pair without waiting for the bake (`holdsPictureOfTheDocument`). §2.5 is that same job over visible tiles; the pinning becomes "visible leaf tiles are `.soon`". Its measured left-over (one walk per evicted leaf + ~1 s composite) is the cost §2.3/§2.5 remove. |
 | **S6** bake throughput | **Rescope into this (V3/V6).** S6's "never walk a cel twice" needs `PictureStore`; its bands become tiles; its parallel tiles across cores are tile jobs; `waitForRoom` and `Outcome.deferred`'s discard go the same way. Building S6 as designed (bands of whole-width rows, whole leaf memos) and then tiling would build the store twice. |
 | **S7** guests | Independent; do as designed. Its thumbnail and export pieces get simpler after V6 (coarsest level, streamed export) — do them after V6 if S7 has not reached them. |
 | **S8** stream | Independent. |
@@ -321,8 +318,8 @@ So `maxCanvasExtent` stops being a memory fit (its `gradedWorkingSet` constants 
 | **TODO 3** big fills (stair-steps, waits) | The stair-step half is fixed by V7's full-scale tile passes; the wait half is improved, not solved, at 16k. |
 | **CANVAS_RESIZE** (its item 9; stages 0–3 built) | Unchanged in behaviour; its raster arm becomes a bounded tile stream (V5). |
 
-**Recommendation: rescope S6 around this, keep S7–S9 as designed.** Order: TODO 190 merged + sweep green → S9 (gate)
-in parallel with V0/V1 → V2 … V9 in place of S6.
+**Next.** Check the timed sweep before changing the live path. Start with the stopped zoom milestone below.
+The physical device gate is still required before shipping.
 
 ---
 
@@ -336,10 +333,10 @@ pictures in the sweep.
 
 | # | Step | Touches | Gate beyond the standard | Can start |
 |---|---|---|---|---|
-| **V0** | **Measure first**: tile walk vs whole walk (dabs, time, exactness at a seam); level-ℓ walk vs level 0 + box (M3: max channel diff, pixels over 2/255); 256² tile LZ4 encode/decode on device; tile-assembly + one resample vs today's window draw; disk read p95 of a screen of tiles. A bench target only. | new bench files | numbers into PERFORMANCE.md labelled | **now, in parallel** (no live path) |
+| **V0** | **Measure first**: tile walk vs whole walk (dabs, time, exactness at a seam); level-ℓ walk vs level 0 + box (M3: max channel diff, pixels over 2/255); 256² tile LZ4 encode/decode on device; tile-assembly + one resample vs today's window draw; disk read p95 of a screen of tiles. A bench target only. | `ViewportBench` | PERFORMANCE §48 | **Simulator complete**, iPad and real-scene coverage pending |
 | **V1** | **`Engine/Tiles/`**: `TileKey`, pyramid math, `TileStore` (resident/disk/rebuild over `MemoryBudget` entries), the codec shared with `BakeFile` (extracted by moving its tile codec, byte-identical files) | new folder; `BakeFile` codec extraction only | `BakeFile` round-trip byte-identical before/after; logic storms on `VirtualExecutor` | **Built** (Dec 6–7): `BakeFile` packs and unpacks through `TileCodec`; the one disk limit is `DiskLedger` (below) |
 | **V2** | **`PictureSource` adapter**: every reader of a canvas-sized picture (window draw, strip sources, mask resolve, fill reference, eyedropper, thumbnails) asks for *rect R at level ℓ*; first backed by today's `LayerPicture`/`CGImage` — **no behaviour change** | `CanvasPictureView`, `BakedFrameWindow`, `StripedComposite`, `PixelOps`, `MaskResolver`, fill, eyedropper, `ThumbnailRenderer` | sweep byte-identical, no slower | **Built** (`tmp/dec7-v2`, Dec 7) — see below. Export is V6's: it reads the bake's `DecodedFrame` by its cut already |
-| **V3** | **Tiled vector leaves**: tile walks (`StrokeSpatialIndex`), content-keyed leaf tiles at every level, spill to disk, `RasterizeKey`/`UploadCache.Key`/`MaskResolver.CacheKey` → `TileKey`; delete `VectorRenderCache`'s whole-cel memo and `reducedRender` | `VectorLayer` render/walk, `PixelOps`, `VectorRenderCache` | walks per sweep **=** distinct cel revisions; the §3.8 equal-size-tiles pin per memo | **Built** (`tmp/dec7-v3`, Dec 7) — see below; deleting the memo and `reducedRender`, and the three keys, moved to V4 |
+| **V3** | **Tiled vector leaves**: tile walks (`StrokeSpatialIndex`), content-keyed leaf tiles at every level, spill to disk, `RasterizeKey`/`UploadCache.Key`/`MaskResolver.CacheKey` → `TileKey`; delete `VectorRenderCache`'s whole-cel memo and `reducedRender` | `VectorLayer` render/walk, `PixelOps`, `VectorRenderCache` | walks per sweep **=** distinct cel revisions; the §3.8 equal-size-tiles pin per memo | **Built** (PERFORMANCE §46) — see below; deleting the memo and `reducedRender`, and the three keys, moved to V4 |
 | **V4** | **Viewport presentation**: the live pair and the rest picture composited for visible tiles at ℓ; dirty tiles on landing; the coarse level under the window (delete `underPicture`); n-level `displayLevel` | `CanvasView` presentation, `LivePicture`, `SandwichPresentation` | every one-tap edit's touch-to-picture ≤ the build before **and** ≤ 100 ms R1 at fit on Test1; pan/zoom blank-edge frames 0 (`ZoomEdgesUITests`) | waits V3 (and S9 wanted) |
 | **V5** | **Tiled raster cels**: sparse tiles, per-tile copy-on-write and spill, scratch commit as a tile blit, undo of replaced tiles (TODO 6), `bakedImage` as tiles | `RasterResidency`, `RasterSource`, `RasterLayerTexture`, `UndoHistory`'s raster arm | raster undo step bytes ∝ damage; LongEditSession memory flat | **Built** for Undo and spill. The resident picture stays contiguous through V4/V7 |
 | **V6** | **Bake and export from tiles** (S6 rescoped): per-tile frame bake, v3 levels, window-only frame reads, ring of tile sets, streamed PNG, video capped by the encoder per Q4 | `FrameBaker`, `FrameBakeStore`, `BakeFile`, `DecodedFrameRing`, `FrameExport*` | scene bake ≥ S6's 2× target; decoded bytes per step ≤ the screen's ×4 | waits V3 |
@@ -519,9 +516,6 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
   sized for whole checkpoints; lasso Move's pricing (V7) and Canvas Resize's raster arm are untouched; eviction would be
   cheaper through V3's `TileStore.putOnDisk` if a failed write keeps the original pixels available.
 
-At most three in flight (CLAUDE.md); V0 and V1 need no simulator. Model: Opus for V3/V4/V5 (every live path), Sonnet
-for V0, V1, V2's mechanical readers, V8, V9.
-
 ---
 
 ## 5. Risks, and what would make it not worth doing
@@ -532,12 +526,12 @@ for V0, V1, V2's mechanical readers, V8, V9.
   non-stroke element reaching more than a tile past the tile. **Cost found by V3:** a cold tile walk re-walks every
   stroke crossing the tile, so walking a cel tile by tile costs 4–5 whole walks (MEASURED, Debug) — V6's per-tile bake
   needs the dab walk clipped to the tile, not whole strokes clipped.
-- **Coarse-level look** (§2.3, §2.6): thin ink and grain/halftone effects differ zoomed out until the exact tiles land.
-  Unmeasured (V0/M3). If it is visible, either the owner accepts the two-step (Q3) or coarse levels must come from
-  level 0, and a 16k fit view costs a level-0 walk of the visible canvas (seconds) before it is sharp.
-- **Per-tile overhead.** A 256² tile has fixed costs (a walk's setup, a draw call, a directory lookup). A dense stroke
-  crossing many tiles is clipped and re-set-up per tile. If V0 shows the tile walk > 1.3× the whole walk at 5000², the
-  composite tile grows (512, 1024) — the store tile can stay 256.
+- **Coarse-level look** (§2.3, §2.6). The direct alternatives differ visibly (MEASURED, §48).
+  The first exact view still needs the relevant source pixels. Generate and retain exact parents when
+  those pixels are produced, updating only damaged ancestors on an edit.
+- **Per-tile overhead.** A 256² repair may repeat stroke geometry. The V0 fixture stamped nine times
+  as many dabs over 16 repaired tiles (MEASURED). Keep the existing cold-band rule until clipping
+  dabs or grouping work proves cheaper. Retain the separate 256² leaf and 512² bake formats.
 - **Disk wear and room** (§2.12): a painted 16k layer is ~0.7 GiB; spilling leaf tiles adds writes. The token-bucket
   write rate (SCHEDULER_DESIGN §3) bounds it; the disk limit can make a huge painted scene un-bakeable.
 - **Content-key mistakes** serve the wrong tile with no error (the bake store's hazard, RENDER §3.5) — mitigated by the
@@ -551,8 +545,7 @@ pictures, spilled), which is V1 + V3 without the levels and the viewport present
 
 Numbers here: picture and tile sizes INFERRED (arithmetic);
 walk 3.15 µs/dab, codec ms, compression ratios and the 1850 MiB limit MEASURED on the iPad 9 (PERFORMANCE §10–§15);
-TODO 190's 3.0–3.9 s walk and ~1 s composite MEASURED on the simulator (its NOTES, run7). Nothing new was measured
-for this page.
+TODO 190's 3.0–3.9 s walk and ~1 s composite MEASURED on the simulator (its NOTES, run7). The V0 simulator data is in PERFORMANCE §48.
 
 ---
 
