@@ -121,6 +121,8 @@ build and the pre-scheduler base, pictures compared).
     (the whole-layer handler before `2e0c5564` did too; lasso pieces got corners in `9b73083f`, Aug 23), while the
     raster piece always anchored the opposite corner. `ObjectTransformDrag` now holds the corner across in Uniform and
     Freeform (LASSO_MOVE §5.35); `MoveCornerAnchorLogicTests` pins both kinds of piece. Owner's iPad check pending.
+    Dec 19, V5 Debug gate: correct the stale centre-scaling premise in FillObjectUITests’ gradient stretch.
+    Keep the original off-axis colour, extent, Undo and Redo checks.
   - **Move bar: Clear and Duplicate, as on the Select bar** — *"Duplicate button should basically stamp down the current
     while keeping the duplicate so user can continue stamping."* **Merged Dec 14 (batch)**, lassoed drawings and
     pixel pieces: each stamp is one undo step, Clear deletes what the box holds. Duplicate is off, and says why, on a
@@ -303,10 +305,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    duplicates grow by them — accepted). Nov 25 (design §7): Q1 — stepping onto a never-drawn frame keeps the previous
    frame until the new one is whole (no soft-first); Q2 — a **Settings option "keep baked frames between launches",
    default OFF**; when on, bakes are kept inside the package within the disk limit; when off, emptied at launch.
-6. **Undo latency, and raster Undo's size.** Vector Undo is done (`eb58e751`, `fb05c8f7`, `6d806da2`); a raster step
-   now keeps only the 256² tiles it damaged (V5 of (32): 512 KiB for a small stroke at any canvas size, was one whole-cel
-   picture, 190.7 MB at 5000²). **Owner's report, not yet confirmed fixed on
-   the iPad:** Undo still has *"enormous latency"*. No new broad audit or testing/storage framework. Leads if it
+6. **Undo latency.** Vector Undo is done (`eb58e751`, `fb05c8f7`, `6d806da2`). V5 of (32) shares unchanged
+   tiles across raster versions and prices stroke Undo by the cells it touches. **Owner's report, not yet confirmed
+   fixed on the iPad:** Undo still has *"enormous latency"*. No new broad audit or testing/storage framework. Leads if it
    persists: settled Undo's clipped repair copies a full image (PERFORMANCE §11.11b); the On Top stream's queue. On the
    iPad: one Undo per quiet interval, stream off vs a moving On Top stream, timing tap to ink disappearance. Change the
    renderer only if that comparison supports it.
@@ -378,19 +379,14 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    tiles, but stroke geometry and per-layer/per-cel records still live whole in RAM (unverified). **Next, right after the
    install:** a no-simulator audit table — every memory consumer, what it scales with, its bound, its spill path — then
    one fix item per unbounded row, each with a test that grows the input and asserts the resident bytes stay flat.
-   **Audit done (Dec 9, docs/MEMORY_AUDIT.md, 7a2b9e17):** TileStore's only production user is 3D; layers, masks and raster
-   cels are still whole pictures. Unbounded, worst first: (1) raster cel pixels (`RasterResidency`, 1 GiB/cel at 16k) and
-   (2) whole-canvas copies per write/undo step — both in the 16k worker's V5 scope (`tmp/dec9-v3` → `tmp/dec9-v5`);
-   (3) vector stroke geometry, no bound (~1.5–2 GB at 1M strokes, INFERRED); (4) per-layer/cel records and structural undo
-   snapshots copying `Layer.cels` whole; (5) undo steps under the 256 KiB spill floor never spill and have no count cap;
-   also TileStore writes irreplaceable tiles past the disk limit with no refusal. (3)–(5) and the disk refusal: workers
-   after the weekly reset (Wed Dec 9, 4 pm).
+   **Audit (Dec 9, docs/MEMORY_AUDIT.md, 7a2b9e17).** V5 shares raster tiles across edits and preserves existing
+   pixels at the disk limit. Rows 1–2 still need V4/V7 to bound the resident working picture and full-cel tools.
+   Next are (3) vector stroke geometry (~1.5–2 GB at 1M strokes, INFERRED) and (4) per-layer/cel records and
+   structural undo snapshots copying `Layer.cels` whole.
    **Row 5 done (Dec 9, `tmp/dec9-undomem`):** every undo step's elements past the newest five spill whatever their size,
    into shared page files; the steps' own records (810 B each MEASURED: closures, which cannot go to disk) are capped at
    budget/16 bytes, read from the machine (~56k one-stroke steps on iPad 9), oldest dropped silently like the disk limit
-   (option A, orchestrator Dec 9; option B — unlimited depth — written in MEMORY_AUDIT row 5). V5 adds the first
-   irreplaceable tile writer. At the shared disk limit keep existing art, refuse an edit that cannot fit before
-   changing the cel, and tell the artist (MEMORY_AUDIT D.4).
+   (option A, orchestrator Dec 9; option B — unlimited depth — written in MEMORY_AUDIT row 5).
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
     point under the pen, not just drag it like a smudge."* Also: *"liquify needs a visual indicator of how big the brush

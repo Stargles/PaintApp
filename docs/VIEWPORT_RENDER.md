@@ -334,7 +334,7 @@ pictures in the sweep.
 | **V2** | **`PictureSource` adapter**: every reader of a canvas-sized picture (window draw, strip sources, mask resolve, fill reference, eyedropper, thumbnails) asks for *rect R at level ℓ*; first backed by today's `LayerPicture`/`CGImage` — **no behaviour change** | `CanvasPictureView`, `BakedFrameWindow`, `StripedComposite`, `PixelOps`, `MaskResolver`, fill, eyedropper, `ThumbnailRenderer` | sweep byte-identical, no slower | **Built** (`tmp/dec7-v2`, Dec 7) — see below. Export is V6's: it reads the bake's `DecodedFrame` by its cut already |
 | **V3** | **Tiled vector leaves**: tile walks (`StrokeSpatialIndex`), content-keyed leaf tiles at every level, spill to disk, `RasterizeKey`/`UploadCache.Key`/`MaskResolver.CacheKey` → `TileKey`; delete `VectorRenderCache`'s whole-cel memo and `reducedRender` | `VectorLayer` render/walk, `PixelOps`, `VectorRenderCache` | walks per sweep **=** distinct cel revisions; the §3.8 equal-size-tiles pin per memo | **Built** (`tmp/dec7-v3`, Dec 7) — see below; deleting the memo and `reducedRender`, and the three keys, moved to V4 |
 | **V4** | **Viewport presentation**: the live pair and the rest picture composited for visible tiles at ℓ; dirty tiles on landing; the coarse level under the window (delete `underPicture`); n-level `displayLevel` | `CanvasView` presentation, `LivePicture`, `SandwichPresentation` | every one-tap edit's touch-to-picture ≤ the build before **and** ≤ 100 ms R1 at fit on Test1; pan/zoom blank-edge frames 0 (`ZoomEdgesUITests`) | waits V3 (and S9 wanted) |
-| **V5** | **Tiled raster cels**: sparse tiles, per-tile copy-on-write and spill, scratch commit as a tile blit, undo of replaced tiles (TODO 6), `bakedImage` as tiles | `RasterResidency`, `RasterSource`, `RasterLayerTexture`, `UndoHistory`'s raster arm | raster undo step bytes ∝ damage; LongEditSession memory flat | waits V2; **can run beside V3** (disjoint files), merges after it |
+| **V5** | **Tiled raster cels**: sparse tiles, per-tile copy-on-write and spill, scratch commit as a tile blit, undo of replaced tiles (TODO 6), `bakedImage` as tiles | `RasterResidency`, `RasterSource`, `RasterLayerTexture`, `UndoHistory`'s raster arm | raster undo step bytes ∝ damage; LongEditSession memory flat | **Built** for Undo and spill. The resident picture stays contiguous through V4/V7 |
 | **V6** | **Bake and export from tiles** (S6 rescoped): per-tile frame bake, v3 levels, window-only frame reads, ring of tile sets, streamed PNG, video capped by the encoder per Q4 | `FrameBaker`, `FrameBakeStore`, `BakeFile`, `DecodedFrameRing`, `FrameExport*` | scene bake ≥ S6's 2× target; decoded bytes per step ≤ the screen's ×4 | waits V3 |
 | **V7** | **Whole-canvas tools on tiles**, one worker per tool: fill (full-scale tile passes — TODO 3), lasso Move cut/land, Liquify/Puppet commit, masks and effect halos per tile, eyedropper | each tool's files | each tool's UI classes; fill edges at 16k exact | waits V4 + V5 |
 | **V8** | **Saved format**: tiled raster cels in the package, one-shot repair, decoder for the new format only | `ProjectStore`, `ProjectPackageLayout`, `RasterBacking` | round trip against a package the previous build wrote; repair over Projects, Backups, Trash | waits V5 |
@@ -415,8 +415,8 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
   disk (one file a tile through `TileFiles`; `DirectoryTileFiles` is the device's) → rebuild (`TileRebuild`, the caller's
   closure, charged back as `.rebuildable`). `.rebuildable` tiles are dropped on eviction and written only when the budget
   states them `.unlikely` (the spill, R3); `.irreplaceable` tiles (raster cels, undo) are **written before they leave
-  memory, never dropped** — a failed write keeps them in memory, stated `.now` so the budget cannot loop on them. Past
-  `diskLimit` a rebuildable tile is dropped and an irreplaceable one is written anyway (`overLimitWrites`). A damaged
+  memory, never dropped**. A write reserves its encoded byte count before starting. When the disk limit leaves no
+  room, a rebuildable tile is dropped. The only copy of the artist’s pixels stays charged in memory. A damaged
   file counts `corruptFiles` and the tile is *missing* (rebuilt, or nil), never read as empty. Locking: one `NSLock`,
   never held across the budget, a file or a rebuild (the budget calls back into the store). No Dispatch, no UIKit.
 - **Deferred on purpose:** file names are the store's own serials, so a store does not yet adopt a previous session's folder — content-addressed
@@ -445,6 +445,11 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
 - **Eviction** of an RGBA8 version stores its tiles `.unlikely` (straight to disk; blank and one-colour cells are
   directory entries, no file); foreign layouts keep the native LZ4 checkpoint. A version with no buffer is assembled
   from its tiles on first read. **The saved format is unchanged** — the save path is the assembled picture's PNG.
+- **Disk limit.** If the store could not write an irreplaceable tile, `CanvasManager.prepareCanvasEdit` refuses
+  a new edit on a raster layer and explains why. `RasterLayerTexture.write(in:)` also checks strokes already queued.
+  Existing pixels remain available to Save, Undo and Redo. Admission asks the background spiller to retry.
+  Another edit can proceed when the write succeeds or the last blocked tile is released. No disk query runs
+  on the touch path. `RasterStrokeUndoUITests` drives six accepted strokes, the refused seventh and Undo.
 - **The memory rule** (owner, Dec 9): the tiles a cel holds in memory are flat in canvas size and stroke count
   (`testTileBytesInMemoryStayFlatAsTheCanvasAndTheStrokeCountGrow`, PERFORMANCE §47); the working picture is not — it is
   the one contiguous buffer a resident version, until V4/V7 make the surface tiles.
@@ -454,7 +459,7 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
 - **Left:** a version assembled after giving up its picture costs one full memcpy of its painted tiles (INFERRED tens
   of ms at 5000²; derive it from the nearest live view instead); `RasterResidency`'s checkpoint reservation is still
   sized for whole checkpoints; lasso Move's pricing (V7) and Canvas Resize's raster arm are untouched; eviction would be
-  cheaper through V3's `TileStore.putOnDisk` once V3 lands.
+  cheaper through V3's `TileStore.putOnDisk` if a failed write keeps the original pixels available.
 
 At most three in flight (CLAUDE.md); V0 and V1 need no simulator. Model: Opus for V3/V4/V5 (every live path), Sonnet
 for V0, V1, V2's mechanical readers, V8, V9.
