@@ -1,3 +1,4 @@
+import Combine
 import UIKit
 import SwiftUI
 
@@ -455,14 +456,15 @@ final class FrameBaker {
         self.manager = manager
         self.store = store
         self.ring = ring
-        pictureLanding = NotificationCenter.default.addObserver(forName: Scene3DPictures.landed, object: nil,
-                                                                queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.retryFailedFrames() }
-        }
+        // A NotificationCenter observer on OperationQueue.main blocks the rendering thread until main
+        // returns. The picture is already stored. Queue the retry and let the answer return immediately.
+        pictureLanding = NotificationCenter.default.publisher(for: Scene3DPictures.landed)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.retryFailedFrames() }
     }
 
-    /// The observer of `Scene3DPictures.landed` (`retryFailedFrames`).
-    private var pictureLanding: NSObjectProtocol?
+    /// Cancels when the baker closes or goes away, even if its document never reached the gallery.
+    private var pictureLanding: AnyCancellable?
 
     /// **Frames whose composite failed for a reason other than the budget**, under a key still current. Marked
     /// clean so they do not spin; asked for again only when something they may have lacked lands.
@@ -472,7 +474,7 @@ final class FrameBaker {
     /// nil without a refusal (an engine error, a GPU under load) failed the whole composite; nobody asked for it
     /// again while its key stood, and the canvas showed the frame without it (BUGS.md's blank 3D layer). Each
     /// landing re-queues only those frames, so a failure that repeats lands nothing and cannot spin.
-    func retryFailedFrames() {
+    private func retryFailedFrames() {
         guard !failedFrames.isEmpty, !isClosed else { return }
         for frame in failedFrames { bakeQueue.markDirty(frame: frame) }
         failedFrames.removeAll()
@@ -757,7 +759,6 @@ final class FrameBaker {
     /// Drops all live consumers and cancels the shared worker's landing. Frozen work already on
     /// its queue may finish, but cannot install a picture, restart the loop or notify a closed UI.
     func close() {
-        if let pictureLanding { NotificationCenter.default.removeObserver(pictureLanding) }
         pictureLanding = nil
         manager = nil
         reset()
