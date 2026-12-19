@@ -152,7 +152,11 @@ final class InbetweenWarpLogicTests: XCTestCase {
     func testLiquifiedSmileFollowsFaceAndLeavesNewInkAlone() throws { try smile(using: .liquify) }
     func testPuppetSmileFollowsFaceAndLeavesNewInkAlone() throws { try smile(using: .puppetWarp) }
 
-    private func smile(using tool: HistoryActionLabel) throws {
+    func testRedrawnSmileKeepsItsBendWith128UnrelatedBlackArcs() throws {
+        try smile(using: .liquify, detailed: true)
+    }
+
+    private func smile(using tool: HistoryActionLabel, detailed: Bool = false) throws {
         let size = CGSize(width: 512, height: 512)
         let m = CanvasFixture.manager(layerCount: 1)
         m.canvasSize = size
@@ -166,6 +170,14 @@ final class InbetweenWarpLogicTests: XCTestCase {
                 color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 5, opacity: 1,
                 samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly)))
         }
+        // A pattern across the lower half of the paper, untouched when the face is redrawn.
+        var pattern: [VectorElement] = []
+        if detailed {
+            for i in 0..<128 {
+                let x = 16 + 32 * (i % 16), y = 290 + 26 * (i / 16)
+                pattern.append(line([CGPoint(x: x - 10, y: y), CGPoint(x: x, y: y + 9), CGPoint(x: x + 10, y: y)]))
+            }
+        }
         func draw(_ x: CGFloat, in index: Int, redrawn: Bool) throws {
             let canvas = try XCTUnwrap(cels[index].vector)
             var points = InbetweenBenchScenes.faceForWarp(x: x, canvas: size)
@@ -174,7 +186,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
             if redrawn {
                 elements.append(line((0...40).map { CGPoint(x: 236 + $0, y: 159 + $0) }))
             }
-            canvas.elements = elements
+            canvas.elements = elements + pattern
             canvas.bumpVersion()
         }
         try draw(0.4, in: 0, redrawn: false)
@@ -241,15 +253,15 @@ final class InbetweenWarpLogicTests: XCTestCase {
                           "the corrected mouth followed the face, even drawn backwards")
         XCTAssertEqual(drawing.ink[4].element.stroke?.samples.positions,
                        cels[0].vector?.elements[4].stroke?.samples.positions, "new line through old mouth remains straight")
-        let strip = UIGraphicsImageRenderer(size: CGSize(width: 1536, height: 300)).image { context in
+        let strip = UIGraphicsImageRenderer(size: CGSize(width: 1536, height: detailed ? 492 : 300)).image { context in
             UIColor.white.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 1536, height: 300))
+            context.fill(CGRect(x: 0, y: 0, width: 1536, height: detailed ? 492 : 300))
             for (i, frame) in [original, smile, moved].enumerated() {
                 frame.draw(in: CGRect(x: i * 512, y: -20, width: 512, height: 512))
             }
         }
         let attachment = XCTAttachment(image: strip)
-        attachment.name = tool == .liquify ? "liquify-smile" : "puppet-smile"
+        attachment.name = detailed ? "detailed-smile" : (tool == .liquify ? "liquify-smile" : "puppet-smile")
         attachment.lifetime = .keepAlways
         add(attachment)
     }
@@ -432,6 +444,40 @@ final class InbetweenWarpLogicTests: XCTestCase {
         let last = frame(1).applying(correction).displayList
         XCTAssertEqual(last[1].stroke?.samples, red.samples, "red was invisible when the artist bent black")
         XCTAssertEqual(last[0].stroke?.samples[12].point.y, 38, "black follows its matched partner")
+    }
+
+    func testOneRedrawnCurveAmongThousandsAndItsLastPossibleTwin() throws {
+        struct Nudge: PointWarp {
+            var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
+            var isIdentity: Bool { false }
+            func map(_ p: CGPoint) -> CGPoint { p.x < 32 ? p + CGPoint(x: 0, y: 6) : p }
+        }
+        func arc(_ x: CGFloat, _ height: CGFloat) -> VectorElement {
+            var stroke = line(x)
+            stroke.samples = stroke.samples.replacingPositions({ p in
+                let u = (p.x - x - 12) / 12
+                return CGPoint(x: p.x, y: p.y - height * u * u)
+            }, angleRotation: 0)
+            return .stroke(stroke)
+        }
+        func frame(_ elements: [VectorElement]) -> DrawingCorrection.Frame {
+            let span = InbetweenSpan(keyA: elements, keyC: [])
+            return .init(.init(ink: span.ink(at: 0), localEdits: []), segment: 0, span: span)
+        }
+        let pattern = (1..<7000).map { arc(CGFloat($0 * 32), -18) }
+        let before = frame([arc(4, 7)] + pattern)
+        let correction = try XCTUnwrap(before.correcting(DrawingCorrection(), through: Nudge()))
+        let replacement = arc(44, 7.5)
+        let after = frame(pattern + [replacement])
+        let moved = after.applying(correction)
+        XCTAssertEqual(moved.ink.last?.element.stroke?.samples[12].point.y, 38)
+        let bytes = try JSONEncoder().encode(correction).count
+        print("Redrawn curve among 7000: \(bytes) correction bytes")
+        XCTAssertLessThan(bytes, 512)
+
+        // A late second candidate must rule out the earlier one, even if a prior frame matched.
+        let ambiguous = frame([replacement] + pattern + [arc(88, 7)])
+        XCTAssertEqual(ambiguous.applying(correction).ink.first?.element, replacement)
     }
 
     func testOneChangedLineAmidSevenThousandStaysSmallAcrossRepeatedLifts() throws {
