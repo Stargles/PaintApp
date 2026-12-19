@@ -95,7 +95,11 @@ nonisolated enum ProjectRecipeMetadata {
         } catch { return }
         for url in reader.urls {
             try autoreleasepool {
-                let data = try Data(contentsOf: url)
+                let data: Data
+                do { data = try Data(contentsOf: url) }
+                catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                    return
+                }
                 let bytes: Data?
                 do { bytes = try updatedRecipe(data, decoder: reader.decoder) }
                 catch { return }
