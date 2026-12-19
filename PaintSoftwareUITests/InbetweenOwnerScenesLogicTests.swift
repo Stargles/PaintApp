@@ -1,0 +1,123 @@
+import CoreGraphics
+import XCTest
+
+/// **The owner's own key drawings, interpolated** (TODO 40, his Dec 9 recordings 191748 and 191913:
+/// `InbetweenBenchScenes.ownerKeys`). He scrubbed to the middle and saw lines drawn in both keys gone —
+/// the neck and collar in 191748 — and stray lines where neither key has ink. Judged here the way he
+/// looked, on the drawing at each in-between:
+/// - **vanished**: of key A's ink that key C also has within 30 px (drawn in both keys, so it should be on
+///   every in-between), the share with no ink at half strength or more within 30 px;
+/// - **stray**: of the ink at half strength or more, the share farther than 60 px from both keys' ink.
+/// origin/main (MEASURED Dec 9, this measure): vanished 9.5–14.0 % at t 0.40–0.60 in both, stray up to
+/// 7.7 % (191748, t 0.40). With the fix: vanished at most 3.9 % (191913, t 0.60: his jaw line, matched
+/// slid along itself as on origin/main, leaves its two ends to fade), stray at most 0.2 %.
+/// Pure value code: no app, no UI.
+final class InbetweenOwnerScenesLogicTests: XCTestCase {
+
+    private let ts: [CGFloat] = [0.25, 0.4, 0.5, 0.6, 0.75]
+
+    /// Polylines resampled every `step` px, so a measure reads the ink, not where the pen sampled it.
+    private func dense(_ lines: [[CGPoint]], step: CGFloat = 4) -> [CGPoint] {
+        var out: [CGPoint] = []
+        for l in lines {
+            guard let first = l.first else { continue }
+            out.append(first)
+            for (p, q) in zip(l, l.dropFirst()) {
+                let n = max(1, Int(ceil(Inbetween.dist(p, q) / step)))
+                for k in 1...n { out.append(p + (q - p) * (CGFloat(k) / CGFloat(n))) }
+            }
+        }
+        return out
+    }
+
+    /// The runs of a placed stroke drawn at half strength or more.
+    private func visibleRuns(_ frame: [Inbetween.Engine.PlacedStroke]) -> [[CGPoint]] {
+        var runs: [[CGPoint]] = []
+        for st in frame {
+            var run: [CGPoint] = []
+            for (p, o) in zip(st.points, st.opacity) {
+                if o >= 0.5 { run.append(p) } else if !run.isEmpty { runs.append(run); run = [] }
+            }
+            if !run.isEmpty { runs.append(run) }
+        }
+        return runs
+    }
+
+    private func measures(_ scene: String) -> [(t: CGFloat, vanished: CGFloat, stray: CGFloat)] {
+        let keys = InbetweenBenchScenes.ownerKeys(scene)!
+        let a = keys[0].map { Inbetween.Stroke(points: $0) }, c = keys[1].map { Inbetween.Stroke(points: $0) }
+        let engine = Inbetween.Engine(keyA: a, keyC: c)
+        let inkA = dense(keys[0]), inkC = dense(keys[1])
+        let gridC = Inbetween.Grid(inkC, cell: 30), gridKeys = Inbetween.Grid(inkA + inkC, cell: 60)
+        let both = inkA.filter { !gridC.within($0, 30).isEmpty }
+        return ts.map { t in
+            let vis = dense(visibleRuns(engine.frame(at: t)))
+            let gridV = Inbetween.Grid(vis, cell: 30)
+            let vanished = both.filter { gridV.within($0, 30).isEmpty }.count
+            let stray = vis.filter { gridKeys.within($0, 60).isEmpty }.count
+            return (t, CGFloat(vanished) / CGFloat(max(both.count, 1)), CGFloat(stray) / CGFloat(max(vis.count, 1)))
+        }
+    }
+
+    private func assertDrawn(_ scene: String, vanished bound: CGFloat = 0.045, file: StaticString = #filePath, line: UInt = #line) {
+        for m in measures(scene) {
+            print(String(format: "%@ t %.2f vanished %.1f%% stray %.1f%%", scene, m.t, 100 * m.vanished, 100 * m.stray))
+            XCTAssertLessThan(m.vanished, bound, "\(scene), t \(m.t): \(Int(100 * m.vanished)) % of the ink both keys draw is gone",
+                              file: file, line: line)
+            XCTAssertLessThan(m.stray, 0.01, "\(scene), t \(m.t): \(Int(100 * m.stray)) % of the drawn ink is where neither key has any",
+                              file: file, line: line)
+        }
+    }
+
+    /// 191748: the body held, the head nearly so. The neck diagonal and collar are drawn in both keys.
+    func testRecording191748KeepsTheInkBothKeysDrawAndAddsNoStrayLines() {
+        assertDrawn("owner191748")
+    }
+
+    /// 191913: the head moves 60–140 px. The face and the arm's outline are drawn in both keys.
+    func testRecording191913KeepsTheInkBothKeysDrawAndAddsNoStrayLines() {
+        assertDrawn("owner191913")
+    }
+
+    /// His head turn ("Hard Interpolation Test 1", Dec 9): a benchmark he does not expect to pass whole.
+    /// origin/main drew stray lines across the cheek (up to 1.1 % of the ink, t 0.60); none now. Lost ink,
+    /// mostly the near eye (key A drew it as one line of 33 strokes, which both engines pair backwards with
+    /// part of a longer key-C line): 1.0–2.6 % on origin/main, 1.2–6.6 % now (MEASURED Dec 9) — held there.
+    func testTheHeadTurnBenchmarkDrawsNoStrayLines() {
+        assertDrawn("ownerHeadTurn", vanished: 0.08)
+    }
+
+    /// Independent landmarks traced on both drawings. Compare the *visible* polylines in both directions
+    /// so neither a gap nor a spike can hide behind a good whole-page average. End order can reverse.
+    private func checkCurves(_ scene: String, _ curves: [(Int, Int)], tolerance: CGFloat,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        let keys = InbetweenBenchScenes.ownerKeys(scene)!
+        let drawings = keys.map { key in key.map { Inbetween.Stroke(points: $0) } }
+        let engine = Inbetween.Engine(keyA: drawings[0], keyC: drawings[1])
+        for t in ts {
+            let frame = engine.frame(at: t)
+            for (i, j) in curves {
+                let a = Inbetween.resample(keys[0][i], step: 1)
+                var c = Inbetween.resample(keys[1][j], count: a.count)
+                if Inbetween.dist(a[0], c.last!) < Inbetween.dist(a[0], c[0]) { c.reverse() }
+                let expected = zip(a, c).map { Inbetween.lerp($0, $1, t) }
+                let drawn = dense(visibleRuns([frame[i], frame[keys[0].count + j]]), step: 1)
+                func gap(_ source: [CGPoint], _ target: [CGPoint]) -> CGFloat {
+                    let grid = Inbetween.Grid(target, cell: tolerance)
+                    return source.map { grid.nearest($0)?.distance ?? .infinity }.max() ?? 0
+                }
+                let error = max(gap(expected, drawn), gap(drawn, expected))
+                XCTAssertLessThan(error, tolerance, "\(scene) strokes \(i) → \(j), t \(t)", file: file, line: line)
+            }
+        }
+    }
+
+    func testMovedHairKeepsBothEdgesOfEveryPoint() {
+        // 13 lines were moved as a unit, with less than a quarter-pixel of rounding.
+        checkCurves("owner191748", (73...85).map { ($0, $0 + 32) }, tolerance: 2)
+    }
+
+    func testRedrawnLipAndHairStayWhole() {
+        checkCurves("owner191913", [(14, 12), (136, 115), (137, 116), (138, 126), (139, 127)], tolerance: 9)
+    }
+}

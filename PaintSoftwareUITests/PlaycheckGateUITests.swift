@@ -69,6 +69,17 @@ final class PlaycheckGateUITests: PaintUITestCase {
         }
     }
 
+    /// **His own key drawings' in-between keeps the ink both keys draw** (TODO 40, owner's Dec 9 recordings:
+    /// the neck and collar of 191748 were gone at the middle). Cheap — one launch, no scene to bake — and
+    /// not gated on the memory sampler: `InterpolationOwnerKeysUITests` drives the same path in full.
+    func testHisKeyDrawingsInBetweenKeepsTheInkBothDraw() throws {
+        let app = XCUIApplication()
+        let lost = try launchHisInBetween(app, scene: "owner191748")
+        try scrubToTheMiddle(app)
+        let share = try lost()
+        XCTAssertLessThan(share, 0.05, "\(Int(share * 100)) % of the ink both of his keys draw is not drawn at the middle")
+    }
+
     func testTheOwnersPlaycheckStaysInsideTheiPad9sMemory() throws {
         guard ProcessInfo.processInfo.environment[SimFootprint.environmentKey] != nil else {
             throw XCTSkip("the install gate runs through tools/playcheck.sh, which samples the memory it judges "
