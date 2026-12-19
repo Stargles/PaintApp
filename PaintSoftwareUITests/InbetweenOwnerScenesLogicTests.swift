@@ -83,6 +83,51 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         assertDrawn("ownerHeadTurn")
     }
 
+    /// Follow what is visible, including both copies when the wipe crosses a feature.
+    /// The two pupils are only 12–15 px across. A jump of half their width is very visible.
+    /// The second drawing changes the number of strokes along the jaw, so follow the outline
+    /// where it crosses a horizontal scan line, independent of pen direction or stroke breaks.
+    func testHeadTurnMovesContinuouslyThroughTheWipe() {
+        let keys = InbetweenBenchScenes.ownerKeys("ownerHeadTurn")!
+        let drawings = keys.map { key in key.map { Inbetween.Stroke(points: $0) } }
+        let engine = Inbetween.Engine(keyA: drawings[0], keyC: drawings[1])
+        var paths = [[CGPoint]]()
+        for k in 0...100 {
+            let frame = engine.frame(at: CGFloat(k) / 100)
+            func ink(_ a: [Int], _ c: [Int]) -> [[CGPoint]] {
+                visibleRuns(a.map { frame[$0] } + c.map { frame[keys[0].count + $0] })
+            }
+            func centre(_ i: Int, _ j: Int) -> CGPoint {
+                let bounds = ink([i], [j]).joined().reduce(CGRect.null) {
+                    $0.union(CGRect(origin: $1, size: .zero))
+                }
+                return CGPoint(x: bounds.midX, y: bounds.midY)
+            }
+            func crossing(_ a: [Int], _ c: [Int], at y: CGFloat) -> CGPoint {
+                var x = CGFloat.infinity
+                for run in ink(a, c) {
+                    for (p, q) in zip(run, run.dropFirst()) where min(p.y, q.y) <= y && y < max(p.y, q.y) {
+                        x = min(x, p.x + (y - p.y) * (q.x - p.x) / (q.y - p.y))
+                    }
+                }
+                return CGPoint(x: x, y: y)
+            }
+            paths.append([centre(18, 25), centre(64, 126), centre(65, 49),
+                          crossing([122, 123], [128, 129], at: 500),
+                          crossing([3, 4], [3, 4], at: 730)])
+        }
+        let labels = ["near pupil", "far pupil", "brow", "nose", "jaw"]
+        for (i, label) in labels.enumerated() {
+            let track = paths.map { $0[i] }
+            let jumps = zip(track, track.dropFirst()).map { Inbetween.dist($0, $1) }
+            let drift = track.enumerated().map { k, p in
+                Inbetween.dist(p, Inbetween.lerp(track.first!, track.last!, CGFloat(k) / 100))
+            }
+            XCTAssertLessThan(jumps.max()!, 6, "\(label) jumped between consecutive slider positions")
+            XCTAssertLessThan(drift.max()!, 8, "\(label) wandered off course")
+        }
+    }
+
     /// Independent landmarks traced on both drawings. Compare the *visible* polylines in both directions
     /// so neither a gap nor a spike can hide behind a good whole-page average. End order can reverse.
     private func checkCurves(_ scene: String, _ curves: [(Int, Int)], tolerance: CGFloat,
