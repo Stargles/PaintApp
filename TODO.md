@@ -220,11 +220,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    frames and stays; on drawing in-betweens this is wanted once 11 and 12 are done; until then the app refuses both. Open
    at design time: where the correction is kept (against the Dec 4 "never add data" ruling) and how it rides the motion
    when a key changes, as local edits do (step 5).
-   **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. The owner wants
-   every recording carries the whole document at its start plus each edit, so it rebuilds the exact scene; a logic test
-   rebuilds a recorded session and asserts it equals the live document stroke for stroke. *"liquify is not available on in-betweens and neither is the puppet warp. Important
-   in case I want to adjust the in between a bit."* → the warp-an-in-between step above is now wanted, not later (after the
-   recordings' fixes). *"path tool icon disappears when not on the interpolated frame. When the path tool is selected, the
+   **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. Capture the whole
+   document at the start plus each edit. Verify the reconstructed scene stroke for stroke against the original.
+   **Interpolation controls.** The owner moved Liquify and Puppet Warp up to follow these drawing fixes.
+   *"path tool icon disappears when not on the interpolated frame. When the path tool is selected, the
    blue icon on the top bar of whatever tool you have is supposed to disappear as the path tool is just another tool."* →
    Path stays visible on every frame, and selecting it is an ordinary tool selection (the previous tool loses its highlight).
    **Next iPad check.** Try Timing on both profile drawings and the difficult face turn. Verify near-real-time
