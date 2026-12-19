@@ -41,7 +41,7 @@
 # ancestor on <sha>'s first-parent line with `git diff --quiet <ancestor> <sha> -- PaintSoftware/` (the app's sources
 # unchanged). Every such ancestor's folder ~/PaintWork/ship-<ancestor8>/ is read, nearest first (SHIP_DIR before
 # them); a piece is taken from the nearest folder that holds it, and known-reds.txt lines from all of them. Any
-# change under PaintSoftware/ ends the line: everything is run again on the new app.
+# change under PaintSoftware/ ends the line. Only (a) can bridge a reviewed fix with a full-ui + ui-rerun pair.
 # bash 3.2; python3 (system).
 set -u -o pipefail
 ROOT=${SHIP_REPO:-$(cd "$(dirname "$0")/.." && pwd)}   # SHIP_REPO: the repo, for the copy install.sh pins
@@ -53,6 +53,7 @@ BASE=$(git -C "$ROOT" rev-parse --verify -q "${SHIP_BASE:-5e5bf15a}^{commit}") \
 SELECTOR=$(cd "$(dirname "$0")" && pwd)/ship-test-selection.py
 exec python3 - "$SELECTOR" "$ROOT" "$SHA" "$DIR" "$BASE" "${SHIP_SWEEP_FLOOR:-0.25}" <<'EOF'
 import csv, io, json, os, re, runpy, shutil, subprocess, sys, tarfile, tempfile
+from pathlib import Path
 
 selector_path, root, sha, ship_dir, base, floor = sys.argv[1:]
 floor = float(floor)
@@ -80,8 +81,12 @@ folders = ([ship_dir] if ship_dir else []) + [os.path.expanduser("~/PaintWork/sh
 folders = [f for i, f in enumerate(folders) if os.path.isdir(f) and f not in folders[:i]]
 folder = folders[0] if folders else (ship_dir or os.path.expanduser("~/PaintWork/ship-%s" % sha[:8]))
 
+ui_dirs = {}
+
 def where(name):
     """The nearest folder holding `name`'s meta (the sha's own first)."""
+    if name in ui_dirs:
+        return ui_dirs[name]
     for f in folders:
         if os.path.isfile(os.path.join(f, name + ".meta")):
             return f
@@ -90,14 +95,18 @@ def where(name):
 # Older shas retain the evidence contract that was in force when they shipped.
 groups = {}
 skips_for_plan = set()
+
+def inventory(commit):
+    archive = subprocess.check_output(["git", "-C", root, "archive", commit, "PaintSoftwareUITests", "tools/ship-skips.txt"])
+    with tarfile.open(fileobj=io.BytesIO(archive)) as files:
+        sources = ((file.name, files.extractfile(file).read().decode()) for file in files
+                   if file.isfile() and file.name.endswith(".swift"))
+        return selector["selection"](sources, files.extractfile("tools/ship-skips.txt").read().decode())
+
 if at_sha("tools/ship-test-selection.py") is not None:
     try:
-        select = runpy.run_path(selector_path)["selection"]
-        archive = subprocess.check_output(["git", "-C", root, "archive", sha, "PaintSoftwareUITests", "tools/ship-skips.txt"])
-        with tarfile.open(fileobj=io.BytesIO(archive)) as files:
-            sources = ((file.name, files.extractfile(file).read().decode()) for file in files
-                       if file.isfile() and file.name.endswith(".swift"))
-            groups, skips_for_plan = select(sources, files.extractfile("tools/ship-skips.txt").read().decode())
+        selector = runpy.run_path(selector_path)
+        groups, skips_for_plan = inventory(sha)
     except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
         sys.exit(f"ship-gate: REFUSE — cannot read test selection: {error}")
 
@@ -240,7 +249,7 @@ def match_tests(piece, name, expected):
     return not (missing or extra)
 
 def counted(piece, name, static, on_ipad, known_ok=True, on_ipad9_sim=False,
-            group=None, require_run=False):
+            group=None, require_run=False, repairing=None):
     """The xcresult ran every static test, and none failed but a known red."""
     s = summary(name)
     if s is None:
@@ -265,6 +274,18 @@ def counted(piece, name, static, on_ipad, known_ok=True, on_ipad9_sim=False,
     total = s.get("totalTestCount")
     if total != static:
         refuse(piece, "%s executed %s tests, static count %d" % (name, total, static)); ok = False
+    if repairing is not None:
+        failures = {re.sub(r"\(\)$", "", f.get("testIdentifierString", "")) for f in s.get("testFailures", [])}
+        if (s.get("result") != "Failed" or not failures or not failures <= expected
+                or len(failures) != s.get("failedTests")
+                or s.get("passedTests") != static - len(failures) - s.get("skippedTests", 0)
+                or {t.split("/")[0] for t in failures} != repairing):
+            refuse(piece, "full-ui failures do not match the reviewed classes")
+            return False
+        return ok
+    if group == "rerun" and (s.get("passedTests") != static or s.get("failedTests") != 0 or s.get("result") != "Passed"):
+        refuse(piece, "ui-rerun must pass every selected test")
+        ok = False
     for f in s.get("testFailures", []):
         test = f.get("testIdentifierString", "?")
         if known_ok and test in known:
@@ -299,13 +320,52 @@ def to_correct(row):
 
 # (a) The full UI suite, less the declared skips (ruling 3), on an iPad 9 simulator held landscape (owner, Dec 9:
 # 1080 × 810, the way he holds the iPad; PaintUITestCase.suiteOrientation reads PAINT_TEST_ORIENTATION).
-m = made_by("(a)", "full-ui", "Release", False, on_ipad9_sim=True)
-if m and not m.get("dest", "").endswith(":landscape"):
-    refuse("(a)", "full-ui ran on %s, not landscape — run it with PAINT_TEST_ORIENTATION=landscape" % m.get("dest"))
-elif m:
-    if groups:
+def check_rerun(plan):
+    original, failed, rerun, newer = selector["rerun_plan"](plan, root, sha, groups, skips_for_plan)
+    home = Path.home() / "PaintWork"
+    if any((home / f"ship-{c[:8]}" / "full-ui.meta").exists() for c in newer):
+        raise ValueError("use the latest full-ui")
+    # Scope this exception to (a) only. No other evidence comes from the failed build's folder.
+    ui_dirs["full-ui"] = ship_dir or home / f"ship-{original[:8]}"
+    ui_dirs["ui-rerun"] = plan.parent
+    full = made_by("(a)", "full-ui", "Release", False, commit=original, on_ipad9_sim=True)
+    fix = made_by("(a)", "ui-rerun", "Release", False, on_ipad9_sim=True)
+    if not full or not fix:
+        return
+    if full["sha"] != original or fix["sha"] != sha or not all(
+            m["dest"].endswith(":landscape") for m in (full, fix)):
+        raise ValueError("full-ui and ui-rerun must match the reviewed SHAs and run in landscape")
+    digest = git("hash-object", str(plan)).stdout.strip()
+    if not digest or fix.get("selectors", "").split()[:2] != ["rerun", digest]:
+        raise ValueError("ui-rerun was not run with this reviewed plan")
+    if fix.get("rc") != "0" or not 0 < int(full.get("finished", 0)) < int(fix.get("finished", 0)):
+        raise ValueError("need a successful ui-rerun after full-ui")
+    before, skips = inventory(original)
+    if any(before[k] != groups[k] for k in before if k != "full"):
+        raise ValueError("a separate test tier changed, need fresh full-ui")
+    if skips != skips_for_plan or before["full"] - groups["full"] or groups["full"] - before["full"] - rerun:
+        raise ValueError("UI tests removed, newly uncovered or exclusions changed")
+    groups.update(original=before["full"], rerun=rerun)
+    counted("(a)", "full-ui", None, False, on_ipad9_sim=True, group="original", repairing=failed)
+    counted("(a)", "ui-rerun", None, False, known_ok=False, on_ipad9_sim=True, group="rerun", require_run=True)
+    notes.append(f"ship-gate: full-ui {original[:8]}, reviewed rerun on {sha[:8]} ({len(rerun - skips)} tests)")
+
+plan = Path(ship_dir or Path.home() / "PaintWork" / f"ship-{sha[:8]}") / "ui-rerun.txt"
+if groups and (plan.exists() or plan.with_suffix(".meta").exists()):
+    try:
+        check_rerun(plan)
+    except (ValueError, OSError, subprocess.CalledProcessError, tarfile.TarError) as error:
+        refuse("(a)", f"ui-rerun: {error}")
+else:
+    m = made_by("(a)", "full-ui", "Release", False, on_ipad9_sim=True)
+    if m and not m.get("dest", "").endswith(":landscape"):
+        refuse("(a)", "full-ui ran on %s, not landscape — run it with PAINT_TEST_ORIENTATION=landscape" % m.get("dest"))
+    elif m and groups:
+        if git("diff", "--quiet", m["sha"], sha, "--", "PaintSoftwareUITests", "PaintSoftware.xcodeproj",
+               "PaintSoftware-Info.plist", "tools/ship-skips.txt", "tools/ship-test-selection.py").returncode:
+            refuse("(a)", "full-ui predates test or project changes — need reviewed rerun or fresh full-ui")
         counted("(a)", "full-ui", None, False, on_ipad9_sim=True, group="full")
-    else:
+    elif m:
         skips = declared_skips()
         ran_skipped = sorted(set(skips) & executed("full-ui"))
         if ran_skipped:

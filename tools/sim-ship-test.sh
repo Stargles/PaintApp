@@ -4,6 +4,7 @@
 # Playcheck (b) runs through tools/playcheck.sh.
 #
 #   CONFIG=Release SHIP_EVIDENCE=full-ui      tools/sim-ship-test.sh <udid> full
+#   CONFIG=Release SHIP_EVIDENCE=ui-rerun     tools/sim-ship-test.sh <udid> rerun   # reviewed plan in docs/DEVICE.md
 #   CONFIG=Debug   SHIP_EVIDENCE=fast-debug   tools/sim-ship-test.sh <udid> fast
 #   CONFIG=Release SHIP_EVIDENCE=fast-release tools/sim-ship-test.sh <udid> fast
 #
@@ -23,13 +24,30 @@ UDID=${1:-}; MODE=${2:-}
 CONFIG=${CONFIG:-Release}
 ORIENT=${PAINT_TEST_ORIENTATION:-landscape}
 say() { echo "sim-ship-test: $*" >&2; }
-usage() { say "usage: CONFIG=Release|Debug [SHIP_EVIDENCE=<name>] tools/sim-ship-test.sh <udid> full|fast|bench"; exit 64; }
+usage() { say "usage: CONFIG=Release|Debug [SHIP_EVIDENCE=<name>] tools/sim-ship-test.sh <udid> full|fast|bench|rerun"; exit 64; }
 [ -n "$UDID" ] || usage
-case $MODE in full|fast|bench) ;; *) usage ;; esac
+case $MODE in full|fast|bench|rerun) ;; *) usage ;; esac
 if [ "$MODE" = bench ] && [ -n "${SHIP_EVIDENCE:-}" ]; then
     say "bench is opt-in and cannot file ship evidence"; exit 64
 fi
-PLAN=$(python3 "$TREE/tools/ship-test-selection.py" "$MODE") || exit 64
+HEAD_SHA=$(git -C "$TREE" rev-parse HEAD) || exit 1
+check_ui_source() {
+    case "${SHIP_EVIDENCE:-}" in full-ui|ui-rerun) ;; *) return ;; esac
+    local changes
+    changes=$(git -C "$TREE" status --porcelain -- PaintSoftware PaintSoftwareUITests PaintSoftware.xcodeproj tools) || exit 1
+    [ -z "$changes" ] && [ "$(git -C "$TREE" rev-parse HEAD)" = "$HEAD_SHA" ] || {
+        say "REFUSE: UI build inputs changed or uncommitted"; exit 1
+    }
+}
+check_ui_source
+REVIEW=""
+LABEL=$MODE
+if [ "$MODE" = rerun ]; then
+    [ "${SHIP_EVIDENCE:-}" = ui-rerun ] && [ "$CONFIG:$ORIENT" = Release:landscape ] || usage
+    REVIEW=${SHIP_DIR:-$HOME/PaintWork/ship-${HEAD_SHA:0:8}}/ui-rerun.txt
+    LABEL="rerun $(git -C "$TREE" hash-object "$REVIEW")" || exit 1
+fi
+PLAN=$(python3 "$TREE/tools/ship-test-selection.py" "$MODE" "$REVIEW") || exit 64
 STATIC=""
 ARGS=()
 while IFS= read -r item; do
@@ -38,7 +56,7 @@ done <<< "$PLAN"
 TIMING=${SIMLOCK_TIMING:-0}
 case $MODE in
     full) ARGS+=(-parallel-testing-worker-count 2) ;;
-    fast|bench) ARGS+=(-parallel-testing-enabled NO) ;;
+    fast|bench|rerun) ARGS+=(-parallel-testing-enabled NO) ;;
 esac
 [ "$MODE" != bench ] || TIMING=1
 case $CONFIG in Debug|Release) ;; *) say "CONFIG must be Debug or Release"; exit 64 ;; esac
@@ -91,7 +109,8 @@ else
     say "no result bundle — $LOG"
 fi
 say "test ${TEST_S}s, exit $FINAL"
+check_ui_source
 source "$TREE/tools/ship-evidence.sh"
 ship_record "$TREE" "$XCRESULT" "$CONFIG" "simulator:$UDID:iPad-9th-generation:$ORIENT" \
-    "$FINAL" "$MODE ${ARGS[*]:0:3}" "$LOG"
+    "$FINAL" "$LABEL ${ARGS[*]:0:3}" "$LOG" || exit 1
 exit $FINAL
