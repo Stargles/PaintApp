@@ -887,3 +887,38 @@ extension SceneRecordingLogicTests {
         XCTAssertEqual(file.events("projectIncomplete").compactMap { $0["revision"] as? Int }, [1])
     }
 }
+
+extension SceneRecordingLogicTests {
+    @MainActor
+    func testRecordingReadsEachSoundAssetOnlyOnceAndCertifiesItsRevisionCount() throws {
+        let (manager, _) = try drawnScene()
+        let asset = SoundAssetID("first.wav")
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "sound-sine440-1s", withExtension: "wav"))
+        manager.adoptSoundFile(fixture, as: asset)
+        manager.soundTracks = [SoundTrack(name: "Sound", clips: [
+            SoundClip(asset: asset, start: .zero, sourceIn: .zero, sourceOut: SourceTime(value: 1, timescale: 1))])]
+        let (file, _) = try record(manager) {
+            // Stage a different source under the same immutable ID. Reading it again leaks
+            // these unrelated bytes into a recording which already holds this clip.
+            manager.adoptSoundFile(fixture.deletingLastPathComponent().appendingPathComponent("Info.plist"), as: asset)
+            manager.documentEdited.send()
+        }
+        let clips = file.events("projectChunk").filter { $0["path"] as? String == "audio/first.wav" }
+        XCTAssertEqual(Set(clips.compactMap { $0["revision"] as? Int }), [0])
+        XCTAssertEqual(file.events("recordingStopped").first?["projectRevisions"] as? Int, 2)
+    }
+
+    @MainActor
+    func testStopThenRecordCannotQueueASecondDocumentBehindAStalledWriter() throws {
+        let (manager, _) = try drawnScene()
+        let recorder = ActionRecorder.shared
+        let gate = DispatchSemaphore(value: 0)
+        ProjectStore.enqueueRasterCheckpoint { _ = gate.wait(timeout: .now() + 5) }
+        _ = try record(manager) {
+            recorder.stop()
+            recorder.start(canvasSize: manager.canvasSize, projectName: "second")
+            XCTAssertFalse(recorder.isRecording, "one recorder owns the write budget until its file closes")
+            gate.signal()
+        }
+    }
+}
