@@ -53,7 +53,7 @@ final class PictureSourceLogicTests: XCTestCase {
     }
 
     /// A window's draw of `source` into a surface like `WindowSurfaceView`'s (BGRA, top-left origin).
-    private static func surface(_ window: BakedFrameWindow, _ source: PictureSource, canvas: CGSize,
+    static func surface(_ window: BakedFrameWindow, _ source: PictureSource, canvas: CGSize,
                                 backdrop: UIColor? = nil, clip: PictureSource? = nil) -> [UInt8] {
         let width = Int(window.window.width), height = Int(window.window.height)
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
