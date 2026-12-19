@@ -132,9 +132,23 @@ Plus worktree `build/` folders: 11 of them, **22.6 GiB** (0–5 GiB each; each w
 every worker starts with a cold 25-min Release / ~5-min Debug build). `~/PaintWork` 31 GiB; disk free 45 GiB.
 A fresh simulator's first boot spikes the load (daemons indexing; simlock already disables media analysis).
 
-**Proposal:** a fixed pool of **two** named simulators (`paint-sim-1`, `paint-sim-2`, = simlock's slots), created once,
-handed out by simlock with the slot, erased (not deleted) between owners; no per-worker `create`. The first-boot cost
-is paid once, not per worker, and disk stays ~5 GiB. Delete the 10 stock devices (0.2 GiB, but noise in every list).
+**Dec 19 measurement, iPad 9 simulator, iOS 26.5.** The same Debug BuildLabelUITests gallery check passed
+on each run. `du -sk` on the whole device after shutdown and normal simlock cleanup, in KiB:
+
+| Setup | First run | Second run on same device |
+|---|---:|---:|
+| Original simlock | 1,835,192 | unmeasured |
+| Disposable worker, [TESTING.md](TESTING.md#persistent-statics-shared-resources-and-the-simulator-host) | 724,512 | 747,240 |
+
+With the original setup MobileAsset alone used 828,908 KiB. `simctl boot --disabledJob` left its
+process running. A clean template using those flags cost 467,916 KiB and its clone reached 1,454,544 KiB.
+These are directory sizes, not unique APFS blocks. The worker now disables and unloads the jobs inside
+the simulator immediately after boot starts. That saved 1.06 GiB on the first run. Deletion recovers
+the device in either case. No claim about CPU, long-run growth or full-suite clone sizes.
+
+A shared pool would require an erase to avoid passing state between tasks, repeating first setup.
+Use disposable workers with no retained template or pool. All trial devices and the template clone
+were deleted and XCTestDevices was empty afterwards. The next full run must check its two clones separately.
 
 ### 3.2 Tools and their overlaps
 
@@ -217,7 +231,7 @@ Each step is one worker, lands on its own, and is proven before the next. Saving
 |---|---|---|---|---|---|
 | 1 | ~~**Test target Release → incremental `-O`** (3.3 C)~~ **landed Dec 9**: it was the test frontend | MEASURED (§3.3): test frontend footprint 11–12 GiB → ≤ 0.8 GiB per job (3.7 GiB all jobs together); build peak is now the app's 5.1 GiB; build 1,080 → 465 s | Low | Release fast tier 6,315 = static before and after, same 3 reds | no |
 | 2 | **Split the test selection** in `tools/ship-test-selection.py`: fast, full correctness UI, iPad timing (FirstFive, sweep, UndoAtRest and LiquifyCadence), simulator playcheck, and opt-in benches. InteractionHitch and EffectSwitchSettle stay in UI because they exercise simulator-only render delay and picture counters. | 2,711 class-seconds removed from the Dec 9 parallel data (FirstFive, ToolLatency, HideScene, UndoAtRest, LiquifyCadence); 99 bench cases are opt-in. Actual wall saving needs a new run. | Low | Disjoint declaration inventory, exact test IDs in the ship xcresults, gate enforces each device run and playcheck. | Dec 11: the owner chose iPad timings. |
-| 3 | **Fixed simulator pool of two** handed out by simlock; reaper folded in; one `machine.sh` load read | ~10 GiB disk; no first-boot spikes per worker | Low-medium (shared state between owners: erase on hand-over) | A week of runs with no `simctl create`; no mystery reds attributable to the pool | no |
+| 3 | Disposable serial workers (above) | 1.06 GiB saved after one gallery run | Opt-in only, missing asset services | Recheck growth on longer runs and confirm no clones after full UI | no |
 | 4 | ~~**Debug oracles shrink** (F6)~~ **measured Dec 10**: `OracleSweep` (`#if DEBUG`) keeps the exhaustive sweep in Release, a sample in Debug — the five plus LiquifyGrab's raster-grab and wall, the 3D shading sweep and the Rig trunk reach | MEASURED (loaded Mac, xcresults): the nine tests 881 → 198 s Debug; whole Debug tier 2,487 → 1,944 s test time at the first cut (wall 1,981 s), ~1,790 s INFERRED after the second (tiled lift and wall sample Twirl, 161 → 36 s and 46 → 3 s; HandFit 20 → 40 hands, 10 → 22 s) | Low | Debug 6,315 = static (`@MainActor func test` included), Release 6,315 unchanged; reds only the known ones (+ BUGS' MemoryBudget premise in Release). Mutation of each subject red in both forms; 20 hands missed a one-seed HandFit (first lost hand the 23rd), so Debug runs 40 | no |
 | 5 | **Source scans → `tools/check-*.py`**, evidence → bundle resource (F9) | 77 tests off the bundle; iPad 17 reds + 7 skips gone | Low | Each scan's check run against a mutated source goes red | no |
 | 6 | **Immediate New Canvas checks and one launch for the timeline gesture class** (§2.4) | MEASURED 4 launches → 1, 12 waits → 0 | Medium. Keep cold starts for reachability and tests that change preferences | Verify each sharing class serially in both orders, alone and after a failure | Dec 11 queue |

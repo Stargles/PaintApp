@@ -153,11 +153,19 @@ refusal with no notice). For any change with a visible surface:
     `pgrep -x xcodebuild` first; if one is live, wait or use a device of your own, deleted afterwards:
 
     ```bash
-    UDID=$(xcrun simctl create "<slug>" com.apple.CoreSimulator.SimDeviceType.iPad-9th-generation \
-      com.apple.CoreSimulator.SimRuntime.iOS-26-5) && xcrun simctl boot "$UDID"
-    # ... run with -destination "platform=iOS Simulator,id=$UDID" ...
-    xcrun simctl delete "$UDID"
+    # Inside a task script, after building for the simulator. Keep one UDID for related runs.
+    UDID=$(xcrun simctl create "paint-worker-$(uuidgen)" com.apple.CoreSimulator.SimDeviceType.iPad-9th-generation \
+      com.apple.CoreSimulator.SimRuntime.iOS-26-5) || exit 1
+    trap 'xcrun simctl delete "$UDID"' EXIT
+    SIMLOCK_DISPOSABLE_UDID="$UDID" tools/simlock.sh xcodebuild test-without-building \
+      -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration Debug \
+      -derivedDataPath build/DerivedData -destination "platform=iOS Simulator,id=$UDID" \
+      -parallel-testing-enabled NO -only-testing:PaintSoftwareUITests/BuildLabelUITests
     ```
+    Replace the selector with the classes under test. This opt-in disables asset downloads and media
+    analysis inside the disposable worker before first boot finishes. Use a fresh ordinary simulator
+    for tests that need those services, timing comparisons, playcheck and ship runs. Do not export
+    the variable or hand a used device to another task. The overrides persist until deletion or erase.
   - **`git stash`** is one stack for every worktree — never use it; commit on your own `tmp/<id>` branch.
   - **`origin/main`** is a shared ref any `git fetch` moves — reset only to a sha you recorded.
   - **Never kill by process name** (`pgrep -f xcodebuild | xargs kill` is machine-wide). Kill only recorded

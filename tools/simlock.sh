@@ -159,7 +159,36 @@ pre_udid=""
 for a in "$@"; do
     if [[ "$a" =~ id=([0-9A-Fa-f-]{36}) ]]; then pre_udid="${BASH_REMATCH[1]}"; fi
 done
-if [ -n "$pre_udid" ] && [ "${SIMLOCK_KEEP_ANALYSIS:-0}" != 1 ]; then
+# Disposable serial workers only. At bootstatus the simulator may already have downloaded
+# a GiB of assets. Remove those jobs inside the guest as soon as launchd starts. An erased
+# guest loses its overrides, so check each boot. Never infer ownership from a device name.
+slim_worker() {
+    local id=$1 job jobs
+    xcrun simctl boot "$id" || return 1
+    for job in com.apple.mobileassetd com.apple.mediaanalysisd com.apple.photoanalysisd com.apple.mediaanalysisd.service; do
+        xcrun simctl spawn "$id" launchctl disable "user/foreground/$job" || return 1
+        # An already disabled job is absent on subsequent boots.
+        xcrun simctl spawn "$id" launchctl bootout "user/foreground/$job" 2>/dev/null || :
+    done
+    xcrun simctl bootstatus "$id" >/dev/null || return 1
+    jobs=$(xcrun simctl spawn "$id" launchctl list) || return 1
+    ! grep -Eq '[[:space:]]com\.apple\.(mobileassetd|mediaanalysisd(\.service)?|photoanalysisd)$' <<< "$jobs"
+}
+
+if [ -n "${SIMLOCK_DISPOSABLE_UDID:-}" ]; then
+    if [[ "$1" != xcodebuild || "${2:-}" != test-without-building || -n "${SHIP_EVIDENCE:-}" ||
+          " $* " != *" -parallel-testing-enabled NO "* || "${SIMLOCK_KEEP_BOOTED:-0}" == 1 ||
+          "$pre_udid" != "$SIMLOCK_DISPOSABLE_UDID" ]] ||
+       ! xcrun simctl list devices | grep -E "^[[:space:]]*paint-worker-[^ ]+ \($pre_udid\) \(Shutdown\)[[:space:]]*$" >/dev/null; then
+        echo "simlock: expected serial worker tests on a matching shutdown paint-worker-… destination" >&2
+        exit 64
+    fi
+    slim_worker "$pre_udid" || {
+        echo "simlock: disposable simulator setup failed" >&2
+        xcrun simctl shutdown "$pre_udid" 2>/dev/null
+        exit 1
+    }
+elif [ -n "$pre_udid" ] && [ "${SIMLOCK_KEEP_ANALYSIS:-0}" != 1 ]; then
     mark="$HOME/Library/Developer/CoreSimulator/Devices/$pre_udid/.paintapp-analysis-off"
     if [ ! -e "$mark" ] && xcrun simctl bootstatus "$pre_udid" -b >/dev/null 2>&1; then
         for svc in com.apple.mediaanalysisd com.apple.photoanalysisd com.apple.mediaanalysisd.service; do
