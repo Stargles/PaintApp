@@ -653,11 +653,13 @@ engine and prototyped on the ball ([guide_ball.png](interpolation-v2/guide_ball.
 - *Result:* the ball follows the arc within 3–4 px of the arc's truth (3.4 px average, the same as
   the unguided ball against the straight truth). The same guide drawn slowing down eases the ball
   into the ground.
-- *In the app (step 6):* the interpolate bar's **Path** button ("Guide" until the owner's Dec 6 rename; the code
-  says guide) (on the Timing row, so only on an
-  in-between) arms the next canvas drag to draw a guide instead of ink, and stays armed; a tool that
-  does not draw (Fill, the eyedropper) gives way to the pen. The guide belongs to the **span** — the two
-  keys either side of the in-between at the playhead — so every in-between between them follows it
+- *In the app (step 6)* the Interpolate card keeps **Path** visible on every frame. On an in-between,
+  tap Path beside Timing to draw a guide. The previous tool loses its blue highlight. Tap that tool
+  once to draw with it again. On an ordinary drawing, Path dims beside the reference count and the
+  drawing tool works as usual. Returning to an in-between restores Path unless another tool was picked
+  or Interpolate was closed. Tools that do not draw strokes, such as Fill, give way to the pen.
+  A guide belongs to the **span** between the two
+  key drawings around the playhead. Every in-between in that span follows it
   (`CanvasManager.interpolationGuides`, saved in the manifest, one undo step, in the scene recording).
   The canvas draws the playhead span's guides dashed in teal, a dot where each starts and a ring where it
   lands. **Clear Paths** drops the span's guides; there is no editing a guide in place (redraw it).
