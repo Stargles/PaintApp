@@ -19,6 +19,11 @@ until 18 is installed and better than the pre-scheduler build on every axis with
 then each is re-checked on the installed build with its existing test or recording (`tools/recording-scene.py`) —
 whatever still fails is a scheduler/memory defect (back to 18) or independent (then it gets a worker).
 
+**Owner, Dec 19.** Keep the orchestrator at project management level. Prefer Astra 6.3 for new work.
+Check how to raise Codex's three-worker limit and use additional agents where useful, keeping builds
+and simulator runs serial on this Mac. Use available capacity efficiently before the expected 7 pm
+Eastern reset.
+
 **Owner, Dec 4 ~3 am: "Run until you run out of weekly usage."** Status reports list this whole queue with each item's
 state; finished worker sessions are archived.
 
