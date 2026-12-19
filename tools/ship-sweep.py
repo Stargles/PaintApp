@@ -135,8 +135,9 @@ def compare(runs, installed):
             refs.append(("historical 5e5bf15a", old))
             comparable += 1
         for label, pair in refs:
-            bound = max(abs(a - c), abs(pair[0] - pair[1]), 0.25)
-            if all(t - ref > bound for t, ref in zip(samples, pair)):
+            # Match the CSV precision. For example, 0.56 - 0.31 must pass a 0.25 s bound.
+            bound = round(max(abs(a - c), abs(pair[0] - pair[1]), 0.25), 2)
+            if all(round(t - ref, 2) > bound for t, ref in zip(samples, pair)):
                 slower.append(f"{step} SLOWER than {label} in both pairs (bound {bound:.2f} s)")
         report.append(f"{step} | {a:.2f}/{c:.2f} | {b:.2f}/{d:.2f} | {old[0]}/{old[1]}")
     report.append(f"Comparable pairs: installed {len(HISTORY)}/{len(HISTORY)}, pre-scheduler {comparable}/{len(HISTORY)}")
