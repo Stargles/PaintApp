@@ -1,10 +1,10 @@
 import XCTest
 
-/// Walks the **whole** input space of "who owns this canvas touch" — 2,496 combinations for each
-/// (tool, fill mode) pair, 572 of them states the app can actually be in — rather than sampling it.
+/// Walks the **whole** input space of "who owns this canvas touch" — 7,280 combinations for each
+/// (tool, fill mode) pair, 585 of them states the app can actually be in — rather than sampling it.
 ///
 /// Liquify adds the thirteenth panel. `isReachable` never reads the panel, tool or fill mode, so
-/// every pair retains the same 44 reachable states per panel.
+/// every pair retains the same 45 reachable states per panel.
 ///
 /// **Exhaustion is the point.** Every defect this type was extracted to retire was a combination
 /// nobody thought to try: the pick tool with the Select panel open (owned by nobody), a shape's
@@ -197,12 +197,9 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
                            + "`CanvasActiveLayer` or `CanvasTouchChrome`")
         }
         for (pair, count) in reachableByPair.sorted(by: { $0.key < $1.key }) {
-            // Thirteen panels × 43 reachable combinations, independent of tool/fill mode — 31, the six of
-            // Puppet's pins over a raster piece (one per existing layer kind and visibility; PUPPET_WARP.md P3)
-            // and the 3D layer's six (FIGURE_3D.md §5.6: as a layer with no drawing surface) — plus the two states
-            // with a figure selected: the Select panel, a visible 3D layer, nothing floating, on plain canvas or on a
-            // joint dot (§5.3).
-            XCTAssertEqual(count, 561,
+            // Each of thirteen panels has the same 43 states outside a 3D session, plus two
+            // on a live figure (plain canvas and a handle). Opening a panel keeps Move live.
+            XCTAssertEqual(count, 585,
                            "\(pair): the reachability rules changed; re-read `isReachable`'s clauses. "
                            + "A figure that differs *between* pairs means a clause has started reading "
                            + "the tool, which this file's per-pair counting assumes it does not.")
@@ -645,7 +642,7 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
     // MARK: - The 3D view (FIGURE_3D.md §5.6)
 
     /// **While a 3D session is live, one finger is the 3D view's** (FIGURE_3D.md §5.8: the session is the Move tool's,
-    /// whatever panel is open) — every tool but an armed pick, while nothing floats; never the loop's on a 3D layer.
+    /// whatever panel is open) — every tool but an armed pick, while nothing floats; the loop stands down.
     /// With no session, and on every other layer kind, the 3D view is offered nothing.
     ///
     /// Mutation: `scene3DViewIsCapturing` back on the Select panel fails the rows with a session and another panel;
@@ -656,12 +653,12 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             let expected = inputs.scene3DSelected && inputs.chrome == .none
                 && !inputs.hasFloatingPiece && !inputs.hasVectorFloat && !inputs.isEyedropperArmed
             XCTAssertEqual(owner == .scene3DView, expected, "at \(self.signature(inputs))")
-            if inputs.activeLayer == .scene3D {
-                XCTAssertFalse(inputs.selectionOverlayIsCapturing && inputs.selectPanelIsOpen,
-                               "the loop does nothing on a 3D layer, at \(self.signature(inputs))")
+            if inputs.scene3DSelected {
+                XCTAssertFalse(inputs.selectionOverlayIsCapturing,
+                               "the loop stands down in a live 3D session, at \(self.signature(inputs))")
             }
             // On screen the touch is the 3D view's alone: the catch-all's `canvasInteractionBegan` would close the
-            // Select panel under the tap that selects the figure. Hidden, the notice still explains the touch.
+            // panel under the tap that selects the figure. Hidden, the notice still explains the touch.
             if expected {
                 XCTAssertEqual(inputs.catchAllIsEnabled, !inputs.activeLayerIsOnScreen,
                                "the catch-all stands down for the 3D view on screen, at \(self.signature(inputs))")
@@ -711,8 +708,8 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
                 XCTAssertEqual(CanvasTouchOwner.owner(in: off), .scene3DView, "off the dot it orbits, at \(self.signature(off))")
             }
         }
-        XCTAssertEqual(dotRows, Tool.allCases.count * FillMode.allCases.count,
-                       "one dot row per (tool, fill mode): the Select panel, a selected figure, nothing floating")
+        XCTAssertEqual(dotRows, Tool.allCases.count * FillMode.allCases.count * ActivePanel.allCases.count,
+                       "one handle row per tool, fill mode and panel on a selected figure")
     }
 
     // MARK: - Rule (i), at the four places the owner named

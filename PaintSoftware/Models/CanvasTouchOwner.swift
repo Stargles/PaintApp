@@ -187,8 +187,8 @@ enum CanvasActiveLayer: String, CaseIterable, Hashable {
     /// to land in.
     case noDrawingSurface
 
-    /// A 3D layer (`LayerKind.scene3D`): no drawing surface, like `noDrawingSurface`, and with the Select panel open
-    /// the touch is the 3D view's, not the loop's (FIGURE_3D.md §5.6).
+    /// A 3D layer (`LayerKind.scene3D`): no drawing surface, like `noDrawingSurface`. Move can open
+    /// a live 3D view here (§5.8).
     case scene3D
 
     case vector
@@ -329,7 +329,7 @@ struct CanvasTouchInputs: Hashable {
     var activeLayerIsOnScreen: Bool
     var chrome: CanvasTouchChrome
     /// **A 3D object is selected** (FIGURE_3D.md §5.6): a live `Scene3DSession`. The one input two fingers are
-    /// arbitrated by (`navigationTarget`). Normalised: only a visible 3D layer under the Select panel has one.
+    /// arbitrated by (`navigationTarget`). Normalised: only a visible 3D layer has one.
     var scene3DSelected: Bool
 
     init(tool: Tool,
@@ -400,6 +400,10 @@ extension CanvasTouchInputs {
     /// is, and the decision is now made once, here.
     var isEyedropperArmed: Bool { tool == .eyedropper && !hasFloatingPiece }
 
+    /// Move can open a 3D session over any previously selected tool. Until the session closes
+    /// its handles and free view take those touches, just as Select takes them for its loop.
+    private var toolGestureIsSuspended: Bool { selectPanelIsOpen || scene3DSelected || hasFloatingPiece }
+
     /// Whether the fill tool's lasso mode currently owns the selection overlay's lasso gesture.
     ///
     /// The Select panel wins the tie: it is the overlay's own tool, and a selection drag begun there
@@ -407,7 +411,7 @@ extension CanvasTouchInputs {
     /// toolbar. A floating piece takes priority over both, exactly as it does for the plain
     /// selection — the same guard `fillPressIsEnabled` uses.
     var isLassoFilling: Bool {
-        tool == .fill && fillMode == .lasso && !selectPanelIsOpen && !hasFloatingPiece
+        tool == .fill && fillMode == .lasso && !toolGestureIsSuspended
     }
 
     /// `reconcileLayers`' `shouldInteract`, verbatim — the layer host's and its stroke view's
@@ -431,11 +435,11 @@ extension CanvasTouchInputs {
     var activeHostReceivesTouches: Bool { activeHostIsInteractive && activeLayerIsOnScreen }
 
     /// `updateSelectionOverlay`'s `overlay.isCapturingGestures`, verbatim.
-    /// The loop does nothing on a 3D layer (FIGURE_3D.md §5.6): the 3D view has the touch there.
+    /// Select has its ordinary loop until Move takes the layer live.
     var selectionOverlayIsCapturing: Bool {
         isLassoFilling
             || (selectPanelIsOpen && !hasFloatingPiece && !hasVectorFloat && !isEyedropperArmed
-                && activeLayer != .scene3D)
+                && !scene3DSelected)
     }
 
     /// **`Scene3DTouchView` takes the touch** (FIGURE_3D.md §5.6, §5.8): a 3D session live on the active layer (the
@@ -468,7 +472,7 @@ extension CanvasTouchInputs {
     /// completely silent. This property states the answer the gate *means*, and the conversion moved
     /// the assignment up beside the other two.
     var fillPressIsEnabled: Bool {
-        tool == .fill && fillMode == .flood && !selectPanelIsOpen && !hasFloatingPiece
+        tool == .fill && fillMode == .flood && !toolGestureIsSuspended
     }
 
     /// `eyedropperTapRecognizer.isEnabled`. **Above the active-layer guard, unlike the fill's
@@ -491,7 +495,7 @@ extension CanvasTouchInputs {
     /// word; text is a mode you enter and then choose to open Select on top of, and there Select is
     /// theirs. `SelectionAndMoveUITests.testEnteringTextModeClosesTheSelectPanelSoTextsOwnGuardCannotBite`
     /// pins the order.
-    var textPressIsEnabled: Bool { tool == .text && !selectPanelIsOpen && !hasFloatingPiece }
+    var textPressIsEnabled: Bool { tool == .text && !toolGestureIsSuspended }
 
     /// The primed object's press-and-drag. Suspended while Select is engaged or a piece is floating,
     /// for the fill's and the text tool's reason — those overlays own the canvas's single-touch
@@ -501,14 +505,13 @@ extension CanvasTouchInputs {
     /// box has to settle the box before a placement lands on a cel the float has lifted ink out of.
     /// The object stays primed through it, so the next pen-down places it.
     var placementPressIsEnabled: Bool {
-        tool == .place && !selectPanelIsOpen && !hasFloatingPiece && !hasVectorFloat
+        tool == .place && !toolGestureIsSuspended && !hasVectorFloat
     }
 
     /// `reconcileLayers`' `needsCatch`, verbatim: no layers, the active layer not effectively
     /// visible, or the active layer holding no pixels — **except a 3D layer on screen while the 3D view
     /// takes the touch** (FIGURE_3D.md §5.6). There the touch did something, and the catch-all's
-    /// `canvasInteractionBegan` closes every open panel: the Select panel would shut under the very tap that
-    /// selects the figure, and with it the session (one of its leave triggers). A hidden 3D layer keeps the
+    /// `canvasInteractionBegan` closes every open panel: a tap on the figure should only select it. A hidden 3D layer keeps the
     /// notice, as a hidden layer does behind the loop.
     var catchAllIsEnabled: Bool {
         (!activeLayer.exists || !activeLayerIsOnScreen || activeLayer.hasNoDrawingSurface)
