@@ -182,6 +182,20 @@ final class TileStoreLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(files.totalBytes, 1500)
     }
 
+    func testAnUnfinishedWriteCountsAgainstTheLimitAndDiscardReleasesABlockedEdit() {
+        let (store, budget, files) = make(budget: 1 << 20, diskLimit: 1500)
+        let other = key(1)
+        store.put(tile(2), for: other, origin: .irreplaceable)
+        files.beforeFirstWrite = { store.setNextUse(.unlikely, for: other) }
+        XCTAssertTrue(store.putOnDisk(tile(1), for: key(0), origin: .rebuildable(ms: 1)))
+        XCTAssertEqual(files.fileCount, 1, "the same space cannot be promised twice")
+        XCTAssertEqual(budget.entryBytes, tileBytes, "the blocked tile stays charged")
+        XCTAssertFalse(store.admitEdit())
+        store.remove(other)
+        XCTAssertTrue(store.admitEdit(), "discarding the last blocked tile releases admission")
+        XCTAssertEqual(store.diskBytes, files.totalBytes)
+    }
+
     // MARK: - Corrupt files
 
     func testADamagedFileIsMissingNeverEmpty() {

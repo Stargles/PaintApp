@@ -45,12 +45,19 @@ final class TileMemoryFiles: TileFiles, @unchecked Sendable {
     private(set) var writes = 0
     private(set) var removals = 0
     var failWrites = false
+    /// Deterministic overlap: a second write starts after the first was admitted, before it finishes.
+    var beforeFirstWrite: (() -> Void)?
 
     var fileCount: Int { lock.lock(); defer { lock.unlock() }; return files.count }
     var totalBytes: Int { lock.lock(); defer { lock.unlock() }; return files.values.reduce(0) { $0 + $1.count } }
     var names: [String] { lock.lock(); defer { lock.unlock() }; return files.keys.sorted() }
 
     func write(_ data: Data, name: String) -> Bool {
+        lock.lock()
+        let first = beforeFirstWrite
+        beforeFirstWrite = nil
+        lock.unlock()
+        first?()
         lock.lock(); defer { lock.unlock() }
         guard !failWrites else { return false }
         files[name] = data
