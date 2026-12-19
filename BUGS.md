@@ -5,6 +5,11 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Source test can miss unavailable files when run alone — Dec 19 (static review)
+CanvasGeometryLogicTests.literalOccurrences can count zero matches if source files are unreadable.
+The companion picker check catches a missing tree. All six affected classes passed on the Mac.
+When changing the source checks for on-device testing, make an unreadable input fail the check itself.
+
 
 ## UI tests: a tap on Blend Mode while the layer options slide in opens nothing — December 14 (test harness; not fixed)
 `DuplicateOffsetUITests.testAnArtistCanReachDuplicateOffsetAndTheBoxDragPaintsTheRim` failed once in the Dec 14 batch
