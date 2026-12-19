@@ -206,6 +206,33 @@ final class PictureSourceLogicTests: XCTestCase {
         }
     }
 
+    /// Visible detail includes the filter's border at a file seam, the last three columns of a
+    /// ragged tile, the far corner through a fractional turn, and the pinch hysteresis band.
+    func testBakedWindowAtFractionalAnglesAndClippedEdgesMatchesEveryWholeFrameByte() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = FrameBakeStore(root: root, byteCeiling: 32 << 20)
+        let key = FrameBakeKey(rawDigest: Data(repeating: 107, count: 32))
+        let canvas = CGSize(width: 1539, height: 1175)
+        guard case .success = store.store(Self.noisePicture(width: 1539, height: 1175), for: key) else {
+            return XCTFail("write the odd-width bake")
+        }
+        let whole = ImagePictureSource(try XCTUnwrap(store.loadDecoded(key)?.makeImage()))
+        for (x, y, turn, zoom) in [(399.25, 475.5, 0.0, 1.11), (1250.75, 925.25, 0.19, 1.121),
+                                    (1069.33, 945.2, 0.452, 0.72), (501.5, 438.75, -0.13, 2.18),
+                                    (1499.3, 1172.5, -0.26, 0.53)] {
+            let transform = CGAffineTransform(translationX: x, y: y).rotated(by: turn).scaledBy(x: zoom, y: zoom)
+            let window = try XCTUnwrap(BakedFrameWindow(hostSize: CGSize(width: 288, height: 195),
+                                                        screenScale: 1, hostToCanvas: transform))
+            let expected = Self.surface(window, whole, canvas: canvas, backdrop: .gray)
+            let partial = CroppingSource(whole.image)
+            let drawn = Self.surface(window, partial, canvas: canvas, backdrop: .gray)
+            XCTAssertTrue(expected.contains { $0 != 0 }, "the whole draw must cover part of this window")
+            XCTAssertTrue(drawn == expected, "at \(transform), \(zip(drawn, expected).filter { $0 != $1 }.count) surface bytes changed")
+            XCTAssertLessThan(try XCTUnwrap(partial.asked.first).rect.byteCount, whole.whole.byteCount)
+        }
+    }
+
     /// **A strip draws its band from the band alone** (RENDER §3.8, `PixelOps.drawPicture`): a strip of a
     /// frame asks the cel's picture for the strip's rows and draws what the whole picture drew there.
     func testAStripsBandIsDrawnFromTheBandAlone() throws {
