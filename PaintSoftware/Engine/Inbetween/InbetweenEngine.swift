@@ -74,10 +74,10 @@ extension Inbetween {
                 let mc = fit.backward.midpoints(c, source: fc, target: fa, held: held.c)
                 try checkpoint()
                 let pa = Footprint(ma, cell: h), pc = Footprint(mc, cell: h)
-                rideA = fit.forward.rides(a, midpoints: ma, source: pa, target: pc, destination: fc,
+                rideA = fit.forward.rides(a, midpoints: ma, opposite: mc, source: pa, target: pc, destination: fc,
                                           held: held.a, bounds: b, pieces: ga)
                 try checkpoint()
-                rideC = fit.backward.rides(c, midpoints: mc, source: pc, target: pa, destination: fa,
+                rideC = fit.backward.rides(c, midpoints: mc, opposite: ma, source: pc, target: pa, destination: fa,
                                            held: held.c, bounds: b, pieces: cp)
                 let pieceOfSample = solver.a.indices.map { pp[$0 / m] }
                 self.guides = guides.compactMap { GuideAttachment($0, samplesA: solver.a, samplesC: solver.c, pieceOfSample: pieceOfSample) }

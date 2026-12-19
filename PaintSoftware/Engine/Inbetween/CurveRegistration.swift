@@ -287,12 +287,71 @@ extension Inbetween {
                 }
             }
 
+            /// A row of new marks can sit right on a lip or a hat brim. Proximity
+            /// alone would wipe the entire row in with the outline. Only treat it as
+            /// extra detail where a longer matched curve already spans the area.
+            /// Stay away from its tips, where a short mark might close a corner.
+            private func extraDetail(_ ink: [[CGPoint]], opposite: [[CGPoint]]) -> Set<Int> {
+                struct Mark {
+                    let index: Int, centre: CGPoint, length: CGFloat
+                }
+                let radius = 4 * h
+                func shortMarks(_ lines: [[CGPoint]]) -> [Mark] {
+                    lines.enumerated().compactMap { i, points in
+                        guard let a = points.first, let b = points.last,
+                              Inbetween.arcLength(points) <= radius else { return nil }
+                        return Mark(index: i, centre: (a + b) * 0.5, length: Inbetween.dist(a, b))
+                    }
+                }
+                let curves = targets.keys.compactMap { i -> [CGPoint]? in
+                    let points = ink[i]
+                    guard let a = points.first, let b = points.last, Inbetween.dist(a, b) > radius else { return nil }
+                    return Inbetween.resample(points, step: h)
+                }
+                let detail = shortMarks(ink).filter { mark in
+                    curves.contains { line in
+                        let a = line[0], b = line[line.count - 1], p = mark.centre
+                        let t = Inbetween.unit(b - a)
+                        return Inbetween.dot(p - a, t) >= h && Inbetween.dot(b - p, t) >= h
+                            && abs(Inbetween.cross(p - a, t)) < 2 * h
+                            && line.contains { Inbetween.dist(p, $0) < 2 * h }
+                    }
+                }
+                guard detail.count >= 3 else { return [] }
+                // Dots and retraces ride the surrounding marks but cannot turn a
+                // lone stroke into a cluster. Bound the vote by occupied cells.
+                func centres(_ marks: [Mark]) -> Grid {
+                    var seen = Set<Int>()
+                    let points = marks.compactMap { m -> CGPoint? in
+                        let p = m.centre
+                        let key = Int(floor(4 * p.x / h)) &* 400009 &+ Int(floor(4 * p.y / h))
+                        return m.length >= h / 2 && seen.insert(key).inserted ? p : nil
+                    }
+                    return Grid(points, cell: radius)
+                }
+                let own = centres(detail), other = centres(shortMarks(opposite))
+                func weight(_ grid: Grid, at p: CGPoint) -> CGFloat {
+                    grid.within(p, radius).reduce(0) { sum, i in
+                        let d = grid.points[i] - p
+                        return sum + (1 - Inbetween.dot(d, d) / (radius * radius))
+                    }
+                }
+                return Set(detail.compactMap { mark in
+                    let p = mark.centre
+                    guard other.within(p, h / 2).isEmpty,
+                          weight(own, at: p) >= 2.5 * max(1, weight(other, at: p)) else { return nil }
+                    return mark.index
+                })
+            }
+
             /// Reconcile the two independently predicted outlines where the wipe crosses
             /// them. Each side moves half the residual at the middle, hence a full
             /// residual at its destination. No extra work when scrubbing.
-            func rides(_ strokes: [Stroke], midpoints: [[CGPoint]], source: Footprint, target: Footprint,
+            func rides(_ strokes: [Stroke], midpoints: [[CGPoint]], opposite: [[CGPoint]],
+                       source: Footprint, target: Footprint,
                        destination: Footprint, held: Set<Int>, bounds: CGRect, pieces: [Int]) -> [Ride] {
                 let adjust = correction(source, target)
+                let extra = extraDetail(midpoints, opposite: opposite)
                 let g = Grid(destination.pts, cell: h * 2)
                 return strokes.enumerated().map { i, stroke in
                     if held.contains(i) { return .held }
@@ -306,7 +365,7 @@ extension Inbetween {
                     }
                     // Fade unsupported marks as a whole. Classifying each sample separately
                     // tears holes in otherwise continuous lines during the handover.
-                    if hits * 2 < to.count { phase = Array(repeating: -1, count: to.count) }
+                    if hits * 2 < to.count || extra.contains(i) { phase = Array(repeating: -1, count: to.count) }
                     return .mapped(to, phase, pieces[i])
                 }
             }

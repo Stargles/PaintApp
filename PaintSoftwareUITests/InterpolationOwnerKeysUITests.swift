@@ -74,6 +74,12 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
                           "Release must keep the last drawing shown under the finger")
         XCTAssertGreaterThanOrEqual(landed, 4, "The live renderer must deliver the intermediate drawings and endpoint")
         XCTAssertLessThanOrEqual(updates, 3, "The drag should only write the document on release")
+        if scene == "owner191748" {
+            // Inspect the first profile while the newly drawn teeth are becoming visible.
+            slider.adjust(toNormalizedSliderPosition: 0.65)
+            _ = try settledLoss()
+            shootInterpolation("owner191748-teeth")
+        }
         if scene == "owner191913" || scene == "ownerHeadTurn" {
             try scrubToTheMiddle(app)
             _ = try settledLoss()
