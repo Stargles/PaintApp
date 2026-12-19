@@ -818,9 +818,7 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         // Make the second vector layer's block the target — a plain tap still means "go here".
         app.otherElements["timeline.cel.2.0"].tap()
 
-        // Interpolate mode's onion skin draws *both* references, so leaving it on would put ink at
-        // each keyframe's position and make a pixel probe unable to tell the in-between from the
-        // skin. The skin has its own logic test; this one is about the in-between.
+        // Hide neighbouring drawings so only the in-between can colour the probe.
         let onionSkin = app.buttons["timeline.onionSkinToggle"]
         XCTAssertTrue(onionSkin.waitForExistence(timeout: 5), "timeline.onionSkinToggle exists")
         // **One tap, and it is enough.** TODO (69) made the button a plain toggle — a tap flips

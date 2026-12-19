@@ -66,7 +66,7 @@ final class PlaybackTrace: @unchecked Sendable {
         case reconcile
         /// `updateOnionSkin` — the ghost of the neighbouring frames.
         case onionSkin
-        /// `OnionSkinSource.frames(for:)` — gathering and reducing the neighbouring cels.
+        /// `OnionSkinSettingsSource.visibleGhosts(for:)` — gathering and reducing the neighbouring cels.
         case onionFrames
         /// `OnionSkinFrame.composite` — flattening those frames into the one displayed image. A
         /// skin-sized `UIGraphicsImageRenderer` and one draw per skin, on the main thread.

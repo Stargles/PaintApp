@@ -50,16 +50,11 @@ correct picture 3.69 s (main-1) and 3.32 s (main-2) after the tap; `hide-grade` 
 gate") the base row counts as never correct and the gate passes it. Evidence `~/PaintWork/ship-9b68c93d/sweep/`,
 `~/PaintWork/ship-a859fd7e/sweep/`. Next: why turning the grade off on a 5000² vector stack needs ~3.5 s on the iPad 9
 (PERFORMANCE §39.3's per-strip grade), and why `reorder` varied 4.7 → 9.5 s between the two main runs.
-## Onion skin draws nothing in interpolate mode until two key drawings are picked — December9 (owner, on d2adfd87; also in 9b68c93d; **fixed** on `tmp/dec9-onion`)
-*"onion skin does not work … turned it on and it doesn't work … because I was playing around with interpolation."* Interpolate
-mode swapped the skin to its two-reference source (`InterpolationReferenceOnionSkinSource`), which answers nothing with fewer
-than two key drawings that still resolve (none picked, Clear References, a picked drawing deleted), so the canvas showed no
-ghost with the toggle on. Now one predicate, `CanvasManager.onionSkinShowsInterpolationReferences`. Red before / green after:
-`InterpolateModeOnionSkinUITests`, `OnionSkinLogicTests.testInterpolateModeShowsTheNeighbouringDrawingsUntilTwoKeyDrawingsArePicked`,
-playcheck phase "onion skin in interpolate mode". **Not proven from his file:** his recording (`recording-20261209-044256`) could not
-say whether the mode was on — the recorder did not carry it; `selection.interpolateMode` and `interpolationReferences` are
-recorded from this branch on. Everything else in it matches (one visible layer, drawing on frame 0, blank frame 1, onion on,
-off, on, no ghost). If he sees it again outside interpolate mode, the next recording names the mode.
+## Interpolate changes the onion skin when key drawings are picked (Dec 9, fixed)
+The owner confirmed Interpolate was on when the ghost disappeared on d2adfd87. The first fix kept
+neighbours until two drawings were picked. Selecting the second still replaced the neighbours with
+unmasked key drawings in fixed colours. Interpolate now uses the ordinary layer mask and onion settings
+throughout. `InterpolateModeOnionSkinUITests` and Playcheck check the canvas before and after selection.
 
 ## Held stroke cut by the eraser: the rest of the stroke leaves the screen until the next picture — December8 (regression from f87bb2c3; **fixed** on `tmp/dec8-eraserfix`)
 Found by the pre-ship review (`~/PaintWork/dec8-review/FINDINGS.md` #1). A stroke cut by the eraser in Cut (a new document's
@@ -485,9 +480,6 @@ MEASURED at 203.3 ms with one grading layer (iPad 9, 2048²); the mask path neve
 At Full, `OnionSkinRasterCache.image` falls through to memoized `PixelOps.rasterize(cel:)`, so skins can evict the
 artwork's flattens (MEASURED 2026-08-18: 10 skins ≈ 2.9 s a drawing change at 4096²). Fix candidates: `memoize: false`
 at Full, or own entries.
-
-## Interpolate mode's onion skin is unmasked (2026-08-17)
-`InterpolationReferenceOnionSkinSource` flattens reference cels with no mask; clipping needs each cel's own layer mask.
 
 ## A hard round dab has a fully aliased edge, starting well below hardness 1.0 (2026-09-04)
 **RULED (owner): edge softness becomes a brush control, and nothing is fixed until it does** — *"this aliasing thing

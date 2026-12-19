@@ -23,8 +23,7 @@ final class InterpolationDragLiveUITests: PaintUITestCase {
 
     private func painted(_ pixel: RGBA?) -> Bool { pixel != nil && !isWhitish(pixel) }
 
-    /// A new document holding the seed, with the onion skin off — interpolate mode's skin draws both
-    /// references, which would put ink where the probes look for the in-between.
+    /// Hide neighbouring drawings so only the in-between can colour the probes.
     private func seededEditor() throws -> (XCUIApplication, XCUIElement, CGRect) {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestSeedGuidedIntervals"]

@@ -433,11 +433,8 @@ written, which is worth recording so nobody goes looking for the work:
 - **`mergeLayers` is not a stack composite.** It flattens exactly two cels via `PixelOps.flatten`,
   chosen by the merge rather than by the tree, and sits below the compositor beside
   `PixelOps.rasterize` (§2).
-- **The onion skin is not one either.** `InterpolationReferenceOnionSkinSource`
-  ([OnionSkinSource.swift:106](../PaintSoftware/Views/OnionSkinSource.swift:106)) flattens an arbitrary
-  *cel set* at alpha 1, deliberately ignoring layer opacity and visibility. Routing it through the
-  compositor would change what the onion skin shows, not merely how it is computed — a product
-  decision, still open.
+- **The onion skin** draws neighbours on the current layer and applies its live mask (§6.4).
+  Picking key drawings in Interpolate leaves the onion skin unchanged.
 
 **Live stroke inside a blended group:** phase 5b shipped the *fallback* — the live
 stroke composites straight over the cached texture and snaps correct on lift — and not the

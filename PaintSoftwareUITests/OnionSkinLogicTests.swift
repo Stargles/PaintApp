@@ -30,7 +30,7 @@ final class OnionSkinLogicTests: XCTestCase {
 
         manager.onionSkin.setOpacity(0.8, slot: 1, on: .previous)
 
-        XCTAssertEqual(manager.onionSkin.nearestOpacity(on: .previous), 0.8)
+        XCTAssertEqual(manager.onionSkin.opacities(on: .previous).first, 0.8)
         XCTAssertEqual(onionPublishes, 1, "the onion canvas and panel receive the changed setting")
         XCTAssertEqual(editorPublishes, 0, "an opacity tick does not publish through the whole editor")
         withExtendedLifetime((editorSubscription, onionSubscription)) {}
@@ -152,9 +152,7 @@ final class OnionSkinLogicTests: XCTestCase {
         let layer = manager.layers[0]
         for cel in layer.cels {
             manager.toggleInterpolationReference(celID: cel.id, inLayer: layer.id)
-            let source: OnionSkinSource = manager.onionSkinShowsInterpolationReferences
-                ? InterpolationReferenceOnionSkinSource() : OnionSkinSettingsSource()
-            let ghosts = try XCTUnwrap(source.visibleGhosts(for: manager))
+            let ghosts = try XCTUnwrap(OnionSkinSettingsSource().visibleGhosts(for: manager))
             XCTAssertEqual(ghosts.map(\.key), [expected.key], "only the previous drawing")
             let previous = try XCTUnwrap(ghosts.first)
             XCTAssertNil(previous.tint, "Original Colors stays in effect")
@@ -354,23 +352,6 @@ final class OnionSkinLogicTests: XCTestCase {
         assertVector(settings.opacities(on: .previous), [0.1, 0.3, 0.5], "linked: its own line, end to end")
         assertVector(settings.opacities(on: .next), [0.8, OnionSkinRampEnds.standard.furthest],
                      "…and the other side's line is where it was")
-    }
-
-    /// `nearestOpacity` is the one number a consumer that draws a single frame on a side reads, and it
-    /// is the nearest slider's opacity whichever mode and however many skins the side shows.
-    func testTheNearestOpacityIsTheNearestSlidersWhicheverModeTheSideIsIn() {
-        var settings = OnionSkinSettings()
-        settings.previousCount = 3
-        settings.setOpacity(0.7, slot: 1, on: .previous)
-        XCTAssertEqual(settings.nearestOpacity(on: .previous), 0.7, accuracy: 1e-9)
-        XCTAssertEqual(settings.nearestOpacity(on: .previous), settings.opacities(on: .previous)[0], accuracy: 1e-9)
-
-        settings.setOpacityLinked(false)
-        settings.setOpacity(0.2, slot: 1, on: .previous)
-        XCTAssertEqual(settings.nearestOpacity(on: .previous), 0.2, accuracy: 1e-9, "unlinked: the free slider's")
-
-        settings.previousCount = 0
-        XCTAssertEqual(settings.nearestOpacity(on: .previous), 0.2, accuracy: 1e-9, "…with no skins shown too")
     }
 
     /// Re-linking keeps **each side's own** end sliders where they stand — the nearest and the
@@ -1616,7 +1597,7 @@ final class OnionSkinLogicTests: XCTestCase {
         manager.currentFrame = 8
         let source = OnionSkinSettingsSource()
 
-        let atRest = try XCTUnwrap(source.visibleFrames(for: manager))
+        let atRest = try XCTUnwrap(source.visibleGhosts(for: manager))
         XCTAssertEqual(atRest.count, 1,
                        "the fixture shows \(atRest.count) skins at rest where one was wanted — with "
                        + "nothing to hide, the assertion below could not fail")
@@ -1626,8 +1607,8 @@ final class OnionSkinLogicTests: XCTestCase {
         XCTAssertTrue(manager.isPlaying,
                       "`play()` did not engage playback, so the next assertion is about a stopped "
                       + "document and proves nothing")
-        XCTAssertTrue(try XCTUnwrap(source.visibleFrames(for: manager)).isEmpty,
-                      "the onion skin still resolved to \(source.visibleFrames(for: manager)?.count ?? -1) "
+        XCTAssertTrue(try XCTUnwrap(source.visibleGhosts(for: manager)).isEmpty,
+                      "the onion skin still resolved to \(source.visibleGhosts(for: manager)?.count ?? -1) "
                       + "skin(s) while the animation was playing — the owner asked for it hidden, and "
                       + "each one is a skin-sized composite drawn over the frames they are watching")
 
@@ -1635,34 +1616,9 @@ final class OnionSkinLogicTests: XCTestCase {
         XCTAssertEqual(manager.currentFrame, 8,
                        "stopping playback moved the playhead, so the reading below is at a different "
                        + "frame from the one at rest and the comparison is not like for like")
-        XCTAssertEqual(try XCTUnwrap(source.visibleFrames(for: manager)).count, atRest.count,
+        XCTAssertEqual(try XCTUnwrap(source.visibleGhosts(for: manager)).count, atRest.count,
                        "the onion skin did not come back when playback stopped: the ghosts are "
                        + "supposed to disappear on play and return on stop, not disappear for good")
-    }
-
-    /// **The rule is on the protocol, so a source that has never heard of playback obeys it.**
-    ///
-    /// This is the structural claim rather than a second copy of the one above: `visibleFrames` is a
-    /// protocol extension, and a source written next year gets the ruling for free. `AlwaysOneSkin`
-    /// answers unconditionally, so if the guard were moved into the two shipped conformances instead
-    /// this test would go red while the app still looked right — which is exactly what it is for.
-    func testAnySourceIsHiddenByPlayback() throws {
-        let manager = twoCelManager()
-        manager.currentFrame = 8
-        let source = AlwaysOneSkin()
-
-        XCTAssertEqual(try XCTUnwrap(source.visibleFrames(for: manager)).count, 1,
-                       "the stub source answers one skin unconditionally; if it does not, nothing "
-                       + "below is measuring the protocol")
-
-        manager.play()
-        XCTAssertTrue(try XCTUnwrap(source.visibleFrames(for: manager)).isEmpty,
-                      "a source that knows nothing about playback still drew a skin while the "
-                      + "animation was playing, so the rule is not on the protocol")
-
-        manager.stopPlayback()
-        XCTAssertEqual(try XCTUnwrap(source.visibleFrames(for: manager)).count, 1,
-                       "the stub source stayed hidden after playback stopped")
     }
 
     /// **The artist's own toggle still wins, and playback is a second reason rather than a
@@ -1677,16 +1633,7 @@ final class OnionSkinLogicTests: XCTestCase {
                        + "the toggle")
         manager.isOnionSkinEnabled = false
 
-        XCTAssertTrue(try XCTUnwrap(source.visibleFrames(for: manager)).isEmpty,
+        XCTAssertTrue(try XCTUnwrap(source.visibleGhosts(for: manager)).isEmpty,
                       "the onion skin drew with the artist's own toggle off")
-    }
-
-    /// Answers one skin whatever it is handed — a source that has never heard of playback, used by
-    /// `testAnySourceIsHiddenByPlayback` to hold the rule against the protocol rather than against
-    /// the two conformances that ship.
-    private struct AlwaysOneSkin: OnionSkinSource {
-        func frames(for manager: CanvasManager) -> [OnionSkinFrame]? {
-            [OnionSkinFrame(image: UIImage(), opacity: 1, tint: nil)]
-        }
     }
 }

@@ -635,6 +635,8 @@ the colour is already on every stroke.
 
 **R4 — guide strokes: "should exist, the implementation was just the bad part."** Rebuilt on the new
 engine and prototyped on the ball ([guide_ball.png](interpolation-v2/guide_ball.png)):
+- *Onion skin (Dec 9):* the timeline shows neighbouring drawings on the current layer using the
+  artist’s onion settings. Picking key drawings leaves the neighbours, colours and layer mask unchanged.
 - *What the artist draws:* one stroke, in interpolate mode with onion skin on, from the object in key
   A to where it is in key C. It need not start or end exactly on it: its ends snap to the object's
   own start and end positions (the prototype's guide misses the ball's centre by ~10 px at both ends).

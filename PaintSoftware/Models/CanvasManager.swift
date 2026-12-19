@@ -1893,8 +1893,7 @@ final class CanvasManager: ObservableObject {
     /// is watching*. Hiding it also lets `updateOnionSkin`'s `blank()` drop the skin-sized images,
     /// which is memory handed back at exactly the moment the frame ring wants it.
     ///
-    /// Consumed through `OnionSkinSource.visibleFrames(for:)`, which is what makes it true of every
-    /// source rather than of the two that exist today.
+    /// Checked by `OnionSkinSettingsSource.visibleGhosts(for:)` before gathering neighbours.
     var showsOnionSkin: Bool { isOnionSkinEnabled && !isPlaying }
 
     /// Onion settings have their own publisher: opacity ticks must update the panel and canvas without

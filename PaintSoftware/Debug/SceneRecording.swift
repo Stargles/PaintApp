@@ -559,8 +559,7 @@ extension CanvasManager {
                 // FIGURE_3D.md §2 ruling 12: the selected figure and its free view while the engine is live, else
                 // null (the engine is offloaded).
                 ("scene3D", .raw(scene3DSession.map { SceneReflection.json($0.editor) } ?? "null")),
-                // Interpolate mode and the key drawings picked in it: the mode decides what the onion skin
-                // draws (`onionSkinShowsInterpolationReferences`) and puts its bar on the dock (Dec 9).
+                // Record the Interpolate bar and its selected key drawings.
                 ("interpolateMode", .bool(isInterpolateMode)),
                 ("interpolationReferences", .raw(SceneReflection.json(interpolationReferences)))],
             selection: selection, openLassoPoints: openLasso?.points.count, targets: targets,

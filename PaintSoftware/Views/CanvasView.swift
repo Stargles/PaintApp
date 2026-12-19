@@ -600,7 +600,6 @@ struct CanvasView: UIViewRepresentable {
         /// `sandwichAbove`, fronted by `updateOnionSkin`. Behind is a mask, not a slot: see
         /// `OnionSkinClip`.
         weak var onionSkinView: CanvasPictureView?
-        var onionSkinSource: OnionSkinSource = OnionSkinSettingsSource()
         weak var paperView: UIView?
         /// The padding drawn over the ink — `updatePaddingCover`.
         weak var paddingCoverView: PaddingCoverView?
@@ -4839,21 +4838,8 @@ struct CanvasView: UIViewRepresentable {
         /// What produced the image currently on screen. A hit means nothing the picture depends on
         /// has moved, and the composite — up to ten canvas-sized draws — is skipped entirely.
         ///
-        /// **Keyed on the identity of the source images, not on their content.** `PixelOps.rasterize`
-        /// is memoized per cel version, so it hands back *the same object* for the same drawing and a
-        /// new one for an edited drawing; `===` is therefore an exact answer to "is this the same
-        /// drawing", at no cost.
-        ///
-        /// **An `ObjectIdentifier` is an address, and it does not retain.** That makes identity a
-        /// sound key only while the object it names cannot be deallocated and a different one land at
-        /// the same address — the ABA hazard `LayerContentVersion` and `liveMaskCache` both document,
-        /// and a live one here rather than a theoretical one: `PixelOps.rasterizeCache` evicts on a
-        /// byte budget, so a scrub across a long animation genuinely frees these images. Closed the
-        /// same way `liveMaskCache` closes it — `onionSkinKeyImages`/`onionSkinKeyMask` hold a
-        /// reference to everything the key names, for exactly as long as the key is live.
-        ///
-        /// Interpolate mode's source mints a fresh image every call, so it never hits — unchanged
-        /// from before this cache existed, and its frames are two rather than ten.
+        /// Each ghost carries its cel's raster cache key. Keep the source cels and mask alive
+        /// with the key so an address cannot be reused while it still identifies a picture.
         ///
         /// **Placement is not in it**, and used to be: the two placements were two views, so moving
         /// between them had to re-assign the image. There is one view now and one composite, and
@@ -4861,7 +4847,7 @@ struct CanvasView: UIViewRepresentable {
         /// key's. Leaving it here would rebuild the whole ghost stack on a setting that no longer
         /// changes a pixel of it.
         private struct OnionSkinKey: Equatable {
-            let images: [AnyHashable]
+            let images: [OnionSkinRasterCache.Key]
             let opacities: [CGFloat]
             let tints: [UIColor?]
             let width: Int
@@ -4958,46 +4944,20 @@ struct CanvasView: UIViewRepresentable {
 
             guard canvasManager.isOnionSkinEnabled else { return blank() }
 
-            // Interpolate mode's two reference key drawings once there are two, else the neighbours —
-            // decided on the model (`onionSkinShowsInterpolationReferences`), as the mask below is.
-            let showsReferences = canvasManager.onionSkinShowsInterpolationReferences
-            let source: OnionSkinSource = showsReferences ? InterpolationReferenceOnionSkinSource() : onionSkinSource
-            // **`visibleFrames`, never `frames`** — the moment's rules (today: the owner's *"hide it
-            // during playback"*) are decided once, on the protocol, so a source cannot forget one.
-            // An empty answer falls into the `blank()` below, which hides the view *and* drops the
-            // skin-sized images, so a playing animation neither draws ghosts nor holds their pixels.
-            guard let frames = PlaybackTrace.span(.onionFrames, { source.visibleGhosts(for: canvasManager) })
+            guard let frames = PlaybackTrace.span(.onionFrames, {
+                OnionSkinSettingsSource().visibleGhosts(for: canvasManager)
+            })
             else { return blank() }
             guard !frames.isEmpty, let canvasSize = canvasManager.canvasSize else { return blank() }
 
-            // **§6.4's mask, applied to the ghost as well as to the artwork.** BUGS.md's
-            // "The onion skin renders unmasked" is this line: the composite clips a masked layer
-            // correctly and the unmasked skin underneath it did not, so ink appeared outside the mask
-            // at low alpha. `resolveLiveMask` is reused rather than a second resolution path written,
-            // exactly as that entry asks — it returns the *same* `CGImage` the compositor's own mask
-            // cache holds, so this costs a dictionary lookup on a document with a mask and a
-            // `renderTree` walk on every document without one. That walk is the third per pass
-            // (`reconcileLayers` and `updateSandwich` each build one already) and is O(layers ×
-            // folders) of array work with no pixels in it. A cheaper "does this document have any
-            // masks at all" pre-check was considered and rejected: masks come from `alphaMask` *and*
-            // from clip-to-below, on layers *and* on folders, so a hand-rolled version of that
-            // question would be four places to keep in sync with `RenderTree`, and getting it wrong
-            // silently un-fixes the bug this line exists for.
-            //
-            // The whole skin takes the current layer's mask because every skin comes from the current
-            // layer. Interpolate mode's references can span layers, so it is left unclipped — a
-            // reference is not the current drawing and has no single mask to inherit.
+            // Every ghost belongs to the current layer and shares its live mask. Keep the
+            // previous picture until the pending mask lands and calls back here.
             let mask: CGImage?
-            if showsReferences { mask = nil }
-            else {
-                // Never resolved here (rule 1): a mask still being resolved leaves the ghost on screen
-                // as it is, and the resolve's landing comes back through this function.
-                switch PlaybackTrace.span(.onionMask, { updateLiveMask() }) {
-                case .none: mask = nil
-                case .ready(let prepared): mask = prepared
-                case .pending: return
-                case .failed: return blank()
-                }
+            switch PlaybackTrace.span(.onionMask, { updateLiveMask() }) {
+            case .none: mask = nil
+            case .ready(let prepared): mask = prepared
+            case .pending: return
+            case .failed: return blank()
             }
 
             // The artist's resolution setting, applied here and carried into the cache key below —
