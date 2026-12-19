@@ -208,7 +208,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **"Path"** ("Clear Paths"). Dec 5, on the guide screenshots: the in-between ball was garbled — the engine must be
    rigid first (R8). **Owner to confirm**: the Path button and its tool swap, per-span paths, no path editing, Clear Paths.
    **State:** steps 1–6, R8 (`0b4d6fc0`), Generate at 1,000 strokes (`3f09cddf`: 7.6 s → 0.29 s) and 191 (`071e6b16`) are
-   merged. Open: the bench arm's fingers trade partners at 1024. **Next: step 8** (polish from the owner's iPad test).
+   merged. The Dec 19 comparisons cover both profile drawings and Hard Interpolation Test 1. Open: the bench
+   arm's fingers trade partners at 1024. Next are Path and the remaining interpolation controls below.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
@@ -219,29 +220,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    frames and stays; on drawing in-betweens this is wanted once 11 and 12 are done; until then the app refuses both. Open
    at design time: where the correction is kept (against the Dec 4 "never add data" ruling) and how it rides the motion
    when a key changes, as local edits do (step 5).
-   **Owner, Dec 9 ~7:30 pm (iPad recordings, installed d2adfd87):** *"recorded some problems with interpolation on my ipad,
-   especially near the middle of the scrub. The last two recordings are the hardest, and are realistic applications of
-   animation cases. They fail hard. Focus on those."* → worker: pull the newest recordings, reproduce each as a test (red),
-   fix at the root, the last two first. **The recordings held no stroke geometry (keys drawn before recording): a recorder failure (owner: *"the
-   recorder failing to accurately recreate what I did is a recorder failure, not a problem on my end"*).** Separate item (own worker, after the interpolation fix):
+   **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. The owner wants
    every recording carries the whole document at its start plus each edit, so it rebuilds the exact scene; a logic test
    rebuilds a recorded session and asserts it equals the live document stroke for stroke. *"liquify is not available on in-betweens and neither is the puppet warp. Important
    in case I want to adjust the in between a bit."* → the warp-an-in-between step above is now wanted, not later (after the
    recordings' fixes). *"path tool icon disappears when not on the interpolated frame. When the path tool is selected, the
    blue icon on the top bar of whatever tool you have is supposed to disappear as the path tool is just another tool."* →
    Path stays visible on every frame, and selecting it is an ordinary tool selection (the previous tool loses its highlight).
-   **Owner, Dec 10 ~12:15 am, on `tmp/dec9-interp` 091c69c0's t 0.5 shots (ink lost 11–14 % → ≤ 4 %, stray 7.7 % → 0):**
-   *"The interpolation still needs work. Its producing a mangled in between image (look at the mouth or parts of the hair)
-   and it just looks very bad. It may need quite some heavy fixes or a new approach all together."* → the bar is what an
-   animator sees, not ink percentages: a fresh worker judges the engine against his two scenes by eye (mouth, hair), decides
-   heavy fix vs new approach (INTERPOLATION_V2 §12 rulings bind), and sends him rendered A/B images before merging. 091c69c0
-   is not merged.
-   **Owner, Dec 19.** Prioritize clean vector in-betweens on the real examples, especially the mouth and wobbly
-   lines. Compare mathematical approaches, no neural networks. Check the existing examples and the motion through
-   the middle, show the drawings before merging, and measure generation (ideally a few seconds at most) separately
-   from scrubbing (close to real time with useful feedback). Keep changes lean and serialize heavy Mac work.
-   **Owner follow-up, Dec 19.** Give the difficult face turn (Hard Interpolation Test 1) the same visual
-   review and effort. Check the near eye, both sides of the turn and the movement of the jaw.
+   **Next iPad check.** Try Timing on both profile drawings and the difficult face turn. Verify near-real-time
+   feedback and generation within a few seconds. Check the hair and the newly drawn teeth at 51–55%, where
+   some outlines still overlap briefly. Keep the Dec 9 scenes and the Dec 19 comparison strips for that check.
 18. **Switching a layer back from HSV to normal: the canvas does not update and the frame bars stay orange/yellow (owner,
    Dec 3).** *"when i switch back from hsv to normal, my canvas does not properly update. On the bottom I can see that the
    yellow bars on the frames are taking forever to load. It may probably have to do with the scheduler. These memory and
