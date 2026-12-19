@@ -80,6 +80,21 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
             _ = try settledLoss()
             shootInterpolation("owner191748-teeth")
         }
+        if scene == "ownerHeadTurn" {
+            // Before the strand reaches the eyebrow, it has appeared under
+            // the upper fringe. A sideways wipe left both rows blank here.
+            slider.adjust(toNormalizedSliderPosition: 0.45)
+            _ = try settledLoss()
+            shootInterpolation("ownerHeadTurn-fringe")
+            let pixel = try pixelProbe(canvas)
+            func strand(_ y: Double) -> Bool {
+                (934...964).contains { x in
+                    let point = onHost(paper, Double(x) / 2048, y / 1024)
+                    return isInk(pixel(point.dx, point.dy))
+                }
+            }
+            XCTAssertTrue(strand(279) && !strand(342), "The fringe should reach down from the upper outline")
+        }
         if scene == "owner191913" || scene == "ownerHeadTurn" {
             try scrubToTheMiddle(app)
             _ = try settledLoss()
