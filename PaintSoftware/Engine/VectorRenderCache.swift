@@ -232,6 +232,21 @@ enum VectorRenderCache {
         for canvas in all { canvas.dropCachedImage() }
     }
 
+    #if canImport(XCTest)
+    /// Reproduce address reuse in a test by moving a released canvas's record to the new address.
+    static func moveDeadRecord(from old: ObjectIdentifier, to successor: VectorCanvas) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let key = ObjectIdentifier(successor)
+        guard let record = records[old], record.canvas == nil, records[key] == nil,
+              holding.remove(old) != nil else { return false }
+        records.removeValue(forKey: old)
+        records[key] = record
+        holding.insert(key)
+        return true
+    }
+    #endif
+
     // MARK: - Internals
 
     private struct Record {
