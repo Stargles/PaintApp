@@ -3554,3 +3554,29 @@ valid edit. With the fix all four cases finish, peak at two pictures and keep on
 memory and refuses new raster edits until the write can finish or the blocked tile is released.
 The cold UI test sees six strokes, a notice and a clear patch where the seventh would have landed.
 Logic tests exercise Save preparation, Undo, Redo and a successful edit once space returns.
+
+**Final paired Release sweep, MEASURED.** Same simulator, timing lock and 5000² scenes as §47.
+Interleaved 97e9c266 (with the identical landing bench added), 57319d61, then both again.
+The V5 build stamp includes a documentation commit over a351bef9. CPU idle percentages at start
+and end were 77 → 68, 76 → 85, 81 → 74 and 85 → 81. The host reported five minutes of memory
+pressure at 07:23 during the first V5 tool sweep. Swap stayed at 571 MB and pressure cleared.
+The figures include that run. These measurements compare the two simulator builds only.
+
+| Measurement | Base, runs 1 / 2 | V5, runs 1 / 2 |
+|---|---:|---:|
+| Landing median (ms) | 2.23 / 1.96 | 2.06 / 1.98 |
+| Landing p90 (ms) | 2.54 / 2.23 | 2.43 / 2.36 |
+| Peak raster buffers (bytes, both runs) | 302,933,312 | 301,415,552 |
+| Pixel buffers after landing (bytes, both runs) | 200,000,000 | 200,000,000 |
+| LONGEDIT peak (MiB) | 977 / 977 | 977 / 977 |
+| FILLBENCH median of five (s) | 1.395 / 1.318 | 1.378 / 1.376 |
+| Eraser cut (s) | 2.19 / 2.18 | 2.21 / 2.43 |
+| Show layer (s) | 0.25 / 0.27 | 0.24 / 0.39 |
+| Opacity down (s) | 0.56 / 0.91 | 0.57 / 0.25 |
+| Reorder (s) | 0.90 / 0.91 | 0.89 / 0.59 |
+
+All 46 steps per run showed the expected picture. None was slower by §46.1's two-pair rule.
+The other 42 steps were within 0.06 s in each pair. The landing regression from §47 did
+not repeat. The bench times `StrokeScratch.commit` over the scratch window, with the source
+and displayed picture held. In the app `land` clips to the actual damage. The smaller paired
+memory test above holds the displayed version alone. V5 still needs a contiguous working picture.

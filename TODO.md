@@ -132,7 +132,7 @@ build and the pre-scheduler base, pictures compared).
   playcheck, sweep; covers A4), then install.
 - **Move: two fingers landing together pan the canvas** (below), finishing (`tmp/dec7-movepan`).
 - Paused, resumed one at a time as slots free: **reorder/effect-off** (`tmp/dec7-reorder`, 3f44c62f; its A/B is
-  HideSceneUITests on the iPad once UI classes run there), **F6** (`tmp/dec7-f6`, a1d4e290), **V3**, **V5**, **3D A5**
+  HideSceneUITests on the iPad once UI classes run there), **F6** (`tmp/dec7-f6`, a1d4e290), **V3**, **3D A5**
   (TODO 31; A5c part 2 needs a fresh worker). Then **F7**.
 - **192** bake wins 3–8 (wins 1–2 merged and installed in d2adfd87; 3 still scene once a span, 4 dedupe, 5 effects over their coverage, 7 single-colour tile as its colour, 8 stronger codec: not built, after the ship bar); **40** step 8 after the owner's iPad test; **11**/**12**
   iPad figures.
@@ -650,12 +650,10 @@ None is designed; each needs its own conversation with the owner before it start
   vector leaves, `Engine/VectorLeafTiles.swift`) built on `tmp/dec9-v3`: a shown cel's picture is cut into 256² tiles on
   disk, one tile per revision; a let-go memo comes back from its tiles without a walk; a band of a shown cel reads its
   tiles. A cold cel's band is walked as before (tile by tile costs 4–5 walks, MEASURED). The memo, `reducedRender` and
-  the three size keys moved to V4 (VIEWPORT_RENDER "V3 as built"). V5 (tiled raster cels: versions share 256² tiles, a
-  raster undo step keeps only its damaged tiles) resumed on `tmp/dec19-v5`. Verify the stroke landing change
-  (PERFORMANCE §47, +0.35–0.49 ms before the fix) against the combined build and cover the disk limit in (10).
-  **Dec 19, first Release pair.** The 5000² landing bench reached 401 MB of charged buffers against
-  303 MB on main. Compare immediate and delayed stores under the same budget. Prevent added peak buffers
-  and false drawing refusals before merging.
+  the three size keys moved to V4 (VIEWPORT_RENDER "V3 as built").
+  V5 shares 256² tiles between raster versions. A raster stroke’s Undo keeps just the cells it replaced.
+  The paired sweeps found no repeatable slowdown or extra picture (PERFORMANCE §47.1). A full disk leaves
+  existing art intact and stops new raster edits with an explanation. A working picture is still canvas-sized.
   Next: V0 (measurements) and V4 (tile composite).
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
