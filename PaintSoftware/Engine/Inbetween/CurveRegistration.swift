@@ -344,6 +344,41 @@ extension Inbetween {
                 })
             }
 
+            /// Two long strokes meeting well away from the other drawing make a new
+            /// corner, even when each spends much of its length close to older ink.
+            /// Look along the arc, so a pause of the pen cannot supply extra votes.
+            /// A shared stretch, a crossing or a retrace is not a new corner.
+            private func newCorners(_ ink: [[CGPoint]], source: Footprint, target: Footprint) -> Set<Int> {
+                let reach = 4 * h
+                let opposite = Grid(target.pts, cell: reach)
+                lazy var own = Grid(source.pts, cell: h)
+                var sides = [Int: [(index: Int, direction: CGPoint)]]()
+                for (i, points) in ink.enumerated() where targets[i] == nil {
+                    guard let a = points.first, let b = points.last, Inbetween.arcLength(points) > reach else { continue }
+                    let start = opposite.within(a, reach).isEmpty, end = opposite.within(b, reach).isEmpty
+                    guard start || end else { continue }
+                    let samples = Inbetween.resample(points, count: 9)
+                    guard samples.filter({ !opposite.within($0, h).isEmpty }).count < 5 else { continue }
+                    // Use occupied cells as meeting places, so even a dense pile of
+                    // retraces is visited once per tip, never compared pairwise.
+                    func add(_ tip: CGPoint, toward p: CGPoint) {
+                        for cell in own.within(tip, h) {
+                            sides[cell, default: []].append((i, Inbetween.unit(p - tip)))
+                        }
+                    }
+                    if start { add(a, toward: samples[2]) }
+                    if end { add(b, toward: samples[6]) }
+                }
+                var corners = Set<Int>()
+                for pair in sides.values where pair.count == 2 {
+                    let a = pair[0], b = pair[1]
+                    guard a.index != b.index, Inbetween.orient(a.direction, b.direction) < 0.5 else { continue }
+                    corners.insert(a.index)
+                    corners.insert(b.index)
+                }
+                return corners
+            }
+
             /// Reconcile the two independently predicted outlines where the wipe crosses
             /// them. Each side moves half the residual at the middle, hence a full
             /// residual at its destination. No extra work when scrubbing.
@@ -352,6 +387,7 @@ extension Inbetween {
                        destination: Footprint, held: Set<Int>, bounds: CGRect, pieces: [Int]) -> [Ride] {
                 let adjust = correction(source, target)
                 let extra = extraDetail(midpoints, opposite: opposite)
+                    .union(newCorners(midpoints, source: source, target: target))
                 let g = Grid(destination.pts, cell: h * 2)
                 return strokes.enumerated().map { i, stroke in
                     if held.contains(i) { return .held }
