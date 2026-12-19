@@ -78,6 +78,15 @@ final class PlaycheckGateUITests: PaintUITestCase {
         try scrubToTheMiddle(app)
         let share = try lost()
         XCTAssertLessThan(share, 0.05, "\(Int(share * 100)) % of the ink both of his keys draw is not drawn at the middle")
+
+        // Dec 9: Path owns the highlight and stays on the card after leaving the in-between.
+        let path = app.buttons["interpolate.path"]
+        XCTAssertTrue(brushIsSelected(app), "the brush starts selected")
+        path.tap()
+        XCTAssertFalse(brushIsSelected(app), "Path takes the highlight from the brush")
+        app.buttons["interpolate.remove"].tap()
+        XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(path.exists, "Path is still on the ordinary frame")
     }
 
     func testTheOwnersPlaycheckStaysInsideTheiPad9sMemory() throws {

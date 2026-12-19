@@ -802,6 +802,9 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         let setReference = app.buttons["interpolate.setReference"]
         XCTAssertTrue(setReference.waitForExistence(timeout: 5),
                       "The interpolate bar is on the dock once the mode is on")
+        let path = app.buttons["interpolate.path"]
+        attachScreenshot(app, "path-before-generate")
+        XCTAssertTrue(path.exists, "Path stays visible before the first in-between")
         XCTAssertFalse(readCelIsReference(app, layerIndex: 1, celIndex: 0),
                        "Setup: nothing is a reference yet")
         app.otherElements["timeline.cel.1.0"].tap()
@@ -884,6 +887,13 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         // notices. A bug in `addCel` is the precedent: it was invisible until a gesture ran
         // through the real path.
         slider.adjust(toNormalizedSliderPosition: 0.5)
+
+        // A single tap on the brush after Path must give the next stroke back to the brush.
+        path.tap()
+        attachScreenshot(app, "path-selected")
+        XCTAssertFalse(brushIsSelected(app), "Path replaces the brush highlight")
+        app.buttons["toolbar.brushButton"].tap()
+        XCTAssertEqual(path.value as? String, "off", "one tap takes the brush back")
 
         // A row just below the L, clear of every keyframe's ink at every `t`, so anything found on it
         // can only be the edit. Above the L, not below it: on a landscape iPad the interpolate bar's card stands

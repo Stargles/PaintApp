@@ -278,6 +278,12 @@ final class InterpolationGuideLogicTests: XCTestCase {
         manager.selectedTool = .eraser
         manager.toggleDrawingGuide()
         XCTAssertEqual(manager.selectedTool, .eraser, "a tool that draws is kept")
+        manager.selectedTool = .eraser
+        XCTAssertFalse(manager.isDrawingGuide, "picking the same eraser hands it the next stroke")
+        manager.toggleDrawingGuide()
+        manager.selectedTool = .fill
+        XCTAssertFalse(manager.isDrawingGuide, "picking a different tool also leaves Path")
+        manager.toggleDrawingGuide()
         manager.exitInterpolateMode()
         XCTAssertFalse(manager.isDrawingGuide)
     }
