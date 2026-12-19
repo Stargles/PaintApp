@@ -38,7 +38,9 @@ Freeform/Uniform/Distort before entering Puppet keep their own steps. Nothing in
 - Q4: *"replace the left sliders with the single slider, default as rigid as possible"* — in Puppet mode the left
   sidebar's sliders are replaced by one Stiffness slider, rigid (as-rigid-as-possible) by default.
 - Q5: a piece containing text, a placed picture or a video: **Puppet is unavailable, with a note** (as Distort).
-- Liquify's ruling applies here too: Puppet moves points/pixels and stores nothing extra; not on in-betweens unless (Owner, Dec 6: *"on dec 4 i meant on inbetweens from the other interpolation"* — the refusal is for keyframe animation's **tweened frames** (the graph editor's eased transforms and poses), and it stands there. On drawing interpolation's **in-betweens** (TODO 40) he wants Liquify and Puppet, once TODO 11 and 12 are mature; until that step is built, the app keeps refusing both.)
+- On a drawing in-between use Puppet Warp beside Timing. It opens the same pin tool directly.
+  Done saves one correction on that drawing and leaves Timing live. The graph editor’s tweened
+  frames keep their own restrictions. See [INTERPOLATION_V2 §4.3](INTERPOLATION_V2.md).
   the owner says otherwise (follows from his Liquify answer — confirm when P4 starts).
 
 ## 2. What exists to reuse
@@ -103,8 +105,8 @@ a session from the start.
    the move band does nothing in Puppet (pins own the touches inside the piece). What the commit does, what a drag
    with no pin under it does, and what Undo does mid-session are Q1–Q3.
 7. **Refusals, said not silent.** Puppet is refused, with a caption on the Move bar (the `distortUnavailableReason`
-   mechanism), for a transformation-layer pose (`.containerPose` — a pose is not pixels or points) and for an
-   in-between cel (LASSO_MOVE.md §1 "Interpolation: out of scope" — the existing guard). Placed images, videos and
+   mechanism), for a transformation-layer pose (`.containerPose` — a pose is not pixels or points) and for a
+   drawing in-between via Move. Use the Interpolate card for that drawing. Placed images, videos and
    text in the float are Q5.
 8. **Undo.** Committing records one step labelled "Puppet Warp": on a vector float it is one more nudge-shaped step
    through the vector float's nudge path generalised from an affine/homography to a `PointWarp` arm (so Undo gives
@@ -225,7 +227,7 @@ Every assertion mutation-tested (break it, see red, restore).
    exposed by accessibility id); drag the end pin 200 pt; probe the screen mid-drag (the ink follows the finger) and
    after commit (ink at the dragged pin moved, at the two held pins unmoved); tap a pin → count 2; no rotate handle
    and no corner handles exposed; one Undo restores the unbent arm. A refusal caption appears for a transformation
-   layer and for an in-between.
+   layer. The drawing in-between route is exercised separately in `InbetweenWarpUITests`.
 5. **Gates.** `PlaycheckGateUITests` gains a cheap assertion (a one-pin drag moves the piece and commits in one Undo
    step). Scheduler trace during a 3 s pin drag on the owner's 5000² scene: main spans ≤ 4 ms, live frames late 0,
    cancelled stale solves > 0 (latest wins is doing its job). Fast tier Debug + Release green, counts reconciled;

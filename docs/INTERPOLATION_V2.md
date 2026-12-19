@@ -359,11 +359,8 @@ on all five scenes.
 
 ### 4.3 What an in-between stores (the data model)
 
-Owner ruling (Dec 4): edits like Liquify must never add data to a scene, only move things. This
-engine needs nothing new in the scene:
-
-- **An in-between cel stores what it stores today: its recipe** (references, *t*, spacing) and no ink.
-  It is derived on every read, as now (`DerivedCelContent`).
+- A generated drawing in-between stores its recipe (references, *t*, spacing, local edits and any
+  drawing correction). The renderer derives the drawing on each read through `DerivedCelContent`.
 - **Lines, matches, pieces and per-sample (u, d, ext) are a cache**, computed from the two keys and
   thrown away when either key changes. They are never saved as document truth and nothing in the
   document refers to them, so redrawing a key can never leave a stale pairing behind (the constraint
@@ -372,7 +369,7 @@ engine needs nothing new in the scene:
   open.
 - **Links add no data at all**: they are the strokes' own colour, which the strokes already store
   (§12 R3).
-- **Guides are the only authored data**, on the span: each a polyline with the stylus's timestamps, in
+- **Guides belong to the span**: each a polyline with the stylus's timestamps, in
   canvas space, keyed by the span's two keys (`InterpolationGuide`, document-level, so every in-between
   of the span follows it) and attached by geometry when Generate runs (never by stroke or group ids).
   They add no ink either.
@@ -383,9 +380,39 @@ engine needs nothing new in the scene:
   carried by the nearest line's motion, as it is carried by the lattice today), Convert to Drawing (was Commit), and Reproject (the
   drawn cel's lines are matched to key A's lines and ride their motion, instead of being registered
   through a lattice).
-- **Not kept: Liquify at *t*.** The owner ruled (Dec 4, LIQUIFY.md §1) that Liquify is not allowed on
-  in-betweens; Liquify L2 refuses it (`.cannotLiquifyDerivedFrame`). The artist liquifies the keys.
-  (Owner, Dec 6: *"on dec 4 i meant on inbetweens from the other interpolation"* — the refusal is for keyframe animation's **tweened frames** (the graph editor's eased transforms and poses), and it stands there. On drawing interpolation's **in-betweens** (TODO 40) he wants Liquify and Puppet, once TODO 11 and 12 are mature; until that step is built, the app keeps refusing both.)
+- **Liquify and Puppet Warp** correct one drawing in-between (owner, Dec 6 and Dec 19). Use either
+  button beside Timing. Liquify applies on lift. Puppet opens directly on the drawing, with no Move
+  box. Tap to pin, drag an existing pin or drag from unpinned ink to bend. Undo steps through the pin
+  actions until Done. Done records one bend and Cancel leaves the drawing as it was. While Done is
+  finishing, Undo and Redo wait until the change appears as a single step. The graph editor’s tweened
+  frames retain their own tool rules.
+
+#### How a corrected line follows the drawing
+
+The warp lane uses the same brush field or Puppet lattice as ordinary ink. It moves the two sources
+of the current drawing before the wipe cuts them into runs. A hidden matched partner follows the
+visible line through the handover. An unrelated stroke that only fades in later is excluded. At the
+ends of Timing, the lane places the hidden partner under the pen while retaining the exact visible
+key drawing. Reproject applies to the drawing’s own ink. Local marks are addressed separately.
+
+`DrawingCorrection` records only the lines that moved. Each carries its source and stroke or fill
+identifier, plus offsets along it. A translation needs one offset. Extra points are kept where a
+straight interpolation would err by over 1/32 canvas point in either direction. Another bend replaces
+the affected line’s total offset. The renderer places the line at the current Timing and along any
+Path before applying the offsets. The document stores no rig, brush trail or extra frame image.
+
+A surviving line follows its identifier. Duplicate identifiers within a reference are ambiguous and
+are left alone. A redrawn stroke can follow a distinctive curve of the same colour, in either pen
+direction. Compare seven samples relative to their centre, within 3.5% of the curve length. Require a
+unique match both before and after the redraw. On a dense colour group (over 128 candidate curves),
+ambiguous shapes, dots or straight marks, skip this fallback. A fresh line through the old position
+has no correction by position alone.
+
+Current recipes require geometry version 2 and a valid correction. The temporary launch repair
+upgrades version 1 sidecars in Projects, Backups and Trash before recovery. Choosing a different
+Files folder checks it before adoption. Remove the repair after the owner confirms the upgrade.
+`InbetweenWarpLogicTests` and `InbetweenWarpUITests` exercise the saved result, redo, handover,
+guide, redraw, cold reopen and Convert to Drawing.
 
 ### 4.4 How scrub stays near real time (SCHEDULER.md)
 
@@ -501,7 +528,7 @@ memory APIs it replaces (building on today's APIs would mean redoing the step af
    scene recording updated (`SceneRecordingLogicTests` will demand it). Touches
    `CanvasManager+Interpolation.swift` and the interpolation tests 18 edits. — **M**
 5. **Local edits** re-based onto the new motion (an edit stroke rides the nearest line's rigid-ink solve).
-   Liquify at *t* is not re-based: it is not allowed on in-betweens (LIQUIFY.md §1). Needs step 3. — **M**
+   Drawing corrections use the same motion as the line they affect (§4.3). Needs step 3. — **M**
 6. **Guide tool and overlay** (R4): draw from the object in key A to where it lands, onion skin on,
    stylus timestamps kept; the overlay on the canvas. Built as §12 R4's last bullet says. — **M**
 7. *(No Link tool: R3 made the stroke colour the link, so there is nothing to build for it beyond
