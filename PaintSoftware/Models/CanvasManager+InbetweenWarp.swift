@@ -16,10 +16,18 @@ nonisolated struct InbetweenWarp {
         var raw = recipe
         raw.correction = DrawingCorrection()
         let segment = InterpolationEvaluator.segment(of: raw, at: raw.t)
-        guard let result = InterpolationEvaluator.evaluate(recipe: raw, at: raw.t,
+        // The span accounts for its registration. Admit the active working copy separately and
+        // release it with the tool. Like InbetweenSpan.bytes this is an estimate per point.
+        let subjectPoints = subject.reduce(0) { $0 + ($1.stroke?.samples.count ?? 0) }
+        let ownPoints = raw.localEdits.reduce(subjectPoints) { $0 + $1.stroke.samples.count }
+        let bytes = spans[segment.index].bytes + 96 * ownPoints
+        guard let grant = MemoryBudget.shared.admit(bytes, as: .answer),
+              let result = InterpolationEvaluator.evaluate(recipe: raw, at: raw.t,
             content: { _ in [] }, subject: subject, spans: spans) else { return nil }
-        return DrawingCorrection.Frame(result, segment: segment.index,
+        var frame = DrawingCorrection.Frame(result, segment: segment.index,
             span: raw.mode == .generate ? spans[segment.index] : nil, bendingAt: segment.local)
+        frame.grant = grant
+        return frame
     }
 
     func drawing(_ frame: DrawingCorrection.Frame) -> [VectorElement] {
@@ -53,7 +61,7 @@ extension CanvasManager {
         }
         let before = recipe.correction
         install(correction, in: self)
-        let bytes = (before.lines + correction.lines).reduce(0) { $0 + 256 + 16 * $1.knots.count }
+        let bytes = before.undoBytes + correction.undoBytes
         recordUndo(label: label, cost: bytes, undo: { [weak self] in install(before, in: self) },
                    redo: { [weak self] in install(correction, in: self) })
     }
