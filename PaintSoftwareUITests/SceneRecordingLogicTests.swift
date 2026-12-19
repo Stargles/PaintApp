@@ -813,7 +813,7 @@ extension SceneRecordingLogicTests {
         manager.layers[index].cels[0].frameCount = 1
         manager.layers[index].cels.append(contentsOf: neighbours)
         var expected = [manager.layers[index].cels.map { $0.vector!.strokes }]
-        let (file, _) = try record(manager) {
+        let (file, bytes) = try record(manager) {
             for y: CGFloat in [24, 36] {
                 drawing.addStroke(stroke(y: y))
                 manager.documentEdited.send()
@@ -851,6 +851,9 @@ extension SceneRecordingLogicTests {
             default: break
             }
         }
+        let sizes = Dictionary(grouping: file.events("projectChunk"), by: { $0["revision"] as? Int ?? -1 })
+            .mapValues { $0.compactMap { $0["bytes"] as? String }.reduce(0) { $0 + $1.utf8.count } }
+        print("RECORDING 300 cels: total JSONL bytes=\(bytes), base64 bytes by revision=\(sizes)")
         XCTAssertEqual(counts, [300, 1, 1], "missing initial drawing data or unchanged drawings were rewritten")
     }
 

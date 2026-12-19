@@ -57,6 +57,7 @@ final class SceneRecordingUITests: PaintUITestCase {
         attachScreenshot(app, "recording-two-strokes")
         settings.tap()
         scrollSettings(app, to: toggle)
+        attachScreenshot(app, "recording-stop")
         tapWhenHittable(toggle, "Stop recording actions")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'recording-'"))
             .firstMatch.waitForExistence(timeout: 5))
