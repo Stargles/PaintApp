@@ -203,7 +203,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    rigid first (R8). **Owner to confirm**: per-span paths, no path editing, Clear Paths.
    **State:** steps 1–6, R8 (`0b4d6fc0`), Generate at 1,000 strokes (`3f09cddf`: 7.6 s → 0.29 s) and 191 (`071e6b16`) are
    merged. The Dec 19 comparisons cover both profile drawings and Hard Interpolation Test 1. Open: the bench
-   arm's fingers trade partners at 1024. Liquify and Puppet Warp follow the drawing fixes.
+   arm's fingers trade partners at 1024 and 1536. Confirmed Dec 19 in 15 of 48 variants. Check
+   separation through all 101 positions, preserve the original face drawings and other motion.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
@@ -218,6 +219,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Show the example of a corrected mouth moving with the face while an unrelated new stroke through
    the old position stays untouched. On uncertain matches leave the new ink alone. Confirm reopen,
    undo, redo, timing, redraw and Convert to Drawings on both tools, with geometry and visible UI.
+   Review on Dec 19 flagged duplicate layer IDs, reassignment to an existing identical stroke, loss
+   of an edit on Reproject, and adoption of an old library after an upgrade. Check that unrelated ink
+   stays still, reopening and Reproject retain the correction, and a damaged Trash project or an
+   unreadable folder cannot silently skip the repair or make fresh whole-library backups every launch.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
