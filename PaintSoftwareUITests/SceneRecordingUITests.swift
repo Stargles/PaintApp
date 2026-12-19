@@ -171,8 +171,11 @@ final class SceneRecordingUITests: PaintUITestCase {
     /// The recorder rows are near the bottom. Scroll from the gutter outside the sliders.
     private func scrollSettings(_ app: XCUIApplication, to control: XCUIElement) {
         let menu = app.scrollViews.containing(.staticText, identifier: "Settings").firstMatch
-        for _ in 0..<8 where !control.isHittable && menu.exists {
+        // XCUITest calls the clipped edge hittable, then taps the canvas at (69,478).
+        // Leave the full row inside Settings before touching it.
+        for _ in 0..<8 where menu.exists {
             let frame = menu.frame
+            if control.exists, control.isHittable, control.frame.minY >= frame.minY + 4, control.frame.maxY <= frame.maxY - 4 { return }
             let origin = app.coordinate(withNormalizedOffset: .zero)
             origin.withOffset(CGVector(dx: frame.minX + 6, dy: frame.midY + frame.height * 0.35))
                 .press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: frame.minX + 6, dy: frame.midY - frame.height * 0.35)))
