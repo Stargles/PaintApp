@@ -4,12 +4,14 @@ import Foundation
 extension Inbetween {
     /// When many long curves agree on a small motion, they constrain the movement of all the detail
     /// nearby. In particular, a branched drawing (lips, teeth, chin) need not be flattened into one
-    /// centreline. The curves are evidence for a shared motion, never a one-stroke-to-one-stroke warp.
+    /// centreline. Shared motion keeps meeting points together when nearby lines cross.
     struct CurveRegistration {
         struct Landmark {
             let i: Int, j: Int
             let a: [CGPoint], c: [CGPoint]
-            let cost: CGFloat
+            var cost: CGFloat
+            let precise: Bool
+            var independent = false
         }
 
         let matches: [Landmark]
@@ -22,10 +24,11 @@ extension Inbetween {
             guard let colour = a.first?.colour, a.allSatisfy({ $0.colour == colour }),
                   c.allSatisfy({ $0.colour == colour }) else { return nil }
             let matches = Self.landmarks(a, c, cell: h)
+            let grouped = matches.filter { !$0.independent }
             // Require independent evidence on both drawings. Six retraces of one line are
             // still one line. Skip the field if the motion would mostly be extrapolated.
-            guard Set(matches.map { lineA[$0.i] }).count >= 6,
-                  Set(matches.map { lineC[$0.j] }).count >= 6 else { return nil }
+            guard Set(grouped.map { lineA[$0.i] }).count >= 6,
+                  Set(grouped.map { lineC[$0.j] }).count >= 6 else { return nil }
             func covered(_ ink: Footprint, by points: [CGPoint]) -> Bool {
                 let grid = Grid(points, cell: 6 * h)
                 var missed = 0
@@ -63,12 +66,12 @@ extension Inbetween {
                 return Array(cells.values.sorted { ($0.length, $0.index) > ($1.length, $1.index) }.prefix(128))
             }
             let aa = curves(a), cc = curves(c)
-            let grid = Grid(cc.map { $0.points[4] }, cell: 14 * h)
+            let grid = Grid(cc.map { $0.points[4] }, cell: 18 * h)
             var candidates = [Landmark]()
             func square(_ x: CGFloat) -> CGFloat { x * x }
             for u in aa {
                 let p = u.points
-                for k in grid.within(p[4], 14 * h) {
+                for k in grid.within(p[4], 18 * h) {
                     let v = cc[k]
                     guard max(u.length, v.length) < 2 * min(u.length, v.length) else { continue }
                     let distance = Inbetween.dist(p[4], v.points[4])
@@ -77,21 +80,50 @@ extension Inbetween {
                         let change = hypot(cos(fit.angle) * fit.scale - 1, sin(fit.angle) * fit.scale)
                         guard change < 0.75 else { continue }
                         let error = zip(p, q).map { Inbetween.dist(fit.applied(to: $0), $1) }.max()!
-                        let cost = square(error / (0.04 * u.length + 0.2 * h)) + square(distance / (9 * h)) + square(change / 0.58)
+                        let cost = square(error / (0.06 * u.length + 0.25 * h)) + square(distance / (18 * h)) + square(change / 0.58)
                         if cost < 2.5 {
-                            candidates.append(Landmark(i: u.index, j: v.index, a: p, c: q, cost: cost))
+                            candidates.append(Landmark(i: u.index, j: v.index, a: p, c: q, cost: cost,
+                                                       precise: error < 0.25 * h && change < 0.4))
                         }
                     }
                 }
             }
-            // Settle unambiguous matches first. A lock of hair often has several nearly
-            // parallel edges, and the cheapest of two near-ties may be its neighbour's only fit.
-            let runnerUp = Dictionary(grouping: candidates, by: \.i).mapValues { options in
-                options.map(\.cost).sorted().dropFirst().first ?? 2.5
+            // At most six votes for each of 128 curves, even in heavily retraced ink.
+            // Rank a match by how many nearby curves could move the same way.
+            // A short parallel stroke may be the cheapest match, but its neighbours
+            // provide independent evidence for a larger displacement.
+            let pool = Dictionary(grouping: candidates, by: \.i)
+            let votes = aa.flatMap { curve in
+                (pool[curve.index] ?? []).sorted { $0.cost < $1.cost }.prefix(6)
             }
-            func priority(_ p: Landmark) -> CGFloat { p.cost / max(1e-6, runnerUp[p.i]!) }
+            // An accurately matched mark can move against its surroundings, but only
+            // independently if no other stroke ends at either of its tips.
+            func freeTips(_ strokes: [Stroke]) -> (Int) -> Bool {
+                let tips = strokes.flatMap { [$0.points.first ?? .zero, $0.points.last ?? .zero] }
+                let grid = Grid(tips, cell: h)
+                return { i in grid.within(tips[2 * i], h).count == 1 && grid.within(tips[2 * i + 1], h).count == 1 }
+            }
+            let freeA = freeTips(a), freeC = freeTips(c)
+            let ranked = votes.compactMap { m -> Landmark? in
+                let p = m.a[4], displacement = m.c[4] - p
+                var support: CGFloat = 0
+                for other in votes where other.i != m.i && other.j != m.j {
+                    let delta = other.a[4] - p
+                    let error = (other.c[4] - other.a[4]) - displacement
+                    let spatial = 1 + Inbetween.dot(delta, delta) / square(12 * h)
+                    let motion = 1 + Inbetween.dot(error, error) / square(1.5 * h)
+                    support += 1 / ((0.3 + other.cost) * spatial * square(motion))
+                }
+                var match = m
+                if support < 0.2 && Inbetween.len(displacement) > 6 * h {
+                    guard m.precise, freeA(m.i), freeC(m.j) else { return nil }
+                    match.independent = true
+                }
+                match.cost = (0.1 + m.cost) / (0.3 + support)
+                return match
+            }
             var picked = [Landmark](), takenA = Set<Int>(), takenC = Set<Int>()
-            for p in candidates.sorted(by: { priority($0) < priority($1) })
+            for p in ranked.sorted(by: { $0.cost < $1.cost })
                 where !takenA.contains(p.i) && !takenC.contains(p.j) {
                 takenA.insert(p.i); takenC.insert(p.j)
                 picked.append(p)
@@ -109,12 +141,20 @@ extension Inbetween {
             }
 
             let anchors: [Anchor]
+            let targets: [Int: ([CGPoint], [CGPoint])]
+            let paths: [Int: Similarity]
             let h: CGFloat
 
             init(_ matches: [Landmark], cell h: CGFloat, inA: Bool) {
                 self.h = h
-                anchors = matches.flatMap { m -> [Anchor] in
-                    let w = min(Inbetween.arcLength(m.a), 20 * h) / (0.25 + m.cost)
+                var paths = [Int: Similarity]()
+                for m in matches where m.independent {
+                    paths[inA ? m.i : m.j] = ARAPRegistration.similarity(from: inA ? m.a : m.c, to: inA ? m.c : m.a)
+                }
+                self.paths = paths
+                targets = Dictionary(uniqueKeysWithValues: matches.map { inA ? ($0.i, ($0.a, $0.c)) : ($0.j, ($0.c, $0.a)) })
+                anchors = matches.filter { !$0.independent }.flatMap { m -> [Anchor] in
+                    let w = min(Inbetween.arcLength(m.a), 20 * h) / (0.12 + m.cost)
                     return stride(from: 0, through: 8, by: 2).map { k in
                         Anchor(p: inA ? m.a[k] : m.c[k], q: inA ? m.c[k] : m.a[k], weight: w)
                     }
@@ -123,7 +163,7 @@ extension Inbetween {
 
             func map(_ p: CGPoint) -> CGPoint {
                 var w = anchors.map { a -> CGFloat in
-                    let v = p - a.p, d = 1 + Inbetween.dot(v, v) / (36 * h * h)
+                    let v = p - a.p, d = 1 + Inbetween.dot(v, v) / (16 * h * h)
                     return a.weight / (d * d)
                 }
                 var result = p
@@ -197,8 +237,13 @@ extension Inbetween {
                 }
                 return strokes.enumerated().map { i, stroke in
                     if held.contains(i) { return .held }
-                    var phase = [CGFloat](), to = [CGPoint]()
-                    for p in stroke.points {
+                    let target = targets[i], fit = paths[i]
+                    let arc = target == nil ? [] : Inbetween.cumulativeArc(stroke.points)
+                    let reverse = target.map { from, _ in
+                        Inbetween.dist(stroke.points[0], from[0]) > Inbetween.dist(stroke.points[0], from[8])
+                    } ?? false
+                    var hits = 0, phase = [CGFloat](), to = [CGPoint]()
+                    for (index, p) in stroke.points.enumerated() {
                         var q = projected(p)
                         var d = CGPoint.zero, sum: CGFloat = 0
                         for k in grid.within(p, h * 4) {
@@ -209,10 +254,29 @@ extension Inbetween {
                             d = d + residual[k] * w
                         }
                         if sum > 0 { q = q + d * (1 / sum) }
+                        if let fit { q = fit.applied(to: p) }
+                        if let (from, line) = target, let length = arc.last, length > 4 * h {
+                            // Pull across the partner at the same arc fraction. Sliding to the
+                            // nearest segment can switch sides at a corner. Keep endpoints on
+                            // the shared motion so adjoining lines still meet.
+                            let t = arc[index] / length
+                            let u = (reverse ? 1 - t : t) * 8
+                            let k = min(Int(u), 7)
+                            let shift = Inbetween.lerp(line[k] - from[k], line[k + 1] - from[k + 1], u - CGFloat(k))
+                            let v = Inbetween.unit(line[min(8, k + 2)] - line[max(0, k - 1)])
+                            let delta = p + shift - q
+                            let normal = delta - v * Inbetween.dot(v, delta)
+                            let taper = Inbetween.smooth(4 * min(t, 1 - t))
+                            q = q + normal * (taper * Inbetween.smooth(Inbetween.len(normal) / (2 * h)))
+                        }
                         to.append(q)
                         let t = ((p.x + q.x) / 2 - bounds.minX) / max(bounds.width, 1)
-                        phase.append(g.within(q, 4 * h).isEmpty ? -1 : min(1, max(0, t)))
+                        if !g.within(q, 4 * h).isEmpty { hits += 1 }
+                        phase.append(min(1, max(0, t)))
                     }
+                    // Fade unsupported marks as a whole. Classifying each sample separately
+                    // tears holes in otherwise continuous lines during the handover.
+                    if hits * 2 < to.count { phase = Array(repeating: -1, count: to.count) }
                     return .mapped(to, phase, pieces[i])
                 }
             }
