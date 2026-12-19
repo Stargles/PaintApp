@@ -262,14 +262,14 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertThrowsError(try paint(raster, rect)) { error in
             XCTAssertEqual(error as? RasterResidency.Failure, .checkpointFailed)
         }
-        XCTAssertEqual(try bytes(raster.snapshot()), afterFirst, "refusing the second stroke left the first intact")
+        XCTAssertTrue(try bytes(raster.snapshot()) == afterFirst, "refusing the second stroke left the first intact")
         let undo = try raster.version(replacing: first.cells, with: first.before).get()
-        XCTAssertEqual(try bytes(undo), original, "the old pixels are still available for Undo")
+        XCTAssertTrue(try bytes(undo) == original, "the old pixels are still available for Undo")
         BakeDiskLimit.disk = FixedDisk(free: 100 << 30)
         _ = held.spill()
         XCTAssertGreaterThan(residency.tileStore.diskBytes, 0)
         _ = try paint(raster, rect)
-        XCTAssertNotEqual(try bytes(raster.snapshot()), afterFirst)
+        XCTAssertTrue(try bytes(raster.snapshot()) != afterFirst)
     }
 
     func testTilesWrittenToDiskComeBackForUndo() throws {

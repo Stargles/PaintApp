@@ -59,6 +59,11 @@ enum UITestSeeds {
                   let value = Int(args[args.index(after: index)]), value > 0 else { return nil }
             return value << 20
         }
+        // Exercise a real spill and its refusal without filling the host volume.
+        if args.contains("-uiTestNoSpillSpace") {
+            struct FullDisk: DiskSpace { func freeBytes(at url: URL) -> Int? { 0 } }
+            BakeDiskLimit.disk = FullDisk()
+        }
         if let limit = mib("-uiTestAppLimitMiB") { MemoryBudget.emulatedAppLimitBytes = limit }
         if let ballast = mib("-uiTestBallastMiB"), let bytes = malloc(ballast) {
             memset(bytes, 1, ballast)

@@ -52,6 +52,45 @@ final class RasterStrokeUndoUITests: PaintUITestCase {
         shotBack.lifetime = .keepAlways; add(shotBack)
     }
 
+    /// Five Undo steps are kept in memory. Drawing a sixth sends the first to disk. When the disk
+    /// cannot take it, the next stroke must leave the paper as it was and say why. Undo stays available.
+    func testWhenAnUndoTileCannotSpillTheNextStrokeIsRefusedOutLoud() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append("-uiTestNoSpillSpace")
+        let size = CGSize(width: 2048, height: 2048)
+        XCTAssertTrue(launchIntoEditor(app, size: size))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        addRasterLayer(app)
+        let paper = visiblePaperRect(app, in: canvas, canvasSize: size)
+        func point(_ row: Int, _ x: Double = 0.45) -> CGVector {
+            onHost(paper, x, 0.20 + 0.10 * Double(row))
+        }
+        for row in 0..<6 {
+            drawLine(on: canvas, from: point(row, 0.30), to: point(row, 0.60))
+            XCTAssertTrue(waitUntil(canvas, point(row), isMarked), "precondition: stroke \(row + 1) landed")
+        }
+        app.buttons["toolbar.layersButton"].tap()
+        XCTAssertEqual(readLayerStrokeCount(app, layerIndex: 1), 6)
+        app.buttons["toolbar.layersButton"].tap()
+        drawLine(on: canvas, from: point(6, 0.30), to: point(6, 0.60))
+        let banner = app.staticTexts["canvasNotice"]
+        if banner.waitForExistence(timeout: 3) {
+            XCTAssertEqual(banner.value as? String, "rasterStorageFull")
+        } else {
+            XCTFail("the stroke refusal should explain how to continue")
+        }
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "raster-storage-refusal"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: point(6))), "the refused stroke left the paper blank")
+        XCTAssertTrue(isMarked(rgbaPixel(of: canvas, at: point(0))), "the oldest ink survived")
+        app.buttons["sideToolbar.undoButton"].tap()
+        XCTAssertTrue(waitUntil(canvas, point(5), isWhitish), "Undo still takes the last accepted stroke")
+        XCTAssertTrue(isMarked(rgbaPixel(of: canvas, at: point(4))), "Undo leaves the previous stroke intact")
+    }
+
     /// Clearly darker than the paper: the default brush's stroke reads mid-grey (r 110, MEASURED Dec 9), above
     /// `isInk`'s bound, and a removed stroke reads `isWhitish`.
     private func isMarked(_ pixel: RGBA?) -> Bool {
