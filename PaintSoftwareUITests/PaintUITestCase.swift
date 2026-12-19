@@ -253,11 +253,13 @@ class PaintUITestCase: XCTestCase {
     @discardableResult
     func openNewCanvas(_ app: XCUIApplication, size: CGSize? = nil) -> Bool {
         let newCanvas = app.buttons["gallery.newCanvasButton"]
-        guard newCanvas.waitForExistence(timeout: 10) else { return false }
+        // XCTest delays its first poll even when the control is already present.
+        // Check once now, keeping the full wait for a slow launch or transition.
+        guard newCanvas.exists || newCanvas.waitForExistence(timeout: 10) else { return false }
         newCanvas.tap()
 
         let createButton = app.buttons["sizePicker.createButton"]
-        guard createButton.waitForExistence(timeout: 10) else { return false }
+        guard createButton.exists || createButton.waitForExistence(timeout: 10) else { return false }
         if let size {
             setField(app.textFields["sizePicker.widthField"], to: String(Int(size.width)))
             setField(app.textFields["sizePicker.heightField"], to: String(Int(size.height)))
@@ -268,7 +270,7 @@ class PaintUITestCase: XCTestCase {
         createButton.tap()
 
         let frameLabel = app.staticTexts["timeline.frameLabel"]
-        return frameLabel.waitForExistence(timeout: 10)
+        return frameLabel.exists || frameLabel.waitForExistence(timeout: 10)
     }
 
     /// Types `value` into `field` in place of what it holds. Cleared one `delete` at a time: the size

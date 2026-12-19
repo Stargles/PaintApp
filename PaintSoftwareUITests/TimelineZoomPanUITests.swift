@@ -16,6 +16,31 @@ import XCTest
 /// would still fail. Each test starts from a new document.
 final class TimelineZoomPanUITests: PaintUITestCase {
 
+    // These gestures change only the open timeline. New Canvas builds a new manager and
+    // track. A test run alone, first in the class or after a failure starts the app cold.
+    private static var reuseEditor = false
+    private lazy var app = XCUIApplication()
+
+    override class func setUp() {
+        super.setUp()
+        reuseEditor = false
+    }
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        if Self.reuseEditor && app.state == .runningForeground {
+            app.buttons["toolbar.galleryButton"].tap()
+            XCTAssertTrue(openNewCanvas(app), "New Canvas opens a fresh timeline")
+        } else {
+            XCTAssertTrue(launchIntoEditor(app), "The app opens a new document")
+        }
+    }
+
+    override func tearDown() {
+        Self.reuseEditor = testRun?.totalFailureCount == 0
+        super.tearDown()
+    }
+
     /// How far `TimelineRowView` insets a cel block inside its frame slot, each side. Read here only to
     /// turn a block's frame into the frame *slot's* left edge.
     private let blockInset: CGFloat = 2
@@ -49,8 +74,6 @@ final class TimelineZoomPanUITests: PaintUITestCase {
     /// left. The long one matters most: the scroll view's own pan reaches its threshold well before the
     /// pinch does, so a track whose pinch is not recognised beside that pan scrolls and does not zoom.
     func testAPinchThatTravelsSidewaysZoomsAndKeepsTheFrameUnderTheFingers() throws {
-        let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
         let cel = app.otherElements["timeline.cel.0.0"]
         XCTAssertTrue(cel.waitForExistence(timeout: 5))
         let rowY = cel.frame.midY
@@ -79,8 +102,6 @@ final class TimelineZoomPanUITests: PaintUITestCase {
     /// **The ruler is a second place to do it**, and no longer part of the scroll view it zooms — so it
     /// needs a pinch and a two-finger pan of its own. Same assertion as above, fingers on the ruler.
     func testAPinchThatTravelsSidewaysOnTheRulerDoesTheSame() throws {
-        let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
         let ruler = app.otherElements["timeline.ruler"]
         XCTAssertTrue(ruler.waitForExistence(timeout: 5))
         XCTAssertTrue(app.otherElements["timeline.cel.0.0"].waitForExistence(timeout: 5))
@@ -101,8 +122,6 @@ final class TimelineZoomPanUITests: PaintUITestCase {
     /// the scroll view and would not have if it had been moved out without a pan of its own. Neither
     /// zooms, and the track follows the fingers by roughly their travel.
     func testTwoFingersDraggingAlongTheRulerScrollTheTrackWithoutZoomingIt() throws {
-        let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
         let ruler = app.otherElements["timeline.ruler"]
         XCTAssertTrue(ruler.waitForExistence(timeout: 5))
         XCTAssertTrue(app.otherElements["timeline.cel.0.0"].waitForExistence(timeout: 5))
@@ -124,8 +143,6 @@ final class TimelineZoomPanUITests: PaintUITestCase {
     /// are the scroll view's pan, not the pinch, and keep scrolling by the fingers' travel. A guard that
     /// the pinch's new simultaneity did not take the plain two-finger scroll with it.
     func testTwoFingersDraggingAlongTheRowsStillScrollWithoutZooming() throws {
-        let app = XCUIApplication()
-        XCTAssertTrue(launchIntoEditor(app))
         let cel = app.otherElements["timeline.cel.0.0"]
         XCTAssertTrue(cel.waitForExistence(timeout: 5))
 
