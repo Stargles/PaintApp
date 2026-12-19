@@ -477,7 +477,14 @@ enum ProjectStore {
             animationGroups = canvasManager.animationGroups
             interpolationGuides = canvasManager.interpolationGuides
             soundTracks = canvasManager.soundTracks
-            soundFiles = canvasManager.soundFilesForSave()
+            // A recording may be shared outside the app. Only export clips on the timeline.
+            if gallery {
+                soundFiles = canvasManager.soundFilesForSave()
+            } else {
+                soundFiles = Dictionary(uniqueKeysWithValues: SoundEdit.assets(canvasManager.soundTracks).compactMap { asset in
+                    canvasManager.soundFileURL(asset).map { (asset, $0) }
+                })
+            }
             editorState = canvasManager.editorState
             let canvasSize = self.canvasSize
             layers = canvasManager.layers.map { layer in
@@ -684,7 +691,13 @@ enum ProjectStore {
                     throw CocoaError(.fileWriteUnknown)
                 }
                 ledger.record(result.ledgerEntries, landedAt: stage)
-                return Set(result.ledgerEntries.values.flatMap(\.files))
+                // Ordinary saves keep a clip reference when its file has gone missing.
+                // A diagnostic recording must say when it cannot reproduce that clip.
+                var required = Set(result.ledgerEntries.values.flatMap(\.files))
+                for asset in SoundEdit.assets(snapshot.soundTracks) {
+                    required.insert(try ProjectPackageLayout.writePath(named: asset.fileName, role: .sound))
+                }
+                return required
             }
         }
     }

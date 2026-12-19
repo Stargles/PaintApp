@@ -48,6 +48,8 @@ final class SceneRecordingUITests: PaintUITestCase {
         let toggle = app.buttons["recorder.toggle"]
         settings.tap()
         scrollSettings(app, to: toggle)
+        XCTAssertTrue(app.staticTexts["recorder.disclosure"].label.contains("drawings, audio and video"),
+                      "Before recording, the artist sees what the shared file will contain")
         attachScreenshot(app, "recording-content-disclosure")
         tapWhenHittable(toggle, "Record my actions")
         settings.tap()

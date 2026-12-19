@@ -844,7 +844,8 @@ extension SceneRecordingLogicTests {
             case "projectRevision":
                 let loaded = try XCTUnwrap(ProjectStore.load(from: root))
                 let wanted = try XCTUnwrap(expected.dropFirst(counts.count).first)
-                XCTAssertEqual(loaded.layers[index].cels.map { $0.vector!.strokes }, wanted)
+                let cels = try XCTUnwrap(loaded.layers.first(where: { $0.id == manager.layers[index].id })?.cels)
+                XCTAssertTrue(cels.map { $0.vector?.strokes } == wanted, "stroke mismatch in revision \(counts.count)")
                 counts.append(drawings.count)
                 drawings.removeAll()
             default: break

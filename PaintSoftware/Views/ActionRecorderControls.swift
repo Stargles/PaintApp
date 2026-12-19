@@ -21,6 +21,7 @@ struct ActionRecorderSection: View {
             Text("Manual recordings include your drawings, audio and video. Share only with people you trust.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+                .accessibilityIdentifier("recorder.disclosure")
                 .padding(.horizontal)
 
             if recorder.isRecording {
