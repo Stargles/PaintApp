@@ -288,6 +288,14 @@ extension Inbetween {
                 let N = 33
                 let on = (0..<N).map { i -> (on: Bool, sa: CGFloat, sc: CGFloat) in
                     let sa = p.sA(CGFloat(i) / CGFloat(N - 1)), pa = la.at(sa), sc = lc.nearestS(pa)
+                    // A nearest point at the tip usually means an overhang. When
+                    // both tips coincide, keep the whole stationary end in the pair.
+                    if la.members.count == 1, lc.members.count == 1, i == 0 || i == N - 1 {
+                        let end = i == 0 ? p.c0 : p.c1
+                        if abs(sc - end) < 0.003, Inbetween.dist(pa, lc.at(end)) < still {
+                            return (true, sa, end)
+                        }
+                    }
                     return (sc > 0.003 && sc < 0.997 && Inbetween.dist(pa, lc.at(sc)) < still, sa, sc)
                 }
                 var best = (0, -1), run = 0

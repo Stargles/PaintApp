@@ -51,17 +51,27 @@ extension Inbetween {
         /// footprint cells of a point along a line.
         struct Junctions {
             let lines: [InkLine], grid: Grid, owner: [Int], reach: CGFloat
+            let ends: [(CGPoint, CGPoint)]
 
             init(_ lines: [InkLine]) {
                 var all: [CGPoint] = [], owner: [Int] = []
                 for (i, l) in lines.enumerated() { all += l.footprint.pts; owner += Array(repeating: i, count: l.footprint.pts.count) }
                 self.lines = lines; self.owner = owner
+                // Smoothing a centreline pulls its ends inwards. Read a pen stroke's
+                // actual footprint there. A retraced line has several different ends.
+                ends = lines.map { line in
+                    guard line.members.count == 1,
+                          let first = line.sOf.firstIndex(of: 0), let last = line.sOf.firstIndex(of: 1)
+                    else { return (line.at(0), line.at(1)) }
+                    return (line.footprint.pts[first], line.footprint.pts[last])
+                }
                 reach = 3 * (lines.first?.footprint.cell ?? 1)
                 grid = Grid(all, cell: reach)
             }
 
             func meets(_ i: Int, at s: CGFloat) -> Bool {
-                grid.within(lines[i].at(s), reach).contains { owner[$0] != i }
+                let p = s == 0 ? ends[i].0 : s == 1 ? ends[i].1 : lines[i].at(s)
+                return grid.within(p, reach).contains { owner[$0] != i }
             }
         }
 
@@ -253,23 +263,32 @@ extension Inbetween {
                 // more: an edge that only got shorter or longer in depth keeps its corners (R8),
                 // while a sketch that overshoots a corner is cut there at the ordinary price. A line
                 // cut to less than half of itself (turned partly out of view) is cut freely.
-                func cut(_ f: CGFloat, _ o: CGFloat, _ k: Int, _ junctions: Junctions) -> CGFloat {
+                func cut(_ f: CGFloat, _ o: CGFloat, _ k: Int, _ junctions: Junctions, _ other: InkLine) -> CGFloat {
                     guard f >= 0.5 else { return abs(log(f)) }
                     func dangling(_ s: CGFloat, end: CGFloat) -> Bool {
-                        abs(s - end) > 0.02 && junctions.meets(k, at: end) && !junctions.meets(k, at: s)
+                        guard abs(s - end) > 0.02 else { return false }
+                        // A stationary tip anchors a single stroke just like a corner.
+                        // Otherwise a cut avoided at one end can take the opposite end instead.
+                        let line = junctions.lines[k]
+                        if line.members.count == 1, other.members.count == 1 {
+                            let p = line.at(end)
+                            let still = RigidInk.stillDistance(diag: diag, cell: line.footprint.cell)
+                            if min(Inbetween.dist(p, other.at(0)), Inbetween.dist(p, other.at(1))) < still { return true }
+                        }
+                        return junctions.meets(k, at: end) && !junctions.meets(k, at: s)
                     }
                     return abs(log(f)) + (dangling(o, end: 0) ? joinedEndPrice : 0) + (dangling(o + f, end: 1) ? joinedEndPrice : 0)
                 }
                 if A.length > 1.1 * C.length {
                     let f = C.length / A.length
                     for k in 0...8 {
-                        let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, i, meetsA)
+                        let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, i, meetsA, C)
                         eval(o, o + f, 0, 1, cut: c); eval(o, o + f, 1, 0, cut: c)
                     }
                 } else if C.length > 1.1 * A.length {
                     let f = A.length / C.length
                     for k in 0...8 {
-                        let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, j, meetsC)
+                        let o = (1 - f) * CGFloat(k) / 8, c = cut(f, o, j, meetsC, A)
                         eval(0, 1, o, o + f, cut: c); eval(0, 1, o + f, o, cut: c)
                     }
                 }
