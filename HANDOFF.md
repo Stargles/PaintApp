@@ -9,12 +9,14 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   has e84295da per resign_state (same app as 2a190970). Keep ~/PaintWork/dec14-flicker until the iPad check and
   ~/PaintWork/ship-2a190970 for the installed build. The last Release fast run had two existing failures
   (BUGS.md, MemoryBudget and Scene3DLayer). Playcheck passed. No new install requested.
-- **TODO 40, Dec 19.** See the new quality and speed goals there. tmp/dec19-curves owns the native lane.
-  60f584b0 reproduced both failures. The 15a706b3 fit keeps lips, collar and hair intact. First comparisons
-  shown to the owner (~/PaintWork/dec19-curves/*-aligned.png). Check the 54–55% tooth and jaw transition,
-  live gestures, older fixtures and speed. Keep ~/PaintWork/dec9-interp-recs and tmp/dec9-interp
-  (091c69c0, rejected by the owner despite better ink counts). tmp/dec19-turn owns Hard Interpolation Test 1,
-  which the owner called out separately. Show its full motion before merging.
+- **TODO 40, Dec 19.** Both profile drawings and Hard Interpolation Test 1 are in 39931337. The near eye,
+  nose and jaw now move together. A few lines change abruptly in the hair and teeth around 51–55%.
+  Comparisons shown before merge. Focused Debug 168/168 and Release 11/11. Keep ~/PaintWork/dec9-interp-recs,
+  ~/PaintWork/dec19-curves (final/, *-clean.png) and ~/PaintWork/dec19-turn (clean-owner*.json) through review.
+  The new method uses local motion for well-supported single-colour drawings. See docs/INTERPOLATION_V2.md.
+- **Batch in progress.** 97e9c266 adds test overhaul step 4 to the interpolation changes. The oracles worker
+  owns the native lane in tmp/dec19-curves. Check fast Debug and Release against 6,348 each, Release playcheck,
+  and triage any new failures before merging tmp/dec19-integration. The app is unchanged by step 4.
 - **Test loop.** Step 2 split simulator and device tests (a95224bd). Static counts and gate fixtures passed.
   The gate now accepts one full run and one cumulative rerun of the failed classes and all classes covering
   a fix (42330984). Review coverage per changed file. See docs/DEVICE.md and ~/PaintWork/dec19-rerun-fixture.
@@ -22,8 +24,7 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   after interpolation frees the Mac. The step 9 static review found no safe deletions. ab213a84 compares
   all 46 steps with the installed source and the 24 usable historical pairs. See ~/PaintWork/dec19-sweep.
   Pin both Python companions with the gate before staging a build. Never rerun the failing graft on the iPad.
-- **Queue after those.** Integrate tmp/dec9-testO4 (3ac5e30c, fast tiers Debug and Release) and resume
-  tmp/dec9-v5 (16k canvas, read NOTES.md, keep the RasterLandingBench graft). Then Path icon,
+- **Queue after those.** Finish V5 (16k canvas, read NOTES.md, keep the RasterLandingBench graft). Then Path icon,
   ordinary onion in Interpolate, Liquify and Puppet on in-betweens, recorder, slim simulators,
   further test overhaul, 3D A5, F6, reorder and memory rows 3–4. TODO.md holds the full list.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
