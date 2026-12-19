@@ -110,6 +110,42 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     func ink(at t: CGFloat) -> [InterpolationEvaluator.ShownInk] {
         if t <= 0 { return keyA.map { .init(element: $0, opacity: [1]) } + keyC.map { .init(element: $0, opacity: [0]) } }
         if t >= 1 { return keyA.map { .init(element: $0, opacity: [0]) } + keyC.map { .init(element: $0, opacity: [1]) } }
+        return placedInk(at: t)
+    }
+
+    /// A correction also follows a matched stroke through the wipe, even on its unseen side.
+    /// A separate line that only fades in later must stay untouched. At the endpoints the normal
+    /// display list skips the solve, so place only the hidden partners back under the artist's pen.
+    func prepareBend(_ ink: inout [InterpolationEvaluator.ShownInk], at t: CGFloat) -> Set<Int> {
+        var partners = stillA.union(stillC.map { keyA.count + $0 })
+        func include(_ rides: [Inbetween.Ride], _ indices: [Int], start: Int) {
+            for (i, ride) in rides.enumerated() {
+                switch ride {
+                case .held: break
+                case .carried(let points): guard points.contains(where: { !$0.loose }) else { continue }
+                case .mapped(_, let phase, _): guard phase.contains(where: { $0 >= 0 }) else { continue }
+                case .free: continue
+                }
+                partners.insert(start + indices[i])
+            }
+        }
+        if let engine {
+            include(engine.rideA, strokeElementsA, start: 0)
+            include(engine.rideC, strokeElementsC, start: keyA.count)
+        }
+        var excluded = Set<Int>()
+        var placed: [InterpolationEvaluator.ShownInk]?
+        for i in ink.indices where !ink[i].opacity.contains(where: { $0 > 0 }) {
+            guard partners.contains(i) else { excluded.insert(i); continue }
+            if t == 0 || t == 1 {
+                if placed == nil { placed = placedInk(at: t) }
+                if let placed { ink[i].element = placed[i].element }
+            }
+        }
+        return excluded
+    }
+
+    private func placedInk(at t: CGFloat) -> [InterpolationEvaluator.ShownInk] {
         let towardC = Inbetween.smooth((t - handover.wipe.lowerBound) / max(handover.wipe.upperBound - handover.wipe.lowerBound, 1e-6))
         var shownA = keyA.enumerated().map { index, element in
             InterpolationEvaluator.ShownInk(element: element, opacity: [stillA.contains(index) ? 1 : 1 - towardC])
