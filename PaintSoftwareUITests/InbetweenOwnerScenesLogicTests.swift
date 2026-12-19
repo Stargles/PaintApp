@@ -213,6 +213,45 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         check("ownerHeadTurn", 32, 30, 740...780, limit: 1.5) // far upper eyelid
     }
 
+    /// The first profile adds teeth along a diagonal that both drawings already
+    /// supply. Those details should arrive over the staggered fade window, even
+    /// though the mouth itself is close enough to pass the ordinary proximity check.
+    func testNewTeethFadeInOverTheExistingLip() {
+        let keys = InbetweenBenchScenes.ownerKeys("owner191748")!
+        let ink = keys.map { $0.map { Inbetween.Stroke(points: $0) } }
+        let engine = Inbetween.Engine(keyA: ink[0], keyC: ink[1])
+        for t: CGFloat in [0.56, 0.60, 0.675, 0.75, 0.80] {
+            let frame = engine.frame(at: t)
+            let expected = Inbetween.Handover().unmatchedC(t)
+            for i in [72, 73, 74, 81, 82, 83, 88, 89] {
+                let ink = frame[keys[0].count + i]
+                XCTAssertTrue(ink.opacity.allSatisfy { abs($0 - expected) < 1e-5 },
+                              "New detail \(i) jumped to full strength at \(t)")
+            }
+        }
+    }
+
+    /// Eight edges make a registered drawing. Only one has a row of hatching,
+    /// and the hatching appears in just one drawing. Try both time directions.
+    func testDetailOnAnOtherwiseSharedEdgeFadesInBothDirections() {
+        func line(_ x: Int, _ y: Int, _ width: Int, _ height: Int = 0) -> Inbetween.Stroke {
+            let start = CGPoint(x: x, y: y)
+            let end = CGPoint(x: x + width, y: y + height)
+            return Inbetween.Stroke(points: Inbetween.resample([start, end], step: 1))
+        }
+        let edges = (0..<8).map { line(20, 40 * $0, 150 - 5 * $0) }
+        let hatching = (0..<5).map { line(80 + 2 * $0, 40, 0, 5) }
+        let detailed = edges + hatching
+        for adding in [false, true] {
+            let engine = Inbetween.Engine(keyA: adding ? edges : detailed, keyC: adding ? detailed : edges)
+            let frame = engine.frame(at: adding ? 0.675 : 0.325)
+            let marks = frame.filter { $0.fromA != adding && $0.index >= edges.count }
+            XCTAssertTrue(marks.count == hatching.count && marks.allSatisfy {
+                $0.opacity.allSatisfy { abs($0 - 0.5) < 1e-5 }
+            }, "The hatching should be half visible midway through its fade")
+        }
+    }
+
     /// The shoulder slopes continuously down to the collar. The two drawings use different numbers
     /// of strokes to draw that edge. Look for a hole in the line as the wipe passes through it.
     func testCollarEdgeStaysConnectedAcrossTheWipe() {
