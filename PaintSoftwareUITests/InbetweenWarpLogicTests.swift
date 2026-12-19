@@ -299,6 +299,25 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertNoThrow(try JSONDecoder().decode(InterpolationRecipe.self, from: encoded))
     }
 
+    func testUnreadableCorrectionCannotPassAsAnUnchangedDrawing() throws {
+        let m = drawing()
+        try liquify(m)
+        let recipe = try XCTUnwrap(m.layers[1].cels[1].interpolation)
+        let line = try XCTUnwrap(recipe.correction.lines.first)
+        var damaged = recipe
+        damaged.correction.lines = [line, line]
+        let duplicate = try JSONEncoder().encode(damaged)
+        XCTAssertThrowsError(try JSONDecoder().decode(InterpolationRecipe.self, from: duplicate))
+        damaged.correction.lines = [line]
+        damaged.correction.lines[0].knots = []
+        let empty = try JSONEncoder().encode(damaged)
+        XCTAssertThrowsError(try JSONDecoder().decode(InterpolationRecipe.self, from: empty))
+        var wire = try ProjectRecipeMetadata.object(from: JSONEncoder().encode(line))
+        wire["knots"] = Data([1, 2, 3]).base64EncodedString()
+        let truncated = try JSONSerialization.data(withJSONObject: wire)
+        XCTAssertThrowsError(try JSONDecoder().decode(DrawingCorrection.Line.self, from: truncated))
+    }
+
     func testFolderAdoptionUpgradesExistingDrawingsBeforeOpening() throws {
         let live = save(drawing())
         let external = root.appendingPathComponent("External")
