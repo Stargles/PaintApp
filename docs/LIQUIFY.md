@@ -21,18 +21,13 @@ Nov 26, on `ee72796b`:
 
 Earlier rulings that still hold: Liquify is its own brush tool, not a Move-box mode (LASSO_MOVE.md §5.14, TODO
 (178)); **Liquify edits vector ink as points through the normal brush renderer** — no placement, no brush-image
-transform, the stroke keeps one width (owner, 2026-10-23, LASSO_MOVE.md "Liquify edits points…"); a Liquify on an
-in-between is a rest-space gesture on the recipe, never per-vertex offsets and never in `localEdits`
-(VECTOR_INTERPOLATION.md §2.8).
+transform, the stroke keeps one width (owner, 2026-10-23, LASSO_MOVE.md "Liquify edits points…").
 
-**Owner rulings, Dec 4 (answers to §10; they bind):**
-- *"A liquify should never add more data to a scene, because it just changes the positions of stuff."* Liquify moves
-  existing points (vector) or pixels (raster) and stores nothing else.
-- **Liquify is not allowed on interpolated in-betweens** — unavailable there, with a note (liquify the key drawings
-  instead). This supersedes the rest-space-gesture-on-the-recipe rule above (VECTOR_INTERPOLATION.md §2.8) for new
-  gestures. Existing in-betweens that already carry a Liquify gesture: L0 checks the owner's projects (from a backup);
-  if there are none, delete the recipe-gesture path entirely; if there are some, ask him before deciding.
-  (Owner, Dec 6: *"on dec 4 i meant on inbetweens from the other interpolation"* — the refusal is for keyframe animation's **tweened frames** (the graph editor's eased transforms and poses), and it stands there. On drawing interpolation's **in-betweens** (TODO 40) he wants Liquify and Puppet, once TODO 11 and 12 are mature; until that step is built, the app keeps refusing both.)
+**Owner rulings, Dec 4, Dec 6 and Dec 19**
+- Liquify moves existing points or pixels on ordinary drawings.
+- On a **drawing in-between**, use Liquify from the Interpolate card. One saved correction follows
+  the lines that moved. Timing stays live. See [INTERPOLATION_V2 §4.3](INTERPOLATION_V2.md).
+  The graph editor’s tweened frames keep their own restrictions.
 - Q3: **the lasso edge is a wall** — nothing outside the selection changes (today's rule).
 - Q1, answered from L0's pictures (contact sheet sent Dec 4): **A — carried along the path** (Forward Warp: the ink
   under the brush rides with the pen through every turn). B is not built (its formula also folds past 0.88 × radius).
@@ -114,12 +109,10 @@ and the slip compounds every dab (INFERRED from the code; the owner's report is 
 7. **Selection.** With a region selection the displacement still falls to zero at the selection edge (today's
    `selectionCoverage`), so nothing outside it changes. Whether grabbed ink may be pulled across the edge is Q3.
 8. **Undo is unchanged:** one Liquify stroke is one step (`registerUndoableCelChange(label: .liquify)`); raster
-   Undo restores the kept `RasterSource`, vector Undo applies the `CelVectorChange` delta, an in-between restores
-   the `CelRecipeChange`. No map is kept for Undo.
-9. **Saved format: none for raster or plain vector** — committed pixels and committed points are what is saved,
-   as today. `LiquifyDeformation` (brush, size, power, mode, seed, samples, selection, captures) stays the saved
-   definition on recipes; only what Push *means* when a recipe re-evaluates changes. What to do about in-betweens
-   already carrying a Push is Q2.
+   Undo restores the kept `RasterSource`, vector Undo applies the `CelVectorChange` delta, and a
+   drawing in-between restores its previous correction.
+9. **Saved format.** Plain drawings keep committed points and pixels. Drawing in-betweens keep only
+   the correction in their recipe. The live brush gesture ends on lift.
 
 ## 4. The shared warp stage (Liquify builds it; Puppet reuses it)
 
@@ -260,10 +253,9 @@ must merge first; L5 needs nothing else and can go any time.
 - **Vector Liquify moves existing points only** (owner, Dec 4): no densifying. A line whose points the brush does
   not reach keeps its shape even where the brush crosses it between two points; a fill's curve keeps its control
   points when its actual line is untouched (`VectorGeometryMap.pointPath`). Draw denser to bend a sparse line.
-- **Not allowed on in-betweens** (owner, Dec 4): `beginLiquify` refuses with `.cannotLiquifyDerivedFrame`. The
-  recipe path is gone from the session and the procedure; `InterpolationEvaluator` still evaluates an existing
-  recipe's deformations (TODO 40's worker removes that). No record says what L0's check of existing in-between
-  gestures found.
+- **Drawing in-betweens.** `beginLiquify` captures the active span. The live lane renders the
+  touch-down picture once at the preview scale. On lift the same field produces the saved correction
+  before the wipe separates the source lines (INTERPOLATION_V2 §4.3).
 - **Power defaults to 100 %** (`ToolProfile`).
 - **Pinch, Expand, Twirl** keep today's velocities and substeps; their pictures now come through the map. MEASURED
   against the exact per-pixel composition (what the deleted solver computed; `LiquifyGrabLogicTests`, 480² drawing,

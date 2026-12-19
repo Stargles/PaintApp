@@ -84,22 +84,8 @@ Things that are cheap to break and expensive to relearn.
    single hand-drawn body into individual strokes — one line, and it cost the answer twice over.
 7. **Never assert the 180° flip's outcome in a test.** The two solutions genuinely tie, so it varies
    by build. Assert a property both branches share.
-8. **A liquify at *t* is a rest-space displacement gesture in its own field on the recipe** — never
-   per-vertex offsets (indices do not survive lattice expansion or re-registration) and never inside
-   `localEdits`. `InterpolationRecipe.deformations` stores each captured brush walk and its
-   immutable group lattice geometry. Evaluation conjugates the shown-space brush field through
-   that capture and applies it in rest space, so retiming and source edits preserve the link.
-   Liquify capture lineage uses source cel occurrence plus element UUID, with separate local-edit and
-   reprojection-subject namespaces. Existing ink keeps its own capture after group deletion, splitting,
-   merging or re-registration. New source or subject ink inherits a surviving group UUID, or the single captured lineage
-   in a replacement group. If a replacement group merges multiple histories, newly added ink inherits
-   no arbitrary old reshape; its older members retain their individual histories. Local marks participate only in gestures
-   that captured their LocalEdit.id: a mark drawn now does not replay gestures made before it existed. Ungrouped ink stores
-   a scoped identity capture, allowing canvas resize to conjugate the point map.
-   Evaluation applies the captured displacement to point/path geometry and then uses the ordinary
-   brush/fill renderer. It carries no native target-pixel material or texture transport. Target brush
-   settings and source links remain live; exact old dab phase and fixed exterior painted pixels are
-   not promised after a point edit. This follows the owner's 2026-10-23 correction to TODO (178).
+8. **Liquify and Puppet Warp on a drawing in-between** now use a shared correction in the current
+   matched-line engine. See [INTERPOLATION_V2 §4.3](INTERPOLATION_V2.md).
 9. **Commit trades exactness for vectors.** No display list can express an in-between at an interior
    *t* — an `.erase` stroke reaches everything beneath it and `VectorElement` has no group case to
    hold a per-set alpha — so Commit concatenates and accepts the drift. One-way by design.
