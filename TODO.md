@@ -395,6 +395,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
 - **Puppet one-drag bend, Dec 19 (12 and 40).** A new pin dragged in the same gesture failed to
   count as a bend in the live drawing test. Apply PUPPET_WARP Q2 to new pins and preserve existing
   pin dragging, Undo and redo. Confirm on ordinary drawings and live in-betweens.
+  A shortcut sent during Done could reinstate an undone pin. Verify that both Undo and Redo
+  respect the boundary while the final bend is being saved.
 
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an

@@ -48,7 +48,9 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   project upgrade. Check especially repeated Reproject, ambiguous redrawn lines, library adoption
   and a damaged file during the upgrade. tmp/dec19-fingers is verifying the simpler arm drawing.
   tmp/dec19-v0 is measuring approaches to the 16k viewport. Use one native job at a time. See the
-  respective NOTES and ~/PaintWork/dec19-{warp,fingers,v0}. TEST_OVERHAUL step 5 waits for device
+  respective NOTES and ~/PaintWork/dec19-{warp,fingers,v0}. tmp/dec19-a5 replays the prior branch
+  with the original worktree kept intact. Check its camera and posing gestures after this batch.
+  TEST_OVERHAUL step 5 waits for device
   fast tests. Later work includes V4, 3D A5, F6, reorder and memory rows 3–4.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
   arm tools/orchestrator/alert-wait.sh. Watch CPU idle and swap. Read docs/TESTING.md before any tests
