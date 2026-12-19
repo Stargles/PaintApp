@@ -218,7 +218,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    inbetweens from the other interpolation"* — the Dec 4 refusal (LIQUIFY.md §1) is for keyframe animation's tweened
    frames and stays; on drawing in-betweens this is wanted once 11 and 12 are done; until then the app refuses both. Open
    at design time: where the correction is kept (against the Dec 4 "never add data" ruling) and how it rides the motion
-   when a key changes, as local edits do (step 5).
+   when a key drawing changes, as local edits do (step 5). Asked Dec 19. Saving a correction on one
+   live in-between needs a ruling on storing it and on what should happen to new ink in the same spot.
+   Until answered leave the project format alone.
+   **Drawing polish, Dec 19.** The comparisons still show a brief overlap or jump in redrawn details
+   near the middle, especially teeth, hair and lashes. Check the full motion in the two profiles and
+   the turn. Improve the transition if a reproducible defect can be fixed without losing intentional
+   detail, clean outlines, fast scrubbing or the existing safeguards. Show the comparison.
    **Recorder follow-up, Dec 9.** The recordings missed strokes drawn before recording. Capture the whole
    document at the start plus each edit. Verify the reconstructed scene stroke for stroke against the original.
    **Interpolation controls.** The owner moved Liquify and Puppet Warp up to follow these drawing fixes.
