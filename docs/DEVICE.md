@@ -237,6 +237,15 @@ model changes, one clock). **Reach for it before spending runs reproducing somet
   `ProjectLocation`), which devicectl cannot read and the app's own `Documents/Projects` is empty. Never ask him for a
   package: a recording carries the whole document at its start plus every edit (owner, Dec 9: *"the recorder failing to
   accurately recreate what I did is a recorder failure, not a problem on my end"*).
+- **Manual recordings include artwork and imported media.** Share accordingly. Wait until the recording
+  appears in the list. The automatic flight ring has no project payload. Rebuild a manual recording using
+  `tools/recording-project.py recording-….jsonl restored.paintproj`. Give `--revision 0` for the opening scene
+  or `--revision N` for committed edit N, including undo and redo. The default takes the last committed edit.
+  The output folder must be new. Each revision applies changed project files and removals. The command
+  verifies file digests and refuses a truncated or incomplete take. A completed earlier revision still works.
+  Uncommitted gestures and transient selections remain action events. Drawings have the normal project
+  save precision. Project capture stops after four outstanding writes or one eighth of initial free storage,
+  marks the first omitted edit with `projectIncomplete` and reports the gap in Settings when the writer closes.
 - A tap on SwiftUI chrome records `"target": null` (no accessibility client on the iPad); canvas and timeline
   touches record fully — use `hitClass` and the next `model` line (`WindowEventTap.resolveTarget`'s doc comment has the
   measurement); record under an XCUITest runner to name every element.

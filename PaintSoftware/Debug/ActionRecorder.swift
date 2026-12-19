@@ -2,6 +2,7 @@ import UIKit
 import SwiftUI
 import Combine
 import QuartzCore
+import CryptoKit
 
 /// Records what the artist actually did — every touch, every gesture-recognizer state change, every
 /// model change it caused — into one greppable JSONL file the owner can hand back to us.
@@ -175,6 +176,9 @@ final class ActionRecorder: ObservableObject {
     /// `toolSettingsProvider` is. Returns value copies only (`CanvasManager.sceneCapture`).
     var sceneProvider: (() -> SceneCapture?)?
     private func currentScene() -> SceneCapture? { sceneProvider?() ?? nil }
+    private weak var watchedDocument: CanvasManager?
+    private var edits: AnyCancellable?
+    @Published private(set) var savingProjects = Set<URL>()
     private var sceneSubscription: AnyCancellable?
     /// Whether the last scene written had playback running — while it does, nothing is rebuilt: the frame
     /// moves a hundred times a second and the stack does not.
@@ -185,6 +189,8 @@ final class ActionRecorder: ObservableObject {
     /// `objectWillChange`, so a new property is watched the day it is declared. The sink is a flag check
     /// while no recording is running.
     func watchScene(of manager: CanvasManager) {
+        if isRecording, watchedDocument !== manager { stop() }
+        watchedDocument = manager
         sceneProvider = { [weak self, weak manager] in
             guard let manager else { return nil }
             if let self, Self.isCapturing {
@@ -551,6 +557,19 @@ final class ActionRecorder: ObservableObject {
 
         writer.append(Self.headerLine(canvasSize: canvasSize, projectName: projectName, tap: tapReport, url: url))
         writtenEvents = 1
+        if let manager = watchedDocument {
+            savingProjects.insert(url)
+            writer.onProjectFinished = { [weak self] complete in
+                self?.savingProjects.remove(url)
+                if !complete { self?.problem = "Recording incomplete. Some project edits couldn’t be saved." }
+                self?.refreshRecordings()
+            }
+            MainActor.assumeIsolated { writer.record(manager, at: 0) }
+            edits = manager.documentEdited.sink { [weak self, weak manager] in
+                guard let self, let manager else { return }
+                MainActor.assumeIsolated { self.writer?.record(manager, at: CACurrentMediaTime() - self.startTime) }
+            }
+        }
 
         // **The recording explains itself now, and that is a defect this closed rather than a
         // feature added.** Before 2026-09-09 a file said the playhead moved and nothing about what a
@@ -623,6 +642,7 @@ final class ActionRecorder: ObservableObject {
             tap = nil
             tapReport = nil
         }
+        edits = nil
         writer?.close()
         writer = nil
 
@@ -1142,11 +1162,109 @@ private final class RecordingWriter {
         }
     }
 
+    var onProjectFinished: ((Bool) -> Void)?
+    private let project = RecordedProject()
+    // Never wait for a save or retain an unbounded history of document versions. If a burst
+    // outruns the writer, keep the usable prefix and mark the first missing edit explicitly.
+    private let slots = DispatchSemaphore(value: 4)
+    private var overflow = false
+
+    @MainActor
+    func record(_ manager: CanvasManager, at time: Double) {
+        guard !overflow else { return }
+        flush()
+        guard slots.wait(timeout: .now()) == .success else {
+            overflow = true
+            queue.async { [project, handle] in project.fail(handle, at: time) }
+            return
+        }
+        let delta = ProjectStore.recordingDelta(manager, ledger: project.ledger)
+        queue.async { [project, handle, slots] in
+            defer { slots.signal() }
+            autoreleasepool { project.append(delta, to: handle, at: time) }
+        }
+    }
+
     func close() {
         flush()
-        queue.async { [handle] in
+        queue.async { [handle, project, onProjectFinished] in
             try? handle.synchronize()
             try? handle.close()
+            if let onProjectFinished {
+                let complete = !project.failed
+                DispatchQueue.main.async { onProjectFinished(complete) }
+            }
+        }
+    }
+}
+
+/// Confined to the JSONL writer queue. A revision is committed only after all its files are
+/// present. The receiver needs one package on disk and one chunk in memory, even for a movie.
+private final class RecordedProject {
+    let ledger = ProjectStore.PackageLedger()
+    private(set) var failed = false
+    private var revision = 0
+    private var hashes = [String: String]()
+    private var remaining: Int64?
+
+    func fail(_ output: FileHandle, at time: Double) {
+        guard !failed else { return }
+        failed = true
+        let row = ActionRecorder.line("projectIncomplete", [("revision", .int(revision))], at: time)
+        try? output.write(contentsOf: Data((row + "\n").utf8))
+    }
+
+    func append(_ delta: (URL) throws -> Set<String>, to output: FileHandle, at time: Double) {
+        guard !failed else { return }
+        let fm = FileManager.default
+        let stage = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: stage) }
+        do {
+            if remaining == nil {
+                let volume = try fm.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+                remaining = Int64(volume.volumeAvailableCapacity ?? 0) / 8
+            }
+            let inherited = try delta(stage)
+            var next = hashes.filter { inherited.contains($0.key) }
+            var changed = [String: String]()
+            func write(_ event: String, _ fields: [(String, ActionRecorder.JSONValue)]) throws {
+                let line = ActionRecorder.line(event, [("revision", .int(revision))] + fields, at: time)
+                let data = Data((line + "\n").utf8)
+                guard let budget = remaining, budget >= data.count else { throw CocoaError(.fileWriteOutOfSpace) }
+                try output.write(contentsOf: data)
+                remaining = budget - Int64(data.count)
+            }
+            for path in try fm.subpathsOfDirectory(atPath: stage.path) {
+                let url = stage.appendingPathComponent(path)
+                if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true { continue }
+                let input = try FileHandle(forReadingFrom: url)
+                defer { try? input.close() }
+                var hash = SHA256()
+                while let chunk = try input.read(upToCount: 65536), !chunk.isEmpty { hash.update(data: chunk) }
+                let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+                next[path] = digest
+                guard hashes[path] != digest else { continue }
+                changed[path] = digest
+                try input.seek(toOffset: 0)
+                var offset = 0
+                repeat {
+                    let chunk = try input.read(upToCount: 65536) ?? Data()
+                    if chunk.isEmpty && offset > 0 { break }
+                    try write("projectChunk", [("path", .str(path)), ("offset", .int(offset)),
+                        ("bytes", .raw("\"\(chunk.base64EncodedString())\""))])
+                    offset += chunk.count
+                } while offset > 0
+            }
+            guard inherited.isSubset(of: next.keys) else { throw CocoaError(.fileReadNoSuchFile) }
+            let removed = hashes.keys.filter { next[$0] == nil }
+            let encoder = JSONEncoder()
+            try write("projectRevision", [
+                ("files", .raw(String(decoding: try encoder.encode(changed), as: UTF8.self))),
+                ("removed", .raw(String(decoding: try encoder.encode(removed), as: UTF8.self)))])
+            hashes = next
+            revision += 1
+        } catch {
+            fail(output, at: time)
         }
     }
 }

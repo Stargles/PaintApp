@@ -436,7 +436,7 @@ enum ProjectStore {
         /// artist's thread. Dirty versions are checkpointed serially by the existing writer before
         /// its parallel compressed-file clones. `SaveProfile.snapshotSeconds` measures this freeze.
         @MainActor
-        init(_ canvasManager: CanvasManager) {
+        init(_ canvasManager: CanvasManager, gallery: Bool = true) {
             projectID = canvasManager.projectID
             projectName = canvasManager.projectName
             canvasSize = canvasManager.canvasSize ?? .zero
@@ -535,10 +535,10 @@ enum ProjectStore {
             // that the plan is one chunk on any device; what moves is that there is one way for a
             // whole frame to become an image (§2.15) rather than a second path beside it — and, since
             // the autosave, that the resolving happens on `saveQueue` (see `thumbnailRecipe`).
-            thumbnailRecipe = canvasManager.makeFrameRecipe(atFrame: canvasManager.currentFrame,
+            thumbnailRecipe = gallery ? canvasManager.makeFrameRecipe(atFrame: canvasManager.currentFrame,
                                                             includeBackground: true,
-                                                            sizing: .fitting(Self.thumbnailBounds))
-            keptBakes = canvasManager.keptBakeSnapshot()
+                                                            sizing: .fitting(Self.thumbnailBounds)) : nil
+            keptBakes = gallery ? canvasManager.keptBakeSnapshot() : nil
         }
 
         /// The gallery tile, resolved from `thumbnailRecipe` — pure, and called on `saveQueue`.
@@ -662,6 +662,30 @@ enum ProjectStore {
             lock.lock(); defer { lock.unlock() }
             entries = [:]
             landed = nil
+        }
+    }
+
+    private struct Reuse {
+        enum Source { case package(URL), previousRevision }
+        let ledger: PackageLedger
+        let source: Source
+    }
+
+    /// Manual action recording uses the normal package encoder. Files already in the recording
+    /// survive unchanged without being cloned or read. The temporary folder holds only this delta.
+    /// This ledger is private to one recording and never certifies a live project.
+    @MainActor
+    static func recordingDelta(_ manager: CanvasManager, ledger: PackageLedger) -> (URL) throws -> Set<String> {
+        let snapshot = SaveSnapshot(manager, gallery: false)
+        return { stage in
+            try serializingPackageMutation {
+                let result = try writePackage(snapshot, to: stage, reuse: Reuse(ledger: ledger, source: .previousRevision))
+                guard FileManager.default.fileExists(atPath: stage.appendingPathComponent("manifest.json").path) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                ledger.record(result.ledgerEntries, landedAt: stage)
+                return Set(result.ledgerEntries.values.flatMap(\.files))
+            }
         }
     }
 
@@ -992,8 +1016,8 @@ enum ProjectStore {
         // live project** — `PackageLedger`. A ledger whose `landedAt` is not the address resolved
         // above describes a package something else has moved, and a version slot is written
         // whole because nothing ever records one.
-        let reuse: (ledger: PackageLedger, package: URL)? =
-            destination == .liveProject && ledger.landedAt == url ? (ledger, url) : nil
+        let reuse: Reuse? =
+            destination == .liveProject && ledger.landedAt == url ? Reuse(ledger: ledger, source: .package(url)) : nil
         let stash: ProjectBackupManager.SaveStash = ledger.landedAt == nil ? .sessionStart : .rolling
         let packageStarted = CFAbsoluteTimeGetCurrent()
         let packageResult: (celWalkSeconds: Double, ledgerEntries: [UUID: PackageLedger.Entry])
@@ -1167,7 +1191,7 @@ enum ProjectStore {
     /// unchanged cels out of, with the ledger that says which — see `PackageLedger`.
     private static func writePackage(_ snapshot: SaveSnapshot, to url: URL,
                                      tally: WriteTally = WriteTally(),
-                                     reuse: (ledger: PackageLedger, package: URL)? = nil)
+                                     reuse: Reuse? = nil)
         throws -> (celWalkSeconds: Double, ledgerEntries: [UUID: PackageLedger.Entry]) {
         let fm = FileManager.default
         try fm.createDirectory(at: url, withIntermediateDirectories: true)
@@ -1228,6 +1252,8 @@ enum ProjectStore {
         var prepared = Set<UUID>()
         var encodedSources = Set<UUID>()
         for job in jobs {
+            if let reuse, case .previousRevision = reuse.source,
+               reuse.ledger.entry(for: job.cel.id)?.stamp.matches(job.cel.stamp) == true { continue }
             for source in [job.cel.rasterImage, job.cel.bakedImage].compactMap({ $0 })
                 + (job.cel.vector?.images.map(\.source) ?? []) {
                 guard prepared.insert(source.residencyID).inserted else { continue }
@@ -1458,7 +1484,7 @@ enum ProjectStore {
     /// list rather than from completion — see its comment.
     private static func writeCel(_ cel: SaveSnapshot.CelContent, to packageURL: URL,
                                  canvasSize: CGSize, tally: WriteTally,
-                                 reuse: (ledger: PackageLedger, package: URL)?, encodedSources: Set<UUID>) throws -> CelWrite {
+                                 reuse: Reuse?, encodedSources: Set<UUID>) throws -> CelWrite {
         let cost = CelCost()
         defer {
             tally.record(encodeSeconds: cost.encodeSeconds, writeSeconds: cost.writeSeconds,
@@ -1476,7 +1502,12 @@ enum ProjectStore {
         var tiers: PixelTiers? = nil
         if let reuse, let entry = reuse.ledger.entry(for: cel.id), entry.stamp.matches(cel.stamp) {
             let started = CFAbsoluteTimeGetCurrent()
-            if try cloneFiles(entry.files, from: reuse.package, into: packageURL) {
+            let available: Bool
+            switch reuse.source {
+            case .previousRevision: available = true
+            case .package(let url): available = try cloneFiles(entry.files, from: url, into: packageURL)
+            }
+            if available {
                 let manifest = entry.manifest
                 tiers = PixelTiers(rasterFileName: manifest.rasterFileName,
                                    rasterOmitted: manifest.rasterOmitted,

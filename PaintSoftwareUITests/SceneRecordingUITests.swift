@@ -38,6 +38,44 @@ final class SceneRecordingUITests: PaintUITestCase {
         return text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
     }
 
+    func testManualRecordingIncludesTheStrokeDrawnBeforeStartAndTheNextOne() throws {
+        let app = XCUIApplication()
+        XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
+        addVectorLayer(app)
+        dragOnCanvas(app, from: CGVector(dx: 0.35, dy: 0.30), to: CGVector(dx: 0.55, dy: 0.32))
+        let began = Date().addingTimeInterval(-2)
+        let settings = app.buttons["toolbar.settingsButton"]
+        let toggle = app.buttons["recorder.toggle"]
+        settings.tap()
+        scrollSettings(app, to: toggle)
+        attachScreenshot(app, "recording-content-disclosure")
+        tapWhenHittable(toggle, "Record my actions")
+        settings.tap()
+        dragOnCanvas(app, from: CGVector(dx: 0.35, dy: 0.36), to: CGVector(dx: 0.55, dy: 0.38))
+        attachScreenshot(app, "recording-two-strokes")
+        settings.tap()
+        scrollSettings(app, to: toggle)
+        tapWhenHittable(toggle, "Stop recording actions")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'recording-'"))
+            .firstMatch.waitForExistence(timeout: 5))
+        let rows = try XCTUnwrap(savedRecording(since: began))
+        var drawing = Data()
+        var counts = [Int]()
+        for row in rows {
+            if row["event"] as? String == "projectChunk",
+               (row["path"] as? String)?.hasPrefix("drawings/") == true {
+                drawing.append(try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(row["bytes"] as? String))))
+            }
+            if row["event"] as? String == "projectRevision", !drawing.isEmpty {
+                let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: drawing) as? [String: Any])
+                let elements = try XCTUnwrap(payload["elements"] as? [[String: Any]])
+                counts.append(elements.filter { $0["kind"] as? String == "stroke" }.count)
+                drawing.removeAll()
+            }
+        }
+        XCTAssertEqual(counts, [1, 2])
+    }
+
     func testARecordedSessionThatAddsALayerChangesABlendModeAndTheSelectionHoldsEachStack() throws {
         let app = XCUIApplication()
         XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))

@@ -852,4 +852,17 @@ extension SceneRecordingLogicTests {
         }
         XCTAssertEqual(counts, [300, 1, 1], "missing initial drawing data or unchanged drawings were rewritten")
     }
+
+    @MainActor
+    func testSlowProjectWriterMarksTheFirstMissingCommitAndKeepsThePrefix() throws {
+        let (manager, _) = try drawnScene()
+        let gate = DispatchSemaphore(value: 0)
+        ProjectStore.enqueueRasterCheckpoint { _ = gate.wait(timeout: .now() + 5) }
+        let (file, _) = try record(manager) {
+            for _ in 0..<32 { manager.documentEdited.send() }
+            gate.signal()
+        }
+        XCTAssertEqual(file.events("projectRevision").count, 4)
+        XCTAssertEqual(file.events("projectIncomplete").compactMap { $0["revision"] as? Int }, [4])
+    }
 }

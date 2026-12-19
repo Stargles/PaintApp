@@ -25,7 +25,9 @@ def load(path):
             if not raw:
                 continue
             try:
-                events.append(json.loads(raw))
+                event = json.loads(raw)
+                if event.get("event") not in ("projectChunk", "projectRevision"):
+                    events.append(event)
             except json.JSONDecodeError:
                 bad += 1  # a truncated last line is what a kill leaves
     return events, bad

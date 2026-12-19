@@ -18,6 +18,10 @@ struct ActionRecorderSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             recordButton
+            Text("Manual recordings include your drawings, audio and video. Share only with people you trust.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .padding(.horizontal)
 
             if recorder.isRecording {
                 liveReadout
@@ -38,14 +42,17 @@ struct ActionRecorderSection: View {
             disclosureRow
 
             if showRecordings {
-                if recorder.recordings.isEmpty {
+                if !recorder.savingProjects.isEmpty {
+                    Text("Saving project data…").font(.caption).padding(.horizontal)
+                }
+                if recorder.recordings.isEmpty && recorder.savingProjects.isEmpty {
                     Text("No recordings yet.")
                         .font(.caption)
                         .foregroundColor(.gray)
                         .padding(.horizontal)
                         .padding(.bottom, 6)
                 } else {
-                    ForEach(recorder.recordings) { recording in
+                    ForEach(recorder.recordings.filter { !recorder.savingProjects.contains($0.url) }) { recording in
                         recordingRow(recording)
                     }
                 }

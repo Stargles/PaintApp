@@ -167,7 +167,7 @@ def parse(path: str):
                 continue
             if event.get("event") == "header":
                 header = event
-            else:
+            elif event.get("event") not in ("projectChunk", "projectRevision"):
                 events.append(event)
     return header, events, bad
 

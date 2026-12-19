@@ -10,6 +10,7 @@ import CoreGraphics
 /// with `Mirror`; a property added to any of them, at any depth, is in the next recording with nobody
 /// touching the recorder.
 ///
+/// A manual recording stores the project separately in projectChunk and projectRevision events.
 /// What is *not* reflected is exactly the artist's pixel and stroke content — a class instance (a layer's
 /// raster texture, a cel's vector canvas, a thumbnail) is written as `{"$class":"Name"}`, and any array
 /// longer than the cap as `{"$count":n}`. `SceneRecordingLogicTests` walks the model independently and
