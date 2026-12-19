@@ -79,6 +79,10 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
             _ = try settledLoss()
             shootInterpolation("\(scene)-t0.50")
             if scene == "ownerHeadTurn" {
+                // Get the dark dock out of the scan before checking the nose against white paper.
+                leaveInterpolateMode(app)
+                _ = try settledLoss()
+                shootInterpolation("\(scene)-face")
                 // A's nose crosses row 500 at x 867, C's at 785. At the middle,
                 // moving the two copies independently left this whole area blank.
                 let pixel = try pixelProbe(canvas)
