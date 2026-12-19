@@ -1,1 +1,0 @@
-67def1cd. See ~/PaintWork/dec19-batch3/{Debug,Release,Release-triage}.json for red old test. Pending native lane approval from root, then run bash ~/PaintWork/dec19-allocator/run.sh from this worktree for mutation and focused Debug. No other work running. Remove these notes before integration.
