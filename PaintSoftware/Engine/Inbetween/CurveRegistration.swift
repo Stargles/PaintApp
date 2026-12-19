@@ -144,9 +144,11 @@ extension Inbetween {
             let targets: [Int: ([CGPoint], [CGPoint])]
             let paths: [Int: Similarity]
             let h: CGFloat
+            let inA: Bool
 
             init(_ matches: [Landmark], cell h: CGFloat, inA: Bool) {
                 self.h = h
+                self.inA = inA
                 var paths = [Int: Similarity]()
                 for m in matches where m.independent {
                     paths[inA ? m.i : m.j] = ARAPRegistration.similarity(from: inA ? m.a : m.c, to: inA ? m.c : m.a)
@@ -344,21 +346,45 @@ extension Inbetween {
                 })
             }
 
+            /// If one end of a new stroke meets the other drawing head-on,
+            /// find its farthest other crossing. Measure both the direction
+            /// and distance along the line independently of the pen speed.
+            private func crossing(_ points: [CGPoint], fromStart: Bool, opposite: Grid, directions: [CGPoint]) -> CGFloat? {
+                let samples = Inbetween.resample(points, step: h)
+                let end = samples.count - 1, tip = fromStart ? 0 : end
+                func crosses(_ i: Int) -> Bool {
+                    let tangent = Inbetween.unit(samples[min(i + 1, end)] - samples[max(i - 1, 0)])
+                    return opposite.within(samples[i], h).contains {
+                        Inbetween.orient(tangent, directions[$0]) < 0.5
+                    }
+                }
+                guard crosses(tip) else { return nil }
+                let interior = 1..<end
+                let hit = fromStart ? interior.last(where: crosses) : interior.first(where: crosses)
+                guard let i = hit, Inbetween.dist(samples[i], samples[tip]) > 4 * h else { return nil }
+                return CGFloat(i) / CGFloat(end)
+            }
+
             /// Two long strokes meeting well away from the other drawing make a new
             /// corner, even when each spends much of its length close to older ink.
             /// Look along the arc, so a pause of the pen cannot supply extra votes.
             /// A shared stretch, a crossing or a retrace is not a new corner.
-            private func newCorners(_ ink: [[CGPoint]], source: Footprint, target: Footprint) -> Set<Int> {
+            private func newMarks(_ ink: [[CGPoint]], source: Footprint, target: Footprint)
+                -> (corners: Set<Int>, crossings: [Int: CGFloat]) {
                 let reach = 4 * h
                 let opposite = Grid(target.pts, cell: reach)
                 lazy var own = Grid(source.pts, cell: h)
+                var crossings = [Int: CGFloat]()
                 var sides = [Int: [(index: Int, tip: CGPoint, direction: CGPoint)]]()
                 for (i, points) in ink.enumerated() where targets[i] == nil {
                     guard let a = points.first, let b = points.last, Inbetween.arcLength(points) > reach else { continue }
-                    let start = opposite.within(a, reach).isEmpty, end = opposite.within(b, reach).isEmpty
-                    guard start || end else { continue }
+                    let atA = !opposite.within(a, h).isEmpty, atB = !opposite.within(b, h).isEmpty
+                    guard !atA || !atB else { continue }
                     let samples = Inbetween.resample(points, count: 9)
                     guard samples.filter({ !opposite.within($0, h).isEmpty }).count < 5 else { continue }
+                    if atA != atB {
+                        crossings[i] = crossing(points, fromStart: atA, opposite: opposite, directions: target.dirs)
+                    }
                     // Use occupied cells as meeting places, so even a dense pile of
                     // retraces is visited once per tip, never compared pairwise.
                     func add(_ tip: CGPoint, toward p: CGPoint) {
@@ -367,8 +393,8 @@ extension Inbetween {
                             sides[cell, default: []].append((i, tip, direction))
                         }
                     }
-                    if start { add(a, toward: samples[2]) }
-                    if end { add(b, toward: samples[6]) }
+                    if opposite.within(a, reach).isEmpty { add(a, toward: samples[2]) }
+                    if opposite.within(b, reach).isEmpty { add(b, toward: samples[6]) }
                 }
                 var corners = Set<Int>()
                 for pair in sides.values where pair.count == 2 {
@@ -379,7 +405,7 @@ extension Inbetween {
                     corners.insert(a.index)
                     corners.insert(b.index)
                 }
-                return corners
+                return (corners, crossings)
             }
 
             /// Reconcile the two independently predicted outlines where the wipe crosses
@@ -389,8 +415,8 @@ extension Inbetween {
                        source: Footprint, target: Footprint,
                        destination: Footprint, held: Set<Int>, bounds: CGRect, pieces: [Int]) -> [Ride] {
                 let adjust = correction(source, target)
-                let extra = extraDetail(midpoints, opposite: opposite)
-                    .union(newCorners(midpoints, source: source, target: target))
+                let marks = newMarks(midpoints, source: source, target: target)
+                let extra = extraDetail(midpoints, opposite: opposite).union(marks.corners)
                 let g = Grid(destination.pts, cell: h * 2)
                 return strokes.enumerated().map { i, stroke in
                     if held.contains(i) { return .held }
@@ -404,7 +430,20 @@ extension Inbetween {
                     }
                     // Fade unsupported marks as a whole. Classifying each sample separately
                     // tears holes in otherwise continuous lines during the handover.
-                    if hits * 2 < to.count || extra.contains(i) { phase = Array(repeating: -1, count: to.count) }
+                    if hits * 2 < to.count || extra.contains(i) {
+                        phase = Array(repeating: -1, count: to.count)
+                    } else if let fraction = marks.crossings[i] {
+                        // Move out along both arms until each tip meets its usual
+                        // handover. This changes only the precomputed wipe order.
+                        let arc = Inbetween.cumulativeArc(midpoints[i])
+                        let length = arc.last!, pivot = fraction * length
+                        let start = phase.first!, end = phase.last!
+                        for j in phase.indices {
+                            let ratio = arc[j] < pivot ? (pivot - arc[j]) / pivot : (arc[j] - pivot) / (length - pivot)
+                            let tip = arc[j] < pivot ? start : end
+                            phase[j] = inA ? 1 - ratio * (1 - tip) : ratio * tip
+                        }
+                    }
                     return .mapped(to, phase, pieces[i])
                 }
             }
