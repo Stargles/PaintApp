@@ -1821,7 +1821,7 @@ The onion skin was the only renderer with no queue (RENDER §2.2: main never com
 `CanvasView.Coordinator.onionQueue` (serial, `.userInitiated`): main derives an `OnionSkinRenderKey`, the queue makes the
 two images, `finishOnionRebuild` installs both or neither if the key stands. `onionSkinInkToSubtract` split into
 `onionSkinInkRequest(at:)` and `OnionSkinInkRequest.render()`; the retry is gated on a *declined* flag (an unconditional
-re-derive rebuilds forever, `InterpolationReferenceOnionSkinSource` mints a new image per call). `frameRingByteBudget` is
+re-derive rebuilt forever when every call produced a fresh image). `frameRingByteBudget` is
 **two frames, floored at 96 MiB, ceilinged at `textureBudgetBytes`**, above which the ring is off (MEASURED: two 6000² frames
 = 288 MB killed the app, signal 9; holding one is strictly worse than none).
 
