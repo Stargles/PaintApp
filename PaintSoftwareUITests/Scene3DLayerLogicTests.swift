@@ -326,11 +326,17 @@ final class Scene3DLayerLogicTests: XCTestCase {
             .appendingPathComponent("Scene3DInversion-\(UUID().uuidString)", isDirectory: true))
         defer { files.removeAll() }
         let pictures = Scene3DPictures(budget: MemoryBudget(totalBytes: 512 << 20), files: files, diskLimit: { 1 << 30 })
+        // A displayed document has a baker listening for pictures. Keep that listener live even when this
+        // test runs alone. An answer must return while main is busy, including when it announces its picture.
+        let manager = document()
+        manager.scene3DPictures = pictures
+        _ = manager.frameBaker
+        defer { manager.frameBaker.close() }
         let size = Engine3D.CanvasSize(width: 96, height: 72)
         let request = Scene3DRenderJob.Request(scene: .standingFigure(canvas: size), frame: 0, canvas: size,
                                                pixelsPerPoint: 1)
         let key = try key(request)
-        let answerRunning = Locked(false), released = Locked(false)
+        let releaseBake = DispatchSemaphore(value: 0)
         let bakeIsRendering = DispatchSemaphore(value: 0), bakeDone = expectation(description: "the bake's render")
         let answerDone = DispatchSemaphore(value: 0)
         let bakes = Locked<CGImage?>(nil), answers = Locked<CGImage?>(nil)
@@ -341,8 +347,10 @@ final class Scene3DLayerLogicTests: XCTestCase {
             bakes.value = JobClass.$outsideAJob.withValue(.later) {
                 pictures.picture(key) {
                     try Scene3DRenderJob.run(request, as: .later, checkpoint: {
-                        if !signalled { signalled = true; bakeIsRendering.signal() }
-                        while answerRunning.value, !released.value { Thread.sleep(forTimeInterval: 0.001) }
+                        guard !signalled else { return }
+                        signalled = true
+                        bakeIsRendering.signal()
+                        releaseBake.wait()
                     })
                 }
             }
@@ -350,15 +358,13 @@ final class Scene3DLayerLogicTests: XCTestCase {
         }
         XCTAssertEqual(bakeIsRendering.wait(timeout: .now() + 30), .success, "PREMISE: the bake's render is in flight")
         // The answer: the live pair's picture of the same identity, asked while the bake renders it.
-        answerRunning.value = true
         DispatchQueue.global().async {
             answers.value = pictures.picture(key) { try Scene3DRenderJob.run(request, checkpoint: {}) }
-            answerRunning.value = false
             answerDone.signal()
         }
         let answered = answerDone.wait(timeout: .now() + 20)
         XCTAssertEqual(answered, .success, "the answer does not wait on the render its own running parks")
-        released.value = true                        // unstick a red run, so both threads end
+        releaseBake.signal()                         // unstick a red run, so both threads end
         wait(for: [bakeDone], timeout: 30)
         if answered != .success { _ = answerDone.wait(timeout: .now() + 30) }
         XCTAssertNotNil(answers.value, "…and has its picture")
@@ -459,7 +465,7 @@ final class Scene3DLayerLogicTests: XCTestCase {
     }
 }
 
-/// A value two threads read and write — "an answer is running", or a picture one thread hands the test.
+/// A value two threads read and write, such as a picture one thread hands the test.
 private final class Locked<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Value
