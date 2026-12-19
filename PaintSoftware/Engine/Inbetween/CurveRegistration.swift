@@ -255,8 +255,10 @@ extension Inbetween {
                         }
                         if sum > 0 { q = q + d * (1 / sum) }
                         if let fit { q = fit.applied(to: p) }
-                        if let (from, line) = target, let length = arc.last, length > 4 * h {
-                            // Pull across the partner at the same arc fraction. Sliding to the
+                        if let (from, line) = target, let length = arc.last, length > 8 * h {
+                            // Both tips have a four-cell neighbourhood. When these touch, the
+                            // shared motion already constrains the whole stroke. Otherwise
+                            // pull across the partner at the same arc fraction. Sliding to the
                             // nearest segment can switch sides at a corner. Keep endpoints on
                             // the shared motion so adjoining lines still meet.
                             let t = arc[index] / length
