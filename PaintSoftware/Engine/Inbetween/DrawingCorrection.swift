@@ -1,0 +1,266 @@
+import CoreGraphics
+import Foundation
+
+/// A correction belongs to **one** drawing. A line is addressed before the wipe splits it into
+/// runs and before the display list rewrites duplicate ids. Its two sources can share an id.
+/// Only the displacement along an affected line survives, never a brush, rig or full drawing.
+nonisolated struct DrawingCorrection: Codable {
+    var id = UUID()
+    var lines: [Line] = []
+
+    enum Source: Hashable, Codable { case drawing(Int), subject, local }
+
+    struct Address: Hashable, Codable {
+        let source: Source
+        let element: UUID
+    }
+
+    struct Line: Codable {
+        var address: Address
+        let count: Int
+        /// Positions along the line, and the displacement there. Linear between knots.
+        var knots: [SIMD3<Float>]
+        /// A distinctive curve can be identified even when it has been drawn again.
+        var shape: [CGPoint]
+        let colour: Int?
+
+        var isValid: Bool {
+            count > 0 && !knots.isEmpty && (shape.isEmpty || shape.count == 7)
+                && knots.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && (0...1).contains($0.x) }
+                && zip(knots, knots.dropFirst()).allSatisfy { $0.x < $1.x }
+        }
+
+        /// Ordered by distance along the **source** stroke, so different pen spacing and a reversed
+        /// redraw work. The endpoints of fills and the dab walk of a split stroke keep their order.
+        static func fractions(_ source: VectorElement, count: Int) -> [Float] {
+            if let stroke = source.stroke, stroke.samples.count == count {
+                let arc = Inbetween.cumulativeArc(stroke.samples.positions)
+                if let length = arc.last, length > 0 { return arc.map { Float($0 / length) } }
+            }
+            return (0..<count).map { Float($0) / Float(max(1, count - 1)) }
+        }
+
+        /// Keep endpoints and changes of slope. A translation needs just one displacement.
+        static func compress(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {
+            var result: [SIMD3<Float>] = []
+            for point in points {
+                if result.last?.x == point.x { result.removeLast() }
+                result.append(point)
+            }
+            guard result.count > 1 else { return result }
+            // Replacing a chord is allowed only when the whole section stays within 1/32 canvas
+            // point. Split near the middle on failure to bound even a jagged line to O(n log n).
+            var keep = [result[0]]
+            func visit(_ a: Int, _ b: Int) {
+                let start = result[a], end = result[b]
+                for i in (a + 1)..<b {
+                    let sample = result[i]
+                    let diff = sample - (start + (end - start) * ((sample.x - start.x) / (end.x - start.x)))
+                    if max(abs(diff.y), abs(diff.z)) > 1 / 32 {
+                        let mid = (a + b) / 2
+                        visit(a, mid)
+                        visit(mid, b)
+                        return
+                    }
+                }
+                keep.append(end)
+            }
+            visit(0, result.count - 1)
+            if keep.count == 2, keep[0].y == keep[1].y, keep[0].z == keep[1].z { keep.removeLast() }
+            return keep
+        }
+
+        func moved(_ element: VectorElement, source: VectorElement, reversed: Bool) -> VectorElement {
+            let n = Self.points(element).count
+            guard n > 0, n == count || (!shape.isEmpty && element.stroke?.lattice == nil) else { return element }
+            let fractions = Self.fractions(source, count: n)
+            var offsets: [CGPoint] = []
+            var i = 0
+            for j in 0..<n {
+                let u = reversed ? 1 - fractions[n - 1 - j] : fractions[j]
+                while i + 1 < knots.count, knots[i + 1].x <= u { i += 1 }
+                var knot = knots[i]
+                if i + 1 < knots.count {
+                    let next = knots[i + 1]
+                    knot += (next - knot) * max(0, (u - knot.x) / (next.x - knot.x))
+                }
+                offsets.append(CGPoint(x: CGFloat(knot.y), y: CGFloat(knot.z)))
+            }
+            if reversed { offsets.reverse() }
+            var index = 0
+            return Self.mapping(element) { points in
+                points.map { p in
+                    defer { index += 1 }
+                    return p + offsets[index]
+                }
+            }
+        }
+
+        static func mapping(_ element: VectorElement, _ map: ([CGPoint]) -> [CGPoint]) -> VectorElement {
+            switch element {
+            case .stroke(let s): return .stroke(VectorGeometryMap.stroke(s, by: map))
+            case .fill(let f): return .fill(VectorGeometryMap.fill(f, by: map))
+            default: return element
+            }
+        }
+
+        static func points(_ element: VectorElement) -> [CGPoint] {
+            if let s = element.stroke { return s.samples.positions + (s.lattice?.samples.positions ?? []) }
+            var positions: [CGPoint] = []
+            _ = mapping(element) { positions += $0; return $0 }
+            return positions
+        }
+
+        static func colour(_ stroke: VectorStroke) -> Int {
+            stroke.composite == .erase ? InbetweenSpan.eraserColour :
+                Inbetween.colourKey(red: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue)
+        }
+
+        /// Translation independent. Dots, straight lines and short marks are too interchangeable to
+        /// reassign after deletion. Keep them only by their original id.
+        static func shape(_ stroke: VectorStroke) -> [CGPoint] {
+            guard stroke.samples.count >= 3, stroke.lattice == nil else { return [] }
+            let p = Inbetween.resample(stroke.samples.positions, count: 7)
+            let length = Inbetween.arcLength(p)
+            guard p.count == 7, length > 2 * stroke.size else { return [] }
+            let chord = p[6] - p[0]
+            guard p.indices.contains(where: { Inbetween.dist(p[$0], p[0] + chord * (CGFloat($0) / 6)) > length * 0.06 })
+                else { return [] }
+            let centre = Inbetween.centroid(p)
+            return p.map { $0 - centre }
+        }
+    }
+
+    /// One uncut frame. At most two referenced drawings and the visible local edits. An unedited
+    /// drawing never constructs this table in the normal render path.
+    struct Frame {
+        typealias Evaluation = InterpolationEvaluator.Evaluation
+        let original: Evaluation
+        let sources: [(Source, [VectorElement])]
+
+        init(_ frame: Evaluation, segment: Int, span: InbetweenSpan?) {
+            original = frame
+            if let span {
+                sources = [(.drawing(segment), span.keyA), (.drawing(segment + 1), span.keyC), (.local, frame.localEdits)]
+            } else {
+                sources = [(.subject, frame.ink.map(\.element)), (.local, frame.localEdits)]
+            }
+        }
+
+        /// A missing id may follow only a unique, close curve of the same colour, also checking the
+        /// backwards direction. Index by colour once. On dense or ambiguous redraws abstain.
+        func matches(_ correction: DrawingCorrection) -> [Int: (line: Line, reversed: Bool)] {
+            var result: [Int: (Line, Bool)] = [:]
+            var start = 0
+            for (source, elements) in sources {
+                defer { start += elements.count }
+                let lines = correction.lines.filter { $0.address.source == source }
+                guard !lines.isEmpty else { continue }
+                let ids = Dictionary(grouping: elements.indices, by: { elements[$0].id })
+                var missing: [Line] = []
+                for line in lines {
+                    if let indices = ids[line.address.element] {
+                        if indices.count == 1 { result[start + indices[0]] = (line, false) }
+                    } else if !line.shape.isEmpty, case .drawing = source { missing.append(line) }
+                }
+                guard !missing.isEmpty else { continue }
+                let colours = Set(missing.compactMap(\.colour))
+                var curves: [Int: [(Int, [CGPoint])]] = [:]
+                for (i, element) in elements.enumerated() {
+                    guard let stroke = element.stroke, result[start + i] == nil else { continue }
+                    let colour = Line.colour(stroke)
+                    guard colours.contains(colour), curves[colour, default: []].count <= 128 else { continue }
+                    let shape = Line.shape(stroke)
+                    if !shape.isEmpty { curves[colour, default: []].append((start + i, shape)) }
+                }
+                var claims: [Int: [(Line, Bool)]] = [:]
+                for line in missing {
+                    guard let colour = line.colour, let candidates = curves[colour], candidates.count <= 128 else { continue }
+                    let limit = Inbetween.arcLength(line.shape) * 0.035
+                    var hits: [(Int, Bool)] = []
+                    for (index, shape) in candidates {
+                        for reverse in [false, true] where shape.indices.allSatisfy({
+                            Inbetween.dist(shape[$0], line.shape[reverse ? 6 - $0 : $0]) <= limit
+                        }) { hits.append((index, reverse)) }
+                    }
+                    if hits.count == 1 { claims[hits[0].0, default: []].append((line, hits[0].1)) }
+                }
+                for (i, hits) in claims where hits.count == 1 { result[i] = hits[0] }
+            }
+            return result
+        }
+
+        func applying(_ correction: DrawingCorrection) -> Evaluation {
+            let matches = matches(correction)
+            var result = original
+            var start = 0
+            for (_, elements) in sources {
+                defer { start += elements.count }
+                for i in elements.indices {
+                    let index = start + i
+                    guard let match = matches[index] else { continue }
+                    if index < result.ink.count {
+                        result.ink[index].element = match.line.moved(original.ink[index].element,
+                            source: elements[i], reversed: match.reversed)
+                    } else {
+                        result.localEdits[index - result.ink.count] = match.line.moved(elements[i],
+                            source: elements[i], reversed: match.reversed)
+                    }
+                }
+            }
+            return result
+        }
+
+        /// Bend the uncut copies from both ends. Otherwise half the drawing straightens as Timing
+        /// crosses the wipe. Repeated edits replace each line's total correction against the source.
+        func correcting(_ previous: DrawingCorrection, through warp: PointWarp, pose: PoseMap? = nil) -> DrawingCorrection? {
+            guard !warp.isIdentity else { return nil }
+            let visible = previous.lines.isEmpty ? original : applying(previous)
+            let matches = previous.lines.isEmpty ? [:] : matches(previous)
+            let before = visible.ink.map(\.element) + visible.localEdits
+            let poses = pose.map { pose in Dictionary(uniqueKeysWithValues: Set(before.map(\.id)).map { ($0, pose) }) } ?? [:]
+            let after = VectorWarp.mapping(before, through: warp, poses: poses)
+            var changed = Set<Address>(), updates: [Line] = []
+            var index = 0
+            for (source, elements) in sources {
+                for element in elements {
+                    defer { index += 1 }
+                    guard !before[index].hasSameGeometry(as: after[index]) else { continue }
+                    let base = index < original.ink.count ? original.ink[index].element : element
+                    let p = Line.points(base), q = Line.points(after[index])
+                    guard !p.isEmpty, p.count == q.count else { continue }
+                    let address = Address(source: source, element: element.id)
+                    changed.insert(matches[index]?.line.address ?? address)
+                    let fractions = Line.fractions(element, count: p.count)
+                    let knots = Line.compress(p.indices.map { i in
+                        let delta = q[i] - p[i]
+                        return SIMD3(fractions[i], Float(delta.x), Float(delta.y))
+                    })
+                    if knots.allSatisfy({ $0.y == 0 && $0.z == 0 }) { continue }
+                    updates.append(Line(address: address, count: p.count, knots: knots,
+                                        shape: element.stroke.map(Line.shape) ?? [],
+                                        colour: element.stroke.map(Line.colour)))
+                }
+            }
+            guard !changed.isEmpty else { return nil }
+            return DrawingCorrection(lines: previous.lines.filter { !changed.contains($0.address) } + updates)
+        }
+    }
+
+    func mapped(by transform: CGAffineTransform) -> DrawingCorrection {
+        guard !lines.isEmpty else { return self }
+        var moved = self
+        moved.id = UUID()
+        var linear = transform
+        linear.tx = 0
+        linear.ty = 0
+        for i in lines.indices {
+            moved.lines[i].shape = lines[i].shape.map { $0.applying(linear) }
+            moved.lines[i].knots = lines[i].knots.map {
+                let p = CGPoint(x: CGFloat($0.y), y: CGFloat($0.z)).applying(linear)
+                return SIMD3($0.x, Float(p.x), Float(p.y))
+            }
+        }
+        return moved
+    }
+}

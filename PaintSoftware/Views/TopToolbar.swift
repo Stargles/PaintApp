@@ -71,7 +71,7 @@ struct TopToolbar: View {
 
             HStack(spacing: 10) {
                 iconButton(system: "water.waves", isActive: !isToolHighlightSuppressed && canvasManager.selectedTool == .liquify) {
-                    if canvasManager.selectedTool == .liquify && !canvasManager.isDrawingGuide { $activePanel.toggleSettingsPanel(.liquify) }
+                    if canvasManager.selectedTool == .liquify && !canvasManager.isDrawingGuide && !canvasManager.drawingPuppetIsUp { $activePanel.toggleSettingsPanel(.liquify) }
                     else {
                         guard canvasManager.commitAllInteractiveState() else { return }
                         canvasManager.selectedTool = .liquify; activePanel = .none
@@ -133,7 +133,7 @@ struct TopToolbar: View {
     /// selection keeps Select's own highlight on right alongside whichever paint tool is now current,
     /// which is a second instance of that same exception rather than a new one.
     private var isToolHighlightSuppressed: Bool {
-        activePanel == .select || canvasManager.isAnyPieceFloating || canvasManager.isDrawingGuide
+        activePanel == .select || canvasManager.isAnyPieceFloating || canvasManager.isDrawingGuide || canvasManager.drawingPuppetIsUp
     }
 
     private func toggle(_ panel: ActivePanel) {

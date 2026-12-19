@@ -89,9 +89,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         XCTAssertEqual(manager.history.redo(), .liquify)
         XCTAssertEqual(try bytes(try XCTUnwrap(manager.layers[1].cels[0].bakedImage?.resolveImage().get())), after)
     }
-    /// Liquify is not allowed on an in-between (owner, Dec 4): the gesture is refused before it starts, with a
-    /// notice, and nothing — recipe, pixels or history — changes.
-    func testLiquifyOnAnInBetweenIsRefusedWithANoticeAndChangesNothing() throws {
+    func testAnUnavailableDrawingIsRefusedWithoutChangingItsRasterBacking() throws {
         let manager = CanvasFixture.manager(); manager.addVectorLayer(); manager.addVectorLayer()
         let refs = (0...1).map { InterpolationReference(layerID: manager.layers[$0].id, celID: manager.layers[$0].cels[0].id) }
         let recipe = InterpolationRecipe(references: refs, t: 0.37)
@@ -101,7 +99,7 @@ final class LiquifyRasterLogicTests: XCTestCase {
         manager.history.removeAll()
         let profile = ToolProfile(preset: TestBrushes.hardRound, size: 40, opacity: 1)
         XCTAssertNil(manager.beginLiquify(layerID: manager.layers[2].id, profile: profile, size: 40, seed: 7))
-        XCTAssertEqual(manager.notice?.code, "cannotLiquifyDerivedFrame")
+        XCTAssertEqual(manager.notice?.code, "drawingSourceUnavailable")
         XCTAssertNil(manager.heldLiquify)
         XCTAssertEqual(manager.layers[2].cels[0].interpolation?.contentFingerprint, recipe.contentFingerprint)
         XCTAssertTrue(manager.layers[2].cels[0].bakedImage === backingSource)

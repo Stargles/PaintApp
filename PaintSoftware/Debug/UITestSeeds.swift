@@ -792,7 +792,7 @@ enum UITestSeeds {
             canvasManager.toggleInterpolationReference(celID: cel.id, inLayer: keyLayerID)
         }
         canvasManager.currentLayerIndex = target
-        _ = canvasManager.interpolate(mode: .generate, layerIndex: target, celIndex: 0)
+        if arguments[flag + 1] != "smile" { _ = canvasManager.interpolate(mode: .generate, layerIndex: target, celIndex: 0) }
         if let keys = canvasManager.layers.firstIndex(where: { $0.id == keyLayerID }) {
             canvasManager.toggleLayerVisibility(layerIndex: keys)
         }

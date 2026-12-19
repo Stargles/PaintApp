@@ -2237,7 +2237,7 @@ final class CanvasManager: ObservableObject {
     /// as it was up would leave that session's keys out of every saved version.
     var hasInteractiveStatePending: Bool {
         heldLiquify != nil || fillGestureActive || shapeGestureActive || textGestureActive || selectionEdit != nil
-            || gradientEdit != nil || floatingPieceHoldsUnsettledEdit || vectorFloat != nil
+            || gradientEdit != nil || floatingPieceHoldsUnsettledEdit || vectorFloat != nil || drawingPuppetIsUp
     }
 
     /// **Lands every edit still in flight, and leaves a Move box between gestures up** — what a save

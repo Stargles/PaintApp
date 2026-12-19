@@ -24,9 +24,25 @@ enum InbetweenBenchScenes {
         case "ballMoved", "ballTurned":
             let turn = scene == "ballTurned" ? ballTurn : 0
             return [0, 1].map { k in movedBall(key: k, turn: turn, canvas: size).map { hand($0, canvas: size, phase: CGFloat(k) * 1.7) } }
+        case "smile": return [CGFloat(0.3), 0.7].map { faceForWarp(x: $0, canvas: size) }
         case "face": return [0, 1].map { face(turn: $0, canvas: size).map { hand($0, canvas: size) } }
         default: return ownerKeys(scene)
         }
+    }
+
+    static func faceForWarp(x: CGFloat, canvas size: CGSize) -> [[CGPoint]] {
+        func point(_ dx: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: (x + dx) * size.width, y: y * size.height)
+        }
+        func circle(_ dx: CGFloat, _ y: CGFloat, _ r: CGFloat) -> [CGPoint] {
+            (0...96).map { i in
+                let angle = CGFloat(i) * .pi / 48
+                return point(dx + r * cos(angle), y + r * sin(angle))
+            }
+        }
+        let mouth = (-40...40).map { i in point(CGFloat(i) / 500, 0.35) }
+        return [circle(0, 0.31, 0.17), circle(-0.065, 0.265, 0.017),
+                circle(0.065, 0.265, 0.017), mouth]
     }
 
     /// The scenes the in-between engine is judged by (docs/INTERPOLATION_V2.md §12 R8's acceptance set).

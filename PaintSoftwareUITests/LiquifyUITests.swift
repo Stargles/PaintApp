@@ -248,30 +248,6 @@ final class LiquifyUITests: PaintUITestCase {
                        "the same ordinary dab must keep its painted coverage after relocation")
     }
 
-    /// Liquify is not allowed on an in-between (owner, Dec 4): a drag there says so and leaves the frame as it was.
-    func testLiquifyOnAnInBetweenIsRefusedWithANoticeAndLeavesThePicture() throws {
-        let app = XCUIApplication()
-        app.launchArguments.append("-uiTestSeedGuidedIntervals")
-        XCTAssertTrue(launchIntoEditor(app, size: CGSize(width: 256, height: 256)), "seeded source drawings and two generated intervals")
-        let canvas = app.otherElements["canvas.host"]
-        app.buttons["timeline.onionSkinToggle"].tap()
-        XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 5), "PREMISE: the in-between is current")
-        let paper = paperRect(in: canvas)
-        let region = paperPatch(canvas, paper, x: 0.6...0.85, y: 0.25...0.45)
-        let before = readScreenNow(region).map(dark)
-        XCTAssertGreaterThan(before.filter { $0 }.count, 10, "PREMISE: the linked black/red L is drawn")
-        app.buttons["toolbar.liquifyButton"].tap()
-        canvas.coordinate(withNormalizedOffset: hostPoint(paper, 0.75, 0.36))
-            .press(forDuration: 0.05,
-                   thenDragTo: canvas.coordinate(withNormalizedOffset: hostPoint(paper, 0.58, 0.36)))
-        let notice = app.staticTexts["canvasNotice"]
-        XCTAssertTrue(notice.waitForExistence(timeout: 10), "the refusal is said, not silent")
-        XCTAssertEqual(notice.value as? String, "cannotLiquifyDerivedFrame")
-        attachScreenshot(app, "liquify-in-between-refused")
-        XCTAssertEqual(readScreenNow(region).map(dark), before, "the in-between's picture is unchanged")
-        XCTAssertTrue(app.sliders["interpolate.tSlider"].exists, "the frame stays an in-between")
-    }
-
     func testThreeModesAndIndependentBrushSizePowerRestoreWithTheScene() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
