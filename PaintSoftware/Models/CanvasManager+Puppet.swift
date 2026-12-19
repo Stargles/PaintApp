@@ -444,6 +444,7 @@ extension CanvasManager {
     /// session closes, holding nothing, and the press goes on to the history — false says so.
     func undoPuppetPinAction() -> Bool {
         guard var session = puppet else { return false }
+        if session.committing, drawingPuppetIsUp { return true }
         guard let action = session.actions.popLast() else {
             cancelPuppet()
             return false
@@ -572,6 +573,10 @@ extension CanvasManager {
     @discardableResult
     func whenHeldEditsLand(_ body: @escaping () -> Void) -> Bool {
         let again = { [weak self] in if self?.whenHeldEditsLand(body) != true { body() } }
+        if drawingPuppetIsUp, puppet?.committing == true {
+            puppetEndWaiters.append(again)
+            return true
+        }
         return whenLiquifyEnds(again) || whenRasterPuppetLands(again) || whenMoveSetDownLands(again)
     }
 
