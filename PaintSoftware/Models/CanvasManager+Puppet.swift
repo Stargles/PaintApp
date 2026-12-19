@@ -458,7 +458,8 @@ extension CanvasManager {
     /// Takes a stepped-back pin action again. While a session is open Redo never reaches the history: a
     /// step there would change the float out from under the pins.
     func redoPuppetPinAction() {
-        guard var session = puppet, let action = session.undone.popLast() else { return }
+        guard var session = puppet, !(session.committing && drawingPuppetIsUp),
+              let action = session.undone.popLast() else { return }
         session.actions.append(action)
         puppet = session
         movePuppetPins(to: action.after)
