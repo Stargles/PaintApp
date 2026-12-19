@@ -30,3 +30,12 @@ check in progress (session 2639); keep flags from ~/PaintWork/dec19-warp/run. Do
 Next. Confirm packed sizes and frame bake keys in compact, mutate, restore and run 645 selected
 Debug checks in one hold. ~/PaintWork/dec19-warp/count.py uses ship-test-selection.py. No iPad,
 timing or full gate. Root requires keeping the named smile strips AND landscape screens.
+
+18:31 UTC. Rebased onto a6fa2e45 (root records only); source/test tip 7992c78e. Compact 41/41,
+including real gallery reopen, both directions of folder adoption and old, damaged and repaired data,
+full and preview FrameBakeKey. Actual JSON size 208B for three lifts on 1/7000 strokes, ~2.8MB ink;
+face sources ~7.33KB, Liquify 2665B (4 lines), Puppet 4030B (7). Both mutation batches restored and
+git diff verified. 20/21 failed in mutate1 and 4/17 in mutate2, covering every new test including
+both mouth probes and invalid correction data. Static UI and pbx checks clean. Next ~/PaintWork/dec19-warp/prior
+injects one test only with the real old package, restores after resave/convert. Then focus focused
+runs exact 646 tests over 40 classes and checks names. Keep proof PNGs, remove simulator and scratch.
