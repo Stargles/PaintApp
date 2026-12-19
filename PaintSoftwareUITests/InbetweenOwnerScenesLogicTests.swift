@@ -92,8 +92,17 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         let drawings = keys.map { key in key.map { Inbetween.Stroke(points: $0) } }
         let engine = Inbetween.Engine(keyA: drawings[0], keyC: drawings[1])
         var paths = [[CGPoint]]()
+        var stretch: CGFloat = 1
         for k in 0...100 {
             let frame = engine.frame(at: CGFloat(k) / 100)
+            // A straight edge near the far eye stretched into a hook three times
+            // its original length when its middle followed a distant match.
+            for stroke in [frame[121], frame[keys[0].count + 45], frame[keys[0].count + 56]] {
+                let source = keys[stroke.fromA ? 0 : 1][stroke.index]
+                for run in visibleRuns([stroke]) {
+                    stretch = max(stretch, Inbetween.arcLength(run) / Inbetween.arcLength(source))
+                }
+            }
             func ink(_ a: [Int], _ c: [Int]) -> [[CGPoint]] {
                 visibleRuns(a.map { frame[$0] } + c.map { frame[keys[0].count + $0] })
             }
@@ -116,6 +125,7 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
                           crossing([122, 123], [128, 129], at: 500),
                           crossing([3, 4], [3, 4], at: 730), crossing([3, 4], [3, 4], at: 570)])
         }
+        XCTAssertLessThan(stretch, 1.5, "A short edge by the eye or fringe was pulled into a hook")
         let labels = ["near pupil", "far pupil", "brow", "neck", "fringe", "nose", "jaw", "cheek"]
         for (i, label) in labels.enumerated() {
             let track = paths.map { $0[i] }
