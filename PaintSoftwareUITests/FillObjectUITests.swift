@@ -448,7 +448,7 @@ final class FillObjectUITests: PaintUITestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         let oldBox = screenRect(try XCTUnwrap(settledMoveBox(app)))
         XCTAssertGreaterThan(min(oldBox.width, oldBox.height), 30)
-        let expanded = CGRect(x: oldBox.midX - 0.95 * oldBox.width, y: oldBox.midY - 0.55 * oldBox.height,
+        let expanded = CGRect(x: oldBox.maxX - 1.9 * oldBox.width, y: oldBox.midY - 0.55 * oldBox.height,
                               width: 1.9 * oldBox.width, height: 1.1 * oldBox.height)
         XCTAssertTrue(visible.contains(expanded.insetBy(dx: -12, dy: -12)), "PREMISE: the declared stretch and outside probe fit above the dock")
         XCTAssertTrue(window.frame.contains(expanded.insetBy(dx: -12, dy: -12)))
@@ -477,8 +477,10 @@ final class FillObjectUITests: PaintUITestCase {
         let freeform = app.buttons["Freeform"]
         XCTAssertTrue(freeform.waitForExistence(timeout: 5))
         freeform.tap()
-        let start = CGPoint(x: oldBox.maxX, y: oldBox.minY)
-        let end = CGPoint(x: start.x + 0.35 * oldBox.width, y: start.y)
+        // The opposite corner stays fixed. Extend the left edge by 70% to carry the same
+        // off-axis colour samples beyond the original bounds (LASSO_MOVE §5.35).
+        let start = CGPoint(x: oldBox.minX, y: oldBox.minY)
+        let end = CGPoint(x: start.x - 0.70 * oldBox.width, y: start.y)
         for point in [start, end] {
             XCTAssertTrue(visible.contains(point) && window.frame.contains(point), "PREMISE: both grip endpoints are above the dock")
         }
@@ -488,8 +490,8 @@ final class FillObjectUITests: PaintUITestCase {
         XCTAssertTrue((1.5...1.9).contains(sx), "PREMISE: a useful horizontal stretch, sx=\(sx)")
         XCTAssertTrue((0.90...1.10).contains(sy), "PREMISE: height is retained, sy=\(sy)")
         XCTAssertGreaterThan(abs(sx - sy), 0.3)
-        XCTAssertLessThanOrEqual(hypot(newBox.midX - oldBox.midX, newBox.midY - oldBox.midY), 2,
-                                 "PREMISE: the Freeform grip scales about the band's centre")
+        XCTAssertLessThanOrEqual(hypot(newBox.maxX - oldBox.maxX, newBox.maxY - oldBox.maxY), 2,
+                                 "the bottom-right corner stayed put during the top-left grip drag")
         func carried(_ point: CGPoint) -> CGPoint {
             CGPoint(x: newBox.midX + sx * (point.x - c.x), y: newBox.midY + sy * (point.y - c.y))
         }
@@ -506,7 +508,7 @@ final class FillObjectUITests: PaintUITestCase {
             }
         }
         let extensionPoint = carried(try XCTUnwrap(extensionSources.first, "PREMISE: useful band interior extends beyond its old bounds"))
-        let outside = CGPoint(x: expanded.maxX + 8, y: expanded.midY)
+        let outside = CGPoint(x: expanded.minX - 8, y: expanded.midY)
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))
         XCTAssertTrue(select.waitForExistence(timeout: 5))
