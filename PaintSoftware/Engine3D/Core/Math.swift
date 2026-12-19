@@ -79,6 +79,36 @@ nonisolated extension Engine3D {
                 Vec4(0, 0, 0, 1)))
         }
 
+        /// **This turn read back as `yawPitchRoll`** — of the two readings every turn has (pitch within ±90°, or past
+        /// it with yaw and roll half a turn round), the one nearest `last`, each angle moved by whole turns next to its
+        /// own; so numbers read off a turn that keeps going (an orbit over the top, a ring dragged round) change
+        /// smoothly and a key eases the short way. Shared by the free view (`Camera.oriented`) and the gizmo's rings.
+        func yawPitchRoll(nearest last: (yaw: Float, pitch: Float, roll: Float)) -> (yaw: Float, pitch: Float, roll: Float) {
+            Quat.yawPitchRoll(right: rotate(Vec3(1, 0, 0)), up: rotate(Vec3(0, 1, 0)), back: rotate(Vec3(0, 0, 1)),
+                              nearest: last)
+        }
+
+        /// As `yawPitchRoll(nearest:)`, for the turn whose frame's x, y and z axes are `right`, `up` and `back`.
+        static func yawPitchRoll(right: Vec3, up: Vec3, back: Vec3,
+                                 nearest last: (yaw: Float, pitch: Float, roll: Float)) -> (yaw: Float, pitch: Float, roll: Float) {
+            let degrees: (Float) -> Float = { $0 * 180 / .pi }
+            let pitch = degrees(asin(min(max(-back.y, -1), 1)))
+            var readings: [(yaw: Float, pitch: Float, roll: Float)]
+            if (back.x * back.x + back.z * back.z).squareRoot() < 1e-4 {
+                // Straight up or down: yaw and roll turn about one line; roll keeps its value.
+                let r = radians(last.roll)
+                let x = right * cos(r) - up * sin(r)
+                readings = [(degrees(atan2(-x.z, x.x)), pitch, last.roll)]
+            } else {
+                let yaw = degrees(atan2(back.x, back.z)), roll = degrees(atan2(right.y, up.y))
+                readings = [(yaw, pitch, roll), (yaw + 180, 180 - pitch, roll + 180)]
+            }
+            func near(_ angle: Float, _ to: Float) -> Float { angle + 360 * ((to - angle) / 360).rounded() }
+            return readings.map { (near($0.yaw, last.yaw), near($0.pitch, last.pitch), near($0.roll, last.roll)) }
+                .min { abs($0.0 - last.yaw) + abs($0.1 - last.pitch) + abs($0.2 - last.roll)
+                    < abs($1.0 - last.yaw) + abs($1.1 - last.pitch) + abs($1.2 - last.roll) }!
+        }
+
         /// `Ry(yaw) · Rx(pitch) · Rz(roll)`: a vector is rolled about +Z first, then pitched about +X,
         /// then yawed about +Y.
         static func yawPitchRoll(_ yaw: Float, _ pitch: Float, _ roll: Float) -> Quat {

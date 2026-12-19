@@ -113,6 +113,8 @@ final class LayerHostView: CanvasPlaneView {
     /// while looking around. While it is up the host's own pictures are not drawn: it replaces them whole.
     private let scene3DLiveView = UIImageView()
     private let scene3DShotFrame = CAShapeLayer()
+    /// The shot's camera as a pyramid while looking around (owner, Dec 7).
+    private let scene3DCameraGizmo = CAShapeLayer()
 
     var showsScene3DLive: Bool { scene3DLiveView.superview != nil }
 
@@ -125,6 +127,10 @@ final class LayerHostView: CanvasPlaneView {
             scene3DShotFrame.strokeColor = UIColor.systemBlue.cgColor
             insertSubview(scene3DLiveView, aboveSubview: strokeView)
             layer.addSublayer(scene3DShotFrame)
+            scene3DCameraGizmo.fillColor = nil
+            scene3DCameraGizmo.strokeColor = UIColor.systemOrange.cgColor
+            scene3DCameraGizmo.lineJoin = .round
+            layer.addSublayer(scene3DCameraGizmo)
             bakedImageView.alpha = 0
             strokeView.alpha = 0
         }
@@ -141,6 +147,11 @@ final class LayerHostView: CanvasPlaneView {
             path.closeSubpath()
             return path
         }
+        scene3DCameraGizmo.frame = bounds
+        scene3DCameraGizmo.lineWidth = line * 1.25
+        let gizmo = CGMutablePath()
+        for (a, b) in picture.cameraGizmo { gizmo.move(to: a); gizmo.addLine(to: b) }
+        scene3DCameraGizmo.path = picture.cameraGizmo.isEmpty ? nil : gizmo
     }
 
     func endScene3DLive() {
@@ -148,6 +159,7 @@ final class LayerHostView: CanvasPlaneView {
         scene3DLiveView.removeFromSuperview()
         scene3DLiveView.image = nil
         scene3DShotFrame.removeFromSuperlayer()
+        scene3DCameraGizmo.removeFromSuperlayer()
         bakedImageView.alpha = 1
         strokeView.alpha = 1
     }

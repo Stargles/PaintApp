@@ -140,8 +140,12 @@ enum HistoryActionLabel: CaseIterable, Equatable {
     /// its own. It replaced `.valueLayerTransform`, the label for a value layer flipping into or out
     /// of transform mode, which is no longer a thing a layer can do.
     case addTransformLayer
-    /// A 3D layer added (`addScene3DLayer`) — FIGURE_3D.md §5.7's Add → 3D Figure.
+    /// A 3D layer added (`addScene3DLayer`) — the layer panel's "3D Layer" (FIGURE_3D.md §2 ruling 27).
     case addScene3DLayer
+    /// A figure added into the active 3D layer — Add → Figure (FIGURE_3D.md §2 ruling 27), one step.
+    case addScene3DFigure
+    /// A 3D object moved, turned or mirrored with the Move tool's gizmo or Mirror (FIGURE_3D.md §5.8), one step.
+    case scene3DMoveObject
     /// The shot camera made the free view (FIGURE_3D.md §5.4's Camera to View), one step.
     case scene3DCameraToView
     /// A figure posed (FIGURE_3D.md §5.3): one joint dot's drag, one joint or curl slider's, a pose or hand preset
@@ -350,6 +354,8 @@ enum HistoryActionLabel: CaseIterable, Equatable {
         case .addEffectLayer: return "add effect layer"
         case .addTransformLayer: return "add transform layer"
         case .addScene3DLayer: return "add 3D layer"
+        case .addScene3DFigure: return "add figure"
+        case .scene3DMoveObject: return "move 3D object"
         case .scene3DCameraToView: return "camera to view"
         case .scene3DPose: return "pose figure"
         case .scene3DStep: return "change 3D step"

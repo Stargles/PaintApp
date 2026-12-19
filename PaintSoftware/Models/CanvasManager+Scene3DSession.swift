@@ -18,28 +18,25 @@ extension CanvasManager {
 
     // MARK: - Entering
 
-    /// **A tap with the Select panel open on a 3D layer** (§5.6): on a figure selects it, waking the engine; on
-    /// empty paper puts a selected one down. The pick is the engine's ray-cast, off main.
-    func scene3DTapped(at point: CGPoint) {
-        if let session = scene3DSession {
-            requestScene3DWork(session) { engine, scene, camera, frame, canvas in
-                let hit = try? engine.pick(scene, camera: camera, frame: frame, canvas: canvas, at: point)
-                return { [weak self] in
-                    guard let self, self.scene3DSession === session else { return }
-                    // On empty paper the figure is put down; on the figure away from a dot, the joint is let go.
-                    if hit == nil { self.leaveScene3D(.deselect) } else { self.selectScene3DJoint(nil) }
-                }
-            }
-            return
-        }
+    /// **The Move tool on a 3D layer** (§5.8; owner, Dec 7: *"the 3D session hangs off the Move tool"*): wakes the
+    /// session with the object last selected on this layer selected (the first, on a layer not yet visited; Q17), its
+    /// grant admitted off main before anything is built; Move again leaves (`.moveClosed`), as does a second Move
+    /// before the wake lands. Nothing on a hidden or empty 3D layer — Add → Figure first (Q18).
+    func toggleScene3DSession() {
+        if scene3DSession != nil { return leaveScene3D(.moveClosed) }
+        if scene3DWakeWanted { scene3DWakeWanted = false; return }
         scene3DTapTrail.taps += 1
-        guard let index = scene3DActiveLayerIndex, isLayerEffectivelyVisible(index),
-              let scene = layers[index].layerScene3D?.resolved(atFrame: currentFrame), let canvas = scene3DCanvas else {
-            scene3DTapTrail.last = "invisible"
+        guard let layerID = activeScene3DLayerID, isLayerEffectivelyVisible(currentLayerIndex),
+              let scene = scene3DAtPlayhead(layerID: layerID), let first = scene.figures.first,
+              scene3DCanvas != nil else {
+            scene3DTapTrail.last = activeScene3DLayerID == nil ? "not3D" : "empty"
             return
         }
-        let layerID = layers[index].id, frame = currentFrame, budget = scene3DBudget
+        let last = scene3DLastObject[layerID]
+        let figure = last.flatMap { id in scene.figures.contains { $0.id == id } ? id : nil } ?? first.id
+        let budget = scene3DBudget
         let bytes = Scene3DLiveEngine.sessionBytes(displayPixels: scene3DDisplayPixels)
+        scene3DWakeWanted = true
         MainActor.assumeIsolated {
             scene3DPickLane.request {
                 return {
@@ -48,22 +45,21 @@ extension CanvasManager {
                     // The orbit's hold is read on main at its first begin and end: pay that first read here.
                     LiveEditState.warmMirror(of: .scene3D(HeldScene3D(layerID: layerID, gesture: .orbit)))
                     let engine = Scene3DLiveEngine()
-                    let hit = grant == nil ? nil
-                        : (try? engine.pick(scene, camera: scene.camera, frame: frame, canvas: canvas, at: point)) ?? nil
                     return { [weak self] in
                         guard let self else { grant?.release(); return }
-                        guard let grant, let hit, self.scene3DSession == nil, self.scene3DSelectPanelIsOpen,
-                              let now = self.scene3DActiveLayerIndex, self.layers[now].id == layerID,
+                        let wanted = self.scene3DWakeWanted
+                        self.scene3DWakeWanted = false
+                        guard let grant, wanted, self.scene3DSession == nil, self.activeScene3DLayerID == layerID,
                               let shot = self.scene3DAtPlayhead(layerID: layerID)?.camera else {
-                            self.scene3DTapTrail.last = grant == nil ? "nogrant" : hit == nil ? "miss"
-                                : !self.scene3DSelectPanelIsOpen ? "closed" : "moved"
+                            self.scene3DTapTrail.last = grant == nil ? "nogrant" : !wanted ? "closed" : "moved"
                             grant?.release()
                             return
                         }
                         self.scene3DTapTrail.last = "live"
                         self.scene3DSession = Scene3DSession(
-                            editor: Scene3DEditor(layerID: layerID, figure: hit, freeView: shot),
+                            editor: Scene3DEditor(layerID: layerID, figure: figure, freeView: shot),
                             engine: engine, grant: grant)
+                        self.scene3DLastObject[layerID] = figure
                         self.publishScene3DSelection()
                         self.requestScene3DPicture()
                     }
@@ -72,11 +68,50 @@ extension CanvasManager {
         }
     }
 
+    /// **A tap while the session is live** (§5.8): on another object selects it; anywhere else lets the tapped joint
+    /// go — it **never leaves** (owner, Dec 7: *"tapping the screen must not exit the 3D session — Done does that"*).
+    /// The pick is the engine's ray-cast through the free view, off main, under a grant of its own.
+    func scene3DTapped(at point: CGPoint) {
+        guard let session = scene3DSession else { return }
+        selectScene3DJoint(nil)
+        let layerID = session.layerID, frame = currentFrame, camera = session.editor.freeView
+        guard let index = layers.firstIndex(where: { $0.id == layerID }),
+              let scene = layers[index].layerScene3D?.resolved(atFrame: frame), scene.figures.count > 1,
+              let canvas = scene3DCanvas else { return }
+        let budget = scene3DBudget
+        let bytes = Scene3DLiveEngine.sessionBytes(displayPixels: scene3DDisplayPixels)
+        MainActor.assumeIsolated {
+            scene3DPickLane.request {
+                return {
+                    let grant = budget.admit(bytes, as: .answer)
+                    let hit = grant == nil ? nil
+                        : (try? Scene3DLiveEngine().pick(scene, camera: camera, frame: frame, canvas: canvas, at: point)) ?? nil
+                    grant?.release()
+                    return { [weak self] in
+                        guard let self, let hit, let session = self.scene3DSession, session.layerID == layerID,
+                              hit != session.editor.figure else { return }
+                        self.selectScene3DObject(hit)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Another object of the live layer selected: its dots, its name on the bar, the gizmo on it.
+    func selectScene3DObject(_ id: Engine3D.NodeID) {
+        guard let session = scene3DSession, session.editor.figure != id else { return }
+        session.editor.figure = id
+        session.editor.joint = nil
+        scene3DLastObject[session.layerID] = id
+        publishScene3DSelection()
+        requestScene3DPicture()
+    }
+
     // MARK: - One finger: orbit
 
     func beginScene3DOrbit() {
         guard let session = scene3DSession else { return }
-        session.gestureBase = (session.editor.freeView, 1)
+        session.gestureBase = (session.editor.freeView, 1, 0)
         beginLiveEdit(.scene3D(HeldScene3D(layerID: session.layerID, gesture: .orbit)))
     }
 
@@ -88,32 +123,66 @@ extension CanvasManager {
 
     func endScene3DOrbit() { endScene3DGesture() }
 
-    // MARK: - Two fingers: pan and pinch (`CanvasTouchCore`'s 3D navigation target)
+    // MARK: - Two fingers: pan, pinch and roll (`CanvasTouchCore`'s 3D navigation target)
 
-    func beginScene3DNavigation(scale: CGFloat = 1) {
+    func beginScene3DNavigation(scale: CGFloat = 1, turn: CGFloat = 0) {
         guard let session = scene3DSession else { return }
-        session.gestureBase = (session.editor.freeView, scale)
+        session.gestureBase = (session.editor.freeView, scale, turn)
         beginLiveEdit(.scene3D(HeldScene3D(layerID: session.layerID, gesture: .navigate)))
     }
 
     /// A finger joined or left: what follows is measured from here, as the canvas's own navigation does.
-    func rebaseScene3DNavigation(scale: CGFloat) {
+    func rebaseScene3DNavigation(scale: CGFloat, turn: CGFloat) {
         guard let session = scene3DSession else { return }
-        session.gestureBase = (session.editor.freeView, scale)
+        session.gestureBase = (session.editor.freeView, scale, turn)
     }
 
-    /// The pair's centroid moved `pan` canvas points since the base, and its spread is `scale` (cumulative). True when
-    /// the free view moved — the pair was answered, which the flight recorder's audit counts as the canvas's own pan
-    /// (`CanvasTouchAudit`: a pair the free view took is not a canvas that stopped answering).
+    /// The pair's centroid moved `pan` canvas points since the base, where it was `centroid`; its spread is `scale`
+    /// and its turn `turn` radians, clockwise on the glass (both the whole gesture's so far).
+    /// The flight recorder counts a changed view as a response to the pair, like a canvas pan.
     @discardableResult
-    func navigateScene3D(pan: CGVector, scale: CGFloat) -> Bool {
+    func navigateScene3D(pan: CGVector, scale: CGFloat, turn: CGFloat, around centroid: CGPoint) -> Bool {
         guard let session = scene3DSession, let base = session.gestureBase,
               let canvas = scene3DCanvas, let shot = scene3DShot else { return false }
-        let panned = Scene3DFreeView.panned(base.view, by: pan, canvasHeight: canvas.height)
-        return moveScene3DFreeView(to: Scene3DFreeView.dollied(panned, scale: scale / max(base.scale, 0.01), shot: shot))
+        return moveScene3DFreeView(to: Scene3DFreeView.navigated(base.view, pan: pan, scale: scale / max(base.scale, 0.01),
+                                                          turn: turn - base.turn, around: centroid, canvas: canvas,
+                                                          shot: shot))
     }
 
     func endScene3DNavigation() { endScene3DGesture() }
+
+    // MARK: - The left rail (owner, Dec 7)
+
+    /// The dolly-zoom control went down: the free view then is the base its travel is measured from.
+    func beginScene3DDollyZoom() {
+        guard let session = scene3DSession, session.editor.freeView.projection == .perspective else { return }
+        session.gestureBase = (session.editor.freeView, 1, 0)
+        beginLiveEdit(.scene3D(HeldScene3D(layerID: session.layerID, gesture: .navigate)))
+    }
+
+    /// The finger is `dy` screen points below where it went down (negative is up): lens and distance together.
+    func dollyZoomScene3D(by dy: CGFloat) {
+        guard let session = scene3DSession, let base = session.gestureBase else { return }
+        moveScene3DFreeView(to: Scene3DFreeView.dollyZoomed(base.view, by: dy), publishing: false)
+    }
+
+    /// The control lifted: the rail's lens caption takes the new number.
+    func endScene3DDollyZoom() {
+        endScene3DGesture()
+        publishScene3DSelection()
+    }
+
+    /// **Infinite focal length** (owner, Dec 7): the free view orthographic, or back to its lens.
+    func toggleScene3DOrthographic() {
+        guard let session = scene3DSession else { return }
+        moveScene3DFreeView(to: Scene3DFreeView.togglingOrthographic(session.editor.freeView))
+    }
+
+    /// **A cardinal view** (owner, Dec 7): the free view looks at its pivot from `side`.
+    func scene3DLook(from side: Scene3DFreeView.Cardinal) {
+        guard let session = scene3DSession else { return }
+        moveScene3DFreeView(to: Scene3DFreeView.looking(session.editor.freeView, from: side))
+    }
 
     // MARK: - The bar
 
@@ -172,12 +241,6 @@ extension CanvasManager {
         }
     }
 
-    /// The Select panel opened or closed (`DrawingView`'s `activePanel`): closing it puts a figure down.
-    func selectPanelChanged(isOpen: Bool) {
-        scene3DSelectPanelIsOpen = isOpen
-        if !isOpen { leaveScene3D(.selectPanelClosed) }
-    }
-
     /// An undo or redo may have moved the shot under a selected figure: the badge and the dashed frame follow it.
     func scene3DShotMayHaveChanged() {
         guard scene3DSession != nil else { return }
@@ -187,13 +250,7 @@ extension CanvasManager {
 
     // MARK: - Private
 
-    /// The active layer's index when it is a 3D layer.
-    private var scene3DActiveLayerIndex: Int? {
-        layers.indices.contains(currentLayerIndex) && layers[currentLayerIndex].kind == .scene3D
-            ? currentLayerIndex : nil
-    }
-
-    private var scene3DCanvas: Engine3D.CanvasSize? {
+    var scene3DCanvas: Engine3D.CanvasSize? {
         canvasSize.map { Engine3D.CanvasSize(width: Float($0.width), height: Float($0.height)) }
     }
 
@@ -220,12 +277,13 @@ extension CanvasManager {
         return Int(viewport.window.width * ppp) * Int(viewport.window.height * ppp)
     }
 
-    /// True when the free view moved.
+    /// The free view moves to `view` and the lane draws it. `publishing` false leaves the bar and rail as they are
+    /// until the gesture's end (a dolly zoom's lens changes every tick).
     @discardableResult
-    private func moveScene3DFreeView(to view: Engine3D.Camera) -> Bool {
+    private func moveScene3DFreeView(to view: Engine3D.Camera, publishing: Bool = true) -> Bool {
         guard let session = scene3DSession, session.editor.freeView != view else { return false }
         session.editor.freeView = view
-        publishScene3DSelection()
+        if publishing { publishScene3DSelection() }
         requestScene3DPicture()
         return true
     }
@@ -251,7 +309,10 @@ extension CanvasManager {
                                     joint: joint, pinned: pinned,
                                     curls: joint?.hand.flatMap { side in figure?.curls(side) },
                                     step: layers.first { $0.id == session.layerID }?.layerScene3D
-                                        .flatMap { $0.tracks.isEmpty ? nil : $0.step })
+                                        .flatMap { $0.tracks.isEmpty ? nil : $0.step },
+                                    lens: session.editor.freeView.projection == .perspective
+                                        ? session.editor.freeView.lens : nil,
+                                    mode: session.editor.mode)
         }
         if next != scene3DSelection { scene3DSelection = next }
     }
@@ -279,7 +340,9 @@ extension CanvasManager {
         let budget = scene3DBudget
         // Read at the mint, as the scene is: the pose a gesture holds, the figure and the pins.
         requestScene3DWork(session) { [held = session.held, figure = session.editor.figure,
-                                       pins = session.editor.pins] engine, document, camera, frame, canvas in
+                                       pins = session.editor.pins, mode = session.editor.mode,
+                                       joint = session.editor.joint,
+                                       handle = session.editor.handle] engine, document, camera, frame, canvas in
             let (scene, solved) = engine.holding(held, figure: figure, in: document, camera: camera, canvas: canvas,
                                                  pins: pins)
             let window = Engine3D.CanvasWindow(x: Float(viewport.window.minX), y: Float(viewport.window.minY),
@@ -292,15 +355,26 @@ extension CanvasManager {
                                                                  bytes: Data($0.bytes)) }
             let frameShown = camera == scene.camera ? nil
                 : Scene3DFreeView.shotFrame(scene.camera, in: camera, canvas: canvas)
-            let dots = engine.dots(of: figure, in: scene, camera: camera, canvas: canvas)
+            let gizmo = camera == scene.camera ? []
+                : Scene3DFreeView.cameraGizmo(scene.camera, in: camera, canvas: canvas)
+            // Pose shows the dots and a tapped joint's rings; Move and Rotate the gizmo (§5.8).
+            let dots = mode == .pose ? engine.dots(of: figure, in: scene, camera: camera, canvas: canvas) : []
+            let selected = scene.figures.first { $0.id == figure }
+            var handles = selected.flatMap { selected in
+                mode == .moveRotate ? Scene3DGizmo.object(selected, camera: camera, canvas: canvas)
+                    : joint.flatMap { Scene3DGizmo.joint($0, of: selected, camera: camera, canvas: canvas) }
+            }
+            handles?.held = handle
             var answer: (drag: UUID, moves: Int, figure: Scene3DFigure)?
             if case .drag(let drag)? = held, let solved { answer = (drag.id, drag.moves, solved) }
             return { [weak self] in
                 guard let self, self.scene3DSession === session, let image else { return }
                 if let answer { session.solved = answer }
                 session.dots = dots
+                session.handles = handles
                 self.setScene3DShown(Scene3DLivePicture(layerID: session.layerID, image: image,
-                                                        window: viewport.window, shotFrame: frameShown, dots: dots))
+                                                        window: viewport.window, shotFrame: frameShown,
+                                                        cameraGizmo: gizmo, dots: dots, handles: handles))
                 self.landScene3DDragIfLifted(session)
             }
         }
@@ -317,5 +391,33 @@ extension CanvasManager {
         // The picture it replaces is display-sized (14 MiB at 1080 × 810 pt on a 2× screen) and freeing it is
         // canvas-sized work: its last reference goes down off main (SCHEDULER rule 1).
         if let outgoing { DispatchQueue.global(qos: .utility).async { withExtendedLifetime(outgoing) {} } }
+    }
+}
+
+// MARK: - Objects (FIGURE_3D.md §2 ruling 27, §5.8)
+
+extension CanvasManager {
+    /// The active layer when it is a 3D layer: where Add → Figure puts a figure. The Add menu offers 3D objects only
+    /// then (ruling 27: *"those only show up in the add menu there"*).
+    var activeScene3DLayerID: UUID? {
+        layers.indices.contains(currentLayerIndex) && layers[currentLayerIndex].kind == .scene3D
+            ? layers[currentLayerIndex].id : nil
+    }
+
+    /// **Add → Figure** (ruling 27): one more figure in the active 3D layer, standing beside the others
+    /// (`Scene3DLayer.addingFigure`), one undo step; the shot does not move. A live session on the layer selects the
+    /// new figure. False with no 3D layer active.
+    @discardableResult
+    func addScene3DFigure() -> Bool {
+        guard let layerID = activeScene3DLayerID, let shown = scene3DAtPlayhead(layerID: layerID) else { return false }
+        let added = shown.addingFigure()
+        writeScene3D(added.scene, layerID: layerID, label: .addScene3DFigure)
+        if let session = scene3DSession, session.layerID == layerID {
+            session.editor.figure = added.id
+            session.editor.joint = nil
+            publishScene3DSelection()
+            requestScene3DPicture()
+        }
+        return true
     }
 }

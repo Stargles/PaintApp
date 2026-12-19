@@ -185,4 +185,59 @@ final class Engine3DPosingLogicTests: XCTestCase {
         let answer = drag.moved(by: E.Vec3(0, 0.2, 0.15))
         XCTAssertGreaterThan(E.length(world(hand, answer.pose, answer.placement) - world(hand, stand, placement)), 0.1)
     }
+
+    // MARK: The owner's arm (Dec 7)
+
+    /// **An arm dragged backwards past the shoulder's limit slides along it and never flips** (owner, Dec 7: *"arm
+    /// janky when moved backwards"*). His recording, replayed: the figure as it stood, the free view he looked from,
+    /// and his finger's path on the left hand's dot in canvas points (`recording-20261207-202711`, touch 602, at
+    /// the canvas's 0.42 zoom). The drag takes the shoulder to its −50° Bend limit; before the fix the IK then took
+    /// the nearest legal swivel from scratch, which lay on the far side, and the elbow swung 46 cm between two moves
+    /// of the finger (the end angles the recording stored, Side 49.5° and Twist 89.5°, are that flipped arm).
+    ///
+    /// Mutation: `aim`'s swivel search back to "the legal swivel nearest the least turn" fails "the elbow jumped".
+    func testTheOwnersArmDraggedBackwardsNeverFlips() throws {
+        let recorded: [String: E.JointAngles] = [
+            "ankleL": E.JointAngles(bend: -10, side: 0, twist: 0), "ankleR": E.JointAngles(bend: 30, side: 0, twist: 0),
+            "chest": E.JointAngles(bend: 6, side: 0, twist: 8), "elbowL": E.JointAngles(bend: 98.3157, side: 0, twist: 0),
+            "elbowR": E.JointAngles(bend: 90, side: 0, twist: 0), "head": E.JointAngles(bend: -8, side: 0, twist: 0),
+            "hipL": E.JointAngles(bend: 75, side: 0, twist: 0), "hipR": E.JointAngles(bend: -18, side: 0, twist: 0),
+            "kneeL": E.JointAngles(bend: 95, side: 0, twist: 0), "kneeR": E.JointAngles(bend: 55, side: 0, twist: 0),
+            "neck": E.JointAngles(bend: -10, side: 0, twist: 0),
+            "shoulderL": E.JointAngles(bend: -45.7445, side: 2.5796, twist: -7.7594),
+            "shoulderR": E.JointAngles(bend: 55, side: -10, twist: 0), "spine": E.JointAngles(bend: 12, side: 0, twist: -6),
+            "toeR": E.JointAngles(bend: 30, side: 0, twist: 0)]
+        let pose = skeleton.joints.map { recorded[$0.name] ?? .zero }
+        var view = E.Camera()
+        view.pivot = E.Vec3(0, 0.89, 0.048857577)
+        (view.yaw, view.pitch, view.distance, view.lens) = (53.2, 32, 4.4656835, 50)
+        let canvas = E.CanvasSize(width: 2048, height: 2048)
+        let path: [CGPoint] = [
+            (1249.3, 962.6), (1248.1, 953), (1254, 923.3), (1254, 917.3), (1256.4, 900.7), (1261.2, 886.4),
+            (1267.1, 872.1), (1271.9, 863.8), (1279, 838.8), (1280.2, 823.3), (1280.2, 807.8), (1283.8, 780.4),
+            (1295.7, 751.8), (1302.9, 732.8), (1307.6, 700.7), (1312.4, 676.8), (1315.9, 669.7), (1321.9, 650.7),
+            (1331.4, 623.3), (1331.4, 618.5), (1329, 628), (1307.6, 678), (1289.8, 738.8), (1273.1, 781.6),
+            (1263.6, 817.3), (1246.9, 860.2), (1239.8, 889.9), (1232.6, 917.3), (1219.5, 943.5), (1204, 972.1),
+            (1201.7, 999.5), (1192.1, 1023.3), (1192.1, 1014.9), (1205.2, 950.7), (1227.9, 864.9), (1252.9, 809),
+            (1255.2, 806.6)].map { CGPoint(x: $0.0, y: $0.1) }
+        let hand = try joint(Hand.wrist(.left)), elbow = try joint(M.J.elbow(.left))
+        var drag = try XCTUnwrap(E.Posing.Drag(skeleton, placement: .identity, pose: pose, joint: hand, pinned: []))
+        XCTAssertEqual(drag.action, .limb(.armL), "PREMISE: his finger was on the left hand's dot")
+        var last: (elbow: E.Vec3, target: E.Vec3)?
+        var reachedTheLimit = false
+        for point in path {
+            let delta = Scene3DLiveEngine.dragged(drag.grabbed, from: path[0], to: point, camera: view, canvas: canvas)
+            let answer = drag.moved(by: delta)
+            assertInsideBoxes(answer.pose, "every answer is legal")
+            let now = (elbow: world(elbow, answer.pose, .identity), target: drag.grabbed + delta)
+            if answer.pose[try joint("shoulderL")].bend <= -49.5 { reachedTheLimit = true }
+            if let last {
+                let moved = E.length(now.target - last.target), jumped = E.length(now.elbow - last.elbow)
+                XCTAssertLessThanOrEqual(jumped, max(4 * moved, 0.02),
+                                         "the elbow jumped \(jumped) m for a \(moved) m move of the finger")
+            }
+            last = now
+        }
+        XCTAssertTrue(reachedTheLimit, "PREMISE: the drag reaches the shoulder's Bend limit, as his did")
+    }
 }

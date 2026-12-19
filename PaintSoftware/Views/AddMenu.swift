@@ -68,7 +68,7 @@ struct AddMenu: View {
 
             importSoundRow
             streamScreenRow
-            figure3DRow
+            if canvasManager.activeScene3DLayerID != nil { figureRow }
             addTextRow
 
             Rectangle()
@@ -156,18 +156,17 @@ struct AddMenu: View {
         }
     }
 
-    /// **FIGURE_3D.md §5.7.** After Stream Screen because it is the same shape — a new layer whose picture comes
-    /// from elsewhere: a figure standing in the middle, the shot framing it. Disabled with no canvas, as the
-    /// stream row is, since the shot is framed on the canvas.
-    private var figure3DRow: some View {
+    /// **FIGURE_3D.md §2 ruling 27** (owner, Dec 7: *"instead of 3d figure (new layer) in the add menu, lets have a 3D
+    /// layer in the add layer type, and those only show up in the add menu there"*): offered only while a 3D layer is
+    /// active, and it adds a figure into that layer, standing beside the others. A Hand joins it when H3 lands.
+    private var figureRow: some View {
         Button {
-            canvasManager.addScene3DLayer()
+            canvasManager.addScene3DFigure()
             activePanel = .none
         } label: {
-            row(icon: "figure.stand", title: "3D Figure (new layer)", enabled: canvasManager.canvasSize != nil)
+            row(icon: "figure.stand", title: "Figure")
         }
-        .disabled(canvasManager.canvasSize == nil)
-        .accessibilityIdentifier("add.figure3DRow")
+        .accessibilityIdentifier("add.figureRow")
     }
 
     /// **The three objects with no file behind them — TODO (129), (128), (149).** Tapping one *primes* it:

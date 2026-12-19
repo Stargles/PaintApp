@@ -430,16 +430,16 @@ final class SceneRecordingLogicTests: XCTestCase {
 
     /// **A floating raster piece** is recorded whole: bounds and every stored property.
     /// **A selected 3D figure and its free view are in the `selection` event** (FIGURE_3D.md §2 ruling 12): null
-    /// while the engine is offloaded, the layer, the figure and the free view's numbers while it is live.
+    /// while the engine is offloaded, the layer, the figure, the free view's numbers, the Move tool's mode and the
+    /// handle in hand (§5.8) while it is live.
     ///
     /// Mutation: dropping the `scene3D` switch from `recordedSelection` fails the first read.
     @MainActor func testASelected3DFigureAndItsFreeViewAreRecorded() throws {
         let manager = CanvasManager()
         manager.canvasSize = CGSize(width: 96, height: 72)
         XCTAssertTrue(manager.addScene3DLayer())
-        manager.selectPanelChanged(isOpen: true)
         XCTAssertTrue(try event(manager, "selection")["scene3D"] is NSNull, "offloaded: nothing selected")
-        manager.scene3DTapped(at: CGPoint(x: 48, y: 36))
+        manager.toggleMove()
         let deadline = Date().addingTimeInterval(20)
         while manager.scene3DSession == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertNotNil(manager.scene3DSession, "PREMISE: the figure is selected")
@@ -450,6 +450,12 @@ final class SceneRecordingLogicTests: XCTestCase {
         let view = try XCTUnwrap(live["freeView"] as? [String: Any], "the free view")
         XCTAssertEqual((view["yaw"] as? NSNumber)?.floatValue ?? .nan, manager.scene3DSession?.editor.freeView.yaw ?? 0,
                        accuracy: 1e-3, "…its numbers as they stand")
+        // The Move tool's mode and the handle in hand (FIGURE_3D.md §5.8).
+        XCTAssertEqual(live["mode"] as? String, "moveRotate", "the mode: Move and Rotate by default")
+        XCTAssertTrue(live["handle"] is NSNull, "no handle in hand between drags")
+        manager.setScene3DMode(.pose)
+        let posing = try XCTUnwrap(try event(manager, "selection")["scene3D"] as? [String: Any])
+        XCTAssertEqual(posing["mode"] as? String, "pose", "…and Pose once switched")
         manager.leaveScene3D(.deselect)
         XCTAssertTrue(try event(manager, "selection")["scene3D"] is NSNull, "put down: offloaded again")
     }

@@ -62,7 +62,7 @@ struct TopToolbar: View {
                     .accessibilityValue(canvasManager.primedObject?.name ?? "")
                 iconButton(system: "lasso", isActive: CanvasManager.selectIconIsActive(selectPanelOpen: activePanel == .select, selection: canvasManager.selection)) { toggle(.select) }
                     .accessibilityIdentifier("toolbar.selectButton")
-                iconButton(system: "arrow.up.and.down.and.arrow.left.and.right", isActive: canvasManager.floatingPiece != nil || canvasManager.vectorFloat != nil) { canvasManager.toggleMove() }
+                iconButton(system: "arrow.up.and.down.and.arrow.left.and.right", isActive: canvasManager.floatingPiece != nil || canvasManager.vectorFloat != nil || canvasManager.scene3DSelection != nil) { canvasManager.toggleMove() }
                     .accessibilityIdentifier("toolbar.moveButton")
             }
             .frame(maxWidth: .infinity, alignment: .leading)

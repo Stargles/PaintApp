@@ -32,7 +32,7 @@ final class CanvasMenuFamiliesUITests: PaintUITestCase {
         add.tap()
         XCTAssertTrue(canvasMenu(app, "layerAddMenu").waitForExistence(timeout: 5),
                       "the + opens the app's own menu")
-        for kind in ["Raster", "Vector", "Value", "Transform", "Folder", "MixNode"] {
+        for kind in ["Raster", "Vector", "Value", "Transform", "3D", "Folder", "MixNode"] {
             XCTAssertTrue(app.buttons["layerPanel.add\(kind)Button"].exists, "the menu offers \(kind)")
         }
         attachScreenshot(app, "add-layer-menu")

@@ -71,11 +71,11 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // Puppet's pins are up in the box's place, on the same state (`updateTransformOverlay`), and over
             // a raster piece above the floating overlay (`updateFloatingOverlay`, PUPPET_WARP.md P3).
             return i.hasVectorFloat || i.hasFloatingPiece
-        case .jointDot:
-            // The dots are drawn on a selected figure only (`Scene3DTouchView.showDots`, FIGURE_3D.md §5.3), and
+        case .scene3DHandle:
+            // The handles are drawn on a selected object only (`Scene3DTouchView.showChrome`, FIGURE_3D.md §5.3), and
             // `claimsTouch` answers only while the view takes touches. That last half reads the tool (an armed pick
             // stands the view down), which no clause here may: the one state it leaves is the
-            // `scene3DJointDot+eyedropper` row below, offered but owned by the dot.
+            // `scene3DHandle+eyedropper` row below, offered but owned by the handle.
             return i.scene3DSelected
         case .shapeHandleOrOutline, .textBoxOrBand, .textHandle:
             // A pending shape and a live text session are both baked by
@@ -556,12 +556,12 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             // The catch-all's own two, with no overlay involved.
             "floatingPiece+catchAllNotice",
             "selectionOverlay+catchAllNotice",
-            // The 3D view in the loop's place on a 3D layer (FIGURE_3D.md §5.6), and — on a hidden one only —
-            // the notice behind it as behind the loop.
-            "scene3DView+catchAllNotice",
+            // (No `scene3DView+catchAllNotice` since A5c: the 3D view captures only while a session is live on a
+            // layer on screen — the Move tool's door, FIGURE_3D.md §5.8 — so the notice for a hidden layer never
+            // sits behind it.)
             // A joint dot (§5.3) with the pick armed: in the app the dots' view takes no touch then, so the chrome
-            // is never answered; `isReachable` cannot see that without reading the tool (see its `.jointDot` arm).
-            "scene3DJointDot+eyedropper",
+            // is never answered; `isReachable` cannot see that without reading the tool (see its `.scene3DHandle` arm).
+            "scene3DHandle+eyedropper",
         ]
 
         XCTAssertEqual(found, expected,
@@ -644,16 +644,16 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
 
     // MARK: - The 3D view (FIGURE_3D.md §5.6)
 
-    /// **With the Select panel open on a 3D layer, one finger is the 3D view's and never the loop's** — every tool
-    /// but an armed pick, visible or hidden, a figure selected or not, while nothing floats. On every other layer
-    /// kind the 3D view is offered nothing.
+    /// **While a 3D session is live, one finger is the 3D view's** (FIGURE_3D.md §5.8: the session is the Move tool's,
+    /// whatever panel is open) — every tool but an armed pick, while nothing floats; never the loop's on a 3D layer.
+    /// With no session, and on every other layer kind, the 3D view is offered nothing.
     ///
-    /// Mutation: dropping `&& activeLayer != .scene3D` from `selectionOverlayIsCapturing` makes the loop the owner
-    /// on these rows; dropping the 3D clause from `catchAllIsEnabled` lets the catch-all close the panel.
-    func testWithTheSelectPanelOpenOnA3DLayerOneFingerIsThe3DViews() {
+    /// Mutation: `scene3DViewIsCapturing` back on the Select panel fails the rows with a session and another panel;
+    /// dropping the 3D clause from `catchAllIsEnabled` lets the catch-all close the panel.
+    func testWhileA3DSessionIsLiveOneFingerIsThe3DViews() {
         forEachReachableInput { inputs in
             let owner = CanvasTouchOwner.owner(in: inputs)
-            let expected = inputs.panel == .select && inputs.activeLayer == .scene3D && inputs.chrome == .none
+            let expected = inputs.scene3DSelected && inputs.chrome == .none
                 && !inputs.hasFloatingPiece && !inputs.hasVectorFloat && !inputs.isEyedropperArmed
             XCTAssertEqual(owner == .scene3DView, expected, "at \(self.signature(inputs))")
             if inputs.activeLayer == .scene3D {
@@ -679,13 +679,13 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
             if inputs.scene3DSelected { selectedRows += 1 }
         }
         XCTAssertGreaterThan(selectedRows, 0, "PREMISE: a selected figure is reachable")
-        // The selection is normalised away off its one state: a 3D layer, under Select, on screen.
+        // The selection is normalised away off its one state: a 3D layer on screen.
         for layer in CanvasActiveLayer.allCases where layer != .scene3D {
             XCTAssertFalse(CanvasTouchInputs(tool: .pen, panel: .select, activeLayer: layer,
                                              scene3DSelected: true).scene3DSelected, "\(layer)")
         }
-        XCTAssertFalse(CanvasTouchInputs(tool: .pen, panel: .brush, activeLayer: .scene3D,
-                                         scene3DSelected: true).scene3DSelected, "the Select panel closed")
+        XCTAssertTrue(CanvasTouchInputs(tool: .pen, panel: .brush, activeLayer: .scene3D,
+                                        scene3DSelected: true).scene3DSelected, "whatever panel is open (§5.8)")
         XCTAssertFalse(CanvasTouchInputs(tool: .pen, panel: .select, activeLayer: .scene3D,
                                          activeLayerIsOnScreen: false, scene3DSelected: true).scene3DSelected,
                        "a hidden layer")
@@ -696,15 +696,15 @@ final class CanvasTouchOwnerLogicTests: XCTestCase {
     /// every tool, and no recognizer under it acts; a dot is never reached without a selected figure; and off the dot
     /// the same state is the 3D view's (it orbits).
     ///
-    /// Mutation: `CanvasTouchChrome.jointDot.owner` answering `.scene3DView` fails the first assertion on every row.
+    /// Mutation: `CanvasTouchChrome.scene3DHandle.owner` answering `.scene3DView` fails the first assertion on every row.
     func testATouchOnAJointDotPosesAndNothingElseActs() {
         var dotRows = 0
         forEachReachableInput { inputs in
-            guard inputs.chrome == .jointDot else { return }
+            guard inputs.chrome == .scene3DHandle else { return }
             dotRows += 1
             XCTAssertTrue(inputs.scene3DSelected, "a dot only on a selected figure, at \(self.signature(inputs))")
-            XCTAssertEqual(CanvasTouchOwner.owner(in: inputs), .scene3DJointDot, "at \(self.signature(inputs))")
-            XCTAssertEqual(CanvasTouchOwner.actors(in: inputs), [.scene3DJointDot], "at \(self.signature(inputs))")
+            XCTAssertEqual(CanvasTouchOwner.owner(in: inputs), .scene3DHandle, "at \(self.signature(inputs))")
+            XCTAssertEqual(CanvasTouchOwner.actors(in: inputs), [.scene3DHandle], "at \(self.signature(inputs))")
             var off = inputs
             off.chrome = .none
             if off.scene3DViewIsCapturing {

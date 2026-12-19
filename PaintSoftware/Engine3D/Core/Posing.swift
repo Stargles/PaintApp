@@ -84,6 +84,12 @@ nonisolated extension Engine3D {
             let grabbed: Vec3
             /// The last answer, so a limb keeps the bend side it went in on (§12 "IK pops").
             private(set) var pose: [JointAngles]
+            /// Where the finger last put `grabbed`: a move shorter than `continuousStep` from it continues the last
+            /// answer (`Rig.solve`'s `continuing`), a longer one is solved afresh.
+            private var lastTarget: Vec3
+            /// The longest move of the finger, in the placement's units (metres), that still continues the last
+            /// answer. The owner's Dec 7 drag moved at most 0.09 a step; a target set across the body is ~0.9.
+            static let continuousStep: Float = 0.25
 
             /// Nil when `joint` has no dot.
             init?(_ skeleton: Skeleton, placement: Placement, pose: [JointAngles], joint: Int,
@@ -116,6 +122,7 @@ nonisolated extension Engine3D {
                 } else {
                     grabbed = toWorld.transformPoint(model[joint].transformPoint(.zero))
                 }
+                lastTarget = grabbed
             }
 
             /// The finger has carried the grabbed point by `delta` since the drag began (the space the placement
@@ -123,6 +130,8 @@ nonisolated extension Engine3D {
             /// can be reached.
             mutating func moved(by delta: Vec3) -> (placement: Placement, pose: [JointAngles]) {
                 let target = grabbed + delta
+                let continuing = length(target - lastTarget) <= Self.continuousStep
+                lastTarget = target
                 if case .moveRoot = action {
                     let answer = rig.movingRoot(placement, to: placement.position + delta, pose: start, pins: pins)
                     pose = answer.pose
@@ -134,12 +143,12 @@ nonisolated extension Engine3D {
                 switch action {
                 case .limb(let role), .chain(let role):
                     guard let chain = rig.chain(role) else { return (placement, pose) }
-                    solved = rig.solve(chain, to: goal, from: pose)
+                    solved = rig.solve(chain, to: goal, from: pose, continuing: continuing)
                 case .swivel(let role):
                     guard let chain = rig.chain(role) else { return (placement, pose) }
                     solved = rig.swivel(chain, toward: goal, from: pose)
                 case .aim(let chain):
-                    solved = rig.solve(chain, to: goal, from: pose)
+                    solved = rig.solve(chain, to: goal, from: pose, continuing: continuing)
                 case .moveRoot:
                     solved = pose
                 }

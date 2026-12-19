@@ -614,8 +614,9 @@ struct CanvasView: UIViewRepresentable {
         private var liveGuidePoints: [CGPoint] = []
         weak var selectionOverlay: SelectionOverlayView?
         weak var scene3DTouch: Scene3DTouchView?
-        /// The 3D navigation's start: the pair's centroid (host points) and pinch scale when it began or was rebased.
-        private var scene3DNavigationBase: (centroid: CGPoint, scale: CGFloat)?
+        /// The 3D navigation's start: the pair's centroid (canvas points), pinch scale and turn when it began or was
+        /// rebased.
+        private var scene3DNavigationBase: (centroid: CGPoint, scale: CGFloat, turn: CGFloat)?
         weak var floatingOverlay: FloatingPieceOverlayView?
         /// KEYFRAMES.md §7 stage 10's live trail — see `makeTimingInkView` and `updateTimingInk`.
         weak var timingInkView: UIImageView?
@@ -1506,7 +1507,8 @@ struct CanvasView: UIViewRepresentable {
                 + " s3tap:\(scene3DTouch?.isUserInteractionEnabled == true ? 1 : 0),\(canvasManager.scene3DTapTrail.taps),\(canvasManager.scene3DTapTrail.last)"
                 // **The joint dots as drawn** (FIGURE_3D.md §5.3, A3): `joint@x:y` in window points, `;`-separated
                 // — the drawn place a UI test reads to say a hand moved and a pinned foot stayed — or `none`.
-                + " s3dots:\(scene3DDotsField())"
+                + " s3dots:\(scene3DDotsField()) s3giz:\(scene3DGizmoField())"
+                + " s3view:\(scene3DViewField())"
                 // **What the render server holds for this window** — `-uiTestContentsCensus` only.
                 + (LayerContentsCensus.shared.map { " " + $0.field } ?? "")
                 // **What the undo stack retains** — bytes its steps hold and how many steps, with the census.
@@ -1532,6 +1534,26 @@ struct CanvasView: UIViewRepresentable {
                 let p = view.convert(dot.point, to: nil)
                 return String(format: "%@@%.1f:%.1f", dot.joint, p.x, p.y)
             }.joined(separator: ";")
+        }
+
+        /// `s3giz:<handle>@<x>:<y>;…` — a point a press takes each drawn handle at, in screen points (the gizmo in Move
+        /// and Rotate, a tapped joint's rings in Pose; FIGURE_3D.md §5.8), or `none`.
+        private func scene3DGizmoField() -> String {
+            guard let view = scene3DTouch, let basis = view.shown.handles else { return "none" }
+            let unit = view.canvasPerScreenPoint
+            let points = basis.handles.compactMap { handle in
+                Scene3DGizmo.grabPoint(handle, in: basis, unit: unit).map { (handle, view.convert($0, to: nil)) }
+            }
+            guard !points.isEmpty else { return "none" }
+            return points.map { String(format: "%@@%.1f:%.1f", $0.0.rawValue, $0.1.x, $0.1.y) }.joined(separator: ";")
+        }
+
+        /// `s3view:<yaw>,<pitch>,<roll>,<lens>,<distance>,<p|o>` — the free view the fingers and the left rail move
+        /// (owner, Dec 7: the CAD orbit, the roll, the dolly zoom, ∞ and the cardinal views), or `-` with no session.
+        private func scene3DViewField() -> String {
+            guard let view = canvasManager.scene3DSession?.editor.freeView else { return "-" }
+            return String(format: "%.1f,%.1f,%.1f,%.1f,%.3f,", view.yaw, view.pitch, view.roll, view.lens, view.distance)
+                + (view.projection == .orthographic ? "o" : "p")
         }
 
         private func scene3DField() -> String {
@@ -4396,7 +4418,7 @@ struct CanvasView: UIViewRepresentable {
             if textTransformOverlay?.claimsTouch(at: point) == true { return .textHandle }
             if textOverlay?.claimsTouch(at: point) == true { return .textBoxOrBand }
             if puppetOverlay?.claimsTouch(at: point) == true { return .puppetPinOrPiece }
-            if scene3DTouch?.claimsTouch(at: point) == true { return .jointDot }
+            if scene3DTouch?.claimsTouch(at: point) == true { return .scene3DHandle }
             if transformOverlay?.claimsTouch(at: point) == true { return .transformBoxOrHandle }
             if shapeOverlay?.claimsTouch(at: point) == true { return .shapeHandleOrOutline }
             return .none
@@ -4423,13 +4445,11 @@ struct CanvasView: UIViewRepresentable {
             view.onOrbitBegan = { [weak self] in self?.canvasManager.beginScene3DOrbit() }
             view.onOrbit = { [weak self] travel in self?.canvasManager.orbitScene3D(by: travel) }
             view.onOrbitEnded = { [weak self] in self?.canvasManager.endScene3DOrbit() }
-            view.dotAt = { [weak self] point, reach in self?.canvasManager.scene3DDot(at: point, reach: reach) }
-            view.onDotTapped = { [weak self] joint in self?.canvasManager.selectScene3DJoint(joint) }
-            view.onPoseBegan = { [weak self] joint, point in
-                self?.canvasManager.beginScene3DPoseDrag(joint: joint, at: point)
-            }
-            view.onPoseMoved = { [weak self] point in self?.canvasManager.moveScene3DPoseDrag(to: point) }
-            view.onPoseEnded = { [weak self] in self?.canvasManager.endScene3DPoseDrag() }
+            view.grabAt = { [weak self] point, unit in self?.canvasManager.scene3DGrab(at: point, unit: unit) }
+            view.onGrabTapped = { [weak self] grab in self?.canvasManager.scene3DGrabTapped(grab) }
+            view.onGrabBegan = { [weak self] grab, point in self?.canvasManager.beginScene3DGrab(grab, at: point) }
+            view.onGrabMoved = { [weak self] point in self?.canvasManager.moveScene3DGrab(to: point) }
+            view.onGrabEnded = { [weak self] in self?.canvasManager.endScene3DGrab() }
         }
 
         /// The 3D view takes one-finger touches exactly while `scene3DViewIsCapturing`, over every layer host.
@@ -4453,9 +4473,10 @@ struct CanvasView: UIViewRepresentable {
             for (id, host) in layerHosts where id != shown?.layerID && host.showsScene3DLive { host.endScene3DLive() }
             if let shown, let host = layerHosts[shown.layerID] { host.showScene3DLive(shown) }
             let session = canvasManager.scene3DSession
-            scene3DTouch?.showDots(session == nil ? [] : shown?.dots ?? [], selected: session?.editor.joint,
-                                   pinned: canvasManager.scene3DPinnedJoints)
-            // The label's `s3dots:` follows the dots once no gesture holds them — never per frame of a drag.
+            scene3DTouch?.showChrome(dots: session == nil ? [] : shown?.dots ?? [], selected: session?.editor.joint,
+                                     pinned: canvasManager.scene3DPinnedJoints,
+                                     handles: session == nil ? nil : shown?.handles)
+            // The label's `s3dots:` and `s3giz:` follow the chrome once no gesture holds it — never per frame of a drag.
             if canvasManager.liveEdit == nil { publishCanvasState() }
         }
 
@@ -5741,23 +5762,24 @@ struct CanvasView: UIViewRepresentable {
             case .strokeRevoked(_, let reason):
                 for host in layerHosts.values { host.strokeView.strokeRecognizer.giveUp(reason) }
             case .navigationBegan(let centroid) where canvasTouches?.core.navigationTarget == .scene3DView:
-                scene3DNavigationBase = (centroid, 1)
+                guard let point = scene3DCanvasPoint(centroid) else { return }
+                scene3DNavigationBase = (point, 1, 0)
                 canvasManager.beginScene3DNavigation()
             case .navigationRebased(let centroid) where canvasTouches?.core.navigationTarget == .scene3DView:
-                // A finger joined or left: measured afresh from here, at the pinch's scale so far.
-                let scale = scene3DNavigationBase?.scale ?? 1
-                scene3DNavigationBase = (centroid, scale)
-                canvasManager.rebaseScene3DNavigation(scale: scale)
-            case .navigationMoved(let centroid, let scale, _) where canvasTouches?.core.navigationTarget == .scene3DView:
-                guard let base = scene3DNavigationBase else { return }
-                // Host points to canvas points: the canvas itself does not move while a figure is selected.
-                let k = 1 / max(canvasContentScale, 0.0001)
-                // The pair moved the free view: answered, as a canvas pan is (`canvasTouchReading`'s `writes`).
-                if canvasManager.navigateScene3D(pan: CGVector(dx: (centroid.x - base.centroid.x) * k,
-                                                               dy: (centroid.y - base.centroid.y) * k), scale: scale) {
+                // A finger joined or left: measured afresh from here, at the pinch and turn so far.
+                guard let point = scene3DCanvasPoint(centroid) else { return }
+                let base = scene3DNavigationBase
+                scene3DNavigationBase = (point, base?.scale ?? 1, base?.turn ?? 0)
+                canvasManager.rebaseScene3DNavigation(scale: base?.scale ?? 1, turn: (base?.turn ?? 0) * scene3DTurnSign)
+            case .navigationMoved(let centroid, let scale, let turn) where canvasTouches?.core.navigationTarget == .scene3DView:
+                guard let base = scene3DNavigationBase, let point = scene3DCanvasPoint(centroid) else { return }
+                // The canvas itself does not move while a figure is selected: its points are the 3D view's. A
+                // mirrored canvas turns the other way round in its own points.
+                if canvasManager.navigateScene3D(pan: CGVector(dx: point.x - base.centroid.x, dy: point.y - base.centroid.y),
+                                              scale: scale, turn: turn * scene3DTurnSign, around: base.centroid) {
                     navigationWrites += 1
                 }
-                scene3DNavigationBase = (base.centroid, scale)
+                scene3DNavigationBase = (base.centroid, scale, turn)
             case .navigationEnded where canvasTouches?.core.navigationTarget == .scene3DView:
                 scene3DNavigationBase = nil
                 canvasManager.endScene3DNavigation()
@@ -5786,6 +5808,19 @@ struct CanvasView: UIViewRepresentable {
         }
 
         var isTwoFingers: Bool { canvasTouches?.core.hadPair ?? false }
+
+        /// A point of `canvasTouches`' space (the host) in canvas points.
+        private func scene3DCanvasPoint(_ hostPoint: CGPoint) -> CGPoint? {
+            guard let host = hostView, let container = containerView else { return nil }
+            return container.convert(hostPoint, from: host)
+        }
+
+        /// −1 when the canvas is shown mirrored, so a turn on the glass is the other way round in canvas points.
+        private var scene3DTurnSign: CGFloat {
+            guard let o = scene3DCanvasPoint(.zero), let x = scene3DCanvasPoint(CGPoint(x: 1, y: 0)),
+                  let y = scene3DCanvasPoint(CGPoint(x: 0, y: 1)) else { return 1 }
+            return (x.x - o.x) * (y.y - o.y) - (x.y - o.y) * (y.x - o.x) < 0 ? -1 : 1
+        }
 
         /// The tap away from the Move box is one finger's.
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

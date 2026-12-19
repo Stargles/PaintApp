@@ -3,24 +3,44 @@ import Foundation
 
 // MARK: - The free view's gestures
 
-/// **How fingers move the free view** (FIGURE_3D.md §5.4, Q4): one finger orbits as a turntable, two fingers pan,
-/// pinch dollies. Pure numbers on an `Engine3D.Camera`, so a logic test reaches every rule. The shot camera is the
-/// document's and never moves here; only Camera to View copies a free view into it.
+/// **How fingers move the free view** (FIGURE_3D.md §5.4, Q4; owner Dec 7): one finger orbits as CAD programs do,
+/// two fingers pan, pinch dollies and turn rolls. Pure numbers on an `Engine3D.Camera`, so a logic test reaches every
+/// rule. The shot camera is the document's and never moves here; only Camera to View copies a free view into it.
 enum Scene3DFreeView {
     /// Degrees of turn per screen point a finger travels.
     static let degreesPerPoint: Float = 0.4
-    /// The tilt stops short of straight up and down, so the view never flips (§5.4).
-    static let pitchLimit: Float = 85
     /// How near and how far a pinch may take the view, as multiples of the shot's distance.
     static let dollyRange: ClosedRange<Float> = 0.1 ... 20
 
-    /// Turntable: left–right turns about the world's up, up–down tilts. `screen` is the finger's travel in screen
-    /// points, y down; dragging right swings the figure's front to the right, dragging down tilts it toward you.
+    /// **The CAD orbit** (owner, Dec 7: *"viewport-based rotation"*, not a gimbal about the world's up): the view
+    /// turns about the pivot on the **screen's** axes — a left–right drag about the screen's up, an up–down drag
+    /// about the screen's right — so the figure turns the way the finger pushes it from any angle, over the top
+    /// included (no tilt stop: nothing flips, the numbers are read nearest the last, `Camera.oriented`). `screen`
+    /// is the finger's travel in screen points, y down; dragging right swings the figure's front to the right,
+    /// dragging down tilts it toward you.
     static func orbited(_ view: Engine3D.Camera, by screen: CGVector) -> Engine3D.Camera {
-        var c = view
-        c.yaw -= Float(screen.dx) * degreesPerPoint
-        c.pitch = min(pitchLimit, max(-pitchLimit, c.pitch + Float(screen.dy) * degreesPerPoint))
-        return c
+        let turned = view.orientation
+            * Engine3D.Quat(axis: Engine3D.Vec3(0, 1, 0), degrees: -Float(screen.dx) * degreesPerPoint)
+            * Engine3D.Quat(axis: Engine3D.Vec3(1, 0, 0), degrees: -Float(screen.dy) * degreesPerPoint)
+        return view.oriented(turned)
+    }
+
+    /// **Two fingers** (Q4; owner Dec 7: *"two fingers also roll the camera, as they rotate the canvas"*), measured
+    /// from `base`, the view when the pair began or was rebased: the pair turned `turn` radians (clockwise on the
+    /// screen positive, as `CanvasTouchCore` reports it) about `centroid` (canvas points, where the pair was then),
+    /// moved `pan` canvas points and spread `scale`. The picture turns with the fingers about the point between
+    /// them, as the canvas does under Move Canvas: the view rolls about its line of sight, then slides so what was
+    /// under the fingers stays under them; then the pinch dollies.
+    static func navigated(_ base: Engine3D.Camera, pan: CGVector, scale: CGFloat, turn: CGFloat, around centroid: CGPoint,
+                          canvas: Engine3D.CanvasSize, shot: Engine3D.Camera) -> Engine3D.Camera {
+        var rolled = base
+        rolled.roll = base.roll + Float(turn) * 180 / .pi
+        // The canvas point under the fingers, turned with the picture about the frame's centre (the pivot's point).
+        let centre = CGPoint(x: CGFloat(canvas.width) / 2, y: CGFloat(canvas.height) / 2)
+        let (dx, dy) = (centroid.x - centre.x, centroid.y - centre.y)
+        let carried = CGPoint(x: centre.x + dx * cos(turn) - dy * sin(turn), y: centre.y + dx * sin(turn) + dy * cos(turn))
+        let slide = CGVector(dx: centroid.x + pan.dx - carried.x, dy: centroid.y + pan.dy - carried.y)
+        return dollied(panned(rolled, by: slide, canvasHeight: canvas.height), scale: scale, shot: shot)
     }
 
     /// World units one canvas point covers at the pivot: the frame's height at the pivot over the canvas's.
@@ -45,6 +65,84 @@ enum Scene3DFreeView {
         let range = (shot.distance * dollyRange.lowerBound) ... (shot.distance * dollyRange.upperBound)
         c.distance = min(range.upperBound, max(range.lowerBound, view.distance / Float(max(scale, 0.01))))
         return c
+    }
+
+    // MARK: The left rail (owner, Dec 7: a dolly-zoom control, infinite focal length, the six cardinal views)
+
+    /// The lenses the dolly-zoom control reaches, 35 mm-equivalent (§5.4).
+    static let lensRange: ClosedRange<Float> = 14 ... 200
+    /// Screen points of travel that change the lens by a factor of e: the whole range in about 265 pt.
+    static let dollyPointsPerE: Float = 100
+
+    /// **The dolly zoom** (owner, Dec 7: *"hold it and move the finger up/down to change focal length and camera
+    /// distance together"*): the finger `dy` screen points down from where it went down (negative is up) on `base`,
+    /// the view then. Up lengthens the lens and down widens it, the distance moving with it so the subject keeps its
+    /// size (`Camera.withLens`); within `lensRange`.
+    static func dollyZoomed(_ base: Engine3D.Camera, by dy: CGFloat) -> Engine3D.Camera {
+        let lens = base.lens * exp(-Float(dy) / dollyPointsPerE)
+        return base.withLens(min(lensRange.upperBound, max(lensRange.lowerBound, lens)))
+    }
+
+    /// The six cardinal views (owner, Dec 7: *"as in Blender"*), in the world's axes: the figure stands on +Y and
+    /// faces +Z, so Front looks at its face.
+    enum Cardinal: String, CaseIterable {
+        case front, back, left, right, top, bottom
+
+        /// The camera's yaw and pitch for this view (roll 0).
+        var angles: (yaw: Float, pitch: Float) {
+            switch self {
+            case .front: return (0, 0)
+            case .back: return (180, 0)
+            case .right: return (90, 0)
+            case .left: return (-90, 0)
+            case .top: return (0, 90)
+            case .bottom: return (0, -90)
+            }
+        }
+    }
+
+    /// `view` turned to look from `side` at its pivot, its distance, lens and projection kept.
+    static func looking(_ view: Engine3D.Camera, from side: Cardinal) -> Engine3D.Camera {
+        var c = view
+        (c.yaw, c.pitch, c.roll) = (side.angles.yaw, side.angles.pitch, 0)
+        return c
+    }
+
+    /// **Infinite focal length** (owner, Dec 7): `view` orthographic, or back to perspective — the subject's size at
+    /// the pivot kept either way (`Camera`'s orthographic height is the perspective one's at the pivot).
+    static func togglingOrthographic(_ view: Engine3D.Camera) -> Engine3D.Camera {
+        var c = view
+        c.projection = view.projection == .orthographic ? .perspective : .orthographic
+        return c
+    }
+
+    /// **The camera gizmo** (owner, Dec 7: *"a square-based pyramid, as in Blender"*): where the shot's camera is and
+    /// which way it looks, seen from `view`, as line segments in canvas points — the eye, the four edges to a base the
+    /// shape of the frame (its field of view, a tenth of the way to the pivot), and a triangle on the base's top edge
+    /// for the camera's up. An orthographic shot is a box (its sides do not meet). A segment with an end behind the
+    /// free view is left out.
+    static func cameraGizmo(_ shot: Engine3D.Camera, in view: Engine3D.Camera,
+                            canvas: Engine3D.CanvasSize) -> [(CGPoint, CGPoint)] {
+        let depth = shot.distance / 10
+        let halfH = shot.halfHeightPerDistance * depth, halfW = halfH * canvas.width / max(canvas.height, 1)
+        let world = shot.worldMatrix
+        let ortho = shot.projection == .orthographic
+        let base = [(-halfW, halfH), (halfW, halfH), (halfW, -halfH), (-halfW, -halfH)].map { Engine3D.Vec3($0.0, $0.1, -depth) }
+        let near = ortho ? base.map { Engine3D.Vec3($0.x, $0.y, 0) } : Array(repeating: Engine3D.Vec3(0, 0, 0), count: 4)
+        var edges: [(Engine3D.Vec3, Engine3D.Vec3)] = []
+        for i in 0..<4 {
+            edges.append((base[i], base[(i + 1) % 4]))
+            edges.append((near[i], base[i]))
+            if ortho { edges.append((near[i], near[(i + 1) % 4])) }
+        }
+        let up = [Engine3D.Vec3(-halfW / 2, halfH * 1.15, -depth), Engine3D.Vec3(halfW / 2, halfH * 1.15, -depth),
+                  Engine3D.Vec3(0, halfH * 1.7, -depth)]
+        edges += [(up[0], up[1]), (up[1], up[2]), (up[2], up[0])]
+        return edges.compactMap { a, b in
+            guard let p = view.project(world.transformPoint(a), canvas: canvas),
+                  let q = view.project(world.transformPoint(b), canvas: canvas) else { return nil }
+            return (CGPoint(x: CGFloat(p.point.x), y: CGFloat(p.point.y)), CGPoint(x: CGFloat(q.point.x), y: CGFloat(q.point.y)))
+        }
     }
 
     /// **The shot's frame as the free view sees it** (§5.4): the shot's view rectangle at its pivot's depth,
@@ -76,10 +174,14 @@ struct Scene3DEditor: Equatable {
     var figure: Engine3D.NodeID
     /// The free view (§5.4): the camera the fingers orbit, pan and dolly.
     var freeView: Engine3D.Camera
-    /// The joint whose dot was tapped (§5.3): the bar shows its sliders. Nil when none is.
+    /// The joint whose dot was tapped (§5.3): Pin and the hand's preset and curls act on it. Nil when none is.
     var joint: String?
     /// The pinned hands and feet (§5.3, Q6): held where they are in the world while a drag moves the rest.
     var pins: Set<Engine3D.RoleChain> = []
+    /// The Move tool's mode on the 3D layer (§5.8 item 2): the gizmo, or the dots and a joint's rings.
+    var mode: Scene3DMode = .moveRotate
+    /// The gizmo's or a joint ring's handle a drag holds (§5.8), nil between drags.
+    var handle: Scene3DGizmo.Handle?
 }
 
 /// **What the dock and the badge read** (published only when it changes, never per frame of an orbit).
@@ -87,9 +189,10 @@ struct Scene3DSelection: Equatable {
     var layerID: UUID
     /// The figure's name as the bar shows it ("Figure 1").
     var figureName: String
-    /// The free view is not the shot: the canvas shows "Looking around — not the shot" (§5.4).
+    /// The free view is not the shot (§5.4): Camera View and Camera to View are live, and the canvas draws the shot's
+    /// frame dashed. Greyed out on the shot (owner, Dec 7: the badge that said so is gone).
     var lookingAround: Bool
-    /// The tapped joint's sliders (§5.3), nil when no dot is selected.
+    /// The tapped joint (§5.3): its name, and the limb a Pin holds; nil when no dot is selected.
     var joint: Scene3DJointInfo? = nil
     /// The tapped joint is a pinned hand or foot.
     var pinned = false
@@ -97,13 +200,18 @@ struct Scene3DSelection: Equatable {
     var curls: [Float]? = nil
     /// The step the layer's curves are on (1, 2 or 3 — ones, twos, threes, §6), nil while the layer has none.
     var step: Int? = nil
+    /// The free view's lens in mm, or nil while it is orthographic (the left rail's caption; owner, Dec 7). Written
+    /// at a dolly zoom's lift, never per tick of it (the rail shows its own number while the finger is down).
+    var lens: Float? = nil
+    /// The Move tool's mode (§5.8 item 2), the bar's segmented control.
+    var mode: Scene3DMode = .moveRotate
 }
 
 /// **The six ways a session ends** (FIGURE_3D.md §4.1): each settles, leaves the image behind and returns the grant.
 enum Scene3DLeave: String, CaseIterable {
-    /// The bar's Done, or a tap on empty paper.
+    /// The bar's Done (a tap on the canvas never leaves: owner, Dec 7).
     case deselect
-    case selectPanelClosed
+    case moveClosed
     case otherLayer
     case drawingTool
     case play
@@ -117,8 +225,12 @@ struct Scene3DLivePicture {
     let image: CGImage
     let window: CGRect
     let shotFrame: [CGPoint]?
-    /// The selected figure's joint dots as this picture draws it (§5.3), in canvas points.
+    /// The shot's camera as a pyramid (`Scene3DFreeView.cameraGizmo`) while looking around; empty on the shot.
+    let cameraGizmo: [(CGPoint, CGPoint)]
+    /// The selected figure's joint dots as this picture draws it (§5.3), in canvas points — in Pose only.
     let dots: [Scene3DJointDot]
+    /// The gizmo (Move and Rotate) or the tapped joint's rings (Pose) as this picture draws them (§5.8).
+    let handles: Scene3DGizmo.Basis?
 }
 
 /// **One answer of the live lane** (§4.5): the picture, and the figure it drew in place of the document's while a
@@ -258,8 +370,8 @@ final class Scene3DSession {
     let grant: MemoryBudget.Grant
     /// The live renders: one at a time, the newest request wins (SCHEDULER rule 4).
     let lane: LatestWins
-    /// The free view when the gesture in hand began or was rebased, and the pinch scale then.
-    var gestureBase: (view: Engine3D.Camera, scale: CGFloat)?
+    /// The free view when the gesture in hand began or was rebased, and the pinch's scale and turn then.
+    var gestureBase: (view: Engine3D.Camera, scale: CGFloat, turn: CGFloat)?
     /// **The pose a gesture holds** (§5.3) — a dot drag or a slider — drawn in place of the document's figure until
     /// its lift writes it, once.
     var held: Scene3DHeldPose?
@@ -267,6 +379,10 @@ final class Scene3DSession {
     var solved: (drag: UUID, moves: Int, figure: Scene3DFigure)?
     /// The dots of the picture on screen (§5.3), for the touch that lands on one.
     var dots: [Scene3DJointDot] = []
+    /// The handles of the picture on screen (§5.8), for the touch that lands on one.
+    var handles: Scene3DGizmo.Basis?
+    /// The gizmo's or a joint ring's drag in hand (§5.8): what it began from, and the sweep so far.
+    var handleDrag: Scene3DHandleDrag?
 
     init(editor: Scene3DEditor, engine: Scene3DLiveEngine, grant: MemoryBudget.Grant) {
         self.layerID = editor.layerID

@@ -40,6 +40,22 @@ Dec 6:
 - **Later, with room left for it now:** import from Blender; assigning rigs to imported objects and posing them;
   imported objects as plain reference; shadows; a rotatable sun; added lights.
 
+Dec 7 evening, on the iPad (build d2adfd87; TODO 31's A5 block — his words, which bind):
+- **Orbit like CAD, not a gimbal:** *"viewport-based rotation"* — the drag turns the view about the screen's axes, not
+  about the world's z. **Two fingers also roll the camera**, *"as they rotate the canvas in Move Canvas"*.
+- **The arm is janky when moved backwards** (his recording `recording-20261207-202711`).
+- The *"Looking around, not the shot"* banner *"takes too much space"*: drop it and **grey out Camera View** when already
+  in the camera's view. **Drop the joint rotation sliders**; he wants *"a better UI for moving the nodes"*. **Tapping the
+  screen must not exit** the 3D session — *"Done does that"*.
+- A **dolly zoom control** in place of the left sliders: *"hold it and move the finger up/down to change focal length and
+  camera distance together"* (not a plain slider). Buttons below it: **infinite focal length** (orthographic) and the
+  **cardinal views** (front, back, left, right, top, bottom, as in Blender).
+- **Several 3D objects in one 3D layer**, so the 3D session hangs off the **Move tool**, with two modes: **Move and
+  Rotate** (the default; an on-object gizmo with axis arrows and rotation rings, as in his reference picture) and
+  **Pose**. *"A Mirror button on the Move menu may help."*
+- **Show the camera:** a camera gizmo (a square-based pyramid, as in Blender) where the shot's camera is, while looking
+  around.
+
 Standing rules that shape every section below:
 - No regressions, measured where the artist works (AGENTS.md bar 7).
 - Real time (SCHEDULER.md): main never waits and never does canvas-sized work, a touch outranks everything, and the
@@ -181,6 +197,50 @@ Nothing 3D exists: no mesh, no 3D math, no depth buffer, no `simd` quaternion us
     channels on the other primed frames. The curves crop with the bar like a transform layer's; deleting a figure
     drops its curves. In the graph band a channel is `3d-<group>.<channel id>`, grouped Camera and Sun, then per
     figure Body, each arm, each leg, each hand, from the joints' roles.
+
+22. **A limb that reaches a limit slides along it and never flips** (owner Dec 7, the arm jank). The two-bone IK's
+    first joint takes the least turn from where it is; when that leaves its box, the swivel about the shoulder–hand
+    line walks from it one degree at a time each way **only while the box is left by less**, so the limb comes to the
+    nearest legal swivel *joined to where it is*. Where none is joined, it stops at the limit and the hand falls short
+    of the finger — it does not jump to a legal swivel on the far side. **Root cause, from his recording:** the left
+    hand dragged up and back took the shoulder to its −50° Bend limit; the old search took the legal swivel nearest
+    the least turn *from scratch*, which flipped to the far side between two moves of the finger — the elbow swung
+    46 cm (replayed exactly: his stored end angles, Side 49.5° and Twist 89.5°, are that flipped arm).
+    `Engine3DPosingLogicTests.testTheOwnersArmDraggedBackwardsNeverFlips` replays his drag. **The walk is for a drag's
+    next short step only** (`Rig.solve`'s `continuing`, which `Posing.Drag` passes while the finger moved under
+    `continuousStep`, 0.25 m, since its last move — his drag stepped at most 0.09 m): a fresh solve, or a finger that
+    jumped (a target set across the body, ~0.9 m), takes the nearest legal swivel wherever it is, so every target a
+    legal pose reaches is still reached (the gate caught the walk alone missing 3–9 in 150).
+23. **The orbit is CAD's** (owner Dec 7): the free view turns about the pivot on the **screen's** axes — across about
+    the screen's up, down about the screen's right — with no tilt stop; the camera's numbers are read back from the
+    turn nearest the last ones (`Camera.oriented`), so they change smoothly over the top. Two fingers turning **roll**
+    the free view about the point between them, as Move Canvas turns the canvas (`Scene3DFreeView.navigated`).
+24. **Only Done leaves** (owner Dec 7) among the canvas's own touches: a tap on the paper lets a tapped joint go and
+    nothing else. The other leave triggers (another layer, a drawing tool, Play, the Select panel closed, the app in
+    the background) stay. **No badge**: on the shot, Camera View and Camera to View are greyed out; looking around
+    they light and the shot's frame is drawn dashed. **No joint sliders**: a tapped dot names its joint on the bar (Pin
+    and the hand presets act on it); the curl sliders stay (they are a hand's shape, not a joint's rotation).
+
+25. **The left rail is the camera's** while a 3D object is selected (owner Dec 7): in place of the size and opacity
+    sliders, the **dolly-zoom control** — held and moved up or down, the free view's focal length and distance change
+    together so the subject keeps its size (up a longer lens, down a wider one, 14–200 mm, a factor of e per 100 pt;
+    `Scene3DFreeView.dollyZoomed`, `Camera.withLens`) — then **∞** (orthographic, a toggle; the dolly is greyed while
+    on) and the **six cardinal views** in the world's axes (the figure stands on +Y facing +Z: Front looks at its face).
+    Like the orbit, each moves the **free view** only (Q3's answer: looking around never edits the shot; Camera to View
+    keeps it). The lens reaches the bar only at the lift, so a tick of the dolly costs no editor-wide SwiftUI pass —
+    the rail shows its own number while the finger is down.
+26. **The camera gizmo** (owner Dec 7): while looking around, the shot's camera is drawn where it is as a pyramid —
+    its eye, a base the frame's shape a tenth of the way to the pivot (so its spread is the lens's field), and a
+    triangle on the base's top edge for the camera's up, as Blender draws one; an orthographic shot is a box. Canvas
+    chrome in orange beside the dashed frame, worked out on the `3D view` lane with the picture and landed with it.
+
+27. **A 3D layer is a layer type; its objects are added from inside it** (owner, Dec 7: *"instead of 3d figure (new
+    layer) in the add menu, lets have a 3D layer in the add layer type, and those only show up in the add menu
+    there."*). The Add menu's "3D Figure (new layer)" row goes; **"3D Layer"** joins the new-layer types and makes an
+    empty 3D layer (no figure, the default shot); the 3D objects (Figure, and Hand when H3 lands) appear in the Add
+    menu **only while a 3D layer is the active layer**, and each adds into that layer, one undo step. A package with a
+    figure layer opens unchanged (the format already holds a figure list; an empty list is new, and draws nothing).
+    Built in A5c (§5.8).
 
 ## 3. The engine
 
@@ -469,15 +529,15 @@ parts' bounding capsules — closed form, no GPU read-back (INFERRED: < 0.1 ms f
 
 - **Two cameras, as in Blender** (recommended reading of the owner's two buttons; Q3). The **shot camera** is part
   of the document: what the layer draws, keyable. The **free view** is where the fingers look from while the figure
-  is selected. Orbiting and panning move the free view only, and while they differ the canvas shows a badge
-  ("Looking around — not the shot") and the shot's frame as a dashed rectangle projected into the view.
+  is selected. Orbiting and panning move the free view only, and while they differ the canvas draws the shot's frame
+  as a dashed rectangle projected into the view (the badge that also said so is gone: owner, Dec 7).
   - **Camera View** snaps the free view back to the shot camera.
   - **Camera to View** makes the shot camera what the free view is — an edit to the document, one undo step, keyed
     per §6 if the camera is animated.
   - On **Done** (or deselecting), the layer shows the shot again.
-- **Gestures on a selected figure** (Q4): one finger orbits (turntable: left–right turns about the world's up,
-  up–down tilts, the tilt stopping short of straight up and down so the view never flips); two fingers pan; pinch
-  moves the free view closer or farther (dolly). The canvas's own pan and zoom come back when the figure is put
+- **Gestures on a selected figure** (Q4; owner Dec 7, §2 ruling 23): one finger orbits as CAD does (about the screen's
+  axes, over the top with no stop — the turntable it replaced is gone); two fingers pan, turn (roll) and pinch (moves
+  the free view closer or farther). The canvas's own pan and zoom come back when the figure is put
   down.
 - **Lens** — a slider on the bar, 35 mm-equivalent, 14–200 mm, default 50 mm (a wide lens gives the foreshortening
   artists reach for in action poses). Changing it keeps the figure the same size on screen by moving the camera
@@ -520,7 +580,7 @@ raster layer when the artist wants the pixels.
   (`selectionOverlayIsCapturing` gains a clause), and the dock shows **the 3D bar** in the Select panel's place —
   the `editObjectTabs` hand-off, without the loop. Tapping the layer's row while the Select panel is closed does not
   select a figure: one door, the owner's.
-- **One finger** — a new `CanvasTouchOwner.scene3DView`, with `CanvasTouchChrome.jointDot` beside
+- **One finger** — a new `CanvasTouchOwner.scene3DView`, with `CanvasTouchChrome.scene3DHandle` (a dot, a ring or the gizmo, §5.8) beside
   `puppetPinOrPiece`: a touch on a dot poses, anywhere else orbits (Q5). `CanvasTouchOwnerLogicTests`' enumeration
   gains the new inputs' rows (a 3D object selected × every tool, panel and float).
 - **Two fingers** — the one real change: `CanvasTouchCore` gains a **navigation target**, the canvas's view or the
@@ -572,6 +632,59 @@ A selected figure, looking around (free view ≠ shot), left hand pinned, right 
 
 The bar must lay out at the owner's 1080×810 pt landscape (`BottomDock.minimumWidth` 360 is the floor; the Select
 panel already lives at this width).
+
+### 5.8 Several objects, and the Move tool's two modes (A5c, owner Dec 7) — the design
+
+The owner's words are §0's Dec 7 block. What the code already has, and so what A5c does **not** need:
+- **The saved format already holds several objects.** `Scene3DLayer.figures` is an array (Q10's answer, A1), each
+  with its own `placement` (position, yaw, pitch, roll, scale) and pose; the picture, the identity, the tracks
+  (`fig<n>.<joint>.<axis>`) and the graph band's groups are all per figure already. Moving, rotating, mirroring and
+  posing write existing fields. **So A5c changes no stored property and needs no one-shot repair** — the brief's
+  "migration" premise does not hold while the only kind of object is a figure. The day a second kind lands (H3's hand,
+  an imported model) `figures` becomes `objects: [Scene3DObject]` with a kind, and *that* merge ships the repair
+  (AGENTS.md: rewrite Projects, Backups and Trash at launch; the decoder knows only the new format).
+- **Adding a second object** is ruling 27 (the Add-menu ask): Figure in the Add menu while a 3D layer is active
+  appends one more figure to its `figures` (`fig2`, standing beside the others, the shot unchanged), one undo step;
+  "3D Layer" in the new-layer types makes an empty one. An empty 3D layer (no figure yet) must draw nothing, record,
+  save and open; the session on it has no object selected until one is added.
+
+What A5c builds:
+1. **The door is the Move tool** (owner: *"the 3D session hangs off the Move tool"*). The Move panel opened on a 3D
+   layer wakes the session at once, with the last-selected object (the first, on a new layer) selected; the Select
+   panel's tap-to-select and its 3D bar go (one door). A tap on another object selects it; a tap on empty paper does
+   nothing (ruling 24). Closing the Move panel is the leave trigger the Select panel's closing was.
+2. **Two modes on the 3D bar, Move and Rotate (the default) and Pose** — a segmented control. The orbit, roll, pan,
+   pinch, the rail and the camera buttons work the same in both.
+3. **Move and Rotate — the gizmo** (his reference picture's on-object handles): at the selected object's root joint
+   (a figure's hips: at the feet the bar's card covered it on his 1080 × 810, and the hips are what a ring turns about), drawn
+   as canvas chrome a fixed size on screen and landed with the picture (rule 10) like the dots: three **axis arrows**
+   (X red, Y green, Z blue, in the world's axes, as Blender's default), three **rotation rings** about the same axes,
+   and a **centre handle**. Dragging an arrow moves the object along its axis by the finger's travel projected on the
+   arrow's screen direction (the plane-through-the-point mapping `dragged` uses, constrained to the line); a ring turns
+   it about its axis by the angle the finger sweeps round the ring's centre on screen; the centre handle moves it in
+   the plane facing the view. Each drag is one held gesture and one undo step (*move 3D object*), keyed per §6 when
+   animated (`placement` numbers are channels already). The rotation is composed as a quaternion and read back as
+   yaw, pitch, roll nearest the last (`Camera.oriented`'s reading, shared). A one-finger drag that starts off every
+   handle orbits, as now. Picking a handle is the dots' reach (22 pt) against the handles' projected shapes.
+4. **Pose — today's dots, and rings in place of the sliders** (*"a better UI for moving the nodes"*): every dot drags
+   by IK as now (ruling 22's sliding included); a tapped joint shows **three rings** — Bend, Side, Twist, only its free
+   axes, each about that axis of the joint's own frame — and a ring's drag turns that angle directly (FK, clamped to its
+   box: `Rig.setting`), so the twist a drag cannot express has a handle again. One undo step per drag.
+5. **Mirror** on the bar (*"a Mirror button on the Move menu may help"*): see Q15 (built as its recommendation).
+
+**Built (A5c part 2)**: `Models/Scene3DGizmo.swift` — `Scene3DMode`, `Scene3DGrab`, `Scene3DGizmo` (the `Basis` the
+lane lands with the picture: anchor, canvas origin, each handle's axis in view space; `shapes`/`handle(at:)`/`grabPoint`
+on main; the drags `moved` (the arrow's line nearest the finger's ray), `slid`, `swept`/`turn`/`turned` (about the
+anchor, read back by `Quat.yawPitchRoll(nearest:)`, now shared with `Camera.oriented`), a joint ring through
+`Rig.setting`), `Scene3DFigure.mirroredPose`/`mirrored(across:)`; `CanvasManager+Scene3DGizmo.swift` (the mode, the
+grab dispatch, `Scene3DHandleDrag` held as a figure, *move 3D object* / *pose figure* at the lift, Mirror);
+`Scene3DTouchView` draws and grabs any handle (`grabAt`), `CanvasTouchChrome.scene3DHandle` → owner `.scene3DHandle`
+(was `jointDot`/`scene3DJointDot`); the bar's Move & Rotate | Pose control and Mirror (Pose's presets, Pin and the joint
+name show in Pose only); `canvas.host`'s label carries `s3giz:`.
+6. Tests the brief names: cold-start XCUITests for the mode switch and a gizmo drag; `SceneRecordingLogicTests` must
+   still hold every stored property (none is added) and gains the editor's new state (mode, selected object, the
+   handle in hand); `CanvasTouchOwnerLogicTests` gains the gizmo's chrome rows; no main span over 4 ms during a gizmo
+   or ring drag (Release, simulator).
 
 ## 6. Animation
 
@@ -734,7 +847,8 @@ Steps: E = engine, C = content, A = app, H = hand.
 | **A3** | Posing: joint dots, drag (IK) with pins, joint sliders (FK), pose presets, Reset Pose; one undo step per drag | fast tier; cold-start XCUITest (drag a hand dot 200 pt: the hand moved on screen and the shoulder did not; pin a foot and drag the hips: the foot stayed; one undo); `CanvasTouchOwnerLogicTests` dot rows; playcheck; timed sweep | ~1,000; Opus medium | **built on `tmp/dec7-a3`**: `Engine3D/Core/Posing.swift` (what each dot's drag does — `Posing.action` — and `Posing.Drag`, the drag solved from where it began with its pins re-solved after), `Models/Scene3DPosing.swift` (the figure's pose as angles, sliders clamped by `Rig.setting`, presets, curls, Reset), `CanvasManager+Scene3DPose.swift` (dots, pins, the drag as `HeldScene3D.Gesture.pose`, sliders, one *pose figure* step each), the lane solving and drawing each move and landing the dots with the picture, `CanvasTouchOwner.scene3DJointDot` (`.jointDot` chrome), the bar's Pose / Hands / Reset Pose / Pin row, the joint's sliders and the five curls; `canvas.host`'s label carries `s3dots:`. Rulings §2.14–17. Logic tests: `Engine3DPosingLogicTests` 7, `Scene3DPoseLogicTests` 8, `CanvasTouchOwnerLogicTests` +1 (7,280 rows, 561 reachable a pair); thirteen mutations, every new test red under one. Cold-start `Scene3DPoseUITests` green: a hand dot dragged 200 pt moves the hand and not the shoulder, a pinned foot stays while the hips go down, each Undo restores one drag; screenshot `~/PaintWork/dec7-a3-evidence/A3-posed-figure-1080x810.png`. Gate run (36 classes, one simlock run, 80→56 % idle): 333/333 executed = static, 332 green; the red, `Scene3DSessionUITests`, flakes the same way on base (0.0 after Done, 1 in 2 on both). **3 s pose drag on the iPad 9** (`Scene3DOrbitBench.testAThreeSecondPoseDrag`, both feet pinned, the right hand dragged at 120 Hz, `PAINTAPP_BENCH=1`, fresh process, MEASURED Dec 7): Release — main spans max 0.25 ms, move calls ≤ 0.18 ms, begin 1.68 ms, end 1.45 ms, ~114 pictures/s, 5 stale dropped, late answers 0, one undo step; Debug — max 0.60 ms, ~18 pictures/s, 266 stale dropped. **Not yet done:** `tools/playcheck.sh`, the timed sweep |
 | **A4** | Animation: `tracks` + the app's `ChannelSource`; `KeyframeControl.write` routing per channel; the `keyframeFrames(of:)` arm; crop to blocks; graph-band groups from roles; step; leaving Live renders every changed identity (§4.4) | fast tier: Add Keys → drag → only changed channels key; seeding on two primed frames; crop on shortening the bar; an in-between never leaves a limit box over a random sweep; a 24-frame animation on twos leaves 12 pictures; cold-start XCUITest (prime 1 and 12, pose at 12, scrub to 6 → in between, measured on screen); FrameBaker structural-stamp tests; playcheck; timed sweep | ~900; Opus medium | **built on `tmp/dec7-a4`**: `Scene3DLayer.tracks` / `.baselines` (keyed by `ChannelID.rawValue`, absolute frames) and `Models/Scene3DTracks.swift` (the app's `ChannelSource`; `resolved(atFrame:)` — the scene at a frame, curves evaluated and dropped, which is what a frame's request and the session read, so holds and twos name one picture; the layer's channel read/write by the engine's addresses; one step for the layer), `CanvasManager+Scene3DKeys.swift` (`writeScene3D`, the one funnel every Pose, preset and Camera to View edit goes through, routing each changed channel through `KeyframeControl.write`; `setScene3DStep`; crop to blocks; the graph band's rows and groups, `Scene3DChannelGroup`); `KeyframeState` carries the 3D curves (keyed frames, Add Keys' baselines, Clear Keys, undo); the bar's *On 1s / 2s / 3s*; the playhead re-renders the live picture. Rulings §2.18–21. Logic tests `Scene3DKeyLogicTests` 11 + `FrameBakerLogicTests` 1, every one red under one of eleven mutations. Cold-start `Scene3DAnimationUITests` green in 6 isolated runs, red once in the 4-clone gate (no figure after Add: BUGS.md's blank 3D layer) (prime 1 and 12, drag the head at 12: frame 1 holds, frame 6 lies between, measured off `s3dots:`; after Done the paper draws frames 1, 12, 4, 6, three of them distinct; screenshots at 1080×810). Gate run (60 classes incl. `SceneRecordingLogicTests`, 4 clones, 40 % idle): 767/767 executed = static, 759 green; the 8 reds re-run alone: 7 green, `SelectionAndMoveUITests.testMoveWithNoSelectionLiftsWholeLayerAndCommits` red alone and red 1 in 2 on origin/main (not A4). Scrub and play (`Scene3DOrbitBench.testScrubbingAndPlayingAnAnimatedFigure`, 48 frames on ones, every frame a new picture) **on the iPad 9, Release, fresh process (MEASURED Dec 7, `tools/ipad-test.sh`, the owner's app 1.0.43 (3477) before and after)**: scrubbing, 208 frames, every recipe mint ≤ 3.06 ms including the first, main spans max 1.93 ms, none over 4 ms; playing, 71 frames, mints ≤ 0.42 ms, spans max 0.42 ms; no scene posed on main. The first scrub's mint was 9.98 ms cold before the fix — probes split it into the walk's first use in the process (7.9 ms, which the editor's open composite pays, so the bench now mints that first), the picture table's lazy construction deleting the last launch's folder on main (2.2 ms; now a fresh folder per table, earlier ones swept off main: `Scene3DPictures.folder(in:)`) and the animated scene's types' first use (curves, request, numbers, the table's index; warmed off main in `warmRuntime`, `warmAnimatedMint`). Pins in `Scene3DLayerLogicTests`, each red under its mutation. **Not yet done:** playcheck, the timed sweep |
 | **H3** | Hand from a photo: `VisionHandPoseSource`, the Add menu row "3D Hand from Photo", the photo picker, the fit, placing the hand (Q12) | fast tier; Vision on two fixture photos in the logic tier (fitted angles within 15° of hand-measured ones); cold-start XCUITest with a fixture photo; playcheck | ~600; Sonnet high | **after A2 and H2** |
-| **A5** | Rasterize (if Q11 says so) | fast tier; one undo step; holds stay one cel; byte-equal to the picture table | ~400; Sonnet | **after A4** |
+| **A5** — the owner's Dec 7 asks (§0), three merges | **A5a** the fixes and cuts: the arm jank (§2 ruling 22), only Done leaves, no badge (Camera View greyed on the shot), no joint sliders, the CAD orbit and the two-finger roll (rulings 23–24). **A5b** the dolly-zoom control, orthographic and the six cardinal views, the camera gizmo. **A5c** several objects in one layer, the session on the Move tool with Move and Rotate (a gizmo) and Pose, Mirror, the saved format's one-shot repair | logic tests mutation-checked; a cold-start XCUITest per interaction; no main span over 4 ms during orbit, roll, gizmo or pose drags (simulator, Release); the Debug gate of the touched classes | ~2,500; Opus | **A5a built on `tmp/dec7-a5`**: `Rig.aim`'s swivel walks from the least turn only while the box is left by less (ruling 22; his drag replayed); `Scene3DFreeView.orbited` turns about the screen's axes and `Camera.oriented` reads the numbers back nearest the last; `Scene3DFreeView.navigated` rolls about the fingers (`CanvasTouchCore`'s turn, the centroid in canvas points); `scene3DTapped` never leaves; the badge, `setScene3DJointAngle`, `Scene3DFigure.setting` and the joint row are gone; the label carries `s3view:` (the free view). **A5b built**: the left rail (`Scene3DRail`: the dolly-zoom control, ∞, the six cardinal views), `Scene3DFreeView.dollyZoomed`/`looking(_:from:)`/`togglingOrthographic`/`cameraGizmo`, the gizmo drawn on the layer host. **Gate fixes**: the swivel walk only while a drag steps short (ruling 22); A4's step `Menu` is a `CanvasMenu`. |
+| **A7** | Convert to Drawings (Q11; was "Rasterize", the old A5) | fast tier; one undo step; holds stay one cel; byte-equal to the picture table | ~400; Sonnet | **after A5** |
 | **A6** | Gates: a `PlaycheckGateUITests` assertion (a 3D layer plays, a pose drag lands, one undo, the session released); the device bench when the iPad is already connected; PERFORMANCE.md entries | as stated | ~300; Sonnet low | last |
 
 About **11,000 lines** in all. **Seven steps can start today** without waiting for anything in the queue: E1, then
@@ -793,7 +907,39 @@ base.
 
 ## 13. Questions for the owner
 
-**Owner answers, Dec 6 (they bind):** Q3 (1) Done shows the shot as it was; Camera to View keeps a new angle. Q4 (1)
+**Open, Dec 7 (A5) — each built as recommended, so another answer is a small change in one place:**
+
+**Q15. What does Mirror do?** *(1 built in A5c part 2.)*
+1. *(recommended)* **Flip the selected figure's pose left to right** — the left arm takes the right arm's angles and
+   the other way round, the turn and the lean reversed — so a pose built on one side is the same pose facing the
+   other way. One Undo. In Move and Rotate it also mirrors where the figure stands and which way it faces (across the
+   middle of the shot).
+2. **Copy one side to the other** (left onto right) — for symmetric poses; the side you last touched is copied.
+3. **Mirror the whole object as a reflection** (a left hand becomes a right hand) — what a 2D flip does.
+
+**Q16. How do you move a joint without the sliders?** (Pose mode) *(1 built in A5c part 2.)*
+1. *(recommended)* **Drag its dot (the limb follows, as now), and tap a dot to get rings round that joint**: drag a ring
+   to bend, lean or twist it on its own — the twist a dot cannot give.
+2. **Drag its dot only** (no rings): twisting comes from presets.
+3. **A long press on a dot opens a small wheel** with the joint's three angles.
+
+**Q17. Where does the session start?** You asked for it on the Move tool.
+1. *(recommended)* **Move on a 3D layer selects its last-used object at once**; tap another to switch. The Select tool
+   then does nothing special on a 3D layer.
+2. **Move on a 3D layer waits for a tap** on an object, as Select does today.
+*(1 built in A5c part 1.)*
+
+**Q18. What does Move do on an empty 3D layer?** (A new "3D Layer" has no object until Add → Figure.)
+1. *(recommended, built)* **Nothing** — the Move icon does not light; Add → Figure is the way in, and the new figure
+   is the one Move then selects.
+2. **A notice** saying to add a figure from the Add menu.
+
+**Q14. Does the dolly zoom (and ∞, and the cardinal views) change the shot, or only the view you look through?**
+1. *(recommended, built)* **Only the view you look through**, like orbiting (your Q3 answer): Camera to View keeps it.
+   Nothing you try changes the picture until you say so.
+2. **The shot, when you are looking through it** (Camera View greyed out): one Undo each; looking around, the view.
+
+ Q3 (1) Done shows the shot as it was; Camera to View keeps a new angle. Q4 (1)
 two-finger drag pans and pinch moves the 3D view. Q5 (1) a drag from a joint dot poses, elsewhere orbits. Q6 (1) pins.
 Q7 (1) full fingers posed by preset plus a curl slider each. Q8 (1) four ready-made bodies. Q9 (1) keyframes per joint,
 like a Move. Q10 (1) one 3D layer holds several figures. Q11 (1) **Convert to Drawings** (AGENTS "Words"; was

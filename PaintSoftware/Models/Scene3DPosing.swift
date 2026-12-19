@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// **A figure's pose as numbers the bar and the dots edit** (FIGURE_3D.md §5.3, A3): the joint sliders (FK), the
-/// pose presets, the hands' presets and curls, and Reset Pose — each a pure function of a `Scene3DFigure`, so a
+/// **A figure's pose as numbers the bar and the dots edit** (FIGURE_3D.md §5.3, A3): the pose presets, the hands'
+/// presets and curls, and Reset Pose — each a pure function of a `Scene3DFigure`, so a
 /// logic test reaches every rule and the manager's one write per edit is one undo step. A drag's IK is the
 /// engine's (`Engine3D.Posing.Drag`), solved on the live lane; its answer comes back through `posing(_:)`.
 nonisolated extension Scene3DFigure {
@@ -22,14 +22,6 @@ nonisolated extension Scene3DFigure {
         figure.pose = [:]
         for (joint, value) in zip(skeleton.joints, angles) where value != .zero { figure.pose[joint.name] = value }
         return figure
-    }
-
-    /// **A joint slider** (§5.3's exact angles): `joint` set to `angles`, clamped to its box. Nil for a name the
-    /// skeleton does not have.
-    func setting(_ joint: String, to angles: Engine3D.JointAngles) -> Scene3DFigure? {
-        guard let index = skeleton.index(named: joint) else { return nil }
-        let rig = Engine3D.Rig(skeleton)
-        return posing(rig.setting(index, to: angles, in: poseAngles), placement: placement)
     }
 
     /// **A pose preset** (§5.3: stand, sit, walk, run, reach): every joint but the fingers takes the preset's angle
@@ -77,20 +69,11 @@ nonisolated extension Scene3DFigure {
     }
 }
 
-/// **A joint as the bar shows it** (§5.3's sliders): its name, the angles it moves freely with their ranges, the limb
-/// a pin on it holds (a hand or a foot) and, for a hand, its side (the curl sliders').
+/// **A tapped joint as the bar shows it** (§5.3): its name, the limb a pin on it holds (a hand or a foot) and, for a
+/// hand, its side (the curl sliders').
 struct Scene3DJointInfo: Equatable {
-    /// One slider: which angle, its range in degrees, and its value.
-    struct Axis: Equatable {
-        enum Name: String, CaseIterable { case bend = "Bend", side = "Side", twist = "Twist" }
-        let name: Name
-        let range: ClosedRange<Float>
-        let value: Float
-    }
-
     let joint: String
     let title: String
-    let axes: [Axis]
     /// The limb a pin on this joint holds; nil when it cannot be pinned.
     let limb: Engine3D.RoleChain?
     /// The hand this joint is the wrist of, when it is one.
@@ -100,19 +83,9 @@ struct Scene3DJointInfo: Equatable {
     init?(_ joint: String, of figure: Scene3DFigure) {
         let skeleton = figure.skeleton
         guard let index = skeleton.index(named: joint), Engine3D.Posing.dots(skeleton).contains(index) else { return nil }
-        let rig = Engine3D.Rig(skeleton), limits = skeleton.joints[index].limits
-        let angles = figure.pose[joint] ?? .zero
-        func axis(_ name: Axis.Name, _ limit: Engine3D.AxisLimit, _ value: Float) -> Axis? {
-            switch limit {
-            case .free: return Axis(name: name, range: -180 ... 180, value: value)
-            case .range(let lower, let upper):
-                return lower == upper ? nil : Axis(name: name, range: lower ... upper, value: value)
-            }
-        }
+        let rig = Engine3D.Rig(skeleton)
         self.joint = joint
         title = Self.title(joint)
-        axes = [axis(.bend, limits.bend, angles.bend), axis(.side, limits.side, angles.side),
-                axis(.twist, limits.twist, angles.twist)].compactMap { $0 }
         limb = Engine3D.Posing.pinnedLimb(at: index, in: rig)
         hand = Content3D.Side.allCases.first { Hand.wrist($0) == joint }
     }
@@ -150,7 +123,7 @@ struct Scene3DPoseDrag: Equatable {
 }
 
 /// **What the live lane draws in place of the document's figure** while a gesture holds one (§4.5): a dot drag the
-/// lane solves, or a figure main already holds (a slider or a curl under the finger — clamped numbers, no solve).
+/// lane solves, or a figure main already holds (a curl under the finger — clamped numbers, no solve).
 enum Scene3DHeldPose: Equatable {
     case drag(Scene3DPoseDrag)
     case figure(Scene3DFigure)

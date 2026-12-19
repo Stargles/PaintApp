@@ -79,6 +79,60 @@ final class Scene3DLayerLogicTests: XCTestCase {
         XCTAssertEqual(after.name, "3D 1")
     }
 
+    // MARK: - A 3D layer is a layer type; its objects are added from inside it (ruling 27)
+
+    /// **"3D Layer" makes an empty one, and Add → Figure fills it** (owner, Dec 7: *"lets have a 3D layer in the add
+    /// layer type, and those only show up in the add menu there"*): the empty layer draws nothing and round-trips; a
+    /// figure goes into the active 3D layer only, `fig1` at the origin where the shot looks, `fig2` beside it, each one
+    /// undo step, the shot unmoved; with no 3D layer active there is nowhere to add one.
+    ///
+    /// Mutation: `addingFigure` reusing `fig1` fails "two figures, two ids"; no spacing fails "beside, not inside".
+    func testA3DLayerStartsEmptyAndAddFigurePutsFiguresIntoIt() async throws {
+        let manager = CanvasManager()
+        manager.canvasSize = canvas
+        XCTAssertFalse(manager.addScene3DFigure(), "no 3D layer active: nowhere to add a figure")
+        XCTAssertTrue(manager.addScene3DLayer(standingFigure: false))
+        let index = try XCTUnwrap(manager.layers.firstIndex { $0.kind == .scene3D })
+        let id = manager.layers[index].id
+        let empty = try XCTUnwrap(manager.layers[index].layerScene3D)
+        XCTAssertEqual(empty.figures, [], "an empty 3D layer")
+        XCTAssertEqual(manager.activeScene3DLayerID, id)
+        let emptyImage = await renderOffMain(try content(manager, atFrame: 0))
+        let image = try XCTUnwrap(emptyImage, "an empty layer still draws")
+        let bytes = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(image.cgImage)))
+        XCTAssertFalse(stride(from: 3, to: bytes.count, by: 4).contains { bytes[$0] != 0 }, "…nothing")
+
+        let url = ProjectStore.createNewProjectURL(name: "Scene3DEmptyRoundTrip")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let saved = expectation(description: "saved")
+        ProjectStore.save(manager, to: url) { _ in saved.fulfill() }
+        await fulfillment(of: [saved], timeout: 30)
+        let opened = try XCTUnwrap(ProjectStore.load(from: url), "the saved document opens")
+        XCTAssertEqual(opened.layers.first { $0.kind == .scene3D }?.layerScene3D, empty, "the empty layer round-trips")
+
+        let steps = manager.history.undoStack.count
+        XCTAssertTrue(manager.addScene3DFigure())
+        XCTAssertTrue(manager.addScene3DFigure())
+        let two = try XCTUnwrap(manager.layers[index].layerScene3D)
+        XCTAssertEqual(two.figures.map(\.id.rawValue), ["fig1", "fig2"], "two figures, two ids")
+        XCTAssertEqual(two.figures[0].placement.position, .zero, "the first stands where the shot looks")
+        XCTAssertEqual(two.figures[1].placement.position.x, Scene3DLayer.figureSpacing, accuracy: 1e-6,
+                       "…the second beside it, not inside it")
+        XCTAssertEqual(two.camera, empty.camera, "the shot does not move")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 2, "one undo step each")
+        manager.undo()
+        XCTAssertEqual(manager.layers[index].layerScene3D?.figures.count, 1, "undo takes the last one away")
+        let drawnImage = await renderOffMain(try content(manager, atFrame: 0))
+        let drawn = try XCTUnwrap(drawnImage)
+        let pixels = try XCTUnwrap(CanvasFixture.rgbaBytes(try XCTUnwrap(drawn.cgImage)))
+        XCTAssertTrue(stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] > 200 }, "the figure is drawn")
+
+        XCTAssertTrue(manager.addLayer())
+        XCTAssertNil(manager.activeScene3DLayerID, "a raster layer active: the Add menu offers no figure")
+        XCTAssertFalse(manager.addScene3DFigure())
+        XCTAssertEqual(manager.layers.first { $0.id == id }?.layerScene3D?.figures.count, 1)
+    }
+
     /// **A new figure is the owner's look** (§13 Q1/Q2): the smooth body, Shaded, no toon and no outline until
     /// switched on, and each switch reaches the material the parts are drawn in.
     func testANewFigureIsSmoothAndShadedWithToonAndOutlineAsSwitches() {

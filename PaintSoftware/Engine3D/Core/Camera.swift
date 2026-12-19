@@ -58,6 +58,21 @@ nonisolated extension Engine3D {
 
         var viewMatrix: Mat4 { worldMatrix.inverse }
 
+        /// The camera's turn as one rotation (its frame in world space, before the orbit's distance).
+        var orientation: Quat { Quat.yawPitchRoll(yaw, -pitch, roll) }
+
+        /// **The camera turned to `q`** about its pivot, its distance kept: `q` read back as yaw, pitch and roll —
+        /// of the two readings every turn has (pitch within ±90°, or past it with yaw and roll half a turn round),
+        /// the one nearest this camera's numbers, each moved by whole turns next to its own. So a view orbited
+        /// over the top keeps numbers that change smoothly, and a keyed camera eases the short way.
+        func oriented(_ q: Quat) -> Camera {
+            // The camera's turn is `yawPitchRoll(yaw, -pitch, roll)`: its pitch is read with the sign turned.
+            let read = q.yawPitchRoll(nearest: (yaw, -pitch, roll))
+            var c = self
+            (c.yaw, c.pitch, c.roll) = (read.yaw, -read.pitch, read.roll)
+            return c
+        }
+
         /// The same framing of the pivot with another lens: the distance moves with the focal length so
         /// the subject keeps its size on screen (a dolly zoom, §5.4).
         func withLens(_ newLens: Float) -> Camera {

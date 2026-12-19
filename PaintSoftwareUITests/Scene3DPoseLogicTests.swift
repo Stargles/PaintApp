@@ -4,8 +4,8 @@ import UIKit
 /// **Posing a selected figure through the manager** — FIGURE_3D.md §10 A3: the joint dots land with the live
 /// picture; a dot's drag is held (the lane solves, main writes the finger's point), lands once at its lift — **one
 /// undo step per drag**, none for a drag that moved nothing — and one Undo restores the pose; pins hold through the
-/// manager's drag; a joint slider clamps to its box and is one step; pose and hand presets, the curl sliders and
-/// Reset Pose are one step each; leaving mid-drag lands what was drawn.
+/// manager's drag; pose and hand presets, the curl sliders and Reset Pose are one step each; leaving mid-drag lands
+/// what was drawn.
 ///
 /// The oracles are independent of the code: the document's figure before and after; the undo stack's count; where
 /// the dots of the next picture are, against where they were.
@@ -20,7 +20,6 @@ final class Scene3DPoseLogicTests: XCTestCase {
         manager.canvasSize = canvas
         XCTAssertTrue(manager.addScene3DLayer(), "PREMISE: a 3D layer is added")
         manager.scene3DBudget = MemoryBudget(totalBytes: 1 << 30)
-        manager.selectPanelChanged(isOpen: true)
         return manager
     }
 
@@ -38,10 +37,12 @@ final class Scene3DPoseLogicTests: XCTestCase {
     }
 
     private func select(_ manager: CanvasManager) throws -> Scene3DSession {
-        manager.scene3DTapped(at: centre)
+        if manager.scene3DSession == nil, !manager.scene3DWakeWanted { manager.toggleMove() }
         waitUntil("the session and its first picture") { manager.scene3DSession != nil && manager.scene3DShown != nil }
-        let session = try XCTUnwrap(manager.scene3DSession, "a tap on the figure selects it")
-        waitUntil("the lane is idle") { !session.lane.isBusy }
+        let session = try XCTUnwrap(manager.scene3DSession, "Move on a 3D layer selects its figure")
+        // The dots are Pose's (§5.8 item 2): Move and Rotate, the default, shows the gizmo.
+        manager.setScene3DMode(.pose)
+        waitUntil("Pose's dots, and the lane idle") { !session.dots.isEmpty && !session.lane.isBusy }
         return session
     }
 
@@ -176,36 +177,6 @@ final class Scene3DPoseLogicTests: XCTestCase {
         XCTAssertEqual(session.editor.pins, [], "a second tap lets it go")
     }
 
-    // MARK: - Sliders
-
-    /// **A joint slider sets its angle exactly, clamped to the box, and is one undo step** (§5.3's exact angles): the
-    /// elbow shows Bend and Twist (its Side is fixed); a Bend past its limit stops at 150°.
-    ///
-    /// Mutation: `setting(_:to:)` without the clamp fails "stops at the box".
-    func testAJointSliderClampsToItsBoxAndIsOneUndoStep() throws {
-        let manager = document()
-        _ = try select(manager)
-        let elbow = Mannequin.J.elbow(.right)
-        let before = try XCTUnwrap(figure(manager))
-        let steps = manager.history.undoStack.count
-        manager.selectScene3DJoint(elbow)
-        let info = try XCTUnwrap(manager.scene3DSelection?.joint)
-        XCTAssertEqual(info.title, "Right elbow")
-        XCTAssertEqual(info.axes.map(\.name), [.bend, .twist], "only its free angles")
-        XCTAssertNil(manager.scene3DSelection?.curls, "curls are a hand's")
-
-        manager.beginScene3DSlider()
-        manager.setScene3DJointAngle(.bend, to: 90)
-        XCTAssertEqual(figure(manager), before, "nothing written while the slider moves")
-        XCTAssertEqual(manager.scene3DSelection?.joint?.axes.first?.value, 90, "the bar reads the held value")
-        manager.setScene3DJointAngle(.bend, to: 400)
-        manager.endScene3DSlider()
-        XCTAssertEqual(figure(manager)?.pose[elbow]?.bend, 150, "stops at the box")
-        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "one step for the slider")
-        manager.undo()
-        XCTAssertEqual(figure(manager), before)
-    }
-
     // MARK: - Presets, hands and Reset
 
     /// **A pose preset, a hand preset, a curl and Reset Pose are one undo step each**; a preset sets every body joint
@@ -222,9 +193,8 @@ final class Scene3DPoseLogicTests: XCTestCase {
         let skeleton = fresh.skeleton
 
         manager.selectScene3DJoint(Mannequin.J.elbow(.left))
-        manager.beginScene3DSlider()
-        manager.setScene3DJointAngle(.twist, to: 40)
-        manager.endScene3DSlider()
+        XCTAssertEqual(manager.scene3DSelection?.joint?.title, "Left elbow")
+        XCTAssertNil(manager.scene3DSelection?.curls, "curls are a hand's")
         manager.applyScene3DPosePreset(.sit)
         let sat = try XCTUnwrap(figure(manager))
         for joint in skeleton.joints where joint.role?.isFinger != true {
@@ -234,9 +204,9 @@ final class Scene3DPoseLogicTests: XCTestCase {
         for joint in skeleton.joints where joint.role?.isFinger == true {
             XCTAssertEqual(sat.pose[joint.name], fresh.pose[joint.name], "the hands keep their shape: \(joint.name)")
         }
-        XCTAssertEqual(manager.history.undoStack.count, steps + 2)
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1)
         manager.applyScene3DPosePreset(.sit)
-        XCTAssertEqual(manager.history.undoStack.count, steps + 2, "a preset already in place writes nothing")
+        XCTAssertEqual(manager.history.undoStack.count, steps + 1, "a preset already in place writes nothing")
 
         manager.selectScene3DJoint(Hand.wrist(.left))
         XCTAssertEqual(manager.scene3DSelection?.joint?.hand, .left)
@@ -249,26 +219,22 @@ final class Scene3DPoseLogicTests: XCTestCase {
         manager.setScene3DCurl(.index, to: 0)
         manager.endScene3DSlider()
         XCTAssertEqual(figure(manager)?.curls(.left), [1, 0, 1, 1, 1], "a curl slider moves one finger: point")
-        XCTAssertEqual(manager.history.undoStack.count, steps + 4)
+        XCTAssertEqual(manager.history.undoStack.count, steps + 3)
 
         manager.resetScene3DPose()
         XCTAssertEqual(figure(manager)?.pose, Scene3DFigure.defaultPose, "Reset Pose: the new figure's pose")
-        XCTAssertEqual(manager.history.undoStack.count, steps + 5)
+        XCTAssertEqual(manager.history.undoStack.count, steps + 4)
         manager.undo()
         XCTAssertEqual(figure(manager)?.curls(.left), [1, 0, 1, 1, 1], "one Undo takes Reset back")
     }
 
-    /// **The figure's pose numbers**: a slider on a free pelvis spans ±180°, a knee shows Bend only; presets and Reset
-    /// stand the figure on the floor where it is (FIGURE_3D §2 ruling 14); joint titles read as the artist says them.
+    /// **The figure's pose numbers**: presets and Reset stand the figure on the floor where it is (FIGURE_3D §2 ruling 14); joint titles read as the artist says them.
     func testTheFiguresPoseNumbers() throws {
         var figure = Scene3DFigure(id: Engine3D.NodeID("fig1"))
         figure.placement.position = Engine3D.Vec3(0.4, -0.3, 0.2)
         XCTAssertEqual(figure.applying(.walk).placement.position, Engine3D.Vec3(0.4, 0, 0.2))
         XCTAssertEqual(figure.resettingPose().placement.position, Engine3D.Vec3(0.4, 0, 0.2))
-        let pelvis = try XCTUnwrap(Scene3DJointInfo(Mannequin.J.pelvis, of: figure))
-        XCTAssertEqual(pelvis.axes.map(\.range), [-180 ... 180, -180 ... 180, -180 ... 180])
-        XCTAssertEqual(pelvis.title, "Hips")
-        XCTAssertEqual(try XCTUnwrap(Scene3DJointInfo(Mannequin.J.knee(.left), of: figure)).axes.map(\.name), [.bend])
+        XCTAssertEqual(try XCTUnwrap(Scene3DJointInfo(Mannequin.J.pelvis, of: figure)).title, "Hips")
         XCTAssertEqual(Scene3DJointInfo.title(Hand.wrist(.left)), "Left hand")
         XCTAssertNil(Scene3DJointInfo(Hand.joint(.index, 1, .left), of: figure), "a finger has no dot")
         let round = figure.posing(figure.poseAngles, placement: figure.placement)
