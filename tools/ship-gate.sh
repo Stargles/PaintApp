@@ -6,7 +6,7 @@
 # Reads ~/PaintWork/ship-<sha, 8 characters>/ (SHIP_DIR overrides), filled by the scripts that ran each piece with
 # SHIP_EVIDENCE=<name> (tools/ship-evidence.sh writes the `.meta` beside each result: the tree's sha and whether it
 # was clean, configuration, destination, exit code). Every count is read again here from the xcresult, never from
-# the meta. The five pieces (TODO's ship bar, docs/DEVICE.md "The ship gate"):
+# the meta. The pieces (TODO's ship bar, docs/DEVICE.md "The ship gate"):
 #
 # Where each piece runs (owner, Dec 9): (a) and (e) on an iPad (9th generation) simulator (tools/sim-ship-test.sh — the
 # suite's test hooks are simulator-only and its tests read the Mac's repo), (c) and (d) on the iPad, (b) on its own
@@ -30,6 +30,7 @@
 #                   A base table must hold every row main timed (a refused tool is a `refused` row, not a gap).
 #                   A wrong, never-shown or refused row on main is a regression unless the base shows the same in
 #                   both pairs and known-reds.txt lists it (`TOOLSCENE/fill-tap BUGS.md: <heading words>`).
+#  (f) timed-ipad    UndoAtRest and LiquifyCadence on the iPad in Release, with the same known-red rule as (a).
 #  (e) fast-debug, fast-release   the fast tier on an iPad 9 simulator (`tools/sim-ship-test.sh <udid> fast`,
 #                   CONFIG=Debug and Release):
 #                   executed = static, 0 failed (known reds as in (a)).
@@ -49,10 +50,12 @@ SHA=$(git -C "$ROOT" rev-parse --verify -q "$1^{commit}") || { echo "ship-gate: 
 DIR=${SHIP_DIR:-}
 BASE=$(git -C "$ROOT" rev-parse --verify -q "${SHIP_BASE:-5e5bf15a}^{commit}") \
     || { echo "ship-gate: REFUSE — the base ${SHIP_BASE:-5e5bf15a} is not a commit here" >&2; exit 64; }
-exec python3 - "$ROOT" "$SHA" "$DIR" "$BASE" "${SHIP_SWEEP_FLOOR:-0.25}" <<'EOF'
-import csv, io, json, os, re, shutil, subprocess, sys, tempfile
+SELECTOR=$(cd "$(dirname "$0")" && pwd)/ship-test-selection.py
+exec python3 - "$SELECTOR" "$ROOT" "$SHA" "$DIR" "$BASE" "${SHIP_SWEEP_FLOOR:-0.25}" <<'EOF'
+import csv, io, json, os, re, runpy, shutil, subprocess, sys, tarfile, tempfile
 
-root, sha, ship_dir, base, floor = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], float(sys.argv[5])
+selector_path, root, sha, ship_dir, base, floor = sys.argv[1:]
+floor = float(floor)
 problems = []
 notes = []
 
@@ -83,6 +86,20 @@ def where(name):
         if os.path.isfile(os.path.join(f, name + ".meta")):
             return f
     return folder
+
+# Older shas retain the evidence contract that was in force when they shipped.
+groups = {}
+skips_for_plan = set()
+if at_sha("tools/ship-test-selection.py") is not None:
+    try:
+        select = runpy.run_path(selector_path)["selection"]
+        archive = subprocess.check_output(["git", "-C", root, "archive", sha, "PaintSoftwareUITests", "tools/ship-skips.txt"])
+        with tarfile.open(fileobj=io.BytesIO(archive)) as files:
+            sources = ((file.name, files.extractfile(file).read().decode()) for file in files
+                       if file.isfile() and file.name.endswith(".swift"))
+            groups, skips_for_plan = select(sources, files.extractfile("tools/ship-skips.txt").read().decode())
+    except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
+        sys.exit(f"ship-gate: REFUSE — cannot read test selection: {error}")
 
 def static_count(pattern):
     """`func test` declarations in the sha's PaintSoftwareUITests files whose names match `pattern`."""
@@ -213,7 +230,17 @@ def declared_skips():
         skips[test] = reason.strip()
     return skips
 
-def counted(piece, name, static, on_ipad, known_ok=True, on_ipad9_sim=False):
+def match_tests(piece, name, expected):
+    ran = executed(name)
+    missing, extra = expected - ran, ran - expected
+    if missing:
+        refuse(piece, "%s missing tests: %s" % (name, ", ".join(sorted(missing))))
+    if extra:
+        refuse(piece, "%s selected extra tests: %s" % (name, ", ".join(sorted(extra))))
+    return not (missing or extra)
+
+def counted(piece, name, static, on_ipad, known_ok=True, on_ipad9_sim=False,
+            group=None, require_run=False):
     """The xcresult ran every static test, and none failed but a known red."""
     s = summary(name)
     if s is None:
@@ -229,6 +256,12 @@ def counted(piece, name, static, on_ipad, known_ok=True, on_ipad9_sim=False):
                    for d in s.get("devicesAndConfigurations", [])}
         if devices != {("iOS Simulator", IPAD9)}:
             refuse(piece, "%s.xcresult ran on %s, not an %s simulator" % (name, sorted(devices), IPAD9)); ok = False
+    if groups and group is not None:
+        expected = groups[group] - skips_for_plan
+        static = len(expected)
+        ok = match_tests(piece, name, expected) and ok
+    if require_run and s.get("skippedTests"):
+        refuse(piece, "%s skipped %s selected tests" % (name, s["skippedTests"])); ok = False
     total = s.get("totalTestCount")
     if total != static:
         refuse(piece, "%s executed %s tests, static count %d" % (name, total, static)); ok = False
@@ -270,22 +303,27 @@ m = made_by("(a)", "full-ui", "Release", False, on_ipad9_sim=True)
 if m and not m.get("dest", "").endswith(":landscape"):
     refuse("(a)", "full-ui ran on %s, not landscape — run it with PAINT_TEST_ORIENTATION=landscape" % m.get("dest"))
 elif m:
-    skips = declared_skips()
-    ran_skipped = sorted(set(skips) & executed("full-ui"))
-    if ran_skipped:
-        refuse("(a)", "full-ui ran tests the iPad must never run (tools/ship-skips.txt): %s" % " ".join(ran_skipped))
-    counted("(a)", "full-ui", static_count(UI_FILES) - len(skips), False, on_ipad9_sim=True)
+    if groups:
+        counted("(a)", "full-ui", None, False, on_ipad9_sim=True, group="full")
+    else:
+        skips = declared_skips()
+        ran_skipped = sorted(set(skips) & executed("full-ui"))
+        if ran_skipped:
+            refuse("(a)", "full-ui ran tests the iPad must never run (tools/ship-skips.txt): %s" % " ".join(ran_skipped))
+        counted("(a)", "full-ui", static_count(UI_FILES) - len(skips), False, on_ipad9_sim=True)
 
 # (b) Playcheck.
 m = made_by("(b)", "playcheck", None, False)
 if m:
     if m.get("rc") != "0":
         refuse("(b)", "playcheck exited %s" % m.get("rc"))
-    counted("(b)", "playcheck", 1, False, known_ok=False)
+    counted("(b)", "playcheck", 1, False, known_ok=False, group="playcheck",
+            on_ipad9_sim=bool(groups), require_run=bool(groups))
 
 # (c) The owner's first five minutes.
 if made_by("(c)", "firstfive", "Release", True):
-    if counted("(c)", "firstfive", static_count(r"^FirstFiveMinutesUITests\.swift$"), True, known_ok=False):
+    firstfive_count = None if groups else static_count(r"^FirstFiveMinutesUITests\.swift$")
+    if counted("(c)", "firstfive", firstfive_count, True, known_ok=False, group="firstfive", require_run=bool(groups)):
         text = attachments("firstfive", ["FIRSTFIVE"]).get("FIRSTFIVE")
         if text is None:
             refuse("(c)", "firstfive.xcresult holds no FIRSTFIVE.csv")
@@ -325,6 +363,12 @@ for role in ("main", "base"):
         s = summary(name)
         if s is None:
             refuse("(d)", "MISSING or unreadable: %s.xcresult" % name); continue
+        if groups:
+            if {d.get("device", {}).get("platform") for d in s.get("devicesAndConfigurations", [])} != {"iOS"}:
+                refuse("(d)", f"{name}.xcresult did not run on the iPad")
+            match_tests("(d)", name, groups["sweep"])
+            if s.get("totalTestCount") != len(groups["sweep"]) or s.get("skippedTests"):
+                refuse("(d)", f"{name}.xcresult must run each sweep test once")
         tables = attachments(name, ["TOOLSCENE", "HIDESCENE"])
         if "TOOLSCENE" not in tables:
             refuse("(d)", "%s.xcresult holds no TOOLSCENE.csv (ToolLatencyUITests did not finish)" % name)
@@ -366,11 +410,15 @@ if len(runs) == 4:
                           "" if base_bad else "; the base reaches the right picture — a regression"))
 
 # (e) The fast tier, Debug and Release.
-fast = static_count(FAST_FILES)
+fast = None if groups else static_count(FAST_FILES)
 for config in ("Debug", "Release"):
     name = "fast-%s" % config.lower()
     if made_by("(e)", name, config, False, on_ipad9_sim=True):
-        counted("(e)", name, fast, False, on_ipad9_sim=True)
+        counted("(e)", name, fast, False, on_ipad9_sim=True, group="fast")
+
+# (f) The timing tests that used to run with the parallel simulator suite.
+if groups and made_by("(f)", "timed-ipad", "Release", True):
+    counted("(f)", "timed-ipad", None, True, group="timed-ipad", require_run=True)
 
 for line in notes + problems:
     print(line)

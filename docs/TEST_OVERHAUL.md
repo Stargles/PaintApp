@@ -187,7 +187,7 @@ Each step is one worker, lands on its own, and is proven before the next. Saving
 | # | Step | Expected saving | Risk | What proves it safe | Owner? |
 |---|---|---|---|---|---|
 | 1 | ~~**Test target Release → incremental `-O`** (3.3 C)~~ **landed Dec 9**: it was the test frontend | MEASURED (§3.3): test frontend footprint 11–12 GiB → ≤ 0.8 GiB per job (3.7 GiB all jobs together); build peak is now the app's 5.1 GiB; build 1,080 → 465 s | Low | Release fast tier 6,315 = static before and after, same 3 reds | no |
-| 2 | **Test plans instead of filename selectors**: `Fast` (logic+char+perf), `UI` (no timed classes), `Timed` (FirstFive, ToolLatency, HideScene, UndoAtRest, InteractionHitch, LiquifyCadence, EffectSwitchSettle, PlaycheckGate — run alone), `Benches` (opt-in). One class per file; TESTING.md's commands updated (and the dead UDID, F11) | 3,512 s of clone time out of the parallel run; 99 bench tests out of every run; no more lost selectors | Low | Each plan's xcresult count = static count of its files; the union = today's 7,089 | **yes (Q1)** — FirstFive/sweep leave the full suite |
+| 2 | **Split the test selection** in `tools/ship-test-selection.py`: fast, full correctness UI, iPad timing (FirstFive, sweep, UndoAtRest and LiquifyCadence), simulator playcheck, and opt-in benches. InteractionHitch and EffectSwitchSettle stay in UI because they exercise simulator-only render delay and picture counters. | 2,711 class-seconds removed from the Dec 9 parallel data (FirstFive, ToolLatency, HideScene, UndoAtRest, LiquifyCadence); 99 bench cases are opt-in. Actual wall saving needs a new run. | Low | Disjoint declaration inventory, exact test IDs in the ship xcresults, gate enforces each device run and playcheck. | Dec 11: the owner chose iPad timings. |
 | 3 | **Fixed simulator pool of two** handed out by simlock; reaper folded in; one `machine.sh` load read | ~10 GiB disk; no first-boot spikes per worker | Low-medium (shared state between owners: erase on hand-over) | A week of runs with no `simctl create`; no mystery reds attributable to the pool | no |
 | 4 | **Debug oracles shrink** (F6) — exhaustive form Release-only | ~700 s of the Debug fast tier (~28 %) | Low | Mutation: break each oracle's subject once; the Debug and Release forms both go red | no |
 | 5 | **Source scans → `tools/check-*.py`**, evidence → bundle resource (F9) | 77 tests off the bundle; iPad 17 reds + 7 skips gone | Low | Each scan's check run against a mutated source goes red | no |
@@ -201,12 +201,8 @@ Steps 1–5 are independent and cheap; 6 and 7 are the big wins; 8–10 build on
 
 ## 6. Questions for the owner
 
-**Q1 — Should your first-five-minutes test and the timed sweep stop running inside the big all-tests run?**
-Today they run twice: once squeezed in with four copies of the app at once (where their timings mean little), and
-again on their own for the ship check. Removing them from the big run saves about an hour of simulator time per run.
-- (a) Run them only on their own, where the timing counts *(recommended)*
-- (b) Keep them in both places
-- (c) Keep them in both, but don't judge their timing inside the big run
+**Q1 — Resolved Dec 11.** Run FirstFive and the timed sweep only on the iPad. Use the simulator for correctness
+and its dedicated memory playcheck. The commands are in [DEVICE.md](DEVICE.md).
 
 **Q2 — May most screen tests open the app once and reuse it, instead of restarting the app for every test?**
 A restart costs ~8 s and happens ~720 times a run (about 1.5 hours of simulator time). The risk: one test can leave

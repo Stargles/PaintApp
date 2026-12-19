@@ -13,23 +13,19 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   covers it.
 - **The orchestrator's batch on main** runs the Release fast tier, the touched areas' UI classes, playcheck and the
   timed sweep, once per batch of merges.
-- **The ship bar (owner, Dec 8; where each piece runs, Dec 9)** — before any new build installs, in Release, for the
-  exact sha: the full UI suite (every class outside the fast tier — orientation cannot change a logic test — landscape, two clones, on an iPad 9 simulator, `tools/sim-ship-test.sh`), playcheck, `FirstFiveMinutesUITests` (on the iPad) (his first five minutes on Test1's shape, every step's picture judged at
-  the pixels and timed, bounded so a hang fails), the **timed sweep** (`ToolLatencyUITests` every tool,
-  `HideSceneUITests` every one-tap stack edit; A/B/A/B against 5e5bf15a, on the iPad) and the fast tier Debug and Release
-  (on the simulator). Each run
-  is filed with `SHIP_EVIDENCE=<name>`; `tools/ship-gate.sh <sha>` judges the folder and `tools/install-ipad.sh` refuses
-  without it (docs/DEVICE.md "The ship gate"). `ToolLatencyUITests` and `FirstFiveMinutesUITests` share `ToolSceneUITestCase`
-  (the scene's probes and stopwatch); all three attach their table as `<TAG>.csv` to the xcresult.
+- **The ship bar** runs the full correctness UI suite in landscape on an iPad 9 simulator with two clones, the
+  separate simulator playcheck, and the fast tier in Debug and Release on the simulator. On the iPad it runs
+  FirstFiveMinutes, the A/B/A/B sweep (ToolLatency and HideScene), and the UndoAtRest and LiquifyCadence classes.
+  File each piece with `SHIP_EVIDENCE=<name>`. The install script requires `tools/ship-gate.sh <sha>` to accept
+  the evidence. See [DEVICE.md](DEVICE.md#the-ship-gate--toolsship-gatesh-sha-green-before-any-new-build-installs-owner-dec-8)
+  for the commands.
 - ****Enforced:** `.claude/hooks/worker-capacity-guard.sh` (registered as a PreToolUse hook on `Agent|mcp__ccd_session__start_session` in `~/.claude/settings.json`) refuses a new worker while booted simulators > simlock slots, three worktrees are running xcodebuild, memory level < 20 %, load > 3×cores, or free disk < 10 GiB. At most three items in flight, and never more booted simulators than simlock slots** (owner, Dec 7: seven booted at once cost 25 GB of swap and 80 GiB of disk). simlock now shuts a test run's simulator down when it ends (`SIMLOCK_KEEP_BOOTED=1` keeps it for back-to-back timed passes); the orchestrator starts no worker while `xcrun simctl list devices booted` shows more than the slots or swap is in use. **At most two simulator workers while one is timing**; a third only if it needs no simulator. Logic classes and
   in-process benches may run on the iPad (`tools/ipad-test.sh`), and UI classes that write nothing to Photos (`IPADTEST_ALLOW_UI=1`).
 
-- **Fast tier (~14 min Debug, ~8 min Release, ~4800 tests)** — the headless `*LogicTests`. Use constantly.
-- **Full run (~76 min, 5438 tests, 363 classes)** — XCUITests are 99% of it. Phase boundaries only;
-  `simctl shutdown all` + `erase` immediately before (leftover clones cause nearly every mystery failure),
-  then `tools/stage-photo-tip.sh <udid>` (the BrushMenu photo-tip test needs its bar as the newest Photos
-  item). Run the UI suite on an iPad (9th generation) simulator — the owner's 1080×810 premises fail on the
-  13" one.
+- **Fast tier** runs logic, characterization and PerfBaseline tests serially. **Full UI** checks correctness in two
+  clones. InteractionHitch and EffectSwitchSettle keep their simulator-only render delay and picture-count fixtures
+  here. EffectSwitch's bake deadline is opt-in for focused testing. **Benches** run separately with the timing lock.
+  Set each bench's documented opt-in flag when taking measurements.
 - **Every UI test starts landscape, the way he holds the iPad (owner, Dec 9).** `PaintUITestCase.setUpWithError` sets
   `suiteOrientation()`: `PAINT_TEST_ORIENTATION` in the runner's environment, `landscape` (the default) or `portrait`
   (anything else fails the test). Pass it to `xcodebuild` as `TEST_RUNNER_PAINT_TEST_ORIENTATION=portrait`;
@@ -42,8 +38,7 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
 - **Before reading a full run's wall clock**, check `System Failures` in the xcresult and count distinct
   `Clone N of …` in the log: a clone can fail to bootstrap and the banner will not say. A busy machine
   inflates wall clock too.
-- **No wall-clock assertions in a four-clone run or the fast tier.** The full suite runs bench files, so
-  gate a bench's assertion on an env-var opt-in (`BrushContactSheetBench`, `DabCostBench`'s
+- **No benchmark deadlines in a parallel run or the fast tier.** Gate a bench's assertion on an env-var opt-in (`BrushContactSheetBench`, `DabCostBench`'s
   `PAINTAPP_PADCAP`) and print the measurement unconditionally; take four samples before adding headroom or
   naming a cause. Triage a timing failure **warm**, never straight after an erase (4.7× worse).
 - **`tearDown` runs even when `setUpWithError` throws `XCTSkip`**: gate an opt-in suite's teardown on a flag
@@ -57,8 +52,7 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
 
 # Simulators, runs and reading results
 
-- Dedicated simulator by UDID: `eraser-mutex-test`, `75C8B97E-47AF-484B-B7D2-CA7EB1B51B03`.
-  `-destination name=...` for a device this Mac lacks does **not** error — xcodebuild silently falls back
+- Use your own simulator UDID for the commands below. `-destination name=...` for a device this Mac lacks does **not** error — xcodebuild silently falls back
   (there is no "iPad Pro 13-inch (M4)"; it is an M5).
 - `Engine/Deform` compiles standalone with `swiftc` (~5 s a loop) — test engine hypotheses there instead of
   a 90 s `xcodebuild test`.
@@ -72,17 +66,17 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   word-split unquoted `$VAR`** — build selector lists as an array and pass `"${SUITES[@]}"`. The log's
   per-test line differs serial (`Test Case '-[Suite testName]' passed`) from parallel
   (`Test case 'Suite.testName()' passed on 'Clone 1 of …'`), and parallel lines interleave, so a grep
-  count is wrong either way. The whole fast tier, verbatim:
+  count is wrong either way. For the standard runs, pass your iPad 9 simulator's UDID:
 
   ```bash
-  SUITES=(); for s in $(ls PaintSoftwareUITests/*.swift | xargs -n1 basename | sed 's/\.swift$//' | grep -E "LogicTests$|CharacterizationTests$|^PerfBaselineTests$"); do SUITES+=(-only-testing:PaintSoftwareUITests/$s); done
-  xcodebuild test -project PaintSoftware.xcodeproj -scheme PaintSoftware \
-    -destination 'platform=iOS Simulator,id=75C8B97E-47AF-484B-B7D2-CA7EB1B51B03' \
-    "${SUITES[@]}" -parallel-testing-enabled NO -derivedDataPath build/DerivedData
+  CONFIG=Debug tools/sim-ship-test.sh "$UDID" fast
+  CONFIG=Release tools/sim-ship-test.sh "$UDID" full
+  CONFIG=Release tools/sim-ship-test.sh "$UDID" bench
   ```
-  Selectors come from *filenames*: a hand-rebuilt filter that drops `PerfBaselineTests` (the timing
-  suite, 53 tests) is blind to performance regressions, and a class in a file of another name never runs.
-  Keep one `XCTestCase` per file named after the file.
+
+  `tools/ship-test-selection.py` reads class and method declarations, including extensions and multi-class files.
+  The ship gate reconciles the xcresult test IDs with that inventory, so a missing test cannot be offset by an extra
+  test. Keep one `XCTestCase` per new file, named after the file.
 - **The fast tier runs no XCUITest**, so a branch can be green in Debug *and* Release and still broken
   (persistence tests, `RecordingUITests`). Say in the summary that the UI tier was not run. Cheap checks:
 
@@ -151,7 +145,7 @@ refusal with no notice). For any change with a visible surface:
   **A failure that repeats in a serial batch but not alone is a leak between tests** — ask what the test
   before it persisted.
 - **Everything that looks per-session and is not:**
-  - **Simulator UDID**: every worktree inherits the UDID above; `simctl shutdown all` + `erase` kills
+  - **Simulator UDID**: `simctl shutdown all` or erasing another device kills
     another session's run (`Mach error -308 - (ipc/mig) server died` / `Invalid device state`). Check
     `pgrep -x xcodebuild` first; if one is live, wait or use a device of your own, deleted afterwards:
 
@@ -265,9 +259,8 @@ A one-off XCUITest failure is environmental far more often than real; the isolat
 22 min) is the confirmation — do not re-run the suite to decide.
 
 ```bash
-xcrun simctl shutdown all; xcrun simctl erase 75C8B97E-47AF-484B-B7D2-CA7EB1B51B03   # only if no other session is on it
-xcodebuild test -project PaintSoftware.xcodeproj -scheme PaintSoftware \
-  -destination 'platform=iOS Simulator,id=75C8B97E-47AF-484B-B7D2-CA7EB1B51B03' \
+tools/simlock.sh xcodebuild test -project PaintSoftware.xcodeproj -scheme PaintSoftware \
+  -destination "platform=iOS Simulator,id=$UDID" \
   -only-testing:PaintSoftwareUITests/<Suite>/<test> \
   -parallel-testing-enabled NO -derivedDataPath build/DerivedData
 ```

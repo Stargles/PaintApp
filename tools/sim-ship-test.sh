@@ -1,17 +1,17 @@
 #!/bin/bash
 # **The ship bar's simulator pieces (owner, Dec 9): the full UI suite (a) and the fast tier (e) run on an iPad 9
-# simulator of your own**, filed for tools/ship-gate.sh — FirstFive (c) and the timed sweep (d) stay on the iPad
-# (tools/ipad-test.sh), playcheck (b) is tools/playcheck.sh.
+# simulator of your own**, filed for tools/ship-gate.sh. The iPad timing pieces run through tools/ipad-test.sh.
+# Playcheck (b) runs through tools/playcheck.sh.
 #
 #   CONFIG=Release SHIP_EVIDENCE=full-ui      tools/sim-ship-test.sh <udid> full
 #   CONFIG=Debug   SHIP_EVIDENCE=fast-debug   tools/sim-ship-test.sh <udid> fast
 #   CONFIG=Release SHIP_EVIDENCE=fast-release tools/sim-ship-test.sh <udid> fast
 #
 # <udid> must be an iPad (9th generation) simulator — the owner's device class (docs/TESTING.md: the owner's
-# 1080×810 premises fail on the 13" one). `full` is every test outside the fast tier less tools/ship-skips.txt (the tests that write
-# Photos stay declared skips on every destination, so (a)'s count rule is one rule), in parallel clones as the scheme
-# carries, two at a time; the simulator is shut down and erased first (its own device only — never `shutdown all`). `fast` is the
-# fast tier of docs/TESTING.md, serial. PAINT_TEST_ORIENTATION (landscape, the default — the owner's 1080×810 — or
+# 1080×810 premises fail on the 13" one). `full` selects the simulator correctness suite in two clones.
+# It erases its own simulator before the run. `fast` selects the serial fast tier. `bench` selects opt-in
+# benches, serial with the timing lock. See tools/ship-test-selection.py for the partition.
+# PAINT_TEST_ORIENTATION (landscape, the default — the owner's 1080×810 — or
 # portrait) is handed to the runner as TEST_RUNNER_PAINT_TEST_ORIENTATION; PaintUITestCase starts every UI test in it,
 # and the meta's destination names it (the gate requires landscape for `full`).
 # The compile holds a tools/buildlock.sh slot, the run a tools/simlock.sh slot. Result and log: build/sim-ship/<mode>/
@@ -23,8 +23,24 @@ UDID=${1:-}; MODE=${2:-}
 CONFIG=${CONFIG:-Release}
 ORIENT=${PAINT_TEST_ORIENTATION:-landscape}
 say() { echo "sim-ship-test: $*" >&2; }
-[ -n "$UDID" ] && { [ "$MODE" = full ] || [ "$MODE" = fast ]; } \
-    || { say "usage: CONFIG=Release|Debug [SHIP_EVIDENCE=<name>] tools/sim-ship-test.sh <udid> full|fast"; exit 64; }
+usage() { say "usage: CONFIG=Release|Debug [SHIP_EVIDENCE=<name>] tools/sim-ship-test.sh <udid> full|fast|bench"; exit 64; }
+[ -n "$UDID" ] || usage
+case $MODE in full|fast|bench) ;; *) usage ;; esac
+if [ "$MODE" = bench ] && [ -n "${SHIP_EVIDENCE:-}" ]; then
+    say "bench is opt-in and cannot file ship evidence"; exit 64
+fi
+PLAN=$(python3 "$TREE/tools/ship-test-selection.py" "$MODE") || exit 64
+STATIC=""
+ARGS=()
+while IFS= read -r item; do
+    if [ -z "$STATIC" ]; then STATIC=$item; else ARGS+=("$item"); fi
+done <<< "$PLAN"
+TIMING=${SIMLOCK_TIMING:-0}
+case $MODE in
+    full) ARGS+=(-parallel-testing-worker-count 2) ;;
+    fast|bench) ARGS+=(-parallel-testing-enabled NO) ;;
+esac
+[ "$MODE" != bench ] || TIMING=1
 case $CONFIG in Debug|Release) ;; *) say "CONFIG must be Debug or Release"; exit 64 ;; esac
 case $ORIENT in landscape|portrait) ;; *) say "PAINT_TEST_ORIENTATION must be landscape or portrait"; exit 64 ;; esac
 TYPE=$(xcrun simctl list devices -j | python3 -c "
@@ -42,28 +58,6 @@ LOG=$OUT/xcodebuild.log
 XCRESULT=$OUT/result.xcresult
 DEST="platform=iOS Simulator,id=$UDID"
 
-ARGS=()
-ALL=$(ls "$TREE"/PaintSoftwareUITests/*.swift)
-FAST=$(echo "$ALL" | grep -E "LogicTests\.swift$|CharacterizationTests\.swift$|/PerfBaselineTests\.swift$")
-if [ "$MODE" = fast ]; then
-    FILES=$FAST
-    for f in $FILES; do ARGS+=("-only-testing:PaintSoftwareUITests/$(basename "$f" .swift)"); done
-    ARGS+=(-parallel-testing-enabled NO)
-else
-    # The UI suite is every class outside the fast tier (orchestrator, Dec 9: orientation cannot change a logic test,
-    # and (e) runs those) — on two clones, so the Mac stays usable (four held 16 GB of swap for 2.5 h).
-    FILES=$(echo "$ALL" | grep -vxF "$FAST")
-    ARGS+=(-only-testing:PaintSoftwareUITests)
-    for f in $FAST; do ARGS+=("-skip-testing:PaintSoftwareUITests/$(basename "$f" .swift)"); done
-    ARGS+=(-parallel-testing-worker-count 2)
-fi
-STATIC=$(cat $FILES | grep -cE "^[[:space:]]*(@[A-Za-z]+[[:space:]]+)*(override[[:space:]]+)?func[[:space:]]+test[A-Za-z0-9_]*\(\)")
-if [ "$MODE" = full ]; then
-    for s in $(grep -vE '^[[:space:]]*(#|$)' "$TREE/tools/ship-skips.txt" | awk '{print $1}'); do
-        ARGS+=("-skip-testing:PaintSoftwareUITests/$s"); STATIC=$((STATIC - 1))
-    done
-fi
-
 say "building $CONFIG for $UDID at $(git -C "$TREE" rev-parse --short=8 HEAD) — log $LOG"
 START=$SECONDS
 (cd "$TREE" && tools/buildlock.sh xcodebuild build-for-testing -project PaintSoftware.xcodeproj -scheme PaintSoftware \
@@ -75,7 +69,7 @@ if [ "$MODE" = full ]; then
     xcrun simctl erase "$UDID" || { say "could not erase $UDID"; exit 1; }
 fi
 START=$SECONDS
-(cd "$TREE" && TEST_RUNNER_PAINT_TEST_ORIENTATION=$ORIENT tools/simlock.sh xcodebuild test-without-building \
+(cd "$TREE" && TEST_RUNNER_PAINT_TEST_ORIENTATION=$ORIENT SIMLOCK_TIMING=$TIMING tools/simlock.sh xcodebuild test-without-building \
     -project PaintSoftware.xcodeproj -scheme PaintSoftware -configuration "$CONFIG" -destination "$DEST" \
     -derivedDataPath "$DD" -resultBundlePath "$XCRESULT" "${ARGS[@]}") >> "$LOG" 2>&1
 TEST_S=$((SECONDS - START))

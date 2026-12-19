@@ -38,13 +38,14 @@ otherwise), `tools/resign/install.sh` makes the old `~/PaintApp/deploy/deploy.sh
 `~/PaintWork/ship-<sha8>/`, filled by running each piece with `SHIP_EVIDENCE=<name>` (the script files the result and a
 `.meta` saying which clean sha, configuration and destination ran it — `tools/ship-evidence.sh`):
 
-**Where each piece runs (owner, Dec 9):** the full UI suite (a) and the fast tier (e) on an iPad (9th generation)
-simulator of your own — the suite's test hooks are simulator-only by design and its tests read the Mac's repo, so the
-device cannot pass them; FirstFive (c) and the timed sweep (d) on the iPad, Release, on the exact sha; playcheck (b) on
-its own simulator. The gate checks each xcresult's own device.
+**Where each piece runs.** Run the full correctness UI suite (a), playcheck (b), and fast tier (e) on your own
+iPad (9th generation) simulator. Run FirstFive (c), the timed sweep (d), and UndoAtRest and LiquifyCadence (f)
+in Release on the iPad. The gate checks each xcresult's destination and test IDs. InteractionHitch and
+EffectSwitchSettle stay in (a) for the simulator's artificial render delay and layer picture counters.
+Bench classes run on demand and playcheck has a separate run for simulator memory sampling.
 
 ```bash
-# every run from the sha's own committed tree (a dirty tree is refused); the iPad unlocked and awake for (c) and (d)
+# every run from the sha's own committed tree (a dirty tree is refused); the iPad unlocked and awake for (c), (d) and (f)
 CONFIG=Release SHIP_EVIDENCE=full-ui tools/sim-ship-test.sh <own-ipad9-sim-udid> full                              # (a)
 SHIP_EVIDENCE=playcheck tools/playcheck.sh <own-sim-udid> -configuration Release ONLY_ACTIVE_ARCH=YES                 # (b)
 CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=firstfive tools/ipad-test.sh \
@@ -57,12 +58,15 @@ CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=sweep/main-1 tools/ipad-test.sh
     tools/ipad-test.sh -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests)
 CONFIG=Debug SHIP_EVIDENCE=fast-debug tools/sim-ship-test.sh <own-ipad9-sim-udid> fast                            # (e)
 CONFIG=Release SHIP_EVIDENCE=fast-release tools/sim-ship-test.sh <own-ipad9-sim-udid> fast
+CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=timed-ipad tools/ipad-test.sh \
+    -only-testing:PaintSoftwareUITests/UndoAtRestUITests -only-testing:PaintSoftwareUITests/LiquifyCadenceUITests    # (f)
 tools/ship-gate.sh <sha>          # one line per missing or red piece; "ship-gate: GREEN" and exit 0 only when all hold
 ```
-A red in (a) or (e) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
+A red in (a), (e) or (f) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
 BUGS.md holds; (c) allows none. (d) flags a row slower than 5e5bf15a when both pairs agree beyond max(each side's spread,
 0.25 s); a wrong picture on main passes only if the base shows it in both pairs and known-reds lists it. The evidence
-folder is deleted once the build is superseded.
+folder is deleted once the build is superseded. LiquifyCadence checks that live pictures appear during the drag
+and logs their cadence. Its stricter 100 ms benchmark remains opt-in with `TEST_RUNNER_PAINTAPP_BENCH=1`.
 
 **The orchestrator's rulings on the gate (Dec 9), each enforced by the script:**
 1. *A tool the base refuses is never correct.* 5e5bf15a refuses the sweep's Move on the iPad ("Not enough memory"). The
@@ -78,7 +82,9 @@ folder is deleted once the build is superseded.
    may be skipped.
 4. *Harness-only commits keep the evidence.* Evidence made on an ancestor of the sha holds when
    `git diff --quiet <ancestor> <sha> -- PaintSoftware/` shows the app's sources unchanged (first-parent line). The gate
-   reads every such ancestor's `ship-<sha8>/` folder, nearest first, and says which pieces it took from an older sha;
+   reads every such ancestor's `ship-<sha8>/` folder, nearest first, and says which pieces it took from an older sha.
+   The prior full-ui evidence includes the classes moved out of the parallel simulator run, so the first ship using
+   the split needs a fresh (a) and the new (f), even for the same app;
    the install then uses the new sha. Any app-source change means running everything again.
 
 Then install:
@@ -133,7 +139,7 @@ the staged build and promote it to `LAST_*`. A user LaunchAgent ticks every 5 mi
 hourly, arming `pmset` wakes around expiry. The owner is notified only when he must act. It advances to new code only
 when that sha's ship gate is green (`ship_gate_green`; the pinned `~/.config/paintapp/bin/ship-gate.sh`). After a
 **manual** install `tools/install-ipad.sh` updates all four `LAST_*` fields together, never before the install succeeds
-(the sha must be in `PROJECT_DIR` first). Change the script in git, run `bash tools/resign/test-resign.sh`, then
+(the sha must be in `PROJECT_DIR` first). The pinned gate loads the companion `ship-test-selection.py` beside it. Change the scripts in git, run `bash tools/resign/test-resign.sh`, then
 `tools/resign/install.sh` to pin it. Log: `~/.config/paintapp/resign.log`.
 
 Simulator testing runs locally — the Tailscale/SSH `deploy/mac/*` scripts are for the Windows machine.
