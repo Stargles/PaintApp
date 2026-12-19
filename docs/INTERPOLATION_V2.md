@@ -869,7 +869,21 @@ short marks on the two predicted drawings within four cells. A stroke up to four
 counts as short. Dots and retraces do not get separate votes. At least 2½ nearby votes, with
 at least 2½ times the support in the other drawing and no close counterpart, identify extra ink.
 Those marks use the staggered fade (§12 R2). This leaves the long contour visible throughout.
-A single connecting mark or a redraw with similar detail on both sides can still change abruptly.
+
+Two long strokes can meet at a point of hair in just one drawing. Most pen samples on
+each side can still sit near other ink. To recognize the new point, Generate checks the
+two predicted middle poses. The ends of two unmatched strokes must meet within a cell,
+more than four cells from any opposing ink. Each stroke must be longer than four cells,
+with fewer than half of nine evenly spaced samples close to opposing ink (within one cell).
+The first quarter of each side gives its direction. A turn greater than 45° in either pen
+direction distinguishes a corner from a retrace or continuation. Both sides use the
+staggered fade together.
+
+MEASURED on Hard Interpolation Test 1 at 101 Timing positions in each direction, the
+largest opacity change in one step at either of two such points fell from 100 to 6
+percentage points. Every stroke position was unchanged, as was opacity everywhere
+else, including both profile drawings. A single connecting mark or a redraw with similar
+detail on both sides can still change abruptly. The strand above the eye is one such mark.
 Generate computes all destinations off main. A slider tick interpolates cached points and applies guide offsets.
 
 The two key drawings do not settle which tiny hatch mark turns into which. Where a feature is redrawn
