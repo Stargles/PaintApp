@@ -21,6 +21,7 @@ whatever still fails is a scheduler/memory defect (back to 18) or independent (t
 
 **Owner, Dec 19.** Keep the orchestrator at project management level. Prefer Astra 6.3 for new work.
 Use additional agents where useful. Keep builds and simulator runs serial on this Mac.
+The possible 7 pm Eastern bonus reset is separate from the scheduled account reset. Check live usage.
 
 **Owner, Dec 4 ~3 am: "Run until you run out of weekly usage."** Status reports list this whole queue with each item's
 state; finished worker sessions are archived.
@@ -59,10 +60,9 @@ build and the pre-scheduler base, pictures compared).
   fix, another test, fix etc. Its wasting a ton of time and effort … its going to go like this endlessly and keep on adding
   bloat to the program."* This ship's three full UI runs (3.6 h each) went red 7 → 5 → 2, almost all on timing asserts
   measured on a loaded Mac (Undo ≤ 1.0 s, orbit drops, stream colour) or test-harness bugs; the app diff was 117 lines,
-  the test diff 740. **Next worker after the ship, in this order:** (1) TEST_OVERHAUL step 2 — timed classes leave the
-  simulator UI run and run on the iPad only (the owner's rule: overloaded-Mac timings are void); (2) the gate rule — one
-  full UI run per ship; a red's fix is proven by rerunning that class plus the classes covering the changed files, not
-  another full run; (3) step 6 — launch once per UI class (INFERRED −1.4 h serial); (4) step 9 — delete mutation-proven
+  the test diff 740. **Next** is the gate rule. Run the full UI suite once per ship. Verify a fix by rerunning the
+  failing class and the classes covering changed files. Follow with step 6, one launch per UI class (INFERRED −1.4 h
+  serial), and step 9, removing only mutation-proven
   duplicate UI tests (the bloat). Done when a ship's simulator pass is under an hour and a red costs minutes, not hours.
   **Also (Dec 11, iPad):** the sweep's baseline (5e5bf15a, ~/PaintWork/PaintApp-dec7-tools-b5e5) fails HideScene and
   ToolLatency on the iPad every run: its own banner says it ran out of memory drawing the test scene. And each failed iPad
