@@ -789,8 +789,16 @@ measures the gap perpendicular to it. Nearer matches count more, and strokes wit
 share the correction. Each drawing covers half its predicted gap at the midpoint, keeping
 both ends of the animation exact. The wipe uses the midpoint of that motion, with a small
 overlap at the seam for unequal pen spacing. Marks with less than half their samples near ink fade
-as a whole, and identical strokes stay held. Generate computes all destinations off main.
-A slider tick interpolates cached points and applies guide offsets.
+as a whole, and identical strokes stay held.
+
+A new row of teeth can lie directly over an existing lip line. In that case distance alone mistakes
+all the teeth for the lip. Near the interior of a longer matched curve, Generate compares the
+short marks on the two predicted drawings within four cells. A stroke up to four cells long
+counts as short. Dots and retraces do not get separate votes. At least 2½ nearby votes, with
+at least 2½ times the support in the other drawing and no close counterpart, identify extra ink.
+Those marks use the staggered fade (§12 R2). This leaves the long contour visible throughout.
+A single connecting mark or a redraw with similar detail on both sides can still change abruptly.
+Generate computes all destinations off main. A slider tick interpolates cached points and applies guide offsets.
 
 The two key drawings do not settle which tiny hatch mark turns into which. Where a feature is redrawn
 differently, the change of texture can still be visible during the wipe. `InbetweenOwnerScenesLogicTests`
