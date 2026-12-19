@@ -591,16 +591,13 @@ final class MemoryBudgetLogicTests: XCTestCase {
     /// reach. It showed up as `InterpolationModelLogicTests`' scrub test keeping a third cel, red only
     /// in the full run, where hundreds of earlier tests had left dead entries behind.
     ///
-    /// The address reuse is the allocator's to give, so the test asks for it and **fails if it never
-    /// comes** — a premise that quietly did not hold would pass against the defect.
+    /// Move a real dead record under the successor's identifier so the allocator cannot decide
+    /// whether this run exercises the collision.
     @MainActor
     func testACanvasAllocatedAtADeadCanvasesAddressIsStillEvictable() {
         VectorRenderCache.removeAll()
         defer { VectorRenderCache.removeAll() }
 
-        // Built *with* its stroke rather than given one afterwards: `addStroke` invalidates, and an
-        // invalidation reports to the registry under the canvas's own key — which would sweep the dead
-        // canvas's entry away and leave nothing for the successor to inherit.
         var samples = StrokeSamples(channels: .pressureOnly)
         samples.append(VectorSample(x: 8, y: 8, pressure: 1))
         samples.append(VectorSample(x: 56, y: 56, pressure: 1))
@@ -609,20 +606,14 @@ final class MemoryBudgetLogicTests: XCTestCase {
                                   size: 8, opacity: 1, samples: samples)
         func canvas() -> VectorCanvas { VectorCanvas(size: CGSize(width: 64, height: 64), strokes: [stroke]) }
 
-        var deadKeys: Set<ObjectIdentifier> = []
-        var successor: VectorCanvas?
-        for _ in 0..<64 where successor == nil {
-            autoreleasepool {
-                let dead = canvas()
-                _ = dead.render()
-                deadKeys.insert(ObjectIdentifier(dead))
-            }
-            let next = canvas()
-            if deadKeys.contains(ObjectIdentifier(next)) { successor = next }
+        let successor = canvas()
+        let old = autoreleasepool {
+            let previous = canvas()
+            _ = previous.render()
+            return ObjectIdentifier(previous)
         }
-        guard let successor else {
-            return XCTFail("PREMISE: the allocator never put a canvas at a dead canvas's address")
-        }
+        XCTAssertTrue(VectorRenderCache.moveDeadRecord(from: old, to: successor),
+                      "PREMISE: a memo record with a released owner occupies the successor's address")
 
         _ = successor.render()
         XCTAssertTrue(successor.hasCachedImage, "PREMISE: the successor holds a memoized render")
