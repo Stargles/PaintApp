@@ -10,12 +10,14 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   ~/PaintWork/ship-2a190970 for the installed build. The last Release fast run had two existing failures
   (BUGS.md, MemoryBudget and Scene3DLayer). Playcheck passed. No new install requested.
 - **TODO 40, Dec 19.** See the new quality and speed goals there. tmp/dec19-curves owns the native lane.
-  Reproduce the mouth and hair failures on both real examples, check the full motion and the older fixtures,
+  60f584b0 reproduced both mouth and hair failures. The first local fit kept the lips and bangs intact but
+  left a gap in a collar. Check the refined version through the full motion and the older fixtures,
   and show rendered comparisons before merging. Keep ~/PaintWork/dec9-interp-recs and tmp/dec9-interp
   (091c69c0, rejected by the owner despite better ink counts). Compare alternatives on the actual lines.
 - **Test loop.** Step 2 split simulator and device tests (a95224bd). Static counts and gate fixtures passed.
   Real runs, timing savings and pinning the new gate remain unverified. tmp/dec19-rerun owns the one-full-run
-  rule, then steps 6 and 9 and a sweep baseline that fits the device. See docs/DEVICE.md before any ship,
+  rule and tmp/dec19-launch owns step 6 after interpolation frees the Mac. Then step 9 and a sweep
+  baseline that fits the device. See docs/DEVICE.md before any ship,
   including its new timed-ipad piece.
 - **Queue after those.** Integrate tmp/dec9-testO4 (3ac5e30c, fast tiers Debug and Release) and resume
   tmp/dec9-v5 (16k canvas, read NOTES.md, keep the RasterLandingBench graft). Then Path icon,
