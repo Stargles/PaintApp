@@ -549,6 +549,7 @@
 		976A5BDDC3FDF0305AB884D9 /* PaintSoftware/Views/TextOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10B8B7F84AF90435CCA1189 /* PaintSoftware/Views/TextOverlayView.swift */; };
 		DEC0DE3F0000000000000004 /* InterpolationRenderLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE3F0000000000000003 /* InterpolationRenderLogicTests.swift */; };
 		DEC0DE400000000000000002 /* InterpolationWorkflowLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE400000000000000001 /* InterpolationWorkflowLogicTests.swift */; };
+		B94DD0E459BB45898D64050C /* InbetweenWarpLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67400BBBA467445A96068EA4 /* InbetweenWarpLogicTests.swift */; };
 		DEC0DE2F000000000000000A /* PaintSoftware/Models/CanvasManager+Interpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE2F0000000000000009 /* PaintSoftware/Models/CanvasManager+Interpolation.swift */; };
 		DEC0DE00000000000000004C /* PaintSoftware/Engine/Deform/DeformFactorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE00000000000000004B /* PaintSoftware/Engine/Deform/DeformFactorization.swift */; };
 		2B27E9792382004E81B1CA0B /* PaintSoftware/Debug/InbetweenBenchScenes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */; };
@@ -1482,6 +1483,7 @@
 		B10B8B7F84AF90435CCA1189 /* PaintSoftware/Views/TextOverlayView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Views/TextOverlayView.swift; sourceTree = "<group>"; };
 		DEC0DE3F0000000000000003 /* InterpolationRenderLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InterpolationRenderLogicTests.swift; sourceTree = "<group>"; };
 		DEC0DE400000000000000001 /* InterpolationWorkflowLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InterpolationWorkflowLogicTests.swift; sourceTree = "<group>"; };
+		67400BBBA467445A96068EA4 /* InbetweenWarpLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InbetweenWarpLogicTests.swift; sourceTree = "<group>"; };
 		DEC0DE2F0000000000000009 /* PaintSoftware/Models/CanvasManager+Interpolation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "PaintSoftware/Models/CanvasManager+Interpolation.swift"; sourceTree = "<group>"; };
 		DEC0DE00000000000000004B /* PaintSoftware/Engine/Deform/DeformFactorization.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Engine/Deform/DeformFactorization.swift; sourceTree = "<group>"; };
 		27197FE162963BF17E9D6926 /* PaintSoftware/Debug/InbetweenBenchScenes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaintSoftware/Debug/InbetweenBenchScenes.swift; sourceTree = "<group>"; };
@@ -2352,6 +2354,7 @@
 				DEC0DE2F0000000000000007 /* InterpolationModelLogicTests.swift */,
 				DEC0DE3F0000000000000003 /* InterpolationRenderLogicTests.swift */,
 				DEC0DE400000000000000001 /* InterpolationWorkflowLogicTests.swift */,
+				67400BBBA467445A96068EA4 /* InbetweenWarpLogicTests.swift */,
 				7C4A9E1B0D5F000000000101 /* RasterVectorParityLogicTests.swift */,
 				9A4E9EB5DDE91AE3A34D6346 /* VectorEraserCommitLogicTests.swift */,
 				F91CD201BEF4F5CCA054FB3E /* EraserWholeAndUniversalUITests.swift */,
@@ -3879,6 +3882,7 @@
 				976A5BDDC3FDF0305AB884D9 /* PaintSoftware/Views/TextOverlayView.swift in Sources */,
 				DEC0DE3F0000000000000004 /* InterpolationRenderLogicTests.swift in Sources */,
 				DEC0DE400000000000000002 /* InterpolationWorkflowLogicTests.swift in Sources */,
+				B94DD0E459BB45898D64050C /* InbetweenWarpLogicTests.swift in Sources */,
 				86110EBE4F016C37BA5C0581 /* CanvasTransformLeavesStandingUITests.swift in Sources */,
 				9380BCFCF1D23885509B796E /* CanvasTouchSettleLogicTests.swift in Sources */,
 				3A98D5E049E71D23E9DC95B1 /* HandleDragLogicTests.swift in Sources */,
