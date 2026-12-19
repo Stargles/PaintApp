@@ -10,15 +10,16 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   ~/PaintWork/ship-2a190970 for the installed build. The last Release fast run had two existing failures
   (BUGS.md, MemoryBudget and Scene3DLayer). Playcheck passed. No new install requested.
 - **TODO 40, Dec 19.** See the new quality and speed goals there. tmp/dec19-curves owns the native lane.
-  60f584b0 reproduced both mouth and hair failures. The first local fit kept the lips and bangs intact but
-  left a gap in a collar. Check the refined version through the full motion and the older fixtures,
-  and show rendered comparisons before merging. Keep ~/PaintWork/dec9-interp-recs and tmp/dec9-interp
-  (091c69c0, rejected by the owner despite better ink counts). Compare alternatives on the actual lines.
+  60f584b0 reproduced both failures. The 15a706b3 fit keeps lips, collar and hair intact. First comparisons
+  shown to the owner (~/PaintWork/dec19-curves/*-aligned.png). Check the 54–55% tooth and jaw transition,
+  live gestures, older fixtures and speed. Keep ~/PaintWork/dec9-interp-recs and tmp/dec9-interp
+  (091c69c0, rejected by the owner despite better ink counts).
 - **Test loop.** Step 2 split simulator and device tests (a95224bd). Static counts and gate fixtures passed.
   The gate now accepts one full run and one cumulative rerun of the failed classes and all classes covering
   a fix (42330984). Review coverage per changed file. See docs/DEVICE.md and ~/PaintWork/dec19-rerun-fixture.
   Real runs, timing savings and pinning the gate remain unverified. Resume tmp/dec19-launch from NOTES.md
-  after interpolation frees the Mac. Then step 9 and a sweep baseline that fits the device.
+  after interpolation frees the Mac. The step 9 static review found no safe deletions. tmp/dec19-sweep
+  owns the baseline that must fit the device.
 - **Queue after those.** Integrate tmp/dec9-testO4 (3ac5e30c, fast tiers Debug and Release) and resume
   tmp/dec9-v5 (16k canvas, read NOTES.md, keep the RasterLandingBench graft). Then Path icon,
   ordinary onion in Interpolate, Liquify and Puppet on in-betweens, recorder, slim simulators,

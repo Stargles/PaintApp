@@ -62,7 +62,7 @@ build and the pre-scheduler base, pictures compared).
   bloat to the program."* This ship's three full UI runs (3.6 h each) went red 7 → 5 → 2, almost all on timing asserts
   measured on a loaded Mac (Undo ≤ 1.0 s, orbit drops, stream colour) or test-harness bugs; the app diff was 117 lines,
   the test diff 740. **Next** is step 6, sharing a launch within a UI class where safe while keeping cold starts
-  (INFERRED saving of 1.4 h serial), then step 9, removing only mutation-proven duplicate UI tests.
+  (INFERRED saving of 1.4 h serial).
   Verify the split and focused rerun on a real ship. The target is under an hour for the simulator pass
   and minutes per fix.
   **Also (Dec 11, iPad):** the sweep's baseline (5e5bf15a, ~/PaintWork/PaintApp-dec7-tools-b5e5) fails HideScene and
