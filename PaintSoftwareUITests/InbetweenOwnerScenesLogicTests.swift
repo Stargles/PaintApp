@@ -165,7 +165,7 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
     }
 
     /// A new point beside a held edge should arrive together even if the pen
-    /// paused on one side. A retrace, a lone tip and a side shared for most
+    /// paused on one side. A retrace, separate tips and a side shared for most
     /// of its length must not turn an existing contour into a new point.
     func testAPointRequiresTwoDistinctUnsharedSides() {
         func line(_ x: Int, _ y: Int, _ u: Int, _ v: Int) -> [CGPoint] {
@@ -193,6 +193,9 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         XCTAssertEqual(fades([Array(repeating: left[0], count: 40) + left, right]), [true, true])
         XCTAssertEqual(fades([left, trace]), [false, false])
         XCTAssertEqual(fades([left, shared]), [false, false])
+        // The two tips sit near a third mark, but are separate from each other.
+        let separate = [left, line(54, 16, 66, 0), line(52, 16, 52, 15)]
+        XCTAssertEqual(Array(fades(separate).prefix(2)), [false, false])
     }
 
     /// Independent landmarks traced on both drawings. Compare the *visible* polylines in both directions
