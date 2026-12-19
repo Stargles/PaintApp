@@ -267,6 +267,27 @@ final class PuppetWarpLogicTests: XCTestCase {
                        "one Undo after the commit gives back the straight arm")
     }
 
+    /// Q2. A drag straight from the ink drops a pin, bends in that same drag and is one action.
+    func testDragFromUnpinnedInkIsABendInOneTouch() throws {
+        let (manager, vector, _) = fixture()
+        enterPuppet(manager)
+        tapPin(manager, at: held)
+        XCTAssertTrue(manager.puppetGestureBegan())
+        let pin = try XCTUnwrap(manager.dropPuppetPin(at: end))
+        manager.dragPuppetPin(pin, to: CGPoint(x: 54, y: 12))
+        settled(manager)
+        XCTAssertTrue(manager.puppet?.showsBend == true, "a new pin can bend before the finger lifts")
+        manager.puppetGestureEnded()
+        XCTAssertTrue(manager.puppet?.bent == true, "the first drag is retained")
+        manager.undo()
+        XCTAssertEqual(manager.puppet?.pins.count, 1, "one undo takes back both the drop and drag")
+        manager.redo()
+        manager.commitPuppet()
+        spin { manager.puppet == nil }
+        XCTAssertLessThan(try XCTUnwrap(strokes(vector).first?.samples.positions.last).y, 16)
+        XCTAssertEqual(manager.history.undoStack.last?.label, .puppetWarp)
+    }
+
     /// Every drag stepped back is no bend: the commit writes nothing and records nothing.
     func testACommitAfterEveryDragWasSteppedBackRecordsNothing() throws {
         let (manager, vector, _) = fixture()

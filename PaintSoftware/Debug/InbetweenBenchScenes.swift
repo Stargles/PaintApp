@@ -40,7 +40,10 @@ enum InbetweenBenchScenes {
                 return point(dx + r * cos(angle), y + r * sin(angle))
             }
         }
-        let mouth = (-40...40).map { i in point(CGFloat(i) / 500, 0.35) }
+        let mouth = (-40...40).map { i in
+            let t = CGFloat(i) / 40
+            return point(t * 0.08, 0.35 - 0.02 * t * t)
+        }
         return [circle(0, 0.31, 0.17), circle(-0.065, 0.265, 0.017),
                 circle(0.065, 0.265, 0.017), mouth]
     }

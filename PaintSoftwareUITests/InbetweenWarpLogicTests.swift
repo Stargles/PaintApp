@@ -61,14 +61,14 @@ final class InbetweenWarpLogicTests: XCTestCase {
             try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: t,
                 content: manager.interpolationContentProvider)).displayList
         }
-        func testBend(_ recipe: InterpolationRecipe, at t: CGFloat, in manager: CanvasManager,
+        func checkBend(_ recipe: InterpolationRecipe, at t: CGFloat, in manager: CanvasManager,
                       file: StaticString = #filePath, line: UInt = #line) throws {
             let points = try picture(recipe, at: t, in: manager).flatMap { $0.stroke?.samples.positions ?? [] }
             let target = CGPoint(x: 24 + 16 * t, y: 44)
             XCTAssertLessThan(points.map { Inbetween.dist($0, target) }.min() ?? .infinity, 2,
                               "the smile must follow Timing at \(t)", file: file, line: line)
         }
-        try testBend(corrected, at: 0.5, in: m)
+        try checkBend(corrected, at: 0.5, in: m)
         m.undo()
         let plain = m.layers[1].cels[1]
         let unbent = try XCTUnwrap(plain.interpolation)
@@ -78,7 +78,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertTrue(points.allSatisfy { abs($0.y - 32) < 0.1 })
         m.redo()
         XCTAssertEqual(m.derivedCelContent(for: m.layers[1].cels[1], atFrame: 4)?.identity, id)
-        for t: CGFloat in [0.15, 0.48, 0.52, 0.85] { try testBend(corrected, at: t, in: m) }
+        for t: CGFloat in [0.15, 0.48, 0.52, 0.85] { try checkBend(corrected, at: t, in: m) }
         XCTAssertEqual(layer.cels[0].vector?.strokes.first?.samples, line(12).samples)
         XCTAssertEqual(layer.cels[2].vector?.strokes.first?.samples, line(28).samples)
         m.setInterpolationT(0.8, forCel: cel.id, inLayer: layer.id)
@@ -87,7 +87,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         let index = try XCTUnwrap(reopened.layers.firstIndex { $0.id == layer.id })
         let recipe = try XCTUnwrap(reopened.layers[index].cels[1].interpolation)
         XCTAssertEqual(recipe.t, 0.8)
-        try testBend(recipe, at: recipe.t, in: reopened)
+        try checkBend(recipe, at: recipe.t, in: reopened)
         _ = reopened.inbetweenSpans(of: recipe, jobClass: .answer)
         XCTAssertTrue(reopened.settleInbetweens())
         let live = try picture(recipe, at: recipe.t, in: reopened)
@@ -96,8 +96,311 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertEqual(reopened.layers[index].cels[1].vector?.elements, live)
     }
 
+    /// Real packages and all their sidecars, with just the recipe written as a version-1 writer
+    /// wrote it. The launch repair has to retain copies in history as well as live artwork.
+    func testPreviousPackageUpgradeAndDamagedCurrentRecipe() throws {
+        let m = drawing()
+        let live = save(m)
+        let sidecar = try XCTUnwrap(ProjectRecipeMetadata.reader(in: live).urls.first)
+        var old = try ProjectRecipeMetadata.object(at: sidecar)
+        old["geometryVersion"] = 1
+        old.removeValue(forKey: "correction")
+        try JSONSerialization.data(withJSONObject: old).write(to: sidecar, options: .atomic)
+        let backup = ProjectBackupManager.backupsDirectory(projectID: m.projectID)
+            .appendingPathComponent("before.paintproj")
+        let trash = ProjectBackupManager.trashDirectory.appendingPathComponent("discarded.paintproj")
+        for version in [backup, trash] { try FileManager.default.copyItem(at: live, to: version) }
+        XCTAssertFalse(ProjectBackupManager.validateProject(at: live), "current decoding requires the upgrade")
+        let savedSettings = ProjectBackupManager.settings
+        let suite = "drawing-upgrade-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        ProjectBackupManager.settings = AppSettings(defaults: defaults)
+        defer {
+            ProjectBackupManager.settings = savedSettings
+            defaults.removePersistentDomain(forName: suite)
+        }
+        try ProjectBackupManager.upgradeDrawingCorrections()
+        for version in [live, backup, trash] {
+            let loaded = try XCTUnwrap(ProjectStore.load(from: version))
+            let cels = try XCTUnwrap(loaded.layers.first { $0.cels.count == 3 }?.cels)
+            let recipe = try XCTUnwrap(cels[1].interpolation)
+            XCTAssertEqual(recipe.t, 0.5)
+            XCTAssertTrue(recipe.correction.lines.isEmpty)
+            XCTAssertEqual(cels[0].vector?.strokes.first?.samples.positions, line(12).samples.positions)
+        }
+        // Loss of the mandatory field on current art is damage, never an old version.
+        var damaged = try ProjectRecipeMetadata.object(at: sidecar)
+        damaged.removeValue(forKey: "correction")
+        let data = try JSONSerialization.data(withJSONObject: damaged)
+        try data.write(to: sidecar, options: .atomic)
+        try ProjectRecipeMetadata.upgradeRecipes(in: live)
+        XCTAssertEqual(try Data(contentsOf: sidecar), data)
+        XCTAssertFalse(ProjectBackupManager.validateProject(at: live))
+        XCTAssertNil(ProjectStore.load(from: live))
+    }
+
+    func testLiquifiedSmileFollowsFaceAndLeavesNewInkAlone() throws { try smile(using: .liquify) }
+    func testPuppetSmileFollowsFaceAndLeavesNewInkAlone() throws { try smile(using: .puppetWarp) }
+
+    private func smile(using tool: HistoryActionLabel) throws {
+        let size = CGSize(width: 512, height: 512)
+        let m = CanvasFixture.manager(layerCount: 1)
+        m.canvasSize = size
+        m.addVectorLayer()
+        let cels = (0..<4).map { Cel(id: UUID(), startFrame: $0 * 3, frameCount: 3,
+                                     raster: .empty(size: size), vector: .empty(size: size)) }
+        let layer = m.layers[1].id
+        m.layers[1].cels = cels
+        func line(_ points: [CGPoint]) -> VectorElement {
+            .stroke(VectorStroke(id: UUID(), brush: TestBrushes.hardRound,
+                color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 5, opacity: 1,
+                samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly)))
+        }
+        func draw(_ x: CGFloat, in index: Int, redrawn: Bool) throws {
+            let canvas = try XCTUnwrap(cels[index].vector)
+            var points = InbetweenBenchScenes.faceForWarp(x: x, canvas: size)
+            if redrawn { points[3].reverse() }
+            var elements = points.map(line)
+            if redrawn {
+                elements.append(line((0...40).map { CGPoint(x: 236 + $0, y: 159 + $0) }))
+            }
+            canvas.elements = elements
+            canvas.bumpVersion()
+        }
+        try draw(0.4, in: 0, redrawn: false)
+        try draw(0.6, in: 3, redrawn: false)
+        m.enterInterpolateMode()
+        for i in [0, 3] { m.toggleInterpolationReference(celID: cels[i].id, inLayer: layer) }
+        for i in [1, 2] {
+            XCTAssertNil(m.interpolate(mode: .generate, layerIndex: 1, celIndex: i))
+            m.layers[1].cels[i].interpolation?.t = 0.5
+        }
+        m.currentFrame = 3
+        XCTAssertTrue(m.settleInbetweens())
+        func image(_ index: Int = 1) throws -> UIImage {
+            try XCTUnwrap(m.interpolatedImage(forCel: cels[index].id, inLayer: layer))
+        }
+        let original = try image()
+        let centre = CGPoint(x: 256, y: 179.2), end = CGPoint(x: 256, y: 210)
+        if tool == .liquify {
+            let profile = ToolProfile(preset: BrushLibrary.roundSoft, size: 84, opacity: 1)
+            var s = try XCTUnwrap(m.beginLiquify(layerID: layer, profile: profile, size: 84, seed: 10))
+            s.samples = StrokeSamples([VectorSample(point: centre), VectorSample(point: end)], channels: .pressureOnly)
+            s.window = CGRect(origin: .zero, size: size)
+            m.holdLiquify(&s)
+            m.commitLiquify(s)
+            waitFor { !m.liquifyLiftPending }
+        } else {
+            XCTAssertTrue(m.beginDrawingPuppet())
+            for x: CGFloat in [215, 297] {
+                XCTAssertTrue(m.puppetGestureBegan())
+                _ = m.dropPuppetPin(at: CGPoint(x: x, y: 169))
+                m.puppetGestureEnded()
+            }
+            XCTAssertTrue(m.puppetGestureBegan())
+            let pin = try XCTUnwrap(m.dropPuppetPin(at: centre))
+            m.dragPuppetPin(pin, to: end)
+            m.puppetGestureEnded()
+            m.commitPuppet()
+            waitFor { m.puppet == nil }
+        }
+        let smile = try image()
+        XCTAssertEqual(try image(2).pngData(), original.pngData(), "neighbouring drawing")
+        XCTAssertNotEqual(smile.pngData(), original.pngData())
+        try draw(0.66, in: 0, redrawn: true)
+        try draw(0.86, in: 3, redrawn: true)
+        let recipe = try XCTUnwrap(m.layers[1].cels[1].interpolation)
+        let spans = m.inbetweenSpans(of: recipe, jobClass: .answer)
+        XCTAssertTrue(m.settleInbetweens())
+        let moved = try image()
+        let drawing = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5,
+            content: m.interpolationContentProvider, spans: spans.spans))
+        let mouth = try XCTUnwrap(drawing.ink[3].element.stroke)
+        XCTAssertLessThan(Inbetween.dist(mouth.samples[40].point, CGPoint(x: 389.12, y: 210)), 4,
+                          "the corrected mouth followed the face, even drawn backwards")
+        XCTAssertEqual(drawing.ink[4].element.stroke?.samples.positions,
+                       cels[0].vector?.elements[4].stroke?.samples.positions, "new line through old mouth remains straight")
+        let strip = UIGraphicsImageRenderer(size: CGSize(width: 1536, height: 300)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1536, height: 300))
+            for (i, frame) in [original, smile, moved].enumerated() {
+                frame.draw(in: CGRect(x: i * 512, y: -20, width: 512, height: 512))
+            }
+        }
+        let attachment = XCTAttachment(image: strip)
+        attachment.name = tool == .liquify ? "liquify-smile" : "puppet-smile"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+
+    func testCorrectionFollowsPathAndVerticalReflection() throws {
+        let m = drawing()
+        try liquify(m)
+        XCTAssertTrue(m.recordGuide(points: [CGPoint(x: 24, y: 32), CGPoint(x: 32, y: 20), CGPoint(x: 40, y: 32)],
+                                    times: [0, 1, 2]))
+        XCTAssertTrue(m.settleInbetweens())
+        let recipe = try XCTUnwrap(m.layers[1].cels[1].interpolation)
+        let spans = m.inbetweenSpans(of: recipe).spans
+        func centre(_ r: InterpolationRecipe) throws -> CGPoint {
+            let ink = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: r, at: 0.5,
+                content: m.interpolationContentProvider, spans: spans))
+            return try XCTUnwrap(ink.ink.first?.element.stroke?.samples[12].point)
+        }
+        var plain = recipe
+        plain.correction = DrawingCorrection()
+        let guided = try centre(plain)
+        XCTAssertLessThan(guided.y, 25, "the Path carried the drawing")
+        XCTAssertEqual(try centre(recipe).y, guided.y + 12, accuracy: 0.5)
+        let reflected = recipe.correction.mapped(by: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 64))
+        var changed = recipe
+        changed.correction = reflected
+        XCTAssertEqual(try centre(changed).y, guided.y - 12, accuracy: 0.5, "the correction is a vector")
+        changed.correction = recipe.correction.mapped(by: CGAffineTransform(scaleX: 2, y: 2))
+        XCTAssertEqual(try centre(changed).y, guided.y + 24, accuracy: 1)
+    }
+
+    func testOverlappingDuplicateIDsAbstainAndStillRoundTrip() throws {
+        struct Bend: PointWarp {
+            var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 64, height: 64) }
+            var isIdentity: Bool { false }
+            func map(_ p: CGPoint) -> CGPoint { p + CGPoint(x: 0, y: 2) }
+        }
+        let source = VectorElement.stroke(line(12))
+        let span = InbetweenSpan(keyA: [source, source], keyC: [source, source])
+        let frame = DrawingCorrection.Frame(.init(ink: span.ink(at: 0.5), localEdits: []), segment: 0, span: span)
+        var recipe = InterpolationRecipe()
+        if let correction = frame.correcting(recipe.correction, through: Bend()) {
+            recipe.correction = correction
+        }
+        XCTAssertTrue(recipe.correction.lines.isEmpty, "never guess between matching identities in one source")
+        let encoded = try JSONEncoder().encode(recipe)
+        XCTAssertNoThrow(try JSONDecoder().decode(InterpolationRecipe.self, from: encoded))
+    }
+
+    func testFolderAdoptionUpgradesExistingDrawingsBeforeOpening() throws {
+        let live = save(drawing())
+        let external = root.appendingPathComponent("External")
+        let other = external.appendingPathComponent("Projects/Outside.paintproj")
+        let fm = FileManager.default
+        try fm.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.copyItem(at: live, to: other)
+        let sidecar = try XCTUnwrap(ProjectRecipeMetadata.reader(in: other).urls.first)
+        var old = try ProjectRecipeMetadata.object(at: sidecar)
+        old["geometryVersion"] = 1
+        old.removeValue(forKey: "correction")
+        try JSONSerialization.data(withJSONObject: old).write(to: sidecar, options: .atomic)
+        let suite = "adoption-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let previous = ProjectBackupManager.settings
+        ProjectLocation.settings = AppSettings(defaults: defaults)
+        ProjectBackupManager.settings = ProjectLocation.settings
+        ProjectLocation.appFolderOverride = root
+        ProjectLocation.resetForTesting()
+        ProjectBackupManager.rootDirectoryOverride = nil
+        defer {
+            ProjectBackupManager.rootDirectoryOverride = root
+            ProjectLocation.resetForTesting()
+            ProjectLocation.appFolderOverride = nil
+            ProjectLocation.settings = .standard
+            ProjectBackupManager.settings = previous
+            defaults.removePersistentDomain(forName: suite)
+        }
+        try ProjectBackupManager.upgradeDrawingCorrections()
+        try ProjectLocation.adopt(external)
+        XCTAssertTrue(ProjectBackupManager.validateProject(at: other), "upgrade before returning control to the gallery")
+        try ProjectBackupManager.upgradeDrawingCorrections()
+        XCTAssertNotNil(ProjectStore.load(from: other))
+        let returning = root.appendingPathComponent("Projects/Old.paintproj")
+        try fm.copyItem(at: other, to: returning)
+        let oldFile = try XCTUnwrap(ProjectRecipeMetadata.reader(in: returning).urls.first)
+        try JSONSerialization.data(withJSONObject: old).write(to: oldFile, options: .atomic)
+        ProjectLocation.revertToAppFolder()
+        XCTAssertNotNil(ProjectStore.load(from: returning))
+    }
+
+    func testFailedFolderReadDoesNotFinishUpgrade() throws {
+        let folder = root.appendingPathComponent("Projects")
+        try Data().write(to: folder)
+        XCTAssertThrowsError(try ProjectBackupManager.upgradeDrawingCorrections())
+    }
+
+    func testDeletingACorrectedArcDoesNotBendItsUnrelatedTwin() throws {
+        struct Bend: PointWarp {
+            var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
+            var isIdentity: Bool { false }
+            func map(_ p: CGPoint) -> CGPoint { p.x < 32 ? p + CGPoint(x: 0, y: 6) : p }
+        }
+        func arc(_ x: CGFloat) -> VectorElement {
+            var stroke = line(x)
+            stroke.samples = stroke.samples.replacingPositions({ p in
+                let u = (p.x - x - 12) / 12
+                return CGPoint(x: p.x, y: p.y - 7 * u * u)
+            }, angleRotation: 0)
+            return .stroke(stroke)
+        }
+        let a = arc(4), b = arc(36)
+        let span = InbetweenSpan(keyA: [a, b], keyC: [a, b])
+        let frame = DrawingCorrection.Frame(.init(ink: span.ink(at: 0), localEdits: []), segment: 0, span: span)
+        let correction = try XCTUnwrap(frame.correcting(DrawingCorrection(), through: Bend()))
+        XCTAssertNotEqual(frame.applying(correction).ink[0].element, a)
+        let after = InbetweenSpan(keyA: [b], keyC: [a, b])
+        let remaining = DrawingCorrection.Frame(.init(ink: after.ink(at: 0), localEdits: []), segment: 0, span: after)
+        XCTAssertEqual(remaining.applying(correction).ink[0].element, b, "B always existed. It was never the corrected line.")
+    }
+
+    func testReprojectAgainKeepsSubjectAndLocalCorrections() throws {
+        let m = drawing()
+        let id = m.layers[1].cels[1].id, layer = m.layers[1].id
+        m.removeInterpolation(layerIndex: 1, celIndex: 1)
+        m.layers[1].cels[1].vector?.addStroke(line(12))
+        XCTAssertNil(m.interpolateAtPlayhead(mode: .reproject))
+        XCTAssertTrue(m.settleInbetweens())
+        XCTAssertTrue(m.recordLocalEdit(canvasSpaceStroke: line(20), forCel: id, inLayer: layer))
+        try liquify(m)
+        func picture() throws -> [VectorElement] {
+            let cel = m.layers[1].cels[1]
+            let recipe = try XCTUnwrap(cel.interpolation)
+            return try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: recipe.t,
+                content: m.interpolationContentProvider, subject: cel.vector?.elements ?? [])).displayList
+        }
+        let before = try picture()
+        XCTAssertEqual(before.count, 2)
+        for line in before { XCTAssertGreaterThan(line.stroke?.samples.positions.map(\.y).max() ?? 0, 39) }
+        XCTAssertNil(m.interpolateAtPlayhead(mode: .reproject))
+        XCTAssertTrue(m.settleInbetweens())
+        XCTAssertTrue(try picture() == before, "Reproject lost the correction or the local stroke")
+    }
+
+    func testBadTrashDoesNotBlockUpgradeOrRepeatUpdateSnapshot() throws {
+        let live = save(drawing())
+        let suite = "damaged-trash-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let old = ProjectBackupManager.settings
+        ProjectBackupManager.settings = AppSettings(defaults: defaults)
+        defer {
+            ProjectBackupManager.settings = old
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let fm = FileManager.default
+        for name in ["Missing", "Malformed"] {
+            let folder = ProjectBackupManager.trashDirectory.appendingPathComponent(name + ".paintproj")
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            if name == "Malformed" { try Data("broken".utf8).write(to: folder.appendingPathComponent("manifest.json")) }
+        }
+        for _ in 0..<2 { XCTAssertNoThrow(try ProjectBackupManager.upgradeDrawingCorrections()) }
+        let backups = ProjectBackupManager.allProjectPackages(in: ProjectBackupManager.backupsRootDirectory)
+        XCTAssertEqual(backups.filter { $0.lastPathComponent.hasPrefix("preupdate-") }.count, 1)
+        XCTAssertTrue(ProjectBackupManager.validateProject(at: live))
+    }
+
     func testLiquify() throws {
         let m = drawing()
+        try liquify(m)
+        try verify(m, .liquify)
+    }
+
+    private func liquify(_ m: CanvasManager) throws {
         let profile = ToolProfile(preset: TestBrushes.hardRound, size: 20, opacity: 1)
         var session = try XCTUnwrap(m.beginLiquify(layerID: m.layers[1].id, profile: profile, size: 20, seed: 7))
         session.samples = StrokeSamples([VectorSample(x: 32, y: 32), VectorSample(x: 32, y: 44)], channels: .pressureOnly)
@@ -105,7 +408,6 @@ final class InbetweenWarpLogicTests: XCTestCase {
         m.holdLiquify(&session)
         m.commitLiquify(session)
         waitFor { !m.liquifyLiftPending }
-        try verify(m, .liquify)
     }
 
     func testPuppet() throws {
