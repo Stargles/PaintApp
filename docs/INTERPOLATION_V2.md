@@ -766,7 +766,10 @@ teeth into one line. Forcing that branch through one centreline turned straight 
 
 For a single ink colour, `CurveRegistration` first looks for longer curves that have kept their shape.
 It compares nine equally spaced points along each curve, in either direction, after a least-squares
-translation, rotation and scale. A curve with a clear partner takes priority over one with two near-ties.
+translation, rotation and scale. Neighbouring curves vote for similar movement, considering the six
+best candidates per curve. This separates nearby parallel lines during a turn. A much larger movement
+without support needs a precise fit and two free tips on each drawing. Such a mark can move on its own
+without pulling the rest of the drawing along with it.
 At most 128 distinct curve centres per drawing and 80 matches inform the fit. Six independent lines must
 match in each drawing, with at least four-fifths of the ink within six footprint cells of that evidence.
 Larger changes without that support and drawings with colour links use the piece matcher (§4.1).
@@ -774,12 +777,16 @@ Larger changes without that support and drawings with colour links use the piece
 For nearby drawings that pass this check the engine fits a similarity at each occupied grid corner,
 weighting nearby landmarks more and discounting disagreements twice. A final correction pulls across a
 nearby line running the same way. Neighbouring points share this correction so teeth, lips and the corner
-where they meet move together. Both drawings get a fitted destination for every sample. The wipe uses
-the midpoint of that motion on the drawing, with a small overlap at the seam for unequal pen spacing.
-Unmatched marks fade, and identical strokes stay held. Generate computes all destinations off main.
+where they meet move together. A paired curve can also move across its partner at the same fraction
+of its length. Tapering this correction at the tips keeps junctions together. Both drawings get a fitted
+destination for every sample. The wipe uses the midpoint of that motion on the drawing, with a small
+overlap at the seam for unequal pen spacing. Marks with less than half their samples near ink fade
+as a whole, and identical strokes stay held. Generate computes all destinations off main.
 A slider tick interpolates cached points and applies guide offsets.
 
 The two key drawings do not settle which tiny hatch mark turns into which. Where a feature is redrawn
 differently, the change of texture can still be visible during the wipe. `InbetweenOwnerScenesLogicTests`
 checks visible ink in both directions against traced curves on the original drawings, including individual
 hair edges, the lower lip drawn backwards in the second drawing, and the collar during the wipe.
+On Hard Interpolation Test 1, it follows the pupils, brow, nose, jaw, cheek, hair and neck across 101
+slider positions. The UI test also checks ink on the bridge of the nose after a continuous drag.
