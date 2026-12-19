@@ -653,6 +653,9 @@ None is designed; each needs its own conversation with the owner before it start
   the three size keys moved to V4 (VIEWPORT_RENDER "V3 as built"). V5 (tiled raster cels: versions share 256² tiles, a
   raster undo step keeps only its damaged tiles) resumed on `tmp/dec19-v5`. Verify the stroke landing change
   (PERFORMANCE §47, +0.35–0.49 ms before the fix) against the combined build and cover the disk limit in (10).
+  **Dec 19, first Release pair.** The 5000² landing bench reached 401 MB of charged buffers against
+  303 MB on main. Compare immediate and delayed stores under the same budget. Prevent added peak buffers
+  and false drawing refusals before merging.
   Next: V0 (measurements) and V4 (tile composite).
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
