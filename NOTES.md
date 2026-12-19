@@ -39,3 +39,11 @@ git diff verified. 20/21 failed in mutate1 and 4/17 in mutate2, covering every n
 both mouth probes and invalid correction data. Static UI and pbx checks clean. Next ~/PaintWork/dec19-warp/prior
 injects one test only with the real old package, restores after resave/convert. Then focus focused
 runs exact 646 tests over 40 classes and checks names. Keep proof PNGs, remove simulator and scratch.
+
+18:48 UTC. Prior 1/1 real old package repaired, corrected, retimed, saved, reopened, converted,
+temporary injection removed. Debug focused 646 underway since 18:32 in session 76316, 460+ passed
+and all three owner Timing checks 124–127 live pictures, two passes. No failures seen so far.
+Root requests actual corrected dense drawing proof too. Prepared ~/PaintWork/dec19-warp/profile-method.swift
+to include in InbetweenWarpUITests after this hold finishes. Owner profile 191913 lower lip follows
+Timing at 0, .5, 1, sample before and after local Liquify drag, report pictures/passes and screenshots.
+Commit before mutation and rerun class green. Keep the two smile strips and landscape proof for review.
