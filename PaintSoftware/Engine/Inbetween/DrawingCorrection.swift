@@ -138,7 +138,12 @@ nonisolated struct DrawingCorrection: Codable {
         let original: Evaluation
         let sources: [(Source, [VectorElement])]
 
-        init(_ frame: Evaluation, segment: Int, span: InbetweenSpan?) {
+        private let excluded: Set<Int>
+
+        init(_ frame: Evaluation, segment: Int, span: InbetweenSpan?, bendingAt t: CGFloat? = nil) {
+            var frame = frame
+            if let span, let t { excluded = span.prepareBend(&frame.ink, at: t) }
+            else { excluded = [] }
             original = frame
             if let span {
                 sources = [(.drawing(segment), span.keyA), (.drawing(segment + 1), span.keyC), (.local, frame.localEdits)]
@@ -245,7 +250,8 @@ nonisolated struct DrawingCorrection: Codable {
                 let firstUpdate = updates.count
                 for element in elements {
                     defer { index += 1 }
-                    guard !duplicates.contains(element.id), !before[index].hasSameGeometry(as: after[index]) else { continue }
+                    guard !excluded.contains(index), !duplicates.contains(element.id),
+                          !before[index].hasSameGeometry(as: after[index]) else { continue }
                     let base = index < original.ink.count ? original.ink[index].element : element
                     let p = Line.points(base), q = Line.points(after[index])
                     guard !p.isEmpty, p.count == q.count else { continue }

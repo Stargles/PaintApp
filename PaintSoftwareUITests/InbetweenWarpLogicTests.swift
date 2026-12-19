@@ -360,7 +360,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         red.color = CodableColor(red: 1, green: 0, blue: 0, alpha: 1)
         let span = InbetweenSpan(keyA: [.stroke(line(4))], keyC: [.stroke(line(36)), .stroke(red)])
         func frame(_ t: CGFloat) -> DrawingCorrection.Frame {
-            .init(.init(ink: span.ink(at: t), localEdits: []), segment: 0, span: span)
+            .init(.init(ink: span.ink(at: t), localEdits: []), segment: 0, span: span, bendingAt: t)
         }
         let first = frame(0)
         XCTAssertEqual(first.original.displayList.count, 1)
