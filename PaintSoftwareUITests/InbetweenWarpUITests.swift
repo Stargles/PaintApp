@@ -1,10 +1,21 @@
 import XCTest
 
 /// A new document containing two source drawings. The artist generates, corrects one drawing,
-/// undoes, redoes, changes Timing and converts it, all with the Interpolate card still open.
+/// undoes, redoes, changes Timing and reopens it before converting.
 final class InbetweenWarpUITests: PaintUITestCase {
     func testLiquify() throws { try correct("liquify") }
     func testPuppet() throws { try correct("puppet") }
+
+    private func reopenSavedScene(_ app: XCUIApplication, named name: String) {
+        saveEditorAndReturnToGallery(app, named: name)
+        app.terminate(); app.launchArguments = []; app.launch()
+        let tile = app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 10), "the saved scene")
+        tile.tap()
+        XCTAssertTrue(app.otherElements["canvas.host"].waitForExistence(timeout: 15), "the saved scene opens")
+        app.buttons["timeline.interpolateButton"].tap()
+        XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForExistence(timeout: 5), "Interpolate exposes the saved link")
+    }
 
     private func correct(_ tool: String) throws {
         let app = XCUIApplication()
@@ -18,7 +29,7 @@ final class InbetweenWarpUITests: PaintUITestCase {
         app.buttons["timeline.collapseButton"].tap()
         app.buttons["interpolate.generate"].tap()
         XCTAssertTrue(slider.waitForExistence(timeout: 5))
-        let paper = paperRect(in: canvas)
+        var paper = paperRect(in: canvas)
         func at(_ x: Double, _ y: Double) -> XCUICoordinate {
             canvas.coordinate(withNormalizedOffset: onHost(paper, x, y))
         }
@@ -66,6 +77,14 @@ final class InbetweenWarpUITests: PaintUITestCase {
         slider.adjust(toNormalizedSliderPosition: 0.80)
         try assertMouth(0.62, smiling: true)
         attachScreenshot(XCUIScreen.main, "\(tool)-timing")
+        let name = "Smile " + UUID().uuidString.prefix(8)
+        let nameField = app.textFields["timeline.projectNameField"]
+        nameField.tap()
+        nameField.typeText(name + "\n")
+        reopenSavedScene(app, named: name)
+        paper = paperRect(in: canvas)
+        try assertMouth(0.62, smiling: true)
+        attachScreenshot(XCUIScreen.main, "\(tool)-reopened")
         app.buttons["interpolate.convertToDrawing"].tap()
         XCTAssertTrue(slider.waitForNonExistence(timeout: 5))
         XCTAssertFalse(button.exists)
