@@ -3580,3 +3580,95 @@ The other 42 steps were within 0.06 s in each pair. The landing regression from 
 not repeat. The bench times `StrokeScratch.commit` over the scratch window, with the source
 and displayed picture held. In the app `land` clips to the actual damage. The smaller paired
 memory test above holds the displayed version alone. V5 still needs a contiguous working picture.
+
+## 48. Exact viewport reads and first-pass pictures — TODO 32 V0 (2026-12-19)
+
+**MEASURED, Release, iPad 9 simulator on the Mac**, iOS 26.5, commit `7d281312`.
+`ViewportBench`, four methods, four passed. After a Release build for testing, run
+`-only-testing:PaintSoftwareUITests/ViewportBench` serially under the timing lock with
+`TEST_RUNNER_PAINTAPP_VIEWPORT=1`. CPU idle 61% before and 79% after. Memory free 57% and 60%,
+swap unchanged at 739 MiB. Times below are ms, nearest-rank percentiles. Inputs are synthetic.
+File bytes include the tile headers, exclude filesystem allocation overhead. The store discards decoded
+tile payloads between reads. The operating system may cache the files. These timings cannot qualify
+a physical iPad, camera gestures, a touch deadline or an install. The older device results in §10
+cover a different whole-frame codec path.
+
+### 48.1 Zooming out to the same 2160×1620 pixels
+
+Four copies of §10's 2048² cel drawing on transparency at different positions on a 16383² board.
+`TileStore.putOnDisk` and `DirectoryTileFiles`, 256² tiles. `TilePyramid.reduce` builds exact parents.
+Each empty or solid tile costs a directory entry and zero file reads. MEASURED per level:
+
+| Level | Side | Tiles | Empty | Solid | Files | Bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 16383 | 4096 | 3840 | 12 | 244 | 1,053,216 |
+| 1 | 8192 | 1024 | 924 | 0 | 100 | 496,040 |
+| 2 | 4096 | 256 | 220 | 0 | 36 | 234,340 |
+| 3, fit | 2048 | 64 | 48 | 0 | 16 | 107,812 |
+| 4, edge cover | 1024 | 16 | 0 | 0 | 16 | 59,228 |
+
+Six interleaved pairs, including assembly and the real `BakedFrameWindow.draw` into a 1080×810 pt
+surface at 2×. Rebuilding the fit image from level 0 read 244 files each time, median 59.229.
+Reading the stored fit level read 16, median 7.855. **All six finished surfaces were byte-identical.**
+Only nonempty subtrees need reducing. A first pass sampling one pixel per 8×8 block still touches
+every varying level-0 tile, so the current independent LZ4 files still require 244 decodes (INFERRED).
+The bench measures time to the exact surface, with the approximate first passes evaluated separately below.
+
+**INFERRED from measured bytes.** Keeping all levels costs 1,950,636 bytes, **85% extra** on this
+sparse board. The usual one-third estimate concerns uncompressed pixels. Keeping just fit and cover in
+addition to level 0 would add 167,040 bytes (16%). Prefer those exact levels and admit intervening levels
+by use under the same disk limit. The fit region is 16 MiB raw and the cover 4 MiB. Neither route built a
+1 GiB level-0 bitmap. They use temporary buffers and a 13.35 MiB window too. This is no process peak claim.
+
+### 48.2 Screen of tiles
+
+MEASURED on §10's fixtures at 2304×1792, a 9×7 grid covering a screen. Codec times are per varying
+tile, one sample each. Screen reads include store lookup, file read, decode and budget settlement,
+25 passes per fixture. The zero-byte test budget forces an eviction between passes. Each pass
+verified its actual file-read count.
+
+| Content | Files / cells | Bytes read | Encode p50 / p95 | Decode p50 / p95 | Screen p50 / p95 |
+|---|---:|---:|---:|---:|---:|
+| Cel | 60 / 63 | 274,481 | 0.048 / 0.069 | 0.037 / 0.085 | 6.184 / 6.620 |
+| Painted | 63 / 63 | 10,967,865 | 0.562 / 0.650 | 0.213 / 0.256 | 18.582 / 19.471 |
+
+Eight interleaved pairs with the painted picture already decoded. A fractional pan and scale showed
+**identical bytes across every seam** for a whole image (median 2.593) and the same tiles assembled
+into a contiguous buffer then resampled once (5.438). The bench includes making an image of that
+buffer. Reuse an existing image or assembled region while it covers the window. Measure the cost of
+copies before changing the presentation. Existing v2 bake files have 512² tiles and need their own
+partial-read checks.
+
+### 48.3 Ink and effects at one eighth
+
+MEASURED on 2048² sources. Each 256² picture was compared against three successive exact box halves.
+One sample takes pixel (4, 4) of every 8×8 block. Direct rendering walks the same 80 vector strokes
+at ⅛ resolution, or applies the CPU reference effect to the exact reduced §10 cel picture. Noise is
+monochrome at 0.08. Halftone is four-level Posterize at full screen strength. Each count is pixels
+with **any** premultiplied channel over 2/255 difference, out of 65,536.
+
+| Content | One sample over 2 | Maximum | Direct over 2 | Maximum |
+|---|---:|---:|---:|---:|
+| Ink | 19,142 | 194 | 17,606 | 110 |
+| Noise | 58,801 | 140 | 58,535 | 25 |
+| Halftone | 65,518 | 159 | 65,516 | 86 |
+
+The test's **Viewport first passes** attachment shows broken fine lines under single sampling,
+heavier edges under direct drawing, and a visible change in grain and dots in both. These fail
+the owner's appearance condition (VIEWPORT_RENDER §6 Q3). Keep existing controls and use the last
+complete view with an exact reduced cover for newly revealed edges.
+
+### 48.4 Repairing missing vector tiles
+
+MEASURED on 80 long strokes, widths 1–20, 1024². One whole `Frozen.draw` stamped **47,523 dabs**.
+Four repairs with a different quarter of the 16 cells missing each time stamped **428,030 dabs**
+in total. Every repaired picture of the first set matched the whole picture at all 1,048,576 pixels.
+Four rounds reproduced the counts, median whole 189.085 and four repairs combined 789.305. The latter
+includes four assemblies and reads of the held tiles. It is not a cold tile-walk timing. Today's reader
+falls back to the whole walk when more than a quarter is missing. Keep that rule pending a clipped
+dab walk. §46 gives the separate earlier 5000² cold measurement.
+
+**Remaining verification.** Rerun the same bench on hardware for the 256² codec and screen-read
+percentiles before setting an iPad read budget. Test actual artwork coverage separately when
+available. This bench changes no product path and proves neither the 100 ms stack-edit target
+nor the memory needed to edit a full 16k canvas.
