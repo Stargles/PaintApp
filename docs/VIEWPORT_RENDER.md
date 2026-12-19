@@ -122,7 +122,7 @@ level ℓ into this buffer*. ℓ is the coarsest level whose pixel is no bigger 
 rule and its 1.0/1.25 hysteresis, generalised from {full, half} to n levels). The visible rect at ℓ is between 1× and
 4× the screen's pixels. The screen size is read from the machine (the window's pixel size), never assumed.
 
-**No seams.** A tile is never resampled on its own. The window's tiles at ℓ, plus a 1-px border, are first copied into
+**No seams in the resample.** A tile is never resampled on its own. The window's tiles at ℓ, plus a 1-px border, are first copied into
 one contiguous level buffer, then `CanvasFilter` resamples once — the same single resample as today, so an edge between
 two tiles is drawn exactly as a pixel pair inside one picture. (Tiles resampled one by one is what the S3b rejection
 was about.) Cost: one copy of ≤ 4 screens of bytes; CanvasFilter already strips its work (`stripSourcePixels`).
@@ -167,8 +167,8 @@ byte-identical to one stamp into a whole picture because a stamp's coverage at a
 (the strip walk, `rasterizeUncached`'s `window`, already proves it: "within two channel steps of the whole frame",
 `BakeStripWalkLogicTests` — the logic tests here must make that **exact** or name the step).
 
-**Coarse levels** are not downsampled from level 0 for a cel nobody has walked at level 0 — at fit zoom on 16k that is
-the whole layer at 1 GiB of work. They are walked **at the level** (dabs stamped at 1/2^ℓ scale). This is a different
+**Original proposal for coarse levels, subject to Q3.** Avoid downsampling level 0 for a cel nobody has walked at level 0. At fit zoom on 16k that is
+the whole layer at 1 GiB of work. Instead the proposal walks **at the level** (dabs stamped at 1/2^ℓ scale). This is a different
 picture from "level 0 then box-filtered" by up to a few channel steps on thin ink (INFERRED; M3 below measures it), and
 is the same kind of difference RENDER §2.12's owner exception accepts for a drag on a big scene. When level-0 tiles of
 that region later exist (a zoom-in, the bake), the coarse tiles are re-derived from them by box filter and the screen
@@ -195,7 +195,14 @@ peak; a tile-aligned crop/expand (CANVAS_RESIZE's `setCanvasPadding` at a multip
 
 ### 2.5 One-tap stack edits stay at R1 — and get faster
 
-Hide/show, opacity, blend, effect on/off, reorder, select are **composite-only** edits: no leaf changes, so no leaf
+**Exact output requires preserving the operation order (INFERRED).** Two opaque layers covering opposite halves
+of a 2×2 block together fill it. Average each first and normal source-over gives ½ + ½ × ½ = ¾ coverage. The
+artist sees paper through the join. Even exact reduced leaves can give a wrong picture. For the settled view,
+compose at the requested render resolution with the full effect neighbourhood, then reduce the result on the
+canvas grid. Reuse unchanged composite tiles and their exact parents. A coarse blend needs its own parity proof.
+A stack change can affect the whole visible image, even when every leaf is cached.
+
+**Original speed hypothesis, subject to that constraint.** Hide/show, opacity, blend, effect on/off, reorder, select are **composite-only** edits: no leaf changes, so no leaf
 walk. The new presentation is the same live-pair cut TODO 190 builds (an R1 scheduler job, latest-wins, cancelling the
 stale one, R3 parked while it runs: `Scheduler.laterWorkIsOutranked`), composited **for the visible tiles at ℓ only**:
 
@@ -205,15 +212,15 @@ stale one, R3 parked while it runs: `Scheduler.laterWorkIsOutranked`), composite
 2. The set goes up whole (rule 10).
 3. R2: the same composite one screen around; R3: the bake of the frame at full size, by tiles (§2.9).
 
-Cost at fit zoom on 5000² (INFERRED): composite area 6.25 Mpx instead of 25 Mpx (¼), and **zero** walks where today a
+Cost of the proposed coarse blend at fit zoom on 5000² (INFERRED): composite area 6.25 Mpx instead of 25 Mpx (¼), and **zero** walks where today a
 leaf evicted at rest is walked (3–4 s at Test1 density, MEASURED sim). Zoomed in to 100 %: the visible ~3.5 Mpx. So a
 hide's answer is bounded by the screen and the layer count, not the canvas. Gate: bar 7's timed sweep, every one-tap
 edit, against the build before (§4).
 
 ### 2.6 Effects with spatial reach
 
-A tile composites over **tile + halo**, halo = the summed reach of the effects above it in the tree — exactly
-`StripedCompositor.apron`, generalised from vertical to all four sides (`StripWindow` with a real x). At level ℓ the
+At the requested resolution, a tile composites over **tile + halo**, halo = the summed reach of the effects above it in the tree — exactly
+`StripedCompositor.apron`, generalised from vertical to all four sides (`StripWindow` with a real x). For a preview drawn directly at level ℓ the
 reach is r/2^ℓ, as RENDER §2.12's half-detail rule already does for a drag ("the effects' lengths … are halved with
 the picture"). Blur, Lens Blur, Bloom: a neighbourhood. **Outline/Sobel/Bloom's ink-only input** re-walks the below
 sub-tree inside the tile + halo — a strip already does this unchanged because it "discards no sources", and a tile
