@@ -352,7 +352,7 @@ extension Inbetween {
                 let reach = 4 * h
                 let opposite = Grid(target.pts, cell: reach)
                 lazy var own = Grid(source.pts, cell: h)
-                var sides = [Int: [(index: Int, direction: CGPoint)]]()
+                var sides = [Int: [(index: Int, tip: CGPoint, direction: CGPoint)]]()
                 for (i, points) in ink.enumerated() where targets[i] == nil {
                     guard let a = points.first, let b = points.last, Inbetween.arcLength(points) > reach else { continue }
                     let start = opposite.within(a, reach).isEmpty, end = opposite.within(b, reach).isEmpty
@@ -362,8 +362,9 @@ extension Inbetween {
                     // Use occupied cells as meeting places, so even a dense pile of
                     // retraces is visited once per tip, never compared pairwise.
                     func add(_ tip: CGPoint, toward p: CGPoint) {
+                        let direction = Inbetween.unit(p - tip)
                         for cell in own.within(tip, h) {
-                            sides[cell, default: []].append((i, Inbetween.unit(p - tip)))
+                            sides[cell, default: []].append((i, tip, direction))
                         }
                     }
                     if start { add(a, toward: samples[2]) }
@@ -372,7 +373,9 @@ extension Inbetween {
                 var corners = Set<Int>()
                 for pair in sides.values where pair.count == 2 {
                     let a = pair[0], b = pair[1]
-                    guard a.index != b.index, Inbetween.orient(a.direction, b.direction) < 0.5 else { continue }
+                    // At least a 45° change of course, ignoring the pen direction.
+                    guard a.index != b.index, Inbetween.dist(a.tip, b.tip) <= h,
+                          Inbetween.orient(a.direction, b.direction) < 0.5 else { continue }
                     corners.insert(a.index)
                     corners.insert(b.index)
                 }
