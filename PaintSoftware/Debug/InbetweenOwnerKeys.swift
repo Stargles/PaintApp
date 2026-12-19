@@ -19,7 +19,7 @@ extension InbetweenBenchScenes {
         return keys.map(decodeOwnerKey)
     }
 
-    private static func decodeOwnerKey(_ text: String) -> [[CGPoint]] {
+    nonisolated private static func decodeOwnerKey(_ text: String) -> [[CGPoint]] {
         guard let data = Data(base64Encoded: text) else { preconditionFailure("owner key data is not base64") }
         return data.withUnsafeBytes { raw -> [[CGPoint]] in
             var strokes: [[CGPoint]] = [], at = 0
