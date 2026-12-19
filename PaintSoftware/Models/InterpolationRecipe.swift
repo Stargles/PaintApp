@@ -201,6 +201,10 @@ struct InterpolationRecipe: Codable {
     /// Strokes drawn at an in-between, stored as drawn. See `LocalEdit`.
     var localEdits: [LocalEdit]
 
+    /// A single drawing's Liquify and Puppet corrections. A line never stores its source drawing.
+    var correction = DrawingCorrection()
+    static let geometryVersion = 2
+
     /// Frame-wide easing.
     var spacing: SpacingCurve
     /// **What decides an in-between's picture, out of what this recipe stores** — the fingerprint
@@ -218,7 +222,8 @@ struct InterpolationRecipe: Codable {
     /// local edit's stroke rewritten in place under the same id moves neither. That hole is the
     /// identity's rather than this fingerprint's, and closing it means giving `LocalEdit` a version.
     var contentFingerprint: ContentFingerprint {
-        ContentFingerprint(t: t, mode: mode, spacing: spacing, localEditIDs: localEdits.map(\.id))
+        ContentFingerprint(t: t, mode: mode, spacing: spacing, localEditIDs: localEdits.map(\.id),
+                           correctionID: correction.lines.isEmpty ? nil : correction.id)
     }
 
     struct ContentFingerprint: Equatable {
@@ -226,6 +231,7 @@ struct InterpolationRecipe: Codable {
         let mode: InterpolationMode
         let spacing: SpacingCurve
         let localEditIDs: [UUID]
+        let correctionID: UUID?
     }
 
 
@@ -242,14 +248,14 @@ struct InterpolationRecipe: Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case references, t, mode, localEdits, spacing, geometryVersion
+        case references, t, mode, localEdits, spacing, geometryVersion, correction
     }
 
     /// Current packages carry every recipe field; missing or unreadable metadata is damage.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try VectorGeometryCodingError.preserving {
-            guard try c.decode(Int.self, forKey: .geometryVersion) == VectorCanvasData.currentGeometryVersion else {
+            guard try c.decode(Int.self, forKey: .geometryVersion) == Self.geometryVersion else {
                 throw VectorGeometryCodingError.invalid("unsupported recipe geometry version")
             }
         }
@@ -260,14 +266,20 @@ struct InterpolationRecipe: Codable {
         localEdits = []
         while !edits.isAtEnd { localEdits.append(try LocalEdit(from: edits.superDecoder())) }
         spacing = try c.decode(SpacingCurve.self, forKey: .spacing)
+        correction = try c.decode(DrawingCorrection.self, forKey: .correction)
+        guard correction.lines.allSatisfy(\.isValid),
+              Set(correction.lines.map(\.address)).count == correction.lines.count else {
+            throw VectorGeometryCodingError.invalid("damaged drawing correction")
+        }
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(VectorCanvasData.currentGeometryVersion, forKey: .geometryVersion)
+        try c.encode(Self.geometryVersion, forKey: .geometryVersion)
         try c.encode(references, forKey: .references); try c.encode(t, forKey: .t)
         try c.encode(mode, forKey: .mode)
         try c.encode(spacing, forKey: .spacing)
+        try c.encode(correction, forKey: .correction)
         var edits = c.nestedUnkeyedContainer(forKey: .localEdits)
         for edit in localEdits { try edit.encode(to: edits.superEncoder()) }
     }

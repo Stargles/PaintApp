@@ -61,6 +61,7 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         /// **The commit, made on the lane** — the settling job's answer only (SCHEDULER.md rule 2: the commit re-mapped
         /// every point on main, 14–16 ms at 18,300 points, BUGS.md Dec 6). Main writes it and maps nothing.
         var commit: Commit?
+        var correction: DrawingCorrection?
         /// Whether the mesh has converged; if not, the lane is asked again with nothing changed.
         let settled: Bool
         /// The selection's outline as the bend carries it — the marching ants (§5); nil with no selection.
@@ -85,7 +86,9 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         var lift: VectorFloat.Lift?
     }
 
-    let parts: [Part]
+    private(set) var parts: [Part]
+    let drawing: InbetweenWarp?
+    private var frame: DrawingCorrection.Frame?
     let rasterInput: RasterInput?
     /// The raster half, made from `rasterInput` with the rig.
     private(set) var raster: PuppetRasterBend?
@@ -95,7 +98,9 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     /// The outline embedded in the rest mesh, made with the rig.
     private var outlineCarrier: LatticeOutline?
 
-    init(parts: [Part], raster: RasterInput? = nil, selectionOutline: CGPath? = nil) {
+    init(parts: [Part], raster: RasterInput? = nil, selectionOutline: CGPath? = nil,
+         drawing: InbetweenWarp? = nil) {
+        self.drawing = drawing
         self.parts = parts
         self.rasterInput = raster
         self.selectionOutline = selectionOutline
@@ -110,6 +115,14 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
     /// that many texels per shown point (display resolution live, 1 at the commit); nil asks for none.
     func step(edits: [PinEdit], targets: [PuppetRig.PinID: CGPoint], rigidity: CGFloat = 1,
               settling: Bool = false, pictureScale: CGFloat? = nil, marksPrecision: Bool = false) -> Step {
+        if let drawing, frame == nil, let raw = drawing.frame() {
+            frame = raw
+            let elements = drawing.drawing(raw)
+            let ids = Set(elements.map(\.id))
+            let poses = drawing.placement.ink.map { pose in Dictionary(uniqueKeysWithValues: ids.map { ($0, pose) }) } ?? [:]
+            parts = [Part(celID: drawing.identity.celID, elements: elements, insideIDs: ids,
+                          poses: poses, sourceVersion: drawing.identity.vectorDocumentVersion)]
+        }
         if raster == nil, let input = rasterInput { raster = PuppetRasterBend(image: input.image, shownQuad: input.shownQuad) }
         if self.rig == nil, let rig = makeRig() {
             self.rig = rig
@@ -144,7 +157,10 @@ nonisolated final class PuppetWarpWork: @unchecked Sendable {
         var step = Step(warp: warp, lists: lists, refused: refused, settled: rig.isSettled,
                         outline: outlineCarrier?.carried(by: bent), picture: picture,
                         pictureScale: picture == nil ? nil : pictureScale)
-        if settling { step.commit = Commit(lists: Self.written(lists, of: parts, marksPrecision: marksPrecision)) }
+        if let drawing, let frame {
+            // Like a floating vector bend, a tool switch or save can land the last answer immediately.
+            step.correction = frame.correcting(drawing.recipe.correction, through: warp, pose: drawing.placement.ink)
+        } else if settling { step.commit = Commit(lists: Self.written(lists, of: parts, marksPrecision: marksPrecision)) }
         return step
     }
 
@@ -305,6 +321,27 @@ extension CanvasManager {
         return nil
     }
 
+    var drawingPuppetIsUp: Bool { puppet?.work.drawing != nil }
+
+    /// No Move box: the source drawing is derived. The same pin session opens directly on it.
+    @discardableResult
+    func beginDrawingPuppet() -> Bool {
+        guard isInterpolateMode, commitAllInteractiveState(), heldLiquify == nil, let at = interpolationTarget else { return false }
+        let layer = layers[at.layer], cel = layer.cels[at.cel]
+        guard let vector = cel.vector, let input = inbetweenWarp(layerID: layer.id, cel: cel,
+            placement: celContentPlacement(forLayerID: layer.id)) else {
+            raise(.drawingSourceUnavailable)
+            return false
+        }
+        pathSelected = false
+        let work = PuppetWarpWork(parts: [], drawing: input)
+        puppet = PuppetSession(work: work, edits: [])
+        let window = LiveCelContentEdit(layerID: layer.id, celID: cel.id, vectorCanvas: vector,
+            window: CGRect(origin: .zero, size: vector.size), rewriting: [], elements: [])
+        beginLiveEdit(.celContent([window]))
+        return true
+    }
+
     /// Enters Puppet on the vector float: opens the held windows the bend is drawn in. Main does no mesh
     /// work; the lane builds the mesh on the first pin. False, and nothing opened, when Puppet is refused.
     @discardableResult
@@ -343,7 +380,7 @@ extension CanvasManager {
     /// Whether the Puppet pins own the touches on the piece now: Puppet is the Move's mode, a piece floats,
     /// nothing refuses it and no commit is waiting on the lane.
     var puppetIsLive: Bool {
-        transformMode == .puppet && (vectorFloat != nil || puppetBendsRasterPiece) && puppetUnavailableReason == nil
+        (drawingPuppetIsUp || (transformMode == .puppet && (vectorFloat != nil || puppetBendsRasterPiece) && puppetUnavailableReason == nil))
             && puppet?.committing != true
     }
 
@@ -636,6 +673,17 @@ extension CanvasManager {
                         if session.bendsRaster {
                             self.puppetPicture = step.picture.map { (image: $0.image, frame: $0.frame) }
                         } else {
+                            if let drawing = work.drawing, let part = work.parts.first,
+                               let list = step.lists[part.celID], let at = self.celIndices(forCel: part.celID, inLayer: drawing.layerID),
+                               let vector = self.layers[at.layer].cels[at.cel].vector {
+                                let window = LiveCelContentEdit(layerID: drawing.layerID, celID: part.celID,
+                                    vectorCanvas: vector, window: CGRect(origin: .zero, size: vector.size),
+                                    rewriting: part.insideIDs, elements: list,
+                                    tick: (self.liveCelContentEdits.first?.tick ?? 0) + 1,
+                                    previewScale: min(1, self.puppetPicturePixelsPerPoint))
+                                self.holdLiveEdit(.celContent([window]))
+                                return
+                            }
                             self.holdElementEdits(step.lists, in: &session.edits)
                             self.puppet?.edits = session.edits
                         }
@@ -673,6 +721,13 @@ extension CanvasManager {
     /// keep the bent outline until the written selection replaces it.
     private func landPuppet(_ session: PuppetSession) {
         puppet = nil
+        if let input = session.work.drawing {
+            if session.bent, let correction = session.latest?.correction {
+                landInbetweenWarp(correction, on: input, label: .puppetWarp)
+            }
+            endLiveCelContentEdit()
+            return
+        }
         if session.bendsRaster {
             if session.bent, let latest = session.latest, latest.pictureScale == 1, let picture = latest.picture { bendFloatingPiece(to: picture, outline: latest.outline) }
             puppetAnts = nil

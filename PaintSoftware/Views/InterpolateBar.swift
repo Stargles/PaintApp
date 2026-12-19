@@ -34,6 +34,18 @@ struct InterpolateBar: View {
     /// beside them do not fit in it on any screen.
     var body: some View {
         VStack(spacing: 8) {
+            if canvasManager.drawingPuppetIsUp {
+                HStack {
+                    Label("Tap to pin. Drag a pin to bend.", systemImage: "pin")
+                        .font(.callout)
+                    Spacer()
+                    Button("Cancel") { canvasManager.cancelPuppet() }
+                        .buttonStyle(.bordered)
+                    Button("Done") { canvasManager.commitPuppet() }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("interpolate.applyPuppet")
+                }
+            } else {
             if activeRecipe != nil { timing }
             commands
             HStack(spacing: 10) {
@@ -48,6 +60,7 @@ struct InterpolateBar: View {
                 if activeRecipe == nil { pathButton }
                 convertButton
                 removeButton
+            }
             }
         }
         .padding(.horizontal, 16)
@@ -190,6 +203,20 @@ struct InterpolateBar: View {
                 })
             .accessibilityIdentifier("interpolate.tSlider")
             TimingReadout(state: canvasManager.liveEditState, stored: activeRecipe?.t)
+            Button {
+                guard canvasManager.commitAllInteractiveState() else { return }
+                canvasManager.selectedTool = .liquify
+            } label: { Image(systemName: "water.waves").frame(width: 34, height: 30) }
+            .buttonStyle(.bordered)
+            .tint(canvasManager.selectedTool == .liquify && !canvasManager.isDrawingGuide ? .teal : .gray)
+            .accessibilityLabel("Liquify")
+            .accessibilityIdentifier("interpolate.liquify")
+            Button { canvasManager.beginDrawingPuppet() } label: {
+                Image(systemName: "pin").frame(width: 34, height: 30)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Puppet Warp")
+            .accessibilityIdentifier("interpolate.puppet")
             pathButton
             if !canvasManager.guidesAtPlayhead.isEmpty {
                 Button("Clear Paths") { canvasManager.clearGuidesAtPlayhead() }

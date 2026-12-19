@@ -514,7 +514,7 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
         let liveBefore = try fileBytes(live)
         for file in [drawing, recipe] {
             try goodDrawing.write(to: drawing); try goodRecipe.write(to: recipe)
-            try edit(file) { $0["geometryVersion"] = 2 }
+            try edit(file) { $0["geometryVersion"] = InterpolationRecipe.geometryVersion + 1 }
             let before = try fileBytes(package)
             XCTAssertNil(ProjectStore.load(from: package))
             let background = await ProjectStore.loadInBackground(from: package)

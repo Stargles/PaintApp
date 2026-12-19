@@ -50,12 +50,50 @@ final class InbetweenWarpLogicTests: XCTestCase {
         return url
     }
 
-    func testPreviousPackage() throws {
-        let url = save(drawing())
-        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("before-warp.paint")
-        try FileManager.default.copyItem(at: url, to: dest)
-        print("ORIGINAL_PACKAGE", dest.path)
-        XCTAssertNotNil(ProjectStore.load(from: url))
+    private func verify(_ m: CanvasManager, _ label: HistoryActionLabel) throws {
+        let layer = m.layers[1]
+        let cel = layer.cels[1]
+        let corrected = try XCTUnwrap(cel.interpolation)
+        XCTAssertEqual(m.history.undoStack.map(\.label), [label])
+        XCTAssertTrue(cel.vector?.elements.isEmpty == true)
+        let id = try XCTUnwrap(m.derivedCelContent(for: cel, atFrame: 4)?.identity)
+        func picture(_ recipe: InterpolationRecipe, at t: CGFloat, in manager: CanvasManager) throws -> [VectorElement] {
+            try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: t,
+                content: manager.interpolationContentProvider)).displayList
+        }
+        func testBend(_ recipe: InterpolationRecipe, at t: CGFloat, in manager: CanvasManager,
+                      file: StaticString = #filePath, line: UInt = #line) throws {
+            let points = try picture(recipe, at: t, in: manager).flatMap { $0.stroke?.samples.positions ?? [] }
+            let target = CGPoint(x: 24 + 16 * t, y: 44)
+            XCTAssertLessThan(points.map { Inbetween.dist($0, target) }.min() ?? .infinity, 2,
+                              "the smile must follow Timing at \(t)", file: file, line: line)
+        }
+        try testBend(corrected, at: 0.5, in: m)
+        m.undo()
+        let plain = m.layers[1].cels[1]
+        let unbent = try XCTUnwrap(plain.interpolation)
+        XCTAssertNotEqual(m.derivedCelContent(for: plain, atFrame: 4)?.identity, id)
+        XCTAssertNotEqual(corrected.contentFingerprint, unbent.contentFingerprint)
+        let points = try picture(unbent, at: 0.5, in: m).flatMap { $0.stroke?.samples.positions ?? [] }
+        XCTAssertTrue(points.allSatisfy { abs($0.y - 32) < 0.1 })
+        m.redo()
+        XCTAssertEqual(m.derivedCelContent(for: m.layers[1].cels[1], atFrame: 4)?.identity, id)
+        for t: CGFloat in [0.15, 0.48, 0.52, 0.85] { try testBend(corrected, at: t, in: m) }
+        XCTAssertEqual(layer.cels[0].vector?.strokes.first?.samples, line(12).samples)
+        XCTAssertEqual(layer.cels[2].vector?.strokes.first?.samples, line(28).samples)
+        m.setInterpolationT(0.8, forCel: cel.id, inLayer: layer.id)
+        let saved = save(m)
+        let reopened = try XCTUnwrap(ProjectStore.load(from: saved))
+        let index = try XCTUnwrap(reopened.layers.firstIndex { $0.id == layer.id })
+        let recipe = try XCTUnwrap(reopened.layers[index].cels[1].interpolation)
+        XCTAssertEqual(recipe.t, 0.8)
+        try testBend(recipe, at: recipe.t, in: reopened)
+        _ = reopened.inbetweenSpans(of: recipe, jobClass: .answer)
+        XCTAssertTrue(reopened.settleInbetweens())
+        let live = try picture(recipe, at: recipe.t, in: reopened)
+        XCTAssertNil(reopened.commitInterpolation(layerIndex: index, celIndex: 1))
+        waitFor { reopened.layers[index].cels[1].interpolation == nil }
+        XCTAssertEqual(reopened.layers[index].cels[1].vector?.elements, live)
     }
 
     func testLiquify() throws {
@@ -67,19 +105,19 @@ final class InbetweenWarpLogicTests: XCTestCase {
         m.holdLiquify(&session)
         m.commitLiquify(session)
         waitFor { !m.liquifyLiftPending }
-        XCTAssertEqual(m.history.undoStack.map(\.label), [.liquify])
+        try verify(m, .liquify)
     }
 
     func testPuppet() throws {
         let m = drawing()
-        m.setTransformMode(.puppet)
+        XCTAssertTrue(m.beginDrawingPuppet())
         guard m.puppetGestureBegan() else { return XCTFail("Puppet should accept a live drawing in-between") }
         let pin = try XCTUnwrap(m.dropPuppetPin(at: CGPoint(x: 32, y: 32)))
         m.dragPuppetPin(pin, to: CGPoint(x: 32, y: 44))
         m.puppetGestureEnded()
         m.commitPuppet()
         waitFor { m.puppet == nil }
-        XCTAssertEqual(m.history.undoStack.map(\.label), [.puppetWarp])
+        try verify(m, .puppetWarp)
     }
 
     private func waitFor(_ done: () -> Bool) {

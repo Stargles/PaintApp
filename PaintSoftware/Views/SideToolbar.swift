@@ -32,9 +32,7 @@ struct SideToolbar: View {
     private var isPlacing: Bool { canvasManager.selectedTool == .place }
     /// A piece floats in the Puppet mode and Puppet can bend it: the rail is the one Stiffness slider.
     private var showsPuppetStiffness: Bool {
-        canvasManager.transformMode == .puppet
-            && (canvasManager.vectorFloat != nil || canvasManager.puppetBendsRasterPiece)
-            && canvasManager.puppetUnavailableReason == nil
+        canvasManager.puppetIsLive
     }
 
     /// Fill mode has three sliders instead of two, so they're a little shorter to fit the rail.
