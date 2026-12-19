@@ -796,3 +796,60 @@ final class SceneRecordingLogicTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.contains("\"event\":\"celTable\"") }.count, manager.layers.count)
     }
 }
+
+extension SceneRecordingLogicTests {
+    /// Dec 9. A cel count alone cannot recreate either key drawing. Use the production reader
+    /// after every revision, including two commits too close together for a scene tick.
+    @MainActor
+    func testManualRecordingRestoresTheOpeningDrawingsAndEachCommit() throws {
+        let (manager, drawing) = try drawnScene()
+        let index = manager.currentLayerIndex
+        let size = try XCTUnwrap(manager.canvasSize)
+        let neighbours = (1..<300).map { frame -> Cel in
+            let other = VectorCanvas.empty(size: size)
+            other.addStroke(stroke(y: 32))
+            return Cel(id: UUID(), startFrame: frame, frameCount: 1, raster: .empty(size: size), vector: other)
+        }
+        manager.layers[index].cels[0].frameCount = 1
+        manager.layers[index].cels.append(contentsOf: neighbours)
+        var expected = [manager.layers[index].cels.map { $0.vector!.strokes }]
+        let (file, _) = try record(manager) {
+            for y: CGFloat in [24, 36] {
+                drawing.addStroke(stroke(y: y))
+                manager.documentEdited.send()
+                expected.append(manager.layers[index].cels.map { $0.vector!.strokes })
+            }
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(ProjectBackupManager.projectExtension)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var drawings = Set<String>()
+        var counts = [Int]()
+        for row in file.lines {
+            switch row["event"] as? String {
+            case "projectChunk":
+                let name = try XCTUnwrap(row["path"] as? String)
+                if name.hasPrefix("drawings/") { drawings.insert(name) }
+                let target = root.appendingPathComponent(name)
+                let bytes = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(row["bytes"] as? String)))
+                if row["offset"] as? Int == 0 {
+                    try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try bytes.write(to: target)
+                } else {
+                    let handle = try FileHandle(forWritingTo: target)
+                    defer { try? handle.close() }
+                    try handle.seekToEnd()
+                    try handle.write(contentsOf: bytes)
+                }
+            case "projectRevision":
+                let loaded = try XCTUnwrap(ProjectStore.load(from: root))
+                let wanted = try XCTUnwrap(expected.dropFirst(counts.count).first)
+                XCTAssertEqual(loaded.layers[index].cels.map { $0.vector!.strokes }, wanted)
+                counts.append(drawings.count)
+                drawings.removeAll()
+            default: break
+            }
+        }
+        XCTAssertEqual(counts, [300, 1, 1], "missing initial drawing data or unchanged drawings were rewritten")
+    }
+}
