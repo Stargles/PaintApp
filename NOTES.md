@@ -17,3 +17,16 @@ Real previous package in before.paintproj tested with temporary injection second
 Next. Check boundedness, visible reopen, docs, mutations then Debug affected classes in one hold
 (~/PaintWork/dec19-warp/suites). Static UI + PBX checks. Check native lane with root. Report paths to
 final named PNGs. Dispose of simulator, delete transient evidence and NOTES before merge.
+
+18:24 UTC. Native lane reserved through Debug by root. invisible-red showed that at Timing 0 an
+unseen red line bent while a moved black partner stayed straight. Both now fixed via the span’s
+existing handover records. Both UI tests added a cold reopen and passed it. partners and retry
+confirmed shortcut Undo blocked during Done, shortcut Redo wasn’t and now is. Failed backup scan
+and switching Generate → Reproject also reproduced and fixed. Missing sidecar in Trash reproduced
+(missing) and fixed, both sides of interrupted library switches reproduced (source) and fixed.
+One changed line among 7,000 after three lifts costs a single offset. Puppet now maps once per
+preview, active frame admitted and held. Packed Float32 offsets and shape in d1516526. Compact
+check in progress (session 2639); keep flags from ~/PaintWork/dec19-warp/run. Docs updated.
+Next. Confirm packed sizes and frame bake keys in compact, mutate, restore and run 645 selected
+Debug checks in one hold. ~/PaintWork/dec19-warp/count.py uses ship-test-selection.py. No iPad,
+timing or full gate. Root requires keeping the named smile strips AND landscape screens.
