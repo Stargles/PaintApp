@@ -888,7 +888,7 @@ struct DrawingView: View {
              .onlyPartOfAnAnimationGroup,
              .animationGroupNotAlone, .saveFailed, .resizeRefused, .flipRefused, .resizeResampled,
              .mergedAsPixels, .fillNeedsMoreMemory, .liquifyNeedsMemory, .fillsMended, .noFillGapsToMend,
-             .fillMendingExceedsBudget, .drawingSourceUnavailable, .soundUnavailable, .videoBakeRefused, .videoTimingRefused, .repeatPeriodRefused, .streamBakeRefused,
+             .fillMendingExceedsBudget, .drawingSourceUnavailable, .rasterStorageFull, .soundUnavailable, .videoBakeRefused, .videoTimingRefused, .repeatPeriodRefused, .streamBakeRefused,
              .poseBakeRefused, .bakeRefused, .bakedWithLeftovers, .mergeNeedsADrawingBelow,
              .recordingRefused,
              .recordingArmed, .animationGroupMembershipChanged, .animationGroupEditRefused,
