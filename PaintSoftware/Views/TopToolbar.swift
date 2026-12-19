@@ -71,7 +71,7 @@ struct TopToolbar: View {
 
             HStack(spacing: 10) {
                 iconButton(system: "water.waves", isActive: !isToolHighlightSuppressed && canvasManager.selectedTool == .liquify) {
-                    if !isToolHighlightSuppressed && canvasManager.selectedTool == .liquify { $activePanel.toggleSettingsPanel(.liquify) }
+                    if canvasManager.selectedTool == .liquify && !canvasManager.isDrawingGuide { $activePanel.toggleSettingsPanel(.liquify) }
                     else {
                         guard canvasManager.commitAllInteractiveState() else { return }
                         canvasManager.selectedTool = .liquify; activePanel = .none
@@ -120,7 +120,7 @@ struct TopToolbar: View {
             .accessibilityIdentifier("timeline.projectNameField")
     }
 
-    /// Brush/eraser/fill are mutually exclusive with Select and Move: only one of these "which tool is
+    /// Brush/eraser/fill are mutually exclusive with Path, Select and Move: only one of these "which tool is
     /// active" indicators should ever read as engaged. Select and Move are each driven by their own
     /// independent state (`CanvasManager.selectIconIsActive` — the Select panel being open, or a
     /// selection being live — and floating-piece/vector-float respectively) rather than
@@ -170,7 +170,7 @@ struct TopToolbar: View {
     /// Procreate, and keeps the menu from popping up (and covering the canvas) the moment you switch
     /// tools.
     ///
-    /// Gated on `!isToolHighlightSuppressed`, the same flag the highlight itself uses: while Select or
+    /// Gated on `!isToolHighlightSuppressed`, the same flag the highlight itself uses: while Path, Select or
     /// Move is engaged, `selectedTool` is still whatever paint tool was active *before* Select/Move
     /// took over (entering Select never touches it), so a raw `selectedTool == .pen` check would read
     /// "already active" and merely toggle that tool's settings panel open — leaving `activePanel` on a

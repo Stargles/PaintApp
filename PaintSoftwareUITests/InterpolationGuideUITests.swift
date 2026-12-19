@@ -89,6 +89,13 @@ final class InterpolationGuideUITests: PaintUITestCase {
                           "a pen slowing at the end puts the ball ~0.71 along at half time — \(slow)")
         XCTAssertGreaterThan(slow.y, even.y + 0.03, "the ball's spacing closes up towards the ground")
         shoot(app, "guide-3-result-pen-slowing")
+
+        // Liquify uses a separate settings button action. A tap must still take it back from Path.
+        let liquify = app.buttons["toolbar.liquifyButton"]
+        liquify.tap()
+        guideButton.tap()
+        liquify.tap()
+        XCTAssertTrue(liquify.isSelected, "one tap returns to Liquify from Path")
     }
 
     // MARK: - Helpers
