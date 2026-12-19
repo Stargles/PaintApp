@@ -75,19 +75,6 @@ nonisolated final class RasterTile {
         Self.moves += 1
     }
 
-    /// **Keeps reading the picture it reads now, whatever its view does next** — `held`, a home of that picture alone
-    /// (`RasterTileHome.holding`), which never moves — so its view can move to a newer picture before this tile is
-    /// stored (`storeIfViewed`, off the lift). A stored tile stays stored.
-    func keep(_ held: RasterTileHome) {
-        Self.homes.lock(); defer { Self.homes.unlock() }
-        if case .view = home { home = .view(held) }
-    }
-
-    /// Stores this tile (`materialize`) if it is still in a view; a stored tile is left as it is.
-    func storeIfViewed() {
-        if case .picture = pixels { materialize() }
-    }
-
     /// Where this tile's pixels are now: the picture its view reads, or the store.
     private enum Pixels {
         case picture(RasterPixelBuffer.ReadLease)
@@ -104,25 +91,38 @@ nonisolated final class RasterTile {
     /// **Into the store** (the view's residency's): the pixels copied out of the view they borrow, so that view can
     /// be let go. `nextUse` is what the budget is told — `.unlikely` asks it to write the tile out (R3). A stored
     /// tile is only restated.
-    func materialize(nextUse: MemoryBudget.NextUse = .soon(rank: 0)) {
+    @discardableResult
+    func materialize(nextUse: MemoryBudget.NextUse = .soon(rank: 0), inEdit: Bool = false) -> Bool {
         switch pixels {
         case .stored(let key, let held):
-            held.setNextUse(nextUse, for: key)
+            if !inEdit { held.setNextUse(nextUse, for: key) }
+            return false
         case .picture(let lease):
             let store = lease.residency.tileStore
-            // Every byte is written by the copy: no fill first.
-            let bytes = [UInt8](unsafeUninitializedCapacity: byteCount) { buffer, count in
-                copyFromView(lease, into: buffer.baseAddress!, rowBytes: width * Tile.bytesPerPixel)
-                count = byteCount
+            let rowBytes = lease.descriptor.bytesPerRow
+            let origin = row * Tile.side * rowBytes + column * Tile.side * Tile.bytesPerPixel
+            let content: TileContent
+            let uniform = lease.withBytes { raw in
+                Tile.uniformContent(at: raw.baseAddress! + origin, width: width, height: height, stride: rowBytes)
             }
-            guard let tile = Tile(width: width, height: height, bytes: bytes) else { return }
+            if let uniform {
+                content = uniform
+            } else {
+                let bytes = [UInt8](unsafeUninitializedCapacity: byteCount) { buffer, count in
+                    copyFromView(lease, into: buffer.baseAddress!, rowBytes: width * Tile.bytesPerPixel)
+                    count = byteCount
+                }
+                // A grid cell has a valid tile extent, and its copy is packed.
+                content = .pixels(Tile(width: width, height: height, bytes: bytes)!)
+            }
             let key = Self.newKey(column: column, row: row)
-            store.put(tile, for: key, origin: .irreplaceable, nextUse: nextUse)
+            store.put(content: content, for: key, origin: .irreplaceable, nextUse: nextUse, settle: !inEdit)
             Self.homes.lock()
             let won: Bool
             if case .view = home { home = .stored(key, store); won = true } else { won = false }
             Self.homes.unlock()
             if !won { store.remove(key) }
+            return won && uniform == nil
         }
     }
 
@@ -195,12 +195,6 @@ nonisolated final class RasterTileHome {
     init(_ lease: RasterPixelBuffer.ReadLease) {
         self.lease = lease
         width = lease.descriptor.width; height = lease.descriptor.height
-    }
-
-    /// A home reading what this one reads now, which never moves (`RasterTile.keep`).
-    func holding() -> RasterTileHome {
-        RasterTile.homes.lock(); defer { RasterTile.homes.unlock() }
-        return RasterTileHome(lease)
     }
 
     /// Whether this home reads `lease` now.

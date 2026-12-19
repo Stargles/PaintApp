@@ -829,9 +829,6 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     /// next settle then moves that grid's tiles into a new home one by one, once. Weak: the tiles homed in it keep it, so
     /// once every one is stored the picture it reads can go.
     private weak var home: RasterTileHome?
-    /// The last edit's replaced tiles normally move to the store off the lift. A second edit can
-    /// beat that job. Release their old picture before admitting the next one, including on Undo.
-    private var unstored: [RasterTile] = []
     private let dabGradients = DabGradientCache()
     private let dabImages = DabImageCache()
     private static let transparentPixel = PixelOps.transparentImage(size: CGSize(width: 1, height: 1))
@@ -924,9 +921,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         let expected = revision
         let held = surface
         let backing = source
-        let previous = takePendingTilesLocked()
         lock.unlock()
-        for tile in previous { tile.storeIfViewed() }
         let prepared: Result<RasterSurface, Failure>
         if let held {
             prepared = held.preparedForWrite(excluding: [residencyID])
@@ -1038,26 +1033,19 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         return version
     }
 
-    /// Caller holds the texture lock. Materialize outside it, before requesting another surface.
-    private func takePendingTilesLocked() -> [RasterTile] {
-        defer { unstored = [] }
-        return unstored
-    }
-
     /// **`grid` moved into `lease`, with `indices` holding the tiles `replacements` makes there** — every kept tile
     /// reading `lease` from now on: with this cel's home that is one move of the home; without, each tile moves into a
-    /// new home, once. The tiles it replaces keep reading the picture they read (a home that never moves) and are
-    /// stored off the lift — a copy and a fresh allocation a cell that only the undo step needs.
+    /// new home, once. Detach the replaced cells before moving the home. Otherwise one worker
+    /// still copying an old cell can pin a whole previous canvas through the next allocation.
     private func moving(_ grid: RasterTileGrid, into lease: RasterPixelBuffer.ReadLease, replacing indices: [Int],
                         with replacements: (RasterTileHome) -> [RasterTile?]) -> RasterTileGrid {
         lock.lock()
         let held = home
         lock.unlock()
-        let replaced = indices.compactMap { grid[$0] }
+        var charged = false
+        for index in indices where grid[index]?.materialize(inEdit: true) == true { charged = true }
         let target: RasterTileHome
         if let held {
-            let previous = held.holding()
-            for tile in replaced { tile.keep(previous) }
             held.move(to: lease)
             target = held
         } else {
@@ -1065,8 +1053,8 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
             let written = Set(indices)
             for (index, tile) in grid.cells.enumerated() where !written.contains(index) { tile?.rehome(to: target) }
         }
-        lock.lock(); home = target; unstored = replaced; lock.unlock()
-        residency.storeLater { for tile in replaced { tile.storeIfViewed() } }
+        lock.lock(); home = target; lock.unlock()
+        if charged { residency.settleEditedTiles() }
         return grid.replacing(indices, with: replacements(target))
     }
 
@@ -1099,7 +1087,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     }
 
     /// **Draws into `rect` of this cel and answers what changed, tile by tile** — the cells `rect` touches, the
-    /// tiles there before (stored off the lift: the step keeps them) and the tiles there now. A raster stroke's
+    /// tiles there before (the step keeps them) and the tiles there now. A raster stroke's
     /// landing (BRUSH.md §2.11's merge): `draw` runs clipped to those cells. A refusal leaves the cel as it was.
     func write(in rect: CGRect, _ draw: (CGContext) -> Void) -> Result<RasterTileEdit, Failure> {
         // A queued stroke may reach this point after another edit failed to spill.
@@ -1107,7 +1095,7 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
         return settledCells().flatMap { before in
             let cells = before.cells(touching: rect)
             guard !cells.isEmpty else { return .success(RasterTileEdit(cells: [], before: [], after: [])) }
-            // The settle after the write stores the replaced tiles, off the lift (`moving`).
+            // The settle after the write detaches the replaced tiles (`moving`).
             let replaced = cells.map { before[$0] }
             return mutate(touching: rect, draw).flatMap { _ in
                 settledCells().map { after in RasterTileEdit(cells: cells, before: replaced, after: cells.map { after[$0] }) }
@@ -1122,10 +1110,6 @@ final class RasterLayerTexture: DabTarget, RasterResidencyCandidate {
     /// cel's home moves to the new picture, which holds every other cell as it was.
     func version(replacing indices: [Int], with tiles: [RasterTile?]) -> Result<RasterSource, Failure> {
         settledCells().flatMap { current in
-            lock.lock()
-            let previous = takePendingTilesLocked()
-            lock.unlock()
-            for tile in previous { tile.storeIfViewed() }
             let base = snapshot()?.nativeLease
             let surface = base.map { RasterSurface.copying($0, using: residency) ?? .failure(.unreadableBacking) }
                 ?? RasterSurface.allocate(width: pixelWidth, height: pixelHeight, using: residency)

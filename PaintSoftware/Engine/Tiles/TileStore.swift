@@ -231,11 +231,17 @@ nonisolated final class TileStore: @unchecked Sendable {
     /// **Stores `tile` under `key`**, replacing what the key held (its file is deleted). An empty or
     /// single-colour tile becomes a directory entry and costs nothing; any other is resident and charged.
     func put(_ tile: Tile, for key: TileKey, origin: TileOrigin, nextUse: MemoryBudget.NextUse = .soon(rank: 0)) {
+        put(content: tile.content, for: key, origin: origin, nextUse: nextUse, settle: true)
+    }
+
+    /// A raster landing charges its entire edit here and schedules one settlement for the batch.
+    func put(content: TileContent, for key: TileKey, origin: TileOrigin,
+             nextUse: MemoryBudget.NextUse, settle: Bool) {
         let kind: Kind, resident: Tile?
-        switch tile.content {
+        switch content {
         case .empty: kind = .empty; resident = nil
         case .solid(let pixel): kind = .solid(pixel); resident = nil
-        case .pixels: kind = .pixels; resident = tile
+        case .pixels(let tile): kind = .pixels; resident = tile
         }
         lock.lock()
         nextSlotID += 1
@@ -243,7 +249,7 @@ nonisolated final class TileStore: @unchecked Sendable {
         let replaced = slots.updateValue(slot, forKey: key)
         lock.unlock()
         if let replaced { discard(replaced) }
-        guard resident != nil else { return }
+        guard let resident else { return }
 
         let id = slot.id
         let entry = budget.entry(name, nextUse: nextUse, comesBack: origin.comesBack,
@@ -252,8 +258,8 @@ nonisolated final class TileStore: @unchecked Sendable {
         lock.lock()
         if slots[key] === slot { slot.entry = entry }
         lock.unlock()
-        entry.update(bytes: tile.byteCount)
-        budget.settle(keeping: entry)
+        entry.update(bytes: resident.byteCount)
+        if settle { budget.settle(keeping: entry) }
     }
 
     /// States how soon the tile is next used — the budget's first eviction key. `.unlikely` also asks the budget

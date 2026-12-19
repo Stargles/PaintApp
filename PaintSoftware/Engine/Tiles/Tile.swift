@@ -44,22 +44,21 @@ nonisolated struct Tile: Equatable, Sendable {
 
     /// **What this tile is, for the directory** (owner, Dec 6: *"most of it is probably going to be just
     /// white"*): all-zero is `.empty`, any other single colour is `.solid`, anything else keeps its pixels.
-    /// The first row is compared a pixel (four bytes) at a time, every other row against the first a row at a time
-    /// (`memcmp`, wide); stops at the first that differs.
     var content: TileContent {
-        let uniform: UInt32? = bytes.withUnsafeBytes { raw in
-            let head = raw.loadUnaligned(as: UInt32.self)
-            let row = width * Self.bytesPerPixel
-            for offset in stride(from: Self.bytesPerPixel, to: row, by: Self.bytesPerPixel)
-            where raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self) != head {
-                return nil
-            }
-            let first = raw.baseAddress!
-            for line in 1..<height where memcmp(first, first + line * row, row) != 0 { return nil }
-            return UInt32(littleEndian: head)
+        bytes.withUnsafeBytes { raw in
+            Self.uniformContent(at: raw.baseAddress!, width: width, height: height,
+                                stride: width * Self.bytesPerPixel) ?? .pixels(self)
         }
-        guard let uniform else { return .pixels(self) }
-        return uniform == 0 ? .empty : .solid(uniform)
+    }
+
+    /// Also accepts a cell in a wider picture. Compare the first row with itself shifted by a
+    /// pixel, then every row with the first. Never copy a flat cell only to throw the copy away.
+    static func uniformContent(at start: UnsafeRawPointer, width: Int, height: Int, stride: Int) -> TileContent? {
+        let row = width * bytesPerPixel
+        if width > 1, memcmp(start, start + bytesPerPixel, row - bytesPerPixel) != 0 { return nil }
+        for y in 1..<height where memcmp(start, start + y * stride, row) != 0 { return nil }
+        let pixel = UInt32(littleEndian: start.loadUnaligned(as: UInt32.self))
+        return pixel == 0 ? .empty : .solid(pixel)
     }
 }
 

@@ -97,11 +97,10 @@ final class RasterResidency {
         self.makeRoom = makeRoom
     }
 
-    /// **Where tiles an edit replaced are stored off the lift** (`RasterLayerTexture`'s settle): an answer job — part
-    /// of the stroke's landing, never held by the touch. A test hands its own (synchronous) runner.
-    var storeLater: (@escaping () -> Void) -> Void = { store in
-        Scheduler.shared.submit(Job(key: JobKey("RasterTile.store", UUID()), jobClass: .answer, name: "store replaced tiles",
-                                    work: { _ in store() }, land: { _ in }))
+    /// Replaced tiles are already charged. Any disk work needed to settle their budget belongs
+    /// to the background spiller. No old picture or tile is captured by this job.
+    func settleEditedTiles() {
+        tileBudget.spiller { [tileBudget] in tileBudget.settle() }
     }
 
     /// **Where this owner's raster tiles go when a resident picture lets them go** (VIEWPORT_RENDER §2.4, V5): one

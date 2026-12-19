@@ -15,7 +15,6 @@ final class RasterTilesLogicTests: XCTestCase {
         let budget = MemoryBudget(totalBytes: bytes)
         budget.spiller = { $0() }
         let residency = RasterResidency(budgetBytes: 1 << 32, makeRoom: { _ in true }, tileBudget: budget)
-        residency.storeLater = { $0() }
         return (residency, budget)
     }
 
@@ -97,16 +96,17 @@ final class RasterTilesLogicTests: XCTestCase {
         XCTAssertEqual(moved, [0, 0], "three landings move no tile one by one, whatever the canvas size")
     }
 
-    /// **The tiles an edit replaced are stored off the lift by the app's own runner** (`RasterResidency.storeLater`, an
-    /// answer job) — not left reading the old picture, which would keep it in memory.
-    func testReplacedTilesAreStoredOffTheLiftByTheScheduler() throws {
+    /// A landing charges what it copied. The real background spiller takes it to disk when no
+    /// tile memory is available. A delayed writer can never borrow the original canvas.
+    func testReplacedTilesSpillThroughTheScheduler() throws {
         let residency = RasterResidency(budgetBytes: 1 << 32, makeRoom: { _ in true },
-                                        tileBudget: MemoryBudget(totalBytes: 1 << 30))
-        let raster = try cel(1024, 1024, using: residency)
+                                        tileBudget: MemoryBudget(totalBytes: 0))
+        let raster = try cel(1024, 1024, spot: CGRect(x: 270, y: 270, width: 8, height: 8), using: residency)
         let edit = try paint(raster, CGRect(x: 300, y: 300, width: 10, height: 10))
         let replaced = try XCTUnwrap(edit.before.first ?? nil)
-        let stored = expectation(for: NSPredicate { _, _ in replaced.isStored }, evaluatedWith: nil)
-        wait(for: [stored], timeout: 10)
+        XCTAssertTrue(replaced.isStored)
+        let written = expectation(for: NSPredicate { _, _ in residency.tileStore.diskBytes > 0 }, evaluatedWith: nil)
+        withExtendedLifetime(edit) { wait(for: [written], timeout: 10) }
     }
 
     /// The home's moves leave every older version its own pixels: a cell the newer edits wrote was stored before the move.
@@ -250,18 +250,20 @@ final class RasterTilesLogicTests: XCTestCase {
         for room in [3, 2] {
             for delayed in [false, true] {
                 let budget = room * picture + reserve
-                let residency = RasterResidency(budgetBytes: budget, makeRoom: { _ in true },
-                                                tileBudget: MemoryBudget(totalBytes: 8 * picture))
+                let tileBudget = MemoryBudget(totalBytes: 8 * picture)
+                let residency = RasterResidency(budgetBytes: budget, makeRoom: { _ in true }, tileBudget: tileBudget)
                 var waiting: [() -> Void] = []
-                residency.storeLater = { work in
+                tileBudget.spiller = { work in
                     if delayed { waiting.append(work) } else { work() }
                 }
                 defer {
+                    tileBudget.spiller = { $0() }
                     waiting.forEach { $0() }
                     waiting.removeAll()
-                    residency.storeLater = { $0() }
                 }
-                let raster = try autoreleasepool { try cel(side, side, using: residency) }
+                let raster = try autoreleasepool {
+                    try cel(side, side, spot: CGRect(x: 2, y: 2, width: 6, height: 6), using: residency)
+                }
                 var edits: [RasterTileEdit] = []
                 let label = "budget=\(budget) delayed=\(delayed)"
                 for index in 0..<3 {
