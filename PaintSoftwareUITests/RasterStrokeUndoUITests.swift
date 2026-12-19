@@ -39,7 +39,7 @@ final class RasterStrokeUndoUITests: PaintUITestCase {
         undo.tap()
         XCTAssertTrue(waitUntil(canvas, first.mid, isWhitish), "Undo again takes the first off: \(probe(canvas, at: first.mid))")
         XCTAssertTrue(isWhitish(rgbaPixel(of: canvas, at: second.mid)), "…and the second stays off")
-        let blank = canvas.screenshot()
+        let blank = XCUIScreen.main.screenshot()
         let shot = XCTAttachment(screenshot: blank); shot.name = "raster-undo-both"; shot.lifetime = .keepAlways; add(shot)
 
         redo.tap()
@@ -48,7 +48,7 @@ final class RasterStrokeUndoUITests: PaintUITestCase {
         redo.tap()
         XCTAssertTrue(waitUntil(canvas, second.mid, isMarked), "Redo again brings the second back: \(probe(canvas, at: second.mid))")
         XCTAssertTrue(isMarked(rgbaPixel(of: canvas, at: first.mid)), "…with the first still there")
-        let shotBack = XCTAttachment(screenshot: canvas.screenshot()); shotBack.name = "raster-redo-both"
+        let shotBack = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shotBack.name = "raster-redo-both"
         shotBack.lifetime = .keepAlways; add(shotBack)
     }
 
