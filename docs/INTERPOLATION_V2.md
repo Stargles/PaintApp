@@ -404,9 +404,16 @@ Path before applying the offsets. The document stores no rig, brush trail or ext
 A surviving line follows its identifier. Duplicate identifiers within a reference are ambiguous and
 are left alone. A redrawn stroke can follow a distinctive curve of the same colour, in either pen
 direction. Compare seven samples relative to their centre, within 3.5% of the curve length. Require a
-unique match both before and after the redraw. On a dense colour group (over 128 candidate curves),
-ambiguous shapes, dots or straight marks, skip this fallback. A fresh line through the old position
-has no correction by position alone.
+unique match both before and after the redraw. Dots, straight marks and ambiguous curves never
+follow a replacement. A fresh line through the old position has no correction by position alone.
+
+Only the changed curves need a shape search. Group candidates by colour and by how far their
+samples reach horizontally and vertically from the centre. A match in either pen direction can
+differ in either distance by at most the sample tolerance. Search adjacent bins too. If more than
+128 candidates reach the same search area, skip that match. A drawing can have thousands of
+other curves of that colour. The span holds only the resolved positions of the last correction for
+Timing. Replacing either drawing discards them. The active Puppet tool also remembers which of
+its affected lines were distinctive for the duration of the bend.
 
 Current recipes require geometry version 2 and a valid correction. The temporary launch repair
 upgrades version 1 sidecars in Projects, Backups and Trash before recovery. Choosing a different
