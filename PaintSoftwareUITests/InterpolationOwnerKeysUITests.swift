@@ -33,6 +33,28 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
         func count(_ field: String) throws -> Int { try XCTUnwrap(Int(readField(app, field))) }
 
         let slider = app.sliders["interpolate.tSlider"]
+        if scene == "ownerHeadTurn" {
+            // The generated drawing opens exactly halfway. The strand crosses
+            // both rows then, but leaves the lower row clear on its way down.
+            func checkFringe(atMiddle: Bool) throws {
+                _ = try settledLoss()
+                shootInterpolation(atMiddle ? "ownerHeadTurn-halfway" : "ownerHeadTurn-fringe")
+                let pixel = try pixelProbe(canvas)
+                func strand(_ y: Double) -> Bool {
+                    (934...964).contains { x in
+                        let point = onHost(paper, Double(x) / 2048, y / 1024)
+                        return isInk(pixel(point.dx, point.dy))
+                    }
+                }
+                XCTAssertTrue(strand(279) && strand(342) == atMiddle,
+                              "The fringe should reach down from the upper outline, halfway: \(atMiddle)")
+            }
+            XCTAssertEqual(slider.normalizedSliderPosition, 0.5, accuracy: 0.01)
+            try checkFringe(atMiddle: true)
+            slider.adjust(toNormalizedSliderPosition: 1)
+            slider.adjust(toNormalizedSliderPosition: 0.46)
+            try checkFringe(atMiddle: false)
+        }
         slider.adjust(toNormalizedSliderPosition: 0)
         _ = try settledLoss()
         let start = ink(readScreenNow(probes))
@@ -80,31 +102,8 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
             _ = try settledLoss()
             shootInterpolation("owner191748-teeth")
         }
-        if scene == "ownerHeadTurn" {
-            // Before the strand reaches the eyebrow, it has appeared under
-            // the upper fringe. A sideways wipe left both rows blank here.
-            slider.adjust(toNormalizedSliderPosition: 0.46)
-            _ = try settledLoss()
-            shootInterpolation("ownerHeadTurn-fringe")
-            let pixel = try pixelProbe(canvas)
-            func strand(_ y: Double) -> Bool {
-                (934...964).contains { x in
-                    let point = onHost(paper, Double(x) / 2048, y / 1024)
-                    return isInk(pixel(point.dx, point.dy))
-                }
-            }
-            XCTAssertTrue(strand(279) && !strand(342), "The fringe should reach down from the upper outline")
-
-            // The automatic 46→50% nudge can leave the thumb at 46%.
-            // Sweep back from the start and hold the middle before lifting.
-            slider.adjust(toNormalizedSliderPosition: 0)
-            let middle = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            thumb.press(forDuration: 0.3, thenDragTo: middle, withVelocity: XCUIGestureVelocity(width / 4),
-                        thenHoldForDuration: 0.3)
-            XCTAssertEqual(slider.normalizedSliderPosition, 0.5, accuracy: 0.01, "Check the nose at halfway")
-        }
         if scene == "owner191913" || scene == "ownerHeadTurn" {
-            if scene == "owner191913" { try scrubToTheMiddle(app) }
+            try scrubToTheMiddle(app)
             _ = try settledLoss()
             shootInterpolation("\(scene)-t0.50")
             if scene == "ownerHeadTurn" {
