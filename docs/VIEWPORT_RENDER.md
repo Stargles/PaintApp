@@ -347,6 +347,54 @@ pictures in the sweep.
 | **V8** | **Saved format**: tiled raster cels in the package, one-shot repair, decoder for the new format only | `ProjectStore`, `ProjectPackageLayout`, `RasterBacking` | round trip against a package the previous build wrote; repair over Projects, Backups, Trash | waits V5 |
 | **V9** | **Lift the cap**: `maxCanvasExtent` = `formatExtentCeiling`; the two `16_383` literals read it; delete the graded-working-set fit; disk cost in the size picker (Q5); a 16k idea-board fixture in the playcheck | `CanvasManager`, `CanvasSizePickerView`, playcheck | 16k fixture: draw, fill, pan, zoom, undo, no notice, peak ≤ the 5000² peak | waits all |
 
+### V4 first milestone — zoom into an already baked drawing at rest
+
+**Scope.** On a large stopped scene at fit, move from the held half-size picture to the sharp part the artist
+can see, without reading the entire full-size picture. Keep the same detail, zoom, rotation and layer controls.
+Start here because the bake already contains the correctly composited pixels. It isolates window reads and
+presentation from live ink, layer blending and save changes. It does not make the canvas limit safe to raise.
+
+1. **Identify demand.** `CanvasView.Coordinator.updateBakeLevel` already picks full or half from the window
+   transform, render setting and hysteresis. For a stopped zoom into part of a bake, give `FrameBaker` the
+   desired region as well. Keep the ring at the coarse level for this demand. Today setting `displayLevel`
+   kicks `topUpRing`, whose first target is the playhead, while a miss in `picture(for:atFrame:)` independently
+   starts `requestRead`. Count and coalesce matching in-flight requests. Adding a window read alongside those
+   whole reads would defeat the saving. Reuse a complete level when already resident. A partial region must
+   never masquerade as a whole frame in the ring or reach export.
+2. **One worker read.** Reuse `BakedFrameWindow.visibleRect` including its border, and the existing v2
+   `BakeFile.Header.tileRect` and directory. Generalise `FrameBakeStore.readLevel` to read contiguous row runs
+   intersecting the request. Share header, digest, length and revision checks with whole reads and the range
+   logic in `reusableTiles`. Walk offsets once (`fileRange` sums the prefix for each call). Decode with the
+   existing tile codec into a budgeted region plus one tile of scratch. Keep 512² file tiles and 256² leaf
+   tiles distinct. Never copy this bake into a second store. Cancellation or refused memory leaves the
+   current picture and file intact. A missing or damaged file follows current recovery.
+3. **One complete landing.** Return a V2 `PictureRegion` with whole source dimensions through `PictureSource`
+   to `mintBakedFrame`. Let `BakedFrameWindow.draw` resample once. Require a successful draw before claiming
+   the window. The current whole-image call discards its Boolean. Recheck the frame, revision, level and
+   geometry on the latest-wins swap. The first pan of the same frame can reuse overlapping tiles. A new
+   frame, edit, playback or resolution change supersedes the pending window. Keep the previous complete
+   picture and existing soft edge cover until replacement. Remove the separate delayed `underPicture`
+   reduction only once an equivalent bounded coarse level can cover it. The current 1024 px cover was
+   sized against the playcheck peak, so measure the replacement's peak as well.
+4. **Bound main-thread work.** CODE at `fa0d823c` shows `finishRead` and `finishRingFill` synchronously
+   notifying every frame sharing the file. A hold of 1,000 frames can mean 1,000 notifications to each
+   listener for one picture. Only the canvas consumes `.resident`, filtering to the current frame.
+   Timeline, export and recording consume `.baked`. Complete a displayed window once for the current
+   request, including when the playhead has moved inside a hold. Keep existing baked notifications.
+   No tile loop, disk operation or pixel copy on the main thread.
+
+**Acceptance.** Extend `ZoomEdgesUITests` on the 5000² scene at 1080×810 pt. At fit, zoom 3× into a
+corner, pan across a seam, turn, pinch out, step, press Play and draw. Drive a delayed read and a reversal.
+No grey edge, wrong frame, old detail over fresh ink or lost stroke. Check actual ink at both columns before
+the delayed redraw, and compare settled surface bytes against whole reads, including ragged edges and
+fractional rotations. Count decoded tiles and bytes, repeated reads, callbacks, peak grants and full-frame
+decodes on the stopped zoom. INFERRED at full render resolution, unrotated square fit in 2160×1620 pixels,
+the 3× zoom spans at most 6×5 file tiles including the border, ≤30 MiB decoded versus 95.4 MiB whole.
+Charge assembly, surfaces and the held coarse image separately. Require zero full-level decodes triggered
+by the stopped partial zoom, release sharp tiles on return to fit, and one window landing on a long hold.
+Run the existing playback, exposure, memory and timed sweep gates. Subsequent work still includes the live
+pair and damage, masks and effects, n-level bake and bounded raster, tool and save paths.
+
 ### V1, V2 and V3 as built
 
 **V3 — vector leaf tiles** (`Engine/VectorLeafTiles.swift`; `VectorCanvas`'s "Leaf tiles" extension). One `TileStore`
