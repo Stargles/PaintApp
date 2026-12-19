@@ -1,10 +1,93 @@
 import XCTest
+import UIKit
 
 /// A new document containing two source drawings. The artist generates, corrects one drawing,
 /// undoes, redoes, changes Timing and reopens it before converting.
 final class InbetweenWarpUITests: PaintUITestCase {
     func testLiquify() throws { try correct("liquify") }
     func testPuppet() throws { try correct("puppet") }
+
+    /// Recording 191913. The lower lip is stroke 14 in the first drawing and stroke 12 in the
+    /// second, drawn backwards. Read its lower edge over three columns at each end and the seam.
+    func testCorrectedLowerLipStaysBentThroughTheProfileTurn() throws {
+        let app = XCUIApplication()
+        let ready = try launchHisInBetween(app, scene: "owner191913")
+        _ = try ready()
+        app.buttons["timeline.collapseButton"].tap()
+        let canvas = app.otherElements["canvas.host"]
+        let paper = paperRect(in: canvas, canvasSize: CGSize(width: 2048, height: 1024))
+        let slider = app.sliders["interpolate.tSlider"]
+        func location(_ x: Int, _ y: Int) -> CGVector { onHost(paper, Double(x) / 2048, Double(y) / 1024) }
+        var pictures: [String: UIImage] = [:]
+        func edge(_ x: Int, _ y: Int, _ name: String) throws -> Int {
+            let corner = location(x - 100, y - 80)
+            let probe = try settledProbe(canvas, window: CGRect(x: corner.dx, y: corner.dy,
+                width: paper.width * 200 / 2048, height: paper.height * 160 / 1024))
+            var bottom: [Int] = []
+            for col in [x - 3, x, x + 3] {
+                let row = ((y - 24)...(y + 65)).last { row in
+                    let point = location(col, row)
+                    return probe(point.dx, point.dy)
+                }
+                bottom.append(try XCTUnwrap(row, "Missing lip at \(name)"))
+            }
+            pictures[name] = canvas.screenshot().image
+            if name == "bent-middle" { shootInterpolation("profile-lip-on-screen") }
+            return bottom.sorted()[1]
+        }
+        slider.adjust(toNormalizedSliderPosition: 0)
+        let start = try edge(1500, 265, "start")
+        slider.adjust(toNormalizedSliderPosition: 1)
+        let end = try edge(1560, 218, "end")
+        try scrubToTheMiddle(app)
+        let middle = try edge(1530, 242, "middle")
+        XCTAssertEqual(start, 270, accuracy: 10)
+        XCTAssertEqual(end, 223, accuracy: 10)
+        XCTAssertEqual(middle, 247, accuracy: 12)
+
+        app.buttons["interpolate.liquify"].tap()
+        let lip = canvas.coordinate(withNormalizedOffset: location(1530, middle - 5))
+        lip.press(forDuration: 0.08, thenDragTo: canvas.coordinate(withNormalizedOffset: location(1530, middle + 37)))
+        let bentMiddle = try edge(1530, 242, "bent-middle")
+        slider.adjust(toNormalizedSliderPosition: 0)
+        let bentStart = try edge(1500, 265, "bent-start")
+
+        func count(_ name: String) throws -> Int { try XCTUnwrap(Int(readField(app, name))) }
+        let previous = try count("heldInbetweens:")
+        let passes = try count("passes:")
+        let width = slider.frame.width
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 15 / width, dy: 0.5)).press(
+            forDuration: 0.3, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 1.05, dy: 0.5)),
+            withVelocity: XCUIGestureVelocity(width / 4), thenHoldForDuration: 1)
+        let landed = try count("heldInbetweens:") - previous
+        let updates = try count("passes:") - passes
+        let bentEnd = try edge(1560, 218, "bent-end")
+        let offsets = [bentStart - start, bentMiddle - middle, bentEnd - end]
+        print("CORRECTED PROFILE offsets=\(offsets) pictures=\(landed) passes=\(updates)")
+        // Same screen region before and after, from start to end of the Timing drag.
+        let crop = CGRect(x: paper.minX + paper.width * 1080 / 2048, y: paper.minY,
+                          width: paper.width * 920 / 2048, height: paper.height * 570 / 1024)
+        let strip = UIGraphicsImageRenderer(size: CGSize(width: 1380, height: 570)).image { context in
+            for (i, name) in ["start", "middle", "end", "bent-start", "bent-middle", "bent-end"].enumerated() {
+                let box = CGRect(x: i % 3 * 460, y: i / 3 * 285, width: 460, height: 285)
+                context.cgContext.saveGState()
+                context.cgContext.clip(to: box)
+                pictures[name]?.draw(in: CGRect(x: box.minX - box.width * crop.minX / crop.width,
+                    y: box.minY - box.height * crop.minY / crop.height,
+                    width: box.width / crop.width, height: box.height / crop.height))
+                context.cgContext.restoreGState()
+            }
+        }
+        let image = XCTAttachment(image: strip)
+        image.name = "profile-lip-before-and-after"
+        image.lifetime = .keepAlways
+        add(image)
+        for offset in offsets {
+            XCTAssertEqual(offset, 42, accuracy: 14, "the corrected lip followed the turn")
+        }
+        XCTAssertGreaterThanOrEqual(landed, 4)
+        XCTAssertLessThanOrEqual(updates, 3)
+    }
 
     private func reopenSavedScene(_ app: XCUIApplication, named name: String) {
         saveEditorAndReturnToGallery(app, named: name)
