@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// **The 3D bar** (FIGURE_3D.md §5.6–§5.7): in the Select panel's place while a figure is selected. The figure's
+/// **The 3D bar** (FIGURE_3D.md §5.6–§5.7): shown while Move is active on a 3D layer. The figure's
 /// name, **Camera View** (the free view back to the shot), **Camera to View** (the shot becomes the free view, one
 /// undo step) and **Done** (puts the figure down — the only way out of the session but leaving the layer or the tool:
 /// a tap on the canvas never leaves, owner Dec 7). On the shot the two camera buttons are greyed out; looking around,

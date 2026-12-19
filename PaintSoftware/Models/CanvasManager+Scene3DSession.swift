@@ -8,8 +8,8 @@ struct Scene3DViewport: Equatable {
     var pixelsPerPoint: CGFloat
 }
 
-/// **The 3D layer, Live** — FIGURE_3D.md §4.1's second state and §5.4–§5.6: a Select tap on a figure wakes one
-/// `Scene3DSession`; one finger orbits its free view, two fingers pan and pinch it; Camera View and Camera to View;
+/// **The 3D layer, Live** — FIGURE_3D.md §4.1's second state and §5.8: Move on a populated 3D layer wakes one
+/// `Scene3DSession`; one finger orbits its free view, two fingers pan, pinch and roll it; Camera View and Camera to View;
 /// and the six leave triggers, each of which settles, leaves the image behind and returns the session's grant.
 ///
 /// **Main writes numbers only** (§4.5): every pick and render runs on a latest-wins lane at R1, and its landing
@@ -241,7 +241,7 @@ extension CanvasManager {
         }
     }
 
-    /// An undo or redo may have moved the shot under a selected figure: the badge and the dashed frame follow it.
+    /// An undo or redo may have moved the shot under a selected figure: the bar and the dashed frame follow it.
     func scene3DShotMayHaveChanged() {
         guard scene3DSession != nil else { return }
         publishScene3DSelection()
@@ -294,7 +294,7 @@ extension CanvasManager {
         if case .scene3D? = liveEdit { endLiveEdit() }
     }
 
-    /// The bar's and the badge's state, written only when it differs (an orbit's and a dot drag's frames publish
+    /// The bar's state, written only when it differs (an orbit's and a dot drag's frames publish
     /// nothing; a slider's do, as its value is the bar's).
     func publishScene3DSelection() {
         let next = scene3DSession.map { session -> Scene3DSelection in

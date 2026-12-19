@@ -184,7 +184,7 @@ struct Scene3DEditor: Equatable {
     var handle: Scene3DGizmo.Handle?
 }
 
-/// **What the dock and the badge read** (published only when it changes, never per frame of an orbit).
+/// **What the dock and the camera controls read** (published only when it changes, never per frame of an orbit).
 struct Scene3DSelection: Equatable {
     var layerID: UUID
     /// The figure's name as the bar shows it ("Figure 1").
@@ -360,7 +360,7 @@ nonisolated final class Scene3DLiveEngine: @unchecked Sendable {
 
 /// **The live engine while a figure is selected** (FIGURE_3D.md §3.5, §4.1): the editor state, the engine, the
 /// session's one memory grant and its latest-wins lane. **At most one in the app**, owned by `CanvasManager`
-/// (`scene3DSession`), made only by a Select tap on a figure and ended only by one of `Scene3DLeave`'s six
+/// (`scene3DSession`), opened by Move on a populated 3D layer and ended only by one of `Scene3DLeave`'s six
 /// triggers, which return the grant. Read and written on the main thread only, as `CanvasManager` is.
 final class Scene3DSession {
     let layerID: UUID

@@ -1,12 +1,12 @@
 import XCTest
 
-/// **Cold-start reachability for posing (FIGURE_3D.md §10 A3).** From a new document: Add → 3D Figure, open Select,
-/// tap the figure — joint dots appear on it — drag the right hand's dot 200 pt: the hand moves on screen and the
+/// **Cold-start reachability for posing (FIGURE_3D.md §10 A3).** From a new document: add a 3D layer and a figure,
+/// tap Move then Pose — joint dots appear on it — drag the right hand's dot 200 pt: the hand moves on screen and the
 /// shoulder does not; tap the left foot's dot, tap **Pin**, drag the hips' dot down: the pinned foot stays where it
 /// was and the hips go down; one Undo puts the hips back, and another the hand. The dots are read where they are drawn
 /// (`canvas.host`'s `s3dots:` field, window points) and the figure's change off the screen's pixels.
 ///
-/// What the artist does next, at every step: with the figure selected (Select, then tap it), blue dots sit on its
+/// What the artist does next, at every step: in Pose, blue dots sit on its
 /// joints. Drag a hand or a foot dot and the limb follows; an elbow or knee dot swings the limb; the hips' dot moves
 /// the whole figure. Tap a dot to name it on the bar; tap a hand or a foot dot, then Pin, to keep it where it is (it
 /// turns into an orange ring). The bar's Pose and Hands menus set a whole pose or a hand; Reset Pose stands the figure

@@ -1,11 +1,11 @@
 import XCTest
 
-/// **Cold-start reachability for the 3D layer (FIGURE_3D.md §10 A1).** From a new document: Add → 3D Figure
+/// **Cold-start reachability for the 3D layer (FIGURE_3D.md §10 A1).** From a new document: Layers → + → 3D Layer, Add → Figure
 /// puts a standing figure on the canvas — read off the pixels, not the layer list — one Undo takes it away and
 /// Redo brings it back, and it is still drawn after the app is killed and the document reopened (the scene is
 /// in the manifest; the picture is redrawn on open, §13 Q13).
 ///
-/// What the artist does next, at every step: tap Add (the top bar's +), tap **3D Figure**; a light-grey
+/// What the artist does next, at every step: add a 3D layer, tap Add then Figure; a light-grey
 /// figure stands in the middle of the paper on a layer of its own named "3D 1". A brush there shows the
 /// notice to add a layer above to trace (`Scene3DLayerLogicTests`); posing it is A2's.
 ///

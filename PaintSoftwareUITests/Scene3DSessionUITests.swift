@@ -1,7 +1,7 @@
 import XCTest
 
 /// **Cold-start reachability for posing's first half: looking around a figure (FIGURE_3D.md §10 A2).** From a new
-/// document: Add → 3D Figure, open Select, tap the figure — the 3D bar takes the Select panel's place — drag one
+/// document: add a 3D layer, Add → Figure, tap Move to open the 3D bar — drag one
 /// finger across it and the figure turns while Camera View lights (greyed out on the shot; no badge, owner Dec 7);
 /// **Camera to View** keeps the angle; **Done** puts the figure down and the paper shows the new angle; one Undo
 /// brings the old one back. Every "it turned" is read off the screen's pixels, beside the label's numbers.
@@ -9,13 +9,12 @@ import XCTest
 /// Owner, Dec 7 (A5a), each from a new document: a tap on the paper never leaves (only Done does); one finger orbits
 /// as CAD does, over the top with no stop; two fingers turning roll the view.
 ///
-/// What the artist does next, at every step: with the figure on the paper, tap Select (the top bar's lasso), then
-/// tap the figure; the bottom bar now reads "Figure 1 · Camera View · Camera to View · Done". Drag across the
+/// What the artist does next, at every step: with the figure on the paper, tap Move; the bottom bar now reads "Figure 1 · Camera View · Camera to View · Done". Drag across the
 /// figure to look around it (two fingers pan, pinch moves closer); tap Camera to View to make that the picture, or
 /// Camera View to jump back; Done to finish. Posing (joint dots) is A3.
 final class Scene3DSessionUITests: PaintUITestCase {
 
-    /// Add → 3D Figure, open Select and tap the figure: the 3D session is live. Returns the canvas, its paper samples
+    /// Add a 3D layer, Add → Figure, tap Move: the 3D session is live. Returns the canvas, its paper samples
     /// and the figure as first drawn.
     private func selectANewFigure(_ app: XCUIApplication) throws -> (canvas: XCUIElement, paper: [Int], standing: Set<Int>) {
         app.launchArguments = ["-resetGallery"]
@@ -141,7 +140,7 @@ final class Scene3DSessionUITests: PaintUITestCase {
         let touchLayer = app.otherElements["canvas.scene3DTouch"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), "Move selects the figure: the 3D bar is up "
                       + "(canvas \(canvas.label); touch view \(touchLayer.exists ? "\(touchLayer.frame)" : "absent"); tapped \(body))")
-        XCTAssertFalse(app.buttons["selectPanel.copyButton"].exists, "…in the Select panel's place")
+        XCTAssertFalse(app.buttons["selectPanel.copyButton"].exists, "the Select panel stays closed")
         XCTAssertTrue(readField(app, "scene3D:").hasPrefix("live"), "the engine is live: \(readField(app, "scene3D:"))")
         let cameraView = app.buttons["scene3D.cameraViewButton"]
         XCTAssertFalse(cameraView.isEnabled, "on the shot, Camera View is greyed out (owner, Dec 7)")
