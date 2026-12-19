@@ -779,11 +779,15 @@ match in each drawing, with at least four-fifths of the ink within six footprint
 Larger changes without that support and drawings with colour links use the piece matcher (§4.1).
 
 For nearby drawings that pass this check the engine fits a similarity at each occupied grid corner,
-weighting nearby landmarks more and discounting disagreements twice. A final correction pulls across a
+weighting nearby landmarks more and discounting disagreements twice. A correction pulls across a
 nearby line running the same way. Neighbouring points share this correction so teeth, lips and the corner
 where they meet move together. A paired curve can also move across its partner at the same fraction
-of its length. Tapering this correction at the tips keeps junctions together. Both drawings get a fitted
-destination for every sample. The wipe uses the midpoint of that motion on the drawing, with a small
+of its length. Tapering this correction at the tips keeps junctions together. Each drawing now predicts the
+middle pose. The two predictions can disagree by several pixels, so Generate reconciles the
+outlines before storing the destinations. Within 1½ grid cells it looks for parallel ink and
+measures the gap perpendicular to it. Nearer matches count more, and strokes within two cells
+share the correction. Each drawing covers half its predicted gap at the midpoint, keeping
+both ends of the animation exact. The wipe uses the midpoint of that motion, with a small
 overlap at the seam for unequal pen spacing. Marks with less than half their samples near ink fade
 as a whole, and identical strokes stay held. Generate computes all destinations off main.
 A slider tick interpolates cached points and applies guide offsets.
@@ -792,5 +796,7 @@ The two key drawings do not settle which tiny hatch mark turns into which. Where
 differently, the change of texture can still be visible during the wipe. `InbetweenOwnerScenesLogicTests`
 checks visible ink in both directions against traced curves on the original drawings, including individual
 hair edges, the lower lip drawn backwards in the second drawing, and the collar during the wipe.
+Across the 40–60% handover the test follows both lips, a shared tooth and the far eyelid at
+every percentage point, checking the visible edges including both copies at the seam.
 On Hard Interpolation Test 1, it follows the pupils, brow, nose, jaw, cheek, hair and neck across 101
 slider positions. The UI test also checks ink on the bridge of the nose after a continuous drag.
