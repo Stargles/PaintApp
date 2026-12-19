@@ -36,6 +36,42 @@ final class InterpolationDragLiveUITests: PaintUITestCase {
         return (app, canvas, paperRect(in: canvas))
     }
 
+    /// Sweep the bending arm back to halfway, where a bad match folds two fingers into one.
+    /// Count dark runs across the hand well past the wrist, clear of the edges of the arm.
+    func testTimingKeepsThreeFingersVisibleHalfwayThroughTheTurn() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTestSeedInbetween", "arm"]
+        let size = CGSize(width: 1024, height: 1024)
+        XCTAssertTrue(launchIntoEditor(app, size: size, orientationBeforeCreatingCanvas: .landscapeLeft))
+        let canvas = app.otherElements["canvas.host"]
+        let slider = app.sliders["interpolate.tSlider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 15))
+        let onion = app.buttons["timeline.onionSkinToggle"]
+        if onion.value as? String == "on" { onion.tap() }
+        slider.adjust(toNormalizedSliderPosition: 0)
+        try scrubToTheMiddle(app)
+        let paper = paperRect(in: canvas, canvasSize: size)
+        let middle = InbetweenBenchScenes.arm(bend: InbetweenBenchScenes.armBend / 2, canvas: size)[3]
+        let centre = Inbetween.lerp(middle[0], middle[1], 0.7)
+        let across = Inbetween.normal(Inbetween.unit(middle[1] - middle[0]))
+        let fingers = try settled {
+            let pixel = try pixelProbe(canvas)
+            var count = 0, lastInk = -100
+            for offset in -60...60 {
+                let p = centre + across * CGFloat(offset)
+                let at = onHost(paper, p.x / size.width, p.y / size.height)
+                if isInk(pixel(at.dx, at.dy)) {
+                    // Ignore a speck of paper from antialiasing or the texture seam.
+                    if offset - lastInk > 4 { count += 1 }
+                    lastInk = offset
+                }
+            }
+            return count
+        }
+        shootInterpolation("arm-halfway")
+        XCTAssertEqual(fingers, 3, "Three distinct fingers should be visible during the turn")
+    }
+
     func testSelectionFillAndClearKeepTheLinkedPictureAndTellTheArtistToChooseAHandDrawnFrame() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-resetGallery", "-uiTestSeedGuidedIntervals"]
