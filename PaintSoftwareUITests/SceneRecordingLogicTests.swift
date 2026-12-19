@@ -866,3 +866,23 @@ extension SceneRecordingLogicTests {
         XCTAssertEqual(file.events("projectIncomplete").compactMap { $0["revision"] as? Int }, [4])
     }
 }
+
+extension SceneRecordingLogicTests {
+    @MainActor
+    func testRecordingOmitsUndoOnlySoundAndDoesNotCertifyAMissingClip() throws {
+        let (manager, _) = try drawnScene()
+        let removed = SoundAssetID("removed.wav")
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "sound-sine440-1s", withExtension: "wav"))
+        manager.adoptSoundFile(fixture, as: removed)
+        manager.recordUndo(label: .importSound, soundAssets: [removed], undo: {}, redo: {})
+        let (file, _) = try record(manager) {
+            manager.soundTracks = [SoundTrack(name: "Sound", clips: [
+                SoundClip(asset: SoundAssetID("missing.wav"), start: .zero, sourceIn: .zero,
+                          sourceOut: SourceTime(value: 1, timescale: 1))])]
+            manager.documentEdited.send()
+        }
+        XCTAssertFalse(file.events("projectChunk").contains { $0["path"] as? String == "audio/removed.wav" })
+        XCTAssertEqual(file.events("projectRevision").compactMap { $0["revision"] as? Int }, [0])
+        XCTAssertEqual(file.events("projectIncomplete").compactMap { $0["revision"] as? Int }, [1])
+    }
+}
