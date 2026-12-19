@@ -75,6 +75,7 @@ nonisolated struct DrawingCorrection: Codable {
             guard n > 0, n == count || (!shape.isEmpty && element.stroke?.lattice == nil) else { return element }
             let fractions = Self.fractions(source, count: n)
             var offsets: [CGPoint] = []
+            offsets.reserveCapacity(n)
             var i = 0
             for j in 0..<n {
                 let u = reversed ? 1 - fractions[n - 1 - j] : fractions[j]
@@ -105,7 +106,10 @@ nonisolated struct DrawingCorrection: Codable {
         }
 
         static func points(_ element: VectorElement) -> [CGPoint] {
-            if let s = element.stroke { return s.samples.positions + (s.lattice?.samples.positions ?? []) }
+            if let s = element.stroke {
+                guard let lattice = s.lattice else { return s.samples.positions }
+                return s.samples.positions + lattice.samples.positions
+            }
             var positions: [CGPoint] = []
             _ = mapping(element) { positions += $0; return $0 }
             return positions
@@ -139,6 +143,9 @@ nonisolated struct DrawingCorrection: Codable {
         let sources: [(Source, [VectorElement])]
 
         private let excluded: Set<Int>
+        /// The active tool holds one working drawing across ticks. Ordinary evaluation uses its
+        /// renderer’s grant and retains no extra drawing between frames.
+        var grant: MemoryBudget.Grant?
 
         init(_ frame: Evaluation, segment: Int, span: InbetweenSpan?, bendingAt t: CGFloat? = nil) {
             var frame = frame
@@ -192,10 +199,13 @@ nonisolated struct DrawingCorrection: Codable {
                 defer { start += elements.count }
                 let lines = correction.lines.filter { $0.address.source == source }
                 guard !lines.isEmpty else { continue }
-                let ids = Dictionary(grouping: elements.indices, by: { elements[$0].id })
+                // Index only the corrected lines, even on a drawing of thousands of strokes.
+                var ids: [UUID: [Int]] = [:]
+                for line in lines { ids[line.address.element] = [] }
+                for i in elements.indices { ids[elements[i].id]?.append(i) }
                 var missing: [Line] = []
                 for line in lines {
-                    if let indices = ids[line.address.element] {
+                    if let indices = ids[line.address.element], !indices.isEmpty {
                         if indices.count == 1 { result[start + indices[0]] = (line, false) }
                     } else if !line.shape.isEmpty, case .drawing = source { missing.append(line) }
                 }
@@ -213,7 +223,11 @@ nonisolated struct DrawingCorrection: Codable {
         }
 
         func applying(_ correction: DrawingCorrection) -> Evaluation {
-            let matches = matches(correction)
+            applying(matches(correction))
+        }
+
+        private func applying(_ matches: [Int: (line: Line, reversed: Bool)]) -> Evaluation {
+            guard !matches.isEmpty else { return original }
             var result = original
             var start = 0
             for (_, elements) in sources {
@@ -235,10 +249,11 @@ nonisolated struct DrawingCorrection: Codable {
 
         /// Bend the uncut copies from both ends. Otherwise half the drawing straightens as Timing
         /// crosses the wipe. Repeated edits replace each line's total correction against the source.
-        func correcting(_ previous: DrawingCorrection, through warp: PointWarp, pose: PoseMap? = nil) -> DrawingCorrection? {
+        func correcting(_ previous: DrawingCorrection, through warp: PointWarp, pose: PoseMap? = nil,
+                        presenting: ((Evaluation) -> Void)? = nil) -> DrawingCorrection? {
             guard !warp.isIdentity else { return nil }
-            let visible = previous.lines.isEmpty ? original : applying(previous)
             let matches = previous.lines.isEmpty ? [:] : matches(previous)
+            var visible = applying(matches)
             let before = visible.ink.map(\.element) + visible.localEdits
             let poses = pose.map { pose in Dictionary(uniqueKeysWithValues: Set(before.map(\.id)).map { ($0, pose) }) } ?? [:]
             let after = VectorWarp.mapping(before, through: warp, poses: poses)
@@ -255,6 +270,11 @@ nonisolated struct DrawingCorrection: Codable {
                     let base = index < original.ink.count ? original.ink[index].element : element
                     let p = Line.points(base), q = Line.points(after[index])
                     guard !p.isEmpty, p.count == q.count else { continue }
+                    // Puppet can preview this same mapping, with no second walk through the lattice.
+                    if presenting != nil {
+                        if index < visible.ink.count { visible.ink[index].element = after[index] }
+                        else { visible.localEdits[index - visible.ink.count] = after[index] }
+                    }
                     let address = Address(source: source, element: element.id)
                     changed.insert(matches[index]?.line.address ?? address)
                     let fractions = Line.fractions(element, count: p.count)
@@ -277,9 +297,12 @@ nonisolated struct DrawingCorrection: Codable {
                 }
             }
             guard !changed.isEmpty else { return nil }
+            presenting?(visible)
             return DrawingCorrection(lines: previous.lines.filter { !changed.contains($0.address) } + updates)
         }
     }
+
+    var undoBytes: Int { lines.reduce(0) { $0 + 256 + 16 * $1.knots.count } }
 
     func mapped(by transform: CGAffineTransform) -> DrawingCorrection {
         guard !lines.isEmpty else { return self }
