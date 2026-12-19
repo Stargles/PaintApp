@@ -882,8 +882,21 @@ staggered fade together.
 MEASURED on Hard Interpolation Test 1 at 101 Timing positions in each direction, the
 largest opacity change in one step at either of two such points fell from 100 to 6
 percentage points. Every stroke position was unchanged, as was opacity everywhere
-else, including both profile drawings. A single connecting mark or a redraw with similar
-detail on both sides can still change abruptly. The strand above the eye is one such mark.
+else, including both profile drawings.
+
+A long stroke with one end on existing ink can cross a second contour on its way to a
+free tip. A sideways wipe can reveal that entire stroke at once. For an unmatched stroke
+with the same length and coverage checks, Generate looks for a transverse contact at
+one end and a second one more than four cells away. It samples the arc one cell at a
+time and uses the same 45° test. The wipe spreads from the farthest such crossing
+along the stroke in both directions. Each tip keeps its original timing. Whole-stroke
+fades still take precedence.
+
+On the turn, this lets the strand above the eye appear from the upper outline. At half
+strength or more, the largest length change in a single Timing step fell from 204 to
+36 px forward and 207 to 41 px backward. Checking all 101 positions in each direction
+on each of the three drawings, only that stroke's opacity changed. Isolated marks at
+the cheek and neck can still change abruptly.
 Generate computes all destinations off main. A slider tick interpolates cached points and applies guide offsets.
 
 The two key drawings do not settle which tiny hatch mark turns into which. Where a feature is redrawn
@@ -893,4 +906,5 @@ hair edges, the lower lip drawn backwards in the second drawing, and the collar 
 Across the 40–60% handover the test follows both lips, a shared tooth and the far eyelid at
 every percentage point, checking the visible edges including both copies at the seam.
 On Hard Interpolation Test 1, it follows the pupils, brow, nose, jaw, cheek, hair and neck across 101
-slider positions. The UI test also checks ink on the bridge of the nose after a continuous drag.
+slider positions. After a continuous drag the UI test checks the new strand above the
+eyebrow at 46% and ink on the bridge of the nose at the middle.
