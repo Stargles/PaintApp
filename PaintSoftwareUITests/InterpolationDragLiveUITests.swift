@@ -69,6 +69,16 @@ final class InterpolationDragLiveUITests: PaintUITestCase {
             return count
         }
         shootInterpolation("arm-halfway")
+        // The upper arm is one stroke in both drawings. Scan each column across the
+        // inside edge up to the bend. At 50% the wipe used to expose white paper here.
+        let pixel = try pixelProbe(canvas)
+        let blank = (540...850).filter { column in
+            !(145...205).contains { y in
+                let p = onHost(paper, CGFloat(column) / (2 * size.width), CGFloat(y) / size.height)
+                return isInk(pixel(p.dx, p.dy))
+            }
+        }
+        XCTAssertTrue(blank.isEmpty, "Breaks along the inside of the arm at half-pixel columns \(blank)")
         XCTAssertEqual(fingers, 3, "Three distinct fingers should be visible during the turn")
     }
 
