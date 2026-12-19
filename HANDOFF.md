@@ -26,8 +26,9 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   The step 9 static review found no safe deletions. ab213a84 compares
   all 46 steps with the installed source and the 24 usable historical pairs. See ~/PaintWork/dec19-sweep.
   Pin both Python companions with the gate before staging a build. Never rerun the failing graft on the iPad.
-- **Queue after those.** Resume tmp/dec19-v5 from 8d941c31 (read NOTES.md, keep the RasterLandingBench graft).
-  It contains pending disk-limit tests, no fix yet. Then Path icon,
+- **Running now.** tmp/dec19-v5 owns the single native lane (read NOTES.md, keep the RasterLandingBench
+  graft). It is verifying disk refusal, recovery and raster stroke performance. Then resume the Path icon
+  on tmp/dec19-path, which has the reproduction checks ready. Follow with
   ordinary onion in Interpolate, Liquify and Puppet on in-betweens, recorder, slim simulators,
   further test overhaul, 3D A5, F6, reorder and memory rows 3–4. TODO.md holds the full list.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
