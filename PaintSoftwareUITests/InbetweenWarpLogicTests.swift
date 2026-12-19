@@ -451,6 +451,23 @@ final class InbetweenWarpLogicTests: XCTestCase {
         waitFor { !m.liquifyLiftPending }
     }
 
+    func testRedoCannotReinstateAnUndonePinAfterDone() throws {
+        let m = drawing()
+        XCTAssertTrue(m.beginDrawingPuppet())
+        XCTAssertTrue(m.puppetGestureBegan())
+        let pin = try XCTUnwrap(m.dropPuppetPin(at: CGPoint(x: 32, y: 32)))
+        m.dragPuppetPin(pin, to: CGPoint(x: 32, y: 44))
+        m.puppetGestureEnded()
+        m.undo()
+        XCTAssertTrue(m.canRedo)
+        m.commitPuppet()
+        XCTAssertFalse(m.canRedo)
+        m.redo()
+        XCTAssertEqual(m.puppet?.pins.count, 0)
+        waitFor { m.puppet == nil }
+        XCTAssertTrue(m.history.undoStack.isEmpty)
+    }
+
     func testPuppet() throws {
         let m = drawing()
         XCTAssertTrue(m.beginDrawingPuppet())
