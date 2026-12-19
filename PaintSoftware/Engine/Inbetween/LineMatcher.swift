@@ -123,7 +123,7 @@ extension Inbetween {
         struct Scorer {
             let la: [InkLine], lc: [InkLine], prior: Prior, diag: CGFloat
             private let meetsA: Junctions, meetsC: Junctions
-            private let straightA: [Bool], straightC: [Bool]
+            private let neighboursA: [Bool], neighboursC: [Bool]
             /// Each line's centreline box (A, C) and where the prior can take A's (nil: anywhere).
             private let boxA: [Box], boxC: [Box], reachA: [Box?]
             private var scored: [Int: [LinePair]] = [:]
@@ -131,18 +131,8 @@ extension Inbetween {
             init(_ la: [InkLine], _ lc: [InkLine], prior: Prior, diag: CGFloat) {
                 self.la = la; self.lc = lc; self.prior = prior; self.diag = diag
                 meetsA = Junctions(la); meetsC = Junctions(lc)
-                // A line that follows its chord to within one footprint cell has no reliable
-                // bend. On short marks the scale-free fit magnifies sub-cell pen wobble until
-                // it outweighs the layout. Compare these by placement, length and turn alone.
-                func straight(_ line: InkLine) -> Bool {
-                    guard !line.closed, let a = line.curve.first, let b = line.curve.last else { return false }
-                    let steps = CGFloat(max(1, line.curve.count - 1))
-                    return line.curve.indices.allSatisfy { i in
-                        let chord = Inbetween.lerp(a, b, CGFloat(i) / steps)
-                        return Inbetween.dist(line.curve[i], chord) <= line.footprint.cell
-                    }
-                }
-                straightA = la.map(straight); straightC = lc.map(straight)
+                neighboursA = Self.similarNeighbours(la)
+                neighboursC = Self.similarNeighbours(lc)
                 // Grown past any rounding of the arithmetic that places a sample in them.
                 func grown(_ b: Box) -> Box {
                     b.outset(1e-6 + 1e-9 * max(abs(b.minX), abs(b.maxX), abs(b.minY), abs(b.maxY)))
@@ -151,6 +141,39 @@ extension Inbetween {
                 boxA = la.map { grown(Box($0.curve) ?? unit) }
                 boxC = lc.map { grown(Box($0.curve) ?? unit) }
                 reachA = la.indices.map { prior.reach($0).map(grown) }
+            }
+
+            /// Nearby marks that look alike at the footprint's resolution. Their relative
+            /// positions distinguish them better than the scale-free fit of tiny pen wobbles.
+            /// Require both ends to be close in either direction, within the shorter line's
+            /// length. A solitary mark still needs its shape to find a distant partner.
+            private static func similarNeighbours(_ lines: [InkLine]) -> [Bool] {
+                let straight = lines.indices.filter { i in
+                    let line = lines[i]
+                    guard !line.closed, let a = line.curve.first, let b = line.curve.last else { return false }
+                    let steps = CGFloat(max(1, line.curve.count - 1))
+                    return line.curve.indices.allSatisfy { k in
+                        let chord = Inbetween.lerp(a, b, CGFloat(k) / steps)
+                        return Inbetween.dist(line.curve[k], chord) <= line.footprint.cell
+                    }
+                }
+                var result = Array(repeating: false, count: lines.count)
+                guard straight.count > 1 else { return result }
+                let ends = straight.flatMap { [lines[$0].at(0), lines[$0].at(1)] }
+                let longest = straight.map { lines[$0].length }.max() ?? 0
+                let grid = Grid(ends, cell: max(longest / 8, lines[0].footprint.cell))
+                for (k, i) in straight.enumerated() {
+                    let a = lines[i], p = ends[2 * k], q = ends[2 * k + 1]
+                    for n in grid.within(p, a.length) {
+                        let j = straight[n / 2]
+                        guard i < j, a.colour == lines[j].colour else { continue }
+                        let r = min(a.length, lines[j].length)
+                        if Inbetween.dist(p, ends[n]) < r && Inbetween.dist(q, ends[n ^ 1]) < r {
+                            result[i] = true; result[j] = true
+                        }
+                    }
+                }
+                return result
             }
 
             /// Whether two lines can be matched at all: one colour, lengths within 6×, both closed or both open.
@@ -200,7 +223,7 @@ extension Inbetween {
                     // Position itself is read only in the rigidly aligned frame (R8): a part that
                     // stayed put was aligned where it is, and the page's nearest ink is not a match.
                     raw /= CGFloat(m) * diag
-                    let shp = straightA[i] && straightC[j] ? 0 : shapeCost(pa, pc)
+                    let shp = neighboursA[i] && neighboursC[j] ? 0 : shapeCost(pa, pc)
                     let pos = posPrior
                     let lA = A.length * abs(a1 - a0), lC = C.length * abs(c1 - c0)
                     let len = abs(log(max(lA, 1) / max(lC, 1)))
