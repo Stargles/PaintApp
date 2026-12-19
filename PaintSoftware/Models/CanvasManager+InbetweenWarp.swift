@@ -15,10 +15,11 @@ nonisolated struct InbetweenWarp {
     func frame() -> DrawingCorrection.Frame? {
         var raw = recipe
         raw.correction = DrawingCorrection()
-        let segment = InterpolationEvaluator.segment(of: raw, at: raw.t).index
+        let segment = InterpolationEvaluator.segment(of: raw, at: raw.t)
         guard let result = InterpolationEvaluator.evaluate(recipe: raw, at: raw.t,
             content: { _ in [] }, subject: subject, spans: spans) else { return nil }
-        return DrawingCorrection.Frame(result, segment: segment, span: raw.mode == .generate ? spans[segment] : nil)
+        return DrawingCorrection.Frame(result, segment: segment.index,
+            span: raw.mode == .generate ? spans[segment.index] : nil, bendingAt: segment.local)
     }
 
     func drawing(_ frame: DrawingCorrection.Frame) -> [VectorElement] {
