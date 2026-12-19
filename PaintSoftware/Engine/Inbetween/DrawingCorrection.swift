@@ -144,11 +144,20 @@ nonisolated struct DrawingCorrection: Codable {
         let sources: [(Source, [VectorElement])]
 
         private let excluded: Set<Int>
+        private let span: InbetweenSpan?
+        private let segment: Int
+        // The serial tool lane holds one frame while the puppet moves. Only newly affected
+        // lines need a uniqueness check on that fixed source. Render frames keep no such state.
+        private final class BendChecks { var unique: [Address: Bool] = [:] }
+        private let checks: BendChecks?
         /// The active tool holds one working drawing across ticks. Ordinary evaluation uses its
         /// renderer’s grant and retains no extra drawing between frames.
         var grant: MemoryBudget.Grant?
 
         init(_ frame: Evaluation, segment: Int, span: InbetweenSpan?, bendingAt t: CGFloat? = nil) {
+            self.span = span
+            self.segment = segment
+            checks = t == nil ? nil : BendChecks()
             var frame = frame
             if let span, let t { excluded = span.prepareBend(&frame.ink, at: t) }
             else { excluded = [] }
@@ -164,20 +173,51 @@ nonisolated struct DrawingCorrection: Codable {
         /// and is still distinctive on the replacement. Two identical eyebrows becoming one
         /// cannot turn the surviving eyebrow into its deleted twin.
         struct Curves {
-            var byColour: [Int: [(index: Int, points: [CGPoint])]] = [:]
-            init(_ elements: [VectorElement], colours: Set<Int>) {
+            // A match in either direction has the same horizontal and vertical reach to within
+            // one sample's tolerance. Bin by these two distances from the centre. Only bins
+            // needed by the edits are populated. A crowded bin must abstain, never truncate.
+            private struct Bin: Hashable {
+                let colour: Int
+                let x, y: CGFloat
+            }
+            private static let tolerance: CGFloat = 0.035
+            private static let capacity = 128
+            private let step: CGFloat
+            private var bins: [Bin: [(index: Int, points: [CGPoint])]] = [:]
+
+            private func bin(_ points: [CGPoint], _ colour: Int) -> Bin {
+                var x: CGFloat = 0, y: CGFloat = 0
+                for p in points { x = max(x, abs(p.x)); y = max(y, abs(p.y)) }
+                return Bin(colour: colour, x: floor(x / step), y: floor(y / step))
+            }
+
+            init(_ elements: [VectorElement], for lines: [Line]) {
+                step = max(.ulpOfOne, (lines.map { Inbetween.arcLength($0.shape) }.max() ?? 0) * Self.tolerance)
+                let colours = Set(lines.compactMap(\.colour))
+                for line in lines {
+                    if let colour = line.colour { bins[bin(line.shape, colour)] = [] }
+                }
                 for (i, element) in elements.enumerated() {
                     guard let stroke = element.stroke else { continue }
                     let colour = Line.colour(stroke)
-                    guard colours.contains(colour), byColour[colour, default: []].count <= 128 else { continue }
+                    guard colours.contains(colour) else { continue }
                     let shape = Line.shape(stroke)
-                    if !shape.isEmpty { byColour[colour, default: []].append((i, shape)) }
+                    guard !shape.isEmpty else { continue }
+                    let key = bin(shape, colour)
+                    for x in -1...1 {
+                        for y in -1...1 {
+                            let near = Bin(colour: colour, x: key.x + CGFloat(x), y: key.y + CGFloat(y))
+                            if let count = bins[near]?.count, count <= Self.capacity { bins[near]?.append((i, shape)) }
+                        }
+                    }
                 }
             }
 
-            func unique(_ shape: [CGPoint], colour: Int) -> (index: Int, reversed: Bool)? {
-                guard !shape.isEmpty, let candidates = byColour[colour], candidates.count <= 128 else { return nil }
-                let limit = Inbetween.arcLength(shape) * 0.035
+            func unique(_ line: Line) -> (index: Int, reversed: Bool)? {
+                let shape = line.shape
+                guard !shape.isEmpty, let colour = line.colour,
+                      let candidates = bins[bin(shape, colour)], candidates.count <= Self.capacity else { return nil }
+                let limit = Inbetween.arcLength(shape) * Self.tolerance
                 var hit: (Int, Bool)?
                 for candidate in candidates {
                     for reverse in [false, true] where shape.indices.allSatisfy({
@@ -191,58 +231,65 @@ nonisolated struct DrawingCorrection: Codable {
             }
         }
 
-        /// A missing id may follow only a unique, close curve of the same colour, also checking the
-        /// backwards direction. Index by colour once. On dense or ambiguous redraws abstain.
-        func matches(_ correction: DrawingCorrection) -> [Int: (line: Line, reversed: Bool)] {
-            var result: [Int: (Line, Bool)] = [:]
-            var start = 0
-            for (source, elements) in sources {
-                defer { start += elements.count }
-                let lines = correction.lines.filter { $0.address.source == source }
-                guard !lines.isEmpty else { continue }
-                // Index only the corrected lines, even on a drawing of thousands of strokes.
+        typealias Matches = [Int: (line: Int, reversed: Bool)]
+
+        /// Only drawing sources have stable positions through Timing. Local edits may appear
+        /// or disappear and Reproject supplies its own subject, so resolve those separately.
+        func matches(_ correction: DrawingCorrection) -> Matches {
+            let lines = correction.lines
+            func resolve(_ source: Source, _ elements: [VectorElement], start: Int, into result: inout Matches) {
+                let indexes = lines.indices.filter { lines[$0].address.source == source }
+                guard !indexes.isEmpty else { return }
                 var ids: [UUID: [Int]] = [:]
-                for line in lines { ids[line.address.element] = [] }
+                for i in indexes { ids[lines[i].address.element] = [] }
                 for i in elements.indices { ids[elements[i].id]?.append(i) }
-                var missing: [Line] = []
-                for line in lines {
+                var missing: [Int] = []
+                for i in indexes {
+                    let line = lines[i]
                     if let indices = ids[line.address.element], !indices.isEmpty {
-                        if indices.count == 1 { result[start + indices[0]] = (line, false) }
-                    } else if !line.shape.isEmpty, case .drawing = source { missing.append(line) }
+                        if indices.count == 1 { result[start + indices[0]] = (i, false) }
+                    } else if !line.shape.isEmpty, case .drawing = source { missing.append(i) }
                 }
-                guard !missing.isEmpty else { continue }
-                let curves = Curves(elements, colours: Set(missing.compactMap(\.colour)))
-                var claims: [Int: [(Line, Bool)]] = [:]
-                for line in missing {
-                    guard let colour = line.colour, let hit = curves.unique(line.shape, colour: colour),
-                          result[start + hit.index] == nil else { continue }
-                    claims[start + hit.index, default: []].append((line, hit.reversed))
+                guard !missing.isEmpty else { return }
+                let curves = Curves(elements, for: missing.map { lines[$0] })
+                var claims: [Int: [(Int, Bool)]] = [:]
+                for i in missing {
+                    guard let hit = curves.unique(lines[i]), result[start + hit.index] == nil else { continue }
+                    claims[start + hit.index, default: []].append((i, hit.reversed))
                 }
                 for (i, hits) in claims where hits.count == 1 { result[i] = hits[0] }
             }
+            var result: Matches = [:]
+            if let span {
+                result = span.matches(for: correction.id, segment: segment) {
+                    var drawing: Matches = [:]
+                    resolve(.drawing(segment), span.keyA, start: 0, into: &drawing)
+                    resolve(.drawing(segment + 1), span.keyC, start: span.keyA.count, into: &drawing)
+                    return drawing
+                }
+            } else {
+                resolve(.subject, sources[0].1, start: 0, into: &result)
+            }
+            resolve(.local, original.localEdits, start: original.ink.count, into: &result)
             return result
         }
 
         func applying(_ correction: DrawingCorrection) -> Evaluation {
-            applying(matches(correction))
+            applying(correction, matches: matches(correction))
         }
 
-        private func applying(_ matches: [Int: (line: Line, reversed: Bool)]) -> Evaluation {
-            guard !matches.isEmpty else { return original }
+        private func applying(_ correction: DrawingCorrection, matches: Matches) -> Evaluation {
             var result = original
-            var start = 0
-            for (_, elements) in sources {
-                defer { start += elements.count }
-                for i in elements.indices {
-                    let index = start + i
-                    guard let match = matches[index] else { continue }
-                    if index < result.ink.count {
-                        result.ink[index].element = match.line.moved(original.ink[index].element,
-                            source: elements[i], reversed: match.reversed)
-                    } else {
-                        result.localEdits[index - result.ink.count] = match.line.moved(elements[i],
-                            source: elements[i], reversed: match.reversed)
-                    }
+            for (index, match) in matches {
+                let line = correction.lines[match.line]
+                if index < result.ink.count {
+                    let first = sources[0].1
+                    let source = index < first.count ? first[index] : sources[1].1[index - first.count]
+                    result.ink[index].element = line.moved(original.ink[index].element,
+                        source: source, reversed: match.reversed)
+                } else {
+                    let i = index - result.ink.count, edit = original.localEdits[i]
+                    result.localEdits[i] = line.moved(edit, source: edit, reversed: false)
                 }
             }
             return result
@@ -254,7 +301,7 @@ nonisolated struct DrawingCorrection: Codable {
                         presenting: ((Evaluation) -> Void)? = nil) -> DrawingCorrection? {
             guard !warp.isIdentity else { return nil }
             let matches = previous.lines.isEmpty ? [:] : matches(previous)
-            var visible = applying(matches)
+            var visible = applying(previous, matches: matches)
             let before = visible.ink.map(\.element) + visible.localEdits
             let poses = pose.map { pose in Dictionary(uniqueKeysWithValues: Set(before.map(\.id)).map { ($0, pose) }) } ?? [:]
             let after = VectorWarp.mapping(before, through: warp, poses: poses)
@@ -277,7 +324,7 @@ nonisolated struct DrawingCorrection: Codable {
                         else { visible.localEdits[index - visible.ink.count] = after[index] }
                     }
                     let address = Address(source: source, element: element.id)
-                    changed.insert(matches[index]?.line.address ?? address)
+                    changed.insert(matches[index].map { previous.lines[$0.line].address } ?? address)
                     let fractions = Line.fractions(element, count: p.count)
                     let knots = Line.compress(p.indices.map { i in
                         let delta = q[i] - p[i]
@@ -289,12 +336,13 @@ nonisolated struct DrawingCorrection: Codable {
                                         colour: element.stroke.map(Line.colour)))
                 }
                 guard case .drawing = source else { continue }
-                let coloured = updates[firstUpdate...].filter { !$0.shape.isEmpty }
-                guard !coloured.isEmpty else { continue }
-                let curves = Curves(elements, colours: Set(coloured.compactMap(\.colour)))
-                for i in firstUpdate..<updates.count {
-                    guard let colour = updates[i].colour else { continue }
-                    if curves.unique(updates[i].shape, colour: colour) == nil { updates[i].shape = [] }
+                let unchecked = updates[firstUpdate...].filter { !$0.shape.isEmpty && checks?.unique[$0.address] == nil }
+                let curves = unchecked.isEmpty ? nil : Curves(elements, for: unchecked)
+                for i in firstUpdate..<updates.count where !updates[i].shape.isEmpty {
+                    let address = updates[i].address
+                    let unique = checks?.unique[address] ?? (curves?.unique(updates[i]) != nil)
+                    checks?.unique[address] = unique
+                    if !unique { updates[i].shape = [] }
                 }
             }
             guard !changed.isEmpty else { return nil }
