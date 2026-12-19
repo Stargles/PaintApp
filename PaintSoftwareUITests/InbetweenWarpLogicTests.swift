@@ -234,8 +234,9 @@ final class InbetweenWarpLogicTests: XCTestCase {
         try draw(0.66, in: 0, redrawn: true)
         try draw(0.86, in: 3, redrawn: true)
         let recipe = try XCTUnwrap(m.layers[1].cels[1].interpolation)
-        let spans = m.inbetweenSpans(of: recipe, jobClass: .answer)
+        _ = m.inbetweenSpans(of: recipe, jobClass: .answer)
         XCTAssertTrue(m.settleInbetweens())
+        let spans = m.inbetweenSpans(of: recipe, jobClass: .answer)
         let moved = try image()
         let drawing = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: 0.5,
             content: m.interpolationContentProvider, spans: spans.spans))
@@ -253,6 +254,24 @@ final class InbetweenWarpLogicTests: XCTestCase {
                           "the corrected mouth followed the face, even drawn backwards")
         XCTAssertEqual(drawing.ink[4].element.stroke?.samples.positions,
                        cels[0].vector?.elements[4].stroke?.samples.positions, "new line through old mouth remains straight")
+        if detailed {
+            // Scrub back and forth across the handover using the span the live tool actually holds.
+            let span = try XCTUnwrap(spans.spans.first ?? nil)
+            let start = CACurrentMediaTime()
+            for step in 0..<32 {
+                let t = CGFloat(step < 16 ? step : 31 - step) / 15
+                let picture = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe, at: t,
+                    content: m.interpolationContentProvider, spans: spans.spans))
+                let point = try XCTUnwrap(picture.ink[t < 0.5 ? 3 : span.keyA.count + 3].element.stroke?.samples[40].point)
+                XCTAssertEqual(point.y, 210, accuracy: 4, "smile through Timing at \(t)")
+                XCTAssertEqual(picture.ink[4].element, span.keyA[4], "new stroke through the old position")
+                _ = span.matches(for: recipe.correction.id, segment: 0) {
+                    XCTFail("Timing lost its resolved drawing positions")
+                    return [:]
+                }
+            }
+            print("DENSE 32 Timing pictures in \(CACurrentMediaTime() - start) s")
+        }
         let strip = UIGraphicsImageRenderer(size: CGSize(width: 1536, height: detailed ? 492 : 300)).image { context in
             UIColor.white.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 1536, height: detailed ? 492 : 300))
@@ -471,6 +490,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         let after = frame(pattern + [replacement])
         let moved = after.applying(correction)
         XCTAssertEqual(moved.ink.last?.element.stroke?.samples[12].point.y, 38)
+        XCTAssertTrue(zip(moved.ink, pattern).allSatisfy { $0.element == $1 }, "surrounding ink changed")
         let bytes = try JSONEncoder().encode(correction).count
         print("Redrawn curve among 7000: \(bytes) correction bytes")
         XCTAssertLessThan(bytes, 512)

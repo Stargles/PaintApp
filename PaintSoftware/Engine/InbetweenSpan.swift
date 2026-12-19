@@ -29,6 +29,20 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     private let handover: Inbetween.Handover
     private let lock = NSLock()
 
+    /// Cache only positions for the last correction on this immutable pair of drawings. A new
+    /// span after a redraw necessarily starts empty. Never hold the solve lock during a search.
+    private typealias Matches = DrawingCorrection.Frame.Matches
+    private var lastCorrection: (id: UUID, segment: Int, matches: Matches)?
+
+    func matches(for id: UUID, segment: Int,
+                 resolve: () -> DrawingCorrection.Frame.Matches) -> DrawingCorrection.Frame.Matches {
+        let last = lock.withLock { lastCorrection }
+        if let last, last.id == id, last.segment == segment { return last.matches }
+        let found = resolve()
+        lock.withLock { lastCorrection = (id, segment, found) }
+        return found
+    }
+
     /// **What the span holds, for the memory manager** (SCHEDULER.md rule 5). INFERRED, not measured:
     /// per stroke point the engine keeps the point, its carry (pair, u, d, ext) and its line's footprint
     /// share, ~96 bytes; plus a fixed allowance for lines, the matched samples and the factorisation.
