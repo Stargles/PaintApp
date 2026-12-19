@@ -138,6 +138,32 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         }
     }
 
+    /// One drawing has a point of hair on the left, the other a new one at the temple.
+    /// Each is two pen strokes. The first lost only one side, while the second jumped
+    /// from almost invisible to black in one slider step. Follow both sides, including
+    /// sparsely sampled stretches, through the whole turn and the reverse solve.
+    func testHeadTurnFadesBothEdgesOfNewHairTogether() {
+        let keys = InbetweenBenchScenes.ownerKeys("ownerHeadTurn")!
+        let ink = keys.map { $0.map { Inbetween.Stroke(points: $0) } }
+        for reverse in [false, true] {
+            let a = reverse ? 1 : 0
+            let engine = Inbetween.Engine(keyA: ink[a], keyC: ink[1 - a])
+            let edges = [[90, 91], [67, 69]]
+            for step in 0...100 {
+                let t = CGFloat(step) / 100
+                let frame = engine.frame(at: t)
+                for drawing in edges.indices {
+                    let expected = drawing == a ? engine.handover.unmatchedA(t) : engine.handover.unmatchedC(t)
+                    for index in edges[drawing] {
+                        let stroke = frame[(drawing == a ? 0 : ink[a].count) + index]
+                        XCTAssertTrue(stroke.opacity.allSatisfy { abs($0 - expected) < 1e-5 },
+                                      "Hair edge \(index) at \(step)%, reverse \(reverse)")
+                    }
+                }
+            }
+        }
+    }
+
     /// Independent landmarks traced on both drawings. Compare the *visible* polylines in both directions
     /// so neither a gap nor a spike can hide behind a good whole-page average. End order can reverse.
     private func checkCurves(_ scene: String, _ curves: [(Int, Int)], tolerance: CGFloat,

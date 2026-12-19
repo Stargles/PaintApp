@@ -103,6 +103,29 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
         }
     }
 
+    /// At 57% the new point of hair is just starting to appear. The old contour
+    /// must still be dark. Dismiss the dock because it covers the new point.
+    func testNewPointOfHairDoesNotFlashOnDuringTheTurn() throws {
+        let app = XCUIApplication()
+        let settled = try launchHisInBetween(app, scene: "ownerHeadTurn")
+        app.sliders["interpolate.tSlider"].adjust(toNormalizedSliderPosition: 0.57)
+        _ = try settled()
+        leaveInterpolateMode(app)
+        _ = try settled()
+        shootInterpolation("ownerHeadTurn-temple")
+        let canvas = app.otherElements["canvas.host"]
+        let paper = paperRect(in: canvas, canvasSize: CGSize(width: 2048, height: 1024))
+        let pixel = try pixelProbe(canvas)
+        func dark(_ columns: ClosedRange<Int>) -> Bool {
+            columns.contains { x in
+                let p = onHost(paper, Double(x) / 2048, 439.0 / 1024)
+                return isInk(pixel(p.dx, p.dy))
+            }
+        }
+        XCTAssertTrue(dark(1105...1134) && !dark(1147...1177),
+                      "Expected only the existing contour to be dark beside the eye")
+    }
+
     func testHisKeysInBetweenKeepsTheNeckAndCollarAtTheMiddle() throws {
         let app = XCUIApplication()
         let lost = try launchHisInBetween(app, scene: "owner191748")
