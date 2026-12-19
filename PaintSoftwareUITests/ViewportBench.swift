@@ -61,7 +61,7 @@ final class ViewportBench: XCTestCase {
     /// The production walk only repairs missing tiles when at least three quarters are held.
     /// Rotate which quarter is missing so every tile is walked once. Four assemblies are included.
     func testWalk() throws {
-        let side = 1024, size = CGSize(width: side, height: side)
+        let side = 4 * Tile.side, size = CGSize(width: side, height: side)
         let elements = strokes(side)
         let leaves = VectorLeafTiles.shared
         defer { leaves.removeAll() }
@@ -226,7 +226,8 @@ final class ViewportBench: XCTestCase {
         let grid = TilePyramid(width: Int(size.width), height: Int(size.height), screenWidth: 2160, screenHeight: 1620)
         for name in ["cel", "paint"] {
             try autoreleasepool {
-                let image = name == "cel" ? try PerfBaselineTests.celArtFrame(size: size) : PerfBaselineTests.paintedFrame(size: size)
+                let image = name == "cel"
+                    ? try PerfBaselineTests.celArtFrame(size: size) : PerfBaselineTests.paintedFrame(size: size)
                 let frame = try pixels(image)
                 let files = directory()
                 defer { files.removeAll() }
@@ -300,7 +301,8 @@ final class ViewportBench: XCTestCase {
         func fromFiner(_ c: TileCoordinate, _ l: Int, recursive: Bool) throws -> Tile? {
             var tiles = [TileCoordinate: Tile]()
             for child in grid.children(of: c, at: l) {
-                tiles[child] = try (recursive && l > 1) ? fromFiner(child, l - 1, recursive: true) : load(child, l - 1)
+                tiles[child] = recursive && l > 1
+                    ? try fromFiner(child, l - 1, recursive: true) : try load(child, l - 1)
             }
             if tiles.isEmpty { return nil }
             return try XCTUnwrap(grid.reduce(c, at: l) { tiles[$0] })
@@ -325,21 +327,30 @@ final class ViewportBench: XCTestCase {
             }
             print("VIEWPORT board L\(l) tiles=\(grid.tileCount(of: l)) blank=\(emptyCount) files=\(store.counters.diskWrites - writes) bytes=\(store.diskBytes - before)")
         }
+        let size = CGSize(width: grid.width, height: grid.height)
+        let fit = size.height / 810
+        let transform = CGAffineTransform(translationX: -135 * fit, y: 0).scaledBy(x: fit, y: fit)
+        let window = try XCTUnwrap(BakedFrameWindow(hostSize: CGSize(width: 1080, height: 810), screenScale: 2,
+                                                   hostToCanvas: transform))
         var times = [[Double](), [Double]()]
         for round in 0..<6 {
             try autoreleasepool {
-                var sets = [[TileCoordinate: Tile](), [TileCoordinate: Tile]()]
+                var frames = [[UInt8](), [UInt8]()]
                 for i in [round % 2, 1 - round % 2] {
                     budget.settle()
                     let before = store.counters.diskReads
                     let start = CACurrentMediaTime()
+                    var tiles = [TileCoordinate: Tile]()
                     for c in coordinates(level) {
-                        sets[i][c] = try i == 0 ? fromFiner(c, level, recursive: true) : load(c, level)
+                        let tile = i == 0 ? try fromFiner(c, level, recursive: true) : try load(c, level)
+                        tiles[c] = tile ?? empty(grid.tileRect(c, of: level))
                     }
+                    let source = WindowTiles(width: grid.width, height: grid.height, tiles: tiles, layout: art)
+                    frames[i] = PictureSourceLogicTests.surface(window, source, canvas: size)
                     times[i].append(CACurrentMediaTime() - start)
                     print("VIEWPORT board L\(level) route=\(i) reads=\(store.counters.diskReads - before)")
                 }
-                XCTAssertTrue(!sets[0].isEmpty && sets[0] == sets[1])
+                XCTAssertTrue(frames[0] == frames[1] && frames[0].contains { $0 != 0 })
             }
         }
         print("VIEWPORT board rebuild \(distribution(times[0])) stored \(distribution(times[1]))")
