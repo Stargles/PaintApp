@@ -33,7 +33,7 @@ final class VectorLeafTilesLogicTests: XCTestCase {
     }
 
     /// A stroke from `a` to `b` — long ones cross several tile edges, so their dabs straddle them.
-    private static func stroke(_ a: CGPoint, _ b: CGPoint, seed: UInt64, blend: BrushBlendMode = .normal,
+    static func stroke(_ a: CGPoint, _ b: CGPoint, seed: UInt64, blend: BrushBlendMode = .normal,
                                composite: StrokeComposite = .paint, size: CGFloat = 14) -> VectorStroke {
         let samples = StrokeSamples((0..<40).map { step -> VectorSample in
             let t = CGFloat(step) / 39
