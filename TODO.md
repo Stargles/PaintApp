@@ -61,10 +61,9 @@ build and the pre-scheduler base, pictures compared).
   fix, another test, fix etc. Its wasting a ton of time and effort … its going to go like this endlessly and keep on adding
   bloat to the program."* This ship's three full UI runs (3.6 h each) went red 7 → 5 → 2, almost all on timing asserts
   measured on a loaded Mac (Undo ≤ 1.0 s, orbit drops, stream colour) or test-harness bugs; the app diff was 117 lines,
-  the test diff 740. **Next** is step 6, sharing a launch within a UI class where safe while keeping cold starts
-  (INFERRED saving of 1.4 h serial).
-  Verify the split and focused rerun on a real ship. The target is under an hour for the simulator pass
-  and minutes per fix.
+  the test diff 740. **Next** verify the split, faster New Canvas checks and focused rerun on a real ship.
+  Use that run to decide where else sharing a launch pays for testing both orders (TEST_OVERHAUL §2.4).
+  The target is under an hour for the simulator pass and minutes per fix.
   On the next ship verify the installed-build comparison on both 5000² scenes (docs/DEVICE.md).
   Report the 22 steps without a correct pre-scheduler pair. Never repeat the known out-of-memory iPad run.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have

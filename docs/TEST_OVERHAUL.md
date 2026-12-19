@@ -58,8 +58,8 @@ UI time is the cost centre; logic time is small but compile-heavy (F1). Debug fa
 
 | Bucket | Seconds | Share | What removes it |
 |---|---:|---:|---|
-| Cold launch + gallery + New Canvas per UI test | ~5,800 (INFERRED: 723 × ~8 s) | 18 % | Launch once per class, reset the document in-app between tests (a `-uiTestNewDocument` hook behind the test bundle id, §4) |
-| `waitForExistence` on present elements (~1.1 s each) | unknown, likely large | — | Assert with one snapshot (`exists` after one wait), not one wait per element. Count with `grep -c waitForExistence` per test; sample the activity logs to confirm |
+| Cold launch + gallery + New Canvas per UI test | ~5,800 (INFERRED: 723 × ~8 s) | 18 % | See §2.4 for separate measurements of launch, document creation and waits |
+| `waitForExistence` on present elements (~1.1 s each) | unknown, likely large | — | Check immediately, then wait only if absent. Three of these waits are already counted in the New Canvas row. |
 | Timed classes inside the parallel suite (F7) | 3,512 | 11 % | Move to a `Timed` test plan run alone (they are run alone in the gate anyway) |
 | The other ~640 UI tests' real work | ~22,000 | 67 % | Coverage review (2.3) and per-class launch (above) |
 | Logic + char + perf + bench | 1,477 | 4.5 % | Move to a unit-test bundle (F5) |
@@ -93,6 +93,29 @@ For any future candidate, compare actual coverage in a Debug build with `-enable
    pixels, exposed controls and timing.
 3. For every assertion, break the app line it guards and show another test fails. Record each mutation and
    failing test in the PR before deleting the duplicate.
+
+### 2.4 Launch and New Canvas (step 6, Dec 19)
+
+**MEASURED** on an iPad 9 simulator, landscape, Debug, serial, CPU 91 % idle at the start. Ran the four
+`TimelineZoomPanUITests` gestures in each configuration, then repeated the sequence with the shared run
+reversed. All 24 passed. Totals sum XCTest case durations, excluding build and runner startup.
+
+| Setup for four new documents | Launches | New Canvas waits | Seconds, first / second |
+|---|---:|---:|---:|
+| Original | 4 | 12 | 47.1 / 45.8 |
+| Check controls immediately | 4 | 0 | 32.4 / 32.9 |
+| Also share the app via Gallery | 1 | 0 | 24.5 / 23.7 |
+
+The old 1.4 h estimate counted the whole trip to the editor as restart time. `openNewCanvas` now checks
+New Canvas, Create and the timeline label immediately and keeps the ten-second wait if absent. This helps
+even the cold starts. The full-suite saving remains unmeasured.
+
+Only the timeline gesture class shares a process. Its gestures change document state alone. Gallery saves
+the previous document and New Canvas creates a fresh manager and track. The original launch resets brush
+and editor preferences, so tests that change these, require launch arguments or check cold reachability
+keep launching. No app hook. Each gesture passed alone with one launch. Hiding the editor label on the
+first cold and first shared setup failed both as intended. Each following test started cold and passed.
+The clean build passed all four gestures plus KeepBakedFrames (two relaunches) and MoveSetDown (typed size).
 
 ## 3. Simulators, tools, compile
 
@@ -197,7 +220,7 @@ Each step is one worker, lands on its own, and is proven before the next. Saving
 | 3 | **Fixed simulator pool of two** handed out by simlock; reaper folded in; one `machine.sh` load read | ~10 GiB disk; no first-boot spikes per worker | Low-medium (shared state between owners: erase on hand-over) | A week of runs with no `simctl create`; no mystery reds attributable to the pool | no |
 | 4 | ~~**Debug oracles shrink** (F6)~~ **measured Dec 10**: `OracleSweep` (`#if DEBUG`) keeps the exhaustive sweep in Release, a sample in Debug — the five plus LiquifyGrab's raster-grab and wall, the 3D shading sweep and the Rig trunk reach | MEASURED (loaded Mac, xcresults): the nine tests 881 → 198 s Debug; whole Debug tier 2,487 → 1,944 s test time at the first cut (wall 1,981 s), ~1,790 s INFERRED after the second (tiled lift and wall sample Twirl, 161 → 36 s and 46 → 3 s; HandFit 20 → 40 hands, 10 → 22 s) | Low | Debug 6,315 = static (`@MainActor func test` included), Release 6,315 unchanged; reds only the known ones (+ BUGS' MemoryBudget premise in Release). Mutation of each subject red in both forms; 20 hands missed a one-seed HandFit (first lost hand the 23rd), so Debug runs 40 | no |
 | 5 | **Source scans → `tools/check-*.py`**, evidence → bundle resource (F9) | 77 tests off the bundle; iPad 17 reds + 7 skips gone | Low | Each scan's check run against a mutated source goes red | no |
-| 6 | **Launch once per UI class** (`-uiTestNewDocument` in-app reset between tests) + one-snapshot asserts | INFERRED: ~5,000 s (~1.4 h serial, ~20 min wall on 4 clones) | **Medium**: tests start to share a process — a leak between tests becomes possible (TESTING.md). Cold-start reachability tests (AGENTS.md bar 2) keep their own launch | Run each class serial twice, in order and reversed; any order-dependent red is a leak to fix, not to accept | **yes (Q2)** |
+| 6 | **Immediate New Canvas checks and one launch for the timeline gesture class** (§2.4) | MEASURED 4 launches → 1, 12 waits → 0 | Medium. Keep cold starts for reachability and tests that change preferences | Verify each sharing class serially in both orders, alone and after a failure | Dec 11 queue |
 | 7 | **`PaintCore` framework + `PaintCoreTests` unit-test target** (3.3 A) | Test build no longer recompiles 147k lines; per-test floor 0.053 s → INFERRED ~1 ms (~330 s of the Release fast tier); logic runs on the iPad without Touch ID | Medium-high (big mechanical diff: `public` access) | Same test count before/after; app binary diff limited to symbol visibility; playcheck + full suite green | no |
 | 8 | **Device-safe hooks** gated on the test bundle id (orientation per run: done, §4) | The full bundle can run on the iPad with hooks and in his orientation | **High** if wrong (his library) | A logic test + Release check that `Starg.PaintSoftware` honours no hook; ipad-test's owner-app version guard; first run on a spare folder only | **yes (Q3)** |
 | 9 | **Coverage review of UI tests** (§2.3), deleting only mutation-proven duplicates | Dec 19 static review retained all tests | Medium | Per deleted test: each assert's mutation shown red elsewhere, listed in the PR | **yes (Q4)** |
@@ -210,12 +233,7 @@ Steps 1–5 are independent and cheap; 6 and 7 are the big wins; 8–10 build on
 **Q1 — Resolved Dec 11.** Run FirstFive and the timed sweep only on the iPad. Use the simulator for correctness
 and its dedicated memory playcheck. The commands are in [DEVICE.md](DEVICE.md).
 
-**Q2 — May most screen tests open the app once and reuse it, instead of restarting the app for every test?**
-A restart costs ~8 s and happens ~720 times a run (about 1.5 hours of simulator time). The risk: one test can leave
-something behind for the next; tests that check "from a fresh start, can the artist reach X" keep their own restart.
-- (a) Yes, with the fresh-start tests kept and every class run in two orders to catch leftovers *(recommended)*
-- (b) Only for the fastest areas first (menus, panels), then decide
-- (c) No, keep restarting for every test
+**Q2 — Dec 11 queue.** Share a launch where safe. See §2.4 for the first class and verification.
 
 **Q3 — Should the whole test bundle be able to run on your iPad, using a separate test copy of the app?**
 The test copy (`Starg.PaintSoftware.tests`) has its own gallery and settings; your app would never obey a test command.

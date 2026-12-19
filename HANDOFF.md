@@ -21,8 +21,9 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
 - **Test loop.** Step 2 split simulator and device tests (a95224bd). Static counts and gate fixtures passed.
   The gate now accepts one full run and one cumulative rerun of the failed classes and all classes covering
   a fix (42330984). Review coverage per changed file. See docs/DEVICE.md and ~/PaintWork/dec19-rerun-fixture.
-  Real ship timings and pinning the gate remain unverified. tmp/dec19-launch owns the single build lane
-  for step 6 verification. The step 9 static review found no safe deletions. ab213a84 compares
+  Real ship timings and pinning the gate remain unverified. Step 6 improved New Canvas and shared
+  a launch in the timeline gesture tests (316ca072, TEST_OVERHAUL §2.4). See TODO for the next ship.
+  The step 9 static review found no safe deletions. ab213a84 compares
   all 46 steps with the installed source and the 24 usable historical pairs. See ~/PaintWork/dec19-sweep.
   Pin both Python companions with the gate before staging a build. Never rerun the failing graft on the iPad.
 - **Queue after those.** Resume tmp/dec19-v5 from 8d941c31 (read NOTES.md, keep the RasterLandingBench graft).
