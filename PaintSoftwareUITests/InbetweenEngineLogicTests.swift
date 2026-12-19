@@ -98,6 +98,27 @@ final class InbetweenEngineLogicTests: XCTestCase {
 
     // MARK: - Lines
 
+    /// A new upright meets two rungs. One contact, a near-identical redraw
+    /// and a densely retraced section should each keep the regular handover.
+    func testOnlyANewStrokeCanGrowFromACrossing() {
+        func upright(_ x: CGFloat, _ from: CGFloat, _ to: CGFloat) -> Inbetween.Stroke {
+            line(CGPoint(x: x, y: from), CGPoint(x: x, y: to))
+        }
+        let bars = (0..<8).map { i in
+            line(CGPoint(x: 0, y: i * 45), CGPoint(x: 200, y: i * 45))
+        }
+        func early(_ end: CGFloat, over background: [Inbetween.Stroke] = []) -> Bool {
+            let engine = Inbetween.Engine(keyA: bars + background, keyC: bars + [upright(100, 0, end)])
+            return engine.frame(at: 0.46).last!.opacity.contains { $0 > 0.95 }
+        }
+        XCTAssertTrue(early(60))
+        XCTAssertFalse(early(20))
+        XCTAssertFalse(early(90)) // Both ends already touch a rung.
+        XCTAssertFalse(early(60, over: [upright(104, 5, 54)]))
+        XCTAssertFalse(early(60, over: Array(repeating: upright(101, 12, 38), count: 32)))
+    }
+
+
     func testTwentyFourOverlappingStrokesAreOneLine() {
         let s = F.scene("thick")
         XCTAssertEqual(s.keyA.count, 24)
