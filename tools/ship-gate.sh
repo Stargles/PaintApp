@@ -21,21 +21,15 @@
 #  (c) firstfive    FirstFiveMinutesUITests on the iPad in Release: 1 test, passed; its FIRSTFIVE.csv names this
 #                   build and every step shows the right picture within its bound. No known reds here.
 #  (d) sweep/{main,base}-{1,2}   the timed sweep (ToolLatencyUITests, HideSceneUITests) on the iPad in Release,
-#                   interleaved A/B/A/B against 5e5bf15a (a tree of it plus only the tests' graft, committed). A row
-#                   is slower when BOTH pairs agree: main − base > max(main's spread, base's spread, the floor) in
-#                   each pair — the two-pair rule of docs/TESTING.md; floor SHIP_SWEEP_FLOOR (0.25 s, one screen
-#                   reading on the iPad, INFERRED). The bar is the touch to the CORRECT picture, so a base row whose
-#                   result is `wrong`, `never` or `refused` (the base refused the tool for memory) never got there:
-#                   it counts as never correct and main cannot be slower on it (orchestrator rulings 1–2, Dec 9).
-#                   A base table must hold every row main timed (a refused tool is a `refused` row, not a gap).
-#                   A wrong, never-shown or refused row on main is a regression unless the base shows the same in
-#                   both pairs and known-reds.txt lists it (`TOOLSCENE/fill-tap BUGS.md: <heading words>`).
+#                   interleaved A/B/A/B against the installed source. Every run and step must pass.
+#                   Also check the original 5e5bf15a pair wherever both pictures were correct.
+#                   A row is slower if both differences exceed both spreads and 0.25 s.
 #  (f) timed-ipad    UndoAtRest and LiquifyCadence on the iPad in Release, with the same known-red rule as (a).
 #  (e) fast-debug, fast-release   the fast tier on an iPad 9 simulator (`tools/sim-ship-test.sh <udid> fast`,
 #                   CONFIG=Debug and Release):
 #                   executed = static, 0 failed (known reds as in (a)).
 #
-# known-reds.txt: one `<test id or TAG/step> BUGS.md: <words of the entry's heading>` a line; `#` comments.
+# known-reds.txt: one `<test id> BUGS.md: <words of the entry's heading>` a line; `#` comments.
 #
 # Evidence made on an earlier commit holds for <sha> when only the harness moved (orchestrator ruling 4, Dec 9): an
 # ancestor on <sha>'s first-parent line with `git diff --quiet <ancestor> <sha> -- PaintSoftware/` (the app's sources
@@ -48,15 +42,12 @@ ROOT=${SHIP_REPO:-$(cd "$(dirname "$0")/.." && pwd)}   # SHIP_REPO: the repo, fo
 [ $# -eq 1 ] || { echo "usage: tools/ship-gate.sh <sha>" >&2; exit 64; }
 SHA=$(git -C "$ROOT" rev-parse --verify -q "$1^{commit}") || { echo "ship-gate: REFUSE — $1 is not a commit here" >&2; exit 64; }
 DIR=${SHIP_DIR:-}
-BASE=$(git -C "$ROOT" rev-parse --verify -q "${SHIP_BASE:-5e5bf15a}^{commit}") \
-    || { echo "ship-gate: REFUSE — the base ${SHIP_BASE:-5e5bf15a} is not a commit here" >&2; exit 64; }
 SELECTOR=$(cd "$(dirname "$0")" && pwd)/ship-test-selection.py
-exec python3 - "$SELECTOR" "$ROOT" "$SHA" "$DIR" "$BASE" "${SHIP_SWEEP_FLOOR:-0.25}" <<'EOF'
-import csv, io, json, os, re, runpy, shutil, subprocess, sys, tarfile, tempfile
+exec python3 - "$SELECTOR" "$ROOT" "$SHA" "$DIR" <<'EOF'
+import csv, functools, io, json, os, re, runpy, shutil, subprocess, sys, tarfile, tempfile
 from pathlib import Path
 
-selector_path, root, sha, ship_dir, base, floor = sys.argv[1:]
-floor = float(floor)
+selector_path, root, sha, ship_dir = sys.argv[1:]
 problems = []
 notes = []
 
@@ -125,6 +116,7 @@ def meta(name):
         return None
     return dict(line.rstrip("\n").split("=", 1) for line in open(path) if "=" in line)
 
+@functools.lru_cache(maxsize=None)
 def summary(name):
     path = os.path.join(where(name), name + ".xcresult")
     if not os.path.isdir(path):
@@ -151,6 +143,8 @@ def attachments(name, wanted):
                 for tag in wanted:
                     # Xcode files `<tag>.csv` as `<tag>_<n>_<UUID>.csv` (Xcode 26.6, MEASURED Dec 8).
                     if re.match(re.escape(tag) + r"(_\d+_[0-9A-Fa-f-]+)?\.csv$", label):
+                        if tag in found:
+                            refuse("(d)" if name.startswith("sweep/") else "(c)", f"{name}: duplicate {tag}.csv")
                         found[tag] = open(os.path.join(out_dir, a["exportedFileName"])).read()
         return found
     finally:
@@ -283,8 +277,9 @@ def counted(piece, name, static, on_ipad, known_ok=True, on_ipad9_sim=False,
             refuse(piece, "full-ui failures do not match the reviewed classes")
             return False
         return ok
-    if group == "rerun" and (s.get("passedTests") != static or s.get("failedTests") != 0 or s.get("result") != "Passed"):
-        refuse(piece, "ui-rerun must pass every selected test")
+    if group in ("rerun", "sweep") and (
+            s.get("passedTests") != static or s.get("failedTests") != 0 or s.get("result") != "Passed"):
+        refuse(piece, f"{name} must pass every selected test")
         ok = False
     for f in s.get("testFailures", []):
         test = f.get("testIdentifierString", "?")
@@ -306,17 +301,6 @@ def seconds(value):
         return float(value)
     except (TypeError, ValueError):
         return float("inf")
-
-def outcome(row):
-    """`ok`, `wrong`, `never` or `refused` — from the result column, or from the readings on an older table."""
-    result = row.get("result") or ""
-    if result in ("ok", "wrong", "never", "refused"):
-        return result
-    return "wrong" if int(row.get("wrong") or 0) else ("never" if seconds(row.get("total_s")) == float("inf") else "ok")
-
-def to_correct(row):
-    """Seconds from the touch to the correct picture; never (inf) for a row that did not reach it."""
-    return seconds(row["total_s"]) if outcome(row) == "ok" else float("inf")
 
 # (a) The full UI suite, less the declared skips (ruling 3), on an iPad 9 simulator held landscape (owner, Dec 9:
 # 1080 × 810, the way he holds the iPad; PaintUITestCase.suiteOrientation reads PAINT_TEST_ORIENTATION).
@@ -403,71 +387,58 @@ if made_by("(c)", "firstfive", "Release", True):
                     refuse("(c)", "firstfive %s: %s (touch to picture %s s, bound %s s)"
                            % (step, r.get("result"), r.get("total_s"), r.get("bound_s")))
 
-# (d) The timed sweep against the pre-scheduler base, two interleaved pairs.
-runs = {}
-for role in ("main", "base"):
-    for n in (1, 2):
-        name = "sweep/%s-%d" % (role, n)
-        m = made_by("(d)", name, "Release", True, commit=sha if role == "main" else None)
-        if m is None:
+# (d) Four fresh successful runs. Never launch the failing 5e5bf15a graft again.
+def check_sweep():
+    sweep = runpy.run_path(str(Path(selector_path).with_name("ship-sweep.py")))
+    installed = sweep["baseline"](root, sha)
+    if not groups:
+        raise ValueError("sweep needs the ship test inventory")
+    runs = {}
+    previous_end = 0
+    device = None
+    for key in sweep["ORDER"]:
+        name = "sweep/" + key
+        main = key.startswith("main")
+        m = made_by("(d)", name, "Release", True, commit=sha if main else installed)
+        if not m:
             continue
-        if role == "base":
-            other = m.get("sha", "")
-            if git("merge-base", "--is-ancestor", base, other).returncode != 0:
-                refuse("(d)", "%s ran on %s, which is not %s plus a graft" % (name, other[:8], base[:8])); continue
-            changed = git("diff", "--name-only", base, other).stdout.split()
-            app = [p for p in changed if p.startswith("PaintSoftware/") and not p.startswith("PaintSoftware/Debug/")
-                   and p != "PaintSoftware/Views/CanvasSizePickerView.swift"]
-            if app:
-                refuse("(d)", "%s's tree changes %s's app beyond the seed: %s" % (name, base[:8], " ".join(app[:5]))); continue
+        if not main and m["sha"] != installed:
+            refuse("(d)", f"{name} must use installed {installed[:8]}")
+            continue
+        if main and m["sha"] != sha:
+            sweep["check_fixture"](root, m["sha"])
+        if m.get("rc") != "0":
+            refuse("(d)", f"{name} exited {m.get('rc')}")
+            continue
+        if not counted("(d)", name, None, True, known_ok=False, group="sweep", require_run=True):
+            continue
         s = summary(name)
-        if s is None:
-            refuse("(d)", "MISSING or unreadable: %s.xcresult" % name); continue
-        if groups:
-            if {d.get("device", {}).get("platform") for d in s.get("devicesAndConfigurations", [])} != {"iOS"}:
-                refuse("(d)", f"{name}.xcresult did not run on the iPad")
-            match_tests("(d)", name, groups["sweep"])
-            if s.get("totalTestCount") != len(groups["sweep"]) or s.get("skippedTests"):
-                refuse("(d)", f"{name}.xcresult must run each sweep test once")
-        tables = attachments(name, ["TOOLSCENE", "HIDESCENE"])
-        if "TOOLSCENE" not in tables:
-            refuse("(d)", "%s.xcresult holds no TOOLSCENE.csv (ToolLatencyUITests did not finish)" % name)
-        if "HIDESCENE" not in tables:
-            refuse("(d)", "%s.xcresult holds no HIDESCENE.csv (HideSceneUITests did not finish)" % name)
-        runs[(role, n)] = (int(m.get("finished", "0")), {tag: table(text) for tag, text in tables.items()})
-if len(runs) == 4:
-    order = [role for (role, n), _ in sorted(runs.items(), key=lambda item: item[1][0])]
-    if any(order[i] == order[i + 1] for i in range(3)):
-        refuse("(d)", "the four runs were not interleaved A/B/A/B: %s" % " ".join(order))
-    for tag in ("TOOLSCENE", "HIDESCENE"):
-        tables = {key: runs[key][1].get(tag) for key in runs}
-        if any(t is None for t in tables.values()):
+        devices = [d["device"] for d in s["devicesAndConfigurations"]]
+        if len(devices) != 1 or not devices[0]["modelName"].startswith("iPad"):
+            refuse("(d)", f"{name} must run on an iPad")
             continue
-        steps = []
-        for key in (("main", 1), ("main", 2), ("base", 1), ("base", 2)):
-            steps += [step for step in tables[key] if step not in steps]
-        for step in steps:
-            m1, m2 = tables[("main", 1)].get(step), tables[("main", 2)].get(step)
-            b1, b2 = tables[("base", 1)].get(step), tables[("base", 2)].get(step)
-            if m1 is None or m2 is None:
-                refuse("(d)", "%s/%s: the base timed it, main did not (main-1 %s, main-2 %s)"
-                       % (tag, step, "yes" if m1 else "no", "yes" if m2 else "no")); continue
-            if b1 is None or b2 is None:
-                refuse("(d)", "%s/%s: main timed it, the base did not (base-1 %s, base-2 %s) — a refused tool is a "
-                       "`refused` row" % (tag, step, "yes" if b1 else "no", "yes" if b2 else "no")); continue
-            mt = [to_correct(r) for r in (m1, m2)]
-            bt = [to_correct(r) for r in (b1, b2)]
-            spread = lambda pair: abs(pair[0] - pair[1]) if all(v != float("inf") for v in pair) else 0.0
-            bound = max(spread(mt), spread(bt), floor)
-            if all(mt[i] != float("inf") and mt[i] - bt[i] > bound for i in (0, 1)):
-                refuse("(d)", "%s/%s SLOWER than %s in both pairs: main %s vs base %s s (bound %.2f s)"
-                       % (tag, step, base[:8], "/".join("%.2f" % v for v in mt), "/".join("%.2f" % v for v in bt), bound))
-            main_bad = [outcome(r) for r in (m1, m2) if outcome(r) != "ok"]
-            base_bad = all(outcome(r) != "ok" for r in (b1, b2))
-            if main_bad and not (base_bad and "%s/%s" % (tag, step) in known):
-                refuse("(d)", "%s/%s on main: %s (%s and %s wrong readings)%s"
-                       % (tag, step, "/".join(main_bad), m1.get("wrong"), m2.get("wrong"),
-                          "" if base_bad else "; the base reaches the right picture — a regression"))
+        identity = (devices[0]["deviceId"], devices[0]["osBuildNumber"])
+        if not all(identity) or (device and identity != device):
+            refuse("(d)", f"{name} must use the same iPad and OS")
+        device = identity
+        if not previous_end < s["startTime"] < s["finishTime"]:
+            refuse("(d)", f"{name} out of order, need main-1, base-1, main-2, base-2")
+        previous_end = s["finishTime"]
+        try:
+            runs[key] = sweep["timings"](attachments(name, sweep["TAGS"]), m["sha"])
+        except (KeyError, TypeError, ValueError, csv.Error) as error:
+            refuse("(d)", f"{name}: {error}")
+    if len(runs) == 4:
+        report, slower = sweep["compare"](runs, installed)
+        notes.extend(report)
+        for issue in slower:
+            refuse("(d)", issue)
+
+
+try:
+    check_sweep()
+except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+    refuse("(d)", f"cannot verify sweep: {error}")
 
 # (e) The fast tier, Debug and Release.
 fast = None if groups else static_count(FAST_FILES)

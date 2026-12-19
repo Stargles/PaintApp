@@ -9,7 +9,7 @@
 #   <dir>/<name>.<ext>      any extra file (a log) passed after the result
 #
 # <dir> is SHIP_DIR, default ~/PaintWork/ship-<this tree's sha, 8 characters>. A comparison run of another tree (the
-# sweep's 5e5bf15a base) sets SHIP_DIR to the build's folder; its meta still names its own sha. <name> may hold a
+# sweep's installed build) sets SHIP_DIR to the build's folder; its meta still names its own sha. <name> may hold a
 # slash (sweep/base-1). Without SHIP_EVIDENCE nothing is filed. bash 3.2.
 
 ship_record() {   # ship_record <tree> <xcresult> <config> <destination> <rc> <selectors> [extra file…]

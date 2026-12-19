@@ -50,12 +50,21 @@ CONFIG=Release SHIP_EVIDENCE=full-ui tools/sim-ship-test.sh <own-ipad9-sim-udid>
 SHIP_EVIDENCE=playcheck tools/playcheck.sh <own-sim-udid> -configuration Release ONLY_ACTIVE_ARCH=YES                 # (b)
 CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=firstfive tools/ipad-test.sh \
     -only-testing:PaintSoftwareUITests/FirstFiveMinutesUITests                                                     # (c)
-# (d) A/B/A/B: main-1, base-1, main-2, base-2. The base is a committed tree of 5e5bf15a plus only the tests' graft
-# (seed, harness, the two classes; this tree's tools/ copied in, untracked); it files into this sha's folder.
-CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=sweep/main-1 tools/ipad-test.sh \
-    -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests
-(cd <base-tree> && CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_DIR=~/PaintWork/ship-<sha8> SHIP_EVIDENCE=sweep/base-1 \
-    tools/ipad-test.sh -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests)
+# (d) In Bash, from the candidate tree. Use a fresh detached checkout of the installed source.
+(
+  set -e
+  installed=$(python3 tools/ship-sweep.py)
+  base="$HOME/PaintWork/PaintApp-sweep-${installed:0:8}"
+  export SHIP_DIR="$HOME/PaintWork/ship-$(git rev-parse --short=8 HEAD)"
+  GRAPHIFY_SKIP_HOOK=1 git worktree add --detach "$base" "$installed"
+  for run in main-1 base-1 main-2 base-2; do
+    tree=$PWD
+    if [[ $run == base-* ]]; then tree=$base; fi
+    (cd "$tree" && CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE="sweep/$run" tools/ipad-test.sh \
+      -only-testing:PaintSoftwareUITests/ToolLatencyUITests -only-testing:PaintSoftwareUITests/HideSceneUITests)
+  done
+  git worktree remove "$base"
+)
 CONFIG=Debug SHIP_EVIDENCE=fast-debug tools/sim-ship-test.sh <own-ipad9-sim-udid> fast                            # (e)
 CONFIG=Release SHIP_EVIDENCE=fast-release tools/sim-ship-test.sh <own-ipad9-sim-udid> fast
 CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=timed-ipad tools/ipad-test.sh \
@@ -63,19 +72,34 @@ CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=timed-ipad tools/ipad-test.sh \
 tools/ship-gate.sh <sha>          # one line per missing or red piece; "ship-gate: GREEN" and exit 0 only when all hold
 ```
 An unresolved failure in (a), (e) or (f) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
-BUGS.md holds; (c) allows none. (d) flags a row slower than 5e5bf15a when both pairs agree beyond max(each side's spread,
-0.25 s); a wrong picture on main passes only if the base shows it in both pairs and known-reds lists it. The evidence
-folder is deleted once the build is superseded. LiquifyCadence checks that live pictures appear during the drag
-and logs their cadence. Its stricter 100 ms benchmark remains opt-in with `TEST_RUNNER_PAINTAPP_BENCH=1`.
+BUGS.md holds. (c) and (d) allow none. Delete the evidence folder once the build is superseded.
+LiquifyCadence checks that live pictures appear during the drag and logs their cadence. Its stricter
+100 ms benchmark remains opt-in with `TEST_RUNNER_PAINTAPP_BENCH=1`.
 
-**The orchestrator's rulings on the gate (Dec 9), each enforced by the script:**
-1. *A tool the base refuses is never correct.* 5e5bf15a refuses the sweep's Move on the iPad ("Not enough memory"). The
-   base graft's `ToolLatencyUITests` marks those rows `refused` and goes on, and a stopped run still attaches its rows
-   (`Stopwatch`'s teardown). (d) counts a base `refused` row as never correct, so main cannot be slower on it. A base
-   table missing a row main timed is red: a refusal is a row, not a gap.
-2. *The bar is the touch to the **correct** picture.* A base row whose result is `wrong` or `never` never reached it and
-   counts as never correct, as in rule 1. A main row that is `wrong`, `never` or `refused` is red unless the base shows
-   the same in both pairs and known-reds lists it.
+**Sweep rules for (d)**
+
+1. Run the original 5000² scenes on the candidate and the installed build. The preflight and gate read
+   `LAST_SOURCE_SHA` from `~/.config/paintapp/resign_state` and check both fixtures against the ones run
+   on Dec 11. Only the isolated test app runs. If a run fails, stop and investigate before retrying.
+   Keep the detached tree for that investigation and remove it after the sweep. Never run the old
+   5e5bf15a graft again on the iPad. Both attempts failed both tests.
+2. All four runs must pass on the same iPad and OS in the order above. Require the two build-stamped
+   tables and all 46 steps each time. Missing, duplicate, wrong, never-shown or refused rows block shipping.
+   The gate prints seconds to the correct picture for each step. Compare against the installed pair and
+   independently against each usable Dec 11 pre-scheduler pair. For either comparison, a row blocks if
+   the candidate is slower in **both** pairs by more than the largest of 0.25 s and either build's spread.
+
+**Historical coverage.** `tools/ship-sweep.py` preserves both original readings from the iPad 9 for every
+step, recording the outcome where a picture failed. Of 46 steps, 24 have two correct readings. The following
+22 are compared only to the live installed build. Report these gaps with the results.
+
+| Table | Steps without a pre-scheduler pair |
+| --- | --- |
+| TOOLSCENE | pen-stroke, pen-undo, eraser-cut, eraser-erase, fill-tap, move-lift, move-drag, move-done, move-undo, liquify-drag, other-layer-stroke, frame-previous |
+| HIDESCENE | hide-layer, hide-grade, redo-hide, opacity-down, blend-multiply, blend-normal, effect-off, effect-on-undo, reorder, reorder-undo |
+
+**Other gate rules**
+
 3. *His Photos are never touched.* `tools/ship-skips.txt` declares the tests that write to or read the Photos library
    (ToolPanels' frame and video export, the BrushMenu photo tip), each with its reason; `tools/ipad-test.sh` skips them
    on every iPad run. (a) requires executed = static − declared skips and refuses a run that executed one. Nothing else
@@ -172,7 +196,7 @@ the staged build and promote it to `LAST_*`. A user LaunchAgent ticks every 5 mi
 hourly, arming `pmset` wakes around expiry. The owner is notified only when he must act. It advances to new code only
 when that sha's ship gate is green (`ship_gate_green`; the pinned `~/.config/paintapp/bin/ship-gate.sh`). After a
 **manual** install `tools/install-ipad.sh` updates all four `LAST_*` fields together, never before the install succeeds
-(the sha must be in `PROJECT_DIR` first). The pinned gate loads the companion `ship-test-selection.py` beside it. Change the scripts in git, run `bash tools/resign/test-resign.sh`, then
+(the sha must be in `PROJECT_DIR` first). The pinned gate loads `ship-test-selection.py` and `ship-sweep.py` beside it. Change the scripts in git, run `bash tools/resign/test-resign.sh`, then
 `tools/resign/install.sh` to pin it. Log: `~/.config/paintapp/resign.log`.
 
 Simulator testing runs locally — the Tailscale/SSH `deploy/mac/*` scripts are for the Windows machine.

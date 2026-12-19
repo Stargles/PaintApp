@@ -26,10 +26,12 @@ mv -f "$tmp" "$PINNED"
 # The ship gate beside it: the sign stage builds new code only past it, the install stage installs only past it.
 GATE="$CONFIG_DIR/bin/ship-gate.sh"
 bash -n "$HERE/../ship-gate.sh"
-SELECTOR="$CONFIG_DIR/bin/ship-test-selection.py"
-tmp=$(mktemp "$SELECTOR.XXXXXX")
-cp "$HERE/../ship-test-selection.py" "$tmp"
-mv -f "$tmp" "$SELECTOR"
+for companion in ship-test-selection.py ship-sweep.py; do
+    target="$CONFIG_DIR/bin/$companion"
+    tmp=$(mktemp "$target.XXXXXX")
+    cp "$HERE/../$companion" "$tmp"
+    mv -f "$tmp" "$target"
+done
 tmp=$(mktemp "$GATE.XXXXXX")
 cp "$HERE/../ship-gate.sh" "$tmp"
 chmod 755 "$tmp"
