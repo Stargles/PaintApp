@@ -199,9 +199,49 @@ extension Inbetween {
                 return result
             }
 
-            func rides(_ strokes: [Stroke], source: Footprint, target: Footprint, held: Set<Int>, bounds: CGRect,
-                       pieces: [Int]) -> [Ride] {
-                let g = Grid(target.pts, cell: h * 2)
+            /// A shared correction across nearby lines. The coarse pass ignores sub-cell
+            /// noise in a long projection. Once both drawings are in the same pose, only
+            /// small offsets between nearly parallel lines should survive instead.
+            private func correction(_ source: Footprint, _ target: Footprint,
+                                    project: ((CGPoint) -> CGPoint)? = nil) -> (CGPoint) -> CGPoint {
+                let fine = project == nil
+                let reach = (fine ? 1.5 : 6) * h
+                let radius = (fine ? 2 : 4) * h
+                let grid = Grid(source.pts, cell: radius)
+                let other = Grid(target.pts, cell: h * 2)
+                let residual = source.pts.enumerated().map { i, p -> CGPoint in
+                    let q = project?(p) ?? p
+                    var best = reach, normal = CGPoint.zero
+                    for j in other.within(q, reach) {
+                        let v = target.dirs[j]
+                        let edge = 1 - abs(Inbetween.dot(source.dirs[i], v))
+                        let d = target.pts[j] - q
+                        let cost = Inbetween.len(d) + (fine ? 4 : 6) * h * edge
+                        if cost < best {
+                            best = cost
+                            normal = d - v * Inbetween.dot(d, v)
+                        }
+                    }
+                    if fine {
+                        let weight = 1 - best * best / (reach * reach)
+                        return normal * (weight * weight)
+                    }
+                    return normal * Inbetween.smooth(Inbetween.len(normal) / h)
+                }
+                return { p in
+                    var d = CGPoint.zero, sum: CGFloat = 0
+                    for k in grid.within(p, radius) {
+                        let v = source.pts[k] - p
+                        let r = 1 - Inbetween.dot(v, v) / (radius * radius)
+                        let w = r * r
+                        sum += w
+                        d = d + residual[k] * w
+                    }
+                    return sum > 0 ? d * (1 / sum) : .zero
+                }
+            }
+
+            func midpoints(_ strokes: [Stroke], source: Footprint, target: Footprint, held: Set<Int>) -> [[CGPoint]] {
                 var cache = [Int: CGPoint]()
                 func corner(_ x: Int, _ y: Int) -> CGPoint {
                     let i = x &* 400009 &+ y
@@ -216,45 +256,16 @@ extension Inbetween {
                     return Lattice.bilinear(p00: corner(x, y), p10: corner(x+1, y), p11: corner(x+1, y+1),
                                             p01: corner(x, y+1), u: u-CGFloat(x), v: v-CGFloat(y))
                 }
-                let grid = Grid(source.pts, cell: h * 3)
-                let residual = source.pts.enumerated().map { i, p -> CGPoint in
-                    let q = projected(p)
-                    let angle = source.dirs[i]
-                    var best = 6 * h, diff = CGPoint.zero
-                    for j in g.within(q, best) {
-                        let other = target.dirs[j]
-                        let edge = 1 - abs(Inbetween.dot(angle, other))
-                        let d = target.pts[j] - q
-                        let cost = Inbetween.len(d) + 6 * h * edge
-                        if cost < best {
-                            best = cost
-                            let normal = d - other * Inbetween.dot(d, other)
-                            // Grid rounding is not motion. A tight fit already matches the ink.
-                            diff = normal * Inbetween.smooth(Inbetween.len(normal) / h)
-                        }
-                    }
-                    return diff
-                }
+                let adjust = correction(source, target, project: projected)
                 return strokes.enumerated().map { i, stroke in
-                    if held.contains(i) { return .held }
+                    if held.contains(i) { return stroke.points }
                     let target = targets[i], fit = paths[i]
                     let arc = target == nil ? [] : Inbetween.cumulativeArc(stroke.points)
                     let reverse = target.map { from, _ in
                         Inbetween.dist(stroke.points[0], from[0]) > Inbetween.dist(stroke.points[0], from[8])
                     } ?? false
-                    var hits = 0, phase = [CGFloat](), to = [CGPoint]()
-                    for (index, p) in stroke.points.enumerated() {
-                        var q = projected(p)
-                        var d = CGPoint.zero, sum: CGFloat = 0
-                        for k in grid.within(p, h * 4) {
-                            let v = source.pts[k] - p
-                            let r = 1 - Inbetween.dot(v,v) / (16 * h * h)
-                            let w = r * r
-                            sum += w
-                            d = d + residual[k] * w
-                        }
-                        if sum > 0 { q = q + d * (1 / sum) }
-                        if let fit { q = fit.applied(to: p) }
+                    return stroke.points.enumerated().map { index, p in
+                        var q = fit?.applied(to: p) ?? (projected(p) + adjust(p))
                         if let (from, line) = target, let length = arc.last, length > 8 * h {
                             // Both tips have a four-cell neighbourhood. When these touch, the
                             // shared motion already constrains the whole stroke. Otherwise
@@ -271,6 +282,23 @@ extension Inbetween {
                             let taper = Inbetween.smooth(4 * min(t, 1 - t))
                             q = q + normal * (taper * Inbetween.smooth(Inbetween.len(normal) / (2 * h)))
                         }
+                        return Inbetween.lerp(p, q, 0.5)
+                    }
+                }
+            }
+
+            /// Reconcile the two independently predicted outlines where the wipe crosses
+            /// them. Each side moves half the residual at the middle, hence a full
+            /// residual at its destination. No extra work when scrubbing.
+            func rides(_ strokes: [Stroke], midpoints: [[CGPoint]], source: Footprint, target: Footprint,
+                       destination: Footprint, held: Set<Int>, bounds: CGRect, pieces: [Int]) -> [Ride] {
+                let adjust = correction(source, target)
+                let g = Grid(destination.pts, cell: h * 2)
+                return strokes.enumerated().map { i, stroke in
+                    if held.contains(i) { return .held }
+                    var hits = 0, phase = [CGFloat](), to = [CGPoint]()
+                    for (p, mid) in zip(stroke.points, midpoints[i]) {
+                        let q = mid + (mid - p) + adjust(mid)
                         to.append(q)
                         let t = ((p.x + q.x) / 2 - bounds.minX) / max(bounds.width, 1)
                         if !g.within(q, 4 * h).isEmpty { hits += 1 }
