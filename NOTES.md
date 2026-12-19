@@ -20,7 +20,13 @@
    FillObjectUITests gradient centre-scaling premise red. 7f3c75d7 instead anchors the corner across. New
    gesture c277c991, mutation-gradient.xcresult red by 74.75 pt without anchoring. Restored 419b89e7,
    gradient.xcresult 29/29 across entire class + MoveCornerAnchor, MoveBoxCommit and RasterStrokeUndo.
-   python3 ../dec19-v5/verify.py gate:debug gradient:gradient = 1,132 passed of 1,133 distinct IDs, one bench skip.
-   Run ../dec19-v5/run.sh abbuild then ab (6 per side), one at a time with -jobs 2 under the project locks.
-   Use ../dec19-v5/compare.py. Finish PERFORMANCE §47.1 and TODO 32. Delete NOTES before integration.
+   python3 ../dec19-v5/verify.py gate:original gradient:gradient = 1,132 passed of 1,133 distinct IDs, one bench skip.
+   First A/B 97e9c266+ vs 39ab9ec2 in comparison.txt, 46 correct and no slower, 303→401 MB high-water
+   both runs. Do not merge it. 08ee67ef burst-before red delayed stores hit three pictures and refuse tight.
+   8965d2ad fixes queued copies but diag1.log showed overlap in 5/5 real runs still keeping an old picture.
+   hold-before red retained two pictures instead of one at rest. a351bef9 detaches the replaced tiles directly
+   and leaves settlement to the budget spiller. hold-after green at both budgets, peak two pictures.
+   Release land-detached in progress. Next mutate settlement, rerun affected (357) in Debug, then run bash
+   ../dec19-v5/final-ab.sh for two interleaved pairs using existing builds (-jobs 2, one at a time).
+   Use ../dec19-v5/compare-final.py. Finish PERFORMANCE §47.1 and TODO 32. Delete NOTES before integration.
    Root handles batch, merge, cleanup. No iPad work.

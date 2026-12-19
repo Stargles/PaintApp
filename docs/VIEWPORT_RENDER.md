@@ -434,10 +434,12 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
   tile. Other homes (a version's own `tileGrid`, a fill's shared cells, an adopted tile) read one picture and never move.
   Grids are lazy (`versionWithTiles()`), so a scratch window or an untouched cel never pays.
 - **Landing a stroke** is `StrokeScratch.land(into:in:)` → `RasterLayerTexture.write(in:)`: the cells the rect touches
-  are drawn clipped to their union and returned as a `RasterTileEdit` (cells, before, after). Their old tiles keep the
-  old picture (`RasterTile.keep`) and are stored **off the lift** (`RasterResidency.storeLater`, an answer job; the next
-  settle stores any left, so one old picture at most waits on them) — a copy and fresh pages a cell only Undo needs. The undo step
-  keeps only those tiles (`spillables: edit.kept`); Undo/Redo is `version(replacing:with:)` — a page-wise
+  are drawn clipped to their union and returned as a `RasterTileEdit` (cells, before, after). The old tiles detach
+  before the home moves. `Tile.uniformContent` scans each cell in place at the original stride. Empty and solid cells
+  become directory entries, and the remaining cells copy their pixels once. Their memory is charged immediately.
+  Only budget settlement runs on the background spiller (`RasterResidency.settleEditedTiles`), so that job never
+  pins a superseded picture. The undo step keeps just those tiles (`spillables: edit.kept`). Undo and Redo use
+  `version(replacing:with:)` — a page-wise
   copy-on-write copy (`RasterSurface.copying`) plus a blit of the step's tiles, no whole-canvas draw.
 - **Structure steps** (`RasterUndoCost.kept`): a superseded version that shares tiles with the new one keeps only its
   unique tiles and gives up its picture; one sharing nothing is kept whole, as before. A whole-picture edit (fill, Move
@@ -455,7 +457,8 @@ holder's room is that less what the others hold (`FrameBakeStore.ceiling`, `Tile
   the one contiguous buffer a resident version, until V4/V7 make the surface tiles.
 - **A landing's tile work follows its damage** (PERFORMANCE §47.1): the first build re-homed every tile a stroke (grew
   with the canvas) and stored the replaced cells on the lift (most of its +0.35–0.49 ms). The home moves instead
-  (`testALandingMovesNoTileOneByOneWhateverTheCanvasSize`), and the store runs off the lift.
+  (`testALandingMovesNoTileOneByOneWhateverTheCanvasSize`). Both immediate and delayed settlement peak at two
+  pictures through three strokes and three Undo operations (`testDelayedTileCopiesDoNotCostAnExtraPictureOrRefuseTheNextEdit`).
 - **Left:** a version assembled after giving up its picture costs one full memcpy of its painted tiles (INFERRED tens
   of ms at 5000²; derive it from the nearest live view instead); `RasterResidency`'s checkpoint reservation is still
   sized for whole checkpoints; lasso Move's pricing (V7) and Canvas Resize's raster arm are untouched; eviction would be
