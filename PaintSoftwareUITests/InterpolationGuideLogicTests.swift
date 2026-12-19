@@ -273,6 +273,10 @@ final class InterpolationGuideLogicTests: XCTestCase {
         manager.toggleDrawingGuide()
         XCTAssertTrue(manager.isDrawingGuide)
         XCTAssertEqual(manager.selectedTool, .pen)
+        manager.currentFrame = 0
+        XCTAssertFalse(manager.isDrawingGuide, "on a key drawing the pen draws ink")
+        manager.currentFrame = 4
+        XCTAssertTrue(manager.isDrawingGuide, "back on the in-between Path draws guides again")
         manager.toggleDrawingGuide()
         XCTAssertFalse(manager.isDrawingGuide)
         manager.selectedTool = .eraser

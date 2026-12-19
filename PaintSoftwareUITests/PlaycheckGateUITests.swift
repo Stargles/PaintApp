@@ -86,7 +86,8 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertFalse(brushIsSelected(app), "Path takes the highlight from the brush")
         app.buttons["interpolate.remove"].tap()
         XCTAssertTrue(app.sliders["interpolate.tSlider"].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(path.exists, "Path is still on the ordinary frame")
+        XCTAssertTrue(path.exists && !path.isEnabled, "Path stays visible but dimmed without a span")
+        XCTAssertTrue(brushIsSelected(app), "on a plain drawing the brush takes strokes again")
     }
 
     func testTheOwnersPlaycheckStaysInsideTheiPad9sMemory() throws {

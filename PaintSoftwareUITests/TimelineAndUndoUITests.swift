@@ -803,7 +803,7 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
         XCTAssertTrue(setReference.waitForExistence(timeout: 5),
                       "The interpolate bar is on the dock once the mode is on")
         let path = app.buttons["interpolate.path"]
-        attachScreenshot(app, "path-before-generate")
+        attachScreenshot(XCUIScreen.main, "path-before-generate")
         XCTAssertTrue(path.exists, "Path stays visible before the first in-between")
         XCTAssertFalse(readCelIsReference(app, layerIndex: 1, celIndex: 0),
                        "Setup: nothing is a reference yet")
@@ -890,7 +890,7 @@ final class InterpolationWorkflowUITests: PaintUITestCase {
 
         // A single tap on the brush after Path must give the next stroke back to the brush.
         path.tap()
-        attachScreenshot(app, "path-selected")
+        attachScreenshot(XCUIScreen.main, "path-selected")
         XCTAssertFalse(brushIsSelected(app), "Path replaces the brush highlight")
         app.buttons["toolbar.brushButton"].tap()
         XCTAssertEqual(path.value as? String, "off", "one tap takes the brush back")

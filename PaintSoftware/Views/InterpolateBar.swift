@@ -45,6 +45,7 @@ struct InterpolateBar: View {
                         .foregroundColor(.white.opacity(0.8))
                 }
                 Spacer(minLength: 10)
+                if activeRecipe == nil { pathButton }
                 convertButton
                 removeButton
             }
@@ -189,17 +190,19 @@ struct InterpolateBar: View {
                 })
             .accessibilityIdentifier("interpolate.tSlider")
             TimingReadout(state: canvasManager.liveEditState, stored: activeRecipe?.t)
-            pathControls
+            pathButton
+            if !canvasManager.guidesAtPlayhead.isEmpty {
+                Button("Clear Paths") { canvasManager.clearGuidesAtPlayhead() }
+                    .buttonStyle(.bordered)
+                    .tint(.teal)
+                    .accessibilityIdentifier("interpolate.clearPaths")
+            }
         }
     }
 
-    /// **Paths** (INTERPOLATION_V2 §12 R4; "Guide" until the owner's Dec 6 rename — the code keeps
-    /// `guide`), on the timing row because both exist only while the playhead is on an in-between. Path
-    /// arms the next canvas drag to draw one, from the object in the key drawing before to where it lands
-    /// in the one after; it stays armed for the next. Clear Paths drops the span's paths (one undo step);
-    /// shown only while it has some.
-    @ViewBuilder
-    private var pathControls: some View {
+    /// Path shares the Timing row when there is a span to guide. On other frames it
+    /// fits beside the reference summary without adding an empty row over the canvas.
+    private var pathButton: some View {
         Button {
             canvasManager.toggleDrawingGuide()
         } label: {
@@ -207,14 +210,9 @@ struct InterpolateBar: View {
         }
         .buttonStyle(.bordered)
         .tint(canvasManager.isDrawingGuide ? .teal : .gray)
+        .disabled(canvasManager.guideSpanAtPlayhead == nil)
         .accessibilityIdentifier("interpolate.path")
         .accessibilityValue(canvasManager.isDrawingGuide ? "on" : "off")
-        if !canvasManager.guidesAtPlayhead.isEmpty {
-            Button("Clear Paths") { canvasManager.clearGuidesAtPlayhead() }
-                .buttonStyle(.bordered)
-                .tint(.teal)
-                .accessibilityIdentifier("interpolate.clearPaths")
-        }
     }
 
     /// The in-between's `t` as the canvas shows it — the slider's held value while a drag holds it.

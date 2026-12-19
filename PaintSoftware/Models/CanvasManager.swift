@@ -281,10 +281,10 @@ final class CanvasManager: ObservableObject {
     /// a transient.
     @Published var isInterpolateMode: Bool = false
 
-    /// **Whether the next canvas drag draws an interpolation guide rather than ink** — the bar's Guide
-    /// toggle. Armed state, not a `Tool`, for `isInterpolateMode`'s reason: the brush stays. Cleared on
-    /// leaving the mode, so a stray stroke later never silently becomes a guide.
-    @Published var isDrawingGuide: Bool = false
+    /// Path borrows the current stroke tool. On a frame without a span the tool gets its
+    /// strokes and its highlight back, even while the artist steps between in-betweens.
+    @Published var pathSelected = false
+    var isDrawingGuide: Bool { pathSelected && guideSpanAtPlayhead != nil }
 
     /// **Whether the graph editor band is open** — KEYFRAMES.md §11.3, opened and closed by the
     /// timeline's `timeline.graphEditorButton`.
@@ -1381,6 +1381,8 @@ final class CanvasManager: ObservableObject {
     /// are TODO item (16), and they were never this `didSet`'s business.
     @Published var selectedTool: Tool = .pen {
         didSet {
+            // Picking the tool beneath Path is a switch even when the tool itself hasn't changed.
+            if pathSelected { pathSelected = false }
             guard oldValue != selectedTool else { return }
             ActionRecorder.ifRecording { $0.model("selectedTool", String(describing: selectedTool)) }
             // **A tool picked by any other door than a momentary tool's own entry and exit ends the

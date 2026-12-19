@@ -229,8 +229,8 @@ extension CanvasManager {
     /// **The bar's Guide toggle.** Arming it with a tool that does not draw on the canvas (Fill, the
     /// eyedropper…) picks the pen, since a guide is drawn as a stroke is; the tool is otherwise kept.
     func toggleDrawingGuide() {
-        isDrawingGuide.toggle()
-        if isDrawingGuide, !selectedTool.paintsOnCanvas { selectedTool = .pen }
+        if !pathSelected, !selectedTool.paintsOnCanvas { selectedTool = .pen }
+        pathSelected.toggle()
     }
 
     /// **Clear Guides**: the playhead's span's guides go, as one undo step. Other spans keep theirs.
@@ -253,7 +253,7 @@ extension CanvasManager {
     /// transient, the recipe is document content — so re-entering keeps every in-between working.
     func exitInterpolateMode() {
         isInterpolateMode = false
-        isDrawingGuide = false
+        pathSelected = false
         interpolationReferences.removeAll()
     }
 
