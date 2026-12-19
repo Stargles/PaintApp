@@ -16,3 +16,11 @@
    Use ~/PaintWork/dec19-warp/changes.py for repair and previous package/redraw tests.
 7. Next. Inspect first results. Repair, migration evidence, visual proof and gate classes. Mutate after
    commit. Check full UI helper scripts and test inventory. Delete NOTES before merge.
+
+Follow-up 18:07 UTC. Previous package from actual old writer tested via temporary injection: second.log
+REAL_PREVIOUS_WRITER 63C372A0-B317-48DA-A22F-C301F700B152 at 0.5 passed. Injection removed, permanent
+fixture rewrites just the recipe as previous version. First 2/4 failed: new pin drag was discarded
+because PuppetPinAction.drags compared only to pre-existing pins. Now compares against droppedAt too.
+Second logic passed both gestures, face, Timing scrub across wipe, guide + flip, save and convert.
+Confirmed reds for twins, duplicate IDs and adopt/revert. Next pre-review check for Reproject and
+malformed Trash. ~/PaintWork/dec19-warp holds scripts, .xcresults, id and original package.
