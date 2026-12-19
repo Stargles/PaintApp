@@ -1,9 +1,0 @@
-# TODO 40, Dec 19, arm and continuity
-
-1. Scope. Only reproduced gaps in matched vector strokes. Keep openings between separate marks, texture, opacity and speed. Root owns lane, TODO/HANDOFF and merge. No full gates or device runs here.
-2. State. Rebased by root onto e4e5ce07. 874a3c87 protects true stationary endpoints and single pen continuous ink after corrections. f43761ae measures the notch through the soft tips. 303ec023 writes channels in bulk. Unmerged pending Debug.
-3. Red. ~/PaintWork/dec19-continuity/red.run and red-shots. 6 red of 7 (the different-width control green), arm notch 10 vs 18 width, 9 missing tips of 101 per size. mut.run failed as expected on forced zero wrist gap, taper, pen time and direction. All mutations restored. Both identifier tools clean.
-4. Proof. Recorded old 1024 arm wrist gap 27.92 vs 8.78 and 6.78, candidate 6.78–8.79, preserves the eventual elbow loop. arm-1024.png plot. bench.log identical geometry/opacities for all owner drawings at 101 positions. Compare actual screenshots before acceptance. Different pens, multiple strokes per line and registered face contours retain the original wipe.
-5. Timings. quick.log four interleaved standalone runs, 73–83% idle. Same input geometry: 513→95 display runs on arm 41–59%, 4691→1900 at 100 marks. Isolated display-list change 70.5→21.5 µs (pressure), 139.5→27 µs (all channels) median. Covers sample arrays and run creation, not full render. With the old geometry there were 526 runs from original-1024.json, used for the spec.
-6. Commands. ~/PaintWork/dec19-continuity/green.sh green kicked off 15:20 local in one simlock after buildlock. No other native jobs until root releases. Evidence stays in that folder. Machine pressure normal after boots and swap 563 MB.
-7. Next. Reconcile green via green.ids and JSON, review actual screenshots, resolve regressions, remove NOTES.md before integration and report to root. No usage tool available.
