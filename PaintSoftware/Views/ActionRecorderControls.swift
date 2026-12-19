@@ -17,12 +17,12 @@ struct ActionRecorderSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            recordButton
             Text("Manual recordings include your drawings, audio and video. Share only with people you trust.")
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundColor(.white.opacity(0.8))
                 .accessibilityIdentifier("recorder.disclosure")
                 .padding(.horizontal)
+            recordButton
 
             if recorder.isRecording {
                 liveReadout
@@ -162,6 +162,11 @@ struct ActionRecorderSection: View {
                     .font(.system(.caption, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if recording.name.hasPrefix("recording-") {
+                    Text("May include artwork and media")
+                        .font(.caption2)
+                        .foregroundColor(.orange)
+                }
                 Text(recording.sizeText)
                     .font(.caption2)
                     .foregroundColor(.gray)

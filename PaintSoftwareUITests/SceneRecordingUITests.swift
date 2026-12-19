@@ -60,6 +60,8 @@ final class SceneRecordingUITests: PaintUITestCase {
         tapWhenHittable(toggle, "Stop recording actions")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'recording-'"))
             .firstMatch.waitForExistence(timeout: 5))
+        scrollSettings(app, to: app.buttons["recorder.share"].firstMatch)
+        attachScreenshot(app, "recording-share")
         let rows = try XCTUnwrap(savedRecording(since: began))
         var drawing = Data()
         var counts = [Int]()
