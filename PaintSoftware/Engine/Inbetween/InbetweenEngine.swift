@@ -55,6 +55,28 @@ extension Inbetween {
             let pieces = Pieces(linesA, cell: h, diag: diag)
             self.pieces = pieces
 
+            if linesA.count >= 6, linesC.count >= 6,
+               let fit = CurveRegistration(a, c, source: fa, target: fc, lineA: lineOfStrokeA, lineC: lineOfStrokeC) {
+                let la = lineOfStrokeA, lc = lineOfStrokeC
+                let pairs = fit.matches.map { LinePair(a: la[$0.i], c: lc[$0.j], a0: 0, a1: 1, c0: 0, c1: 1, cost: $0.cost) }
+                self.pairs = pairs
+                let pp = pairs.map { pieces.pieceOfLine[$0.a] }
+                pairPiece = pp
+                let solver = RigidInk(landmarks: fit.matches, samples: m)
+                rigid = solver
+                freeMotion = []
+                let ga = la.map { pieces.pieceOfLine[$0] }
+                let gc = Grid(solver.c, cell: h * 4)
+                let cp = c.map { pp[(gc.nearest(Inbetween.centroid($0.points))?.index ?? 0) / m] }
+                try checkpoint()
+                rideA = fit.forward.rides(a, source: fa, target: fc, held: held.a, bounds: b, pieces: ga)
+                try checkpoint()
+                rideC = fit.backward.rides(c, source: fc, target: fa, held: held.c, bounds: b, pieces: cp)
+                let pieceOfSample = solver.a.indices.map { pp[$0 / m] }
+                self.guides = guides.compactMap { GuideAttachment($0, samplesA: solver.a, samplesC: solver.c, pieceOfSample: pieceOfSample) }
+                return
+            }
+
             // Round 1, rigid first (R8): each piece laid onto key C as rigidly as it fits, so lines are
             // matched where their places relative to each other agree; steered by the colours drawn in
             // both keys (each point moves like the colour centres near it, R3). Round 2: each piece's
@@ -151,19 +173,23 @@ extension Inbetween {
         /// Every matched sample at `t`: the rigid-ink solve, then the guides' offsets. What `frame(at:)`
         /// places every stroke on, and what ink in neither key rides (`foreignCarrier`).
         func solved(at t: CGFloat) -> [CGPoint] {
+            solution(at: t).samples
+        }
+
+        private func solution(at t: CGFloat) -> (samples: [CGPoint], offsets: [Int: CGPoint]) {
             let m = Self.samplesPerPair
             var solved = rigid.positions(at: t)
+            var offset = [Int: CGPoint]()
             // Guides move each guided piece so its centre is on the guide at t, after the solve, so the
             // piece still turns and squashes by itself and pieces the guide does not hold stay put.
             if !guides.isEmpty {
-                var offset = [Int: CGPoint]()
                 for g in guides {
                     let o = g.offset(at: t, solved: solved)
                     for pc in g.pieces { offset[pc] = o }
                 }
                 for i in solved.indices { if let o = offset[pairPiece[i / m]] { solved[i] = solved[i] + o } }
             }
-            return solved
+            return (solved, offset)
         }
 
         /// **How ink in neither key rides from `tau` to `t`** (§4.3, TODO 40 step 5): an edit drawn at an
@@ -191,8 +217,8 @@ extension Inbetween {
         /// with its opacity. At 0 it is key A exactly (C's strokes invisible), at 1 key C exactly.
         func frame(at t: CGFloat) -> [PlacedStroke] {
             let m = Self.samplesPerPair
-            let solved = self.solved(at: t)
-            let normals = StrokeCarrier.normals(solved, samplesPerPair: m)
+            let (solved, offsets) = solution(at: t)
+            let normals = rigid.isDirect ? [] : StrokeCarrier.normals(solved, samplesPerPair: m)
             func place(_ cr: Carry) -> CGPoint {
                 let (p, tangent, n) = StrokeCarrier.frame(solved, normals, pair: cr.pair, u: cr.u, samplesPerPair: m)
                 return p + n * cr.d + tangent * cr.ext
@@ -204,6 +230,17 @@ extension Inbetween {
                 case .held:
                     return PlacedStroke(fromA: inA, index: i, points: s.points,
                                         opacity: [CGFloat](repeating: inA ? 1 : 0, count: s.points.count))
+                case .mapped(let to, let phase, let piece):
+                    let offset = offsets[piece] ?? .zero
+                    let points = s.points.indices.map { Inbetween.lerp(s.points[$0], to[$0], inA ? t : 1 - t) + offset }
+                    return PlacedStroke(fromA: inA, index: i, points: points, opacity: phase.map { u in
+                        if u < 0 { return inA ? goneA : goneC }
+                        // Overlap a quarter of the soft seam. Even for a perfectly
+                        // registered curve the pen samples can straddle the front.
+                        let overlap = handover.seam / 4
+                        let c = handover.showC(at: min(1, max(0, u + (inA ? overlap : -overlap))), t: t)
+                        return inA ? 1 - c : c
+                    })
                 case .carried(let cs):
                     return PlacedStroke(fromA: inA, index: i, points: cs.map(place), opacity: cs.map { cr in
                         if cr.loose { return inA ? goneA : goneC }

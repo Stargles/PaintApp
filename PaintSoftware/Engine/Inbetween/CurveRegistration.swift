@@ -1,0 +1,223 @@
+import Foundation
+
+extension Inbetween {
+    /// When many long curves agree on a small motion, they constrain the movement of all the detail
+    /// nearby. In particular, a branched drawing (lips, teeth, chin) need not be flattened into one
+    /// centreline. The curves are evidence for a shared motion, never a one-stroke-to-one-stroke warp.
+    struct CurveRegistration {
+        struct Landmark {
+            let i: Int, j: Int
+            let a: [CGPoint], c: [CGPoint]
+            let cost: CGFloat
+        }
+
+        let matches: [Landmark]
+        let forward: Field, backward: Field
+
+        init?(_ a: [Stroke], _ c: [Stroke], source: Footprint, target: Footprint,
+              lineA: [Int], lineC: [Int]) {
+            let h = source.cell
+            // A link colour overrides proximity. Leave distinct colour motions to the piece matcher.
+            guard let colour = a.first?.colour, a.allSatisfy({ $0.colour == colour }),
+                  c.allSatisfy({ $0.colour == colour }) else { return nil }
+            let matches = Self.landmarks(a, c, cell: h)
+            // Require independent evidence on both drawings. Six retraces of one line are
+            // still one line. Skip the field if the motion would mostly be extrapolated.
+            guard Set(matches.map { lineA[$0.i] }).count >= 6,
+                  Set(matches.map { lineC[$0.j] }).count >= 6 else { return nil }
+            func covered(_ ink: Footprint, by points: [CGPoint]) -> Bool {
+                let grid = Grid(points, cell: 6 * h)
+                var missed = 0
+                for p in ink.pts where grid.within(p, 6 * h).isEmpty {
+                    missed += 1
+                    if 5 * missed > ink.pts.count { return false }
+                }
+                return true
+            }
+            guard covered(source, by: matches.flatMap(\.a)), covered(target, by: matches.flatMap(\.c)) else { return nil }
+            self.matches = matches
+            forward = Field(matches, cell: h, inA: true)
+            backward = Field(matches, cell: h, inA: false)
+        }
+
+        /// A long curve carries a measurable direction and shape. Compare both orientations by
+        /// arc length, charging for how far the middle travelled, change in rotation and scale,
+        /// and the worst departure from a similarity fit.
+        private static func landmarks(_ a: [Stroke], _ c: [Stroke], cell h: CGFloat) -> [Landmark] {
+            struct Curve {
+                let index: Int, length: CGFloat, points: [CGPoint]
+            }
+            func curves(_ strokes: [Stroke]) -> [Curve] {
+                // A cell's longest mark represents repeated ink there. Bound matching by
+                // features rather than stroke count even in a heavily retraced sketch.
+                var cells = [Int: Curve]()
+                for (i, stroke) in strokes.enumerated() {
+                    let length = Inbetween.arcLength(stroke.points)
+                    guard length > 2.5 * h else { continue }
+                    let points = Inbetween.resample(stroke.points, count: 9)
+                    let key = Int(floor(points[4].x / h)) &* 400009 &+ Int(floor(points[4].y / h))
+                    if let seen = cells[key], seen.length >= length { continue }
+                    cells[key] = Curve(index: i, length: length, points: points)
+                }
+                return Array(cells.values.sorted { ($0.length, $0.index) > ($1.length, $1.index) }.prefix(128))
+            }
+            let aa = curves(a), cc = curves(c)
+            let grid = Grid(cc.map { $0.points[4] }, cell: 14 * h)
+            var candidates = [Landmark]()
+            func square(_ x: CGFloat) -> CGFloat { x * x }
+            for u in aa {
+                let p = u.points
+                for k in grid.within(p[4], 14 * h) {
+                    let v = cc[k]
+                    guard max(u.length, v.length) < 1.6 * min(u.length, v.length) else { continue }
+                    let distance = Inbetween.dist(p[4], v.points[4])
+                    for q in [v.points, Array(v.points.reversed())] {
+                        let fit = ARAPRegistration.similarity(from: p, to: q)
+                        let change = hypot(cos(fit.angle) * fit.scale - 1, sin(fit.angle) * fit.scale)
+                        guard change < 0.51 else { continue }
+                        let error = zip(p, q).map { Inbetween.dist(fit.applied(to: $0), $1) }.max()!
+                        let cost = square(error / (0.04 * u.length + 0.2 * h)) + square(distance / (9 * h)) + square(change / 0.32)
+                        if cost < 2.5 {
+                            candidates.append(Landmark(i: u.index, j: v.index, a: p, c: q, cost: cost))
+                        }
+                    }
+                }
+            }
+            var picked = [Landmark](), takenA = Set<Int>(), takenC = Set<Int>()
+            for p in candidates.sorted(by: { $0.cost < $1.cost }) where !takenA.contains(p.i) && !takenC.contains(p.j) {
+                takenA.insert(p.i); takenC.insert(p.j)
+                picked.append(p)
+                if picked.count == 80 { break }
+            }
+            return picked
+        }
+
+        /// Moving least squares. Nearby samples count more, and each refinement discounts samples
+        /// that disagree with their neighbours. Evaluate once on the occupied cells during Generate.
+        struct Field {
+            struct Anchor {
+                let p: CGPoint, q: CGPoint
+                let weight: CGFloat
+            }
+
+            let anchors: [Anchor]
+            let h: CGFloat
+
+            init(_ matches: [Landmark], cell h: CGFloat, inA: Bool) {
+                self.h = h
+                anchors = matches.flatMap { m -> [Anchor] in
+                    let w = min(Inbetween.arcLength(m.a), 20 * h) / (0.25 + m.cost)
+                    return stride(from: 0, through: 8, by: 2).map { k in
+                        Anchor(p: inA ? m.a[k] : m.c[k], q: inA ? m.c[k] : m.a[k], weight: w)
+                    }
+                }
+            }
+
+            func map(_ p: CGPoint) -> CGPoint {
+                var w = anchors.map { a -> CGFloat in
+                    let v = p - a.p, d = 1 + Inbetween.dot(v, v) / (36 * h * h)
+                    return a.weight / (d * d)
+                }
+                var result = p
+                for pass in 0..<3 {
+                    var x = CGPoint.zero, y = CGPoint.zero, sum: CGFloat = 0
+                    for i in anchors.indices {
+                        x = x + anchors[i].p * w[i]
+                        y = y + anchors[i].q * w[i]
+                        sum += w[i]
+                    }
+                    x = x * (1 / sum); y = y * (1 / sum)
+                    var dot: CGFloat = 0, cross: CGFloat = 0, squared: CGFloat = 0
+                    for i in anchors.indices {
+                        let u = anchors[i].p - x, v = anchors[i].q - y
+                        dot += w[i] * Inbetween.dot(u, v)
+                        cross += w[i] * Inbetween.cross(u, v)
+                        squared += w[i] * Inbetween.dot(u, u)
+                    }
+                    guard squared > 1e-9 else { return p + (y - x) }
+                    let a = dot / squared, b = cross / squared
+                    func mapped(_ q: CGPoint) -> CGPoint {
+                        let u = q - x
+                        return y + CGPoint(x: a * u.x - b * u.y, y: b * u.x + a * u.y)
+                    }
+                    result = mapped(p)
+                    if pass < 2 {
+                        for i in anchors.indices {
+                            let r = mapped(anchors[i].p) - anchors[i].q
+                            w[i] /= 1 + Inbetween.dot(r, r) / (4 * h * h)
+                        }
+                    }
+                }
+                return result
+            }
+
+            func rides(_ strokes: [Stroke], source: Footprint, target: Footprint, held: Set<Int>, bounds: CGRect,
+                       pieces: [Int]) -> [Ride] {
+                let g = Grid(target.pts, cell: h * 2)
+                var cache = [Int: CGPoint]()
+                func corner(_ x: Int, _ y: Int) -> CGPoint {
+                    let i = x &* 400009 &+ y
+                    if let q = cache[i] { return q }
+                    let q = map(CGPoint(x: CGFloat(x) * h, y: CGFloat(y) * h))
+                    cache[i] = q
+                    return q
+                }
+                func projected(_ p: CGPoint) -> CGPoint {
+                    let u = p.x / h, v = p.y / h
+                    let x = Int(floor(u)), y = Int(floor(v))
+                    return Lattice.bilinear(p00: corner(x, y), p10: corner(x+1, y), p11: corner(x+1, y+1),
+                                            p01: corner(x, y+1), u: u-CGFloat(x), v: v-CGFloat(y))
+                }
+                let grid = Grid(source.pts, cell: h * 3)
+                let residual = source.pts.enumerated().map { i, p -> CGPoint in
+                    let q = projected(p)
+                    let angle = source.dirs[i]
+                    var best = 6 * h, diff = CGPoint.zero
+                    for j in g.within(q, best) {
+                        let other = target.dirs[j]
+                        let edge = 1 - abs(Inbetween.dot(angle, other))
+                        let d = target.pts[j] - q
+                        let cost = Inbetween.len(d) + 6 * h * edge
+                        if cost < best {
+                            best = cost
+                            let normal = d - other * Inbetween.dot(d, other)
+                            // Grid rounding is not motion. A tight fit already matches the ink.
+                            diff = normal * Inbetween.smooth(Inbetween.len(normal) / h)
+                        }
+                    }
+                    return diff
+                }
+                return strokes.enumerated().map { i, stroke in
+                    if held.contains(i) { return .held }
+                    var phase = [CGFloat](), to = [CGPoint]()
+                    for p in stroke.points {
+                        var q = projected(p)
+                        var d = CGPoint.zero, sum: CGFloat = 0
+                        for k in grid.within(p, h * 4) {
+                            let v = source.pts[k] - p
+                            let r = 1 - Inbetween.dot(v,v) / (16 * h * h)
+                            let w = r * r
+                            sum += w
+                            d = d + residual[k] * w
+                        }
+                        if sum > 0 { q = q + d * (1 / sum) }
+                        to.append(q)
+                        let t = ((p.x + q.x) / 2 - bounds.minX) / max(bounds.width, 1)
+                        phase.append(g.within(q, 4 * h).isEmpty ? -1 : min(1, max(0, t)))
+                    }
+                    // Short, new hatch marks may be close enough to an outline to look matched
+                    // by distance alone. The ink must run their way too. Fade a mark as a whole.
+                    if let first = to.first, let last = to.last, Inbetween.arcLength(to) < 3 * h {
+                        let mid = Inbetween.centroid(to)
+                        let direction = last - first
+                        let supported = g.within(mid, 1.25 * h).contains { k in
+                            abs(Inbetween.dot(direction, target.dirs[k])) >= 0.75 * Inbetween.len(direction)
+                        }
+                        if !supported { phase = Array(repeating: -1, count: phase.count) }
+                    }
+                    return .mapped(to, phase, pieces[i])
+                }
+            }
+        }
+    }
+}

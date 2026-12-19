@@ -8,9 +8,8 @@ import XCTest
 /// - **vanished**: of key A's ink that key C also has within 30 px (drawn in both keys, so it should be on
 ///   every in-between), the share with no ink at half strength or more within 30 px;
 /// - **stray**: of the ink at half strength or more, the share farther than 60 px from both keys' ink.
-/// origin/main (MEASURED Dec 9, this measure): vanished 9.5–14.0 % at t 0.40–0.60 in both, stray up to
-/// 7.7 % (191748, t 0.40). With the fix: vanished at most 3.9 % (191913, t 0.60: his jaw line, matched
-/// slid along itself as on origin/main, leaves its two ends to fade), stray at most 0.2 %.
+/// A drawing can pass those broad checks even with breaks or zigzags. The local tests below guard
+/// the lips, hair and collar through the texture hand-over.
 /// Pure value code: no app, no UI.
 final class InbetweenOwnerScenesLogicTests: XCTestCase {
 
@@ -80,11 +79,8 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
     }
 
     /// His head turn ("Hard Interpolation Test 1", Dec 9): a benchmark he does not expect to pass whole.
-    /// origin/main drew stray lines across the cheek (up to 1.1 % of the ink, t 0.60); none now. Lost ink,
-    /// mostly the near eye (key A drew it as one line of 33 strokes, which both engines pair backwards with
-    /// part of a longer key-C line): 1.0–2.6 % on origin/main, 1.2–6.6 % now (MEASURED Dec 9) — held there.
     func testTheHeadTurnBenchmarkDrawsNoStrayLines() {
-        assertDrawn("ownerHeadTurn", vanished: 0.08)
+        assertDrawn("ownerHeadTurn")
     }
 
     /// Independent landmarks traced on both drawings. Compare the *visible* polylines in both directions
@@ -119,5 +115,20 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
 
     func testRedrawnLipAndHairStayWhole() {
         checkCurves("owner191913", [(14, 12), (136, 115), (137, 116), (138, 126), (139, 127)], tolerance: 9)
+    }
+
+    /// The shoulder slopes continuously down to the collar. The two drawings use different numbers
+    /// of strokes to draw that edge. Look for a hole in the line as the wipe passes through it.
+    func testCollarEdgeStaysConnectedAcrossTheWipe() {
+        let keys = InbetweenBenchScenes.ownerKeys("owner191913")!
+        let drawings = keys.map { key in key.map { Inbetween.Stroke(points: $0) } }
+        let engine = Inbetween.Engine(keyA: drawings[0], keyC: drawings[1])
+        for t: CGFloat in [0.49, 0.50, 0.51] {
+            let edge = engine.frame(at: t).filter { $0.fromA ? $0.index == 75 : [68, 69].contains($0.index) }
+            let xs = dense(visibleRuns(edge)).map(\.x).filter { (690...980).contains($0) }.sorted()
+            let span = [CGFloat(690)] + xs + [CGFloat(980)]
+            let widest = zip(span, span.dropFirst()).map { $1 - $0 }.max()!
+            XCTAssertLessThan(widest, 12, "A gap opened across the shoulder at t \(t)")
+        }
     }
 }

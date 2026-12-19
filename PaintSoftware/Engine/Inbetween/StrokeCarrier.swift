@@ -25,6 +25,7 @@ extension Inbetween {
         case held
         /// Every sample rides a matched stretch.
         case carried([Carry])
+        case mapped([CGPoint], [CGFloat], Int)
         /// Nothing in the whole drawing matched: rides its piece's sheet (`free`: piece, embedding) and fades.
         case free(piece: Int, embedding: LatticeEmbedding)
     }

@@ -147,6 +147,17 @@ extension Inbetween {
         let pinnedPairs: Set<Int>
         private let factorization: DeformFactorization?
 
+        /// A local similarity field already solved the motion during Generate. Its samples
+        /// carry guides and edits along the same short paths as the visible strokes.
+        var isDirect: Bool { residual.isEmpty }
+
+        init(landmarks: [CurveRegistration.Landmark], samples m: Int) {
+            self.m = m
+            a = landmarks.flatMap { Inbetween.resample($0.a, count: m) }
+            c = landmarks.flatMap { Inbetween.resample($0.c, count: m) }
+            theta = []; scale = []; residual = []; pinnedPairs = []; factorization = nil
+        }
+
         init(pairs: [LinePair], linesA: [InkLine], linesC: [InkLine], pairPiece: [Int], pieceCount: Int,
              samples m: Int, diag: CGFloat, cell h: CGFloat) {
             self.m = m
@@ -255,7 +266,7 @@ extension Inbetween {
         /// Every matched sample's position at `t` (`a` at 0, `c` at 1, exactly).
         func positions(at t: CGFloat) -> [CGPoint] {
             var p = solve(at: t)
-            for i in p.indices { p[i] = p[i] + residual[i] * t }
+            for i in residual.indices { p[i] = p[i] + residual[i] * t }
             return p
         }
 
