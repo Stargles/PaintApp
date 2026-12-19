@@ -388,8 +388,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **Row 5 done (Dec 9, `tmp/dec9-undomem`):** every undo step's elements past the newest five spill whatever their size,
    into shared page files; the steps' own records (810 B each MEASURED: closures, which cannot go to disk) are capped at
    budget/16 bytes, read from the machine (~56k one-stroke steps on iPad 9), oldest dropped silently like the disk limit
-   (option A, orchestrator Dec 9; option B — unlimited depth — written in MEMORY_AUDIT row 5). TileStore refusal: no
-   production writer yet — goes with tile cels.
+   (option A, orchestrator Dec 9; option B — unlimited depth — written in MEMORY_AUDIT row 5). V5 adds the first
+   irreplaceable tile writer. At the shared disk limit keep existing art, refuse an edit that cannot fit before
+   changing the cel, and tell the artist (MEMORY_AUDIT D.4).
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
     point under the pen, not just drag it like a smudge."* Also: *"liquify needs a visual indicator of how big the brush
@@ -656,8 +657,9 @@ None is designed; each needs its own conversation with the owner before it start
   disk, one tile per revision; a let-go memo comes back from its tiles without a walk; a band of a shown cel reads its
   tiles. A cold cel's band is walked as before (tile by tile costs 4–5 walks, MEASURED). The memo, `reducedRender` and
   the three size keys moved to V4 (VIEWPORT_RENDER "V3 as built"). V5 (tiled raster cels: versions share 256² tiles, a
-  raster undo step keeps only its damaged tiles) built on `tmp/dec9-v5` (V3 merged under it); its raster landing regression (+0.35–0.49 ms, PERFORMANCE §47) fixed at the root (§47.1). Next: V0 (measurements) and V4
-  (tile composite).
+  raster undo step keeps only its damaged tiles) resumed on `tmp/dec19-v5`. Verify the stroke landing change
+  (PERFORMANCE §47, +0.35–0.49 ms before the fix) against the combined build and cover the disk limit in (10).
+  Next: V0 (measurements) and V4 (tile composite).
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue
