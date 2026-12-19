@@ -791,9 +791,11 @@ swap on a 0.05 cost difference).
 
 On the bending arm, the scale-free shape comparison magnified tiny differences in the pen wobble.
 At 1024 and 1536 two nearly straight marks traded partners and the hand lost a finger halfway through
-the turn. If both open lines follow their straight chords to within one footprint cell, `LineMatcher`
-uses position, length and turn without charging for a difference in shape. The drawn curves keep
-their wobble. Colour links can still make lines cross. MEASURED across 101 Timing positions, the
+the turn. `LineMatcher` now checks each drawing for similar neighbouring marks of one colour.
+Both lines must follow their straight chords to within one footprint cell, with each pair of ends
+closer together than the length of the shorter line. When matching such marks in both drawings,
+position, length and turn decide the match. A solitary line still uses its shape. The drawn curves
+keep their wobble and colour links can still make lines cross. MEASURED across 101 Timing positions, the
 smallest signed gap between visible fingertips went from −12 to 38 px at 1024 and −20 to 58 px at
 1536. It stayed at 75 px at 2048. A negative gap means the tips crossed.
 
