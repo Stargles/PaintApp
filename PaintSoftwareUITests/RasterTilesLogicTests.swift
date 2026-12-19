@@ -242,6 +242,7 @@ final class RasterTilesLogicTests: XCTestCase {
 
     /// The stroke that needs more room must fail before it changes the drawing. Older tiles remain
     /// readable. When the disk has space again, the pending spill and the same stroke can both finish.
+    @MainActor
     func testAFullDiskKeepsUndoAndRefusesTheNextStrokeBeforeDrawing() throws {
         struct FixedDisk: DiskSpace {
             let free: Int
@@ -253,10 +254,18 @@ final class RasterTilesLogicTests: XCTestCase {
         let (residency, _) = owner()
         let raster = try cel(512, 512, spot: CGRect(x: 5, y: 5, width: 10, height: 10), using: residency)
         let original = try bytes(raster.snapshot())
+        let manager = CanvasManager()
+        manager.canvasSize = raster.size
+        XCTAssertTrue(manager.addLayer())
+        manager.layers[manager.currentLayerIndex].cels[0].raster = raster
+        defer { manager.closeFrameBaker() }
         let first = try paint(raster, CGRect(x: 32, y: 32, width: 8, height: 8))
         let held = try XCTUnwrap(first.before[0])
         _ = held.spill()
         XCTAssertEqual(residency.tileStore.diskBytes, 0)
+        XCTAssertFalse(manager.beginCanvasEdit(), "fills, shapes and structural edits share this admission")
+        XCTAssertEqual(manager.notice?.code, "rasterStorageFull")
+        XCTAssertTrue(manager.settleInteractiveState(), "saving a settled picture is still possible")
         let afterFirst = try bytes(raster.snapshot())
         let rect = CGRect(x: 80, y: 80, width: 10, height: 10)
         XCTAssertThrowsError(try paint(raster, rect)) { error in
@@ -264,9 +273,14 @@ final class RasterTilesLogicTests: XCTestCase {
         }
         XCTAssertTrue(try bytes(raster.snapshot()) == afterFirst, "refusing the second stroke left the first intact")
         let undo = try raster.version(replacing: first.cells, with: first.before).get()
-        XCTAssertTrue(try bytes(undo) == original, "the old pixels are still available for Undo")
+        raster.reset(toSource: undo, strokeCount: 1)
+        XCTAssertTrue(try bytes(raster.snapshot()) == original, "the old pixels are still available for Undo")
+        let redo = try raster.version(replacing: first.cells, with: first.after).get()
+        raster.reset(toSource: redo, strokeCount: 2)
+        XCTAssertTrue(try bytes(raster.snapshot()) == afterFirst, "Redo restores the accepted stroke")
         BakeDiskLimit.disk = FixedDisk(free: 100 << 30)
-        _ = held.spill()
+        // The next admission retries the spill. This test's spiller runs synchronously.
+        XCTAssertTrue(manager.beginCanvasEdit(), "room on disk permits the next edit")
         XCTAssertGreaterThan(residency.tileStore.diskBytes, 0)
         _ = try paint(raster, rect)
         XCTAssertTrue(try bytes(raster.snapshot()) != afterFirst)
