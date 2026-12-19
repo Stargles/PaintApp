@@ -61,20 +61,21 @@ nonisolated enum ProjectRecipeMetadata {
 
     /// The ordinary gallery walk tolerates partial results. A one-shot upgrade cannot. Folder
     /// adoption runs this same pass on the destination before copying or changing the bookmark.
-    static func upgradeLibrary(at root: URL) throws {
-        func visit(_ folder: URL) throws {
-            for url in try ProjectFileTree.children(of: folder) where !url.lastPathComponent.hasPrefix(".") {
-                guard try ProjectFileTree.entry(at: url) == .directory else { continue }
-                if url.pathExtension == ProjectBackupManager.projectExtension {
-                    try autoreleasepool { try upgradeRecipes(in: url) }
-                } else if !ProjectBackupManager.isPackage(url) {
-                    try visit(url)
-                }
+    static func forEachProject(in folder: URL, _ body: (URL) throws -> Void) throws {
+        for url in try ProjectFileTree.children(of: folder) where !url.lastPathComponent.hasPrefix(".") {
+            guard try ProjectFileTree.entry(at: url) == .directory else { continue }
+            if url.pathExtension == ProjectBackupManager.projectExtension {
+                try autoreleasepool { try body(url) }
+            } else if !ProjectBackupManager.isPackage(url) {
+                try forEachProject(in: url, body)
             }
         }
+    }
+
+    static func upgradeLibrary(at root: URL) throws {
         let roots = Set(ProjectLibraryMigration.subdirectories)
         for folder in try ProjectFileTree.children(of: root) where roots.contains(folder.lastPathComponent) {
-            try visit(folder)
+            try forEachProject(in: folder, upgradeRecipes)
         }
     }
 

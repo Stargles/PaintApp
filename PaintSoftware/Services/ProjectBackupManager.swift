@@ -313,7 +313,9 @@ nonisolated enum ProjectBackupManager {
         guard !FileManager.default.fileExists(atPath: marker.path) else { return }
         let signature = currentAppSignature
         if settings.lastAppSignature != signature {
-            guard copyUpdateSnapshots(signature: signature, projects: allProjectPackages(), validating: { url in
+            var projects: [URL] = []
+            try ProjectRecipeMetadata.forEachProject(in: projectsDirectory) { projects.append($0) }
+            guard copyUpdateSnapshots(signature: signature, projects: projects, validating: { url in
                 guard let data = try? Data(contentsOf: ProjectPackageLayout.resolve("manifest.json", in: url)),
                       currentManifestIsReadable(data), validateProjectFiles(at: url, manifestData: data) else { return false }
                 return ProjectRecipeMetadata.validate(in: url, manifestData: data, preparingUpdate: true)
