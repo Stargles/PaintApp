@@ -402,7 +402,10 @@ extension CanvasManager {
         if let refusal = interpolationRefusal(mode: mode, layerIndex: layerIndex, celIndex: celIndex) {
             return refusal
         }
-        let recipe = InterpolationRecipe(references: interpolationKeyframes, t: 0.5, mode: mode)
+        // Reproject can be run again to pick up changed references. Its subject and local ink
+        // are still the artist's drawing, including its Timing and point corrections.
+        var recipe = layers[layerIndex].cels[celIndex].interpolation ?? InterpolationRecipe(t: 0.5, mode: mode)
+        recipe.references = interpolationKeyframes
         withInterpolationUndo(label: mode == .reproject ? .reproject : .interpolate) {
             layers[layerIndex].cels[celIndex].interpolation = recipe
         }

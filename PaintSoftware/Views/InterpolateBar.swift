@@ -36,7 +36,7 @@ struct InterpolateBar: View {
         VStack(spacing: 8) {
             if canvasManager.drawingPuppetIsUp {
                 HStack {
-                    Label("Tap to pin. Drag a pin to bend.", systemImage: "pin")
+                    Label(canvasManager.puppet?.committing == true ? "Applying bend…" : "Tap to pin. Drag to bend.", systemImage: "pin")
                         .font(.callout)
                     Spacer()
                     Button("Cancel") { canvasManager.cancelPuppet() }
@@ -45,6 +45,7 @@ struct InterpolateBar: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("interpolate.applyPuppet")
                 }
+                .disabled(canvasManager.puppet?.committing == true)
             } else {
                 if activeRecipe != nil { timing }
                 commands

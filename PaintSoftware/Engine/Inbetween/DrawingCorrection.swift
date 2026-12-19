@@ -147,6 +147,37 @@ nonisolated struct DrawingCorrection: Codable {
             }
         }
 
+        /// A silhouette is an identity clue only if it was distinctive on the original drawing
+        /// and is still distinctive on the replacement. Two identical eyebrows becoming one
+        /// cannot turn the surviving eyebrow into its deleted twin.
+        struct Curves {
+            var byColour: [Int: [(index: Int, points: [CGPoint])]] = [:]
+            init(_ elements: [VectorElement], colours: Set<Int>) {
+                for (i, element) in elements.enumerated() {
+                    guard let stroke = element.stroke else { continue }
+                    let colour = Line.colour(stroke)
+                    guard colours.contains(colour), byColour[colour, default: []].count <= 128 else { continue }
+                    let shape = Line.shape(stroke)
+                    if !shape.isEmpty { byColour[colour, default: []].append((i, shape)) }
+                }
+            }
+
+            func unique(_ shape: [CGPoint], colour: Int) -> (index: Int, reversed: Bool)? {
+                guard !shape.isEmpty, let candidates = byColour[colour], candidates.count <= 128 else { return nil }
+                let limit = Inbetween.arcLength(shape) * 0.035
+                var hit: (Int, Bool)?
+                for candidate in candidates {
+                    for reverse in [false, true] where shape.indices.allSatisfy({
+                        Inbetween.dist(candidate.points[$0], shape[reverse ? 6 - $0 : $0]) <= limit
+                    }) {
+                        if hit != nil { return nil }
+                        hit = (candidate.index, reverse)
+                    }
+                }
+                return hit
+            }
+        }
+
         /// A missing id may follow only a unique, close curve of the same colour, also checking the
         /// backwards direction. Index by colour once. On dense or ambiguous redraws abstain.
         func matches(_ correction: DrawingCorrection) -> [Int: (line: Line, reversed: Bool)] {
@@ -164,26 +195,12 @@ nonisolated struct DrawingCorrection: Codable {
                     } else if !line.shape.isEmpty, case .drawing = source { missing.append(line) }
                 }
                 guard !missing.isEmpty else { continue }
-                let colours = Set(missing.compactMap(\.colour))
-                var curves: [Int: [(Int, [CGPoint])]] = [:]
-                for (i, element) in elements.enumerated() {
-                    guard let stroke = element.stroke, result[start + i] == nil else { continue }
-                    let colour = Line.colour(stroke)
-                    guard colours.contains(colour), curves[colour, default: []].count <= 128 else { continue }
-                    let shape = Line.shape(stroke)
-                    if !shape.isEmpty { curves[colour, default: []].append((start + i, shape)) }
-                }
+                let curves = Curves(elements, colours: Set(missing.compactMap(\.colour)))
                 var claims: [Int: [(Line, Bool)]] = [:]
                 for line in missing {
-                    guard let colour = line.colour, let candidates = curves[colour], candidates.count <= 128 else { continue }
-                    let limit = Inbetween.arcLength(line.shape) * 0.035
-                    var hits: [(Int, Bool)] = []
-                    for (index, shape) in candidates {
-                        for reverse in [false, true] where shape.indices.allSatisfy({
-                            Inbetween.dist(shape[$0], line.shape[reverse ? 6 - $0 : $0]) <= limit
-                        }) { hits.append((index, reverse)) }
-                    }
-                    if hits.count == 1 { claims[hits[0].0, default: []].append((line, hits[0].1)) }
+                    guard let colour = line.colour, let hit = curves.unique(line.shape, colour: colour),
+                          result[start + hit.index] == nil else { continue }
+                    claims[start + hit.index, default: []].append((line, hit.reversed))
                 }
                 for (i, hits) in claims where hits.count == 1 { result[i] = hits[0] }
             }
@@ -223,9 +240,12 @@ nonisolated struct DrawingCorrection: Codable {
             var changed = Set<Address>(), updates: [Line] = []
             var index = 0
             for (source, elements) in sources {
+                var seen = Set<UUID>(), duplicates = Set<UUID>()
+                for element in elements where !seen.insert(element.id).inserted { duplicates.insert(element.id) }
+                let firstUpdate = updates.count
                 for element in elements {
                     defer { index += 1 }
-                    guard !before[index].hasSameGeometry(as: after[index]) else { continue }
+                    guard !duplicates.contains(element.id), !before[index].hasSameGeometry(as: after[index]) else { continue }
                     let base = index < original.ink.count ? original.ink[index].element : element
                     let p = Line.points(base), q = Line.points(after[index])
                     guard !p.isEmpty, p.count == q.count else { continue }
@@ -240,6 +260,14 @@ nonisolated struct DrawingCorrection: Codable {
                     updates.append(Line(address: address, count: p.count, knots: knots,
                                         shape: element.stroke.map(Line.shape) ?? [],
                                         colour: element.stroke.map(Line.colour)))
+                }
+                guard case .drawing = source else { continue }
+                let coloured = updates[firstUpdate...].filter { !$0.shape.isEmpty }
+                guard !coloured.isEmpty else { continue }
+                let curves = Curves(elements, colours: Set(coloured.compactMap(\.colour)))
+                for i in firstUpdate..<updates.count {
+                    guard let colour = updates[i].colour else { continue }
+                    if curves.unique(updates[i].shape, colour: colour) == nil { updates[i].shape = [] }
                 }
             }
             guard !changed.isEmpty else { return nil }

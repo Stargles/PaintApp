@@ -1189,7 +1189,8 @@ final class CanvasManager: ObservableObject {
             if puppet == nil, oldValue != nil { runPuppetEndWaiters() }
             let ids = puppet?.pins.map(\.id)
             if ids != puppetPinIDs { puppetPinIDs = ids }
-            if (oldValue == nil) != (puppet == nil) || oldValue?.undone.isEmpty != puppet?.undone.isEmpty {
+            if (oldValue == nil) != (puppet == nil) || oldValue?.undone.isEmpty != puppet?.undone.isEmpty
+                || oldValue?.committing != puppet?.committing {
                 refreshUndoRedoState()
             }
         }
@@ -5295,9 +5296,10 @@ final class CanvasManager: ObservableObject {
         //
         // An open lasso is the last: Undo takes back its newest corner or stroke (`retractOpenLasso`),
         // and Redo has nothing of its own to bring back, so it is dim for as long as one is up.
-        let newCanUndo = fillGestureActive || shapeGestureActive || textGestureActive
-            || gradientEdit?.edit.applied == true || vectorFloat != nil || openLasso != nil || history.canUndo
-        let newCanRedo = !fillGestureActive && !shapeGestureActive && !textGestureActive
+        let closingPins = drawingPuppetIsUp && puppet?.committing == true
+        let newCanUndo = !closingPins && (fillGestureActive || shapeGestureActive || textGestureActive
+            || gradientEdit?.edit.applied == true || vectorFloat != nil || drawingPuppetIsUp || openLasso != nil || history.canUndo)
+        let newCanRedo = !closingPins && !fillGestureActive && !shapeGestureActive && !textGestureActive
             && gradientEdit?.edit.applied != true && openLasso == nil
             && (puppet.map { !$0.undone.isEmpty } ?? history.canRedo)
         if canUndo != newCanUndo { canUndo = newCanUndo }
