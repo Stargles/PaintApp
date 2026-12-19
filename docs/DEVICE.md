@@ -242,10 +242,12 @@ model changes, one clock). **Reach for it before spending runs reproducing somet
   `tools/recording-project.py recording-….jsonl restored.paintproj`. Give `--revision 0` for the opening scene
   or `--revision N` for committed edit N, including undo and redo. The default takes the last committed edit.
   The output folder must be new. Each revision applies changed project files and removals. The command
-  verifies file digests and refuses a truncated or incomplete take. A completed earlier revision still works.
+  verifies file digests and the final revision count. It refuses a truncated or incomplete take. A completed earlier revision still works.
   Uncommitted gestures and transient selections remain action events. Drawings have the normal project
   save precision. Project capture stops after four outstanding writes or one eighth of initial free storage,
   marks the first omitted edit with `projectIncomplete` and reports the gap in Settings when the writer closes.
+  A new manual recording can start once the previous file closes. Audio is stored once per continuous
+  use of a source, and a sound held only by Undo at the start stays out of the recording.
 - A tap on SwiftUI chrome records `"target": null` (no accessibility client on the iPad); canvas and timeline
   touches record fully — use `hitClass` and the next `model` line (`WindowEventTap.resolveTarget`'s doc comment has the
   measurement); record under an XCUITest runner to name every element.
