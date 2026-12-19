@@ -18,7 +18,8 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   FirstFiveMinutes, the A/B/A/B sweep (ToolLatency and HideScene), and the UndoAtRest and LiquifyCadence classes.
   File each piece with `SHIP_EVIDENCE=<name>`. The install script requires `tools/ship-gate.sh <sha>` to accept
   the evidence. See [DEVICE.md](DEVICE.md#the-ship-gate--toolsship-gatesh-sha-green-before-any-new-build-installs-owner-dec-8)
-  for the commands.
+  for the commands. Run the full UI suite once per ship. After a failure, [rerun the failed classes and every
+  class covering the fix](DEVICE.md#after-a-full-ui-failure-owner-dec-11) on the final candidate.
 - ****Enforced:** `.claude/hooks/worker-capacity-guard.sh` (registered as a PreToolUse hook on `Agent|mcp__ccd_session__start_session` in `~/.claude/settings.json`) refuses a new worker while booted simulators > simlock slots, three worktrees are running xcodebuild, memory level < 20 %, load > 3×cores, or free disk < 10 GiB. At most three items in flight, and never more booted simulators than simlock slots** (owner, Dec 7: seven booted at once cost 25 GB of swap and 80 GiB of disk). simlock now shuts a test run's simulator down when it ends (`SIMLOCK_KEEP_BOOTED=1` keeps it for back-to-back timed passes); the orchestrator starts no worker while `xcrun simctl list devices booted` shows more than the slots or swap is in use. **At most two simulator workers while one is timing**; a third only if it needs no simulator. Logic classes and
   in-process benches may run on the iPad (`tools/ipad-test.sh`), and UI classes that write nothing to Photos (`IPADTEST_ALLOW_UI=1`).
 
@@ -256,7 +257,8 @@ tools/ipad-test.sh            # no selector: the whole fast tier, Release (the d
 # Triaging a failed XCUITest — do this before suspecting your change
 
 A one-off XCUITest failure is environmental far more often than real; the isolated re-run (30 s, against
-22 min) is the confirmation — do not re-run the suite to decide.
+22 min) is the confirmation — do not re-run the suite to decide. A single-method retry is for triage.
+Ship evidence needs the complete classes in the reviewed rerun.
 
 ```bash
 tools/simlock.sh xcodebuild test -project PaintSoftware.xcodeproj -scheme PaintSoftware \

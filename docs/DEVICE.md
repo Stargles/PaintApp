@@ -62,7 +62,7 @@ CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=timed-ipad tools/ipad-test.sh \
     -only-testing:PaintSoftwareUITests/UndoAtRestUITests -only-testing:PaintSoftwareUITests/LiquifyCadenceUITests    # (f)
 tools/ship-gate.sh <sha>          # one line per missing or red piece; "ship-gate: GREEN" and exit 0 only when all hold
 ```
-A red in (a), (e) or (f) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
+An unresolved failure in (a), (e) or (f) passes only if `ship-<sha8>/known-reds.txt` lists the test with a `BUGS.md: <heading words>` the sha's
 BUGS.md holds; (c) allows none. (d) flags a row slower than 5e5bf15a when both pairs agree beyond max(each side's spread,
 0.25 s); a wrong picture on main passes only if the base shows it in both pairs and known-reds lists it. The evidence
 folder is deleted once the build is superseded. LiquifyCadence checks that live pictures appear during the drag
@@ -83,9 +83,42 @@ and logs their cadence. Its stricter 100 ms benchmark remains opt-in with `TEST_
 4. *Harness-only commits keep the evidence.* Evidence made on an ancestor of the sha holds when
    `git diff --quiet <ancestor> <sha> -- PaintSoftware/` shows the app's sources unchanged (first-parent line). The gate
    reads every such ancestor's `ship-<sha8>/` folder, nearest first, and says which pieces it took from an older sha.
-   The prior full-ui evidence includes the classes moved out of the parallel simulator run, so the first ship using
-   the split needs a fresh (a) and the new (f), even for the same app;
-   the install then uses the new sha. Any app-source change means running everything again.
+   For (a), the tests, project settings, selector and exclusions also have to match. The first ship with the
+   split needs fresh (a) and (f) evidence. After an app edit, run (b)–(f) on the new app. Only (a) can use the
+   focused rerun below.
+
+### After a full UI failure (owner, Dec 11)
+
+Keep the latest complete `full-ui` bundle and meta in the original ship folder. Triage the failures and commit
+only their fixes. Review the entire diff from that run to the final candidate. For each edited Swift file list
+**every** simulator UI class that covers it, including indirect users of shared helpers. This is a reviewer's
+assessment. The gate checks the changed paths, the classes declared in edited test files and the actual test
+IDs in both results. It cannot measure which classes exercise app code. If scope is unclear or unrelated work
+landed, use a fresh full run.
+
+Write `~/PaintWork/ship-<candidate8>/ui-rerun.txt` before the rerun. Use full commit IDs on the first line,
+name the reviewer, list every failed class on the third line and then give one row per file. A plan for a fill
+fix might look like this.
+
+```text
+<full-ui-sha40> <candidate-sha40>
+reviewed-by <reviewer>
+failed FillLiveAdjustUITests
+PaintSoftware/Views/FillSettingsPanel.swift FillLiveAdjustUITests FillContainmentUITests
+PaintSoftwareUITests/FillUITests.swift FillContainmentUITests FillLiveAdjustUITests FillUndoRedoUITests
+```
+
+```bash
+CONFIG=Release SHIP_EVIDENCE=ui-rerun tools/sim-ship-test.sh "$UDID" rerun
+tools/ship-gate.sh HEAD
+```
+
+Use one cumulative serial rerun for the final candidate. Every selected test must pass, with only the normal
+Photos exclusions. A changed plan, skipped test, missing class, stale build or incomplete original run fails
+the check. No rerun chains. The two commits may be identical for a clean isolated retry. The fix may edit
+existing app or test Swift files and update BUGS, TODO, HANDOFF and SESSION_LOG. Merges, project or selector
+changes, removed tests and other changes to the test tiers require a fresh full run. Keep both evidence folders
+until superseded.
 
 Then install:
 
