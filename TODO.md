@@ -211,13 +211,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    have liquify and puppet warp icons in the interpolation ui instead of having the user manually selecting move and
    switching modes."* — Liquify and Puppet Warp buttons on the interpolate bar's dock card. And: *"on dec 4 i meant on
    inbetweens from the other interpolation"* — the Dec 4 refusal (LIQUIFY.md §1) is for keyframe animation's tweened
-   frames and stays; on drawing in-betweens this is wanted once 11 and 12 are done; until then the app refuses both. Open
-   at design time: where the correction is kept (against the Dec 4 "never add data" ruling) and how it rides the motion
-   when a key drawing changes, as local edits do (step 5). Asked Dec 19. Saving a correction on one
-   live in-between needs a ruling on storing it and on what should happen to new ink in the same spot.
-   Options for the artist: keep Timing live by storing a small correction on just that drawing, or
-   require Convert to Drawings before making the correction. If stored, follow only identifiable lines
-   or affect any new ink in the same area. Until answered leave the project format alone.
+   frames and stays. **Owner, Dec 19, answered A and A.** Save a small correction for this one live
+   drawing in-between. Timing stays adjustable. The prior restriction on extra saved data has this
+   specific exception. Leave the two key drawings and neighbouring drawings alone. After a change
+   to the source drawing, follow only the identifiable lines. He was unsure of the second question.
+   Show the example of a corrected mouth moving with the face while an unrelated new stroke through
+   the old position stays untouched. On uncertain matches leave the new ink alone. Confirm reopen,
+   undo, redo, timing, redraw and Convert to Drawings on both tools, with geometry and visible UI.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9

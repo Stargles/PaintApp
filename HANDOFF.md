@@ -44,10 +44,11 @@ origin/main, then read TODO.md. Keep one build or simulator run at a time. The o
   Playcheck 2/2, changed UI 6/6, broader group 10 passed and one opt-in autosave skip. All four
   interpolation benchmarks passed. The two profiles and turn produced 182, 163 and 160 preview pictures
   with two document passes each. See ~/PaintWork/dec19-batch3/NOTES.md. No full UI or iPad run.
-- **Next.** Liquify and Puppet on live drawing in-betweens need two owner answers (TODO 40). Read
-  tmp/dec19-warp NOTES.md and rebase before starting. TEST_OVERHAUL step 5 is deferred until the fast
-  tier needs iPad support. Later work includes 16k V0/V4, test overhaul, 3D A5, F6, reorder and memory
-  rows 3–4. Verify the split, focused rerun and clone cleanup at the next ship.
+- **Next.** Owner chose A and A for TODO 40 on Dec 19. Liquify and Puppet use a small saved
+  correction on one live drawing in-between, following identifiable lines. See TODO.md for the
+  mouth example. Resume tmp/dec19-warp from NOTES.md and rebase on origin/main. Step 5 of
+  TEST_OVERHAUL waits for device fast tests. Other work includes 16k V0/V4, test overhaul, 3D A5,
+  F6, reorder and memory rows 3–4. Verify split, focused rerun and clone cleanup at the next ship.
 - **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
   arm tools/orchestrator/alert-wait.sh. Watch CPU idle and swap. Read docs/TESTING.md before any tests
   and docs/DEVICE.md before device work. Tell the owner once on a Touch ID lapse, continue other work.
