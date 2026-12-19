@@ -10,21 +10,13 @@
 4. Prior runs collided on a single simulator, void. Never queue two. Use ONLY_ACTIVE_ARCH=YES.
 5. Check residual landing spread and long-session footprint. MEMORY_AUDIT D.4 requires disk refusal on admission
    since RasterTile is the first irreplaceable writer. No disk work on main.
-6. Evidence and serial commands in ~/PaintWork/dec19-v5. Native lane not yet granted. Nothing running.
-7. 99eab2a3 has the three regression tests, no fix yet. Reconfirm base with root. Inventory is 1,058 Debug and
-   six Release per side. Regenerate with python3 ../dec19-v5/inventory.py in this worktree.
-   Only after lane granted, check the simulator UDID in ../dec19-v5/udid. Run ../dec19-v5/run.sh build v5 Debug then
-   ../dec19-v5/run.sh run v5 Debug refusal-before refusal. Confirm red. Keep unwritable art resident and charged,
-   block new edits until a retry succeeds, support Save and Undo, surface rasterStorageFull. Then
-   ../dec19-v5/run.sh debug then abbuild then ab, sequentially. Reconcile failures, counts, compare CSVs (../dec19-v5/compare.py), inspect raster-undo-both and raster-redo-both.
-   Write PERFORMANCE §47.1 and update VIEWPORT_RENDER and TODO. Root handles final batch, integration, cleanup.
-
-
-Implementation leads (confirm by driving): TileStore.persist currently exceeds its limit. A denied irreplaceable
-spill must retain resident pixels and budget charge, as evict does on a failed write. Also pin the pending write
-until retry/discard, checking room including concurrent writes. Retry via the budget spiller, never a disk query in
-the touch. A synchronous test spiller should let the next edit after space returns proceed in that call.
-CanvasManager.prepareCanvasEdit covers raster tools, strokes behind a lift and structural changes. Leave history
-and saving through settleInteractiveState available. Check RasterLayerTexture.write(in:) at the actual landing too.
-CanvasNotice and CanvasNoticeBanner for the explanation. The three tests in ../dec19-v5/refusal force an old
-Undo tile out via the existing budget, inspect the drawn strokes, then the app's banner and Undo.
+6. Native lane granted, main f1809c79 app/test sources byte-identical to 97e9c266. Evidence and scripts in
+   ~/PaintWork/dec19-v5. 8d941c31 three red before fix (refusal-before.xcresult). 8aec8ed5 3/3 green
+   (refusal-after). Screenshot raster-storage-refusal.png inspected at 1080×810: banner, six strokes and
+   no seventh. First simulator stroke receiving an admission after a failed write is refused; background
+   budget spiller retries and a later stroke proceeds if room returns. 4629c3a9 added reservation overlap case.
+   Mutation allowing irreplaceable writes over limit: 4/4 red mutation.xcresult, tree restored. Rebuild required.
+7. Run ../dec19-v5/run.sh debug (1,121 tests), then abbuild and ab (6 per side), one at a time with -jobs 2
+   under the project locks. Inspect gate.xcresult and extract the RasterStrokeUndoUITests screenshots.
+   Use ../dec19-v5/compare.py. Finish PERFORMANCE §47.1 and VIEWPORT_RENDER, MEMORY_AUDIT, TODO. Delete NOTES
+   before integration. Root handles batch, merge, cleanup. No iPad work.
