@@ -27,6 +27,7 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     /// (R7's rule, for what the engine does not carry).
     private let stillA: Set<Int>, stillC: Set<Int>
     private let handover: Inbetween.Handover
+    private let continuous: [ContinuousLine]
     private let lock = NSLock()
 
     /// Cache only positions for the last correction on this immutable pair of drawings. A new
@@ -47,6 +48,13 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     /// per stroke point the engine keeps the point, its carry (pair, u, d, ext) and its line's footprint
     /// share, ~96 bytes; plus a fixed allowance for lines, the matched samples and the factorisation.
     let bytes: Int
+
+    /// Allow for at most one whole-line correspondence per stroke of the smaller drawing.
+    static func estimatedBytes(_ a: [VectorElement], _ c: [VectorElement]) -> Int {
+        let points = (a + c).reduce(0) { $0 + ($1.stroke?.samples.count ?? 0) }
+        return 64 * 1024 + 96 * points + MemoryLayout<ContinuousLine>.stride * min(a.count, c.count)
+    }
+
     /// The memory manager's grant for `bytes`, held as long as the span is (released with it).
     var grant: MemoryBudget.Grant?
 
@@ -77,6 +85,7 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
             engine = try Inbetween.Engine(keyA: strokesA, keyC: strokesC, guides: guides, handover: handover,
                                           checkpoint: checkpoint)
         }
+        continuous = engine.map { ContinuousLine.matches($0, keyA, keyC, indexA, indexC) } ?? []
         var stillA = Set<Int>(), stillC = Set<Int>()
         var otherC = keyC.indices.filter { keyC[$0].stroke == nil }
         for (index, element) in keyA.enumerated() where element.stroke == nil {
@@ -86,8 +95,7 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
         }
         self.stillA = stillA
         self.stillC = stillC
-        let points = (strokesA + strokesC).reduce(0) { $0 + $1.points.count }
-        bytes = 64 * 1024 + 96 * points
+        bytes = Self.estimatedBytes(keyA, keyC)
     }
 
     /// The engine's reading of a display list: every stroke's centre line and its colour (§12 R3).
@@ -159,6 +167,47 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
         return excluded
     }
 
+    /// A whole open stroke matched to one stroke of the same pen can hand over in
+    /// a single pass. A line assembled from several strokes, a partial match, a
+    /// textured brush or a change of pen still needs the individual ink runs.
+    private struct ContinuousLine {
+        let a: Int, c: Int, reversed: Bool
+
+        static func matches(_ engine: Inbetween.Engine, _ a: [VectorElement], _ c: [VectorElement],
+                            _ indexA: [Int], _ indexC: [Int]) -> [Self] {
+            func direction(_ ride: Inbetween.Ride, _ p: Inbetween.LinePair) -> Bool? {
+                guard case .carried(let points) = ride, let start = points.first, let end = points.last,
+                      points.allSatisfy({ point in
+                          let pair = engine.pairs[point.pair]
+                          return !point.loose && pair.a == p.a && pair.c == p.c
+                      }) else { return nil }
+                // Both sides use A's coordinate on their common stretches, even
+                // when C's pen ran backwards. Loops have no unambiguous start.
+                let from = engine.pairs[start.pair].sA(start.u)
+                let to = engine.pairs[end.pair].sA(end.u)
+                return abs(to - from) > 0.5 ? from < to : nil
+            }
+
+            var result = [Self]()
+            for (i, ride) in engine.rideA.enumerated() {
+                guard case .carried(let points) = ride, let first = points.first else { continue }
+                let pair = engine.pairs[first.pair]
+                let left = engine.linesA[pair.a], right = engine.linesC[pair.c]
+                guard left.members.count == 1, right.members.count == 1, !left.closed, !right.closed,
+                      let j = right.members.first, let x = a[indexA[i]].stroke, let y = c[indexC[j]].stroke,
+                      x.brushRef == y.brushRef, x.color == y.color, x.size == y.size, x.opacity == y.opacity,
+                      x.composite == .paint, y.composite == .paint, x.placement == nil, y.placement == nil,
+                      x.lattice == nil, y.lattice == nil, x.restWalk == nil, y.restWalk == nil,
+                      case .round = x.brush.tip, x.brush.texture == nil,
+                      VectorEraser.supportsSplitting(strokeBrush: x.brush),
+                      !x.brush.modulations.drives(.scatterAcross), !x.brush.modulations.drives(.scatterAlong),
+                      let forward = direction(ride, pair), let other = direction(engine.rideC[j], pair) else { continue }
+                result.append(Self(a: indexA[i], c: indexC[j], reversed: forward != other))
+            }
+            return result
+        }
+    }
+
     private func placedInk(at t: CGFloat) -> [InterpolationEvaluator.ShownInk] {
         let towardC = Inbetween.smooth((t - handover.wipe.lowerBound) / max(handover.wipe.upperBound - handover.wipe.lowerBound, 1e-6))
         var shownA = keyA.enumerated().map { index, element in
@@ -187,6 +236,22 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
                 }
                 let shown = InterpolationEvaluator.ShownInk(element: element, opacity: placed.opacity)
                 if placed.fromA { shownA[index] = shown } else { shownC[index] = shown }
+            }
+        }
+        // Keep both source entries intact so drawing corrections can still
+        // follow both traces. The display list combines them after the correction.
+        if towardC > 0, towardC < 1 {
+            for line in continuous {
+                let i = line.a, j = line.c
+                if towardC <= 0.5 {
+                    shownA[i].opacity = [1]
+                    shownA[i].handover = .init(partner: keyA.count + j, reversed: line.reversed, weight: towardC)
+                    shownC[j].opacity = [0]
+                } else {
+                    shownC[j].opacity = [1]
+                    shownC[j].handover = .init(partner: i, reversed: line.reversed, weight: 1 - towardC)
+                    shownA[i].opacity = [0]
+                }
             }
         }
         return shownA + shownC
@@ -283,7 +348,7 @@ final class InbetweenCache {
                              visible: true, group: Self.group, work: { context -> InbetweenSpan? in
             try context.checkpoint()
             // The whole peak, asked for once before the build holds anything (rule 5).
-            let estimate = 64 * 1024 + 96 * (keyA + keyC).reduce(0) { $0 + ($1.stroke?.samples.count ?? 0) }
+            let estimate = InbetweenSpan.estimatedBytes(keyA, keyC)
             guard let grant = budget.admit(estimate, as: jobClass) else { return nil }
             let span = try InbetweenSpan(keyA: keyA, keyC: keyC, guides: key.guides, checkpoint: context.checkpoint)
             span.grant = grant
