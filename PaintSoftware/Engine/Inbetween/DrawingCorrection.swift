@@ -26,6 +26,7 @@ nonisolated struct DrawingCorrection: Codable {
 
         var isValid: Bool {
             count > 0 && !knots.isEmpty && (shape.isEmpty || shape.count == 7)
+                && shape.allSatisfy { $0.x.isFinite && $0.y.isFinite }
                 && knots.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && (0...1).contains($0.x) }
                 && zip(knots, knots.dropFirst()).allSatisfy { $0.x < $1.x }
         }
@@ -319,5 +320,46 @@ nonisolated struct DrawingCorrection: Codable {
             }
         }
         return moved
+    }
+}
+
+/// A long curve can have many knots. Like a precise brush stroke, save coordinates as little-endian
+/// Float32. Do not persist SIMD3's padding or round-trip a screen coordinate through Float16.
+extension DrawingCorrection.Line {
+    private struct Record: Codable {
+        let address: DrawingCorrection.Address
+        let count: Int
+        let colour: Int?
+        let knots: Data
+        let shape: Data
+    }
+
+    func encode(to encoder: Encoder) throws {
+        func packed(_ coordinates: [Float]) -> Data {
+            coordinates.map { $0.bitPattern.littleEndian }.withUnsafeBytes { Data($0) }
+        }
+        try Record(address: address, count: count, colour: colour,
+                   knots: packed(knots.flatMap { [$0.x, $0.y, $0.z] }),
+                   shape: packed(shape.flatMap { [Float($0.x), Float($0.y)] })).encode(to: encoder)
+    }
+
+    init(from decoder: Decoder) throws {
+        let record = try Record(from: decoder)
+        guard record.knots.count.isMultiple(of: 12), record.shape.isEmpty || record.shape.count == 56 else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "Incomplete drawing correction"))
+        }
+        func value(_ raw: UnsafeRawBufferPointer, _ offset: Int) -> Float {
+            Float(bitPattern: UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self)))
+        }
+        address = record.address
+        count = record.count
+        colour = record.colour
+        knots = record.knots.withUnsafeBytes { raw in
+            stride(from: 0, to: raw.count, by: 12).map { SIMD3(value(raw, $0), value(raw, $0 + 4), value(raw, $0 + 8)) }
+        }
+        shape = record.shape.withUnsafeBytes { raw in
+            stride(from: 0, to: raw.count, by: 8).map { CGPoint(x: CGFloat(value(raw, $0)), y: CGFloat(value(raw, $0 + 4))) }
+        }
     }
 }
