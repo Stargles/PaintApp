@@ -138,6 +138,31 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
         }
     }
 
+    /// The new strand crosses the upper fringe before reaching the eyebrow.
+    /// Wiping by x alone revealed its entire 200 px length in one Timing step.
+    func testHeadTurnRevealsTheFringeFromTheUpperCrossing() {
+        let keys = InbetweenBenchScenes.ownerKeys("ownerHeadTurn")!
+        let ink = keys.map { $0.map { Inbetween.Stroke(points: $0) } }
+        for first in [0, 1] {
+            let engine = Inbetween.Engine(keyA: ink[first], keyC: ink[1 - first])
+            var previous: CGFloat = 0, peak: CGFloat = 0
+            for step in 40...60 {
+                let t = CGFloat(first == 0 ? step : 100 - step) / 100
+                let strand = engine.frame(at: t)[(first == 0 ? ink[0].count : 0) + 55]
+                let runs = visibleRuns([strand])
+                let length = runs.reduce(CGFloat.zero) { $0 + Inbetween.arcLength($1) }
+                peak = max(peak, abs(length - previous))
+                previous = length
+                if step == 46 {
+                    let dark = zip(strand.points, strand.opacity).compactMap { $1 > 0.95 ? $0.y : nil }
+                    XCTAssertTrue(dark.contains { $0 < 250 } && dark.contains { $0 > 265 } &&
+                                  dark.allSatisfy { $0 < 340 }, "The upper fringe must lead, order \(first)")
+                }
+            }
+            XCTAssertLessThan(peak, 50, "A quarter of the strand jumped in one Timing step, order \(first)")
+        }
+    }
+
     /// One drawing has a point of hair on the left, the other a new one at the temple.
     /// Each is two pen strokes. The first lost only one side, while the second jumped
     /// from almost invisible to black in one slider step. Follow both sides, including
