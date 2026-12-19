@@ -14,6 +14,7 @@ import UIKit
 final class InterpolationOwnerKeysUITests: PaintUITestCase {
 
     func testTimingDrag191748() throws { try dragTiming("owner191748") }
+    func testTimingDragHeadTurn() throws { try dragTiming("ownerHeadTurn") }
     func testTimingDrag191913() throws { try dragTiming("owner191913") }
 
     /// Sweep through the middle in one touch. Sample only the drawing above the dock, so the moving
@@ -73,10 +74,22 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
                           "Release must keep the last drawing shown under the finger")
         XCTAssertGreaterThanOrEqual(landed, 4, "The live renderer must deliver the intermediate drawings and endpoint")
         XCTAssertLessThanOrEqual(updates, 3, "The drag should only write the document on release")
-        if scene == "owner191913" {
+        if scene == "owner191913" || scene == "ownerHeadTurn" {
             try scrubToTheMiddle(app)
             _ = try settledLoss()
             shootInterpolation("\(scene)-t0.50")
+            if scene == "ownerHeadTurn" {
+                // A's nose crosses row 500 at x 867, C's at 785. At the middle,
+                // moving the two copies independently left this whole area blank.
+                let pixel = try pixelProbe(canvas)
+                for y in stride(from: 490, through: 510, by: 5) {
+                    let visible = (810...844).contains { x in
+                        let point = onHost(paper, Double(x) / 2048, Double(y) / 1024)
+                        return isInk(pixel(point.dx, point.dy))
+                    }
+                    XCTAssertTrue(visible, "The nose must remain connected at row \(y) during the turn")
+                }
+            }
         }
     }
 
