@@ -11,6 +11,12 @@ import XCTest
 /// Every sample is taken **before** the redraw can land.
 final class ZoomEdgesUITests: PaintUITestCase {
 
+    private func zoomCounts(_ app: XCUIApplication) throws -> (full: Int, main: Int, stale: Int) {
+        let fields = readField(app, "zoom:").split(separator: ",").compactMap { Int($0) }
+        return try XCTUnwrap(fields.count == 3 ? (fields[0], fields[1], fields[2]) : nil,
+                             "the screen must report its reads and stale draws")
+    }
+
     /// Samples across the visible paper: the fraction of a 9×7 grid that is paper-white or ink.
     private func paperFraction(_ app: XCUIApplication, _ canvas: XCUIElement) -> (fraction: Double, grey: [String]) {
         let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
@@ -40,6 +46,7 @@ final class ZoomEdgesUITests: PaintUITestCase {
         // of the window surface itself is long over by the time a pinch is made.
         Thread.sleep(forTimeInterval: 6)
         let pictureAtFit = readField(app, "picture:")
+        let start = try zoomCounts(app)
         print("ZOOMEDGES picture at fit: \(pictureAtFit)")
         let fit = paperFraction(app, canvas)
         XCTAssertTrue(framesShown(app, canvas).allSatisfy { $0 == "0" }, "PREMISE: the frame's ink shows at fit")
@@ -49,6 +56,32 @@ final class ZoomEdgesUITests: PaintUITestCase {
         Thread.sleep(forTimeInterval: 8)
         let zoomed = readField(app, "xform:")
         let pictureZoomed = readField(app, "picture:")
+        let end = try zoomCounts(app)
+        print("ZOOMREAD \(pictureAtFit) -> \(pictureZoomed), before \(start), after \(end)")
+        attachScreenshot(XCUIScreen.main, "zoom-edges-sharp")
+        XCTAssertEqual(end.full, start.full, "zooming in on part of the frame must not read whole full levels")
+        XCTAssertEqual(end.main, 0, "no file decode on the drawing thread")
+        XCTAssertEqual(end.stale, start.stale, "a draw the zoom has left cannot replace the current picture")
+        // A tile is ~249 points across at 3x fit on the artist's iPad. Cross one and turn
+        // around the same point, then reverse both before the delayed draw can replace the front.
+        let centre = logicalAppPoint(in: canvas.frame, normalizedOffset: CGVector(dx: 0.35, dy: 0.32))
+        func pair(_ dx: CGFloat, _ turn: CGFloat) -> (CGPoint, CGPoint) {
+            func finger(_ d: CGFloat) -> CGPoint {
+                CGPoint(x: centre.x + dx + d * cos(turn), y: centre.y + d * sin(turn))
+            }
+            return (finger(-60), finger(60))
+        }
+        let a = pair(0, 0), b = pair(285, 0.23)
+        try twoFingerGesture(from: a, to: b, stagger: 0, duration: 0.4)
+        let turned = readTransform(app)
+        XCTAssertGreaterThan(abs(Double(turned.split(separator: ",").dropFirst().first ?? "") ?? 0), 0.1,
+                             "the turn must reach the drawing")
+        try twoFingerGesture(from: b, to: a, stagger: 0, duration: 0.4)
+        Thread.sleep(forTimeInterval: 6)
+        let reversed = try zoomCounts(app)
+        print("ZOOMREVERSE \(zoomed) -> \(turned) -> \(readTransform(app)), \(reversed)")
+        XCTAssertEqual(reversed.stale, start.stale, "a superseded window must not land after reversing a pan")
+        XCTAssertEqual(reversed.full, start.full, "a new window still needs only its part of the file")
         try pinchAboveTheDock(app, canvas, scale: 1.0 / 3)
         // The fingers have just lifted: the surface's redraw is 2.5 s away.
         let revealed = paperFraction(app, canvas)

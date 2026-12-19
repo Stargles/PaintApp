@@ -42,11 +42,23 @@ enum FrameStepCensus {
         shownAt = nil
     }
 
+    // Whole full-size decodes include both the display's answer and the ring's lookahead.
+    nonisolated(unsafe) private static var fullDecodes = 0
+    private static var staleWindows = 0
+
+    static func staleWindowShown() { staleWindows += 1 }
+
+    static var zoomField: String {
+        lock.lock(); defer { lock.unlock() }
+        return "\(fullDecodes),\(mainDecodes),\(staleWindows)"
+    }
+
     /// A baked frame's decode began, on whichever thread runs it.
-    static func decodeStarted(onMain: Bool) {
+    static func decodeStarted(onMain: Bool, wholeFullSize: Bool) {
         let now = CACurrentMediaTime()
         lock.lock(); defer { lock.unlock() }
         if onMain { mainDecodes += 1 }
+        if wholeFullSize { fullDecodes += 1 }
         if frame != nil, decodeAt == nil { decodeAt = now }
     }
 

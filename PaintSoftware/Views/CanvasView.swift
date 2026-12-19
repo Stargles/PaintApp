@@ -1474,7 +1474,7 @@ struct CanvasView: UIViewRepresentable {
                 // while it is hidden — the host hides the pill from XCUITest like every descendant.
                 + " readout:\(handleAssist.readout?.text ?? "none")"
                 + " readoutbox:\(rotationReadoutBox())"
-                + " step:\(FrameStepCensus.field)"
+                + " step:\(FrameStepCensus.field) zoom:\(FrameStepCensus.zoomField)"
                 // **How many whole sets the presenter has put up** (SCHEDULER.md rule 10), and the
                 // scheduler's late answers (rule 8) — both monotonic.
                 + " presented:\(presenter.setsPresented)"
@@ -3544,6 +3544,9 @@ struct CanvasView: UIViewRepresentable {
                 return geometry.window
             }, canPresent: { [weak self] in self?.bakedFramePicture === picture }, finished: { [weak self] shown in
                 guard shown, let self else { return }
+                if LayerContentsCensus.isArmed, geometry != self.currentBakedFrameWindow() {
+                    FrameStepCensus.staleWindowShown()
+                }
                 let first = self.wholeShowsFrame == nil
                 self.wholeShowsFrame = self.bakedFramePictureFrame
                 self.bakedFrameShownKey = pictureKey
