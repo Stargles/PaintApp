@@ -673,20 +673,22 @@ enum ProjectStore {
     }
 
     private struct Reuse {
-        enum Source { case package(URL), previousRevision }
+        enum Source { case package(URL), previousRevision(Dictionary<String, String>.Keys) }
         let ledger: PackageLedger
         let source: Source
     }
+
+    typealias RecordingDelta = (URL, Dictionary<String, String>.Keys) throws -> Set<String>
 
     /// Manual action recording uses the normal package encoder. Files already in the recording
     /// survive unchanged without being cloned or read. The temporary folder holds only this delta.
     /// This ledger is private to one recording and never certifies a live project.
     @MainActor
-    static func recordingDelta(_ manager: CanvasManager, ledger: PackageLedger) -> (URL) throws -> Set<String> {
+    static func recordingDelta(_ manager: CanvasManager, ledger: PackageLedger) -> RecordingDelta {
         let snapshot = SaveSnapshot(manager, gallery: false)
-        return { stage in
+        return { stage, files in
             try serializingPackageMutation {
-                let result = try writePackage(snapshot, to: stage, reuse: Reuse(ledger: ledger, source: .previousRevision))
+                let result = try writePackage(snapshot, to: stage, reuse: Reuse(ledger: ledger, source: .previousRevision(files)))
                 guard FileManager.default.fileExists(atPath: stage.appendingPathComponent("manifest.json").path) else {
                     throw CocoaError(.fileWriteUnknown)
                 }
@@ -1231,9 +1233,17 @@ enum ProjectStore {
                 }
             }
         }
-        if !snapshot.soundFiles.isEmpty { roles.insert(.sound) }
+        // A clip references immutable source bytes. Trim, move and volume live in the manifest.
+        var soundFiles = snapshot.soundFiles
+        if let reuse, case .previousRevision(let files) = reuse.source {
+            soundFiles = try soundFiles.filter { asset, _ in
+                let path = try ProjectPackageLayout.writePath(named: asset.fileName, role: .sound)
+                return !files.contains(path)
+            }
+        }
+        if !soundFiles.isEmpty { roles.insert(.sound) }
         try ProjectPackageLayout.createDirectories(roles, in: url)
-        try copySoundFiles(snapshot.soundFiles, into: url)
+        try copySoundFiles(soundFiles, into: url)
 
         var layerManifests: [LayerManifest] = []
 

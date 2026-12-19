@@ -565,8 +565,8 @@ final class SceneRecordingLogicTests: XCTestCase {
         var data = Data()
         for _ in 0..<100 {
             data = (try? Data(contentsOf: url)) ?? Data()
-            if String(decoding: data, as: UTF8.self).contains("recordingStopped") { break }
-            Thread.sleep(forTimeInterval: 0.05)
+            if recorder.savingProjects.isEmpty && String(decoding: data, as: UTF8.self).contains("recordingStopped") { break }
+            spin(0.05)
         }
         let lines = try String(decoding: data, as: UTF8.self).split(separator: "\n").map {
             try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any], String($0))

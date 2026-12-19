@@ -528,7 +528,7 @@ final class ActionRecorder: ObservableObject {
     /// Begins a recording. `canvasSize` is only for the header — the recorder holds no reference to
     /// `CanvasManager`, so nothing here can keep a closed project alive.
     func start(canvasSize: CGSize?, projectName: String) {
-        guard !isRecording else { return }
+        guard !isRecording, savingProjects.isEmpty else { return }
         problem = nil
 
         let url: URL
@@ -625,7 +625,8 @@ final class ActionRecorder: ObservableObject {
         sceneGeneration &+= 1
         pressureToken = nil
         MainActor.assumeIsolated { PlaybackTrace.shared.stop() }
-        emit("recordingStopped", [("events", .int(writtenEvents + 1)), ("seconds", .num(CACurrentMediaTime() - startTime))],
+        emit("recordingStopped", [("events", .int(writtenEvents + 1)), ("seconds", .num(CACurrentMediaTime() - startTime)),
+                                  ("projectRevisions", .int(writer?.requestedRevisions ?? 0))],
              inRing: false)
 
         // Gate after the last line: every hook in the app stops reaching the file before anything is
@@ -1157,8 +1158,9 @@ private final class RecordingWriter {
         guard !buffer.isEmpty else { return }
         let payload = buffer
         buffer.removeAll(keepingCapacity: true)
-        queue.async { [handle] in
-            try? handle.write(contentsOf: payload)
+        queue.async { [handle, project] in
+            do { try handle.write(contentsOf: payload) }
+            catch { project.fail(handle) }
         }
     }
 
@@ -1168,9 +1170,11 @@ private final class RecordingWriter {
     // outruns the writer, keep the usable prefix and mark the first missing edit explicitly.
     private let slots = DispatchSemaphore(value: 4)
     private var overflow = false
+    private(set) var requestedRevisions = 0
 
     @MainActor
     func record(_ manager: CanvasManager, at time: Double) {
+        requestedRevisions += 1
         guard !overflow else { return }
         flush()
         guard slots.wait(timeout: .now()) == .success else {
@@ -1188,10 +1192,13 @@ private final class RecordingWriter {
     func close() {
         flush()
         queue.async { [handle, project, onProjectFinished] in
-            try? handle.synchronize()
-            try? handle.close()
+            do { try handle.synchronize() }
+            catch { project.fail(handle) }
+            var closed = false
+            do { try handle.close(); closed = true }
+            catch { project.fail(handle) }
             if let onProjectFinished {
-                let complete = !project.failed
+                let complete = closed && !project.failed
                 DispatchQueue.main.async { onProjectFinished(complete) }
             }
         }
@@ -1200,21 +1207,21 @@ private final class RecordingWriter {
 
 /// Confined to the JSONL writer queue. A revision is committed only after all its files are
 /// present. The receiver needs one package on disk and one chunk in memory, even for a movie.
-private final class RecordedProject {
+private final class RecordedProject: @unchecked Sendable {
     let ledger = ProjectStore.PackageLedger()
     private(set) var failed = false
     private var revision = 0
     private var hashes = [String: String]()
     private var remaining: Int64?
 
-    func fail(_ output: FileHandle, at time: Double) {
+    func fail(_ output: FileHandle, at time: Double = 0) {
         guard !failed else { return }
         failed = true
         let row = ActionRecorder.line("projectIncomplete", [("revision", .int(revision))], at: time)
         try? output.write(contentsOf: Data((row + "\n").utf8))
     }
 
-    func append(_ delta: (URL) throws -> Set<String>, to output: FileHandle, at time: Double) {
+    func append(_ delta: ProjectStore.RecordingDelta, to output: FileHandle, at time: Double) {
         guard !failed else { return }
         let fm = FileManager.default
         let stage = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -1224,7 +1231,7 @@ private final class RecordedProject {
                 let volume = try fm.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
                 remaining = Int64(volume.volumeAvailableCapacity ?? 0) / 8
             }
-            let inherited = try delta(stage)
+            let inherited = try delta(stage, hashes.keys)
             var next = hashes.filter { inherited.contains($0.key) }
             var changed = [String: String]()
             func write(_ event: String, _ fields: [(String, ActionRecorder.JSONValue)]) throws {

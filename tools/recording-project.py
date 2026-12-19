@@ -28,7 +28,11 @@ def restore(recording, output, revision=None):
             for line in lines:
                 row = json.loads(line)
                 event = row['event']
+                if stopped:
+                    raise ValueError('data after recording stop')
                 if event == 'recordingStopped':
+                    if current and row.get('projectRevisions') != current:
+                        raise ValueError('missing project revisions')
                     stopped = True
                 if event == 'projectIncomplete':
                     raise ValueError('recording lost project data at revision ' + str(current))

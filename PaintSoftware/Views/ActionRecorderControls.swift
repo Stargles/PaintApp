@@ -22,7 +22,7 @@ struct ActionRecorderSection: View {
                 .foregroundColor(.white.opacity(0.8))
                 .accessibilityIdentifier("recorder.disclosure")
                 .padding(.horizontal)
-            recordButton
+            recordButton.disabled(!recorder.isRecording && !recorder.savingProjects.isEmpty)
 
             if recorder.isRecording {
                 liveReadout
