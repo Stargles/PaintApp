@@ -385,6 +385,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     size? those should have nothing to do with each other assuming its optimized."*
     **State:** L1–L7 merged (`52aa9f28`, `fa7cb638`; LIQUIFY §8.3–§8.4). **Open:** quiet-machine and iPad figures;
     LIQUIFY §10's three owner questions.
+- **Puppet one-drag bend, Dec 19 (12 and 40).** A new pin dragged in the same gesture failed to
+  count as a bend in the live drawing test. Apply PUPPET_WARP Q2 to new pins and preserve existing
+  pin dragging, Undo and redo. Confirm on ordinary drawings and live in-betweens.
+
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. Raster and vector; pins: tap to drop, drag one and the shape bends around it, tap to remove, commit
