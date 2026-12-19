@@ -101,7 +101,7 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
                 let bounds = ink([i], [j]).joined().reduce(CGRect.null) {
                     $0.union(CGRect(origin: $1, size: .zero))
                 }
-                return CGPoint(x: bounds.midX, y: bounds.midY)
+                return bounds.isNull ? CGPoint(x: CGFloat.infinity, y: 0) : CGPoint(x: bounds.midX, y: bounds.midY)
             }
             func crossing(_ a: [Int], _ c: [Int], at y: CGFloat) -> CGPoint {
                 var x = CGFloat.infinity
@@ -112,11 +112,11 @@ final class InbetweenOwnerScenesLogicTests: XCTestCase {
                 }
                 return CGPoint(x: x, y: y)
             }
-            paths.append([centre(18, 25), centre(64, 126), centre(65, 49),
+            paths.append([centre(18, 25), centre(64, 126), centre(65, 49), centre(126, 122), centre(45, 53),
                           crossing([122, 123], [128, 129], at: 500),
-                          crossing([3, 4], [3, 4], at: 730)])
+                          crossing([3, 4], [3, 4], at: 730), crossing([3, 4], [3, 4], at: 570)])
         }
-        let labels = ["near pupil", "far pupil", "brow", "nose", "jaw"]
+        let labels = ["near pupil", "far pupil", "brow", "neck", "fringe", "nose", "jaw", "cheek"]
         for (i, label) in labels.enumerated() {
             let track = paths.map { $0[i] }
             let jumps = zip(track, track.dropFirst()).map { Inbetween.dist($0, $1) }
