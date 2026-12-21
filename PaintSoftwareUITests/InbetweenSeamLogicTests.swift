@@ -284,13 +284,13 @@ final class InbetweenSeamLogicTests: XCTestCase {
     }
 
     /// Both key drawings hold one plain line and a wide eraser stroke that nicks it near the line's end
-    /// and near the eraser's own end, without cutting it in two (a soft or partial pass). The whole
+    /// and near one end of the eraser, without cutting it in two (a soft or partial pass). The whole
     /// drawing moves. Wherever the eraser is drawn in a key, the nick stays open on every frame: the
-    /// line keeps one place under both drawings' eraser through the handover, in either direction and
-    /// whichever way the eraser was drawn.
+    /// line keeps one place under both drawings' eraser through the handover, in either direction,
+    /// whichever end of the eraser touches it and whichever way the eraser was drawn.
     func testAnEraserKeepsItsNickOpenThroughTheHandover() throws {
-        for downward in [true, false] {
-            var nick = straight(CGPoint(x: 210, y: 20), CGPoint(x: 210, y: 110))
+        for (top, downward) in [(CGFloat(20), true), (20, false), (90, true), (90, false)] {
+            var nick = straight(CGPoint(x: 210, y: top), CGPoint(x: 210, y: top + 90))
             if !downward { nick.reverse() }
             let a = [pen(straight(CGPoint(x: 20, y: 100), CGPoint(x: 220, y: 100))), pen(nick, size: 16, composite: .erase)]
             let c = [pen(straight(CGPoint(x: 80, y: 130), CGPoint(x: 280, y: 130))),
@@ -306,7 +306,7 @@ final class InbetweenSeamLogicTests: XCTestCase {
                     XCTAssertGreaterThan(pixel(bytes, line).alpha, 200, "the line is drawn at \(step)%")
                     let left = pixel(bytes, at).alpha
                     if left > 80 {
-                        return XCTFail("\(downward ? "down" : "up")ward eraser, \(first == a ? "forward" : "backward"): "
+                        return XCTFail("\(downward ? "down" : "up")ward eraser from y \(top), \(first == a ? "forward" : "backward"): "
                                        + "the nick is filled in at \(step)% (alpha \(left))")
                     }
                 }
