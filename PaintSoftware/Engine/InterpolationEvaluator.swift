@@ -14,10 +14,13 @@ import CoreGraphics
 /// passes through, one at none is dropped, and a stroke whose strength changes along it (only inside
 /// the wipe's seam or a fade) is cut into runs of equal strength.
 ///
-/// **Erasers, in one list.** Key A's elements come first and key C's after, so an A eraser reaches
-/// only A's ink, as it did. A C eraser also reaches A's ink beneath it, at its own strength, which is
-/// C's side of the wipe: it bites once C's texture is showing there, and at `t = 1` the frame is key C
-/// exactly. Erasers ride the lines they lie on and pair only with erasers (`InbetweenSpan.eraserColour`).
+/// **Erasers and colour, in one order.** Both keys' elements are drawn in one order that keeps each
+/// key's own (`InbetweenSpan.drawOrder`): what is one object in both keys — a held or still element, a
+/// line drawn as one stroke matched only to its partner — has one place in it, so a line stays under
+/// both keys' eraser strokes drawn after it, and over both keys' colour drawn before it, on every
+/// frame, whichever key's trace is showing. Between two such places key A's ink comes first and key
+/// C's after. At `t = 1` the frame is key C exactly. Erasers ride the lines they lie on and pair only
+/// with erasers (`InbetweenSpan.eraserColour`).
 ///
 /// ## Ink in neither key rides the span's motion (§4.3, §7 step 5)
 ///
@@ -60,9 +63,17 @@ enum InterpolationEvaluator {
         var ink: [ShownInk]
         /// The artist's own edits at the in-between, carried from where they were drawn. Full strength.
         var localEdits: [VectorElement]
+        /// The order `ink` is drawn in (`InbetweenSpan.drawOrder`); a reprojection's subject in its own.
+        var order: [Int]
+
+        init(ink: [ShownInk], localEdits: [VectorElement], order: [Int]? = nil) {
+            self.ink = ink
+            self.localEdits = localEdits
+            self.order = order ?? Array(ink.indices)
+        }
 
         /// The whole frame as ordinary elements — what is drawn and what Commit stores.
-        var displayList: [VectorElement] { InterpolationEvaluator.displayList(ink) + localEdits }
+        var displayList: [VectorElement] { InterpolationEvaluator.displayList(ink, order: order) + localEdits }
     }
 
     // MARK: - Evaluation
@@ -125,6 +136,7 @@ enum InterpolationEvaluator {
         }
 
         let shown: [ShownInk]
+        var order: [Int]?
         if recipe.mode == .reproject {
             // Matched to key A's lines and riding their motion (§4.3): born at `t = 0`.
             shown = subject.compactMap { element in
@@ -132,13 +144,14 @@ enum InterpolationEvaluator {
             }
         } else {
             shown = span(now.index).ink(at: now.local)
+            order = span(now.index).drawOrder
         }
         // Weight 1 and no fade: a local edit is the artist's own content at this frame.
         let edits = recipe.localEdits.compactMap { edit -> VectorElement? in
             guard let visible = visible(edit.stroke, at: t) else { return nil }
             return carried(.stroke(visible), bornAt: segment(of: recipe, at: birth(of: edit.stroke)))
         }
-        let evaluation = Evaluation(ink: shown, localEdits: edits)
+        let evaluation = Evaluation(ink: shown, localEdits: edits, order: order)
         guard !recipe.correction.lines.isEmpty else { return evaluation }
         return DrawingCorrection.Frame(evaluation, segment: now.index,
             span: recipe.mode == .generate ? span(now.index) : nil).applying(recipe.correction)
@@ -348,8 +361,9 @@ enum InterpolationEvaluator {
     /// so the cut leaves no gap, carrying the run's strength as its opacity. Anything else carries one
     /// strength as its opacity; a placed image has none, so it shows from half strength up. An id the
     /// list already holds (key C copied from key A keeps its ids) or a run past the first gets a
-    /// derived id, so the canvas never sees one id twice.
-    static func displayList(_ ink: [ShownInk]) -> [VectorElement] {
+    /// derived id, so the canvas never sees one id twice. `order` is the order `ink` is drawn in (an
+    /// in-between's `InbetweenSpan.drawOrder`), the list's own when nil.
+    static func displayList(_ ink: [ShownInk], order: [Int]? = nil) -> [VectorElement] {
         var result: [VectorElement] = []
         result.reserveCapacity(ink.count)
         var seen = Set<UUID>()
@@ -361,7 +375,8 @@ enum InterpolationEvaluator {
             }
             result.append(element)
         }
-        for item in ink {
+        for index in order ?? Array(ink.indices) {
+            let item = ink[index]
             if let handover = item.handover, var stroke = item.element.stroke,
                let other = ink[handover.partner].element.stroke {
                 stroke.samples = handover.samples(stroke.samples, other.samples)

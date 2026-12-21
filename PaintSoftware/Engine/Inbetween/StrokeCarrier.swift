@@ -33,10 +33,10 @@ extension Inbetween {
     enum StrokeCarrier {
 
         /// Strokes copied unchanged from key A into key C (same colour and point count, every point
-        /// within half a pixel): A's index set and C's (§12 R7). A recoloured stroke is not unchanged:
-        /// holding it would show A's colour at key C.
-        static func heldStrokes(_ a: [Stroke], _ c: [Stroke]) -> (a: Set<Int>, c: Set<Int>) {
-            var heldA = Set<Int>(), heldC = Set<Int>()
+        /// within half a pixel), each A index with its C copy's, in A's order (§12 R7). A recoloured
+        /// stroke is not unchanged: holding it would show A's colour at key C.
+        static func heldStrokes(_ a: [Stroke], _ c: [Stroke]) -> [(a: Int, c: Int)] {
+            var held: [(a: Int, c: Int)] = [], heldC = Set<Int>()
             func bucket(_ p: CGPoint, _ dx: Int = 0, _ dy: Int = 0) -> Int {
                 (Int(p.x / 4) + dx) &* 7919 &+ (Int(p.y / 4) + dy)
             }
@@ -49,10 +49,10 @@ extension Inbetween {
                     !heldC.contains(j) && c[j].colour == s.colour && c[j].points.count == s.points.count
                         && zip(c[j].points, s.points).allSatisfy { Inbetween.dist($0, $1) < 0.5 }
                 }) {
-                    heldA.insert(i); heldC.insert(j)
+                    held.append((i, j)); heldC.insert(j)
                 }
             }
-            return (heldA, heldC)
+            return held
         }
 
         /// A normal is read across this many samples each side (one-sided at a stretch's ends). A rigid

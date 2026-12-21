@@ -28,6 +28,15 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
     private let stillA: Set<Int>, stillC: Set<Int>
     private let handover: Inbetween.Handover
     private let continuous: [ContinuousLine]
+    /// **The order the in-between draws `ink(at:)` in**: indices into it (key A's elements, then key
+    /// C's), each key's own order kept. A stroke or fill that is one object in both keys (held or still
+    /// ink, a line drawn as one stroke matched only to its partner) is one place in this order, its A
+    /// and C entries side by side, so it keeps its place against both keys' erasers and colour on every
+    /// frame: under an eraser drawn after it in both keys, above colour drawn before it in both. What
+    /// lies between two such places is key A's ink and then key C's. Where the keys order two objects
+    /// differently, the most objects that agree keep one place and the rest are drawn where each key
+    /// has them. Worked out once, by Generate.
+    let drawOrder: [Int]
     private let lock = NSLock()
 
     /// Cache only positions for the last correction on this immutable pair of drawings. A new
@@ -87,15 +96,49 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
         }
         continuous = engine.map { ContinuousLine.matches($0, keyA, keyC, indexA, indexC) } ?? []
         var stillA = Set<Int>(), stillC = Set<Int>()
+        var same = engine?.counterparts().map { (a: indexA[$0.a], c: indexC[$0.c]) } ?? []
         var otherC = keyC.indices.filter { keyC[$0].stroke == nil }
         for (index, element) in keyA.enumerated() where element.stroke == nil {
             if let at = otherC.firstIndex(where: { element.withID(keyC[$0].id) == keyC[$0] }) {
-                stillA.insert(index); stillC.insert(otherC.remove(at: at))
+                let j = otherC.remove(at: at)
+                stillA.insert(index); stillC.insert(j)
+                same.append((index, j))
             }
         }
         self.stillA = stillA
         self.stillC = stillC
+        drawOrder = Self.drawOrder(countA: keyA.count, countC: keyC.count, same: same)
         bytes = Self.estimatedBytes(keyA, keyC)
+    }
+
+    /// Both keys' elements as one order (`drawOrder`): the longest run of `same` pairs in the same order
+    /// in both keys (patience sorting, O(n log n)) each takes one place; between two places, key A's
+    /// elements, then key C's.
+    static func drawOrder(countA: Int, countC: Int, same: [(a: Int, c: Int)]) -> [Int] {
+        let sorted = same.sorted { $0.a < $1.a }
+        var tails: [Int] = [], previous = [Int](repeating: -1, count: sorted.count)
+        for (k, pair) in sorted.enumerated() {
+            var low = 0, high = tails.count
+            while low < high {
+                let mid = (low + high) / 2
+                if sorted[tails[mid]].c < pair.c { low = mid + 1 } else { high = mid }
+            }
+            previous[k] = low > 0 ? tails[low - 1] : -1
+            if low == tails.count { tails.append(k) } else { tails[low] = k }
+        }
+        var places: [(a: Int, c: Int)] = []
+        var k = tails.last ?? -1
+        while k >= 0 { places.append(sorted[k]); k = previous[k] }
+        var order: [Int] = []
+        order.reserveCapacity(countA + countC)
+        var a = 0, c = 0
+        for place in places.reversed() + [(a: countA, c: countC)] {
+            order += a..<place.a
+            order += (c..<place.c).map { countA + $0 }
+            if place.a < countA { order += [place.a, countA + place.c] }
+            a = place.a + 1; c = place.c + 1
+        }
+        return order
     }
 
     /// The engine's reading of a display list: every stroke's centre line and its colour (§12 R3).
@@ -111,14 +154,6 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
         return (strokes, indices)
     }
 
-    /// **The span at `t ∈ 0…1`**: key A's elements, then key C's, each placed and with its strength —
-    /// one opacity per sample for a stroke (the wipe, R1; unmatched ink's fade, R2), one for anything
-    /// else. At 0 it is key A exactly and at 1 key C exactly, bit for bit: the endpoints are the keys'
-    /// own elements, not a solve that lands near them.
-    ///
-    /// What the engine does not carry (fills, images, text; step 5 makes them ride) stays where it was
-    /// drawn: still if drawn identically in both keys, else A's cross-fades into C's over the wipe's
-    /// window, the two strengths adding to one so a fill never blinks out mid-span.
     /// **How ink in neither key rides from `tau` to `t`** (`Inbetween.ForeignCarrier`): an edit drawn at
     /// the in-between, or a Reproject's own drawing. Nil when the span has nothing matched (a key with no
     /// stroke, or no line paired): such ink stays where it was drawn.
@@ -129,6 +164,14 @@ nonisolated final class InbetweenSpan: @unchecked Sendable {
         return engine.foreignCarrier(from: min(max(tau, 0), 1), to: min(max(t, 0), 1))
     }
 
+    /// **The span at `t ∈ 0…1`**: key A's elements, then key C's, each placed and with its strength —
+    /// one opacity per sample for a stroke (the wipe, R1; unmatched ink's fade, R2), one for anything
+    /// else; drawn in `drawOrder`. At 0 it is key A exactly and at 1 key C exactly, bit for bit: the
+    /// endpoints are the keys' own elements, not a solve that lands near them.
+    ///
+    /// What the engine does not carry (fills, images, text; step 5 makes them ride) stays where it was
+    /// drawn: still if drawn identically in both keys, else A's cross-fades into C's over the wipe's
+    /// window, the two strengths adding to one so a fill never blinks out mid-span.
     func ink(at t: CGFloat) -> [InterpolationEvaluator.ShownInk] {
         if t <= 0 { return keyA.map { .init(element: $0, opacity: [1]) } + keyC.map { .init(element: $0, opacity: [0]) } }
         if t >= 1 { return keyA.map { .init(element: $0, opacity: [0]) } + keyC.map { .init(element: $0, opacity: [1]) } }
