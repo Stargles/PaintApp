@@ -38,7 +38,8 @@ final class InbetweenPuppetLeaveLogicTests: XCTestCase {
         m.dragPuppetPin(pin, to: CGPoint(x: 32, y: 44))
         m.puppetGestureEnded()
         let end = Date().addingTimeInterval(20)
-        while m.puppet?.latest?.settled != true, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        func answered() -> Bool { m.puppet?.latest.map { $0.settled && $0.correction != nil } == true }
+        while !answered(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertNotNil(m.puppet?.latest?.correction, "PREMISE: the lane answered the bend")
         return m
     }
