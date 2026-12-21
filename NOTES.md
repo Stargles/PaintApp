@@ -8,7 +8,11 @@ Keep gains: paired hair, fringe, separate fingers, continuous arm contour. Don't
 saving/repair code or the Timing slider.
 
 ## State
-Base 4e840494. 42958511 = red tests only. Next commit = product fix (ENG-1/2/5 order, ENG-3 lattice).
+Base 4e840494. 42958511 red tests; 9bc95cc2 product fix (ENG-1/2/5 order, ENG-3 lattice); c85e5a48 ENG-1 test
+variant (nick at either end of eraser), doc, ENG-4 repro moved to ~/PaintWork/dec21-draworder/eng4-repro.swift.
+Red (old product): red.xcresult 4/6 failed (ENG-2,5,3,4), red2 ENG-1 failed (nick filled at 51%).
+Green: green.xcresult 396/396 (17 logic classes + 3 UI classes + probe). Probe compare: 41/808 owner frames
+differ by 1 level on <=27 px (rounding), arm identical. Release bench builds in build/Rel-{before,after}.
 Evidence: ~/PaintWork/dec21-draworder (run.sh <name> <selectors>, probe.swift = temporary owner-scene probe
 pasted into InbetweenSeamLogicTests only for the red/green runs, never committed).
 
@@ -38,4 +42,5 @@ none yet
 - xcodebuild needs sandbox off. Build outside ~/Desktop (worktree is in ~/PaintWork).
 
 ## Next step
-bash ~/PaintWork/dec21-draworder/run.sh red <selectors> with old product restored from 42958511.
+Mutation build (drawOrder keeps no places; DrawingCorrection.points includes lattice) on the 4 new tests, then
+bash ~/PaintWork/dec21-draworder/bench.sh run (timed alone), then report.
