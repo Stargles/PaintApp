@@ -297,7 +297,7 @@ final class PerfBaselineTests: XCTestCase {
 
         stamp(sparse, into: manager)   // warm-up
 
-        let medians = interleavedMedianSeconds([{ stamp(sparse, into: manager) }, { stamp(dense, into: manager) }])
+        let medians = interleavedMedianSeconds([{ self.stamp(sparse, into: manager) }, { self.stamp(dense, into: manager) }])
         let sparseTime = medians[0], denseTime = medians[1]
         let ratio = denseTime / max(sparseTime, 0.000_001)
 
