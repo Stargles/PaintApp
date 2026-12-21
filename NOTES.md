@@ -11,7 +11,9 @@ Brief: make the fast tier trustworthy before the candidate's final runs.
 Finish: PerfBaselineTests + BakeStripWalkLogicTests whole, Debug and once Release, SIMLOCK_TIMING=1.
 
 ## State
-- Branch tmp/dec21-reds. 38d1a69a + 2nd commit: (a) + (c). 708b48e9: the bake fix + three tests. Tree clean otherwise.
+- Branch tmp/dec21-reds. 38d1a69a + 68066b05: (a) + (c). 708b48e9 (bake fix + 3 tests) REVERTED by 5f5f3532.
+- Evidence ~/PaintWork/dec21-reds: repro-BakeStripWalkLogicTests.swift (the fix's three tests incl. the mask-let-go
+  reproduction), diag-perturbations-…swift (diag1/diag2 test), diag-modes.patch (diag3 mode switch), *.log.
 - Runs: ~/PaintWork/dec21-reds/run.sh <name> <Debug|Release> <Class[/test]>… (TIMING=0 for count-only runs).
 - diag1.log/diag2.log: the diagnosis (DIAGPLAN/DIAGRESULT lines). Mutations M1–M4 on PerfBaseline done in diag1:
   layered + canvas draw RED (2048: 12.5 vs 11.2 ms limit; 4096: 34.9 vs 16.6), PERF-4 one-off 50 ms GREEN,
@@ -24,6 +26,14 @@ them. Hide bake, frame 1: room == free (1.01 frame) with 20 MiB (3 frames) of fr
 the quarter floor → 269 walks; with 2 pictures standing (13 MiB) room 1.76 → 110 walks (Debug baseline; Release 73).
 Dropping the mask before the hide reproduces 269 every time (frame 0 re-resolves it and keeps 3 pictures).
 A memory warning before/during the bake: no effect (110). Candidate's FrameBaker/VectorRenderCache diff: not involved.
+
+## Fix attempt (diag3, MEASURED)
+Counting every R3-evictable entry in roomForLaterWork (with or without the reserve change, with or without the Metal
+engine's cache): walks 65 Metal / 45 CG in both hide variants, but one deferral each: hide frame 1's first plan read
+5.12 frames (frame 0's 2 pictures, 13 MiB, counted as room), keeps whole pictures, strips 1.12 f; its strip textures were
+refused (MetalCompositor:694 / Compositor:773, R3), the retry planned in 3.12 f and landed. Reverted: refused part-way
+breaks SCHEDULER rule 5 and the test's own bar. Open: why evicting those memos does not free their bytes in time
+(retained elsewhere? FrameBakeStore:603's 13 MiB grant still in flight from frame 0?).
 
 ## Decisions and why
 - One helper `interleavedMedianSeconds` for every comparative timing in PerfBaselineTests (the live preview test reuses it).
@@ -38,13 +48,10 @@ A memory warning before/during the bake: no effect (110). Candidate's FrameBaker
 ## Open
 - (d) real-path check: malloc_logger sees 0 of three 2048² UIGraphicsImageRenderer draws on the sim (MEASURED) — CG
   pixels are VM, so no malloc count works (and LargeAllocationLedger cannot see CG raster data either). Not built.
-- Mutations still to run: M-old (restore old roomForLaterWork body → 3 new tests red), M-reserve (drop the reserve bound
-  → budget test reserve 150 red) + M-keep (FrameBaker keeping: [] → testAPictureAlreadyStanding… red).
 
 ## Gotchas
 - Build outside ~/Desktop; xcodebuild needs the sandbox off.
 - VectorEraserUITests.testMode1PublishesLivePreviewFramesThroughoutTheGesture is the UI test that reaches the overlay path.
 
 ## Next step
-Read green1.log (covering classes), update the hide test's MEASURED walk figures, then the two mutation builds, then the
-final timed runs (PerfBaselineTests + BakeStripWalkLogicTests, Debug and Release, SIMLOCK_TIMING=1).
+Final timed runs: final-debug.log then final-release.log (PerfBaselineTests + BakeStripWalkLogicTests). Then report.
