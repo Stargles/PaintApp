@@ -51,11 +51,13 @@ final class InterpolationOwnerKeysUITests: PaintUITestCase {
             }
             XCTAssertEqual(slider.normalizedSliderPosition, 0.5, accuracy: 0.01)
             try checkFringe(atMiddle: true)
-            slider.adjust(toNormalizedSliderPosition: 1)
-            slider.adjust(toNormalizedSliderPosition: 0.46)
+            // XCUITest's own `adjust` does not check where the thumb stood (the system slider's dead zone
+            // left it short, Dec 19), so the fringe and the sweep below would have tested another drawing.
+            adjustSlider(slider, to: 0.46, tolerance: 0.005)
             try checkFringe(atMiddle: false)
         }
-        slider.adjust(toNormalizedSliderPosition: 0)
+        // The sweep lands on the thumb at the start of the track, so the thumb has to be there.
+        adjustSlider(slider, to: 0, tolerance: 0.005)
         _ = try settledLoss()
         let start = ink(readScreenNow(probes))
         XCTAssertFalse(start.isEmpty, "The first drawing is visible")
