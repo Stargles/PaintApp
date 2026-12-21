@@ -2336,11 +2336,24 @@ final class PerfBaselineTests: XCTestCase {
             }
             // Discard the first of each: one-time faulting, not a dab.
             rasterFrame(); compositedFrame(); layeredFrame()
-            let runs = 5
-            let rasterTime = measuringPeakMemory { for _ in 0..<runs { rasterFrame() } }.seconds / Double(runs)
-            let compositedTime = measuringPeakMemory { for _ in 0..<runs { compositedFrame() } }.seconds / Double(runs)
-            let layeredTime = measuringPeakMemory { for _ in 0..<runs { layeredFrame() } }.seconds / Double(runs)
-            return (rasterTime, compositedTime, layeredTime)
+            // **The three paths take turns, and each reports its median frame.** They are compared with one
+            // another, so they have to share a machine state: as three blocks of five averaged, one ~45 ms
+            // stall inside the layered block read as 2.26x the raster path (Dec 19) while the same build
+            // measured 0.98-1.16x five times over. A stall now costs one frame of one path. A second
+            // canvas-sized operation costs every layered frame, so the median still carries it.
+            func seconds(_ frame: () -> Void) -> Double {
+                let start = CFAbsoluteTimeGetCurrent()
+                frame()
+                return CFAbsoluteTimeGetCurrent() - start
+            }
+            var times: (raster: [Double], composited: [Double], layered: [Double]) = ([], [], [])
+            for _ in 0..<9 {
+                times.raster.append(seconds(rasterFrame))
+                times.composited.append(seconds(compositedFrame))
+                times.layered.append(seconds(layeredFrame))
+            }
+            func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
+            return (median(times.raster), median(times.composited), median(times.layered))
         }
 
         let small = costs(at: Self.canvasSize)
