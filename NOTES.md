@@ -11,11 +11,19 @@ Brief: make the fast tier trustworthy before the candidate's final runs.
 Finish: PerfBaselineTests + BakeStripWalkLogicTests whole, Debug and once Release, SIMLOCK_TIMING=1.
 
 ## State
-- Branch tmp/dec21-reds. 38d1a69a = (a) + (c) committed.
-- Working tree (uncommitted, DIAG-TEMP / MUT-TEMP marked): a print in FrameBaker.stripPlan, diagnostic test
-  testDiagHideScenePerturbations (+ helpers) at the end of BakeStripWalkLogicTests.swift, a malloc-logger probe test at the
-  end of PerfBaselineTests.swift, and four mutations in PerfBaselineTests (MUT-TEMP). Remove all before the next commit.
-- Evidence: ~/PaintWork/dec21-reds/ (build1.log, run logs).
+- Branch tmp/dec21-reds. 38d1a69a + 2nd commit: (a) + (c). 708b48e9: the bake fix + three tests. Tree clean otherwise.
+- Runs: ~/PaintWork/dec21-reds/run.sh <name> <Debug|Release> <Class[/test]>… (TIMING=0 for count-only runs).
+- diag1.log/diag2.log: the diagnosis (DIAGPLAN/DIAGRESULT lines). Mutations M1–M4 on PerfBaseline done in diag1:
+  layered + canvas draw RED (2048: 12.5 vs 11.2 ms limit; 4096: 34.9 vs 16.6), PERF-4 one-off 50 ms GREEN,
+  PERF-3 +40 ms every half composite RED (59 vs 28 ms), PERF-5 one-off 50 ms in mint GREEN.
+
+## Root cause (part 1) — MEASURED in diag2
+FrameBaker.stripPlan reads MemoryBudget.roomForLaterWork, which counted only *charged* .unlikely entries. Layer
+pictures (VectorRenderCache) and resolved masks are uncharged (their grant holds the bytes) but R3 admission evicts
+them. Hide bake, frame 1: room == free (1.01 frame) with 20 MiB (3 frames) of frame 0's pictures standing → strips at
+the quarter floor → 269 walks; with 2 pictures standing (13 MiB) room 1.76 → 110 walks (Debug baseline; Release 73).
+Dropping the mask before the hide reproduces 269 every time (frame 0 re-resolves it and keeps 3 pictures).
+A memory warning before/during the bake: no effect (110). Candidate's FrameBaker/VectorRenderCache diff: not involved.
 
 ## Decisions and why
 - One helper `interleavedMedianSeconds` for every comparative timing in PerfBaselineTests (the live preview test reuses it).
@@ -27,16 +35,16 @@ Finish: PerfBaselineTests + BakeStripWalkLogicTests whole, Debug and once Releas
   mallocs; CG raster data is VM). The probe test checks the same on the iOS simulator for UIGraphicsImageRenderer.
 - StrokeCanvasView is not compiled into the UI-test target, so no logic test can reach refreshDisplay.
 
-## Live hypotheses
-- FrameBaker.stripPlan reads MemoryBudget.roomForLaterWork at plan time; keepsWholePictures flips when the room is within
-  a quarter frame of (1 + cold leaves) frames. Small holdings at plan time (async GPU releases, the mask grant) may flip
-  it, and bands walk each cel per strip (≈4× walks). Unproven until the diag run.
-- Candidate's FrameBaker/VectorRenderCache diff (Combine sink for Scene3D landings; a test-only VectorRenderCache hook):
-  read, no path into this test found.
+## Open
+- (d) real-path check: malloc_logger sees 0 of three 2048² UIGraphicsImageRenderer draws on the sim (MEASURED) — CG
+  pixels are VM, so no malloc count works (and LargeAllocationLedger cannot see CG raster data either). Not built.
+- Mutations still to run: M-old (restore old roomForLaterWork body → 3 new tests red), M-reserve (drop the reserve bound
+  → budget test reserve 150 red) + M-keep (FrameBaker keeping: [] → testAPictureAlreadyStanding… red).
 
 ## Gotchas
 - Build outside ~/Desktop; xcodebuild needs the sandbox off.
 - VectorEraserUITests.testMode1PublishesLivePreviewFramesThroughoutTheGesture is the UI test that reaches the overlay path.
 
 ## Next step
-Read DIAGPLAN/DIAGRESULT/DIAGMALLOC lines and the four mutation outcomes from the first run log.
+Read green1.log (covering classes), update the hide test's MEASURED walk figures, then the two mutation builds, then the
+final timed runs (PerfBaselineTests + BakeStripWalkLogicTests, Debug and Release, SIMLOCK_TIMING=1).
