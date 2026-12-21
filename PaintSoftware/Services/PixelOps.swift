@@ -635,7 +635,7 @@ enum PixelOps {
             // the whole picture of the cel it changed is the cost the repair exists to avoid.
             let pictureFits = window == nil || vector.hasStandingPicture
                 || (StripedCompositor.keepsWholePictures && (JobClass.current != .later
-                    || MemoryBudget.shared.roomForLaterWork() >= Int(content.width.rounded()) * Int(content.height.rounded()) * 4))
+                    || MemoryBudget.shared.roomForLaterWork >= Int(content.width.rounded()) * Int(content.height.rounded()) * 4))
             if pictureFits, let rendered = vector.render(quality: quality, fittingInto: content.size) {
                 vectorImage = rendered
             } else if window == nil { return nil }

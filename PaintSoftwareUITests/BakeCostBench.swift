@@ -195,7 +195,7 @@ final class BakeCostBench: XCTestCase {
             let r = try recipe(manager, 0)
             let strips = StripedCompositor.plan(for: r, budgetBytes: FrameBaker.stripPlan(for: r, ceiling: CompositorBudget.textureBudgetBytes).budgetBytes)
             say("backend \(backend) resolved \(ChunkedCompositor.resolvedBackend(for: r.tree)) strips \(strips.count) "
-                + "(planned cold; room for later work \(MemoryBudget.shared.roomForLaterWork() >> 20) MiB)")
+                + "(planned cold; room for later work \(MemoryBudget.shared.roomForLaterWork >> 20) MiB)")
             // Rasterising: each leaf's canvas-sized walk, cold, one at a time.
             var walksTotal = 0.0
             for index in r.leaves.indices where r.leaves[index] != nil {
@@ -205,7 +205,7 @@ final class BakeCostBench: XCTestCase {
                 say("  rasterise leaf \(index) (\(manager.layers[index].name)): \(f(t)) ms, walks \(WalkProbe.walks)")
             }
             say("  rasterise all leaves cold: \(f(walksTotal)) ms; room for later work now "
-                + "\(MemoryBudget.shared.roomForLaterWork() >> 20) MiB")
+                + "\(MemoryBudget.shared.roomForLaterWork >> 20) MiB")
             // Minted again, as a bake would: `r` froze its leaves before they were walked, so it still calls them cold.
             let rw = try recipe(manager, 0)
             let warm = StripedCompositor.plan(for: rw, budgetBytes: FrameBaker.stripPlan(for: rw, ceiling: CompositorBudget.textureBudgetBytes).budgetBytes)

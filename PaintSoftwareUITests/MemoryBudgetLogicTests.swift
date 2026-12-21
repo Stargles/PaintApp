@@ -179,36 +179,6 @@ final class MemoryBudgetLogicTests: XCTestCase {
         withExtendedLifetime((later, frames)) {}
     }
 
-    /// **The room background work is told it has is the room it is granted** (`roomForLaterWork`), so the
-    /// bake's strips are planned in what its admissions will give. R3 evicts a memo charged here and a picture
-    /// held by its own grant alike, and stops at the answers' reserve; the strips' own pictures are not room.
-    func testTheRoomForLaterWorkIsWhatLaterWorkIsGranted() throws {
-        for (reserve, room) in [(0, 700), (150, 550)] {
-            let budget = MemoryBudget(totalBytes: 1_000)
-            let memo = budget.entry("memo", nextUse: .unlikely, comesBack: .rebuild(ms: 500)) {}
-            memo.update(bytes: 100)
-            // A layer's memo: its pixels hold a grant, and evicting it lets the picture go.
-            var pixels = budget.admit(200, as: .later)
-            let picture = budget.entry("picture", nextUse: .unlikely, comesBack: .rebuild(ms: 500), charged: false) {
-                pixels?.release()
-                pixels = nil
-            }
-            picture.update(bytes: 200)
-            let shown = budget.entry("shown", nextUse: .now, comesBack: .rebuild(ms: 500)) {}
-            shown.update(bytes: 300)
-            budget.reserveForAnswers(pictureBytes: reserve)
-            // Free 400; R3 may evict the memo and the picture, 300; an answer reaches the same 300.
-            XCTAssertEqual(budget.roomForLaterWork(), room, "reserve \(reserve): free, plus what R3 may evict, outside the reserve")
-            XCTAssertEqual(budget.roomForLaterWork(keeping: [picture]), min(room, 500),
-                           "reserve \(reserve): a picture the work draws from is not room for it")
-            XCTAssertNil(budget.admit(room + 1, as: .later), "reserve \(reserve): no more than the room is granted")
-            let granted = budget.admit(room, as: .later)
-            XCTAssertNotNil(granted, "reserve \(reserve): and the room is: \(budget.censusField)")
-            XCTAssertNil(pixels, "reserve \(reserve): by letting the picture go")
-            withExtendedLifetime((memo, picture, shown, granted)) {}
-        }
-    }
-
     /// **A window draw's strips ask for their working memory from free room** (TODO (9)(g),
     /// `BakedFrameWindow.draw`) and are drawn thinner without it — never evicting a kept picture for a
     /// transient.

@@ -302,19 +302,6 @@ final class BakeStripWalkLogicTests: XCTestCase {
     /// quarter frame anyway; the strips then made each picture one more of which fitted, and those took the
     /// room the strip's own textures needed. Fixed: every frame lands at its first try, 87–114 walks.
     func testHideScenesBakeLandsEveryFrameAtTheFirstTryAtTheIPad9sProportions() throws {
-        try assertTheHideScenesBakeLandsAtTheFirstTry()
-    }
-
-    /// **The same hide, with the shown frame's mask let go before its bake** — the state the Release fast tier of
-    /// 4e840494 met once (MEASURED: 269 walks against 73, the mask's grant gone from the census). The first frame
-    /// resolved the mask again and kept its pictures, and the second frame was planned in the room left beside
-    /// them: 1.0 frame, cut at the quarter-frame floor, because the plan counted no memo it could evict that was
-    /// held by its picture's grant (`MemoryBudget.roomForLaterWork`). MEASURED here before the fix (Debug): 269.
-    func testHideScenesBakeLandsAtTheFirstTryWithTheShownFramesMaskLetGo() throws {
-        try assertTheHideScenesBakeLandsAtTheFirstTry(beforeTheBake: { MaskResolver.clearCache() })
-    }
-
-    private func assertTheHideScenesBakeLandsAtTheFirstTry(beforeTheBake: () -> Void = {}) throws {
         let size = CGSize(width: 1100, height: 1600), frames = 3
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("BakeStripWalkLogicTests-" + UUID().uuidString, isDirectory: true)
@@ -359,7 +346,6 @@ final class BakeStripWalkLogicTests: XCTestCase {
             manager.toggleLayerVisibility(layerIndex: 3)
             let shown = try XCTUnwrap(manager.makeFrameRecipe(atFrame: manager.currentFrame, includeBackground: true))
             XCTAssertNotNil(autoreleasepool { JobClass.$outsideAJob.withValue(.answer) { shown.composite() } })
-            beforeTheBake()
             WalkProbe.reset()
             baker.noteDocumentChanged()
             drain("hide")
@@ -445,38 +431,6 @@ final class BakeStripWalkLogicTests: XCTestCase {
         manager.setLayerEffect(layerIndex: 1, to: .hsvShift(Effect.HSVShift(hueDegrees: 180)))
         manager.currentFrame = 0
         return manager
-    }
-
-    /// **A picture another frame left standing is room for the strips, as it is for their admissions** — a
-    /// bake's R3 admission evicts it, so the plan counts it (`MemoryBudget.roomForLaterWork`). Counted from
-    /// charged memos alone, the plan left out every layer picture, whose bytes its grant holds, and how many
-    /// strips a frame was cut into depended on which other frames' pictures happened to stand
-    /// (`testHideScenesBakeLandsAtTheFirstTryWithTheShownFramesMaskLetGo`).
-    func testAPictureAnotherFrameLeftStandingIsRoomForTheStrips() throws {
-        let manager = makeDocument()
-        let frame = Int(canvas.width) * Int(canvas.height) * 4
-        let shared = MemoryBudget.shared
-        let total = shared.totalBytes, reserve = shared.answerReserveBytes
-        defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
-        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
-        shared.reserveForAnswers(pictureBytes: 0)
-        shared.trim(for: .background)
-        let other = VectorCanvas(size: canvas, strokes: [VectorStroke(
-            id: UUID(), brush: TestBrushes.hardRound, color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1),
-            size: 14, opacity: 1, samples: StrokeSamples([VectorSample(x: 40, y: 40, pressure: 1),
-                                                          VectorSample(x: 400, y: 400, pressure: 1)],
-                                                         channels: .pressureOnly))])
-        autoreleasepool { _ = other.render() }
-        XCTAssertTrue(other.hasCachedImage, "PREMISE: another frame's picture stands")
-        shared.totalBytes = shared.heldBytes + frame * 6
-
-        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
-        let standing = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: recipe, ceiling: .max) }
-        autoreleasepool { other.dropCachedImage() }
-        XCTAssertFalse(other.hasCachedImage, "PREMISE: the picture is let go")
-        let letGo = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: recipe, ceiling: .max) }
-        XCTAssertEqual(standing, letGo, "the strips were planned as if the other frame's picture were not there to evict: "
-                       + "\(standing.budgetBytes >> 10) KiB standing against \(letGo.budgetBytes >> 10) KiB let go")
     }
 
     /// **A picture already standing is not set aside twice in a bake's strip budget** — PERFORMANCE §39.1

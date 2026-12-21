@@ -287,8 +287,8 @@ final class FrameBaker {
     /// ever (TODO (18), MEASURED: 100 retries in 30 s under HSV; `BakeStripWalkLogicTests`). Same
     /// bytes whatever the strips (`StripedCompositeLogicTests`).
     ///
-    /// **A picture already standing is not set aside again**: it is held in the one budget and kept out of
-    /// the room (`roomForLaterWork(keeping:)`), so the room is already short of it. Set aside twice, the warmer the scene the more strips —
+    /// **A picture already standing is not set aside again**: it is held in the one budget, so
+    /// `roomForLaterWork` is already short of it. Set aside twice, the warmer the scene the more strips —
     /// MEASURED (PERFORMANCE §39.1 item 3): five standing pictures left 411 MiB, 411 − 6 × 95 < 0, the
     /// quarter-frame floor and ~80 strips a frame where the cold frame planned 10.
     ///
@@ -303,7 +303,7 @@ final class FrameBaker {
     nonisolated static func stripPlan(for recipe: FrameRecipe, ceiling: Int) -> StripPlan {
         let frameBytes = CompositorBudget.textureBytes(for: recipe.canvasSize)
         let wholes = 1 + StripedCompositor.coldLeafCount(recipe)
-        let room = MemoryBudget.shared.roomForLaterWork(keeping: VectorRenderCache.entries(of: recipe.leafCanvases))
+        let room = MemoryBudget.shared.roomForLaterWork
         let besideTheWholes = room - wholes * frameBytes
         let keepsWholePictures = besideTheWholes >= frameBytes / 4
         let strips = min(ceiling, max(frameBytes / 4, keepsWholePictures ? besideTheWholes : room - frameBytes))

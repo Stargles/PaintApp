@@ -214,14 +214,6 @@ enum VectorRenderCache {
         return try body()
     }
 
-    /// The budget's entries for `canvases`' memos — the pictures a job draws from, which the room it plans
-    /// in does not count on (`MemoryBudget.roomForLaterWork(keeping:)`).
-    static func entries(of canvases: [VectorCanvas]) -> [MemoryBudget.Entry] {
-        lock.lock()
-        defer { lock.unlock() }
-        return canvases.compactMap(existingLocked)
-    }
-
     /// How many live canvases are holding a memoized render, shown or not.
     static var entryCount: Int {
         lock.lock()

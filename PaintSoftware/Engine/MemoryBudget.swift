@@ -790,27 +790,16 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
         return true
     }
 
-    /// **What background work (R3) could hold now** — exactly what its admission would grant: the free room
-    /// and everything R3 may evict (`chosenLocked`), whether charged here or held by its picture's grant (a
-    /// layer's memo, a resolved mask), less what the answers' reserve keeps. So a job that can shape its
-    /// working set (the bake's strips, `FrameBaker`) sizes it to the machine as it is, rather than ask for a
-    /// ceiling and be refused half-way through it. `keeping` is what the job itself draws from: evicting
-    /// those would only make it walk them again, so they are not room.
-    ///
-    /// Counted from charged entries alone, the room left out every other frame's layer pictures, which an
-    /// R3 admission does take: MEASURED (`BakeStripWalkLogicTests`, a hide's bake at the iPad 9's
-    /// proportions), the second frame was planned in 1.0 frame of room beside 3 frames of the first frame's
-    /// pictures, cut at the quarter-frame floor, and walked its layers 269 times against 110 — and which it
-    /// was depended on which pictures happened to stand.
-    func roomForLaterWork(keeping kept: [Entry] = []) -> Int {
+    /// **What background work (R3) could hold now**: the room outside the answers' reserve plus what it
+    /// may evict that is charged here — so a job that can shape its working set (the bake's strips,
+    /// `FrameBaker`) sizes it to the machine as it is, rather than ask for a ceiling and be refused
+    /// half-way through it.
+    var roomForLaterWork: Int {
         lockState(); defer { condition.unlock() }
-        let free = total - residentBytes - grantedBytes
-        let takeable = chosenLocked(need: .max, asker: .later, ignoringFloors: false,
-                                    keeping: Set(kept.map(ObjectIdentifier.init))).freed
-        // Evicting moves bytes an answer could reach into free room, so R3's bound is the free room and
-        // all that is reachable, less the reserve (`withinTheReserveLocked`).
-        let outsideTheReserve = reserve > 0 ? free + reachableByAnAnswerLocked() - reserve : Int.max
-        return max(0, min(free + takeable, outsideTheReserve))
+        let takeable = entries.values.compactMap(\.entry)
+            .filter { $0.storedNextUse == .unlikely && !$0.isNever && $0.charged }
+            .reduce(0) { $0 + $1.storedBytes }
+        return max(0, freeLocked(.later) + takeable)
     }
 
     /// Whether `bytes` fit as `asker` now, evicting what it may, without holding them.
@@ -1232,24 +1221,8 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
     private func victimsLocked(need: Int, asker: JobClass, ignoringFloors: Bool, keeping kept: Entry?,
                                wholeOrNothing: Bool = false) -> [Entry] {
         guard need > 0 else { return [] }
-        let (victims, freed) = chosenLocked(need: need, asker: asker, ignoringFloors: ignoringFloors,
-                                            keeping: kept.map { [ObjectIdentifier($0)] } ?? [])
-        if wholeOrNothing && freed < need { return [] }
-        for entry in victims {
-            if entry.charged { residentBytes -= entry.storedBytes }
-            entry.storedBytes = 0
-            entries.removeValue(forKey: ObjectIdentifier(entry))
-        }
-        evictionCount += victims.count
-        return victims
-    }
-
-    /// **What `asker` may evict, in the one order, until `need` bytes are named** — chosen, nothing taken:
-    /// `victimsLocked` takes them, `roomForLaterWork` counts them. Caller holds the lock.
-    private func chosenLocked(need: Int, asker: JobClass, ignoringFloors: Bool,
-                              keeping kept: Set<ObjectIdentifier>) -> (victims: [Entry], freed: Int) {
         let candidates = entries.values.compactMap(\.entry).filter { entry in
-            guard !kept.contains(ObjectIdentifier(entry)), entry.storedNextUse != .now else { return false }
+            guard entry !== kept, entry.storedNextUse != .now else { return false }
             // An answer takes the artist's data only by writing it out (an entry with a `spill`).
             if asker == .answer { return entry.canBeTakenByAnAnswer }
             // R2 and R3: only what nobody expects to use, and only what can be got back.
@@ -1276,6 +1249,13 @@ nonisolated final class MemoryBudget: @unchecked Sendable {
             freed += entry.storedBytes
             victims.append(entry)
         }
-        return (victims, freed)
+        if wholeOrNothing && freed < need { return [] }
+        for entry in victims {
+            if entry.charged { residentBytes -= entry.storedBytes }
+            entry.storedBytes = 0
+            entries.removeValue(forKey: ObjectIdentifier(entry))
+        }
+        evictionCount += victims.count
+        return victims
     }
 }
