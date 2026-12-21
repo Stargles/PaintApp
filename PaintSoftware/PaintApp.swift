@@ -31,6 +31,7 @@ struct PaintApp: App {
         UITestSeeds.applyBakeDelayIfRequested()
         UITestSeeds.applyWindowDrawDelayIfRequested()
         UITestSeeds.applyFillDelayIfRequested()
+        UITestSeeds.applyPuppetDelayIfRequested()
         UITestSeeds.applyStallFloorIfRequested()
         // TODO (36): resolve the artist's chosen projects folder **before** anything reads
         // `ProjectBackupManager.documentsDirectory`. Synchronous and on the main thread on purpose —

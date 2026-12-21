@@ -577,8 +577,9 @@ extension CanvasManager {
     }
 
     /// **Runs `body` once no edit holds the canvas off main** — a Liquify stroke's lift, a raster Puppet piece's
-    /// set-down, a raster Move's set-down (each started here) — what a save waits on; false and nothing run when none is
-    /// held. A Puppet set-down ends in the Move's, so each ending asks again.
+    /// set-down, a raster Move's set-down (each started here), the settled bend Done asked for on a live in-between —
+    /// what a save waits on; false and nothing run when none is held. A Puppet set-down ends in the Move's, so each
+    /// ending asks again.
     @discardableResult
     func whenHeldEditsLand(_ body: @escaping () -> Void) -> Bool {
         let again = { [weak self] in if self?.whenHeldEditsLand(body) != true { body() } }
@@ -650,6 +651,7 @@ extension CanvasManager {
                 session.pendingEdits = []
                 self.puppet = session
                 return {
+                    if Self.puppetStepDelay > 0 { Thread.sleep(forTimeInterval: Self.puppetStepDelay) }
                     // Admitted whole for the job's life, as every R1 job is (SCHEDULER.md rule 5).
                     let grant = MemoryBudget.shared.admit(PuppetWarpWork.peakBytes, as: .answer)
                     var step = grant.map { _ in work.step(edits: edits, targets: targets, rigidity: rigidity,

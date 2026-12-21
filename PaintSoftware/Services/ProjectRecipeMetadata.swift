@@ -59,53 +59,78 @@ nonisolated enum ProjectRecipeMetadata {
         return bytes
     }
 
-    /// The ordinary gallery walk tolerates partial results. A one-shot upgrade cannot. Folder
-    /// adoption runs this same pass on the destination before copying or changing the bookmark.
+    /// The ordinary gallery walk tolerates partial results. A one-shot upgrade cannot: every package
+    /// is visited, one that fails does not stop the rest, and the first failure is thrown once they are
+    /// done. A link or a special file is never followed — it is not a package of ours.
     static func forEachProject(in folder: URL, _ body: (URL) throws -> Void) throws {
+        var failure: Error?
         for url in try ProjectFileTree.children(of: folder) where !url.lastPathComponent.hasPrefix(".") {
-            guard try ProjectFileTree.entry(at: url) == .directory else { continue }
-            if url.pathExtension == ProjectBackupManager.projectExtension {
-                try autoreleasepool { try body(url) }
-            } else if !ProjectBackupManager.isPackage(url) {
-                try forEachProject(in: url, body)
+            do {
+                guard try ProjectFileTree.entry(at: url) == .directory else { continue }
+                if url.pathExtension == ProjectBackupManager.projectExtension {
+                    try autoreleasepool { try body(url) }
+                } else if !ProjectBackupManager.isPackage(url) {
+                    try forEachProject(in: url, body)
+                }
+            } catch ProjectFileTree.ReadError.unsupportedEntry(let entry) where entry == url {
+                continue
+            } catch {
+                failure = failure ?? error
             }
         }
+        if let failure { throw failure }
     }
 
+    /// Projects first: a live package is copied into Backups before it changes (`keepUpdateCopy`), and
+    /// that copy is converted with the rest of Backups. Folder adoption runs this same pass on both
+    /// libraries before copying or changing the bookmark.
     static func upgradeLibrary(at root: URL) throws {
-        let roots = Set(ProjectLibraryMigration.subdirectories)
-        for folder in try ProjectFileTree.children(of: root) where roots.contains(folder.lastPathComponent) {
-            try forEachProject(in: folder, upgradeRecipes)
+        let present = Set(try ProjectFileTree.children(of: root).map(\.lastPathComponent))
+        var failure: Error?
+        for name in ProjectLibraryMigration.subdirectories where present.contains(name) {
+            do {
+                try forEachProject(in: root.appendingPathComponent(name, isDirectory: true)) { package in
+                    try upgradeRecipes(in: package) {
+                        if name == "Projects" { try ProjectBackupManager.keepUpdateCopy(of: package, inLibrary: root) }
+                    }
+                }
+            } catch { failure = failure ?? error }
         }
+        if let failure { throw failure }
     }
 
     /// Sidecars are independent and atomically replaced. Interrupted upgrades can restart.
-    /// Missing/malformed content is left untouched for normal corruption handling. I/O failures
-    /// must stop automatic restores and retention before either can replace unread artwork.
-    static func upgradeRecipes(in package: URL) throws {
+    /// Missing/malformed content is left untouched for normal corruption handling. A read that fails
+    /// is thrown, never taken for either: it must stop automatic restores and retention before either
+    /// can replace unread artwork. `beforeChanging` runs once, before the first recipe is rewritten;
+    /// when it throws, the package is left as it was.
+    static func upgradeRecipes(in package: URL, beforeChanging: () throws -> Void) throws {
         let reader: Reader
         do {
             let data = try Data(contentsOf: ProjectPackageLayout.resolve("manifest.json", in: package))
             guard data.range(of: Data("\"interpolationFileName\"".utf8)) != nil else { return }
-            let manifest: [String: Any]
-            do { manifest = try object(from: data) } catch { return }
-            reader = try self.reader(in: package, manifest: manifest)
-        } catch let error as CocoaError where error.code != .fileReadNoSuchFile && error.code != .fileNoSuchFile {
-            throw error
-        } catch { return }
+            reader = try self.reader(in: package, manifest: object(from: data))
+        } catch let error where !isReadFailure(error) { return }
+        var protected = false
         for url in reader.urls {
             try autoreleasepool {
                 let data: Data
-                do { data = try Data(contentsOf: url) }
-                catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
-                    return
-                }
+                do { data = try Data(contentsOf: url) } catch let error where !isReadFailure(error) { return }
                 let bytes: Data?
                 do { bytes = try updatedRecipe(data, decoder: reader.decoder) }
                 catch { return }
-                if let bytes { try bytes.write(to: url, options: .atomic) }
+                guard let bytes else { return }
+                if !protected { try beforeChanging(); protected = true }
+                try bytes.write(to: url, options: .atomic)
             }
         }
+    }
+
+    /// The filesystem refused a read, as opposed to content that is missing or malformed.
+    private static func isReadFailure(_ error: Error) -> Bool {
+        if case ProjectPackageLayout.AddressError.unreadable = error { return true }
+        guard let error = error as? CocoaError, error.isFileError else { return false }
+        return error.code != .fileReadNoSuchFile && error.code != .fileNoSuchFile
     }
 
     static func validate(in package: URL, manifestData: Data, preparingUpdate: Bool = false) -> Bool {

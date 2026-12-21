@@ -173,6 +173,17 @@ enum UITestSeeds {
         CanvasManager.fillRenderDelay = TimeInterval(millis) / 1000
     }
 
+    /// **Makes a Puppet step take as long as it does on a heavy in-between** — `-uiTestSlowPuppetMillis <n>`, armed
+    /// from `PaintApp.init` into `CanvasManager.puppetStepDelay`. Done waits for the lane's settled answer, which here
+    /// is a few milliseconds, so no test could tap Gallery inside that wait without it. The sleep is in the lane's job
+    /// and nowhere else.
+    ///
+    /// Simulator-only, on `slowVectorRenderDelay`'s rule and for its reason.
+    static func applyPuppetDelayIfRequested() {
+        guard ProjectBackupManager.isSimulator, let delay = delay(after: "-uiTestSlowPuppetMillis") else { return }
+        CanvasManager.puppetStepDelay = delay
+    }
+
     ///
     /// `-uiTestSlowStreamWindowDrawMillis <n>` slows **only a live stream's On Top windows**
     /// (`WindowSurfaceView.streamWindowDrawDelay`): since the layer and onion pictures went through window

@@ -308,25 +308,44 @@ nonisolated enum ProjectBackupManager {
 
     /// Temporary, remove after the artist confirms the upgrade. The marker lives next to Projects,
     /// Backups and Trash, so moving any of those directories cannot mark another library complete.
+    /// It is written only once every package was converted or is not one to convert; a package that
+    /// failed is tried again at the next launch, and the others are not redone.
     static func upgradeDrawingCorrections() throws {
         let marker = documentsDirectory.appendingPathComponent(".drawing-corrections-v2")
         guard !FileManager.default.fileExists(atPath: marker.path) else { return }
         let signature = currentAppSignature
         if settings.lastAppSignature != signature {
             var projects: [URL] = []
-            try ProjectRecipeMetadata.forEachProject(in: projectsDirectory) { projects.append($0) }
-            guard copyUpdateSnapshots(signature: signature, projects: projects, validating: { url in
+            var walked = true
+            // A folder it could not read is not recorded as copied; the conversion below meets the
+            // same failure and throws it.
+            do { try ProjectRecipeMetadata.forEachProject(in: projectsDirectory) { projects.append($0) } }
+            catch { walked = false }
+            let copied = copyUpdateSnapshots(signature: signature, projects: projects, validating: { url in
                 guard let data = try? Data(contentsOf: ProjectPackageLayout.resolve("manifest.json", in: url)),
                       currentManifestIsReadable(data), validateProjectFiles(at: url, manifestData: data) else { return false }
                 return ProjectRecipeMetadata.validate(in: url, manifestData: data, preparingUpdate: true)
                     && ProjectRecipeMetadata.validateRestoreStreams(in: url, manifestData: data)
-            }) else { throw CocoaError(.fileWriteUnknown) }
-            // Retry a failed write on next launch without making a second copy of the same snapshot.
-            settings.lastAppSignature = signature
+            })
+            // A project missed here is copied at the next launch, and only it.
+            if walked, copied { settings.lastAppSignature = signature }
         }
         try ProjectRecipeMetadata.upgradeLibrary(at: documentsDirectory)
         try Data().write(to: marker, options: .atomic)
         pruneUpdateSnapshots()
+    }
+
+    /// **A live project is copied before the launch repair changes it**, as this build's "Before app
+    /// update" version in its own library's Backups. Throws when the copy cannot be made, and the
+    /// project is then left as it was.
+    static func keepUpdateCopy(of package: URL, inLibrary root: URL) throws {
+        guard let id = manifestID(at: package) else { throw CocoaError(.fileReadCorruptFile) }
+        let directory = root.appendingPathComponent("Backups", isDirectory: true)
+            .appendingPathComponent(id.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard copyUpdateSnapshot(of: package, into: directory, signature: currentAppSignature) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     // MARK: - App-update detection & snapshots
@@ -367,16 +386,28 @@ nonisolated enum ProjectBackupManager {
     /// Copying and retention are separate so a format conversion can protect original bytes first,
     /// then validate and replace every version before permitting any retention deletion.
     static func copyUpdateSnapshots(signature: String, projects: [URL], validating validator: (URL) -> Bool) -> Bool {
-        let sig = sanitizedSignature(signature)
+        var copied = true
         for url in projects {
             guard validator(url), let id = manifestID(at: url) else { continue }
-            let dir = backupsDirectory(projectID: id)
-            writeOriginMarker(directory: dir, projectFileName: url.lastPathComponent)
-            let slot = uniqueSlotURL(directory: dir, prefix: "preupdate-\(sig)", pathExtension: projectExtension)
-            guard cloneItem(at: url, to: slot) else {
-                try? FileManager.default.removeItem(at: slot)
-                return false
-            }
+            if !copyUpdateSnapshot(of: url, into: backupsDirectory(projectID: id), signature: signature) { copied = false }
+        }
+        return copied
+    }
+
+    /// One project's version for this build, taken once: a project that already has one keeps it, so a
+    /// pass retried after a failure copies only what is missing. The copy is made under a hidden name
+    /// and renamed whole, so one cut short is never taken for a finished one.
+    private static func copyUpdateSnapshot(of url: URL, into directory: URL, signature: String) -> Bool {
+        let fm = FileManager.default
+        let prefix = "preupdate-\(sanitizedSignature(signature))"
+        let taken = (try? fm.contentsOfDirectory(atPath: directory.path))?.contains { $0.hasPrefix(prefix + "-") }
+        if taken == true { return true }
+        writeOriginMarker(directory: directory, projectFileName: url.lastPathComponent)
+        let staging = directory.appendingPathComponent(".preupdate-copy", isDirectory: true)
+        let slot = uniqueSlotURL(directory: directory, prefix: prefix, pathExtension: projectExtension)
+        guard cloneItem(at: url, to: staging), (try? fm.moveItem(at: staging, to: slot)) != nil else {
+            try? fm.removeItem(at: staging)
+            return false
         }
         return true
     }

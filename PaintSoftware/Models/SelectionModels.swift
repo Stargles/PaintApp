@@ -932,10 +932,12 @@ extension CanvasManager {
         let activeCelID = self.activeCelID(inLayer: currentLayerIndex, atFrame: incomingFrame)
         // One transient walk for every displayed-context consumer in this transition. Container and
         // effect boxes retain their document-time target contract.
-        let walk = (vectorFloat != nil || floatingPiece?.kind == .move || selection?.objects != nil || selectionEdit != nil)
-            ? renderTreeAndPoses(atFrame: incomingFrame) : nil
+        let walk = (vectorFloat != nil || drawingPuppetIsUp || floatingPiece?.kind == .move || selection?.objects != nil
+                    || selectionEdit != nil) ? renderTreeAndPoses(atFrame: incomingFrame) : nil
         let incoming = walk.flatMap { displayedCel(inLayer: currentLayerIndex, atFrame: incomingFrame, in: $0) }
         let shownCelID = incoming.map { layers[currentLayerIndex].cels[$0.index].id }
+        // A one-cel Move or Puppet is put down when the artist leaves the cel it acts on.
+        func leaves(layerID: UUID, celID: UUID) -> Bool { !(layerID == activeLayerID && celID == shownCelID) }
         if let piece = floatingPiece {
             let celID = piece.kind == .move ? shownCelID : activeCelID
             let stillTargeted = piece.targetLayerID == activeLayerID && piece.targetCelID == celID
@@ -962,7 +964,7 @@ extension CanvasManager {
                 }
             } else {
                 let part = float.parts[0]
-                if !(part.layerID == activeLayerID && part.celID == shownCelID) {
+                if leaves(layerID: part.layerID, celID: part.celID) {
                     commitVectorFloatIfNeeded()
                 } else if let accepted = part.displayed, let incoming,
                           (accepted.frame != incoming.frame
@@ -972,6 +974,11 @@ extension CanvasManager {
                     if !moveBoxIsTouched { retargetVectorFloat(to: incoming) }
                 }
             }
+        }
+        // Puppet on a live in-between is that Puppet without the box, on the same rule: its bend lands on the
+        // drawing it was made on, through the same door.
+        if let drawing = puppet?.work.drawing, leaves(layerID: drawing.layerID, celID: drawing.identity.celID) {
+            commitVectorFloatIfNeeded()
         }
         let selectionCelID: UUID?
         if selection?.objects != nil || selectionEdit != nil {
