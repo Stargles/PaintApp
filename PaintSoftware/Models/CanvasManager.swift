@@ -4416,6 +4416,9 @@ final class CanvasManager: ObservableObject {
     /// **How long every fill render waits before it runs** — zero on every ordinary launch, set only
     /// by `UITestSeeds.applyFillDelayIfRequested` (`-uiTestSlowFillMillis`, simulator only).
     nonisolated(unsafe) static var fillRenderDelay: TimeInterval = 0
+    /// **How long every Puppet lane step waits before it solves** — zero on every ordinary launch, set only
+    /// by `UITestSeeds.applyPuppetDelayIfRequested` (`-uiTestSlowPuppetMillis`, simulator only).
+    nonisolated(unsafe) static var puppetStepDelay: TimeInterval = 0
 
     /// Records the artist's own answer for whether a layer bounds the fill (§6.6) — written by the
     /// row's drop button, which is the only control that sets it.

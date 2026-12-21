@@ -126,6 +126,8 @@ nonisolated enum ProjectPackageLayout {
     enum AddressError: Error {
         case invalidPath(String)
         case unsupportedEntry(URL)
+        /// The entry could not be looked at — permission, I/O — which says nothing about what it is.
+        case unreadable(URL, Error)
     }
 
     /// POSIX components are literal names, never URL-decoded or silently standardized.
@@ -143,12 +145,12 @@ nonisolated enum ProjectPackageLayout {
         let parts = try components(of: relative)
         func entry(at url: URL) throws -> ProjectFileTree.Entry? {
             do { return try ProjectFileTree.entry(at: url) }
+            catch ProjectFileTree.ReadError.unsupportedEntry { throw AddressError.unsupportedEntry(url) }
             catch {
-                let error = error as NSError
-                if (error.domain == NSCocoaErrorDomain &&
-                    (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError)) ||
-                    (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT)) { return nil }
-                throw AddressError.unsupportedEntry(url)
+                let code = (error as NSError).code, domain = (error as NSError).domain
+                if (domain == NSCocoaErrorDomain && (code == NSFileNoSuchFileError || code == NSFileReadNoSuchFileError)) ||
+                    (domain == NSPOSIXErrorDomain && code == Int(ENOENT)) { return nil }
+                throw AddressError.unreadable(url, error)
             }
         }
         guard try entry(at: package) == .directory else { throw AddressError.unsupportedEntry(package) }

@@ -143,7 +143,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         damaged.removeValue(forKey: "correction")
         let data = try JSONSerialization.data(withJSONObject: damaged)
         try data.write(to: sidecar, options: .atomic)
-        try ProjectRecipeMetadata.upgradeRecipes(in: live)
+        try ProjectRecipeMetadata.upgradeRecipes(in: live) {}
         XCTAssertEqual(try Data(contentsOf: sidecar), data)
         XCTAssertFalse(ProjectBackupManager.validateProject(at: live))
         XCTAssertNil(ProjectStore.load(from: live))
