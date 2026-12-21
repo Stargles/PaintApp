@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 PM_ASK = re.compile(r"\b(purge|delete|erase|clean ?up|housekeep|disk|cache|simulator|archive|merge|rebase|branch|worker|"
                     r"session|lock|hook|worktree|deriveddata|build folder|restart|retry|rerun|re-run)", re.I)
 LOG = os.path.expanduser("~/PaintWork/.state/usage-log.tsv")
-TARGET = 97.0                 # owner, Dec 9 evening: 95 % a window is no longer a target; never HIT 100 % (3 pts margin)
+TARGET = 99.0                 # owner, Dec 21: land on 99 % just as the 5-h window resets; the limit is shared with his other sessions
 FRESH_LIMIT = 200_000         # over this and cold: a fresh worker from branch + NOTES, never a resume
 PROJ = os.path.expanduser("~/.claude/projects/-Users-juliapark-Desktop-Kevin-P-PaintSoftware")
 APP = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
