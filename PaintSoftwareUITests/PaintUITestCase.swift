@@ -991,11 +991,14 @@ class PaintUITestCase: XCTestCase {
         }
         let last = slider.normalizedSliderPosition
         if abs(last - position) <= tolerance { return }
-        // A short slider (the layer rows' 90 pt opacity) answers no correction smaller than about 10 pt
-        // and answers a longer one by less than the finger travelled, so the thumb above is never walked
-        // to a position in between. A drag that starts from the same place does answer the same way
-        // each time, though, so the travel is searched for from there instead (MEASURED on the iPad 9:
-        // 27 pt reads 0.33 three times in a row, 40 pt reads 0.46).
+        // The system slider ignores the first part of every drag (about 12 pt slow, up to about 40 pt
+        // fast, and an 8 pt drag not at all) and then moves the thumb by the finger's travel over the
+        // slider's whole width, not over the thumb's shorter travel (MEASURED Dec 21, iPad 9 simulator,
+        // iOS 26.5: the 402 pt Timing slider and the 268 pt Fill Gap Closing slider alike, so not the
+        // app's work). A correction smaller than that dead zone never lands, so the thumb above is never
+        // walked to a position in between. A drag that starts from the same place does answer the same
+        // way each time, though, so the travel is searched for from there instead (MEASURED on the iPad
+        // 9: the 90 pt opacity slider reads 0.33 for 27 pt three times in a row, 0.46 for 40 pt).
         if frame.width > frame.height, position > 0, position < 1 {
             let reachedFromTheStart = slideFromTheStart(slider, to: position, tolerance: tolerance, thumbInset: thumbInset)
             if abs(reachedFromTheStart - position) <= tolerance { return }
@@ -1028,7 +1031,9 @@ class PaintUITestCase: XCTestCase {
         let longest = frame.width - thumbCentreAtStart
         func quantised(_ travel: CGFloat) -> CGFloat { (min(max(travel, 14), longest) * 2).rounded() / 2 }
         var tried: [(travel: CGFloat, value: CGFloat)] = []
-        var travel = quantised(40 + (position - 0.46) / 0.0099)
+        // Past the dead zone the thumb moves about one slider width per slider width of finger.
+        let perPoint = 1 / frame.width
+        var travel = quantised(position * frame.width)
         var value: CGFloat = 0
         // 24 probes, not 10: one 2x pixel of travel (0.5 pt) moves the 90 pt opacity slider by about 0.008, so a
         // ±0.005 window holds at most one travel and the search can need a walk of several half points to it (Dec 9,
@@ -1053,7 +1058,7 @@ class PaintUITestCase: XCTestCase {
                 // Below the dead zone nothing is read, so there is no slope to follow: widen the travel.
                 next = travel + 8
             } else {
-                next = travel + (position - value) / 0.0099
+                next = travel + (position - value) / perPoint
             }
             next = quantised(next)
             // Never re-send a travel already probed: step half a point toward the target instead.
