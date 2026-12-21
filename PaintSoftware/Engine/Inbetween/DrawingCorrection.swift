@@ -32,7 +32,7 @@ nonisolated struct DrawingCorrection: Codable {
         }
 
         /// Ordered by distance along the **source** stroke, so different pen spacing and a reversed
-        /// redraw work. The endpoints of fills and the dab walk of a split stroke keep their order.
+        /// redraw work. The endpoints of fills keep their order.
         static func fractions(_ source: VectorElement, count: Int) -> [Float] {
             if let stroke = source.stroke, stroke.samples.count == count {
                 let arc = Inbetween.cumulativeArc(stroke.samples.positions)
@@ -73,7 +73,7 @@ nonisolated struct DrawingCorrection: Codable {
 
         func moved(_ element: VectorElement, source: VectorElement, reversed: Bool) -> VectorElement {
             let n = Self.points(element).count
-            guard n > 0, n == count || (!shape.isEmpty && element.stroke?.lattice == nil) else { return element }
+            guard n > 0, n == count || !shape.isEmpty else { return element }
             let fractions = Self.fractions(source, count: n)
             var offsets: [CGPoint] = []
             offsets.reserveCapacity(n)
@@ -98,19 +98,21 @@ nonisolated struct DrawingCorrection: Codable {
             }
         }
 
+        /// A piece of a cut stroke draws its parent's walk (`DabLattice`) only where it lies as drawn.
+        /// Moved, it draws its own samples, as the engine draws it at every in-between
+        /// (`InbetweenSpan.placedInk`), so a line is the same points at every Timing.
         static func mapping(_ element: VectorElement, _ map: ([CGPoint]) -> [CGPoint]) -> VectorElement {
             switch element {
-            case .stroke(let s): return .stroke(VectorGeometryMap.stroke(s, by: map))
+            case .stroke(var s):
+                s.lattice = nil
+                return .stroke(VectorGeometryMap.stroke(s, by: map))
             case .fill(let f): return .fill(VectorGeometryMap.fill(f, by: map))
             default: return element
             }
         }
 
         static func points(_ element: VectorElement) -> [CGPoint] {
-            if let s = element.stroke {
-                guard let lattice = s.lattice else { return s.samples.positions }
-                return s.samples.positions + lattice.samples.positions
-            }
+            if let s = element.stroke { return s.samples.positions }
             var positions: [CGPoint] = []
             _ = mapping(element) { positions += $0; return $0 }
             return positions

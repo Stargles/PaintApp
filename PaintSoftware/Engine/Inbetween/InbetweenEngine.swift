@@ -26,6 +26,8 @@ extension Inbetween {
         let pairPiece: [Int]
         let rigid: RigidInk
         let rideA: [Ride], rideC: [Ride]
+        /// Each stroke drawn identically in both keys, with its copy (`Ride.held`).
+        let held: [(a: Int, c: Int)]
         let guides: [GuideAttachment]
         var handover: Handover
         /// Each piece's sheet and its interpolation, only when nothing matched (`Ride.free`).
@@ -44,7 +46,9 @@ extension Inbetween {
             let m = Self.samplesPerPair
             let (h, fa, fc) = Footprint.cell(for: a.map(\.points), c.map(\.points))
             cell = h
-            let held = StrokeCarrier.heldStrokes(a, c)
+            let pairsHeld = StrokeCarrier.heldStrokes(a, c)
+            held = pairsHeld
+            let heldA = Set(pairsHeld.map(\.a)), heldC = Set(pairsHeld.map(\.c))
             try checkpoint()
             (linesA, lineOfStrokeA) = InkLines.build(a, cell: h)
             try checkpoint()
@@ -69,16 +73,16 @@ extension Inbetween {
                 let gc = Grid(solver.c, cell: h * 4)
                 let cp = c.map { pp[(gc.nearest(Inbetween.centroid($0.points))?.index ?? 0) / m] }
                 try checkpoint()
-                let ma = fit.forward.midpoints(a, source: fa, target: fc, held: held.a)
+                let ma = fit.forward.midpoints(a, source: fa, target: fc, held: heldA)
                 try checkpoint()
-                let mc = fit.backward.midpoints(c, source: fc, target: fa, held: held.c)
+                let mc = fit.backward.midpoints(c, source: fc, target: fa, held: heldC)
                 try checkpoint()
                 let pa = Footprint(ma, cell: h), pc = Footprint(mc, cell: h)
                 rideA = fit.forward.rides(a, midpoints: ma, opposite: mc, source: pa, target: pc, destination: fc,
-                                          held: held.a, bounds: b, pieces: ga)
+                                          held: heldA, bounds: b, pieces: ga)
                 try checkpoint()
                 rideC = fit.backward.rides(c, midpoints: mc, opposite: ma, source: pc, target: pa, destination: fa,
-                                           held: held.c, bounds: b, pieces: cp)
+                                           held: heldC, bounds: b, pieces: cp)
                 let pieceOfSample = solver.a.indices.map { pp[$0 / m] }
                 self.guides = guides.compactMap { GuideAttachment($0, samplesA: solver.a, samplesC: solver.c, pieceOfSample: pieceOfSample) }
                 return
@@ -151,8 +155,8 @@ extension Inbetween {
                 } ?? 0
                 return .free(piece: piece, embedding: fm[piece].sheet.fitted.embedInCurrent(s.points))
             }
-            rideA = a.indices.map { ride(a[$0], $0, carryA[$0], isHeld: held.a.contains($0), inA: true) }
-            rideC = c.indices.map { ride(c[$0], $0, carryC[$0], isHeld: held.c.contains($0), inA: false) }
+            rideA = a.indices.map { ride(a[$0], $0, carryA[$0], isHeld: heldA.contains($0), inA: true) }
+            rideC = c.indices.map { ride(c[$0], $0, carryC[$0], isHeld: heldC.contains($0), inA: false) }
 
             let pairPiece = self.pairPiece, (sa, sc) = (rigid.a, rigid.c)
             let pieceOfSample = sa.indices.map { pairPiece[$0 / m] }
@@ -173,6 +177,28 @@ extension Inbetween {
                 let ink = linesA.indices.filter { pieces.pieceOfLine[$0] == pi }.flatMap { linesA[$0].curve }
                 return PieceSheet(ink: ink, src: src, dst: dst, fallback: aligned[pi])
             }
+        }
+
+        /// **Strokes that are one object in both keys**, each A index with its C index: held ink, and a
+        /// line drawn as one stroke in each key and matched to nothing else. Each A and C index appears
+        /// at most once. The in-between draws each such pair in one place (`InbetweenSpan.drawOrder`).
+        func counterparts() -> [(a: Int, c: Int)] {
+            var result = held
+            var usedA = Set(held.map(\.a)), usedC = Set(held.map(\.c))
+            var partnersA = [Int: Set<Int>](), partnersC = [Int: Set<Int>]()
+            for p in pairs {
+                partnersA[p.a, default: []].insert(p.c)
+                partnersC[p.c, default: []].insert(p.a)
+            }
+            for (la, cs) in partnersA.sorted(by: { $0.key < $1.key }) {
+                guard cs.count == 1, let lc = cs.first, partnersC[lc] == [la],
+                      linesA[la].members.count == 1, linesC[lc].members.count == 1 else { continue }
+                let i = linesA[la].members[0], j = linesC[lc].members[0]
+                guard !usedA.contains(i), !usedC.contains(j) else { continue }
+                usedA.insert(i); usedC.insert(j)
+                result.append((i, j))
+            }
+            return result
         }
 
         // MARK: - Evaluation
