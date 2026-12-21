@@ -32,7 +32,8 @@ pasted into InbetweenSeamLogicTests only for the red/green runs, never committed
   ruling. testReproENG4… in InbetweenWarpLogicTests is a repro only; remove before green.
 
 ## Dead ends
-none yet
+- First ENG-1 fixture passed on the old product: the engine orders an eraser along its line regardless of pen
+  direction, so the nick must sit at each end of the eraser in turn (now covered).
 
 ## Open
 - Owner scenes are one colour, no erasers/fills: order should not change pixels (source-over same colour
@@ -42,5 +43,6 @@ none yet
 - xcodebuild needs sandbox off. Build outside ~/Desktop (worktree is in ~/PaintWork).
 
 ## Next step
-Mutation build (drawOrder keeps no places; DrawingCorrection.points includes lattice) on the 4 new tests, then
-bash ~/PaintWork/dec21-draworder/bench.sh run (timed alone), then report.
+Done; reported. Mutations (drawOrder keeps no places; DrawingCorrection.points includes lattice) turned all
+4 new tests red (mut.log). Release InbetweenScrubBench before/after interleaved twice, timed alone: no change
+beyond noise (bench.out, bench-owner.txt). ENG-4 open: needs a ruling (see report). Delete this file before merge.
