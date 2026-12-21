@@ -416,10 +416,14 @@ Timing. Replacing either drawing discards them. The active Puppet tool also reme
 its affected lines were distinctive for the duration of the bend.
 
 Current recipes require geometry version 2 and a valid correction. The temporary launch repair
-upgrades version 1 sidecars in Projects, Backups and Trash before recovery. Choosing a different
-Files folder checks it before adoption. Remove the repair after the owner confirms the upgrade.
-`InbetweenWarpLogicTests` and `InbetweenWarpUITests` exercise the saved result, redo, handover,
-guide, redraw, cold reopen and Convert to Drawing.
+upgrades version 1 sidecars in Projects, Backups and Trash before recovery. A live project is
+copied into Backups before it changes, once per build. One package it cannot read or copy is left
+as it was and tried again next launch; the others are converted, and recovery waits. Links are
+never followed. Choosing a different Files folder checks it before adoption. Remove the repair
+after the owner confirms the upgrade. `InbetweenWarpLogicTests`, `DrawingCorrectionUpgradeLogicTests`
+and `InbetweenWarpUITests` exercise the saved result, redo, handover, guide, redraw, cold reopen,
+the repair and Convert to Drawing. Puppet on an in-between is put down when the artist leaves its
+drawing, and a save waits for Done's settled bend (`InbetweenPuppetDoorsUITests`).
 
 ### 4.4 How scrub stays near real time (SCHEDULER.md)
 
