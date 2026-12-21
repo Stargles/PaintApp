@@ -91,6 +91,24 @@ final class PerfBaselineTests: XCTestCase {
         return (elapsed, peak.value)
     }
 
+    /// **Each path's median time over rounds in which the paths take turns** — for an assertion that compares
+    /// paths with one another. Timed back to back as blocks, the paths sat in different machine states, and one
+    /// stall inside one block was read as that path's cost. Taking turns puts them in the same states, and the
+    /// median of nine drops a stall that hits fewer than five rounds of one path, while a cost every call pays
+    /// moves the median. `prepare` runs untimed at the start of each round, for state a round has to start from.
+    private func interleavedMedianSeconds(rounds: Int = 9, prepare: () -> Void = {}, _ paths: [() -> Void]) -> [Double] {
+        var times = Array(repeating: [Double](), count: paths.count)
+        for _ in 0..<rounds {
+            prepare()
+            for (index, path) in paths.enumerated() {
+                let start = CFAbsoluteTimeGetCurrent()
+                path()
+                times[index].append(CFAbsoluteTimeGetCurrent() - start)
+            }
+        }
+        return times.map { $0.sorted()[$0.count / 2] }
+    }
+
     /// Minimal lock-guarded box — the sampler thread and the test thread both touch these.
     private final class Atomic<Value> {
         private let lock = NSLock()
@@ -279,8 +297,8 @@ final class PerfBaselineTests: XCTestCase {
 
         stamp(sparse, into: manager)   // warm-up
 
-        let sparseTime = measuringPeakMemory { stamp(sparse, into: manager) }.seconds
-        let denseTime = measuringPeakMemory { stamp(dense, into: manager) }.seconds
+        let medians = interleavedMedianSeconds([{ stamp(sparse, into: manager) }, { stamp(dense, into: manager) }])
+        let sparseTime = medians[0], denseTime = medians[1]
         let ratio = denseTime / max(sparseTime, 0.000_001)
 
         report("same path, 250 vs 1000 samples", [
@@ -1842,9 +1860,12 @@ final class PerfBaselineTests: XCTestCase {
         // write `.coreGraphics` back.
         Compositor.backend = Compositor.defaultBackend
 
-        func rebuild(at resolution: RenderResolution) -> Double {
+        func rebuild(at resolution: RenderResolution) -> () -> Void {
             manager.renderResolution = resolution
-            guard let requests = manager.makeSandwichRecipe(atFrame: 0, activeLayerIndex: 3)?.resolve() else { return 0 }
+            guard let requests = manager.makeSandwichRecipe(atFrame: 0, activeLayerIndex: 3)?.resolve() else {
+                XCTFail("\(resolution): the six layers must cut into a sandwich")
+                return {}
+            }
             func once() {
                 autoreleasepool {
                     _ = Compositor.composite(requests.full)
@@ -1853,12 +1874,11 @@ final class PerfBaselineTests: XCTestCase {
                 }
             }
             once()  // warm: each resolution is its own set of cache keys, by pixel dimensions
-            return measuringPeakMemory { once() }.seconds
+            return once
         }
 
-        let full = rebuild(at: .full)
-        let threeQuarter = rebuild(at: .threeQuarter)
-        let half = rebuild(at: .half)
+        let medians = interleavedMedianSeconds([rebuild(at: .full), rebuild(at: .threeQuarter), rebuild(at: .half)])
+        let full = medians[0], threeQuarter = medians[1], half = medians[2]
         Compositor.backend = Compositor.defaultBackend
 
         report("render resolution, 6 layers at 2048x2048 (3 composites)", [
@@ -2320,8 +2340,8 @@ final class PerfBaselineTests: XCTestCase {
                     }
                 }
             }
-            // Verbatim `StrokeCanvasView.refreshDisplay`'s `.overlay` branch as it stands now: the
-            // scratch rendered once into `scratchView`, and a base read that the identity check in
+            // A copy of the work `StrokeCanvasView.refreshDisplay`'s `.overlay` branch does per touch-move:
+            // the scratch rendered once into `scratchView`, and a base read that the identity check in
             // `refreshDisplay` turns into a memo hit for every touch-move of a stroke (an `.overlay`
             // gesture does not touch the canvas until lift, so `render` returns the same
             // object each time and the assignment never happens). Core Animation composites the two
@@ -2336,24 +2356,14 @@ final class PerfBaselineTests: XCTestCase {
             }
             // Discard the first of each: one-time faulting, not a dab.
             rasterFrame(); compositedFrame(); layeredFrame()
-            // **The three paths take turns, and each reports its median frame.** They are compared with one
-            // another, so they have to share a machine state: as three blocks of five averaged, one ~45 ms
-            // stall inside the layered block read as 2.26x the raster path (Dec 19) while the same build
-            // measured 0.98-1.16x five times over. A stall now costs one frame of one path. A second
-            // canvas-sized operation costs every layered frame, so the median still carries it.
-            func seconds(_ frame: () -> Void) -> Double {
-                let start = CFAbsoluteTimeGetCurrent()
-                frame()
-                return CFAbsoluteTimeGetCurrent() - start
-            }
-            var times: (raster: [Double], composited: [Double], layered: [Double]) = ([], [], [])
-            for _ in 0..<9 {
-                times.raster.append(seconds(rasterFrame))
-                times.composited.append(seconds(compositedFrame))
-                times.layered.append(seconds(layeredFrame))
-            }
-            func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
-            return (median(times.raster), median(times.composited), median(times.layered))
+            // **The three paths take turns, and each reports its median frame.** MEASURED (Dec 19, Debug,
+            // simulator): as three blocks of five averaged, the fast tier read layered 16.7 ms against raster
+            // 7.4 ms at 4096², 2.26x, while five isolated runs of the same build read 0.98-1.16x. The log holds
+            // only those block means, so what slowed the layered block is INFERRED: about 45 ms over its five
+            // frames, as one stall or as several slow frames. Taking turns, a slowdown lasting a few rounds
+            // reaches all three paths alike, and the median ignores one that reaches fewer than five of nine.
+            let medians = interleavedMedianSeconds([rasterFrame, compositedFrame, layeredFrame])
+            return (medians[0], medians[1], medians[2])
         }
 
         let small = costs(at: Self.canvasSize)
@@ -5159,27 +5169,27 @@ final class PerfBaselineTests: XCTestCase {
         _ = canvas.render()
         _ = manager.makeSandwichRecipe(atFrame: 0, activeLayerIndex: vectorIndex)?.resolve()
 
-        // Pen-up. One stroke commits into the display list, which drops the cel's memoized render and
-        // moves its `LayerContentVersion` — so this cel is cold and the other five are warm, which is
-        // exactly the memo state a real lift produces and is why this is not measured from cold.
-        canvas.addStroke(stroke(40))
-
-        let committedRender = measuringPeakMemory { _ = canvas.render() }
+        // Pen-up, once a round. One stroke commits into the display list, which drops the cel's memoized
+        // render and moves its `LayerContentVersion` — so this cel is cold and the other five are warm,
+        // which is exactly the memo state a real lift produces and is why this is not measured from cold.
+        var strokes = 40
         var recipe: SandwichRecipe?
-        let mint = measuringPeakMemory {
-            recipe = manager.makeSandwichRecipe(atFrame: 0, activeLayerIndex: vectorIndex)
-        }
+        let medians = interleavedMedianSeconds(prepare: { canvas.addStroke(stroke(strokes)); strokes += 1 }, [
+            { _ = canvas.render() },
+            { recipe = manager.makeSandwichRecipe(atFrame: 0, activeLayerIndex: vectorIndex) },
+            { _ = recipe?.resolve() },
+        ])
         guard let recipe else { return XCTFail("Six leaves must cut at the vector layer") }
-        let resolve = measuringPeakMemory { _ = recipe.resolve() }
+        let committedRender = medians[0], mint = medians[1], resolve = medians[2]
 
-        let before = committedRender.seconds + mint.seconds + resolve.seconds
+        let before = committedRender + mint + resolve
         report("pen-up main-thread cost, 6 layers at 2048x1024 (CoreGraphics, simulator/Debug)", [
-            ("committedRender", milliseconds(committedRender.seconds)),
-            ("mint", milliseconds(mint.seconds)),
-            ("resolve", milliseconds(resolve.seconds)),
+            ("committedRender", milliseconds(committedRender)),
+            ("mint", milliseconds(mint)),
+            ("resolve", milliseconds(resolve)),
             ("mainThreadBefore", milliseconds(before)),
-            ("mainThreadAfter", milliseconds(mint.seconds)),
-            ("removedShare", String(format: "%.3f", before > 0 ? 1 - mint.seconds / before : 0)),
+            ("mainThreadAfter", milliseconds(mint)),
+            ("removedShare", String(format: "%.3f", before > 0 ? 1 - mint / before : 0)),
             ("leaves", "\(recipe.leaves.count)"),
             ("compositeSize", "\(recipe.canvasSize)"),
         ])
@@ -5187,7 +5197,7 @@ final class PerfBaselineTests: XCTestCase {
         // **Structure, not timing** — this file's house rule. What is asserted is that the two terms
         // that left the main thread are the large ones and the one that stayed is not, which is a
         // claim about the design; the milliseconds are the machine's business.
-        XCTAssertLessThan(mint.seconds, before / 2,
+        XCTAssertLessThan(mint, before / 2,
                           "Minting is O(layers) with no pixel in it, so it cannot be half of what pen-up used to cost — if it is, something canvas-sized has crept back into `leafSnapshots`")
         XCTAssertEqual(recipe.leaves.count, manager.layers.count)
         XCTAssertEqual(recipe.canvasSize, Self.ownersCanvasSize,
