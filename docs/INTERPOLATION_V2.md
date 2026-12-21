@@ -396,7 +396,9 @@ ends of Timing, the lane places the hidden partner under the pen while retaining
 key drawing. Reproject applies to the drawing’s own ink. Local marks are addressed separately.
 
 `DrawingCorrection` records only the lines that moved. Each carries its source and stroke or fill
-identifier, plus offsets along it. A translation needs one offset. Extra points are kept where a
+identifier, plus offsets along it, one per pen sample. A piece left by an eraser cut or a lasso
+cut is addressed by its own samples, and once bent draws them rather than its parent's dab walk, as
+the engine draws a piece it moves, so the bend holds at every Timing. A translation needs one offset. Extra points are kept where a
 straight interpolation would err by over 1/32 canvas point in either direction. Another bend replaces
 the affected line’s total offset. The renderer places the line at the current Timing and along any
 Path before applying the offsets. The document stores no rig, brush trail or extra frame image.
@@ -653,6 +655,19 @@ at the union of their arc-length samples. The nearer drawing supplies the direct
 Each original interval contributes its share of elapsed pen time. The key drawings
 themselves remain exact. Stamps, textures, a change of pen, multiple strokes on a line
 and partial matches retain the texture wipe.
+
+**Drawing order.** An in-between draws both key drawings' elements in one order that keeps each
+key's own (`InbetweenSpan.drawOrder`, worked out once by Generate). Whatever is one object in both
+keys has one place in it: a stroke or eraser stroke drawn identically in both (R7), a fill drawn
+identically in both, and a line drawn as one stroke in each key and matched only to its partner,
+whether it hands over whole or by the wipe. So a line stays under both keys' eraser strokes drawn
+after it and over both keys' colour drawn before it on every frame, whichever key's trace is showing.
+Between two such places key A's other ink comes first and key C's after. Where the keys put two
+objects in opposite orders, the largest set that agrees keeps one place each and the rest are drawn
+where each key has them, so they change places at the handover. Until Dec 21 the list was all of
+key A's elements and then all of key C's: a line handed over at 50 % jumped above key A's erasers
+(erased ink came back), key C's colour covered an outline until 50 % and an unchanged eraser stopped
+erasing a line that moved.
 
 MEASURED on the bending arm at 1024², over Timing positions 41–59%, the display list
 for the five strokes went from 526 separate runs to 95, one per stroke per position.

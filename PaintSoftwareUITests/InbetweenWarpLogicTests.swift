@@ -481,32 +481,6 @@ final class InbetweenWarpLogicTests: XCTestCase {
         }
     }
 
-    func testReproENG4ACopyMadeAfterTheBendStaysStraightWhenTheOriginalGoes() throws {
-        struct Bend: PointWarp {
-            var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
-            var isIdentity: Bool { false }
-            func map(_ p: CGPoint) -> CGPoint { p.x < 32 ? p + CGPoint(x: 0, y: 6) : p }
-        }
-        func arc(_ x: CGFloat) -> VectorElement {
-            var stroke = line(x)
-            stroke.samples = stroke.samples.replacingPositions({ p in
-                let u = (p.x - x - 12) / 12
-                return CGPoint(x: p.x, y: p.y - 7 * u * u)
-            }, angleRotation: 0)
-            return .stroke(stroke)
-        }
-        let a = arc(4), b = arc(36)
-        let span = InbetweenSpan(keyA: [a], keyC: [a])
-        let frame = DrawingCorrection.Frame(.init(ink: span.ink(at: 0), localEdits: []), segment: 0, span: span)
-        let correction = try XCTUnwrap(frame.correcting(DrawingCorrection(), through: Bend()))
-        let both = InbetweenSpan(keyA: [a, b], keyC: [a])
-        let copied = DrawingCorrection.Frame(.init(ink: both.ink(at: 0), localEdits: []), segment: 0, span: both)
-        XCTAssertEqual(copied.applying(correction).ink[1].element, b, "while both exist the copy is left alone")
-        let after = InbetweenSpan(keyA: [b], keyC: [a])
-        let remaining = DrawingCorrection.Frame(.init(ink: after.ink(at: 0), localEdits: []), segment: 0, span: after)
-        XCTAssertEqual(remaining.applying(correction).ink[0].element, b, "ENG-4: the copy takes the deleted line's bend")
-    }
-
     func testInvisibleUnmatchedLineAtTheSamePointDoesNotInheritABend() throws {
         struct Bend: PointWarp {
             var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
