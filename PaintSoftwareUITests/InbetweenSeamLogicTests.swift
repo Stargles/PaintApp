@@ -237,6 +237,141 @@ final class InbetweenSeamLogicTests: XCTestCase {
         }
     }
 
+    // MARK: - One drawing order through the whole span
+
+    /// The in-between's picture at `t`, drawn by the app's own path, and the evaluation it came from.
+    private func picture(_ a: [VectorElement], _ c: [VectorElement], at t: CGFloat,
+                         span: InbetweenSpan) throws -> (evaluation: InterpolationEvaluator.Evaluation, bytes: [UInt8]) {
+        let refA = CelRef(layerID: UUID(), celID: UUID()), refC = CelRef(layerID: UUID(), celID: UUID())
+        let evaluation = try XCTUnwrap(InterpolationEvaluator.evaluate(recipe: recipe(refA, refC, t: t), at: t,
+            content: { $0 == refA ? a : ($0 == refC ? c : []) }, spans: [span]))
+        let image = try XCTUnwrap(InterpolationEvaluator.composite(evaluation, size: Self.paper))
+        return (evaluation, try XCTUnwrap(image.cgImage.flatMap(CanvasFixture.rgbaBytes)))
+    }
+
+    private static let paper = CGSize(width: 320, height: 240)
+
+    /// The premultiplied red and the alpha at `p`: the strongest alpha in the 3 × 3 pixels around it,
+    /// and the red of that pixel.
+    private func pixel(_ bytes: [UInt8], _ p: CGPoint) -> (red: Int, alpha: Int) {
+        var best = (red: 0, alpha: -1)
+        for dy in -1...1 {
+            for dx in -1...1 {
+                let x = Int(p.x.rounded()) + dx, y = Int(p.y.rounded()) + dy
+                let i = (y * Int(Self.paper.width) + x) * 4
+                if Int(bytes[i + 3]) > best.alpha { best = (Int(bytes[i]), Int(bytes[i + 3])) }
+            }
+        }
+        return best
+    }
+
+    /// Where two placed strokes come closest: the crossing of a line and the eraser across it.
+    private func crossing(_ first: VectorElement, _ second: VectorElement) throws -> CGPoint {
+        let p = try XCTUnwrap(first.stroke).samples.positions, q = try XCTUnwrap(second.stroke).samples.positions
+        var best = (d: CGFloat.infinity, at: CGPoint.zero)
+        for a in p { for b in q where Inbetween.dist(a, b) < best.d { best = (Inbetween.dist(a, b), (a + b) * 0.5) } }
+        return best.at
+    }
+
+    private func pen(_ points: [CGPoint], size: CGFloat = 6, composite: StrokeComposite = .paint) -> VectorElement {
+        .stroke(VectorStroke(brush: Self.brush, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: size,
+                             opacity: 1, samples: StrokeSamples(points.map { VectorSample(point: $0) }, channels: .pressureOnly),
+                             composite: composite))
+    }
+
+    private func straight(_ from: CGPoint, _ to: CGPoint, _ count: Int = 81) -> [CGPoint] {
+        (0..<count).map { from + (to - from) * (CGFloat($0) / CGFloat(count - 1)) }
+    }
+
+    /// Both key drawings hold one plain line and a wide eraser stroke that nicks it near the line's end
+    /// and near the eraser's own end, without cutting it in two (a soft or partial pass). The whole
+    /// drawing moves. Wherever the eraser is drawn in a key, the nick stays open on every frame: the
+    /// line keeps one place under both drawings' eraser through the handover, in either direction and
+    /// whichever way the eraser was drawn.
+    func testAnEraserKeepsItsNickOpenThroughTheHandover() throws {
+        for downward in [true, false] {
+            var nick = straight(CGPoint(x: 210, y: 20), CGPoint(x: 210, y: 110))
+            if !downward { nick.reverse() }
+            let a = [pen(straight(CGPoint(x: 20, y: 100), CGPoint(x: 220, y: 100))), pen(nick, size: 16, composite: .erase)]
+            let c = [pen(straight(CGPoint(x: 80, y: 130), CGPoint(x: 280, y: 130))),
+                     pen(nick.map { $0 + CGPoint(x: 60, y: 30) }, size: 16, composite: .erase)]
+            for (first, last) in [(a, c), (c, a)] {
+                let span = InbetweenSpan(keyA: first, keyC: last)
+                for step in 0...100 {
+                    let t = CGFloat(step) / 100
+                    let (evaluation, bytes) = try picture(first, last, at: t, span: span)
+                    let ink = evaluation.ink, k = step == 100 ? first.count : 0
+                    let at = try crossing(ink[k].element, ink[k + 1].element)
+                    let line = ink[k].element.stroke!.samples.positions[20]
+                    XCTAssertGreaterThan(pixel(bytes, line).alpha, 200, "the line is drawn at \(step)%")
+                    let left = pixel(bytes, at).alpha
+                    if left > 80 {
+                        return XCTFail("\(downward ? "down" : "up")ward eraser, \(first == a ? "forward" : "backward"): "
+                                       + "the nick is filled in at \(step)% (alpha \(left))")
+                    }
+                }
+            }
+        }
+    }
+
+    /// An eraser stroke left untouched while the line under it moved is held: one stroke in both keys.
+    /// It erases the moved line on every frame, not only at the second key drawing.
+    func testAnUnchangedEraserStillErasesTheLineThatMoved() throws {
+        let eraser = pen(straight(CGPoint(x: 140, y: 40), CGPoint(x: 140, y: 160)), size: 16, composite: .erase)
+        let a = [pen(straight(CGPoint(x: 40, y: 100), CGPoint(x: 240, y: 100))), eraser]
+        let c = [pen(straight(CGPoint(x: 40, y: 104), CGPoint(x: 240, y: 104))), eraser]
+        for (first, last) in [(a, c), (c, a)] {
+            let span = InbetweenSpan(keyA: first, keyC: last)
+            for step in 0...100 {
+                let t = CGFloat(step) / 100
+                let (evaluation, bytes) = try picture(first, last, at: t, span: span)
+                let ink = evaluation.ink, k = step == 100 ? first.count : 0
+                let y = ink[k].element.stroke!.samples.positions[50].y
+                XCTAssertGreaterThan(pixel(bytes, CGPoint(x: 60, y: y)).alpha, 200, "the line is drawn at \(step)%")
+                let left = pixel(bytes, CGPoint(x: 140, y: y)).alpha
+                if left > 80 {
+                    return XCTFail("\(first == a ? "forward" : "backward"): the erased gap is filled in at \(step)% (alpha \(left))")
+                }
+            }
+        }
+    }
+
+    /// One cel holds colour with an outline over it; the colour changed between the keys and the
+    /// outline moved. The outline stays on top of both drawings' colour through the whole span.
+    /// With the outline under the colour instead, the colour covers it on every frame alike: the
+    /// pixel on the outline changes smoothly, with no jump at the middle.
+    func testAnOutlineKeepsItsPlaceAgainstColourThroughTheHandover() throws {
+        let red = CodableColor(red: 1, green: 0, blue: 0, alpha: 1)
+        func fill(_ rect: CGRect) -> VectorElement { .fill(VectorFillElement(path: CGPath(rect: rect, transform: nil), color: red)) }
+        let fillA = fill(CGRect(x: 20, y: 60, width: 240, height: 80)), fillC = fill(CGRect(x: 14, y: 54, width: 252, height: 92))
+        let lineA = pen(straight(CGPoint(x: 40, y: 100), CGPoint(x: 240, y: 100)))
+        let lineC = pen(straight(CGPoint(x: 40, y: 104), CGPoint(x: 240, y: 104)))
+        for over in [true, false] {
+            let a = over ? [fillA, lineA] : [lineA, fillA], c = over ? [fillC, lineC] : [lineC, fillC]
+            for (first, last) in [(a, c), (c, a)] {
+                let span = InbetweenSpan(keyA: first, keyC: last)
+                let lineIndex = over ? 1 : 0
+                var previous: Int?
+                for step in 0...100 {
+                    let t = CGFloat(step) / 100
+                    let (evaluation, bytes) = try picture(first, last, at: t, span: span)
+                    let k = step == 100 ? first.count + lineIndex : lineIndex
+                    let y = evaluation.ink[k].element.stroke!.samples.positions[40].y
+                    let (r, alpha) = pixel(bytes, CGPoint(x: 140, y: y))
+                    XCTAssertGreaterThan(alpha, 200, "the outline's pixel is covered at \(step)%")
+                    let direction = first == a ? "forward" : "backward"
+                    if over, r > 60 {
+                        return XCTFail("\(direction): the colour covers the outline at \(step)% (red \(r))")
+                    }
+                    if !over, let previous, abs(r - previous) > 25 {
+                        return XCTFail("\(direction): the covered outline jumps from red \(previous) to \(r) at \(step)%")
+                    }
+                    previous = r
+                }
+            }
+        }
+    }
+
     // MARK: - The app: identity, the stand-in, Generate as a job
 
     private func manager() -> (CanvasManager, cels: [Cel], layer: Int) {

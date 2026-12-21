@@ -444,6 +444,69 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertEqual(remaining.applying(correction).ink[0].element, b, "B always existed. It was never the corrected line.")
     }
 
+    /// A stroke left by an eraser split or a lasso cut is a piece drawn from its parent's walk
+    /// (`DabLattice`). Bent with Liquify or Puppet on the in-between, it keeps the bend at Timing 0 and
+    /// 1 as an uncut stroke does; bent at an end, it keeps it through the middle.
+    func testABendOnACutStrokeHoldsAcrossTheWholeTiming() throws {
+        struct Lower: PointWarp {
+            var changedBounds: CGRect { CGRect(x: -100, y: -100, width: 400, height: 400) }
+            var isIdentity: Bool { false }
+            func map(_ p: CGPoint) -> CGPoint { p + CGPoint(x: 0, y: 6) }
+        }
+        func piece(_ dx: CGFloat) -> VectorElement {
+            let parent = (0...48).map { VectorSample(x: 20 + dx + CGFloat($0) * 2, y: 32, pressure: 1) }
+            var stroke = line(0)
+            stroke.samples = StrokeSamples(Array(parent[12...36]), channels: .pressureOnly)
+            stroke.lattice = DabLattice(samples: StrokeSamples(parent, channels: .pressureOnly),
+                                        parameters: (12...36).map { CGFloat($0) })
+            return .stroke(stroke)
+        }
+        let a = [piece(0)], c = [piece(40)]
+        let span = InbetweenSpan(keyA: a, keyC: c)
+        let size = CGSize(width: 160, height: 64)
+        func frame(_ t: CGFloat, bending: Bool) -> DrawingCorrection.Frame {
+            .init(.init(ink: span.ink(at: t), localEdits: []), segment: 0, span: span, bendingAt: bending ? t : nil)
+        }
+        for (made, read) in [(0.5, 0.0), (0.5, 1.0), (0.0, 0.3), (1.0, 0.7), (0.5, 0.5)] as [(CGFloat, CGFloat)] {
+            let correction = try XCTUnwrap(frame(made, bending: true).correcting(DrawingCorrection(), through: Lower()))
+            let drawn = frame(read, bending: false).applying(correction)
+            let image = try XCTUnwrap(InterpolationEvaluator.composite(drawn, size: size))
+            let bytes = try XCTUnwrap(image.cgImage.flatMap(CanvasFixture.rgbaBytes))
+            func alpha(_ y: Int) -> Int {
+                let x = Int((68 + 40 * read).rounded())
+                return (-1...1).map { Int(bytes[((y) * Int(size.width) + x + $0) * 4 + 3]) }.max()!
+            }
+            XCTAssertGreaterThan(alpha(38), 200, "bent at \(made), the piece is lowered at \(read)")
+            XCTAssertLessThan(alpha(31), 40, "bent at \(made), nothing is left where the piece was at \(read)")
+        }
+    }
+
+    func testReproENG4ACopyMadeAfterTheBendStaysStraightWhenTheOriginalGoes() throws {
+        struct Bend: PointWarp {
+            var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
+            var isIdentity: Bool { false }
+            func map(_ p: CGPoint) -> CGPoint { p.x < 32 ? p + CGPoint(x: 0, y: 6) : p }
+        }
+        func arc(_ x: CGFloat) -> VectorElement {
+            var stroke = line(x)
+            stroke.samples = stroke.samples.replacingPositions({ p in
+                let u = (p.x - x - 12) / 12
+                return CGPoint(x: p.x, y: p.y - 7 * u * u)
+            }, angleRotation: 0)
+            return .stroke(stroke)
+        }
+        let a = arc(4), b = arc(36)
+        let span = InbetweenSpan(keyA: [a], keyC: [a])
+        let frame = DrawingCorrection.Frame(.init(ink: span.ink(at: 0), localEdits: []), segment: 0, span: span)
+        let correction = try XCTUnwrap(frame.correcting(DrawingCorrection(), through: Bend()))
+        let both = InbetweenSpan(keyA: [a, b], keyC: [a])
+        let copied = DrawingCorrection.Frame(.init(ink: both.ink(at: 0), localEdits: []), segment: 0, span: both)
+        XCTAssertEqual(copied.applying(correction).ink[1].element, b, "while both exist the copy is left alone")
+        let after = InbetweenSpan(keyA: [b], keyC: [a])
+        let remaining = DrawingCorrection.Frame(.init(ink: after.ink(at: 0), localEdits: []), segment: 0, span: after)
+        XCTAssertEqual(remaining.applying(correction).ink[0].element, b, "ENG-4: the copy takes the deleted line's bend")
+    }
+
     func testInvisibleUnmatchedLineAtTheSamePointDoesNotInheritABend() throws {
         struct Bend: PointWarp {
             var changedBounds: CGRect { CGRect(x: 0, y: 0, width: 32, height: 64) }
