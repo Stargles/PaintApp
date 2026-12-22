@@ -46,8 +46,10 @@ ran on 242202f1: 222 passed, 7 opt-in skips, 1 red (Distort's caption). Two clon
 **Keep for the installed build and comparisons:** ~/PaintWork/ship-2a190970, dec14-flicker, release/rel.sh, and the worktrees PaintApp-dec3-s18-base,
 PaintApp-ab-base, PaintApp-dec5-hide-base, PaintApp-dec7-tools-b5e5, PaintApp-dec9-base, with tmp/dec3-order and tmp/dec7-a5.
 
-**Scripts worth reusing,** in ~/PaintWork/dec21-combined: `fast.sh Debug|Release` and `playcheck.sh` (both take TREE_DIR and file their results for the gate),
-`ui-release.sh`, `ids.py` (static against run counts).
+**Scripts worth reusing,** in ~/PaintWork/dec21-combined: `fast.sh Debug|Release`, `playcheck.sh` and `ui-release.sh` (each needs TREE_DIR=<worktree> and a
+simulator id in the file `udid`; the old simulator is deleted, so make a new iPad 9 one), `ids.py` (static against run counts), `WORKER.md` (lane rules for a brief).
+**Gate evidence:** ship-f5b39691 covers main's app code. The guard keeps ship-242202f1 until sharp zoom is rebased and ship-4e840494 until tmp/dec21-reds is
+deleted; then delete both.
 
 **On resuming:** start from main. `git fetch`, `git worktree list`, check usage and the orchestrator ledger, see that pm-watch and the sim reaper are alive, arm
 `tools/orchestrator/alert-wait.sh`. Read docs/TESTING.md before tests and docs/DEVICE.md before device work. Projects live under Files on
