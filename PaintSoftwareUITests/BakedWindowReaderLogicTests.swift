@@ -76,7 +76,10 @@ final class BakedWindowReaderLogicTests: XCTestCase {
     @discardableResult
     private func bake(_ key: FrameBakeKey) -> [UInt8] {
         let pixels = picture()
-        XCTAssertTrue(store.store(pixels: (pixels, width, height), for: key).isSuccess, "setup: the bake is written")
+        guard case .success = store.store(pixels: (pixels, width, height), for: key) else {
+            XCTFail("setup: the bake is written")
+            return pixels
+        }
         return pixels
     }
 
@@ -97,9 +100,17 @@ final class BakedWindowReaderLogicTests: XCTestCase {
     }
 
     private func bytes(of rect: PixelRect, in whole: [UInt8]) -> [UInt8] {
-        (rect.y..<rect.y + rect.height).flatMap { y in
-            whole[((y * width + rect.x) * 4)..<((y * width + rect.x + rect.width) * 4)]
+        columns(rect.x..<rect.x + rect.width, rows: rect.y..<rect.y + rect.height, of: whole, width: width)
+    }
+
+    private func columns(_ columns: Range<Int>, rows: Range<Int>, of bytes: [UInt8], width: Int) -> [UInt8] {
+        var cut: [UInt8] = []
+        cut.reserveCapacity(columns.count * rows.count * 4)
+        for row in rows {
+            let start = (row * width + columns.lowerBound) * 4
+            cut += bytes[start..<start + columns.count * 4]
         }
+        return cut
     }
 
     private func bytes(_ picture: BakedWindowPicture) throws -> [UInt8] {
@@ -279,12 +290,13 @@ final class BakedWindowReaderLogicTests: XCTestCase {
         let coarse = try surface(x: x, y: y, zoom: zoom) { $0.draw(half, canvasSize: canvas, backdrop: .gray, in: $1) }
         let drawn = try surface(x: x, y: y, zoom: zoom) { $0.draw(half, sharpened: part, canvasSize: canvas, backdrop: .gray, in: $1) }
         let edge = Int((1024 - x) * zoom), rim = 5
-        func columns(_ range: Range<Int>, _ bytes: [UInt8]) -> [UInt8] {
-            (0..<surfaceSide).flatMap { bytes[(($0 * surfaceSide + range.lowerBound) * 4)..<(($0 * surfaceSide + range.upperBound) * 4)] }
+        let held = 0..<(edge - rim), left = (edge + rim)..<surfaceSide
+        func cut(_ range: Range<Int>, _ bytes: [UInt8]) -> [UInt8] {
+            columns(range, rows: 0..<surfaceSide, of: bytes, width: surfaceSide)
         }
-        XCTAssertFalse(columns(0..<edge - rim, sharp) == columns(0..<edge - rim, coarse), "PREMISE: the two sizes draw differently")
-        XCTAssertTrue(columns(0..<edge - rim, drawn) == columns(0..<edge - rim, sharp), "sharp where the part is held")
-        XCTAssertTrue(columns(edge + rim..<surfaceSide, drawn) == columns(edge + rim..<surfaceSide, coarse), "the coarser frame elsewhere")
+        XCTAssertFalse(cut(held, sharp) == cut(held, coarse), "PREMISE: the two sizes draw differently")
+        XCTAssertTrue(cut(held, drawn) == cut(held, sharp), "sharp where the part is held")
+        XCTAssertTrue(cut(left, drawn) == cut(left, coarse), "the coarser frame elsewhere")
     }
 
     /// **A draw that shows nothing says so**, so the surface keeps its last picture.
