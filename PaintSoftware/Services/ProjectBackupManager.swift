@@ -207,6 +207,8 @@ nonisolated enum ProjectBackupManager {
         //                               artist's app-wide preferences — see `AppSettings.forgetIfRequested`)
         //   -simulateProjectCorruption  make the newest project's persisted recent colour unreadable,
         //                               so strict model decoding and backup repair can be observed.
+        //   -simulatePreviousRecipeFormat  rewrite the newest project and its versions in Backups with
+        //                               the previous build's in-between recipes.
         // These test flags mutate persistent data. A compile-time simulator guard is required even in
         // Release: `-resetGallery` previously erased the owner's saved library from a physical iPad.
         if args.contains("-resetGallery") && Self.isSimulator {
@@ -227,6 +229,9 @@ nonisolated enum ProjectBackupManager {
         }
         if args.contains("-simulateProjectCorruption") && Self.isSimulator {
             simulateNewestProjectCorruption()
+        }
+        if args.contains("-simulatePreviousRecipeFormat") && Self.isSimulator {
+            simulateNewestProjectInPreviousRecipeFormat()
         }
 
         cleanupStaleSaveDirectories()
@@ -1216,6 +1221,23 @@ nonisolated enum ProjectBackupManager {
 
     private static func parseTimestamp(_ string: String) -> Date? {
         timestampFormatter.date(from: string)
+    }
+
+    /// `-simulatePreviousRecipeFormat`: the newest project and every version of it in Backups as the
+    /// previous build wrote them, each in-between recipe at version 1 with no correction — a library
+    /// that arrives in the old format after this build has run.
+    private static func simulateNewestProjectInPreviousRecipeFormat() {
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: projectsDirectory, includingPropertiesForKeys: nil),
+              let newest = urls.filter({ $0.pathExtension == projectExtension }).max(by: { fileDate($0) < fileDate($1) }),
+              let id = manifestID(at: newest) else { return }
+        for package in [newest] + allProjectPackages(in: backupsDirectory(projectID: id)) {
+            for recipe in (try? ProjectRecipeMetadata.reader(in: package).urls) ?? [] {
+                guard var object = try? ProjectRecipeMetadata.object(at: recipe) else { continue }
+                object["geometryVersion"] = 1
+                object.removeValue(forKey: "correction")
+                try? JSONSerialization.data(withJSONObject: object).write(to: recipe, options: .atomic)
+            }
+        }
     }
 
     private static func simulateNewestProjectCorruption() {

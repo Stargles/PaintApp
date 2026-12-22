@@ -110,4 +110,36 @@ final class InbetweenPuppetDoorsUITests: PaintUITestCase {
         try assertMouth(scene, smiling: true, "the reopened scene keeps the bend Done asked for")
         attachScreenshot(XCUIScreen.main, "reopened")
     }
+
+    /// A scene the previous build wrote — its in-between recipe and every version in Backups in the old
+    /// format — met cold by this build after it has already run once: as a library copied in, synced or
+    /// left by an older build is. It is listed, not damaged, nothing goes to Recently Deleted, and it
+    /// opens with its in-between on the canvas.
+    func testSceneFromThePreviousBuildOpensWithItsInbetween() throws {
+        let scene = try openSmile()
+        let app = scene.app
+        let name = "Old " + UUID().uuidString.prefix(8)
+        let nameField = app.textFields["timeline.projectNameField"]
+        nameField.tap()
+        nameField.typeText(name + "\n")
+        try assertMouth(scene, smiling: false, "PREMISE: the generated in-between is on screen")
+        app.buttons["toolbar.galleryButton"].tap()
+        let tile = app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 60), "saved")
+
+        app.terminate(); app.launchArguments = ["-simulatePreviousRecipeFormat"]; app.launch()
+        XCTAssertTrue(tile.waitForExistence(timeout: 15), "the old scene is listed")
+        XCTAssertFalse(app.staticTexts["Damaged — tap to recover"].exists, "it is not taken for damaged")
+        attachScreenshot(XCUIScreen.main, "gallery")
+        app.buttons["gallery.recentlyDeletedButton"].tap()
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch.waitForExistence(timeout: 2),
+                       "nothing was replaced")
+        app.buttons["Done"].tap()
+        tile.tap()
+        XCTAssertTrue(scene.canvas.waitForExistence(timeout: 15), "the old scene opens")
+        app.buttons["timeline.interpolateButton"].tap()
+        XCTAssertTrue(scene.slider.waitForExistence(timeout: 5), "with its in-between")
+        try assertMouth(scene, smiling: false, "the in-between the previous build saved")
+        attachScreenshot(XCUIScreen.main, "reopened")
+    }
 }
