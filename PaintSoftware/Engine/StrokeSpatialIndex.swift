@@ -252,3 +252,55 @@ nonisolated final class StrokeSpatialIndex {
         return (x << 32) | y
     }
 }
+
+nonisolated extension StrokeSpatialIndex {
+    /// Lasso and eraser narrow each candidate with the entire line. Store one slot per
+    /// line and one reference to it per cell, even if many segments visit that cell.
+    /// The caller discards the partial table on false. No large range is ever allocated.
+    func insertLine(_ points: [CGPoint], elementIndex: Int, room: inout Int) -> Bool {
+        guard !points.isEmpty else { return true }
+        guard let slot = Int32(exactly: refs.count) else { return false }
+        refs.append(SegmentRef(elementIndex: elementIndex, sampleIndex: 0))
+        visitToken.append(0)
+        return visitSegments(points) { x0, y0, x1, y1 in
+            for y in y0...y1 {
+                for x in x0...x1 {
+                    let key = Self.key(x, y)
+                    if buckets[key]?.last == slot { continue }
+                    guard room > 0 else { return false }
+                    room -= 1
+                    buckets[key, default: []].append(slot)
+                }
+            }
+            return true
+        }
+    }
+
+    /// The same broad phase with no table. Even a near miss must give the same
+    /// candidates, since Cut tracks which part of a line a graze has touched.
+    func visitsCells(_ points: [CGPoint], near rect: CGRect) -> Bool {
+        let (left, top, right, bottom) = cellRange(of: rect)
+        return !visitSegments(points) { x0, y0, x1, y1 in
+            x1 < left || y1 < top || x0 > right || y0 > bottom
+        }
+    }
+
+    private func visitSegments(_ points: [CGPoint], _ visit: (Int, Int, Int, Int) -> Bool) -> Bool {
+        guard let first = points.first else { return true }
+        var a = first
+        for i in (points.count == 1 ? 0 : 1)..<points.count {
+            let b = points[i]
+            let (x0, y0, x1, y1) = cellRange(of: box(a, b, padding: 0))
+            if !visit(x0, y0, x1, y1) { return false }
+            a = b
+        }
+        return true
+    }
+
+    /// Include spare capacity, dictionary slots and an allowance for each array header.
+    var storageBytes: Int {
+        let slotBytes = refs.capacity * MemoryLayout<SegmentRef>.stride + visitToken.capacity * MemoryLayout<UInt32>.stride
+        let hashBytes = buckets.capacity * MemoryLayout<(Int64, [Int32])>.stride * 2
+        return buckets.values.reduce(slotBytes + hashBytes) { $0 + 32 + $1.capacity * MemoryLayout<Int32>.stride }
+    }
+}

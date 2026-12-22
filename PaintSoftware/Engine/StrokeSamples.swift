@@ -192,7 +192,7 @@ struct SampleChannelSet: OptionSet, Equatable, Hashable {
     /// `Int16`) or eight (two `Float32`), plus one per channel.
     var bytesPerSample: Int {
         (contains(.preciseCoordinates) ? MemoryLayout<Float32>.size * 2 : MemoryLayout<Int16>.size * 2)
-            + channels.count
+            + (rawValue & ~Self.preciseCoordinates.rawValue).nonzeroBitCount
     }
 }
 
@@ -331,12 +331,25 @@ extension Array: SampleRun where Element == VectorSample {}
 /// The single exception to "a channel is carried" is `SampleChannel.isAngleInSampleSpace`, which
 /// `transformed(by:)` turns with the ink. See there.
 struct StrokeSamples: Equatable {
-    /// One per sample. The only array that is never absent.
-    private(set) var positions: [CGPoint]
-    private(set) var pressures: [CGFloat] = []
-    private(set) var deltaTimes: [CGFloat] = []
-    private(set) var tiltAltitudes: [CGFloat] = []
-    private(set) var tiltAzimuths: [CGFloat] = []
+    /// A file already contains validated coordinates and sensor readings. Keep those
+    /// exact bytes on reopen. Edits materialize their own arrays, so no new geometry
+    /// ever passes through the lossy file codec. This reference keeps the stored run
+    /// out of the inline size of every live stroke, lattice and placement.
+    private nonisolated final class Opened: Sendable {
+        let run: PackedSampleRun
+        init(_ run: PackedSampleRun) { self.run = run }
+    }
+    private var opened: Opened?
+    private var points: [CGPoint]
+    var positions: [CGPoint] { opened?.run.positions ?? points }
+    func point(at index: Int) -> CGPoint { opened?.run.point(at: index) ?? points[index] }
+    var packedBytes: Data? { opened?.run.bytes }
+    var expanded: StrokeSamples { opened?.run.samples ?? self }
+
+    private var pressures: [CGFloat] = []
+    private var deltaTimes: [CGFloat] = []
+    private var tiltAltitudes: [CGFloat] = []
+    private var tiltAzimuths: [CGFloat] = []
     /// Which of the arrays above are populated. Never carries `preciseCoordinates` — that bit is a
     /// property of how a run is *stored*, and lives on `VectorStroke.precise` in memory.
     private(set) var channels: SampleChannelSet
@@ -344,7 +357,7 @@ struct StrokeSamples: Equatable {
     // MARK: - Construction
 
     init(channels: SampleChannelSet = .pressureOnly) {
-        positions = []
+        points = []
         self.channels = channels.subtracting(.preciseCoordinates)
     }
 
@@ -359,19 +372,36 @@ struct StrokeSamples: Equatable {
     /// Positions only, with every channel at its neutral and none stored. The shape a synthetic run
     /// takes — a collapsed shape, an eraser's own walk, a test fixture.
     init(points: [CGPoint]) {
-        positions = points
+        self.points = points
         channels = []
+    }
+
+    init(opened run: PackedSampleRun) {
+        self.init(channels: run.channels)
+        opened = Opened(run)
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        guard lhs.channels == rhs.channels else { return false }
+        if lhs.opened !== rhs.opened {
+            return lhs.expanded == rhs.expanded
+        }
+        return lhs.points == rhs.points && lhs.pressures == rhs.pressures
+            && lhs.deltaTimes == rhs.deltaTimes && lhs.tiltAltitudes == rhs.tiltAltitudes
+            && lhs.tiltAzimuths == rhs.tiltAzimuths
     }
 
     /// Room for `n` samples in every array this run holds. One call rather than five, so a caller
     /// building a long run does not have to know which channels exist.
     mutating func reserveCapacity(_ n: Int) {
-        positions.reserveCapacity(n)
+        if opened != nil { self = expanded }
+        points.reserveCapacity(n)
         for channel in channels.channels { self[storage: channel].reserveCapacity(n) }
     }
 
     mutating func append(_ sample: VectorSample) {
-        positions.append(sample.point)
+        if opened != nil { self = expanded }
+        points.append(sample.point)
         for channel in channels.channels { self[storage: channel].append(sample[channel]) }
     }
 
@@ -402,6 +432,7 @@ struct StrokeSamples: Equatable {
     /// — BRUSH.md §5.5's defined answer, and the one `StrokeSensors` is built on.
     func value(_ channel: SampleChannel, at index: Int) -> CGFloat {
         guard channels.contains(channel) else { return channel.neutral }
+        if let opened { return opened.run.value(channel, at: index) }
         let stored = self[storage: channel]
         guard index >= 0, index < stored.count else { return channel.neutral }
         return stored[index]
@@ -415,7 +446,7 @@ struct StrokeSamples: Equatable {
     /// The channel arrays this run holds, in `SampleChannel.allCases` order — what the packer walks.
     var storedChannels: [SampleChannel] { channels.channels }
 
-    func storedValues(_ channel: SampleChannel) -> [CGFloat] { self[storage: channel] }
+    func storedValues(_ channel: SampleChannel) -> [CGFloat] { expanded[storage: channel] }
 
     // MARK: - Producing
 
@@ -433,14 +464,7 @@ struct StrokeSamples: Equatable {
     /// coordinate system; what capture cannot know is the vector layer's own transform, the lasso's,
     /// or a canvas resize's, and every one of those arrives here.
     func transformed(by t: CGAffineTransform) -> StrokeSamples {
-        let rotation = t.polarRotation
-        var result = self
-        result.positions = positions.map { $0.applying(t) }
-        guard rotation != 0 else { return result }
-        for channel in channels.channels where channel.isAngleInSampleSpace {
-            result[storage: channel] = self[storage: channel].map { channel.rotated($0, by: rotation) }
-        }
-        return result
+        replacingPositions({ $0.applying(t) }, angleRotation: t.polarRotation)
     }
 
     /// Every position replaced by `map`, every channel carried through unchanged, and every **angle**
@@ -451,11 +475,11 @@ struct StrokeSamples: Equatable {
     /// map does not turn the ink, or nothing reads the angle yet", which is a claim someone should
     /// have to write down.
     func replacingPositions(_ map: (CGPoint) -> CGPoint, angleRotation: CGFloat) -> StrokeSamples {
-        var result = self
-        result.positions = positions.map(map)
+        var result = expanded
+        result.points = result.points.map(map)
         guard angleRotation != 0 else { return result }
         for channel in channels.channels where channel.isAngleInSampleSpace {
-            result[storage: channel] = self[storage: channel].map { channel.rotated($0, by: angleRotation) }
+            result[storage: channel] = result[storage: channel].map { channel.rotated($0, by: angleRotation) }
         }
         return result
     }
@@ -477,6 +501,7 @@ struct StrokeSamples: Equatable {
     /// **The per-point `linearised` is paid only by a run that carries an angle**, which is a
     /// Pencil-drawn stroke and never a finger-drawn one (`compacted()` drops an all-neutral azimuth).
     func mapped(through map: Homography) -> StrokeSamples? {
+        if let opened { return opened.run.samples.mapped(through: map) }
         var moved: [CGPoint] = []
         moved.reserveCapacity(positions.count)
         for point in positions {
@@ -484,7 +509,7 @@ struct StrokeSamples: Equatable {
             moved.append(image)
         }
         var result = self
-        result.positions = moved
+        result.points = moved
         let turning = channels.channels.filter(\.isAngleInSampleSpace)
         guard !turning.isEmpty else { return result }
         let turns = positions.map { map.linearised(at: $0)?.polarRotation ?? 0 }
@@ -514,6 +539,7 @@ struct StrokeSamples: Equatable {
     /// Compared **after quantisation**, so a reading that will store as the neutral's byte counts as
     /// neutral. Anything else would keep a channel alive for a difference the format cannot hold.
     func compacted() -> StrokeSamples {
+        if let opened { return opened.run.samples.compacted() }
         var result = self
         for channel in channels.channels {
             let neutralByte = channel.quantised(channel.neutral)
@@ -529,6 +555,7 @@ struct StrokeSamples: Equatable {
     /// This run with `channel` added, filled from `values`. Used by the packer's inverse and by
     /// capture; `values` must be one per sample.
     mutating func setChannel(_ channel: SampleChannel, to values: [CGFloat]) {
+        if opened != nil { self = expanded }
         precondition(values.count == positions.count,
                      "a channel array is one value per sample, got \(values.count) for \(positions.count)")
         channels.insert(channel.bit)
@@ -539,13 +566,13 @@ struct StrokeSamples: Equatable {
 
 extension StrokeSamples: RandomAccessCollection {
     var startIndex: Int { 0 }
-    var endIndex: Int { positions.count }
+    var endIndex: Int { opened?.run.count ?? points.count }
 
     /// The sample at `index`, with a neutral for every channel this run does not carry. Reads the
-    /// arrays directly rather than looping the channel set: this is the hot accessor, hit once per
-    /// point by every polyline consumer in the engine.
+    /// live arrays or a single stored record in constant time.
     subscript(index: Int) -> VectorSample {
-        VectorSample(x: positions[index].x, y: positions[index].y,
+        if let opened { return opened.run.sample(at: index) }
+        return VectorSample(x: points[index].x, y: points[index].y,
                      pressure: pressures.isEmpty ? SampleChannel.pressure.neutral : pressures[index],
                      deltaTime: deltaTimes.isEmpty ? SampleChannel.deltaTime.neutral : deltaTimes[index],
                      tiltAltitude: tiltAltitudes.isEmpty ? SampleChannel.tiltAltitude.neutral

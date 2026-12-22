@@ -839,3 +839,32 @@ final class StrokeGeometryLogicTests: XCTestCase {
         XCTAssertTrue(mirrored.segments(near: CGRect(x: 35, y: -45, width: 1, height: 1)).isEmpty)
     }
 }
+
+extension StrokeGeometryLogicTests {
+    func testLineAndUncachedCandidatesUseTheSameCellsAsSegments() {
+        let lines: [[CGPoint]] = [
+            [], [.zero], [CGPoint(x: -64, y: 64), CGPoint(x: -64, y: 64)],
+            [CGPoint(x: -91, y: 21), CGPoint(x: 256, y: 21), CGPoint(x: 1, y: -40)],
+            (0..<1000).map { _ in CGPoint(x: 4, y: 5) }
+        ]
+        let segments = StrokeSpatialIndex()
+        let grid = StrokeSpatialIndex()
+        var room = 64
+        for (i, points) in lines.enumerated() {
+            segments.insert(polyline: points, elementIndex: i)
+            XCTAssertTrue(grid.insertLine(points, elementIndex: i, room: &room))
+        }
+        XCTAssertEqual(grid.count, 4, "One entry per non-empty line, including a lone dab")
+        for x in stride(from: -130, to: 290, by: 31) {
+            for y in stride(from: -130, to: 130, by: 31) {
+                let rect = CGRect(x: x, y: y, width: 7, height: 65)
+                let expected = Set(segments.segments(near: rect).map(\.elementIndex))
+                XCTAssertEqual(Set(grid.segments(near: rect).map(\.elementIndex)), expected)
+                XCTAssertEqual(Set(lines.indices.filter { grid.visitsCells(lines[$0], near: rect) }), expected)
+            }
+        }
+        var tiny = 1
+        XCTAssertFalse(StrokeSpatialIndex().insertLine(lines[3], elementIndex: 0, room: &tiny),
+                       "A segment spanning too many cells gives up its table")
+    }
+}

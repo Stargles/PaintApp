@@ -153,6 +153,7 @@ struct PackedSampleRun {
         bytes.reserveCapacity(samples.count * set.bytesPerSample)
         var clamped = 0
         var nonFinite = 0
+        let samples = samples.expanded
         for index in samples.indices {
             let position = samples.positions[index]
             if !position.x.isFinite || !position.y.isFinite { nonFinite += 1 }
@@ -178,6 +179,53 @@ struct PackedSampleRun {
         self.nonFiniteCount = nonFinite
     }
 
+    /// Random access and a whole walk read exactly the same coordinates. A sensor
+    /// query never has to create arrays for any of the other points on the line.
+    private func point(in raw: UnsafeRawBufferPointer, offset i: Int) -> CGPoint {
+        if isPrecise {
+            return CGPoint(x: CGFloat(Self.float(from: raw, at: i)) + origin.x,
+                           y: CGFloat(Self.float(from: raw, at: i + MemoryLayout<Float32>.size)) + origin.y)
+        }
+        let x = Int16(bitPattern: UInt16(raw[i]) | (UInt16(raw[i + 1]) << 8))
+        let y = Int16(bitPattern: UInt16(raw[i + 2]) | (UInt16(raw[i + 3]) << 8))
+        return CGPoint(x: CGFloat(x) * Self.quantum + origin.x, y: CGFloat(y) * Self.quantum + origin.y)
+    }
+
+    var count: Int { bytes.count / channels.bytesPerSample }
+    private var coordinateBytes: Int { isPrecise ? MemoryLayout<Float32>.size * 2 : MemoryLayout<Int16>.size * 2 }
+
+    func point(at index: Int) -> CGPoint {
+        bytes.withUnsafeBytes { point(in: $0, offset: index * channels.bytesPerSample) }
+    }
+
+    func value(_ channel: SampleChannel, at index: Int) -> CGFloat {
+        guard channels.contains(channel), index >= 0, index < count else { return channel.neutral }
+        // Lower enabled bits are the channels stored before this one.
+        let fieldMask = channels.rawValue & ~SampleChannelSet.preciseCoordinates.rawValue
+        let slot = (fieldMask & (channel.bit.rawValue - 1)).nonzeroBitCount
+        return channel.value(of: bytes[index * channels.bytesPerSample + coordinateBytes + slot])
+    }
+
+    func sample(at index: Int) -> VectorSample {
+        let offset = index * channels.bytesPerSample
+        return bytes.withUnsafeBytes { raw in
+            var sample = VectorSample(point: point(in: raw, offset: offset))
+            var slot = offset + coordinateBytes
+            for channel in SampleChannel.allCases where channels.contains(channel) {
+                sample[channel] = channel.value(of: raw[slot])
+                slot += 1
+            }
+            return sample
+        }
+    }
+
+    var positions: [CGPoint] {
+        let stride = channels.bytesPerSample
+        return bytes.withUnsafeBytes { raw in
+            (0..<count).map { point(in: raw, offset: $0 * stride) }
+        }
+    }
+
     /// The samples this run holds, back in canvas points and as the struct-of-arrays the rest of the
     /// engine speaks. A channel the header does not name is not built at all — no array, no bytes,
     /// and `StrokeSamples.value` answers its neutral.
@@ -185,8 +233,7 @@ struct PackedSampleRun {
         let stride = channels.bytesPerSample
         let count = stride > 0 ? bytes.count / stride : 0
         let stored = channels.channels
-        let precise = channels.contains(.preciseCoordinates)
-        let coordinateBytes = precise ? MemoryLayout<Float32>.size * 2 : MemoryLayout<Int16>.size * 2
+        let coordinateBytes = self.coordinateBytes
         var positions: [CGPoint] = []
         positions.reserveCapacity(count)
         var values = [[CGFloat]](repeating: [], count: stored.count)
@@ -194,17 +241,7 @@ struct PackedSampleRun {
         bytes.withUnsafeBytes { raw in
             var i = 0
             while i + stride <= raw.count {
-                let dx: CGFloat, dy: CGFloat
-                if precise {
-                    dx = CGFloat(PackedSampleRun.float(from: raw, at: i))
-                    dy = CGFloat(PackedSampleRun.float(from: raw, at: i + MemoryLayout<Float32>.size))
-                } else {
-                    let x = Int16(bitPattern: UInt16(raw[i]) | (UInt16(raw[i + 1]) << 8))
-                    let y = Int16(bitPattern: UInt16(raw[i + 2]) | (UInt16(raw[i + 3]) << 8))
-                    dx = CGFloat(x) * PackedSampleRun.quantum
-                    dy = CGFloat(y) * PackedSampleRun.quantum
-                }
-                positions.append(CGPoint(x: dx + origin.x, y: dy + origin.y))
+                positions.append(point(in: raw, offset: i))
                 for (slot, channel) in stored.enumerated() {
                     values[slot].append(channel.value(of: raw[i + coordinateBytes + slot]))
                 }
@@ -338,6 +375,6 @@ extension VectorSample {
     static func decodeRun<K: CodingKey>(from container: KeyedDecodingContainer<K>,
                                         forKey key: K) throws -> (samples: StrokeSamples, precise: Bool) {
         let run = try container.decode(PackedSampleRun.self, forKey: key)
-        return (run.samples, run.isPrecise)
+        return (StrokeSamples(opened: run), run.isPrecise)
     }
 }

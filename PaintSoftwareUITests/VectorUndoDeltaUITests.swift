@@ -108,3 +108,52 @@ final class VectorUndoDeltaUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "undo-delta-after-redo-all")
     }
 }
+
+extension VectorUndoDeltaUITests {
+    /// Both drawings must come through the gallery reader before editing. Drawing
+    /// B is the independent control when a cut on A is undone from another frame.
+    func testColdReopenScrubEraseAndRestoreSavedInk() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append("-resetGallery")
+        XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        setBrushSize(app, normalized: 0.15)
+        app.buttons["toolbar.brushButton"].tap()
+        XCTAssertTrue(app.scrollViews["brushPanel.groupList"].waitForNonExistence(timeout: 5))
+        drawLine(on: canvas, from: CGVector(dx: 0.3, dy: 0.5), to: CGVector(dx: 0.7, dy: 0.5))
+        XCTAssertTrue(waitUntil(canvas, middle, isInk), "The first drawing has a line")
+        splitDrawing(app, atFrame: 6)
+        XCTAssertTrue(waitForTile(app, layerIndex: 0, celIndex: 1))
+        saveEditorAndReturnToGallery(app)
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "-resetGallery" }
+        app.launch()
+        rotateDevice(app, to: .landscapeLeft)
+        let project = app.staticTexts.matching(NSPredicate(format: "label == %@", "Untitled")).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 10))
+        project.tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10))
+        let onion = app.buttons["timeline.onionSkinToggle"]
+        if onion.value as? String == "on" { onion.tap() }
+        func showDrawing(_ index: Int) {
+            let block = app.otherElements["timeline.cel.0.\(index)"]
+            XCTAssertTrue(block.waitForExistence(timeout: 5))
+            block.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+            let frames = index == 0 ? (1...6) : (7...12)
+            XCTAssertTrue(frames.contains(readFrameLabel(app)?.current ?? -1))
+        }
+        showDrawing(0)
+        XCTAssertTrue(waitUntil(canvas, middle, isInk), "Saved ink is visible on A")
+        selectVectorEraserMode(app, "To Cross")
+        dragOnCanvas(app, from: CGVector(dx: 0.5, dy: 0.4), to: CGVector(dx: 0.5, dy: 0.6))
+        XCTAssertTrue(waitUntilBlank(canvas, dx: 0.5, dy: 0.5, timeout: 10), "Erase removed A's line")
+        showDrawing(1)
+        XCTAssertTrue(waitUntil(canvas, middle, isInk), "B kept its original ink")
+        app.buttons["sideToolbar.undoButton"].tap()
+        showDrawing(0)
+        XCTAssertTrue(waitUntil(canvas, middle, isInk), "Undo brought back the reopened line on A")
+        attachScreenshot(XCUIScreen.main, "saved-ink-after-off-frame-undo")
+    }
+}

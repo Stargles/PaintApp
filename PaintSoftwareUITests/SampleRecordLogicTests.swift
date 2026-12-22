@@ -486,8 +486,8 @@ final class SampleRecordLogicTests: XCTestCase {
     /// against the storage rather than against the doc comment.
     func testAnAbsentChannelIsAnEmptyArrayAndAPresentOneIsOnePerSample() {
         let bare = StrokeSamples(points: [.zero, CGPoint(x: 5, y: 5)])
-        XCTAssertTrue(bare.pressures.isEmpty)
-        XCTAssertTrue(bare.tiltAzimuths.isEmpty)
+        XCTAssertTrue(bare.storedValues(.pressure).isEmpty)
+        XCTAssertTrue(bare.storedValues(.tiltAzimuth).isEmpty)
         XCTAssertEqual(bare.storedChannels, [])
 
         let full = fullRun()
@@ -576,5 +576,59 @@ final class SampleRecordLogicTests: XCTestCase {
         let cg = try XCTUnwrap(try texture.renderToUIImage().get().cgImage)
         let data = try XCTUnwrap(cg.dataProvider?.data as Data?)
         return data
+    }
+}
+
+extension SampleRecordLogicTests {
+    /// Every combination of absent sensors and both coordinate widths. Read the
+    /// saved bytes by index and as the same arrays the editing tools work on.
+    func testOpenedRunReadsAndEditsExactlyTheOriginalDecodedSamples() throws {
+        let turn = CGAffineTransform(rotationAngle: 0.43).translatedBy(x: 1.23, y: -4.56)
+        for mask in UInt8(0)...SampleChannelSet.known.rawValue {
+            let set = SampleChannelSet(rawValue: mask)
+            let native = StrokeSamples(fullRun(), channels: set)
+                .replacingPositions({ CGPoint(x: $0.x + 0.123, y: $0.y + 0.789) }, angleRotation: 0)
+            let packet = PackedSampleRun(native, about: CGPoint(x: 128, y: 64),
+                                         precise: set.contains(.preciseCoordinates))
+            let opened = StrokeSamples(opened: packet)
+            let expected = packet.samples
+            XCTAssertEqual(opened.channels, expected.channels)
+            XCTAssertEqual(Array(opened), Array(expected))
+            XCTAssertEqual(opened.positions, expected.positions)
+            for channel in SampleChannel.allCases {
+                XCTAssertEqual(opened.storedValues(channel), expected.storedValues(channel))
+                for i in -1...expected.count {
+                    XCTAssertEqual(opened.value(channel, at: i), expected.value(channel, at: i))
+                }
+            }
+            XCTAssertEqual(opened.transformed(by: turn), expected.transformed(by: turn))
+            XCTAssertEqual(opened.mapped(through: Homography(turn)), expected.mapped(through: Homography(turn)))
+            var edited = opened
+            let pressures = Array(repeating: CGFloat(0.123456), count: native.count)
+            edited.setChannel(.pressure, to: pressures)
+            XCTAssertEqual(edited.storedValues(.pressure), pressures)
+            var longer = opened
+            longer.append(native[0])
+            XCTAssertEqual(longer.count, native.count + 1)
+            XCTAssertEqual(longer.last, native[0], "A new point keeps full precision")
+            XCTAssertEqual(opened.packedBytes, packet.bytes, "Mutating a copy preserved the original backing")
+            XCTAssertEqual(opened, expected)
+        }
+    }
+
+    func testReopenedPressureWalkMatchesTheExpandedWalkAtEveryPixel() throws {
+        let packet = PackedSampleRun(fullRun(), about: CGPoint(x: 64, y: 64), precise: true)
+        let opened = StrokeSamples(opened: packet)
+        var brush = TestBrushes.hardRound
+        brush.dab.size = 0
+        brush.modulations = BrushModulations([.sizeFromPressure(amount: 1, atZero: 0.2)])
+        let expected = try Self.rendered(packet.samples, brush: brush)
+        XCTAssertTrue(expected.contains { $0 != 0 }, "Control, the line must paint")
+        XCTAssertEqual(try Self.rendered(opened, brush: brush), expected)
+        let definition = VectorStroke(brush: brush,
+            color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1), size: 20, opacity: 1, samples: opened)
+        let walk = VectorStrokeRenderWalk(definition)
+        XCTAssertNil(walk.samples.packedBytes, "The brush expands the line once, before the first dab")
+        XCTAssertEqual(walk.samples, packet.samples)
     }
 }

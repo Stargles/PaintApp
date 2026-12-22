@@ -1,12 +1,12 @@
+import Darwin
 import XCTest
 import UIKit
 
 /// Pure-logic tests for **TODO item (8)** — the fixed-point sample coordinate.
 ///
 /// A stored sample is now a signed 16-bit quarter-pixel offset from a stored origin plus 8 bits of
-/// pressure, five bytes, base64'd into one JSON string (`PackedSampleRun`). In memory nothing changed:
-/// `VectorSample` is still three `CGFloat`, and these tests are as much about pinning that as about
-/// the codec.
+/// pressure, five bytes, base64'd into one JSON string (`PackedSampleRun`). Reopened
+/// samples keep that representation until an edit needs the full-precision arrays.
 ///
 /// **The one that earns its keep is `testInkNearTheEdgeOfAWideCanvasSurvivesASaveAndReload`.** The
 /// quantisation origin is the centre of the canvas, and the only channel `Codable` offers for that is
@@ -544,5 +544,58 @@ final class SampleCodingLogicTests: XCTestCase {
         VectorStroke(brush: TestBrushes.hardRound,
                      color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1),
                      size: 9, opacity: 1, samples: realisticRun(count: 12))
+    }
+}
+
+extension SampleCodingLogicTests {
+    /// A Clear delta owns every slot and all of its geometry exactly once. This lets the
+    /// same buffer accountant that prices Undo measure a freshly opened drawing without
+    /// depending on the test runner's footprint. The stroke ids are local to each drawing.
+    func testReopenedStrokesStayAtTheirStoredWidthAfterReading() throws {
+        let samplesPerLine = 60
+        let ink: [VectorStroke] = (0..<8).map { row in
+            var stroke = Self.stroke()
+            var samples = Self.realisticRun(count: samplesPerLine)
+            if row >= 4 {
+                let values = (0..<samplesPerLine).map { CGFloat($0) / 100 }
+                samples.setChannel(.tiltAltitude, to: values)
+                samples.setChannel(.tiltAzimuth, to: values)
+                samples.setChannel(.deltaTime, to: values.map { $0 / 10 })
+            }
+            stroke.samples = samples
+            stroke.precise = !row.isMultiple(of: 2)
+            return stroke
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let payload = try encoder.encode(ink)
+        let reference = ink.map { PackedSampleRun($0.samples, about: .zero, precise: $0.precise) }
+        let stored = reference.reduce(0) { $0 + $1.bytes.count }
+        let decoder = JSONDecoder()
+        func heap() -> Int {
+            var stats = malloc_statistics_t()
+            malloc_zone_statistics(nil, &stats)
+            return stats.size_in_use
+        }
+        let before = heap()
+        var drawings: [VectorCanvas] = []
+        for frame in 1...1000 {
+            try autoreleasepool {
+                let opened = try decoder.decode([VectorStroke].self, from: payload)
+                let canvas = VectorCanvas(size: CGSize(width: 5000, height: 5000), strokes: opened)
+                drawings.append(canvas)
+                if frame == 1 {
+                    XCTAssertEqual(opened.map(\.samples), reference.map(\.samples))
+                    XCTAssertEqual(try encoder.encode(opened), payload)
+                }
+            }
+            if frame == 300 || frame == 1000 {
+                let growth = heap() - before
+                let slots = MemoryLayout<VectorElement>.stride * ink.count * frame
+                let bytes = drawings.reduce(0) { $0 + VectorUndoCost.bytes(from: [], to: $1.elements) } - slots
+                print("SAMPLE-CENSUS drawings=\(frame) slots=\(slots) samples=\(bytes) stored=\(stored * frame) heapDelta=\(growth)")
+                XCTAssertEqual(bytes, stored * frame, "Opening the scene left expanded coordinate and sensor arrays")
+            }
+        }
     }
 }

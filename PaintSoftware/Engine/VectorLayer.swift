@@ -420,7 +420,8 @@ struct VectorStrokeRenderWalk {
         let rest = stroke.effectiveWalk
         // A missing range may not expose an ancestor's whole walk.
         let lattice = (rest?.lattice ?? stroke.lattice).flatMap { $0.range == nil ? nil : $0 }
-        samples = lattice?.samples ?? rest?.samples ?? stroke.samples
+        // A brush reads its sensor channels many times along a single walk.
+        samples = (lattice?.samples ?? rest?.samples ?? stroke.samples).expanded
         size = rest?.size ?? stroke.size
         pose = rest?.pose
         visibleRange = lattice?.range
@@ -1606,6 +1607,7 @@ enum VectorUndoCost {
         }
 
         private mutating func include(_ samples: StrokeSamples) {
+            if let bytes = samples.packedBytes { include(bytes); return }
             include(samples.positions)
             for channel in samples.storedChannels { include(samples.storedValues(channel)) }
         }
@@ -1723,6 +1725,7 @@ nonisolated final class VectorCanvas {
 
     /// A canvas that is gone leaves no leaf tiles behind (`VectorLeafTiles.forget`) — file deletes, so R3's.
     deinit {
+        if let cachedIndex { StrokeWindow.shared.drop(cachedIndex) }
         let canvas = residencyID
         guard VectorLeafTiles.shared.holdsTiles(of: canvas) else { return }
         Scheduler.shared.submit(Job(key: JobKey("VectorLeafTiles.forget", canvas), jobClass: .later, name: "leaf tiles gone",
@@ -1866,9 +1869,7 @@ nonisolated final class VectorCanvas {
     /// display list is cheap but it is O(elements), and paying it per cel per rasterize forever is
     /// exactly the cost that contract exists to refuse.
     ///
-    /// Version-keyed rather than cleared by `invalidate()`, which is `cachedIndex`'s pattern one
-    /// property up and carries its argument: `contentVersion` only increases, so a stale answer can
-    /// never be mistaken for a current one.
+    /// A changed list always advances the version, making a stale answer a miss.
     var holdsVideo: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -2480,16 +2481,13 @@ nonisolated final class VectorCanvas {
     /// per frame, and the one that must move *instead of* `rasterizations` while frames flow.
     private(set) var streamWindowDraws: Int = 0
 
-    /// Broad phase for every geometric query against this canvas's strokes, rebuilt lazily — see
-    /// `strokeIndex()`. Version-keyed rather than cleared by `invalidate()`, since `version` only
-    /// increases, so a stale index can never be mistaken for current.
-    private var cachedIndex: StrokeSpatialIndex?
+    /// The grid belongs to the current drawing's gesture window.
+    private weak var cachedIndex: StrokeSpatialIndex?
 
     /// Backing store for `holdsVideo`; see there for why it is keyed by version rather than cleared.
     private var cachedVideoFlag: (version: Int, value: Bool)?
     /// Backing store for `holdsStream`, keyed the same way.
     private var cachedStreamFlag: (version: Int, value: Bool)?
-    private var cachedIndexVersion: Int = -1
 
     init(size: CGSize, elements: [VectorElement]) {
         self.size = CGSize(width: max(size.width, 1), height: max(size.height, 1))
@@ -2714,6 +2712,10 @@ nonisolated final class VectorCanvas {
     private func invalidateRenderOnly(_ damage: Damage, changesDocument: Bool = true,
                                       restoringAppendPrefix: Bool = false,
                                       repairingUnderSuppression: Bool = false) {
+        if let cachedIndex {
+            StrokeWindow.shared.drop(cachedIndex)
+            self.cachedIndex = nil
+        }
         version += 1
         if changesDocument { documentVersion += 1 }
         if case .region(let rect) = damage, rect.isNull {
@@ -3944,8 +3946,7 @@ nonisolated final class VectorCanvas {
         // The index holds centrelines, so a stroke whose centreline sits outside the sweep's box can
         // still have ink inside it. Grow the query by the widest half-width on the layer.
         let reach = maxPaintReach()
-        let candidates = Set(strokeIndex().segments(near: sweep.bounds.insetBy(dx: -reach, dy: -reach))
-            .map(\.elementIndex))
+        let candidates = strokeCandidates(near: sweep.bounds.insetBy(dx: -reach, dy: -reach))
         guard !candidates.isEmpty else { return false }
 
         var changed = false
@@ -3981,8 +3982,7 @@ nonisolated final class VectorCanvas {
         // Same widened query as the deletion pass: the index holds centrelines, and the coverage
         // test asks about a stroke's whole width.
         let reach = maxPaintReach()
-        let candidates = Set(strokeIndex().segments(near: sweep.bounds.insetBy(dx: -reach, dy: -reach))
-            .map(\.elementIndex))
+        let candidates = strokeCandidates(near: sweep.bounds.insetBy(dx: -reach, dy: -reach))
         guard !candidates.isEmpty else { return false }
 
         var changed = false
@@ -4159,14 +4159,12 @@ nonisolated final class VectorCanvas {
     private func touchedStrokeIndices(by sweep: VectorEraser.Sweep) -> [Int] {
         let reach = maxPaintReach()
         guard reach > 0 else { return [] }
-        var seen: Set<Int> = []
         var touched: [Int] = []
-        for ref in strokeIndex().segments(near: sweep.bounds.insetBy(dx: -reach, dy: -reach))
-        where seen.insert(ref.elementIndex).inserted {
-            guard let stroke = _elements[ref.elementIndex].stroke, stroke.composite == .paint,
+        for i in strokeCandidates(near: sweep.bounds.insetBy(dx: -reach, dy: -reach)) {
+            guard let stroke = _elements[i].stroke, stroke.composite == .paint,
                   VectorEraser.touchesInk(of: stroke.samples, brush: stroke.brush, size: stroke.size,
                                           sweep: sweep) else { continue }
-            touched.append(ref.elementIndex)
+            touched.append(i)
         }
         return touched.sorted()
     }
@@ -4281,7 +4279,7 @@ nonisolated final class VectorCanvas {
     /// arrangement for Mode 3's reason: the union of what the strokes it replaced last painted is
     /// the region where the two pictures can differ, and it is measured rather than derived.
     private func cutAlongFootprint(sweep: VectorEraser.Sweep) -> (changed: Bool, damage: Damage) {
-        let candidates = Set(strokeIndex().segments(near: sweep.bounds).map(\.elementIndex))
+        let candidates = strokeCandidates(near: sweep.bounds)
         guard !candidates.isEmpty else { return (false, .everything) }
 
         var changed = false
@@ -4479,7 +4477,7 @@ nonisolated final class VectorCanvas {
         let rule = Self.lassoFillRule
         var insideIDs: Set<UUID> = []
         for (index, element) in _elements.enumerated() {
-            // `strokeIndex()` holds centrelines only, so fills, images and text take a linear scan
+            // `strokeCandidates(near:)` covers centrelines only, so fills, images and text take a linear scan
             // against their own bounds inside `caught` — the same limitation, and the same shape, as
             // `splitForLassoMove`'s cutting arm.
             if element.stroke != nil, !strokeCandidates.contains(index) { continue }
@@ -4554,7 +4552,7 @@ nonisolated final class VectorCanvas {
         // **The union box, not the drawn loop's** — a posed element is tested against its own pulled-back
         // loop, and rejecting it here against a box that loop does not sit in would lose it before it
         // was asked (`LassoLoops`).
-        let strokeCandidates = Set(strokeIndex().segments(near: box).map(\.elementIndex))
+        let strokeCandidates = self.strokeCandidates(near: box)
         let rule = Self.lassoFillRule
 
         guard membership.cutsAtTheBoundary else {
@@ -4737,9 +4735,9 @@ nonisolated final class VectorCanvas {
         guard !_elements.isEmpty else { return [] }
         let box = loops.searchBounds
         guard !box.isNull, !box.isEmpty else { return [] }
-        // `strokeIndex()` holds centrelines only, so fills, images and text take a linear scan
+        // `strokeCandidates(near:)` covers centrelines only, so fills, images and text take a linear scan
         // against their own bounds — the same limitation, and the same shape, as `splitForLassoMove`.
-        let strokeCandidates = Set(strokeIndex().segments(near: box).map(\.elementIndex))
+        let strokeCandidates = self.strokeCandidates(near: box)
         return caughtIDs(insideLoops: loops,
                          strokeCandidates: strokeCandidates, membership: membership)
     }
@@ -5574,7 +5572,7 @@ nonisolated final class VectorCanvas {
         guard let sweep = VectorEraser.Sweep(samples: samples, brush: brush, size: size) else {
             return nil
         }
-        let candidates = Set(strokeIndex().segments(near: sweep.bounds).map(\.elementIndex))
+        let candidates = strokeCandidates(near: sweep.bounds)
         guard !candidates.isEmpty else { return nil }
         let domainEnd: (VectorStroke) -> CGFloat = { CGFloat(Swift.max($0.samples.count - 1, 0)) }
         var changedStrokes: [VectorStroke] = []
@@ -5665,8 +5663,7 @@ nonisolated final class VectorCanvas {
     private func cutToIntersection(sweep: VectorEraser.Sweep, near hitPoint: CGPoint,
                                    suppressing: Set<UUID>)
         -> (outcome: VectorEraser.CutOutcome, underTip: Set<UUID>, damage: Damage) {
-        let index = strokeIndex()
-        let candidates = Set(index.segments(near: sweep.bounds).map(\.elementIndex))
+        let candidates = strokeCandidates(near: sweep.bounds)
         guard !candidates.isEmpty else { return (.missed, [], .everything) }
 
         // Everything the eraser came down on: every candidate whose centreline the footprint actually
@@ -5702,7 +5699,7 @@ nonisolated final class VectorCanvas {
             guard let targetBounds = StrokeGeometry.bounds(of: victim.stroke.samples,
                                                            padding: targetReach) else { continue }
             var others: [(points: [CGPoint], tolerance: CGFloat)] = []
-            for elementIndex in Set(index.segments(near: targetBounds).map(\.elementIndex)).sorted()
+            for elementIndex in strokeCandidates(near: targetBounds).sorted()
             where elementIndex != victim.index {
                 guard let other = _elements[elementIndex].stroke, other.composite == .paint,
                       other.samples.count > 1 else { continue }
@@ -5766,26 +5763,107 @@ nonisolated final class VectorCanvas {
         return merged.filter { $0.upperBound - $0.lowerBound > StrokeGeometry.epsilon }
     }
 
-    /// A uniform grid over every stroke's segments, keyed by `version` so it's rebuilt the first time
-    /// anything asks after a mutation. Bounds query cost to what the gesture touched; used by Mode 3's
-    /// intersection search, Mode 1's coverage test, and residue GC.
-    ///
-    /// Caller must hold `lock`: `segments(near:)` stamps a per-query visit marker to de-duplicate refs
-    /// across cells, so it mutates during a *read*.
-    ///
-    /// Segment boxes are inserted with **no padding** — the index answers questions about stroke
-    /// *centrelines*. Mode 1's coverage test asks about a stroke's own *width*, so it expands its query
-    /// rect by the widest half-width on the layer.
-    private func strokeIndex() -> StrokeSpatialIndex {
-        if let cachedIndex, cachedIndexVersion == version { return cachedIndex }
-        let index = StrokeSpatialIndex()
-        for (elementIndex, element) in _elements.enumerated() {
-            guard let stroke = element.stroke else { continue }
-            index.insert(samples: stroke.samples, elementIndex: elementIndex)
+    /// A universal To Cross gesture can query every visible drawing on every
+    /// sample. Hold recently used grids together, never all visited drawings.
+    /// Budget eviction and replacement only release references, never acquire
+    /// another canvas's lock. Queries retain their own index while using it.
+    private nonisolated final class StrokeWindow: @unchecked Sendable {
+        static let shared = StrokeWindow()
+        private let lock = NSLock()
+        private typealias Grid = (index: StrokeSpatialIndex, entry: MemoryBudget.Entry, bytes: Int)
+        private var held: [Grid] = []
+        private var total = 0
+        // Also bound the work under this lock when grids are tiny.
+        private let maxEntries = 32
+
+        func keep(_ index: StrokeSpatialIndex, bytes: Int, limit: Int) {
+            let charge = MemoryBudget.shared.entry(VectorCanvas.strokeIndexName, nextUse: .unlikely,
+                                                    comesBack: .rebuild(ms: 0)) { [weak index] in
+                if let index { StrokeWindow.shared.drop(index) }
+            }
+            var retired: [Grid] = []
+            lock.lock()
+            while !held.isEmpty, total + bytes > limit || held.count >= maxEntries {
+                let old = held.removeFirst()
+                total -= old.bytes
+                retired.append(old)
+            }
+            held.append((index, charge, bytes))
+            total += bytes
+            charge.update(bytes: bytes)
+            lock.unlock()
+            withExtendedLifetime(retired) {}
         }
+
+        func touch(_ index: StrokeSpatialIndex) {
+            lock.lock()
+            defer { lock.unlock() }
+            guard held.last?.index !== index, let i = held.lastIndex(where: { $0.index === index }) else { return }
+            let grid = held.remove(at: i)
+            held.append(grid)
+            grid.entry.touch()
+        }
+
+        func drop(_ index: StrokeSpatialIndex) {
+            lock.lock()
+            guard let i = held.firstIndex(where: { $0.index === index }) else { lock.unlock(); return }
+            let old = held.remove(at: i)
+            total -= old.bytes
+            lock.unlock()
+            withExtendedLifetime(old) {}
+        }
+    }
+
+    /// Count cold lookups, including any that run without a table.
+    private(set) var strokeIndexMisses = 0
+    static let strokeIndexName = "vector stroke grid"
+
+    /// Residency on this drawing, independent of what the shared budget charged.
+    var strokeIndexBytes: Int {
+        lock.lock(); defer { lock.unlock() }
+        return cachedIndex?.storageBytes ?? 0
+    }
+
+    /// Caller holds this canvas's lock. A table is optional: take only spare memory, at most
+    /// the shared window, and walk the same cell ranges directly if the drawing needs more.
+    /// How many cells a drawing's lines cross depends on their length, not their number.
+    /// One cell membership can require a ref, a stamp, a bucket and dictionary space.
+    /// Reserve for that sparse case, then keep only the cost of the actual buffers.
+    private func makeStrokeIndex() -> StrokeSpatialIndex? {
+        let budget = MemoryBudget.shared
+        strokeIndexMisses += 1
+        let sparseCellBytes = 192
+        let window = budget.totalBytes / 64
+        let limit = min(window, budget.freeBytes)
+        var room = limit / sparseCellBytes
+        guard room > 0, let grant = budget.admitFromFree(limit) else { return nil }
+        let index = StrokeSpatialIndex()
+        for (i, element) in _elements.enumerated() {
+            guard let stroke = element.stroke else { continue }
+            guard index.insertLine(stroke.samples.positions, elementIndex: i, room: &room) else { return nil }
+        }
+        let bytes = index.storageBytes
+        guard bytes > 0, bytes <= limit else { return nil }
+        grant.release()
+        StrokeWindow.shared.keep(index, bytes: bytes, limit: window)
         cachedIndex = index
-        cachedIndexVersion = version
         return index
+    }
+
+    private func strokeCandidates(near rect: CGRect) -> Set<Int> {
+        let cached = cachedIndex
+        if let cached { StrokeWindow.shared.touch(cached) }
+        if let index = cached ?? makeStrokeIndex() {
+            return Set(index.segments(near: rect).map(\.elementIndex))
+        }
+        let grid = StrokeSpatialIndex()
+        var candidates = Set<Int>()
+        for (i, element) in _elements.enumerated() {
+            if let stroke = element.stroke, grid.visitsCells(stroke.samples.positions, near: rect) {
+                candidates.insert(i)
+            }
+        }
+        return candidates
     }
 
     // MARK: - Hit testing

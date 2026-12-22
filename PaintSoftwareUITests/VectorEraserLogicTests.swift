@@ -660,3 +660,92 @@ final class VectorEraserLogicTests: XCTestCase {
         XCTAssertEqual(single.strokes.count, 8, "one bit goes dead after the first position and never re-arms")
     }
 }
+
+extension VectorEraserLogicTests {
+    /// A lasso and a cut ask the same question of the drawing. Visiting every drawing once
+    /// should keep a working set for the next query, even with the whole scene still open.
+    func testVisitedDrawingsKeepABoundedStrokeWindow() {
+        let loop = CGPath(rect: CGRect(x: 3, y: 3, width: 25, height: 70), transform: nil)
+        let brush = fixedBrush()
+        var drawings: [VectorCanvas] = []
+        var snapshots: [Int] = []
+        for frame in 1...1000 {
+            autoreleasepool {
+                var strokes: [VectorStroke] = []
+                for row in 0..<8 {
+                    let x = CGFloat(10 + 40 * row) + CGFloat(frame % 10)
+                    var run = StrokeSamples(channels: .pressureOnly)
+                    run.reserveCapacity(60)
+                    for point in 0..<60 {
+                        run.append(VectorSample(x: x, y: CGFloat(10 + point), pressure: 0.5))
+                    }
+                    strokes.append(VectorStroke(brush: brush,
+                        color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1),
+                        size: 4, opacity: 1, samples: run))
+                }
+                let canvas = VectorCanvas(size: CGSize(width: 5000, height: 5000), strokes: strokes)
+                drawings.append(canvas)
+                XCTAssertEqual(canvas.elementIDs(insideLocalPath: loop, membership: .touching), [strokes[0].id])
+            }
+            if frame == 1 || frame == 300 || frame == 1000 {
+                let bytes = drawings.reduce(0) { $0 + $1.strokeIndexBytes }
+                snapshots.append(bytes)
+                print("STROKE-CENSUS drawings=\(frame) slots=\(frame * 8 * MemoryLayout<VectorElement>.stride) samplePayload=\(frame * 8 * 60 * (MemoryLayout<CGPoint>.stride + MemoryLayout<CGFloat>.stride)) index=\(bytes)")
+            }
+        }
+        XCTAssertGreaterThan(snapshots[0], 0, "The first query actually built a reusable index")
+        XCTAssertEqual(snapshots[2], snapshots[1], "The grid window must stay flat at 300 and 1,000 drawings")
+        XCTAssertLessThanOrEqual(snapshots[2], MemoryBudget.shared.totalBytes / 64)
+        let first = drawings[0]
+        XCTAssertEqual(first.elementIDs(insideLocalPath: loop, membership: .touching), [first.strokes[0].id])
+        first.addStroke(verticalLine(atX: 16))
+        XCTAssertEqual(first.strokeIndexBytes, 0, "An edit retired the old table")
+        XCTAssertEqual(first.elementIDs(insideLocalPath: loop, membership: .touching).count, 2,
+                       "Revisiting the edited drawing sees both lines")
+    }
+
+    /// A few long lines cross many cells each. While memory is plentiful the drawing keeps one
+    /// table across queries, whatever its lines' length, rather than rebuilding it every time.
+    func testLongLinesKeepTheirGridBetweenQueries() {
+        let brush = fixedBrush()
+        let strokes = (0..<8).map { row -> VectorStroke in
+            var run = StrokeSamples(channels: .pressureOnly)
+            for point in 0..<60 {
+                run.append(VectorSample(x: CGFloat(10 + 50 * point), y: CGFloat(100 + 300 * row), pressure: 0.5))
+            }
+            return VectorStroke(brush: brush, color: CodableColor(red: 0, green: 0, blue: 0, alpha: 1),
+                                size: 4, opacity: 1, samples: run)
+        }
+        let canvas = VectorCanvas(size: CGSize(width: 5000, height: 5000), strokes: strokes)
+        let loop = CGPath(rect: CGRect(x: 1000, y: 50, width: 40, height: 100), transform: nil)
+        for _ in 0..<5 {
+            XCTAssertEqual(canvas.elementIDs(insideLocalPath: loop, membership: .touching), [strokes[0].id])
+        }
+        XCTAssertGreaterThan(canvas.strokeIndexBytes, 0, "Eight lines of 46 cells each fit the window")
+        XCTAssertEqual(canvas.strokeIndexMisses, 1, "One cold lookup for five queries")
+    }
+
+    /// Even with no room for the accelerator, the stroke under the eraser is the
+    /// one between the same two rails. Memory pressure cannot change the artwork.
+    func testStrokeGridIsOptionalUnderPressure() {
+        let canvas = laddersCanvas()
+        let loop = CGPath(rect: CGRect(x: 20, y: 5, width: 24, height: 190), transform: nil)
+        let expected: Set<UUID> = [canvas.strokes[0].id]
+        let budget = MemoryBudget.shared
+        let available = budget.availableOverrideBytes
+        defer { budget.availableOverrideBytes = available }
+        XCTAssertEqual(canvas.elementIDs(insideLocalPath: loop, membership: .touching), expected)
+        let held = canvas.strokeIndexBytes
+        XCTAssertGreaterThan(held, 0)
+        XCTAssertEqual(budget.entryBytes(named: VectorCanvas.strokeIndexName), held)
+        budget.trim(for: .background)
+        XCTAssertEqual(canvas.strokeIndexBytes, 0)
+        budget.availableOverrideBytes = 1
+        XCTAssertEqual(canvas.elementIDs(insideLocalPath: loop, membership: .touching), expected)
+        let result = canvas.cutToIntersection(atCanvasPoint: CGPoint(x: 30, y: 90),
+                                              brush: fixedBrush(), size: 10, suppressing: [])
+        XCTAssertEqual(result.outcome, .cut)
+        XCTAssertEqual(canvas.strokes.count, 6)
+        XCTAssertEqual(canvas.strokeIndexBytes, 0)
+    }
+}

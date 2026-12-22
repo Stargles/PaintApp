@@ -341,6 +341,29 @@ final class VectorEraserCommitLogicTests: XCTestCase {
         XCTAssertEqual(stack.manager.history.undoStack.count, steps, "no step for a gesture that landed nowhere")
     }
 
+    /// To Cross queries all visible layers at each sample. A transient drawing
+    /// used for a selection count can ask for a grid between those samples too.
+    func testUniversalToCrossReusesEachLayersGridBetweenCuts() {
+        let stack = Self.stack()
+        let manager = stack.manager
+        let nib = Self.brush(size: 6)
+        var sessions = manager.beginUniversalIntersectionCut()
+        let visible = sessions.map { $0.target.canvas }
+        XCTAssertEqual(visible.count, 3)
+        let path = CGPath(rect: CGRect(x: 0, y: 0, width: 64, height: 64), transform: nil)
+        for x in 10...50 {
+            let cut = manager.resolveUniversalIntersectionCut(at: CGPoint(x: CGFloat(x), y: 52),
+                                                              brush: nib, size: 6, sessions: &sessions)
+            XCTAssertTrue(cut.isEmpty)
+            _ = visible[0].makeCopy().elementIDs(insideLocalPath: path)
+        }
+        XCTAssertEqual(visible.map(\.strokeIndexMisses), [1, 1, 1], "One cold lookup per drawing")
+        let cuts = manager.resolveUniversalIntersectionCut(at: CGPoint(x: 32, y: 33),
+                                                           brush: nib, size: 6, sessions: &sessions)
+        XCTAssertEqual(cuts.count, 2, "Both lines under the tip are erased")
+        XCTAssertEqual(manager.endUniversalIntersectionCut(sessions).count, 2)
+    }
+
     /// To Cross under the universal eraser: a session per visible layer, each cut on the sample that
     /// reaches its line, one undo step at the lift — and a cancel puts every cut back.
     func testUniversalToCrossCutsPerLayerAndUndoesAsOne() {

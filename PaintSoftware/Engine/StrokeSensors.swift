@@ -274,7 +274,7 @@ struct StrokeSensors {
     private func velocity(at parameter: CGFloat) -> CGFloat {
         guard samples.count > 1 else { return BrushInput.velocity.neutral }
         let index = min(max(Int(parameter.rounded(.down)), 0), samples.count - 2)
-        let a = samples.positions[index], b = samples.positions[index + 1]
+        let a = samples.point(at: index), b = samples.point(at: index + 1)
         let seconds = max(samples.value(.deltaTime, at: index + 1), SampleChannel.deltaTimeQuantum)
         let widths = hypot(b.x - a.x, b.y - a.y) / (brushSize > 0 ? brushSize : 1)
         return min(max(widths / seconds / StrokeSensors.referenceSpeed, 0), 1)
