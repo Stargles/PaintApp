@@ -2310,8 +2310,8 @@ enum ProjectStore {
         var interpolation: InterpolationRecipe?
         if let name = celManifest.interpolationFileName {
             do {
-                interpolation = try decoder().decode(InterpolationRecipe.self,
-                    from: Data(contentsOf: fileURL(name, .interpolation)))
+                interpolation = try ProjectRecipeMetadata.recipe(from: Data(contentsOf: fileURL(name, .interpolation)),
+                                                                 decoder: decoder())
             } catch {
                 log.error("Cannot open linked cel \(celManifest.id, privacy: .public): \(String(describing: error), privacy: .public)")
                 return nil

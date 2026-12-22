@@ -1,38 +1,39 @@
 # dec21-saves worker notes (temporary; deleted in the last commit)
 
-## Goal and done-bar (brief, ~/PaintWork/dec21-lane/WORKER.md + saves brief)
-1. No project replaced by an older version because its only fault is the old (v1) recipe format —
-   any package, any time (late from iCloud/Files/older build/other device, not downloaded yet).
-   Unreadable-now packages are left alone and tried again.
-2. "Before app update" copy stays byte-identical to what the old build wrote; new build restores it.
-3. Repeated failure never stops launch upkeep; one notice, not one per launch.
-4. Whole-or-nothing, kill-safe, links not followed, main never waits, newer formats left alone;
-   first launch on 1,000 projects no slower than 242202f1 (counted in a test).
-Faults F1-F3: ~/PaintWork/dec21-review/saves.md. Each red on 242202f1 and green after, mutation-checked.
+## Goal and done-bar
+Brief: ~/PaintWork/dec21-lane/WORKER.md + saves brief (four musts: no project replaced for old recipe
+format at any time; Before-app-update copy byte-identical and restorable; repeated failure never stops
+upkeep, one notice; whole-or-nothing, kill-safe, no links, main never waits, 1,000-project first launch
+no slower). Faults F1-F3 in ~/PaintWork/dec21-review/saves.md, each red on 242202f1, green after, mutated.
 
 ## State
-- Worktree ~/PaintWork/PaintApp-dec21-saves, branch tmp/dec21-saves from 242202f1. Evidence ~/PaintWork/dec21-saves.
-- Step 1 (this commit): red tests only + a simulator-only launch hook `-simulatePreviousRecipeFormat`.
+- Branch tmp/dec21-saves (worktree ~/PaintWork/PaintApp-dec21-saves) from 242202f1.
+- 7b87bd39: red tests + simulator hook -simulatePreviousRecipeFormat. Red run done: red-summary.txt in
+  ~/PaintWork/dec21-saves (8/8 new tests red; 4 old passed).
+- Next commit: the fix. Then green build+run, mutations, covering classes.
+- Simulator: UDID in ~/PaintWork/dec21-saves/udid (create it with the sandbox OFF, or simlock can't see it).
 
 ## Decisions and why
-- Read v1 recipes where they are decoded (InterpolationRecipe.init(from:)): v1 = no `correction`
-  key (an empty correction); v2 requires it. Every open, check and restore path shares that decoder,
-  so a v1 package is never "damaged". Saving writes v2. This replaces the launch conversion, its
-  `.drawing-corrections-v2` marker, keepUpdateCopy, upgradeLibrary and prepareLibraryMove — all deleted.
-  Old-build bytes are never rewritten by launch, so the Before-app-update copy is the old build's.
-- Repair leaves a package alone when the filesystem refuses a read (permission, I/O, iCloud
-  `.name.icloud` placeholder) — ProjectFileTree probe, run only on packages that failed validation.
-- Notice: projects whose Before-app-update copy could not be made, once per app signature.
+- Old recipes read where decoded: ProjectRecipeMetadata.recipe(from:decoder:) (strict decode first, then
+  a v1-without-correction JSON is read as v2 with an empty correction). InterpolationRecipe's decoder stays
+  current-only (AGENTS.md rule). Used by ProjectStore load and ProjectRecipeMetadata.validate, so open,
+  check and restore share it. No launch conversion: deleted upgradeDrawingCorrections, keepUpdateCopy,
+  upgradeLibrary/upgradeRecipes/updatedRecipe/forEachProject, prepareLibraryMove, the marker.
+- Save writes v2 (ProjectStore re-encodes every recipe at each save).
+- ProjectFileTree.refusesRead: repair leaves a package alone when a read is refused / `.x.icloud` placeholder.
+- Snapshot: checks "already has this build's copy" before validating (retry launches read only what is
+  missing); unlisted folders and unreadable-now projects count as missed -> signature not recorded.
+- Notice: AppSettings.updateNotice (+ updateNoticeSignature), raised once per build, gallery banner.
+- ProjectPackageLayout.AddressError.unreadable kept (E2's more truthful error), now unmatched.
 
 ## Dead ends
-- (none yet)
+- Count test first used clones titled "Base": tidyEveryProject renamed them, so aged paths vanished.
 
 ## Open
-- Gallery tile still says "Damaged — tap to recover" for an unreadable-now package (follow-up).
-
-## Gotchas
-- Count test uses file access times (atime): APFS updates atime on read when it is older; a premise
-  assertion calibrates this.
+- Gallery tile still offers restore for an unreadable-now package (BUGS.md entry).
+- A newer build's project is replaced by this build's repair (BUGS.md entry).
+- Notice banner not driven in a UI test (no way to make a copy fail from XCUITest).
+- AGENTS.md "one-shot repair at launch" rule now contradicted by design; orchestrator/Kevin to rule.
 
 ## Next step
-- Build for testing with tools/buildlock.sh, run DrawingCorrectionUpgradeLogicTests + the new UI test red.
+~/PaintWork/dec21-saves/build.sh build-green, then test.sh green <classes>.

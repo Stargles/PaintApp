@@ -5,6 +5,23 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## A project that cannot be read yet shows "Damaged — tap to recover" — Dec 21 (static review)
+
+The launch repair now leaves alone a project the filesystem will not read yet (a file iCloud has not
+downloaded, a permission refused: `ProjectFileTree.refusesRead`). The gallery listing does not: it calls
+`validateProject`, marks the tile damaged, and a tap restores the newest backup over it and moves the
+live package to Trash. Not reproduced on a device; how iPadOS shows a not-downloaded project in a chosen
+Files folder is unmeasured. Next: a logic test on `ProjectStore.listProjects` with a `.name.icloud`
+placeholder, then a tile state that says the project is not available yet and does not offer a restore.
+
+## A newer build's project is replaced by this build's launch repair — Dec 21 (static review)
+
+The previous build's repair put the newest version it could read over a project this build saved (F1 of
+the Dec 21 save review). This build does the same to a project a later build saves in a format newer than
+it knows: its decoder refuses the newer recipe, `repairCorruptedProjects` restores the newest version it
+can read and the newer work goes to Trash for 7 days. Rolling back from a future build would repeat F1.
+Next: let the repair leave alone a package whose only fault is a newer version number, with a test.
+
 ## Interpolate Timing can miss the first drag on a cold simulator — Dec 19 (TODO 40)
 
 In `InterpolationOwnerKeysUITests.testTimingDragHeadTurn`, before changing the fringe,

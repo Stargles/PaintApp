@@ -50,6 +50,8 @@ nonisolated struct AppSettings: @unchecked Sendable {
         static let storageInvitationDismissed = "PaintApp.gallery.storageInvitationDismissed"
         static let galleryFolder = "paintapp.galleryFolder"
         static let lastAppSignature = "PaintApp.projectBackup.lastAppSignature"
+        static let updateNotice = "PaintApp.projectBackup.updateNotice"
+        static let updateNoticeSignature = "PaintApp.projectBackup.updateNoticeSignature"
         static let palettes = "paletteStore.palettes.v1"
     }
 
@@ -95,6 +97,19 @@ nonisolated struct AppSettings: @unchecked Sendable {
     var lastAppSignature: String? {
         get { defaults.string(forKey: Key.lastAppSignature) }
         nonmutating set { defaults.set(newValue, forKey: Key.lastAppSignature) }
+    }
+
+    /// What the gallery says about this build's update until the artist dismisses it: the projects whose
+    /// "Before app update" copy could not be made. Raised once per build (`updateNoticeSignature`), so a
+    /// failure that repeats at every launch is said once.
+    var updateNotice: String? {
+        get { defaults.string(forKey: Key.updateNotice) }
+        nonmutating set { defaults.set(newValue, forKey: Key.updateNotice) }
+    }
+
+    var updateNoticeSignature: String? {
+        get { defaults.string(forKey: Key.updateNoticeSignature) }
+        nonmutating set { defaults.set(newValue, forKey: Key.updateNoticeSignature) }
     }
 
     // MARK: - The library

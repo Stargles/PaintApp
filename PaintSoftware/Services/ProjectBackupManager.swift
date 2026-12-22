@@ -112,17 +112,25 @@ nonisolated enum ProjectBackupManager {
     /// Every package of one type under `directory`, the same tolerant walk (a film's is
     /// `filmExtension`).
     static func allPackages(in directory: URL, pathExtension: String) -> [URL] {
+        walkPackages(in: directory, pathExtension: pathExtension).packages
+    }
+
+    /// The same walk, also naming the folders it could not list: the projects inside them are not in
+    /// `packages`, so a pass that must see every project is not finished.
+    static func walkPackages(in directory: URL, pathExtension: String) -> (packages: [URL], unlisted: [URL]) {
         guard let items = try? FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
-        var out: [URL] = []
+                at: directory, includingPropertiesForKeys: [.isDirectoryKey]) else { return ([], [directory]) }
+        var packages: [URL] = [], unlisted: [URL] = []
         for item in items {
             if item.pathExtension == pathExtension {
-                out.append(item)
+                packages.append(item)
             } else if !isPackage(item), isDirectory(item), !item.lastPathComponent.hasPrefix(".") {
-                out.append(contentsOf: allPackages(in: item, pathExtension: pathExtension))
+                let inner = walkPackages(in: item, pathExtension: pathExtension)
+                packages += inner.packages
+                unlisted += inner.unlisted
             }
         }
-        return out
+        return (packages, unlisted)
     }
 
     /// Sub-folders of one directory in the project tree. Packages are directories too, so the
@@ -226,6 +234,8 @@ nonisolated enum ProjectBackupManager {
                 try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             }
             settings.lastAppSignature = nil
+            settings.updateNotice = nil
+            settings.updateNoticeSignature = nil
         }
         if args.contains("-simulateProjectCorruption") && Self.isSimulator {
             simulateNewestProjectCorruption()
@@ -240,12 +250,6 @@ nonisolated enum ProjectBackupManager {
 
         // App updated or redeployed? Snapshot every valid project BEFORE anything else can touch
         // them, so a bad update can never destroy the only copy of pre-update work.
-        do { try upgradeDrawingCorrections() }
-        catch {
-            Logger(subsystem: "Starg.PaintSoftware", category: "Interpolation")
-                .error("Could not update drawing corrections: \(error.localizedDescription, privacy: .public)")
-            return
-        }
         takeUpdateSnapshotIfNeeded()
 
         repairCorruptedProjects()
@@ -296,6 +300,9 @@ nonisolated enum ProjectBackupManager {
             // not decode every editor-state value, so finish the current-format manifest check
             // before deciding that a package is safe to leave in Projects.
             guard !validateProject(at: url) || !currentManifestIsReadable(at: url) else { continue }
+            // Not damaged, only not readable yet — still downloading, or refused for now: left as it
+            // is and looked at again next launch, never restored over.
+            guard !ProjectFileTree.refusesRead(url) else { continue }
             _ = restoreNewestValidBackup(forProjectAt: url, trashTag: "corrupt")
         }
     }
@@ -311,57 +318,24 @@ nonisolated enum ProjectBackupManager {
         (try? JSONDecoder().decode(ProjectManifest.self, from: data)) != nil
     }
 
-    /// Temporary, remove after the artist confirms the upgrade. The marker lives next to Projects,
-    /// Backups and Trash, so moving any of those directories cannot mark another library complete.
-    /// It is written only once every package was converted or is not one to convert; a package that
-    /// failed is tried again at the next launch, and the others are not redone.
-    static func upgradeDrawingCorrections() throws {
-        let marker = documentsDirectory.appendingPathComponent(".drawing-corrections-v2")
-        guard !FileManager.default.fileExists(atPath: marker.path) else { return }
-        let signature = currentAppSignature
-        if settings.lastAppSignature != signature {
-            var projects: [URL] = []
-            var walked = true
-            // A folder it could not read is not recorded as copied; the conversion below meets the
-            // same failure and throws it.
-            do { try ProjectRecipeMetadata.forEachProject(in: projectsDirectory) { projects.append($0) } }
-            catch { walked = false }
-            let copied = copyUpdateSnapshots(signature: signature, projects: projects, validating: { url in
-                guard let data = try? Data(contentsOf: ProjectPackageLayout.resolve("manifest.json", in: url)),
-                      currentManifestIsReadable(data), validateProjectFiles(at: url, manifestData: data) else { return false }
-                return ProjectRecipeMetadata.validate(in: url, manifestData: data, preparingUpdate: true)
-                    && ProjectRecipeMetadata.validateRestoreStreams(in: url, manifestData: data)
-            })
-            // A project missed here is copied at the next launch, and only it.
-            if walked, copied { settings.lastAppSignature = signature }
-        }
-        try ProjectRecipeMetadata.upgradeLibrary(at: documentsDirectory)
-        try Data().write(to: marker, options: .atomic)
-        pruneUpdateSnapshots()
-    }
-
-    /// **A live project is copied before the launch repair changes it**, as this build's "Before app
-    /// update" version in its own library's Backups. Throws when the copy cannot be made, and the
-    /// project is then left as it was.
-    static func keepUpdateCopy(of package: URL, inLibrary root: URL) throws {
-        guard let id = manifestID(at: package) else { throw CocoaError(.fileReadCorruptFile) }
-        let directory = root.appendingPathComponent("Backups", isDirectory: true)
-            .appendingPathComponent(id.uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard copyUpdateSnapshot(of: package, into: directory, signature: currentAppSignature) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-    }
-
     // MARK: - App-update detection & snapshots
 
     /// Takes this build's update snapshot once: every intact project is cloned into a `preupdate-`
-    /// slot before startup maintenance can change it.
+    /// slot before startup maintenance can change it. A project that could not be copied is tried again
+    /// at the next launch, alone, and the artist is told once (`AppSettings.updateNotice`).
     static func takeUpdateSnapshotIfNeeded() {
         let signature = currentAppSignature
-        if settings.lastAppSignature != signature {
-            guard snapshotAllProjectsForAppUpdate(signature: signature) else { return }
+        guard settings.lastAppSignature != signature else { return }
+        let missed = snapshotAllProjectsForAppUpdate(signature: signature)
+        if missed.isEmpty {
             settings.lastAppSignature = signature
+            if settings.updateNoticeSignature == signature { settings.updateNotice = nil }
+        } else if settings.updateNoticeSignature != signature {
+            settings.updateNoticeSignature = signature
+            settings.updateNotice = "A copy from before this update could not be kept of "
+                + ListFormatter.localizedString(byJoining: missed.map { "“\($0)”" })
+                + ". Nothing in them has changed and they open as usual. The app tries again each time it "
+                + "opens; freeing some storage may help."
         }
     }
 
@@ -379,37 +353,39 @@ nonisolated enum ProjectBackupManager {
         return "\(short)|\(build)|\(stamp)"
     }
 
-    /// Clones every intact project into a `preupdate-<signature>` backup slot. Damaged projects are
-    /// skipped here (the repair pass owns them) so we don't propagate a broken state as a "backup".
+    /// Clones every intact project into a `preupdate-<signature>` backup slot, once per signature: a
+    /// project that has one already is not read again, so a launch retrying a failure reads only what is
+    /// missing. Damaged projects are skipped here (the repair pass owns them) so a broken state is never
+    /// kept as a "backup"; one that cannot be read yet is missed, and retried. Returns the names of the
+    /// projects missed; retention runs only once none is.
     @discardableResult
-    static func snapshotAllProjectsForAppUpdate(signature: String) -> Bool {
-        guard copyUpdateSnapshots(signature: signature, projects: allProjectPackages(), validating: { validateProjectForRestore(at: $0) }) else { return false }
-        pruneUpdateSnapshots()
-        return true
-    }
-
-    /// Copying and retention are separate so a format conversion can protect original bytes first,
-    /// then validate and replace every version before permitting any retention deletion.
-    static func copyUpdateSnapshots(signature: String, projects: [URL], validating validator: (URL) -> Bool) -> Bool {
-        var copied = true
-        for url in projects {
-            guard validator(url), let id = manifestID(at: url) else { continue }
-            if !copyUpdateSnapshot(of: url, into: backupsDirectory(projectID: id), signature: signature) { copied = false }
+    static func snapshotAllProjectsForAppUpdate(signature: String) -> [String] {
+        let prefix = "preupdate-\(sanitizedSignature(signature))-"
+        let walk = walkPackages(in: projectsDirectory, pathExtension: projectExtension)
+        var missed = walk.unlisted.map(\.lastPathComponent)
+        for url in walk.packages {
+            let id = manifestID(at: url)
+            if let id, (try? FileManager.default.contentsOfDirectory(
+                atPath: backupsRootDirectory.appendingPathComponent(id.uuidString).path))?
+                .contains(where: { $0.hasPrefix(prefix) }) == true { continue }
+            let name = url.deletingPathExtension().lastPathComponent
+            guard let id, validateProjectForRestore(at: url) else {
+                if ProjectFileTree.refusesRead(url) { missed.append(name) }
+                continue
+            }
+            if !copyUpdateSnapshot(of: url, into: backupsDirectory(projectID: id), prefix: prefix) { missed.append(name) }
         }
-        return copied
+        if missed.isEmpty { pruneUpdateSnapshots() }
+        return missed
     }
 
-    /// One project's version for this build, taken once: a project that already has one keeps it, so a
-    /// pass retried after a failure copies only what is missing. The copy is made under a hidden name
-    /// and renamed whole, so one cut short is never taken for a finished one.
-    private static func copyUpdateSnapshot(of url: URL, into directory: URL, signature: String) -> Bool {
+    /// The copy is made under a hidden name and renamed whole, so one cut short is never taken for a
+    /// finished one, and the next attempt replaces what it left.
+    private static func copyUpdateSnapshot(of url: URL, into directory: URL, prefix: String) -> Bool {
         let fm = FileManager.default
-        let prefix = "preupdate-\(sanitizedSignature(signature))"
-        let taken = (try? fm.contentsOfDirectory(atPath: directory.path))?.contains { $0.hasPrefix(prefix + "-") }
-        if taken == true { return true }
         writeOriginMarker(directory: directory, projectFileName: url.lastPathComponent)
         let staging = directory.appendingPathComponent(".preupdate-copy", isDirectory: true)
-        let slot = uniqueSlotURL(directory: directory, prefix: prefix, pathExtension: projectExtension)
+        let slot = uniqueSlotURL(directory: directory, prefix: String(prefix.dropLast()), pathExtension: projectExtension)
         guard cloneItem(at: url, to: staging), (try? fm.moveItem(at: staging, to: slot)) != nil else {
             try? fm.removeItem(at: staging)
             return false

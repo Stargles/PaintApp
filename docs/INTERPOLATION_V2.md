@@ -417,12 +417,14 @@ other curves of that colour. The span holds only the resolved positions of the l
 Timing. Replacing either drawing discards them. The active Puppet tool also remembers which of
 its affected lines were distinctive for the duration of the bend.
 
-Current recipes require geometry version 2 and a valid correction. The temporary launch repair
-upgrades version 1 sidecars in Projects, Backups and Trash before recovery. A live project is
-copied into Backups before it changes, once per build. One package it cannot read or copy is left
-as it was and tried again next launch; the others are converted, and recovery waits. Links are
-never followed. Choosing a different Files folder checks it before adoption. Remove the repair
-after the owner confirms the upgrade. `InbetweenWarpLogicTests`, `DrawingCorrectionUpgradeLogicTests`
+Current recipes require geometry version 2 and a valid correction. A recipe the previous build wrote
+(version 1, no correction) is read as the same recipe with none, in the one place recipes are decoded
+(`ProjectRecipeMetadata.recipe`), so opening, checking and restoring all accept it and a package is
+never taken for damaged because of its format, whenever it arrives. Nothing is converted at launch:
+the file changes only when the scene is next saved, and Backups and Trash keep the previous build's
+bytes, so that build put back can still open them. The launch repair leaves alone a package the
+filesystem will not read yet (`ProjectFileTree.refusesRead`). `InbetweenWarpLogicTests`,
+`DrawingCorrectionUpgradeLogicTests`, `InbetweenPuppetDoorsUITests`
 and `InbetweenWarpUITests` exercise the saved result, redo, handover, guide, redraw, cold reopen,
 the repair and Convert to Drawing. Puppet on an in-between is put down when the artist leaves its
 drawing, and a save waits for Done's settled bend (`InbetweenPuppetDoorsUITests`).

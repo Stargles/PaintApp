@@ -232,7 +232,6 @@ nonisolated enum ProjectLocation {
         let bookmark = try folder.bookmarkData(options: [], includingResourceValuesForKeys: nil,
                                                relativeTo: nil)
 
-        try prepareLibraryMove(from: source, to: folder)
         let report: ProjectLibraryMigration.Report
         if folder.standardizedFileURL == source.standardizedFileURL {
             report = .empty
@@ -256,8 +255,6 @@ nonisolated enum ProjectLocation {
     static func revertToAppFolder() -> ProjectLibraryMigration.Report {
         let source = currentRoot
         let destination = appFolder
-        do { try prepareLibraryMove(from: source, to: destination) }
-        catch { return ProjectLibraryMigration.Report(failed: [destination.lastPathComponent]) }
         let report = source.standardizedFileURL == destination.standardizedFileURL
             ? .empty
             : ProjectLibraryMigration.migrate(from: source, to: destination)
@@ -268,15 +265,6 @@ nonisolated enum ProjectLocation {
     }
 
     // MARK: - Internals
-
-    /// Either side can have unfinished work after an interrupted launch. Never take a completion
-    /// marker as evidence that the other side is current. Fail before switching or removing files.
-    private static func prepareLibraryMove(from source: URL, to destination: URL) throws {
-        try ProjectRecipeMetadata.upgradeLibrary(at: source)
-        if source.standardizedFileURL != destination.standardizedFileURL {
-            try ProjectRecipeMetadata.upgradeLibrary(at: destination)
-        }
-    }
 
     private static func persistBookmark(for url: URL, name: String) {
         if let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil,

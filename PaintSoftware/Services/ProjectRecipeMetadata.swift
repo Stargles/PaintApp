@@ -45,95 +45,25 @@ nonisolated enum ProjectRecipeMetadata {
         }
     }
 
-    /// TODO 40 temporary, remove with the launch repair after the owner's confirmation. Validate
-    /// the exact bytes that will replace each version-1 recipe, including its document brush remap.
-    /// The regular load and restore paths accept only the current format.
-    static func updatedRecipe(_ data: Data, decoder: JSONDecoder) throws -> Data? {
-        var object = try object(from: data)
-        guard object["geometryVersion"] as? Int == 1 else { return nil }
-        guard object["correction"] == nil else { throw InvalidMetadata() }
-        object["geometryVersion"] = InterpolationRecipe.geometryVersion
-        object["correction"] = ["id": UUID().uuidString, "lines": []] as [String: Any]
-        let bytes = try JSONSerialization.data(withJSONObject: object)
-        _ = try decoder.decode(InterpolationRecipe.self, from: bytes)
-        return bytes
-    }
-
-    /// The ordinary gallery walk tolerates partial results. A one-shot upgrade cannot: every package
-    /// is visited, one that fails does not stop the rest, and the first failure is thrown once they are
-    /// done. A link or a special file is never followed — it is not a package of ours.
-    static func forEachProject(in folder: URL, _ body: (URL) throws -> Void) throws {
-        var failure: Error?
-        for url in try ProjectFileTree.children(of: folder) where !url.lastPathComponent.hasPrefix(".") {
-            do {
-                guard try ProjectFileTree.entry(at: url) == .directory else { continue }
-                if url.pathExtension == ProjectBackupManager.projectExtension {
-                    try autoreleasepool { try body(url) }
-                } else if !ProjectBackupManager.isPackage(url) {
-                    try forEachProject(in: url, body)
-                }
-            } catch ProjectFileTree.ReadError.unsupportedEntry(let entry) where entry == url {
-                continue
-            } catch {
-                failure = failure ?? error
-            }
-        }
-        if let failure { throw failure }
-    }
-
-    /// Projects first: a live package is copied into Backups before it changes (`keepUpdateCopy`), and
-    /// that copy is converted with the rest of Backups. Folder adoption runs this same pass on both
-    /// libraries before copying or changing the bookmark.
-    static func upgradeLibrary(at root: URL) throws {
-        let present = Set(try ProjectFileTree.children(of: root).map(\.lastPathComponent))
-        var failure: Error?
-        for name in ProjectLibraryMigration.subdirectories where present.contains(name) {
-            do {
-                try forEachProject(in: root.appendingPathComponent(name, isDirectory: true)) { package in
-                    try upgradeRecipes(in: package) {
-                        if name == "Projects" { try ProjectBackupManager.keepUpdateCopy(of: package, inLibrary: root) }
-                    }
-                }
-            } catch { failure = failure ?? error }
-        }
-        if let failure { throw failure }
-    }
-
-    /// Sidecars are independent and atomically replaced. Interrupted upgrades can restart.
-    /// Missing/malformed content is left untouched for normal corruption handling. A read that fails
-    /// is thrown, never taken for either: it must stop automatic restores and retention before either
-    /// can replace unread artwork. `beforeChanging` runs once, before the first recipe is rewritten;
-    /// when it throws, the package is left as it was.
-    static func upgradeRecipes(in package: URL, beforeChanging: () throws -> Void) throws {
-        let reader: Reader
-        do {
-            let data = try Data(contentsOf: ProjectPackageLayout.resolve("manifest.json", in: package))
-            guard data.range(of: Data("\"interpolationFileName\"".utf8)) != nil else { return }
-            reader = try self.reader(in: package, manifest: object(from: data))
-        } catch let error where !isReadFailure(error) { return }
-        var protected = false
-        for url in reader.urls {
-            try autoreleasepool {
-                let data: Data
-                do { data = try Data(contentsOf: url) } catch let error where !isReadFailure(error) { return }
-                let bytes: Data?
-                do { bytes = try updatedRecipe(data, decoder: reader.decoder) }
-                catch { return }
-                guard let bytes else { return }
-                if !protected { try beforeChanging(); protected = true }
-                try bytes.write(to: url, options: .atomic)
-            }
+    /// **A recipe sidecar, read as this build's recipe** — the one place a package's in-between recipes
+    /// are decoded, for opening, checking and restoring alike. The decoder knows only the current format;
+    /// a recipe the previous build wrote (version 1, before drawing corrections) is the same recipe with
+    /// no correction, and is read as that. Nothing is written here: the file changes only when the scene
+    /// is next saved, so a version in Backups or Trash stays as the previous build wrote it and that build
+    /// can still open it. A version-1 recipe that already holds a correction, or any other version, is
+    /// left to the decoder, which refuses it.
+    static func recipe(from data: Data, decoder: JSONDecoder) throws -> InterpolationRecipe {
+        do { return try decoder.decode(InterpolationRecipe.self, from: data) }
+        catch {
+            guard var previous = try? object(from: data), previous["geometryVersion"] as? Int == 1,
+                  previous["correction"] == nil else { throw error }
+            previous["geometryVersion"] = InterpolationRecipe.geometryVersion
+            previous["correction"] = ["id": UUID().uuidString, "lines": []] as [String: Any]
+            return try decoder.decode(InterpolationRecipe.self, from: JSONSerialization.data(withJSONObject: previous))
         }
     }
 
-    /// The filesystem refused a read, as opposed to content that is missing or malformed.
-    private static func isReadFailure(_ error: Error) -> Bool {
-        if case ProjectPackageLayout.AddressError.unreadable = error { return true }
-        guard let error = error as? CocoaError, error.isFileError else { return false }
-        return error.code != .fileReadNoSuchFile && error.code != .fileNoSuchFile
-    }
-
-    static func validate(in package: URL, manifestData: Data, preparingUpdate: Bool = false) -> Bool {
+    static func validate(in package: URL, manifestData: Data) -> Bool {
         do {
             _ = try JSONDecoder().decode(ProjectManifest.GeometryVersion.self, from: manifestData)
             let manifest = try object(from: manifestData)
@@ -143,9 +73,7 @@ nonisolated enum ProjectRecipeMetadata {
                 .reduce(into: Set<String>()) { $0.formUnion($1.importedTextureFileNames) }, in: package)
             for url in reader.urls {
                 try autoreleasepool {
-                    let bytes = try Data(contentsOf: url)
-                    if preparingUpdate, try updatedRecipe(bytes, decoder: reader.decoder) != nil { return }
-                    _ = try reader.decoder.decode(InterpolationRecipe.self, from: bytes)
+                    _ = try recipe(from: Data(contentsOf: url), decoder: reader.decoder)
                 }
             }
             for url in reader.vectorURLs {

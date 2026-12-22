@@ -51,6 +51,9 @@ struct GalleryView: View {
     /// (`AppSettings.storageInvitationDismissed`, which `-resetGallery` forgets), because a warning that
     /// comes back every launch is one that stops being read.
     @State private var invitationDismissed = AppSettings.standard.storageInvitationDismissed
+    /// What the launch could not finish for this build's update, said until the artist dismisses it
+    /// (`AppSettings.updateNotice`).
+    @State private var updateNotice = AppSettings.standard.updateNotice
 
     /// Shown only at the top of the tree, only when no folder has been chosen, and only once the
     /// artist has something to lose.
@@ -122,6 +125,31 @@ struct GalleryView: View {
                         .background(Color.orange.opacity(0.16))
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("gallery.storageInvitation")
+                    }
+
+                    if let updateNotice {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundColor(.yellow)
+                            Text(updateNotice)
+                                .font(.footnote)
+                                .foregroundColor(.white)
+                                .multilineTextAlignment(.leading)
+                                .accessibilityIdentifier("gallery.updateNoticeText")
+                            Spacer()
+                            Button {
+                                AppSettings.standard.updateNotice = nil
+                                self.updateNotice = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .accessibilityLabel("Dismiss")
+                            }
+                            .accessibilityIdentifier("gallery.updateNoticeDismiss")
+                        }
+                        .padding(12)
+                        .background(Color.yellow.opacity(0.18))
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("gallery.updateNotice")
                     }
 
                     if !path.isEmpty {

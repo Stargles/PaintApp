@@ -106,47 +106,55 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertEqual(reopened.layers[index].cels[1].vector?.elements, live)
     }
 
-    /// Real packages and all their sidecars, with just the recipe written as a version-1 writer
-    /// wrote it. The launch repair has to retain copies in history as well as live artwork.
-    func testPreviousPackageUpgradeAndDamagedCurrentRecipe() throws {
+    /// Real packages and all their sidecars, with just the recipe written as a version-1 writer wrote it,
+    /// live, in Backups and in Trash. Each is intact and opens with an empty correction, and reading never
+    /// rewrites it; saving the scene writes the current format. A current recipe without its correction, a
+    /// version-1 recipe holding one, and a version this build does not know are damage, never an old one.
+    func testPreviousPackageOpensEverywhereAndSavesInTheCurrentFormat() throws {
         let m = drawing()
         let live = save(m)
         let sidecar = try XCTUnwrap(ProjectRecipeMetadata.reader(in: live).urls.first)
-        var old = try ProjectRecipeMetadata.object(at: sidecar)
+        let current = try ProjectRecipeMetadata.object(at: sidecar)
+        var old = current
         old["geometryVersion"] = 1
         old.removeValue(forKey: "correction")
-        try JSONSerialization.data(withJSONObject: old).write(to: sidecar, options: .atomic)
+        let oldData = try JSONSerialization.data(withJSONObject: old)
+        try oldData.write(to: sidecar, options: .atomic)
         let backup = ProjectBackupManager.backupsDirectory(projectID: m.projectID)
             .appendingPathComponent("before.paintproj")
         let trash = ProjectBackupManager.trashDirectory.appendingPathComponent("discarded.paintproj")
         for version in [backup, trash] { try FileManager.default.copyItem(at: live, to: version) }
-        XCTAssertFalse(ProjectBackupManager.validateProject(at: live), "current decoding requires the upgrade")
-        let savedSettings = ProjectBackupManager.settings
-        let suite = "drawing-upgrade-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        ProjectBackupManager.settings = AppSettings(defaults: defaults)
-        defer {
-            ProjectBackupManager.settings = savedSettings
-            defaults.removePersistentDomain(forName: suite)
-        }
-        try ProjectBackupManager.upgradeDrawingCorrections()
+        func recipeFile(_ package: URL) throws -> URL { try XCTUnwrap(ProjectRecipeMetadata.reader(in: package).urls.first) }
         for version in [live, backup, trash] {
+            XCTAssertTrue(ProjectBackupManager.validateProject(at: version))
+            XCTAssertTrue(ProjectBackupManager.validateProjectForRestore(at: version))
             let loaded = try XCTUnwrap(ProjectStore.load(from: version))
             let cels = try XCTUnwrap(loaded.layers.first { $0.cels.count == 3 }?.cels)
             let recipe = try XCTUnwrap(cels[1].interpolation)
             XCTAssertEqual(recipe.t, 0.5)
             XCTAssertTrue(recipe.correction.lines.isEmpty)
             XCTAssertEqual(cels[0].vector?.strokes.first?.samples.positions, line(12).samples.positions)
+            XCTAssertEqual(try Data(contentsOf: recipeFile(version)), oldData, "reading never rewrites")
         }
-        // Loss of the mandatory field on current art is damage, never an old version.
-        var damaged = try ProjectRecipeMetadata.object(at: sidecar)
-        damaged.removeValue(forKey: "correction")
-        let data = try JSONSerialization.data(withJSONObject: damaged)
-        try data.write(to: sidecar, options: .atomic)
-        try ProjectRecipeMetadata.upgradeRecipes(in: live) {}
-        XCTAssertEqual(try Data(contentsOf: sidecar), data)
-        XCTAssertFalse(ProjectBackupManager.validateProject(at: live))
-        XCTAssertNil(ProjectStore.load(from: live))
+        let reopened = try XCTUnwrap(ProjectStore.load(from: live))
+        let saved = expectation(description: "saved")
+        ProjectStore.save(reopened, to: live) { _ in saved.fulfill() }
+        wait(for: [saved], timeout: 30)
+        let written = try ProjectRecipeMetadata.object(at: recipeFile(live))
+        XCTAssertEqual(written["geometryVersion"] as? Int, InterpolationRecipe.geometryVersion)
+        XCTAssertNotNil(written["correction"], "a save writes the current format")
+        for version in [backup, trash] { XCTAssertEqual(try Data(contentsOf: recipeFile(version)), oldData) }
+        var missing = current
+        missing.removeValue(forKey: "correction")
+        var oldWithCorrection = old
+        oldWithCorrection["correction"] = current["correction"]
+        var newer = current
+        newer["geometryVersion"] = InterpolationRecipe.geometryVersion + 1
+        for damaged in [missing, oldWithCorrection, newer] {
+            try JSONSerialization.data(withJSONObject: damaged).write(to: recipeFile(trash), options: .atomic)
+            XCTAssertFalse(ProjectBackupManager.validateProject(at: trash))
+            XCTAssertNil(ProjectStore.load(from: trash))
+        }
     }
 
     func testLiquifiedSmileFollowsFaceAndLeavesNewInkAlone() throws { try smile(using: .liquify) }
@@ -349,18 +357,21 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(DrawingCorrection.Line.self, from: truncated))
     }
 
-    func testFolderAdoptionUpgradesExistingDrawingsBeforeOpening() throws {
+    /// A Files folder holding scenes the previous build wrote is adopted, and the app folder is gone back
+    /// to: nothing is converted on either side, and every scene opens where it lands, its bytes as written.
+    func testFolderAdoptionOpensDrawingsThePreviousBuildWrote() throws {
         let live = save(drawing())
         let external = root.appendingPathComponent("External")
         let other = external.appendingPathComponent("Projects/Outside.paintproj")
         let fm = FileManager.default
         try fm.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fm.copyItem(at: live, to: other)
-        let sidecar = try XCTUnwrap(ProjectRecipeMetadata.reader(in: other).urls.first)
-        var old = try ProjectRecipeMetadata.object(at: sidecar)
+        func recipeFile(_ package: URL) throws -> URL { try XCTUnwrap(ProjectRecipeMetadata.reader(in: package).urls.first) }
+        var old = try ProjectRecipeMetadata.object(at: recipeFile(other))
         old["geometryVersion"] = 1
         old.removeValue(forKey: "correction")
-        try JSONSerialization.data(withJSONObject: old).write(to: sidecar, options: .atomic)
+        let oldData = try JSONSerialization.data(withJSONObject: old)
+        for package in [live, other] { try oldData.write(to: recipeFile(package), options: .atomic) }
         let suite = "adoption-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let previous = ProjectBackupManager.settings
@@ -377,29 +388,17 @@ final class InbetweenWarpLogicTests: XCTestCase {
             ProjectBackupManager.settings = previous
             defaults.removePersistentDomain(forName: suite)
         }
-        try ProjectBackupManager.upgradeDrawingCorrections()
-        // A previous launch failed partway through. The destination already has a marker.
-        let oldData = try JSONSerialization.data(withJSONObject: old)
-        try oldData.write(to: XCTUnwrap(ProjectRecipeMetadata.reader(in: live).urls.first), options: .atomic)
-        try Data().write(to: external.appendingPathComponent(".drawing-corrections-v2"))
         try ProjectLocation.adopt(external)
         let moved = other.deletingLastPathComponent().appendingPathComponent(live.lastPathComponent)
-        XCTAssertTrue(ProjectBackupManager.validateProject(at: moved), "check the source before copying")
-        XCTAssertTrue(ProjectBackupManager.validateProject(at: other), "upgrade before returning control to the gallery")
-        try ProjectBackupManager.upgradeDrawingCorrections()
-        XCTAssertNotNil(ProjectStore.load(from: other))
-        let returning = root.appendingPathComponent("Projects/Old.paintproj")
-        try fm.copyItem(at: other, to: returning)
-        let oldFile = try XCTUnwrap(ProjectRecipeMetadata.reader(in: returning).urls.first)
-        try JSONSerialization.data(withJSONObject: old).write(to: oldFile, options: .atomic)
-        try oldData.write(to: sidecar, options: .atomic)
         ProjectLocation.revertToAppFolder()
-        XCTAssertNotNil(ProjectStore.load(from: returning))
-        XCTAssertTrue(ProjectBackupManager.validateProject(at: returning.deletingLastPathComponent()
-            .appendingPathComponent(other.lastPathComponent)), "check the chosen source when returning too")
+        let home = root.appendingPathComponent("Projects", isDirectory: true)
+        for package in [home.appendingPathComponent(other.lastPathComponent), home.appendingPathComponent(moved.lastPathComponent)] {
+            XCTAssertNotNil(ProjectStore.load(from: package), package.lastPathComponent)
+            XCTAssertEqual(try Data(contentsOf: recipeFile(package)), oldData, package.lastPathComponent)
+        }
     }
 
-    func testFailedFolderReadDoesNotFinishUpgrade() throws {
+    func testFailedFolderReadDoesNotFinishTheUpdateCopy() throws {
         let suite = "interrupted-upgrade-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let old = ProjectBackupManager.settings
@@ -410,10 +409,11 @@ final class InbetweenWarpLogicTests: XCTestCase {
         }
         let folder = root.appendingPathComponent("Projects")
         try Data().write(to: folder)
-        XCTAssertThrowsError(try ProjectBackupManager.upgradeDrawingCorrections())
+        ProjectBackupManager.runStartupMaintenance()
+        XCTAssertNil(ProjectBackupManager.settings.lastAppSignature, "a folder it could not read is not finished")
         try FileManager.default.removeItem(at: folder)
         let live = save(drawing())
-        try ProjectBackupManager.upgradeDrawingCorrections()
+        ProjectBackupManager.runStartupMaintenance()
         XCTAssertTrue(ProjectBackupManager.validateProject(at: live))
         let backups = ProjectBackupManager.allProjectPackages(in: ProjectBackupManager.backupsRootDirectory)
         XCTAssertEqual(backups.filter { $0.lastPathComponent.hasPrefix("preupdate-") }.count, 1,
@@ -589,7 +589,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         XCTAssertTrue(try picture() == before, "Reproject lost the correction or the local stroke")
     }
 
-    func testBadTrashDoesNotBlockUpgradeOrRepeatUpdateSnapshot() throws {
+    func testBadTrashDoesNotBlockLaunchOrRepeatUpdateSnapshot() throws {
         let live = save(drawing())
         let suite = "damaged-trash-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -609,7 +609,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
         try fm.copyItem(at: live, to: missing)
         let recipe = try XCTUnwrap(ProjectRecipeMetadata.reader(in: missing).urls.first)
         try fm.removeItem(at: recipe)
-        for _ in 0..<2 { XCTAssertNoThrow(try ProjectBackupManager.upgradeDrawingCorrections()) }
+        for _ in 0..<2 { ProjectBackupManager.runStartupMaintenance() }
         XCTAssertFalse(ProjectBackupManager.validateProject(at: missing))
         let backups = ProjectBackupManager.allProjectPackages(in: ProjectBackupManager.backupsRootDirectory)
         XCTAssertEqual(backups.filter { $0.lastPathComponent.hasPrefix("preupdate-") }.count, 1)

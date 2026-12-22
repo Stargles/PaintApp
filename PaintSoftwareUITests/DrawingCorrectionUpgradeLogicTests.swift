@@ -1,9 +1,9 @@
 import XCTest
 import UIKit
 
-/// The launch repair that writes in-between recipes in the current format (TODO 40). One package it
-/// cannot read or copy never blocks the others, and the library is finished only when each package
-/// was converted or is not one to convert.
+/// In-between recipes the previous build wrote (TODO 40), met by this build's launch: read where they
+/// are opened, checked and restored, rewritten only by a save, and never taken for damage — whenever the
+/// package arrives. The launch's own failures never stop the rest of its upkeep.
 @MainActor
 final class DrawingCorrectionUpgradeLogicTests: XCTestCase {
     private var root: URL!
@@ -29,8 +29,6 @@ final class DrawingCorrectionUpgradeLogicTests: XCTestCase {
         ProjectBackupManager.rootDirectoryOverride = nil
         try fm.removeItem(at: root)
     }
-
-    private var marker: URL { root.appendingPathComponent(".drawing-corrections-v2") }
 
     private func lock(_ url: URL, _ mode: Int) throws {
         locked.append(url)
@@ -69,7 +67,7 @@ final class DrawingCorrectionUpgradeLogicTests: XCTestCase {
         old.removeValue(forKey: "correction")
         let data = try JSONSerialization.data(withJSONObject: old)
         try data.write(to: sidecar, options: .atomic)
-        XCTAssertFalse(ProjectBackupManager.validateProject(at: url), "PREMISE: the current decoder refuses it")
+        XCTAssertTrue(ProjectBackupManager.validateProject(at: url), "a recipe in the previous format is not damage")
         return (url, m.projectID, data)
     }
 
@@ -87,87 +85,6 @@ final class DrawingCorrectionUpgradeLogicTests: XCTestCase {
         let names = (try? fm.contentsOfDirectory(atPath: ProjectBackupManager.backupsDirectory(projectID: id).path)) ?? []
         return names.filter { $0.hasPrefix("preupdate-") }
             .map { ProjectBackupManager.backupsDirectory(projectID: id).appendingPathComponent($0) }
-    }
-
-    /// E2: a package whose files cannot be read at launch is not taken for one with nothing to convert.
-    /// The pass throws — which stops the restore that would replace it — the others are converted, the
-    /// library is not marked finished, and the next launch converts it.
-    func testUnreadablePackageIsTriedAgainNextLaunch() throws {
-        let unread = try previousScene("Unread"), other = try previousScene("Other")
-        try lock(unread.url, 0o000)
-        XCTAssertThrowsError(try ProjectBackupManager.upgradeDrawingCorrections(), "an unread package is not finished")
-        XCTAssertFalse(fm.fileExists(atPath: marker.path), "the library is not marked finished")
-        opens(other.url)
-        try unlock(unread.url)
-        XCTAssertEqual(try recipe(of: unread.url), unread.recipe, "nothing was written to the unread package")
-        try ProjectBackupManager.upgradeDrawingCorrections()
-        XCTAssertTrue(fm.fileExists(atPath: marker.path))
-        opens(unread.url)
-        XCTAssertEqual(updateCopies(unread.id).count, 1, "its copy was taken before it changed")
-        for copy in updateCopies(unread.id) + updateCopies(other.id) { opens(copy) }
-    }
-
-    /// E3: a version the repair cannot copy leaves only that project as it was. The others are
-    /// converted, a failing launch makes no second copy of them, and once the copy can be made the
-    /// project is converted too.
-    func testFailedCopyLeavesOnlyThatProjectUnconverted() throws {
-        let stuck = try previousScene("Stuck"), other = try previousScene("Other")
-        let backups = ProjectBackupManager.backupsDirectory(projectID: stuck.id)
-        try lock(backups, 0o555)
-        for _ in 0..<2 {
-            XCTAssertThrowsError(try ProjectBackupManager.upgradeDrawingCorrections())
-            XCTAssertFalse(fm.fileExists(atPath: marker.path))
-            opens(other.url)
-            XCTAssertEqual(try recipe(of: stuck.url), stuck.recipe, "nothing is converted without its copy")
-            XCTAssertEqual(updateCopies(other.id).count, 1, "a failing launch copies only what is missing")
-        }
-        try unlock(backups)
-        try ProjectBackupManager.upgradeDrawingCorrections()
-        XCTAssertTrue(fm.fileExists(atPath: marker.path))
-        opens(stuck.url)
-        XCTAssertEqual(updateCopies(stuck.id).count, 1)
-        XCTAssertEqual(updateCopies(other.id).count, 1)
-        for copy in updateCopies(stuck.id) + updateCopies(other.id) { opens(copy) }
-    }
-
-    /// E3: a link in Projects, Backups or Trash is not ours and is never followed. It does not stop the
-    /// repair of the packages around it in all three folders.
-    func testLinksInEveryFolderDoNotStopTheRepair() throws {
-        let live = try previousScene("Live")
-        let kept = ProjectBackupManager.backupsDirectory(projectID: live.id).appendingPathComponent("before.paintproj")
-        let trashed = ProjectBackupManager.trashDirectory.appendingPathComponent("Old.paintproj")
-        for version in [kept, trashed] { try fm.copyItem(at: live.url, to: version) }
-        let outside = root.appendingPathComponent("Shared", isDirectory: true)
-        try fm.createDirectory(at: outside, withIntermediateDirectories: true)
-        for folder in [ProjectBackupManager.projectsDirectory, ProjectBackupManager.backupsRootDirectory,
-                       ProjectBackupManager.trashDirectory] {
-            try fm.createSymbolicLink(at: folder.appendingPathComponent("Linked.paintproj"), withDestinationURL: live.url)
-            try fm.createSymbolicLink(at: folder.appendingPathComponent("Shared"), withDestinationURL: outside)
-        }
-        try ProjectBackupManager.upgradeDrawingCorrections()
-        XCTAssertTrue(fm.fileExists(atPath: marker.path))
-        for version in [live.url, kept, trashed] { opens(version) }
-        XCTAssertEqual(updateCopies(live.id).count, 1)
-    }
-
-    /// A launch cut short: the project was converted and its copy taken, the copy in Backups was not
-    /// converted yet, and a second copy was being made when the app stopped. The next launch finishes
-    /// both without a fresh copy and leaves no half-made one behind.
-    func testInterruptedRepairFinishesWithoutCopyingAgain() throws {
-        let live = try previousScene("Live")
-        let fresh = try previousScene("Fresh")
-        let half = ProjectBackupManager.backupsDirectory(projectID: fresh.id).appendingPathComponent(".preupdate-copy")
-        try fm.createDirectory(at: half, withIntermediateDirectories: true)
-        try Data("partial".utf8).write(to: half.appendingPathComponent("manifest.json"))
-        try ProjectBackupManager.keepUpdateCopy(of: live.url, inLibrary: root)
-        try ProjectRecipeMetadata.upgradeRecipes(in: live.url) {}
-        let copy = try XCTUnwrap(updateCopies(live.id).first)
-        XCTAssertEqual(try recipe(of: copy), live.recipe, "PREMISE: the copy is the previous build's")
-        try ProjectBackupManager.upgradeDrawingCorrections()
-        XCTAssertEqual(updateCopies(live.id), [copy], "the finished copy was not made again")
-        XCTAssertEqual(updateCopies(fresh.id).count, 1)
-        XCTAssertFalse(fm.fileExists(atPath: half.path), "the copy cut short is gone")
-        for version in [live.url, copy, fresh.url] + updateCopies(fresh.id) { opens(version) }
     }
 
     // MARK: - A launch over a library the previous build wrote
@@ -279,25 +196,32 @@ final class DrawingCorrectionUpgradeLogicTests: XCTestCase {
     }
 
     /// A scene not downloaded yet (iCloud leaves `.name.icloud` in place of the file) or one the system
-    /// will not read right now is left as it is, never replaced; once it can be read it opens.
+    /// will not read right now, when this build arrives: each is left as it is, never replaced and never
+    /// counted as copied, while a damaged one beside them is repaired. Once they can be read they open
+    /// and get their Before app update copy.
     func testPackageThatCannotBeReadYetIsLeftAloneAndOpensOnceItCan() throws {
         let cloud = try previousScene("Cloud"), locked = try previousScene("Locked")
-        ProjectBackupManager.runStartupMaintenance()
+        let broken = try previousScene("Broken")
+        try fm.removeItem(at: XCTUnwrap(ProjectRecipeMetadata.reader(in: broken.url).urls.first))
         let sidecar = try XCTUnwrap(ProjectRecipeMetadata.reader(in: cloud.url).urls.first)
         let placeholder = sidecar.deletingLastPathComponent().appendingPathComponent(".\(sidecar.lastPathComponent).icloud")
         try fm.moveItem(at: sidecar, to: placeholder)
         let lockedRecipe = try XCTUnwrap(ProjectRecipeMetadata.reader(in: locked.url).urls.first)
         try lock(lockedRecipe, 0o000)
         for _ in 0..<2 { ProjectBackupManager.runStartupMaintenance() }
-        XCTAssertEqual(trashedPackages, [], "neither was replaced while it could not be read")
+        XCTAssertEqual(trashedPackages.map { $0.lastPathComponent.components(separatedBy: "__")[0] }, ["Broken"],
+                       "neither was replaced while it could not be read; the damaged one was")
         XCTAssertTrue(fm.fileExists(atPath: placeholder.path))
+        XCTAssertNil(ProjectBackupManager.settings.lastAppSignature, "the update is not finished while they cannot be read")
         try fm.moveItem(at: placeholder, to: sidecar)
         try unlock(lockedRecipe)
         try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: lockedRecipe.path)
         ProjectBackupManager.runStartupMaintenance()
-        XCTAssertEqual(trashedPackages, [])
+        XCTAssertEqual(trashedPackages.count, 1)
+        XCTAssertEqual(ProjectBackupManager.settings.lastAppSignature, ProjectBackupManager.currentAppSignature)
         for scene in [cloud, locked] {
             XCTAssertEqual(try recipe(of: scene.url), scene.recipe)
+            XCTAssertEqual(updateCopies(scene.id).count, 1, "copied once it could be read")
             opens(scene.url)
         }
     }
@@ -322,10 +246,19 @@ final class DrawingCorrectionUpgradeLogicTests: XCTestCase {
             XCTAssertTrue(fm.fileExists(atPath: unreadInTrash.path))
             XCTAssertEqual(try recipe(of: stuck.url), stuck.recipe, "the project without its copy is unchanged")
             opens(live.url)
+            if launch == 0 {
+                let notice = try XCTUnwrap(ProjectBackupManager.settings.updateNotice, "the artist is told")
+                XCTAssertTrue(notice.contains("“Stuck”"), notice)
+                XCTAssertFalse(notice.contains("Live"), notice)
+                ProjectBackupManager.settings.updateNotice = nil
+            } else {
+                XCTAssertNil(ProjectBackupManager.settings.updateNotice, "once, not at every launch")
+            }
         }
         try unlock(ProjectBackupManager.backupsDirectory(projectID: stuck.id))
         ProjectBackupManager.runStartupMaintenance()
         XCTAssertEqual(updateCopies(stuck.id).count, 1, "the copy is made once it can be")
+        XCTAssertEqual(ProjectBackupManager.settings.lastAppSignature, ProjectBackupManager.currentAppSignature)
     }
 
     /// The app stopped at each step a launch takes: a copy half made, a copy made before the build was
@@ -406,6 +339,7 @@ final class DrawingCorrectionUpgradeLogicTests: XCTestCase {
             try fm.copyItem(at: base.url, to: package)
             var manifest = try ProjectRecipeMetadata.object(at: package.appendingPathComponent("manifest.json"))
             manifest["id"] = id.uuidString
+            manifest["name"] = "Scene \(index)"
             try JSONSerialization.data(withJSONObject: manifest).write(to: package.appendingPathComponent("manifest.json"))
             try fm.copyItem(at: baseHistory, to: ProjectBackupManager.backupsRootDirectory.appendingPathComponent(id.uuidString))
         }
