@@ -320,9 +320,13 @@ final class BakedWindowReaderLogicTests: XCTestCase {
         bake(key)
         let reads = store.fileReadCount
         XCTAssertEqual(reader.ask(key, for: window), .reading)
+        executor.drainMain()
+        XCTAssertEqual(executor.workers.count, 1, "PREMISE: the read has begun")
         XCTAssertEqual(reader.ask(key, for: window), .reading)
         XCTAssertEqual(reader.ask(key, for: PixelRect(x: 600, y: 600, width: 20, height: 20)), .reading, "part of the same window")
         XCTAssertNil(reader.held)
+        executor.drainMain()
+        XCTAssertEqual(executor.workers.count, 1, "asking again starts nothing")
         finishTheRead()
         XCTAssertEqual(store.fileReadCount - reads, 1, "one read")
         XCTAssertEqual(landings, 1, "one landing")

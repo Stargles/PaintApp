@@ -1519,6 +1519,26 @@ final class FrameBakerLogicTests: XCTestCase {
         XCTAssertEqual(baker.picture(atFrame: 999)?.level, .full)
     }
 
+    /// **The ring reads on past the frame the canvas is reading, without waiting for it.** Each flip of play cancels
+    /// the canvas's read of the frame before, so a ring that waited for one to land stood still for as long as the
+    /// scene played: zoomed in on a 5000² one, where the ring holds a frame at a time, play froze on one picture.
+    /// Nothing lands in this test — the main thread never gets a turn — so the second read is the ring's own.
+    func testTheRingReadsOnWithoutWaitingForTheCanvassRead() {
+        let manager = perFrameDocument(frames: 3)
+        let baker = makeBaker(manager)
+        baker.noteDocumentChanged()
+        drain(baker)
+        baker.ring.removeAll()
+        manager.currentFrame = 0
+        let reads = baker.store.fileReadCount
+        XCTAssertNil(baker.picture(atFrame: 0), "PREMISE: the canvas's read is under way")
+        baker.kick()
+        let end = Date().addingTimeInterval(5)
+        while baker.store.fileReadCount - reads < 2, Date() < end { usleep(1000) }
+        XCTAssertEqual(baker.store.fileReadCount - reads, 2, "the frame on screen, once, and the next one")
+        drain(baker)
+    }
+
     /// Asks the baker's window reader for `rect` of `frame` and waits for the landing.
     private func readWindow(_ baker: FrameBaker, atFrame frame: Int, _ rect: PixelRect) throws {
         let landed = expectation(description: "the window's part lands")
