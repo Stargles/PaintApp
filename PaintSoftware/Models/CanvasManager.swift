@@ -5322,7 +5322,7 @@ final class CanvasManager: ObservableObject {
     /// so wrapping each individual call would flood the stack with one step per touch-move frame.
     /// Callers instead bracket the whole gesture: `beginStructureGesture()` at `.began`,
     /// `commitStructureGesture(label:)` at `.ended`/`.cancelled`.
-    var gestureSnapshot: StructureSnapshot?
+    var gestureSnapshot: StructureCapture?
 
     /// How many gesture brackets are open, so an inner one nests instead of clobbering the outer's
     /// snapshot — `withStructureUndo`'s rule, applied to the continuous form.

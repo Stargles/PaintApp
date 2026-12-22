@@ -44,23 +44,75 @@ final class ThumbnailTile {
 }
 
 struct Cel: Identifiable {
-    let id: UUID
-    var startFrame: Int
-    var frameCount: Int
+    /// A timeline edit copies its layer's array once. Each entry shares the entire drawing
+    /// record until written, including in snapshots handed to a background save. Keep the rare
+    /// recipe out of ordinary records so sharing also reduces the live cost of a plain drawing.
+    private struct Record {
+        let id: UUID
+        var startFrame: Int
+        var frameCount: Int
+        var tiers: CopyTiers
+        var recipe: StoredRecipe?
+        let tile = ThumbnailTile()
+    }
+
+    private nonisolated final class StoredRecipe {
+        let value: InterpolationRecipe
+        init(_ value: InterpolationRecipe) { self.value = value }
+    }
+
+    private nonisolated final class Storage {
+        var record: Record
+        init(_ record: Record) { self.record = record }
+    }
+
+    private var storage: Storage
+
+    init(id: UUID, startFrame: Int, frameCount: Int, raster: RasterLayerTexture,
+         bakedImage: RasterSource? = nil, vector: VectorCanvas? = nil,
+         interpolation: InterpolationRecipe? = nil, transformTracks: [String: TransformTrack] = [:],
+         pendingPoseBaselines: [String: PoseQuad] = [:]) {
+        let tiers = CopyTiers(raster: raster, bakedImage: bakedImage, vector: vector,
+                              transformTracks: transformTracks, pendingPoseBaselines: pendingPoseBaselines)
+        storage = Storage(Record(id: id, startFrame: startFrame, frameCount: frameCount,
+                                 tiers: tiers, recipe: interpolation.map(StoredRecipe.init)))
+    }
+
+    private mutating func makeUnique() {
+        if !isKnownUniquelyReferenced(&storage) { storage = Storage(storage.record) }
+    }
+
+    var id: UUID { storage.record.id }
+    var startFrame: Int {
+        get { storage.record.startFrame }
+        set { makeUnique(); storage.record.startFrame = newValue }
+    }
+    var frameCount: Int {
+        get { storage.record.frameCount }
+        set { makeUnique(); storage.record.frameCount = newValue }
+    }
     /// Live brush strokes, rasterized at canvas-native resolution. A class, not a value type — call
     /// sites needing an independent copy (duplicating/splitting a cel) must call `.makeCopy()`.
-    var raster: RasterLayerTexture
+    var raster: RasterLayerTexture {
+        get { storage.record.tiers.raster }
+        _modify { makeUnique(); yield &storage.record.tiers.raster }
+    }
     /// Flattened raster content "baked" in by a pixel-level operation (select+move, duplicate,
     /// color fill, clear selection). Underneath `raster`'s live strokes.
-    var bakedImage: RasterSource? = nil
+    var bakedImage: RasterSource? {
+        get { storage.record.tiers.bakedImage }
+        _modify { makeUnique(); yield &storage.record.tiers.bakedImage }
+    }
     /// Vector content for `.vector` layers (strokes/images as geometry, re-rasterized at
     /// canvas-native resolution). Nil on `.raster` layers. Still uses `bakedImage` the same way a
     /// raster layer does; only the live-stroke tier differs.
-    var vector: VectorCanvas? = nil
+    var vector: VectorCanvas? {
+        get { storage.record.tiers.vector }
+        _modify { makeUnique(); yield &storage.record.tiers.vector }
+    }
     /// Non-nil makes this an *interpolated* cel: content is computed from the recipe's references
-    /// at time `t` rather than stored here. Lives on `Cel` (inside `Layer.cels`, which
-    /// `CanvasManager.StructureSnapshot` copies wholesale) so undo covers every recipe edit with
-    /// no new machinery. A `.reproject` recipe coexists with `vector` content (the artist's own
+    /// at time `t` rather than stored here. The cel owns the recipe so Undo covers every change.
+    /// A `.reproject` recipe coexists with `vector` content (the artist's own
     /// drawing, re-posed); a `.generate` recipe normally sits on a cel with none.
     ///
     /// **A copy of a cel carrying one does not carry it** — ruled 2026-09-03. Duplicate and paste
@@ -68,7 +120,10 @@ struct Cel: Identifiable {
     /// the same thing `rasterizeLayer` and `moveCelToLayer` already do to a cel they flatten. Split
     /// is the exception and carries it to *both* halves, because a split makes no copy: both halves
     /// are the same in-between of the same pair at the same `t`.
-    var interpolation: InterpolationRecipe? = nil
+    var interpolation: InterpolationRecipe? {
+        get { storage.record.recipe?.value }
+        set { makeUnique(); storage.record.recipe = newValue.map(StoredRecipe.init) }
+    }
     /// **The pose channels animating this cel's content** — KEYFRAMES.md stage 5, keyed by
     /// `TransformChannelID.id` (`"cel"`, or `"group.<uuid>"`).
     ///
@@ -80,7 +135,7 @@ struct Cel: Identifiable {
     /// **"Rides for free" is what this comment said until 2026-09-02 and it was false of three of
     /// those four verbs.** `moveCel` genuinely is free — it writes `startFrame` and the keys are
     /// numbered from it — but `duplicateCel`, `splitCel` and `pasteCel` each *build a new `Cel`*, and
-    /// a memberwise initialiser defaults an unmentioned field to `[:]`. So an animated cel duplicated,
+    /// the initialiser defaults an unmentioned field to `[:]`. So an animated cel duplicated,
     /// split or pasted came back as the drawing with its animation deleted, and nothing said so. The
     /// three call sites now carry these two fields explicitly, and `splitCel` carries §3.1's cut rule
     /// through `TransformTrack.split(atCelLocalFrame:)`. **Add a field here and you owe those three
@@ -108,7 +163,10 @@ struct Cel: Identifiable {
     /// no stable elements to key, its display list is computed, and `CanvasManager.derivedCelContent`
     /// takes the interpolation arm. The writer refuses to create one there rather than leaving storage
     /// that renders nothing.
-    var transformTracks: [String: TransformTrack] = [:]
+    var transformTracks: [String: TransformTrack] {
+        get { storage.record.tiers.transformTracks }
+        _modify { makeUnique(); yield &storage.record.tiers.transformTracks }
+    }
     /// **§2.27's held pose, per channel id** — *"keyframe A is added, nothing is saved. A slider is
     /// then adjusted. The previous value is held. Then keyframe B is added"*, with a Move in place of
     /// the slider.
@@ -117,17 +175,18 @@ struct Cel: Identifiable {
     /// state *between* keyframe A and keyframe B, and that gap can span a save. Lose it across a
     /// reopen and placing B writes two identical poses, produces no animation, and puts nothing on
     /// screen to explain why.
-    var pendingPoseBaselines: [String: PoseQuad] = [:]
+    var pendingPoseBaselines: [String: PoseQuad] {
+        get { storage.record.tiers.pendingPoseBaselines }
+        _modify { makeUnique(); yield &storage.record.tiers.pendingPoseBaselines }
+    }
 
     /// **Where this cel's timeline tile actually lives** — a reference cell rather than a stored
     /// image, and the whole of PERFORMANCE.md §18.6's change. See `ThumbnailTile`, and read
     /// `thumbnail` below as the accessor over it.
     ///
-    /// A `let` with a default value, so the memberwise initialiser does not carry it and **every
-    /// `Cel(...)` gets a cell of its own**. That is what makes a *duplicate* — a new cel with a new
-    /// `id` — start out with its own tile rather than sharing the original's; `duplicateLayer`
-    /// assigns the image across afterwards, which is a copy of a picture rather than a shared one.
-    let tile = ThumbnailTile()
+    /// A new drawing gets its own tile. A record copied during edits keeps the same tile
+    /// so thumbnail updates remain visible through every copy of this drawing.
+    var tile: ThumbnailTile { storage.record.tile }
 
     /// The 120×120 picture of this cel that the timeline block and the layer rail draw.
     ///
@@ -198,6 +257,25 @@ struct Cel: Identifiable {
         var vector: VectorCanvas?
         var transformTracks: [String: TransformTrack]
         var pendingPoseBaselines: [String: PoseQuad]
+    }
+}
+
+/// **The scene recorder reads a drawing's fields by reflection** (`SceneReflection`), and a plain
+/// reflection of `Cel` would show one opaque `storage` reference. This presents the record's fields
+/// under the names they are read by, so a field added to `Record` or `CopyTiers` is recorded with no
+/// edit here.
+extension Cel: CustomReflectable {
+    var customMirror: Mirror {
+        let record = storage.record
+        var children: [Mirror.Child] = []
+        for child in Mirror(reflecting: record).children {
+            switch child.label {
+            case "tiers": children.append(contentsOf: Mirror(reflecting: record.tiers).children)
+            case "recipe": children.append((label: "interpolation", value: interpolation as Any))
+            default: children.append(child)
+            }
+        }
+        return Mirror(self, children: children, displayStyle: .struct)
     }
 }
 

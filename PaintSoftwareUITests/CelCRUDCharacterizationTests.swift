@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+import Darwin
 import UIKit
 
 /// Characterization tests for the three cel-creating operations in `CanvasManager` —
@@ -28,6 +29,64 @@ import UIKit
 /// See `CanvasManagerTestSupport.swift` for why these compile as plain unit tests inside the UI
 /// test target.
 final class CelCRUDCharacterizationTests: XCTestCase {
+
+    /// Price only the history. All the original artwork and the current scene are still alive
+    /// when we read the heap again. A short drag leaves room before the next drawing, so its
+    /// neighbours have no reason to change. Each baked cel has a distinct source.
+    func testHistoryForShorteningOneDrawingInALongScene() throws {
+        func heap() -> Int {
+            var stats = malloc_statistics_t()
+            malloc_zone_statistics(nil, &stats)
+            return stats.size_in_use
+        }
+
+        let edits = 24
+        for count in [300, 1_000] {
+            for baked in [false, true] {
+                try autoreleasepool {
+                    let manager = CanvasFixture.manager()
+                    let size = CGSize(width: 4, height: 4)
+                    let ink = CanvasFixture.solidImage(.black, rect: CGRect(origin: .zero, size: size), size: size)
+                    manager.layers[0].cels = try (0..<count).map { index in
+                        Cel(id: UUID(), startFrame: 3 * index, frameCount: 2, raster: .empty(size: size),
+                            bakedImage: baked ? try CanvasFixture.rasterSource(ink) : nil)
+                    }
+                    manager.history.removeAll()
+                    let at = count / 2
+                    var published = 0
+                    let observation = manager.$layers.dropFirst().sink { _ in published += 1 }
+                    for step in 0..<edits {
+                        autoreleasepool {
+                            manager.beginStructureGesture()
+                            if step % 4 < 2 {
+                                manager.resizeCelRightEdge(layerIndex: 0, celIndex: at,
+                                                           newEndFrame: 3 * at + 1 + step % 2)
+                            } else {
+                                manager.resizeCelLeftEdge(layerIndex: 0, celIndex: at,
+                                                          newStartFrame: 3 * at + 1 - step % 2)
+                            }
+                            manager.commitStructureGesture(label: .resizeFrame)
+                        }
+                    }
+                    observation.cancel()
+                    XCTAssertEqual(published, edits, "Only the resized drawing changed")
+                    XCTAssertEqual(manager.history.undoStack.count, edits)
+                    manager.undo()
+                    XCTAssertEqual(manager.layers[0].cels[at].frameCount, 1)
+                    manager.redo()
+                    XCTAssertEqual(manager.layers[0].cels[at].frameCount, 2)
+                    let held = heap()
+                    autoreleasepool { manager.history.removeAll() }
+                    let perStep = (held - heap()) / edits
+                    print("CEL-HISTORY count=\(count) baked=\(baked) layer=\(MemoryLayout<Layer>.stride) "
+                          + "cel=\(MemoryLayout<Cel>.stride) published=\(published) bytes/edit=\(perStep)")
+                    // A pointer per neighbour, the changed record, layer and Undo overhead.
+                    XCTAssertTrue((1..<16 * 1_024).contains(perStep), "Undo retained \(perStep) bytes per short drag")
+                    withExtendedLifetime(manager) {}
+                }
+            }
+        }
+    }
 
     // MARK: - addCel
 

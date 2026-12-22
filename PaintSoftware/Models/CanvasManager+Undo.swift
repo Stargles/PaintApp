@@ -21,7 +21,7 @@ extension CanvasManager {
     /// This is what makes it safe and cheap to snapshot before/after every layer/folder/cel-
     /// timeline operation, not just the pixel-editing ones.
     ///
-    /// Not `private`: `gestureSnapshot` in CanvasManager.swift is typed with it, and Swift scopes
+    /// The gesture capture in CanvasManager.swift carries this type, and Swift scopes
     /// `private` to the file rather than the type.
     struct StructureSnapshot {
         var layers: [Layer]
@@ -49,16 +49,19 @@ extension CanvasManager {
         ///
         /// Keyed by element id, so it survives a cel being reordered or the array being rebuilt.
         var videoCrops: [UUID: VideoCrop]
-        let sources: RasterUndoCost.Sources
     }
 
-    private func captureStructure() -> StructureSnapshot {
-        StructureSnapshot(layers: layers, folders: folders, viewPresets: viewPresets,
-                          activeViewPresetIndex: activeViewPresetIndex,
-                          currentLayerIndex: currentLayerIndex,
-                          animationGroups: animationGroups, interpolationGuides: interpolationGuides,
-                          videoCrops: captureVideoCrops(),
-                          sources: RasterUndoCost.sources(in: layers))
+    /// The source index prices a change. Only the resulting spillables and the restore state
+    /// belong to Undo. Keeping both indexes would retain every picture's entry twice per step.
+    typealias StructureCapture = (state: StructureSnapshot, sources: RasterUndoCost.Sources)
+
+    private func captureStructure() -> StructureCapture {
+        let state = StructureSnapshot(layers: layers, folders: folders, viewPresets: viewPresets,
+                                      activeViewPresetIndex: activeViewPresetIndex,
+                                      currentLayerIndex: currentLayerIndex,
+                                      animationGroups: animationGroups, interpolationGuides: interpolationGuides,
+                                      videoCrops: captureVideoCrops())
+        return (state, RasterUndoCost.sources(in: layers))
     }
 
     /// Every video element's crop, by id — see `StructureSnapshot.videoCrops`.
@@ -140,13 +143,11 @@ extension CanvasManager {
 
     /// Registers one undo step for a discrete (non-gesture) structural edit — call after the
     /// mutation has already happened, passing a `before` snapshot taken right before it.
-    private func recordStructureChange(label: HistoryActionLabel, from: StructureSnapshot, to: StructureSnapshot) {
-        recordUndo(label: label, cost: 4096, spillables: RasterUndoCost.kept(from: from.sources, to: to.sources),
-                   undo: { [weak self] in
-            self?.restoreStructure(from)
-        }, redo: { [weak self] in
-            self?.restoreStructure(to)
-        })
+    private func recordStructureChange(label: HistoryActionLabel, from: StructureCapture, to: StructureCapture) {
+        let kept = RasterUndoCost.kept(from: from.sources, to: to.sources)
+        recordUndo(label: label, cost: 4096, spillables: kept,
+                   undo: { [weak self, before = from.state] in self?.restoreStructure(before) },
+                   redo: { [weak self, after = to.state] in self?.restoreStructure(after) })
     }
 
     /// Snapshots structure, runs `body`, and records the difference as one undo step named `label`.
@@ -220,7 +221,7 @@ extension CanvasManager {
             if accepted { noteStructureWrite() }
         }
         guard body() else {
-            restoreStructure(before)
+            restoreStructure(before.state)
             pendingKeyframeCrop = cropBefore
             return false
         }

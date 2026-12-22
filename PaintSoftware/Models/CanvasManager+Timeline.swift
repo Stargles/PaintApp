@@ -517,6 +517,20 @@ extension CanvasManager {
         return crop
     }
 
+    /// Apply an admitted resize in one publication. A neighbour may need its original span
+    /// back after an earlier tick pushed it, but a neighbour already there keeps its record.
+    private func applyResize(_ resized: Cel, layerIndex: Int, celIndex: Int,
+                             neighbours: [(index: Int, start: Int, frameCount: Int)]) {
+        var cels = layers[layerIndex].cels
+        cels[celIndex] = resized
+        for (index, start, count) in neighbours where cels.indices.contains(index) {
+            guard cels[index].startFrame != start || cels[index].frameCount != count else { continue }
+            cels[index].startFrame = start
+            cels[index].frameCount = count
+        }
+        layers[layerIndex].cels = cels
+    }
+
     /// Drag the block's left edge: keeps the right edge fixed, changes startFrame/frameCount.
     /// Deliberately NOT wrapped in `withStructureUndo` here — `TimelineTrackView`'s pan handler
     /// calls this on every `.changed` event of the drag, so it brackets the whole gesture itself
@@ -573,7 +587,7 @@ extension CanvasManager {
         // `gestureSnapshot` when a drag has one open, not from `layers` as it currently stands. See
         // `resizeCelRightEdge`'s comment for why: reading the live (already-pushed) state here is
         // exactly the bug that made dragging out and back not restore the neighbours.
-        let baseline = gestureSnapshot?.layers ?? layers
+        let baseline = gestureSnapshot?.state.layers ?? layers
         guard baseline.indices.contains(layerIndex), baseline[layerIndex].cels.indices.contains(celIndex) else { return nil }
         let baselineCel = baseline[layerIndex].cels[celIndex]
         let requestedStart = Int128(min(newStartFrame, baselineCel.endFrame - 1))
@@ -607,11 +621,11 @@ extension CanvasManager {
         guard let clampedStart = Int(exactly: requestedStart + deficit),
               let length = Int(exactly: Int128(baselineCel.endFrame) - Int128(clampedStart)),
               Cel.checkedEndFrame(startFrame: clampedStart, frameCount: length) != nil else { return nil }
-        var pushed: [(index: Int, newStart: Int, frameCount: Int)] = []
+        var proposed: [(index: Int, start: Int, frameCount: Int)] = []
         for entry in provisional {
             guard let start = Int(exactly: entry.newStart + deficit),
                   Cel.checkedEndFrame(startFrame: start, frameCount: entry.frameCount) != nil else { return nil }
-            pushed.append((entry.index, start, entry.frameCount))
+            proposed.append((entry.index, start, entry.frameCount))
         }
 
         guard let videoCrop = videoCropEdit(for: baselineCel.vector,
@@ -625,27 +639,12 @@ extension CanvasManager {
         resized.frameCount = length
         resized.transformTracks = baselineCel.transformTracks
         var crop = resized.cropPoseKeysToSpan(shiftingKeysBy: baselineCel.startFrame - clampedStart)
-        layers[layerIndex].cels[celIndex] = resized
-
-        let pushedIndices = Set(pushed.map(\.index))
-        for entry in pushed {
-            guard layers[layerIndex].cels.indices.contains(entry.index) else { continue }
-            var shifted = layers[layerIndex].cels[entry.index]
-            shifted.startFrame = entry.newStart
-            shifted.frameCount = entry.frameCount
-            layers[layerIndex].cels[entry.index] = shifted
+        // The cascade reaches a prefix in nearest-first order. Restore the rest against
+        // this gesture's baseline when the artist drags back.
+        for (index, predecessor) in predecessors.dropFirst(provisional.count) {
+            proposed.append((index, predecessor.startFrame, predecessor.frameCount))
         }
-        // Every predecessor the cascade *didn't* reach this call is written back to its own baseline
-        // — not left alone — so a call that pushed it earlier (a bigger drag, or an earlier `.changed`
-        // in the same gesture) and then eases off actually gives it back rather than leaving it
-        // wherever the largest push so far put it.
-        for (index, predecessor) in predecessors where !pushedIndices.contains(index) {
-            guard layers[layerIndex].cels.indices.contains(index) else { continue }
-            var restored = layers[layerIndex].cels[index]
-            restored.startFrame = predecessor.startFrame
-            restored.frameCount = predecessor.frameCount
-            layers[layerIndex].cels[index] = restored
-        }
+        applyResize(resized, layerIndex: layerIndex, celIndex: celIndex, neighbours: proposed)
         // **TODO (62), reversed (txcrop):** a `.transform` layer's own tracks crop to its blocks too
         // — computed only now, after every pushed predecessor of *this* layer is in its final
         // position, since `cropTransformLayerKeysToBlocks` reads the whole layer's `cels`. A boundary
@@ -736,7 +735,7 @@ extension CanvasManager {
     @discardableResult
     func resizeCelRightEdge(layerIndex: Int, celIndex: Int, newEndFrame: Int) -> KeyframeCrop? {
         guard layers.indices.contains(layerIndex), layers[layerIndex].cels.indices.contains(celIndex) else { return nil }
-        let baseline = gestureSnapshot?.layers ?? layers
+        let baseline = gestureSnapshot?.state.layers ?? layers
         guard baseline.indices.contains(layerIndex), baseline[layerIndex].cels.indices.contains(celIndex) else { return nil }
         let baselineCel = baseline[layerIndex].cels[celIndex]
         let clampedEnd = max(newEndFrame, baselineCel.startFrame + 1)
@@ -775,14 +774,7 @@ extension CanvasManager {
         resized.frameCount = length
         resized.transformTracks = baselineCel.transformTracks
         var crop = resized.cropPoseKeysToSpan()
-        layers[layerIndex].cels[celIndex] = resized
-
-        for entry in proposed {
-            var shifted = layers[layerIndex].cels[entry.index]
-            shifted.startFrame = entry.start
-            shifted.frameCount = entry.frameCount
-            layers[layerIndex].cels[entry.index] = shifted
-        }
+        applyResize(resized, layerIndex: layerIndex, celIndex: celIndex, neighbours: proposed)
 
         // **TODO (62), reversed (txcrop):** the right-edge twin of `resizeCelLeftEdge`'s own crop —
         // see that function's comment for why this resets *unconditionally* from the baseline on

@@ -719,6 +719,7 @@ final class UndoAndLayerHistoryUITests: PaintUITestCase {
             return
         }
         XCTAssertLessThan(afterDrag.length, before.length, "Sanity-check the drag actually shrank the cel")
+        attachScreenshot(app, "Shortened drawing")
 
         let undo = app.buttons["sideToolbar.undoButton"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
@@ -732,6 +733,7 @@ final class UndoAndLayerHistoryUITests: PaintUITestCase {
         XCTAssertEqual(afterUndo.start, before.start, "One undo should fully restore the cel's original start")
         XCTAssertEqual(afterUndo.length, before.length,
                        "One undo should fully restore the cel's original length in a single step, not just partially reverse one frame of the drag")
+        attachScreenshot(app, "Drawing after Undo")
     }
 
 }
