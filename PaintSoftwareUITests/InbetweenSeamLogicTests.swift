@@ -119,7 +119,7 @@ final class InbetweenSeamLogicTests: XCTestCase {
             let (tip, base) = first.x < last.x ? (first, last) : (last, first)
             XCTAssertEqual(tip.pressure, 0.1 + 0.4 * Inbetween.smooth((t - 0.4) / 0.2), accuracy: 0.001)
             XCTAssertEqual(base.pressure, 1, accuracy: 0.001)
-            XCTAssertEqual(samples.deltaTimes.dropFirst().reduce(0, +), 0.2, accuracy: 0.001)
+            XCTAssertEqual(samples.storedValues(.deltaTime).dropFirst().reduce(0, +), 0.2, accuracy: 0.001)
             XCTAssertEqual(first.x < last.x, step <= 50)
         }
     }
