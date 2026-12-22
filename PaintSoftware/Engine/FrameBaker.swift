@@ -1128,8 +1128,10 @@ final class FrameBaker {
             let frame = targets[index]
             guard let key = keyByFrame[frame] else { continue }
             let onScreen = index == 0 && exportFocus == nil
+            // In memory, or on its way: the canvas is reading it, and the walk goes on past it. It never waits for that
+            // read, which the next frame of play cancels — on a frame no two of fit the ring, nothing would ever land.
             if ring.contains(ringName(key, level)) || ring.contains(ringName(key, .full))
-                || (onScreen && answered?.name == ringName(key, level)) {
+                || reading == ringName(key, level) || (onScreen && answered?.name == ringName(key, level)) {
                 if index > 0 { nearer.insert(ringName(key, level)) }
                 continue
             }
@@ -1138,8 +1140,6 @@ final class FrameBaker {
                 recover(key)
                 return
             }
-            // The canvas is reading it: that landing walks on from here.
-            if onScreen, reading == ringName(key, level) { return }
             ringWalk = (playhead, direction, index + 1)
             ringFilling = true
             ringAnswer = onScreen ? ringName(key, level) : nil

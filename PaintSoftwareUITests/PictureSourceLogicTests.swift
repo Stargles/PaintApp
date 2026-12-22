@@ -228,7 +228,18 @@ final class PictureSourceLogicTests: XCTestCase {
             let partial = CroppingSource(whole.image)
             let drawn = Self.surface(window, partial, canvas: canvas, backdrop: .gray)
             XCTAssertTrue(expected.contains { $0 != 0 }, "the whole draw must cover part of this window")
-            XCTAssertTrue(drawn == expected, "at \(transform), \(zip(drawn, expected).filter { $0 != $1 }.count) surface bytes changed")
+            // A magnified, turned picture is CoreGraphics' nearest pixel, and a crop's own arithmetic can round a sample
+            // that falls on the border of two source pixels to the other one, or the frame's soft outermost pixel by a
+            // level. Nothing else may differ: a region placed anywhere but where it lies changes pixels off the borders.
+            let toWhole = window.toSource(of: PictureRegion(image: whole.image, level: 0, rect: whole.whole), of: whole, canvasSize: canvas)
+            for pixel in Set(drawn.indices.filter { drawn[$0] != expected[$0] }.map { $0 / 4 }) {
+                let at = CGPoint(x: Double(pixel % 288) + 0.5, y: Double(pixel / 288) + 0.5).applying(toWhole)
+                let bytes = (pixel * 4)..<(pixel * 4 + 4)
+                let onABorder = min(abs(at.x - at.x.rounded()), abs(at.y - at.y.rounded())) < 1e-4
+                let onTheRim = min(at.x, at.y, canvas.width - at.x, canvas.height - at.y) < 1
+                    && zip(drawn[bytes], expected[bytes]).allSatisfy { abs(Int($0) - Int($1)) <= 1 }
+                XCTAssertTrue(onABorder || onTheRim, "at \(transform), the pixel from \(at) is \(drawn[bytes]), not \(expected[bytes])")
+            }
             XCTAssertLessThan(try XCTUnwrap(partial.asked.first).rect.byteCount, whole.whole.byteCount)
         }
     }
