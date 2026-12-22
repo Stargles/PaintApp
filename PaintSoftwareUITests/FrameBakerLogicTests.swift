@@ -1529,9 +1529,9 @@ final class FrameBakerLogicTests: XCTestCase {
         baker.noteDocumentChanged()
         drain(baker)
         baker.ring.removeAll()
-        manager.currentFrame = 0
+        manager.currentFrame = 1
         let reads = baker.store.fileReadCount
-        XCTAssertNil(baker.picture(atFrame: 0), "PREMISE: the canvas's read is under way")
+        XCTAssertNil(baker.picture(atFrame: 1), "PREMISE: the canvas's read is under way")
         baker.kick()
         let end = Date().addingTimeInterval(5)
         while baker.store.fileReadCount - reads < 2, Date() < end { usleep(1000) }
