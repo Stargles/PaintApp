@@ -1554,12 +1554,16 @@ struct CanvasView: UIViewRepresentable {
         }
 
         /// `picture:` on `canvas.host` — `held@<w>x<h>` while the held frame is on screen, `bake@<w>x<h>`
-        /// at rest, otherwise what the canvas is drawn by (`hosts`, or `live` for the pair or bands).
+        /// at rest — with `+<w>x<h>@<x>,<y>` for the full-size part of it held for the window — otherwise what
+        /// the canvas is drawn by (`hosts`, or `live` for the pair or bands).
         private func wholeFramePicture() -> String {
             func pixels(_ size: CGSize) -> String { "\(Int(size.width))x\(Int(size.height))" }
             if let surface = heldFrameSurface, !surface.isHidden { return "held@" + pixels(surface.surfaceWindow.size) }
             switch sandwichPresentation {
-            case .rest: return sandwichFull.map { "bake@" + pixels($0.size) } ?? "none"
+            case .rest:
+                guard let full = sandwichFull else { return "none" }
+                let part = windowPart(of: full)?.region.rect
+                return "bake@" + pixels(full.size) + (part.map { "+\($0.width)x\($0.height)@\($0.x),\($0.y)" } ?? "")
             case .live, .midStroke, .moving: return "live"
             }
         }
@@ -1828,6 +1832,8 @@ struct CanvasView: UIViewRepresentable {
         /// Which size of the bake `sandwichFull` is (`FrameBaker.BakedPicture`): a canvas zoomed in
         /// past what the half level can show asks for the full one and keeps this until it lands.
         private var sandwichFullLevel: BakeLevel?
+        /// The bake file `sandwichFull` came from: a full-size part of the same file goes over it (`windowPart`).
+        private var sandwichFullBakeKey: FrameBakeKey?
 
         /// **The one owner of when the canvas's pictures change** (SCHEDULER.md rule 10): every layer
         /// host's picture goes up through it, so a frame step, or the hosts taking over from the baked
@@ -2048,6 +2054,7 @@ struct CanvasView: UIViewRepresentable {
                 self?.bakerDidFinish(frame: frame)
             }
             baker.observeIdle(self) { [weak self] in self?.bakerWentIdle() }
+            baker.windowReader.landed = { [weak self] in self?.applySandwichPresentationNow() }
         }
 
         /// The bake has nothing left: a pair it took is made again, so a touch-down finds one drawn.
@@ -2140,6 +2147,9 @@ struct CanvasView: UIViewRepresentable {
             // composite: ring, then store, then a miss. A miss changes nothing on screen (§2.10) and
             // `FrameBaker.onFrameFinished` brings the pass that turns it into a hit.
             refreshBakedFull(for: key)
+            if sandwichFullKey == key, sandwichFullLevel == .half, let bakeKey = sandwichFullBakeKey {
+                askForTheWindowsPart(of: bakeKey)
+            }
 
             // **Nearest-neighbour is right at full resolution and wrong below it.** `makeSandwichView`
             // chooses `.nearest` because the composite is exactly canvas-sized, so the only scaling is
@@ -3175,8 +3185,10 @@ struct CanvasView: UIViewRepresentable {
             // held for a window that now needs the full one is fetched again, and kept until the full one
             // is resident; **a full one held for a window that is back at the half is let go for the
             // half** once that is resident — kept, it is 95 MiB at 5000² the screen does not need, and a
-            // graded bake after a zoom could not fit beside it (TODO (18), the playcheck's HSV phase).
-            guard sandwichFullKey != key || sandwichFullLevel != baker.displayLevel else { return }
+            // graded bake after a zoom could not fit beside it (TODO (18), the playcheck's HSV phase). One the
+            // window still needs — play has just stopped, zoomed in — is what the window's part would only repeat.
+            guard sandwichFullKey != key || (sandwichFullLevel != baker.displayLevel
+                                             && !(sandwichFullLevel == .full && windowLevel == .full)) else { return }
             guard let picture = baker.picture(atFrame: canvasManager.currentFrame) else {
                 // **§2.10 from a standing start**: the first engaged pass of a step or a play has no
                 // picture held yet, and a frame not baked (or not resident) would leave the hosts
@@ -3188,17 +3200,24 @@ struct CanvasView: UIViewRepresentable {
                     sandwichFull = UIImage(cgImage: previous.image, scale: 1, orientation: .up)
                     sandwichFullFrame = left
                     sandwichFullLevel = previous.level
+                    sandwichFullBakeKey = previous.key
                 }
                 return
             }
             // The ring may still answer the size already held (a full one it has not let go): nothing to swap.
             if sandwichFullKey == key, picture.level == sandwichFullLevel { return }
+            // **An edit seen close up comes with its sharp part**: what shows the edit until then — the live pair, or
+            // the last picture — is sharp, and the half alone would blur the canvas for the moment the part takes.
+            // A frame step does not wait: its half is the new frame, and the frame left is not.
+            if sandwichFullKey != nil, sandwichFullKey != key, sandwichFullFrame == canvasManager.currentFrame,
+               picture.level == .half, askForTheWindowsPart(of: picture.key) == .reading { return }
             sandwichFull = PlaybackTrace.span(.bakeImageWrap) {
                 UIImage(cgImage: picture.image, scale: 1, orientation: .up)
             }
             sandwichFullKey = key
             sandwichFullFrame = canvasManager.currentFrame
             sandwichFullLevel = picture.level
+            sandwichFullBakeKey = picture.key
         }
 
         // MARK: The whole frame under the window
@@ -3344,6 +3363,8 @@ struct CanvasView: UIViewRepresentable {
         private var bakedFramePictureFrame: Int?
         /// The window the picture was last asked for at, so a moved canvas asks again.
         private var bakedFrameWindow: BakedFrameWindow?
+        /// The full-size part it was last asked for with, so a part that has just landed asks again.
+        private var bakedFramePart: CGImage?
         /// The playhead's frame at the end of the last `updateSandwich` — the frame a step is leaving.
         private var frameOfTheLastPass: Int?
         /// The baked frame's own lane: a draw is a window-sized resample, and must never queue behind
@@ -3356,6 +3377,7 @@ struct CanvasView: UIViewRepresentable {
             guard let picture, let container = containerView else {
                 bakedFramePicture = nil
                 bakedFrameWindow = nil
+                bakedFramePart = nil
                 wholeShowsFrame = nil
                 bakedFrameShownKey = nil
                 guard let view = bakedFrameView else { return }
@@ -3387,13 +3409,15 @@ struct CanvasView: UIViewRepresentable {
                 bakedFrameView = view
                 keepInkOverTheBakeLifted()
             }
-            let window = currentBakedFrameWindow()
-            guard picture !== bakedFramePicture || window != bakedFrameWindow else { return }
+            let window = currentBakedFrameWindow(), part = windowPart(of: picture)?.region.image
+            guard picture !== bakedFramePicture || window != bakedFrameWindow
+                    || (part != nil && part !== bakedFramePart) else { return }
             if picture !== bakedFramePicture {
                 bakedFramePictureFrame = picture === sandwichFull ? sandwichFullFrame : canvasManager.currentFrame
             }
             bakedFramePicture = picture
             bakedFrameWindow = window
+            bakedFramePart = part
             guard let view = bakedFrameView else { return }
             // **Drawn off the main thread, always** (rule 2). The hosts stay unblanked under a surface
             // that has nothing up yet (`wholeIsUp` in `updateSandwich`), so its first draw shows the
@@ -3529,21 +3553,38 @@ struct CanvasView: UIViewRepresentable {
                                     hostToCanvas: hostToCanvas)
         }
 
-        /// One baked-frame draw, minted when the surface is free: the picture and the window as they
-        /// are now. A picture taken down before its draw lands is refused at the swap.
+        /// One baked-frame draw, minted when the surface is free: the picture, its full-size part and the window as they
+        /// are now. What the view, the document or play has left behind by the time it is drawn is refused at the swap
+        /// (`BakedFrameWindow.mayGoUp`), and the last picture stays.
         private func mintBakedFrame() -> WindowSurfaceView.Frame? {
             guard let picture = bakedFramePicture, let image = picture.cgImage,
                   let canvasSize = canvasManager.canvasSize, let geometry = currentBakedFrameWindow() else { return nil }
-            bakedFrameWindow = geometry
             let backdrop = PaddingCoverView.marginGrey
             let pictureKey = picture === sandwichFull ? sandwichFullKey : nil
+            let bakeKey = sandwichFullBakeKey
+            // A new picture under a moving view goes up at once, whole: with a part it would wait for the view to stop.
+            let waitsForTheView = pictureKey != nil && pictureKey == bakedFrameShownKey
+            let part = viewIsMoving && !waitsForTheView ? nil : windowPart(of: picture)
+            bakedFrameWindow = geometry
+            bakedFramePart = part?.region.image
             return WindowSurfaceView.Frame(window: geometry.window, placement: geometry.placement, draw: { cg in
-                PlaybackTrace.span(.bakedFrameDraw) {
-                    geometry.draw(ImagePictureSource(image), canvasSize: canvasSize, backdrop: backdrop, in: cg)
+                let drawn = PlaybackTrace.span(.bakedFrameDraw) {
+                    geometry.draw(ImagePictureSource(image), sharpened: part, canvasSize: canvasSize, backdrop: backdrop, in: cg)
                 }
-                return geometry.window
-            }, canPresent: { [weak self] in self?.bakedFramePicture === picture }, finished: { [weak self] shown in
-                guard shown, let self else { return }
+                return drawn ? geometry.window : nil
+            }, canPresent: { [weak self] in
+                guard let self, self.bakedFramePicture === picture else { return false }
+                return BakedFrameWindow.mayGoUp(
+                    usesAPart: part != nil, viewIsCurrent: geometry == self.currentBakedFrameWindow(),
+                    pictureIsUp: pictureKey != nil && pictureKey == self.bakedFrameShownKey,
+                    isPlaying: self.canvasManager.isPlaying,
+                    documentIsCurrent: {
+                        self.sandwichKey == pictureKey
+                            && self.canvasManager.frameBaker.currentKey(atFrame: self.canvasManager.currentFrame) == bakeKey
+                    })
+            }, finished: { [weak self] shown in
+                guard let self else { return }
+                guard shown else { return self.bakedFrameWasRefused(picture, at: geometry, withAPart: part != nil) }
                 if LayerContentsCensus.isArmed, geometry != self.currentBakedFrameWindow() {
                     FrameStepCensus.staleWindowShown()
                 }
@@ -3558,30 +3599,93 @@ struct CanvasView: UIViewRepresentable {
             })
         }
 
-        /// **Which size of the bake the window needs**: the half level while one of its pixels is at
-        /// least one surface pixel (fit zoom on a big canvas), the full level once the half would be
-        /// magnified. Switching to the full level at 1.0 and back at 1.25 keeps a pinch that hovers at
-        /// the boundary from reading the file on every tick. A level change brings the pass that picks
-        /// the picture of the new size (`refreshBakedFull`).
+        /// A draw was not shown. One the view has moved on from, or whose part play has let go, is drawn again as things
+        /// are now; one refused for the document waits for the pass that brings the new picture, and one that could not
+        /// be drawn at all is not tried again until something changes.
+        private func bakedFrameWasRefused(_ picture: UIImage, at geometry: BakedFrameWindow, withAPart usedAPart: Bool) {
+            guard bakedFramePicture === picture else { return }
+            if usedAPart { bakedFramePart = nil }
+            guard geometry != currentBakedFrameWindow() || (usedAPart && windowPart(of: picture) == nil) else { return }
+            bakedFrameWindow = nil
+            showBakedFrame(picture)
+        }
+
+        // MARK: The part of it the window shows
+
+        /// The size of the bake the window needs (`BakedFrameWindow.bakeLevel`).
+        private var windowLevel: BakeLevel = .full
+        /// The end of the zoom, pan or turn under way, put off by every move; nil while the view is still.
+        private var viewSettle: DispatchWorkItem?
+        private var viewIsMoving: Bool { viewSettle != nil }
+        /// How long the view must be still to have stopped: past the longest gap between two moves of a slow finger that
+        /// is still moving, and short enough that the sharp picture is part of the stop.
+        private static let viewSettleSeconds: TimeInterval = 0.1
+
+        /// **Whether the window is drawn with a part of its own** (VIEWPORT_RENDER.md §4): stopped, on a canvas zoomed in
+        /// past what the half level can show, whose whole full-size frame is not read for it.
+        private var windowPartIsWanted: Bool {
+            windowLevel == .full && !canvasManager.isPlaying && canvasManager.frameBaker.displayLevel == .half
+        }
+
+        /// The full-size part held for `picture`, if it is the bake on hand and the part is of the same file.
+        private func windowPart(of picture: UIImage) -> BakedWindowPicture? {
+            guard windowPartIsWanted, picture === sandwichFull, sandwichFullLevel == .half,
+                  let held = canvasManager.frameBaker.windowReader.held, held.key == sandwichFullBakeKey else { return nil }
+            return held.picture
+        }
+
+        /// Asks for the full-size pixels the window shows of the frame `key` names. Nothing is read while the view moves;
+        /// what lands brings the pass that draws it (`syncFrameBake`).
+        @discardableResult
+        private func askForTheWindowsPart(of key: FrameBakeKey) -> BakedWindowReader.Answer {
+            guard windowPartIsWanted, !viewIsMoving, let size = canvasManager.canvasSize,
+                  let window = currentBakedFrameWindow() else { return .nothing }
+            let full = canvasManager.renderResolution.renderSize(for: size)
+            guard let part = window.fullSizePart(width: Int(full.width), height: Int(full.height), canvasSize: size)
+            else { return .nothing }
+            return canvasManager.frameBaker.windowReader.ask(key, for: part)
+        }
+
+        /// Settles which size of the bake the window needs and which size of whole frames is read for it
+        /// (`BakedFrameWindow.wholeLevel`). A change of the latter brings the pass that picks the picture of the new
+        /// size (`refreshBakedFull`).
         private func updateBakeLevel() {
             guard let size = canvasManager.canvasSize, size.width > 0, let window = currentBakedFrameWindow()
             else { return }
             let baker = canvasManager.frameBaker
-            let halfWidth = (Int(canvasManager.renderResolution.renderSize(for: size).width) + 1) / 2
-            let halfPixelsPerSurfacePixel = window.canvasPointsPerPixel * CGFloat(halfWidth) / size.width
-            let wanted: BakeLevel = baker.displayLevel == .half
-                ? (halfPixelsPerSurfacePixel < 1 ? .full : .half)
-                : (halfPixelsPerSurfacePixel >= 1.25 ? .half : .full)
-            guard wanted != baker.displayLevel else { return }
-            baker.displayLevel = wanted
-            // After this transform pass, not inside it: the pass that picks the picture of the new
-            // size rebuilds the presentation.
-            DispatchQueue.main.async { [weak self] in self?.applySandwichPresentationNow() }
+            let full = canvasManager.renderResolution.renderSize(for: size)
+            windowLevel = window.bakeLevel(from: windowLevel, fullWidth: Int(full.width), canvasWidth: size.width)
+            let wanted = window.wholeLevel(needing: windowLevel, now: baker.displayLevel,
+                                           fullBytes: Int(full.width) * Int(full.height) * 4,
+                                           isPlaying: canvasManager.isPlaying, viewIsMoving: viewIsMoving)
+            if wanted != baker.displayLevel {
+                baker.displayLevel = wanted
+                // After this transform pass, not inside it: the pass that picks the picture of the new
+                // size rebuilds the presentation.
+                DispatchQueue.main.async { [weak self] in self?.applySandwichPresentationNow() }
+            }
+            if !windowPartIsWanted { baker.windowReader.letGo() }
+        }
+
+        /// The view moved: a part being read for where it was is stale, and the next is read once it stops.
+        private func viewMoved() {
+            canvasManager.frameBaker.windowReader.stop()
+            viewSettle?.cancel()
+            let settle = DispatchWorkItem { [weak self] in self?.viewStopped() }
+            viewSettle = settle
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.viewSettleSeconds, execute: settle)
+        }
+
+        private func viewStopped() {
+            viewSettle = nil
+            updateBakeLevel()
+            if windowPartIsWanted { applySandwichPresentationNow() }
         }
 
         /// A pan, zoom or turn of the canvas moves which part of the bake, of every layer's picture, of
         /// the live pair and its bands and of the onion skin the window holds.
         private func redrawWindowPicturesForTheView() {
+            viewMoved()
             updateBakeLevel()
             for host in layerHosts.values { host.windowMoved() }
             belowHalfView?.windowMoved()

@@ -57,6 +57,19 @@ nonisolated enum BakeFile {
             return (x, y, min(side, whole.width - x), min(side, whole.height - y))
         }
 
+        /// The full level's tiles `rect` of it touches — nil when it touches none.
+        func fullTiles(touching rect: PixelRect) -> TileBlock? {
+            let side = FrameBakeStore.tileSide
+            let x0 = max(0, rect.x), y0 = max(0, rect.y)
+            let x1 = min(fullWidth, rect.x + rect.width), y1 = min(fullHeight, rect.y + rect.height)
+            guard x1 > x0, y1 > y0 else { return nil }
+            let columns = (x0 / side)..<((x1 - 1) / side + 1), rows = (y0 / side)..<((y1 - 1) / side + 1)
+            let x = columns.lowerBound * side, y = rows.lowerBound * side
+            return TileBlock(columns: columns, rows: rows,
+                             rect: PixelRect(x: x, y: y, width: min(fullWidth, columns.upperBound * side) - x,
+                                             height: min(fullHeight, rows.upperBound * side) - y))
+        }
+
         /// The full-level tiles a half-level tile is filtered from (`halfTile`): 2x2, fewer at an odd edge.
         func fullTiles(under halfTile: Int) -> [Int] {
             let r = tileRect(halfTile, of: .half), side = FrameBakeStore.tileSide
@@ -105,6 +118,16 @@ nonisolated enum BakeFile {
         }
     }
 
+    /// **Whole tiles of the full level, in a block** — what a window onto the frame needs (`FrameBakeStore.readWindow`).
+    struct TileBlock: Equatable {
+        let columns: Range<Int>
+        let rows: Range<Int>
+        /// The pixels of the level the block covers.
+        let rect: PixelRect
+
+        var count: Int { columns.count * rows.count }
+    }
+
     /// The longest side a header may claim: far past any canvas, and small enough that the arithmetic
     /// below cannot overflow on a corrupt file.
     static let maxSide = 1 << 16
@@ -145,6 +168,16 @@ nonisolated enum BakeFile {
         func fileRange(ofEntry index: Int) -> Range<Int> {
             let start = header.prefixBytes + entries[..<index].reduce(0) { $0 + Int($1 & ~FrameBakeStore.rawTileBit) }
             return start..<(start + Int(entries[index] & ~FrameBakeStore.rawTileBit))
+        }
+
+        /// Where each of the full level's tiles starts in the file, and where the last one ends — one walk of the
+        /// directory, for a reader of many tiles (`fileRange(ofEntry:)` sums the entries before it on every call).
+        func fullTileStarts() -> [Int] {
+            var starts = [header.prefixBytes]
+            let count = header.tileCount(of: .full)
+            starts.reserveCapacity(count + 1)
+            for tile in 0..<count { starts.append(starts[tile] + length(of: tile, in: .full)) }
+            return starts
         }
 
         /// The size the whole file must be: a file that is not exactly this is truncated or padded.
@@ -365,29 +398,39 @@ nonisolated enum BakeFile {
         let whole = header.size(of: level)
         guard let base = destination.baseAddress, destination.count == whole.width * whole.height * 4,
               payload.count == directory.payload(of: level).count else { return false }
-        let side = FrameBakeStore.tileSide
-        var scratch = [UInt8](repeating: 0, count: side * side * 4)
-        var offset = 0
-        for index in 0..<header.tileCount(of: level) {
-            let rect = header.tileRect(index, of: level)
-            let length = directory.length(of: index, in: level)
-            let count = rect.width * rect.height * 4
-            let ok: Bool = payload.withUnsafeBytes { all in
-                let stored = UnsafeRawBufferPointer(rebasing: all[offset..<(offset + length)])
-                return scratch.withUnsafeMutableBytes { out in
-                    guard TileCodec.unpack(stored, raw: directory.isRaw(index, in: level),
-                                           into: UnsafeMutableRawBufferPointer(rebasing: out[0..<count])) else {
-                        return false
-                    }
-                    scatter(UnsafeRawBufferPointer(rebasing: out[0..<count]), rect: rect,
-                            stride: whole.width * 4, to: base)
-                    return true
-                }
+        var scratch = tileScratch()
+        return payload.withUnsafeBytes { stored in
+            scratch.withUnsafeMutableBytes {
+                decodeRun(0..<header.tileCount(of: level), of: level, directory: directory, stored: stored, scratch: $0,
+                          origin: (0, 0), stride: whole.width * 4, to: base)
             }
-            guard ok else { return false }
+        }
+    }
+
+    /// One tile's pixels: what a decode holds beside the bytes it reads and the picture it makes.
+    static func tileScratch() -> [UInt8] {
+        [UInt8](repeating: 0, count: FrameBakeStore.tileSide * FrameBakeStore.tileSide * 4)
+    }
+
+    /// **Unpacks consecutive tiles of `level`** — `stored` is exactly their bytes as the file holds them — into a picture of
+    /// `stride` bytes a row whose first pixel is the level's pixel `origin`. False on any tile that does not decode to
+    /// its size, or bytes left over.
+    static func decodeRun(_ tiles: Range<Int>, of level: BakeLevel, directory: Directory, stored: UnsafeRawBufferPointer,
+                          scratch: UnsafeMutableRawBufferPointer, origin: (x: Int, y: Int), stride: Int,
+                          to base: UnsafeMutableRawPointer) -> Bool {
+        var offset = 0
+        for index in tiles {
+            let rect = directory.header.tileRect(index, of: level)
+            let length = directory.length(of: index, in: level), count = rect.width * rect.height * 4
+            guard offset + length <= stored.count,
+                  TileCodec.unpack(UnsafeRawBufferPointer(rebasing: stored[offset..<(offset + length)]),
+                                   raw: directory.isRaw(index, in: level),
+                                   into: UnsafeMutableRawBufferPointer(rebasing: scratch[0..<count])) else { return false }
+            scatter(UnsafeRawBufferPointer(rebasing: scratch[0..<count]),
+                    rect: (rect.x - origin.x, rect.y - origin.y, rect.width, rect.height), stride: stride, to: base)
             offset += length
         }
-        return true
+        return offset == stored.count
     }
 
     private static func scatter(_ tile: UnsafeRawBufferPointer, rect: (x: Int, y: Int, width: Int, height: Int),

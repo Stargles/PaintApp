@@ -70,7 +70,8 @@ final class FrameBaker {
     /// **Which size of a baked frame the canvas draws from right now** — `.half` while the window
     /// shows the canvas at no more than half its pixels (fit zoom on a big canvas), `.full` when it is
     /// magnified past that. The canvas sets it as it zooms. Reads, the ring's top-up and a bake's own
-    /// ring fill all follow it, so a step at fit zoom decodes a quarter of the bytes.
+    /// ring fill all follow it, so a step at fit zoom decodes a quarter of the bytes. A stopped canvas
+    /// magnified into part of a big frame stays at `.half` and reads that part itself (`windowReader`).
     var displayLevel: BakeLevel = .full {
         didSet {
             guard displayLevel != oldValue, !isClosed else { return }
@@ -84,7 +85,11 @@ final class FrameBaker {
     struct BakedPicture {
         let image: CGImage
         let level: BakeLevel
+        let key: FrameBakeKey
     }
+
+    /// The full-size part of the frame on screen that a stopped, zoomed-in canvas shows. Beside the ring, never in it.
+    let windowReader: BakedWindowReader
 
     /// **True while the artist's hand is down**, and the one thing that stops the loop starting a
     /// frame it has every other reason to start.
@@ -180,7 +185,8 @@ final class FrameBaker {
         /// The loop visited it: its file is on disk, or the write failed and the frame is marked
         /// clean — either way the loop is done with it.
         case baked
-        /// A ring top-up decoded its file into memory, so the next read of it is a hit.
+        /// Its file was decoded into memory, so the next read of it is a hit. Said once a read, of the frame
+        /// on screen when that is what the file shows, however many frames hold the picture.
         case resident
     }
 
@@ -193,8 +199,8 @@ final class FrameBaker {
     /// Who is listening, by owner identity. See `observeFrameFinished`.
     private var frameObservers: [ObjectIdentifier: FrameObserver] = [:]
 
-    /// **Called on the main actor after each frame the loop visits, whatever the outcome — and for
-    /// each frame a ring top-up brings resident.**
+    /// **Called on the main actor after each frame the loop visits, whatever the outcome — and once
+    /// for each read that brings the frame on screen resident.**
     ///
     /// The read path's other half: the canvas showing a stale picture (§2.10) needs to be told the
     /// moment its own frame is ready — on disk after a bake, or in memory after a top-up, since
@@ -456,6 +462,8 @@ final class FrameBaker {
         self.manager = manager
         self.store = store
         self.ring = ring
+        windowReader = BakedWindowReader(store: store)
+        windowReader.fileWasUnreadable = { [weak self] in self?.recover($0) }
         // A NotificationCenter observer on OperationQueue.main blocks the rendering thread until main
         // returns. The picture is already stored. Queue the retry and let the answer return immediately.
         pictureLanding = NotificationCenter.default.publisher(for: Scene3DPictures.landed)
@@ -548,7 +556,7 @@ final class FrameBaker {
         // the hit rate without a second counter.
         if let resident = residentFrame(for: key) {
             return PlaybackTrace.span(.bakeRead, value: 1) {
-                resident.frame.makeImage().map { BakedPicture(image: $0, level: resident.level) }
+                resident.frame.makeImage().map { BakedPicture(image: $0, level: resident.level, key: key) }
             }
         }
         PlaybackTrace.mark(.bakeRead, value: 0)
@@ -575,7 +583,7 @@ final class FrameBaker {
     /// free, such as the frame a step is leaving, whose read must not cancel the new frame's.
     func residentPicture(atFrame frame: Int) -> BakedPicture? {
         guard !isClosed, let key = currentKey(atFrame: frame), let resident = residentFrame(for: key) else { return nil }
-        return resident.frame.makeImage().map { BakedPicture(image: $0, level: resident.level) }
+        return resident.frame.makeImage().map { BakedPicture(image: $0, level: resident.level, key: key) }
     }
 
     /// The ring's name for one size of one frame.
@@ -617,6 +625,11 @@ final class FrameBaker {
             return
         }
         reading = name
+        // The ring is already reading this very file as an answer: its landing is this one's (`finishRingFill`).
+        if ringAnswer == name {
+            Scheduler.shared.cancel(key: readKey)
+            return
+        }
         let store = store
         Scheduler.shared.submit(Job(key: readKey, jobClass: .answer, name: "frame read", visible: true, work: { context in
             try context.checkpoint()
@@ -634,13 +647,22 @@ final class FrameBaker {
             recover(key)
             return
         }
-        guard let decoded = result.frame else { return }
+        guard let decoded = result.frame else {
+            topUpRing()
+            return
+        }
         // The ring's budget may refuse it; the frame the canvas asked for is then held here, outside
         // the ring, until the next answer — one frame, the R1 reserve SCHEDULER_DESIGN.md §3 sizes.
         answered = ring.insert(decoded, for: name, keeping: ringKept(around: frame)) ? nil : (name, decoded)
         ringWalk = nil
-        for shown in (framesByDigest[key.fileName] ?? []).union([frame]) { notifyFrameFinished(shown, .resident) }
+        notifyFrameFinished(frameOnScreen(showing: key) ?? frame, .resident)
         topUpRing()
+    }
+
+    /// The frame the canvas is on, if `key` is its picture — it may have moved along a hold since the read began.
+    private func frameOnScreen(showing key: FrameBakeKey) -> Int? {
+        guard let current = manager?.currentFrame, keyByFrame[current] == key else { return nil }
+        return current
     }
 
     /// The scheduler's clean key remains in the shared store inventory. Timeline painting never
@@ -740,6 +762,8 @@ final class FrameBaker {
         answered = nil
         reading = nil
         ringFilling = false
+        ringAnswer = nil
+        windowReader.letGo()
         bakeIsIdle = false
         ringIsIdle = false
         bakeQueue = BakeQueue()
@@ -1081,7 +1105,7 @@ final class FrameBaker {
     /// **Its own lane, not the bake's worker**: it used to run only when no frame in the scene was
     /// dirty, so during a bake it waited for the whole scene (§0). It is R2 work nobody is looking at
     /// yet, so the touch flag holds it — a scrub warms nothing but the frame under the finger, which
-    /// is an answer (`requestRead`).
+    /// is an answer, and one read whether the canvas or this walk asks first (`requestRead`, `ringAnswer`).
     ///
     /// `keyByFrame` rather than a fresh mint, so the scan is dictionary lookups: a frame the loop has
     /// visited and nothing has dirtied since resolves to the key recorded there; a frame it has never
@@ -1103,7 +1127,9 @@ final class FrameBaker {
         for index in targets.indices.dropFirst(start) {
             let frame = targets[index]
             guard let key = keyByFrame[frame] else { continue }
-            if ring.contains(ringName(key, level)) || ring.contains(ringName(key, .full)) {
+            let onScreen = index == 0 && exportFocus == nil
+            if ring.contains(ringName(key, level)) || ring.contains(ringName(key, .full))
+                || (onScreen && answered?.name == ringName(key, level)) {
                 if index > 0 { nearer.insert(ringName(key, level)) }
                 continue
             }
@@ -1112,12 +1138,15 @@ final class FrameBaker {
                 recover(key)
                 return
             }
+            // The canvas is reading it: that landing walks on from here.
+            if onScreen, reading == ringName(key, level) { return }
             ringWalk = (playhead, direction, index + 1)
             ringFilling = true
+            ringAnswer = onScreen ? ringName(key, level) : nil
             ringIsIdle = false
             let kept = nearer, store = store
-            Scheduler.shared.submit(Job(key: ringKey, jobClass: .soon,
-                                        name: "ring top-up", work: { context in
+            Scheduler.shared.submit(Job(key: ringKey, jobClass: onScreen ? .answer : .soon,
+                                        name: "ring top-up", visible: onScreen, work: { context in
                 try context.checkpoint()
                 return store.read(key, level: level)
             }, land: { [weak self] (result: FrameBakeStore.ReadResult) in
@@ -1170,6 +1199,8 @@ final class FrameBaker {
     private var ringKey: JobKey { JobKey("FrameBaker.ring", ObjectIdentifier(self)) }
     /// A top-up's decode is in flight.
     private var ringFilling = false
+    /// The file that decode is reading when it is the frame on screen's — an answer, which the canvas's own request joins.
+    private var ringAnswer: String?
     /// **How far the walk has gone, and from where** — it only ever moves outward for one playhead and
     /// direction, which is what makes it terminate when the ring is narrower than the targets: a far
     /// frame inserted may evict a near one, and a walk that rescanned from the playhead would decode
@@ -1192,12 +1223,19 @@ final class FrameBaker {
 
     /// Takes one decoded frame in and walks on — **but only if the ring took it**. A missing or
     /// invalid file requeues the frames sharing it; a refusal by the ring's budget ends the walk for
-    /// this playhead. A frame that landed is announced to every frame it serves: a canvas that missed
-    /// on it is showing the previous picture and is waiting to be told this one is resident.
+    /// this playhead. One that is the frame on screen is announced: a canvas that missed on it is showing the
+    /// previous picture and is waiting to be told this one is resident — and if it asked for it meanwhile, this is
+    /// its answer.
     private func finishRingFill(key: FrameBakeKey, level: BakeLevel, result: FrameBakeStore.ReadResult, keeping kept: Set<String>,
                                 playhead: Int, direction: BakeQueue.Direction) {
         ringFilling = false
+        let onScreen = ringAnswer
+        ringAnswer = nil
         guard !isClosed else { return }
+        if let onScreen, reading == onScreen {
+            finishRead(key, level: level, atFrame: playhead, result: result)
+            return
+        }
         if result.isUnavailable {
             recover(key)
             return
@@ -1208,7 +1246,7 @@ final class FrameBaker {
             reportIdleIfDone()
             return
         }
-        for frame in framesByDigest[key.fileName] ?? [] { notifyFrameFinished(frame, .resident) }
+        if let shown = frameOnScreen(showing: key) { notifyFrameFinished(shown, .resident) }
         topUpRing()
     }
 
