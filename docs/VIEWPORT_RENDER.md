@@ -346,6 +346,15 @@ pictures in the sweep.
 
 ### V4 first milestone — zoom into an already baked drawing at rest
 
+**Built** (Dec 21). `FrameBakeStore.readWindow` decodes the full level's tiles under a rectangle, a row of tiles a read;
+`BakedWindowReader` owns the one read in flight and the one part held, beside the ring and never in it.
+`BakedFrameWindow` decides: `wholeLevel` keeps whole frames at the half unless they play or are no bigger than four
+surfaces, `draw(_:sharpened:)` draws the part alone when it covers the window and over the half when it does not, and
+`mayGoUp` checks view, document and play at the swap. A view is stopped after 0.1 s without a move. Two consequences
+of the swap rule: during a pan or pinch the picture already up is not redrawn, so an uncovered edge shows `underPicture`
+until the stop; and a frame step close up shows the half before its part. Not built: reuse of the tiles two windows
+share, and `underPicture`'s replacement.
+
 **Scope.** On a large stopped scene at fit, move from the held half-size picture to the sharp part the artist
 can see, without reading the entire full-size picture. Keep the same detail, zoom, rotation and layer controls.
 Start here because the bake already contains the correctly composited pixels. It isolates window reads and

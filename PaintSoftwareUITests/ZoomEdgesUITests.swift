@@ -105,4 +105,103 @@ final class ZoomEdgesUITests: PaintUITestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: backToFit, object: nil)], timeout: 10),
                        .completed, "back at fit the screen still holds \(readField(app, "picture:")), not \(pictureAtFit)")
     }
+
+    /// The frames whose ink shows on the zoomed canvas: which of the seeded rows on screen at a column clear of the
+    /// rails are inked, by frame — and which frames have a row there at all. `fit` is `xform:` before the zoom.
+    private func framesShownZoomed(_ app: XCUIApplication, _ canvas: XCUIElement, fit: [Double]) -> (inked: Set<Int>, whole: Set<Int>) {
+        let now = readTransform(app).split(separator: ",").compactMap { Double($0) }
+        guard fit.count == 4, now.count == 4, let pixels = ScreenshotPixels(canvas.screenshot().image) else { return ([], []) }
+        let paper = paperRect(in: canvas, canvasSize: OwnersScene.canvasSize)
+        let height = Double(canvas.frame.height), ratio = now[0] / fit[0]
+        let top = toolbarBottom(app, canvas) + 0.02, bottom = dockTop(app, canvas) - 0.02
+        var rows: [Int: [Bool]] = [:]
+        for layer in 0..<OwnersScene.layers {
+            for frame in 0..<OwnersScene.frames {
+                let atFit = Double(paper.minY) + Double(paper.height) * OwnersScene.row(layer: layer, frame: frame)
+                let y = 0.5 + now[3] / height + ratio * (atFit - 0.5 - fit[3] / height)
+                guard y > top, y < bottom else { continue }
+                rows[frame, default: []].append(isInk(pixels.pixel(normalizedX: 0.6, normalizedY: y)))
+            }
+        }
+        return (Set(rows.filter { $0.value.contains(true) }.keys), Set(rows.filter { $0.value.allSatisfy { $0 } }.keys))
+    }
+
+    /// **A stopped zoom is sharp through everything done to it** — VIEWPORT_RENDER.md §4, V4's acceptance on the artist's
+    /// path: the 5000² scene zoomed three times into a corner, stepped, played, stopped and drawn on. Each time it
+    /// settles, the screen holds the part of the frame it shows at full size (`picture:`'s `+w x h`), without one whole
+    /// full-size read but for play, and never the wrong frame or a lost stroke.
+    func testAStoppedZoomIsSharpAgainAfterAStepAPlayAndAStroke() throws {
+        let (app, canvas) = launchOwnersScene()
+        waitForEveryFrameBaked(app)
+        let fit = readTransform(app).split(separator: ",").compactMap { Double($0) }
+        let start = try zoomCounts(app)
+        func settlesSharp(_ what: String, timeout: TimeInterval = 10) {
+            let sharp = NSPredicate { _, _ in self.readField(app, "picture:").hasPrefix("bake@2500x2500+") }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: sharp, object: nil)], timeout: timeout),
+                           .completed, "\(what): the screen holds \(readField(app, "picture:"))")
+        }
+        func settlesOnFrame(_ frame: Int, _ what: String) {
+            var shown = framesShownZoomed(app, canvas, fit: fit)
+            let end = Date().addingTimeInterval(10)
+            while Date() < end, shown.inked != [frame] || shown.whole != [frame] { shown = framesShownZoomed(app, canvas, fit: fit) }
+            XCTAssertEqual(shown.inked, [frame], "\(what): frames with ink on screen")
+            XCTAssertEqual(shown.whole, [frame], "\(what): frames with all their ink on screen")
+        }
+
+        try pinchAboveTheDock(app, canvas, scale: 3)
+        settlesSharp("zoomed in")
+        settlesOnFrame(0, "zoomed in")
+        attachScreenshot(XCUIScreen.main, "stopped-zoom-sharp")
+
+        let forward = app.buttons["timeline.stepForwardButton"], play = app.buttons["timeline.playButton"]
+        forward.tap()
+        settlesOnFrame(1, "stepped")
+        settlesSharp("stepped")
+        let stepped = try zoomCounts(app)
+        XCTAssertEqual(stepped.full, start.full, "a zoom and a step read no whole full-size frame")
+
+        play.tap()
+        var pictures = Set<String>(), frames = Set<Int>()
+        let end = Date().addingTimeInterval(6)
+        while Date() < end {
+            pictures.insert(readField(app, "picture:"))
+            let shown = framesShownZoomed(app, canvas, fit: fit)
+            XCTAssertLessThanOrEqual(shown.inked.count, 1, "playing never mixes frames: \(shown.inked)")
+            frames.formUnion(shown.whole)
+        }
+        play.tap()
+        print("ZOOMPLAY pictures \(pictures.sorted()) frames \(frames.sorted())")
+        XCTAssertGreaterThanOrEqual(frames.count, 2, "PREMISE: the scene plays: \(frames.sorted())")
+        XCTAssertTrue(pictures.contains("bake@5000x5000"), "play shows whole full-size frames: \(pictures.sorted())")
+        let stopped = try XCTUnwrap(readFrameLabel(app)?.current) - 1
+        settlesOnFrame(stopped, "stopped")
+        XCTAssertTrue(["bake@5000x5000", "bake@2500x2500+"].contains { readField(app, "picture:").hasPrefix($0) },
+                      "stopped, the zoom is still sharp: \(readField(app, "picture:"))")
+
+        // The gap between two rows, found on screen: a stroke there is this test's and no seeded one's.
+        let pixels = try XCTUnwrap(ScreenshotPixels(canvas.screenshot().image))
+        let top = toolbarBottom(app, canvas) + 0.06, bottom = dockTop(app, canvas) - 0.06
+        let y = try XCTUnwrap(stride(from: top, to: bottom, by: 0.01).first { y in
+            stride(from: y - 0.04, through: y + 0.04, by: 0.004).allSatisfy {
+                isWhitish(pixels.pixel(normalizedX: 0.6, normalizedY: $0))
+            }
+        }, "PREMISE: a clear band to draw in")
+        let drawn = CGVector(dx: 0.6, dy: y), beforeStroke = try zoomCounts(app)
+        drawLine(on: canvas, from: CGVector(dx: 0.45, dy: y), to: CGVector(dx: 0.75, dy: y))
+        XCTAssertTrue(waitUntil(canvas, drawn, isInk, timeout: 10), "the stroke shows")
+        var lost = 0
+        let settle = Date().addingTimeInterval(60)
+        while Date() < settle, !readField(app, "picture:").hasPrefix("bake@2500x2500+") || !bakeBarValue(app).isEmpty {
+            if !isInk(ScreenshotPixels(canvas.screenshot().image)?.pixel(normalizedX: drawn.dx, normalizedY: drawn.dy)) { lost += 1 }
+        }
+        XCTAssertEqual(lost, 0, "the stroke never leaves the screen while its frame is baked")
+        settlesSharp("drawn on")
+        XCTAssertTrue(waitUntil(canvas, drawn, isInk, timeout: 5), "the stroke is in the sharp picture")
+        attachScreenshot(XCUIScreen.main, "stopped-zoom-drawn-on")
+        let after = try zoomCounts(app)
+        print("ZOOMSTAYS start \(start) stepped \(stepped) before the stroke \(beforeStroke) after \(after)")
+        XCTAssertEqual(after.full, beforeStroke.full, "an edit reads its part, not the whole frame")
+        XCTAssertEqual(after.main, 0, "no file decode on the drawing thread")
+        XCTAssertEqual(after.stale, start.stale, "nothing drawn for another view was shown")
+    }
 }
