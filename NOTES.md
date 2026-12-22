@@ -53,5 +53,11 @@ breaks SCHEDULER rule 5 and the test's own bar. Open: why evicting those memos d
 - Build outside ~/Desktop; xcodebuild needs the sandbox off.
 - VectorEraserUITests.testMode1PublishesLivePreviewFramesThroughoutTheGesture is the UI test that reaches the overlay path.
 
+## Final runs (SIMLOCK_TIMING=1, both classes whole)
+Debug: 71 run = 71 static, 69 passed, 2 skipped (hide test 98 / 62 walks). Release: 71 = 71, 68 passed, 2 skipped,
+1 FAILED — the hide test, 269 walks on Metal (same mechanism: VectorRenderCache=6, CompositorMetalEngine=4, no mask).
+So the whole class in Release reproduces the red without the full tier; the single test alone reads 73.
+
 ## Next step
-Final timed runs: final-debug.log then final-release.log (PerfBaselineTests + BakeStripWalkLogicTests). Then report.
+Orchestrator's decision: fix the product (find why an evicted memo does not free its grant in time, then count memos in
+roomForLaterWork) or accept band walks and change the test. The reproduction test is in repro-BakeStripWalkLogicTests.swift.
