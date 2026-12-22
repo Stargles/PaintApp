@@ -63,7 +63,7 @@ final class BakedWindowReaderLogicTests: XCTestCase {
                     bytes[i + 1] = UInt8(truncatingIfNeeded: state >> 32)
                     bytes[i + 2] = UInt8(truncatingIfNeeded: state >> 40)
                 } else {
-                    bytes[i] = UInt8(x / 8 % 127)
+                    bytes[i] = UInt8(x * 37 % 127)
                     bytes[i + 1] = UInt8(y / 8 % 113)
                     bytes[i + 2] = UInt8((x / tile) * 16 + y / tile)
                     bytes[i + 3] = 128

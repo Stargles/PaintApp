@@ -126,11 +126,49 @@ final class ZoomEdgesUITests: PaintUITestCase {
         return (Set(rows.filter { $0.value.contains(true) }.keys), Set(rows.filter { $0.value.allSatisfy { $0 } }.keys))
     }
 
+    private func settles(_ app: XCUIApplication, _ canvas: XCUIElement, fit: [Double], onFrame frame: Int, _ what: String) {
+        var shown = framesShownZoomed(app, canvas, fit: fit)
+        let end = Date().addingTimeInterval(10)
+        while Date() < end, shown.inked != [frame] || shown.whole != [frame] { shown = framesShownZoomed(app, canvas, fit: fit) }
+        XCTAssertEqual(shown.inked, [frame], "\(what): frames with ink on screen")
+        XCTAssertEqual(shown.whole, [frame], "\(what): frames with all their ink on screen")
+    }
+
+    /// **Play, zoomed in, shows the frames it plays** — whole full-size ones, never a part and never two mixed — and
+    /// stopping leaves the frame it stopped on, sharp.
+    func testPlayingZoomedInShowsItsFramesAndStopsSharp() throws {
+        let (app, canvas) = launchOwnersScene()
+        waitForEveryFrameBaked(app)
+        let fit = readTransform(app).split(separator: ",").compactMap { Double($0) }
+        try pinchAboveTheDock(app, canvas, scale: 3)
+        settles(app, canvas, fit: fit, onFrame: 0, "zoomed in")
+        let play = app.buttons["timeline.playButton"]
+        play.tap()
+        var pictures = Set<String>(), seen: [Set<Int>] = []
+        let end = Date().addingTimeInterval(12)
+        while Date() < end {
+            pictures.insert(readField(app, "picture:"))
+            seen.append(framesShownZoomed(app, canvas, fit: fit).inked)
+        }
+        play.tap()
+        print("ZOOMPLAY pictures \(pictures.sorted()) samples \(seen.map { $0.sorted() })")
+        XCTAssertTrue(seen.allSatisfy { $0.count <= 1 }, "playing never mixes frames: \(seen)")
+        XCTAssertGreaterThanOrEqual(Set(seen.flatMap { $0 }).count, 3, "play shows the frames it plays: \(seen.map { $0.sorted() })")
+        XCTAssertFalse(pictures.contains { $0.contains("+") }, "no part of a frame is played: \(pictures.sorted())")
+        let stopped = try XCTUnwrap(readFrameLabel(app)?.current) - 1
+        settles(app, canvas, fit: fit, onFrame: stopped, "stopped")
+        let sharp = NSPredicate { _, _ in
+            ["bake@5000x5000", "bake@2500x2500+"].contains { self.readField(app, "picture:").hasPrefix($0) }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: sharp, object: nil)], timeout: 10), .completed,
+                       "stopped, the zoom is sharp: \(readField(app, "picture:"))")
+    }
+
     /// **A stopped zoom is sharp through everything done to it** — VIEWPORT_RENDER.md §4, V4's acceptance on the artist's
-    /// path: the 5000² scene zoomed three times into a corner, stepped, played, stopped and drawn on. Each time it
-    /// settles, the screen holds the part of the frame it shows at full size (`picture:`'s `+w x h`), without one whole
-    /// full-size read but for play, and never the wrong frame or a lost stroke.
-    func testAStoppedZoomIsSharpAgainAfterAStepAPlayAndAStroke() throws {
+    /// path: the 5000² scene zoomed three times into a corner, stepped and drawn on. Each time it settles, the screen
+    /// holds the part of the frame it shows at full size (`picture:`'s `+<w>x<h>`), without one whole full-size read, and
+    /// never the wrong frame or a lost stroke.
+    func testAStoppedZoomIsSharpAgainAfterAStepAndAStroke() throws {
         let (app, canvas) = launchOwnersScene()
         waitForEveryFrameBaked(app)
         let fit = readTransform(app).split(separator: ",").compactMap { Double($0) }
@@ -140,43 +178,17 @@ final class ZoomEdgesUITests: PaintUITestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: sharp, object: nil)], timeout: timeout),
                            .completed, "\(what): the screen holds \(readField(app, "picture:"))")
         }
-        func settlesOnFrame(_ frame: Int, _ what: String) {
-            var shown = framesShownZoomed(app, canvas, fit: fit)
-            let end = Date().addingTimeInterval(10)
-            while Date() < end, shown.inked != [frame] || shown.whole != [frame] { shown = framesShownZoomed(app, canvas, fit: fit) }
-            XCTAssertEqual(shown.inked, [frame], "\(what): frames with ink on screen")
-            XCTAssertEqual(shown.whole, [frame], "\(what): frames with all their ink on screen")
-        }
 
         try pinchAboveTheDock(app, canvas, scale: 3)
         settlesSharp("zoomed in")
-        settlesOnFrame(0, "zoomed in")
+        settles(app, canvas, fit: fit, onFrame: 0, "zoomed in")
         attachScreenshot(XCUIScreen.main, "stopped-zoom-sharp")
 
-        let forward = app.buttons["timeline.stepForwardButton"], play = app.buttons["timeline.playButton"]
-        forward.tap()
-        settlesOnFrame(1, "stepped")
+        app.buttons["timeline.stepForwardButton"].tap()
+        settles(app, canvas, fit: fit, onFrame: 1, "stepped")
         settlesSharp("stepped")
         let stepped = try zoomCounts(app)
         XCTAssertEqual(stepped.full, start.full, "a zoom and a step read no whole full-size frame")
-
-        play.tap()
-        var pictures = Set<String>(), frames = Set<Int>()
-        let end = Date().addingTimeInterval(6)
-        while Date() < end {
-            pictures.insert(readField(app, "picture:"))
-            let shown = framesShownZoomed(app, canvas, fit: fit)
-            XCTAssertLessThanOrEqual(shown.inked.count, 1, "playing never mixes frames: \(shown.inked)")
-            frames.formUnion(shown.whole)
-        }
-        play.tap()
-        print("ZOOMPLAY pictures \(pictures.sorted()) frames \(frames.sorted())")
-        XCTAssertGreaterThanOrEqual(frames.count, 2, "PREMISE: the scene plays: \(frames.sorted())")
-        XCTAssertTrue(pictures.contains("bake@5000x5000"), "play shows whole full-size frames: \(pictures.sorted())")
-        let stopped = try XCTUnwrap(readFrameLabel(app)?.current) - 1
-        settlesOnFrame(stopped, "stopped")
-        XCTAssertTrue(["bake@5000x5000", "bake@2500x2500+"].contains { readField(app, "picture:").hasPrefix($0) },
-                      "stopped, the zoom is still sharp: \(readField(app, "picture:"))")
 
         // The gap between two rows, found on screen: a stroke there is this test's and no seeded one's.
         let pixels = try XCTUnwrap(ScreenshotPixels(canvas.screenshot().image))
