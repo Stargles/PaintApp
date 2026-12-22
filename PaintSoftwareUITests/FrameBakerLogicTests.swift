@@ -1519,6 +1519,51 @@ final class FrameBakerLogicTests: XCTestCase {
         XCTAssertEqual(baker.picture(atFrame: 999)?.level, .full)
     }
 
+    /// Asks the baker's window reader for `rect` of `frame` and waits for the landing.
+    private func readWindow(_ baker: FrameBaker, atFrame frame: Int, _ rect: PixelRect) throws {
+        let landed = expectation(description: "the window's part lands")
+        baker.windowReader.landed = { landed.fulfill() }
+        defer { baker.windowReader.landed = nil }
+        XCTAssertEqual(baker.windowReader.ask(try XCTUnwrap(baker.keyByFrame[frame]), for: rect), .reading)
+        wait(for: [landed], timeout: 10)
+    }
+
+    /// **The part a zoomed-in window shows stays out of the ring**, which is what play flips and an export is served
+    /// from: the ring and the frame it answers are the same with a part held as without.
+    func testAWindowsPartNeverEntersTheRing() throws {
+        let manager = perFrameDocument(frames: 3)
+        let baker = makeBaker(manager)
+        baker.displayLevel = .half
+        baker.noteDocumentChanged()
+        drain(baker)
+        let size = frameSize(manager), resident = baker.ring.count, bytes = baker.ring.byteCount
+        try readWindow(baker, atFrame: 0, PixelRect(x: 0, y: 0, width: 8, height: 8))
+        XCTAssertNotNil(baker.windowReader.held, "PREMISE: the part is held")
+        XCTAssertEqual([baker.ring.count, baker.ring.byteCount], [resident, bytes])
+        let shown = try XCTUnwrap(baker.picture(atFrame: 0))
+        XCTAssertEqual(shown.level, .half)
+        XCTAssertEqual(shown.image.width, (size.width + 1) / 2)
+        XCTAssertEqual(shown.key, baker.windowReader.held?.key, "and names the file the part is of")
+        baker.reset()
+        XCTAssertNil(baker.windowReader.held, "a reset lets the part go with everything else")
+    }
+
+    /// **A file found damaged by the window's read is baked again**, as one found by a whole read is.
+    func testAFileTheWindowCannotReadIsBakedAgain() throws {
+        let manager = recoveryDocument()
+        let baker = makeBaker(manager)
+        baker.noteDocumentChanged()
+        drain(baker)
+        let key = try XCTUnwrap(baker.keyByFrame[0]), baked = baker.bakedCount
+        try Data([0x50]).write(to: baker.store.url(for: key))
+        try readWindow(baker, atFrame: 0, PixelRect(x: 0, y: 0, width: 8, height: 8))
+        XCTAssertNil(baker.windowReader.held)
+        drain(baker)
+        XCTAssertEqual(baker.bakedCount, baked + 1, "one frame composited again")
+        try readWindow(baker, atFrame: 0, PixelRect(x: 0, y: 0, width: 8, height: 8))
+        XCTAssertNotNil(baker.windowReader.held, "and its part reads")
+    }
+
     /// **A full frame already in memory answers a half-level request**: sharper, never less, and no read.
     func testAHalfRequestIsAnsweredByAResidentFullFrame() throws {
         let manager = perFrameDocument(frames: 3)

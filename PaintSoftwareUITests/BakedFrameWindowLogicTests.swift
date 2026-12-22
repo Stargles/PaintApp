@@ -82,6 +82,81 @@ final class BakedFrameWindowLogicTests: XCTestCase {
         XCTAssertEqual(unclipped.pixel(x: 75, y: 50)?.isRed, true, "PREMISE: without the clip the picture is there")
     }
 
+    // MARK: - Which pixels of the bake
+
+    private func window(zoom: CGFloat, pan: CGPoint = .zero) throws -> BakedFrameWindow {
+        try XCTUnwrap(BakedFrameWindow(hostSize: host, screenScale: scale, hostToCanvas: hostToCanvas(zoom: zoom, angle: 0, pan: pan)))
+    }
+
+    /// **The half level while the screen cannot show more, the full one past that, and no flicker between**: up when a
+    /// half pixel would be magnified, back only once it is a quarter smaller than a screen pixel again.
+    func testTheWindowNeedsTheFullLevelOnceTheHalfWouldBeMagnified() throws {
+        // On a 5000 px bake of a 5000 pt canvas a half pixel is one screen pixel at zoom 0.25 (2x screen).
+        func level(_ now: BakeLevel, _ zoom: CGFloat) throws -> BakeLevel {
+            try window(zoom: zoom).bakeLevel(from: now, fullWidth: 5000, canvasWidth: 5000)
+        }
+        for now in [BakeLevel.half, .full] {
+            XCTAssertEqual(try level(now, 0.162), .half, "fit on the iPad 9")
+            XCTAssertEqual(try level(now, 0.486), .full, "three times fit")
+        }
+        XCTAssertEqual(try level(.half, 0.249), .half)
+        XCTAssertEqual(try level(.half, 0.251), .full)
+        XCTAssertEqual(try level(.full, 0.21), .full, "a pinch hovering at the boundary changes nothing")
+        XCTAssertEqual(try level(.full, 0.199), .half)
+    }
+
+    /// **A whole full frame is read when it is played or small, never while the view moves**, and never for a window
+    /// that can be served a part of it.
+    func testAWholeFullFrameIsReadOnlyToPlayOrWhenItIsSmallAndNeverInAPinch() throws {
+        let window = try window(zoom: 0.486), big = 5000 * 5000 * 4, small = 4 * window.surfaceBytes
+        func whole(_ needed: BakeLevel, _ now: BakeLevel, _ bytes: Int, playing: Bool = false, moving: Bool = false) -> BakeLevel {
+            window.wholeLevel(needing: needed, now: now, fullBytes: bytes, isPlaying: playing, viewIsMoving: moving)
+        }
+        XCTAssertEqual(whole(.full, .half, big), .half, "a stopped zoom into a big frame reads its part")
+        XCTAssertEqual(whole(.full, .full, big), .half, "and stopping play goes back to it")
+        XCTAssertEqual(whole(.full, .half, big, playing: true), .full, "play flips whole frames")
+        XCTAssertEqual(whole(.full, .half, small), .full, "a frame of four screens is held whole")
+        XCTAssertEqual(whole(.full, .half, small + 4), .half)
+        XCTAssertEqual(whole(.full, .half, small, moving: true), .half, "not raised in the pinch")
+        XCTAssertEqual(whole(.full, .half, big, playing: true, moving: true), .half)
+        XCTAssertEqual(whole(.full, .full, small, moving: true), .full, "one already whole stays so through a pan")
+        for playing in [false, true] {
+            XCTAssertEqual(whole(.half, .full, small, playing: playing), .half, "fit needs the half whatever happens")
+        }
+    }
+
+    /// **What may replace the picture on screen**: a sharp part only for the very view and document it was read for, and
+    /// only stopped — an edit in mid-read, Play starting or a moved view each keep the last picture. A whole picture of a
+    /// new frame goes up wherever the view is; one of the frame already up waits for a view that has stopped.
+    func testAFinishedDrawGoesUpOnlyForTheViewAndTheDocumentItWasDrawnFor() {
+        func part(view: Bool = true, playing: Bool = false, document: Bool = true, up: Bool = false) -> Bool {
+            BakedFrameWindow.mayGoUp(usesAPart: true, viewIsCurrent: view, pictureIsUp: up, isPlaying: playing) { document }
+        }
+        XCTAssertTrue(part())
+        XCTAssertTrue(part(up: true), "the sharp part over its own frame")
+        XCTAssertFalse(part(document: false), "an edit landed while it was read")
+        XCTAssertFalse(part(playing: true), "Play started")
+        XCTAssertFalse(part(view: false), "the view moved")
+        func whole(view: Bool, up: Bool) -> Bool {
+            BakedFrameWindow.mayGoUp(usesAPart: false, viewIsCurrent: view, pictureIsUp: up, isPlaying: true) { false }
+        }
+        XCTAssertTrue(whole(view: true, up: true))
+        XCTAssertTrue(whole(view: false, up: false), "a new frame does not wait for the fingers")
+        XCTAssertFalse(whole(view: false, up: true), "a view already left never replaces the picture")
+    }
+
+    /// **What is asked for is what is drawn from**: the full-size pixels under the window and its border, clipped to
+    /// the frame; nothing when the window shows none of it.
+    func testTheFullSizePartIsThePixelsUnderTheWindow() throws {
+        let canvas = CGSize(width: 5000, height: 5000)
+        // Canvas (1000, 2000) at the host's corner, half a canvas point to a host point: 1:1 with a 2x screen.
+        let part = try XCTUnwrap(window(zoom: 2, pan: CGPoint(x: -2000, y: -4000)).fullSizePart(width: 5000, height: 5000, canvasSize: canvas))
+        XCTAssertEqual(part, PixelRect(x: 999, y: 1999, width: 542, height: 407))
+        let corner = try XCTUnwrap(window(zoom: 2, pan: CGPoint(x: 100, y: 100)).fullSizePart(width: 5000, height: 5000, canvasSize: canvas))
+        XCTAssertEqual([corner.x, corner.y], [0, 0], "clipped to the frame")
+        XCTAssertNil(try window(zoom: 2, pan: CGPoint(x: 3000, y: 0)).fullSizePart(width: 5000, height: 5000, canvasSize: canvas))
+    }
+
     // MARK: - Fixtures
 
     private static func canvasImage(size: CGSize, red: CGRect) -> CGImage? {
