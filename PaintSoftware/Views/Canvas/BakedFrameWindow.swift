@@ -62,11 +62,12 @@ struct BakedFrameWindow: Equatable {
         guard placement.a * placement.d - placement.b * placement.c != 0,
               canvasSize.width > 0, canvasSize.height > 0 else { return true }
         let level = CanvasFilter.level(sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(source.width) / canvasSize.width)
-        guard let shown = visibleRect(of: source, canvasSize: canvasSize, level: level ?? 0) else { return true }
+        guard let shown = visibleRect(width: source.width, height: source.height, canvasSize: canvasSize, level: level ?? 0)
+        else { return true }
         return source.read(shown, level: level ?? 0) { region -> Bool in
             if let clip {
                 let clipLevel = CanvasFilter.level(sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(clip.width) / canvasSize.width)
-                guard let clipShown = visibleRect(of: clip, canvasSize: canvasSize, level: clipLevel ?? 0) else {
+                guard let clipShown = visibleRect(width: clip.width, height: clip.height, canvasSize: canvasSize, level: clipLevel ?? 0) else {
                     return true
                 }
                 return clip.read(clipShown, level: clipLevel ?? 0) { clipRegion in
@@ -81,14 +82,80 @@ struct BakedFrameWindow: Equatable {
         } ?? false
     }
 
-    /// The picture's pixels of `level` the window shows: the box round the window's four corners mapped into
-    /// the picture, grown by a pixel for the resampler's reach — clamped; nil when the window shows none of it.
-    func visibleRect(of source: PictureSource, canvasSize: CGSize, level: Int) -> PixelRect? {
-        let toLevelZero = placement.concatenating(CGAffineTransform(scaleX: CGFloat(source.width) / canvasSize.width,
-                                                                    y: CGFloat(source.height) / canvasSize.height))
+    /// **Draws a baked frame with the part of it that is at hand at full size** (`BakedWindowPicture`). A part that holds
+    /// all the window shows is drawn alone, exactly as the whole full-size frame would be. While a moved view has left
+    /// some of it behind, `whole` — the frame at the size the ring holds — fills the window and the part lies over it.
+    /// False when nothing was drawn.
+    func draw(_ whole: PictureSource, sharpened part: BakedWindowPicture?, canvasSize: CGSize, backdrop: UIColor,
+              in cg: CGContext) -> Bool {
+        if let part, draw(part, canvasSize: canvasSize, backdrop: backdrop, in: cg) { return true }
+        guard draw(whole, canvasSize: canvasSize, backdrop: backdrop, in: cg) else { return false }
+        guard let part else { return true }
+        // The softer pixels under the part go first, or see-through ink would be laid over its own copy — all but two
+        // screen pixels at the rim, where the part's edge blends into them.
+        let rim = 2 * canvasPointsPerPixel
+        let under = part.region.placement(in: CGRect(origin: .zero, size: canvasSize), of: part).insetBy(dx: rim, dy: rim)
+        guard !under.isNull, !under.isEmpty else { return true }
+        let level = CanvasFilter.level(sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(part.width) / canvasSize.width)
+        draw(part.region, of: part, clip: nil, level: level, canvasSize: canvasSize, backdrop: backdrop, backdropIn: under,
+             smoothWhenMagnified: false, in: cg)
+        return true
+    }
+
+    // MARK: - Which pixels of the bake
+
+    /// The full-size pixels of a `width`×`height` bake that this window is drawn from; nil when it shows none of it.
+    func fullSizePart(width: Int, height: Int, canvasSize: CGSize) -> PixelRect? {
+        guard placement.a * placement.d - placement.b * placement.c != 0, canvasSize.width > 0, canvasSize.height > 0
+        else { return nil }
+        let level = CanvasFilter.level(sourcePixelsPerScreenPixel: canvasPointsPerPixel * CGFloat(width) / canvasSize.width) ?? 0
+        return visibleRect(width: width, height: height, canvasSize: canvasSize, level: level)?
+            .atFullSize(from: level, width: width, height: height)
+    }
+
+    /// **Which size of the bake the window needs**: the half level while one of its pixels is at least one surface
+    /// pixel (fit zoom on a big canvas), the full level once the half would be magnified. Going to the full level at
+    /// 1.0 and back at 1.25 keeps a pinch that hovers at the boundary from changing its mind on every tick.
+    func bakeLevel(from now: BakeLevel, fullWidth: Int, canvasWidth: CGFloat) -> BakeLevel {
+        let halfWidth = BakeLevel.half.size(fullWidth: fullWidth, fullHeight: 1).width
+        let halfPixelsPerSurfacePixel = canvasPointsPerPixel * CGFloat(halfWidth) / canvasWidth
+        switch now {
+        case .half: return halfPixelsPerSurfacePixel < 1 ? .full : .half
+        case .full: return halfPixelsPerSurfacePixel >= 1.25 ? .half : .full
+        }
+    }
+
+    /// A window's part of a level is up to four surfaces of pixels (VIEWPORT_RENDER.md §2.2): a whole frame no bigger
+    /// is worth holding whole.
+    static let surfacesAWholeFrameMayTake = 4
+
+    /// **Which size of whole frames is read for a window that needs `needed`** — the ring's, and the picture the canvas
+    /// holds. Full when the window needs it and the frames flip (a part is of one frame and is never played) or when a
+    /// whole frame of `fullBytes` is no bigger than a part may be. Otherwise the half, and the window's part is read
+    /// beside it (`BakedWindowReader`). **Never raised while the view is moving**: a pinch decodes no full frame.
+    func wholeLevel(needing needed: BakeLevel, now: BakeLevel, fullBytes: Int, isPlaying: Bool, viewIsMoving: Bool) -> BakeLevel {
+        guard needed == .full, isPlaying || fullBytes <= Self.surfacesAWholeFrameMayTake * surfaceBytes else { return .half }
+        return viewIsMoving ? now : .full
+    }
+
+    /// **Whether a finished draw may replace what is on screen.** One that used a part must be of the view and of the
+    /// document as they are now, and stopped. A whole one of the picture already up must be of the view as it is now;
+    /// one of a new picture goes up wherever the view has got to, because the old picture is wrong everywhere.
+    static func mayGoUp(usesAPart: Bool, viewIsCurrent: Bool, pictureIsUp: Bool, isPlaying: Bool,
+                        documentIsCurrent: () -> Bool) -> Bool {
+        if usesAPart { return viewIsCurrent && !isPlaying && documentIsCurrent() }
+        return viewIsCurrent || !pictureIsUp
+    }
+
+    /// The pixels of `level` the window shows, of a picture `width`×`height` at level 0: the box round the window's
+    /// four corners mapped into the picture, grown by a pixel for the resampler's reach — clamped; nil when the window
+    /// shows none of it.
+    private func visibleRect(width: Int, height: Int, canvasSize: CGSize, level: Int) -> PixelRect? {
+        let toLevelZero = placement.concatenating(CGAffineTransform(scaleX: CGFloat(width) / canvasSize.width,
+                                                                    y: CGFloat(height) / canvasSize.height))
         let box = window.applying(toLevelZero)
         let side = CGFloat(1 << level)
-        let levelSize = source.size(of: level)
+        let levelSize = (width: (width + (1 << level) - 1) >> level, height: (height + (1 << level) - 1) >> level)
         let minX = max(0, Int((box.minX / side).rounded(.down)) - 1), minY = max(0, Int((box.minY / side).rounded(.down)) - 1)
         let maxX = min(levelSize.width, Int((box.maxX / side).rounded(.up)) + 1)
         let maxY = min(levelSize.height, Int((box.maxY / side).rounded(.up)) + 1)
@@ -97,10 +164,12 @@ struct BakedFrameWindow: Equatable {
         return PixelRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
-    /// One read's draw: the arithmetic the picture itself was drawn with, placed by the region.
+    /// One read's draw: the arithmetic the picture itself was drawn with, placed by the region. `backdropIn`, in canvas
+    /// points, is where the backdrop goes under it — the whole canvas when nil.
     private func draw(_ region: PictureRegion, of source: PictureSource,
                       clip: (region: PictureRegion, source: PictureSource, level: Int?)?, level: Int?,
-                      canvasSize: CGSize, backdrop: UIColor?, smoothWhenMagnified: Bool, in cg: CGContext) {
+                      canvasSize: CGSize, backdrop: UIColor?, backdropIn: CGRect? = nil, smoothWhenMagnified: Bool,
+                      in cg: CGContext) {
         let canvas = CGRect(origin: .zero, size: canvasSize)
         let image = region.image
         // Where the region falls on the canvas, and how a surface pixel maps into its pixels.
@@ -110,7 +179,7 @@ struct BakedFrameWindow: Equatable {
             cg.saveGState()
             cg.concatenate(placement.inverted())
             backdrop.setFill()
-            cg.fill(canvas)
+            cg.fill(backdropIn ?? canvas)
             cg.restoreGState()
         }
         guard let level else {

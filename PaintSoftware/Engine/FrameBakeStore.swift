@@ -541,77 +541,170 @@ nonisolated final class FrameBakeStore {
         return PlaybackTrace.span(.storeDecode) { Self.decode(readSnapshot(key, level: level)) }
     }
 
-    private static func readLevel(at url: URL, key: FrameBakeKey,
-                                  level: BakeLevel) -> (directory: BakeFile.Directory, payload: Data, fileSize: Int)? {
+    /// **What a read of part of a frame found** (`readWindow`).
+    enum WindowRead {
+        case decoded(BakedWindowPicture)
+        /// No file, or a damaged one, which is gone from the store now: the frame can be baked again.
+        case unavailable
+        /// Memory was refused, or nothing asked for is on the frame: the file is as it was.
+        case declined
+
+        var picture: BakedWindowPicture? {
+            if case .decoded(let picture) = self { return picture }
+            return nil
+        }
+    }
+
+    /// **The full level's tiles under `rect` and no others** — what a window onto part of a big frame needs
+    /// (VIEWPORT_RENDER.md §4). A row of tiles is one stretch of the file, so each row is one read; the picture is
+    /// admitted before any pixel is read, and beyond it the read holds a row's stored bytes and one tile.
+    ///
+    /// `checkpoint` runs before each row and may throw (a cancelled job): the read stops there, with the file as it was
+    /// and the memory given back. The directory's lock is held only while the file is opened — a write replaces a file
+    /// by renaming over it, so the one opened here stays whole underneath.
+    ///
+    /// A damaged tile outside `rect` is not seen; one inside it makes the file unavailable, as a whole read's would.
+    func readWindow(_ key: FrameBakeKey, covering rect: PixelRect, checkpoint: () throws -> Void = {}) throws -> WindowRead {
+        owner.io.lock()
+        owner.noteRead()
+        let revision = owner.entry(.bake(key))?.revision
+        let opened = Self.openFile(at: url(for: key), key: key)
+        owner.io.unlock()
+        do {
+            guard let opened else { throw ReadFailure.invalid }
+            defer { try? opened.handle.close() }
+            guard let block = opened.directory.header.fullTiles(touching: rect) else { return .declined }
+            let picture = try PlaybackTrace.span(.storeDecode) {
+                try Self.decode(block, of: opened.directory, from: opened.handle, checkpoint: checkpoint)
+            }
+            Self.settle(key, in: owner, revision: revision, decodedSize: opened.fileSize)
+            return .decoded(picture)
+        } catch ReadFailure.allocationRefused {
+            return .declined
+        } catch ReadFailure.invalid {
+            Self.settle(key, in: owner, revision: revision, decodedSize: nil)
+            return .unavailable
+        }
+    }
+
+    private static func decode(_ block: BakeFile.TileBlock, of directory: BakeFile.Directory, from handle: FileHandle,
+                               checkpoint: () throws -> Void) throws -> BakedWindowPicture {
+        let header = directory.header, rect = block.rect, stride = rect.width * 4
+        FrameStepCensus.decodeStarted(onMain: Thread.isMainThread, wholeFullSize: block.count == header.tileCount(of: .full))
+        guard let count = pixelByteCount(width: rect.width, height: rect.height, bytesPerRow: stride) else { throw ReadFailure.invalid }
+        var pixels = try grantedPixels(count)
+        let starts = directory.fullTileStarts(), columns = header.columns(of: .full)
+        var scratch = BakeFile.tileScratch()
+        try pixels.withUnsafeMutableBytes { region in
+            guard let base = region.baseAddress else { throw ReadFailure.invalid }
+            for row in block.rows {
+                try checkpoint()
+                let first = row * columns + block.columns.lowerBound, end = first + block.columns.count
+                let bytes = starts[end] - starts[first]
+                guard (try? handle.seek(toOffset: UInt64(starts[first]))) != nil,
+                      let stored = try? handle.read(upToCount: bytes), stored.count == bytes else { throw ReadFailure.invalid }
+                let unpacked = stored.withUnsafeBytes { stored in
+                    scratch.withUnsafeMutableBytes {
+                        BakeFile.decodeRun(first..<end, of: .full, directory: directory, stored: stored, scratch: $0,
+                                           origin: (rect.x, rect.y), stride: stride, to: base)
+                    }
+                }
+                guard unpacked else { throw ReadFailure.invalid }
+            }
+        }
+        guard let image = DecodedFrame(width: rect.width, height: rect.height, pixels: pixels).makeImage() else {
+            throw ReadFailure.invalid
+        }
+        return BakedWindowPicture(region: PictureRegion(image: image, level: 0, rect: rect),
+                                  width: header.fullWidth, height: header.fullHeight)
+    }
+
+    /// The file at `url`, open past its directory, if it is `key`'s and whole: its magic, version, digest, directory
+    /// and length all agree. Call it holding the directory's lock.
+    private static func openFile(at url: URL, key: FrameBakeKey) -> (handle: FileHandle, directory: BakeFile.Directory, fileSize: Int)? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
         guard let head = try? handle.read(upToCount: headerBytes),
               let header = BakeFile.Header.parse(head), header.digest == key.digest,
               let directoryData = try? handle.read(upToCount: header.directoryBytes),
               let directory = BakeFile.Directory(header: header, data: directoryData), directory.isConsistent,
-              let end = try? handle.seekToEnd(), Int(end) == directory.fileLength else { return nil }
-        let range = directory.payload(of: level)
-        guard (try? handle.seek(toOffset: UInt64(range.lowerBound))) != nil,
-              let payload = try? handle.read(upToCount: range.count), payload.count == range.count else { return nil }
-        return (directory, payload, Int(end))
+              let end = try? handle.seekToEnd(), Int(end) == directory.fileLength else {
+            try? handle.close()
+            return nil
+        }
+        return (handle, directory, Int(end))
+    }
+
+    private static func readLevel(at url: URL, key: FrameBakeKey,
+                                  level: BakeLevel) -> (directory: BakeFile.Directory, payload: Data, fileSize: Int)? {
+        guard let opened = openFile(at: url, key: key) else { return nil }
+        defer { try? opened.handle.close() }
+        let range = opened.directory.payload(of: level)
+        guard (try? opened.handle.seek(toOffset: UInt64(range.lowerBound))) != nil,
+              let payload = try? opened.handle.read(upToCount: range.count), payload.count == range.count else { return nil }
+        return (opened.directory, payload, opened.fileSize)
     }
 
     static func decode(_ snapshot: ReadSnapshot) -> ReadResult {
         do {
             guard let found = snapshot.found else { throw ReadFailure.invalid }
             let decoded = try decodeLevel(found.directory, level: snapshot.level, payload: found.payload)
-            settle(snapshot, decodedSize: found.fileSize)
+            settle(snapshot.key, in: snapshot.owner, revision: snapshot.revision, decodedSize: found.fileSize)
             return .decoded(decoded)
         } catch ReadFailure.allocationRefused {
             return .allocationRefused
         } catch {
-            settle(snapshot, decodedSize: nil)
+            settle(snapshot.key, in: snapshot.owner, revision: snapshot.revision, decodedSize: nil)
             return .unavailable
         }
     }
 
-    private static func settle(_ snapshot: ReadSnapshot, decodedSize: Int?) {
-        let owner = snapshot.owner
-        let url = owner.url.appendingPathComponent(snapshot.key.fileName + ".pbk")
+    /// Records what reading `key`'s file showed, unless the file was replaced while it was read (`revision`).
+    private static func settle(_ key: FrameBakeKey, in owner: Root, revision: UInt64?, decodedSize: Int?) {
+        let url = owner.url.appendingPathComponent(key.fileName + ".pbk")
         owner.io.lock(); defer { owner.io.unlock() }
-        guard owner.entry(.bake(snapshot.key))?.revision == snapshot.revision else { return }
+        guard owner.entry(.bake(key))?.revision == revision else { return }
         if let decodedSize {
-            owner.record(.bake(snapshot.key), size: decodedSize)
+            owner.record(.bake(key), size: decodedSize)
         } else {
             try? FileManager.default.removeItem(at: url)
             let remaining = size(of: url)
-            owner.record(.bake(snapshot.key), size: remaining > 0 ? remaining : nil)
+            owner.record(.bake(key), size: remaining > 0 ? remaining : nil)
         }
     }
 
     private enum ReadFailure: Error { case invalid, allocationRefused }
 
-    /// **The frame's bytes come from `malloc` directly and a refusal is a nil answer.** `Data(count:)`
+    /// Decodes `payload`, one level's stored bytes. `DecodedFrame` rather than `CGImage`: `makeImage()` wraps the same
+    /// `Data` in a `CGDataProvider` and copies nothing.
+    static func decodeLevel(_ directory: BakeFile.Directory, level: BakeLevel, payload: Data) throws -> DecodedFrame {
+        let size = directory.header.size(of: level)
+        guard let count = pixelByteCount(width: size.width, height: size.height, bytesPerRow: size.width * 4) else {
+            throw ReadFailure.invalid
+        }
+        var out = try grantedPixels(count)
+        let decoded = out.withUnsafeMutableBytes { BakeFile.decode(level: level, directory: directory, payload: payload, into: $0) }
+        guard decoded else { throw ReadFailure.invalid }
+        return DecodedFrame(width: size.width, height: size.height, bytesPerRow: size.width * 4, pixels: out)
+    }
+
+    /// **A picture's bytes, from `malloc` directly, and a refusal is thrown.** `Data(count:)`
     /// traps when the host refuses the bytes — Foundation's initialiser is a `fatalError` on a nil
     /// `malloc`, and that is the trap the owner's iPad logged on the bake queue (`Data.init(count:)`
     /// under `loadDecoded`, 2026-09-08) while a canvas-sized frame was being decoded with no memory
     /// left. The caller treats a refusal as a miss and the frame already shown stays. Admitted by the
     /// one budget (in the reader's class: an answer is never refused there), and charged for as
     /// long as the pixels live — the ring, the screen or a playback tick may hold them after the ring
-    /// lets go. `DecodedFrame` rather than `CGImage`: `makeImage()` wraps the same `Data` in a
-    /// `CGDataProvider` and copies nothing.
-    static func decodeLevel(_ directory: BakeFile.Directory, level: BakeLevel, payload: Data) throws -> DecodedFrame {
-        let size = directory.header.size(of: level)
-        guard let count = pixelByteCount(width: size.width, height: size.height, bytesPerRow: size.width * 4) else {
-            throw ReadFailure.invalid
-        }
+    /// lets go.
+    private static func grantedPixels(_ count: Int) throws -> Data {
         guard let grant = MemoryBudget.shared.admit(count) else { throw ReadFailure.allocationRefused }
         guard let bytes = malloc(count) else {
             grant.release()
             throw ReadFailure.allocationRefused
         }
-        var out = Data(bytesNoCopy: bytes, count: count, deallocator: .custom { pointer, _ in
+        return Data(bytesNoCopy: bytes, count: count, deallocator: .custom { pointer, _ in
             free(pointer)
             grant.release()
         })
-        let decoded = out.withUnsafeMutableBytes { BakeFile.decode(level: level, directory: directory, payload: payload, into: $0) }
-        guard decoded else { throw ReadFailure.invalid }
-        return DecodedFrame(width: size.width, height: size.height, bytesPerRow: size.width * 4, pixels: out)
     }
 
     /// Header arithmetic is checked before allocating or attempting any payload decompression.

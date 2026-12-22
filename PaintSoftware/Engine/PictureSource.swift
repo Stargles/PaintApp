@@ -108,6 +108,23 @@ extension PictureSource {
     }
 }
 
+extension PixelRect {
+    /// Whether every pixel of `other` is one of these.
+    nonisolated func contains(_ other: PixelRect) -> Bool {
+        other.x >= x && other.y >= y && other.x + other.width <= x + width && other.y + other.height <= y + height
+    }
+
+    /// The level-0 pixels under this rectangle of `level`, on a picture `width`×`height` at level 0 — nil when it
+    /// misses the picture.
+    nonisolated func atFullSize(from level: Int, width: Int, height: Int) -> PixelRect? {
+        let side = 1 << level
+        let x0 = max(0, x * side), y0 = max(0, y * side)
+        let x1 = min(width, (x + self.width) * side), y1 = min(height, (y + self.height) * side)
+        guard x1 > x0, y1 > y0 else { return nil }
+        return PixelRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+}
+
 extension PictureRegion {
     /// This image's top-left inside `target`, in pixels (top-down) — `(0, 0)` when it starts where `target` does.
     func offset(within target: PixelRect) -> (x: Int, y: Int) { (rect.x - target.x, rect.y - target.y) }
