@@ -132,8 +132,10 @@ final class InbetweenPuppetDoorsUITests: PaintUITestCase {
         XCTAssertFalse(app.staticTexts["Damaged — tap to recover"].exists, "it is not taken for damaged")
         attachScreenshot(XCUIScreen.main, "gallery")
         app.buttons["gallery.recentlyDeletedButton"].tap()
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch.waitForExistence(timeout: 2),
-                       "nothing was replaced")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "Recently Deleted is open")
+        let trashed = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "gallery.trashRestore."))
+        XCTAssertEqual(trashed.count, 0, "nothing was replaced")
+        attachScreenshot(XCUIScreen.main, "recently-deleted")
         app.buttons["Done"].tap()
         tile.tap()
         XCTAssertTrue(scene.canvas.waitForExistence(timeout: 15), "the old scene opens")
