@@ -22,24 +22,46 @@ it knows: its decoder refuses the newer recipe, `repairCorruptedProjects` restor
 can read and the newer work goes to Trash for 7 days. Rolling back from a future build would repeat F1.
 Next: let the repair leave alone a package whose only fault is a newer version number, with a test.
 
-## Interpolate Timing can miss the first drag on a cold simulator — Dec 19 (TODO 40)
+## A pasted copy takes a deleted line's bend on a live in-between — Dec 21 (rare, left as is)
+Bend a line on an in-between, copy and paste it in the key drawing, then delete the original: the copy takes the bend. The
+app cannot tell this from deleting and redrawing the line, which Kevin ruled should keep its bend (TODO 40, Dec 19).
+Repro kept out of the suite: `~/PaintWork/dec21-draworder/eng4-repro.swift`. A fix would have to notice the copy when it
+is made. The other eight faults from the Dec 21 review are fixed.
 
-In `InterpolationOwnerKeysUITests.testTimingDragHeadTurn`, before changing the fringe,
-the drawing was visible at 50%. XCUITest dragged the thumb from x455.5 to x261.75 to
-reach 0%. The readout stopped at 45%. The next sweep started at x269.5, far from
-the actual thumb at x436, so the drawing stayed still. A warm repeat on the same
-code showed 125 pictures in two passes. The first gesture stopping short remains
-unexplained. Compare the first drag cold and warm, checking the visible thumb and
-stored value before the sweep. Preserve the existing movement assertion.
+## Distort shows a mode caption on a drawing that has keyframes — Dec 21 (on main too, blocks an install)
+`AnimatedDistortUITests.testAKeyedDistortShowsAKeystone…` fails every time: Move, then Distort, on a keyframed drawing puts
+`moveBar.modeCaption` (MoveTransformBottomBar.swift:139) on screen, where the test expects none. MEASURED three times: twice
+on 242202f1 in Release, once on main 090bb41a in Debug, so it is older than the Dec 19 drawing work. The test itself last
+changed Dec 11. **Not known:** what the caption says, whether Distort still works after it, and which change brought it.
+Next: read the caption, decide whether the app or the test is wrong, bisect from d34415f9 if the app.
 
-## Interpolate Timing can stop short of the middle — Dec 19 (TODO 40)
+## After a pinch out, onion skin strokes are cut at the old view's edge until the next redraw — Dec 22 (not fixed)
+Found by the sharp zoom work, which does not touch the onion skin's drawing. It has no coarser picture underneath, so after a
+pinch out its strokes stop at the edge of the earlier view until its own redraw lands. Seen on screen with the test's 2.5 s draw delay
+(`~/PaintWork/dec19-sharpzoom`, `zoom-edges-after-pinch-out`). **Not known:** how long it shows on the iPad without that delay.
 
-On the same landscape iPad 9 simulator, asking XCUITest for 50% from 46% left the
-readout at 46% twice. The second attempt moved x433.54 to x455.5 in 44 ms. A slower
-drag from 0% to the centre (x269.5 to x455.5, then held 0.3 s) ended at 44%.
-The turn test now checks the exact midpoint as first generated, before moving Timing.
-Compare the touch positions, displayed value and committed drawing during small and
-large drags. Whether this affects an actual finger remains open.
+## Hide's bake can walk the layers 2.4 times as often as it needs — Dec 21 (explained, not fixed)
+MEASURED: 269 layer walks against 73–110, limit 200, in `BakeStripWalkLogicTests.testHideScenesBakeLandsEveryFrame…`, on and
+off in Release. `FrameBaker.stripPlan` sizes strips from `MemoryBudget.roomForLaterWork`, which counts only charged memos.
+Layer pictures and resolved masks are held by their grants, so the plan misses room that admission would free. Pictures of
+other frames standing after a scrub or Play make it cut the thinnest strips. Every frame still lands at the first try with
+the right picture; the frame cache just fills later than it could. **Reproduced on purpose** by letting the shown frame's
+mask go before the bake: 269 every time, and 269 on main at 090bb41a too, so it is older than the Dec 19 drawing work (`~/PaintWork/dec21-reds/repro-BakeStripWalkLogicTests.swift`). **Tried and reverted**
+(708b48e9): counting those pictures as room gave 65 walks but deferred a frame, because the evicted bytes were not free yet.
+**Next:** find what still holds them (suspected: the previous frame's write in `FrameBakeStore`), then land the room fix.
+
+## Timing tests in the fast tier that one stall can fail — Dec 21 (test harness, on main)
+`PerfBaselineTests.swift:1876` (half against full resolution), `:292` (sample-count ratio) and `:5177` (pen-up mint)
+compare single samples. The layered preview test (`:2329`) times its own copy of the path, so an extra canvas-sized draw
+in `StrokeCanvasView.refreshDisplay` stays green. `~/PaintWork/dec21-review/testfix.json`.
+
+## The iPad's own slider ignores the first 10 pt of a drag, seen on Interpolate Timing — Dec 21 (TODO 40, not our code)
+MEASURED on Kevin's iPad with his Pencil (five drags in the Dec 9 recordings, `~/PaintWork/dec9-interp-recs`): the stored
+Timing value is (travel less 10 pt in the drag's first direction) / 537 pt, within 0.3 pt every time. So a nudge under about
+10 pt, or 2% of Timing, does nothing and the thumb trails the pen by that much. Fill's Gap Closing slider does the same on
+the simulator. The app mirrors the slider's value exactly. The 30–40 pt loss on fast simulator drags is XCUITest's event
+spacing and did not show on the iPad. Both Dec 19 test reports came from this plus an unchecked `adjust`; the test now checks
+where the thumb lands (tmp/dec19-timing, 95e98733, tests only). A bare finger is unmeasured. Kevin's choice is in TODO 40.
 
 ## Source test can miss unavailable files when run alone — Dec 19 (static review)
 CanvasGeometryLogicTests.literalOccurrences can count zero matches if source files are unreadable.

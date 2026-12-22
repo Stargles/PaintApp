@@ -1,64 +1,57 @@
 # Handoff
 
-## Resume here — Dec 19
+## Resume here — paused by Kevin, Dec 22, about 1:10 am Eastern
 
-From the main checkout, read AGENTS.md and CLAUDE.md, verify the worktrees and commits against
-origin/main, then read TODO.md. Keep one build or simulator run at a time. The owner uses this Mac too.
+**Kevin:** *"after this agent finishes … lets pause and cleanly handoff."* Start nothing until he says to continue. No iPad install
+was asked for, and the iPad still runs 2a190970. He sets the order; the default is the list under "Next".
 
-- Dec 14 fixes to flicker, Move corners, Clear and Duplicate reached main at 3fa4464f. The iPad still
-  has e84295da per resign_state (same app as 2a190970). Keep ~/PaintWork/dec14-flicker until the iPad check and
-  ~/PaintWork/ship-2a190970 for the installed build. The last Release fast run had two existing failures
-  (BUGS.md, MemoryBudget and Scene3DLayer). Playcheck passed. No new install requested.
-- **TODO 40, Dec 19.** Both profiles and Hard Interpolation Test 1 are covered in 39931337. Shared
-  edges meet more closely and new hatching fades in (9dfd7499). All 169 focused Debug checks passed.
-  Some hair and tooth outlines still change abruptly. Strong local motion evidence in a single ink colour
-  is required. See docs/INTERPOLATION_V2.md. Keep ~/PaintWork/dec9-interp-recs, dec19-curves (final/,
-  *-clean.png), dec19-turn (clean-owner*.json) and dec19-transition (final/, *-fade.png and fade-owner*.json)
-  until the artist has tried Timing on the iPad.
-- **Batch verified.** 97e9c266 adds test overhaul step 4. Fast Debug and Release 6,348 each, five opt-in
-  skips each. The known 3D timeout in both passed in isolation. The known Release allocator premise still
-  fails. Playcheck 2/2 passed. ab1bd661 checks both IDs and rejected incomplete or substituted runs.
-  Evidence in ~/PaintWork/dec19-oracles. The full UI suite and physical iPad runs remain for the next ship.
-- **Test loop.** Step 2 split simulator and device tests (a95224bd). Static counts and gate fixtures passed.
-  The gate now accepts one full run and one cumulative rerun of the failed classes and all classes covering
-  a fix (42330984). Review coverage per changed file. See docs/DEVICE.md and ~/PaintWork/dec19-rerun-fixture.
-  Real ship timings and pinning the gate remain unverified. Step 6 improved New Canvas and shared
-  a launch in the timeline gesture tests (316ca072, TEST_OVERHAUL §2.4). See TODO for the next ship.
-  The step 9 static review found no safe deletions. ab213a84 compares
-  all 46 steps with the installed source and the 24 usable historical pairs. See ~/PaintWork/dec19-sweep.
-  Pin both Python companions with the gate before staging a build. Never rerun the failing graft on the iPad.
-- **Dec 19 second batch.** Raster Undo shares unchanged tiles (cf4fdf4d). Full disk preserves the drawing
-  and blocks edits with an explanation. V0 and V4 still precede a 16k canvas. Path stays visible on every
-  drawing (7bae7184). Interpolate shows ordinary neighbouring onion skins (4cad226f). Fast tiers 6,361
-  each, five skipped and the same two known failures each. Only the Release allocator premise failed in
-  isolation. Release Playcheck 2/2 including HSV. Five focused Release UI checks passed. No device run.
-  See ~/PaintWork/dec19-{v5,path,onion,batch2}. Preserve the Dec 9 base comparison graft.
-- **Dec 19 third batch.** Manual Record My Actions saves the opening project and committed edits.
-  Manual shares can contain art and audio. The 90 s automatic log is unchanged. Confirmed 300 cels,
-  two edits and rejection of a missing last revision (3f0bced0). Focused Debug 213 passed after the
-  Stop scroll correction, one opt-in skip. ~/PaintWork/dec19-recorder has real reconstruction proof.
-  b4bf6388 makes disposable serial workers smaller by opting in on their own UUID (TESTING.md).
-  Do not use the option for Playcheck, speed comparisons or ship runs.
-- **Final verification on 3f0bced0.** Both fast tiers matched 6,369 IDs. Five skipped and two known
-  failures each. Both passed alone in Debug. The allocator premise failed again in Release. Release
-  Playcheck 2/2, changed UI 6/6, broader group 10 passed and one opt-in autosave skip. All four
-  interpolation benchmarks passed. The two profiles and turn produced 182, 163 and 160 preview pictures
-  with two document passes each. See ~/PaintWork/dec19-batch3/NOTES.md. No full UI or iPad run.
-- **Running Dec 19.** TODO 40 A/A. tmp/dec19-warp owns live drawing corrections and the saved
-  project upgrade. Check especially repeated Reproject, ambiguous redrawn lines, library adoption
-  and a damaged file during the upgrade. tmp/dec19-fingers is verifying the simpler arm drawing.
-  tmp/dec19-v0 is measuring approaches to the 16k viewport. Use one native job at a time. See the
-  respective NOTES and ~/PaintWork/dec19-{warp,fingers,v0}. tmp/dec19-a5 replays the prior branch
-  with the original worktree kept intact. Check its camera and posing gestures after this batch.
-  TEST_OVERHAUL step 5 waits for device
-  fast tests. Later work includes V4, 3D A5, F6, reorder and memory rows 3–4.
-- **Machine.** Run the orchestrator ledger and check usage. Verify pm-watch and the sim reaper are alive,
-  arm tools/orchestrator/alert-wait.sh. Watch CPU idle and swap. Read docs/TESTING.md before any tests
-  and docs/DEVICE.md before device work. Tell the owner once on a Touch ID lapse, continue other work.
-  On a new Xcode sign-out check ~/PaintWork/.state/xcode-signout-<time>.txt first (docs/RESIGN.md).
-- Projects live under Files on the iPad, outside the container. Rebuild from recording evidence, never
-  ask for project files. Keep PaintApp-dec3-s18-base, PaintApp-ab-base, PaintApp-dec5-hide-base,
-  PaintApp-dec7-tools-b5e5, tmp/dec3-order and ~/PaintWork/release/rel.sh.
+**Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
+above it. Fast Debug and Release: 6,423 static = run each, 6,418 passed, 5 usual skips. Play check 2 of 2, app peak 1,096 MiB. Seven UI classes in
+Release: 39 run, 32 passed, 7 skips that need hand-staged packages. No agent, test or build is running, and nothing is half done.
+
+| Not merged | Where | State |
+|---|---|---|
+| **Sharp zoom (V4)** | tmp/dec19-sharpzoom at 0560a10b, on origin, PaintApp-dec19-sharpzoom | **Built and green in Debug:** 448 of 448 over 25 classes, 28 new tests proven red. Never run: Release, the iPad, any timing, the full tiers. Based on 242202f1, so rebase first. Its NOTES.md section 7 has the rebase and test commands; a fresh agent, not the old session (~355k tokens) |
+| **3D controls (A5)** | tmp/dec19-a5 at 2f88b234, PaintApp-dec19-a5 | Does not compile: Scene3DGizmoLogicTests.swift:18 and :159 miss the `from` argument. 317 tests never run, two are expected reds. `bash ~/PaintWork/dec19-a5/lane.sh` builds and runs them |
+
+**Next, in order:** 1. 3D A5. 2. Sharp zoom, rebased onto main. Judge two visible
+changes on screen before it merges, with pictures for Kevin if they show: edges uncovered during a pan or pinch stay soft until the view stops, and a
+frame step while zoomed in shows soft, then sharp (both were crisp or refreshed before). 3. Hide's bake, 269 walks against a limit of 200 (BUGS.md; the lead is a
+picture still held by FrameBakeStore's write). 4. Distort's mode caption on a keyframed drawing (BUGS.md). Items 3 and 4 fail on main
+too and **block an install**. TODO.md has the rest of the queue.
+
+**Before any iPad install:** the full UI suite on the exact app code, the iPad gate (docs/DEVICE.md) and Next 3 and 4. Of the full suite, 230 of 664 tests
+ran on 242202f1: 222 passed, 7 opt-in skips, 1 red (Distort's caption). Two clones overload this Mac; use one simulator in batches
+(~/PaintWork/dec21-combined/early-ui.py, whose stop time is hard-coded and needs changing).
+
+**Decided, so nobody undoes it**
+- An old project is read in its old format when opened, and written in the new one at its next save. Nothing is converted at launch, and Backups
+  and Trash are never rewritten: the launch conversion could put an older version over a live project (~/PaintWork/dec21-saves/REPORT.md).
+  AGENTS.md's one-shot repair rule says otherwise. Kevin has been asked (TODO 40); read-on-open stands unless he says no.
+- Going back to an older build still loses a project saved in the new one to Recently Deleted for 7 days. Old builds cannot be changed.
+- A pasted copy taking a deleted line's bend is left as is (BUGS.md).
+- The two CuttingModesUITests reds of Dec 21 came under memory pressure. The live cut preview passed 2 of 2 with and 2 of 2 without the memory changes.
+
+**Traps met on Dec 21 and 22**
+- Rebasing gave the merged drawing work new ids, so never take a merge-base with it. Bring over only what each branch added after its fork:
+  A5 `git rebase --onto origin/main e4e5ce07 tmp/dec19-a5`, sharp zoom `git rebase --onto origin/main 242202f1 tmp/dec19-sharpzoom`.
+- tmp/dec21-reds (on origin) holds the hide-bake fix that was tried and reverted, 708b48e9. Delete it with that bug.
+- Opus 5.6 workers come only from `start_session` (model omitted), and over Remote Control only on a turn Kevin starts. The Agent tool's `opus` is 5.5.
+- Individual agents, never workflows, even when a session mode suggests one. At most two heavy jobs; read swap before starting another.
+- Usage: land on 99 % at the 5-hour reset. His other sessions share the limit under the same rule, so re-read before each start.
+- The evidence hook reads the whole command text: a command that names a ship folder and also contains a delete word is refused, even inside a
+  heredoc. simlock takes only simulators named `paint-worker-<uuid>` as disposable.
+
+**Keep until Kevin has tried Timing on the iPad (TODO 40):** ~/PaintWork/dec9-interp-recs, dec19-curves, dec19-turn, dec19-transition.
+**Keep for the installed build and comparisons:** ~/PaintWork/ship-2a190970, dec14-flicker, release/rel.sh, and the worktrees PaintApp-dec3-s18-base,
+PaintApp-ab-base, PaintApp-dec5-hide-base, PaintApp-dec7-tools-b5e5, PaintApp-dec9-base, with tmp/dec3-order and tmp/dec7-a5.
+
+**Scripts worth reusing,** in ~/PaintWork/dec21-combined: `fast.sh Debug|Release` and `playcheck.sh` (both take TREE_DIR and file their results for the gate),
+`ui-release.sh`, `ids.py` (static against run counts).
+
+**On resuming:** start from main. `git fetch`, `git worktree list`, check usage and the orchestrator ledger, see that pm-watch and the sim reaper are alive, arm
+`tools/orchestrator/alert-wait.sh`. Read docs/TESTING.md before tests and docs/DEVICE.md before device work. Projects live under Files on
+the iPad: rebuild from recordings, never ask Kevin for project files.
 
 ## How to work (owner rulings, 2026-11-27)
 

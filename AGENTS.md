@@ -56,6 +56,9 @@ own branch, so `main`'s HANDOFF.md can be behind.
   pointers; detail lives in docs/ and is read when needed); briefs name the files to read; nobody re-reads what is
   already loaded. Tools nobody here uses (browser, artifacts, Gmail, Drive, Chrome, computer use, the simulator panel) are
   denied in `.claude/settings.json`, which takes them off every agent's start (~25k of a worker's ~78k, Dec 8).
+- **Launch workers one by one, never through a scripted workflow (owner, Dec 21).** He runs other agents on the same usage
+  limit, so a cut-off can come at any moment: an individual agent commits, leaves NOTES.md and can be messaged or resumed.
+  They share one test lane: several tests at once stall the Mac.
 - **Never ask him how many agents to run** (see pacing above); put cheap models on mechanical work.
   Set model and effort explicitly for routine delegation. Use a low-cost model at low
   effort for known test commands, log checks and simple record reconciliation. Use Sol

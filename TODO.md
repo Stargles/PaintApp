@@ -21,8 +21,11 @@ whatever still fails is a scheduler/memory defect (back to 18) or independent (t
 
 **Owner, Dec 19.** Keep the orchestrator at project management level. Prefer Astra 6.3 for new work.
 Give each Astra worker a whole task through verification. The orchestrator owns priorities, the shared
-build lane, review and integration. Use additional agents where useful. Keep builds and simulator runs serial on this Mac.
-The possible 7 pm Eastern bonus reset is separate from the scheduled account reset. Check live usage.
+build lane, review and integration. Owner update, Dec 19 at 3 pm Eastern: run independent tasks in
+parallel before the possible 7 pm reset. Watch the Mac's memory to avoid stalling it. Use light
+jobs beside the native work, keep timings exclusive and respect the build and simulator locks.
+Check live usage. The Dec 19 meter dropped from 75% to 1% used by 5:01 pm Eastern.
+**Owner, Dec 22 ~1:10 am:** *"after this agent finishes … lets pause and cleanly handoff."* Start nothing new until he continues.
 
 **Owner, Dec 4 ~3 am: "Run until you run out of weekly usage."** Status reports list this whole queue with each item's
 state; finished worker sessions are archived.
@@ -64,6 +67,24 @@ build and the pre-scheduler base, pictures compared).
   the test diff 740. **Next** verify the split, faster New Canvas checks and focused rerun on a real ship.
   Use that run to decide where else sharing a launch pays for testing both orders (TEST_OVERHAUL §2.4).
   The target is under an hour for the simulator pass and minutes per fix.
+  **Owner status question, Dec 19.** How close is the next iPad version after the session work?
+  Keep a drawing-focused candidate separate from unfinished 16K, 3D and memory experiments.
+  Collect official fast and Playcheck evidence while checking the combined app. Verify Timing
+  before choosing the build for full UI and report remaining device checks. This is release
+  preparation. No install requested.
+  **Recurring fast test failures, Dec 19.** Both configurations keep spending extra runs on the same
+  two cases in BUGS.md. Establish a deterministic replacement for the unreliable address-reuse
+  setup in MemoryBudgetLogicTests. Find what makes the 3D answer wait behind a parked render only
+  in a serial run. Prove each original failure and guard the intended behaviour with no timeout
+  extension, added skip, weakened check or repeat-until-green.
+  **Drawing candidate, Dec 19.** On the Debug pass, the 4096² layered live preview measured
+  2.3× the raster path against a limit of 2×. Preserve that result, check the app path and
+  compare under stable conditions. Require a trustworthy measurement and retain the limit.
+  Checkpoint, 4e840494. Both former failures passed. The new ratio was 2.26× in the full Debug
+  run. Five isolated trials came in between 0.98× and 1.16×. The full result stays red until
+  resolved. Use ~/PaintWork/dec19-batch4/NOTES.md to resume. No Release gate or iPad run yet.
+  **Review, Dec 21.** Eight new faults confirmed by reading (BUGS.md, top entry), three of which could lose work. The
+  candidate does not merge until each has a failing test and a fix. Then rerun every release check on the fixed version.
   On the next ship verify the installed-build comparison on both 5000² scenes (docs/DEVICE.md).
   Report the 22 steps without a correct pre-scheduler pair. Never repeat the known out-of-memory iPad run.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
@@ -202,9 +223,23 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **"Path"** ("Clear Paths"). Dec 5, on the guide screenshots: the in-between ball was garbled — the engine must be
    rigid first (R8). **Owner to confirm**: per-span paths, no path editing, Clear Paths.
    **State:** steps 1–6, R8 (`0b4d6fc0`), Generate at 1,000 strokes (`3f09cddf`: 7.6 s → 0.29 s) and 191 (`071e6b16`) are
-   merged. The Dec 19 comparisons cover both profile drawings and Hard Interpolation Test 1. Open: the bench
-   arm's fingers trade partners at 1024 and 1536. Confirmed Dec 19 in 15 of 48 variants. Check
-   separation through all 101 positions, preserve the original face drawings and other motion.
+   merged. The Dec 19 comparisons cover both profile drawings and Hard Interpolation Test 1. **Merged
+   Dec 22, waiting for the artist's iPad check:** the arm's fingers stay apart, a line stays whole as it changes hands, paired
+   hair and the fringe hand over, both drawings' order is kept, and a Liquify or Puppet bend stays on the live drawing.
+   **Hard turn, remaining detail.** Look for a mathematical improvement to any visible change in the
+   hair or lashes around the middle. Keep eyelids, nose, jaw and deliberate overlaps. Accept a change
+   only with measured improvement and rendered comparisons in both directions.
+   **Turn, second check.** The Dec 19 paired hair trial still shows a sudden switch of the
+   fringe over the eye and the lock against the cheek, and a change to the neck line in one or
+   two Timing steps. Compare those and the lips with the original drawings. Test a continuous
+   exchange of visible ink on the actual outlines. Keep an improvement only if it preserves
+   intentional gaps, dark clean lines, brush marks, both directions and the speed of Timing.
+   Simply fading the long strand over the eye leaves a gap. Avoid piling on special cases.
+   **Other previous drawings, Dec 19.** Recheck the sketched rotating cube. The prior report
+   says two top edges exchanged places. Establish whether that is still visible on the actual
+   drawing, not just a small score change. Preserve deliberate retracing and both key drawings.
+   Compare with the same motion given a middle drawing. A genuinely ambiguous turn still needs
+   another drawing, as agreed. Change the matcher only for an identifiable visible error.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
@@ -228,6 +263,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Check that a uniquely identifiable redrawn mouth in a detailed drawing does not lose a bend
    merely because there are over 128 curves of its colour. Preserve conservative matching, bounded
    work and exact scrubbing with many surrounding strokes.
+   **Timing's first 10 points, Dec 21.** The iPad's own slider ignores them (BUGS.md, measured from his Pencil). Asked
+   Kevin: leave the system slider, draw our own that follows from the first point, or add small step buttons.
+   **How old projects are updated, Dec 22.** AGENTS.md's rule rewrites every project, backup and Trash copy at the first launch after a
+   format change. That could put an older version over a live drawing. Built instead: an old project is read as it is when
+   opened and changes only when saved. Asked Kevin whether the rule should change to that; it stands unless he says no.
    **Next iPad check.** Try Timing on both profiles and Hard Interpolation Test 1. Verify near-real-time
    feedback and generation within a few seconds. Check the lip, jaw and eye through the middle, new
    teeth appearing at 55–80% and changes in hair and tooth outlines around halfway. Keep the Dec 9
@@ -369,6 +409,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    spill/load, (d), (e), (g) re-measured; A/B of the long session on `eb58e751` vs main; leak check; the long session in
    the install gate; still unbounded: `RasterResidency` (an entry that can hold the whole budget), kept-pixel patches;
    the bake cannot finish while he edits (R3 refusals climb); the memory breakdown.
+   **Merged Dec 22:** reopened strokes stay packed until used, and Undo no longer copies every drawing's record (MEMORY_AUDIT
+   rows 3, 4 and 6 have the figures and what is left). **Open:** past 32 visible vector layers under To Cross, the search grids are rebuilt on every sample.
    **Restated (owner, Dec 9):** *"nothing in the program should have anything past an O(k) memory complexity scaling with
    anything in the app … the user can enter in a million strokes or layers or canvas size."* So the bound covers stroke
    count, layer/cel count and canvas size, not only pixels: the 16k viewport work (VIEWPORT_RENDER.md) bounds pixels by
@@ -379,6 +421,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    pixels at the disk limit. Rows 1–2 still need V4/V7 to bound the resident working picture and full-cel tools.
    Next are (3) vector stroke geometry (~1.5–2 GB at 1M strokes, INFERRED) and (4) per-layer/cel records and
    structural undo snapshots copying `Layer.cels` whole.
+   Measure and separate these risks in parallel on real scene sizes. Keep the current saved format and
+   ordinary Undo behaviour intact. Require a demonstrable improvement, with no new wait on the pen.
+   Baselines, Dec 19. MEASURED at 1,000 drawings of eight strokes each, the lasso tables kept
+   11,360,000 bytes. Cold samples expanded from 4.08 to 17.28 MB. Twenty-four timeline resizes
+   published 12,012 times and kept 165–297 KB per edit. Check the proposed table limit on To Cross
+   across several visible layers as well as background work. A single table would rebuild every
+   sample. Check editing, scrubbing and exact Pencil channels on any cold sample representation.
    **Row 5 done (Dec 9, `tmp/dec9-undomem`):** every undo step's elements past the newest five spill whatever their size,
    into shared page files; the steps' own records (810 B each MEASURED: closures, which cannot go to disk) are capped at
    budget/16 bytes, read from the machine (~56k one-stroke steps on iPad 9), oldest dropped silently like the disk limit
@@ -395,12 +444,6 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     size? those should have nothing to do with each other assuming its optimized."*
     **State:** L1–L7 merged (`52aa9f28`, `fa7cb638`; LIQUIFY §8.3–§8.4). **Open:** quiet-machine and iPad figures;
     LIQUIFY §10's three owner questions.
-- **Puppet one-drag bend, Dec 19 (12 and 40).** A new pin dragged in the same gesture failed to
-  count as a bend in the live drawing test. Apply PUPPET_WARP Q2 to new pins and preserve existing
-  pin dragging, Undo and redo. Confirm on ordinary drawings and live in-betweens.
-  A shortcut sent during Done could reinstate an undone pin. Verify that both Undo and Redo
-  respect the boundary while the final bend is being saved.
-
 12. **Puppet warp — a Move mode (owner, Nov 26; Nov 27: *"make the queued puppet a move mode (like freeform or
     distort)"*).** A mode of the Move tool beside Freeform and Distort, acting on the selection (or the cel); not an
     Edit-menu icon. Raster and vector; pins: tap to drop, drag one and the shape bends around it, tap to remove, commit
@@ -648,7 +691,12 @@ None is designed; each needs its own conversation with the owner before it start
   V5 shares 256² tiles between raster versions. A raster stroke’s Undo keeps just the cells it replaced.
   The paired sweeps found no repeatable slowdown or extra picture (PERFORMANCE §47.1). A full disk leaves
   existing art intact and stops new raster edits with an explanation. A working picture is still canvas-sized.
-  Next: V0 (measurements) and V4 (tile composite).
+  **Next.** Measure V0 first. For the first V4 check, zoom into a stopped, already baked drawing.
+  Measure how much of the full picture gets read for a small window. Try reading only the visible
+  tiles from the existing file. One complete sharp result, no stale or blank edges, exact pixels
+  and no main-thread disk access. Cover panning, rotation, cancellation, edits and playback before
+  integrating, with paired speed and picture checks. Retain the current size limit until the other
+  canvas-wide costs are addressed. See VIEWPORT_RENDER §4 on tmp/dec19-v0.
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue
