@@ -123,6 +123,7 @@ final class InbetweenPuppetDoorsUITests: PaintUITestCase {
         nameField.tap()
         nameField.typeText(name + "\n")
         try assertMouth(scene, smiling: false, "PREMISE: the generated in-between is on screen")
+        attachScreenshot(XCUIScreen.main, "before-save")
         app.buttons["toolbar.galleryButton"].tap()
         let tile = app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch
         XCTAssertTrue(tile.waitForExistence(timeout: 60), "saved")
