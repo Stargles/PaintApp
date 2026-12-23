@@ -933,13 +933,8 @@ nonisolated enum ProjectBackupManager {
             /// Mirrors `CelManifest.id`, and it is what TODO (57)'s resolver needs to derive a bare
             /// legacy sidecar name's *new* address (`ProjectPackageLayout.existingURL`).
             ///
-            /// **Optional, where `CelManifest.id` is not, and that is deliberate rather than sloppy.**
-            /// Every manifest this app has ever written carries it, so requiring it here would reject
-            /// nothing real — but two logic-test fixtures hand-build a cel as
-            /// `["rasterFileName": …, "rasterOmitted": true]` with no `id` key, and this struct's
-            /// whole character is that it decodes less than the manifest holds rather than more. Nil
-            /// costs only the alternate probe, and a package with no cel ids has no moved sidecars to
-            /// probe for.
+            /// Optional, where `CelManifest.id` is not: this struct decodes less than the manifest holds
+            /// rather than more. Nil costs only the alternate probe.
             var id: UUID?
             var rasterFileName: String
             /// Mirrors `CelManifest.rasterOmitted`: the cel's raster tier held no bitmap, so no PNG

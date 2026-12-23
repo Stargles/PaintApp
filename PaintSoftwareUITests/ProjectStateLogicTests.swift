@@ -188,6 +188,14 @@ final class ProjectStateLogicTests: XCTestCase {
             // What a new format really does: it holds what this build has never seen.
             ("Reshaped manifest", { try self.edit(self.manifest($0)) {
                 $0["geometryVersion"] = geometryVersion; $0["editorState"] = ["layout": "new"] } }),
+            ("Manifest that lists its files another way", { try self.edit(self.manifest($0)) {
+                $0["geometryVersion"] = geometryVersion; $0["layers"] = ["packed": "new"] } }),
+            ("Manifest that keeps its files elsewhere", { try self.edit(self.manifest($0)) {
+                $0["geometryVersion"] = geometryVersion
+                $0["brushTableFileName"] = "../shared/brushes.json"
+                var layers = $0["layers"] as! [[String: Any]], cels = layers[0]["cels"] as! [[String: Any]]
+                cels[0]["vectorFileName"] = "../shared/drawing.json"
+                layers[0]["cels"] = cels; $0["layers"] = layers } }),
             ("Reshaped drawing", { try self.edit(self.drawing($0)) {
                 $0["geometryVersion"] = geometryVersion; $0["elements"] = ["packed": "new"] } }),
             ("Reshaped recipe", { try self.edit(self.recipe($0)) {
