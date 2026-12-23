@@ -18,7 +18,6 @@ worker after these; when they have all reported, bring this file up to date and 
 
 Sharp zoom merges before hide-bake, whose own commits then move with `git rebase --onto origin/main 5941619a`. The 3D and zoom
 branches both change CanvasView.swift: whichever merges second is rechecked against the first. If this session was cut off, read each branch's log and NOTES.md.
-**Usage (Kevin, Dec 23):** the weekly reset at 4 pm clears the 5-hour window too, so spend everything before it, then pace again.
 
 **Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
 above it. Fast Debug and Release: 6,423 static = run each, 6,418 passed, 5 usual skips. Play check 2 of 2, app peak 1,096 MiB. Seven UI classes in
