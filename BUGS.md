@@ -28,13 +28,6 @@ app cannot tell this from deleting and redrawing the line, which Kevin ruled sho
 Repro kept out of the suite: `~/PaintWork/dec21-draworder/eng4-repro.swift`. A fix would have to notice the copy when it
 is made. The other eight faults from the Dec 21 review are fixed.
 
-## Distort shows a mode caption on a drawing that has keyframes — Dec 21 (on main too, blocks an install)
-`AnimatedDistortUITests.testAKeyedDistortShowsAKeystone…` fails every time: Move, then Distort, on a keyframed drawing puts
-`moveBar.modeCaption` (MoveTransformBottomBar.swift:139) on screen, where the test expects none. MEASURED three times: twice
-on 242202f1 in Release, once on main 090bb41a in Debug, so it is older than the Dec 19 drawing work. The test itself last
-changed Dec 11. **Not known:** what the caption says, whether Distort still works after it, and which change brought it.
-Next: read the caption, decide whether the app or the test is wrong, bisect from d34415f9 if the app.
-
 ## After a pinch out, onion skin strokes are cut at the old view's edge until the next redraw — Dec 22 (not fixed)
 Found by the sharp zoom work, which does not touch the onion skin's drawing. It has no coarser picture underneath, so after a
 pinch out its strokes stop at the edge of the earlier view until its own redraw lands. Seen on screen with the test's 2.5 s draw delay

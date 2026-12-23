@@ -157,20 +157,31 @@ final class AnimatedDistortUITests: PaintUITestCase {
 
         // Keyframe A: a bare mark at the first frame — §2.26's first step.
         markKeyframe(app, onCelAt: 0.04)
-        XCTAssertTrue(app.otherElements["timeline.keyMarkers.0"].waitForExistence(timeout: 5),
+        let markers = app.otherElements["timeline.keyMarkers.0"]
+        XCTAssertTrue(markers.waitForExistence(timeout: 5),
                       "the mark is on the timeline where the artist can see it")
+        XCTAssertEqual(markers.value as? String, "0p", "one mark at the first frame, holding no pose yet")
 
         // Scrub to the far end of the block, raise the Move box, and pick Distort.
         scrub(app, toCelFraction: 0.95)
         app.buttons["toolbar.moveButton"].tap()
         XCTAssertTrue(app.buttons["moveBar.doneButton"].waitForExistence(timeout: 5),
                       "Move with no selection floats the whole drawing")
+        // The caption's one line answers for the picked mode first and for Duplicate after it, so on a
+        // keyframed drawing it says why Duplicate is off — and goes on saying exactly that in Distort,
+        // because a mode that declined the piece would take the line over.
         let caption = app.staticTexts["moveBar.modeCaption"]
+        let duplicateIsOff = "Duplicate can't stamp a keyframed drawing yet."
+        XCTAssertTrue(caption.waitForExistence(timeout: 5), "the bar says why Duplicate is off")
+        XCTAssertEqual(caption.label, duplicateIsOff, "in Uniform, the mode the drawing lifts in")
+        XCTAssertFalse(app.buttons["moveBar.duplicateButton"].isEnabled, "and Duplicate is off, as it says")
         let distort = app.buttons["Distort"]
         XCTAssertTrue(distort.waitForExistence(timeout: 5), "the mode picker offers Distort")
         distort.tap()
-        XCTAssertFalse(caption.waitForExistence(timeout: 2),
-                       "and a drawing on a keyframed cel is not one of the things it declines")
+        XCTAssertTrue(distort.isSelected, "Distort is the picked mode")
+        XCTAssertEqual(caption.label, duplicateIsOff,
+                       "a drawing on a keyframed cel is not one of the things Distort declines")
+        attachScreenshot(XCUIScreen.main, "distort-picked-on-a-keyframed-drawing")
 
         // Pull the box's top-left grip inward along the top edge. The top line shortens and the
         // bottom one does not, which is a keystone and not any affine of two parallel lines.
@@ -205,6 +216,7 @@ final class AnimatedDistortUITests: PaintUITestCase {
 
         // Keyframe B: the second mark commits §2.27's held pose and makes the pair an animation.
         markKeyframe(app, onCelAt: 0.95)
+        XCTAssertEqual(markers.value as? String, "0|11", "both ends of the block hold a written key")
 
         // …and the frame halfway between them is a *partial* keystone: the top line is shorter than
         // the bottom one, and by less than at B.
@@ -226,5 +238,20 @@ final class AnimatedDistortUITests: PaintUITestCase {
             The in-between is exactly as keystoned as keyframe B, so the track is holding B's pose \
             rather than blending toward it — mid %.3f, B %.3f
             """, mid.bottom - mid.top, atB.bottom - atB.top))
+
+        // Undo, back at B: the first press takes the pair of keys off and leaves the drawing as it was
+        // put down, and one press for each corner pulled puts the two lines back to one length.
+        scrub(app, toCelFraction: 0.95)
+        let undo = app.buttons["sideToolbar.undoButton"]
+        undo.tap()
+        let unkeyed = try XCTUnwrap(inkLines(try settledProbe(canvas, window: inkWindow)))
+        XCTAssertEqual(markers.value as? String, "0p", "the keys are gone and the first mark is not")
+        XCTAssertEqual(unkeyed.top.width, atB.top, accuracy: 0.01, "undoing the keys leaves the keystone")
+        undo.tap()
+        undo.tap()
+        let restored = try XCTUnwrap(inkLines(try settledProbe(canvas, window: inkWindow)))
+        attachScreenshot(canvas, "4-undone")
+        XCTAssertEqual(restored.top.width, flat.top.width, accuracy: 0.01, "both corners are back")
+        XCTAssertEqual(restored.bottom.width, flat.bottom.width, accuracy: 0.01, "and the far line never moved")
     }
 }
