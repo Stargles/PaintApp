@@ -1,38 +1,30 @@
 # Handoff
 
-## Resume here — sprint, resumed by Kevin Dec 23, 3:00 pm Eastern
+## Resume here — handoff point of the Dec 23 sprint (written 4:05 pm Eastern)
 
-**Kevin:** *"yup continue. Its a sprint."* And at 3:41 pm: *"after 4pm and the agents return, thats the handoff point."* So start no new
-worker after these; when they have all reported, bring this file up to date and stop. No iPad install was asked for, and the iPad still runs 2a190970.
+**Kevin:** *"after 4pm and the agents return, thats the handoff point."* Start nothing new until he continues. No iPad install was
+asked for, and the iPad still runs 2a190970. **No app code merged today;** main moved only in these records.
 
-**Running since 3:05 pm** (sessions started from the orchestrator; briefs in their first message, shared rules in ~/PaintWork/dec23-sprint/WORKER.md):
+**Three readers are done;** their reports are in ~/PaintWork/dec23-sprint. **Both reviews found faults, so neither branch merges as it is.**
+Findings are traced by reading, not seen on screen: each needs a red test first.
 
-| Session | Branch | Job |
+| Branch (worktree PaintApp-…) | State at 4:02 pm | Before it merges |
 |---|---|---|
-| a5-3d, local_04c07bc5 | tmp/dec19-a5 | On today's main at 538ff100, fixes for the two expected reds written; scoped tests running 3:36 pm, no result seen yet |
-| zoom-v4, local_fc746e79 | tmp/dec19-sharpzoom | On today's main at c4a91b91, worker reports the 25 Debug classes green; left: before and after pictures, Release |
-| distort-cap, local_c4a0c666 | tmp/dec23-distort | 2a324075: the caption is Duplicate's own reason, not a refusal; the test now says so and checks the key and Undo. Final run pending |
-| hide-bake, local_9eeb95e0 | tmp/dec23-hidebake, cut from sharp zoom at 5941619a | 538ba756 untested; resumed 3:38 pm. Near 350k tokens, so expect a handoff to a fresh worker from its NOTES.md |
-| save-safety, local_9931b841 | tmp/dec23-saves | The two top BUGS.md entries: a project swapped for an older copy |
-| review-3d, local_e8dbe39d; review-zoom, local_e5549db7; fix-audit, local_968bd049 | none, read only | Findings in ~/PaintWork/dec23-sprint/: review-3d.md, review-zoom.md, fix-audit.md. Judge both reviews before those branches merge |
+| tmp/dec19-sharpzoom, c4a91b91 | On today's main. Debug 448 of 448 (worker's count). Filming the two visible changes and Release under way | **review-zoom.md 1 to 6.** Worst: with an adjustment layer selected before the last edit has baked, the other layers vanish (1), and a pan then leaves the old view up (2). One fix for both: ask once more for the whole picture when a part is refused for the document |
+| tmp/dec19-a5, 81c331e1 | On today's main, compiles. First runs in ~/PaintWork/dec23-a5; working on the blank page after Done | **review-3d.md 1 to 11.** Worst: rings unusable edge-on, which is the starting view (1); deleting the live 3D layer leaves its controls up (3); tapping Brush does not leave 3D (4); one finger orbits wrongly on a turned canvas (2) |
+| tmp/dec23-distort, f058cc67 | The app was right: the caption is "Duplicate can't stamp a keyframed drawing yet." Test narrowed to that sentence, Distort's key and Undo now checked | Its four classes and nine mutations, queued |
+| tmp/dec23-hidebake, 408ed66a | Holder found: the ring's top-up read a frame still waiting to be baked. Fix and room rule committed, **not built or run as committed** | Everything in its NOTES.md section 2. Merges after sharp zoom: `git rebase --onto origin/main 5941619a tmp/dec23-hidebake` |
+| tmp/dec23-saves, ee883553 | Tests, then the fix (one place decides ready, not available, needs a newer app, damaged). **Fix not built yet** | Green run, mutations, pictures of the two new tiles |
 
-Sharp zoom merges before hide-bake, whose own commits then move with `git rebase --onto origin/main 5941619a`. The 3D and zoom
-branches both change CanvasView.swift: whichever merges second is rechecked against the first. If this session was cut off, read each branch's log and NOTES.md.
+**Next, in order:** 1. Distort (tests only). 2. Saves. 3. Sharp zoom with its review fixed. 4. Hide's bake on top. 5. 3D with its review fixed;
+it and sharp zoom both change CanvasView.swift, so recheck the second. Then one fast tier in Debug and Release on the lot.
+Each worktree's NOTES.md has the exact next command. Workers past ~350k tokens or idle over an hour are not resumed: brief a fresh one.
+**Sessions:** a5-3d local_04c07bc5, zoom-v4 local_fc746e79, distort-cap local_c4a0c666, hide-bake local_9eeb95e0, save-safety local_9931b841.
+**For Kevin, later:** a 3D figure can be added but never removed except by Undo; and the camera shape is usually out of frame while looking around.
 
 **Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
 above it. Fast Debug and Release: 6,423 static = run each, 6,418 passed, 5 usual skips. Play check 2 of 2, app peak 1,096 MiB. Seven UI classes in
 Release: 39 run, 32 passed, 7 skips that need hand-staged packages.
-
-| Not merged | Where | State |
-|---|---|---|
-| **Sharp zoom (V4)** | tmp/dec19-sharpzoom at 0560a10b, on origin, PaintApp-dec19-sharpzoom | **Built and green in Debug:** 448 of 448 over 25 classes, 28 new tests proven red. Never run: Release, the iPad, any timing, the full tiers. Based on 242202f1, so rebase first. Its NOTES.md section 7 has the rebase and test commands; a fresh agent, not the old session (~355k tokens) |
-| **3D controls (A5)** | tmp/dec19-a5 at 2f88b234, PaintApp-dec19-a5 | Does not compile: Scene3DGizmoLogicTests.swift:18 and :159 miss the `from` argument. 317 tests never run, two are expected reds. `bash ~/PaintWork/dec19-a5/lane.sh` builds and runs them |
-
-**Next, in order:** 1. 3D A5. 2. Sharp zoom, rebased onto main. Judge two visible
-changes on screen before it merges, with pictures for Kevin if they show: edges uncovered during a pan or pinch stay soft until the view stops, and a
-frame step while zoomed in shows soft, then sharp (both were crisp or refreshed before). 3. Hide's bake, 269 walks against a limit of 200 (BUGS.md; the lead is a
-picture still held by FrameBakeStore's write). 4. Distort's mode caption on a keyframed drawing (BUGS.md). Items 3 and 4 fail on main
-too and **block an install**. TODO.md has the rest of the queue.
 
 **Before any iPad install:** the full UI suite on the exact app code, the iPad gate (docs/DEVICE.md) and Next 3 and 4. Of the full suite, 230 of 664 tests
 ran on 242202f1: 222 passed, 7 opt-in skips, 1 red (Distort's caption). Two clones overload this Mac; use one simulator in batches

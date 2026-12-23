@@ -472,6 +472,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   problem to fix" and left bloat. After the current queue: list every merged fix for an owner report whose record says
   not reproduced / INFERRED; show whether it reproduced and what it added; remove what fixed nothing (AGENTS.md "No fix
   without the failure"). First case: TODO 3a `65b23b99` (Recolour pick reads a band, +26 lines).
+  **Reading half done Dec 23** (~/PaintWork/dec23-sprint/fix-audit.md, commits since Nov 1): no clean removal. Three need one test each
+  before they go: the Mend Gaps support scan (342 lines, `fd84e347` and later), Recolour's band (40, `14b55787`), Fill over a stream
+  (37, `ef5ec20e`).
 
 - [ ] **Move: two fingers landing together pan the canvas (owner, Dec 7 evening).** *"when moving a big image, sometimes
   i like to move around my canvas too. However pressing down two fingers automatically activates the slow movement
