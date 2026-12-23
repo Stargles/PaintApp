@@ -11,6 +11,15 @@ simulator is deleted. Evidence, `run.sh`, `probe.log`: `~/PaintWork/dec23-hideba
 - **Never built as committed** (only with the probe's extra lines) and **none of the new tests has run**. No Release build, no
   regression classes, no mutations.
 
+**Edited files** (`git diff 5941619a`)
+- `Engine/FrameBaker.swift`: `topUpRing` skips pending frames (the holder's fix); `stripPlan` asks the new room, its own pictures kept out.
+- `Engine/MemoryBudget.swift`: `roomForLaterWork(keeping:)` is what an R3 admission grants, less the reserve; `chosenLocked` split
+  out of `victimsLocked` so counting and taking share one order.
+- `Engine/VectorRenderCache.swift`: `entries(of:)`, the pictures a job draws from. `Engine/StripedComposite.swift`,
+  `Services/PixelOps.swift`, `BakeCostBench.swift`: callers of the room, now a function.
+- `BakeStripWalkLogicTests`: the hide scene as a helper, the 269 reproduction, the app's ring, another frame's picture as room.
+  `MemoryBudgetLogicTests`: room told = room granted, reserve kept. `FrameBakerLogicTests`: no stale read. `BUGS.md`: the finding.
+
 **3. Decisions and why**
 - The ring's read-ahead skips frames waiting to be re-baked: the key it has for them names the file from before the edit,
   which nothing asks for. The bake reads each frame into the ring as it lands, so nothing is lost.
