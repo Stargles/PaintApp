@@ -25,7 +25,7 @@ build lane, review and integration. Owner update, Dec 19 at 3 pm Eastern: run in
 parallel before the possible 7 pm reset. Watch the Mac's memory to avoid stalling it. Use light
 jobs beside the native work, keep timings exclusive and respect the build and simulator locks.
 Check live usage. The Dec 19 meter dropped from 75% to 1% used by 5:01 pm Eastern.
-**Owner, Dec 22 ~1:10 am:** *"after this agent finishes … lets pause and cleanly handoff."* Start nothing new until he continues.
+**Owner, Dec 23, 3 pm:** *"yup continue. Its a sprint."* The Dec 22 pause is over; run independent items in parallel.
 
 **Owner, Dec 4 ~3 am: "Run until you run out of weekly usage."** Status reports list this whole queue with each item's
 state; finished worker sessions are archived.

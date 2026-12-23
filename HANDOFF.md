@@ -1,13 +1,23 @@
 # Handoff
 
-## Resume here — paused by Kevin, Dec 22, about 1:10 am Eastern
+## Resume here — sprint, resumed by Kevin Dec 23, 3:00 pm Eastern
 
-**Kevin:** *"after this agent finishes … lets pause and cleanly handoff."* Start nothing until he says to continue. No iPad install
-was asked for, and the iPad still runs 2a190970. He sets the order; the default is the list under "Next".
+**Kevin:** *"yup continue. Its a sprint."* No iPad install was asked for, and the iPad still runs 2a190970.
+
+**Running since 3:05 pm** (sessions started from the orchestrator; briefs in their first message, shared rules in ~/PaintWork/dec23-sprint/WORKER.md):
+
+| Session | Branch | Job |
+|---|---|---|
+| a5-3d, local_04c07bc5 | tmp/dec19-a5 | Rebase, compile, 317 scoped tests, mutations, pictures |
+| zoom-v4, local_fc746e79 | tmp/dec19-sharpzoom | Rebase, 25 classes in Debug, picture classes in Release, verdict on two visible changes |
+| distort-cap, local_c4a0c666 | tmp/dec23-distort | Distort's caption on a keyframed drawing. Lead: Duplicate's "says why" line of Dec 14 |
+
+Hide's bake (Next 3) follows on the rebased sharp zoom branch, since both change FrameBaker and FrameBakeStore. Both other
+branches change CanvasView.swift: whichever merges second is rechecked against the first. If this session was cut off, read each branch's log and NOTES.md.
 
 **Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
 above it. Fast Debug and Release: 6,423 static = run each, 6,418 passed, 5 usual skips. Play check 2 of 2, app peak 1,096 MiB. Seven UI classes in
-Release: 39 run, 32 passed, 7 skips that need hand-staged packages. No agent, test or build is running, and nothing is half done.
+Release: 39 run, 32 passed, 7 skips that need hand-staged packages.
 
 | Not merged | Where | State |
 |---|---|---|
