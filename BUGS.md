@@ -48,7 +48,10 @@ other frames standing after a scrub or Play make it cut the thinnest strips. Eve
 the right picture; the frame cache just fills later than it could. **Reproduced on purpose** by letting the shown frame's
 mask go before the bake: 269 every time, and 269 on main at 090bb41a too, so it is older than the Dec 19 drawing work (`~/PaintWork/dec21-reds/repro-BakeStripWalkLogicTests.swift`). **Tried and reverted**
 (708b48e9): counting those pictures as room gave 65 walks but deferred a frame, because the evicted bytes were not free yet.
-**Next:** find what still holds them (suspected: the previous frame's write in `FrameBakeStore`), then land the room fix.
+**Found Dec 23** (`tmp/dec23-hidebake`):
+the ring's read-ahead was reading the other frames' files from before the hide, taking the room just planned. With it skipped and
+the room rule in, 34 walks (6 with the app's ring) and nothing deferred, 24 of 24 Debug runs. **Next:** run the branch's tests in
+Debug and Release and its mutations, then delete this entry.
 
 ## Timing tests in the fast tier that one stall can fail — Dec 21 (test harness, on main)
 `PerfBaselineTests.swift:1876` (half against full resolution), `:292` (sample-count ratio) and `:5177` (pen-up mint)

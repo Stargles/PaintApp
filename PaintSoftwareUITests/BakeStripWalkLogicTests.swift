@@ -309,7 +309,8 @@ final class BakeStripWalkLogicTests: XCTestCase {
     /// 4e840494 met on and off (269 walks against 73). The first frame resolved the mask again and kept its
     /// pictures, and the second was planned in the 1.0 frame left beside them, at the quarter-frame floor:
     /// the plan counted no picture it could evict whose bytes its grant holds (`MemoryBudget.roomForLaterWork`).
-    /// MEASURED before the fix: 269 walks every time on Metal.
+    /// The ring was reading the other frames' pictures from before the hide beside it, which took that room
+    /// (`FrameBaker.topUpRing`). MEASURED on Metal, Debug: 269 walks before, 65 with either fixed, 34 with both.
     func testHideScenesBakeLandsAtTheFirstTryWithTheShownFramesMaskLetGo() throws {
         try assertTheHideScenesBakeLandsAtTheFirstTry(beforeTheBake: { MaskResolver.clearCache() })
     }
