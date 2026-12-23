@@ -324,10 +324,12 @@ def hook(d):
         m = re.search(r'5-hour limit[^}]*?"percentUsed"\s*:\s*([\d.]+)[^}]*?"resetsAt"\s*:\s*"([^"]+)"',
                       text.replace('\\"', '"'))
         if m:
-            log_reading(float(m.group(1)), m.group(2))
-            msg = "usage pace: " + projection()[0]
             w = re.search(r'Weekly .{1,8}?all models[^}]*?"percentUsed"\s*:\s*([\d.]+)[^}]*?"resetsAt"\s*:\s*"([^"]+)"',
                           text.replace('\\"', '"'))
+            # Owner, Dec 23: the weekly reset clears the 5-hour window too, so the earlier of the two is the deadline.
+            # The app went on reporting the later 5-hour time, and this hook refused workers with 20 min left to spend.
+            log_reading(float(m.group(1)), min(m.group(2), w.group(2)) if w else m.group(2))
+            msg = "usage pace: " + projection()[0]
             if w:
                 # Owner, Dec 8: use the weekly limit up before it resets, else tokens are wasted. A full 5-h window
                 # cost ~12 % weekly (measured Dec 8), so the most the remaining windows can spend is ~12 % each.

@@ -2,7 +2,8 @@
 
 ## Resume here — sprint, resumed by Kevin Dec 23, 3:00 pm Eastern
 
-**Kevin:** *"yup continue. Its a sprint."* No iPad install was asked for, and the iPad still runs 2a190970.
+**Kevin:** *"yup continue. Its a sprint."* And at 3:41 pm: *"after 4pm and the agents return, thats the handoff point."* So start no new
+worker after these; when they have all reported, bring this file up to date and stop. No iPad install was asked for, and the iPad still runs 2a190970.
 
 **Running since 3:05 pm** (sessions started from the orchestrator; briefs in their first message, shared rules in ~/PaintWork/dec23-sprint/WORKER.md):
 
@@ -11,11 +12,13 @@
 | a5-3d, local_04c07bc5 | tmp/dec19-a5 | On today's main at 538ff100, fixes for the two expected reds written; scoped tests running 3:36 pm, no result seen yet |
 | zoom-v4, local_fc746e79 | tmp/dec19-sharpzoom | On today's main at c4a91b91, worker reports the 25 Debug classes green; left: before and after pictures, Release |
 | distort-cap, local_c4a0c666 | tmp/dec23-distort | 2a324075: the caption is Duplicate's own reason, not a refusal; the test now says so and checks the key and Undo. Final run pending |
-| hide-bake, local_9eeb95e0 | tmp/dec23-hidebake, cut from sharp zoom at 5941619a | **Paused 3:26 pm for usage** at 538ba756, untested. About 300k tokens, so resume with a fresh worker from its NOTES.md |
+| hide-bake, local_9eeb95e0 | tmp/dec23-hidebake, cut from sharp zoom at 5941619a | 538ba756 untested; resumed 3:38 pm. Near 350k tokens, so expect a handoff to a fresh worker from its NOTES.md |
+| save-safety, local_9931b841 | tmp/dec23-saves | The two top BUGS.md entries: a project swapped for an older copy |
+| review-3d, local_e8dbe39d; review-zoom, local_e5549db7; fix-audit, local_968bd049 | none, read only | Findings in ~/PaintWork/dec23-sprint/: review-3d.md, review-zoom.md, fix-audit.md. Judge both reviews before those branches merge |
 
 Sharp zoom merges before hide-bake, whose own commits then move with `git rebase --onto origin/main 5941619a`. The 3D and zoom
 branches both change CanvasView.swift: whichever merges second is rechecked against the first. If this session was cut off, read each branch's log and NOTES.md.
-Usage: 64 % at 3:36 pm, resets 8:00 pm. This Mac's own spend had dropped to a quarter while the meter kept climbing, so other sessions were using it.
+**Usage (Kevin, Dec 23):** the weekly reset at 4 pm clears the 5-hour window too, so spend everything before it, then pace again.
 
 **Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
 above it. Fast Debug and Release: 6,423 static = run each, 6,418 passed, 5 usual skips. Play check 2 of 2, app peak 1,096 MiB. Seven UI classes in
