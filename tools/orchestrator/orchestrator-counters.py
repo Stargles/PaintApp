@@ -41,23 +41,23 @@ def deny(reason):
 
 def inbox_write(local_id, msg):
     """A session worker waits in the foreground (worker-wait.sh) inside ONE turn, so a session message queues until that
-    turn ends — hours for a long run (Dec 9). Write the message to /tmp/paintapp-inbox/<its claude pid> too;
+    turn ends — hours for a long run (Dec 9). Write the message to /tmp/paintapp-inbox/<its Claude session id> too;
     worker-wait.sh prints and consumes it within 10 s."""
     try:
         rec = next(iter(glob.glob(f"{APP}/*/*/{local_id}.json")), None)
         cli = json.load(open(rec)).get("cliSessionId") if rec else None
         if not cli:
             return f"inbox: no record for {local_id}; the message waits for its turn to end."
-        pid = subprocess.run(["pgrep", "-f", "--", f"--session-id={cli}"], capture_output=True, text=True).stdout.replace("+", " ").replace("*", " ").split()
-        if not pid:
-            return "inbox: its process is not running; the message is delivered when it starts."
+        # Keyed on the session id (Dec 23): the app stopped passing it on the command line, so the pid lookup found
+        # nobody and five hand-off messages sat unread until Kevin sent them himself.
         os.makedirs("/tmp/paintapp-inbox", exist_ok=True)
-        path = f"/tmp/paintapp-inbox/{pid[0]}"
+        path = f"/tmp/paintapp-inbox/{cli}"
         if os.path.exists(path) and msg.rstrip() in open(path).read():
             return f"inbox: already in {path}."   # SendMessage forwards to send_message: both hooks fire
         with open(path, "a") as f:
             f.write(msg.rstrip() + "\n(This also arrives as a session message when your turn ends; ignore that copy.)\n\n")
-        return f"inbox: also written to /tmp/paintapp-inbox/{pid[0]} — its worker-wait prints it within 10 s."
+        return (f"inbox: also written to {path}; its worker-wait prints it within 10 s and renames it .read.*. NOT READ "
+                "until that file is renamed: check before telling Kevin a worker was told anything.")
     except Exception as e:  # never block a message on the inbox
         return f"inbox: write failed ({e}); the message waits for its turn to end."
 

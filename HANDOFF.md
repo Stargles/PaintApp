@@ -8,13 +8,13 @@ asked for, and the iPad still runs 2a190970. **No app code merged today;** main 
 **Three readers are done;** their reports are in ~/PaintWork/dec23-sprint. **Both reviews found faults, so neither branch merges as it is.**
 Findings are traced by reading, not seen on screen: each needs a red test first.
 
-| Branch (worktree PaintApp-…) | State at 4:02 pm | Before it merges |
+| Branch (worktree PaintApp-…) | State when handed off, 4:10 pm | Before it merges |
 |---|---|---|
-| tmp/dec19-sharpzoom, c4a91b91 | On today's main. Debug 448 of 448 (worker's count). Filming the two visible changes and Release under way | **review-zoom.md 1 to 6.** Worst: with an adjustment layer selected before the last edit has baked, the other layers vanish (1), and a pan then leaves the old view up (2). One fix for both: ask once more for the whole picture when a part is refused for the document |
-| tmp/dec19-a5, 81c331e1 | On today's main, compiles. First runs in ~/PaintWork/dec23-a5; working on the blank page after Done | **review-3d.md 1 to 11.** Worst: rings unusable edge-on, which is the starting view (1); deleting the live 3D layer leaves its controls up (3); tapping Brush does not leave 3D (4); one finger orbits wrongly on a turned canvas (2) |
-| tmp/dec23-distort, f058cc67 | The app was right: the caption is "Duplicate can't stamp a keyframed drawing yet." Test narrowed to that sentence, Distort's key and Undo now checked | Its four classes and nine mutations, queued |
-| tmp/dec23-hidebake, 408ed66a | Holder found: the ring's top-up read a frame still waiting to be baked. Fix and room rule committed, **not built or run as committed** | Everything in its NOTES.md section 2. Merges after sharp zoom: `git rebase --onto origin/main 5941619a tmp/dec23-hidebake` |
-| tmp/dec23-saves, ee883553 | Tests, then the fix (one place decides ready, not available, needs a newer app, damaged). **Fix not built yet** | Green run, mutations, pictures of the two new tiles |
+| tmp/dec19-sharpzoom, e0521a68 | On today's main. Debug 448 of 448, Release UI 11 of 11, Release logic 273 of 274: the red was `BakeStripWalkLogicTests.testAPictureAlreadyStanding…`, its rerun is in ~/PaintWork/dec23-zoom/release-stripwalk.out. The two visible changes were never filmed | **review-zoom.md 1 to 6.** Worst: with an adjustment layer selected before the last edit has baked, the other layers vanish (1), and a pan then leaves the old view up (2). One fix for both: ask once more for the whole picture when a part is refused for the document |
+| tmp/dec19-a5, 1cb8c2d9 | On today's main, compiles. First runs in ~/PaintWork/dec23-a5: 1 logic and 4 UI reds; the logic one is green since. Fix for the blank page after Done is in, its UI tests have not run | **review-3d.md 1 to 11.** Worst: rings unusable edge-on, which is the starting view (1); deleting the live 3D layer leaves its controls up (3); tapping Brush does not leave 3D (4); one finger orbits wrongly on a turned canvas (2) |
+| tmp/dec23-distort, 1294ecbf | The app was right: the caption is "Duplicate can't stamp a keyframed drawing yet." Test narrowed to that sentence. Debug 37 of 37 | The nine-mutation run |
+| tmp/dec23-hidebake, b7abddd6 | Holder found: the ring's top-up read a frame still waiting to be baked. Fix and room rule in. Debug: 286 logic tests passed, run stopped before its end | Mutations, UI classes, all of Release. Merges after sharp zoom: `git rebase --onto origin/main 5941619a tmp/dec23-hidebake` |
+| tmp/dec23-saves, 6e155964 | One place decides ready, not available, needs a newer app, damaged. **Tests and fix written, never compiled: nothing reproduced yet** | Red run first, then green, mutations, pictures of the two new tiles |
 
 **Next, in order:** 1. Distort (tests only). 2. Saves. 3. Sharp zoom with its review fixed. 4. Hide's bake on top. 5. 3D with its review fixed;
 it and sharp zoom both change CanvasView.swift, so recheck the second. Then one fast tier in Debug and Release on the lot.
@@ -23,13 +23,6 @@ Each worktree's NOTES.md has the exact next command. Workers past ~350k tokens o
 tokens), so do not wake them: start one fresh session per branch whose brief is "read ~/PaintWork/dec23-sprint/WORKER.md and the
 worktree's NOTES.md, then continue at its next step" plus, for sharp zoom and 3D, its review file. Start Distort and Saves first; they
 are the closest to done. Start no more than three at once: four cold starts cost about 24 % of a 5-hour window.
-**Final branch states, written by script at 4:09 PM (5 of 5 handed off cleanly):**
-- tmp/dec23-distort at 1294ecbf, "Notes: green 37 of 37, mutation run still to do"
-- tmp/dec23-saves at 6e155964, "Hand-over notes: simulator deleted; the fix is still unbuilt"
-- tmp/dec19-sharpzoom at e0521a68, "Hand over the sharp zoom: Release results, and the films still to make"
-- tmp/dec23-hidebake at b7abddd6, "Notes: what passed, what never ran, the next command (Release unbuilt)"
-- tmp/dec19-a5 at e3c3c69d, "A5 notes: paused for the usage limit, with the exact next runs"
-**For Kevin, later:** a 3D figure can be added but never removed except by Undo; and the camera shape is usually out of frame while looking around.
 
 **Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
 above it. Fast Debug and Release: 6,423 static = run each, 6,418 passed, 5 usual skips. Play check 2 of 2, app peak 1,096 MiB. Seven UI classes in

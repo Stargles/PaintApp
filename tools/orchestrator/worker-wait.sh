@@ -8,14 +8,11 @@ WAIT_S=${WAIT_S:-540}
 start=$(python3 "$HERE/worker-tasks.py" "$PPID" | cut -f1 | sort)
 # Inbox (Dec 9 ~11 pm): a session worker loops here inside ONE turn, so an orchestrator message queues until the turn
 # ends — hours, for a long run (the ship worker's 2.5-h overload could not be corrected). The orchestrator writes
-# /tmp/paintapp-inbox/<claude pid>; any ancestor's file is printed and consumed at once.
+# /tmp/paintapp-inbox/<this Claude session id>, printed and consumed at once. The rename to .read.* is the receipt.
 inbox() {
-    local q=$$ f
-    for _ in 1 2 3 4 5 6 7 8; do
-        q=$(ps -o ppid= -p "$q" 2>/dev/null | tr -d ' '); [ -z "$q" ] || [ "$q" = 1 ] && return 1
-        f=/tmp/paintapp-inbox/$q
-        if [ -s "$f" ]; then echo "worker-wait: MESSAGE FROM THE ORCHESTRATOR — act on it now:"; cat "$f"; mv "$f" "$f.read.$(date +%s)"; return 0; fi
-    done; return 1
+    local f=/tmp/paintapp-inbox/${CLAUDE_CODE_SESSION_ID:-none}
+    [ -s "$f" ] || return 1
+    echo "worker-wait: MESSAGE FROM THE ORCHESTRATOR — act on it now:"; cat "$f"; mv "$f" "$f.read.$(date +%s)"
 }
 inbox && exit 0
 [ -z "$start" ] && { echo "worker-wait: no background tasks running — act on your results"; exit 0; }
