@@ -208,7 +208,8 @@ enum StripedCompositor {
         // machine has room for in this class, at least one (MEASURED pc6: asking every cold leaf at
         // once refused a bake its whole flat stack, 6 frames in 44 s against 1.1 s).
         // An answer takes what is free now, as the batches always did; R2/R3 what they may evict too.
-        let room = JobClass.current == .answer ? MemoryBudget.shared.freeBytes : MemoryBudget.shared.roomForLaterWork
+        let room = JobClass.current == .answer ? MemoryBudget.shared.freeBytes
+            : MemoryBudget.shared.roomForLaterWork(keeping: VectorRenderCache.entries(of: recipe.leafCanvases))
         let batch = min(3, coldLeaves, max(1, room / leafBytes - 1))
         return MemoryBudget.shared.withPeak(leafBytes * (1 + batch)) { admitted -> CGImage? in
             guard admitted else { return nil }

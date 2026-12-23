@@ -302,62 +302,125 @@ final class BakeStripWalkLogicTests: XCTestCase {
     /// quarter frame anyway; the strips then made each picture one more of which fitted, and those took the
     /// room the strip's own textures needed. Fixed: every frame lands at its first try, 87–114 walks.
     func testHideScenesBakeLandsEveryFrameAtTheFirstTryAtTheIPad9sProportions() throws {
+        try assertTheHideScenesBakeLandsAtTheFirstTry()
+    }
+
+    /// **The same hide, with the shown frame's mask let go before its bake** — what the Release fast tier of
+    /// 4e840494 met on and off (269 walks against 73). The first frame resolved the mask again and kept its
+    /// pictures, and the second was planned in the 1.0 frame left beside them, at the quarter-frame floor:
+    /// the plan counted no picture it could evict whose bytes its grant holds (`MemoryBudget.roomForLaterWork`).
+    /// MEASURED before the fix: 269 walks every time on Metal.
+    func testHideScenesBakeLandsAtTheFirstTryWithTheShownFramesMaskLetGo() throws {
+        try assertTheHideScenesBakeLandsAtTheFirstTry(beforeTheBake: { MaskResolver.clearCache() })
+    }
+
+    /// **And beside the ring as the app makes it** (`CanvasManager.makeFrameBaker`: its frames counted once, by
+    /// their pixels' grant, and kept only in case while stopped), so the bake's admissions may take them: every
+    /// frame lands at its first try and is the whole-frame composite, byte for byte.
+    func testHideScenesBakeLandsAtTheFirstTryBesideTheAppsRing() throws {
+        try assertTheHideScenesBakeLandsAtTheFirstTry(asTheAppsRing: true, beforeTheBake: { MaskResolver.clearCache() })
+    }
+
+    private func assertTheHideScenesBakeLandsAtTheFirstTry(asTheAppsRing: Bool = false, beforeTheBake: () -> Void = {}) throws {
+        for backend in [CompositorBackend.metal, .coreGraphics] {
+            let bake = try hideScenesBake(backend, asTheAppsRing: asTheAppsRing, beforeTheBake: beforeTheBake)
+            print("BAKEFIRSTTRY | \(backend) \(bake)")
+            XCTAssertEqual(bake.coldBaked, bake.frames, "\(backend): the cold bake lands every frame: \(bake.census)")
+            XCTAssertEqual(bake.coldDeferred, 0, "\(backend): the cold bake lands each frame at its first try: \(bake.census)")
+            XCTAssertEqual(bake.hideBaked, bake.frames, "\(backend): the hide's bake lands every frame: \(bake.census)")
+            XCTAssertEqual(bake.hideDeferred, 0, "\(backend): the hide's bake lands each frame at its first try: \(bake.census)")
+            XCTAssertEqual(bake.refusals, 0, "\(backend): the hide's bake asks for nothing it is refused: \(bake.census)")
+            XCTAssertLessThanOrEqual(bake.walks, 200, "\(backend): the hide's bake walked the layers \(bake.walks) times")
+            // A frame whose cels' pictures do not all fit is walked in bands, within two channel steps
+            // (`testWithNoRoomForTheCelsPicturesAStripedBakeWalksBandsRatherThanBeRefused`); with room, exact.
+            XCTAssertLessThanOrEqual(bake.mostChannelSteps, asTheAppsRing ? 0 : 2,
+                                     "\(backend): a stored frame differs from the whole-frame composite")
+        }
+    }
+
+    /// What the hide scene's cold bake and the bake after its hide did.
+    private struct HideBake {
+        var frames = 0, coldBaked = 0, coldDeferred = 0, hideBaked = 0, hideDeferred = 0
+        var refusals = 0, walks = 0, mostChannelSteps = 0
+        var census = ""
+    }
+
+    private func hideScenesBake(_ backend: CompositorBackend, asTheAppsRing: Bool, beforeTheBake: () -> Void) throws -> HideBake {
         let size = CGSize(width: 1100, height: 1600), frames = 3
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("BakeStripWalkLogicTests-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        for backend in [CompositorBackend.metal, .coreGraphics] {
-            Compositor.backend = backend
-            MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
-            let manager = try hideScene(size: size, frames: frames)
-            let frame = CompositorBudget.textureBytes(for: size)
-            let shared = MemoryBudget.shared
-            let total = shared.totalBytes, reserve = shared.answerReserveBytes
-            defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
-            shared.trim(for: .background)
-            shared.totalBytes = shared.heldBytes + frame * 935 / 100
-            shared.reserveForAnswers(pictureBytes: frame)
-            let rest = shared.admit(frame * 117 / 95, as: .answer)
-            defer { rest?.release() }
-            let baker = FrameBaker(manager: manager, store: FrameBakeStore(root: root.appendingPathComponent(UUID().uuidString),
-                                                                           byteCeiling: 512 << 20),
-                                   ring: DecodedFrameRing(byteBudget: frame * 2))
-            baker.budgetBytes = frame * 192 / 95
-            defer { baker.isSuspended = true }
+        Compositor.backend = backend
+        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        let manager = try hideScene(size: size, frames: frames)
+        let frame = CompositorBudget.textureBytes(for: size)
+        let shared = MemoryBudget.shared
+        let total = shared.totalBytes, reserve = shared.answerReserveBytes
+        defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
+        shared.trim(for: .background)
+        shared.totalBytes = shared.heldBytes + frame * 935 / 100
+        shared.reserveForAnswers(pictureBytes: frame)
+        let rest = shared.admit(frame * 117 / 95, as: .answer)
+        defer { rest?.release() }
+        let ring = asTheAppsRing ? DecodedFrameRing(byteBudget: frame * 2, nextUse: .unlikely, charged: false)
+            : DecodedFrameRing(byteBudget: frame * 2)
+        let baker = FrameBaker(manager: manager, store: FrameBakeStore(root: root, byteCeiling: 512 << 20), ring: ring)
+        baker.budgetBytes = frame * 192 / 95
+        defer { baker.isSuspended = true }
 
-            func drain(_ step: String) {
-                var settled = false
-                let idle = expectation(description: "\(backend) \(step): the bake queue drains")
-                baker.onIdle = {
-                    guard !settled else { return }
-                    settled = true
-                    idle.fulfill()
-                }
-                baker.kick()
-                wait(for: [idle], timeout: 60)
-                baker.onIdle = nil
+        func drain(_ step: String) {
+            var settled = false
+            let idle = expectation(description: "\(backend) \(step): the bake queue drains")
+            baker.onIdle = {
+                guard !settled else { return }
+                settled = true
+                idle.fulfill()
             }
-            baker.markEverythingDirty()
-            drain("cold")
-            XCTAssertEqual(baker.bakedCount, frames, "\(backend): the cold bake lands every frame: \(shared.censusField)")
-            XCTAssertEqual(baker.deferredCount, 0, "\(backend): the cold bake lands each frame at its first try: \(shared.censusField)")
-
-            // The hide, as the artist makes it: its answer on the shown frame, then the bake of every frame.
-            manager.toggleLayerVisibility(layerIndex: 3)
-            let shown = try XCTUnwrap(manager.makeFrameRecipe(atFrame: manager.currentFrame, includeBackground: true))
-            XCTAssertNotNil(autoreleasepool { JobClass.$outsideAJob.withValue(.answer) { shown.composite() } })
-            WalkProbe.reset()
-            baker.noteDocumentChanged()
-            drain("hide")
-            let walks = WalkProbe.walks
-            print("BAKEFIRSTTRY | \(backend) baked \(baker.bakedCount) deferred \(baker.deferredCount) hide walks \(walks) "
-                  + shared.censusField)
-            XCTAssertEqual(baker.bakedCount, 2 * frames, "\(backend): the hide's bake lands every frame: \(shared.censusField)")
-            XCTAssertEqual(baker.deferredCount, 0, "\(backend): the hide's bake lands each frame at its first try")
-            XCTAssertLessThanOrEqual(walks, 200, "\(backend): the hide's bake walked the layers \(walks) times "
-                                     + "(87–114 MEASURED landing at the first try, 702 retrying)")
+            baker.kick()
+            wait(for: [idle], timeout: 60)
+            baker.onIdle = nil
         }
+        var bake = HideBake(frames: frames)
+        baker.markEverythingDirty()
+        drain("cold")
+        bake.coldBaked = baker.bakedCount
+        bake.coldDeferred = baker.deferredCount
+
+        // The hide, as the artist makes it: its answer on the shown frame, then the bake of every frame.
+        manager.toggleLayerVisibility(layerIndex: 3)
+        let shown = try XCTUnwrap(manager.makeFrameRecipe(atFrame: manager.currentFrame, includeBackground: true))
+        XCTAssertNotNil(autoreleasepool { JobClass.$outsideAJob.withValue(.answer) { shown.composite() } })
+        beforeTheBake()
+        WalkProbe.reset()
+        let refusals = shared.refusals
+        baker.noteDocumentChanged()
+        drain("hide")
+        bake.walks = WalkProbe.walks
+        bake.refusals = shared.refusals - refusals
+        bake.hideBaked = baker.bakedCount - bake.coldBaked
+        bake.hideDeferred = baker.deferredCount - bake.coldDeferred
+        bake.census = shared.censusField
+
+        // Each stored frame against its composite in one piece, with the whole budget back.
+        shared.totalBytes = total
+        for index in 0..<frames {
+            try autoreleasepool {
+                let key = try XCTUnwrap(baker.keyByFrame[index]), stored = try XCTUnwrap(baker.store.loadDecoded(key))
+                let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: index, includeBackground: true))
+                let whole = try XCTUnwrap(FrameBakeStore.bgraBytes(try XCTUnwrap(Compositor.composite(recipe.resolve()))))
+                XCTAssertEqual(stored.pixels.count, whole.bytes.count, "\(backend) frame \(index)")
+                stored.pixels.withUnsafeBytes { a in
+                    whole.bytes.withUnsafeBytes { b in
+                        for i in 0..<min(a.count, b.count) where a[i] != b[i] {
+                            bake.mostChannelSteps = max(bake.mostChannelSteps, abs(Int(a[i]) - Int(b[i])))
+                        }
+                    }
+                }
+            }
+        }
+        return bake
     }
+
 
     /// `UITestSeeds.seedHideSceneIfRequested`'s layout in small: a folder of four vector layers — the band at
     /// mid-height, a short grey bar graded HSV, scribbles of 40 and 60 strokes over the top and bottom thirds —
@@ -431,6 +494,38 @@ final class BakeStripWalkLogicTests: XCTestCase {
         manager.setLayerEffect(layerIndex: 1, to: .hsvShift(Effect.HSVShift(hueDegrees: 180)))
         manager.currentFrame = 0
         return manager
+    }
+
+    /// **A picture another frame left standing is room for the strips, as it is for their admissions** — a
+    /// bake's R3 admission evicts it, so the plan counts it (`MemoryBudget.roomForLaterWork`). Counted from
+    /// charged memos alone, the plan left out every layer picture, whose bytes its grant holds, and how many
+    /// strips a frame was cut into depended on which other frames' pictures happened to stand
+    /// (`testHideScenesBakeLandsAtTheFirstTryWithTheShownFramesMaskLetGo`).
+    func testAPictureAnotherFrameLeftStandingIsRoomForTheStrips() throws {
+        let manager = makeDocument()
+        let frame = Int(canvas.width) * Int(canvas.height) * 4
+        let shared = MemoryBudget.shared
+        let total = shared.totalBytes, reserve = shared.answerReserveBytes
+        defer { shared.totalBytes = total; shared.reserveForAnswers(pictureBytes: reserve) }
+        MaskResolver.clearCache(); PixelOps.clearRasterizeCache(); VectorRenderCache.removeAll()
+        shared.reserveForAnswers(pictureBytes: 0)
+        shared.trim(for: .background)
+        let other = VectorCanvas(size: canvas, strokes: [VectorStroke(
+            id: UUID(), brush: TestBrushes.hardRound, color: CodableColor(red: 1, green: 0, blue: 0, alpha: 1),
+            size: 14, opacity: 1, samples: StrokeSamples([VectorSample(x: 40, y: 40, pressure: 1),
+                                                          VectorSample(x: 400, y: 400, pressure: 1)],
+                                                         channels: .pressureOnly))])
+        autoreleasepool { _ = other.render() }
+        XCTAssertTrue(other.hasCachedImage, "PREMISE: another frame's picture stands")
+        shared.totalBytes = shared.heldBytes + frame * 6
+
+        let recipe = try XCTUnwrap(manager.makeFrameRecipe(atFrame: 0, includeBackground: true))
+        let standing = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: recipe, ceiling: .max) }
+        autoreleasepool { other.dropCachedImage() }
+        XCTAssertFalse(other.hasCachedImage, "PREMISE: the picture is let go")
+        let letGo = JobClass.$outsideAJob.withValue(.later) { FrameBaker.stripPlan(for: recipe, ceiling: .max) }
+        XCTAssertEqual(standing, letGo, "the strips were planned as if the other frame's picture were not there to evict: "
+                       + "\(standing.budgetBytes >> 10) KiB standing against \(letGo.budgetBytes >> 10) KiB let go")
     }
 
     /// **A picture already standing is not set aside twice in a bake's strip budget** — PERFORMANCE §39.1

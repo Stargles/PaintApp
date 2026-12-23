@@ -293,8 +293,8 @@ final class FrameBaker {
     /// ever (TODO (18), MEASURED: 100 retries in 30 s under HSV; `BakeStripWalkLogicTests`). Same
     /// bytes whatever the strips (`StripedCompositeLogicTests`).
     ///
-    /// **A picture already standing is not set aside again**: it is held in the one budget, so
-    /// `roomForLaterWork` is already short of it. Set aside twice, the warmer the scene the more strips —
+    /// **A picture already standing is not set aside again**: it is held in the one budget and kept out of
+    /// the room (`roomForLaterWork(keeping:)`), so the room is already short of it. Set aside twice, the warmer the scene the more strips —
     /// MEASURED (PERFORMANCE §39.1 item 3): five standing pictures left 411 MiB, 411 − 6 × 95 < 0, the
     /// quarter-frame floor and ~80 strips a frame where the cold frame planned 10.
     ///
@@ -309,7 +309,7 @@ final class FrameBaker {
     nonisolated static func stripPlan(for recipe: FrameRecipe, ceiling: Int) -> StripPlan {
         let frameBytes = CompositorBudget.textureBytes(for: recipe.canvasSize)
         let wholes = 1 + StripedCompositor.coldLeafCount(recipe)
-        let room = MemoryBudget.shared.roomForLaterWork
+        let room = MemoryBudget.shared.roomForLaterWork(keeping: VectorRenderCache.entries(of: recipe.leafCanvases))
         let besideTheWholes = room - wholes * frameBytes
         let keepsWholePictures = besideTheWholes >= frameBytes / 4
         let strips = min(ceiling, max(frameBytes / 4, keepsWholePictures ? besideTheWholes : room - frameBytes))
@@ -1108,8 +1108,10 @@ final class FrameBaker {
     /// is an answer, and one read whether the canvas or this walk asks first (`requestRead`, `ringAnswer`).
     ///
     /// `keyByFrame` rather than a fresh mint, so the scan is dictionary lookups: a frame the loop has
-    /// visited and nothing has dirtied since resolves to the key recorded there; a frame it has never
-    /// seen is dirty and the bake is handling it.
+    /// visited and nothing has dirtied since resolves to the key recorded there. **A frame waiting to be
+    /// baked is skipped**: the key recorded for it names the picture from before the edit, which nothing will
+    /// ask for, and reading it took a frame of the room its re-bake had just planned its strips in
+    /// (`BakeStripWalkLogicTests`). The bake reads each frame into the ring as it lands.
     ///
     /// **A frame is inserted keeping every nearer one** (`ringTargets`' order), so a ring that holds K
     /// frames holds the K nearest, and filling a far frame never evicts the near one it was for. A
@@ -1126,7 +1128,7 @@ final class FrameBaker {
         var nearer = Set(targets.prefix(start).dropFirst().compactMap { keyByFrame[$0].map { ringName($0, level) } })
         for index in targets.indices.dropFirst(start) {
             let frame = targets[index]
-            guard let key = keyByFrame[frame] else { continue }
+            guard !bakeQueue.isPending(frame), let key = keyByFrame[frame] else { continue }
             let onScreen = index == 0 && exportFocus == nil
             // In memory, or on its way: the canvas is reading it, and the walk goes on past it. It never waits for that
             // read, which the next frame of play cancels — on a frame no two of fit the ring, nothing would ever land.

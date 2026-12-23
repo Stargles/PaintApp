@@ -1539,6 +1539,34 @@ final class FrameBakerLogicTests: XCTestCase {
         drain(baker)
     }
 
+    /// **The ring reads no picture of a frame waiting to be baked again**: the file is of the document before the
+    /// edit, so nothing will ask for it, and reading it took a decoded frame of the room the re-bake had just
+    /// planned its strips in — a hide's bake was refused part-way for it (`BakeStripWalkLogicTests`). Each frame
+    /// comes into the ring as it is baked.
+    func testTheRingReadsNoPictureOfAFrameWaitingToBeBakedAgain() {
+        let manager = perFrameDocument(frames: 3)
+        let queue = DispatchQueue(label: "FrameBakerLogicTests.bake")
+        let baker = FrameBaker(manager: manager, store: FrameBakeStore(root: root, byteCeiling: 512 * 1024 * 1024),
+                               ring: DecodedFrameRing(byteBudget: 32 * 1024 * 1024), workQueue: queue)
+        baker.noteDocumentChanged()
+        drain(baker)
+        baker.ring.removeAll()
+        let reads = baker.store.fileReadCount
+        queue.suspend()
+        manager.layers[0].opacity = 0.5
+        baker.noteDocumentChanged()
+        XCTAssertEqual(pending(baker, manager), [0, 1, 2], "PREMISE: the edit reaches every frame, and no bake runs")
+        // R2 work asked after the ring's would be done after it.
+        let later = expectation(description: "the scheduler has been through its read-ahead")
+        Scheduler.shared.submit(Job(key: JobKey("FrameBakerLogicTests.after", UUID()), jobClass: .soon, name: "after",
+                                    work: { _ in usleep(50_000) }, land: { _ in later.fulfill() }))
+        wait(for: [later], timeout: 10)
+        XCTAssertEqual(baker.store.fileReadCount, reads, "the ring read files of the document before the edit")
+        queue.resume()
+        drain(baker)
+        XCTAssertEqual(baker.ring.count, 3, "and holds the frames once they are baked")
+    }
+
     /// Asks the baker's window reader for `rect` of `frame` and waits for the landing.
     private func readWindow(_ baker: FrameBaker, atFrame frame: Int, _ rect: PixelRect) throws {
         let landed = expectation(description: "the window's part lands")
