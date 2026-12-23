@@ -19,7 +19,11 @@ Findings are traced by reading, not seen on screen: each needs a red test first.
 **Next, in order:** 1. Distort (tests only). 2. Saves. 3. Sharp zoom with its review fixed. 4. Hide's bake on top. 5. 3D with its review fixed;
 it and sharp zoom both change CanvasView.swift, so recheck the second. Then one fast tier in Debug and Release on the lot.
 Each worktree's NOTES.md has the exact next command. Workers past ~350k tokens or idle over an hour are not resumed: brief a fresh one.
-**Sessions:** a5-3d local_04c07bc5, zoom-v4 local_fc746e79, distort-cap local_c4a0c666, hide-bake local_9eeb95e0, save-safety local_9931b841.
+**How to resume cheaply:** the five sessions were told at 4:06 pm to commit, bring NOTES.md up to date and stop. All are large (213k to 369k
+tokens), so do not wake them: start one fresh session per branch whose brief is "read ~/PaintWork/dec23-sprint/WORKER.md and the
+worktree's NOTES.md, then continue at its next step" plus, for sharp zoom and 3D, its review file. Start Distort and Saves first; they
+are the closest to done. Start no more than three at once: four cold starts cost about 24 % of a 5-hour window.
+<!-- final-states -->
 **For Kevin, later:** a 3D figure can be added but never removed except by Undo; and the camera shape is usually out of frame while looking around.
 
 **Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
