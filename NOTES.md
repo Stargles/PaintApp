@@ -8,8 +8,9 @@ unstriped composite, a touch's reserve never taken, counts equal in Debug and Re
 5941619a. Kevin asked mid-task for a checkpoint and handoff, so work stopped after the probe. Nothing is running; the
 simulator is deleted. Evidence, `run.sh`, `probe.log`: `~/PaintWork/dec23-hidebake`; probe code: `probe-tree.patch` there.
 - Committed: the room rule (708b48e9 reapplied), `FrameBaker.topUpRing` skipping pending frames, four tests, one extended.
-- **Never built as committed** (only with the probe's extra lines) and **none of the new tests has run**. No Release build, no
-  regression classes, no mutations.
+- **Passed** (Debug, `debug1`): 286 logic tests, 0 failed, the new ones included; the run was stopped before its end, so not every
+  class in `all.sh` finished and the counts are not matched to the static count.
+- **Never ran**: the rest of those logic classes, `LongEditSessionMemoryUITests`, `HideSceneUITests`, the mutations, any Release build.
 
 **Edited files** (`git diff 5941619a`)
 - `Engine/FrameBaker.swift`: `topUpRing` skips pending frames (the holder's fix); `stripPlan` asks the new room, its own pictures kept out.
@@ -68,9 +69,8 @@ BAKEFIRSTTRY | coreGraphics HideBake(frames: 3, coldBaked: 3, coldDeferred: 0, h
 **6. Gotchas.** The bundle in `build/` holds the switches: `mut.sh Debug` runs the mutations on it with no build
 (`mutate.py` puts them back). Rebuild from the commit for Release; `all.sh <tag> <config>` builds and runs every class. `run.sh` with any argument starts a run. The probe's picture comparison costs ~8 s a case in Debug.
 
-**7. Next step.** Build and run the changed classes, then the rest, then Release (check `ps` for another Release build first):
-`BUILD=1 ~/PaintWork/dec23-hidebake/run.sh debug1 Debug BakeStripWalkLogicTests MemoryBudgetLogicTests FrameBakerLogicTests
-FrameBakeStoreLogicTests BakeInvariantLogicTests BakeQueueLogicTests BakeTileReuseLogicTests SchedulerLogicTests
-DecodedFrameRingLogicTests StripedCompositeLogicTests StripedCompositeMetalLogicTests BakeWiringLogicTests
-LongEditSessionMemoryUITests HideSceneUITests`. Mutations: `roomForLaterWork` back to charged entries only (budget, other-frame's-picture and app's-ring tests red; not the 269
-test, which the skip alone clears); drop `!bakeQueue.isPending(frame)` (ring test red, hide tests red 5 runs in 6); drop `outsideTheReserve` (budget test red).
+**7. Next step.** First, with no build: `~/PaintWork/dec23-hidebake/mut.sh Debug` (the bundle in `build/` holds the switches). Expect
+red: `room` budget, other-frame's-picture and app's-ring tests; `stale` the ring test, hide tests mostly; `roomstale` also the 269
+test; `keep` the standing-picture and budget tests; `reserve` the budget test. Then `~/PaintWork/dec23-hidebake/all.sh debug2 Debug`,
+then `all.sh release1 Release` (check `ps` for another Release build first) and the 269 test several times in Release. Last: delete
+the BUGS.md entry and this file.
