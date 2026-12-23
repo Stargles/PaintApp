@@ -5,9 +5,9 @@
    (Debug only, no push/merge/rebase, no iPad, no subagents). Decided by the brief: no saved-format change, nothing converted at
    launch, Backups and Trash never rewritten, truly damaged projects keep today's recovery exactly.
 2. **State**: branch tmp/dec23-saves. 718b44d1 = tests + simulator hooks, old API: BUILT, never run. ee883553 = the fix,
-   3ed0c8ac = two more newer-manifest shapes in the logic test: NEVER COMPILED, never run. So nothing is reproduced or proven yet.
+   3ed0c8ac = two more newer-manifest shapes in the logic test: NEVER COMPILED, never run. So nothing is reproduced or proven yet: 0 tests passed, 0 run.
    Nothing running: my queued jobs were stopped in the lock queue when the 5-hour limit reached 2 % left.
-   Evidence ~/PaintWork/dec23-saves: `udid` (own simulator), `bin/red` (218 MB copy of 718b44d1's test products; delete after the
+   Evidence ~/PaintWork/dec23-saves: `udid` (own simulator: deleted, make a new one first, see 7), `bin/red` (218 MB copy of 718b44d1's test products; delete after the
    red run), `run.sh <bundle> <prefix> <Class>...` (runs a copy under bin/), `build.sh <log>`, `test.sh <prefix path> <Class>...`.
 3. **Decisions and why**: the decision is `ProjectBackupManager.state(of:asVersion:)` -> `ProjectState`. A file whose own number is
    newer is judged only by being whole (JSON parses, named files exist), not by its contents: the last format change (recipe 1 to 2)
@@ -25,7 +25,9 @@
 6. **Gotchas**: ids.py runs from the worktree; a project's title must match its file name or the launch pass renames it; xcodebuild and
    simctl need the sandbox off; two deletes in one second can collide on the Trash name (the test uses another tag).
    Passed already: pbxproj duplicate ids, check-ui-identifiers, check-ui-helpers, media and scheduling seams.
-7. **Next**, the first two at the same time, in the background:
+7. **Next**: make the simulator (sandbox off):
+   `xcrun simctl create "paint-worker-saves-$(uuidgen | cut -c1-8)" com.apple.CoreSimulator.SimDeviceType.iPad-9th-generation com.apple.CoreSimulator.SimRuntime.iOS-26-5 > ~/PaintWork/dec23-saves/udid`
+   Then the first two at the same time, in the background:
    `~/PaintWork/dec23-saves/run.sh red red ProjectStateLogicTests ProjectStateUITests` (7 static tests at 718b44d1, expect red)
    `~/PaintWork/dec23-saves/build.sh green-build`
    Then `test.sh ~/PaintWork/dec23-saves/green` over: ProjectStateLogicTests ProjectStateUITests ProjectStorageIntegrityLogicTests
