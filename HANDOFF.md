@@ -23,7 +23,12 @@ Each worktree's NOTES.md has the exact next command. Workers past ~350k tokens o
 tokens), so do not wake them: start one fresh session per branch whose brief is "read ~/PaintWork/dec23-sprint/WORKER.md and the
 worktree's NOTES.md, then continue at its next step" plus, for sharp zoom and 3D, its review file. Start Distort and Saves first; they
 are the closest to done. Start no more than three at once: four cold starts cost about 24 % of a 5-hour window.
-<!-- final-states -->
+**Final branch states, written by script at 4:09 PM (5 of 5 handed off cleanly):**
+- tmp/dec23-distort at 1294ecbf, "Notes: green 37 of 37, mutation run still to do"
+- tmp/dec23-saves at 6e155964, "Hand-over notes: simulator deleted; the fix is still unbuilt"
+- tmp/dec19-sharpzoom at e0521a68, "Hand over the sharp zoom: Release results, and the films still to make"
+- tmp/dec23-hidebake at b7abddd6, "Notes: what passed, what never ran, the next command (Release unbuilt)"
+- tmp/dec19-a5 at e3c3c69d, "A5 notes: paused for the usage limit, with the exact next runs"
 **For Kevin, later:** a 3D figure can be added but never removed except by Undo; and the camera shape is usually out of frame while looking around.
 
 **Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
