@@ -1,11 +1,37 @@
 # saves (Dec 23): hand-over notes, deleted before the branch merges
-1. **Goal**: the two saved-project faults at the top of BUGS.md, red before and green after; one place decides ready / not
-   available yet / needs a newer app / damaged. Done bar: the brief plus ~/PaintWork/dec23-sprint/WORKER.md.
-2. **State**: branch tmp/dec23-saves. Commit 1 = tests and simulator hooks (red, old API); commit 2 = the fix, not yet built. Evidence ~/PaintWork/dec23-saves (build.sh, test.sh, udid = own simulator).
-3. **Decisions**: a file whose own number is newer is not judged by its contents, only by being whole (its JSON parses, the
-   files it names are there): the last format change (recipe 1 to 2) added a field the old decoder refused, so "same but for the number"
-   would have repeated F1. Damage found anywhere else still makes the package damaged.
-4. **Dead ends**: none yet.
-5. **Open**: iCloud on a device is unmeasured.
-6. **Gotchas**: ids.py must run in the worktree; the project title must match its file name or the launch pass renames it.
-7. **Next**: `~/PaintWork/dec23-saves/build.sh green-build`, then test.sh over the two new classes and the storage classes, then mutate.
+1. **Goal and done bar**: the two saved-project faults that were at the top of BUGS.md, red before and green after; one place decides
+   ready / not available yet / needs a newer app / damaged, and every caller uses it. Counts matched to static, mutations red, the two
+   new tiles' 1080x810 screenshots looked at, NOTES.md and own simulator deleted, report per ~/PaintWork/dec23-sprint/WORKER.md
+   (Debug only, no push/merge/rebase, no iPad, no subagents). Decided by the brief: no saved-format change, nothing converted at
+   launch, Backups and Trash never rewritten, truly damaged projects keep today's recovery exactly.
+2. **State**: branch tmp/dec23-saves. 718b44d1 = tests + simulator hooks, old API: BUILT, never run. ee883553 = the fix,
+   3ed0c8ac = two more newer-manifest shapes in the logic test: NEVER COMPILED, never run. So nothing is reproduced or proven yet.
+   Nothing running: my queued jobs were stopped in the lock queue when the 5-hour limit reached 2 % left.
+   Evidence ~/PaintWork/dec23-saves: `udid` (own simulator), `bin/red` (218 MB copy of 718b44d1's test products; delete after the
+   red run), `run.sh <bundle> <prefix> <Class>...` (runs a copy under bin/), `build.sh <log>`, `test.sh <prefix path> <Class>...`.
+3. **Decisions and why**: the decision is `ProjectBackupManager.state(of:asVersion:)` -> `ProjectState`. A file whose own number is
+   newer is judged only by being whole (JSON parses, named files exist), not by its contents: the last format change (recipe 1 to 2)
+   added a field the old decoder refused, so "same but for the number" would repeat the fault. Damage found anywhere else still
+   means damaged. Library move also leaves items that refuse a read (it copied placeholders, then deleted the originals).
+   A retitle (Trash restore or Move onto a taken name) is skipped for a package that may not be replaced, so nothing in it is written.
+   Three "lightweight check passes" premises in ProjectStorageIntegrityLogicTests were removed: save stage, tidy and library move now
+   need the manifest to decode strictly. Say so in the report.
+   Tile words: "Not available yet", "Needs a newer app version". Alerts: "Not Available Yet", "Needs a Newer Version of the App".
+4. **Dead ends**: none in the code. Queuing the red run and the fix build on one DerivedData would run the wrong binary; hence bin/red.
+5. **Open**: iCloud on a device unmeasured. Follow-ups to report, not fix: a whole-package placeholder (.X.paintproj.icloud) is not
+   listed in the gallery; tiles refresh on appear or tap, not on foregrounding; KeptBakes.launchPass removes regenerable bakes/ in any
+   package; restoring a damaged Trash entry beside a same-named project may clone it over `latest` (from reading); a newer build that
+   adds layer kinds must bump geometryVersion or this build calls it damaged.
+6. **Gotchas**: ids.py runs from the worktree; a project's title must match its file name or the launch pass renames it; xcodebuild and
+   simctl need the sandbox off; two deletes in one second can collide on the Trash name (the test uses another tag).
+   Passed already: pbxproj duplicate ids, check-ui-identifiers, check-ui-helpers, media and scheduling seams.
+7. **Next**, the first two at the same time, in the background:
+   `~/PaintWork/dec23-saves/run.sh red red ProjectStateLogicTests ProjectStateUITests` (7 static tests at 718b44d1, expect red)
+   `~/PaintWork/dec23-saves/build.sh green-build`
+   Then `test.sh ~/PaintWork/dec23-saves/green` over: ProjectStateLogicTests ProjectStateUITests ProjectStorageIntegrityLogicTests
+   DrawingCorrectionUpgradeLogicTests InbetweenWarpLogicTests BackupManagerLogicTests ProjectFolderLogicTests ProjectLocationLogicTests
+   ProjectPackageLayoutLogicTests ProjectPackageRenameLogicTests ProjectRestoreIntegrityLogicTests SaveDamageGateLogicTests
+   ProjectSaveLogicTests AutosaveLogicTests GalleryOpenLogicTests AutosaveUITests GalleryRecoveryUITests ShapeRecoveryUITests
+   ProjectStorageUITests. Counts: `python3 ~/PaintWork/dec19-batch4/ids.py <prefix> <Class>...`. Look at the pictures.
+   Then mutate in one build: refusesRead ignored in `state`; newer treated as damaged; restoreBackup guard; tidyEveryProject(except:)
+   ignored; retitle guard; migration guard; checkFiles skipped for newer; a tile/menu mutation for the UI test.
