@@ -53,7 +53,20 @@ The cold bake evicts four pictures under the same plan and is not refused, so no
   strip still held, so it freed nothing; the retry walks them again.
 - CoreGraphics bands under the old rule differ from the whole composite by 3 channel steps, not 2 as that test's text says.
 
-**6. Gotchas.** `run.sh` with any argument starts a run. The probe's picture comparison costs ~8 s a case in Debug.
+**Debug run `debug1`** (cut short for usage, bundle = commit plus unused mutation switches; logs `debug1-*.log`):
+```
+logic: passed 286 failed 0
+ui: passed 0 failed 0
+BAKEFIRSTTRY | metal HideBake(frames: 3, coldBaked: 3, coldDeferred: 0, hideBaked: 3, hideDeferred: 0, refusals: 0, walks: 6, mostChannelSteps: 0
+BAKEFIRSTTRY | coreGraphics HideBake(frames: 3, coldBaked: 3, coldDeferred: 0, hideBaked: 3, hideDeferred: 0, refusals: 0, walks: 6, mostChannelSteps: 0
+BAKEFIRSTTRY | metal HideBake(frames: 3, coldBaked: 3, coldDeferred: 0, hideBaked: 3, hideDeferred: 0, refusals: 0, walks: 34, mostChannelSteps: 2
+BAKEFIRSTTRY | coreGraphics HideBake(frames: 3, coldBaked: 3, coldDeferred: 0, hideBaked: 3, hideDeferred: 0, refusals: 0, walks: 24, mostChannelSteps: 2
+BAKEFIRSTTRY | metal HideBake(frames: 3, coldBaked: 3, coldDeferred: 0, hideBaked: 3, hideDeferred: 0, refusals: 0, walks: 34, mostChannelSteps: 2
+BAKEFIRSTTRY | coreGraphics HideBake(frames: 3, coldBaked: 3, coldDeferred: 0, hideBaked: 3, hideDeferred: 0, refusals: 0, walks: 24, mostChannelSteps: 2
+```
+
+**6. Gotchas.** The bundle in `build/` holds the switches: `mut.sh Debug` runs the mutations on it with no build
+(`mutate.py` puts them back). Rebuild from the commit for Release; `all.sh <tag> <config>` builds and runs every class. `run.sh` with any argument starts a run. The probe's picture comparison costs ~8 s a case in Debug.
 
 **7. Next step.** Build and run the changed classes, then the rest, then Release (check `ps` for another Release build first):
 `BUILD=1 ~/PaintWork/dec23-hidebake/run.sh debug1 Debug BakeStripWalkLogicTests MemoryBudgetLogicTests FrameBakerLogicTests
