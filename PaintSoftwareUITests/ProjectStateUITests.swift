@@ -1,0 +1,95 @@
+import XCTest
+
+/// A project whose files have not arrived and one a newer version of the app saved, met cold in the
+/// gallery: what each tile says, what a tap does, and that neither offers to restore anything.
+final class ProjectStateUITests: PaintUITestCase {
+    private let damaged = "Damaged — tap to recover"
+    private let notAvailable = "Not available yet"
+    private let needsNewer = "Needs a newer app version"
+
+    private func name(_ app: XCUIApplication, _ name: String) {
+        let field = app.textFields["timeline.projectNameField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(name + "\n")
+    }
+
+    private func tile(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    /// A tap on the tile raises an alert that says why, and leaves the gallery as it was.
+    private func tapExplains(_ app: XCUIApplication, _ name: String, title: String, message: String) {
+        tile(app, name).tap()
+        let alert = app.alerts[title]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "a tap on \(name) says why it does not open")
+        XCTAssertTrue(alert.staticTexts[message].exists, alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+        XCTAssertEqual(alert.buttons.allElementsBoundByIndex.map(\.label), ["OK"], "nothing to choose but OK")
+        attachScreenshot(XCUIScreen.main, "tap-\(name)")
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+    }
+
+    private func menuOffersNoRestore(_ app: XCUIApplication, _ name: String) {
+        app.buttons["gallery.tileMenu.\(name)"].tap()
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5), "\(name)'s menu is open")
+        XCTAssertFalse(app.buttons["Restore from Backup"].exists, "\(name): no restore is offered")
+        XCTAssertFalse(app.buttons["Versions…"].exists, "\(name): no older version is offered")
+        attachScreenshot(XCUIScreen.main, "menu-\(name)")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        XCTAssertTrue(app.buttons["Delete"].waitForNonExistence(timeout: 5))
+    }
+
+    func testProjectsThatCannotOpenYetSaySoAndOfferNoRestore() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-resetGallery"]
+        XCTAssertTrue(launchIntoEditor(app))
+        dragOnCanvas(app, from: CGVector(dx: 0.3, dy: 0.3), to: CGVector(dx: 0.5, dy: 0.3))
+        name(app, "Waiting")
+        saveEditorAndReturnToGallery(app, named: "Waiting")
+        XCTAssertTrue(openNewCanvas(app))
+        dragOnCanvas(app, from: CGVector(dx: 0.3, dy: 0.3), to: CGVector(dx: 0.5, dy: 0.3))
+        name(app, "Later")
+        saveEditorAndReturnToGallery(app, named: "Later")
+
+        app.terminate()
+        app.launchArguments = ["-simulateProjectNotDownloaded", "Waiting", "-simulateNewerProject", "Later"]
+        app.launch()
+        XCTAssertTrue(tile(app, "Waiting").waitForExistence(timeout: 15), "the project that has not arrived is listed")
+        XCTAssertTrue(tile(app, "Later").exists, "and so is the newer one")
+        attachScreenshot(XCUIScreen.main, "gallery")
+        XCTAssertFalse(app.staticTexts[damaged].exists, "neither is called damaged")
+        XCTAssertTrue(app.staticTexts[notAvailable].exists)
+        XCTAssertTrue(app.staticTexts[needsNewer].exists)
+
+        tapExplains(app, "Waiting", title: "Not Available Yet",
+                    message: "“Waiting” can’t be read right now. If it is in iCloud Drive, it may still be "
+                        + "downloading. Nothing in it has changed. Tap it again in a little while.")
+        tapExplains(app, "Later", title: "Needs a Newer Version of the App",
+                    message: "“Later” was saved by a newer version of the app, so this version can’t open it. "
+                        + "Nothing in it has changed. Update the app to open it.")
+        menuOffersNoRestore(app, "Waiting")
+        menuOffersNoRestore(app, "Later")
+
+        app.buttons["gallery.recentlyDeletedButton"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "Recently Deleted is open")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "gallery.trashRestore.")).count, 0,
+                       "nothing was replaced")
+        app.buttons["Done"].tap()
+
+        // The files arrive while the app is away; the same tap then opens the project.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(tile(app, "Waiting").waitForExistence(timeout: 10))
+        tile(app, "Waiting").tap()
+        XCTAssertTrue(app.staticTexts["timeline.frameLabel"].waitForExistence(timeout: 15), "it opens once it has arrived")
+        openLayerPanel(app)
+        XCTAssertEqual(readVectorMarker(app, layerIndex: 0)?.strokes, 1, "with the stroke it was saved with")
+        app.buttons["toolbar.layersButton"].tap()
+        saveEditorAndReturnToGallery(app, named: "Waiting")
+        XCTAssertFalse(app.staticTexts[notAvailable].exists, "and its tile is a normal one")
+        XCTAssertTrue(app.staticTexts[needsNewer].exists, "the newer one still waits for its version")
+        attachScreenshot(XCUIScreen.main, "arrived")
+    }
+}

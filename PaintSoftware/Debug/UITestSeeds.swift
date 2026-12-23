@@ -205,6 +205,37 @@ enum UITestSeeds {
         return TimeInterval(millis) / 1000
     }
 
+    /// **Puts a saved project in a state only the world outside the app makes**, armed from `PaintApp.init`
+    /// before the launch upkeep reads the library; each takes the project's name at the top of the gallery.
+    /// `-simulateNewerProject <name>`: as if a later version of the app had saved it.
+    /// `-simulateProjectNotDownloaded <name>`: as iCloud leaves it until its files arrive, which they do
+    /// when the app next goes to the background.
+    ///
+    /// Simulator-only at compile time, on `-simulateProjectCorruption`'s rule: both write into a project.
+    static func applyProjectStatesIfRequested() {
+        guard ProjectBackupManager.isSimulator else { return }
+        let args = ProcessInfo.processInfo.arguments
+        func manifest(after flag: String) -> URL? {
+            guard let index = args.firstIndex(of: flag), args.index(after: index) < args.endIndex else { return nil }
+            return ProjectBackupManager.projectsDirectory
+                .appendingPathComponent("\(args[args.index(after: index)]).\(ProjectBackupManager.projectExtension)")
+                .appendingPathComponent("manifest.json")
+        }
+        if let url = manifest(after: "-simulateNewerProject"),
+           var fields = try? ProjectRecipeMetadata.object(at: url) {
+            fields["geometryVersion"] = VectorCanvasData.currentGeometryVersion + 1
+            try? JSONSerialization.data(withJSONObject: fields).write(to: url, options: .atomic)
+        }
+        if let url = manifest(after: "-simulateProjectNotDownloaded") {
+            let placeholder = url.deletingLastPathComponent().appendingPathComponent(".manifest.json.icloud")
+            try? FileManager.default.moveItem(at: url, to: placeholder)
+            NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                                   object: nil, queue: nil) { _ in
+                try? FileManager.default.moveItem(at: placeholder, to: url)
+            }
+        }
+    }
+
     /// **How long a `CanvasNotice` stays up, when a test needs to read one.**
     ///
     /// `CanvasNotice.duration` is 2.6 s, which is right for an artist and wrong for a harness: a

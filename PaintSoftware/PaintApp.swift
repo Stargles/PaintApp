@@ -39,6 +39,9 @@ struct PaintApp: App {
         // maintenance pass in particular would otherwise snapshot and repair inside the app
         // container while the artist's real library sat untouched in Files.
         ProjectLocation.resolveOnLaunch()
+        // Inert unless an XCUITest passed one of its flags, and simulator-only; after the library is found,
+        // before the upkeep and the gallery read it.
+        UITestSeeds.applyProjectStatesIfRequested()
         AppSettings.standard.forgetIfRequested()
         // Kept frames (`KeptBakes`) live inside each scene's package: with the option off they are
         // stripped from every package; with it on, what no manifest asks for goes and the rest is
