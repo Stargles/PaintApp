@@ -34,8 +34,8 @@ The cold bake evicts four pictures under the same plan and is not refused, so no
 | room rule | read-ahead of old frames | test ring, mask gone | test ring, mask kept | app's ring |
 |---|---|---|---|---|
 | old | read | **269** / 66, 0 deferred | 110 / 66, 0 | 65-73 / 45, 0 |
-| new | read | 65 / 42-45, 5 of 6 deferred | 62-65 / 45, 5 of 6 | 6 / 6, 0 (first 7 of 12 cases read) |
-| old | skipped | 65 / 45, 0 | 73 / 45, 0 | 62 Metal, 0 (rest not read) |
+| new | read | 65 / 42-45, 5 of 6 deferred | 62-65 / 45, 5 of 6 | 6 / 6, 0 |
+| old | skipped | 65 / 45, 0 | 73 / 45, 0 | 62-65 / 45, 0 |
 | **new** | **skipped** | **34 / 24, 0** | **34 / 24, 0** | **6 / 6, 0, byte for byte** |
 
 - So the stale read-ahead alone also causes the 269; the room rule then takes 65 to 34, and to 6 with the app's ring.
