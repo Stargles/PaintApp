@@ -19,6 +19,7 @@ import Foundation
 ///
 /// | killed during | destination | source | next run |
 /// |---|---|---|---|
+/// | nothing: a file in it has not downloaded, or refuses a read | nothing | untouched, and reported | copied once it can be read |
 /// | `copyItem` | a partial `.migrating-<uuid>` | untouched | the husk is swept, the item copied again |
 /// | verify | a complete `.migrating-<uuid>` | untouched | same |
 /// | the rename into place | either the staged name or the final one; both complete | untouched | if final, verified and the source removed; if staged, swept and re-copied |
@@ -135,6 +136,12 @@ nonisolated enum ProjectLibraryMigration {
             return
         }
         let label = "\(sub)/\(name)"
+        // A copy of a file that has not downloaded is a copy of iCloud's placeholder, and verifies against
+        // it. The original is the only one there is, so it stays until it can be read.
+        guard !ProjectFileTree.refusesRead(item) else {
+            report.failed.append(label)
+            return
+        }
 
         var target = destinationDir.appendingPathComponent(name)
         var wasRenamed = false

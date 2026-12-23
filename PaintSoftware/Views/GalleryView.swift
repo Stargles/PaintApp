@@ -42,7 +42,7 @@ struct GalleryView: View {
     @State private var showingStorage = false
     /// The folder whose tile shows its name as a field (`InlineNameField`), by `ProjectFolder.id`.
     @State private var renamingFolderID: String?
-    @State private var folderProblem: FolderProblem?
+    @State private var problem: GalleryProblem?
     @State private var locationProblem: String? = ProjectLocation.status.problem
     /// Which project is opening, if any — see `GalleryOpenState` for the two rules it carries.
     @State private var openState = GalleryOpenState()
@@ -193,10 +193,10 @@ struct GalleryView: View {
                                 GalleryTileView(
                                     project: project,
                                     isOpening: openState.isOpening(project.id),
-                                    onOpen: { open(project) },
+                                    onOpen: { project.state == .ready ? open(project) : revisit(project) },
                                     onDelete: { projectPendingDeletion = project },
                                     onShowVersions: { projectForVersions = project },
-                                    onRecover: { recover(project) },
+                                    onRecover: { revisit(project) },
                                     onMove: { projectToMove = project }
                                 )
                             }
@@ -285,7 +285,7 @@ struct GalleryView: View {
                 if let folder = folderPendingDeletion {
                     do { try ProjectStore.deleteFolder(at: folder.url) }
                     catch {
-                        folderProblem = FolderProblem(title: "Couldn’t Delete Folder", message: error.localizedDescription)
+                        problem = GalleryProblem(title: "Couldn’t Delete Folder", message: error.localizedDescription)
                     }
                     refresh()
                 }
@@ -307,13 +307,7 @@ struct GalleryView: View {
         } message: {
             Text("This project is damaged and no intact backup of it exists to restore from.")
         }
-        .alert(folderProblem?.title ?? "", isPresented: Binding(
-            get: { folderProblem != nil }, set: { if !$0 { folderProblem = nil } }
-        )) {
-            Button("OK", role: .cancel) { folderProblem = nil }
-        } message: {
-            Text(folderProblem?.message ?? "")
-        }
+        .alert($problem)
     }
 
     private var breadcrumb: some View {
@@ -361,7 +355,7 @@ struct GalleryView: View {
             refresh()
             renamingFolderID = folders.first { $0.name == created.lastPathComponent }?.id
         } catch {
-            folderProblem = FolderProblem(title: "Couldn’t Create Folder", message: error.localizedDescription)
+            problem = GalleryProblem(title: "Couldn’t Create Folder", message: error.localizedDescription)
         }
     }
 
@@ -382,7 +376,7 @@ struct GalleryView: View {
             try ProjectStore.renameFolder(at: folder.url, to: name)
             refresh()
         } catch {
-            folderProblem = FolderProblem(title: "Couldn’t Rename Folder", message: error.localizedDescription)
+            problem = GalleryProblem(title: "Couldn’t Rename Folder", message: error.localizedDescription)
         }
     }
 
@@ -424,6 +418,20 @@ struct GalleryView: View {
             // spinner. See `GalleryOpenState`.
             openState.finish()
             if let manager { onOpenProject(manager) }
+            // Listed as ready and not any more: said, rather than a tap that does nothing.
+            else { problem = projects.first { $0.url == project.url }?.state.explanation(of: project.name) }
+        }
+    }
+
+    /// A tap on a project that did not open when it was listed. It is looked at again first: its files may
+    /// have arrived since, and only what it is now decides whether a version from Backups takes its place.
+    private func revisit(_ project: ProjectSummary) {
+        refresh()
+        guard let now = projects.first(where: { $0.url == project.url }) else { return }
+        switch now.state {
+        case .ready: open(now)
+        case .damaged: recover(now)
+        case .notAvailableYet, .needsNewerApp: problem = now.state.explanation(of: now.name)
         }
     }
 
@@ -433,11 +441,5 @@ struct GalleryView: View {
         } else {
             showingUnrecoverableAlert = true
         }
-    }
-
-    /// What the folder alert says: which verb failed, and why.
-    private struct FolderProblem {
-        let title: String
-        let message: String
     }
 }

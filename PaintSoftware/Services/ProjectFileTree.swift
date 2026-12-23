@@ -26,31 +26,25 @@ nonisolated enum ProjectFileTree {
         return .file(bytes: UInt64(size))
     }
 
-    /// **Whether the filesystem refuses to read `directory` right now**, as opposed to content that is
-    /// missing or malformed: a permission or I/O error, or a file iCloud has not downloaded yet (it leaves
-    /// a hidden `.name.icloud` in its place). A package that is merely not readable yet is left alone and
-    /// looked at again, never restored over and never counted as done. Reads one byte of each file; asked
-    /// only of a package that already failed validation. Links and special files are not followed.
-    static func refusesRead(_ directory: URL) -> Bool {
-        let entries: [URL]
-        do { entries = try children(of: directory) } catch { return isRefusal(error) }
-        for child in entries {
-            let name = child.lastPathComponent
-            if name.hasPrefix("."), name.hasSuffix(".icloud") { return true }
-            do {
-                switch try entry(at: child) {
-                case .directory:
-                    if refusesRead(child) { return true }
-                case .file:
-                    let handle = try FileHandle(forReadingFrom: child)
-                    defer { try? handle.close() }
-                    _ = try handle.read(upToCount: 1)
-                }
-            } catch {
-                if isRefusal(error) { return true }
+    /// **Whether the filesystem refuses to read `item` right now** — a file, or anything inside a folder —
+    /// as opposed to content that is missing or malformed: a permission or I/O error, or a file iCloud has
+    /// not downloaded yet (it leaves a hidden `.name.icloud` in its place). What is merely not readable yet
+    /// is left alone and looked at again: never restored over, never moved by a copy, never counted as
+    /// done. Reads one byte of each file. Links and special files are not followed.
+    static func refusesRead(_ item: URL) -> Bool {
+        let name = item.lastPathComponent
+        if name.hasPrefix("."), name.hasSuffix(".icloud") { return true }
+        do {
+            switch try entry(at: item) {
+            case .directory:
+                return try children(of: item).contains(where: refusesRead)
+            case .file:
+                let handle = try FileHandle(forReadingFrom: item)
+                defer { try? handle.close() }
+                _ = try handle.read(upToCount: 1)
+                return false
             }
-        }
-        return false
+        } catch { return isRefusal(error) }
     }
 
     /// Everything but an entry that is not there or not ours.

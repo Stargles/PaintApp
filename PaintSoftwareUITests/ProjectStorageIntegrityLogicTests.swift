@@ -181,8 +181,6 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
                 .write(to: manifestURL, options: .atomic)
             let damagedBytes = try fileBytes(package)
 
-            XCTAssertTrue(ProjectBackupManager.validateProject(at: package),
-                          "PREMISE: the lightweight resource check does not decode typed group values")
             XCTAssertFalse(ProjectBackupManager.validateProjectForRestore(at: package),
                            "Full current-format readability rejects malformed group \(row.name)")
             XCTAssertNil(ProjectStore.load(from: package), "Malformed group fields cannot open as default name/colour")
@@ -222,7 +220,7 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
             let gallery = try XCTUnwrap(ProjectStore.listProjects(in: package.deletingLastPathComponent()).first {
                 $0.url.standardizedFileURL.path == package.standardizedFileURL.path
             })
-            XCTAssertTrue(gallery.isCorrupted, "The exact original package remains visible as damaged in Gallery")
+            XCTAssertEqual(gallery.state, .damaged, "The exact original package remains visible as damaged in Gallery")
             XCTAssertTrue(ProjectBackupManager.listTrash().isEmpty, "A damaged package with no replacement is never displaced into Trash")
         }
     }
@@ -351,8 +349,6 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
                        "The setup has an exact valid latest backup")
 
         let damagedBytes = try corruptFirstRecentColor(in: package)
-        XCTAssertTrue(ProjectBackupManager.validateProject(at: package),
-                      "The lightweight file check alone does not inspect typed editor-state values")
         XCTAssertFalse(ProjectBackupManager.validateProjectForRestore(at: package),
                        "Strict current-format decoding rejects the malformed shared value")
 
@@ -398,8 +394,6 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
                 json["folders"] = folders
             }
             let damagedBytes = try fileBytes(package)
-            XCTAssertTrue(ProjectBackupManager.validateProject(at: package),
-                          "PREMISE: the lightweight resource check cannot detect a typed node-role error")
             XCTAssertFalse(ProjectBackupManager.validateProjectForRestore(at: package),
                            "Full current-format readability rejects the malformed \(name) node role")
             XCTAssertNil(ProjectStore.load(from: package), "The malformed current role cannot open as a plain group")
@@ -444,7 +438,7 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
         XCTAssertEqual(try fileBytes(package), damagedBytes,
                        "Without a backup, maintenance preserves the malformed original package exactly")
         XCTAssertNil(ProjectStore.load(from: package), "Malformed current node payload cannot become a plain group")
-        XCTAssertTrue(ProjectStore.listProjects(in: package.deletingLastPathComponent()).first?.isCorrupted == true,
+        XCTAssertEqual(ProjectStore.listProjects(in: package.deletingLastPathComponent()).first?.state, .damaged,
                       "The original remains exposed as damaged in Gallery instead of disappearing")
         XCTAssertTrue(ProjectBackupManager.listTrash().isEmpty,
                       "A package with no intact replacement is not displaced into Trash")
@@ -462,7 +456,7 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("manifest.json")), damagedBytes,
                        "With no valid backup, repair leaves the original package untouched")
         XCTAssertNil(ProjectStore.load(from: package))
-        XCTAssertTrue(ProjectStore.listProjects(in: package.deletingLastPathComponent()).first?.isCorrupted == true,
+        XCTAssertEqual(ProjectStore.listProjects(in: package.deletingLastPathComponent()).first?.state, .damaged,
                        "The unreadable package remains surfaced as damaged instead of vanishing")
         XCTAssertTrue(ProjectBackupManager.listTrash().isEmpty)
     }

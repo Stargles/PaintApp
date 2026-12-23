@@ -93,13 +93,13 @@ final class ProjectStateLogicTests: XCTestCase {
         let listed = ProjectStore.listProjects(in: url.deletingLastPathComponent())
             .first { $0.url.lastPathComponent == url.lastPathComponent }
         guard let listed else { return "not listed" }
-        return listed.isCorrupted ? "damaged" : "ready"
+        return "\(listed.state)"
     }
 
     /// What the Versions sheet says of each kept version, by file name.
     private func versions(_ url: URL) -> [String: String] {
         Dictionary(uniqueKeysWithValues: ProjectBackupManager.listBackups(forProjectAt: url)
-            .map { ($0.url.lastPathComponent, $0.isValid ? "ready" : "damaged") })
+            .map { ($0.url.lastPathComponent, "\($0.state)") })
     }
 
     private var trashed: [String] {

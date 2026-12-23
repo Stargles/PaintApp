@@ -9,10 +9,8 @@ struct ProjectSummary: Identifiable {
     let name: String
     let modifiedAt: Date
     let thumbnail: UIImage?
-    /// True when the package failed manifest decode or integrity validation (missing/truncated
-    /// files). Such projects are *surfaced* in the gallery (with a recovery affordance) rather
-    /// than silently dropped — see ProjectBackupManager.
-    var isCorrupted: Bool = false
+    /// Anything but `ready` is *surfaced* in the gallery, saying which, rather than silently dropped.
+    var state: ProjectState = .ready
 }
 
 enum ProjectStore {
@@ -35,17 +33,18 @@ enum ProjectStore {
         }
         return urls.compactMap { url -> ProjectSummary? in
             guard url.pathExtension == "paintproj" else { return nil }
-            if let manifest = loadManifest(at: url), ProjectBackupManager.validateProject(at: url) {
+            let state = ProjectBackupManager.state(of: url)
+            if state == .ready, let manifest = loadManifest(at: url) {
                 let thumbnail = UIImage(contentsOfFile: url.appendingPathComponent("thumbnail.png").path)
                 return ProjectSummary(id: manifest.id, url: url, name: manifest.name, modifiedAt: manifest.modifiedAt, thumbnail: thumbnail)
             }
-            // Damaged package (bad manifest or missing/truncated files): show it as damaged with a
-            // recovery affordance instead of letting it vanish from the gallery.
+            // A project that does not open is listed as what it is instead of vanishing from the gallery.
+            // One that was ready a moment ago and has no manifest now is being replaced as we look.
             let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
             let modified = (attrs?[.modificationDate] as? Date) ?? Date.distantPast
             return ProjectSummary(id: ProjectBackupManager.manifestID(at: url) ?? UUID(), url: url,
                                   name: url.deletingPathExtension().lastPathComponent,
-                                  modifiedAt: modified, thumbnail: nil, isCorrupted: true)
+                                  modifiedAt: modified, thumbnail: nil, state: state == .ready ? .notAvailableYet : state)
         }
         .sorted { $0.modifiedAt > $1.modifiedAt }
     }

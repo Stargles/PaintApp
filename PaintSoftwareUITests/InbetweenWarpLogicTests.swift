@@ -109,7 +109,7 @@ final class InbetweenWarpLogicTests: XCTestCase {
     /// Real packages and all their sidecars, with just the recipe written as a version-1 writer wrote it,
     /// live, in Backups and in Trash. Each is intact and opens with an empty correction, and reading never
     /// rewrites it; saving the scene writes the current format. A current recipe without its correction, a
-    /// version-1 recipe holding one, and a version this build does not know are damage, never an old one.
+    /// version-1 recipe holding one, and a version this build does not know are never read as an old one.
     func testPreviousPackageOpensEverywhereAndSavesInTheCurrentFormat() throws {
         let m = drawing()
         let live = save(m)

@@ -345,15 +345,16 @@ nonisolated enum ProjectPackageLayout {
     /// unopened until this pass finishes, so its initial listing sees the reconciled tree.
     ///
     /// **`Backups/` and `Trash/` are history and are never walked.** That is also why the legacy
-    /// resolver above is permanent rather than transitional.
+    /// resolver above is permanent rather than transitional. `leftAlone` is what the repair found it may
+    /// not touch: not readable yet, or a newer version's (`ProjectState`).
     @discardableResult
-    static func tidyEveryProject() -> Report {
+    static func tidyEveryProject(except leftAlone: Set<URL> = []) -> Report {
         let started = CFAbsoluteTimeGetCurrent()
         var report = Report()
         let root = ProjectBackupManager.documentsDirectory
         let safe = migrationIsSafe(at: root)
         var seenIDs: [UUID: URL] = [:]
-        for url in ProjectBackupManager.allProjectPackages() {
+        for url in ProjectBackupManager.allProjectPackages() where !leftAlone.contains(url) {
             let pass = tidy(packageAt: url, migrating: safe)
             // **The duplicate-id backstop.** `ProjectSummary` is `Identifiable` by the manifest id,
             // so two packages sharing one give SwiftUI's `ForEach` two rows with one identity and one
@@ -710,11 +711,13 @@ nonisolated enum ProjectPackageName {
     /// A filing move or Trash restore, optionally taking the collision name the destination chose.
     /// Edit only metadata, never load cels. A refused metadata write leaves the package at its old
     /// address; a refused move restores the old metadata. Both use atomic writes and a move that
-    /// cannot overwrite an occupied destination. The existing rename gate follows the same project
-    /// identity. User moves serialize with saves; the backup-origin marker is written before the
-    /// directory move and rolled back when it fails.
+    /// cannot overwrite an occupied destination. A package this build may not replace (`ProjectState`)
+    /// moves as it is, without the title: nothing in it is edited until a build that can open it saves it.
+    /// The existing rename gate follows the same project identity. User moves serialize with saves; the
+    /// backup-origin marker is written before the directory move and rolled back when it fails.
     static func move(_ source: URL, to destination: URL, retitling title: String? = nil) -> URL? {
         let projectID = ProjectBackupManager.manifestID(at: source)
+        let title = title.flatMap { ProjectBackupManager.state(of: source).mayBeReplaced ? $0 : nil }
         return ProjectStore.serializingPackageMutation {
             let source = projectID.map { PackageRenameGate.currentLocation(of: source, projectID: $0) } ?? source
             let fm = FileManager.default

@@ -533,8 +533,12 @@ final class ProjectLocationLogicTests: XCTestCase {
         try? fm.createDirectory(at: url.appendingPathComponent("images"), withIntermediateDirectories: true)
         let manifest: [String: Any] = [
             "geometryVersion": 1,
-            "id": UUID().uuidString,
-            "layers": [["cels": [["rasterFileName": "a.png", "rasterOmitted": true]]]]
+            "id": UUID().uuidString, "name": name,
+            "canvasWidth": 64, "canvasHeight": 64, "fps": 12, "modifiedAt": 0,
+            "editorState": try! JSONSerialization.jsonObject(with: JSONEncoder().encode(EditorStateManifest())),
+            "layers": [["id": UUID().uuidString, "name": "Ink", "opacity": 1, "isVisible": true,
+                        "cels": [["id": UUID().uuidString, "startFrame": 0, "frameCount": 1,
+                                  "rasterFileName": "a.png", "rasterOmitted": true]]]]
         ]
         let data = try! JSONSerialization.data(withJSONObject: manifest)
         try! data.write(to: url.appendingPathComponent("manifest.json"))

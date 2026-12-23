@@ -1,5 +1,51 @@
 import SwiftUI
 
+/// What the gallery says of a project or a version that does not open here, the same wherever it is met.
+extension ProjectState {
+    /// Nil for one that opens.
+    var caption: String? {
+        switch self {
+        case .ready: return nil
+        case .notAvailableYet: return "Not available yet"
+        case .needsNewerApp: return "Needs a newer app version"
+        case .damaged: return "Damaged"
+        }
+    }
+
+    /// Why the project called `name` is left as it is; nil where it opens or is recovered instead.
+    func explanation(of name: String) -> GalleryProblem? {
+        switch self {
+        case .ready, .damaged: return nil
+        case .notAvailableYet:
+            return GalleryProblem(title: "Not Available Yet",
+                message: "“\(name)” can’t be read right now. If it is in iCloud Drive, it may still be "
+                       + "downloading. Nothing in it has changed. Tap it again in a little while.")
+        case .needsNewerApp:
+            return GalleryProblem(title: "Needs a Newer Version of the App",
+                message: "“\(name)” was saved by a newer version of the app, so this version can’t open it. "
+                       + "Nothing in it has changed. Update the app to open it.")
+        }
+    }
+}
+
+/// What a gallery alert says: what did not happen, and why.
+struct GalleryProblem {
+    let title: String
+    let message: String
+}
+
+extension View {
+    func alert(_ problem: Binding<GalleryProblem?>) -> some View {
+        alert(problem.wrappedValue?.title ?? "", isPresented: Binding(
+            get: { problem.wrappedValue != nil }, set: { if !$0 { problem.wrappedValue = nil } }
+        )) {
+            Button("OK", role: .cancel) { problem.wrappedValue = nil }
+        } message: {
+            Text(problem.wrappedValue?.message ?? "")
+        }
+    }
+}
+
 /// Per-project version history (see ProjectBackupManager): the last saved state is always kept as
 /// `latest`, the first save of each editing session stashes the previous state, and every app update
 /// snapshots the project beforehand. Those dated versions are thinned by age (`VersionRetention`) to
@@ -12,6 +58,7 @@ struct ProjectVersionsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var backups: [ProjectBackupManager.ProjectBackup] = []
+    @State private var problem: GalleryProblem?
 
     var body: some View {
         NavigationStack {
@@ -27,7 +74,7 @@ struct ProjectVersionsView: View {
                                 Text(backup.date, style: .date)
                                 Text(backup.date, style: .time)
                             }
-                            Text(backup.isValid ? backup.label : "\(backup.label) — damaged")
+                            Text(backup.state.caption.map { "\(backup.label) — \($0.lowercased())" } ?? backup.label)
                                 .font(.caption)
                                 .foregroundColor(backup.isValid ? .gray : .yellow)
                         }
@@ -36,6 +83,10 @@ struct ProjectVersionsView: View {
                             if ProjectBackupManager.restoreBackup(at: backup.url, toProjectAt: project.url) {
                                 onRestored()
                                 dismiss()
+                            } else {
+                                problem = ProjectBackupManager.state(of: project.url).explanation(of: project.name)
+                                    ?? GalleryProblem(title: "Couldn’t Restore",
+                                        message: "This version could not be put back just now. “\(project.name)” has not changed.")
                             }
                         }
                         .disabled(!backup.isValid)
@@ -52,6 +103,7 @@ struct ProjectVersionsView: View {
         }
         .preferredColorScheme(.dark)
         .onAppear { backups = ProjectBackupManager.listBackups(forProjectAt: project.url) }
+        .alert($problem)
     }
 }
 
@@ -70,14 +122,7 @@ struct RecentlyDeletedView: View {
     @State private var items: [ProjectBackupManager.TrashItem] = []
     /// What the last restore has to explain, if anything. Nil for the ordinary restore, which needs
     /// no words at all.
-    @State private var notice: Notice?
-
-    /// A restore that has something to say. Two titles, because "Restored" is a lie on the one path
-    /// where nothing was.
-    private struct Notice {
-        let title: String
-        let message: String
-    }
+    @State private var notice: GalleryProblem?
 
     var body: some View {
         NavigationStack {
@@ -116,9 +161,9 @@ struct RecentlyDeletedView: View {
                             if let restore = ProjectBackupManager.restoreFromTrash(item.url) {
                                 onRestored()
                                 reload()
-                                notice = restore.notice.map { Notice(title: "Restored", message: $0) }
+                                notice = restore.notice.map { GalleryProblem(title: "Restored", message: $0) }
                             } else {
-                                notice = Notice(
+                                notice = GalleryProblem(
                                     title: "Couldn’t Restore",
                                     message: "“\(item.displayName)” could not be put back just now. "
                                            + "It is still here, complete, and still safe to try again.")
@@ -137,13 +182,7 @@ struct RecentlyDeletedView: View {
         }
         .preferredColorScheme(.dark)
         .onAppear(perform: reload)
-        .alert(notice?.title ?? "", isPresented: Binding(
-            get: { notice != nil }, set: { if !$0 { notice = nil } }
-        )) {
-            Button("OK", role: .cancel) { notice = nil }
-        } message: {
-            Text(notice?.message ?? "")
-        }
+        .alert($notice)
     }
 
     private func reload() {

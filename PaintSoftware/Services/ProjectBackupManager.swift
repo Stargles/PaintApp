@@ -14,16 +14,17 @@ import os
 /// 3. Update snapshots — at launch, if the app binary changed (store update OR dev redeploy, which
 ///    doesn't bump the version string — so the binary's modification date is what's compared),
 ///    every project is snapshotted *before anything else can touch it*.
-/// 4. Auto-repair — at launch, any project package that fails validation is restored from its
-///    newest intact backup; the damaged package goes to Trash, never silent destruction.
+/// 4. Auto-repair — at launch, any damaged project package is restored from its newest intact backup;
+///    the damaged package goes to Trash, never silent destruction. One that only cannot be read yet, or
+///    that a newer version of the app saved, is not damaged and is left alone (`ProjectState`).
 /// 5. Trash — "delete" is a move to `Documents/Trash/`, auto-purged after 7 days.
 ///
 /// Space is bounded by the age schedule `VersionRetention` applies to every dated restore point
 /// (at most 44 a project, spread over a month), the trash retention window, and a global
 /// `maxTotalBackupBytes` cap — which never deletes a project's last remaining restore point.
 ///
-/// File discovery and damage checks use a Foundation-only manifest skeleton. Restores also decode
-/// the current manifest strictly before replacement, without loading the scene’s cels.
+/// `state(of:)` is what every path here asks before it touches a package. It reads metadata and file
+/// headers, never the scene’s cels.
 nonisolated enum ProjectBackupManager {
 
     // MARK: - Configuration (overridable by logic tests)
@@ -252,7 +253,7 @@ nonisolated enum ProjectBackupManager {
         // them, so a bad update can never destroy the only copy of pre-update work.
         takeUpdateSnapshotIfNeeded()
 
-        repairCorruptedProjects()
+        let leftAlone = repairCorruptedProjects()
 
         // TODO (57): move each project's JSON sidecars out from under `images/`. **After the repair**
         // so a damaged package is restored before we look at it, and **before the purges** so nothing
@@ -260,7 +261,7 @@ nonisolated enum ProjectBackupManager {
         // deletes no file (the one removal it makes is `rmdir` on a content directory it emptied,
         // which the kernel refuses if anything is in it), and a third run changes nothing — see
         // `ProjectPackageLayout.tidy`.
-        ProjectPackageLayout.tidyEveryProject()
+        ProjectPackageLayout.tidyEveryProject(except: leftAlone)
 
         purgeExpiredTrash()
         FilmStore.purgeExpiredTrash()
@@ -291,31 +292,19 @@ nonisolated enum ProjectBackupManager {
         }
     }
 
-    /// Every project whose package fails validation gets auto-restored from its newest intact
-    /// backup; the damaged package is moved to Trash (never destroyed silently). A damaged project
-    /// with no backups is left in place — the gallery surfaces it as damaged instead of dropping it.
-    static func repairCorruptedProjects() {
+    /// Every damaged project gets auto-restored from its newest intact backup; the damaged package is
+    /// moved to Trash (never destroyed silently). A damaged project with no backups is left in place —
+    /// the gallery surfaces it as damaged instead of dropping it. Returns the projects that are neither
+    /// this build's to open nor damaged, which the rest of the launch leaves alone too.
+    @discardableResult
+    static func repairCorruptedProjects() -> Set<URL> {
+        var leftAlone: Set<URL> = []
         for url in allProjectPackages() {
-            // `validateProject` first checks the light package skeleton and linked files. It does
-            // not decode every editor-state value, so finish the current-format manifest check
-            // before deciding that a package is safe to leave in Projects.
-            guard !validateProject(at: url) || !currentManifestIsReadable(at: url) else { continue }
-            // Not damaged, only not readable yet — still downloading, or refused for now: left as it
-            // is and looked at again next launch, never restored over.
-            guard !ProjectFileTree.refusesRead(url) else { continue }
-            _ = restoreNewestValidBackup(forProjectAt: url, trashTag: "corrupt")
+            let found = state(of: url)
+            if found == .damaged { _ = restoreNewestValidBackup(forProjectAt: url, trashTag: "corrupt") }
+            if !found.mayBeReplaced { leftAlone.insert(url) }
         }
-    }
-
-    private static func currentManifestIsReadable(at projectURL: URL) -> Bool {
-        guard let data = try? Data(contentsOf: projectURL.appendingPathComponent("manifest.json")) else {
-            return false
-        }
-        return currentManifestIsReadable(data)
-    }
-
-    private static func currentManifestIsReadable(_ data: Data) -> Bool {
-        (try? JSONDecoder().decode(ProjectManifest.self, from: data)) != nil
+        return leftAlone
     }
 
     // MARK: - App-update detection & snapshots
@@ -356,8 +345,9 @@ nonisolated enum ProjectBackupManager {
     /// Clones every intact project into a `preupdate-<signature>` backup slot, once per signature: a
     /// project that has one already is not read again, so a launch retrying a failure reads only what is
     /// missing. Damaged projects are skipped here (the repair pass owns them) so a broken state is never
-    /// kept as a "backup"; one that cannot be read yet is missed, and retried. Returns the names of the
-    /// projects missed; retention runs only once none is.
+    /// kept as a "backup", and so is one a newer version of the app saved, which this build changes nothing
+    /// in; one that cannot be read yet is missed, and retried. Returns the names of the projects missed;
+    /// retention runs only once none is.
     @discardableResult
     static func snapshotAllProjectsForAppUpdate(signature: String) -> [String] {
         let prefix = "preupdate-\(sanitizedSignature(signature))-"
@@ -369,8 +359,9 @@ nonisolated enum ProjectBackupManager {
                 atPath: backupsRootDirectory.appendingPathComponent(id.uuidString).path))?
                 .contains(where: { $0.hasPrefix(prefix) }) == true { continue }
             let name = url.deletingPathExtension().lastPathComponent
-            guard let id, validateProjectForRestore(at: url) else {
-                if ProjectFileTree.refusesRead(url) { missed.append(name) }
+            let found = state(of: url, asVersion: true)
+            guard let id, found == .ready else {
+                if found == .notAvailableYet { missed.append(name) }
                 continue
             }
             if !copyUpdateSnapshot(of: url, into: backupsDirectory(projectID: id), prefix: prefix) { missed.append(name) }
@@ -517,7 +508,8 @@ nonisolated enum ProjectBackupManager {
         let label: String
         let date: Date
         let isLatest: Bool
-        let isValid: Bool
+        let state: ProjectState
+        var isValid: Bool { state == .ready }
     }
 
     /// Finds the backup folder belonging to a live project package. Normally keyed by the
@@ -549,20 +541,24 @@ nonisolated enum ProjectBackupManager {
             }
     }
 
-    /// Validates a staged clone in the current format before replacing the live scene.
+    /// Validates a staged clone in the current format before replacing the live scene. **The one door a
+    /// version is put over a project through**, so it is where a live project that cannot be read yet, or
+    /// that a newer version of the app saved, refuses every caller.
     /// The original restore point is never rewritten; the displaced live scene remains recoverable
     /// in Trash. Staging uses the save prefix so the existing crash-cleanup sweep also removes an
     /// interrupted restore’s temporary package.
     @discardableResult
     static func restoreBackup(at backupURL: URL, toProjectAt projectURL: URL, trashTag: String = "replaced") -> Bool {
         let fm = FileManager.default
-        guard validateProjectForRestore(at: backupURL) else { return false }
+        let isOccupied = fm.fileExists(atPath: projectURL.path)
+        guard !isOccupied || state(of: projectURL).mayBeReplaced,
+              validateProjectForRestore(at: backupURL) else { return false }
         let staged = projectURL.deletingLastPathComponent()
             .appendingPathComponent(".saving-restore-\(UUID().uuidString).paintproj")
         defer { try? fm.removeItem(at: staged) }
         guard cloneItem(at: backupURL, to: staged), validateProjectForRestore(at: staged) else { return false }
         var displaced: URL?
-        if fm.fileExists(atPath: projectURL.path) {
+        if isOccupied {
             guard let trash = moveToTrash(projectURL, tag: trashTag) else { return false }
             displaced = trash
         }
@@ -601,7 +597,8 @@ nonisolated enum ProjectBackupManager {
         } else {
             label = "Before save"
         }
-        return ProjectBackup(url: url, label: label, date: slotDate(url), isLatest: isLatest, isValid: validateProjectForRestore(at: url))
+        return ProjectBackup(url: url, label: label, date: slotDate(url), isLatest: isLatest,
+                             state: state(of: url, asVersion: true))
     }
 
     // MARK: - Trash
@@ -906,10 +903,8 @@ nonisolated enum ProjectBackupManager {
 
     // MARK: - Validation
 
-    /// Minimal mirror of `ProjectManifest`'s *file-reference* surface. Decoding this instead of the
-    /// real manifest is deliberate: this file is shared with the UI-test bundle, which doesn't have
-    /// the app's model types — and ignoring every non-file key keeps the check robust against
-    /// future manifest schema additions.
+    /// Minimal mirror of `ProjectManifest`'s *file-reference* surface: which files a package names, asked
+    /// without the rest of the manifest, so it can also be asked of one a newer build wrote.
     ///
     /// **Internal rather than private since TODO (57)**: `ProjectPackageLayout.tidy` asks this
     /// manifest exactly the same question — which files does this package name, and for which cel —
@@ -978,73 +973,92 @@ nonisolated enum ProjectBackupManager {
 
     private static let pngMagic: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 
-    /// A project package counts as intact when its manifest decodes and every file the manifest
-    /// references (raster/fill/baked PNGs, vector JSON) both exists and — for PNGs — starts with the
-    /// 8-byte PNG signature (catches crash-truncated writes, not just missing files).
-    static func validateProject(at url: URL) -> Bool {
-        guard let manifestURL = try? ProjectPackageLayout.resolve("manifest.json", in: url),
-              let data = try? Data(contentsOf: manifestURL) else { return false }
-        return validateProjectFiles(at: url, manifestData: data) && ProjectRecipeMetadata.validate(in: url, manifestData: data)
-    }
-
-    /// Restores require a strictly readable current manifest as well as intact referenced files and
-    /// ink metadata. Validation never rewrites the source version or loads its cel pictures.
-    static func validateProjectForRestore(at url: URL) -> Bool {
-        guard let manifestURL = try? ProjectPackageLayout.resolve("manifest.json", in: url),
-              let data = try? Data(contentsOf: manifestURL),
-              currentManifestIsReadable(data) else { return false }
-        return validateProjectFiles(at: url, manifestData: data)
-            && ProjectRecipeMetadata.validate(in: url, manifestData: data)
-            && ProjectRecipeMetadata.validateRestoreStreams(in: url, manifestData: data)
-    }
-
-    private static func validateProjectFiles(at url: URL, manifestData: Data) -> Bool {
-        let fm = FileManager.default
-        guard let skeleton = try? JSONDecoder().decode(ManifestSkeleton.self, from: manifestData) else {
-            return false
-        }
+    /// **What a package is to this build: the one place that decides it**, for the gallery, the launch
+    /// repair, every restore, the update copy, the layout pass and the library's move alike.
+    ///
+    /// Its manifest must decode as the current format, every file the manifest names must exist and —
+    /// for PNGs — start with the 8-byte signature (catches crash-truncated writes, not just missing
+    /// files), and its ink metadata must read (`ProjectRecipeMetadata.format`). A package that falls short
+    /// is damaged only if the system lets this build read it at all. `asVersion` asks it of a restore
+    /// point, which has to be readable further than the live scene does.
+    ///
+    /// Never rewrites anything and never loads a cel's picture.
+    static func state(of url: URL, asVersion: Bool = false) -> ProjectState {
         do {
-            // **Resolved through `ProjectPackageLayout`, not joined to `images/`** — TODO (57). The
-            // address of a sidecar is a question with one answer, and this is the third place that asks
-            // it. Without this the validator would call a package mid-migration damaged — a file moved to
-            // `drawings/` while the manifest still names it bare is *exactly* the state a crash between
-            // the move and the manifest rewrite leaves — `repairCorruptedProjects` would restore over it,
-            // and `tidy`'s own step-0 guard would refuse to finish the migration that would fix it.
-            func fileIntact(_ name: String, isPNG: Bool, role: ProjectPackageLayout.Role, cel: UUID?) throws -> Bool {
-                let fileURL = try ProjectPackageLayout.existingURL(named: name, role: role, cel: cel, in: url)
-                guard fm.fileExists(atPath: fileURL.path) else { return false }
-                guard isPNG else { return true }
-                guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
-                let head = try? handle.read(upToCount: pngMagic.count)
-                try? handle.close()
-                guard let head else { return false }
-                return head.count == pngMagic.count && [UInt8](head) == pngMagic
+            switch try format(of: url, asVersion: asVersion) {
+            case .current: return .ready
+            case .newer: return .needsNewerApp
             }
-
-            // In the package root beside `brushes/`, not in `images/`, so it gets its own existence check
-            // rather than `fileIntact`'s.
-            if let brushTable = skeleton.brushTableFileName,
-               !fm.fileExists(atPath: try ProjectPackageLayout.resolve(brushTable, in: url).path) { return false }
-
-            for layer in skeleton.layers {
-                for cel in layer.cels {
-                    // **Absent-because-omitted and absent-because-lost stay different states**, and
-                    // telling them apart is the entire job of this line. A cel that says `rasterOmitted`
-                    // never had a PNG and must validate; a cel that names one and cannot produce it is
-                    // damaged exactly as it always was — `BackupManagerLogicTests` pins both directions.
-                    if cel.rasterOmitted != true,
-                       !(try fileIntact(cel.rasterFileName, isPNG: true, role: .raster, cel: cel.id)) { return false }
-                    if let baked = cel.bakedImageFileName,
-                       !(try fileIntact(baked, isPNG: true, role: .baked, cel: cel.id)) { return false }
-                    if let vector = cel.vectorFileName,
-                       !(try fileIntact(vector, isPNG: false, role: .drawing, cel: cel.id)) { return false }
-                    if let animation = cel.animationFileName,
-                       !(try fileIntact(animation, isPNG: false, role: .animation, cel: cel.id)) { return false }
-                }
-            }
-            return true
-        } catch { return false }
+        } catch { return ProjectFileTree.refusesRead(url) ? .notAvailableYet : .damaged }
     }
+
+    static func validateProject(at url: URL) -> Bool { state(of: url) == .ready }
+
+    static func validateProjectForRestore(at url: URL) -> Bool { state(of: url, asVersion: true) == .ready }
+
+    /// Throws for a package that is not whole.
+    private static func format(of url: URL, asVersion: Bool) throws -> ProjectRecipeMetadata.Format {
+        let manifestData = try Data(contentsOf: ProjectPackageLayout.resolve("manifest.json", in: url))
+        let fields = try ProjectRecipeMetadata.object(from: manifestData)
+        let isNewer = ProjectRecipeMetadata.isNewer(fields, than: VectorCanvasData.currentGeometryVersion)
+        if !isNewer { _ = try JSONDecoder().decode(ProjectManifest.self, from: manifestData) }
+        try checkFiles(of: url, manifestData: manifestData, isNewer: isNewer)
+        return isNewer ? .newer
+            : try ProjectRecipeMetadata.format(in: url, manifest: fields, manifestData: manifestData, asVersion: asVersion)
+    }
+
+    /// Throws unless every file the manifest names is there and whole.
+    ///
+    /// **Under a newer manifest only what this build can still tell is asked**: a list of files or an
+    /// address it cannot make out is the newer format's business, a file is known by its extension rather
+    /// than by what this build would have put there, and a `.json` has to be whole JSON. A missing or cut
+    /// short file is damage in any format.
+    private static func checkFiles(of url: URL, manifestData: Data, isNewer: Bool) throws {
+        let fm = FileManager.default
+        func known<T>(_ read: () throws -> T) throws -> T? {
+            do { return try read() } catch { if isNewer { return nil } else { throw error } }
+        }
+        guard let skeleton = try known({ try JSONDecoder().decode(ManifestSkeleton.self, from: manifestData) }) else { return }
+        // **Resolved through `ProjectPackageLayout`, not joined to `images/`** — TODO (57). The
+        // address of a sidecar is a question with one answer, and this is the third place that asks
+        // it. Without this the validator would call a package mid-migration damaged — a file moved to
+        // `drawings/` while the manifest still names it bare is *exactly* the state a crash between
+        // the move and the manifest rewrite leaves — `repairCorruptedProjects` would restore over it,
+        // and `tidy`'s own step-0 guard would refuse to finish the migration that would fix it.
+        func check(_ name: String?, role: ProjectPackageLayout.Role, cel: UUID?) throws {
+            guard let name, let file = try known({
+                try ProjectPackageLayout.existingURL(named: name, role: role, cel: cel, in: url)
+            }) else { return }
+            guard fm.fileExists(atPath: file.path) else { throw IncompletePackage() }
+            if isNewer ? file.pathExtension == "png" : role == .raster || role == .baked {
+                let handle = try FileHandle(forReadingFrom: file)
+                defer { try? handle.close() }
+                guard try handle.read(upToCount: pngMagic.count).map(Array.init) == pngMagic else { throw IncompletePackage() }
+            } else if isNewer, file.pathExtension == "json" {
+                _ = try JSONSerialization.jsonObject(with: Data(contentsOf: file))
+            }
+        }
+
+        // In the package root beside `brushes/`, not in `images/`, so it gets its own existence check
+        // rather than `check`'s.
+        if let name = skeleton.brushTableFileName,
+           let table = try known({ try ProjectPackageLayout.resolve(name, in: url) }),
+           !fm.fileExists(atPath: table.path) { throw IncompletePackage() }
+
+        for cel in skeleton.layers.flatMap(\.cels) {
+            // **Absent-because-omitted and absent-because-lost stay different states**, and
+            // telling them apart is the entire job of this line. A cel that says `rasterOmitted`
+            // never had a PNG and must validate; a cel that names one and cannot produce it is
+            // damaged exactly as it always was — `BackupManagerLogicTests` pins both directions.
+            if cel.rasterOmitted != true { try check(cel.rasterFileName, role: .raster, cel: cel.id) }
+            try check(cel.bakedImageFileName, role: .baked, cel: cel.id)
+            for role in [ProjectPackageLayout.Role.drawing, .animation, .interpolation] {
+                try check(cel.fileName(for: role), role: role, cel: cel.id)
+            }
+        }
+    }
+
+    private struct IncompletePackage: Error {}
 
     /// The project ID from a package's manifest, or nil if the manifest is missing/unreadable.
     static func manifestID(at url: URL) -> UUID? {
@@ -1237,4 +1251,22 @@ nonisolated enum ProjectBackupManager {
         guard let damaged = try? JSONSerialization.data(withJSONObject: manifest) else { return }
         try? damaged.write(to: manifestURL, options: .atomic)
     }
+}
+
+/// **What a saved project is to this build**, decided by `ProjectBackupManager.state(of:)` and by nothing
+/// else. Only `damaged` is recovered from a backup without being asked.
+nonisolated enum ProjectState {
+    /// It opens.
+    case ready
+    /// Its files cannot be read right now — not downloaded yet, or refused by the system — so nothing can be
+    /// said about them. It is looked at again whenever it is met.
+    case notAvailableYet
+    /// Whole, as far as this build can tell, and saved in a format newer than it knows.
+    case needsNewerApp
+    /// A file is missing, cut short, or not what this build's own format says it is.
+    case damaged
+
+    /// Whether another version may be put in its place. Where this build cannot read the project, what is
+    /// there may be the artist's newest work, and nothing here can tell.
+    var mayBeReplaced: Bool { self == .ready || self == .damaged }
 }

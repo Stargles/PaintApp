@@ -18,17 +18,24 @@ struct GalleryTileView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                if project.isCorrupted {
+                switch project.state {
+                case .ready:
+                    if let thumbnail = project.thumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        Color.gray.opacity(0.3)
+                    }
+                case .damaged:
                     Color.red.opacity(0.25)
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 32))
-                        .foregroundColor(.yellow)
-                } else if let thumbnail = project.thumbnail {
-                    Image(uiImage: thumbnail)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
+                    symbol("exclamationmark.triangle.fill", .yellow)
+                case .notAvailableYet:
                     Color.gray.opacity(0.3)
+                    symbol("clock", .white)
+                case .needsNewerApp:
+                    Color.gray.opacity(0.3)
+                    symbol("arrow.up.circle", .white)
                 }
 
                 if isOpening {
@@ -42,15 +49,7 @@ struct GalleryTileView: View {
             .frame(width: 160, height: 120)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(alignment: .topTrailing) {
-                Menu {
-                    if project.isCorrupted {
-                        Button("Restore from Backup", action: onRecover)
-                    } else {
-                        Button("Versions…", action: onShowVersions)
-                    }
-                    Button("Move to…", action: onMove)
-                    Button("Delete", role: .destructive, action: onDelete)
-                } label: {
+                Menu { menuItems } label: {
                     Image(systemName: "ellipsis.circle.fill")
                         .font(.system(size: 20))
                         .foregroundStyle(.white, .black.opacity(0.6))
@@ -68,10 +67,10 @@ struct GalleryTileView: View {
                 Text("Opening…")
                     .font(.caption2)
                     .foregroundColor(.white)
-            } else if project.isCorrupted {
-                Text("Damaged — tap to recover")
+            } else if let caption = project.state.caption {
+                Text(project.state == .damaged ? "\(caption) — tap to recover" : caption)
                     .font(.caption2)
-                    .foregroundColor(.yellow)
+                    .foregroundColor(project.state == .damaged ? .yellow : .white)
             } else {
                 Text(project.modifiedAt, style: .date)
                     .font(.caption2)
@@ -80,15 +79,25 @@ struct GalleryTileView: View {
         }
         .frame(width: 160)
         .contentShape(Rectangle())
-        .onTapGesture { project.isCorrupted ? onRecover() : onOpen() }
-        .contextMenu {
-            if project.isCorrupted {
-                Button("Restore from Backup", action: onRecover)
-            } else {
-                Button("Versions…", action: onShowVersions)
-            }
-            Button("Move to…", action: onMove)
-            Button("Delete", role: .destructive, action: onDelete)
+        .onTapGesture(perform: onOpen)
+        .contextMenu { menuItems }
+    }
+
+    /// Versions and Restore both put an older version in the project's place, so neither is offered for one
+    /// this build cannot read.
+    @ViewBuilder private var menuItems: some View {
+        switch project.state {
+        case .ready: Button("Versions…", action: onShowVersions)
+        case .damaged: Button("Restore from Backup", action: onRecover)
+        case .notAvailableYet, .needsNewerApp: EmptyView()
         }
+        Button("Move to…", action: onMove)
+        Button("Delete", role: .destructive, action: onDelete)
+    }
+
+    private func symbol(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 32))
+            .foregroundColor(color)
     }
 }

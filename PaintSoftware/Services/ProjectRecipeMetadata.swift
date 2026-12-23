@@ -63,26 +63,48 @@ nonisolated enum ProjectRecipeMetadata {
         }
     }
 
-    static func validate(in package: URL, manifestData: Data) -> Bool {
-        do {
-            _ = try JSONDecoder().decode(ProjectManifest.GeometryVersion.self, from: manifestData)
-            let manifest = try object(from: manifestData)
-            let reader = try reader(in: package, manifest: manifest)
-            let saved = try JSONDecoder().decode(TextureMetadata.self, from: manifestData)
-            try validateTextureNames(((saved.editorState?.tools?.profiles?.presets ?? []) + (saved.customBrushes ?? []))
-                .reduce(into: Set<String>()) { $0.formUnion($1.importedTextureFileNames) }, in: package)
-            for url in reader.urls {
-                try autoreleasepool {
-                    _ = try recipe(from: Data(contentsOf: url), decoder: reader.decoder)
+    /// Whether a package, or one file of it, is in a format this build knows or a later one's.
+    enum Format { case current, newer }
+
+    /// Whether `fields` — a manifest, a drawing or a recipe — says a later build wrote it.
+    static func isNewer(_ fields: [String: Any], than current: Int) -> Bool {
+        (fields["geometryVersion"] as? Int).map { $0 > current } ?? false
+    }
+
+    /// Checks the ink metadata of a package whose manifest is in the current format, and throws where it is
+    /// damaged. A drawing or recipe with a newer number is whole JSON this build does not know how to read,
+    /// so nothing in it is held against the package; every other file still has to be right. Drawings and
+    /// recipes are numbered apart from the manifest, which is why a newer one can sit under a current manifest.
+    ///
+    /// `asVersion` also asks for every saved stream to be readable: a version must be, before a restore can
+    /// put it over the live scene, while the live scene keeps ordinary geometry's reported-loss policy.
+    static func format(in package: URL, manifest: [String: Any], manifestData: Data, asVersion: Bool) throws -> Format {
+        let reader = try reader(in: package, manifest: manifest)
+        let saved = try JSONDecoder().decode(TextureMetadata.self, from: manifestData)
+        try validateTextureNames(((saved.editorState?.tools?.profiles?.presets ?? []) + (saved.customBrushes ?? []))
+            .reduce(into: Set<String>()) { $0.formUnion($1.importedTextureFileNames) }, in: package)
+        var format = Format.current
+        func check(_ url: URL, current: Int, _ read: (Data) throws -> Void) throws {
+            try autoreleasepool {
+                let data = try Data(contentsOf: url)
+                do { try read(data) }
+                catch {
+                    guard let fields = try? object(from: data), isNewer(fields, than: current) else { throw error }
+                    format = .newer
                 }
             }
-            for url in reader.vectorURLs {
-                try autoreleasepool {
-                    _ = try reader.decoder.decode(GeometryMetadata.self, from: Data(contentsOf: url))
-                }
+        }
+        for url in reader.urls {
+            try check(url, current: InterpolationRecipe.geometryVersion) { _ = try recipe(from: $0, decoder: reader.decoder) }
+        }
+        for url in reader.vectorURLs {
+            try check(url, current: VectorCanvasData.currentGeometryVersion) { data in
+                _ = try reader.decoder.decode(GeometryMetadata.self, from: data)
+                guard asVersion, data.range(of: Data("\"stream\"".utf8)) != nil else { return }
+                _ = try reader.decoder.decode(StreamMetadata.self, from: data)
             }
-            return true
-        } catch { return false }
+        }
+        return format
     }
 
     /// Reads only address-bearing brush populations; absent fields in a metadata-only skeleton
@@ -129,23 +151,7 @@ nonisolated enum ProjectRecipeMetadata {
         }
     }
 
-    /// A saved reference must remain readable before a restore can displace the live scene. This
-    /// reads only stream addresses, preserving ordinary geometry's reported-loss policy.
-    static func validateRestoreStreams(in package: URL, manifestData: Data) -> Bool {
-        do {
-            let manifest = try object(from: manifestData)
-            let reader = try reader(in: package, manifest: manifest)
-            for url in reader.vectorURLs {
-                try autoreleasepool {
-                    let data = try Data(contentsOf: url)
-                    guard data.range(of: Data("\"stream\"".utf8)) != nil else { return }
-                    _ = try reader.decoder.decode(StreamMetadata.self, from: data)
-                }
-            }
-            return true
-        } catch { return false }
-    }
-
+    /// Reads only stream addresses.
     private struct StreamMetadata: Decodable {
         private enum Root: String, CodingKey { case elements }
         private enum Slot: String, CodingKey { case kind, stream }
