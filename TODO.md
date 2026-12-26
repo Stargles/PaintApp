@@ -31,15 +31,6 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
 
 **Open work from the Dec 23 handoff, in integration order**
 
-- Project safety. Reproduce the gallery offering to replace an unavailable project and the
-  launch repair replacing a newer-format project with an older backup. Protect both, retain
-  recovery for actual damage and check the two gallery tiles.
-  Dec 26 review of 2986ba77 found two more cases to test before release. Restore a damaged
-  item from Trash when its old name is taken and check whether renaming it replaces the
-  only good backup. Replace a referenced video with its undownloaded placeholder and check
-  both the live package and the backup. Both reproduced. After the first recovery fix two
-  different tiles still read “Harbour”. Confirm whether the unique name survives recovery,
-  reopening and saving. Protect both drawings and the good backup.
 - Sharp zoom (32). Check all six review findings including a missing layer and a stale view
   when an adjustment is selected. Compare the picture during a pinch and on frame changes.
 - Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
@@ -278,7 +269,6 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    undo, redo, timing, redraw and Convert to Drawings on both tools, with geometry and visible UI.
    The Dec 22 save and drawing fixes cover the verified review cases, including Reproject, conservative
    correction matching and a visible stroke next to hidden ink. BUGS.md keeps the known pasted-copy case.
-   The two remaining gallery and launch safety issues are in the Dec 23 project safety item above.
    **Timing's first 10 points, Dec 21.** The iPad's own slider ignores them (BUGS.md, measured from his Pencil). Asked
    Kevin: leave the system slider, draw our own that follows from the first point, or add small step buttons.
    **How old projects are updated, Dec 22.** AGENTS.md's rule rewrites every project, backup and Trash copy at the first launch after a

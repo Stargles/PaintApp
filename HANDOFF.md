@@ -20,7 +20,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Task | Evidence and next |
 |---|---|
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
-| Project safety, tmp/dec23-saves | Original two failures reproduced at 718b44d1. At 2986ba77, 470 passed, eight fixture skips, one query error in 479. Corrected rerun 22/22. Two further failures reproduced, then 272/272 at b25b9636. Distinct recovered titles still under test. |
+| Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
 | Layer selection, tmp/dec26-order | Six tests written at 00ea700a. Check overlapping ink on the installed source and current code after real taps. Include raster and unbaked frames. |
 | Sharp zoom, tmp/dec19-sharpzoom | At c0409818 Debug 448/448, Release UI 11/11, Release logic 273/274. Strip-walk class green on rerun. 5458157a ready to run review-zoom 1–6. Compare moving edges and frame steps on screen. |
 | Live zoom after drawing, tmp/dec26-livezoom | ec0e86f0 has the notes on running a253edc5 with the layer tests on e84295da and current main. Check newly exposed ink and fresh strokes together. |
@@ -46,9 +46,7 @@ the 22 steps where that historical build lacked two correct pictures.
 **Shared checks.** tmp/dec21-reds holds the rejected hide-bake attempt. Retire it only when that
 issue is resolved. Check available memory and the capacity guard before workers. Use individual
 agents and a single test lane. Keep the app and the evidence for the current installation.
-The V5 work in tmp/dec9-v5 is all in main, including the comparison at cf4fdf4d. That
-worktree is gone. At the next lane break, recheck that its old simulator dec9-v5
-(211928FF-909E-4DB8-98B0-B0BBDFE495E8) is shut down and unclaimed before deleting it.
+The V5 comparison finished at cf4fdf4d. Its old worker checkout and simulator are gone.
 
 **Keep until Kevin has tried Timing on the iPad (TODO 40):** ~/PaintWork/dec9-interp-recs, dec19-curves, dec19-turn, dec19-transition.
 **Keep for the installed build and comparisons:** ~/PaintWork/ship-2a190970, dec14-flicker, release/rel.sh, and the worktrees PaintApp-dec3-s18-base,
@@ -56,9 +54,9 @@ PaintApp-ab-base, PaintApp-dec5-hide-base, PaintApp-dec7-tools-b5e5, PaintApp-de
 
 **Scripts worth reusing,** in ~/PaintWork/dec21-combined: `fast.sh Debug|Release`, `playcheck.sh` and `ui-release.sh` (each needs TREE_DIR=<worktree> and a
 simulator id in the file `udid`; the old simulator is deleted, so make a new iPad 9 one), `ids.py` (static against run counts), `WORKER.md` (lane rules for a brief).
-**Gate evidence.** ship-f5b39691 is from the Dec 22 app. Distort changed a UI test after that
-run. Always check eligibility with tools/ship-gate.sh. Sharp zoom was rebased, so recheck
-whether ship-242202f1 can go. Keep ship-4e840494 until tmp/dec21-reds is retired.
+**Gate evidence.** The save changes supersede the Dec 22 app. Run all pieces on the candidate.
+Check eligibility with tools/ship-gate.sh. The older remote zoom branch still points at
+242202f1's line. Keep ship-4e840494 until tmp/dec21-reds is retired.
 
 **On resuming:** start from main. `git fetch`, `git worktree list`, check usage and the orchestrator ledger, see that pm-watch and the sim reaper are alive, arm
 `tools/orchestrator/alert-wait.sh`. Read docs/TESTING.md before tests and docs/DEVICE.md before device work. Projects live under Files on
