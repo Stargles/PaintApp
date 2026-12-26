@@ -240,7 +240,12 @@ build and the pre-scheduler base, pictures compared).
   usable pairs to the pre-scheduler build. Keep the iPad Liquify A/B and Fill re-timing below. The Dec 11
   FirstFive and sweep ran on the iPad after the Dec 7 test-app launch workaround.
 - **Reorder/effect-off** remains paused on `tmp/dec7-reorder` (`3f44c62f`); HideScene timing is pending.
-  **F6** stays on `tmp/dec7-f6` (`a1d4e290`), pending rebase and iPad A/B; then **F7**.
+  **F6** on `tmp/dec7-f6` (`a1d4e290`) needs rebase and iPad A/B before **F7**.
+  Dec 26. Reconcile the shot previews with current project recovery, packed
+  drawing saves, cache policy, memory budget and the Hide comparison. Work in
+  tmp/dec26-f6 from current main, keeping the original branch untouched until
+  verified. Preserve the three-pair device comparison and the focused controls.
+  Keep unverified preview work off the install candidate.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),

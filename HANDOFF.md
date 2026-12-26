@@ -32,7 +32,8 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | 3D Move, tmp/dec19-a5 | 21 checks with 16 failures at 3cb6819a, including two blank pictures on Done. Fixes at 2c60265a. 3b8c7f8e records the next 374 tests and mutations. Recheck shared canvas files. |
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. 787c6b1a gives four unrun tests of the actual sketches in both directions, then check a general correction that preserves intentional gaps. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
-| Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |
+| Film shot previews, tmp/dec26-f6 | Bring forward the Dec 7 work on tmp/dec7-f6 from b7f4f5d8. Preserve the current save and recovery changes. No integration before new checks and original iPad comparison. |
+| Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
 usual skips), Playcheck 2/2, peak 1,096 MiB. Partial UI on 242202f1 was 230 of 664 with one
