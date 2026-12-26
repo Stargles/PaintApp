@@ -24,20 +24,17 @@ a preview writer before it publishes and replace or rename the project. The
 last preview must match the actual saved revision. Also check that a touch
 can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
 
-## Sharp window margin changes the rotated picture — Dec 26
+## A rotated sharp crop chooses a different neighboring texel twice — Dec 26
 
-a5df4fef, BakedWindowReaderLogicTests. The same drawing centered at
-(900.5,900.5), 0.83 scale and −0.2 rotation has 179 changed bytes when the
-ready area extends 16 pixels past the visible window. The other four padded
-transforms and five unpadded controls match. Identify the exact changed
-samples, protect moving-edge coverage and require identical pixels.
-5e49f553 extended this to 13 camera positions. The 179 bytes are 87 pixels
-on the diagonal paper boundary, all off by one. The extended area changes
-the CoreGraphics backdrop fill, even with a whole source. Its transparent
-comparison is exact. A separate 1.21× case at (600.25,500.75) rotated by
-+0.30 changes two blue-channel samples by 37 using an unpadded crop. This
-also happens with a transparent backdrop. Test the independent fixes against
-the whole image with no padding.
+On tmp/dec19-sharpzoom, 5e49f553 extended the identical-input comparison to
+13 camera positions with two margins. 587796e8 fixed the separate paper
+boundary. At (600.25,500.75), 1.21×, +0.30 rotation, a source starting at
+x=512 instead of 0 still changes blue by 37 at (65,114) and (40,242).
+Source x is 623.999980475 or 572.999981565. Y and alpha match. Both margin
+sizes and both clips show the same origin dependence. At +0.31 both origins
+already match, despite simple Float math predicting errors. Preserve the
+whole-image reference. No magic bias, wider tolerance, full picture buffer
+or per-pixel corrections. See ~/PaintWork/dec26-zoom.
 
 ## The first new picture after stepping at high zoom is softer — Dec 26
 

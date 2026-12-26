@@ -128,6 +128,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   The extended checks also proved a separate two-pixel sampling mismatch
   during a rotated 1.21× zoom, even with a transparent background. Restore
   nearest sampling and the original paper boundary separately.
+  587796e8 restored the paper edge. The source origin alone changes two
+  blue samples at 1.21×. Neither margin nor clipping caused the residual
+  ink discrepancy. The nearby pose disproves a simple rounding adjustment.
+  Keep the exact reference test and keep this unverified branch separate.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
