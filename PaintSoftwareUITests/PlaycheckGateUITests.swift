@@ -96,6 +96,7 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
         let canvas = app.otherElements["canvas.host"]
         let paper = paperRect(in: canvas)
+        setBlendMode(app, layerIndex: 2, to: "multiply")
         XCTAssertTrue(waitUntil(canvas, onHost(paper, 0.46, 0.40), isInk), "The two bands cross in black")
         openLayerPanel(app)
         let points = paperRow(canvas, paper, x: 0.45...0.48, y: 0.40)
