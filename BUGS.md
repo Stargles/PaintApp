@@ -32,7 +32,9 @@ is made. The other eight faults from the Dec 21 review are fixed.
 ## After a pinch out, onion skin strokes are cut at the old view's edge until the next redraw — Dec 22 (not fixed)
 Found by the sharp zoom work, which does not touch the onion skin's drawing. It has no coarser picture underneath, so after a
 pinch out its strokes stop at the edge of the earlier view until its own redraw lands. Seen on screen with the test's 2.5 s draw delay
-(`~/PaintWork/dec19-sharpzoom`, `zoom-edges-after-pinch-out`). **Not known:** how long it shows on the iPad without that delay.
+(`~/PaintWork/dec19-sharpzoom`, `zoom-edges-after-pinch-out`). Dec 26: also seen after advancing a frame and panning,
+even after the current drawing and paper reached the edge (`~/PaintWork/dec26-zoom/quickgreen2/evidence/first-pan-after-step.png`).
+**Not known:** how long it shows on the iPad without that delay.
 
 ## Hide's bake can walk the layers 2.4 times as often as it needs — Dec 21 (explained, not fixed)
 MEASURED: 269 layer walks against 73–110, limit 200, in `BakeStripWalkLogicTests.testHideScenesBakeLandsEveryFrame…`, on and
