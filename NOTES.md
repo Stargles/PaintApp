@@ -15,3 +15,11 @@ then main. Expected six layer and two live zoom tests on each. Share logs, xcres
 pictures immediately with root for zoom triage. See ec0e86f0:NOTES.md for zoom premises.
 Reverse only those overlays before removing clean detached trees. Delete own dd.
 Record gaps in BUGS, notify root before CanvasView edits, remove NOTES on integration.
+
+First-run evidence under ~/PaintWork/dec26-order/{installed,main}.xcresult: 8 each,
+four plain scenarios passed each. On both, raster under Multiply flashed blue during
+the lower row tap with the two arms intact. Not proof of the owner's exact stack.
+A vector stroke stayed blue awaiting the intentionally blocked bake. Both zoom tests
+stopped at their first scale check. 62230a1a uses a finite bake where the new ink
+previews ungraded and captures failure, 945ea592 updates zoom. main2 in progress.
+25bb888d adds the gate and the next commit is a candidate fix, neither built yet.
