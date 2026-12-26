@@ -21,9 +21,9 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 |---|---|
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
-| Layer selection, tmp/dec26-order | Raster tap under Multiply and white flash with HSV fixed on branch. Narrow 59/59 and wider 77 with one timing opt-in skip of 78. Check the extra vector case and original zoom before merging. |
+| Layer selection, tmp/dec26-order | Raster crossing and white flash fixed. Across the two targeted runs, 78 regular checks passed plus one optional timing skip. Extra vector case passed. Contains Playcheck protection. |
 | Sharp zoom, tmp/dec19-sharpzoom | All six review findings and the last 18 pt of grey reproduced. 286356fe passes 7/7 focused Debug including the outer two points. Mutations, A/B pictures and covering runs still needed. |
-| Live zoom after drawing, tmp/dec26-livezoom | 5e154de8 reproduced the delayed canvas on 6c54abd2 after four strokes. First correct sample 4 live, 1 baked. Evidence in ~/PaintWork/dec26-order/red2*. Installed repeat, root fix and Playcheck proof next. |
+| Live zoom after drawing, tmp/dec26-livezoom | Both versions missed distant ink until sample four, finished control correct in the first. 9a1f78df has unbuilt fix, gate check, and next steps. Share the reduction with sharp zoom when integrating. |
 | Hide's bake, tmp/dec23-hidebake | b7abddd6, Debug 286 passed before interruption. Mutations, UI and Release left. Bring over only commits after 5941619a on top of the finished zoom work. |
 | 3D Move, tmp/dec19-a5 | Already rebased. 3cb6819a has 21 checks ready for review-3d 1–11 and Done. Mutations and pictures left. Recheck CanvasView after zoom. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |

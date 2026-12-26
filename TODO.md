@@ -203,10 +203,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    The Dec 25 recording has no change of layer. On both e84295da and 6c54abd2, tapping a
    raster layer below Multiply while the frame was unbaked changed a black crossing to blue
    and back. Both lines remained visible outside the crossing. Four normal-blend cases
-   passed. A white flash with an HSV adjustment also reproduced. The candidate passed
-   the one-tap Playcheck and the wider 78 checks (77 passed, one opt-in timing skip).
-   Verify vector ink under an adjustment as well. Preserve the distinction between these
-   transient failures and a persistent reversal in the unknown original Test1 stack.
+   passed. A white flash with an HSV adjustment also reproduced. The correction passed
+   all 78 regular checks plus one optional timing skip. Vector under HSV also passed.
+   Verify these two symptoms on the new iPad build. The complete original Test1 stack
+   remains unknown. Do not assume every instance has been explained.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
@@ -683,8 +683,8 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Check both fresh ink and a distant mark, and compare with the same gesture on an already
   baked frame. The trace alone cannot say when the far pixels appeared. On main 6c54abd2
   with probe 5e154de8 both zoom levels kept all four new strokes but lost the distant line
-  until picture four. With a finished bake the first picture was right. See red2 in
-  ~/PaintWork/dec26-order. Compare with the installed source and correct the live path.
+  until picture four. With a finished bake the first picture was right. Installed e84295da
+  gave the same result. See ~/PaintWork/dec26-order. Correct the live path and verify it.
 
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory
