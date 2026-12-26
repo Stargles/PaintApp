@@ -103,8 +103,17 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   3/138 pictures and failed the logic check. Including the wrong host
   failed the logic test, though the screen did not catch the brief fault.
   A longer deliberate duplicate changed grey from 127 to 64. The gate
-  caught 76/137 wrong pictures. Keep these separate. Verify the restored
-  classes and keep the persistent report open.
+  caught 76/137 wrong pictures. Keep these separate.
+  **Still blocks installation.** The restored run on 5776d9d3 retained
+  blue, but one of 138 pictures lost the 50% grey bar on first selecting
+  the lower layer. Its pixel went white. Preserve the before, failure and
+  recovery. Trace the replacement image and the actual lower layer on
+  screen. If the replacement parts do not become visible together, hold
+  the complete previous drawing until the new one can be presented as
+  a whole. Do not use a fixed delay. Require a reproducible fault and a
+  targeted test, then repeat the same gate under load. Keep all previous
+  checks including instant input, Undo, correct opacity, both directions
+  and the new stroke visible. Keep the persistent report open.
   **Covering run, Dec 26.** On 5776d9d3 the six quick translucent strokes
   measured 0/6 ink at lift. The iPad-paced control passed. Inspect the
   failing gesture and actual brush settings before attributing it to the

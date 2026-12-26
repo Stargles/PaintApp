@@ -137,6 +137,13 @@ though the screen did not catch that brief duplicate. Keeping the duplicate
 visible longer turned grey 127 into 64 in 76 of 137 pictures and failed the
 screen check. See ~/PaintWork/dec26-tapstress/strong-shots and m1–m3 logs.
 
+**Unresolved second failure in the restored larger run.** 5776d9d3 retained
+the fresh blue, but the first lower tap briefly lost the selected grey bar
+in 1/138 samples. The reference grey went white at 820010547.721 between
+good pictures at .459 and .980. See ~/PaintWork/dec26-tapstress/final.log.
+Check the exact front used by the new layer, the outgoing complete group
+and when the replacement takes over. Incomplete handoff is a hypothesis.
+
 ## Timeline covers the 3D ring — Dec 26
 
 The two rows cover the lower arc at iPad 9 landscape. See
