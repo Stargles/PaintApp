@@ -104,11 +104,19 @@ pairing and visibility separately. Do not force the long turn from two drawings.
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 
 b91e8012, LayerOrderUITests/testLowerVectorTapWhileUpperStrokeIsStillUnbaked.
-One of 71 observed pictures loses the blue upper stroke both at the black
-crossings and over plain paper. The original tap report may have more than
-one cause. Isolate the pictured transition with a second run, identify the
-displayed front and stroke ownership, preserve the exact evidence and test
-the real tap. The 3D timeline ring clearance check is also red on this build.
+The first run (1/71) and isolated repeat (1/73) each lost the blue vector
+stroke once at the crossings and over plain paper after selecting Layer 3.
+The Layer 5 thumbnail still contains blue. The stroke returns before the
+bake. See ~/PaintWork/dec23-a5/layer-witness-b91e8012. Isolate the shown
+picture and stroke ownership in tmp/dec26-tapstress. This does not explain
+a persistent reversal on its own.
+
+## Timeline covers the 3D ring — Dec 26
+
+The two rows cover the lower arc at iPad 9 landscape. See
+~/PaintWork/dec23-a5/ring-red-b91e8012.png. Verify the one-row fit and
+all targets. Separately, a sideways orbit screenshot is blank while the
+angle passes. Test actual visibility and whether it recovers.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 

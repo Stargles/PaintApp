@@ -90,13 +90,15 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   3581a91c adds a five-vector test with a real crossing stroke, the lower
   tap while still unbaked and another tap after a bake. Run in the combined
   set and verify all samples show the correct crossing, ink and paper.
-  **Install blocker, Dec 26.** The first b91e8012 run captured one wrong
-  picture in 71. The upper blue stroke was gone at the crossings AND alone
-  over paper. Verify in isolation, identify the transition and check the
-  installed source if possible. Guard the upper stroke continuously across
-  the actual row tap and lift through the new front taking ownership.
-  Preserve the failing sample and require a cheap Playcheck control for
-  the confirmed variant. Resolve the exact cause before any product fix.
+  **Install blocker, Dec 26.** Two runs on b91e8012 lost the upper blue stroke
+  at the crossings AND alone over paper (1/71, isolated 1/73). Layer 3 is
+  visibly selected, the Layer 5 thumbnail retains the stroke, and the
+  canvas gets it back before the bake. Preserve the five screenshots in
+  ~/PaintWork/dec23-a5/layer-witness-b91e8012. On tmp/dec26-tapstress,
+  identify the drawing used at the transition and test the installed
+  source on a simulator if possible. Require uninterrupted upper ink
+  across the row tap, the bake, a cheap Playcheck check and a mutation.
+  Keep the original persistent reversal report open until proved.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -172,15 +174,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Confirm the stale read, memory and touch-reserve proofs still apply.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
-  3b8c7f8e records the original 21-case run. A5 is now f7229c3c on ea4e3752,
-  including the measured vector repairs and the five-layer stress test.
-  The complete rebased tree matches the expected merge of all 24 changes.
-  Run the 3D checks independently of the unresolved
-  sharp-zoom pixel differences. Repeat shared canvas checks if sharp zoom
-  joins the batch. Preserve the actual 3D red cases and their mutation groups.
-  Hide and Guide are now ready for the same verification pass. Put those
-  changes (66f1a304) underneath A5, retaining the shared layer-tap test, to
-  avoid separate initial builds. Reconcile the final source and test lists.
+  3b8c7f8e records the original 21-case run. b91e8012 now includes all 24
+  changes on Guide, Hide, vector repairs and the five-layer test. Focus
+  was 27/29. All seven Guide cases passed. 20 of 21 controls passed. The
+  timeline dock still covers the ring at 1080×810. The sideways orbit angle
+  passed with a blank figure in one picture. Verify the visible figure
+  independently before any fix, including when the canvas settles.
+  Correct ring clearance. Run the mutations for the controls and Guide,
+  and the combined checks. Repeat shared checks if sharp zoom joins later.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
