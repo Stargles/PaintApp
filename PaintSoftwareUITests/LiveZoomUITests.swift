@@ -31,17 +31,26 @@ final class LiveZoomUITests: PaintUITestCase {
         let far = CGPoint(x: 0.25, y: 0.46)
         let near = CGPoint(x: 0.64, y: 0.46)
         let marks = (0..<4).map { CGPoint(x: 0.64, y: 0.48 + Double($0) * 0.017) }
-        let centre = CGPoint(x: 0.64, y: 0.5).applying(fit)
-        func pinch(_ scale: CGFloat, span: CGFloat, shift: CGSize = .zero) throws {
+        // The timeline covers the bottom of canvas.host. Bring the right-side ink
+        // into the exposed band during the initial zoom, then start each inward
+        // pinch in that band too. Both fingers must land on the drawing.
+        let top = host.minY + host.height * toolbarBottom(app, hostFrame: host)
+        let bottom = host.minY + host.height * dockTop(app, hostFrame: host)
+        let anchor = CGPoint(x: 0.64, y: 0.5).applying(fit)
+        let centre = CGPoint(x: anchor.x, y: (top + bottom) / 2)
+        func pinch(_ scale: CGFloat, span: CGFloat, from origin: CGPoint, shift: CGSize = .zero) throws {
             func ends(_ half: CGFloat, _ delta: CGSize) -> (CGPoint, CGPoint) {
-                let x = centre.x + delta.width, y = centre.y + delta.height
+                let x = origin.x + delta.width, y = origin.y + delta.height
                 return (CGPoint(x: x, y: y - half), CGPoint(x: x, y: y + half))
             }
             // CanvasTouchCore starts measuring scale after the fingers have moved
             // through zoomSlop in total. Start half that distance earlier per finger,
             // keeping the endpoints and the recorded effective zoom unchanged.
             let start = span + (scale < 1 ? 1 : -1) * CanvasTouchCore.zoomSlop / 2
-            try twoFingerGesture(from: ends(start, .zero), to: ends(span * scale, shift),
+            let first = ends(start, .zero), last = ends(span * scale, shift)
+            XCTAssertTrue([first.0, first.1, last.0, last.1].allSatisfy { top < $0.y && $0.y < bottom },
+                          "Pinch crosses chrome outside \(top)...\(bottom)")
+            try twoFingerGesture(from: first, to: last,
                                  stagger: 0, duration: 0.24)
         }
         func pixels(_ shot: XCUIScreenshot) throws -> ScreenshotPixels {
@@ -52,12 +61,15 @@ final class LiveZoomUITests: PaintUITestCase {
                                         dy: (point.y - host.minY) / host.height), isBlue)
         }
         XCTAssertTrue(blueLineAppears(at: far.applying(fit)), "Blue line missing before zoom")
-        try pinch(5.56, span: 31)
+        try pinch(5.56, span: 31, from: anchor, shift: CGSize(width: 0, height: centre.y - anchor.y))
         let close = try projection()
         XCTAssertEqual(close.a / fit.a, 5.56, accuracy: 0.3)
         XCTAssertFalse(host.contains(far.applying(close)), "Landmark must leave the viewport")
         XCTAssertTrue(blueLineAppears(at: near.applying(close)), "Close-up misses the blue line")
         let closeUp = XCUIScreen.main.screenshot()
+        let setup = XCTAttachment(screenshot: closeUp)
+        setup.name = "zoom-before-drawing"
+        add(setup)
         let before = try pixels(closeUp)
         print("LIVEZOOM host=\(host) fit=\(fit) close=\(close) marks=\(marks.map { $0.applying(close) })")
         XCTAssertTrue(marks.allSatisfy { isWhitish(before.pixel(at: $0.applying(close))) },
@@ -83,13 +95,13 @@ final class LiveZoomUITests: PaintUITestCase {
                 return XCTFail("Close-up shows \(redCount(shot, close)) red marks. \(canvas.label.prefix(240))")
             }
         }
-        try pinch(0.78, span: 165)
-        try pinch(0.235, span: 180, shift: CGSize(width: -54, height: -24))
+        try pinch(0.78, span: 165, from: centre)
+        try pinch(0.235, span: 180, from: centre, shift: CGSize(width: -54, height: -24))
         let release = XCUIScreen.main.screenshot()
         let whole = try projection()
         let state = sandwichState(app)
         let bar = bakeBarValue(app)
-        try pinch(0.69, span: 155, shift: CGSize(width: -36, height: 15))
+        try pinch(0.69, span: 155, from: centre, shift: CGSize(width: -36, height: 15))
         let belowFit = XCUIScreen.main.screenshot()
         let small = try projection()
         print("LIVEZOOM whole=\(whole) small=\(small) state=\(state) bar=\(bar)")
