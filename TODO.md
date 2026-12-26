@@ -89,9 +89,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   ~/PaintWork/dec23-a5/layer-witness-b91e8012. The same test on installed
   source e84295da (8bc3e8ad, only a UI test added) reproduced this on the
   simulator in 1/74 pictures. See ~/PaintWork/dec26-tapstress/installed.log.
-  This transient case predates the new work. On tmp/dec26-tapstress
-  (5cacde3e on 683aad05) trace which picture replaces the last stroke.
-  Verify every crossing, isolated ink and paper
+  This transient case predates the new work. On 5cacde3e it also occurred
+  on the return tap (1/73). The rule for a changed layer group selected
+  the older picture. Check that this rule is actually responsible. The
+  first 2048² Playcheck missed the fault. Stage both gestures and verify
+  every crossing, isolated ink and paper
   during and after taps both before and after the bake. Require the logic,
   gesture and cheap Playcheck checks to fail without the fix. The original
   persistent report is separate and remains open.
@@ -153,11 +155,15 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   isolated proof outside the install candidate. The macOS probe at
   ~/PaintWork/dec26-samplephase matched all 16 simulator controls. Separate
   X/Y strips failed in 20/44 comparisons on five poses. Do not use them.
-  The direct provider read bounded data on the first examples and matched
-  the original two positions. It missed three samples at rotation 0.3001
-  on its ninth case (direct-result.txt). Reject this version. Classify
-  the discrepancy and make only a focused, bounded follow-up if justified.
-  Include hard cases at the image boundary and interior, demand and memory.
+  A direct provider matched eight cases but missed three samples at
+  rotation 0.3001. Giving it every requested pixel produced exactly the
+  same result as holding only 512² pixels. 28/48 comparisons still differed
+  from the original. Reads spanned whole rows. Reject it. See
+  ~/PaintWork/dec26-samplephase/classify-result.txt. Investigate a common
+  sampling origin without a full-width read or a change in appearance.
+  Require exact sampling on every original control and a small independent
+  check of subpixel motion, edges, sparse backing, distant ink and alpha.
+  No product change unless this can be demonstrated with bounded costs.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and

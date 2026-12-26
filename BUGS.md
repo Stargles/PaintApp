@@ -67,8 +67,11 @@ or per-pixel corrections. See ~/PaintWork/dec26-zoom.
 The separate macOS proof in ~/PaintWork/dec26-samplephase reproduces all
 16 controls. Independent strips failed 20/44 comparisons. A direct provider
 preserving the full logical dimensions passed eight cases but missed three
-samples on 0.3001 with no margin. See direct-result.txt. Determine whether
-the mismatch comes from unavailable source data or a change in sampling.
+samples on 0.3001 with no margin. In classify-result.txt the limited and
+complete data providers always agreed, but 28/48 cases differed from the
+original. The discrepancies include interior pixels. The problem persists
+with all source bytes available and identical margins. Row reads also
+grew with source width, up to 3,709,440 bytes in this small experiment.
 
 ## The first new picture after stepping at high zoom is softer — Dec 26
 
@@ -116,8 +119,10 @@ bake. See ~/PaintWork/dec23-a5/layer-witness-b91e8012. The installed
 source e84295da also failed on the simulator on 8bc3e8ad (test only),
 1/74 pictures missing the same blue. Correct again before the bake.
 See ~/PaintWork/dec26-tapstress/installed.log and installed-shots.
-Identify which picture the screen showed during selection on current
-code. This does not establish a persistent reversal.
+On 5cacde3e it happened again on the return tap (1/73) and a logic check
+failed on the regrouping rule. The first 2048² control missed the fault.
+Identify the transition and expose it reliably on both gestures. A
+persistent reversal at rest remains unverified.
 
 ## Timeline covers the 3D ring — Dec 26
 
