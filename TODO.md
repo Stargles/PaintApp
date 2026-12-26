@@ -95,10 +95,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   visibly selected, the Layer 5 thumbnail retains the stroke, and the
   canvas gets it back before the bake. Preserve the five screenshots in
   ~/PaintWork/dec23-a5/layer-witness-b91e8012. On tmp/dec26-tapstress,
-  identify the drawing used at the transition and test the installed
-  source on a simulator if possible. Require uninterrupted upper ink
-  across the row tap, the bake, a cheap Playcheck check and a mutation.
-  Keep the original persistent reversal report open until proved.
+  check if the old full image replaces the just-painted stroke when
+  switching layer groups. Test-only 6353c363 has the timed evidence, a
+  logic check and a reduced Playcheck control. Use tmp/dec26-installedtap
+  (8bc3e8ad, e84295da with only the test) for the old simulator comparison.
+  Require uninterrupted upper ink across the row tap, the bake, a cheap
+  Playcheck check and a mutation. Keep the original persistent reversal
+  report open until proved.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -177,11 +180,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   3b8c7f8e records the original 21-case run. b91e8012 now includes all 24
   changes on Guide, Hide, vector repairs and the five-layer test. Focus
   was 27/29. All seven Guide cases passed. 20 of 21 controls passed. The
-  timeline dock still covers the ring at 1080×810. The sideways orbit angle
-  passed with a blank figure in one picture. Verify the visible figure
-  independently before any fix, including when the canvas settles.
-  Correct ring clearance. Run the mutations for the controls and Guide,
-  and the combined checks. Repeat shared checks if sharp zoom joins later.
+  timeline dock covered the ring at 1080×810. 0410a846 fits a single row.
+  The sideways picture had been taken early. e7ce73d1 now checks both
+  the initial figure and actual changed ink. Both tests passed, 45/45
+  additional controls. Prove the controls and Guide with deliberate faults,
+  restore the build and run the combined checks. Repeat shared checks if
+  sharp zoom joins later.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
@@ -964,6 +968,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Prove the active route and the actual layer overlap, new stroke, zoom and
   Undo. Preserve the normal iPad 9 check. No fake resource limits, device
   constants in product logic or bypass of the public size cap.
+  a783ab0b on tmp/dec26-scratch adds this UI test without changing the
+  app. Predicted iPhone SE 3 viewport qualifies and iPad 9 provides the
+  ordinary comparison. Verify both on the sparse branch using one build.
+  See ~/PaintWork/dec26-smallview/REPORT.md and 1fdf4660:NOTES.md.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes

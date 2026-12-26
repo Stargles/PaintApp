@@ -114,9 +114,10 @@ a persistent reversal on its own.
 ## Timeline covers the 3D ring — Dec 26
 
 The two rows cover the lower arc at iPad 9 landscape. See
-~/PaintWork/dec23-a5/ring-red-b91e8012.png. Verify the one-row fit and
-all targets. Separately, a sideways orbit screenshot is blank while the
-angle passes. Test actual visibility and whether it recovers.
+~/PaintWork/dec23-a5/ring-red-b91e8012.png. On 0410a846 the single row
+clears the ring by about 14 pt. The blank sideways picture was taken
+early. e7ce73d1 waits for and verifies changed visible ink. Both passed.
+Mutation and combined checks remain before integration.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
