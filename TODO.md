@@ -997,7 +997,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   If safe, compare small distant windows and a touched seam to independent
   local references, report live, peak, held and display costs, lift and
   release. Stop before an unsafe allocation. Keep this an engine check.
-  The public limit stays unchanged.
+  520acbf4 on tmp/dec26-scratch adds the guarded 16,383² test under
+  a 40 MiB aggregate and 1 MiB per source request. Three small reference
+  windows cover the ends and the middle. Follow e1760b9b:NOTES.md in
+  order. No run yet. The public limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
