@@ -113,6 +113,17 @@ on two others. At 50% the two short-turn corners are 14–24 px from visible ink
 against ≤1 px at the endpoints. Confirm the visible failure in the app and check
 pairing and visibility separately. Do not force the long turn from two drawings.
 
+## Stroke and Undo tests stalled during a single simulator run — Dec 26
+
+On 5776d9d3 in ~/PaintWork/dec26-tapstress/final.xcresult, two
+StrokeUndoSceneUITests failed. testAStrokeErasedBeforeItsPictureLandsKeepsItsUncutInkOnScreen
+timed out obtaining a screenshot at 1188.544 s. testAStrokeUndoneAndRedoneShowsTheRightPictureAtOnce
+missed its frame-1 bake premise and took 1913.160 s. The host reported
+prolonged memory pressure with only one simulator and xcodebuild. It is
+unknown whether those failures involve the app, host or test infrastructure.
+Retain the logs. Inspect each in isolation and compare on the original
+code as needed before changing any behavior or threshold.
+
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 
 b91e8012, LayerOrderUITests/testLowerVectorTapWhileUpperStrokeIsStillUnbaked.

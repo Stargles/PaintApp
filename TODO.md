@@ -120,6 +120,17 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   known slider problem. Preserve the size and the test's pixel demands
   on both paths. Isolate on unchanged code and compare where needed. A
   successful retry alone does not establish the cause.
+  **Stroke and Undo, Dec 26.** Two additional tests stalled during the
+  same 237-test run. Capture the screenshot timeout and the frame-1
+  pre-bake failure separately. Inspect the retained results. When pressure
+  is normal isolate each on unchanged code. Require a control comparison
+  before blaming either the app or the machine. Avoid a larger timeout.
+  **Long waits on the Mac.** The single simulator encountered prolonged
+  memory pressure and around 52 min in the two stalled tests. The active
+  session resumed after 53 min on a requested 302 s check. Use the native
+  log and elapsed times as evidence. Check actual lane progress, capacity
+  and the meter after long gaps. No second lane. Keep the next verification
+  groups small until throughput recovers.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a

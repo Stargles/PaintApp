@@ -8,16 +8,17 @@ the special reset Kevin reports for Dec 26 around 7 pm Eastern, separate from th
 Kevin reaffirmed cleanup after each job and one build or test at a time. Starting free space
 78 GiB. See TODO for the cleanup scope.
 
-**Current checkpoint, 20:48 UTC.** The single active group has 237 tests. Read
-tmp/dec26-tapstress:NOTES.md and ~/PaintWork/dec26-tapstress/final.log. The app
-and tests are 5776d9d3, production fix 88e2e4f9. Two reds so far. First, verify
-why the selected lower layer goes white for one picture while the new upper stroke
-stays on screen. Second, the six quick translucent strokes measured 0/6 at lift.
-Require both resolved before integration. Do not duplicate an active run. Mac
-memory was under pressure on the single simulator. Check capacity and usage.
-Next independent lane priority is the guarded 16K brush work in e1760b9b. Then
-the two plain 3D guards and the Hide cost checks. Allow a continuous test window
-for the longer batch below.
+**Current checkpoint, 21:42 UTC.** 97% used. No new long runs.
+A single simulator had prolonged memory pressure. The 237-test group on
+tmp/dec26-tapstress has four failures. See NOTES.md and ~/PaintWork/dec26-tapstress/
+final.log and final.xcresult. The app and tests are 5776d9d3, production fix
+88e2e4f9. Keep the candidate out of main. First, verify why the selected lower
+layer goes white for one picture while the fresh upper stroke stays visible.
+Then isolate the six missing translucent strokes and two stalled StrokeUndoScene
+tests. After the pressure clears and usage permits, the next independent lane
+priority is the guarded 16K brush work in e1760b9b. Then the two plain 3D
+checks and Hide cost comparisons. Allow a continuous window for the longer
+batch below.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
