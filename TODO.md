@@ -923,6 +923,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   opacity, overlap, retained ink and cancellation. Verify Undo and visible
   crossings in the ordinary editor. Reuse the same brush walk. No whole-
   board scratch, visibility-dependent geometry or public 16K selection.
+  Probe on dcfdb183. bc7134cb guards ordinary memory, diagonal peak below
+  one 2048² surface and held under 4 MiB. For sparse diagonal coverage,
+  compare actual window growth to touched cells. Promote only when cheaper,
+  keep one ordered group through lift and cover every boundary. Dense
+  scribbles and pressure still need their own bounds before public 16K.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes

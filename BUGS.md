@@ -24,6 +24,15 @@ a preview writer before it publishes and replace or rename the project. The
 last preview must match the actual saved revision. Also check that a touch
 can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
 
+## A live vector tile edge differs from the whole drawing — Dec 26
+
+All three bands at 2048² on tmp/dec26-liveboard compared against whole
+references. Four green bytes were 51 vs 52 at x=128/256, at the start
+of a tile. Adding two overlapping native pixels around the tile made the
+three horizontal comparisons exact. Verify vertical, corner and partial
+tile cases and that the stored frame uses the same coverage. Keep the
+unmodified full drawing as the reference.
+
 ## Live vector preview spans the whole board on one diagonal — Dec 26
 
 The 2048² brush probe on tmp/dec26-liveboard shows a short mark retains
