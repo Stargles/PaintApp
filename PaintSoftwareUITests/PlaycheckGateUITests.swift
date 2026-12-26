@@ -96,8 +96,6 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
         let canvas = app.otherElements["canvas.host"]
         let paper = paperRect(in: canvas)
-        // An edit after launch brings the live picture up before the first bake.
-        drawLine(on: canvas, from: onHost(paper, 0.2, 0.2), to: onHost(paper, 0.3, 0.2))
         XCTAssertTrue(waitUntil(canvas, onHost(paper, 0.46, 0.40), isInk), "The two bands cross in black")
         openLayerPanel(app)
         let points = paperRow(canvas, paper, x: 0.45...0.48, y: 0.40)

@@ -452,7 +452,6 @@ enum UITestSeeds {
         let w = size.width, h = size.height
         band(.blue, CGRect(x: w / 4, y: h * 3 / 8, width: w / 2, height: h / 16))
         band(.red, CGRect(x: w * 7 / 16, y: h / 4, width: w / 16, height: h / 2))
-        manager.setLayerBlendMode(layerIndex: manager.currentLayerIndex, to: .multiply)
     }
 
     /// **A picture primed for the pen, the way Add → Insert Photo leaves it** — `-uiTestPrimeImage`, for
