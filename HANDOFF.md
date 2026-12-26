@@ -8,6 +8,15 @@ the special reset Kevin reports for Dec 26 around 7 pm Eastern, separate from th
 Kevin reaffirmed cleanup after each job and one build or test at a time. Starting free space
 78 GiB. See TODO for the cleanup scope.
 
+**Current checkpoint, 20:42 UTC.** One serial 237-test group on tmp/dec26-tapstress
+(89b20681, app/test 5776d9d3, production fix 88e2e4f9). See ~/PaintWork/dec26-tapstress/
+final.log and final.xcresult. One red so far, the six translucent strokes. Keep it
+separate from the proven layer bug. Check pressure and actual results before resuming.
+Do not duplicate a run in progress. Use the five-layer changes only after the
+covering failures are explained. Next independent lane priority is the guarded 16K
+brush work in e1760b9b. Then the two plain 3D guards and the Hide cost checks.
+The longer batch below needs a continuous test window.
+
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
 The long zoom-out follows four strokes on Test1's frame 3. Only one layer was visible, so this
