@@ -37,6 +37,12 @@ final class LayerOrderUITests: PaintUITestCase {
             addValueLayerFromAddMenu(app)
             closeLayerRail(app)
             pickLayerBlendMode(app, layerIndex: upper + 1, "hsvshift")
+            // Dismiss the floating controls covering the probes by returning to the upper
+            // drawing. Make an edit clear of both crossings so the tap starts on a dirty frame.
+            openLayerPanel(app)
+            app.staticTexts["layerPanel.row.\(upper)"].tap()
+            closeLayerRail(app)
+            drawLine(on: canvas, from: onHost(paper, 0.22, 0.22), to: onHost(paper, 0.30, 0.22))
         }
         if multiply { setBlendMode(app, layerIndex: upper, to: "multiply") }
 
@@ -65,7 +71,7 @@ final class LayerOrderUITests: PaintUITestCase {
         }
 
         openLayerPanel(app)
-        XCTAssertTrue(app.images["layerPanel.row.\(adjustment ? upper + 1 : upper).current"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.images["layerPanel.row.\(upper).current"].waitForExistence(timeout: 5))
         check(readScreenNow(points), "Upper selected")
         select(lower, "Tap lower")
         XCTAssertEqual(readField(app, "baked:"), baked ? "1" : "0", "Frame before drawing")
