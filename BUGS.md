@@ -579,6 +579,11 @@ holds the hole, not the host — a design question before any fix.
 `layQuickTranslucentStrokes`' slider set landed short (ink 0 of 6, once, load ~15). A precise set broke
 `InkContinuityUITests`' AtTheIPadsPace, which depends on the old size. Test-setup flake; fix both together.
 
+Dec 26. The sibling testQuickTranslucentStrokesOnTheOwnersSceneStayOnScreen
+failed on 5776d9d3 with ink:0,0 and 0/6 strokes seen at lift. The iPad-paced
+control passed. Check the brush size and actual ink in this run before
+assuming the same cause. See ~/PaintWork/dec26-tapstress/final.xcresult.
+
 ## Playcheck's "4 undos" peak reached 1,184 MiB once, with the budget overdrawn by a touch — December3
 `79776dc8` run pc11: 1,183.7 MiB (gate 1,165) at load 330; the budget held 1,096 of 888 MiB. A touch's answer is granted
 over budget when nothing evictable is left: the manager does not yet spill a held picture (SCHEDULER_DESIGN §10).

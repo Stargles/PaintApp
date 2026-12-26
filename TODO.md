@@ -103,8 +103,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   3/138 pictures and failed the logic check. Including the wrong host
   failed the logic test, though the screen did not catch the brief fault.
   A longer deliberate duplicate changed grey from 127 to 64. The gate
-  caught 76/137 wrong pictures. Keep these separate,
-  restore and run the covering classes. Keep the persistent report open.
+  caught 76/137 wrong pictures. Keep these separate. Verify the restored
+  classes and keep the persistent report open.
+  **Covering run, Dec 26.** On 5776d9d3 the six quick translucent strokes
+  measured 0/6 ink at lift. The iPad-paced control passed. Inspect the
+  failing gesture and actual brush settings before attributing it to the
+  known slider problem. Preserve the size and the test's pixel demands
+  on both paths. Isolate on unchanged code and compare where needed. A
+  successful retry alone does not establish the cause.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
