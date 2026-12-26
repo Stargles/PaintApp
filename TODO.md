@@ -116,6 +116,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   reading whole neighbors. Prefer reusing existing demand as soon as a step
   is known. Measure any additional idle reads and cancellation. Keep the
   correct, timely lower-detail picture on a miss. See release-pairs.
+  The lower-detail picture and sharp tile read compete for the same memory
+  and file lock. Starting both at the same time can starve the first view.
+  Do not add a parallel request on a cold frame without proving it protects
+  the first answer. d06d35ab on tmp/dec26-stepintent prepares a delayed
+  sharp-read control for an already available preview. See its NOTES.
   a5df4fef proved a separate exact-pixel discrepancy on a rotated, reduced
   view. Padding by 16 changed 179 bytes on one of five transforms. Preserve
   exact equality and the motion margin. Classify and correct the cause, then
