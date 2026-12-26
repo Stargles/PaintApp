@@ -54,7 +54,10 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
   peaks. Preserve the comparison pictures in ~/PaintWork/dec26-zoom. The next paired
   baseline on 2b29eb43 timed out preparing the three frames of the 5000² scene before
   any gesture. Isolate and repeat the original scene without relaxing the requirement.
-  Verify whether the live zoom change caused it before accepting the benchmark.
+  Repeated once. Both runs left only frame 1 unfinished at the deadline. The bake
+  bar lists unprepared frame indices and '0' means frame 1. Both other frames were
+  ready. The retry also hit a seven-minute Mac memory warning. Measure where the
+  work went and whether live zoom changed the cost before accepting the comparison.
   Correct the test's misleading failure text, which names six unrelated frames instead
   of reporting the actual scene's bake state. Do not change the readiness requirement.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
@@ -737,6 +740,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Real vector input and exact filtered corners passed. This is
   the cache and compositor stage. Integrate with the real display, then verify
   the result and the budget through a gesture. Keep off the candidate until then.
+  Start with a real vector still from the normal bake queue. Carry the actual view
+  size to the queue, choose a level that suits it and read only the visible area
+  for pinch and pan. Avoid full frame admission for the supported large stills.
+  Verify cancellation, edits, a view size change, correct frame reuse and fallback
+  before extending this to more layer types. Keep the public size limit until V9.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps

@@ -10,10 +10,12 @@ comments still cite.
 `~/PaintWork/dec26-zoom/base2/run.log`, 2b29eb43, 5000² with 6,900 strokes. Did not
 finish all three bakes in 300 seconds. The helper reports six from another fixture.
 Use the actual scene's count or a count-independent message in this shared helper.
-Peak held 938 MiB, one refused request, 17 evictions.
-Both earlier builds completed this setup. Check whether the new comparison or main
-changed readiness, and separate machine load from a real bake stall. No measured
-zoom result from the interrupted run.
+Peak held 938 MiB, one refused request, 17 evictions. An identical retry had no
+refusal and 19 evictions. Both reached two of three baked. The bar reads '0', the
+unbaked index of the first frame. Mac memory pressure lasted seven minutes during
+the retry. Earlier reference builds finished in 283–290 seconds. Investigate the
+third completion and the cost of setup independently of the paired zoom gestures.
+No measured zoom result from either interrupted run.
 
 ## A top edge of the sketched cube floats free during a turn — Dec 26
 
