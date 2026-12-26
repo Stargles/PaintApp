@@ -84,6 +84,78 @@ final class BakedFrameWindowLogicTests: XCTestCase {
 
     // MARK: - Fixtures
 
+    func testLiveEdgesReuseOnlyChangesStillInsideTheSharpWindow() throws {
+        let size = CGSize(width: 96, height: 64)
+        let picture = try XCTUnwrap(LayerPicture.draw(size: size) { _ in true })
+        let first = picture.image
+        let original = try XCTUnwrap(ImagePictureSource(whileCurrent: first))
+        let left = try XCTUnwrap(BakedFrameWindow(hostSize: CGSize(width: 64, height: 64),
+                                                  screenScale: 1, hostToCanvas: .identity))
+        let right = try XCTUnwrap(BakedFrameWindow(hostSize: CGSize(width: 64, height: 64),
+                                                   screenScale: 1, hostToCanvas: CGAffineTransform(translationX: 32, y: 0)))
+        let budget = MemoryBudget(totalBytes: 512 * 1024)
+        typealias Cover = BakedFrameWindow.EdgeCover
+        func cover(_ window: BakedFrameWindow, after previous: Cover?) throws -> Cover {
+            let image = picture.image
+            let source = try XCTUnwrap(ImagePictureSource(whileCurrent: image))
+            return try XCTUnwrap(Cover.make(for: image, source: source, canvasSize: size,
+                                            window: window, previous: previous, budget: budget))
+        }
+        func paint(_ x: Int) throws {
+            let patch = try XCTUnwrap(PixelPatch(rect: PixelRect(x: x, y: 12, width: 8, height: 8), scale: 1))
+            XCTAssertTrue(patch.draw { cg in
+                cg.setFillColor(UIColor.red.cgColor)
+                cg.fill(patch.canvasRect)
+                return true
+            })
+            XCTAssertTrue(picture.exclusively(timeout: 1) {
+                picture.write(patch)
+                _ = picture.revise()
+            })
+        }
+        let empty = try cover(left, after: nil)
+        try paint(8)
+        let one = try cover(left, after: empty)
+        try paint(48)
+        let both = try cover(left, after: one)
+        XCTAssertTrue(both.bitmap === empty.bitmap, "two covered edits need no new reduction")
+        XCTAssertNil(Cover.make(for: first, source: original, canvasSize: size, window: left, previous: empty),
+                     "an obsolete draw must not retrieve its old preview")
+        let revealed = try cover(right, after: both)
+        let full = try XCTUnwrap(BakedFrameWindow(hostSize: size, screenScale: 1, hostToCanvas: .identity))
+        let pixels = try XCTUnwrap(Self.draw(full, image: revealed.bitmap, canvasSize: size, backdrop: nil))
+        XCTAssertTrue(pixels.pixel(x: 12, y: 15)?.isRed == true, "the earlier repair became visible")
+        XCTAssertEqual(pixels.pixel(x: 24, y: 15)?.alpha, 0, "clear pixels must stay clear")
+        try paint(16)
+        try paint(48)
+        let skipped = try cover(right, after: revealed)
+        XCTAssertFalse(skipped.bitmap === revealed.bitmap, "a skipped revision could contain a distant edit")
+    }
+
+    func testLiveCoverIsBoundedOptionalAndOnlyOutsideTheTurnedWindow() throws {
+        let size = CGSize(width: 1024, height: 1024)
+        let image = UIImage(cgImage: try XCTUnwrap(Self.canvasImage(size: size, red: .zero)))
+        let source = try XCTUnwrap(ImagePictureSource(whileCurrent: image))
+        let budget = MemoryBudget(totalBytes: 1 << 20)
+        let full = try XCTUnwrap(BakedFrameWindow(hostSize: size, screenScale: 1, hostToCanvas: .identity))
+        let turn = CGAffineTransform(translationX: 512, y: 0).rotated(by: .pi / 4)
+        let partial = try XCTUnwrap(BakedFrameWindow(hostSize: CGSize(width: 724, height: 724),
+                                                     screenScale: 1, hostToCanvas: turn))
+        func make(_ window: BakedFrameWindow) -> BakedFrameWindow.EdgeCover? {
+            .make(for: image, source: source, canvasSize: size, window: window, previous: nil, budget: budget)
+        }
+        XCTAssertNil(make(full), "an entire sharp canvas needs no preview")
+        var held = make(partial)
+        XCTAssertEqual(held?.bitmap.width, 512)
+        XCTAssertEqual(budget.heldBytes, 1 << 20)
+        XCTAssertNil(make(partial), "never displace another drawing for a preview")
+        held = nil
+        XCTAssertEqual(budget.heldBytes, 0, "release the grant with the preview")
+        let path = partial.uncoveredPath(canvasSize: size, bitmapSize: CGSize(width: 512, height: 512))
+        XCTAssertTrue(path.contains(CGPoint(x: 480, y: 30), using: .evenOdd), "newly uncovered corner")
+        XCTAssertFalse(path.contains(CGPoint(x: 256, y: 256), using: .evenOdd), "never double translucent ink")
+    }
+
     private static func canvasImage(size: CGSize, red: CGRect) -> CGImage? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

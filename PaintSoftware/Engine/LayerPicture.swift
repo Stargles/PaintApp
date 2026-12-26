@@ -66,6 +66,16 @@ nonisolated final class LayerPicture: @unchecked Sendable {
     private var readers = 0
     private var writing = false
     private var revisionValue = 0
+    private var written = CGRect.null
+    private var lastRepair = CGRect.null
+
+    /// The preceding accepted repair in canvas space, under the same read fence as
+    /// the pixels. Only consecutive revisions prove which pixels stayed the same.
+    func damage(since previous: Int) -> CGRect {
+        if previous == revisionValue { return .null }
+        return previous + 1 == revisionValue ? lastRepair : .infinite
+    }
+
     private weak var wrapper: UIImage?
     private var wrapperRevision = -1
 
@@ -195,6 +205,7 @@ nonisolated final class LayerPicture: @unchecked Sendable {
         access.unlock()
         body()
         access.lock()
+        written = .null // A rolled-back patch never belongs to the next accepted repair.
         writing = false
         access.broadcast()
         access.unlock()
@@ -236,6 +247,7 @@ nonisolated final class LayerPicture: @unchecked Sendable {
     /// **Copies `patch` in** at its rectangle. Called inside `exclusively`; the readers see it once the
     /// writer is out, and a new wrapper once it says so (`revise()`).
     func write(_ patch: PixelPatch) {
+        written = written.union(patch.canvasRect)
         let rect = patch.rect
         precondition(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height)
         for row in 0..<rect.height {
@@ -249,6 +261,8 @@ nonisolated final class LayerPicture: @unchecked Sendable {
     func revise() -> UIImage {
         access.lock()
         defer { access.unlock() }
+        lastRepair = written
+        written = .null
         revisionValue += 1
         return mintLocked()
     }

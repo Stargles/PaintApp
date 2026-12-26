@@ -9,7 +9,7 @@ final class LayerHostView: CanvasPlaneView {
     /// (see `Cel.bakedImage`), or the transient "hole" preview while that cel's content is lifted
     /// into a floating piece. The **bottom** of the three, below `strokeView`'s live strokes and
     /// below the fill's preview.
-    let bakedImageView = CanvasPictureView()
+    let bakedImageView = CanvasPictureView(coversEdges: true)
     private(set) var displayedBakedSource: RasterSource?
     let strokeView = StrokeCanvasView()
 

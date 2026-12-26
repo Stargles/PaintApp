@@ -1888,7 +1888,7 @@ struct CanvasView: UIViewRepresentable {
         /// 2026-11-28). Drawn as the hosts' and the bake's pictures are (`CanvasPictureView`), the
         /// server holds two window-sized surfaces per half whatever the canvas size.
         static func makeHalfView() -> CanvasPictureView {
-            let view = CanvasPictureView()
+            let view = CanvasPictureView(coversEdges: true)
             view.translatesAutoresizingMaskIntoConstraints = false
             return view
         }
@@ -3241,7 +3241,7 @@ struct CanvasView: UIViewRepresentable {
             }
             let work = DispatchWorkItem { [weak self] in
                 Coordinator.bakedFrameQueue.async {
-                    let reduced = Coordinator.reduced(image, toLongestSide: Coordinator.underPictureSide)
+                    let reduced = BakedFrameWindow.reduced(image, toLongestSide: Coordinator.underPictureSide)
                     DispatchQueue.main.async { self?.landUnderPicture(reduced, for: key) }
                 }
             }
@@ -3313,21 +3313,6 @@ struct CanvasView: UIViewRepresentable {
                     if waiting == 0 { landed?() }
                 }
             }
-        }
-
-        /// `image` drawn into a context whose longest side is `side` pixels (never larger than the
-        /// image), the aspect kept. Off the main thread.
-        nonisolated private static func reduced(_ image: CGImage, toLongestSide side: Int) -> CGImage? {
-            let longest = max(image.width, image.height)
-            let scale = min(1, CGFloat(side) / CGFloat(longest))
-            let width = max(1, Int((CGFloat(image.width) * scale).rounded()))
-            let height = max(1, Int((CGFloat(image.height) * scale).rounded()))
-            let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-            guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return nil }
-            cg.interpolationQuality = .high
-            cg.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return cg.makeImage()
         }
 
         // MARK: The baked frame on screen

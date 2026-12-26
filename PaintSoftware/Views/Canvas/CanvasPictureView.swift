@@ -51,7 +51,12 @@ final class CanvasPictureView: UIView {
     private static let drawQueue = DispatchQueue(label: "com.paintapp.CanvasPictureView.draw",
                                                  qos: .userInitiated, attributes: .concurrent)
 
-    init() {
+    private let coversEdges: Bool
+    private var edgeCover: BakedFrameWindow.EdgeCover?
+    private var edgeLayer: CALayer?
+
+    init(coversEdges: Bool = false) {
+        self.coversEdges = coversEdges
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         surface.layer.magnificationFilter = .linear
@@ -72,6 +77,7 @@ final class CanvasPictureView: UIView {
         self.clip = image == nil ? nil : clip
         guard image != nil else {
             surface.takeDown()
+            showEdges(nil, in: nil)
             isShowingImage = true
             let waiting = landings
             landings = []
@@ -116,17 +122,55 @@ final class CanvasPictureView: UIView {
         let canvasSize = bounds.size
         let smooth = smoothWhenMagnified, clip = clip
         let owed = landings.count
+        let needsEdges = coversEdges && clip == nil
+        // The existing surface queue owns this value until its successful swap.
+        // A cancelled draw cannot change the front window or its edge coverage.
+        var edges = edgeCover
         return WindowSurfaceView.Frame(window: geometry.window, placement: geometry.placement, draw: { cg in
-            geometry.draw(source, canvasSize: canvasSize, backdrop: nil, smoothWhenMagnified: smooth,
-                          clip: clip.map(ImagePictureSource.init), in: cg) ? geometry.window : nil
+            guard geometry.draw(source, canvasSize: canvasSize, backdrop: nil, smoothWhenMagnified: smooth,
+                                clip: clip.map(ImagePictureSource.init), in: cg) else { return nil }
+            if needsEdges {
+                edges = .make(for: picture, source: source, canvasSize: canvasSize, window: geometry, previous: edges)
+            }
+            return geometry.window
         }, canPresent: { [weak self] in self?.image === picture && self?.clip === clip }, finished: { [weak self] shown in
             guard shown, let self else { return }
+            if self.coversEdges { self.showEdges(needsEdges ? edges : nil, in: geometry) }
             self.isShowingImage = true
             let due = Array(self.landings.prefix(owed))
             self.landings.removeFirst(min(owed, self.landings.count))
             due.forEach { $0() }
             self.onShown?()
         })
+    }
+
+    /// The hole is in the preview's small pixel space, never a canvas-sized mask.
+    private func showEdges(_ cover: BakedFrameWindow.EdgeCover?, in geometry: BakedFrameWindow?) {
+        edgeCover = cover
+        guard let cover, let geometry else {
+            edgeLayer?.removeFromSuperlayer()
+            edgeLayer = nil
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let preview = edgeLayer ?? CALayer()
+        let size = CGSize(width: cover.bitmap.width, height: cover.bitmap.height)
+        preview.contents = cover.bitmap
+        preview.bounds = CGRect(origin: .zero, size: size)
+        preview.anchorPoint = .zero
+        preview.position = .zero
+        preview.setAffineTransform(CGAffineTransform(scaleX: bounds.width / size.width, y: bounds.height / size.height))
+        let mask = (preview.mask as? CAShapeLayer) ?? CAShapeLayer()
+        mask.frame = preview.bounds
+        mask.fillRule = .evenOdd
+        mask.path = geometry.uncoveredPath(canvasSize: bounds.size, bitmapSize: size)
+        preview.mask = mask
+        if edgeLayer == nil {
+            layer.insertSublayer(preview, below: surface.layer)
+            edgeLayer = preview
+        }
     }
 
     /// The window's pixels in this view's points, now — through every transform above it.

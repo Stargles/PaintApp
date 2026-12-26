@@ -125,7 +125,7 @@ final class StrokeCanvasView: CanvasPlaneView {
 
     /// Hears every touch on this view and draws with the one the canvas allows (`CanvasTouchCore`).
     let strokeRecognizer = StrokeGestureRecognizer(target: nil, action: nil)
-    private let imageView = CanvasPictureView()
+    private let imageView = CanvasPictureView(coversEdges: true)
 
     /// A Move set-down and the composite each hide the base independently. Keep the
     /// admitted raster bound so the next pass can reuse the exact source. Its installation

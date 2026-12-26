@@ -165,3 +165,73 @@ struct BakedFrameWindow: Equatable {
     }
 
 }
+
+extension BakedFrameWindow {
+    /// `image` drawn into a context whose longest side is `side` pixels (never larger than the
+    /// image), the aspect kept. Off the main thread.
+    nonisolated static func reduced(_ image: CGImage, toLongestSide side: Int) -> CGImage? {
+        let longest = max(image.width, image.height)
+        let scale = min(1, CGFloat(side) / CGFloat(longest))
+        let width = max(1, Int((CGFloat(image.width) * scale).rounded()))
+        let height = max(1, Int((CGFloat(image.height) * scale).rounded()))
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return nil }
+        cg.interpolationQuality = .high
+        cg.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return cg.makeImage()
+    }
+
+    /// A partial live window and its soft edges land together. Only the uncovered part
+    /// of this image is shown, so a translucent layer is never blended with itself.
+    struct EdgeCover {
+        let bitmap: CGImage
+        private let grant: MemoryBudget.Grant
+        private weak var image: UIImage?
+        private weak var layer: LayerPicture?
+        private var revision: Int
+        private var changed: CGRect = .null
+
+        /// A stroke normally repairs a patch *inside* the sharp window. Reuse the
+        /// rest of the picture until a new window would expose any of those repairs.
+        /// A different picture or skipped revision cannot make that promise.
+        static func make(for image: UIImage, source: ImagePictureSource, canvasSize: CGSize,
+                         window: BakedFrameWindow, previous: Self?, budget: MemoryBudget = .shared) -> Self? {
+            guard !window.covers(CGRect(origin: .zero, size: canvasSize)) else { return nil }
+            let owner = LayerPicture.of(image)
+            return source.read(source.whole, level: 0) { region -> Self? in
+                if let previous, previous.image === image, window.covers(previous.changed) { return previous }
+                if var held = previous, let owner, held.layer === owner.picture {
+                    held.changed = held.changed.union(owner.picture.damage(since: held.revision))
+                    if window.covers(held.changed) {
+                        held.image = image
+                        held.revision = owner.revision
+                        return held
+                    }
+                }
+                // At most one MiB per partial picture. Never displace a drawing for
+                // a preview. The sharp window can still land when admission fails.
+                let side = min(512, max(source.width, source.height))
+                guard let grant = budget.admitFromFree(4 * side * side),
+                      let bitmap = BakedFrameWindow.reduced(region.image, toLongestSide: side) else { return nil }
+                return Self(bitmap: bitmap, grant: grant, image: image, layer: owner?.picture,
+                            revision: owner?.revision ?? 0)
+            } ?? nil
+        }
+    }
+
+    /// Inverse-map the test box, not the window. A turned window's bounding box
+    /// includes corners it cannot draw.
+    func covers(_ rect: CGRect) -> Bool {
+        rect.isNull || (!rect.isInfinite && window.contains(rect.applying(placement.inverted())))
+    }
+
+    func uncoveredPath(canvasSize: CGSize, bitmapSize: CGSize) -> CGPath {
+        let path = CGMutablePath()
+        path.addRect(CGRect(origin: .zero, size: bitmapSize))
+        let scale = CGAffineTransform(scaleX: bitmapSize.width / canvasSize.width,
+                                      y: bitmapSize.height / canvasSize.height)
+        path.addRect(window, transform: placement.concatenating(scale))
+        return path
+    }
+}
