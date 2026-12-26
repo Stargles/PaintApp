@@ -37,6 +37,8 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
   on a 5000² drawing shows a new soft strip during pinch-out and a softer first frame step.
   Settled pixels match exactly. Rapid step and pan still show grey on both builds. Test
   a way to cover the edge from the first picture and retain detail as the view moves.
+  Reproduced on the combined live and sharp zoom code at 9d17c31e. Both sample
+  points turned grey in a real pan and contrast at the moving edge fell to 38 from 129.
   Preserve the comparison pictures in ~/PaintWork/dec26-zoom.
 - Baking after Hide (192). Five deliberate faults caught across 24 Debug cases on the
   preserved build. Restoring both old behaviours brought back exactly 269 layer walks.
