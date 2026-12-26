@@ -141,6 +141,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   blue samples at 1.21×. Neither margin nor clipping caused the residual
   ink discrepancy. The nearby pose disproves a simple rounding adjustment.
   Keep the exact reference test and keep this unverified branch separate.
+  Check whether the system's full-width and full-height sampling coordinates
+  can be established separately at bounded cost. Require the real two-sample
+  discrepancy first, exact whole-source ink and alpha at distant origins and
+  nearby rotations, unchanged filter, no canvas-sized work. Keep this a small
+  isolated proof outside the install candidate.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
