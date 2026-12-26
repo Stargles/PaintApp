@@ -447,6 +447,7 @@ enum UITestSeeds {
             guard manager.addLayer(),
                   case .success = manager.layers[manager.currentLayerIndex].cels[0].raster.restore(patch: image, at: rect.origin)
             else { preconditionFailure("Cannot prepare raster crossing") }
+            manager.layers[manager.currentLayerIndex].cels[0].raster.setStrokeCount(1)
         }
         let w = size.width, h = size.height
         band(.blue, CGRect(x: w / 4, y: h * 3 / 8, width: w / 2, height: h / 16))
