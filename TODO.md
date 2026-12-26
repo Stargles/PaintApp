@@ -96,7 +96,8 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   canvas gets it back before the bake. Preserve the five screenshots in
   ~/PaintWork/dec23-a5/layer-witness-b91e8012. On tmp/dec26-tapstress,
   check if the old full image replaces the just-painted stroke when
-  switching layer groups. Test-only 6353c363 has the timed evidence, a
+  switching layer groups. d0e2837b (6353c363 on 11ba77f4, checkpoint
+  d485e61e) has the unchanged timed test, a
   logic check and a reduced Playcheck control. Use tmp/dec26-installedtap
   (8bc3e8ad, e84295da with only the test) for the old simulator comparison.
   Require uninterrupted upper ink across the row tap, the bake, a cheap
@@ -185,9 +186,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   the initial figure and actual changed ink. Both tests passed, 45/45
   additional controls. 95962ff5 caught a further failure on the intended
   code while verifying the tests. After Done with grading, a 500 ms draw
-  delay produced a missing figure in sample 10/31. Check actual display
-  ownership during this interval, including any interaction with the
-  lower-layer switch. Prove the controls and Guide with deliberate faults,
+  delay produced a missing figure in sample 10/31. The live figure was
+  retired using an old host while the new lower image was still being
+  drawn. 11ba77f4 checks that its intended replacement is visible.
+  Graded, ordinary and camera Undo passed 3/3. Prove these controls
+  and Guide with deliberate faults,
   restore the build and run the combined checks. Repeat shared checks if
   sharp zoom joins later.
 
@@ -266,7 +269,8 @@ build and the pre-scheduler base, pictures compared).
   Reconcile class names and IDs, including the latest 3D checks. Preserve
   full coverage while using a single build and simulator. Estimate duration
   from earlier test runs before committing to the combined run.
-  e1f36904 rehearsal (dab hide a5 grid tap) includes 2,135 ordinary IDs,
+  Rehearsals on e1f36904 and d485e61e with dab hide a5 grid tap match.
+  The plan includes 2,135 ordinary IDs,
   one Hide, six Playcheck, one device and 14 deferred bench methods.
   Omitting tap now fails for missing SandwichPresentationLogicTests.
   Both official Playcheck scripts will require the exact six test IDs on

@@ -128,6 +128,8 @@ separate trace shows two missing pictures. The live figure is retired at
 4191 ms based on a still-visible host. When the colour grade takes over,
 that host is hidden before the new lower image is ready. Check the
 destination used after Done, the moment of replacement and teardown.
+11ba77f4 checks that the intended lower picture is ready. The two delayed
+Done checks and camera Undo all passed. Mutations and coverage pending.
 Preserve the delayed test and deliberately break the readiness check.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
