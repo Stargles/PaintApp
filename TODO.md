@@ -789,7 +789,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and below it before a frame is ready. Trace and bound that first display and
   the first stroke as the next V4 task. Keep large fixtures in the engine until
   the UI cannot request a full 16K bitmap on that path.
-  f34a648e adds a 2048² refusal test to run alongside the queue work. Check
+  With f34a648e brought over as 4217117d and 962edc3f, the 2048² test
+  measured whole-picture requests under a 16 MiB background allowance.
+  Lower, upper, active and fallback were refused. Short stroke scratch fit.
+  Lifting it triggered another whole-picture request. The numbers establish
+  the request sizes in this deliberately small budget, not a device failure.
+  Use the existing window picture and presenter to bound sources for a
+  plain ordered vector still. Keep masks, effects, raster and multi-frame
+  cases on their current path. Do not expose 16K in the picker. Check
   empty, pending and refused pictures separately. Match actual display size
   and content across lower, active and upper layers before swapping a picture.
   Preserve the first stroke until its ink is present. Long diagonal preview
