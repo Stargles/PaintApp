@@ -1,0 +1,90 @@
+import XCTest
+
+/// TODO 20. A real row tap changes the drawing target. The same blue line must still run
+/// under the red post, including the interval between the tap and the next accessibility read.
+final class LayerOrderUITests: PaintUITestCase {
+    func testBakedVector() { checkOrder(raster: false, baked: true) }
+    func testBakedRaster() { checkOrder(raster: true, baked: true) }
+    func testUnbakedVector() { checkOrder(raster: false, baked: false) }
+    func testUnbakedRaster() { checkOrder(raster: true, baked: false) }
+    func testUnbakedVectorUnderMultiply() { checkOrder(raster: false, baked: false, multiply: true) }
+    func testUnbakedRasterUnderMultiply() { checkOrder(raster: true, baked: false, multiply: true) }
+
+    private func checkOrder(raster: Bool, baked: Bool, multiply: Bool = false) {
+        let app = XCUIApplication()
+        if !baked { app.launchArguments += ["-uiTestSlowBakeMillis", "600000"] }
+        XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
+        let canvas = app.otherElements["canvas.host"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let paper = paperRect(in: canvas)
+        let lower = raster ? 1 : 0
+        let upper = lower + 1
+        if raster { addRasterLayer(app) }
+        setBrushSize(app, normalized: 0.45)
+        setBrushColor(app, hex: "0000FF")
+        drawLine(on: canvas, from: onHost(paper, 0.2, 0.4), to: onHost(paper, 0.7, 0.4))
+        if raster { addRasterLayer(app) } else { addVectorLayer(app) }
+        setBrushColor(app, hex: "FF0000")
+        drawLine(on: canvas, from: onHost(paper, 0.45, 0.2), to: onHost(paper, 0.45, 0.7))
+        if multiply { setBlendMode(app, layerIndex: upper, to: "multiply") }
+        setBrushColor(app, hex: "0000FF")
+
+        // Prove both colours are visible separately. Red multiplied over blue is black.
+        func crossing(_ p: RGBA?) -> Bool { multiply ? isInk(p) : isRed(p) }
+        if baked { waitForTheBakeOnScreen(app) }
+        XCTAssertTrue(waitUntil(canvas, onHost(paper, 0.45, 0.4), crossing), "Initial overlap")
+        let frame = canvas.frame
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            let offset = onHost(paper, x, y)
+            return CGPoint(x: frame.minX + frame.width * offset.dx, y: frame.minY + frame.height * offset.dy)
+        }
+        let points = [point(0.45, 0.4), point(0.30, 0.4), point(0.45, 0.29),
+                      point(0.45, 0.56), point(0.30, 0.56)]
+        func check(_ pixels: [RGBA?], _ phase: String, line: UInt = #line) {
+            guard pixels.count == points.count else { return XCTFail("No picture at \(phase)", line: line) }
+            XCTAssertTrue(crossing(pixels[0]) && isBlue(pixels[1]) && isRed(pixels[2]),
+                          "\(phase) — old crossing, lower only, upper only, new crossing, new ink: \(pixels)", line: line)
+        }
+        func select(_ index: Int, _ phase: String) {
+            let row = app.staticTexts["layerPanel.row.\(index)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            let sampler = MidGestureSampler(points: points, interval: 0)
+            sampler.start()
+            row.tap()
+            XCTAssertTrue(app.images["layerPanel.row.\(index).current"].waitForExistence(timeout: 5))
+            let samples = sampler.stop()
+            XCTAssertFalse(samples.isEmpty, "No samples during \(phase)")
+            for sample in samples { check(sample.pixels, phase) }
+            check(readScreenNow(points), "\(phase), selected")
+            attachScreenshot(XCUIScreen.main, phase)
+            closeLayerRail(app)
+            check(readScreenNow(points), "\(phase), rail closed")
+        }
+
+        openLayerPanel(app)
+        XCTAssertTrue(app.images["layerPanel.row.\(upper).current"].waitForExistence(timeout: 5))
+        check(readScreenNow(points), "Upper selected")
+        select(lower, "Tap lower")
+        XCTAssertEqual(readField(app, "baked:"), baked ? "1" : "0", "Frame before drawing")
+        let start = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.2, 0.56))
+        let end = canvas.coordinate(withNormalizedOffset: onHost(paper, 0.7, 0.56))
+        let held = samplesDuring(points, "Drawing on the lower layer") {
+            start.press(forDuration: 0.3, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 4)
+        }
+        for sample in held {
+            check(sample.pixels, "Pen down")
+            // A blend previews only the new ink ungraded. Existing ink stays composited.
+            if !multiply { XCTAssertTrue(isRed(sample.pixels[3]), "New ink crossed above the red post") }
+        }
+        XCTAssertTrue(held.contains { isBlue($0.pixels[4]) }, "Saw the new blue stroke under the pen")
+        check(readScreenNow(points), "Lifted")
+        if baked { waitForTheBakeOnScreen(app) }
+        XCTAssertTrue(waitUntil(canvas, onHost(paper, 0.45, 0.56), crossing), "New crossing after lift")
+        let landed = readScreenNow(points)
+        check(landed, "Landed")
+        XCTAssertTrue(isBlue(landed.last ?? nil), "New stroke landed")
+        attachScreenshot(XCUIScreen.main, "Landed")
+        openLayerPanel(app)
+        select(upper, "Tap upper again")
+    }
+}

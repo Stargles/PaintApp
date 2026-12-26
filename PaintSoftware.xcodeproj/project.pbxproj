@@ -345,6 +345,7 @@
 		DEC0DE0000000000000000FA /* FillUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE0000000000000000F9 /* FillUITests.swift */; };
 		4CBF4461F68E489AAABE1AE0 /* FillMendUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5816974AFE25EB1E32DE69 /* FillMendUITests.swift */; };
 		DEC0DE0000000000000000F8 /* LayerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE0000000000000000F7 /* LayerUITests.swift */; };
+		27952AC9824E6A01129E98C2 /* LayerOrderUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99B62F0D0757571224739B20 /* LayerOrderUITests.swift */; };
 		DEC0DEFE0000000000000002 /* CanvasTransformFreezeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DEFE0000000000000001 /* CanvasTransformFreezeUITests.swift */; };
 		DEC0DE0000000000000000F6 /* TimelineAndUndoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC0DE0000000000000000F5 /* TimelineAndUndoUITests.swift */; };
 		C4665532679374A07482938A /* RunnerInFront.swift in Sources */ = {isa = PBXBuildFile; fileRef = D138F2520572720E6C2EC616 /* RunnerInFront.swift */; };
@@ -1288,6 +1289,7 @@
 		DEC0DE0000000000000000F9 /* FillUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FillUITests.swift; sourceTree = "<group>"; };
 		FD5816974AFE25EB1E32DE69 /* FillMendUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "FillMendUITests.swift"; sourceTree = "<group>"; };
 		DEC0DE0000000000000000F7 /* LayerUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LayerUITests.swift; sourceTree = "<group>"; };
+		99B62F0D0757571224739B20 /* LayerOrderUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LayerOrderUITests.swift; sourceTree = "<group>"; };
 		DEC0DEFE0000000000000001 /* CanvasTransformFreezeUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CanvasTransformFreezeUITests.swift; sourceTree = "<group>"; };
 		DEC0DE0000000000000000F5 /* TimelineAndUndoUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimelineAndUndoUITests.swift; sourceTree = "<group>"; };
 		D138F2520572720E6C2EC616 /* RunnerInFront.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RunnerInFront.swift; sourceTree = "<group>"; };
@@ -2397,6 +2399,7 @@
 				DEC0DE0000000000000000F9 /* FillUITests.swift */,
 				FD5816974AFE25EB1E32DE69 /* FillMendUITests.swift */,
 				DEC0DE0000000000000000F7 /* LayerUITests.swift */,
+				99B62F0D0757571224739B20 /* LayerOrderUITests.swift */,
 				DEC0DEFE0000000000000001 /* CanvasTransformFreezeUITests.swift */,
 				DEC0DE0000000000000000F5 /* TimelineAndUndoUITests.swift */,
 				DEC0DE0000000000000000F3 /* PaintUITestCase.swift */,
@@ -3574,6 +3577,7 @@
 				DEC0DE0000000000000000FA /* FillUITests.swift in Sources */,
 				4CBF4461F68E489AAABE1AE0 /* FillMendUITests.swift in Sources */,
 				DEC0DE0000000000000000F8 /* LayerUITests.swift in Sources */,
+				27952AC9824E6A01129E98C2 /* LayerOrderUITests.swift in Sources */,
 				DEC0DEFE0000000000000002 /* CanvasTransformFreezeUITests.swift in Sources */,
 				DEC0DE0000000000000000F6 /* TimelineAndUndoUITests.swift in Sources */,
 				DEC0DE0000000000000000F4 /* PaintUITestCase.swift in Sources */,
