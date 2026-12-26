@@ -900,6 +900,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Verify three real layers, cold admission, Undo, brush lift, bad timings,
   resize and partial edges. Normal-size UI controls do not prove large-view
   admission. The live image can be softer while waiting for the sharp bake.
+  Initial four-case run at e02d1b74. The uneven window and ordinary brush
+  and Undo cases passed. All three band comparisons differed. Isolate the
+  reference, reduction and source pixels without relaxing equality. The long
+  test expected an image before a brush stamp existed. Observe first actual
+  ink and preserve coverage and retirement checks.
   Long stroke probe, tmp/dec26-scratch. Use a safe small board and the real
   brush preview to compare a short mark, a full-width line and a long diagonal.
   Measure peak, scratch and held ink through lift and cancel. Verify any
