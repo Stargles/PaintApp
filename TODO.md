@@ -266,6 +266,12 @@ build and the pre-scheduler base, pictures compared).
   Reconcile class names and IDs, including the latest 3D checks. Preserve
   full coverage while using a single build and simulator. Estimate duration
   from earlier test runs before committing to the combined run.
+  e1f36904 rehearsal (dab hide a5 grid tap) includes 2,135 ordinary IDs,
+  one Hide, six Playcheck, one device and 14 deferred bench methods.
+  Omitting tap now fails for missing SandwichPresentationLogicTests.
+  Both official Playcheck scripts will require the exact six test IDs on
+  this source. Correctness and timing still unverified. Allow about 3–5 h
+  in total on this Mac, including the simulator. Rerun the plan first.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.

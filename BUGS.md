@@ -123,9 +123,12 @@ Mutation and combined checks remain before integration.
 
 On 95962ff5 the normal-speed control passed earlier but adding an existing
 500 ms window delay produced zero figure points at picture 10/31 with the
-view still live. See ~/PaintWork/dec23-a5/arrow-grade-green.xcresult. Check
-the previous and next displayed image and the actual cause. Protect this
-interval with the stricter test and a targeted fault.
+view still live. See ~/PaintWork/dec23-a5/arrow-grade-green.xcresult. A
+separate trace shows two missing pictures. The live figure is retired at
+4191 ms based on a still-visible host. When the colour grade takes over,
+that host is hidden before the new lower image is ready. Check the
+destination used after Done, the moment of replacement and teardown.
+Preserve the delayed test and deliberately break the readiness check.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
