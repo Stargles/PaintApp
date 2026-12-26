@@ -34,6 +34,10 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
 - Project safety. Reproduce the gallery offering to replace an unavailable project and the
   launch repair replacing a newer-format project with an older backup. Protect both, retain
   recovery for actual damage and check the two gallery tiles.
+  Dec 26 review of 2986ba77 found two more cases to test before release. Restore a damaged
+  item from Trash when its old name is taken and check whether renaming it replaces the
+  only good backup. Replace a referenced video with its undownloaded placeholder and check
+  both the live package and the backup. These are review findings until reproduced.
 - Sharp zoom (32). Check all six review findings including a missing layer and a stale view
   when an adjustment is selected. Compare the picture during a pinch and on frame changes.
 - Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.

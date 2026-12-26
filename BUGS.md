@@ -5,6 +5,18 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Restoring a damaged project under a new name may replace the good backup — Dec 26 (review)
+
+On the project safety branch at 2986ba77, `ProjectPackageName.move` allows a damaged
+package to refresh the latest snapshot. Test a damaged project restored from Trash after
+its name was taken. Check that the original good backup stays recoverable byte for byte.
+
+## A referenced video waiting to download may be treated as present — Dec 26 (review)
+
+At 2986ba77, a missing video may still validate. Replace a referenced video with a
+matching iCloud placeholder. Check live and backup eligibility, the gallery and opening.
+No permanent loss has been demonstrated.
+
 ## A project that cannot be read yet shows "Damaged — tap to recover" — Dec 21 (static review)
 
 The launch repair now leaves alone a project the filesystem will not read yet (a file iCloud has not
