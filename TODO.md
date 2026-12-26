@@ -839,6 +839,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Verify three real layers, cold admission, Undo, brush lift, bad timings,
   resize and partial edges. Normal-size UI controls do not prove large-view
   admission. The live image can be softer while waiting for the sharp bake.
+  Long stroke probe, tmp/dec26-scratch. Use a safe small board and the real
+  brush preview to compare a short mark, a full-width line and a long diagonal.
+  Measure peak, scratch and held ink through lift and cancel. Verify any
+  reduction against the committed coloured strokes, including texture and
+  partial alpha, without dropping offscreen geometry or adding another brush
+  path. No 16K scratch allocation or public limit change.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
