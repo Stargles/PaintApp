@@ -5,6 +5,19 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Film preview saves and interrupted work need two controls — Dec 26
+
+Two **unverified** risks from tmp/dec7-f6 (a1d4e290), now being reconciled on
+tmp/dec26-f6. Reproduce on the current code before any change.
+
+- Check that a queued task holding a memory grant really gives it back when
+  the scheduler asks. The Dec 7 checkpoint ignored the answer returned by
+  parkWhileOutranked. Time a waiting edit and verify memory is actually freed.
+- Take a save immediately after editing a drawing, before the ordinary view
+  update runs. If cleanFramesOnDisk records that edit first, verify the stale
+  bake is still cancelled and the edit is counted exactly once. Compare to
+  the same sequence with no save. Preserve the existing recovery behavior.
+
 ## The three-frame zoom comparison timed out before the first gesture — Dec 26
 
 `~/PaintWork/dec26-zoom/base2/run.log`, 2b29eb43, 5000² with 6,900 strokes. Did not

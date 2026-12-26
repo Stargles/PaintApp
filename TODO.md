@@ -246,6 +246,11 @@ build and the pre-scheduler base, pictures compared).
   tmp/dec26-f6 from current main, keeping the original branch untouched until
   verified. Preserve the three-pair device comparison and the focused controls.
   Keep unverified preview work off the install candidate.
+  Preserve the Q7 choice of Previews by default and an explicit Off. Before
+  using V6, select a stored preview that fits the budget. Decoding a whole
+  half-size 16K drawing would request 256 MiB. Check whether a forced save
+  consumes an edit before stale work is cancelled, and whether parked tasks
+  return their memory when a touch needs it. Both are Dec 7 hypotheses.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
