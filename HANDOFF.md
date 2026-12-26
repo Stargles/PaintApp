@@ -2,6 +2,9 @@
 
 ## Resume here — Dec 26
 
+Kevin reaffirmed the whole queue. His target is a checkpoint and stop at the reset around
+Dec 26, 7 pm Eastern. The live Codex weekly meter currently shows Jan 1 instead. See TODO.
+
 Kevin resumed work and requested an iPad install when ready. TODO 20 and 32 hold both
 new reports. Verified 1.0.43 (4126), e84295da, identical app code to 2a190970. The
 Dec 25 recording is now in ~/PaintWork/dec26-recordings. It shows zooming out just
