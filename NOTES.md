@@ -17,3 +17,21 @@ gesture and verify actual size/transform and baked state. No product edits until
 red. If reproduced, read PERFORMANCE.md and scheduler specs before fixing and add a small
 Playcheck guard. Commit, mutate, verify all affected classes. Otherwise record gaps in BUGS.
 No iPad. No runs active. Remove NOTES before integration.
+
+## Combined run for the layer worker
+
+Overlay only a253edc5 into either disposable baseline or main build source before building.
+From this worktree run `git show --format= a253edc5 | patch -p1 -d "$SOURCE"`. If the layer
+fixture changed the same lines in UITestSeeds or the project, apply in separate builds.
+No special seeding outside XCTest. For each ordinary landscape iPad 9 test-without-building
+invocation add `-only-testing:PaintSoftwareUITests/LiveZoomUITests` beside the order selector.
+Use TEST_RUNNER_PAINT_TEST_ORIENTATION=landscape and serial execution. Keep the xcresult
+with its attachments and log (LIVEZOOM). Standalone commands from this tree if needed:
+`~/PaintWork/dec26-livezoom/run installed` and `~/PaintWork/dec26-livezoom/run main`.
+
+Invalid if the original blue line, clean white drawing area, close-up with all four red
+strokes, far end outside the viewport, scale checks, live or baked state or timeline
+premises fail. A failure of these is fixture work, not evidence of the owner's bug.
+Only after those guards pass, a missing distant line with red strokes present at fit or
+below and both visible after settling would specifically support the recorded symptom.
+Missing red alone is a separate symptom. Preserve the early and settled pictures either way.
