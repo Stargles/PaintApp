@@ -26,8 +26,6 @@ meter currently shows a different weekly reset (Jan 1 at 5:51 pm Eastern). Reche
 
 **Open work from the Dec 23 handoff, in integration order**
 
-- Distort on a drawing with keyframes. Confirm the Duplicate caption and the edit and Undo
-  checks catch all nine deliberate faults.
 - Project safety. Reproduce the gallery offering to replace an unavailable project and the
   launch repair replacing a newer-format project with an older backup. Protect both, retain
   recovery for actual damage and check the two gallery tiles.

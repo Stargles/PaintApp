@@ -2,50 +2,36 @@
 
 ## Resume here — Dec 26
 
-Kevin reaffirmed the whole queue. His target is a checkpoint and stop at the reset around
-Dec 26, 7 pm Eastern. The live Codex weekly meter currently shows Jan 1 instead. See TODO.
+Kevin resumed the full Dec 23 queue and asked for a safe iPad install when ready. Occasional
+status tables, one native lane. His requested checkpoint and stop is around Dec 26 at 7 pm
+Eastern. The live Codex weekly meter showed Jan 1 instead. See the top of TODO.md.
 
-Kevin resumed work and requested an iPad install when ready. TODO 20 and 32 hold both
-new reports. Verified 1.0.43 (4126), e84295da, identical app code to 2a190970. The
-Dec 25 recording is now in ~/PaintWork/dec26-recordings. It shows zooming out just
-after drawing, not the already baked case. No layer change in this recording.
+**On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
+The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
+The long zoom-out follows four strokes on Test1's frame 3. Only one layer was visible, so this
+cannot establish the separate report about tapping a lower layer. No install yet.
 
-Distort is testing its nine mutations. Saves prepared 811e66e3 to restore the two
-BUGS entries pending proof. tmp/dec26-order starts at b26aff5c. Sharp zoom is now
-at c0409818, with the Release strip-walk class green on rerun. Resolve the original
-failure with the bake work. One native run at a time. Worker brief in
-~/PaintWork/dec26-queue/WORKER.md. All six ship checks still needed on the candidate.
+**In integration order.** Read the branch's current NOTES.md, not its old start command.
+Brief in ~/PaintWork/dec26-queue/WORKER.md. Reviews and fix audit in ~/PaintWork/dec23-sprint.
+Reproduce findings before changing the app. Keep experiments separate until proved.
 
-## Dec 23 checkpoint
+| Task | Evidence and next |
+|---|---|
+| Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
+| Project safety, tmp/dec23-saves | Has the lane after Distort. 811e66e3 restored both BUGS entries. First reproduce the backup replacements on old code, then verify the gallery and repair paths including pictures. |
+| Layer selection, tmp/dec26-order | TODO 20 reopened. Check overlapping ink on the installed source and current code after real taps. Include raster and unbaked frames. |
+| Sharp zoom, tmp/dec19-sharpzoom | Rebased before this run. At c0409818 Debug 448/448, Release UI 11/11, Release logic 273/274. Strip-walk class green on rerun. Prove or refute review-zoom 1–6 and compare moving edges and frame steps on screen. |
+| Live zoom after drawing, TODO 32 | Separate from zooming a finished bake. Check newly exposed ink and fresh strokes in the same picture. |
+| Hide's bake, tmp/dec23-hidebake | b7abddd6, Debug 286 passed before interruption. Mutations, UI and Release left. Bring over only commits after 5941619a on top of the finished zoom work. |
+| 3D Move, tmp/dec19-a5 | Already rebased, 1cb8c2d9. Review-3d 1–11, Done, mutations and real pictures left. Recheck CanvasView after zoom. |
+| Release tools and backlog | tmp/dec26-ship for a complete single-simulator release run. tmp/dec26-queue checking old TODO states. |
 
-The Dec 23 pause ended on Dec 26. Main had moved only in the records on Dec 23.
-
-**Three readers are done;** their reports are in ~/PaintWork/dec23-sprint. **Both reviews found faults, so neither branch merges as it is.**
-Findings are traced by reading, not seen on screen: each needs a red test first.
-
-| Branch (worktree PaintApp-…) | State when handed off, 4:10 pm | Before it merges |
-|---|---|---|
-| tmp/dec19-sharpzoom, e0521a68 | On today's main. Debug 448 of 448, Release UI 11 of 11, Release logic 273 of 274: the red was `BakeStripWalkLogicTests.testAPictureAlreadyStanding…`, its rerun is in ~/PaintWork/dec23-zoom/release-stripwalk.out. The two visible changes were never filmed | **review-zoom.md 1 to 6.** Worst: with an adjustment layer selected before the last edit has baked, the other layers vanish (1), and a pan then leaves the old view up (2). One fix for both: ask once more for the whole picture when a part is refused for the document |
-| tmp/dec19-a5, 1cb8c2d9 | On today's main, compiles. First runs in ~/PaintWork/dec23-a5: 1 logic and 4 UI reds; the logic one is green since. Fix for the blank page after Done is in, its UI tests have not run | **review-3d.md 1 to 11.** Worst: rings unusable edge-on, which is the starting view (1); deleting the live 3D layer leaves its controls up (3); tapping Brush does not leave 3D (4); one finger orbits wrongly on a turned canvas (2) |
-| tmp/dec23-distort, 1294ecbf | The app was right: the caption is "Duplicate can't stamp a keyframed drawing yet." Test narrowed to that sentence. Debug 37 of 37 | The nine-mutation run |
-| tmp/dec23-hidebake, b7abddd6 | Holder found: the ring's top-up read a frame still waiting to be baked. Fix and room rule in. Debug: 286 logic tests passed, run stopped before its end | Mutations, UI classes, all of Release. Merges after sharp zoom: `git rebase --onto origin/main 5941619a tmp/dec23-hidebake` |
-| tmp/dec23-saves, 6e155964 | One place decides ready, not available, needs a newer app, damaged. **Tests and fix written, never compiled: nothing reproduced yet** | Red run first, then green, mutations, pictures of the two new tiles |
-
-**Next, in order:** 1. Distort (tests only). 2. Saves. 3. Sharp zoom with its review fixed. 4. Hide's bake on top. 5. 3D with its review fixed;
-it and sharp zoom both change CanvasView.swift, so recheck the second. Then one fast tier in Debug and Release on the lot.
-Each worktree's NOTES.md has the exact next command. Workers past ~350k tokens or idle over an hour are not resumed: brief a fresh one.
-**How to resume cheaply:** the five sessions were told at 4:06 pm to commit, bring NOTES.md up to date and stop. All are large (213k to 369k
-tokens), so do not wake them: start one fresh session per branch whose brief is "read ~/PaintWork/dec23-sprint/WORKER.md and the
-worktree's NOTES.md, then continue at its next step" plus, for sharp zoom and 3D, its review file. Start Distort and Saves first; they
-are the closest to done. Start no more than three at once: four cold starts cost about 24 % of a 5-hour window.
-
-**Merged Dec 22, about 2:15 am:** the drawing fixes, the saved-project fixes and the memory work. Tested as f5b39691; only records changed
-above it. Fast Debug and Release: 6,423 static = run each, 6,418 passed, 5 usual skips. Play check 2 of 2, app peak 1,096 MiB. Seven UI classes in
-Release: 39 run, 32 passed, 7 skips that need hand-staged packages.
-
-**Before any iPad install:** the full UI suite on the exact app code, the iPad gate (docs/DEVICE.md) and Next 3 and 4. Of the full suite, 230 of 664 tests
-ran on 242202f1: 222 passed, 7 opt-in skips, 1 red (Distort's caption). Two clones overload this Mac; use one simulator in batches
-(~/PaintWork/dec21-combined/early-ui.py, whose stop time is hard-coded and needs changing).
+**Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
+usual skips), Playcheck 2/2, peak 1,096 MiB. Partial UI on 242202f1 was 230 of 664 with one
+Distort failure. It cannot qualify the candidate. Run the official complete UI, both fast
+tiers and Playcheck on the candidate, FirstFive, both 5000² comparisons and timed checks on
+the iPad, then the gate in docs/DEVICE.md. Never retry the old 5e5bf15a iPad sweep. Report
+the 22 steps where that historical build lacked two correct pictures.
 
 **Decided, so nobody undoes it**
 - An old project is read in its old format when opened, and written in the new one at its next save. Nothing is converted at launch, and Backups
@@ -55,15 +41,9 @@ ran on 242202f1: 222 passed, 7 opt-in skips, 1 red (Distort's caption). Two clon
 - A pasted copy taking a deleted line's bend is left as is (BUGS.md).
 - The two CuttingModesUITests reds of Dec 21 came under memory pressure. The live cut preview passed 2 of 2 with and 2 of 2 without the memory changes.
 
-**Traps met on Dec 21 and 22**
-- Rebasing gave the merged drawing work new ids, so never take a merge-base with it. Bring over only what each branch added after its fork:
-  A5 `git rebase --onto origin/main e4e5ce07 tmp/dec19-a5`, sharp zoom `git rebase --onto origin/main 242202f1 tmp/dec19-sharpzoom`.
-- tmp/dec21-reds (on origin) holds the hide-bake fix that was tried and reverted, 708b48e9. Delete it with that bug.
-- Opus 5.6 workers come only from `start_session` (model omitted), and over Remote Control only on a turn Kevin starts. The Agent tool's `opus` is 5.5.
-- Individual agents, never workflows, even when a session mode suggests one. At most two heavy jobs; read swap before starting another.
-- Usage: land on 99 % at the 5-hour reset. His other sessions share the limit under the same rule, so re-read before each start.
-- The evidence hook reads the whole command text: a command that names a ship folder and also contains a delete word is refused, even inside a
-  heredoc. simlock takes only simulators named `paint-worker-<uuid>` as disposable.
+**Shared checks.** tmp/dec21-reds holds the rejected hide-bake attempt. Retire it only when that
+issue is resolved. Check available memory and the capacity guard before workers. Use individual
+agents and a single test lane. Keep the app and the evidence for the current installation.
 
 **Keep until Kevin has tried Timing on the iPad (TODO 40):** ~/PaintWork/dec9-interp-recs, dec19-curves, dec19-turn, dec19-transition.
 **Keep for the installed build and comparisons:** ~/PaintWork/ship-2a190970, dec14-flicker, release/rel.sh, and the worktrees PaintApp-dec3-s18-base,
