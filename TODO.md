@@ -255,6 +255,13 @@ build and the pre-scheduler base, pictures compared).
   VIEWPORT_RENDER to the counts, keep the cold route separate. Reuse existing
   selection and result tools and the one normal simulator. Do not stage this
   checkout for the iPad. Add other topics only when ready for combined checks.
+  After the five-layer failure, the four-topic plan predates the new layer
+  test changes. Include SandwichPresentationLogicTests and the covering UI
+  when the correction joins. Check that every changed class is accounted
+  for and that the release Playcheck actually runs the cheap layer control.
+  Reconcile class names and IDs, including the latest 3D checks. Preserve
+  full coverage while using a single build and simulator. Estimate duration
+  from earlier test runs before committing to the combined run.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
