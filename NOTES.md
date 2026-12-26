@@ -23,3 +23,12 @@ A vector stroke stayed blue awaiting the intentionally blocked bake. Both zoom t
 stopped at their first scale check. 62230a1a uses a finite bake where the new ink
 previews ungraded and captures failure, 945ea592 updates zoom. main2 in progress.
 25bb888d adds the gate and the next commit is a candidate fix, neither built yet.
+
+Dec 26. main2 caught the actual wrong blue crossing with the row already highlighted.
+Vector Multiply passed after its bake. red2 caught a flash of all white, then blue
+through red under neutral HSV. red2 includes zoom 5e154de8, valid blue missing while
+all four fresh marks show, green baked control. Retain for live worker.
+mutation.xcresult failed the Playcheck crossing and both logic assertions as expected.
+Fix candidate fbfe7070 + 9bab0572, final test setup c781eac0. Running fix1 with
+byte-compared source, no zoom seed. Need check pictures, replay full LayerOrder and
+covering UI in Debug then installed LiveZoom 5e154de8. No Release or install.
