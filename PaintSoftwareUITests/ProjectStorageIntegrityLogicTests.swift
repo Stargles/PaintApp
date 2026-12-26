@@ -181,6 +181,8 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
                 .write(to: manifestURL, options: .atomic)
             let damagedBytes = try fileBytes(package)
 
+            XCTAssertFalse(ProjectBackupManager.validateProject(at: package),
+                           "A malformed manifest must also fail the live project check")
             XCTAssertFalse(ProjectBackupManager.validateProjectForRestore(at: package),
                            "Full current-format readability rejects malformed group \(row.name)")
             XCTAssertNil(ProjectStore.load(from: package), "Malformed group fields cannot open as default name/colour")
@@ -349,6 +351,8 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
                        "The setup has an exact valid latest backup")
 
         let damagedBytes = try corruptFirstRecentColor(in: package)
+        XCTAssertFalse(ProjectBackupManager.validateProject(at: package),
+                       "A malformed manifest must also fail the live project check")
         XCTAssertFalse(ProjectBackupManager.validateProjectForRestore(at: package),
                        "Strict current-format decoding rejects the malformed shared value")
 
@@ -394,6 +398,8 @@ final class ProjectStorageIntegrityLogicTests: XCTestCase {
                 json["folders"] = folders
             }
             let damagedBytes = try fileBytes(package)
+            XCTAssertFalse(ProjectBackupManager.validateProject(at: package),
+                           "A malformed manifest must also fail the live project check")
             XCTAssertFalse(ProjectBackupManager.validateProjectForRestore(at: package),
                            "Full current-format readability rejects the malformed \(name) node role")
             XCTAssertNil(ProjectStore.load(from: package), "The malformed current role cannot open as a plain group")

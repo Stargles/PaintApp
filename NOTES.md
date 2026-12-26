@@ -37,3 +37,5 @@
    ProjectStorageUITests. Counts: `python3 ~/PaintWork/dec19-batch4/ids.py <prefix> <Class>...`. Look at the pictures.
    Then mutate in one build: refusesRead ignored in `state`; newer treated as damaged; restoreBackup guard; tidyEveryProject(except:)
    ignored; retitle guard; migration guard; checkFiles skipped for newer; a tile/menu mutation for the UI test.
+
+Dec 26, lane granted. 718b44d1 red confirmed 6 failed, 1 passed of 7 matched. Original simulator app moved Later into Trash/Later__corrupt__20261225-225100.paintproj on launch. Waiting marked damaged. The original damage control passed. Removed red binary copy. Simulator udid in evidence. Green build next.
