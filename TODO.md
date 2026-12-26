@@ -145,7 +145,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   can be established separately at bounded cost. Require the real two-sample
   discrepancy first, exact whole-source ink and alpha at distant origins and
   nearby rotations, unchanged filter, no canvas-sized work. Keep this a small
-  isolated proof outside the install candidate.
+  isolated proof outside the install candidate. The macOS probe at
+  ~/PaintWork/dec26-samplephase matched all 16 simulator controls. Separate
+  X/Y strips failed in 20/44 comparisons on five poses. Do not use them.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
@@ -942,8 +944,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   to fit. 48cab21a releases temporary baked-frame images after each real
   draw. Same house, same 80 MiB. The old door retires, the shown fit
   remains drawable after edit. Keep both tests on the next scratch run.
-  Bring the sparse preview from d31c0683..9a093f41 onto these live fixes
-  before compiling it. Measure source and display separately.
+  ad66815c records 225 distinct passes and two opt-in skips in Debug. Six
+  affected classes repeated after 48cab21a, 84 passed with one optional skip.
+  The gesture and Undo UI predate the last camera lifetime change. The sparse
+  preview branch on 48cab21a is now 2dac2902. Its code and tests match the
+  d31c0683..9a093f41 patch. Measure source and display separately.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
