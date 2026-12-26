@@ -912,10 +912,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   partial alpha, without dropping offscreen geometry or adding another brush
   path. No 16K scratch allocation or public limit change.
   6f83db62 on tmp/dec26-liveboard adds StrokeLiftParityLogicTests /
-  testLongVectorBrushSourceAndHeldInkMemory to run beside its other three
-  initial cases. Save the TODO32 lines for all five 2048² probes.
-  Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
-  still need their own work. V6, V7, V8 and V9 are separate stages.
+  testLongVectorBrushSourceAndHeldInkMemory. Five 2048² measurements:
+  short 74,736 live / 121,392 peak bytes. Horizontal 884,736 / 2,611,872.
+  Diagonal 16,777,216 / 48,617,416. Textured diagonal 33,554,432 /
+  49,474,532. Both diagonals held 16,777,216 through lift. Cancel held
+  zero. All committed comparisons had zero differing pixels.
+  Bound the measured diagonal using the existing stroke pipeline and
+  native tile ownership, with an explicit red budget test before product
+  changes. Keep tiny marks cheap. Require exact brush and texture pixels,
+  opacity, overlap, retained ink and cancellation. Verify Undo and visible
+  crossings in the ordinary editor. Reuse the same brush walk. No whole-
+  board scratch, visibility-dependent geometry or public 16K selection.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes

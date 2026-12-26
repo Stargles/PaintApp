@@ -24,6 +24,15 @@ a preview writer before it publishes and replace or rename the project. The
 last preview must match the actual saved revision. Also check that a touch
 can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
 
+## Live vector preview spans the whole board on one diagonal — Dec 26
+
+The 2048² brush probe on tmp/dec26-liveboard shows a short mark retains
+74,736 bytes and a horizontal line 884,736. A long diagonal retains the entire
+16,777,216-byte board and peaks at 48,617,416. For a textured stroke the peak
+is 49,474,532. Cancellation releases the picture. All committed samples match.
+Bound the real brush scratch before any larger editor can be opened. Details
+and acceptance in TODO 32.
+
 ## A rotated sharp crop chooses a different neighboring texel twice — Dec 26
 
 On tmp/dec19-sharpzoom, 5e49f553 extended the identical-input comparison to
