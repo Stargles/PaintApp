@@ -47,6 +47,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   RENDER §2 rule 12 distinguishes scaling during drag from resolution at export.
   Keep the export pixel dimensions, check the geometry separately, and show Kevin
   a measured pair if a change in apparent effect size needs a ruling.
+  On 8c17d3f2 the same camera and real Settings gave spacings of 64, 85–86,
+  128 and 128 px at Full, 75%, 50% and reopened 50%. Blur widths were 32, 42,
+  62 and 62. On the small recipe, a colour offset of 8 became 16 on the drawing.
+  The affected files are unchanged in e84295da. See ~/PaintWork/dec26-grid.
+  Verify existing reduced caches are rebuilt, leaving originals untouched.
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
   performance floor. The app should adapt to the Apple device it runs on, with no
