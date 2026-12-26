@@ -245,7 +245,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    intentional gaps, dark clean lines, brush marks, both directions and the speed of Timing.
    Simply fading the long strand over the eye leaves a gap. Avoid piling on special cases.
    **Other previous drawings, Dec 19.** Recheck the sketched rotating cube. The prior report
-   says two top edges exchanged places. Establish whether that is still visible on the actual
+   says two top edges exchanged places. Compare the earlier evidence with the current
+   drawing code on tmp/dec26-turn. Establish whether that is still visible on the actual
    drawing, not just a small score change. Preserve deliberate retracing and both key drawings.
    Compare with the same motion given a middle drawing. A genuinely ambiguous turn still needs
    another drawing, as agreed. Change the matcher only for an identifiable visible error.
