@@ -119,6 +119,17 @@ extension PaintUITestCase {
             let blue = isBlue(image.pixel(at: far.applying(transform)))
             let red = redCount(image, transform)
             let paper = isWhitish(image.pixel(at: CGPoint(x: far.x, y: 0.52).applying(transform)))
+            // The paper is solid white between the far probe and the four edits.
+            // Check every device pixel along that row. A one-pixel gap between a
+            // window and its preview survives neither sparse probes nor settling.
+            let left = CGPoint(x: far.x, y: 0.52).applying(transform)
+            let right = CGPoint(x: 0.58, y: 0.52).applying(transform)
+            let row = Int(left.y * image.scale)
+            let span = Int(left.x * image.scale)...Int(right.x * image.scale)
+            if row >= 0, row < image.height, span.lowerBound >= 0, span.upperBound < image.width,
+               let gap = span.first(where: { image.read(column: $0, row: row).r < 250 }) {
+                missing.append("\(phase): gap in white paper at pixel \(gap),\(row)")
+            }
             if !paper { missing.append("\(phase): distant paper is missing") }
             let attachment = XCTAttachment(screenshot: shot)
             attachment.name = "zoom-\(phase)-blue-\(blue)-red-\(red)"
