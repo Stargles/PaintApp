@@ -37,7 +37,11 @@ final class LiveZoomUITests: PaintUITestCase {
                 let x = centre.x + delta.width, y = centre.y + delta.height
                 return (CGPoint(x: x, y: y - half), CGPoint(x: x, y: y + half))
             }
-            try twoFingerGesture(from: ends(span, .zero), to: ends(span * scale, shift),
+            // CanvasTouchCore starts measuring scale after the fingers have moved
+            // through zoomSlop in total. Start half that distance earlier per finger,
+            // keeping the endpoints and the recorded effective zoom unchanged.
+            let start = span + (scale < 1 ? 1 : -1) * CanvasTouchCore.zoomSlop / 2
+            try twoFingerGesture(from: ends(start, .zero), to: ends(span * scale, shift),
                                  stagger: 0, duration: 0.24)
         }
         func pixels(_ shot: XCUIScreenshot) throws -> ScreenshotPixels {
@@ -53,7 +57,9 @@ final class LiveZoomUITests: PaintUITestCase {
         XCTAssertEqual(close.a / fit.a, 5.56, accuracy: 0.3)
         XCTAssertFalse(host.contains(far.applying(close)), "Landmark must leave the viewport")
         XCTAssertTrue(blueLineAppears(at: near.applying(close)), "Close-up misses the blue line")
-        let before = try pixels(XCUIScreen.main.screenshot())
+        let closeUp = XCUIScreen.main.screenshot()
+        let before = try pixels(closeUp)
+        print("LIVEZOOM host=\(host) fit=\(fit) close=\(close) marks=\(marks.map { $0.applying(close) })")
         XCTAssertTrue(marks.allSatisfy { isWhitish(before.pixel(at: $0.applying(close))) },
                       "Drawing area was not clear")
         try fingersGesture(marks.enumerated().map { index, point in
@@ -72,7 +78,10 @@ final class LiveZoomUITests: PaintUITestCase {
         while true {
             let shot = try pixels(XCUIScreen.main.screenshot())
             if redCount(shot, close) == 4 && isBlue(shot.pixel(at: near.applying(close))) { break }
-            guard Date() < deadline else { return XCTFail("Four red marks never appeared in close-up") }
+            guard Date() < deadline else {
+                attachScreenshot(XCUIScreen.main, "zoom-missing-close-up")
+                return XCTFail("Close-up shows \(redCount(shot, close)) red marks. \(canvas.label.prefix(240))")
+            }
         }
         try pinch(0.78, span: 165)
         try pinch(0.235, span: 180, shift: CGSize(width: -54, height: -24))
@@ -83,6 +92,7 @@ final class LiveZoomUITests: PaintUITestCase {
         try pinch(0.69, span: 155, shift: CGSize(width: -36, height: 15))
         let belowFit = XCUIScreen.main.screenshot()
         let small = try projection()
+        print("LIVEZOOM whole=\(whole) small=\(small) state=\(state) bar=\(bar)")
         XCTAssertEqual(whole.a / fit.a, 1.02, accuracy: 0.12)
         XCTAssertEqual(small.a / fit.a, 0.70, accuracy: 0.09)
         XCTAssertTrue(baked ? state == "rest" : ["live", "stroke"].contains(state),
