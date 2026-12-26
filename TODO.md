@@ -182,8 +182,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   rule alone lost the figure again. All 15 review faults, 24 older faults,
   the projection change and both Guide groups were caught. Two additional
   plain layer faults survived the slow-bake control, a delayed draw and
-  removal of the grade (683aad05). All three independent turned-figure
-  faults were caught. Restore and run all controls and the combined set.
+  removal of the grade. Three independent turned-figure faults were caught.
+  On 683aad05 all 33 focused cases passed, including the 16 original reds.
+  af3562f5 has the same code in tmp/dec26-combined. Combined checks pending.
   Review the two unproven guards independently on tmp/dec26-plain3d.
   Look for a deterministic way to force the real picture transitions
   without extending a timeout. If either guard is redundant, establish
