@@ -27,6 +27,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Hide's bake, tmp/dec23-hidebake | Reproduced the original 269 walks in the preserved bundle. Five faults caught, 24/24 test IDs matched. Bring over only commits after 5941619a on top of finished zoom. Run grouped Debug, UI and repeated Release checks. |
 | 3D Move, tmp/dec19-a5 | 21 checks with 16 failures at 3cb6819a, including two blank pictures on Done. Fixes at 2c60265a. 3b8c7f8e records the next 374 tests and mutations. Recheck shared canvas files. |
 | In-betweens, tmp/dec26-turn | dc6e98d1, see ~/PaintWork/dec26-turn/REPORT.md. Earlier pictures establish residual cheek and neck switches. The old cube score alone is inconclusive. Use run-cube.sh once in a separate native slot for actual outlines, both directions, with and without the middle drawing. |
+| Onion skin, tmp/dec26-onion | Test the clipped next drawing on a quick pan independently of current ink. Frame 2 is held while 3 loads. The green next drawing then becomes black. See TODO and BUGS before starting. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
