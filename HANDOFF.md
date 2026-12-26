@@ -18,13 +18,13 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Task | Evidence and next |
 |---|---|
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
-| Project safety, tmp/dec23-saves | Has the lane after Distort. 811e66e3 restored both BUGS entries. First reproduce the backup replacements on old code, then verify the gallery and repair paths including pictures. |
+| Project safety, tmp/dec23-saves | Both failures reproduced at 718b44d1. Six of seven red, genuine damage control passed. Saw the newer project in Trash and the unavailable tile marked damaged. Verify the fixes and the two gallery tiles, then mutations. |
 | Layer selection, tmp/dec26-order | Six tests written at 00ea700a. Check overlapping ink on the installed source and current code after real taps. Include raster and unbaked frames. |
 | Sharp zoom, tmp/dec19-sharpzoom | At c0409818 Debug 448/448, Release UI 11/11, Release logic 273/274. Strip-walk class green on rerun. fbd1a212 adds repros for review-zoom 1–6. Run them and compare moving edges and frame steps on screen. |
 | Live zoom after drawing, TODO 32 | Separate from zooming a finished bake. Check newly exposed ink and fresh strokes in the same picture. |
 | Hide's bake, tmp/dec23-hidebake | b7abddd6, Debug 286 passed before interruption. Mutations, UI and Release left. Bring over only commits after 5941619a on top of the finished zoom work. |
 | 3D Move, tmp/dec19-a5 | Already rebased, 1cb8c2d9. Review-3d 1–11, Done, mutations and real pictures left. Recheck CanvasView after zoom. |
-| Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. tmp/dec26-queue checking old TODO states. |
+| Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
 usual skips), Playcheck 2/2, peak 1,096 MiB. Partial UI on 242202f1 was 230 of 664 with one
