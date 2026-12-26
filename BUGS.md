@@ -5,6 +5,14 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## The six-frame zoom comparison timed out before the first gesture — Dec 26
+
+`~/PaintWork/dec26-zoom/base2/run.log`, 2b29eb43, 5000² with 6,900 strokes. Did not
+finish all six bakes in 300 seconds. Peak held 938 MiB, one refused request, 17 evictions.
+Both earlier builds completed this setup. Check whether the new comparison or main
+changed readiness, and separate machine load from a real bake stall. No measured
+zoom result from the interrupted run.
+
 ## A top edge of the sketched cube floats free during a turn — Dec 26
 
 On 2b29eb43 the original two-drawing sketch shows a large gap and a free stroke above
