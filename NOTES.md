@@ -1,36 +1,18 @@
 # TODO 32 · Live drawing after a pinch
 
-Dec 26. Branch rebased at 29aec21a. No active runs. Await the orchestrator's native lane.
-Installed fixture moved through two setup failures. Corrected 8 pt of gesture slop and
-cleared the timeline at y=513. Commit 688d9db8 is byte-identical to 5e154de8 for the test.
-On 6c54abd2 the corrected fixture failed on the owner's symptom. Inspected
-~/PaintWork/dec26-order/red2-pictures and red2.log. Four red marks stayed up, the
-blue line and the paper stopped at the old view in the first two screenshots, first
-blue on sample 4, still grey around that, control correct on sample 1. Installed source
-rerun handled by layerorder. One isolated 3,768-stroke cel rather than five frames,
-direct touch instead of Pencil, stock red brush. Simulator-only draw and bake delays
-expose the window. No inference about real latency.
+Dec 26. Owner failure confirmed twice, e84295da and 6c54abd2, see ~/PaintWork/dec26-order.
+4 red strokes remained while the far blue line and paper vanished until picture 4 after a pinch.
+Control correct from picture 1. Used a 3,768-stroke cel, direct touch, simulator-only delays to
+expose the race. No device claims. Candidate 0a2772ef and 84c61d40, Debug built eec4c1b9 and
+12 selectors running via ~/PaintWork/dec26-livezoom/run candidate. Check -summary.json, logs
+and ./check candidate from same evidence folder, export attachments, inspect. Extra test in
+next build covers odd bitmap stride, disjoint damage and abandoned writes. UI identifier and
+helper checks and project IDs clean. No Release, iPad or fast tier. No rebase.
 
-Candidate 770cd1a4, gate and stronger paper check 7fe99861. Not yet built. CanvasPictureView
-covers only an opted-in partial live layer, raster or half outside its actual drawn quad.
-BakedFrameWindow shares the Coordinator reduction and binds a <=512² RGBA preview (1 MiB
-budget per part) to the same successful off-main draw and existing latest-wins presentation.
-A skipped revision or exposure of an earlier repair refreshes it. LayerPicture tracks the
-union of writes per revision under its existing fence. No saved-format changes. Hazards:
-a first partial draw pays one reduction, a replacement may briefly hold two previews and
-masks, refused free bytes leave only the usual sharp window. Verify CA mask/transparency,
-cost and sharp-branch integration. Merge around sharp's held frame scheduling by changing
-only the reduction call and moving that function to the end of BakedFrameWindow. Stroke
-and layer host edits only opt in at property initialization.
-
-Next when granted: read docs/TESTING.md whole before tests. One Debug run via
-~/PaintWork/dec26-livezoom/run candidate (check script before use, remove stale
-installed wrapper). Include LiveZoomUITests, PlaycheckGateUITests/testFreshStrokesAndDistantInkAppearTogetherAfterZoomOut,
-BakedFrameWindowLogicTests, LayerPictureLogicTests, PictureSourceLogicTests,
-CanvasLayerFilterLogicTests, CanvasPresentationLogicTests, WindowSurfaceViewLogicTests,
-ZoomEdgesUITests. Reconcile xcresult and static counts. Check helper, identifiers,
-project IDs. Extract attachments and inspect while fingers move as well as first fit,
-below fit and settled. Mutation proof after commit including removing cover on the
-actual gate, skipped revisions, disjoint damage, mask, byte bound, release and cancellation.
-Then timings and broad relevant UI with lane scheduling by the orchestrator. No iPad,
-no fast tier. Delete NOTES before handoff for integration.
+Lane only by agreement with root. Run mutation scripts ~/PaintWork/dec26-livezoom/mutate fault1
+and fault2 separately (restore automatically in finally, check status). Confirm real red and no
+unexplained failures. Then moving (longer 1.2 s pinch with a MidGestureSampler). Inspect both
+frames in motion and first fit, below fit and settled on iPad 9. Check reduction cost and count.
+Run restored broad Debug including CanvasPresenterLogicTests, InkContinuityUITests,
+PlaybackSurfaceUITests and SandwichCompositingUITests. Sharp zoom worker moving the bake to a
+reusable pair, share drawReduced when integrating. Delete NOTES before handover.
