@@ -67,6 +67,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   recording can reconstruct through a selected-layer change, including what
   actually reached the display, while preserving smooth drawing, privacy and
   disk bounds. No speculative change to the product's layer order.
+  Dec 3 emits only index 2. The prior index and build come from earlier
+  triage. The current recorder can rebuild the committed drawing. It lacks
+  the displayed stack. See ~/PaintWork/dec26-layertrace/REPORT.md. Unrun
+  tests at 55d73e9c require real displayed pixels including a wrong front,
+  tap metadata, a strict size bound and no pictures in automatic crash logs.
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
   performance floor. The app should adapt to the Apple device it runs on, with no

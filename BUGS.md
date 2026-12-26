@@ -33,7 +33,9 @@ pairing and visibility separately. Do not force the long turn from two drawings.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
-The Dec 3 recording on `5870bc68` shows a tap from vector index 4 to vector index 2.
+The Dec 3 recording emits the destination index 2. Earlier device triage identifies
+the source as vector index 4 and the build as 5870bc68. Neither is in the raw file.
+See ~/PaintWork/dec26-layertrace/REPORT.md for the source of each observation.
 It lacks the rest of the stack, frame contents and the pictures through the tap. Dec 25
 shows one visible layer and no selection change. A persistent reversal of two ordinary
 vector drawings at rest has not been reproduced. In simulator tests of `e84295da`
