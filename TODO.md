@@ -172,6 +172,9 @@ build and the pre-scheduler base, pictures compared).
   their remaining test lists before grouping them. Preserve all test IDs, the
   targeted faults, A/B controls and the official release gates. Keep all runs
   serial. A combined test checkout does not qualify any individual branch.
+  ~/PaintWork/dec26-queue/coverage/README.md reconciles five topics. A first
+  static pass found 2,143 distinct IDs out of 3,218 occurrences across source
+  branches. Regenerate on actual integrated commits and check the run IDs.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
@@ -793,8 +796,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   The first 16,383² house test passed on that budget, including fit, roof detail,
   pan, resize without rebuilding and an edit. The small camera comparison
   and stale-work cancellation passed. This drives the queue and the same
-  transforms as the displayed drawing. Actual gestures in the 16K editor
-  are still pending.
+  transforms as the displayed drawing. At fit, roof, pan, door and resize it
+  read 16, 24, 24, 16 and 4 tiles each time, one read and no second bake. At the
+  edit it baked once more. Peak 80,766,528 charged bytes excludes live hosts and
+  other memory. The old and new versions occupied 83,201,318 bytes together.
+  Verify disk reuse and eviction under repeated edits. Eight failures caught an
+  incorrect level. Restored camera and house passed, eight classes 201/201
+  and LiveZoom 2/2 on the ordinary UI. See ~/PaintWork/dec26-v6/house.txt.
+  Actual gestures in the 16K editor and the remaining faults are pending.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
