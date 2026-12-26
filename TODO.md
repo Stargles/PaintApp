@@ -29,6 +29,9 @@ before installing. The Dec 23 pause and earlier “no install requested” no lo
 - Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
+- Release testing. The Dec 23 handoff found two clones overload this Mac. Make the official
+  full UI run work on one simulator, keeping the same test inventory, landscape orientation,
+  Photos exclusions and ship evidence. Verify that the gate can check the complete result.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
