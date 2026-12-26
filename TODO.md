@@ -167,6 +167,11 @@ build and the pre-scheduler base, pictures compared).
   landed in `316ca072` (Session 67). **Next:** measure the full-run saving on the next ship, check focused
   reruns and decide where sharing another launch pays (TEST_OVERHAUL §2.4). Target under an hour for the
   simulator pass and minutes per fix.
+  Dec 26. Avoid rebuilding and rerunning duplicate classes for sharp zoom,
+  Hide, the native vector tile repair, 3D Move and resolution changes. Compare
+  their remaining test lists before grouping them. Preserve all test IDs, the
+  targeted faults, A/B controls and the official release gates. Keep all runs
+  serial. A combined test checkout does not qualify any individual branch.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
