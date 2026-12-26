@@ -41,7 +41,9 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
   points turned grey in a real pan and contrast at the moving edge fell to 38 from 129.
   The settled drawing at 3/3 is correct. While waiting for frame 3 the old frame 2
   shows frame 3 in green. That line must turn black when the change lands. Guard
-  both states. Preserve the comparison pictures in ~/PaintWork/dec26-zoom.
+  both states. On d2eadea9 the moving edge reached contrast 93, still below the 96
+  minimum. Test a bounded read of newly exposed tiles, including reversal and peak
+  costs. Preserve the comparison pictures in ~/PaintWork/dec26-zoom.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
