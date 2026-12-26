@@ -251,6 +251,9 @@ build and the pre-scheduler base, pictures compared).
   half-size 16K drawing would request 256 MiB. Check whether a forced save
   consumes an edit before stale work is cancelled, and whether parked tasks
   return their memory when a touch needs it. Both are Dec 7 hypotheses.
+  8c8f5f0c brings previews forward, 8c14106d prepares the two tests. Neither
+  was built. Check the combined limit for kept frames and previews, late preview
+  writes during a save or rename and cancellation during closed-shot decoding.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
@@ -831,6 +834,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and content across lower, active and upper layers before swapping a picture.
   Preserve the first stroke until its ink is present. Long diagonal preview
   scratch can grow to the board size, so it also needs a bound.
+  d306b0b5 on 86d15e10 connects the live view to ordered reduced pictures for
+  an ordinary one-frame, full-resolution vector drawing. This is unbuilt.
+  Verify three real layers, cold admission, Undo, brush lift, bad timings,
+  resize and partial edges. Normal-size UI controls do not prove large-view
+  admission. The live image can be softer while waiting for the sharp bake.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps

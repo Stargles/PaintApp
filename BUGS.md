@@ -18,6 +18,12 @@ tmp/dec26-f6. Reproduce on the current code before any change.
   bake is still cancelled and the edit is counted exactly once. Compare to
   the same sequence with no save. Preserve the existing recovery behavior.
 
+Other unverified issues on the Dec 26 preview port need separate checks. Test
+whether saved frames plus previews can exceed the disk cap after restart. Pause
+a preview writer before it publishes and replace or rename the project. The
+last preview must match the actual saved revision. Also check that a touch
+can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
+
 ## The three-frame zoom comparison timed out before the first gesture — Dec 26
 
 `~/PaintWork/dec26-zoom/base2/run.log`, 2b29eb43, 5000² with 6,900 strokes. Did not
