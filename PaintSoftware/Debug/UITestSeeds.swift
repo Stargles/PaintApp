@@ -209,7 +209,8 @@ enum UITestSeeds {
     /// before the launch upkeep reads the library; each takes the project's name at the top of the gallery.
     /// `-simulateNewerProject <name>`: as if a later version of the app had saved it.
     /// `-simulateProjectNotDownloaded <name>`: as iCloud leaves it until its files arrive, which they do
-    /// when the app next goes to the background.
+    /// when the app next goes to the background. `-simulateVideoNotDownloaded` does the same for a clip.
+    /// `-simulateMissingTrashedDrawing` removes the first drawing from the test's deleted project.
     ///
     /// Simulator-only at compile time, on `-simulateProjectCorruption`'s rule: both write into a project.
     static func applyProjectStatesIfRequested() {

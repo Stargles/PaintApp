@@ -149,7 +149,13 @@ nonisolated enum ProjectPackageLayout {
             catch {
                 let code = (error as NSError).code, domain = (error as NSError).domain
                 if (domain == NSCocoaErrorDomain && (code == NSFileNoSuchFileError || code == NSFileReadNoSuchFileError)) ||
-                    (domain == NSPOSIXErrorDomain && code == Int(ENOENT)) { return nil }
+                    (domain == NSPOSIXErrorDomain && code == Int(ENOENT)) {
+                    // A missing media file normally lets a scene open with a loss notice. A matching
+                    // iCloud placeholder means the file still exists and the open must wait. Signal
+                    // this before either metadata validation or the decoder can discard the reference.
+                    let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+                    if !FileManager.default.fileExists(atPath: placeholder.path) { return nil }
+                }
                 throw AddressError.unreadable(url, error)
             }
         }
@@ -711,17 +717,17 @@ nonisolated enum ProjectPackageName {
     /// A filing move or Trash restore, optionally taking the collision name the destination chose.
     /// Edit only metadata, never load cels. A refused metadata write leaves the package at its old
     /// address; a refused move restores the old metadata. Both use atomic writes and a move that
-    /// cannot overwrite an occupied destination. A package this build may not replace (`ProjectState`)
-    /// moves as it is, without the title: nothing in it is edited until a build that can open it saves it.
+    /// cannot overwrite an occupied destination. Retitling also refreshes the latest backup,
+    /// so only a valid restore point may be retitled. Anything else moves byte for byte.
     /// The existing rename gate follows the same project identity. User moves serialize with saves; the
     /// backup-origin marker is written before the directory move and rolled back when it fails.
     static func move(_ source: URL, to destination: URL, retitling title: String? = nil) -> URL? {
         let projectID = ProjectBackupManager.manifestID(at: source)
-        let title = title.flatMap { ProjectBackupManager.state(of: source).mayBeReplaced ? $0 : nil }
         return ProjectStore.serializingPackageMutation {
             let source = projectID.map { PackageRenameGate.currentLocation(of: source, projectID: $0) } ?? source
             let fm = FileManager.default
             let move = { () -> URL? in
+                let title = title.flatMap { ProjectBackupManager.validateProjectForRestore(at: source) ? $0 : nil }
                 let manifestURL = source.appendingPathComponent("manifest.json")
                 var original: Data?
                 if let title {
