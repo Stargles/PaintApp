@@ -845,6 +845,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   reduction against the committed coloured strokes, including texture and
   partial alpha, without dropping offscreen geometry or adding another brush
   path. No 16K scratch allocation or public limit change.
+  6f83db62 on tmp/dec26-liveboard adds StrokeLiftParityLogicTests /
+  testLongVectorBrushSourceAndHeldInkMemory to run beside its other three
+  initial cases. Save the TODO32 lines for all five 2048² probes.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
