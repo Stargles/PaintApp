@@ -200,7 +200,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    earlier changes with 190 (`7b6ec10e`, `a42e74b3`) and their tests left gaps including raster
    ink and drawing before a frame is baked. Check the visible order through the change of selection.
    Installed version confirmed as 1.0.43 (4126), `e84295da`, identical app code to `2a190970`.
-   The Dec 25 recording has no change of layer. Use the original Dec 3 scene description too.
+   The Dec 25 recording has no change of layer. Test on installed source reproduced a
+   blue crossing in place of black after selecting a raster layer below Multiply while
+   the frame was not baked. The equivalent vector case failed after a stroke landed.
+   Check both on current code and protect both in the release checks.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
