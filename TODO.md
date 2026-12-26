@@ -175,6 +175,11 @@ build and the pre-scheduler base, pictures compared).
   ~/PaintWork/dec26-queue/coverage/README.md reconciles five topics. A first
   static pass found 2,143 distinct IDs out of 3,218 occurrences across source
   branches. Regenerate on actual integrated commits and check the run IDs.
+  Use tmp/dec26-combined for verification only until the full scoped checks
+  pass. Start with the measured vector repair, reconcile PERFORMANCE and
+  VIEWPORT_RENDER to the counts, keep the cold route separate. Reuse existing
+  selection and result tools and the one normal simulator. Do not stage this
+  checkout for the iPad. Add other topics only when ready for combined checks.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
