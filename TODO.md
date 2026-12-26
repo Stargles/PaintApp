@@ -732,7 +732,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   that keep the last good picture, no corrupt or stale files, no new parallel
   store. The V6 branch builds on 86c27257 and shares V4's reader. A new cache file
   version may use the existing tile directory. It must be rebuildable and must never
-  convert a saved project. Keep this off the install candidate until V4 and V6 agree.
+  convert a saved project. On 6b6c4391 all 197 focused Debug tests passed. The
+  three 16,383² fixtures read 4, 16 and 64 tiles at fit on different screen sizes.
+  Real vector input and exact filtered corners passed. This is
+  the cache and compositor stage. Integrate with the real display, then verify
+  the result and the budget through a gesture. Keep off the candidate until then.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps

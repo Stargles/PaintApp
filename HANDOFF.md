@@ -19,7 +19,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 
 | Task | Evidence and next |
 |---|---|
-| 16K frame cache, tmp/dec26-v6 | Base 86c27257. Bring over only commits after this base. Real vector producer be8b69bf. Cold Debug build passed. First 16,383² tests in progress. No raster, spatial effects, live scheduler, saved artwork or cap change. |
+| 16K frame cache, tmp/dec26-v6 | Base 86c27257. At 6b6c4391 Debug 197/197 passed, including a 16,383² vector drawing and exact reduced corners. The sparse board needed 16 tiles at fit on a 2160×1620 window. See ~/PaintWork/dec26-v6. No raster, spatial effects, live scheduler, saved artwork or cap change. |
 | 16K vector repairs, tmp/dec26-dab | 4169e69a. Probe tests committed, proposed patch kept separate. Reproduce PERFORMANCE §48.4 first, then verify exact pixels and long strokes on a 16,383² board. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
