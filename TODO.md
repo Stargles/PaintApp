@@ -203,8 +203,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    The Dec 25 recording has no change of layer. On both e84295da and 6c54abd2, tapping a
    raster layer below Multiply while the frame was unbaked changed a black crossing to blue
    and back. Both lines remained visible outside the crossing. Four normal-blend cases
-   passed. Guard the actual transition in Playcheck. Separately check how long a vector
-   stroke stays blue on landing and whether an adjustment layer is affected.
+   passed. Guard the actual transition in Playcheck. The vector picture was correct after
+   a finite bake. A separate selection test under HSV flashed all white. Check the cause.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
@@ -679,7 +679,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   one visible vector layer with 3,768 strokes, onion skin off. Four Pencil strokes at about
   5.6 times fit, then pinch out to fit and below while the new picture is still being made.
   Check both fresh ink and a distant mark, and compare with the same gesture on an already
-  baked frame. The trace alone cannot say when the far pixels appeared.
+  baked frame. The trace alone cannot say when the far pixels appeared. On main 6c54abd2
+  with probe 5e154de8 both zoom levels kept all four new strokes but lost the distant line
+  until picture four. With a finished bake the first picture was right. See red2 in
+  ~/PaintWork/dec26-order. Compare with the installed source and correct the live path.
 
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory
