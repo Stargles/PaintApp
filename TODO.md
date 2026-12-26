@@ -55,7 +55,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   The isolated Grid change restored pitch 64. The comparison restoring drawing
   distances also held the blur width at 32. Kevin has the Full, current 50% and
   proposed 50% pictures. His choice about existing reduced-resolution effects
-  is pending. Check the exported PNG and all fourteen length controls separately.
+  is pending. In the 64² chart the old PNG at 75% and 50% covered three and
+  two cells instead of four. Proposal 6e7198a1 passed 179/179 Debug, including
+  all fourteen lengths at the renderer, real PNGs showing four cells at every
+  size and the gallery reopen after using Settings. Seven failures reproduced
+  on removing the changes. This tested current source. The installed build
+  has identical code in the paths checked, no separate installed-binary run.
+  See fa222edc for coverage remaining and the two clean integration options.
 - Layer order (20). The old tap recording cannot identify a persistent reversal.
   Close the recording gap described in BUGS.md. Check what a current manual
   recording can reconstruct through a selected-layer change, including what
