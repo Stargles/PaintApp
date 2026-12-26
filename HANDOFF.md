@@ -19,12 +19,12 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 
 | Task | Evidence and next |
 |---|---|
-| 16K frame cache, tmp/dec26-v6 | Base 86c27257. At 6b6c4391 Debug 197/197 passed, including a 16,383² vector drawing and exact reduced corners. The sparse board needed 16 tiles at fit on a 2160×1620 window. See ~/PaintWork/dec26-v6. No raster, spatial effects, live scheduler, saved artwork or cap change. |
+| 16K frame cache, tmp/dec26-v6 | Base 86c27257. At 6b6c4391 Debug 197/197 passed with a 16,383² vector drawing. 16 tiles at fit for the sparse 2160×1620 fixture. Now connecting the queue and viewport. A live opening still requests whole pictures. Keep the size cap. |
 | 16K vector repairs, tmp/dec26-dab | 4169e69a. Probe tests committed, proposed patch kept separate. Reproduce PERFORMANCE §48.4 first, then verify exact pixels and long strokes on a 16,383² board. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
 | Layer selection, 1e3aca14 | Fixed the wrong overlap after tapping a raster layer under Multiply and the white flash under HSV. 78 regular checks passed and one optional timing test skipped. A one-tap Playcheck now guards it. Original persistent vector case unverified, see BUGS. |
-| Sharp zoom, tmp/dec19-sharpzoom | Moving tests 63/63 and ownership 23/23. 0f738925 records a three-frame baseline timeout before zoom. Retry the registered pair with film-retry.sh. Check pictures, peaks, faults and covering Debug. Share Release with Hide. |
+| Sharp zoom, tmp/dec19-sharpzoom | Moving tests 63/63, ownership 23/23. Both 300s baselines left frame 1 pending. Trace completed work before waiting another time. Same scene in Release if it is steady Debug cost. Then verify pictures, deliberate faults and scoped Debug. |
 | Live zoom after drawing, 5f307b02 | Both builds lost distant ink and paper for three pictures. Restored both in the first picture and removed a one-pixel seam. Final Debug 126/126. The new Playcheck fails without coverage. Keep ~/PaintWork/dec26-livezoom/REPORT.md and the five images. Verify moving sharpness and recheck the live path with sharp zoom. |
 | Hide's bake, tmp/dec23-hidebake | Reproduced the original 269 walks in the preserved bundle. Five faults caught, 24/24 test IDs matched. Bring over only commits after 5941619a on top of finished zoom. Run grouped Debug, UI and repeated Release checks. |
 | 3D Move, tmp/dec19-a5 | 21 checks with 16 failures at 3cb6819a, including two blank pictures on Done. Fixes at 2c60265a. 3b8c7f8e records the next 374 tests and mutations. Recheck shared canvas files. |

@@ -745,6 +745,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   for pinch and pan. Avoid full frame admission for the supported large stills.
   Verify cancellation, edits, a view size change, correct frame reuse and fallback
   before extending this to more layer types. Keep the public size limit until V9.
+  **Live 16K opening.** The new queue can start from a vector recipe. The normal
+  editor may still request full pictures for the active layer and those above
+  and below it before a frame is ready. Trace and bound that first display and
+  the first stroke as the next V4 task. Keep large fixtures in the engine until
+  the UI cannot request a full 16K bitmap on that path.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
