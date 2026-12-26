@@ -13,7 +13,8 @@ finished. 232 passed, four failed and one optional test skipped. See NOTES.md
 and ~/PaintWork/dec26-tapstress/final.log and final.xcresult. Tests 5776d9d3,
 production fix 88e2e4f9. Do not integrate. The lower grey bar disappears on
 selection for one picture with a fresh upper stroke. Also isolate six missing
-translucent strokes and two StrokeUndoScene tests stalled during prolonged
+translucent strokes at lift (all six visible later, 2 px vs 10, verify setup)
+and two StrokeUndoScene tests stalled during prolonged
 memory pressure. That simulator was deleted. Pressure returned to normal.
 At 97% used, no new long run. Only the first three short engine checks on
 tmp/dec26-scratch and the guarded scale probe if those pass. Check NOTES for

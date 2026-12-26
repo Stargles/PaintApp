@@ -114,12 +114,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   targeted test, then repeat the same gate under load. Keep all previous
   checks including instant input, Undo, correct opacity, both directions
   and the new stroke visible. Keep the persistent report open.
-  **Covering run, Dec 26.** On 5776d9d3 the six quick translucent strokes
-  measured 0/6 ink at lift. The iPad-paced control passed. Inspect the
-  failing gesture and actual brush settings before attributing it to the
-  known slider problem. Preserve the size and the test's pixel demands
-  on both paths. Isolate on unchanged code and compare where needed. A
-  successful retry alone does not establish the cause.
+  **Covering run, Dec 26.** On 5776d9d3 the test counted 0/6 translucent
+  strokes at lift. All six are actually present in the final picture.
+  Strokes were 2 physical pixels wide under the 200 grey threshold,
+  compared to 10 in the passing iPad-paced test. Size thumb lower,
+  opacity similar. See ~/PaintWork/dec26-tapstress/report-images/.
+  Trace the slider target and selected brush size on both tests and
+  verify the gesture independently before any setup change. Keep the
+  pixel demands and check every lift. Passing a retry proves too little.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure

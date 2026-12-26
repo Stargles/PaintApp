@@ -599,8 +599,13 @@ holds the hole, not the host — a design question before any fix.
 
 Dec 26. The sibling testQuickTranslucentStrokesOnTheOwnersSceneStayOnScreen
 failed on 5776d9d3 with ink:0,0 and 0/6 strokes seen at lift. The iPad-paced
-control passed. Check the brush size and actual ink in this run before
-assuming the same cause. See ~/PaintWork/dec26-tapstress/final.xcresult.
+control passed. Inspection found all six marks visible in the final
+picture. The darker core measured 2 physical pixels below grey 200,
+versus 10 in the passing iPad-paced run. The size thumb landed lower,
+opacity similar. A one-point mark may be missed by a 3×3 average. The
+exact setting and every lift still need verification. Keep the original
+visibility assertion. See ~/PaintWork/dec26-tapstress/report-images/
+ink-failed.png and ink-ipad-paced.png and final.xcresult.
 
 ## Playcheck's "4 undos" peak reached 1,184 MiB once, with the budget overdrawn by a touch — December3
 `79776dc8` run pc11: 1,183.7 MiB (gate 1,165) at load 330; the budget held 1,096 of 888 MiB. A touch's answer is granted
