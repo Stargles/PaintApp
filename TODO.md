@@ -151,6 +151,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   isolated proof outside the install candidate. The macOS probe at
   ~/PaintWork/dec26-samplephase matched all 16 simulator controls. Separate
   X/Y strips failed in 20/44 comparisons on five poses. Do not use them.
+  The direct provider read bounded data on the first examples and matched
+  the original two positions. It missed three samples at rotation 0.3001
+  on its ninth case (direct-result.txt). Reject this version. Classify
+  the discrepancy and make only a focused, bounded follow-up if justified.
+  Include hard cases at the image boundary and interior, demand and memory.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and

@@ -64,6 +64,11 @@ sizes and both clips show the same origin dependence. At +0.31 both origins
 already match, despite simple Float math predicting errors. Preserve the
 whole-image reference. No magic bias, wider tolerance, full picture buffer
 or per-pixel corrections. See ~/PaintWork/dec26-zoom.
+The separate macOS proof in ~/PaintWork/dec26-samplephase reproduces all
+16 controls. Independent strips failed 20/44 comparisons. A direct provider
+preserving the full logical dimensions passed eight cases but missed three
+samples on 0.3001 with no margin. See direct-result.txt. Determine whether
+the mismatch comes from unavailable source data or a change in sampling.
 
 ## The first new picture after stepping at high zoom is softer — Dec 26
 
