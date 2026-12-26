@@ -674,7 +674,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   until picture four. With a finished bake the first picture was right. Installed e84295da
   gave the same result. See ~/PaintWork/dec26-order. Correct the live path and verify it.
   The first live fix restored both marks in the first picture but left a line one device pixel
-  wide on the white paper below fit. Check the join at actual size, including rotated views.
+  wide on the white paper below fit. Fixed the join and checked rotated coverage and memory
+  accounting on 1f6490c0. Verify broader drawing and playback before integration. Compare
+  the moving edge with sharp zoom. Pictures in ~/PaintWork/dec26-livezoom.
 
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory
