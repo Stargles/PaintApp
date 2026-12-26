@@ -10,6 +10,7 @@ final class LayerOrderUITests: PaintUITestCase {
     func testUnbakedVectorUnderMultiply() { checkOrder(raster: false, baked: false, multiply: true) }
     func testUnbakedRasterUnderMultiply() { checkOrder(raster: true, baked: false, multiply: true) }
 
+    func testUnbakedVectorUnderAnAdjustment() { checkOrder(raster: false, baked: false, adjustment: true) }
     func testUnbakedRasterUnderAnAdjustment() { checkOrder(raster: true, baked: false, adjustment: true) }
 
     private func checkOrder(raster: Bool, baked: Bool, multiply: Bool = false, adjustment: Bool = false) {
