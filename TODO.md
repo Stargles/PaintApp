@@ -189,24 +189,6 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    sweep passed its available comparisons. Confirm absolute edit-to-correct-picture latency on the next build.
    **Owner, Dec 7: `.soon` declined as it stands** (shown 0.3–1 s, but 287–406 MiB at rest, refusals ~240 instead of
    15–26, a reorder that never settled — PERFORMANCE §40). Revisit only with a cheaper way to keep pictures warm.
-20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
-   `5870bc68`).** *"when i have a layer under a layer and i have to the bottom layer selected it renders the bottom layer
-   on top of the layer on top of it. This mistake would have been painfully easy to spot and fix in testing im surprised
-   it slipped through"* Layer order must not depend on which layer is selected. **Owner, Dec 3: it happens always, at
-   rest** (`recording-20261203-190159-…`, Test1). Required test: cold start, two overlapping layers, the lower selected,
-   the upper on top — at rest, mid-stroke and after the stroke lands, vector and raster, baked and unbaked frame.
-   **Reopened Dec 26.** Kevin sees tapping the lower layer put its drawing in front on the iPad.
-   Check which build is installed, then reproduce the tap on that build and current code. The
-   earlier changes with 190 (`7b6ec10e`, `a42e74b3`) and their tests left gaps including raster
-   ink and drawing before a frame is baked. Check the visible order through the change of selection.
-   Installed version confirmed as 1.0.43 (4126), `e84295da`, identical app code to `2a190970`.
-   The Dec 25 recording has no change of layer. On both e84295da and 6c54abd2, tapping a
-   raster layer below Multiply while the frame was unbaked changed a black crossing to blue
-   and back. Both lines remained visible outside the crossing. Four normal-blend cases
-   passed. A white flash with an HSV adjustment also reproduced. The correction passed
-   all 78 regular checks plus one optional timing skip. Vector under HSV also passed.
-   Verify these two symptoms on the new iPad build. The complete original Test1 stack
-   remains unknown. Do not assume every instance has been explained.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
@@ -535,6 +517,10 @@ up"*.
 
 ## Waiting on the owner's check — nothing for us to do until he reports
 
+- **(20) Layer order on Test1.** After the new build reaches the iPad, check the original
+  layer tap. Fixed the temporary reversal under Multiply and the white flash with HSV
+  (`1e3aca14`). Pictures in `~/PaintWork/dec26-order/`. The old recording lacks the full
+  stack for the persistent vector case. BUGS.md records what the tests ruled out.
 - **(1) Play crash** — fixed (`adc8e327`), `tools/playcheck.sh` gates it. Check Play on Test1; say whether Test1 grows
   past five 5000² layers.
 - **(3) Fill bleed and the V with Mend Gaps** — fixed (`a56856d3`).
