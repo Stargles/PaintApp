@@ -20,10 +20,10 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Task | Evidence and next |
 |---|---|
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
-| Project safety, tmp/dec23-saves | Both failures reproduced at 718b44d1. Six of seven red, genuine damage control passed. Saw the newer project in Trash and the unavailable tile marked damaged. Verify the fixes and the two gallery tiles, then mutations. |
+| Project safety, tmp/dec23-saves | Both reproduced at 718b44d1. Six of seven red, genuine damage control passed. At 2986ba77, 470 passed, eight fixture skips, one query error in 479. Corrected rerun 22/22 with seven pictures reviewed. Mutations then the two new Dec 26 review cases in BUGS. |
 | Layer selection, tmp/dec26-order | Six tests written at 00ea700a. Check overlapping ink on the installed source and current code after real taps. Include raster and unbaked frames. |
 | Sharp zoom, tmp/dec19-sharpzoom | At c0409818 Debug 448/448, Release UI 11/11, Release logic 273/274. Strip-walk class green on rerun. fbd1a212 adds repros for review-zoom 1–6. Run them and compare moving edges and frame steps on screen. |
-| Live zoom after drawing, TODO 32 | Separate from zooming a finished bake. Check newly exposed ink and fresh strokes in the same picture. |
+| Live zoom after drawing, tmp/dec26-livezoom | ec0e86f0 has the notes on running a253edc5 with the layer tests on e84295da and current main. Check newly exposed ink and fresh strokes together. |
 | Hide's bake, tmp/dec23-hidebake | b7abddd6, Debug 286 passed before interruption. Mutations, UI and Release left. Bring over only commits after 5941619a on top of the finished zoom work. |
 | 3D Move, tmp/dec19-a5 | Already rebased, 1cb8c2d9. Review-3d 1–11, Done, mutations and real pictures left. Recheck CanvasView after zoom. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |
@@ -46,6 +46,9 @@ the 22 steps where that historical build lacked two correct pictures.
 **Shared checks.** tmp/dec21-reds holds the rejected hide-bake attempt. Retire it only when that
 issue is resolved. Check available memory and the capacity guard before workers. Use individual
 agents and a single test lane. Keep the app and the evidence for the current installation.
+The V5 work in tmp/dec9-v5 is all in main, including the comparison at cf4fdf4d. That
+worktree is gone. At the next lane break, recheck that its old simulator dec9-v5
+(211928FF-909E-4DB8-98B0-B0BBDFE495E8) is shut down and unclaimed before deleting it.
 
 **Keep until Kevin has tried Timing on the iPad (TODO 40):** ~/PaintWork/dec9-interp-recs, dec19-curves, dec19-turn, dec19-transition.
 **Keep for the installed build and comparisons:** ~/PaintWork/ship-2a190970, dec14-flicker, release/rel.sh, and the worktrees PaintApp-dec3-s18-base,
