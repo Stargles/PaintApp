@@ -100,7 +100,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   three taps before baking, a lower stroke through the intervening black
   bar and Undo. The new stroke correctly went under black. Undo removed
   just that stroke. Restoring the old rule lost the upper blue again in
-  3/138 pictures and failed the logic check. Prove duplicate protection,
+  3/138 pictures and failed the logic check. Including the wrong host
+  failed the logic test, though the screen did not catch the brief fault.
+  A longer deliberate duplicate changed grey from 127 to 64. The gate
+  caught 76/137 wrong pictures. Keep these separate,
   restore and run the covering classes. Keep the persistent report open.
 
 
@@ -268,11 +271,14 @@ build and the pre-scheduler base, pictures compared).
   counts are in 7d74a0b4. Use dab hide a5 grid tap after the layer fix.
   Regenerate on the actual commit. Require every changed class, all IDs,
   targeted faults, A/B controls and the release gates. Omitting tap now
-  fails on SandwichPresentationLogicTests. On 5cacde3e the plan expects
-  2,135 ordinary IDs, one Hide, six required Playcheck methods, one
-  device and 14 deferred benchmarks. Allow 3–5 h for the combined run
-  on one simulator. See ~/PaintWork/dec26-combined/REPORT.md. No branch
-  or device build qualifies through these combined checks alone.
+  fails on SandwichPresentationLogicTests. 5776d9d3 correctly failed
+  preflight because the 5000² lower tap moved from LayerOrderUITests
+  into PlaycheckGateUITests/testLowerVectorTapKeepsLiftedUpperInk.
+  Update the required selectors for the move and the new logic tests.
+  Require the full-size gesture in the gate once, reject a missing gate
+  or omitted class and verify actual planned counts before a native run.
+  Allow 3–5 h on one simulator. See ~/PaintWork/dec26-combined/REPORT.md.
+  No branch or device build qualifies through the combined checks alone.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.

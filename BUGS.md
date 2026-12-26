@@ -132,7 +132,10 @@ missed the loss, including one with delayed window draws. Use the
 88e2e4f9 passed 39/39. 1174869d also passed a stronger test with a
 translucent layer, three taps, a stroke and Undo while still dirty. Restoring
 the old rule brought back the loss for 3 of 138 samples and failed the
-logic test. See ~/PaintWork/dec26-tapstress/strong-shots and m1.log.
+logic test. Re-including the new host too soon failed the ownership test,
+though the screen did not catch that brief duplicate. Keeping the duplicate
+visible longer turned grey 127 into 64 in 76 of 137 pictures and failed the
+screen check. See ~/PaintWork/dec26-tapstress/strong-shots and m1–m3 logs.
 
 ## Timeline covers the 3D ring — Dec 26
 
