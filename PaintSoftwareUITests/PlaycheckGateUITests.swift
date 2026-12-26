@@ -30,6 +30,11 @@ import XCTest
 /// Both are the kernel's peaks since launch, asserted after every phase, so a red names the first phase
 /// that went over. Takes about four minutes, building aside.
 final class PlaycheckGateUITests: PaintUITestCase {
+    /// One seeded line, four direct strokes, first picture at fit before their bake.
+    func testFreshStrokesAndDistantInkAppearTogetherAfterZoomOut() throws {
+        try driveLiveZoom(.gate)
+    }
+
 
     private let backboarddBudgetMiB = 450.0
     private let appBudgetMiB = 1165.0

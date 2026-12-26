@@ -683,7 +683,9 @@ enum UITestSeeds {
         if liveZoom {
             let cel = Cel(id: UUID(), startFrame: 0, frameCount: 1,
                           raster: .empty(size: size), vector: .empty(size: size))
-            for stroke in scribbles(3_767) { cel.vector?.addStroke(stroke) }
+            if !ProcessInfo.processInfo.arguments.contains("-uiTestLiveZoomLineOnly") {
+                for stroke in scribbles(3_767) { cel.vector?.addStroke(stroke) }
+            }
             cel.vector?.addStroke(line([at(0.2, 0.46), at(0.7, 0.46)],
                                        CodableColor(red: 0, green: 0, blue: 1, alpha: 1),
                                        width: size.width / 50))

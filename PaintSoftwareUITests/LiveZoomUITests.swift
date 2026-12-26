@@ -3,10 +3,15 @@ import XCTest
 /// The Dec 25 drawing was still live when the artist zoomed out. The baked control
 /// makes the same four edits, but waits for their bake before making the same pinches.
 final class LiveZoomUITests: PaintUITestCase {
-    func testZoomOutAfterFourStrokes() throws { try zoomOut(baked: false) }
-    func testZoomOutAfterThoseStrokesBake() throws { try zoomOut(baked: true) }
+    func testZoomOutAfterFourStrokes() throws { try driveLiveZoom(.live) }
+    func testZoomOutAfterThoseStrokesBake() throws { try driveLiveZoom(.baked) }
+}
 
-    private func zoomOut(baked: Bool) throws {
+extension PaintUITestCase {
+    enum LiveZoomRun { case live, baked, gate }
+
+    func driveLiveZoom(_ run: LiveZoomRun) throws {
+        let baked = run == .baked
         let app = XCUIApplication()
         // Widen the two independent windows on the simulator. Never assume that a
         // delay worked: check the live/baked presentation after the first picture.
@@ -14,7 +19,8 @@ final class LiveZoomUITests: PaintUITestCase {
                                 "-uiTestTextureBudgetBytes", String(OwnersScene.iPad9BudgetBytes),
                                 "-uiTestSlowWindowDrawMillis", "1500"]
         if !baked { app.launchArguments += ["-uiTestSlowBakeMillis", "6700"] }
-        let size = OwnersScene.canvasSize
+        if run == .gate { app.launchArguments.append("-uiTestLiveZoomLineOnly") }
+        let size = run == .gate ? CGSize(width: 2048, height: 2048) : OwnersScene.canvasSize
         guard launchIntoEditor(app, size: size, orientationBeforeCreatingCanvas: .landscapeLeft),
               waitForTheBakeOnScreen(app) else { return XCTFail("No initial drawing") }
         let canvas = app.otherElements["canvas.host"]
@@ -101,12 +107,7 @@ final class LiveZoomUITests: PaintUITestCase {
         let whole = try projection()
         let state = sandwichState(app)
         let bar = bakeBarValue(app)
-        try pinch(0.69, span: 155, from: centre, shift: CGSize(width: -36, height: 15))
-        let belowFit = XCUIScreen.main.screenshot()
-        let small = try projection()
-        print("LIVEZOOM whole=\(whole) small=\(small) state=\(state) bar=\(bar)")
         XCTAssertEqual(whole.a / fit.a, 1.02, accuracy: 0.12)
-        XCTAssertEqual(small.a / fit.a, 0.70, accuracy: 0.09)
         XCTAssertTrue(baked ? state == "rest" : ["live", "stroke"].contains(state),
                       "Wrong presentation at fit: \(state)")
         XCTAssertTrue(baked ? bar.isEmpty : (!bar.isEmpty && bar != "?"), "Unexpected bake bar: \(bar)")
@@ -117,14 +118,26 @@ final class LiveZoomUITests: PaintUITestCase {
             let image = try pixels(shot)
             let blue = isBlue(image.pixel(at: far.applying(transform)))
             let red = redCount(image, transform)
+            let paper = isWhitish(image.pixel(at: CGPoint(x: far.x, y: 0.52).applying(transform)))
+            if !paper { missing.append("\(phase): distant paper is missing") }
             let attachment = XCTAttachment(screenshot: shot)
             attachment.name = "zoom-\(phase)-blue-\(blue)-red-\(red)"
             attachment.lifetime = .keepAlways
             add(attachment)
             if !blue { missing.append("\(phase): distant end of the line is missing") }
             if red != 4 { missing.append("\(phase): only \(red) of four fresh strokes visible") }
-            return blue && red == 4
+            return paper && blue && red == 4
         }
+        if run == .gate {
+            _ = try check(release, whole, "gate")
+            XCTAssertEqual(missing, [])
+            return
+        }
+        try pinch(0.69, span: 155, from: centre, shift: CGSize(width: -36, height: 15))
+        let belowFit = XCUIScreen.main.screenshot()
+        let small = try projection()
+        print("LIVEZOOM whole=\(whole) small=\(small) state=\(state) bar=\(bar)")
+        XCTAssertEqual(small.a / fit.a, 0.70, accuracy: 0.09)
         let first = try check(release, whole, "fit")
         let second = try check(belowFit, small, "below-fit")
         var sample = 2
@@ -134,7 +147,8 @@ final class LiveZoomUITests: PaintUITestCase {
             let next = XCUIScreen.main.screenshot()
             let image = try pixels(next)
             sample += 1
-            if isBlue(image.pixel(at: far.applying(small))) && redCount(image, small) == 4 {
+            if isBlue(image.pixel(at: far.applying(small))) && redCount(image, small) == 4
+                && isWhitish(image.pixel(at: CGPoint(x: far.x, y: 0.52).applying(small))) {
                 _ = try check(next, small, "recovered")
                 firstCorrect = sample
             }
