@@ -5,6 +5,12 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Two tiles share a title after restoring a project under a new name — Dec 26
+
+On b25b9636, restoring Harbour 2's correct two-stroke backup shows two Harbour tiles.
+The files and pictures are distinct. Verify that the collision name remains distinct
+through save and reopening, while the original backup stays intact.
+
 ## Restoring a damaged project under a new name may replace the good backup — Dec 26 (review)
 
 On the project safety branch at 2986ba77, `ProjectPackageName.move` allows a damaged

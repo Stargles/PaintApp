@@ -37,7 +37,9 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
   Dec 26 review of 2986ba77 found two more cases to test before release. Restore a damaged
   item from Trash when its old name is taken and check whether renaming it replaces the
   only good backup. Replace a referenced video with its undownloaded placeholder and check
-  both the live package and the backup. These are review findings until reproduced.
+  both the live package and the backup. Both reproduced. After the first recovery fix two
+  different tiles still read “Harbour”. Confirm whether the unique name survives recovery,
+  reopening and saving. Protect both drawings and the good backup.
 - Sharp zoom (32). Check all six review findings including a missing layer and a stale view
   when an adjustment is selected. Compare the picture during a pinch and on frame changes.
 - Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
