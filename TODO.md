@@ -185,10 +185,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   removal of the grade. Three independent turned-figure faults were caught.
   On 683aad05 all 33 focused cases passed, including the 16 original reds.
   af3562f5 has the same code in tmp/dec26-combined. Combined checks pending.
-  Review the two unproven guards independently on tmp/dec26-plain3d.
-  Look for a deterministic way to force the real picture transitions
-  without extending a timeout. If either guard is redundant, establish
-  that from reachable states and verify removal on the normal gesture.
+  tmp/dec26-plain3d (5f204289) has a test-only follow-up at dcc22837.
+  Stage the actual derived picture draw and sample during Done and grade
+  removal. Test both guards independently. The latter may be redundant
+  if the picture always gets replaced before the layer becomes visible.
+  Establish reachable states and verify on the gesture before any removal.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
 
