@@ -140,9 +140,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   the memory reserved for touch.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
-  3b8c7f8e records the original 21-case run. Bring the A5 code from b1f8fb31
-  onto ea4e3752, the combined verification branch with the measured vector
-  repairs. This allows the 3D checks to run independently of the unresolved
+  3b8c7f8e records the original 21-case run. A5 is now f7229c3c on ea4e3752,
+  including the measured vector repairs and the five-layer stress test.
+  The complete rebased tree matches the expected merge of all 24 changes.
+  Run the 3D checks independently of the unresolved
   sharp-zoom pixel differences. Repeat shared canvas checks if sharp zoom
   joins the batch. Preserve the actual 3D red cases and their mutation groups.
 
