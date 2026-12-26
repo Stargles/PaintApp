@@ -1,6 +1,14 @@
 # Handoff
 
-## Resume here — handoff point of the Dec 23 sprint (written 4:05 pm Eastern)
+## Resume here — Dec 26
+
+Kevin resumed work and requested an iPad install when ready. Start with TODO 20 and 32
+(layer selection and a recording of slow zoom-out) alongside the Dec 23 queue below.
+Verify the installed version and preserve the recording before installing. Sharp zoom
+is now at c0409818. Its Release strip-walk class passed on rerun. The earlier failure
+still needs accounting for. The Dec 23 pause is over.
+
+## Dec 23 checkpoint
 
 **Kevin:** *"after 4pm and the agents return, thats the handoff point."* Start nothing new until he continues. No iPad install was
 asked for, and the iPad still runs 2a190970. **No app code merged today;** main moved only in these records.

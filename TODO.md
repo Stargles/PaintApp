@@ -11,6 +11,12 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
 Numbers are stable; a gap is a finished item.
 
+**Dec 26, Kevin resumed the handoff.** Continue the five Dec 23 branches, check the two iPad
+reports in 20 and 32 against the installed build and the current work, and give occasional
+whole-queue tables. Install a well-tested build on his iPad when most of the work is in and
+the release checks pass. Keep unfinished experiments out of that build. Check the recording
+before installing. The Dec 23 pause and earlier “no install requested” no longer apply.
+
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
 would fix them anyway … make the scheduler and memory manager actually work without bugs if it isnt already. All those
@@ -184,8 +190,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    it slipped through"* Layer order must not depend on which layer is selected. **Owner, Dec 3: it happens always, at
    rest** (`recording-20261203-190159-…`, Test1). Required test: cold start, two overlapping layers, the lower selected,
    the upper on top — at rest, mid-stroke and after the stroke lands, vector and raster, baked and unbaked frame.
-   **State: fixed on main with 190** (`7b6ec10e`, `a42e74b3`; `SandwichLiveHostsLogicTests`, `HideSceneUITests`). Not
-   covered: a raster lower layer, mid-stroke on an unbaked frame. Next: the owner's check on Test1 once installed.
+   **Reopened Dec 26.** Kevin sees tapping the lower layer put its drawing in front on the iPad.
+   Check which build is installed, then reproduce the tap on that build and current code. The
+   earlier changes with 190 (`7b6ec10e`, `a42e74b3`) and their tests left gaps including raster
+   ink and drawing before a frame is baked. Check the visible order through the change of selection.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
@@ -553,7 +561,6 @@ up"*.
 - **(5) S1 frame steps:** step and scrub a baked scene.
 - **(8) Canvas freezes** (`71f4fd6e`): fast three-finger redos and palm-down pans in `Ships` and Test1. A `flight-…`
   with trigger `canvas` is the report to pull; none is the answer wanted.
-- **(20) Layer order with the lower layer selected** — on Test1 once installed.
 - **November 16 iPad test (owner, Test1, 5000², 5 vector layers).** *A build this faulty must never reach
   the iPad; fix everything, audit the repo for spaghetti, keep going without stopping* — the audit looks for
   less-visible defects of the same kind. Shipped Nov 17: Undo lag, the
@@ -681,6 +688,11 @@ None is designed; each needs its own conversation with the owner before it start
   shows, so memory no longer grows with canvas size and canvases can reach about 16k. It must stay real time. His idea:
   - keep the whole render on disk;
   - pull only the part in the viewport into memory, as the view moves.
+
+  **Dec 26 report.** Sometimes after zooming out the rest of the canvas takes a long time
+  to appear. Kevin recorded it on the iPad. Retrieve the recording, identify the scene and
+  build and check the same gesture against current work including sharp zoom. Check the
+  existing canvas size independently of the eventual increase to 16K.
 
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory
