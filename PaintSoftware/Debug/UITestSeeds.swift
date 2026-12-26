@@ -226,8 +226,10 @@ enum UITestSeeds {
             fields["geometryVersion"] = VectorCanvasData.currentGeometryVersion + 1
             try? JSONSerialization.data(withJSONObject: fields).write(to: url, options: .atomic)
         }
-        if let url = manifest(after: "-simulateProjectNotDownloaded") {
-            let placeholder = url.deletingLastPathComponent().appendingPathComponent(".manifest.json.icloud")
+        let videos = manifest(after: "-simulateVideoNotDownloaded")?.deletingLastPathComponent().appendingPathComponent("videos")
+        let clip = videos.flatMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }.flatMap(\.first)
+        if let url = manifest(after: "-simulateProjectNotDownloaded") ?? clip {
+            let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
             try? FileManager.default.moveItem(at: url, to: placeholder)
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
                                                    object: nil, queue: nil) { _ in

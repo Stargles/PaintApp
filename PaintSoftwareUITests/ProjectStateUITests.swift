@@ -94,4 +94,35 @@ final class ProjectStateUITests: PaintUITestCase {
         XCTAssertTrue(app.staticTexts[needsNewer].exists, "the newer one still waits for its version")
         attachScreenshot(XCUIScreen.main, "arrived")
     }
+
+    func testVideoStillDownloadingWaitsThenDrawsItsFirstFrame() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-resetGallery", "-uiTestSeedVideo"]
+        XCTAssertTrue(launchIntoEditor(app))
+        let canvas = app.otherElements["canvas.host"]
+        func drawsClip() -> Bool {
+            waitForPixel(canvas, at: CGVector(dx: 0.5, dy: 0.4)) { pixel in
+                [pixel.r, pixel.g, pixel.b].allSatisfy { abs(Int($0) - 40) <= 18 }
+            } != nil
+        }
+        XCTAssertTrue(drawsClip(), "The seed's grey first frame is drawn")
+        name(app, "Footage")
+        saveEditorAndReturnToGallery(app, named: "Footage")
+        app.terminate()
+        app.launchArguments = ["-simulateVideoNotDownloaded", "Footage"]
+        app.launch()
+        XCTAssertTrue(tile(app, "Footage").waitForExistence(timeout: 15))
+        attachScreenshot(XCUIScreen.main, "pending-video")
+        XCTAssertTrue(app.staticTexts[notAvailable].exists)
+        tapExplains(app, "Footage", title: "Not Available Yet",
+                    message: "“Footage” can’t be read right now. If it is in iCloud Drive, it may still be "
+                        + "downloading. Nothing in it has changed. Tap it again in a little while.")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        tile(app, "Footage").tap()
+        XCTAssertTrue(app.staticTexts["timeline.frameLabel"].waitForExistence(timeout: 15))
+        XCTAssertTrue(drawsClip(), "After download, the actual clip opens and draws")
+        attachScreenshot(XCUIScreen.main, "arrived-video")
+    }
 }

@@ -339,4 +339,60 @@ final class ProjectStateLogicTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: there.url.path), "what has downloaded moved")
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: destination.appendingPathComponent("Projects").path), ["There.paintproj"])
     }
+
+    func testRestoringADamagedProjectBesideItsNamesakeKeepsTheIntactLatest() throws {
+        let project = try scene("Harbour")
+        let latest = ProjectBackupManager.latestSnapshotURL(directory: ProjectBackupManager.backupsDirectory(projectID: project.id))
+        let good = bytes(latest)
+        XCTAssertEqual(good, bytes(project.url))
+        try fm.removeItem(at: drawing(project.url))
+        let damaged = bytes(project.url)
+        let deleted = try XCTUnwrap(ProjectBackupManager.moveToTrash(project.url, tag: "deleted"))
+        let other = try scene("Harbour")
+        let otherBytes = bytes(other.url)
+        let back = try XCTUnwrap(ProjectBackupManager.restoreFromTrash(deleted))
+        XCTAssertEqual(back.url.lastPathComponent, "Harbour 2.paintproj")
+        XCTAssertEqual(bytes(back.url), damaged, "Filing a damaged project leaves its contents alone")
+        XCTAssertEqual(bytes(latest), good, "A collision must not replace an intact backup with a damaged project")
+        XCTAssertTrue(ProjectBackupManager.restoreNewestValidBackup(forProjectAt: back.url))
+        XCTAssertEqual(bytes(back.url), good)
+        XCTAssertEqual(ProjectStore.load(from: back.url)?.layers[0].cels[0].vector?.strokes.count, 2)
+        XCTAssertEqual(bytes(other.url), otherBytes, "The namesake is untouched")
+    }
+
+    func testVideoStillDownloadingBlocksBothOpenPathsAndBackupReplacement() async throws {
+        let asset = root.appendingPathComponent("clip.mp4")
+        try Data("A stored video asset".utf8).write(to: asset)
+        let manager = CanvasFixture.manager(layerCount: 1)
+        manager.projectName = "Footage"
+        manager.layers[0].cels[0].vector = VectorCanvas(size: CanvasFixture.canvasSize, elements: [
+            .stroke(stroke(y: 12)), .video(VectorVideoElement(
+                assetURL: asset, assetFileName: asset.lastPathComponent, naturalSize: CGSize(width: 16, height: 16),
+                sourceStart: .zero, sourceEnd: SourceTime(value: 1, timescale: 1), speed: 1,
+                transform: LayerTransform(position: CGPoint(x: 24, y: 24), scale: 1, rotation: 0), mappedFrameRate: 24))])
+        let url = ProjectStore.createNewProjectURL(name: manager.projectName)
+        save(manager, to: url)
+        let latest = ProjectBackupManager.latestSnapshotURL(directory: ProjectBackupManager.backupsDirectory(projectID: manager.projectID))
+        let original = bytes(url)
+        XCTAssertEqual(bytes(latest), original)
+        let clip = url.appendingPathComponent("videos/clip.mp4")
+        try fm.moveItem(at: clip, to: placeholder(for: clip))
+        let pending = bytes(url)
+        XCTAssertEqual(tile(url), "notAvailableYet")
+        XCTAssertNil(ProjectStore.load(from: url), "Opening now would discard the waiting clip")
+        let background = await ProjectStore.loadInBackground(from: url)
+        XCTAssertNil(background, "Gallery must wait too")
+        ProjectBackupManager.runStartupMaintenance()
+        XCTAssertEqual(bytes(url), pending)
+        XCTAssertFalse(ProjectBackupManager.restoreBackup(at: latest, toProjectAt: url))
+        guard bytes(url) == pending else { return XCTFail("The pending original was displaced") }
+        try fm.moveItem(at: placeholder(for: clip), to: clip)
+        XCTAssertEqual(tile(url), "ready")
+        XCTAssertEqual(ProjectStore.load(from: url)?.layers[0].cels[0].vector?.videos.count, 1)
+        let backupClip = latest.appendingPathComponent("videos/clip.mp4")
+        try fm.moveItem(at: backupClip, to: placeholder(for: backupClip))
+        XCTAssertEqual(versions(url)[latest.lastPathComponent], "notAvailableYet")
+        XCTAssertFalse(ProjectBackupManager.restoreBackup(at: latest, toProjectAt: url))
+        XCTAssertEqual(bytes(url), original)
+    }
 }
