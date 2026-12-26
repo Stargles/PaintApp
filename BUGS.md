@@ -132,7 +132,10 @@ destination used after Done, the moment of replacement and teardown.
 Done checks and camera Undo all passed. Restoring just the old rule lost
 the figure on sample 10/32. The original slow-bake test missed two other
 faults, early retirement without grading and skipping a redraw on leaving
-the mask. Prove the two changes independently before integration.
+the mask. Both faults also survived delayed drawing and removal of the
+grade on 683aad05. The original ordinary case and the independent missing
+derived picture both failed at sample eight. See MUTATION_MAP.md. Check
+whether each surviving guard is reachable and necessary on its own.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 

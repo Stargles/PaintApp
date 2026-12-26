@@ -89,7 +89,7 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   ~/PaintWork/dec23-a5/layer-witness-b91e8012. Test the installed source
   on the simulator (tmp/dec26-installedtap 8bc3e8ad, test only). Trace
   the actual replacement of the last stroke on tmp/dec26-tapstress
-  (d485e61e on 11ba77f4). Verify every crossing, isolated ink and paper
+  (5cacde3e on 683aad05). Verify every crossing, isolated ink and paper
   during and after taps both before and after the bake. Require the logic,
   gesture and cheap Playcheck checks to fail without the fix. The original
   persistent report is separate and remains open.
@@ -176,9 +176,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   and ordinary Done and camera Undo passed. Restoring the old readiness
   rule alone lost the figure again. All 15 review faults, 24 older faults,
   the projection change and both Guide groups were caught. Two additional
-  plain host faults survived the slow-bake control. Exercise delayed
-  drawing and removal of a grade. Require the initial and turned figure,
-  then restore and run all controls and the combined set. Repeat shared
+  plain layer faults survived the slow-bake control, a delayed draw and
+  removal of the grade (683aad05). All three independent turned-figure
+  faults were caught. Restore and run all controls and the combined set.
+  Review the two unproven guards independently on tmp/dec26-plain3d.
+  Look for a deterministic way to force the real picture transitions
+  without extending a timeout. If either guard is redundant, establish
+  that from reachable states and verify removal on the normal gesture.
+  See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
@@ -243,7 +248,7 @@ build and the pre-scheduler base, pictures compared).
   counts are in 7d74a0b4. Use dab hide a5 grid tap after the layer fix.
   Regenerate on the actual commit. Require every changed class, all IDs,
   targeted faults, A/B controls and the release gates. Omitting tap now
-  fails on SandwichPresentationLogicTests. On d485e61e the plan expects
+  fails on SandwichPresentationLogicTests. On 5cacde3e the plan expects
   2,135 ordinary IDs, one Hide, six required Playcheck methods, one
   device and 14 deferred benchmarks. Allow 3–5 h for the combined run
   on one simulator. See ~/PaintWork/dec26-combined/REPORT.md. No branch
