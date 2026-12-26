@@ -101,6 +101,15 @@ on two others. At 50% the two short-turn corners are 14–24 px from visible ink
 against ≤1 px at the endpoints. Confirm the visible failure in the app and check
 pairing and visibility separately. Do not force the long turn from two drawings.
 
+## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
+
+b91e8012, LayerOrderUITests/testLowerVectorTapWhileUpperStrokeIsStillUnbaked.
+One of 71 observed pictures loses the blue upper stroke both at the black
+crossings and over plain paper. The original tap report may have more than
+one cause. Isolate the pictured transition with a second run, identify the
+displayed front and stroke ownership, preserve the exact evidence and test
+the real tap. The 3D timeline ring clearance check is also red on this build.
+
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
 The Dec 3 recording emits the destination index 2. Earlier device triage identifies

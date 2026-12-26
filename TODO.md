@@ -90,6 +90,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   3581a91c adds a five-vector test with a real crossing stroke, the lower
   tap while still unbaked and another tap after a bake. Run in the combined
   set and verify all samples show the correct crossing, ink and paper.
+  **Install blocker, Dec 26.** The first b91e8012 run captured one wrong
+  picture in 71. The upper blue stroke was gone at the crossings AND alone
+  over paper. Verify in isolation, identify the transition and check the
+  installed source if possible. Guard the upper stroke continuously across
+  the actual row tap and lift through the new front taking ownership.
+  Preserve the failing sample and require a cheap Playcheck control for
+  the confirmed variant. Resolve the exact cause before any product fix.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
