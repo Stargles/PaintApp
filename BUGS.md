@@ -112,9 +112,12 @@ b91e8012, LayerOrderUITests/testLowerVectorTapWhileUpperStrokeIsStillUnbaked.
 The first run (1/71) and isolated repeat (1/73) each lost the blue vector
 stroke once at the crossings and over plain paper after selecting Layer 3.
 The Layer 5 thumbnail still contains blue. The stroke returns before the
-bake. See ~/PaintWork/dec23-a5/layer-witness-b91e8012. Isolate the shown
-picture and stroke ownership in tmp/dec26-tapstress. This does not explain
-a persistent reversal on its own.
+bake. See ~/PaintWork/dec23-a5/layer-witness-b91e8012. The installed
+source e84295da also failed on the simulator on 8bc3e8ad (test only),
+1/74 pictures missing the same blue. Correct again before the bake.
+See ~/PaintWork/dec26-tapstress/installed.log and installed-shots.
+Identify which picture the screen showed during selection on current
+code. This does not establish a persistent reversal.
 
 ## Timeline covers the 3D ring — Dec 26
 

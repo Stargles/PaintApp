@@ -86,10 +86,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
   the canvas recovers before the bake. See BUGS and the five pictures in
-  ~/PaintWork/dec23-a5/layer-witness-b91e8012. Test the installed source
-  on the simulator (tmp/dec26-installedtap 8bc3e8ad, test only). Trace
-  the actual replacement of the last stroke on tmp/dec26-tapstress
-  (5cacde3e on 683aad05). Verify every crossing, isolated ink and paper
+  ~/PaintWork/dec23-a5/layer-witness-b91e8012. The same test on installed
+  source e84295da (8bc3e8ad, only a UI test added) reproduced this on the
+  simulator in 1/74 pictures. See ~/PaintWork/dec26-tapstress/installed.log.
+  This transient case predates the new work. On tmp/dec26-tapstress
+  (5cacde3e on 683aad05) trace which picture replaces the last stroke.
+  Verify every crossing, isolated ink and paper
   during and after taps both before and after the bake. Require the logic,
   gesture and cheap Playcheck checks to fail without the fix. The original
   persistent report is separate and remains open.
