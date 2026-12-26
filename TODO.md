@@ -725,10 +725,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   on the real cache path. Prove a small fit view and sharp corner reads at several
   screen and budget sizes. Require exact ragged edges, cancellation and refusal
   that keep the last good picture, no corrupt or stale files, no new parallel
-  store. Keep this off the install candidate until combined with V4 and verified.
+  store. The V6 branch builds on 86c27257 and shares V4's reader. A new cache file
+  version may use the existing tile directory. It must be rebuildable and must never
+  convert a saved project. Keep this off the install candidate until V4 and V6 agree.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
-  **V6 vector work, Dec 26.** PERFORMANCE §48.4 measured 428,030 brush stamps
+  **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduce the
   counts, then restrict work to stamps that can contribute to a tile. Compare the
   real repaired pixels with the whole drawing, including long strokes, turned
