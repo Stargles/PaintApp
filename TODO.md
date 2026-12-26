@@ -519,6 +519,15 @@ up"*.
 
 ## Waiting on the owner's check — nothing for us to do until he reports
 
+- **(32) Zoom out after drawing on Test1.** Check the first picture after the new build
+  reaches the iPad. The Dec 25 recording on e84295da shows one visible vector layer on
+  frame 3 of a 5000² canvas, 3,768 strokes, then four strokes at 5.6 times fit and a pinch
+  to fit and below. On installed source and 6c54abd2 the distant ink and paper first
+  appeared in picture four on the live path. Fixed in 5f307b02 and covered by Playcheck.
+  The simulator now shows them in picture one alongside all four new strokes. The newly
+  exposed area is softer until the sharp picture lands and can wait if memory is refused.
+  See ~/PaintWork/dec26-recordings and ~/PaintWork/dec26-livezoom/REPORT.md.
+
 - **(20) Layer order on Test1.** After the new build reaches the iPad, check the original
   layer tap. Fixed the temporary reversal under Multiply and the white flash with HSV
   (`1e3aca14`). Pictures in `~/PaintWork/dec26-order/`. The old recording lacks the full
@@ -660,23 +669,6 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   shows, so memory no longer grows with canvas size and canvases can reach about 16k. It must stay real time. His idea:
   - keep the whole render on disk;
   - pull only the part in the viewport into memory, as the view moves.
-
-  **Dec 26 report.** Sometimes after zooming out the rest of the canvas takes a long time
-  to appear. Kevin recorded it on the iPad. Retrieve the recording, identify the scene and
-  build and check the same gesture against current work including sharp zoom. Check the
-  existing canvas size independently of the eventual increase to 16K.
-  **Retrieved.** `~/PaintWork/dec26-recordings`, Dec 25, `e84295da`. Test1, 5000², frame 3,
-  one visible vector layer with 3,768 strokes, onion skin off. Four Pencil strokes at about
-  5.6 times fit, then pinch out to fit and below while the new picture is still being made.
-  Check both fresh ink and a distant mark, and compare with the same gesture on an already
-  baked frame. The trace alone cannot say when the far pixels appeared. On main 6c54abd2
-  with probe 5e154de8 both zoom levels kept all four new strokes but lost the distant line
-  until picture four. With a finished bake the first picture was right. Installed e84295da
-  gave the same result. See ~/PaintWork/dec26-order. Correct the live path and verify it.
-  The first live fix restored both marks in the first picture but left a line one device pixel
-  wide on the white paper below fit. Fixed the join and checked rotated coverage and memory
-  accounting on 1f6490c0. Verify broader drawing and playback before integration. Compare
-  the moving edge with sharp zoom. Pictures in ~/PaintWork/dec26-livezoom.
 
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory
