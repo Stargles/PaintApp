@@ -17,6 +17,19 @@ whole-queue tables. Install a well-tested build on his iPad when most of the wor
 the release checks pass. Keep unfinished experiments out of that build. Check the recording
 before installing. The Dec 23 pause and earlier “no install requested” no longer apply.
 
+**Open work from the Dec 23 handoff, in integration order**
+
+- Distort on a drawing with keyframes. Confirm the Duplicate caption and the edit and Undo
+  checks catch all nine deliberate faults.
+- Project safety. Reproduce the gallery offering to replace an unavailable project and the
+  launch repair replacing a newer-format project with an older backup. Protect both, retain
+  recovery for actual damage and check the two gallery tiles.
+- Sharp zoom (32). Check all six review findings including a missing layer and a stale view
+  when an adjustment is selected. Compare the picture during a pinch and on frame changes.
+- Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
+- 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
+  a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
+
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
 would fix them anyway … make the scheduler and memory manager actually work without bugs if it isnt already. All those
