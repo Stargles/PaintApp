@@ -1,10 +1,15 @@
 # TODO 32 · Live drawing after a pinch
 
-Dec 26. Test-only a253edc5 + 945ea592. Combined installed run at a253edc5 stopped both
+Dec 26. Test-only a253edc5 + 945ea592 + 5e154de8. main2 on 6c54abd2 reached 5.56× twice.
+Both failed the fourth white-paper premise. The screen recording shows timeline y=513,
+the target was y=531 and every subsequent pinch also started under the timeline. 5e154de8
+brings the drawing to the centre of the unobstructed band and checks both fingers clear
+the toolbar and dock. No app changes. Await combined rerun on both sources.
+ Combined installed run at a253edc5 stopped both
 tests at line 53 before strokes. 4.92848× instead of 5.56×. CanvasTouchCore uses the start
 distance plus 8 pt for the outward movement, hence 344.72 / 70 ≈ 4.925. The test now starts
 4 pt earlier per finger for either direction and prints transforms. Original checks unchanged.
-No rerun yet. No product changes. If results differ by device, measure the effective denominator
+No product changes. If results differ by device, measure the effective denominator
 from endpoint separation / observed scale ratio. Compare its difference from the starting
 separation against signed zoomSlop and check for clipped or missing gesture endpoints before
 any change. Do not add a second corrective gesture between the two rapid zoom-outs.
@@ -28,8 +33,8 @@ No iPad. No runs active. Remove NOTES before integration.
 
 ## Combined run for the layer worker
 
-Overlay a253edc5 then 945ea592 into either disposable baseline or main build source before building.
-From this worktree run `git diff 113e2984 945ea592 -- PaintSoftware PaintSoftwareUITests PaintSoftware.xcodeproj | patch -p1 -d "$SOURCE"`. If the layer
+Overlay a253edc5 then 945ea592 and 5e154de8 into either disposable baseline or main build source before building.
+From this worktree run `git diff 113e2984 5e154de8 -- PaintSoftware PaintSoftwareUITests PaintSoftware.xcodeproj | patch -p1 -d "$SOURCE"`. If the layer
 fixture changed the same lines in UITestSeeds or the project, apply in separate builds.
 No special seeding outside XCTest. For each ordinary landscape iPad 9 test-without-building
 invocation add `-only-testing:PaintSoftwareUITests/LiveZoomUITests` beside the order selector.
