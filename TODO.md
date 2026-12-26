@@ -130,7 +130,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   session resumed after 53 min on a requested 302 s check. Use the native
   log and elapsed times as evidence. Check actual lane progress, capacity
   and the meter after long gaps. No second lane. Keep the next verification
-  groups small until throughput recovers.
+  groups small until throughput recovers. The run ended at 232 passed,
+  one optional skip and four failures out of the planned 237. The
+  simulator was deleted, pressure returned to normal and no additional
+  layer run was started. Confirm actual pictures and IDs on resumption.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
