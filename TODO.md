@@ -73,6 +73,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   checks at 55d73e9c ask for recorded canvas pixels, selection state and no
   pictures in automatic crash logs. Separately prove the recorder catches
   a deliberately wrong displayed stack and enforce a strict size bound.
+  For the current build, check the coverage of a lower vector selection in
+  a Test1-sized multi-layer drawing. Guard the actual crossing and paper
+  during and after the tap while previous ink is still held, then after the
+  normal frame catches up. Reuse LayerOrder and Hide fixtures where possible.
+  Treat this as a stress case, not a reconstruction of the missing drawing.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
