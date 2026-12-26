@@ -19,7 +19,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 
 | Task | Evidence and next |
 |---|---|
-| Grid and effect sizes, tmp/dec26-grid | TODO 196. 8c17d3f2 proved the grid doubled, blur grew from 32 to 62 and colour offsets doubled at 50%. Persists after reopen. Compare corrected canvas and verify old retained renders cannot return. |
+| Grid and effect sizes, tmp/dec26-grid | TODO 196. The grid doubled, blur 32 → 62 and colour offsets doubled at 50%, even after reopening. Grid alone corrected in c8bf9cc7. Sent Kevin the drawing-relative comparison at 64 pitch and 32 blur, awaiting his choice on the rest. Check exports, Playcheck and retained renders. |
 | 16K frame cache, tmp/dec26-v6 | Base 86c27257. First 197/197 at 6b6c4391. b05e601e records the queued house, fit, pan, edit and resize checks. Run them before considering any live host change. No public cap changes. |
 | 16K editor opening, tmp/dec26-liveboard | Based on b05e601e. f34a648e prepares a safe 2048² admission check. See ~/PaintWork/dec26-liveboard/REPORT.md. Both cold prewarm and layer hosts request whole pictures. Also check long diagonal brush scratch. |
 | 16K vector repairs, tmp/dec26-dab | ea836048. Long stroke 6,824 → 113 stamps. 16 repairs 428,030 → 65,204. 149 passed and one optional skip. Two deliberate faults caught. Restored 11 passed including playback, one optional skip. Keep the exact pixel comparisons and check the combined drawing classes. |

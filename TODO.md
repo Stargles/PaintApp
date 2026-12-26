@@ -52,6 +52,15 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   62 and 62. On the small recipe, a colour offset of 8 became 16 on the drawing.
   The affected files are unchanged in e84295da. See ~/PaintWork/dec26-grid.
   Verify existing reduced caches are rebuilt, leaving originals untouched.
+  The isolated Grid change restored pitch 64. The comparison restoring drawing
+  distances also held the blur width at 32. Kevin has the Full, current 50% and
+  proposed 50% pictures. His choice about existing reduced-resolution effects
+  is pending. Check the exported PNG and all fourteen length controls separately.
+- Layer order (20). The old tap recording cannot identify a persistent reversal.
+  Close the recording gap described in BUGS.md. Check what a current manual
+  recording can reconstruct through a selected-layer change, including what
+  actually reached the display, while preserving smooth drawing, privacy and
+  disk bounds. No speculative change to the product's layer order.
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
   performance floor. The app should adapt to the Apple device it runs on, with no
@@ -767,6 +776,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and below it before a frame is ready. Trace and bound that first display and
   the first stroke as the next V4 task. Keep large fixtures in the engine until
   the UI cannot request a full 16K bitmap on that path.
+  f34a648e adds a 2048² refusal test to run alongside the queue work. Check
+  empty, pending and refused pictures separately. Match actual display size
+  and content across lower, active and upper layers before swapping a picture.
+  Preserve the first stroke until its ink is present. Long diagonal preview
+  scratch can grow to the board size, so it also needs a bound.
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
