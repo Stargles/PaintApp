@@ -175,7 +175,7 @@ extension BakedFrameWindow {
         let width = max(1, Int((CGFloat(image.width) * scale).rounded()))
         let height = max(1, Int((CGFloat(image.height) * scale).rounded()))
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return nil }
         cg.interpolationQuality = .high
         cg.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -226,12 +226,16 @@ extension BakedFrameWindow {
         rect.isNull || (!rect.isInfinite && window.contains(rect.applying(placement.inverted())))
     }
 
-    func uncoveredPath(canvasSize: CGSize, bitmapSize: CGSize) -> CGPath {
-        let path = CGMutablePath()
-        path.addRect(CGRect(origin: .zero, size: bitmapSize))
-        let scale = CGAffineTransform(scaleX: bitmapSize.width / canvasSize.width,
-                                      y: bitmapSize.height / canvasSize.height)
-        path.addRect(window, transform: placement.concatenating(scale))
-        return path
+    /// At most four disjoint strips around the sharp rectangle, expressed in its
+    /// own axes. Hard clips meet the window at the very same pixel, even on a turn.
+    func uncoveredStrips(canvasSize: CGSize) -> [CGRect] {
+        let box = CGRect(origin: .zero, size: canvasSize).applying(placement.inverted())
+        let inside = box.intersection(window)
+        if inside.isEmpty { return [box] }
+        let (left, remainder) = box.divided(atDistance: inside.minX - box.minX, from: .minXEdge)
+        let (right, middle) = remainder.divided(atDistance: box.maxX - inside.maxX, from: .maxXEdge)
+        let (top, _) = middle.divided(atDistance: inside.minY - box.minY, from: .minYEdge)
+        let (bottom, _) = middle.divided(atDistance: box.maxY - inside.maxY, from: .maxYEdge)
+        return [left, right, top, bottom].filter { !$0.isEmpty }
     }
 }

@@ -122,7 +122,7 @@ final class WindowSurfaceView: UIView {
         }
     }
 
-    fileprivate static func placeLayer(_ layer: CALayer, in window: CGRect,
+    static func placeLayer(_ layer: CALayer, in window: CGRect,
                                        by placement: CGAffineTransform) {
         layer.bounds = CGRect(origin: .zero, size: window.size)
         layer.position = window.origin.applying(placement)

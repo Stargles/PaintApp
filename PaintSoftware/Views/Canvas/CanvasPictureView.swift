@@ -53,7 +53,7 @@ final class CanvasPictureView: UIView {
 
     private let coversEdges: Bool
     private var edgeCover: BakedFrameWindow.EdgeCover?
-    private var edgeLayer: CALayer?
+    private var strips: [(clip: CALayer, preview: CALayer)] = []
 
     init(coversEdges: Bool = false) {
         self.coversEdges = coversEdges
@@ -144,32 +144,38 @@ final class CanvasPictureView: UIView {
         })
     }
 
-    /// The hole is in the preview's small pixel space, never a canvas-sized mask.
+    /// All strips use the same small bitmap. An antialiased mask leaves a pale
+    /// hairline at fractional scales. Clip at the sharp layer's own boundaries
+    /// so no sample can miss both pictures or blend translucent ink twice.
     private func showEdges(_ cover: BakedFrameWindow.EdgeCover?, in geometry: BakedFrameWindow?) {
         edgeCover = cover
         guard let cover, let geometry else {
-            edgeLayer?.removeFromSuperlayer()
-            edgeLayer = nil
+            strips.forEach { $0.clip.removeFromSuperlayer() }
+            strips.removeAll()
             return
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let preview = edgeLayer ?? CALayer()
+        let rects = geometry.uncoveredStrips(canvasSize: bounds.size)
+        while strips.count > rects.count { strips.removeLast().clip.removeFromSuperlayer() }
+        while strips.count < rects.count {
+            let clip = CALayer(), preview = CALayer()
+            clip.anchorPoint = .zero
+            preview.anchorPoint = .zero
+            clip.masksToBounds = true
+            clip.addSublayer(preview)
+            layer.insertSublayer(clip, below: surface.layer)
+            strips.append((clip, preview))
+        }
         let size = CGSize(width: cover.bitmap.width, height: cover.bitmap.height)
-        preview.contents = cover.bitmap
-        preview.bounds = CGRect(origin: .zero, size: size)
-        preview.anchorPoint = .zero
-        preview.position = .zero
-        preview.setAffineTransform(CGAffineTransform(scaleX: bounds.width / size.width, y: bounds.height / size.height))
-        let mask = (preview.mask as? CAShapeLayer) ?? CAShapeLayer()
-        mask.frame = preview.bounds
-        mask.fillRule = .evenOdd
-        mask.path = geometry.uncoveredPath(canvasSize: bounds.size, bitmapSize: size)
-        preview.mask = mask
-        if edgeLayer == nil {
-            layer.insertSublayer(preview, below: surface.layer)
-            edgeLayer = preview
+        let toWindow = CGAffineTransform(scaleX: bounds.width / size.width, y: bounds.height / size.height)
+            .concatenating(geometry.placement.inverted())
+        for (strip, rect) in zip(strips, rects) {
+            WindowSurfaceView.placeLayer(strip.clip, in: rect, by: geometry.placement)
+            strip.preview.contents = cover.bitmap
+            let toStrip = toWindow.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+            WindowSurfaceView.placeLayer(strip.preview, in: CGRect(origin: .zero, size: size), by: toStrip)
         }
     }
 

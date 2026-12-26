@@ -149,9 +149,13 @@ final class BakedFrameWindowLogicTests: XCTestCase {
         XCTAssertNil(make(partial), "never displace another drawing for a preview")
         held = nil
         XCTAssertEqual(budget.heldBytes, 0, "release the grant with the preview")
-        let path = partial.uncoveredPath(canvasSize: size, bitmapSize: CGSize(width: 512, height: 512))
-        XCTAssertTrue(path.contains(CGPoint(x: 480, y: 30), using: .evenOdd), "newly uncovered corner")
-        XCTAssertFalse(path.contains(CGPoint(x: 256, y: 256), using: .evenOdd), "never double translucent ink")
+        let strips = partial.uncoveredStrips(canvasSize: size)
+        for point in [CGPoint(x: 960, y: 60), CGPoint(x: 60, y: 60),
+                      CGPoint(x: 60, y: 960), CGPoint(x: 960, y: 960), CGPoint(x: 512, y: 512)] {
+            let local = point.applying(partial.placement.inverted())
+            let count = strips.filter { $0.contains(local) }.count
+            XCTAssertEqual(count, point.x == 512 ? 0 : 1, "translucent ink must appear exactly once at \(point)")
+        }
     }
 
     func testLiveCoverTracksEveryAcceptedPatchAndIgnoresRolledBackWrites() throws {
