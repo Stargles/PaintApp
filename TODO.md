@@ -784,6 +784,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   for pinch and pan. Avoid full frame admission for the supported large stills.
   Verify cancellation, edits, a view size change, correct frame reuse and fallback
   before extending this to more layer types. Keep the public size limit until V9.
+  2d9a5c78 applies the 80 MiB test budget before the queue sets its reserve.
+  The first 16,383² house test passed on that budget, including fit, roof detail,
+  pan, resize without rebuilding and an edit. The small camera comparison
+  and stale-work cancellation passed. This drives the queue and the same
+  transforms as the displayed drawing. Actual gestures in the 16K editor
+  are still pending.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
