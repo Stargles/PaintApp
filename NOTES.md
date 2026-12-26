@@ -39,3 +39,4 @@
    ignored; retitle guard; migration guard; checkFiles skipped for newer; a tile/menu mutation for the UI test.
 
 Dec 26, lane granted. 718b44d1 red confirmed 6 failed, 1 passed of 7 matched. Original simulator app moved Later into Trash/Later__corrupt__20261225-225100.paintproj on launch. Waiting marked damaged. The original damage control passed. Removed red binary copy. Simulator udid in evidence. Green build next.
+56e23552 built. ProjectStateLogicTests passed. XCUITest reached the first alert and read the correct text, but the query rejected a 140-character identifier (128 maximum). Compare full displayed labels instead. After the focused run collect counts with python3 ../dec19-batch4/ids.py ../dec23-saves/green $(cat ../dec23-saves/classes), rebuild then rerun ProjectStateUITests. Mutation script prepared in evidence/mutate.py.

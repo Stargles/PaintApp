@@ -23,7 +23,9 @@ final class ProjectStateUITests: PaintUITestCase {
         tile(app, name).tap()
         let alert = app.alerts[title]
         XCTAssertTrue(alert.waitForExistence(timeout: 5), "a tap on \(name) says why it does not open")
-        XCTAssertTrue(alert.staticTexts[message].exists, alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+        // An alert's complete message can exceed XCTest's 128-character identifier limit.
+        let labels = alert.staticTexts.allElementsBoundByIndex.map(\.label)
+        XCTAssertTrue(labels.contains(message), labels.joined(separator: " | "))
         XCTAssertEqual(alert.buttons.allElementsBoundByIndex.map(\.label), ["OK"], "nothing to choose but OK")
         attachScreenshot(XCUIScreen.main, "tap-\(name)")
         alert.buttons["OK"].tap()
