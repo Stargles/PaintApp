@@ -550,15 +550,20 @@ nonisolated enum ProjectBackupManager {
     @discardableResult
     static func restoreBackup(at backupURL: URL, toProjectAt projectURL: URL, trashTag: String = "replaced") -> Bool {
         let fm = FileManager.default
-        let isOccupied = fm.fileExists(atPath: projectURL.path)
-        guard !isOccupied || state(of: projectURL).mayBeReplaced,
+        let current = fm.fileExists(atPath: projectURL.path) ? state(of: projectURL) : nil
+        guard current?.mayBeReplaced != false,
               validateProjectForRestore(at: backupURL) else { return false }
         let staged = projectURL.deletingLastPathComponent()
             .appendingPathComponent(".saving-restore-\(UUID().uuidString).paintproj")
         defer { try? fm.removeItem(at: staged) }
-        guard cloneItem(at: backupURL, to: staged), validateProjectForRestore(at: staged) else { return false }
+        guard cloneItem(at: backupURL, to: staged) else { return false }
+        if current == .damaged {
+            do { try ProjectPackageName.keepCollisionTitle(of: projectURL, in: staged) }
+            catch { return false }
+        }
+        guard validateProjectForRestore(at: staged) else { return false }
         var displaced: URL?
-        if isOccupied {
+        if current != nil {
             guard let trash = moveToTrash(projectURL, tag: trashTag) else { return false }
             displaced = trash
         }

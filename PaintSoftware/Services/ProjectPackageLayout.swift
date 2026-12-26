@@ -714,6 +714,27 @@ nonisolated enum ProjectPackageLayout {
 /// line at the call site.
 nonisolated enum ProjectPackageName {
 
+    /// Return the original bytes for rollback when a filing operation changes the title.
+    private static func retitle(_ manifest: URL, choosing title: (String) -> String?) throws -> Data? {
+        let bytes = try Data(contentsOf: manifest)
+        var fields = try ProjectRecipeMetadata.object(from: bytes)
+        guard let old = fields["name"] as? String else { throw CocoaError(.fileReadCorruptFile) }
+        guard let new = title(old) else { return nil }
+        fields["name"] = new
+        try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
+            .write(to: manifest, options: .atomic)
+        return bytes
+    }
+
+    /// A damaged package could only take its collision name on disk. Complete the retitle on
+    /// the staged replacement, before validation, without touching the original restore point.
+    static func keepCollisionTitle(of destination: URL, in stage: URL) throws {
+        let stem = destination.deletingPathExtension().lastPathComponent
+        _ = try retitle(stage.appendingPathComponent("manifest.json")) { saved in
+            isDisambiguation(stem, of: self.stem(forTitle: saved)) ? stem : nil
+        }
+    }
+
     /// A filing move or Trash restore, optionally taking the collision name the destination chose.
     /// Edit only metadata, never load cels. A refused metadata write leaves the package at its old
     /// address; a refused move restores the old metadata. Both use atomic writes and a move that
@@ -731,16 +752,8 @@ nonisolated enum ProjectPackageName {
                 let manifestURL = source.appendingPathComponent("manifest.json")
                 var original: Data?
                 if let title {
-                    do {
-                        let bytes = try Data(contentsOf: manifestURL)
-                        guard var fields = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
-                              fields["name"] is String else { return nil }
-                        fields["name"] = title
-                        let renamed = try JSONSerialization.data(withJSONObject: fields,
-                            options: [.sortedKeys, .withoutEscapingSlashes])
-                        try renamed.write(to: manifestURL, options: .atomic)
-                        original = bytes
-                    } catch { return nil }
+                    do { original = try retitle(manifestURL) { _ in title } }
+                    catch { return nil }
                 }
                 do {
                     try fm.moveItem(at: source, to: destination)
