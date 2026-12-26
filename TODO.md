@@ -82,27 +82,17 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   checks at 55d73e9c ask for recorded canvas pixels, selection state and no
   pictures in automatic crash logs. Separately prove the recorder catches
   a deliberately wrong displayed stack and enforce a strict size bound.
-  For the current build, check the coverage of a lower vector selection in
-  a Test1-sized multi-layer drawing. Guard the actual crossing and paper
-  during and after the tap while previous ink is still held, then after the
-  normal frame catches up. Reuse LayerOrder and Hide fixtures where possible.
-  Treat this as a stress case, not a reconstruction of the missing drawing.
-  3581a91c adds a five-vector test with a real crossing stroke, the lower
-  tap while still unbaked and another tap after a bake. Run in the combined
-  set and verify all samples show the correct crossing, ink and paper.
-  **Install blocker, Dec 26.** Two runs on b91e8012 lost the upper blue stroke
-  at the crossings AND alone over paper (1/71, isolated 1/73). Layer 3 is
-  visibly selected, the Layer 5 thumbnail retains the stroke, and the
-  canvas gets it back before the bake. Preserve the five screenshots in
-  ~/PaintWork/dec23-a5/layer-witness-b91e8012. On tmp/dec26-tapstress,
-  check if the old full image replaces the just-painted stroke when
-  switching layer groups. d0e2837b (6353c363 on 11ba77f4, checkpoint
-  d485e61e) has the unchanged timed test, a
-  logic check and a reduced Playcheck control. Use tmp/dec26-installedtap
-  (8bc3e8ad, e84295da with only the test) for the old simulator comparison.
-  Require uninterrupted upper ink across the row tap, the bake, a cheap
-  Playcheck check and a mutation. Keep the original persistent reversal
-  report open until proved.
+  **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
+  loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
+  Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
+  the canvas recovers before the bake. See BUGS and the five pictures in
+  ~/PaintWork/dec23-a5/layer-witness-b91e8012. Test the installed source
+  on the simulator (tmp/dec26-installedtap 8bc3e8ad, test only). Trace
+  the actual replacement of the last stroke on tmp/dec26-tapstress
+  (d485e61e on 11ba77f4). Verify every crossing, isolated ink and paper
+  during and after taps both before and after the bake. Require the logic,
+  gesture and cheap Playcheck checks to fail without the fix. The original
+  persistent report is separate and remains open.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -178,21 +168,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Confirm the stale read, memory and touch-reserve proofs still apply.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
-  3b8c7f8e records the original 21-case run. b91e8012 now includes all 24
-  changes on Guide, Hide, vector repairs and the five-layer test. Focus
-  was 27/29. All seven Guide cases passed. 20 of 21 controls passed. The
-  timeline dock covered the ring at 1080×810. 0410a846 fits a single row.
-  The sideways picture had been taken early. e7ce73d1 now checks both
-  the initial figure and actual changed ink. Both tests passed, 45/45
-  additional controls. 95962ff5 caught a further failure on the intended
-  code while verifying the tests. After Done with grading, a 500 ms draw
-  delay produced a missing figure in sample 10/31. The live figure was
-  retired using an old host while the new lower image was still being
-  drawn. 11ba77f4 checks that its intended replacement is visible.
-  Graded, ordinary and camera Undo passed 3/3. Prove these controls
-  and Guide with deliberate faults,
-  restore the build and run the combined checks. Repeat shared checks if
-  sharp zoom joins later.
+  3b8c7f8e records the original 21 cases. Focus on b91e8012 passed
+  27/29 including all seven Guide cases. e7ce73d1 fixed ring clearance
+  and checked the turned figure. Both cases and 45 controls passed.
+  95962ff5 exposed a missing graded figure after Done under a 500 ms
+  delay. 11ba77f4 checks that the intended replacement is visible. Graded
+  and ordinary Done and camera Undo passed. Run deliberate faults, restore
+  and repeat all controls, then the combined set. See BUGS. Repeat shared
+  checks if sharp zoom joins later.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
@@ -249,33 +232,18 @@ build and the pre-scheduler base, pictures compared).
   landed in `316ca072` (Session 67). **Next:** measure the full-run saving on the next ship, check focused
   reruns and decide where sharing another launch pays (TEST_OVERHAUL §2.4). Target under an hour for the
   simulator pass and minutes per fix.
-  Dec 26. Avoid rebuilding and rerunning duplicate classes for sharp zoom,
-  Hide, the native vector tile repair, 3D Move and resolution changes. Compare
-  their remaining test lists before grouping them. Preserve all test IDs, the
-  targeted faults, A/B controls and the official release gates. Keep all runs
-  serial. A combined test checkout does not qualify any individual branch.
-  ~/PaintWork/dec26-queue/coverage/README.md reconciles five topics. A first
-  static pass found 2,143 distinct IDs out of 3,218 occurrences across source
-  branches. Regenerate on actual integrated commits and check the run IDs.
-  Use tmp/dec26-combined for verification only until the full scoped checks
-  pass. Start with the measured vector repair, reconcile PERFORMANCE and
-  VIEWPORT_RENDER to the counts, keep the cold route separate. Reuse existing
-  selection and result tools and the one normal simulator. Do not stage this
-  checkout for the iPad. Add other topics only when ready for combined checks.
-  After the five-layer failure, the four-topic plan predates the new layer
-  test changes. Include SandwichPresentationLogicTests and the covering UI
-  when the correction joins. Check that every changed class is accounted
-  for and that the release Playcheck actually runs the cheap layer control.
-  Reconcile class names and IDs, including the latest 3D checks. Preserve
-  full coverage while using a single build and simulator. Estimate duration
-  from earlier test runs before committing to the combined run.
-  Rehearsals on e1f36904 and d485e61e with dab hide a5 grid tap match.
-  The plan includes 2,135 ordinary IDs,
-  one Hide, six Playcheck, one device and 14 deferred bench methods.
-  Omitting tap now fails for missing SandwichPresentationLogicTests.
-  Both official Playcheck scripts will require the exact six test IDs on
-  this source. Correctness and timing still unverified. Allow about 3–5 h
-  in total on this Mac, including the simulator. Rerun the plan first.
+  Dec 26. Run shared checks once, serially. The initial five-topic
+  review reduced 3,218 occurrences to 2,143 IDs across source branches.
+  See ~/PaintWork/dec26-queue/coverage/README.md. On tmp/dec26-combined,
+  keep the sharp zoom and 16K cold route separate. Vector repair and its
+  counts are in 7d74a0b4. Use dab hide a5 grid tap after the layer fix.
+  Regenerate on the actual commit. Require every changed class, all IDs,
+  targeted faults, A/B controls and the release gates. Omitting tap now
+  fails on SandwichPresentationLogicTests. On d485e61e the plan expects
+  2,135 ordinary IDs, one Hide, six required Playcheck methods, one
+  device and 14 deferred benchmarks. Allow 3–5 h for the combined run
+  on one simulator. See ~/PaintWork/dec26-combined/REPORT.md. No branch
+  or device build qualifies through these combined checks alone.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
