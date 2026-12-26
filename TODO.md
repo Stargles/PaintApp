@@ -116,6 +116,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   reading whole neighbors. Prefer reusing existing demand as soon as a step
   is known. Measure any additional idle reads and cancellation. Keep the
   correct, timely lower-detail picture on a miss. See release-pairs.
+  a5df4fef proved a separate exact-pixel discrepancy on a rotated, reduced
+  view. Padding by 16 changed 179 bytes on one of five transforms. Preserve
+  exact equality and the motion margin. Classify and correct the cause, then
+  exercise more origins, rotations and seams. Keep UI responsiveness.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and

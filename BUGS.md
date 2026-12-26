@@ -24,6 +24,14 @@ a preview writer before it publishes and replace or rename the project. The
 last preview must match the actual saved revision. Also check that a touch
 can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
 
+## Sharp window margin changes the rotated picture — Dec 26
+
+a5df4fef, BakedWindowReaderLogicTests. The same drawing centered at
+(900.5,900.5), 0.83 scale and −0.2 rotation has 179 changed bytes when the
+ready area extends 16 pixels past the visible window. The other four padded
+transforms and five unpadded controls match. Identify the exact changed
+samples, protect moving-edge coverage and require identical pixels.
+
 ## The first new picture after stepping at high zoom is softer — Dec 26
 
 Same ink and camera in Release, 2b29eb43 vs 76409b75. At the new diagonal the
