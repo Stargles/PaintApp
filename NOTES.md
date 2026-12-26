@@ -27,7 +27,7 @@
    Passed already: pbxproj duplicate ids, check-ui-identifiers, check-ui-helpers, media and scheduling seams.
 7. **Next**: make the simulator (sandbox off):
    `xcrun simctl create "paint-worker-saves-$(uuidgen | cut -c1-8)" com.apple.CoreSimulator.SimDeviceType.iPad-9th-generation com.apple.CoreSimulator.SimRuntime.iOS-26-5 > ~/PaintWork/dec23-saves/udid`
-   Then the first two at the same time, in the background:
+   Only after the orchestrator grants the lane, run in sequence. Confirm both failures before starting the green build. BUGS entries reinstated until verified.
    `~/PaintWork/dec23-saves/run.sh red red ProjectStateLogicTests ProjectStateUITests` (7 static tests at 718b44d1, expect red)
    `~/PaintWork/dec23-saves/build.sh green-build`
    Then `test.sh ~/PaintWork/dec23-saves/green` over: ProjectStateLogicTests ProjectStateUITests ProjectStorageIntegrityLogicTests
