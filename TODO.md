@@ -935,6 +935,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   compare actual window growth to touched cells. Promote only when cheaper,
   keep one ordered group through lift and cover every boundary. Dense
   scribbles and pressure still need their own bounds before public 16K.
+  **Live and stored edge control.** b2781e18 restored all three band
+  references and stored partial corners, but the 16K edit refused a 5 MiB
+  background request in the larger run. Keep the 80 MiB limit, exact edges,
+  and previous frame. Measure any extra work as well as memory.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes

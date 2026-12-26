@@ -24,6 +24,14 @@ a preview writer before it publishes and replace or rename the project. The
 last preview must match the actual saved revision. Also check that a touch
 can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
 
+## 16K house edit no longer fits its original budget with the tile-edge change — Dec 26
+
+b2781e18 restored exact stored and live stroke edges using the actual reach
+of each brush. In the wider run the normal 16,383² house failed on edit while
+previous pictures remained visible. A 5 MiB background request was refused
+under the original 80 MiB budget. Keep both that budget and the previously
+shown pixels. Bound the new work and recheck the real queue and seams.
+
 ## A live vector tile edge differs from the whole drawing — Dec 26
 
 All three bands at 2048² on tmp/dec26-liveboard compared against whole
