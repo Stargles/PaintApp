@@ -1,6 +1,14 @@
 # TODO 32 · Live drawing after a pinch
 
-Dec 26. Test-only a253edc5, no builds, tests or fixes. One visible cel, 3,768 vector strokes,
+Dec 26. Test-only a253edc5 + 945ea592. Combined installed run at a253edc5 stopped both
+tests at line 53 before strokes. 4.92848× instead of 5.56×. CanvasTouchCore uses the start
+distance plus 8 pt for the outward movement, hence 344.72 / 70 ≈ 4.925. The test now starts
+4 pt earlier per finger for either direction and prints transforms. Original checks unchanged.
+No rerun yet. No product changes. If results differ by device, measure the effective denominator
+from endpoint separation / observed scale ratio. Compare its difference from the starting
+separation against signed zoomSlop and check for clipped or missing gesture endpoints before
+any change. Do not add a second corrective gesture between the two rapid zoom-outs.
+ One visible cel, 3,768 vector strokes,
 5000², Onion Skin off. Four direct red strokes and a blue line crossing the exposed edge.
 Same gestures with and without waiting for the edited bake. One frame instead of five, frame
 index zero instead of three, stock opaque brush and finger instead of Pencil. Existing simulator
@@ -20,8 +28,8 @@ No iPad. No runs active. Remove NOTES before integration.
 
 ## Combined run for the layer worker
 
-Overlay only a253edc5 into either disposable baseline or main build source before building.
-From this worktree run `git show --format= a253edc5 | patch -p1 -d "$SOURCE"`. If the layer
+Overlay a253edc5 then 945ea592 into either disposable baseline or main build source before building.
+From this worktree run `git diff 113e2984 945ea592 -- PaintSoftware PaintSoftwareUITests PaintSoftware.xcodeproj | patch -p1 -d "$SOURCE"`. If the layer
 fixture changed the same lines in UITestSeeds or the project, apply in separate builds.
 No special seeding outside XCTest. For each ordinary landscape iPad 9 test-without-building
 invocation add `-only-testing:PaintSoftwareUITests/LiveZoomUITests` beside the order selector.
