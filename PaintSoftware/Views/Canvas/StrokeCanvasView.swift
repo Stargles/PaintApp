@@ -127,11 +127,16 @@ final class StrokeCanvasView: CanvasPlaneView {
     let strokeRecognizer = StrokeGestureRecognizer(target: nil, action: nil)
     private let imageView = CanvasPictureView()
 
-    /// **Hides this layer's own picture and keeps the ink drawn over it** — while a Move's piece is set down
-    /// (`CanvasManager.MoveSetDown`) the host shows the hole and the piece, and a stroke drawn meanwhile shows over them.
-    var baseIsHidden: Bool {
-        get { imageView.isHidden }
-        set { if imageView.isHidden != newValue { imageView.isHidden = newValue } }
+    /// A Move set-down and the composite each hide the base independently. Keep the
+    /// admitted raster bound so the next pass can reuse the exact source. Its installation
+    /// (including a redraw after the row is selected) never changes who draws it.
+    var baseIsHidden = false {
+        didSet { if baseIsHidden != oldValue { updateBaseVisibility() } }
+    }
+
+    private func updateBaseVisibility() {
+        let hidden = SandwichPresentation.hidesHostBase(settingDown: baseIsHidden, inkOnly: inkIsOnlyAMask)
+        if imageView.isHidden != hidden { imageView.isHidden = hidden }
     }
 
     /// The live vector-stroke preview, in a layer of its own directly above `imageView` — item 11's
@@ -424,8 +429,9 @@ final class StrokeCanvasView: CanvasPlaneView {
         didSet {
             guard inkIsOnlyAMask != oldValue else { return }
             updateDisplayPin()
+            updateBaseVisibility()
             if inkIsOnlyAMask {
-                imageView.show(nil)
+                if vectorCanvas != nil { imageView.show(nil) }
                 pendingVectorRender = nil
                 displayedVectorVersion = Self.nothingDisplayed
                 shownVectorVersion = Self.nothingDisplayed

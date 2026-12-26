@@ -12,6 +12,12 @@ import Foundation
 /// none of it is otherwise visible to an XCUITest.
 enum SandwichPresentation: String {
 
+    /// A Move piece or the live composite can own the committed pixels while the host
+    /// continues to draw fresh ink. Rebinding a raster source must not expose it over either.
+    static func hidesHostBase(settingDown: Bool, inkOnly: Bool) -> Bool {
+        settingDown || inkOnly
+    }
+
     /// The baked frame (RENDER.md §3.6) in the lower view, every host blanked.
     case rest
 

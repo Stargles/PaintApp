@@ -37,6 +37,16 @@ final class SandwichPresentationLogicTests: XCTestCase {
     private let layerA = UUID()
     private let layerB = UUID()
 
+    func testOnlyTheHostThatOwnsItsBaseMayShowIt() {
+        let visibility = [false, true].flatMap { moving in
+            [false, true].map { inkOnly in
+                SandwichPresentation.hidesHostBase(settingDown: moving, inkOnly: inkOnly)
+            }
+        }
+        XCTAssertEqual(visibility, [false, true, true, true],
+                       "A Move or the live picture owns the base, even when the other lets go")
+    }
+
     func testAStrokeUnderThePenIsAlwaysDrawnLive() {
         for current in Self.all {
             for fit in Self.fits {
