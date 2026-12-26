@@ -68,13 +68,10 @@ where i playtest for 5 minuites and find tens of bugs and regressions. NONE."***
 timed sweep (every tool and one-tap stack edit on a Test1-shaped scene, touch-to-correct-picture against the installed
 build and the pre-scheduler base, pictures compared).
 
-**Remaining work, in the recommended order** (rewritten Dec 7 ~11 pm; HANDOFF.md has who is running what):
-- **Ship AND build features, in parallel (owner, Dec 9 ~2:45 am, overruling my feature freeze):** *"if you do a feature
-  freeze, things are going to crawl even slower because all the features like 16k canvas … will be backlogged … One job at
-  a time on the mac exacerbates that issue even further. Just be a good project manager."* So: 9b68c93d runs his Dec 8 bar on the
-  iPad (a split — full UI suite and fast tiers on the Mac — needs his explicit yes, asked Dec 9 ~2:50 am), while feature work resumes now — the 16k canvas (VIEWPORT_RENDER V3, then V5) first,
-  the O(k) memory audit (item 10) beside it — and scales up when the weekly usage resets (Wed Dec 9, 4 pm): A5, F6,
-  reorder, interpolation. Each regression he finds becomes a FirstFive/playcheck step with its fix.
+**Remaining work, in the recommended order** (HANDOFF.md has the live worker checkpoints):
+- **Ship and build features in parallel (owner, Dec 9).** Keep feature work going alongside verification.
+  The owner approved the full UI suite and fast tiers on the iPad 9 simulator, with FirstFive and the timed
+  sweep on the physical iPad (`d62d0141`, shipped Dec 11). Each owner-found regression becomes a gate check.
 - **Nothing PaintSoftware outside the repo and ~/PaintWork (owner, Dec 10 ~1 am):** *"if for some reason there is
   paintsoftware stuff OUTSIDE of the paintsoftware directory … that is a big problem. Exception is paintwork which is a
   separate folder in which junk gets piled up."* Step 1 done (8029ff04): the orchestrator tools are `tools/orchestrator/`,
@@ -89,27 +86,13 @@ build and the pre-scheduler base, pictures compared).
   fix, another test, fix etc. Its wasting a ton of time and effort … its going to go like this endlessly and keep on adding
   bloat to the program."* This ship's three full UI runs (3.6 h each) went red 7 → 5 → 2, almost all on timing asserts
   measured on a loaded Mac (Undo ≤ 1.0 s, orbit drops, stream colour) or test-harness bugs; the app diff was 117 lines,
-  the test diff 740. **Next** verify the split, faster New Canvas checks and focused rerun on a real ship.
-  Use that run to decide where else sharing a launch pays for testing both orders (TEST_OVERHAUL §2.4).
-  The target is under an hour for the simulator pass and minutes per fix.
-  **Owner status question, Dec 19.** How close is the next iPad version after the session work?
-  Keep a drawing-focused candidate separate from unfinished 16K, 3D and memory experiments.
-  Collect official fast and Playcheck evidence while checking the combined app. Verify Timing
-  before choosing the build for full UI and report remaining device checks. This is release
-  preparation. No install requested.
-  **Recurring fast test failures, Dec 19.** Both configurations keep spending extra runs on the same
-  two cases in BUGS.md. Establish a deterministic replacement for the unreliable address-reuse
-  setup in MemoryBudgetLogicTests. Find what makes the 3D answer wait behind a parked render only
-  in a serial run. Prove each original failure and guard the intended behaviour with no timeout
-  extension, added skip, weakened check or repeat-until-green.
-  **Drawing candidate, Dec 19.** On the Debug pass, the 4096² layered live preview measured
-  2.3× the raster path against a limit of 2×. Preserve that result, check the app path and
-  compare under stable conditions. Require a trustworthy measurement and retain the limit.
-  Checkpoint, 4e840494. Both former failures passed. The new ratio was 2.26× in the full Debug
-  run. Five isolated trials came in between 0.98× and 1.16×. The full result stays red until
-  resolved. Use ~/PaintWork/dec19-batch4/NOTES.md to resume. No Release gate or iPad run yet.
-  **Review, Dec 21.** Eight new faults confirmed by reading (BUGS.md, top entry), three of which could lose work. The
-  candidate does not merge until each has a failing test and a fix. Then rerun every release check on the fixed version.
+  the test diff 740. Immediate New Canvas checks and sharing one launch for the timeline gesture class
+  landed in `316ca072` (Session 67). **Next:** measure the full-run saving on the next ship, check focused
+  reruns and decide where sharing another launch pays (TEST_OVERHAUL §2.4). Target under an hour for the
+  simulator pass and minutes per fix.
+  The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
+  Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
+  of the candidate. BUGS.md records the remaining preview timing coverage gap.
   On the next ship verify the installed-build comparison on both 5000² scenes (docs/DEVICE.md).
   Report the 22 steps without a correct pre-scheduler pair. Never repeat the known out-of-memory iPad run.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
@@ -124,7 +107,9 @@ build and the pre-scheduler base, pictures compared).
   MEASURED Dec 9 03:05: **one Release compile is a single swift-frontend at 7.7 GiB** (whole-module optimisation of one
   app module), so two Release builds cannot share this 16 GiB Mac and each takes 25–40 min. Part of the overhaul: split the
   engine/model code into its own module(s) so a build compiles what changed and no single compile needs 7 GiB.
-  **Audit and plan: [docs/TEST_OVERHAUL.md](docs/TEST_OVERHAUL.md)** (Dec 9) — ten steps, four owner questions (§6).
+  **Audit and plan: [docs/TEST_OVERHAUL.md](docs/TEST_OVERHAUL.md)** (Dec 9). The owner chose A for Q1–Q4
+  (`d62d0141`): iPad timings, shared launches with cold-start coverage, a separate test app for eventual
+  full device coverage, and per-check mutation proof before deleting duplicate UI coverage.
   **Disk (owner, Dec 9).** Opt-in disposable workers measured 0.69 GiB after one gallery run and
   0.71 GiB on repeat (Dec 19, TEST_OVERHAUL §3.1). A clone plus its template used more.
   On the next ship check that no clone survives the full suite. Check longer worker runs against 0.8 GiB.
@@ -134,7 +119,7 @@ build and the pre-scheduler base, pictures compared).
   because the 5e5bf15a base ran out of memory), fast tier Debug+Release. Evidence ~/PaintWork/ship-2a190970. Seen on the
   5000² scene, not gate failures: open ~4.5 s to picture, layer delete ~3 s, undo of "effect off" ~2.7 s. **Anything the
   owner catches on this build goes here first.**
-  **Owner, Dec 13–14, on the installed e84295da (iPad):**
+  **Owner reports Dec 13–14 on e84295da. All three fixes are on main and await device confirmation.**
   - **Flicker with a layer above the active one.** *"fbd36 is eraser + liquidify, screen flickers. f16e7 screen also
     flickers during move. both happen when there is a layer above the current. Calls into question if the bake
     optimization where only the pixels that are being changed are re-rendered instead of entire sections."* Recordings
@@ -166,19 +151,15 @@ build and the pre-scheduler base, pictures compared).
     while keeping the duplicate so user can continue stamping."* **Merged Dec 14 (batch)**, lassoed drawings and
     pixel pieces: each stamp is one undo step, Clear deletes what the box holds. Duplicate is off, and says why, on a
     keyframed drawing, with a pixel layer in an All Layers box, and while Puppet pins are out. Owner's iPad check pending.
-- **Install gate (bar 7), blocking everything else on the iPad:** no tool and no stack edit slower than 5e5bf15a. In flight:
-  the undo fix (`tmp/dec7-undo`), the tool sweep `ToolLatencyUITests` (`tmp/dec7-tools`; simulator A/B now, provisional),
-  Liquify's 2 s cadence + the 34 flights (`tmp/dec7-liquify`), and **UI classes on the iPad** (`tmp/dec7-ipadui`: the
-  `.tests` app dies at launch, BUGS Dec 7) so the sweep is confirmed on the iPad. Then batch 6 on main (fast tier once,
-  playcheck, sweep; covers A4), then install.
-- **Move: two fingers landing together pan the canvas** (below), finishing (`tmp/dec7-movepan`).
-- Paused, resumed one at a time as slots free: **reorder/effect-off** (`tmp/dec7-reorder`, 3f44c62f; its A/B is
-  HideSceneUITests on the iPad once UI classes run there), **F6** (`tmp/dec7-f6`, a1d4e290), **V3**, **3D A5**
-  (TODO 31; A5c part 2 needs a fresh worker). Then **F7**.
-- **192** bake wins 3–8 (wins 1–2 merged and installed in d2adfd87; 3 still scene once a span, 4 dedupe, 5 effects over their coverage, 7 single-colour tile as its colour, 8 stronger codec: not built, after the ship bar); **40** step 8 after the owner's iPad test; **11**/**12**
-  iPad figures.
-- After the install, re-check the paused bug items: **20** (owner's check), **3b** (data loss, small), **2** (medium),
-  **3** (large), **9** (medium; overlaps 18), **6**, **7** (medium each).
+- **Next install gate (bar 7).** Compare every tool and stack edit against the installed build and preserve
+  usable pairs to the pre-scheduler build. Keep the iPad Liquify A/B and Fill re-timing below. The Dec 11
+  FirstFive and sweep ran on the iPad after the Dec 7 test-app launch workaround.
+- **Reorder/effect-off** remains paused on `tmp/dec7-reorder` (`3f44c62f`); HideScene timing is pending.
+  **F6** stays on `tmp/dec7-f6` (`a1d4e290`), pending rebase and iPad A/B; then **F7**.
+  **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
+  Timing check. **11**/**12** still need iPad figures.
+- After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
+  **3** (large), **9** (medium; overlaps 18), **6**, **7** (medium each). The reopened **20** is pre-install.
 - **Red UI tests:** load-dependent **PlaycheckGateUITests**; the Move UI test flakes 1 in 2 on main.
 - Intermittent whole-iPad failures — unclear until it happens again with the crash catcher on.
 - **Audits**: fixes that never reproduced, Nov 16 findings, legacy decoders, warnings — medium.
@@ -193,13 +174,14 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Recording `~/PaintWork/dec5-hide-evidence/recording-20261205-192351-…jsonl` (hide at 2.29 s, right at 13.48 s). Gate
    every one-tap stack edit on a Test1-sized scene with a measured edit-to-correct-picture time against the
    pre-scheduler build; the sweep (18 (d)) times edits, not only pictures.
-   **State — merged Dec 7 (`3ca1e72b`):** a hidden grade or blend no longer sends the hosts over the frame (`a42e74b3`);
-   the active layer stays in the picture (`7b6ec10e`, `0fe83a6f`); the live pair is an R1 job R3 parks behind
+   **State — merged Dec 7 (`3ca1e72b`), shipped Dec 11:** a hidden grade or blend keeps the hosts below
+   the frame (`a42e74b3`). The active layer stays in the picture (`7b6ec10e`, `0fe83a6f`); the live pair is an R1 job R3 parks behind
    (`5e757c68`), walks each layer once (`112d23c6`), is cancelled when stale (`d00077e8`), answers an edit the bake has
    not caught up with (`4138ff71`), and is taken at rest only under a bake of the document as it is (`792e444b`); no
    onion ghost without its cut (`63e8cf92`). `HideSceneUITests` times all 16 one-tap edits: wrong 0, ≤ 4 walks; hide
    1.2–1.4 s against main's 3.0–9.2 s, effect-off 6.6–7.7 against 10.1–30.2 (PERFORMANCE §40, Mac under load).
-   **Open:** still far from R1 (100 ms) — a pair re-walks memos R2/R3 evicted at rest; iPad timings pending.
+   **Open:** still far from R1 (100 ms) — a pair re-walks memos R2/R3 evicted at rest. The Dec 11 iPad
+   sweep passed its available comparisons. Confirm absolute edit-to-correct-picture latency on the next build.
    **Owner, Dec 7: `.soon` declined as it stands** (shown 0.3–1 s, but 287–406 MiB at rest, refusals ~240 instead of
    15–26, a reorder that never settled — PERFORMANCE §40). Revisit only with a cheaper way to keep pictures warm.
 20. **Regression: with the lower of two layers selected, it is drawn on top of the layer above it (owner, Dec 3, build
@@ -229,10 +211,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    a span — only if still needed after (1) and (3); (5) effects bounded to their coverage — only on device evidence.
    Owner, Dec 6: *"animation is a lot of cel shading … on 16k canvas … most of it is probably going to be just white. This
    also applies to baked frames too."* — §39 items 7–8: a single-colour tile stored as its colour lands in VIEWPORT_RENDER
-   V1; LZBITMAP needs an iPad decode run first. **State:** step (1) on `tmp/dec6-bakewins`, rebased on the fix
-   branch `tmp/dec7-bakeloop` (merge that first). HideScene's never-shown was a bake fixed point on main too — a refused
-   strip plan retried unchanged at `MetalCompositor:694` (PERFORMANCE §39.5); fixed by `FrameBaker.stripPlan`. Release
-   pair, main + fix vs branch: never-shown / wrong 0 / 0 on all four runs. Next: the iPad (`tools/ab-ipad`), then step (2).
+   V1; LZBITMAP needs an iPad decode run first. **State:** wins 1–2 and the refused strip plan's retry
+   fix shipped in the Dec 7 build (`0a0752b4`, `a8acb3ec`, `ad22ed55`; PERFORMANCE §39.5). On the Dec 23 Hide bake
+   branch the remaining excess walks have a separate cause and a candidate fix. Complete the branch's
+   proof before moving to damaged-tile re-bakes, shared storage and the later wins.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
@@ -283,15 +265,9 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Show the example of a corrected mouth moving with the face while an unrelated new stroke through
    the old position stays untouched. On uncertain matches leave the new ink alone. Confirm reopen,
    undo, redo, timing, redraw and Convert to Drawings on both tools, with geometry and visible UI.
-   Review on Dec 19 flagged duplicate layer IDs, reassignment to an existing identical stroke, loss
-   of an edit on Reproject, and adoption of an old library after an upgrade. Check that unrelated ink
-   stays still, reopening and Reproject retain the correction, and a damaged Trash project or an
-   unreadable folder cannot silently skip the repair or make fresh whole-library backups every launch.
-   When the slider reaches one end, a bend to visible black ink must leave an unrelated hidden
-   colour from the other drawing alone, even when both cross the same location.
-   Check that a uniquely identifiable redrawn mouth in a detailed drawing does not lose a bend
-   merely because there are over 128 curves of its colour. Preserve conservative matching, bounded
-   work and exact scrubbing with many surrounding strokes.
+   The Dec 22 save and drawing fixes cover the verified review cases, including Reproject, conservative
+   correction matching and a visible stroke next to hidden ink. BUGS.md keeps the known pasted-copy case.
+   The two remaining gallery and launch safety issues are in the Dec 23 project safety item above.
    **Timing's first 10 points, Dec 21.** The iPad's own slider ignores them (BUGS.md, measured from his Pencil). Asked
    Kevin: leave the system slider, draw our own that follows from the first point, or add small step buttons.
    **How old projects are updated, Dec 22.** AGENTS.md's rule rewrites every project, backup and Trash copy at the first launch after a
@@ -327,7 +303,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **State:** merged Dec 4 (`d540267e`, root cause in SCHEDULER_DESIGN §10) with fixes `a98c7afe`, `3041fb78`; installed
    Dec 5 (`c7cbdde9`). iPad A/B passes (`~/PaintWork/dec4-ab-prep/run-ipad2/summary.md`: bake 2.19 → 1.66 s/frame, steady
    play 802 → 362 MiB, notices to 0; effect steady 820 → 872 MiB accepted). Not compared: the undo-restore axis. **Left:**
-   (d) the regression sweep and the "good state" confirmation.
+   the remaining comparisons and the "good state" confirmation. The Dec 11 iPad sweep compared 24 of
+   46 rows with the pre-scheduler base, all passing. The old build ran out of memory on the other 22.
 2. **A Move's content vanishes while resizing (owner, Nov 29, build `295db7e7`, user feedback).** Owner clarified:
    *"by high priority i meant on the real time priority"* — the preview's render is **R1 in the scheduler** —
    *"the same priority as direct user canvas actions like brushstroke, erase, fill tool, move"*. *"when i move
@@ -441,26 +418,15 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    **Merged Dec 22:** reopened strokes stay packed until used, and Undo no longer copies every drawing's record (MEMORY_AUDIT
    rows 3, 4 and 6 have the figures and what is left). **Open:** past 32 visible vector layers under To Cross, the search grids are rebuilt on every sample.
    **Restated (owner, Dec 9):** *"nothing in the program should have anything past an O(k) memory complexity scaling with
-   anything in the app … the user can enter in a million strokes or layers or canvas size."* So the bound covers stroke
-   count, layer/cel count and canvas size, not only pixels: the 16k viewport work (VIEWPORT_RENDER.md) bounds pixels by
-   tiles, but stroke geometry and per-layer/per-cel records still live whole in RAM (unverified). **Next, right after the
-   install:** a no-simulator audit table — every memory consumer, what it scales with, its bound, its spill path — then
-   one fix item per unbounded row, each with a test that grows the input and asserts the resident bytes stay flat.
-   **Audit (Dec 9, docs/MEMORY_AUDIT.md, 7a2b9e17).** V5 shares raster tiles across edits and preserves existing
-   pixels at the disk limit. Rows 1–2 still need V4/V7 to bound the resident working picture and full-cel tools.
-   Next are (3) vector stroke geometry (~1.5–2 GB at 1M strokes, INFERRED) and (4) per-layer/cel records and
-   structural undo snapshots copying `Layer.cels` whole.
-   Measure and separate these risks in parallel on real scene sizes. Keep the current saved format and
-   ordinary Undo behaviour intact. Require a demonstrable improvement, with no new wait on the pen.
-   Baselines, Dec 19. MEASURED at 1,000 drawings of eight strokes each, the lasso tables kept
-   11,360,000 bytes. Cold samples expanded from 4.08 to 17.28 MB. Twenty-four timeline resizes
-   published 12,012 times and kept 165–297 KB per edit. Check the proposed table limit on To Cross
-   across several visible layers as well as background work. A single table would rebuild every
-   sample. Check editing, scrubbing and exact Pencil channels on any cold sample representation.
-   **Row 5 done (Dec 9, `tmp/dec9-undomem`):** every undo step's elements past the newest five spill whatever their size,
-   into shared page files; the steps' own records (810 B each MEASURED: closures, which cannot go to disk) are capped at
-   budget/16 bytes, read from the machine (~56k one-stroke steps on iPad 9), oldest dropped silently like the disk limit
-   (option A, orchestrator Dec 9; option B — unlimited depth — written in MEMORY_AUDIT row 5).
+   anything in the app … the user can enter in a million strokes or layers or canvas size."*
+   The [memory audit](docs/MEMORY_AUDIT.md) (`7a2b9e17`) tracks every consumer, its bounds and its
+   spill paths. Rows 1–2 still need V4/V7 to bound the resident working picture and full-cel tools.
+   Rows 3, 4 and 6 still need stroke pages, a resident drawing-record window and structural Undo deltas.
+   Retain the saved format, ordinary Undo and exact Pencil channels, with no new wait on the pen. Each
+   fix must test that the resident bytes stay flat as the input grows.
+   **Row 5 shipped** (`7a07d2da`, `5bf3070f`): the newest five steps keep their elements in memory, older
+   elements spill into shared pages, and the owner chose the silent budget cap for the step records
+   (`d62d0141`; about 56,000 one-stroke steps on iPad 9). MEMORY_AUDIT row 5 has the figures.
 11. **Liquify lags and 100% only smudges (owner, Nov 26, on `ee72796b`).** *"liquify needs to be real time. It seems to
     lag alot. Also when power is set to 100% (default) it should be powerful enough to completely grab the original
     point under the pen, not just drag it like a smudge."* Also: *"liquify needs a visual indicator of how big the brush
@@ -484,14 +450,6 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
 
 ## Open reports and asks
 
-- **Undo depth — RULED (owner, Dec 9 ~3:25 pm): keep the silent budget cap (A).** `tmp/dec9-undomem` (88d791be, batch 11 running) makes undo memory flat: every step's
-  data goes to disk past the newest 5, and each step's small record (810 B MEASURED) is capped by the memory budget, about
-  56,000 steps on an iPad 9 (more on bigger devices); past that the oldest go quietly, as the disk limit already does.
-  (A) keep; (B) no limit at all — rebuild every tool's undo recording so the record goes to disk too (a day+); (C) A plus a
-  one-time notice when old steps start being dropped.
-
-
-
 - [ ] **Red or untriaged UI tests** — see the Queue's "Red UI tests" line. Noticed, unchanged: landscape effect bar
   overlaps part of the layer options' Delete row (TODO 170 ruling); upright, the Move bar covers an imported picture's
   lower handles unless the timeline is collapsed.
@@ -504,32 +462,25 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
   before they go: the Mend Gaps support scan (342 lines, `fd84e347` and later), Recolour's band (40, `14b55787`), Fill over a stream
   (37, `ef5ec20e`).
 
-- [ ] **Move: two fingers landing together pan the canvas (owner, Dec 7 evening).** *"when moving a big image, sometimes
-  i like to move around my canvas too. However pressing down two fingers automatically activates the slow movement
-  feature so i cant. Make it so that the move in increments happens only when the user puts one finger down and then the
-  next after something like a quarter second delay."* Precision (slow) Move only when the second finger lands ≥ 0.25 s
-  after the first; two landing together pan/zoom the canvas. Worker on it (`tmp/dec7-movepan`).
-
-- [ ] **Slowdowns on the installed build d2adfd87 (owner, Dec 7 evening): *"everything is slow"*.** His recordings,
+- [ ] **Slowdowns reported on build d2adfd87 (owner, Dec 7 evening): *"everything is slow"*.** His recordings,
   pulled to `~/PaintWork/dec7-ipad-recs/` (34 `flight-*` saves in 35 min, every one triggered by the canvas not answering
-  a hand). Named so far: **an undone stroke stays up 1.2 s** until the bake lands (`dec7-undo-evidence/rec.jsonl`;
-  worker on it); **Liquify updates about once every 2 s** (`dec7-liquify-evidence/`). The tool sweep (ToolLatencyUITests)
-  times every tool against 5e5bf15a; each slower action becomes a line here. Nothing installs until none is slower.
-  **Sweep findings so far (tools worker, Release run 1 of 2 on the simulator, provisional; `tmp/dec7-tools` 40d26582,
-  NOTES.md, `~/PaintWork/dec7-tools-evidence/`):**
-  - **Undo shows ~2 s late on main for every tool** (pen 2.20 s vs 0.29 s on 5e5bf15a). Two cases (undo worker, Dec 8,
-    PERFORMANCE §44): (1) Undo while the stroke's held ink is still up — **fixed** on `tmp/dec7-undo` e676268c (Release
-    0.24–0.34 s vs main 5.8–9.4 s); (2) **Undo at rest remakes the live pair, ~2 s for every tool** (fix vs main, clean
+  a hand). **An undone stroke stayed up 1.2 s** until the bake landed (`dec7-undo-evidence/rec.jsonl`).
+  **Liquify updated about once every 2 s** (`dec7-liquify-evidence/`). Retest on the current build against
+  the installed build and keep the pre-scheduler pairs that completed.
+  **Dec 7 simulator sweep (Release, provisional; `~/PaintWork/dec7-tools-evidence/`):**
+  - **Dec 7 baseline: Undo showed ~2 s late for every tool** (pen 2.20 s vs 0.29 s on 5e5bf15a). Two cases (undo worker, Dec 8,
+    PERFORMANCE §44): (1) Undo while the stroke's held ink is still up — **shipped Dec 11** (`f87bb2c3`,
+    `f4138d28`), Release 0.24–0.34 s vs main 5.8–9.4 s; (2) **Undo at rest remakes the live pair, ~2 s for every tool** (fix vs main, clean
     pair: pen 2.03/2.84, eraser 1.8/1.5–1.7, fill 0.34/0.90, Move 1.78/2.32, Liquify 2.03/2.06, other layer 1.75/1.63 s)
     — BUGS case 2, MEASURED. **Fixed, merged in batch 7 (0029bdc9)** (`LivePairRepair`, PERFORMANCE §44.1): at rest,
     every tool's Undo 0.26–0.73 s vs main 1.7–4.8 s, **except Move, 1.1–1.6 s** (main 2.0–9.1 s) — still over the 1.0 s
     bound, cause open (the canvas sits at rest ~1 s before the repaired pair shows); declined by the owner for now, known-red.
   - **Fill tap draws the active layer over the layers above it and drops the grade for ~30 s** — on both main and
-    5e5bf15a. **Fixed on `tmp/dec8-playfix`** (b6813438): a fill on the active layer no longer moves the live pair's cut
-    (`liveHostsBesidesTheActive`), so the layer stays in the picture and no pair is minted beside the fill. Not yet
-    re-timed on the sweep's scene (its seed is on `tmp/dec7-tools`).
-  - **Liquify cadence: the touch-down walk fixed** (`tmp/dec7-liquify`, batch 6; LIQUIFY §8.5, PERFORMANCE §45, Debug
-    only). **Left: the iPad A/B, Release**, from a tree with batch 6:
+    5e5bf15a. **Shipped Dec 11** (`8f2ad117`): a fill on the active layer no longer moves the live pair's cut
+    (`liveHostsBesidesTheActive`), so the layer stays in the picture and no pair is minted beside the fill.
+    Re-time Fill on the sweep's scene.
+  - **Liquify cadence: the touch-down walk and late first picture fixes shipped Dec 11** (`8f7e2c54`,
+    `934cea35`; LIQUIFY §8.5–§8.6). **Left: the iPad cadence A/B, Release:**
     `IPADTEST_ALLOW_UI=1 tools/ipad-test.sh -only-testing:PaintSoftwareUITests/LiquifyCadenceUITests` (prefix
     `TEST_RUNNER_PAINTAPP_BENCH=1` for the gate: first and p95 ≤ 100 ms a stroke; the class writes nothing to Photos);
     read `grep LIQUIFYCADENCE build/ipad-test/*.log`. Three sides, interleaved, two runs or more each: the fix; the fix
@@ -537,7 +488,7 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
     the base `tmp/dec7-liquify-base5e5` (worktree `~/PaintWork/PaintApp-dec7-liquify-base`, 5e5bf15a plus the seed and
     test; copy tools/ipad-test.sh in; not for merge). Then PERFORMANCE §45's iPad rows, and settle §8.5's open ~1 s gaps
     after a lift (suspected: the presenter queued behind a live pair's render, INFERRED). Evidence
-    `~/PaintWork/dec7-liquify-evidence`, simulator `dec7-liquify` DFCC4EE4: delete both when this closes.
+    `~/PaintWork/dec7-liquify-evidence`. The recorded simulator ID was DFCC4EE4.
   - 5e5bf15a could not bake all 5 frames in 600 s (its log says why); pen, eraser, select, frames, scrub, pan, zoom were
     ≤ 2 s on main and at or under 5e5bf15a.
 
@@ -642,13 +593,14 @@ turned off and on mid-session; *"stream layers actively moving do not have to be
 - [ ] **Audit for code specific to this iPad (very low priority, owner Nov 25).** Only as part of a Windows or
   Android version, if he ever decides on one. The standing rule (AGENTS.md) covers new and touched code.
 
-None is designed; each needs its own conversation with the owner before it starts.
+The existing designs record the owner’s rulings. Unruled stages still need their own conversation.
 
 - **(28) Audio.** **Owner, Dec 6 (scope):** *"basically like sound in video editing. we may be able to use the current
   timeline for it … try to replicate most standard video editing workflows. Maybe sound layers that only appear on the
   timeline"* — sound layers that live only on the timeline, clips handled the way a video editor does. Designed with
   (30) in [FILM_AND_SOUND.md](docs/FILM_AND_SOUND.md) (owner questions §8 answered Dec 6). **State:** F1–F5 merged (F4b
-  `c59bb688`: sound rows, clip edits, volume and fades). Next: F6 (needs the viewport ruling), F7 on.
+  `c59bb688`: sound rows, clip edits, volume and fades). F6 is on `tmp/dec7-f6` and needs rebase and
+  iPad A/B. F7 and later are still open.
 - **(30) Video editor.** **Owner, Dec 6 (scope):** assemble a finished film (cut and arrange scenes and clips, with
   sound, into one movie) and export as video with sound. Not chosen: video imported as a reference layer. **Owner, Dec 6,
   the shape of it:** *"right now we have a gallery and folders, instead the folders would represent stuff like scenes and
@@ -701,9 +653,11 @@ None is designed; each needs its own conversation with the owner before it start
     objects (Figure, later Hand) show in the Add menu only while a 3D layer is active, and add into it.
   - **Show the camera:** a camera gizmo (a square-based pyramid, as in Blender) where the camera is, when looking
     around.
-  **State:** E1–E4, C1, H1, H2 merged (nothing in the app calls the engine yet); A1 (the 3D layer, offloaded only) built on `tmp/dec7-a1`: Debug gate and
-  cold-start XCUITest green; playcheck and the timed sweep not run; the look for the owner: `~/PaintWork/dec7-a1-evidence/`. A2 (live: select, orbit, pan and pinch, the 3D bar, Camera View / Camera to View, undo) built on `tmp/dec7-a2`: Debug gate and cold-start XCUITest green; on the iPad 9 a fresh process's first orbit has no main span over 4 ms (FIGURE_3D §10 A2), and the main thread names a 3D picture without posing the figure (A1's thumbnail flush was 29 ms there); playcheck and the timed sweep not run. A3 (posing: joint dots, drag with pins, joint sliders, pose and hand presets, curls, Reset Pose; one undo step each) built on `tmp/dec7-a3`: logic tests mutation-checked, cold-start XCUITest green, a 3 s pose drag on the iPad 9 keeps main under 0.3 ms (Release); playcheck and the timed sweep not run. A4 (animation: per-channel keys on Pose edits, seeding, step, crop, graph-band groups; the frame's picture from the scene at that frame) built on `tmp/dec7-a4`: logic tests mutation-checked, cold-start XCUITest green, gate 759/767 (the reds pass alone or fail on main too); on the iPad 9 (Release) scrubbing and playing an animated figure keep every mint and main span under 4 ms, the first included (FIGURE_3D §10 A4); playcheck and the timed sweep not run. Q1/Q2
-  pictures for the owner: `~/PaintWork/dec6-3d-evidence/`; E4's sheet: `~/PaintWork/dec6-e4-evidence/`.
+  **State:** A1–A4 shipped in `e84295da` (A4 animation `58567f73` and first-mint fix `626b9f5d`).
+  [FIGURE_3D.md](docs/FIGURE_3D.md) §10 has the cold-start proofs and iPad posing, orbit and playback
+  results. A5 is on `tmp/dec19-a5` with review findings and verification pending. A5 is the first stage
+  with the Move workflow described above. Q1/Q2 pictures for the owner: `~/PaintWork/dec6-3d-evidence/`;
+  E4's sheet: `~/PaintWork/dec6-e4-evidence/`; A1 pictures: `~/PaintWork/dec7-a1-evidence/`.
 - **(32) Viewport rendering, for canvases up to 16k (owner, Dec 3; first raised Nov 29).** Render only what the viewport
   shows, so memory no longer grows with canvas size and canvases can reach about 16k. It must stay real time. His idea:
   - keep the whole render on disk;
@@ -725,19 +679,21 @@ None is designed; each needs its own conversation with the owner before it start
   boards to 16k, a big fill spreads in tile by tile; replaces S6; implementation waits for the timed sweep green.
   **State:** V1 (the tile store) and V2 (`PictureSource`: every reader asks for a rect at a level; today's pictures
   answer whole, byte-identical) built; the one disk limit (`DiskLedger`) shared by bakes and the 3D pictures. V3 (tiled
-  vector leaves, `Engine/VectorLeafTiles.swift`) built on `tmp/dec9-v3`: a shown cel's picture is cut into 256² tiles on
-  disk, one tile per revision; a let-go memo comes back from its tiles without a walk; a band of a shown cel reads its
+  vector leaves, `Engine/VectorLeafTiles.swift`) shipped in `e84295da` (`0b97bac2`): a shown cel's picture
+  is cut into 256² tiles on disk, one tile per revision; a let-go memo comes back from its tiles without a walk; a band of a shown cel reads its
   tiles. A cold cel's band is walked as before (tile by tile costs 4–5 walks, MEASURED). The memo, `reducedRender` and
   the three size keys moved to V4 (VIEWPORT_RENDER "V3 as built").
-  V5 shares 256² tiles between raster versions. A raster stroke’s Undo keeps just the cells it replaced.
+  V5 merged Dec 19 (`cf4fdf4d`) and shares 256² tiles between raster versions. A raster stroke’s Undo
+  keeps just the cells it replaced.
   The paired sweeps found no repeatable slowdown or extra picture (PERFORMANCE §47.1). A full disk leaves
   existing art intact and stops new raster edits with an explanation. A working picture is still canvas-sized.
-  **Next.** Measure V0 first. For the first V4 check, zoom into a stopped, already baked drawing.
-  Measure how much of the full picture gets read for a small window. Try reading only the visible
-  tiles from the existing file. One complete sharp result, no stale or blank edges, exact pixels
-  and no main-thread disk access. Cover panning, rotation, cancellation, edits and playback before
+  **Next.** V0 simulator measurements are in PERFORMANCE §48 (`fba49cd7`); physical iPad and real-scene
+  measurements remain. The first V4 milestone reads only the visible tiles from the existing file for
+  a stopped, already baked drawing. Sharp zoom is on `tmp/dec19-sharpzoom` with review and picture checks
+  pending. Require one complete sharp result with exact pixels, zero stale or blank edges and zero main-thread
+  disk access. Cover panning, rotation, cancellation, edits and playback before
   integrating, with paired speed and picture checks. Retain the current size limit until the other
-  canvas-wide costs are addressed. See VIEWPORT_RENDER §4 on tmp/dec19-v0.
+  canvas-wide costs are addressed. See VIEWPORT_RENDER §4.
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue
