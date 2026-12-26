@@ -33,9 +33,11 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
 
 - Sharp zoom (32). Check all six review findings including a missing layer and a stale view
   when an adjustment is selected. Compare the picture during a pinch and on frame changes.
-  All six review cases reproduced. Seven focused checks pass at 286356fe, including a
-  second check right at the moving edge. Verify the first fast pan before the new preview
-  arrives and compare against the previous build. Check memory with the extra 4 MiB image.
+  All six review cases reproduced and seven focused checks passed. Film against d852fece
+  on a 5000² drawing shows a new soft strip during pinch-out and a softer first frame step.
+  Settled pixels match exactly. Rapid step and pan still show grey on both builds. Test
+  a way to cover the edge from the first picture and retain detail as the view moves.
+  Preserve the comparison pictures in ~/PaintWork/dec26-zoom.
 - Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.

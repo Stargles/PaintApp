@@ -22,10 +22,10 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
 | Layer selection, 1e3aca14 | Fixed the wrong overlap after tapping a raster layer under Multiply and the white flash under HSV. 78 regular checks passed and one optional timing test skipped. A one-tap Playcheck now guards it. Original persistent vector case unverified, see BUGS. |
-| Sharp zoom, tmp/dec19-sharpzoom | All six review findings and the last grey edge reproduced. 7/7 focused green. 401b07be rebased onto d852fece, A/B films, mutations and covering Debug and Release tests next. |
+| Sharp zoom, tmp/dec19-sharpzoom | 401b07be vs d852fece on 5000². Settled images identical. Rapid step-pan shows grey briefly on both. New right edge softer in pinch and first frame step. Check a solution before accepting an appearance cost. |
 | Live zoom after drawing, tmp/dec26-livezoom | Both versions missed distant ink until sample four, finished control correct in the first. 9a1f78df has unbuilt fix, gate check, and next steps. Share the reduction with sharp zoom when integrating. |
 | Hide's bake, tmp/dec23-hidebake | b7abddd6, Debug 286 passed before interruption. Mutations, UI and Release left. Bring over only commits after 5941619a on top of the finished zoom work. |
-| 3D Move, tmp/dec19-a5 | 3cb6819a ran all 21 initial checks with 16 failures. Under an effect layer the figure disappeared on sample 10 of 33. Normal Done passed. Correct the confirmed review findings and recheck shared canvas files after zoom. |
+| 3D Move, tmp/dec19-a5 | 21 checks with 16 failures at 3cb6819a, including two blank pictures on Done. Fixes at 2c60265a. 3b8c7f8e records the next 374 tests and mutations. Recheck shared canvas files. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
