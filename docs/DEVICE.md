@@ -38,15 +38,18 @@ otherwise), `tools/resign/install.sh` makes the old `~/PaintApp/deploy/deploy.sh
 `~/PaintWork/ship-<sha8>/`, filled by running each piece with `SHIP_EVIDENCE=<name>` (the script files the result and a
 `.meta` saying which clean sha, configuration and destination ran it — `tools/ship-evidence.sh`):
 
-**Where each piece runs.** Run the full correctness UI suite (a), playcheck (b), and fast tier (e) on your own
-iPad (9th generation) simulator. Run FirstFive (c), the timed sweep (d), and UndoAtRest and LiquifyCadence (f)
-in Release on the iPad. The gate checks each xcresult's destination and test IDs. InteractionHitch and
-EffectSwitchSettle stay in (a) for the simulator's artificial render delay and layer picture counters.
+**Where each piece runs.** Run the full correctness UI suite (a) serially on your own landscape iPad (9th
+generation) simulator, with the native lane reserved through the complete run. It produces one xcresult. Run
+playcheck (b) and fast tier (e) on your own iPad (9th generation) simulator too. Run FirstFive (c), the timed
+sweep (d), and UndoAtRest and LiquifyCadence (f) in Release on the iPad. The gate checks each xcresult's
+destination and test IDs. InteractionHitch and EffectSwitchSettle stay in (a) for the simulator's artificial
+render delay and layer picture counters.
 Bench classes run on demand and playcheck has a separate run for simulator memory sampling.
 
 ```bash
 # every run from the sha's own committed tree (a dirty tree is refused); the iPad unlocked and awake for (c), (d) and (f)
-CONFIG=Release SHIP_EVIDENCE=full-ui tools/sim-ship-test.sh <own-ipad9-sim-udid> full                              # (a)
+CONFIG=Release PAINT_TEST_ORIENTATION=landscape SHIP_EVIDENCE=full-ui \
+  tools/sim-ship-test.sh <own-ipad9-sim-udid> full                                                                 # (a)
 SHIP_EVIDENCE=playcheck tools/playcheck.sh <own-sim-udid> -configuration Release ONLY_ACTIVE_ARCH=YES                 # (b)
 CONFIG=Release IPADTEST_ALLOW_UI=1 SHIP_EVIDENCE=firstfive tools/ipad-test.sh \
     -only-testing:PaintSoftwareUITests/FirstFiveMinutesUITests                                                     # (c)

@@ -3,15 +3,15 @@
 # simulator of your own**, filed for tools/ship-gate.sh. The iPad timing pieces run through tools/ipad-test.sh.
 # Playcheck (b) runs through tools/playcheck.sh.
 #
-#   CONFIG=Release SHIP_EVIDENCE=full-ui      tools/sim-ship-test.sh <udid> full
+#   CONFIG=Release PAINT_TEST_ORIENTATION=landscape SHIP_EVIDENCE=full-ui tools/sim-ship-test.sh <udid> full
 #   CONFIG=Release SHIP_EVIDENCE=ui-rerun     tools/sim-ship-test.sh <udid> rerun   # reviewed plan in docs/DEVICE.md
 #   CONFIG=Debug   SHIP_EVIDENCE=fast-debug   tools/sim-ship-test.sh <udid> fast
 #   CONFIG=Release SHIP_EVIDENCE=fast-release tools/sim-ship-test.sh <udid> fast
 #
 # <udid> must be an iPad (9th generation) simulator — the owner's device class (docs/TESTING.md: the owner's
-# 1080×810 premises fail on the 13" one). `full` selects the simulator correctness suite in two clones.
-# It erases its own simulator before the run. `fast` selects the serial fast tier. `bench` selects opt-in
-# benches, serial with the timing lock. See tools/ship-test-selection.py for the partition.
+# 1080×810 premises fail on the 13" one). Every mode runs serially on that simulator. `full` erases it
+# before running the correctness suite in one xcresult. `fast` selects the fast tier. `bench` selects
+# opt-in benches with the timing lock. See tools/ship-test-selection.py for the partition.
 # PAINT_TEST_ORIENTATION (landscape, the default — the owner's 1080×810 — or
 # portrait) is handed to the runner as TEST_RUNNER_PAINT_TEST_ORIENTATION; PaintUITestCase starts every UI test in it,
 # and the meta's destination names it (the gate requires landscape for `full`).
@@ -54,10 +54,7 @@ while IFS= read -r item; do
     if [ -z "$STATIC" ]; then STATIC=$item; else ARGS+=("$item"); fi
 done <<< "$PLAN"
 TIMING=${SIMLOCK_TIMING:-0}
-case $MODE in
-    full) ARGS+=(-parallel-testing-worker-count 2) ;;
-    fast|bench|rerun) ARGS+=(-parallel-testing-enabled NO) ;;
-esac
+ARGS+=(-parallel-testing-enabled NO)
 [ "$MODE" != bench ] || TIMING=1
 case $CONFIG in Debug|Release) ;; *) say "CONFIG must be Debug or Release"; exit 64 ;; esac
 case $ORIENT in landscape|portrait) ;; *) say "PAINT_TEST_ORIENTATION must be landscape or portrait"; exit 64 ;; esac

@@ -13,8 +13,8 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   covers it.
 - **The orchestrator's batch on main** runs the Release fast tier, the touched areas' UI classes, playcheck and the
   timed sweep, once per batch of merges.
-- **The ship bar** runs the full correctness UI suite in landscape on an iPad 9 simulator with two clones, the
-  separate simulator playcheck, and the fast tier in Debug and Release on the simulator. On the iPad it runs
+- **The ship bar** runs the full correctness UI suite serially on one landscape iPad 9 simulator, the separate
+  simulator playcheck, and the fast tier in Debug and Release on the simulator. On the iPad it runs
   FirstFiveMinutes, the A/B/A/B sweep (ToolLatency and HideScene), and the UndoAtRest and LiquifyCadence classes.
   File each piece with `SHIP_EVIDENCE=<name>`. The install script requires `tools/ship-gate.sh <sha>` to accept
   the evidence. See [DEVICE.md](DEVICE.md#the-ship-gate--toolsship-gatesh-sha-green-before-any-new-build-installs-owner-dec-8)
@@ -23,9 +23,10 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
 - ****Enforced:** `.claude/hooks/worker-capacity-guard.sh` (registered as a PreToolUse hook on `Agent|mcp__ccd_session__start_session` in `~/.claude/settings.json`) refuses a new worker while booted simulators > simlock slots, three worktrees are running xcodebuild, memory level < 20 %, load > 3×cores, or free disk < 10 GiB. At most three items in flight, and never more booted simulators than simlock slots** (owner, Dec 7: seven booted at once cost 25 GB of swap and 80 GiB of disk). simlock now shuts a test run's simulator down when it ends (`SIMLOCK_KEEP_BOOTED=1` keeps it for back-to-back timed passes); the orchestrator starts no worker while `xcrun simctl list devices booted` shows more than the slots or swap is in use. **At most two simulator workers while one is timing**; a third only if it needs no simulator. Logic classes and
   in-process benches may run on the iPad (`tools/ipad-test.sh`), and UI classes that write nothing to Photos (`IPADTEST_ALLOW_UI=1`).
 
-- **Fast tier** runs logic, characterization and PerfBaseline tests serially. **Full UI** checks correctness in two
-  clones. InteractionHitch and EffectSwitchSettle keep their simulator-only render delay and picture-count fixtures
-  here. EffectSwitch's bake deadline is opt-in for focused testing. **Benches** run separately with the timing lock.
+- **Fast tier** runs logic, characterization and PerfBaseline tests serially. **Full UI** checks correctness in one
+  serial run with one xcresult. InteractionHitch and EffectSwitchSettle keep their simulator-only render delay
+  and picture-count fixtures here. EffectSwitch's bake deadline is opt-in for focused testing. **Benches** run
+  separately with the timing lock.
   Set each bench's documented opt-in flag when taking measurements.
 - **CPU reference checks and seeded random tests** use `OracleSweep` for exhaustive coverage in Release.
   In Debug use a sample large enough to catch a deliberate break in the code under test.
@@ -38,9 +39,8 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   not the longest class, and over-splitting costs setup per class. Balance splits on measured seconds,
   never below one test; verify a split by xcresult test count; **pull the per-class table right after a
   full run** (later runs on that `-derivedDataPath` evict the xcresult).
-- **Before reading a full run's wall clock**, check `System Failures` in the xcresult and count distinct
-  `Clone N of …` in the log: a clone can fail to bootstrap and the banner will not say. A busy machine
-  inflates wall clock too.
+- **Before reading a full run's wall clock**, check `System Failures` in the xcresult and confirm the log
+  contains no `Clone N of …` entries. A busy machine inflates wall clock.
 - **No benchmark deadlines in a parallel run or the fast tier.** Gate a bench's assertion on an env-var opt-in (`BrushContactSheetBench`, `DabCostBench`'s
   `PAINTAPP_PADCAP`) and print the measurement unconditionally; take four samples before adding headroom or
   naming a cause. Triage a timing failure **warm**, never straight after an erase (4.7× worse).
@@ -73,7 +73,7 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
 
   ```bash
   CONFIG=Debug tools/sim-ship-test.sh "$UDID" fast
-  CONFIG=Release tools/sim-ship-test.sh "$UDID" full
+  CONFIG=Release PAINT_TEST_ORIENTATION=landscape SHIP_EVIDENCE=full-ui tools/sim-ship-test.sh "$UDID" full
   CONFIG=Release tools/sim-ship-test.sh "$UDID" bench
   ```
 
@@ -94,9 +94,9 @@ agent that builds or runs a test**: read it whole before your first `xcodebuild`
   app source a logic test touches is compiled into that target a second time) and **breaks
   `-configuration Release`** (`ENABLE_TESTABILITY` is Debug-only). The batch's Release fast tier
   catches it; a worker adding a test file builds Release once to compile-check it.
-- **`-parallel-testing-enabled NO` on every run that is not the full suite.** The scheme carries
-  `parallelizable = "YES"` (PaintSoftware.xcscheme:48), which is correct for the full run — do not change
-  the scheme; clone boots are pure cost for a few classes.
+- **`-parallel-testing-enabled NO` on every standard simulator run.** The scheme keeps
+  `parallelizable = "YES"` (PaintSoftware.xcscheme:48). The command-line option keeps the run on the named
+  simulator without XCTest clones.
 - **A red xcresult is evidence about a binary, not your tree**: `test-without-building` reuses the last
   bundle. Use plain `test` unless you have a reason, and diff the constant a failing test names against the
   value it reports. **The simulator you drive is a binary too** — `simctl install` ships whatever

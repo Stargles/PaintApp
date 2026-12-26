@@ -148,7 +148,7 @@ the device in either case. No claim about CPU, long-run growth or full-suite clo
 
 A shared pool would require an erase to avoid passing state between tasks, repeating first setup.
 Use disposable workers with no retained template or pool. All trial devices and the template clone
-were deleted and XCTestDevices was empty afterwards. The next full run must check its two clones separately.
+were deleted and XCTestDevices was empty afterwards. Check that the next serial full run creates no clones.
 
 ### 3.2 Tools and their overlaps
 
