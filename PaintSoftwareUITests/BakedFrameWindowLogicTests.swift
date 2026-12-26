@@ -82,8 +82,6 @@ final class BakedFrameWindowLogicTests: XCTestCase {
         XCTAssertEqual(unclipped.pixel(x: 75, y: 50)?.isRed, true, "PREMISE: without the clip the picture is there")
     }
 
-    // MARK: - Fixtures
-
     func testLiveEdgesReuseOnlyChangesStillInsideTheSharpWindow() throws {
         let size = CGSize(width: 96, height: 64)
         let picture = try XCTUnwrap(LayerPicture.draw(size: size) { _ in true })
@@ -155,6 +153,44 @@ final class BakedFrameWindowLogicTests: XCTestCase {
         XCTAssertTrue(path.contains(CGPoint(x: 480, y: 30), using: .evenOdd), "newly uncovered corner")
         XCTAssertFalse(path.contains(CGPoint(x: 256, y: 256), using: .evenOdd), "never double translucent ink")
     }
+
+    func testLiveCoverTracksEveryAcceptedPatchAndIgnoresRolledBackWrites() throws {
+        let size = CGSize(width: 63, height: 63)
+        let picture = try XCTUnwrap(LayerPicture.draw(size: size) { _ in true })
+        let window = try XCTUnwrap(BakedFrameWindow(hostSize: CGSize(width: 32, height: 63),
+                                                    screenScale: 1, hostToCanvas: .identity))
+        let budget = MemoryBudget(totalBytes: 128 * 1024)
+        typealias Cover = BakedFrameWindow.EdgeCover
+        func cover(after previous: Cover?) throws -> Cover {
+            let image = picture.image
+            return try XCTUnwrap(Cover.make(for: image, source: XCTUnwrap(ImagePictureSource(whileCurrent: image)),
+                                            canvasSize: size, window: window, previous: previous, budget: budget))
+        }
+        let first = try cover(after: nil)
+        XCTAssertLessThanOrEqual(first.bitmap.bytesPerRow * first.bitmap.height, budget.heldBytes)
+        func patch(_ x: Int) throws -> PixelPatch {
+            try XCTUnwrap(PixelPatch(rect: PixelRect(x: x, y: 1, width: 4, height: 4), scale: 1))
+        }
+        let near = try patch(4), far = try patch(50)
+        XCTAssertTrue(picture.exclusively(timeout: 1) {
+            picture.write(far) // Abandoned repair, no revision.
+        })
+        XCTAssertTrue(picture.exclusively(timeout: 1) {
+            picture.write(near)
+            _ = picture.revise()
+        })
+        let next = try cover(after: first)
+        XCTAssertTrue(next.bitmap === first.bitmap, "a discarded patch must not spoil reuse")
+        XCTAssertTrue(picture.exclusively(timeout: 1) {
+            picture.write(far)
+            picture.write(near)
+            _ = picture.revise()
+        })
+        let refreshed = try cover(after: next)
+        XCTAssertFalse(refreshed.bitmap === first.bitmap, "the first of two writes fell outside the window")
+    }
+
+    // MARK: - Fixtures
 
     private static func canvasImage(size: CGSize, red: CGRect) -> CGImage? {
         let format = UIGraphicsImageRendererFormat()
