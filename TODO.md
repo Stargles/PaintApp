@@ -753,12 +753,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
   still need their own work. V6, V7, V8 and V9 are separate stages.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
-  for sixteen missing tiles against 47,523 for the whole drawing. Reproduce the
-  counts, then restrict work to stamps that can contribute to a tile. Compare the
-  real repaired pixels with the whole drawing, including long strokes, turned
-  tips, coverage at seams, fills, stroke order and partial erasing. Keep the cold
-  fallback and existing rules for non-stroke elements until measurements justify
-  changing them. Prove bounded handling of a long stroke on a 16,383² board.
+  for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
+  ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
+  113 stamps against 6,824. Exact pixels even on the turned tip, texture, fill and
+  erasing controls. 149 passed and one optional skip. Keep the cold fallback and
+  existing rules for non-stroke elements. Complete fault checks, drawing gestures
+  and the combined screen and time comparisons before including the change.
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue
