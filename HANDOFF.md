@@ -19,6 +19,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 
 | Task | Evidence and next |
 |---|---|
+| 16K, TODO 32 | Kevin reaffirmed Dec 26 that the iPad 9 is a performance floor. Do not wait for iPad measurements to do independent tile work. Keep V4 and the next stage moving beside the release checks. Only lift the limit after the whole path is safe. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
 | Layer selection, 1e3aca14 | Fixed the wrong overlap after tapping a raster layer under Multiply and the white flash under HSV. 78 regular checks passed and one optional timing test skipped. A one-tap Playcheck now guards it. Original persistent vector case unverified, see BUGS. |
@@ -26,7 +27,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Live zoom after drawing, 5f307b02 | Both builds lost distant ink and paper for three pictures. Restored both in the first picture and removed a one-pixel seam. Final Debug 126/126. The new Playcheck fails without coverage. Keep ~/PaintWork/dec26-livezoom/REPORT.md and the five images. Verify moving sharpness and recheck the live path with sharp zoom. |
 | Hide's bake, tmp/dec23-hidebake | Reproduced the original 269 walks in the preserved bundle. Five faults caught, 24/24 test IDs matched. Bring over only commits after 5941619a on top of finished zoom. Run grouped Debug, UI and repeated Release checks. |
 | 3D Move, tmp/dec19-a5 | 21 checks with 16 failures at 3cb6819a, including two blank pictures on Done. Fixes at 2c60265a. 3b8c7f8e records the next 374 tests and mutations. Recheck shared canvas files. |
-| In-betweens, tmp/dec26-turn | dc6e98d1, see ~/PaintWork/dec26-turn/REPORT.md. Earlier pictures establish residual cheek and neck switches. The old cube score alone is inconclusive. Use run-cube.sh once in a separate native slot for actual outlines, both directions, with and without the middle drawing. |
+| In-betweens, tmp/dec26-turn | Probe at dc6e98d1. The two-drawing cube visibly opens around 45–55% in either direction. All six spans preserve endpoints. Compare ~/PaintWork/dec26-turn/cube-comparison.png and cube-reference.png, then verify any correction in the app. The cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |
 

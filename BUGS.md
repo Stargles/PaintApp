@@ -5,6 +5,15 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## A top edge of the sketched cube floats free during a turn — Dec 26
+
+On 2b29eb43 the original two-drawing sketch shows a large gap and a free stroke above
+it around 45–55% in either direction. Neither the long nor the short turn explains this
+break. All six pairs preserve the original endpoint samples. See `~/PaintWork/dec26-turn`,
+`cube-comparison.png` and `cube-reference.png`. These show the engine's actual vector
+outlines. Confirm the visible failure in the app and distinguish a wrong pairing from
+visibility changes before any correction. Do not force the long turn from two drawings.
+
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
 The Dec 3 recording on `5870bc68` shows a tap from vector index 4 to vector index 2.

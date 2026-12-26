@@ -31,6 +31,13 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
 
 **Open work from the Dec 23 handoff, in integration order**
 
+- **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
+  performance floor. The app should adapt to the Apple device it runs on, with no
+  model-specific limit or budget. Kevin asked what has held up 16K and whether
+  something else is blocking it. Separate development from the evidence needed to
+  lift the limit. Move forward with the next independent tile work alongside sharp
+  zoom and the release checks. Keep the native test lane serial and measure on the
+  minimum device before enabling the larger canvas. Report each stage separately.
 - Sharp zoom (32). Check all six review findings including a missing layer and a stale view
   when an adjustment is selected. Compare the picture during a pinch and on frame changes.
   All six review cases reproduced and seven focused checks passed. Film against d852fece
@@ -257,11 +264,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    intentional gaps, dark clean lines, brush marks, both directions and the speed of Timing.
    Simply fading the long strand over the eye leaves a gap. Avoid piling on special cases.
    **Other previous drawings, Dec 19.** Recheck the sketched rotating cube. The prior report
-   says two top edges exchanged places. Compare the earlier evidence with the current
-   drawing code on tmp/dec26-turn. Establish whether that is still visible on the actual
-   drawing, not just a small score change. Preserve deliberate retracing and both key drawings.
-   Compare with the same motion given a middle drawing. A genuinely ambiguous turn still needs
-   another drawing, as agreed. Change the matcher only for an identifiable visible error.
+   says two top edges exchanged places. Dec 26, the actual sketched fixture on 2b29eb43
+   shows a gap and a floating top edge at 45–55% in both directions. A middle drawing
+   clarifies the long turn. See ~/PaintWork/dec26-turn, BUGS.md and tmp/dec26-turn.
+   Establish the cause and guard the visible outline. Preserve intentional retracing,
+   both key drawings, the middle drawing when present and the artist's open contours.
+   A genuinely ambiguous turn still needs another drawing, as agreed. Change the
+   matcher only for the identified visible error.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
