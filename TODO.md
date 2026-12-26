@@ -203,8 +203,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    The Dec 25 recording has no change of layer. On both e84295da and 6c54abd2, tapping a
    raster layer below Multiply while the frame was unbaked changed a black crossing to blue
    and back. Both lines remained visible outside the crossing. Four normal-blend cases
-   passed. Guard the actual transition in Playcheck. The vector picture was correct after
-   a finite bake. A separate selection test under HSV flashed all white. Check the cause.
+   passed. A white flash with an HSV adjustment also reproduced. The candidate passed
+   the one-tap Playcheck and the wider 78 checks (77 passed, one opt-in timing skip).
+   Verify vector ink under an adjustment as well. Preserve the distinction between these
+   transient failures and a persistent reversal in the unknown original Test1 stack.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places

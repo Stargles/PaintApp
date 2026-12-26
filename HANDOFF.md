@@ -21,7 +21,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 |---|---|
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
-| Layer selection, tmp/dec26-order | Confirmed the same transient wrong overlap on installed and main beneath Multiply. Four normal cases passed. 62230a1a keeps the first wrong picture. Verify adjustment and post-stroke cases, fix and guard the release. |
+| Layer selection, tmp/dec26-order | Raster tap under Multiply and white flash with HSV fixed on branch. Narrow 59/59 and wider 77 with one timing opt-in skip of 78. Check the extra vector case and original zoom before merging. |
 | Sharp zoom, tmp/dec19-sharpzoom | All six review findings and the last 18 pt of grey reproduced. 286356fe passes 7/7 focused Debug including the outer two points. Mutations, A/B pictures and covering runs still needed. |
 | Live zoom after drawing, tmp/dec26-livezoom | 5e154de8 reproduced the delayed canvas on 6c54abd2 after four strokes. First correct sample 4 live, 1 baked. Evidence in ~/PaintWork/dec26-order/red2*. Installed repeat, root fix and Playcheck proof next. |
 | Hide's bake, tmp/dec23-hidebake | b7abddd6, Debug 286 passed before interruption. Mutations, UI and Release left. Bring over only commits after 5941619a on top of the finished zoom work. |
