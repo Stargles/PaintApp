@@ -2541,7 +2541,9 @@ struct CanvasView: UIViewRepresentable {
         /// picture on screen agree.
         private func pictureDrawsTheCommittedInk(ofLayerAt index: Int) -> Bool {
             let layer = canvasManager.layers[index]
-            return layer.isAnEffectLayer || (livePicture?.cut.inkOnlyLayerIDs.contains(layer.id) ?? false)
+            guard let cut = livePicture?.cut else { return layer.isAnEffectLayer }
+            return layer.isAnEffectLayer || cut.inkOnlyLayerIDs.contains(layer.id)
+                || (index == canvasManager.currentLayerIndex && cut.holdsWholeFrame)
         }
 
         /// One host's alpha and flat colour — `effectiveOpacity` (with group opacity folded in, and the

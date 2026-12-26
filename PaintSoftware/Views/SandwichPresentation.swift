@@ -196,7 +196,9 @@ enum LivePairFit: Equatable {
         }
         if held.key == key {
             self = .current
-        } else if held.cut == cut {
+        } else if held.cut == cut || (held.cut.holdsWholeFrame && cut.holdsWholeFrame && held.cut.hostFrame == cut.hostFrame) {
+            // A row tap changes which host draws fresh ink. With both layers already in
+            // the picture, keep it up while the next one renders. A bake may predate both.
             self = .stale
         } else if let frame = held.cut.hostFrame, frame == cut.hostFrame {
             self = .regrouped
@@ -305,6 +307,12 @@ enum LivePairCut: Equatable {
         case .aroundHost(_, let ids), .overHost(_, let ids, _): return ids
         case .aroundRuns: return nil
         }
+    }
+
+    /// An over-host picture with no exclusions already contains the next selected layer too.
+    var holdsWholeFrame: Bool {
+        guard case .overHost(_, _, let hiding) = self else { return false }
+        return hiding.isEmpty
     }
 
     /// **The hosts that draw only the ink no picture holds yet** over this cut's picture — its leaf is in

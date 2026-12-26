@@ -37,6 +37,14 @@ final class SandwichPresentationLogicTests: XCTestCase {
     private let layerA = UUID()
     private let layerB = UUID()
 
+    func testAWholeLivePictureSurvivesSelectingAnotherLayerOnTheSameFrame() {
+        let held = (key: key(0), cut: LivePairCut.overHost(frame: 3, layerIDs: [layerA], hiding: []))
+        let fits = [3, 4].map { frame in
+            LivePairFit(held: held, key: key(1), cut: .overHost(frame: frame, layerIDs: [layerB], hiding: []))
+        }
+        XCTAssertEqual(fits, [.stale, .none], "A selection keeps this frame up. A frame change does not")
+    }
+
     func testOnlyTheHostThatOwnsItsBaseMayShowIt() {
         let visibility = [false, true].flatMap { moving in
             [false, true].map { inkOnly in
