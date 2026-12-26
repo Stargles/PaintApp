@@ -29,7 +29,21 @@ about 90–100 GB free at his last check and 78 GiB free here at the start. Meas
 reclaimed. Keep the installed build, comparisons, user material and evidence for unfinished
 work. Serialize builds and tests together. Overlapping them has made minutes take hours.
 
+**Dec 26 morning, Kevin.** Keep the progress table frank about the distance to all
+features working, regressions checked, and a verified build on the iPad. Distinguish
+the next install from the whole roadmap. New report 196 is a pre-install check.
+
 **Open work from the Dec 23 handoff, in integration order**
+
+- **196. Grid size changes with canvas rendering resolution (Kevin, Dec 26).**
+  Hold the canvas, zoom, rotation and grid settings fixed and switch render resolution.
+  The grid should stay anchored at the same document positions and spacing. Kevin
+  suspects blur could become twice as large. Measure the visible reach of blur and
+  other canvas-distance controls at each resolution before drawing conclusions.
+  Check existing ink, live preview, settled picture and reopening where relevant.
+  Reproduce on the installed source and current code, add the visible failing case
+  and a cheap Playcheck for any confirmed regression. Preserve intended changes in
+  sampling detail and fix only measured failures.
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
   performance floor. The app should adapt to the Apple device it runs on, with no

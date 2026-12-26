@@ -19,6 +19,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 
 | Task | Evidence and next |
 |---|---|
+| Grid and effect sizes, TODO 196 | New Dec 26 report. Verify the grid positions while changing canvas rendering resolution on a fixed view. Compare blur and other document distances before assuming a wider problem. Check both installed and current source. |
 | 16K frame cache, tmp/dec26-v6 | Base 86c27257. First 197/197 at 6b6c4391. b05e601e records the queued house, fit, pan, edit and resize checks. Run them before considering any live host change. No public cap changes. |
 | 16K editor opening, tmp/dec26-liveboard | Based on b05e601e. See ~/PaintWork/dec26-queue/LIVEBOARD.md. Identify all whole picture requests on a cold vector still and first stroke. Prove safety at a smaller scale before any 16K editor test. |
 | 16K vector repairs, tmp/dec26-dab | ea836048. Long stroke 6,824 → 113 stamps. 16 repairs 428,030 → 65,204. 149 passed and one optional skip. Two deliberate faults caught. Restored 11 passed including playback, one optional skip. Keep the exact pixel comparisons and check the combined drawing classes. |
