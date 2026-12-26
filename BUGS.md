@@ -5,41 +5,6 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## Two tiles share a title after restoring a project under a new name — Dec 26
-
-On b25b9636, restoring Harbour 2's correct two-stroke backup shows two Harbour tiles.
-The files and pictures are distinct. Verify that the collision name remains distinct
-through save and reopening, while the original backup stays intact.
-
-## Restoring a damaged project under a new name may replace the good backup — Dec 26 (review)
-
-On the project safety branch at 2986ba77, `ProjectPackageName.move` allows a damaged
-package to refresh the latest snapshot. Test a damaged project restored from Trash after
-its name was taken. Check that the original good backup stays recoverable byte for byte.
-
-## A referenced video waiting to download may be treated as present — Dec 26 (review)
-
-At 2986ba77, a missing video may still validate. Replace a referenced video with a
-matching iCloud placeholder. Check live and backup eligibility, the gallery and opening.
-No permanent loss has been demonstrated.
-
-## A project that cannot be read yet shows "Damaged — tap to recover" — Dec 21 (static review)
-
-The launch repair now leaves alone a project the filesystem will not read yet (a file iCloud has not
-downloaded, a permission refused: `ProjectFileTree.refusesRead`). The gallery listing does not: it calls
-`validateProject`, marks the tile damaged, and a tap restores the newest backup over it and moves the
-live package to Trash. Not reproduced on a device; how iPadOS shows a not-downloaded project in a chosen
-Files folder is unmeasured. Next: a logic test on `ProjectStore.listProjects` with a `.name.icloud`
-placeholder, then a tile state that says the project is not available yet and does not offer a restore.
-
-## A newer build's project is replaced by this build's launch repair — Dec 21 (static review)
-
-The previous build's repair put the newest version it could read over a project this build saved (F1 of
-the Dec 21 save review). This build does the same to a project a later build saves in a format newer than
-it knows: its decoder refuses the newer recipe, `repairCorruptedProjects` restores the newest version it
-can read and the newer work goes to Trash for 7 days. Rolling back from a future build would repeat F1.
-Next: let the repair leave alone a package whose only fault is a newer version number, with a test.
-
 ## A pasted copy takes a deleted line's bend on a live in-between — Dec 21 (rare, left as is)
 Bend a line on an in-between, copy and paste it in the key drawing, then delete the original: the copy takes the bend. The
 app cannot tell this from deleting and redrawing the line, which Kevin ruled should keep its bend (TODO 40, Dec 19).
