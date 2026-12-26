@@ -33,6 +33,8 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
 
 - Sharp zoom (32). Check all six review findings including a missing layer and a stale view
   when an adjustment is selected. Compare the picture during a pinch and on frame changes.
+  All six cases reproduced on the branch. The first playback fix still showed an 18 pt
+  grey strip at the moving edge during a deliberately slowed pan. Check the actual edge.
 - Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.

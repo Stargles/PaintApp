@@ -22,8 +22,8 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
 | Layer selection, tmp/dec26-order | Six tests written at 00ea700a. Check overlapping ink on the installed source and current code after real taps. Include raster and unbaked frames. |
-| Sharp zoom, tmp/dec19-sharpzoom | At c0409818 Debug 448/448, Release UI 11/11, Release logic 273/274. Strip-walk class green on rerun. 5458157a ready to run review-zoom 1–6. Compare moving edges and frame steps on screen. |
-| Live zoom after drawing, tmp/dec26-livezoom | ec0e86f0 has the notes on running a253edc5 with the layer tests on e84295da and current main. Check newly exposed ink and fresh strokes together. |
+| Sharp zoom, tmp/dec19-sharpzoom | All six review findings reproduced. First fix passed five probes, with one pixel sampler under review. Cover the last 18 pt of the playback edge. Compare moving edges and frame steps on screen. |
+| Live zoom after drawing, tmp/dec26-livezoom | Two comparisons prepared in ~/PaintWork/dec26-order, e84295da vs 6c54abd2 with four strokes then zoom. Same eight tests including 4c76d5bf (layer order) and a253edc5 (live and baked). |
 | Hide's bake, tmp/dec23-hidebake | b7abddd6, Debug 286 passed before interruption. Mutations, UI and Release left. Bring over only commits after 5941619a on top of the finished zoom work. |
 | 3D Move, tmp/dec19-a5 | Already rebased. 3cb6819a has 21 checks ready for review-3d 1–11 and Done. Mutations and pictures left. Recheck CanvasView after zoom. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. 2aa8a6a5 reconciles earlier statuses and preserves outstanding checks in TODO. |
