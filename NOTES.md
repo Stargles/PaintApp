@@ -19,3 +19,11 @@ Inspect frames in motion, first fit, below fit and settled at iPad 9 size. Follo
 including InkContinuityUITests, PlaybackSurfaceUITests, SandwichCompositingUITests and the gate.
 No Release, iPad, fast tier or rebase. Keep best before/after, small report, remove NOTES on handover.
 Sharp zoom worker moved the bake to a reusable pair; share reduced/covers helpers when integrating.
+
+Dec 26 08:01 UTC. 1f6490c0 seamGreen 37/37. fault2 7/7 run, 7 assertions failed as intended
+(release, missing and overlapping turned strips, cancelled write, reuse, stale image, transparency).
+moving 2/2, two pictures in flight inspected as well as settled, measured 6 reductions of a synthetic
+5000² image (32.9–45.3 ms Debug, 1MiB each released to zero) and 120 reuses with no new bitmaps.
+Marked 01–05 pictures and REPORT.md ready in ~/PaintWork/dec26-livezoom. broad run underway on
+restored source via same folder's broad script. Reconcile counts, clean all but report and 5 marked
+pictures, remove NOTES, release lane to root. The full fast tier and install gates are root's.
