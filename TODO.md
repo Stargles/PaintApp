@@ -923,7 +923,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   opacity, overlap, retained ink and cancellation. Verify Undo and visible
   crossings in the ordinary editor. Reuse the same brush walk. No whole-
   board scratch, visibility-dependent geometry or public 16K selection.
-  Probe on dcfdb183. bc7134cb guards ordinary memory, diagonal peak below
+  Probe on dcfdb183. bc7134cb failed eight diagonal memory checks, with
+  the shorter marks, pixel parity and cancellation release all green. See
+  ~/PaintWork/dec26-liveboard/sparse.json. Targets include diagonal peak below
   one 2048² surface and held under 4 MiB. For sparse diagonal coverage,
   compare actual window growth to touched cells. Promote only when cheaper,
   keep one ordered group through lift and cover every boundary. Dense
