@@ -226,6 +226,10 @@ enum UITestSeeds {
             fields["geometryVersion"] = VectorCanvasData.currentGeometryVersion + 1
             try? JSONSerialization.data(withJSONObject: fields).write(to: url, options: .atomic)
         }
+        if args.contains("-simulateMissingTrashedDrawing"), let item = ProjectBackupManager.listTrash().first,
+           let reader = try? ProjectRecipeMetadata.reader(in: item.url), let drawing = reader.vectorURLs.first {
+            try? FileManager.default.removeItem(at: drawing)
+        }
         let videos = manifest(after: "-simulateVideoNotDownloaded")?.deletingLastPathComponent().appendingPathComponent("videos")
         let clip = videos.flatMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }.flatMap(\.first)
         if let url = manifest(after: "-simulateProjectNotDownloaded") ?? clip {

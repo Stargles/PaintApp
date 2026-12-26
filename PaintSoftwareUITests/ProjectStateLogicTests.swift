@@ -371,7 +371,10 @@ final class ProjectStateLogicTests: XCTestCase {
                 sourceStart: .zero, sourceEnd: SourceTime(value: 1, timescale: 1), speed: 1,
                 transform: LayerTransform(position: CGPoint(x: 24, y: 24), scale: 1, rotation: 0), mappedFrameRate: 24))])
         let url = ProjectStore.createNewProjectURL(name: manager.projectName)
-        save(manager, to: url)
+        let written = await withCheckedContinuation { continuation in
+            ProjectStore.save(manager, to: url) { continuation.resume(returning: $0 != nil) }
+        }
+        XCTAssertTrue(written)
         let latest = ProjectBackupManager.latestSnapshotURL(directory: ProjectBackupManager.backupsDirectory(projectID: manager.projectID))
         let original = bytes(url)
         XCTAssertEqual(bytes(latest), original)
@@ -384,9 +387,12 @@ final class ProjectStateLogicTests: XCTestCase {
         XCTAssertNil(background, "Gallery must wait too")
         ProjectBackupManager.runStartupMaintenance()
         XCTAssertEqual(bytes(url), pending)
+        // The second copy below exercises refusal in the other direction too.
         XCTAssertFalse(ProjectBackupManager.restoreBackup(at: latest, toProjectAt: url))
-        guard bytes(url) == pending else { return XCTFail("The pending original was displaced") }
-        try fm.moveItem(at: placeholder(for: clip), to: clip)
+        XCTAssertEqual(bytes(url), pending, "The pending original must stay in place")
+        if bytes(url) == pending {
+            try fm.moveItem(at: placeholder(for: clip), to: clip)
+        }
         XCTAssertEqual(tile(url), "ready")
         XCTAssertEqual(ProjectStore.load(from: url)?.layers[0].cels[0].vector?.videos.count, 1)
         let backupClip = latest.appendingPathComponent("videos/clip.mp4")

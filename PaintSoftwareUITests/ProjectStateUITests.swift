@@ -125,4 +125,50 @@ final class ProjectStateUITests: PaintUITestCase {
         XCTAssertTrue(drawsClip(), "After download, the actual clip opens and draws")
         attachScreenshot(XCUIScreen.main, "arrived-video")
     }
+
+    func testRecoveryAfterATrashNameCollisionKeepsTheLatestDrawing() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-resetGallery"]
+        XCTAssertTrue(launchIntoEditor(app))
+        dragOnCanvas(app, from: CGVector(dx: 0.3, dy: 0.3), to: CGVector(dx: 0.5, dy: 0.3))
+        name(app, "Harbour")
+        saveEditorAndReturnToGallery(app, named: "Harbour").tap()
+        XCTAssertTrue(app.staticTexts["timeline.frameLabel"].waitForExistence(timeout: 15))
+        dragOnCanvas(app, from: CGVector(dx: 0.3, dy: 0.4), to: CGVector(dx: 0.5, dy: 0.4))
+        saveEditorAndReturnToGallery(app, named: "Harbour")
+        app.buttons["gallery.tileMenu.Harbour"].tap()
+        app.buttons["Delete"].tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(tile(app, "Harbour").waitForNonExistence(timeout: 10))
+        XCTAssertTrue(openNewCanvas(app))
+        dragOnCanvas(app, from: CGVector(dx: 0.4, dy: 0.3), to: CGVector(dx: 0.4, dy: 0.5))
+        name(app, "Harbour")
+        saveEditorAndReturnToGallery(app, named: "Harbour")
+        app.terminate()
+        app.launchArguments = ["-simulateMissingTrashedDrawing"]
+        app.launch()
+        app.buttons["gallery.recentlyDeletedButton"].tap()
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "gallery.trashRestore.")).firstMatch.tap()
+        app.alerts["Restored"].buttons["OK"].tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(tile(app, "Harbour 2").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts[damaged].exists)
+        attachScreenshot(XCUIScreen.main, "collision")
+        tile(app, "Harbour 2").tap()
+        XCTAssertTrue(app.staticTexts[damaged].waitForNonExistence(timeout: 10))
+        attachScreenshot(XCUIScreen.main, "recovered")
+        // The good backup carries the original title. Both projects must be present, in either order.
+        let tiles = app.staticTexts.matching(NSPredicate(format: "label == %@", "Harbour"))
+        XCTAssertEqual(tiles.count, 2)
+        var counts: [Int] = []
+        for i in 0..<2 {
+            tiles.element(boundBy: i).tap()
+            XCTAssertTrue(app.staticTexts["timeline.frameLabel"].waitForExistence(timeout: 15))
+            openLayerPanel(app)
+            counts.append(try XCTUnwrap(readVectorMarker(app, layerIndex: 0)?.strokes))
+            app.buttons["toolbar.layersButton"].tap()
+            saveEditorAndReturnToGallery(app, named: "Harbour")
+        }
+        XCTAssertEqual(counts.sorted(), [1, 2], "The second session's stroke and the namesake both survived")
+    }
 }
