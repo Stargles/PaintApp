@@ -120,6 +120,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   view. Padding by 16 changed 179 bytes on one of five transforms. Preserve
   exact equality and the motion margin. Classify and correct the cause, then
   exercise more origins, rotations and seams. Keep UI responsiveness.
+  The extended checks also proved a separate two-pixel sampling mismatch
+  during a rotated 1.21× zoom, even with a transparent background. Restore
+  nearest sampling and the original paper boundary separately.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and

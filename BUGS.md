@@ -31,6 +31,13 @@ a5df4fef, BakedWindowReaderLogicTests. The same drawing centered at
 ready area extends 16 pixels past the visible window. The other four padded
 transforms and five unpadded controls match. Identify the exact changed
 samples, protect moving-edge coverage and require identical pixels.
+5e49f553 extended this to 13 camera positions. The 179 bytes are 87 pixels
+on the diagonal paper boundary, all off by one. The extended area changes
+the CoreGraphics backdrop fill, even with a whole source. Its transparent
+comparison is exact. A separate 1.21× case at (600.25,500.75) rotated by
++0.30 changes two blue-channel samples by 37 using an unpadded crop. This
+also happens with a transparent backdrop. Test the independent fixes against
+the whole image with no padding.
 
 ## The first new picture after stepping at high zoom is softer — Dec 26
 
