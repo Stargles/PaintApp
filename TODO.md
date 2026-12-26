@@ -949,6 +949,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   The gesture and Undo UI predate the last camera lifetime change. The sparse
   preview branch on 48cab21a is now 2dac2902. Its code and tests match the
   d31c0683..9a093f41 patch. Measure source and display separately.
+  **Real small viewport check, 32.** The ordinary 1080×810 landscape test
+  does not necessarily enter the large still route. Check a second genuine
+  small Apple display or supported window size on the simulator, serially.
+  A public 5000² one-frame vector document may qualify on a smaller screen.
+  Prove the active route and the actual layer overlap, new stroke, zoom and
+  Undo. Preserve the normal iPad 9 check. No fake resource limits, device
+  constants in product logic or bypass of the public size cap.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
