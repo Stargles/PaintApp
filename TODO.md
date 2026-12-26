@@ -39,7 +39,10 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
   a way to cover the edge from the first picture and retain detail as the view moves.
   Reproduced on the combined live and sharp zoom code at 9d17c31e. Both sample
   points turned grey in a real pan and contrast at the moving edge fell to 38 from 129.
-  Preserve the comparison pictures in ~/PaintWork/dec26-zoom.
+  Check that the settled pan shows the requested frame. The quickgreen2 settled
+  screenshot appears to put black in the earlier green row with the label still at 3/3.
+  Verify which drawing the fixture expects, gesture state and geometry before changing
+  anything. Preserve the comparison pictures in ~/PaintWork/dec26-zoom.
 - Onion skin after a rapid step and pan or a pinch out (32). The previous drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
