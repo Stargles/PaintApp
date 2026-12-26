@@ -62,6 +62,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   on removing the changes. This tested current source. The installed build
   has identical code in the paths checked, no separate installed-binary run.
   See fa222edc for coverage remaining and the two clean integration options.
+  Give Grid an independent verification path on tmp/dec26-guide, with the
+  current treatment of non-Guide effects left intact. Keep the broader
+  proposal and its full tests on tmp/dec26-grid until Kevin's decision.
+  No duplicate render path or preference in the app.
 - Layer order (20). The old tap recording cannot identify a persistent reversal.
   Close the recording gap described in BUGS.md. Check what a current manual
   recording can reconstruct through a selected-layer change, including what
