@@ -32,3 +32,12 @@ mutation.xcresult failed the Playcheck crossing and both logic assertions as exp
 Fix candidate fbfe7070 + 9bab0572, final test setup c781eac0. Running fix1 with
 byte-compared source, no zoom seed. Need check pictures, replay full LayerOrder and
 covering UI in Debug then installed LiveZoom 5e154de8. No Release or install.
+
+fix1 all 59 green, inspected black Multiply and red HSV crossings with Raster 1
+selected at 1080×810. focused still running 06:31 UTC (second StrokeUndoScene,
+eraser passed). Expected 78 incl. one opt-in measure. No other native jobs. Then
+~/PaintWork/dec26-order/mutate-probes and ./again installed installed-final LiveZoomUITests.
+Installed source staged with zoom only. Preserve red2 and installed-final for live worker.
+Send root main2-UnbakedRasterUnderMultiply-First wrong crossing — Tap lower.png
+and fix1-UnbakedRasterUnderMultiply-Tap lower.png. Keep pre-tap stale picture
+and raster visibility fixes together. No rebase or integration without root.
