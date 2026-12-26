@@ -43,7 +43,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Check existing ink, live preview, settled picture and reopening where relevant.
   Reproduce on the installed source and current code, add the visible failing case
   and a cheap Playcheck for any confirmed regression. Preserve intended changes in
-  sampling detail and fix only measured failures.
+  sampling detail and fix only measured failures. The Guide effect owns Grid.
+  RENDER §2 rule 12 distinguishes scaling during drag from resolution at export.
+  Keep the export pixel dimensions, check the geometry separately, and show Kevin
+  a measured pair if a change in apparent effect size needs a ruling.
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
   performance floor. The app should adapt to the Apple device it runs on, with no
@@ -64,16 +67,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   shows frame 3 in green. That line must turn black when the change lands. Guard
   both states. On d2eadea9 the moving edge reached contrast 93, still below the 96
   minimum. Test a bounded read of newly exposed tiles, including reversal and peak
-  costs. First 63/63 with 5d5b742c. Check backing lifetime and matched pictures and
-  peaks. Preserve the comparison pictures in ~/PaintWork/dec26-zoom. The next paired
-  baseline on 2b29eb43 timed out preparing the three frames of the 5000² scene before
-  any gesture. Isolate and repeat the original scene without relaxing the requirement.
-  Repeated once. Both runs left only frame 1 unfinished at the deadline. The bake
-  bar lists unprepared frame indices and '0' means frame 1. Both other frames were
-  ready. The retry also hit a seven-minute Mac memory warning. Measure where the
-  work went and whether live zoom changed the cost before accepting the comparison.
-  Correct the test's misleading failure text, which names six unrelated frames instead
-  of reporting the actual scene's bake state. Do not change the readiness requirement.
+  costs. 63/63 passed with 5d5b742c, then 23/23 for the backing lifetime. The
+  5000² scene on 2b29eb43 twice missed the 300s setup deadline. The last frame
+  was still drawing in a separate trace, with no refusals or retries. 40b10f6e
+  fixes the misleading frame count. Compare the original two builds in Release
+  on the same scene and deadline. Keep the pictures in ~/PaintWork/dec26-zoom.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and

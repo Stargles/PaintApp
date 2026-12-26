@@ -13,9 +13,12 @@ Use the actual scene's count or a count-independent message in this shared helpe
 Peak held 938 MiB, one refused request, 17 evictions. An identical retry had no
 refusal and 19 evictions. Both reached two of three baked. The bar reads '0', the
 unbaked index of the first frame. Mac memory pressure lasted seven minutes during
-the retry. Earlier reference builds finished in 283–290 seconds. Investigate the
-third completion and the cost of setup independently of the paired zoom gestures.
-No measured zoom result from either interrupted run.
+the retry. Earlier reference builds finished in 283–290 seconds. In a separate
+trace on 2b29eb43, frame 2 completed at 13 strips and frame 3 at 25. The last
+frame reached 31 total by the deadline with three attempts, no refusals or retries
+and the correct drawing visible. The renderer was making progress. No timings for
+the gestures are available from these runs. Check the unmodified scene in Release.
+See ~/PaintWork/dec26-zoom/baseline-diagnostic/progress.log.
 
 ## A top edge of the sketched cube floats free during a turn — Dec 26
 
