@@ -698,7 +698,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory
   consumption?"* Design [VIEWPORT_RENDER.md](docs/VIEWPORT_RENDER.md) — owner answered Dec 6 (§6): big stills and idea
-  boards to 16k, a big fill spreads in tile by tile; replaces S6; implementation waits for the timed sweep green.
+  boards to 16k, a big fill spreads in tile by tile. Replaces S6. The Dec 11 timed
+  sweep passed for the shipped path. Recheck the timed sweep before shipping changes
+  to the live path. The separate V6 cache work can proceed during that verification.
   **State:** V1 (the tile store) and V2 (`PictureSource`: every reader asks for a rect at a level; today's pictures
   answer whole, byte-identical) built; the one disk limit (`DiskLedger`) shared by bakes and the 3D pictures. V3 (tiled
   vector leaves, `Engine/VectorLeafTiles.swift`) shipped in `e84295da` (`0b97bac2`): a shown cel's picture
@@ -716,6 +718,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   disk access. Cover panning, rotation, cancellation, edits and playback before
   integrating, with paired speed and picture checks. Retain the current size limit until the other
   canvas-wide costs are addressed. See VIEWPORT_RENDER §4.
+  **Next independent step, Dec 26.** V6 builds on V1–3. On tmp/dec26-v6 start the
+  frame cache work that lets a 16,383² board fit the screen without decoding even
+  the entire half-size image. Generate smaller levels from tiles in bounded memory
+  on the real cache path. Prove a small fit view and sharp corner reads at several
+  screen and budget sizes. Require exact ragged edges, cancellation and refusal
+  that keep the last good picture, no corrupt or stale files, no new parallel
+  store. Keep this off the install candidate until combined with V4 and verified.
+  Damage reuse, live layers, whole-canvas tools, raster saves and raising the limit
+  still need their own work. V6, V7, V8 and V9 are separate stages.
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
   - **Output:** a track, then a mouth swap. First an editable mouth-shape track under the sound clip (a dialogue
