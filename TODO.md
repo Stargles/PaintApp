@@ -66,6 +66,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   current treatment of non-Guide effects left intact. Keep the broader
   proposal and its full tests on tmp/dec26-grid until Kevin's decision.
   No duplicate render path or preference in the app.
+  66f1a304 on 173083fe has the independently verifiable grid correction for
+  the combined checks. Its three product edits match the measured narrow
+  change. Use ~/PaintWork/dec26-guide/REPORT.md for the two mutations and
+  the changeover. If the narrow path ships first, any later effect change
+  must retire the reduced pictures that build wrote.
 - Layer order (20). The old tap recording cannot identify a persistent reversal.
   Close the recording gap described in BUGS.md. Check what a current manual
   recording can reconstruct through a selected-layer change, including what
@@ -159,6 +164,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Run the 3D checks independently of the unresolved
   sharp-zoom pixel differences. Repeat shared canvas checks if sharp zoom
   joins the batch. Preserve the actual 3D red cases and their mutation groups.
+  Hide and Guide are now ready for the same verification pass. Put those
+  changes (66f1a304) underneath A5, retaining the shared layer-tap test, to
+  avoid separate initial builds. Reconcile the final source and test lists.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
