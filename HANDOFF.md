@@ -19,7 +19,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 
 | Task | Evidence and next |
 |---|---|
-| 16K, TODO 32 | Kevin reaffirmed Dec 26 that iPad 9 is the floor. Independent V6 frame cache work on tmp/dec26-v6 can progress while V4 and release checks run. Demonstrate a 16,383² board at fit and detail under several screen and memory budgets, keeping unfinished work off the candidate. |
+| 16K, TODO 32 | iPad 9 is the floor. Independent V6 frame cache work on tmp/dec26-v6 can progress while V4 and release checks run. Demonstrate a 16,383² board at fit and detail under several screen and memory budgets. The second independent V6 item clips repeated vector stamps on repairs, PERFORMANCE §48.4. Hold both off the candidate until verified. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
 | Layer selection, 1e3aca14 | Fixed the wrong overlap after tapping a raster layer under Multiply and the white flash under HSV. 78 regular checks passed and one optional timing test skipped. A one-tap Playcheck now guards it. Original persistent vector case unverified, see BUGS. |
