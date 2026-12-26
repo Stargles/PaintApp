@@ -648,9 +648,9 @@ enum UITestSeeds {
     /// the graded layer is hidden, its hue turned when it is shown; the band under the lower heavy
     /// layer's green mark is green while that layer is drawn.
     static func seedHideSceneIfRequested(into canvasManager: CanvasManager) {
-        guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedHideScene"),
-              let size = canvasManager.canvasSize, let folder = canvasManager.addFolder(name: "Folder") else { return }
-        for _ in 1..<4 { canvasManager.addVectorLayer() }
+        let liveZoom = ProcessInfo.processInfo.arguments.contains("-uiTestSeedLiveZoom")
+        guard liveZoom || ProcessInfo.processInfo.arguments.contains("-uiTestSeedHideScene"),
+              let size = canvasManager.canvasSize else { return }
         var brush = canvasManager.toolProfiles.brush.preset
         brush.size = size.height / 400
         func line(_ points: [CGPoint], _ colour: CodableColor, width: CGFloat) -> VectorStroke {
@@ -678,6 +678,24 @@ enum UITestSeeds {
                 return line(points, grey, width: brush.size)
             }
         }
+        // Dec 25 Test1, isolated to the single visible cel. The blue line reaches from
+        // outside the close-up into it. Four real strokes will land just below its right end.
+        if liveZoom {
+            let cel = Cel(id: UUID(), startFrame: 0, frameCount: 1,
+                          raster: .empty(size: size), vector: .empty(size: size))
+            for stroke in scribbles(3_767) { cel.vector?.addStroke(stroke) }
+            cel.vector?.addStroke(line([at(0.2, 0.46), at(0.7, 0.46)],
+                                       CodableColor(red: 0, green: 0, blue: 1, alpha: 1),
+                                       width: size.width / 50))
+            canvasManager.layers[0].cels = [cel]
+            canvasManager.isOnionSkinEnabled = false
+            canvasManager.pencilOnlyDrawing = false
+            canvasManager.toolProfiles.brush.size = size.width / 80
+            canvasManager.brushColor = .red
+            return
+        }
+        guard let folder = canvasManager.addFolder(name: "Folder") else { return }
+        for _ in 1..<4 { canvasManager.addVectorLayer() }
         let band = size.height * HideScene.bandWidth
         for layerIndex in 0..<4 {
             canvasManager.layers[layerIndex].parentFolderID = folder
