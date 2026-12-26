@@ -5,6 +5,24 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Layer selection in the original Test1 recording remains unverified — Dec 26
+
+The Dec 3 recording on `5870bc68` shows a tap from vector index 4 to vector index 2.
+It lacks the rest of the stack, frame contents and the pictures through the tap. Dec 25
+shows one visible layer and no selection change. A persistent reversal of two ordinary
+vector drawings at rest has not been reproduced. In simulator tests of `e84295da`
+and `6c54abd2`, plain raster and vector pairs kept their order through selection,
+drawing and lift with and without a bake. A vector drawing under Multiply kept the
+existing crossing in place. The live stroke itself previews plain until the bake lands.
+
+The separate transient raster failure under Multiply and the flash under an HSV
+adjustment are covered by `LayerOrderUITests`. They do not establish the exact Dec 3
+stack. To identify a remaining variant, replay a manual project capture with the
+layer and bake snapshots. The recorder also needs time-aligned visible pictures from
+before the row tap until the new frame is stable, with the displayed frame, live cut
+and layers actually drawn by hosts. A model snapshot cannot show a transient overdraw.
+A lifted Move's hole is a separate case.
+
 ## A pasted copy takes a deleted line's bend on a live in-between — Dec 21 (rare, left as is)
 Bend a line on an in-between, copy and paste it in the key drawing, then delete the original: the copy takes the bend. The
 app cannot tell this from deleting and redrawing the line, which Kevin ruled should keep its bend (TODO 40, Dec 19).
