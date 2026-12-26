@@ -355,8 +355,22 @@ final class ProjectStateLogicTests: XCTestCase {
         XCTAssertEqual(bytes(back.url), damaged, "Filing a damaged project leaves its contents alone")
         XCTAssertEqual(bytes(latest), good, "A collision must not replace an intact backup with a damaged project")
         XCTAssertTrue(ProjectBackupManager.restoreNewestValidBackup(forProjectAt: back.url))
-        XCTAssertEqual(bytes(back.url), good)
-        XCTAssertEqual(ProjectStore.load(from: back.url)?.layers[0].cels[0].vector?.strokes.count, 2)
+        XCTAssertEqual(bytes(latest), good, "The restore point itself must remain byte for byte intact")
+        var expected = good
+        var fields = try ProjectRecipeMetadata.object(at: manifest(latest))
+        fields["name"] = "Harbour 2"
+        expected["manifest.json"] = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
+        XCTAssertEqual(bytes(back.url), expected, "Only the landed title changes")
+        let reopened = try XCTUnwrap(ProjectStore.load(from: back.url))
+        XCTAssertEqual(reopened.projectName, "Harbour 2")
+        XCTAssertEqual(reopened.layers[0].cels[0].vector?.strokes.count, 2)
+        save(reopened, to: back.url)
+        ProjectBackupManager.runStartupMaintenance()
+        XCTAssertEqual(Set(ProjectStore.listProjects(in: ProjectStore.projectsDirectory).map(\.name)), ["Harbour", "Harbour 2"])
+        let after = try XCTUnwrap(ProjectStore.load(from: back.url))
+        XCTAssertEqual(after.projectName, "Harbour 2")
+        XCTAssertEqual(after.layers[0].cels[0].vector?.strokes.count, 2)
+        XCTAssertEqual(ProjectStore.load(from: latest)?.layers[0].cels[0].vector?.strokes.count, 2)
         XCTAssertEqual(bytes(other.url), otherBytes, "The namesake is untouched")
     }
 

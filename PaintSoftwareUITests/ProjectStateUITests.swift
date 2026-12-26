@@ -157,18 +157,22 @@ final class ProjectStateUITests: PaintUITestCase {
         tile(app, "Harbour 2").tap()
         XCTAssertTrue(app.staticTexts[damaged].waitForNonExistence(timeout: 10))
         attachScreenshot(XCUIScreen.main, "recovered")
-        // The good backup carries the original title. Both projects must be present, in either order.
-        let tiles = app.staticTexts.matching(NSPredicate(format: "label == %@", "Harbour"))
-        XCTAssertEqual(tiles.count, 2)
-        var counts: [Int] = []
-        for i in 0..<2 {
-            tiles.element(boundBy: i).tap()
+        func openAndCheck(_ title: String, strokes: Int) throws {
+            XCTAssertTrue(tile(app, title).waitForExistence(timeout: 10), "Recovery keeps the distinct title " + title)
+            tile(app, title).tap()
             XCTAssertTrue(app.staticTexts["timeline.frameLabel"].waitForExistence(timeout: 15))
             openLayerPanel(app)
-            counts.append(try XCTUnwrap(readVectorMarker(app, layerIndex: 0)?.strokes))
+            XCTAssertEqual(try XCTUnwrap(readVectorMarker(app, layerIndex: 0)?.strokes), strokes)
             app.buttons["toolbar.layersButton"].tap()
-            saveEditorAndReturnToGallery(app, named: "Harbour")
+            saveEditorAndReturnToGallery(app, named: title)
         }
-        XCTAssertEqual(counts.sorted(), [1, 2], "The second session's stroke and the namesake both survived")
+        try openAndCheck("Harbour 2", strokes: 2)
+        try openAndCheck("Harbour", strokes: 1)
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        try openAndCheck("Harbour 2", strokes: 2)
+        try openAndCheck("Harbour", strokes: 1)
+        attachScreenshot(XCUIScreen.main, "cold-after-recovery")
     }
 }
