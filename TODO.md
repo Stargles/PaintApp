@@ -52,9 +52,11 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
   minimum. Test a bounded read of newly exposed tiles, including reversal and peak
   costs. First 63/63 with 5d5b742c. Check backing lifetime and matched pictures and
   peaks. Preserve the comparison pictures in ~/PaintWork/dec26-zoom. The next paired
-  baseline on 2b29eb43 timed out preparing all six frames of the 5000² scene before
+  baseline on 2b29eb43 timed out preparing the three frames of the 5000² scene before
   any gesture. Isolate and repeat the original scene without relaxing the requirement.
   Verify whether the live zoom change caused it before accepting the benchmark.
+  Correct the test's misleading failure text, which names six unrelated frames instead
+  of reporting the actual scene's bake state. Do not change the readiness requirement.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
