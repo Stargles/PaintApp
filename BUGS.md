@@ -29,8 +29,11 @@ can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
 b2781e18 restored exact stored and live stroke edges using the actual reach
 of each brush. In the wider run the normal 16,383² house failed on edit while
 previous pictures remained visible. A 5 MiB background request was refused
-under the original 80 MiB budget. Keep both that budget and the previously
-shown pixels. Bound the new work and recheck the real queue and seams.
+under the original 80 MiB budget. The trace showed 52 MiB of prior windows
+and a 20 MiB ring. 5,216,704 bytes were free but the guarded patch needed
+5,760,000. The obsolete door picture retained 16 MiB after returning to fit.
+Fixed on the unmerged branch at 48cab21a. Per-draw release in the real
+presenter keeps the old displayed picture drawable and the edit under budget.
 
 ## A live vector tile edge differs from the whole drawing — Dec 26
 

@@ -938,7 +938,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   **Live and stored edge control.** b2781e18 restored all three band
   references and stored partial corners, but the 16K edit refused a 5 MiB
   background request in the larger run. Keep the 80 MiB limit, exact edges,
-  and previous frame. Measure any extra work as well as memory.
+  and previous frame. A close-up kept 16 MiB after the reader had returned
+  to fit. 48cab21a releases temporary baked-frame images after each real
+  draw. Same house, same 80 MiB. The old door retires, the shown fit
+  remains drawable after edit. Keep both tests on the next scratch run.
+  Bring the sparse preview from d31c0683..9a093f41 onto these live fixes
+  before compiling it. Measure source and display separately.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
