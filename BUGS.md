@@ -24,6 +24,16 @@ a preview writer before it publishes and replace or rename the project. The
 last preview must match the actual saved revision. Also check that a touch
 can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
 
+## The first new picture after stepping at high zoom is softer — Dec 26
+
+Same ink and camera in Release, 2b29eb43 vs 76409b75. At the new diagonal the
+sharpest neighboring-value difference is 77 in the baseline and 61 in the first
+candidate sample, 78 by the next captured picture. The temporary reduced view
+is correct for the new frame but loses detail. See ~/PaintWork/dec26-zoom/
+release-pairs/step-corner-detail.png and step-0.34.png. Check the earliest safe
+read for that visible area and actual picture sharpness. Never hold back a step
+or paint the prior drawing on the new frame to force a sharp first picture.
+
 ## The three-frame zoom comparison timed out before the first gesture — Dec 26
 
 `~/PaintWork/dec26-zoom/base2/run.log`, 2b29eb43, 5000² with 6,900 strokes. Did not

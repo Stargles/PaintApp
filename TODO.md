@@ -78,6 +78,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   during and after the tap while previous ink is still held, then after the
   normal frame catches up. Reuse LayerOrder and Hide fixtures where possible.
   Treat this as a stress case, not a reconstruction of the missing drawing.
+  3581a91c adds a five-vector test with a real crossing stroke, the lower
+  tap while still unbaked and another tap after a bake. Run in the combined
+  set and verify all samples show the correct crossing, ink and paper.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -104,6 +107,15 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   was still drawing in a separate trace, with no refusals or retries. 40b10f6e
   fixes the misleading frame count. Compare the original two builds in Release
   on the same scene and deadline. Keep the pictures in ~/PaintWork/dec26-zoom.
+  Release 2b29eb43 vs 76409b75 passed with one fixed scene, peak tracked
+  1,050 → 968 MiB, 306 new tiles plus 145 reused. Rapid pan and settled step
+  were exact. Compare identical transforms for the small zoom/pinch differences.
+  The first picture after a frame step is softer. At the same edge the change
+  was 61 instead of 77, then 78 on the next sample. Verify a way to have sharp
+  tiles ready earlier without delaying the frame, borrowing touch memory or
+  reading whole neighbors. Prefer reusing existing demand as soon as a step
+  is known. Measure any additional idle reads and cancellation. Keep the
+  correct, timely lower-detail picture on a miss. See release-pairs.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
