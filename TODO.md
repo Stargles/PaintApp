@@ -271,13 +271,12 @@ build and the pre-scheduler base, pictures compared).
   counts are in 7d74a0b4. Use dab hide a5 grid tap after the layer fix.
   Regenerate on the actual commit. Require every changed class, all IDs,
   targeted faults, A/B controls and the release gates. Omitting tap now
-  fails on SandwichPresentationLogicTests. 5776d9d3 correctly failed
-  preflight because the 5000² lower tap moved from LayerOrderUITests
-  into PlaycheckGateUITests/testLowerVectorTapKeepsLiftedUpperInk.
-  Update the required selectors for the move and the new logic tests.
-  Require the full-size gesture in the gate once, reject a missing gate
-  or omitted class and verify actual planned counts before a native run.
-  Allow 3–5 h on one simulator. See ~/PaintWork/dec26-combined/REPORT.md.
+  fails on SandwichPresentationLogicTests. Preflight caught the move of
+  the 5000² tap into Playcheck. It now verifies the real driver and all
+  changed host and presentation controls. Rehearsals on 5776d9d3 and
+  89b20681 matched. 2,135 ordinary IDs, one Hide, six Playcheck, one
+  device and 14 deferred benchmarks. Allow 3–5 h on one simulator.
+  See ~/PaintWork/dec26-combined/REPORT.md. Regenerate on integration.
   No branch or device build qualifies through the combined checks alone.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
