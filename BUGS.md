@@ -11,8 +11,10 @@ On 2b29eb43 the original two-drawing sketch shows a large gap and a free stroke 
 it around 45–55% in either direction. Neither the long nor the short turn explains this
 break. All six pairs preserve the original endpoint samples. See `~/PaintWork/dec26-turn`,
 `cube-comparison.png` and `cube-reference.png`. These show the engine's actual vector
-outlines. Confirm the visible failure in the app and distinguish a wrong pairing from
-visibility changes before any correction. Do not force the long turn from two drawings.
+outlines. Paired line IDs show A7→C3 and A8→C7 reversed, with partial matches
+on two others. At 50% the two short-turn corners are 14–24 px from visible ink,
+against ≤1 px at the endpoints. Confirm the visible failure in the app and check
+pairing and visibility separately. Do not force the long turn from two drawings.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
