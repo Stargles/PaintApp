@@ -5,6 +5,8 @@
 Kevin resumed the full Dec 23 queue and asked for a safe iPad install when ready. Occasional
 status tables, one native lane. Use the available budget effectively. Checkpoint and stop at
 the special reset Kevin reports for Dec 26 around 7 pm Eastern, separate from the weekly meter.
+Kevin reaffirmed cleanup after each job and one build or test at a time. Starting free space
+78 GiB. See TODO for the cleanup scope.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.

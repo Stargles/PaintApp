@@ -24,6 +24,11 @@ five minutes of normal use before installing. Kevin clarified that Tibo announce
 reset around Dec 26 at 7 pm Eastern. Use the available allowance for useful work efficiently
 before that reset, then checkpoint and stop. The ordinary weekly meter is a different schedule.
 
+**Storage and load, Kevin, Dec 25 evening Eastern.** Clean as each job finishes. The Mac had
+about 90–100 GB free at his last check and 78 GiB free here at the start. Measure what is
+reclaimed. Keep the installed build, comparisons, user material and evidence for unfinished
+work. Serialize builds and tests together. Overlapping them has made minutes take hours.
+
 **Open work from the Dec 23 handoff, in integration order**
 
 - Project safety. Reproduce the gallery offering to replace an unavailable project and the
