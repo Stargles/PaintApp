@@ -207,6 +207,8 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    Check which build is installed, then reproduce the tap on that build and current code. The
    earlier changes with 190 (`7b6ec10e`, `a42e74b3`) and their tests left gaps including raster
    ink and drawing before a frame is baked. Check the visible order through the change of selection.
+   Installed version confirmed as 1.0.43 (4126), `e84295da`, identical app code to `2a190970`.
+   The Dec 25 recording has no change of layer. Use the original Dec 3 scene description too.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
@@ -706,6 +708,11 @@ None is designed; each needs its own conversation with the owner before it start
   to appear. Kevin recorded it on the iPad. Retrieve the recording, identify the scene and
   build and check the same gesture against current work including sharp zoom. Check the
   existing canvas size independently of the eventual increase to 16K.
+  **Retrieved.** `~/PaintWork/dec26-recordings`, Dec 25, `e84295da`. Test1, 5000², frame 3,
+  one visible vector layer with 3,768 strokes, onion skin off. Four Pencil strokes at about
+  5.6 times fit, then pinch out to fit and below while the new picture is still being made.
+  Check both fresh ink and a distant mark, and compare with the same gesture on an already
+  baked frame. The trace alone cannot say when the far pixels appeared.
 
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory

@@ -2,16 +2,20 @@
 
 ## Resume here — Dec 26
 
-Kevin resumed work and requested an iPad install when ready. Start with TODO 20 and 32
-(layer selection and a recording of slow zoom-out) alongside the Dec 23 queue below.
-Verify the installed version and preserve the recording before installing. Sharp zoom
-is now at c0409818. Its Release strip-walk class passed on rerun. The earlier failure
-still needs accounting for. The Dec 23 pause is over.
+Kevin resumed work and requested an iPad install when ready. TODO 20 and 32 hold both
+new reports. Verified 1.0.43 (4126), e84295da, identical app code to 2a190970. The
+Dec 25 recording is now in ~/PaintWork/dec26-recordings. It shows zooming out just
+after drawing, not the already baked case. No layer change in this recording.
+
+Distort is testing its nine mutations. Saves prepared 811e66e3 to restore the two
+BUGS entries pending proof. tmp/dec26-order starts at b26aff5c. Sharp zoom is now
+at c0409818, with the Release strip-walk class green on rerun. Resolve the original
+failure with the bake work. One native run at a time. Worker brief in
+~/PaintWork/dec26-queue/WORKER.md. All six ship checks still needed on the candidate.
 
 ## Dec 23 checkpoint
 
-**Kevin:** *"after 4pm and the agents return, thats the handoff point."* Start nothing new until he continues. No iPad install was
-asked for, and the iPad still runs 2a190970. **No app code merged today;** main moved only in these records.
+The Dec 23 pause ended on Dec 26. Main had moved only in the records on Dec 23.
 
 **Three readers are done;** their reports are in ~/PaintWork/dec23-sprint. **Both reviews found faults, so neither branch merges as it is.**
 Findings are traced by reading, not seen on screen: each needs a red test first.
