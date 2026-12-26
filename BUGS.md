@@ -129,6 +129,9 @@ the source ink still needed the live layers. Its first missing picture
 on returning to Layer 5 falls inside that switch. Both 2048² checks
 missed the loss, including one with delayed window draws. Use the
 5000² case. A persistent reversal at rest remains unverified.
+88e2e4f9 passed 39/39 in the first focused run. Test translucent ink,
+immediate edits and Undo. Remove just the fix and prove the same visible
+failure again before integration.
 
 ## Timeline covers the 3D ring — Dec 26
 

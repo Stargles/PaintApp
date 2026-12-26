@@ -94,11 +94,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   replacing the visible group with the old full image before the fresh
   stroke was in it. Preserve a complete set of displayed layers until
   its replacement can draw, without duplicating ink over a new host.
-  Both 2048² gate attempts missed the loss. Require the real 5000² check
-  in Playcheck, sharing the driver and avoiding redundant waits. Prove
-  both directions and every crossing, isolated ink and paper through the
-  bake. The logic, gesture and gate must fail without the fix. Keep the
-  original persistent report open until proved.
+  Both 2048² gate attempts missed the loss. The 5000² probe now lives
+  once in Playcheck. 88e2e4f9 retained the visible layers and passed
+  the first gate and 38 logic checks. b9b1ec3b also checks a translucent
+  lower layer for accidental doubling. Verify this change, the next
+  stroke and Undo, then require both directions, the original crossing,
+  isolated ink and paper through the bake. The logic, gesture and gate
+  must fail without the fix. Keep the persistent report open until proved.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
