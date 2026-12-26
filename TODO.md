@@ -200,10 +200,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    earlier changes with 190 (`7b6ec10e`, `a42e74b3`) and their tests left gaps including raster
    ink and drawing before a frame is baked. Check the visible order through the change of selection.
    Installed version confirmed as 1.0.43 (4126), `e84295da`, identical app code to `2a190970`.
-   The Dec 25 recording has no change of layer. Test on installed source reproduced a
-   blue crossing in place of black after selecting a raster layer below Multiply while
-   the frame was not baked. The equivalent vector case failed after a stroke landed.
-   Check both on current code and protect both in the release checks.
+   The Dec 25 recording has no change of layer. On both e84295da and 6c54abd2, tapping a
+   raster layer below Multiply while the frame was unbaked changed a black crossing to blue
+   and back. Both lines remained visible outside the crossing. Four normal-blend cases
+   passed. Guard the actual transition in Playcheck. Separately check how long a vector
+   stroke stays blue on landing and whether an adjustment layer is affected.
 192. **Cheaper compositing and baking (owner, Dec 6).** *"it takes a lot of effort to build every single pixel on
    every frame and then bake it for each frame. This matters when you change one thing in a frame or multiple frames and
    also when they generate at the start. There might be a bunch of optimizations that involve just changing certian places
