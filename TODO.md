@@ -8,7 +8,7 @@ then delete or fix.
 ## Queue — the order work happens in (owner, Nov 21: *"communicate better … plan correctly"*)
 
 Every status report to the owner lists this queue with each item's state, not only what is in flight.
-"Installed" means the code on `main` — an ask below that is not marked shipped is **not** in it.
+"Installed" means verified on Kevin's iPad. "Merged" means on `main`. A worker branch is neither.
 Numbers are stable; a gap is a finished item.
 
 **Dec 26, Kevin resumed the handoff.** Continue the five Dec 23 branches, check the two iPad
@@ -34,9 +34,6 @@ meter currently shows a different weekly reset (Jan 1 at 5:51 pm Eastern). Reche
 - Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
-- Release testing. The Dec 23 handoff found two clones overload this Mac. Make the official
-  full UI run work on one simulator, keeping the same test inventory, landscape orientation,
-  Photos exclusions and ship evidence. Verify that the gate can check the complete result.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the
 memory and scheduler which is built but not released … it is a waste of tokens to fix them when the fixed scheduler
