@@ -673,6 +673,8 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   with probe 5e154de8 both zoom levels kept all four new strokes but lost the distant line
   until picture four. With a finished bake the first picture was right. Installed e84295da
   gave the same result. See ~/PaintWork/dec26-order. Correct the live path and verify it.
+  The first live fix restored both marks in the first picture but left a line one device pixel
+  wide on the white paper below fit. Check the join at actual size, including rotated views.
 
   Owner, Nov 29: *"does the layers full size pictures bit rise with canvas size? … if we render via viewport, the
   resolution would be fixed … is rendering only through viewport possible, without downside, and will decrease memory

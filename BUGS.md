@@ -5,6 +5,12 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Live zoom below fit leaves a one-pixel line across paper on the preview branch — Dec 26
+
+On eec4c1b9 in the first 2160×1620 live picture, row 604 has value 236 at x 1042 and
+255 around it. The line disappears at rest and does not appear on the baked control.
+Verify the boundary between the two pictures under magnification and rotation.
+
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
 The Dec 3 recording on `5870bc68` shows a tap from vector index 4 to vector index 2.
