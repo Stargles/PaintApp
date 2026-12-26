@@ -3,8 +3,8 @@
 ## Resume here — Dec 26
 
 Kevin resumed the full Dec 23 queue and asked for a safe iPad install when ready. Occasional
-status tables, one native lane. His requested checkpoint and stop is around Dec 26 at 7 pm
-Eastern. The live Codex weekly meter showed Jan 1 instead. See the top of TODO.md.
+status tables, one native lane. Use the available budget effectively. Checkpoint and stop at
+the special reset Kevin reports for Dec 26 around 7 pm Eastern, separate from the weekly meter.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.

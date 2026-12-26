@@ -20,9 +20,9 @@ before installing. The Dec 23 pause and earlier “no install requested” no lo
 **Follow-up, Dec 25 evening Eastern (Dec 26 UTC).** Resume the full Claude queue, reconcile
 TODO and HANDOFF against the branches and evidence, and fold these reports into that work.
 Another lower-layer recurrence would be the second. Protect the real layer tap and the first
-five minutes of normal use before installing. Work through the available budget until the
-reset, expected by Kevin around Dec 26 at 7 pm Eastern, then checkpoint and stop. The Codex
-meter currently shows a different weekly reset (Jan 1 at 5:51 pm Eastern). Recheck as we go.
+five minutes of normal use before installing. Kevin clarified that Tibo announced a separate
+reset around Dec 26 at 7 pm Eastern. Use the available allowance for useful work efficiently
+before that reset, then checkpoint and stop. The ordinary weekly meter is a different schedule.
 
 **Open work from the Dec 23 handoff, in integration order**
 
