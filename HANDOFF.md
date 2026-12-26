@@ -19,8 +19,9 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 
 | Task | Evidence and next |
 |---|---|
-| 16K frame cache, tmp/dec26-v6 | Base 86c27257, replay only later commits. Focused 197/197 at 6b6c4391 included a 16,383² drawing. 94e9b30f now connects the queue. Verify the house fit, roof, pan, edits and view resize. No 16K editor launch until first display and active-layer opening are bounded. |
-| 16K vector repairs, tmp/dec26-dab | ea836048. Long stroke 6,824 → 113 stamps for the 16K edge. 428,030 → 65,204 for 16 tile repairs. 149 checks passed with one opt-in skip. Pending faults and combined coverage. |
+| 16K frame cache, tmp/dec26-v6 | Base 86c27257. First 197/197 at 6b6c4391. b05e601e records the queued house, fit, pan, edit and resize checks. Run them before considering any live host change. No public cap changes. |
+| 16K editor opening, tmp/dec26-liveboard | Based on b05e601e. See ~/PaintWork/dec26-queue/LIVEBOARD.md. Identify all whole picture requests on a cold vector still and first stroke. Prove safety at a smaller scale before any 16K editor test. |
+| 16K vector repairs, tmp/dec26-dab | ea836048. Long stroke 6,824 → 113 stamps. 16 repairs 428,030 → 65,204. 149 passed and one optional skip. Two deliberate faults caught. Restored 11 passed including playback, one optional skip. Keep the exact pixel comparisons and check the combined drawing classes. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
 | Layer selection, 1e3aca14 | Fixed the wrong overlap after tapping a raster layer under Multiply and the white flash under HSV. 78 regular checks passed and one optional timing test skipped. A one-tap Playcheck now guards it. Original persistent vector case unverified, see BUGS. |

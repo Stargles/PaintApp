@@ -745,7 +745,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   for pinch and pan. Avoid full frame admission for the supported large stills.
   Verify cancellation, edits, a view size change, correct frame reuse and fallback
   before extending this to more layer types. Keep the public size limit until V9.
-  **Live 16K opening.** The new queue can start from a vector recipe. The normal
+  **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
   the first stroke as the next V4 task. Keep large fixtures in the engine until
@@ -757,7 +757,8 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
   113 stamps against 6,824. Exact pixels even on the turned tip, texture, fill and
   erasing controls. 149 passed and one optional skip. Keep the cold fallback and
-  existing rules for non-stroke elements. Complete fault checks, drawing gestures
+  existing rules for non-stroke elements. Two deliberate faults caught. Restored
+  playback and drawing checks passed. Complete the broader drawing checks
   and the combined screen and time comparisons before including the change.
 - **(195) Automatic lip sync (owner, Dec 7) — on hold until he has researched it.** It builds on sound (28). His answers
   so far:
