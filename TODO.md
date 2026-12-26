@@ -38,7 +38,10 @@ work. Serialize builds and tests together. Overlapping them has made minutes tak
   Settled pixels match exactly. Rapid step and pan still show grey on both builds. Test
   a way to cover the edge from the first picture and retain detail as the view moves.
   Preserve the comparison pictures in ~/PaintWork/dec26-zoom.
-- Baking after Hide (192). Prove the fix for excess layer walks without deferring a frame.
+- Baking after Hide (192). Five deliberate faults caught across 24 Debug cases on the
+  preserved build. Restoring both old behaviours brought back exactly 269 layer walks.
+  Run the combined Debug and Release checks, keeping the 200 limit, every frame and
+  the memory reserved for touch.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
 
