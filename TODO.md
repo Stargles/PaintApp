@@ -89,14 +89,16 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   ~/PaintWork/dec23-a5/layer-witness-b91e8012. The same test on installed
   source e84295da (8bc3e8ad, only a UI test added) reproduced this on the
   simulator in 1/74 pictures. See ~/PaintWork/dec26-tapstress/installed.log.
-  This transient case predates the new work. On 5cacde3e it also occurred
-  on the return tap (1/73). The rule for a changed layer group selected
-  the older picture. Check that this rule is actually responsible. The
-  first 2048² Playcheck missed the fault. Stage both gestures and verify
-  every crossing, isolated ink and paper
-  during and after taps both before and after the bake. Require the logic,
-  gesture and cheap Playcheck checks to fail without the fix. The original
-  persistent report is separate and remains open.
+  The transient failure predates the new work. 5cacde3e also lost the
+  stroke on the return tap (1/73). The 19241f4d trace caught both changes
+  replacing the visible group with the old full image before the fresh
+  stroke was in it. Preserve a complete set of displayed layers until
+  its replacement can draw, without duplicating ink over a new host.
+  Both 2048² gate attempts missed the loss. Require the real 5000² check
+  in Playcheck, sharing the driver and avoiding redundant waits. Prove
+  both directions and every crossing, isolated ink and paper through the
+  bake. The logic, gesture and gate must fail without the fix. Keep the
+  original persistent report open until proved.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -159,11 +161,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   rotation 0.3001. Giving it every requested pixel produced exactly the
   same result as holding only 512² pixels. 28/48 comparisons still differed
   from the original. Reads spanned whole rows. Reject it. See
-  ~/PaintWork/dec26-samplephase/classify-result.txt. Investigate a common
-  sampling origin without a full-width read or a change in appearance.
-  Require exact sampling on every original control and a small independent
-  check of subpixel motion, edges, sparse backing, distant ink and alpha.
-  No product change unless this can be demonstrated with bounded costs.
+  ~/PaintWork/dec26-samplephase/classify-result.txt. The repeating tile
+  probe reproduced the 16 controls but failed 143/181 comparisons even
+  with the origin at zero. See ~/PaintWork/dec26-originproof/result.txt.
+  No proposed replacement meets the exact reference and bounded reads.
+  Keep the failing tests and both branches separate until resolved.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and

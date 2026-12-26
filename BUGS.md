@@ -72,6 +72,10 @@ complete data providers always agreed, but 28/48 cases differed from the
 original. The discrepancies include interior pixels. The problem persists
 with all source bytes available and identical margins. Row reads also
 grew with source width, up to 3,709,440 bytes in this small experiment.
+A repeating bitmap anchored at zero reproduced the 16 controls and used
+at most 122,500 source pixels, but disagreed in 143/181 comparisons.
+Both tile sizes failed. See ~/PaintWork/dec26-originproof/result.txt.
+Do not cherry-pick the sharp path or tune a bias against the fixtures.
 
 ## The first new picture after stepping at high zoom is softer — Dec 26
 
@@ -119,10 +123,12 @@ bake. See ~/PaintWork/dec23-a5/layer-witness-b91e8012. The installed
 source e84295da also failed on the simulator on 8bc3e8ad (test only),
 1/74 pictures missing the same blue. Correct again before the bake.
 See ~/PaintWork/dec26-tapstress/installed.log and installed-shots.
-On 5cacde3e it happened again on the return tap (1/73) and a logic check
-failed on the regrouping rule. The first 2048² control missed the fault.
-Identify the transition and expose it reliably on both gestures. A
-persistent reversal at rest remains unverified.
+On 5cacde3e it happened again on the return tap (1/73). The 19241f4d
+trace logged both transitions switching to the old full image while
+the source ink still needed the live layers. Its first missing picture
+on returning to Layer 5 falls inside that switch. Both 2048² checks
+missed the loss, including one with delayed window draws. Use the
+5000² case. A persistent reversal at rest remains unverified.
 
 ## Timeline covers the 3D ring — Dec 26
 
