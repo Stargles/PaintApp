@@ -138,6 +138,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   preserved build. Restoring both old behaviours brought back exactly 269 layer walks.
   Run the combined Debug and Release checks, keeping the 200 limit, every frame and
   the memory reserved for touch.
+  The sharp branch has a new exact-pixel regression. Verify whether Hide
+  works independently on the combined base ea4e3752, porting only the
+  changes after 5941619a in tmp/dec23-hidebake. No unrelated zoom code.
+  If a sharp-only dependency is essential, keep the original order instead.
+  Confirm the stale read, memory and touch-reserve proofs still apply.
 - 3D Move controls (31). Check the eleven review findings including edge-on rings, orbit on
   a rotated canvas, deleting the layer, switching tools and leaving the figure visible after Done.
   3b8c7f8e records the original 21-case run. A5 is now f7229c3c on ea4e3752,
