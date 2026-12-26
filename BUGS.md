@@ -119,6 +119,14 @@ clears the ring by about 14 pt. The blank sideways picture was taken
 early. e7ce73d1 waits for and verifies changed visible ink. Both passed.
 Mutation and combined checks remain before integration.
 
+## Figure disappears after Done with a colour grade and delayed redraw — Dec 26
+
+On 95962ff5 the normal-speed control passed earlier but adding an existing
+500 ms window delay produced zero figure points at picture 10/31 with the
+view still live. See ~/PaintWork/dec23-a5/arrow-grade-green.xcresult. Check
+the previous and next displayed image and the actual cause. Protect this
+interval with the stricter test and a targeted fault.
+
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
 The Dec 3 recording emits the destination index 2. Earlier device triage identifies

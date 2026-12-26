@@ -183,7 +183,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   timeline dock covered the ring at 1080×810. 0410a846 fits a single row.
   The sideways picture had been taken early. e7ce73d1 now checks both
   the initial figure and actual changed ink. Both tests passed, 45/45
-  additional controls. Prove the controls and Guide with deliberate faults,
+  additional controls. 95962ff5 caught a further failure on the intended
+  code while verifying the tests. After Done with grading, a 500 ms draw
+  delay produced a missing figure in sample 10/31. Check actual display
+  ownership during this interval, including any interaction with the
+  lower-layer switch. Prove the controls and Guide with deliberate faults,
   restore the build and run the combined checks. Repeat shared checks if
   sharp zoom joins later.
 
