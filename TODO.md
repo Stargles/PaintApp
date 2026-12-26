@@ -96,11 +96,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   its replacement can draw, without duplicating ink over a new host.
   Both 2048² gate attempts missed the loss. The 5000² probe now lives
   once in Playcheck. 88e2e4f9 retained the visible layers and passed
-  the first gate and 38 logic checks. b9b1ec3b also checks a translucent
-  lower layer for accidental doubling. Verify this change, the next
-  stroke and Undo, then require both directions, the original crossing,
-  isolated ink and paper through the bake. The logic, gesture and gate
-  must fail without the fix. Keep the persistent report open until proved.
+  the first gate and 38 logic checks. 1174869d added a half-opacity layer,
+  three taps before baking, a lower stroke through the intervening black
+  bar and Undo. The new stroke correctly went under black. Undo removed
+  just that stroke. Restoring the old rule lost the upper blue again in
+  3/138 pictures and failed the logic check. Prove duplicate protection,
+  restore and run the covering classes. Keep the persistent report open.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -989,6 +990,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   app. Predicted iPhone SE 3 viewport qualifies and iPad 9 provides the
   ordinary comparison. Verify both on the sparse branch using one build.
   See ~/PaintWork/dec26-smallview/REPORT.md and 1fdf4660:NOTES.md.
+  **Scale the diagonal through the real brush, 32.** After the 2048²
+  proof passes, measure a long diagonal at a 16,383² logical size with
+  the same brush and existing budget accounting. Never allocate even a
+  reference picture that size. Guard every request before allocating.
+  If safe, compare small distant windows and a touched seam to independent
+  local references, report live, peak, held and display costs, lift and
+  release. Stop before an unsafe allocation. Keep this an engine check.
+  The public limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
