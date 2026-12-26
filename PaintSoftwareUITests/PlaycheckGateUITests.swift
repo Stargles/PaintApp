@@ -90,6 +90,20 @@ final class PlaycheckGateUITests: PaintUITestCase {
         XCTAssertTrue(brushIsSelected(app), "on a plain drawing the brush takes strokes again")
     }
 
+    func testTappingTheLowerRasterKeepsMultiplyAbove() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTestSeedRasterCross", "-uiTestSlowBakeMillis", "600000"]
+        XCTAssertTrue(launchIntoEditor(app, orientationBeforeCreatingCanvas: .landscapeLeft))
+        let canvas = app.otherElements["canvas.host"]
+        let paper = paperRect(in: canvas)
+        XCTAssertTrue(waitUntil(canvas, onHost(paper, 0.46, 0.40), isInk), "The two bands cross in black")
+        openLayerPanel(app)
+        let points = paperRow(canvas, paper, x: 0.45...0.48, y: 0.40)
+        let samples = selectAcrossInk(app, 1, "Tap lower raster", points: points, crossing: isInk)
+        XCTAssertTrue(samples.allSatisfy { $0.pixels.allSatisfy(isInk) },
+                      "The selected raster covered the Multiply layer above it")
+    }
+
     func testTheOwnersPlaycheckStaysInsideTheiPad9sMemory() throws {
         guard ProcessInfo.processInfo.environment[SimFootprint.environmentKey] != nil else {
             throw XCTSkip("the install gate runs through tools/playcheck.sh, which samples the memory it judges "

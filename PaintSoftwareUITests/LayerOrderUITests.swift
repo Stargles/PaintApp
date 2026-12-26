@@ -57,25 +57,7 @@ final class LayerOrderUITests: PaintUITestCase {
                           "\(phase) — old crossing, lower only, upper only, new crossing, new ink: \(pixels)", line: line)
         }
         func select(_ index: Int, _ phase: String) {
-            let row = app.staticTexts["layerPanel.row.\(index)"]
-            XCTAssertTrue(row.waitForExistence(timeout: 5))
-            var wrong: XCUIScreenshot?
-            let sampler = MidGestureSampler(points: points, interval: 0) { sample, shot in
-                if wrong == nil && !crossing(sample.pixels[0]) { wrong = shot }
-            }
-            sampler.start()
-            row.tap()
-            XCTAssertTrue(app.images["layerPanel.row.\(index).current"].waitForExistence(timeout: 5))
-            // Keep watching through the selected state and the end of the panel animation.
-            attachScreenshot(XCUIScreen.main, phase)
-            let samples = sampler.stop()
-            if let wrong {
-                let attachment = XCTAttachment(screenshot: wrong)
-                attachment.name = "First wrong crossing — " + phase
-                attachment.lifetime = .keepAlways
-                add(attachment)
-            }
-            XCTAssertFalse(samples.isEmpty, "No samples during \(phase)")
+            let samples = selectAcrossInk(app, index, phase, points: points, crossing: crossing)
             for sample in samples { check(sample.pixels, phase) }
             check(readScreenNow(points), "\(phase), selected")
             closeLayerRail(app)
@@ -107,5 +89,31 @@ final class LayerOrderUITests: PaintUITestCase {
         attachScreenshot(XCUIScreen.main, "Landed")
         openLayerPanel(app)
         select(upper, "Tap upper again")
+    }
+}
+
+extension PaintUITestCase {
+    func selectAcrossInk(_ app: XCUIApplication, _ index: Int, _ phase: String, points: [CGPoint],
+                         crossing: @escaping (RGBA?) -> Bool) -> [MidGestureSampler.Sample] {
+        let row = app.staticTexts["layerPanel.row.\(index)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        var wrong: XCUIScreenshot?
+        let sampler = MidGestureSampler(points: points, interval: 0) { sample, shot in
+            if wrong == nil && !crossing(sample.pixels[0]) { wrong = shot }
+        }
+        sampler.start()
+        row.tap()
+        XCTAssertTrue(app.images["layerPanel.row.\(index).current"].waitForExistence(timeout: 5))
+        // Keep watching through the selected state and the end of the panel animation.
+        attachScreenshot(XCUIScreen.main, phase)
+        let samples = sampler.stop()
+        if let wrong {
+            let attachment = XCTAttachment(screenshot: wrong)
+            attachment.name = "First wrong crossing — " + phase
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertFalse(samples.isEmpty, "No samples during \(phase)")
+        return samples
     }
 }

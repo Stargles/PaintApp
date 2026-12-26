@@ -434,6 +434,26 @@ enum UITestSeeds {
         canvasManager.insertImage(picture)
     }
 
+    /// Playcheck's short version of LayerOrderUITests. A lower blue band and an upper red
+    /// Multiply post cross in black. The actual panel tap belongs to the test.
+    static func seedRasterCrossIfRequested(into manager: CanvasManager) {
+        guard ProcessInfo.processInfo.arguments.contains("-uiTestSeedRasterCross"),
+              let size = manager.canvasSize else { return }
+        func band(_ color: UIColor, _ rect: CGRect) {
+            let image = UIGraphicsImageRenderer(size: rect.size, format: PixelOps.transparentFormat()).image { context in
+                color.setFill()
+                context.fill(CGRect(origin: .zero, size: rect.size))
+            }
+            guard manager.addLayer(),
+                  case .success = manager.layers[manager.currentLayerIndex].cels[0].raster.restore(patch: image, at: rect.origin)
+            else { preconditionFailure("Cannot prepare raster crossing") }
+        }
+        let w = size.width, h = size.height
+        band(.blue, CGRect(x: w / 4, y: h * 3 / 8, width: w / 2, height: h / 16))
+        band(.red, CGRect(x: w * 7 / 16, y: h / 4, width: w / 16, height: h / 2))
+        manager.setLayerBlendMode(layerIndex: manager.currentLayerIndex, to: .multiply)
+    }
+
     /// **A picture primed for the pen, the way Add → Insert Photo leaves it** — `-uiTestPrimeImage`, for
     /// TODO (149)'s cold-start test. The picker is the wall `seedImageIfRequested` describes; this calls
     /// the verb the picker's caller calls, `primeImage`, on a black picture four times wider than tall, so

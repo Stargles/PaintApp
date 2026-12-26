@@ -189,6 +189,7 @@ struct CanvasSizePickerView: View {
         // Inert unless an XCUITest passed `-uiTestSeedImage` — a picture held in the Move box, which
         // the photo picker cannot give a test.
         UITestSeeds.seedImageIfRequested(into: canvasManager)
+        UITestSeeds.seedRasterCrossIfRequested(into: canvasManager)
         // Inert unless an XCUITest passed `-uiTestPrimeImage` or `-uiTestPrimeVideo` — the pen's twin of
         // the two seeds above: the media primed for a drag rather than already placed.
         UITestSeeds.primeImageIfRequested(into: canvasManager)
