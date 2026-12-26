@@ -173,8 +173,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   and checked the turned figure. Both cases and 45 controls passed.
   95962ff5 exposed a missing graded figure after Done under a 500 ms
   delay. 11ba77f4 checks that the intended replacement is visible. Graded
-  and ordinary Done and camera Undo passed. Run deliberate faults, restore
-  and repeat all controls, then the combined set. See BUGS. Repeat shared
+  and ordinary Done and camera Undo passed. Restoring the old readiness
+  rule alone lost the figure again. All 15 review faults, 24 older faults,
+  the projection change and both Guide groups were caught. Two additional
+  plain host faults survived the slow-bake control. Exercise delayed
+  drawing and removal of a grade. Require the initial and turned figure,
+  then restore and run all controls and the combined set. Repeat shared
   checks if sharp zoom joins later.
 
 **Owner ruling, Dec 3 night — scheduler and memory manager first; bug items wait:** *"if all the bugs are from the

@@ -129,8 +129,10 @@ separate trace shows two missing pictures. The live figure is retired at
 that host is hidden before the new lower image is ready. Check the
 destination used after Done, the moment of replacement and teardown.
 11ba77f4 checks that the intended lower picture is ready. The two delayed
-Done checks and camera Undo all passed. Mutations and coverage pending.
-Preserve the delayed test and deliberately break the readiness check.
+Done checks and camera Undo all passed. Restoring just the old rule lost
+the figure on sample 10/32. The original slow-bake test missed two other
+faults, early retirement without grading and skipping a redraw on leaving
+the mask. Prove the two changes independently before integration.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 
