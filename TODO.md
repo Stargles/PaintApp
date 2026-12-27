@@ -220,6 +220,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   spare capacity for independent source work. Checkpoint progress as it
   lands, watch the live meter, and keep the prior stop-at-reset instruction
   in mind. The weekly meter need not predict this extra reset.
+  At 22:00:09 UTC it still showed 88% used, with ordinary usage
+  allowed. No observed reset. Keep checking at milestones. Continue
+  useful serial work until the actual reset, cleaning up at cutoff.
   Kevin checked the power situation at 1:44 pm Eastern. The Mac
   reported 11% on AC power and charging. Watch for a falling battery
   while heavy work runs. At 1:46 pm the battery service showed an
@@ -1330,6 +1333,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   deleted. 2,049 rows deferred for time. Run this second height on
   the same sources next to check scaling. Do not claim height or
   hardware scaling, gesture coverage or a 16K square from this.
+  The second run should use just the 16,383×2,049 selector in
+  wide/NOTES.md, restoring the exact 227d5dac checkout at exit.
+  Preserve the first run, compare the two in identical units and
+  check all straight pixel bytes independently after measurement.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
@@ -1452,7 +1459,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   above the red band, check the seven marks and surrounding artwork.
   Verify retirement order in the recording after the pictures. A
   ready active image before Undo would leave the pending case
-  open. See ca1b5fe9:NOTES.md. No native run.
+  open. See ca1b5fe9:NOTES.md. Next check at 11c76d81 uses the
+  exact test-only UnlandedInkUITests.swift from 183afa02. Verified
+  both products, app and project identical to 9856645b. Preserve
+  all measured conditions and capture the flight after the pictures.
+  Restore the exact test file on exit before applying the separate
+  3D UI3 control and fault probes. Share compilation only, use the
+  real artist gestures and compare the pictures with the trace.
+  Keep both test-only changes separate from the clean candidate.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has

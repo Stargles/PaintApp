@@ -5,16 +5,19 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 21:52 UTC the weekly meter showed 88% used. Send occasional
+reset. At 22:00 UTC the weekly meter still showed 88% used. No reset
+yet. Continue useful work and stop when it drops. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
 **Checkpoint.** Existing release renewed on the iPad at 21:52:27 UTC.
-Development code still gated. No test or build in flight at 21:57 UTC,
-clean 227d5dac, temporary simulator and build deleted. 80 GiB free,
-25% charging on 36 W. Wide PNG passed 16,383×1,153, all 18,889,599
+Development code still gated. The lane moved to the 16,383×2,049
+PNG comparison on 227d5dac. See wide/NOTES.md for the exact patch,
+restoration and independent verifier. Then busy-scene Redo and
+the two UI3 traces share the 11c76d81 checkout. No native overlap.
+Earlier wide PNG passed 16,383×1,153, all 18,889,599
 pixels exact, 96 reads in order, one grant returned. See
 ~/PaintWork/dec26-liveboard/wide/NOTES.md before running the second
 height (2,049). No height scaling or hardware claim. Earlier evidence
