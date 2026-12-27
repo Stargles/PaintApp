@@ -1119,6 +1119,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   drawing still usable. Rebuild 222,362 bytes, evict-all zero, revisit
   110,970. Automatic eviction during staging is separate. See
   8005f53e:NOTES.md for the five mutations.
+  **V6 still image export, Dec 27.** VIEWPORT_RENDER §2.9 calls for
+  full-sized PNG output from bounded tile reads. Check the actual
+  export path on tmp/dec26-v6 and compare the current sparse branch.
+  Start with a small odd-sized drawing and a tight test allowance.
+  Verify the resulting file and all pixels against normal export,
+  including transparency, partial tiles and content outside the
+  displayed region. Confirm whether a full picture is requested.
+  Do not attempt a full 16K bitmap or assume the encoder streams.
+  Keep this independent of video, saved formats and the size picker.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
