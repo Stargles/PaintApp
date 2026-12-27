@@ -137,6 +137,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   ~/PaintWork/dec27-strokecheck/REPORT.md. Measure what the readouts
   actually show for each gesture, including the fast and paced variants.
   Do not make the probe more forgiving to accommodate a missed slider.
+  Normal and iPad-paced isolation on unchanged app both showed Size
+  37 (0.184899), opacity 50/48% for the requested 20.9 and 50%. Both
+  passed 6/6 without a dip. That differs from Size 9 in the old red
+  and still misses the target. Verify size after the real slider
+  gesture before counting the pictures. No weaker screen criteria.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure

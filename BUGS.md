@@ -700,6 +700,10 @@ run. A one-point mark may be missed by a 3×3 average. Compare to the
 intended setting and verify each lift. Keep the original
 visibility assertion. See ~/PaintWork/dec26-tapstress/report-images/
 ink-failed.png and ink-ipad-paced.png and final.xcresult.
+Dec 27, both quick and paced requests at 0.10 landed at 0.184899,
+showing Size 37. Both passed 6/6 with zero dips. That is far from
+the intended 20.9, just as Size 9 in the failure was. Verify the
+real slider setting and the actual pictured marks independently.
 
 ## Playcheck's "4 undos" peak reached 1,184 MiB once, with the budget overdrawn by a touch — December3
 `79776dc8` run pc11: 1,183.7 MiB (gate 1,165) at load 330; the budget held 1,096 of 888 MiB. A touch's answer is granted
