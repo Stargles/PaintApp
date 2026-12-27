@@ -784,6 +784,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    channel steps. Every group baked 3/3 initially and 3/3 on Hide
    without refusal or deferral. Pressure 1 at both ends, 2 at an
    intermediate check with 46% CPU idle. Counts only.
+   Debug original fault returned 269 vs 34 Metal and 62 vs 24 CG
+   with the released mask. The other historical case gave 110 vs
+   34 and 62 vs 24. Current case 65 vs 6 and 45 vs 6, largest
+   component errors 2 and 3 vs exact. All five fault checks matched
+   the expected 16 failures and eight passes. Restored 7/7 green
+   with all six rows matching the first run. Source restored, build
+   and simulator deleted. See ~/PaintWork/dec26-hide/NOTES.md.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
