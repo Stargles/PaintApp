@@ -816,6 +816,15 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    actual fault selection and memory state against today's grouped
    and standalone controls. Keep the exact 269 requirement, the
    contrast limits and the independent result. No product change.
+   Correction from evidence review. Earlier 269 runs all had
+   preceding tests. There is no verified prior standalone 269.
+   Fixture method text matches. Under the same fault in Release
+   run the exact same seven cases as Debug, including the prior
+   app-ring pair. Require 269 Metal, the five predicted failures
+   by identity and two unaffected. Repeat three times if matched,
+   compare isolated separately and restore a clean Release 7/7
+   with all six rows. Retain the first standalone 91/45 and colour
+   failure. Run no extra 329 or UI group on unchanged files.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
