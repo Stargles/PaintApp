@@ -54,6 +54,9 @@ read three and still differed by 436,452. The ordinary control had
 exact pixels. Verify first divergence, reference, ownership and actual
 disk state before identifying a cause. No evidence of saved project
 loss. See ~/PaintWork/dec26-scratch/final-guards-dec27-1813.log.
+Matched app and tests on 4d14e847. Verify whether nonzero origins
+are applied twice to the first edit after the grid is reconstituted.
+Keep a zero-origin control and check real storage before concluding.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 

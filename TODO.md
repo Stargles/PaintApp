@@ -1126,7 +1126,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   delay, not a sparse regression or a normal speed measurement.
   Keep the failed immediate check. Establish how long a real Redo
   leaves no ink, what shows the next picture and whether the original
-  current build is affected before changing behavior.
+  current build is affected before changing behavior. At 7745aaa2
+  final UI passed 8/9 on the sparse brush. The toast confirmed Redo
+  but 0/7 landmarks showed, then 7/7 after 14.8197 s under injected
+  delays. See 7745aaa2:NOTES.md for the actual three pictures.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has
@@ -1230,7 +1233,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and 110,152. Repeating eviction wrote 3, read 3 and differed in
   436,452. This blocks integration. See ~/PaintWork/dec26-scratch/
   final-guards-dec27-1813.log. On tmp/dec26-liveboard at the same
-  tested sources, isolate first divergence through the real storage
+  tested sources (4d14e847), isolate first divergence through the real storage
   and publication path. Verify input and reference parity before any
   change. Keep all pixels and accounting exact, test with/without a
   held preview, repeat evictions and protect the whole model stroke.

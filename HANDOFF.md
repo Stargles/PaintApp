@@ -14,30 +14,28 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**Active work.** One simulator. tmp/dec26-scratch 057056a7 granted at
-17:26 UTC. d999f3b1 brush plus an independent new disk test. Three small
-controls, the guarded 16,383² diagonal, both 80 MiB house tests and
-repeated cache edits passed. iPad 9 LiveZoom 3/3 passed. The long
-diagonal and Undo drew correctly. Redo omitted all seven samples until
-the whole picture returned with the same artificial delays on 48cab21a
-and b27ed673. Immediate guard red. Number pad covered Create on iPhone
-SE 3 in both orientations. See BUGS, tmp/dec27-picker. Same layout
-on the combined app. Kevin was asked about visible Create or Done
-then Create. See TODO 32 and 2aa59614:NOTES.md for unrun 2d0dcb6d.
-The 0381a229 dense brush test had exact replay. 91ffef7f passed 335/335
-and six deliberate faults were caught. **Block scratch** on new pressure
-test 369f12e3, 5/6 passed. 36 cells written, no backing released, then
-436,064 channel bytes wrong after revisit. See TODO 32 and BUGS.
-Isolate on tmp/dec26-liveboard, match 369f12e3 first. Real pen-up under
-pressure is also unproven.
+**Active work.** From 18:20 UTC, tmp/dec27-strokecheck d6de04da has
+the only native lane. See ~/PaintWork/dec27-strokecheck/REPORT.md.
+Isolate six quick hairline strokes and the two stalled StrokeUndoScene
+checks on unchanged code. Keep bursts short, one simulator at a time.
 
-**Next.** Layer-switch fixes are together on tmp/dec26-combined
-c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,
-one optional skip, all 184 delayed and 135 ordinary pictures correct.
-Three other failures in the previous 237 tests are separate. Use
-tmp/dec27-strokecheck d6de04da and ~/PaintWork/dec27-strokecheck/REPORT.md
-for the six hairline strokes and two stalled StrokeUndoScene tests.
-Run small groups, monitor pressure and release each simulator explicitly.
+**In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
+matches the failed dense test at 369f12e3. Investigate the 436,064
+differing channel bytes after writing and revisiting 36 cells with a
+held preview. No source bytes released. Verify the coordinate contract.
+This blocks the experimental brush. See TODO 32 and 7745aaa2:NOTES.md.
+
+**16K checkpoint.** On tmp/dec26-scratch 7745aaa2, 335/335, six
+mutations caught, three house/cache cases and the guarded diagonal
+passed. Final UI 8/9. Deliberately slow Redo omitted all seven points
+until the full picture returned on both old and new brushes. The
+immediate display check stays red. Real pen-up under refusal unproven.
+On the SE 3 the number pad covered Create. See tmp/dec27-picker
+2aa59614 and TODO 32. Kevin was asked about Create or Done.
+
+**Next for integration.** tmp/dec26-combined c6d01f09 has both layer
+fixes. Identical app/tests to 0906423b, 264 passes and one optional
+skip, 184 delayed and 135 ordinary pictures correct.
 
 Then two plain 3D controls on the combined app, Hide costs and combined
 checks. Both 3D fault patches apply to d65f7aef and all nine Hide files
