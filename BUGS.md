@@ -113,12 +113,6 @@ on two others. At 50% the two short-turn corners are 14–24 px from visible ink
 against ≤1 px at the endpoints. Confirm the visible failure in the app and check
 pairing and visibility separately. Do not force the long turn from two drawings.
 
-## Sparse brush branch fails to compile — Dec 26
-
-e1760b9b failed while accessing UIImage.cgImage in CanvasFilter.swift.
-No tests ran. See ~/PaintWork/dec26-scratch/build.log and 04f4e2d4.
-83e91afe moved the conversion to Patches. Rebuild to verify, then
-run the three small controls before the 16,383² probe.
 
 ## Stroke and Undo tests stalled during a single simulator run — Dec 26
 

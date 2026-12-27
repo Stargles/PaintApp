@@ -124,7 +124,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   verify the gesture independently before any setup change. Keep the
   pixel demands and check every lift. Passing a retry proves too little.
   Dec 27 source review on tmp/dec27-strokecheck. The shared setup requests
-  10% on a 1…200 range (20.9) and half opacity. Measure what the readouts
+  10% on a 1…200 range (20.9) and half opacity. 3bd3e24b logs readouts
+  without changing gestures or assertions. See d6de04da:NOTES.md and
+  ~/PaintWork/dec27-strokecheck/REPORT.md. Measure what the readouts
   actually show for each gesture, including the fast and paced variants.
   Do not make the probe more forgiving to accommodate a missed slider.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
@@ -1056,7 +1058,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   order. The first Debug build stopped before any tests. The sparse
   path in CanvasFilter.swift tried to read UIImage.cgImage across the
   UIKit boundary. 83e91afe routes all three reads through Patches.
-  Rebuild first. No brush measurements on this revision yet. Keep
+  Fresh Debug build passed on Dec 27. Check the three controls and keep
   the public limit unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
