@@ -1128,6 +1128,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   displayed region. Confirm whether a full picture is requested.
   Do not attempt a full 16K bitmap or assume the encoder streams.
   Keep this independent of video, saved formats and the size picker.
+  Export This Frame currently reads the full compressed level, asks
+  for the entire decoded frame and builds a second straight RGBA
+  image and encoded Data. f46c9ebb compares a real 1539×1537 PNG
+  with a 4 MiB allowance. Same export path and identical test on
+  tmp/dec26-liveboard at fe9f5faf. Isolate that one case after the
+  dense brush checks. Then measure actual encoder memory with
+  ~/PaintWork/dec26-v6/PNG_PATH.md. No run yet.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and

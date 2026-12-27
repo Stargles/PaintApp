@@ -14,10 +14,10 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 19:11 UTC.** Kevin reaffirmed work through the extra reset around
-22:00 UTC. Meter 75% used. Mac on 8 W after source change and at 7%.
-Prioritize the short current-size brush proof, one compiler job and
-one simulator at a time, check battery under load and checkpoint often.
+**At 19:24 UTC.** Kevin reaffirmed work through the extra reset around
+22:00 UTC. Meter 76% used. Mac on 8 W after source change and at 7%.
+One compiler job has held battery steady. One build or simulator
+at a time, check charge during tests and checkpoint often.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
@@ -39,9 +39,14 @@ This blocks the experimental brush. See TODO 32 and 7745aaa2:NOTES.md.
 On matching 4d14e847, direct control 0ac02cc7 and change 38afbdd7 are
 unbuilt. See 58cc9b40:NOTES.md. Ordinary nonzero windows may share
 this. Prioritize a red on the actual 5K candidate and check its distinct
-repair clip 7ee0592a. Next native grant to tmp/dec27-brushorigin
-3e062baf, direct control plus 384² production brush and two existing
-checks. Exact c6d01f09 product, no blind port.
+repair clip 7ee0592a. Native slot on tmp/dec27-brushorigin. The
+new test's calculation timed out in type checking, split in ec3c28fc.
+Building four controls on the exact c6d01f09 product. No blind port.
+Then tmp/dec26-liveboard fe9f5faf has the direct and dense brush
+tests, the real preview consumers and f46c9ebb's PNG test. Same
+export code on both branches. Use one build and keep the pending
+PNG result separate. Read ~/PaintWork/dec26-v6/PNG_PATH.md after
+that test.
 
 **16K checkpoint.** tmp/dec26-scratch a226cbe7 adds a new unrun
 preview retention control at 37db78b3, identical test on the spill
