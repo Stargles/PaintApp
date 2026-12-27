@@ -1396,6 +1396,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   No main-thread disk reads or lost last good picture. Define a small
   test capable of catching stale pixels after an edit and recovering
   exact pixels after eviction. No ownership change before proof.
+  See deea0314:NOTES.md, ~/PaintWork/dec26-scratch/COLD.md and
+  cold.patch. Unrun 64² two-version control. The lift script checks
+  every test file, so do the lift experiment first in that tree.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
@@ -1436,6 +1439,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Both live brush presets lost the continued mark at an offset. Both
   held and unheld direct previews lost round, turned and grouped ink.
   Local bounds change a7b39a8d is isolated from the 16K experiment.
+  Four of four Debug cases passed on this change. Both pressures,
+  second reload, raster lift, vector replay, Undo, held and unheld
+  previews and both repair comparisons passed. Check faults separately.
   Add a visible control on the real editor path, first the raster
   layer where the preview is also landed. Confirm a real eviction
   inside a drag and further motion in the same window, a successful
@@ -1443,6 +1449,8 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Use a bounded disposable simulator experiment if needed, no shipping
   code to force pressure. Keep a matched ordinary control. This is
   distinct from the separate refusal experiment.
+  See ~/PaintWork/dec27-evictui/README.md, unrun. Each temporary
+  change is tied to the exact starting files. Restore before other UI.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **Filter coverage.** On fb19f750 the broader 335 checks passed 334
