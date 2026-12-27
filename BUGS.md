@@ -118,6 +118,11 @@ display. The diagonal result does not bound arbitrary ink. Keep the
 public cap and use small pressure fixtures. Check whether the stored
 stroke, old view and working set survive eviction through the actual
 pen-up path before any product change. See TODO 32.
+On 22dfcf26 the held pan and zoom check failed six assertions after
+scratch was released. All 251,308 bytes of disk backing were gone,
+2,383,872 source bytes remained and no read was needed. All visible
+ink was correct. Recovery from storage after lift remains unproved.
+See 227d5dac:NOTES.md and ~/PaintWork/dec26-liveboard/pngheld2.log.
 
 ## Create Canvas unavailable to the small landscape test — Dec 27
 

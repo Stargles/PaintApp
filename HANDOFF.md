@@ -16,10 +16,12 @@ WAIT at 20:54. The old profile expires 21:43:22 UTC. Keep the Mac clear
 from 21:43 for automatic renewal from 21:45:22. Check the verdict in
 ~/.config/paintapp/resign.log for e84295da. This only renews the installed
 version. New builds still need every release check below.
-The single lane is on tmp/dec26-liveboard for eea5e079, the cold
-held ink proof. Read the latest NOTES. The PNG checks passed after
-restoration. UI3 and existing-project opening are source only.
-Keep the 5000 public limit.
+Lane released 21:37 UTC, simulator and build deleted. Latest evidence
+227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
+22dfcf26 failed six assertions. Exact ink still pins all source
+pixels, no disk copy after scratch drops. Confirm pen-up. UI3 and
+existing-project opening are source only. Keep the 5000 public limit.
+
 
 
 

@@ -1259,6 +1259,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Measured grant increase 3,183,472 bytes and sampled footprint
   increase 3,194,880. These are separate observations for this
   1539×1537 fixture. No 16K export or hardware measurement yet.
+  The five fault checks were grouped. They are not independent
+  mutation proof of every assertion. See 227d5dac:NOTES.md. Next
+  verify an actual 16,383-pixel-wide export on a short canvas.
+  Keep width fixed and vary height across multiple 512-line bands.
+  Use an independently predictable, tile-authored image and verify
+  every pixel including alpha and partial edges after measurement.
+  No full-width-by-height working picture, giant decode, user data or
+  full 16K square stress. Require one read per tile, bound the grant,
+  log measured footprint separately and detect repeated scans. Use
+  a focused opt-in if the cost would tax the automatic tier.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
@@ -1552,6 +1562,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   The lift experiment stays separate. The current
   consumer draws synchronously. Counter deltas cannot establish which
   thread performed a read or what a late job would publish.
+  22dfcf26 fixed test-only CALayer bridging. The new proof failed
+  six assertions. Both controls passed. With scratch retained the
+  36 writes cost 251,308 bytes on disk. Releasing scratch removed
+  the files and pinned 2,383,872 source bytes remained through pan
+  and fit, zero reads. Display backing near, far and fit 2,130,048 /
+  2,396,304 / 1,065,024 bytes. All visible pixels exact. Retirement
+  released the source. See 227d5dac:NOTES.md, pngheld2. Keep this
+  failing case separate from the verified 227e615a exporter. Prove
+  real lift, then background recovery before dropping providers.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
@@ -1573,6 +1592,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   f61c5665 on scratch matches c0873408's test fix exactly. See
   5369afd8:NOTES.md. Both simulator overlays are guarded and checked
   against clean file snapshots only. No real lift run yet.
+  Use the corrected liveboard after bounded export and the held
+  test. Pin the new target separately to 22dfcf26 without weakening
+  the original source checks. The only changes since c0873408 are
+  in PNG export and the new held-ink test. Verify all exact source
+  and test differences before allowing the temporary patch. Keep
+  the primary user path, original control and both Undos unchanged.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
