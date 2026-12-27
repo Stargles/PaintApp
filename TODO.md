@@ -445,6 +445,12 @@ build and the pre-scheduler base, pictures compared).
   difference and keep each result on its own measured source. One
   simulator at a time, no concurrent test, no release credit for a
   focused result. Delete the build after the last linked check.
+  Dec 27. One small correction in RasterLayerTexture.swift triggered
+  hundreds of compilation entries after a successful Debug build.
+  Check whether the first failed build, flags or normal dependency
+  tracking explains it. Use existing logs only. Preserve both targets,
+  all source checks, the build lock, one job on limited power and
+  clean official release runs. No project flag changes without proof.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
