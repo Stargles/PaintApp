@@ -375,7 +375,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   update restored it before exposure. Keep the guard. Record the
   actual role change, raster version, raw or derived content, coverage,
   install, unblank and first visible picture in order on this gesture.
-  See ~/PaintWork/dec27-focus/REPORT.md.
+  See ~/PaintWork/dec27-focus/REPORT.md. Exact control and fault
+  probes in ~/PaintWork/dec27-focus/role for 11c76d81. Both patches
+  apply and reverse to the original. Changed source, wrong variant
+  and applying twice were rejected. The probes follow the actual
+  surface exchange, physical mask, slots, cover and order after the
+  change. No native run yet. Keep the original gesture and compare
+  the pictures against the trace before drawing a conclusion.
   Establish reachable states and verify on the gesture before any removal.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
@@ -1244,8 +1250,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   On tmp/dec26-liveboard 227e615a isolates the encoder directory and
   keeps its progress through a rebake. Restored Debug 124/124,
   including the four affected classes and a cold ToolPanels export.
-  Sampled memory growth again 3,227,648 bytes. Check screenshots,
-  mutation controls and the restored case before promoting.
+  Sampled memory growth again 3,227,648 bytes. Screenshots checked
+  from red ink on frame 1, past the 12-frame cel to Export ready,
+  Untitled-frame-11.png at 96×96. All five fault cases failed as
+  expected, including double read, descriptor reopen, opaque red
+  halved, retained grant and wrong refusal. After restoration to
+  the exact 227e615a product, both export classes passed 57/57.
+  Measured grant increase 3,183,472 bytes and sampled footprint
+  increase 3,194,880. These are separate observations for this
+  1539×1537 fixture. No 16K export or hardware measurement yet.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
@@ -1534,10 +1547,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   must never replace a current picture. No separate renderer or
   policy change before this check. Keep the lift experiment intact.
   ~/PaintWork/dec26-scratch/held/held.patch checked byte-exactly
-  both ways on c0873408. Unrun. Same consumer blob on fbcb403b,
-  only PNG files changed since c0873408. May run as a separate
-  test-only step after PNG verification if safe. Verify the blob
-  and patch first. No alteration of the lift experiment. The current
+  both ways on c0873408. Same consumer blob on fbcb403b. Applied
+  to tmp/dec26-liveboard as eea5e079 after PNG verification.
+  The lift experiment stays separate. The current
   consumer draws synchronously. Counter deltas cannot establish which
   thread performed a read or what a late job would publish.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
