@@ -2,13 +2,14 @@
 
 ## Resume here — Dec 27, active
 
-Kevin restarted the whole queue after the Dec 26 reset. The clock for
-that checkpoint is past. At resumption 53% of the shared allowance was
-used and 84 GiB free. No test was running. Check the current meter and
-capacity. One build or test at a time, short batches after the two long
-stalls, status tables for the whole queue. No iPad install before the
-release checks pass. The last checkpoint was on local main at 1b9aa8f0,
-ahead of origin/main 62de2409. Fetch still worked at 16:52 UTC.
+Kevin restarted the whole queue after the Dec 26 reset. On Dec 27 at
+12:37 pm Eastern he reported another reset around 5 pm Eastern (22:00
+UTC). The live meter was 65% used at 17:37 UTC. Use the remaining
+allowance for useful work without wasting it. Commit now and then,
+watch for the meter to drop, checkpoint and stop at the actual reset.
+One build or test at a time, protect memory and disk, whole-queue
+status tables. No iPad install before the release checks pass.
+Fetch still worked at 16:52 UTC, origin/main 62de2409.
 Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.

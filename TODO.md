@@ -160,7 +160,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   maintain the other workstreams. Keep a single build or test active.
   Preserve before and after pictures, report the whole queue in occasional
   tables, clean up as each job finishes, and install only after the full
-  release requirements are satisfied. No new fixed reset time was supplied.
+  release requirements are satisfied.
+  **Another reset, Kevin, Dec 27 at 12:37 pm Eastern.** He expects it
+  around 5 pm today (22:00 UTC). Use the remaining allowance for useful
+  work quickly and efficiently. Keep the single build/test lane and use
+  spare capacity for independent source work. Checkpoint progress as it
+  lands, watch the live meter, and keep the prior stop-at-reset instruction
+  in mind. The weekly meter need not predict this extra reset.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
