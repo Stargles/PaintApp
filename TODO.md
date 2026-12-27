@@ -158,6 +158,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   release requirements are satisfied. No new fixed reset time was supplied.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
+  At 16:52 UTC push returned Keychain unavailable (-25291), fetch
+  confirmed origin/main 62de2409. Keep local work, retry on restored
+  credentials without repeating the prompt on a timer.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -225,6 +228,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   with the origin at zero. See ~/PaintWork/dec26-originproof/result.txt.
   No proposed replacement meets the exact reference and bounded reads.
   Keep the failing tests and both branches separate until resolved.
+  Dec 27. Review what the failed isolated proofs rule out. If a distinct
+  bounded way to preserve the source coordinates on both axes survives
+  that review, prepare a single small experiment against the same exact
+  controls. No fit-to-fixture bias, full logical backing, disk reads that
+  scale with canvas width, new sampler or change to the product until
+  there is direct evidence. Stop if the measurements already rule it out.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
