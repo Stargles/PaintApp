@@ -447,10 +447,12 @@ build and the pre-scheduler base, pictures compared).
   focused result. Delete the build after the last linked check.
   Dec 27. One small correction in RasterLayerTexture.swift triggered
   hundreds of compilation entries after a successful Debug build.
-  Check whether the first failed build, flags or normal dependency
-  tracking explains it. Use existing logs only. Preserve both targets,
-  all source checks, the build lock, one job on limited power and
-  clean official release runs. No project flag changes without proof.
+  Same flags. Failed type check explained a cold test compile on
+  retry, not the app rebuild. First app correction recompiled 447
+  app files and one test source in about four minutes. Independent
+  reversal recompiled one in each target in under a minute. Keep
+  the current build settings. Preserve both targets, the build lock,
+  one job on limited power and clean official release runs.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
@@ -1399,6 +1401,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   See deea0314:NOTES.md, ~/PaintWork/dec26-scratch/COLD.md and
   cold.patch. Unrun 64² two-version control. The lift script checks
   every test file, so do the lift experiment first in that tree.
+  For the earlier run on tmp/dec26-liveboard fe9f5faf port just the
+  extra test beside the local origin case. The two insertions share
+  a line. Preserve both tests. Keep the scratch tree unchanged.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
@@ -1439,7 +1444,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Both live brush presets lost the continued mark at an offset. Both
   held and unheld direct previews lost round, turned and grouped ink.
   Local bounds change a7b39a8d is isolated from the 16K experiment.
-  Four of four Debug cases passed on this change. Both pressures,
+  Four of four Debug cases passed on this change. Both presets,
   second reload, raster lift, vector replay, Undo, held and unheld
   previews and both repair comparisons passed. Check faults separately.
   Add a visible control on the real editor path, first the raster
