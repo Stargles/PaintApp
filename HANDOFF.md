@@ -32,9 +32,11 @@ Preserve this red. See ~/PaintWork/dec27-strokecheck/REPORT.md and
 2dd05b0f. The exact test-only helper is on tmp/dec26-combined 12f43a4a,
 same app as c6d01f09. The updated planner checks the exact helper
 and all callers. Static plan green.
-UI identifier and helper lints both passed on 12f43a4a. Empty-layer
-Redo companion tests are on tmp/dec27-redoscreen at 81f16e80. No
-native run yet.
+The empty-layer Redo pair from 81f16e80 ran on 11c76d81. Ordinary
+7/7 visible immediately at first sample. Injected 8 s render and bake
+delays 0/7, then 7/7. Empty Undo retired the original held stroke,
+Redo showed no replacement until revision 4 landed. The delayed test
+remains red. See ~/PaintWork/dec27-focus.
 
 **Next on the experimental brush.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064

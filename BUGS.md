@@ -125,7 +125,12 @@ red. Check everyday Redo with real drawing work before changing the app.
 See ~/PaintWork/dec26-scratch/gestures-dec27-1731 and TODO 32.
 The separate seeded scene retains existing strokes after Undo and
 shows both Redos immediately. Check the empty layer separately. See
-~/PaintWork/dec27-redocompare/REPORT.md for the trace to confirm.
+~/PaintWork/dec27-redocompare/REPORT.md for the comparison.
+On the combined app 9856645b with tests on 11c76d81, ordinary
+Redo showed all seven points in the first sample. Deliberate
+delay lost all seven until the new base arrived. Undo retired
+the held picture on the empty revision. Redo did not restore
+that overlay. No ordinary timing claim. See ~/PaintWork/dec27-focus.
 
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
 
