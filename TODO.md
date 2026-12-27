@@ -217,6 +217,8 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Kevin was told. Preserve all checkpoints. No system power changes.
   At 2:08 pm Kevin said he had changed power sources. Recheck actual
   AC rating, battery current and trend before heavier work.
+  At 2:09 pm the Mac still reported 8 W on the new source. It
+  briefly returned to 8%, then 7% again with no build or simulator.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -1331,6 +1333,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   source lifetime and how much can be freed without losing the last
   good picture. Include zoom change, retirement after lift and cancel.
   No product or memory policy change before a verified failure.
+  Code inspection on the experimental branch shows that live and
+  lifted views retain all native cells via the complete preview. The
+  image views alone appear to require only copied display tiles.
+  37db78b3 uses CanvasInk and UnlandedInk through fit, zoom, pan, lift,
+  retirement and cancellation. A mirrored reference stands in for
+  the private live host. Measure actual view-only release and retained
+  pixels before changing ownership. See a226cbe7:NOTES.md. Unbuilt.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second

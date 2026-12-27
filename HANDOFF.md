@@ -43,7 +43,9 @@ repair clip 7ee0592a. Next native grant to tmp/dec27-brushorigin
 3e062baf, direct control plus 384² production brush and two existing
 checks. Exact c6d01f09 product, no blind port.
 
-**16K checkpoint.** On tmp/dec26-scratch 7745aaa2, 335/335, six
+**16K checkpoint.** tmp/dec26-scratch a226cbe7 adds a new unrun
+preview retention control at 37db78b3. It mirrors one private live
+reference. On 7745aaa2, 335/335, six
 mutations caught, three house/cache cases and the guarded diagonal
 passed. Final UI 8/9. Deliberately slow Redo omitted all seven points
 until the full picture returned on both old and new brushes. The
