@@ -123,11 +123,18 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Trace the slider target and selected brush size on both tests and
   verify the gesture independently before any setup change. Keep the
   pixel demands and check every lift. Passing a retry proves too little.
+  Dec 27 source review on tmp/dec27-strokecheck. The shared setup requests
+  10% on a 1…200 range (20.9) and half opacity. Measure what the readouts
+  actually show for each gesture, including the fast and paced variants.
+  Do not make the probe more forgiving to accommodate a missed slider.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
   is normal isolate each on unchanged code. Require a control comparison
   before blaming either the app or the machine. Avoid a larger timeout.
+  The erase run stopped while asking for a screenshot after reaching Cut.
+  The second stalled first at Create, then reading the canvas accessibility
+  state. Run each once in a healthy short group before drawing conclusions.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native

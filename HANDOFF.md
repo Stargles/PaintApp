@@ -11,6 +11,7 @@ release checks pass. The last checkpoint was on local main at 1b9aa8f0,
 ahead of origin/main 62de2409. Check sync before integration.
 
 **First priority on resume.** Read tmp/dec26-tapstress:NOTES.md (0867a5ee).
+Keep the other three failures on tmp/dec27-strokecheck for isolated diagnosis.
 Do not integrate 88e2e4f9. It fixes one cause, but the new lower grey layer
 sometimes disappears for one picture. See ~/PaintWork/dec26-tapstress/report-images/
 current-lower-grey-lost.png and current-lower-recovered.png. Trace the displayed

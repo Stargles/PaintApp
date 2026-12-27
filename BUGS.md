@@ -128,6 +128,9 @@ timed out obtaining a screenshot at 1188.544 s. testAStrokeUndoneAndRedoneShowsT
 missed its frame-1 bake premise and took 1913.160 s. The host reported
 prolonged memory pressure with only one simulator and xcodebuild. It is
 unknown whether those failures involve the app, host or test infrastructure.
+The erase run reached Cut at 114.8 s and then waited until 1188.27 s.
+The second waited from 12.81 to 950.46 s for Create and from 955.03 to
+1910.98 s for a canvas lookup. Preserve separate timing evidence in each run.
 Retain the logs. Inspect each in isolation and compare on the original
 code as needed before changing any behavior or threshold.
 
