@@ -149,7 +149,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   before blaming either the app or the machine. Avoid a larger timeout.
   The erase run stopped while asking for a screenshot after reaching Cut.
   The second stalled first at Create, then reading the canvas accessibility
-  state. Run each once in a healthy short group before drawing conclusions.
+  state. Dec 27, both passed on the unchanged app in one short
+  group. Cut and Erase showed the right ink, all four Undo / Redo
+  transitions had the correct first picture, no wrong samples. First
+  Undo had not settled in 40 s although the right picture was already
+  visible. Subsequent Redo settled. No product or timeout changes.
+  Keep the original logs. Recheck both in the combined suite.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native
@@ -1135,6 +1140,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   final UI passed 8/9 on the sparse brush. The toast confirmed Redo
   but 0/7 landmarks showed, then 7/7 after 14.8197 s under injected
   delays. See 7745aaa2:NOTES.md for the actual three pictures.
+  Contrast this with StrokeUndoScene's four immediate pictures on
+  5776d9d3. Check the two recorded paths and where the difference
+  begins (gesture, held image, layer, bake, active target, timing).
+  Identify whether the delayed guard describes work the current
+  release actually promises to show. If needed prepare the smallest
+  unchanged comparison. Keep both obligations visible until proved,
+  no special timing path for tests or speculative app changes.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has

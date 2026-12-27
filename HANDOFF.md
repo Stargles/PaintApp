@@ -16,8 +16,10 @@ extra prompts. Only the project records changed on main since sync.
 
 **Active work.** From 18:20 UTC, tmp/dec27-strokecheck d6de04da has
 the only native lane. See ~/PaintWork/dec27-strokecheck/REPORT.md.
-Isolate six quick hairline strokes and the two stalled StrokeUndoScene
-checks on unchanged code. Keep bursts short, one simulator at a time.
+Both stalled StrokeUndoScene controls passed on unchanged code. All
+three InkContinuity cases passed but displayed size 37–38 for a 20.9
+request. Verify the visible size and opacity, retain the picture and
+timing checks. One simulator, monitor pressure.
 
 **In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064

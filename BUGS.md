@@ -201,8 +201,11 @@ unknown whether those failures involve the app, host or test infrastructure.
 The erase run reached Cut at 114.8 s and then waited until 1188.27 s.
 The second waited from 12.81 to 950.46 s for Create and from 955.03 to
 1910.98 s for a canvas lookup. Preserve separate timing evidence in each run.
-Retain the logs. Inspect each in isolation and compare on the original
-code as needed before changing any behavior or threshold.
+Both passed on the same app in the Dec 27 isolation. All four Undo and
+Redo transitions were right at first sample, zero wrong. One Undo did
+not finish background work within 40 s but showed the correct picture.
+No thresholds or app changes. Preserve the old logs and verify the
+combined suite. The cause of the original stalls is unconfirmed.
 
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 
