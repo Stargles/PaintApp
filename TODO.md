@@ -112,9 +112,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   after the failure. See ~/PaintWork/dec26-tapstress/handoff/trace-*.png.
   8ed3456b prepares the next layer before it is visible. The first 40
   controls passed, all 141 gate pictures correct with three dirty taps,
-  50% grey, lower stroke, Undo and a final tap after the bake. Require
-  a red without the change and wider coverage before integration. Keep
-  the persistent report open.
+  50% grey, lower stroke, Undo and a final tap after the bake. Turning
+  off the incoming layer preparation lost the grey on 5/141 pictures
+  and failed the logic check. Restored, then limited the work to an
+  actual held switch in 92839797. Complete wider coverage before
+  integration. Keep the persistent report open.
   **Covering run, Dec 26.** On 5776d9d3 the test counted 0/6 translucent
   strokes at lift. All six are actually present in the final picture.
   Strokes were 2 physical pixels wide under the 200 grey threshold,

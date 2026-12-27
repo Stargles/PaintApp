@@ -176,7 +176,9 @@ See ~/PaintWork/dec26-tapstress/handoff/trace-*.png. The live cut must
 take ownership only when all replacement pieces can be displayed.
 8ed3456b kept the new layer masked while preparing its first window.
 39 logic checks and the install gesture passed, 141/141 samples right.
-Mutation, wider coverage and release verification remain.
+Without preparing the middle, 5/141 samples lost grey again (128 → 255)
+and the logic check failed. Restored and narrowed preparation to the
+held switch in 92839797. Wider coverage and release verification remain.
 
 ## Timeline covers the 3D ring — Dec 26
 
