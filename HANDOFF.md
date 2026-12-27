@@ -29,7 +29,9 @@ test passed at 0381a229 including byte-exact replay. Backing grew to
 more than a full picture, actual pen-up under pressure still untested.
 Check 91ffef7f after 334/335 and a static image-filter failure. Verify
 previous refusal, UI and targeted mutations. Real pressure investigation
-continues separately from 9d3e28ea on tmp/dec26-liveboard.
+continues on tmp/dec26-liveboard at 22968b80. Check whether fd138c86
+(eviction with a held preview) reached scratch. Pen-up under actual
+pressure remains unverified.
 
 **Next.** Layer-switch fixes are together on tmp/dec26-combined
 c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,
@@ -40,6 +42,8 @@ for the six hairline strokes and two stalled StrokeUndoScene tests.
 Run small groups, monitor pressure and release each simulator explicitly.
 
 Then two plain 3D controls on the combined app, Hide costs and combined
+checks. Both 3D fault patches apply to d65f7aef and all nine Hide files
+are unchanged between 173083fe and c6d01f09. Proceed with native
 testing. Main has the earlier save, layer and zoom corrections. The
 later batch remains separate.
 

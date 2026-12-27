@@ -1217,7 +1217,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   how much of a dense stroke can remain in memory when
   residency spills cold cells on an ordinary small drawing. Include the
   current on-screen preview and pressure through pen-up, later edit and
-  Undo, confirm all points persist on the real path. Count disk reads
+  Undo, confirm all points persist on the real path. fd138c86 adds
+  a 768² isolated eviction/revisit control. Compare disk writes with
+  actual bytes released while a published picture is held. See
+  22968b80:NOTES.md. This stops before real pen-up. The shared editor
+  has no public way to force that refusal yet. Count disk reads
   and writes per revisit. Prove the actual failure before product work.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
