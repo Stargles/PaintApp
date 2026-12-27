@@ -1197,17 +1197,18 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   768² picture is 2,359,296 bytes. A densely covered drawing still
   scales with area. Never run a full 16K dense probe. The initial
   serialization assertion found 512 becoming 511.99999999999994 but
-  no fitted picture change. Check a full native rendered replay too
-  and require that every pixel survives. No file-format change.
-  Before increasing the limit, use a safe small drawing to start with
-  a diagonal and then cross and revisit the cells repeatedly with the
-  same stroke. Compare the live picture, lift, opacity and overlap with
-  an independent ordinary drawing. Count new allocations per revisit
-  and changed pictures, source / display bytes and cancellation, include
-  paper. Check actual pressure refusal, the last good drawing and the
-  model stroke. Reuse existing tests, guard every large request, no dense
-  16K probe or new product code without the measured failure. Other tools
-  and the actual device are still open.
+  no fitted picture change. 0381a229 requires the position within
+  one floating-point step and every rendered byte unchanged. Passed,
+  including the refused suffix replay, 36 cells covered. No file change.
+  Plain allocations across diagonal, crossing and two revisits were
+  73/289/57/62, paper 97/351/114/124. Display replacements per phase
+  15/62/62/66 full detail, 9/42/40/43 level one. Keep that baseline.
+  Next, check how much of a dense stroke can remain in memory when
+  residency spills cold cells on an ordinary small drawing. Include the
+  current on-screen preview and pressure through pen-up, later edit and
+  Undo, confirm all points persist on the real path. Count disk reads
+  and writes per revisit. Prove the actual failure before product work.
+  No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.

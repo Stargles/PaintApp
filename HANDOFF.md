@@ -22,7 +22,9 @@ diagonal and Undo drew correctly. Redo omitted all seven samples until
 the whole picture returned with the same artificial delays on 48cab21a
 and b27ed673. Immediate guard red. Number pad covered Create on iPhone
 SE 3 in both orientations. See BUGS, tmp/dec27-picker. Dense brush
-test now on scratch at e772a366. Verify refusal and targeted mutations.
+test passed at 0381a229 including byte-exact replay. Backing grew to
+more than a full picture, actual pen-up under pressure still untested.
+Check 34a0b59f coverage, previous refusal and targeted mutations.
 
 **Next.** Layer-switch fixes are together on tmp/dec26-combined
 c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,
@@ -50,7 +52,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Grid and effect sizes, tmp/dec26-grid | TODO 196. 6e7198a1 held pitch 64 and blur 32, including reopen. 179/179, seven deliberate failures, four grid cells per PNG. Kevin's broader distance choice still pending. Independent Guide at 66f1a304 for combined verification. See ~/PaintWork/dec26-guide/REPORT.md for both options. |
 | 16K frame cache, tmp/dec26-v6 | 201/201 plus LiveZoom 2/2. The 16,383² house read 16, 24, 24, 16, 4 tiles at fit, roof, pan, door and resize. One bake until edit. Wrong level caught. On 057056a7 both 80 MiB house tests and cache recovery passed. Four revisions, one retained through refusal, rebuild after eviction. See 8005f53e:NOTES.md for mutations. No public cap change. |
 | 16K editor opening, tmp/dec26-liveboard | ad66815c. b2781e18 corrected tile edges, 48cab21a released temporary pictures in production. 16K house edit passed at 80 MiB. 225 distinct passes, two optional skips. UI predated the last fix. No public change. |
-| Long diagonal, tmp/dec26-scratch | 057056a7 3/3 small guards and 1/1 at 16,383². Source peak 23,048,192 bytes, held 22,906,880, cancellation and retirement zero. All three windows exact. Fit display adds 5,857,632. Next TODO 32 dense brush on a small board, then further tool and minimum hardware checks before public activation. |
+| Long diagonal, tmp/dec26-scratch | 057056a7 3/3 small guards and 1/1 at 16,383². Source peak 23,048,192 bytes, cancellation and retirement zero, all three windows exact. Fit display adds 5,857,632. On 768² dense crossings 0381a229 exact replay, backing 2,383,872 versus 2,359,296 whole. Next verify eviction, the real edit under pressure, other tools and minimum hardware. |
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
