@@ -117,8 +117,8 @@ pairing and visibility separately. Do not force the long turn from two drawings.
 
 e1760b9b failed while accessing UIImage.cgImage in CanvasFilter.swift.
 No tests ran. See ~/PaintWork/dec26-scratch/build.log and 04f4e2d4.
-Keep image conversion at the existing UIKit boundary, verify the
-build and run the small controls before the 16,383² probe.
+83e91afe moved the conversion to Patches. Rebuild to verify, then
+run the three small controls before the 16,383² probe.
 
 ## Stroke and Undo tests stalled during a single simulator run — Dec 26
 
@@ -609,8 +609,9 @@ failed on 5776d9d3 with ink:0,0 and 0/6 strokes seen at lift. The iPad-paced
 control passed. Inspection found all six marks visible in the final
 picture. The darker core measured 2 physical pixels below grey 200,
 versus 10 in the passing iPad-paced run. The size thumb landed lower,
-opacity similar. A one-point mark may be missed by a 3×3 average. The
-exact setting and every lift still need verification. Keep the original
+opacity similar. Video confirms Size 9 and Opacity 47% on the failed
+run. A one-point mark may be missed by a 3×3 average. Compare to the
+intended setting and verify each lift. Keep the original
 visibility assertion. See ~/PaintWork/dec26-tapstress/report-images/
 ink-failed.png and ink-ipad-paced.png and final.xcresult.
 

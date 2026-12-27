@@ -1,26 +1,29 @@
 # Handoff
 
-## Resume here — Dec 26
+## Resume here — Dec 27 checkpoint
 
-Kevin resumed the full Dec 23 queue and asked for a safe iPad install when ready. Occasional
-status tables, one native lane. Use the available budget effectively. Checkpoint and stop at
-the special reset Kevin reports for Dec 26 around 7 pm Eastern, separate from the weekly meter.
-Kevin reaffirmed cleanup after each job and one build or test at a time. Starting free space
-78 GiB. See TODO for the cleanup scope.
+Kevin requested a stop at the announced reset. The session last had a live
+reading of 98% used at 21:46 UTC Dec 26. On resumption at 09:21 UTC Dec 27,
+the reset had passed. Two outstanding worker handoffs landed around 19:48
+Eastern. No run pending, simulators and task build data cleaned, 84 GiB free
+versus 78 GiB initially. This session is stopped. On a subsequent explicit
+resume use one build or test at a time, report the whole queue in occasional
+tables and keep the iPad unchanged until the release requirements pass.
 
-**Current checkpoint, 21:44 UTC.** The 237-test group on tmp/dec26-tapstress
-finished. 232 passed, four failed and one optional test skipped. See NOTES.md
-and ~/PaintWork/dec26-tapstress/final.log and final.xcresult. Tests 5776d9d3,
-production fix 88e2e4f9. Do not integrate. The lower grey bar disappears on
-selection for one picture with a fresh upper stroke. Also isolate six missing
-translucent strokes at lift (all six visible later, 2 px vs 10, verify setup)
-and two StrokeUndoScene tests stalled during prolonged
-memory pressure. That simulator was deleted. Pressure returned to normal.
-At 97% used, no new long run. Only the first three short engine checks on
-tmp/dec26-scratch and the guarded scale probe if those pass. Check NOTES for
-the outcome. After reset, prioritize the layer switch and guarded 16K work,
-then the two plain 3D checks and Hide costs. Allow a continuous window for the
-full batch below.
+**First priority on resume.** Read tmp/dec26-tapstress:NOTES.md (0867a5ee).
+Do not integrate 88e2e4f9. It fixes one cause, but the new lower grey layer
+sometimes disappears for one picture. See ~/PaintWork/dec26-tapstress/report-images/
+current-lower-grey-lost.png and current-lower-recovered.png. Trace the displayed
+replacement as a whole. On 5776d9d3 all 182 logic tests passed. Of 55 UI tests
+50 passed, four failed and one optional check skipped. Isolate the lower-layer
+tap, the six thin strokes (Size 9, Opacity 47%) and the two stalled StrokeUndoScene
+cases. Pressure rose on one simulator and cleared after it was removed.
+
+**Next independent work.** Rebuild tmp/dec26-scratch at 83e91afe. Follow NOTES
+for the three small controls before the guarded 16,383² probe. Then check the
+two plain 3D guards and Hide costs. Reserve a continuous window for the batch
+below. Main has the earlier save, layer and zoom corrections. The later batch
+remains separate.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
@@ -36,7 +39,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Grid and effect sizes, tmp/dec26-grid | TODO 196. 6e7198a1 held pitch 64 and blur 32, including reopen. 179/179, seven deliberate failures, four grid cells per PNG. Kevin's broader distance choice still pending. Independent Guide at 66f1a304 for combined verification. See ~/PaintWork/dec26-guide/REPORT.md for both options. |
 | 16K frame cache, tmp/dec26-v6 | On 86c27257. 201/201 plus LiveZoom 2/2. The 16,383² house read 16, 24, 24, 16, 4 tiles for fit, roof, pan, door and resize. One bake until edit. Wrong level caught. See ~/PaintWork/dec26-v6/REPORT.md and NOTES for the remaining faults, disk reuse and gesture verification. No public cap change. |
 | 16K editor opening, tmp/dec26-liveboard | ad66815c. b2781e18 corrected tile edges, 48cab21a released temporary pictures in production. 16K house edit passed at 80 MiB. 225 distinct passes, two optional skips. UI predated the last fix. No public change. |
-| Long diagonal, tmp/dec26-scratch | First Debug build failed on e1760b9b at CanvasFilter accessing UIImage. 04f4e2d4 notes. After a build fix, require three 2048² checks before 520acbf4's guarded 16,383² diagonal. Check pressure, 80 MiB house and a783ab0b's two real viewports. See ~/PaintWork/dec26-smallview/REPORT.md. |
+| Long diagonal, tmp/dec26-scratch | First Debug build failed at e1760b9b. 83e91afe routes all three image reads through Patches. Build unverified. Three 2048² controls must pass before 520acbf4's 16,383² diagonal. Check pressure, 80 MiB house and a783ab0b's two viewports. See ~/PaintWork/dec26-smallview/REPORT.md. |
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |

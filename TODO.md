@@ -118,7 +118,8 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   strokes at lift. All six are actually present in the final picture.
   Strokes were 2 physical pixels wide under the 200 grey threshold,
   compared to 10 in the passing iPad-paced test. Size thumb lower,
-  opacity similar. See ~/PaintWork/dec26-tapstress/report-images/.
+  opacity similar. The failed run's video shows Size 9 and Opacity 47%.
+  See ~/PaintWork/dec26-tapstress/report-images/ink-failed-brush-settings.png.
   Trace the slider target and selected brush size on both tests and
   verify the gesture independently before any setup change. Keep the
   pixel demands and check every lift. Passing a retry proves too little.
@@ -135,7 +136,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   groups small until throughput recovers. The run ended at 232 passed,
   one optional skip and four failures out of the planned 237. The
   simulator was deleted, pressure returned to normal and no additional
-  layer run was started. Confirm actual pictures and IDs on resumption.
+  layer run was started. All 237 IDs matched. See 0867a5ee:NOTES.md.
+  **Dec 27 checkpoint.** The reset passed during a session gap. Remaining
+  worker commits landed near 7:48 pm Eastern. Stop after recording results.
+  The next session starts only on a new request. No iPad installation.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -1037,10 +1041,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   a 40 MiB aggregate and 1 MiB per source request. Three small reference
   windows cover the ends and the middle. Follow e1760b9b:NOTES.md in
   order. The first Debug build stopped before any tests. The sparse
-  path in CanvasFilter.swift reads UIImage.cgImage across the UIKit
-  boundary. Keep that conversion with the existing image holder and use
-  the native bitmap in CanvasFilter. Rebuild before running the first
-  three checks. See 04f4e2d4. The public limit stays unchanged.
+  path in CanvasFilter.swift tried to read UIImage.cgImage across the
+  UIKit boundary. 83e91afe routes all three reads through Patches.
+  Rebuild first. No brush measurements on this revision yet. Keep
+  the public limit unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
