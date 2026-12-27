@@ -44,11 +44,11 @@ on tmp/dec27-brushorigin, four of four green. Native slot still here
 for deliberate reversals. See ~/PaintWork/dec27-evictui/README.md for
 the matching drag before integration. Reuse this build for Redo and 3D
 if possible (TODO 20). Preserve the actual tested SHA for each check.
-Then tmp/dec26-liveboard fe9f5faf has the direct and dense brush
-tests, the real preview consumers and f46c9ebb's PNG test. Same
-export code on both branches. Use one build and keep the pending
-PNG result separate. Read ~/PaintWork/dec26-v6/PNG_PATH.md after
-that test.
+Then tmp/dec26-liveboard 426bace6 has the direct and dense brush
+tests, the real preview consumers, cold two-version read and f46c9ebb's
+PNG test. Follow 426bace6:NOTES.md, two old, five corrected and one
+export separately. Same export code on both branches. Read
+~/PaintWork/dec26-v6/PNG_PATH.md after that test.
 
 **16K checkpoint.** tmp/dec26-scratch a226cbe7 adds a new unrun
 preview retention control at 37db78b3, identical test on the spill

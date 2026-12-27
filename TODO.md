@@ -1403,7 +1403,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   every test file, so do the lift experiment first in that tree.
   For the earlier run on tmp/dec26-liveboard fe9f5faf port just the
   extra test beside the local origin case. The two insertions share
-  a line. Preserve both tests. Keep the scratch tree unchanged.
+  a line. c4313083 adds all 68 lines exactly beside the existing
+  case. Scratch unchanged. See 426bace6:NOTES.md for the guarded
+  2 original, 5 corrected and 1 separate PNG checks.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
@@ -1446,7 +1448,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Local bounds change a7b39a8d is isolated from the 16K experiment.
   Four of four Debug cases passed on this change. Both presets,
   second reload, raster lift, vector replay, Undo, held and unheld
-  previews and both repair comparisons passed. Check faults separately.
+  previews and both repair comparisons passed. Seven separate faults
+  caught. The two bounds failures were independent. A missed disk
+  update broke reload two. Suppressing eviction, removing opacity
+  and skipping raster and vector Undo hit their own checks.
   Add a visible control on the real editor path, first the raster
   layer where the preview is also landed. Confirm a real eviction
   inside a drag and further motion in the same window, a successful
