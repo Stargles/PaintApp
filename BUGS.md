@@ -174,6 +174,9 @@ replaced the displayed group while its new active host had no front.
 First fault sampled at 820081860.834, first new active front at .841.
 See ~/PaintWork/dec26-tapstress/handoff/trace-*.png. The live cut must
 take ownership only when all replacement pieces can be displayed.
+8ed3456b kept the new layer masked while preparing its first window.
+39 logic checks and the install gesture passed, 141/141 samples right.
+Mutation, wider coverage and release verification remain.
 
 ## Timeline covers the 3D ring — Dec 26
 

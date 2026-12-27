@@ -10,22 +10,19 @@ stalls, status tables for the whole queue. No iPad install before the
 release checks pass. The last checkpoint was on local main at 1b9aa8f0,
 ahead of origin/main 62de2409. Check sync before integration.
 
-**First priority on resume.** Read tmp/dec26-tapstress:NOTES.md (0867a5ee).
-Keep the other three failures on tmp/dec27-strokecheck for isolated diagnosis.
-d6de04da has a test-only readout probe. See ~/PaintWork/dec27-strokecheck/REPORT.md.
-Do not integrate 88e2e4f9. It fixes one cause, but the new lower grey layer
-sometimes disappears for one picture. See ~/PaintWork/dec26-tapstress/report-images/
-current-lower-grey-lost.png and current-lower-recovered.png. Trace the displayed
-replacement as a whole. On 5776d9d3 all 182 logic tests passed. Of 55 UI tests
-50 passed, four failed and one optional check skipped. Isolate the lower-layer
-tap, the six thin strokes (Size 9, Opacity 47%) and the two stalled StrokeUndoScene
-cases. Pressure rose on one simulator and cleared after it was removed.
+**Active work.** On tmp/dec26-tapstress, 88e2e4f9 corrected the old bake
+fallback. 8ed3456b now keeps the complete old image while preparing the
+new middle layer and both sides of it. First focus passed. Read the latest
+NOTES, prove the mutation and complete coverage before any integration.
+Three other failures in the previous 237 tests are separate. Use
+tmp/dec27-strokecheck d6de04da and ~/PaintWork/dec27-strokecheck/REPORT.md
+for the six hairline strokes and two stalled StrokeUndoScene tests.
+Run small groups, monitor pressure and release each simulator explicitly.
 
-**Next independent work.** tmp/dec26-scratch at 83e91afe builds. Follow NOTES
-for the three small controls before the guarded 16,383² probe. Then check the
-two plain 3D guards and Hide costs. Reserve a continuous window for the batch
-below. Main has the earlier save, layer and zoom corrections. The later batch
-remains separate.
+**Next independent work.** tmp/dec26-scratch d999f3b1. Require all three
+small controls before the guarded 16,383² probe. Then two plain 3D guards,
+Hide costs and combined testing. Main has the earlier save, layer and zoom
+corrections. The later batch remains separate.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
@@ -45,7 +42,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
-| Layer selection, 1e3aca14 | **Do not integrate yet.** 88e2e4f9 held the upper blue. The restored gate lost the lower grey for 1/138 pictures. Dec 27 trace 4/150. The new layer had no front when the surrounding images switched. See ~/PaintWork/dec26-tapstress/handoff/trace-*.png and BUGS. |
+| Layer selection, 1e3aca14 | The old full image lost upper blue. 88e2e4f9 corrected it. Delayed trace reproduced 4/150 pictures missing the lower grey. 8ed3456b passed 40/40 with 141 correct samples. Mutation and wider coverage pending. See ~/PaintWork/dec26-tapstress/handoff/ and BUGS. |
 | Sharp zoom, tmp/dec19-sharpzoom | Unmerged. 6ea95299. Release pair restored rapid-pan coverage. 587796e8 corrected rotated paper. 65/66 scoped, two ink samples red. Strips, direct provider and repeating tile failed. See BUGS, ~/PaintWork/dec26-samplephase, dec26-originproof and dec26-zoom/release-comparison.md. First step softer, tmp/dec26-stepintent 67b0c096. |
 | Live zoom after drawing, 5f307b02 | Both builds lost distant ink and paper for three pictures. Restored both in the first picture and removed a one-pixel seam. Final Debug 126/126. The new Playcheck fails without coverage. Keep ~/PaintWork/dec26-livezoom/REPORT.md and the five images. Verify moving sharpness and recheck the live path with sharp zoom. |
 | Hide's bake, tmp/dec26-hide | 173083fe ported the independent changes after 5941619a from tmp/dec23-hidebake onto ea4e3752. Original 269 walks came back, 24/24 IDs, five faults caught there. Repeat the proofs on the combined version in Debug and Release. |
