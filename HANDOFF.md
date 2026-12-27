@@ -24,7 +24,9 @@ and b27ed673. Immediate guard red. Number pad covered Create on iPhone
 SE 3 in both orientations. See BUGS, tmp/dec27-picker. Dense brush
 test passed at 0381a229 including byte-exact replay. Backing grew to
 more than a full picture, actual pen-up under pressure still untested.
-Check 34a0b59f coverage, previous refusal and targeted mutations.
+Check 91ffef7f after 334/335 and a static image-filter failure. Verify
+previous refusal, UI and targeted mutations. Real pressure investigation
+continues separately from 9d3e28ea on tmp/dec26-liveboard.
 
 **Next.** Layer-switch fixes are together on tmp/dec26-combined
 c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,

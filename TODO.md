@@ -1203,13 +1203,20 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Plain allocations across diagonal, crossing and two revisits were
   73/289/57/62, paper 97/351/114/124. Display replacements per phase
   15/62/62/66 full detail, 9/42/40/43 level one. Keep that baseline.
-  Next, check how much of a dense stroke can remain in memory when
+  On tmp/dec26-liveboard 9d3e28ea (=fb19f750 code and tests) check
+  how much of a dense stroke can remain in memory when
   residency spills cold cells on an ordinary small drawing. Include the
   current on-screen preview and pressure through pen-up, later edit and
   Undo, confirm all points persist on the real path. Count disk reads
   and writes per revisit. Prove the actual failure before product work.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
+  **Filter coverage.** On fb19f750 the broader 335 checks passed 334
+  and failed the static artwork filter list. The layer container and
+  LiveBandView location had changed already and the new brush path
+  introduced a duplicate image view. 91ffef7f shares creation and
+  updates the list. Prove the filter still catches a missing setting,
+  rerun the same group, and confirm the actual drawing after changes.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
