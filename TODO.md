@@ -272,7 +272,7 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   On 683aad05 all 33 focused cases passed, including the 16 original reds.
   af3562f5 has the same code in tmp/dec26-combined. Combined checks pending.
   tmp/dec26-plain3d (5f204289) has a test-only follow-up at dcc22837.
-  Test on the c6d01f09 layer handoff so it covers the actual candidate.
+  d65f7aef moves those two tests to the actual c6d01f09 layer handoff.
   Stage the actual derived picture draw and sample during Done and grade
   removal. Test both guards independently. The latter may be redundant
   if the picture always gets replaced before the layer becomes visible.
