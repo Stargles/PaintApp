@@ -1330,13 +1330,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   full. Sampled runner footprint 45,254,984 → 80,038,216 bytes,
   growth 34,783,232 across 460 samples. See wide/wide1153.log
   and pixels1153.txt. All overlay files restored, build and simulator
-  deleted. 2,049 rows deferred for time. Run this second height on
-  the same sources next to check scaling. Do not claim height or
-  hardware scaling, gesture coverage or a 16K square from this.
-  The second run should use just the 16,383×2,049 selector in
-  wide/NOTES.md, restoring the exact 227d5dac checkout at exit.
-  Preserve the first run, compare the two in identical units and
-  check all straight pixel bytes independently after measurement.
+  deleted. Second height measured at 22:07 UTC on the same source.
+  16,383×2,049, Debug 1/1, all 33,568,767 pixels exact. One file
+  open, 160 tiles and 2,049 rows in five bands, all read once in
+  order. No full read, refusal or borrowing. The only grant was
+  33,887,726 bytes, up 1,408 for a 77.7% increase in height. Zero
+  outstanding. Sampled runner footprint 45,238,600 → 80,202,056,
+  growth 34,963,456. These are two independent simulator runs on
+  prepared tiles. No cold drawing, full square or device claim.
+  Both restores exact. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and

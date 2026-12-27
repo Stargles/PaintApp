@@ -5,7 +5,7 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 22:00 UTC the weekly meter still showed 88% used. No reset
+reset. At 22:08 UTC the weekly meter showed 89% used. No reset
 yet. Continue useful work and stop when it drops. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -13,20 +13,19 @@ since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
 **Checkpoint.** Existing release renewed on the iPad at 21:52:27 UTC.
-Development code still gated. The lane moved to the 16,383×2,049
-PNG comparison on 227d5dac. See wide/NOTES.md for the exact patch,
-restoration and independent verifier. Then busy-scene Redo and
-the two UI3 traces share the 11c76d81 checkout. No native overlap.
-Earlier wide PNG passed 16,383×1,153, all 18,889,599
-pixels exact, 96 reads in order, one grant returned. See
-~/PaintWork/dec26-liveboard/wide/NOTES.md before running the second
-height (2,049). No height scaling or hardware claim. Earlier evidence
+Development code still gated. The lane moved to busy-scene Redo
+and the two UI3 traces on 11c76d81 at 22:08. No native overlap.
+Wide PNG both heights passed on 227d5dac. 16,383×1,153 and
+16,383×2,049 exact RGBA, 96 and 160 tiles read once. The reservation
+grew by 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.
+No full-square or hardware claim. Actual overlays, simulators and
+build files removed. Earlier evidence in
 227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
 22dfcf26 failed six assertions. Exact ink still pins all source
 pixels, no disk copy after scratch drops. Confirm actual pen-up via
 ~/PaintWork/dec27-liftcontrol/NOTES.md with --liveboard-22dfcf26.
-UI3 in ~/PaintWork/dec27-focus/role and gallery opening on a smaller
-screen in ~/PaintWork/dec26-smallview/reopen are source checks only.
+See ~/PaintWork/dec27-focus/role for UI3 and the separate pending
+gallery opening checks in ~/PaintWork/dec26-smallview/reopen.
 Keep the 5000 public limit.
 
 **Next work.** Use TODO 32 for PNG results, brush pressure and the
@@ -67,7 +66,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Grid and effect sizes, tmp/dec26-grid | TODO 196. 6e7198a1 held pitch 64 and blur 32, including reopen. 179/179, seven deliberate failures, four grid cells per PNG. Kevin's broader distance choice still pending. Independent Guide at 66f1a304 for combined verification. See ~/PaintWork/dec26-guide/REPORT.md for both options. |
 | 16K frame cache, tmp/dec26-v6 | 201/201 plus LiveZoom 2/2. The 16,383² house read 16, 24, 24, 16, 4 tiles at fit, roof, pan, door and resize. One bake until edit. Wrong level caught. On 057056a7 both 80 MiB house tests and cache recovery passed. Four revisions, one retained through refusal, rebuild after eviction. See 8005f53e:NOTES.md. PNG work moved to tmp/dec26-liveboard. |
 | 16K editor opening, tmp/dec26-liveboard | ad66815c. b2781e18 corrected tile edges, 48cab21a released temporary pictures in production. 16K house edit passed at 80 MiB. 225 distinct passes, two optional skips. UI predated the last fix. No public change. |
-| Full-size PNG, tmp/dec26-liveboard | c0873408 failed at 1539×1537 under 4 MiB. e927dbb1 passed the pixel check, 16 reads. Hidden temp file and progress back to zero on recovery were real. 227e615a fixed both. 124/124 including a cold export, five grouped fault checks caught, 57/57 restored. 16,383×1,153 sampled growth 34,783,232 bytes. No 16K square attempt. |
+| Full-size PNG, tmp/dec26-liveboard | c0873408 failed at 1539×1537 under 4 MiB. e927dbb1 passed the pixel check, 16 reads. Hidden temp file and progress back to zero on recovery were real. 227e615a fixed both. 124/124 including a cold export, five grouped fault checks caught, 57/57 restored. Sampled growth 34,783,232 and 34,963,456 bytes for the two wider pictures. No full-square attempt. |
 | Brush at current sizes | Old local offset failed both paths. a7b39a8d passed 4/4 twice, seven mutations caught. A raster drag after eviction left 898 dark pixels before, 4,179 after, matching ordinary. Undo blank. See 0f0a2e17:NOTES.md and ~/PaintWork/dec27-evictui. Combined at 9856645b. |
 | Experimental brush, tmp/dec26-scratch | 7745aaa2 passed 335/335, six faults caught, UI 8/9 including delayed Redo red. On c0873408 reverting 38afbdd7 caused 436,064 and 436,452 wrong channel bytes. Restored 9/9, including 16,383² diagonal (23,048,192 bytes, zero at cancel) and cold reread. 768² held preview pins 2,383,872 bytes, view alone zero. See ~/PaintWork/dec26-scratch/COLD.md and 334b93e3:NOTES.md. Real pen-up under refusal unproven. Use 5369afd8:NOTES.md for exact lift probe pins and cleanup. Hardware still open. |
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
