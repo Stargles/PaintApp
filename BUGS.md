@@ -64,8 +64,12 @@ The 2048² brush probe on tmp/dec26-liveboard shows a short mark retains
 74,736 bytes and a horizontal line 884,736. A long diagonal retains the entire
 16,777,216-byte board and peaks at 48,617,416. For a textured stroke the peak
 is 49,474,532. Cancellation releases the picture. All committed samples match.
-Bound the real brush scratch before any larger editor can be opened. Details
-and acceptance in TODO 32.
+On tmp/dec26-scratch 057056a7, the same plain 2048² stroke now peaks at
+2,863,104 bytes. Textured peaks at 5,584,896. A guarded 16,383² plain
+diagonal peaked at 23,048,192 source bytes, held 22,906,880 through lift,
+with zero held after retirement or cancel. All three local comparisons
+were exact. See TODO 32 for display charges and remaining checks. Verify
+dense strokes, the live editor and device before increasing the limit.
 
 ## A rotated sharp crop chooses a different neighboring texel twice — Dec 26
 

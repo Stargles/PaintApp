@@ -1129,8 +1129,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   plain, 5,443,584/5,584,896/2,721,792 paper. Display adds 5,857,632
   with 44 clip/content layers at full detail or 2,662,560 with 20 at
   level one. Source allocations rose 63→221 and 124→282. Measure that
-  trade-off. Proceed with the guarded scale probe, prior failure proof,
-  mutations and UI. The public limit stays unchanged.
+  trade-off. The 16,383² engine diagonal passed on 057056a7. Three
+  nonempty local references exact, source live/peak/held bytes
+  22,906,880/23,048,192/22,906,880, 0 after cancel or retirement.
+  Display adds 2,662,560 over a 512² window (20 clip/content layers)
+  or 5,857,632 at fit (44). All source admissions within 1 MiB per
+  request and 40 MiB total. These are separate brush and display
+  charges, not total process memory. No full-size drawing allocated.
+  Verify house, cache, original refusal, mutations and both displays.
+  Dense scribbles, other tools and the actual device are still open.
+  The public limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
