@@ -93,7 +93,14 @@ The real Export This Frame session on c0873408 refused one full
 1539×1537 BGRA buffer of 9,461,772 bytes under a 4 MiB allowance.
 A single tile fit. Export did not read any more tiles. See
 ~/PaintWork/dec26-liveboard/cold-png.log and TODO 32. The independent
-Mac encoder test was bounded and pixel-exact. Verify the real iOS path.
+Mac encoder test was bounded and pixel-exact. The iOS simulator on
+9e2b901c passed the 4 MiB case with one open and exactly 16 tile
+reads. See ~/PaintWork/dec26-liveboard/png1.log. Cancellation and
+damaged input exposed a separate problem. ImageIO left a hidden
+partial file beside the intended output, two assertions in one of
+seven tests. Isolate and clean the complete private encoder workspace
+without sweeping the parent directory. Recheck the visible output
+and errors on this experimental branch before integration.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 

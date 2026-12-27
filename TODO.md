@@ -1227,6 +1227,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   recovery behavior. No new product bug inferred from inspection.
   The estimated 16,383-wide maximum is 34,688,731 bytes before
   encoder costs. Do not treat the estimate as a measured peak.
+  On 9e2b901c the Debug simulator passed 6 of 7 cases. All pixels
+  matched at 1539×1537 under 4 MiB, 16 tiles read once, one open,
+  no whole-level request. Sampled footprint grew 3,227,648 bytes,
+  admitted 3,183,472 bytes. Cropping, one pinned revision and a
+  genuine 1 MiB refusal passed. Damage and cancellation left behind
+  a hidden ImageIO temporary file, two failures in one test. Give
+  each export its own private directory and remove it as a unit.
+  Never remove unrelated files. Repeat the original test, include
+  late damaged-tile recovery and verify the result remains atomic.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
