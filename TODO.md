@@ -1355,6 +1355,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   e7741816 adds the identical test to tmp/dec26-liveboard with the
   spill correction, preserving the original sparse source exactly.
   Check the dense revisit, then the retained picture, in one slot.
+  **Actual Pencil lift after a refusal, Dec 27.** On the test branch
+  tmp/dec26-scratch, find a bounded way to trigger and observe a
+  genuine allocation refusal partway through a real editor stroke.
+  Confirm the first part, end of the stroke, refresh, next edit and
+  two Undos. Keep evidence of a successful control. Do not create
+  pressure across the device, substitute a replay, change memory
+  policy or add a shipping switch. Prepare a test only if feasible.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
