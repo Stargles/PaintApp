@@ -368,17 +368,13 @@ build and the pre-scheduler base, pictures compared).
   ordinary IDs including 1,802 logic, 334 UI. Six Playcheck, one Hide,
   one device and 14 benches remain separate. Regenerate on integration.
   No branch or device build qualifies through the combined checks alone.
-  Keep the next combined run safe across the extra reset. A temporary
-  runner may stop cleanly between groups with a clear incomplete status
-  and exact remaining IDs. Only resume from reconciled successes on
-  identical code, configuration and groups, never silently count a skipped
-  or stale result. Keep a full ordinary single hold as the preferred path,
-  preserve the required verification and all official release checks.
-  The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
-  Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
-  of the candidate. BUGS.md records the remaining preview timing coverage gap.
-  On the next ship verify the installed-build comparison on both 5000² scenes (docs/DEVICE.md).
-  Report the 22 steps without a correct pre-scheduler pair. Never repeat the known out-of-memory iPad run.
+  Temporary combined runner now accepts STOP_AT_BOUNDARY in the
+  printed run directory. Stops only after full reconciliation and
+  attachments for the current group, exits 3 marked INCOMPLETE.
+  See ~/PaintWork/dec26-combined/REPORT.md. Offline c6d01f09 verified
+  2,143 selected IDs and exact remaining lists, six rejection cases.
+  No automatic cross-run reuse. Incomplete results can guide focused
+  investigation only. Require the full hold and official release checks.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
   3-4 agents working at once with little to no overload … I think that all the simulations and tests may need an overhaul …
   more than a thousand, each project makes hundreds of tests … serious bloatware in the simulators and tests, and all this
