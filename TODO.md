@@ -1377,6 +1377,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   two Undos. Keep evidence of a successful control. Do not create
   pressure across the device, substitute a replay, change memory
   policy or add a shipping switch. Prepare a test only if feasible.
+  See 32c1ec33:NOTES.md and ~/PaintWork/dec27-liftcontrol/lift.py.
+  The removable Debug simulator experiment verifies the actual refusal
+  on the moving sample, then checks seven marks through lift and a
+  refresh. It uses simulated touch on the shared Pencil path. Patch
+  context checked only, no run yet. Remove after use.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
