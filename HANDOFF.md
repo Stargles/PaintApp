@@ -23,7 +23,7 @@ phase but exceeded the 30 s HSV limit at 33.6 s under memory pressure.
 Preserve this red. See ~/PaintWork/dec27-strokecheck/REPORT.md and
 2dd05b0f. The exact test-only helper is on tmp/dec26-combined 12f43a4a,
 same app as c6d01f09. Plan rejected the unrecognised shared helper.
-See TODO for a narrow caller and delta check, no general exception.
+The exact helper and all callers are now covered. Static plan green.
 UI identifier and helper lints both passed on 12f43a4a. Empty-layer
 Redo companion tests are on tmp/dec27-redoscreen at 81f16e80. No
 native run yet.
@@ -84,7 +84,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. 787c6b1a gives four unrun tests of the actual sketches in both directions, then check a general correction that preserves intentional gaps. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d added scheduler and stale work probes. Unbuilt. See f5a0e913, BUGS and ~/PaintWork/dec26-f6/REPORT.md for the checks before three interleaved iPad pairs. |
-| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5 and layer switches fdf71ec1 / 1d36cf28 / c6d01f09. Static c6d01f09 plan has 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change and run dab hide a5 grid tap. No sharp/V6 here. |
+| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09 and test setup 12f43a4a. Static plan exact, 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change, run dab hide a5 grid tap. No sharp/V6 here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five

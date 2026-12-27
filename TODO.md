@@ -419,12 +419,13 @@ build and the pre-scheduler base, pictures compared).
   2,143 selected IDs and exact remaining lists, six rejection cases.
   No automatic cross-run reuse. Incomplete results can guide focused
   investigation only. Require the full hold and official release checks.
-  12f43a4a correctly fails the planning check on the unresolved
-  PaintUITestCase.swift helper. Prove the exact helper-only delta and
-  identify every direct and indirect caller. Require all affected
-  classes in the plan. Reject any other change to this shared base
-  or unaccounted use, no general allow-list. Keep the earlier negative
-  controls, opt-in checks and official tools intact.
+  12f43a4a first failed planning on PaintUITestCase.swift. The
+  verified delta now requires the exact helper content and every
+  direct and indirect caller. All 7 InkContinuity cases are in UI-05
+  and all 6 Playcheck cases separately scheduled. Same 2,136 ordinary
+  IDs, 2,143 scheduled, 2,158 total. All 12 negatives rejected. Both
+  UI lints passed. See ~/PaintWork/dec26-combined/REPORT.md. Recheck
+  any new delta. No general exception or official runner change.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
@@ -1309,6 +1310,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   change. Keep all pixels and accounting exact, test with/without a
   held preview, repeat evictions and protect the whole model stroke.
   No speculation about missing art on customer devices.
+  **Dense preview ownership, Dec 27.** 36 writes released zero
+  bytes with the probe holding a preview. Distinguish that intentional
+  retention from what the actual editor must pin at fit and after
+  panning. On tmp/dec26-scratch use the real preview consumer and
+  existing accounting where possible to identify the minimum required
+  source lifetime and how much can be freed without losing the last
+  good picture. Include zoom change, retirement after lift and cancel.
+  No product or memory policy change before a verified failure.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
