@@ -19,9 +19,10 @@ extra prompts. Only the project records changed on main since sync.
 controls, the guarded 16,383² diagonal, both 80 MiB house tests and
 repeated cache edits passed. iPad 9 LiveZoom 3/3 passed. The long
 diagonal and Undo drew correctly, the first Redo sample failed twice. On
-the smaller display the Create Canvas tap missed before the editor was
-reached. Check BUGS and branch NOTES. Verify Redo, the smaller display,
-original refusal and targeted faults.
+the smaller display the number pad covered Create Canvas in both
+orientations, even after a scroll in portrait. Check b27ed673:NOTES.md,
+Redo versus 48cab21a, prior refusal and mutations. New dense 768² test
+45fc233d prepared separately. Check branch tip before picking it.
 
 **Next.** Layer-switch fixes are together on tmp/dec26-combined
 c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,

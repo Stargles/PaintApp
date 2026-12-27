@@ -48,8 +48,9 @@ unmodified full drawing as the reference.
 
 The iPhone SE 3 test on 057056a7 stopped in the size picker. After
 entering 5000 in both fields, the Height keyboard covered Create Canvas.
-Portrait also failed. Tapping Presets left the number pad up. Inspect
-scrolling before drawing a conclusion about manual use. Screenshots
+Portrait also failed. Tapping Presets left the number pad up. A drag
+along the exposed scroll margin left Create covered in portrait too.
+See phone-dec27-1741 and b27ed673:NOTES.md. Screenshots
 and UI trees in ~/PaintWork/dec26-scratch/phone-dec27-1736-images/
 and phone-dec27-1739-images/. See also the separate Dec 8 iPad case.
 

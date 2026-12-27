@@ -1124,9 +1124,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has
   focus and Create sits behind the number pad. Tapping Presets did
-  not close the pad. Check a normal scroll. Compare Dec 8 iPad report
-  in BUGS.md without assuming the two behaviors are identical. Keep
-  the real viewport without altering app chrome to serve automation.
+  not close the pad. A normal drag along the exposed scroll margin
+  left Create hidden in portrait too. db4b9435 test-only experiment
+  reverted. Preserve the original landscape check (b27ed673). Compare
+  with Dec 8 iPad first-tap report in BUGS.md. On tmp/dec27-picker
+  establish an artist-accessible path to a custom 5000² drawing if
+  one exists. Compare picker and harness differences on scratch,
+  current main and the combined app. Preserve a focused failing case
+  for a genuinely unreachable button and the iPad behavior. No product
+  change before the behavior and evidence are clear.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a
@@ -1174,6 +1180,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   **Dense brush, Dec 27.** A diagonal only touches a narrow strip.
   Prepare on tmp/dec26-liveboard f0909521, identical app and tests to
   057056a7, reusing the existing worktree. Only move the new proof.
+  45fc233d adds the 768² test (plain and paper, revisit, refusal and
+  replay). Unbuilt. See 17f92670:NOTES.md. A replayed model stroke
+  does not establish the actual pen-up behavior under pressure.
   Before increasing the limit, use a safe small drawing to start with
   a diagonal and then cross and revisit the cells repeatedly with the
   same stroke. Compare the live picture, lift, opacity and overlap with
