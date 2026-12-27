@@ -164,6 +164,12 @@ Redo showed all seven points in the first sample. Deliberate
 delay lost all seven until the new base arrived. Undo retired
 the held picture on the empty revision. Redo did not restore
 that overlay. No ordinary timing claim. See ~/PaintWork/dec27-focus.
+Busy 5000² 1/1 on 11c76d81 with the 183afa02 test. All seven marks
+returned immediately and the other artwork remained exact at the
+checked locations. The held stroke retired on the Redo revision 4.
+The empty Undo did not retire it first. This is the third ordering,
+different from both earlier runs. See ~/PaintWork/dec27-focus/next/busy4.
+Timing excluded under memory pressure. Preserve the delayed red.
 
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
 

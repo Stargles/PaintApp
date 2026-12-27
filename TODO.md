@@ -701,6 +701,15 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    fix shipped in the Dec 7 build (`0a0752b4`, `a8acb3ec`, `ad22ed55`; PERFORMANCE §39.5). On the Dec 23 Hide bake
    branch the remaining excess walks have a separate cause and a candidate fix. Complete the branch's
    proof before moving to damaged-tile re-bakes, shared storage and the later wins.
+   Dec 27. On the exact 9856645b combined app verify the independent
+   Hide change 173083fe. See 9227656f:NOTES.md and ~/PaintWork/dec26-hide.
+   Check the selected IDs and relevant file identity before the next
+   native slot. Debug, five isolated faults and restoration, Release
+   and comparison must agree on every correct picture. Confirm the
+   original 269 walks and restored count below 200. Keep any failure
+   and the release requirements. This run does not replace the joint
+   checks or device timings. Use only one build or test and preserve
+   actual pressure and CPU idle readings.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
@@ -1476,6 +1485,23 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   3D UI3 control and fault probes. Share compilation only, use the
   real artist gestures and compare the pictures with the trace.
   Keep both test-only changes separate from the clean candidate.
+  First two busy attempts at 11c76d81 were cancelled by the
+  temporary runner on an isolated memory warning. The first stopped
+  during setup, the second after creating the fresh layer. Neither
+  reached a measured Redo. Do not count them as passes or failures.
+  The runner now records idle and pressure continuously, requires
+  normal pressure to start and stops for critical pressure or a
+  sustained warning. No change to gestures or app assertions.
+  Dec 27, busy4 on 11c76d81 using the isolated 183afa02 test file
+  passed 1/1. Undo cleared all seven marks and the first Redo picture
+  showed 7/7 plus the original red band, blue post and grey drawings.
+  The original held stroke survived Undo and Redo. Revision 2 was
+  held at 22.83, Undo at 23.62, Redo at 24.26. Revision 4 retired
+  it at 26.99. These are positions in the flight record in seconds.
+  Memory warning, CPU 22–26% idle, no latency conclusion. In the
+  failing injected case the empty revision 3 retired it first.
+  Test that ordering separately on real work, retaining the original
+  delayed and rapid paths. See ~/PaintWork/dec27-focus/next/busy4.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has

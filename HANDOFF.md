@@ -34,10 +34,12 @@ Keep the 5000 public limit.
 SE 3 keyboard covering Create (2aa59614, Kevin asked). Check the 3D
 effect-hide path on 11c76d81 before considering any removal. A blank
 host or a second update could hide the result. See ~/PaintWork/dec27-focus.
-Run the prepared busy-scene Redo from 183afa02 (ca1b5fe9:NOTES.md).
-Ordinary Redo 7/7 immediately. With two deliberate 8 s delays it lost
-all seven marks until revision 4. Do not claim ordinary latency from
-that failure. Keep the failing check. Prove Hide costs on 9856645b
+Busy-scene Redo from 183afa02 passed 1/1 on 11c76d81. Ordinary
+and busy both showed 7/7 immediately. In busy4 the held stroke
+survived until revision 4. With two deliberate 8 s delays it was
+discarded at the empty Undo, leaving 0/7 until revision 4. Keep the
+delayed failure. See ~/PaintWork/dec27-focus/next. No timing claim.
+Prove Hide costs on 9856645b
 before starting the combined lane. See the table below.
 
 **Readiness.** On 11c76d81 both 3D controls passed before and after
