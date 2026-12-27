@@ -1190,6 +1190,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   45fc233d adds the 768² test (plain and paper, revisit, refusal and
   replay). On scratch at e772a366. See 17f92670:NOTES.md. A replayed model stroke
   does not establish the actual pen-up behavior under pressure.
+  All four comparison phases exact on 768² using e772a366. Plain
+  source 2,383,872 bytes, peak 2,767,872. Textured source 4,767,744,
+  peak 5,151,744. Held 2,383,872 either way. Display 2,396,304 at full
+  detail. Cancellation and refusal release to zero. One contiguous
+  768² picture is 2,359,296 bytes. A densely covered drawing still
+  scales with area. Never run a full 16K dense probe. The initial
+  serialization assertion found 512 becoming 511.99999999999994 but
+  no fitted picture change. Check a full native rendered replay too
+  and require that every pixel survives. No file-format change.
   Before increasing the limit, use a safe small drawing to start with
   a diagonal and then cross and revisit the cells repeatedly with the
   same stroke. Compare the live picture, lift, opacity and overlap with

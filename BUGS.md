@@ -44,6 +44,16 @@ three horizontal comparisons exact. Verify vertical, corner and partial
 tile cases and that the stored frame uses the same coverage. Keep the
 unmodified full drawing as the reference.
 
+## A dense stroke can occupy an entire board’s worth of memory — Dec 27
+
+On e772a366 a crossing 768² stroke revisiting the cells held 2,383,872
+bytes of source even though a whole plain board takes 2,359,296 bytes.
+Paper doubles the live bytes, with another 2,396,304 for the full-scale
+display. The diagonal result does not bound arbitrary ink. Keep the
+public cap and use small pressure fixtures. Check whether the stored
+stroke, old view and working set survive eviction through the actual
+pen-up path before any product change. See TODO 32.
+
 ## Create Canvas unavailable to the small landscape test — Dec 27
 
 The iPhone SE 3 test on 057056a7 stopped in the size picker. After
