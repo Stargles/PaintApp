@@ -44,6 +44,15 @@ three horizontal comparisons exact. Verify vertical, corner and partial
 tile cases and that the stored frame uses the same coverage. Keep the
 unmodified full drawing as the reference.
 
+## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
+
+83e91afe. Debug guard 1/3 passed. Plain at levels 0/1/2 differs by
+4,532/814/179 channel bytes. Textured differs by 3,356/617/138. The
+separate lift comparison admitted 52 differing pixels (largest 4) in
+plain ink. The pressure test expected a refusal and got none. Diagnose
+both before any scale trial. See ~/PaintWork/dec26-scratch/guard-dec27-1619b.log
+and its xcresult. The memory improvement alone cannot qualify the change.
+
 ## Live vector preview spans the whole board on one diagonal — Dec 26
 
 The 2048² brush probe on tmp/dec26-liveboard shows a short mark retains

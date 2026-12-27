@@ -1058,8 +1058,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   order. The first Debug build stopped before any tests. The sparse
   path in CanvasFilter.swift tried to read UIImage.cgImage across the
   UIKit boundary. 83e91afe routes all three reads through Patches.
-  Fresh Debug build passed on Dec 27. Check the three controls and keep
-  the public limit unchanged.
+  Dec 27 Debug compiled. Guard 1/3. Plain diagonal source peak fell
+  from 48,617,416 to 3,080,192 bytes, paper from 49,474,532 to 6,094,848.
+  Held source fell to 3,014,656. Display still adds 11,715,264 bytes and
+  88 layers at native scale. See ~/PaintWork/dec26-scratch/guard-dec27-1619b.log.
+  **Do not run scale yet.** Native seam differences 4,532 channel bytes
+  on plain and 3,356 on paper. Reduced levels differ too. Pressure
+  refusal expected an error but no request was refused. Determine actual
+  allocation and admission sequence. Check full reach of each touching
+  dab and exact corner bytes without changing the brush or paper phase.
+  Keep the hard bounds and cancellation. Run the 16K probe only after
+  all three small checks pass. The public limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
