@@ -37,12 +37,12 @@ Keep the 5000 public limit.
 SE 3 keyboard covering Create (2aa59614, Kevin asked). Check the 3D
 effect-hide path on 11c76d81 before considering any removal. A blank
 host or a second update could hide the result. See ~/PaintWork/dec27-focus.
-Hidden HSV in busy4 still isolates the folder. Check the separate
-fixture with HSV removed. Redo from 183afa02 passed 1/1. Ordinary
-and busy both showed 7/7 immediately. In busy4 the held stroke
-survived until revision 4. With two deliberate 8 s delays it was
-discarded at the empty Undo, leaving 0/7 until revision 4. Keep the
-delayed failure. See ~/PaintWork/dec27-focus/next. No timing claim.
+Busy Redo passed 1/1 with the grade hidden (isolated group) and
+1/1 with it removed (ordinary host). Both showed 7/7 immediately.
+The first held until Redo revision 4, the second retired before
+Undo at revision 2. The deliberate 8 s delays retired at the empty
+Undo revision 3, 0/7 until revision 4. Keep this pending-work failure.
+See ~/PaintWork/dec27-focus/next. No latency claim.
 Next prove Hide costs on 9856645b with the preflighted
 ~/PaintWork/dec26-hide/run-combined.sh before the combined lane.
 See TODO 192 for static counts. No release credit from preflight.

@@ -1542,6 +1542,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   or place the fresh layer outside that isolated folder. Confirm
   the actual route and ordering. Keep the original active band,
   artwork, gestures and sample checks. No render logic change.
+  Second 5000² ordinary case 1/1 on 11c76d81. Swiping to delete
+  the seeded grade established aroundHost. Four vector layers and
+  6,904 upper marks remained. All four screenshots correct, 7/7 on
+  first Redo. The held revision 2 at 31.18 retired at 31.25 on the
+  committed image, before Undo at 31.98 and Redo at 32.63. No wait
+  for unfinished ink at Undo in this run. The same slider movement
+  resulted in 65.737 vs 67.179 px widths. This is a correctness
+  control only. See ~/PaintWork/dec27-focus/next/busyremoved.
+  No ordinary loss established. Keep the pending-work red without
+  weakening the original test or making a device timing claim.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has

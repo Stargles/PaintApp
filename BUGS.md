@@ -172,9 +172,11 @@ different from both earlier runs. See ~/PaintWork/dec27-focus/next/busy4.
 Timing excluded under memory pressure. Preserve the delayed red.
 Correction to the 183afa02 hypothesis. The live pair event requires
 overHost. Hiding the grade still left it in an isolated folder.
-The visible artwork comparison stands, but aroundHost on a busy
-drawing has not been exercised. Do not infer that path from the
-grade's hidden state alone.
+The separate case removing the grade with the layer panel exercised
+aroundHost on a busy drawing. 1/1, 7/7 on first Redo, other ink intact.
+The committed image had already retired the held stroke before Undo.
+Both ordinary routes passed the visible test. The slow pending case
+remains open. See ~/PaintWork/dec27-focus/next/busyremoved.
 
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
 
