@@ -14,16 +14,14 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**Active work.** From 18:20 UTC, tmp/dec27-strokecheck d6de04da has
-the only native lane. See ~/PaintWork/dec27-strokecheck/REPORT.md.
-Both stalled StrokeUndoScene controls passed on unchanged code. All
-three InkContinuity cases passed but displayed size 37–38 for a 20.9
-request. Added setup check failed at Size 12 on an unchanged drag.
-On b53c8a5f the actual thumb landed at 20 on all three, 6/6 and no
-dips, whole class 7/7. Verify restored bc27a535 after the opacity
-control and the shared Playcheck. No threshold changes. At 13:46
-Eastern the Mac showed 11% and AC 8 W, then 10% at 13:48. Kevin
-knows. Recheck charge, actual trend and load before heavy work.
+**Native lane released 18:58 UTC.** Mac at 8% on an 8 W source despite
+charging, down from 11% during load. Kevin notified. Recheck actual trend
+and guard capacity. Stopped at one simulator, now removed. The two
+previously stalled Undo cases passed, all seven stroke checks passed with
+the measured slider adjustment. The sampled Debug Playcheck passed
+stroke checks but missed HSV at 30 s, settled in 33.6 s under a memory
+warning. Keep that red, verify on the combined app with the same limit.
+See ~/PaintWork/dec27-strokecheck and tmp/dec27-strokecheck.
 
 **In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064

@@ -151,7 +151,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   removed in bc27a535. Verify opacity, restored gestures and the
   shared Playcheck before integrating the test-only change. A .75
   opacity mutation reached .7494, failed the half-opacity check
-  before drawing, then was removed. Final Playcheck on warm build.
+  before drawing, then was removed. The sampled Playcheck on restored
+  code passed the six stroke checks and held cut (7 seen, no dips).
+  The overall Debug result FAILED the original 30 s HSV limit with
+  bar 3 left, settled in 33.6 s. Peak app 1,141 MiB, server 332 MiB.
+  Memory warning on the Mac for over five minutes with one simulator.
+  See BUGS.md Dec 5. Keep the failure and existing limit. Recheck with
+  no host warning on the combined app, compare against unchanged
+  code if still red. This result cannot qualify a release.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -190,10 +197,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Kevin checked the power situation at 1:44 pm Eastern. The Mac
   reported 11% on AC power and charging. Watch for a falling battery
   while heavy work runs. At 1:46 pm the battery service showed an
-  8 W supply, charging. Kevin notified. Reported charge fell from
-  11% to 10% under load despite AC. Watch actual battery reserve
-  before another heavy run. Keep useful light work going and preserve
-  all checkpoints. No system power changes.
+  8 W supply, charging. Kevin notified. Fell to 8% during the single
+  test. Simulator removed. Watch net charge and prioritize light work
+  during recovery. Preserve all checkpoints. No system power changes.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
