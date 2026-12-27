@@ -1390,6 +1390,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   e7741816 adds the identical test to tmp/dec26-liveboard with the
   spill correction, preserving the original sparse source exactly.
   Check the dense revisit, then the retained picture, in one slot.
+  Before trying to release pinned cells, establish what the current
+  immutable preview needs for a later pan, zoom and in-flight drawing.
+  Identify a bounded, exact read path using existing tile storage.
+  No main-thread disk reads or lost last good picture. Define a small
+  test capable of catching stale pixels after an edit and recovering
+  exact pixels after eviction. No ownership change before proof.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
