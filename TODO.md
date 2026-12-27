@@ -299,6 +299,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   At 21:38 UTC the 36 W source was charging the Mac at 17%.
   Eight Dec 26–27 worktree build folders were empty. No remaining
   disposable product above 300 MiB found in this scoped check.
+  At 6:04 pm the Mac was charging at 38%. At 6:19 pm Eastern
+  (23:19 UTC) external power was absent. Battery 33%, estimated
+  36 minutes under load. Kevin notified. Release Hide had built.
+  Check energy at boundaries, protect the restored source and
+  test results and avoid a second build if the charge runs low.
   Preserve both Release products for the open sharp-zoom comparison
   in ~/PaintWork/dec26-zoom, about 602 MiB total. At 21:43:22 UTC
   the installed e84295da profile expired. Await the automatic

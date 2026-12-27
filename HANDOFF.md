@@ -5,7 +5,7 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 23:04 UTC the weekly meter showed 93% used. No reset
+reset. At 23:19 UTC the weekly meter showed 94% used. No reset
 yet. Continue useful work and stop when it drops. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -18,7 +18,9 @@ and build deleted. Debug Hide on 9856645b passed 7/7, caught
 all five faults (16 failed, eight unaffected), restored 7/7 and
 cleaned up. Old 269 vs 34 passes on the same fixture. Current case
 65 and 45 vs six on both engines. Release owns the lane from
-23:04 UTC. Check ~/PaintWork/dec26-hide for its latest status
+23:04 UTC. At 23:19 UTC external power had disconnected, 33%
+battery and falling. Kevin notified. Release built, logic running.
+Check power and ~/PaintWork/dec26-hide for its latest status
 and any active fault journal before resuming. The two manual layer
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
