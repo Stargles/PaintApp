@@ -120,6 +120,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Then restore and repeat. Check no probe fields in automatic history.
   This small check cannot prove the fidelity or cost of an entire
   canvas or of changes between displayed pictures during a real tap.
+  First normal run 0/1 before sampling. The crossing was correct
+  but the intentionally delayed bake left the picture on the stroke
+  path instead of the live layer pair. Keep that result. Correct
+  only the disposable test setup. First let both marks land, then
+  use a non-stroke edit for the dirty picture and recheck both
+  marks before the original lower tap. Keep the same recording and
+  exposure checks. The named build booted the first simulator early.
+  Use a generic build and reserve the fresh test ID for simlock.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
