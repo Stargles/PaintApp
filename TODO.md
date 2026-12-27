@@ -1067,8 +1067,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   refusal expected an error but no request was refused. Determine actual
   allocation and admission sequence. Check full reach of each touching
   dab and exact corner bytes without changing the brush or paper phase.
-  Keep the hard bounds and cancellation. Run the 16K probe only after
-  all three small checks pass. The public limit stays unchanged.
+  d999f3b1 records the reach of full dabs where each storage cell is
+  touched. It retains charged edges but only displays non-overlapping
+  interiors. The old pressure fixture allowed spill. The revised test
+  deliberately denies an actual request. Verify the original failure on
+  the old branch with that same fixture, including stale ink before
+  promotion. Keep the hard bounds, original seam comparison and
+  cancellation. The initial memory counts did not include these new
+  edges. Report updated totals including display copies before approval.
+  Run the 16K probe only after all three small checks pass. The public
+  limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
