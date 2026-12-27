@@ -983,6 +983,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   incorrect level. Restored camera and house passed, eight classes 201/201
   and LiveZoom 2/2 on the ordinary UI. See ~/PaintWork/dec26-v6/house.txt.
   Actual gestures in the 16K editor and the remaining faults are pending.
+  **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
+  several edits, reopen the cached picture and force eviction within a
+  small test directory. Compare files actually left on disk with the
+  accounting. Check that revisiting the drawing reads the right revision,
+  that the last visible picture survives a refusal and the cache is
+  rebuildable. Reuse the house and disk tests where possible. Keep all
+  test writes in a disposable directory, bound peak usage, no user files,
+  full-board images or public cap change. Prepare separately from the
+  sparse brush so the same verification can cover both.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
