@@ -11,11 +11,11 @@ Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
-**Immediate.** Power restored at 36 W, 17% and charging. Signing returned
-WAIT at 20:54. The old profile expires 21:43:22 UTC. Keep the Mac clear
-from 21:43 for automatic renewal from 21:45:22. Check the verdict in
-~/.config/paintapp/resign.log for e84295da. This only renews the installed
-version. New builds still need every release check below.
+**Immediate.** The installed profile expired at 21:43:22 UTC. Keep
+the lane free for automatic renewal after 21:45:22. Confirm the
+verdict in ~/.config/paintapp/resign.log and compare LAST and STAGED
+in resign_state. e84295da only. A staged profile is not an install.
+Power 36 W, 20% and charging. New builds still need every release check.
 Lane released 21:37 UTC, simulator and build deleted. Latest evidence
 227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
 22dfcf26 failed six assertions. Exact ink still pins all source

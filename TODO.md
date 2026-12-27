@@ -256,6 +256,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   build and simulator. Checked zero active builds and simulators,
   80 GiB free, normal memory pressure and no thermal warning.
   At 21:38 UTC the 36 W source was charging the Mac at 17%.
+  Eight Dec 26–27 worktree build folders were empty. No remaining
+  disposable product above 300 MiB found in this scoped check.
+  Preserve both Release products for the open sharp-zoom comparison
+  in ~/PaintWork/dec26-zoom, about 602 MiB total. At 21:43:22 UTC
+  the installed e84295da profile expired. Await the automatic
+  post-expiry signing and verify installation independently.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -1278,6 +1284,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   full 16K square stress. Require one read per tile, bound the grant,
   log measured footprint separately and detect repeated scans. Use
   a focused opt-in if the cost would tax the automatic tier.
+  ~/PaintWork/dec26-liveboard/wide on 227d5dac. Offline overlay,
+  opt-in 16,383×1,153 and 16,383×2,049 from a tile writer, 34 MiB.
+  At 1,025 rows the overdraft ceiling could still admit a full
+  picture. Check 96 and 160 actual reads and independent straight
+  RGBA verification a row at a time. Unbuilt, no memory evidence.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
