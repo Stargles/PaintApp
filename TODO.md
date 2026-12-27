@@ -1242,8 +1242,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   progress monotone. The raw corner tile and grants returned after
   read failure and cancellation passed. Hidden file repeated.
   On tmp/dec26-liveboard 227e615a isolates the encoder directory and
-  keeps its progress through a rebake. Verify all three covering
-  classes, the exported picture in the app and fault reversals.
+  keeps its progress through a rebake. Restored Debug 124/124,
+  including the four affected classes and a cold ToolPanels export.
+  Sampled memory growth again 3,227,648 bytes. Check screenshots,
+  mutation controls and the restored case before promoting.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
@@ -1390,6 +1392,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   software keyboard on the phone. Verify the portrait title too,
   Cancel overlaps it in the captured view. Keep iPad 9 as the
   comparison. See 2aa59614:NOTES.md. No product change yet.
+  Independently check opening a real document from the gallery on
+  the smaller display. Can the test iPad create, save and close a
+  normal 5000² fixture that the phone can open through the app's
+  existing project workflow? Require all the same visible ink, layer,
+  zoom, Undo and route assertions and prove the starting state after
+  reopening. No fabricated board, device overrides, access to artist
+  data or change to keyboard behavior. Keep the original typed-size
+  test and the public picker failure separate.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a

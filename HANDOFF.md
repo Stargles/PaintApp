@@ -11,14 +11,16 @@ Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
-**Immediate.** Power restored at 36 W, 13% and charging. Signing returned
+**Immediate.** Power restored at 36 W, 15% and charging. Signing returned
 WAIT at 20:54. The old profile expires 21:43:22 UTC. Keep the Mac clear
 from 21:43 for automatic renewal from 21:45:22. Check the verdict in
 ~/.config/paintapp/resign.log for e84295da. This only renews the installed
 version. New builds still need every release check below.
-The single lane is on tmp/dec26-liveboard, 9e2b901c, for the bounded
-PNG export. Read latest NOTES before resuming. UI3 trace preparation
-is separate, source only. Keep the 5000 public limit.
+The single lane is on tmp/dec26-liveboard for PNG mutation and
+restoration on fbcb403b. 124/124 passed on 227e615a. Check NOTES
+for the remaining held ink proof. UI3 and real small-screen opening
+are source only. Keep the 5000 public limit.
+
 
 **Next work.** Use TODO 32 for PNG results, brush pressure and the
 SE 3 keyboard covering Create (2aa59614, Kevin asked). Check the 3D
@@ -57,7 +59,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Grid and effect sizes, tmp/dec26-grid | TODO 196. 6e7198a1 held pitch 64 and blur 32, including reopen. 179/179, seven deliberate failures, four grid cells per PNG. Kevin's broader distance choice still pending. Independent Guide at 66f1a304 for combined verification. See ~/PaintWork/dec26-guide/REPORT.md for both options. |
 | 16K frame cache, tmp/dec26-v6 | 201/201 plus LiveZoom 2/2. The 16,383² house read 16, 24, 24, 16, 4 tiles at fit, roof, pan, door and resize. One bake until edit. Wrong level caught. On 057056a7 both 80 MiB house tests and cache recovery passed. Four revisions, one retained through refusal, rebuild after eviction. See 8005f53e:NOTES.md. PNG work moved to tmp/dec26-liveboard. |
 | 16K editor opening, tmp/dec26-liveboard | ad66815c. b2781e18 corrected tile edges, 48cab21a released temporary pictures in production. 16K house edit passed at 80 MiB. 225 distinct passes, two optional skips. UI predated the last fix. No public change. |
-| Full-size PNG, tmp/dec26-liveboard | Real export failed on c0873408 at 1539×1537 under 4 MiB. e927dbb1 streams from a pinned file through a tile band. First Debug run on 9e2b901c passed 6/7, all pixels exact, 16 reads, sampled growth 3,227,648 bytes. ImageIO left a hidden file on failure. Check cleanup, release and late rebake recovery. |
+| Full-size PNG, tmp/dec26-liveboard | c0873408 failed at 1539×1537 under 4 MiB. e927dbb1 passed the pixel check, 16 reads, sampled growth 3,227,648 bytes. Hidden temp file on failure and progress back to zero on recovery were real. 227e615a restored both, 124/124 including a cold export. Verify fault controls. |
 | Brush at current sizes | Old local offset failed both paths. a7b39a8d passed 4/4 twice, seven mutations caught. A raster drag after eviction left 898 dark pixels before, 4,179 after, matching ordinary. Undo blank. See 0f0a2e17:NOTES.md and ~/PaintWork/dec27-evictui. Combined at 9856645b. |
 | Experimental brush, tmp/dec26-scratch | 7745aaa2 passed 335/335, six faults caught, UI 8/9 including delayed Redo red. On c0873408 reverting 38afbdd7 caused 436,064 and 436,452 wrong channel bytes. Restored 9/9, including 16,383² diagonal (23,048,192 bytes, zero at cancel) and cold reread. 768² held preview pins 2,383,872 bytes, view alone zero. See ~/PaintWork/dec26-scratch/COLD.md and 334b93e3:NOTES.md. Real pen-up under refusal unproven. Use 5369afd8:NOTES.md for exact lift probe pins and cleanup. Hardware still open. |
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
