@@ -178,6 +178,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   be removable, scoped to a diagnostic build and excluded from
   release timing. Verify the reporting on both archived failures.
   No product edits or changes to the official gate.
+  Dec 27. See ~/PaintWork/dec27-strokecheck/hsv-report.py,
+  hsv-host.py and HSV.md. Two failures verified offline, including
+  incomplete-log controls. From the zoom sample to the deadline
+  both runs logged 3 more refusals and one additional wait. Evictions
+  rose by 139 and 161. These intervals include other work. No exact
+  per-frame attribution. Use normal combined checks first, optional
+  uncompiled diagnostic only in isolation if needed.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -229,6 +236,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   allowance by 5 pm. Continue focused native work serially with
   low build concurrency, monitor real power and save often. Use
   independent source work alongside it.
+  Dec 27 at 3:24 pm (20:24:33 UTC) the Mac disconnected from
+  external power at 7%. macOS confirmed discharging. Kevin notified.
+  Debug on 11c76d81 built successfully. Power guard stopped simulator
+  startup before the Redo test, zero tests run, simulator shut down.
+  Resume with these compiled files when external power returns.
+  Keep working on source and evidence in the meantime.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch

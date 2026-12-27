@@ -14,10 +14,11 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 20:18 UTC.** Work until the extra reset expected around 22:00 UTC.
-Meter 81% used. Mac on 8 W after source change and at 7%. One compiler
-job held charge. Simulator boot briefly drove load above 200 even on
-one test. Keep one build or simulator, check actual charge and pressure.
+**At 20:25 UTC.** Work until the extra reset expected around 22:00 UTC.
+Meter 82% used. At 20:24:33 the Mac lost AC at 7%. Kevin notified.
+11c76d81 built. The power guard stopped the simulator before Redo
+ran. No tests yet in this group. Resume when AC returns. One
+compiler job had held charge on 8 W. Check battery under load.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
