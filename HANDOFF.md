@@ -14,15 +14,14 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 20:55 UTC.** Extra reset expected ~22:00 UTC. Meter 82% used.
-The Mac lost AC at 20:24:33. Power restored, 36 W and 8% charging.
-Signing returned WAIT at 20:54. The old profile expires 21:43:22 UTC
-and automatic renewal may build from 21:45:22. Read only the verdict
-in ~/.config/paintapp/resign.log. This is the installed e84295da.
-Keep other builds or tests clear. No change to the shipping gate.
-11c76d81 ordinary Redo resumed. See ~/PaintWork/dec27-focus.
-The bounded 16K controls on 1051590a follow. Stop native work by
-21:43 UTC to leave the Mac free for its normal renewal.
+**At 21:02 UTC.** Extra reset expected ~22:00 UTC, meter 83% used.
+Power restored 36 W, 8% charging. Signing returned WAIT at 20:54.
+The old profile expires 21:43:22 UTC and automatic renewal may build
+from 21:45:22. Keep the Mac clear from 21:43 until it finishes. Check
+~/.config/paintapp/resign.log for the verdict on installed e84295da.
+11c76d81 ordinary Redo and 3D controls passed, delayed Redo red.
+The native lane has moved to 1051590a. Temporary rollback must be
+restored after the original controls. See its NOTES.md.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
@@ -51,10 +50,10 @@ on tmp/dec27-brushorigin. Four of four green, seven faults caught,
 four of four restored. See 0f0a2e17:NOTES.md. Old raster drag after
 eviction left 898 dark pixels, corrected 4,179 identical to ordinary.
 Both Undo blank. See ~/PaintWork/dec27-evictui. Probe removed, brush
-simulator deleted. Focused Redo and plain 3D now have the slot on
-tmp/dec27-brushorigin 11c76d81. Same app as 9856645b with exact test
-files from 81f16e80 and d65f7aef. Check ~/PaintWork/dec27-focus and
-remove temporary changes before moving on. The brush correction
+simulator deleted. Focused Redo and plain 3D ran on 11c76d81 with
+exact tests from 81f16e80 and d65f7aef. Both 3D controls passed,
+UI2 and UI3 independent reversals pending. See ~/PaintWork/dec27-focus.
+The brush correction
 and tests are now on tmp/dec26-combined 9856645b. Static checks
 passed including both UI lints and 81 negative tests. Include the
 brushorigin topic in the new plan, 2,416 scheduled IDs.
@@ -83,9 +82,8 @@ On the SE 3 the number pad covered Create. See tmp/dec27-picker
 fixes, the measured slider setup and the brush correction. On the
 earlier c6d01f09 code (identical to 0906423b) 264 passed with one
 optional skip, 184 delayed and 135 ordinary pictures correct.
-After the raster drag, verify Redo and two plain 3D controls using
-the same compiled checkout and a fresh simulator. Then the experimental
-brush and export. The Hide cost checks require a quiet machine. On
+After the experimental brush checks, prioritize remaining 3D faults
+and Hide costs before the combined run. On
 9856645b both 3D fault patches apply and all nine Hide files are
 unchanged since 173083fe. Keep the larger combined run and release
 checks separate. Main has the earlier save, layer and zoom corrections.

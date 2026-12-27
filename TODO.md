@@ -364,6 +364,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   af3562f5 has the same code in tmp/dec26-combined. Combined checks pending.
   tmp/dec26-plain3d (5f204289) has a test-only follow-up at dcc22837.
   d65f7aef moves those two tests to the actual c6d01f09 layer handoff.
+  The clean pair passed 2/2 on 11c76d81 (same app as 9856645b)
+  including both Done states and switching off the grade. Screenshots
+  reviewed. See ~/PaintWork/dec27-focus/REPORT.md. Deliberate faults
+  UI2 and UI3 on this exact pair remain untested.
   Stage the actual derived picture draw and sample during Done and grade
   removal. Test both guards independently. The latter may be redundant
   if the picture always gets replaced before the layer becomes visible.
