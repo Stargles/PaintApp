@@ -18,7 +18,8 @@ extra prompts. Only the project records changed on main since sync.
 the only native lane. See ~/PaintWork/dec27-strokecheck/REPORT.md.
 Both stalled StrokeUndoScene controls passed on unchanged code. All
 three InkContinuity cases passed but displayed size 37–38 for a 20.9
-request. Verify the visible size and opacity, retain the picture and
+request. Added setup check failed at Size 12 on an unchanged drag.
+Verify b53c8a5f with the actual slider. Retain the picture and
 timing checks. One simulator, monitor pressure.
 
 **In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847

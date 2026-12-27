@@ -142,6 +142,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   passed 6/6 without a dip. That differs from Size 9 in the old red
   and still misses the target. Verify size after the real slider
   gesture before counting the pictures. No weaker screen criteria.
+  All three earlier variants showed 37, 37 and 38. At 3a18f8d3 the
+  new visible setup check failed immediately at Size 12 (0.05867)
+  with the original driver. b53c8a5f tries the existing verified
+  slider gesture, scoped to the six-stroke setup. Verify all three.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -177,6 +181,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   spare capacity for independent source work. Checkpoint progress as it
   lands, watch the live meter, and keep the prior stop-at-reset instruction
   in mind. The weekly meter need not predict this extra reset.
+  Kevin checked the power situation at 1:44 pm Eastern. The Mac
+  reported 11% on AC power and charging. Watch for a falling battery
+  while heavy work runs. No system power changes.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
