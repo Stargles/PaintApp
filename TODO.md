@@ -215,6 +215,8 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   during recovery. At 2 pm the battery service reported 8 W,
   AC attached but not charging, even with no simulator or build.
   Kevin was told. Preserve all checkpoints. No system power changes.
+  At 2:08 pm Kevin said he had changed power sources. Recheck actual
+  AC rating, battery current and trend before heavier work.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -509,12 +511,13 @@ build and the pre-scheduler base, pictures compared).
   8c8f5f0c brings previews forward, 8c14106d prepares the two tests. Neither
   was built. Check the combined limit for kept frames and previews, late preview
   writes during a save or rename and cancellation during closed-shot decoding.
-  Dec 27. Use the light source window to prepare a bounded, isolated
-  save/rename control in the existing F6 tree. Stage a real project
-  and preview in a disposable test root only. Check that late work
-  cannot replace a newer valid preview or lose the actual artwork,
-  on-disk identity, rename or recovery result. No arbitrary timing
-  race or product edits before proof. Keep the other F6 checks.
+  Dec 27. de817749 on tmp/dec26-f6 adds a real save, rename and
+  backup restore using a disposable 64² project. A late preview writer
+  pauses while the package moves, then the current preview, file
+  identity, restored art and absence of partial previews are checked.
+  Unbuilt. An abandoned temporary directory in a backup is a
+  hypothesis. 0bd6b3cf:NOTES.md records the remaining interval after
+  the last token check. Keep earlier scheduler and dirty-frame tests.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
