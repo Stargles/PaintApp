@@ -304,6 +304,8 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   36 minutes under load. Kevin notified. Release Hide had built.
   Check energy at boundaries, protect the restored source and
   test results and avoid a second build if the charge runs low.
+  AC returned by 23:23 UTC. The 36 W adapter was charging at
+  29%, then 30% with positive current under test. Kevin notified.
   Preserve both Release products for the open sharp-zoom comparison
   in ~/PaintWork/dec26-zoom, about 602 MiB total. At 21:43:22 UTC
   the installed e84295da profile expired. Await the automatic
@@ -796,6 +798,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    the expected 16 failures and eight passes. Restored 7/7 green
    with all six rows matching the first run. Source restored, build
    and simulator deleted. See ~/PaintWork/dec26-hide/NOTES.md.
+   Release 329/329 logic, two repeats 7/7 each. All six rows
+   matched Debug. Memory UI passed 2/2 including Move and Fill
+   with a nearly full scene and 60 edits, 56 Undos and a Redo
+   reaching old artwork. The app displayed no memory notice.
+   Background requests still logged refusals and overdrafts.
+   Keep these separate from the cost of the small Hide samples.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each

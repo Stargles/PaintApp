@@ -18,9 +18,9 @@ and build deleted. Debug Hide on 9856645b passed 7/7, caught
 all five faults (16 failed, eight unaffected), restored 7/7 and
 cleaned up. Old 269 vs 34 passes on the same fixture. Current case
 65 and 45 vs six on both engines. Release owns the lane from
-23:04 UTC. At 23:19 UTC external power had disconnected, 33%
-battery and falling. Kevin notified. Release built, logic running.
-Check power and ~/PaintWork/dec26-hide for its latest status
+23:04 UTC. AC briefly disconnected. Back on 36 W at 23:23 UTC.
+Release 329/329, both repeats 7/7 and both memory tests green.
+Check ~/PaintWork/dec26-hide for the Hide scene result
 and any active fault journal before resuming. The two manual layer
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
