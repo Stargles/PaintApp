@@ -14,15 +14,15 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 21:02 UTC.** Extra reset expected ~22:00 UTC, meter 83% used.
-Power restored 36 W, 8% charging. Signing returned WAIT at 20:54.
+**At 21:14 UTC.** Extra reset expected ~22:00 UTC, meter 84% used.
+Power restored 36 W, 11% charging. Signing returned WAIT at 20:54.
 The old profile expires 21:43:22 UTC and automatic renewal may build
 from 21:45:22. Keep the Mac clear from 21:43 until it finishes. Check
 ~/.config/paintapp/resign.log for the verdict on installed e84295da.
-11c76d81 ordinary Redo and 3D controls passed, delayed Redo red.
-The native lane has moved to 1051590a plus c0873408's test-only
-compiler correction. Temporary rollback must be
-restored after the original controls. See its NOTES.md.
+11c76d81 ordinary Redo and clean 3D controls passed, delayed Redo red.
+The native lane is checking the two plain 3D faults. 16K tests are
+done for this group. The next build should verify the bounded PNG
+change if ready. See 334b93e3:NOTES.md on tmp/dec26-liveboard.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
@@ -39,13 +39,12 @@ Redo showed no replacement until revision 4 landed. The delayed test
 remains red. See ~/PaintWork/dec27-focus. 183afa02 (handoff ca1b5fe9)
 prepares a busy-scene Redo without delays, unbuilt.
 
-**Next on the experimental brush.** tmp/dec26-liveboard 4d14e847
-matches the failed dense test at 369f12e3. Investigate the 436,064
-differing channel bytes after writing and revisiting 36 cells with a
-held preview. No source bytes released. Verify the coordinate contract.
-This blocks the experimental brush. See TODO 32 and 7745aaa2:NOTES.md.
-On matching 4d14e847, direct control 0ac02cc7 and change 38afbdd7 are
-unbuilt. See 58cc9b40:NOTES.md. Current size RED on ec3c28fc, exact
+**Experimental brush.** On c0873408 the old double subtraction failed
+both cases with 436,064 and 436,452 channel-byte errors. Restoring
+38afbdd7 passed 9/9 including the 16K diagonal and both versions of
+a cold 64² source. The preview still pins 2,383,872 native bytes.
+With display alone the charge is zero. See ~/PaintWork/dec26-scratch/COLD.md.
+**Current size.** RED on ec3c28fc, exact
 c6d01f09 app. Both live brushes lost subsequent ink after an eviction
 at an offset. Raster landing wrong. Kept local bounds in a7b39a8d
 on tmp/dec27-brushorigin. Four of four green, seven faults caught,
@@ -59,16 +58,12 @@ The brush correction
 and tests are now on tmp/dec26-combined 9856645b. Static checks
 passed including both UI lints and 81 negative tests. Include the
 brushorigin topic in the new plan, 2,416 scheduled IDs.
-Then tmp/dec26-liveboard 1051590a has the direct and dense brush
-tests, the real preview consumers, cold two-version read and f46c9ebb's
-PNG test. Follow 1051590a:NOTES.md, two old, five corrected (nine
-with the bounded house, cache and diagonal controls) and one
-export separately. Same export code on both branches. Read
-~/PaintWork/dec26-v6/PNG_PATH.md after that test.
+**PNG export.** c0873408 real export failed at 1539×1537 under a 4 MiB
+allowance, one full 9,461,772-byte request. Independent Mac encoder
+probe 4/4 pixel-exact including alpha, peak growth under 1.35 MB.
+Production iOS proof pending. No public size change.
 
-**16K checkpoint.** tmp/dec26-scratch a226cbe7 adds a new unrun
-preview retention control at 37db78b3, identical test on the spill
-branch tmp/dec26-liveboard at e7741816. It mirrors one private live
+**16K checkpoint.** The preview test mirrors one private live
 reference. On 7745aaa2, 335/335, six
 mutations caught, three house/cache cases and the guarded diagonal
 passed. Final UI 8/9. Deliberately slow Redo omitted all seven points

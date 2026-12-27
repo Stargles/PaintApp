@@ -1453,7 +1453,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   37db78b3 uses CanvasInk and UnlandedInk through fit, zoom, pan, lift,
   retirement and cancellation. A mirrored reference stands in for
   the private live host. Measure actual view-only release and retained
-  pixels before changing ownership. See a226cbe7:NOTES.md. Unbuilt.
+  pixels before changing ownership. See a226cbe7:NOTES.md.
   e7741816 adds the identical test to tmp/dec26-liveboard with the
   spill correction, preserving the original sparse source exactly.
   Check the dense revisit, then the retained picture, in one slot.
@@ -1469,8 +1469,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   For the earlier run on tmp/dec26-liveboard fe9f5faf port just the
   extra test beside the local origin case. The two insertions share
   a line. c4313083 adds all 68 lines exactly beside the existing
-  case. Scratch unchanged. See 1051590a:NOTES.md for the guarded
-  2 original, 5 corrected and 1 separate PNG checks.
+  case. At c0873408 the old subtraction failed both controls with
+  436,064 wrong channel bytes on the return and 436,452 going forward.
+  Restored exact app passed 9/9 with 36 reads per pass, 36 writes
+  per spill and zero differences. The 64² cold case recovered both
+  versions, two writes and four reads, no charge after final release.
+  Dense fit, zoom, pan and lift kept 2,383,872 native bytes. Display
+  alone held zero. Do not discard the full source until a subsequent
+  view can recover it exactly without blocking touch. The bounded
+  diagonal, 80 MiB house and cache cases passed. See 334b93e3:NOTES.md.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.

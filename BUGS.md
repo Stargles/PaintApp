@@ -61,6 +61,9 @@ The ordinary brush can also reuse a window away from zero after a
 spill. 0ac02cc7 isolates storage, 38afbdd7 is unverified on the
 experimental branch. Test the actual ordinary path on c6d01f09 with
 the different repair clip in 7ee0592a. No claim of a device failure.
+Verified Dec 27 on c0873408. Restoring the double subtraction
+reproduced both mismatch counts. Restoring 38afbdd7 instead passed
+all nine controls. Held preview retention remains, see below.
 
 ## Current-size brush drops the continued mark after evicting its window — Dec 27
 
