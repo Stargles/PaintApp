@@ -137,9 +137,15 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   one optional skip and four failures out of the planned 237. The
   simulator was deleted, pressure returned to normal and no additional
   layer run was started. All 237 IDs matched. See 0867a5ee:NOTES.md.
-  **Dec 27 checkpoint.** The reset passed during a session gap. Remaining
-  worker commits landed near 7:48 pm Eastern. Stop after recording results.
-  The next session starts only on a new request. No iPad installation.
+  **Dec 27 checkpoint and resumption.** The requested reset has passed.
+  Kevin explicitly asked to continue the full queue. First isolate and
+  correct the disappearing grey layer. Run the bounded brush controls and
+  maintain the other workstreams. Keep a single build or test active.
+  Preserve before and after pictures, report the whole queue in occasional
+  tables, clean up as each job finishes, and install only after the full
+  release requirements are satisfied. No new fixed reset time was supplied.
+  Verify the last documentation push. Git's macOS credential helper
+  stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a

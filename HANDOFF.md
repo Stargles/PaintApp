@@ -1,14 +1,14 @@
 # Handoff
 
-## Resume here — Dec 27 checkpoint
+## Resume here — Dec 27, active
 
-Kevin requested a stop at the announced reset. The session last had a live
-reading of 98% used at 21:46 UTC Dec 26. On resumption at 09:21 UTC Dec 27,
-the reset had passed. Two outstanding worker handoffs landed around 19:48
-Eastern. No run pending, simulators and task build data cleaned, 84 GiB free
-versus 78 GiB initially. This session is stopped. On a subsequent explicit
-resume use one build or test at a time, report the whole queue in occasional
-tables and keep the iPad unchanged until the release requirements pass.
+Kevin restarted the whole queue after the Dec 26 reset. The clock for
+that checkpoint is past. At resumption 53% of the shared allowance was
+used and 84 GiB free. No test was running. Check the current meter and
+capacity. One build or test at a time, short batches after the two long
+stalls, status tables for the whole queue. No iPad install before the
+release checks pass. The last checkpoint was on local main at 1b9aa8f0,
+ahead of origin/main 62de2409. Check sync before integration.
 
 **First priority on resume.** Read tmp/dec26-tapstress:NOTES.md (0867a5ee).
 Do not integrate 88e2e4f9. It fixes one cause, but the new lower grey layer
