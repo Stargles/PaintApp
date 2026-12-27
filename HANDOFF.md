@@ -45,7 +45,9 @@ four of four restored. See 0f0a2e17:NOTES.md. The current worker
 uses that tree for ~/PaintWork/dec27-evictui/README.md. Remove the
 temporary overlay after the drag and before any other checks.
 Reuse the build for focused Redo and 3D if possible (TODO 20).
-Preserve the actual tested SHA for each check.
+Preserve the actual tested SHA for each check. The same correction
+and tests are now on tmp/dec26-combined 9856645b. The test planner
+refused the changed files. Recheck exact coverage before any run.
 Then tmp/dec26-liveboard 1051590a has the direct and dense brush
 tests, the real preview consumers, cold two-version read and f46c9ebb's
 PNG test. Follow 1051590a:NOTES.md, two old, five corrected (nine

@@ -438,6 +438,12 @@ build and the pre-scheduler base, pictures compared).
   IDs, 2,143 scheduled, 2,158 total. All 12 negatives rejected. Both
   UI lints passed. See ~/PaintWork/dec26-combined/REPORT.md. Recheck
   any new delta. No general exception or official runner change.
+  Dec 27. 9856645b adds the exact current-size brush correction and
+  RasterTilesLogicTests from 0f0a2e17 to 12f43a4a. App and raster
+  tests match the clean 4/4 run. The combined planner refused this
+  new delta. Review the actual coverage of RasterLayerTexture and
+  its users. Include all affected classes and both new methods with
+  exact source guards. Keep the slider checks and rejection tests.
   Dec 27, limited power. After the four current-size brush controls
   and their corrections, reuse that test checkout's incremental build
   for the two Redo and two plain 3D checks where feasible. Use exact
