@@ -63,6 +63,10 @@ along the exposed scroll margin left Create covered in portrait too.
 See phone-dec27-1741 and b27ed673:NOTES.md. Screenshots
 and UI trees in ~/PaintWork/dec26-scratch/phone-dec27-1736-images/
 and phone-dec27-1739-images/. See also the separate Dec 8 iPad case.
+The layout and input behavior match origin/main and c6d01f09. The sheet
+ignores the keyboard. The phone number pad has no dismissal control.
+A preset drops focus but overwrites the typed values. Kevin was asked
+about a reachable Create versus a keyboard Done button in TODO 32.
 
 ## Long diagonal Redo misses its first sample — Dec 27
 

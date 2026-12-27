@@ -1137,9 +1137,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   with Dec 8 iPad first-tap report in BUGS.md. On tmp/dec27-picker
   establish an artist-accessible path to a custom 5000² drawing if
   one exists. Compare picker and harness differences on scratch,
-  current main and the combined app. Preserve a focused failing case
-  for a genuinely unreachable button and the iPad behavior. No product
-  change before the behavior and evidence are clear.
+  current main and the combined app. The picker and field behavior
+  match on 057056a7, 62de2409 and c6d01f09. The number pad has no
+  dismissal key. Full-height layout ignores it. Picking a preset
+  dismisses it by replacing both dimensions. Preserve the independent
+  real tap and the iPad behavior. On Dec 27 Kevin was asked to choose
+  between an always reachable Create above the keyboard and a Done
+  button to close the keyboard before Create. No decision yet. Check
+  the actual size opened and the visible control in both orientations.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a

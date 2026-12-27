@@ -21,7 +21,9 @@ repeated cache edits passed. iPad 9 LiveZoom 3/3 passed. The long
 diagonal and Undo drew correctly. Redo omitted all seven samples until
 the whole picture returned with the same artificial delays on 48cab21a
 and b27ed673. Immediate guard red. Number pad covered Create on iPhone
-SE 3 in both orientations. See BUGS, tmp/dec27-picker. Dense brush
+SE 3 in both orientations. See BUGS, tmp/dec27-picker. Same layout
+on the combined app. Kevin was asked about visible Create or Done
+then Create. See TODO 32. Dense brush
 test passed at 0381a229 including byte-exact replay. Backing grew to
 more than a full picture, actual pen-up under pressure still untested.
 Check 91ffef7f after 334/335 and a static image-filter failure. Verify
