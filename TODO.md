@@ -247,7 +247,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   the installed source e84295da in ~/PaintApp. The old profile
   expires Dec 27 at 21:43:22 UTC. Check the verdict without starting
   competing builds or changing renewal settings. The new app code
-  remains gated. Resume ordinary Redo when the native slot is free.
+  remains gated. At 20:54:04 the renewal returned WAIT, current
+  profile reused, no install. Redo resumed first from the compiled
+  binary. The automatic renewal may build again from 21:45:22 UTC.
+  Free the Mac before then. Verify the actual signing and installation
+  results separately. This is renewal of the installed version only.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch

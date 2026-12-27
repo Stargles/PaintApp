@@ -14,14 +14,15 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 20:51 UTC.** Expected extra reset ~22:00 UTC. Meter 82% used.
-The Mac lost AC at 20:24:33 and the power guard stopped the simulator
-before Redo started. Power returned, 36 W and 8% charging. The Mac's
-normal re-sign job has the only build slot. It is renewing e84295da
-before the existing profile expires at 21:43:22 UTC. Check verdict
-in ~/.config/paintapp/resign.log. Never start a competing build.
-11c76d81 built successfully, no Redo tests yet. Resume from
-~/PaintWork/dec27-focus/REPORT.md without another build.
+**At 20:55 UTC.** Extra reset expected ~22:00 UTC. Meter 82% used.
+The Mac lost AC at 20:24:33. Power restored, 36 W and 8% charging.
+Signing returned WAIT at 20:54. The old profile expires 21:43:22 UTC
+and automatic renewal may build from 21:45:22. Read only the verdict
+in ~/.config/paintapp/resign.log. This is the installed e84295da.
+Keep other builds or tests clear. No change to the shipping gate.
+11c76d81 ordinary Redo resumed. See ~/PaintWork/dec27-focus.
+The bounded 16K controls on 1051590a follow. Stop native work by
+21:43 UTC to leave the Mac free for its normal renewal.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
