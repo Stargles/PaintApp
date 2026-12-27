@@ -1194,7 +1194,20 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   with a 4 MiB allowance. Same export path and identical test on
   tmp/dec26-liveboard at fe9f5faf. Isolate that one case after the
   dense brush checks. Then measure actual encoder memory with
-  ~/PaintWork/dec26-v6/PNG_PATH.md. No run yet.
+  ~/PaintWork/dec26-v6/PNG_PATH.md. At c0873408 the real export
+  failed under the 4 MiB allowance. One whole 9,461,772-byte request,
+  refused, no overdraft and no additional tile reads. The ordinary
+  control worked. The sequential ImageIO probe on macOS preserved
+  all RGBA bytes at four sizes 515×513 to 3075×3073, one row at a
+  time. Peak increase 1,261,688–1,343,608 bytes for 1–38 MB of raw
+  pixels. This is not yet evidence on iOS.
+  Implement and verify a bounded current-frame PNG export on this
+  same experimental source, through real tile reads into a sequential
+  provider and an atomic file result. Preserve dimensions, crop and
+  colour, all original pixels and alpha, errors, cancellation and
+  cleanup. Bound both allocation and repeated reads, compare bytes
+  and actual memory in the simulator. Avoid another renderer and
+  changes to movie size, saved format, unrelated output or public cap.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and

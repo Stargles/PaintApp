@@ -84,6 +84,14 @@ matched the ordinary control at lift and settled. Undo cleared it.
 See ~/PaintWork/dec27-evictui/{old,fixed}/evict-lift.png and
 measurements.txt. On combined 9856645b. Wider release checks remain.
 
+## Full-size PNG export asks for an entire decoded picture — Dec 27
+
+The real Export This Frame session on c0873408 refused one full
+1539×1537 BGRA buffer of 9,461,772 bytes under a 4 MiB allowance.
+A single tile fit. Export did not read any more tiles. See
+~/PaintWork/dec26-liveboard/cold-png.log and TODO 32. The independent
+Mac encoder test was bounded and pixel-exact. Verify the real iOS path.
+
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 
 On e772a366 a crossing 768² stroke revisiting the cells held 2,383,872
