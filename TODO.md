@@ -111,6 +111,15 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   data nor project revisions or chunks. Both screen samples showed
   correct order. The sole failure was missing manual evidence. See
   ~/PaintWork/dec27-focus/next/privacy. Recheck after recorder work.
+  ~/PaintWork/dec26-layertrace/fidelity/NOTES.md has the removable
+  three-file probe for 9856645b. Reversions checked offline only.
+  Read three canvas pixels on stable correct and intentionally
+  reversed surfaces during manual recording, each bracketed by
+  independent screen checks. Replace the wrong sample with the
+  earlier correct control bytes and require the specific mismatch.
+  Then restore and repeat. Check no probe fields in automatic history.
+  This small check cannot prove the fidelity or cost of an entire
+  canvas or of changes between displayed pictures during a real tap.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
@@ -448,7 +457,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   apply and reverse to the original. Changed source, wrong variant
   and applying twice were rejected. The probes follow the actual
   surface exchange, physical mask, slots, cover and order after the
-  change. No native run yet. Keep the original gesture and compare
+  change. The first two diagnostic-only builds found inconsistent
+  main-thread annotations in the app and test targets. Both were
+  reversed and corrected3 follows the settings of each target.
+  Keep both variants identical except the tested guard. See
+  ~/PaintWork/dec27-focus/next. Keep the original gesture and compare
   the pictures against the trace before drawing a conclusion.
   Establish reachable states and verify on the gesture before any removal.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
