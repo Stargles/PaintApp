@@ -438,6 +438,13 @@ build and the pre-scheduler base, pictures compared).
   IDs, 2,143 scheduled, 2,158 total. All 12 negatives rejected. Both
   UI lints passed. See ~/PaintWork/dec26-combined/REPORT.md. Recheck
   any new delta. No general exception or official runner change.
+  Dec 27, limited power. After the four current-size brush controls
+  and their corrections, reuse that test checkout's incremental build
+  for the two Redo and two plain 3D checks where feasible. Use exact
+  test files from 12f43a4a, 81f16e80 and d65f7aef. Record any app
+  difference and keep each result on its own measured source. One
+  simulator at a time, no concurrent test, no release credit for a
+  focused result. Delete the build after the last linked check.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
