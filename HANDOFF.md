@@ -24,6 +24,10 @@ matches the failed dense test at 369f12e3. Investigate the 436,064
 differing channel bytes after writing and revisiting 36 cells with a
 held preview. No source bytes released. Verify the coordinate contract.
 This blocks the experimental brush. See TODO 32 and 7745aaa2:NOTES.md.
+On matching 4d14e847, direct control 0ac02cc7 and change 38afbdd7 are
+unbuilt. See 58cc9b40:NOTES.md. Ordinary nonzero windows may share
+this. Prioritize a red on the actual 5K candidate and check its distinct
+repair clip 7ee0592a, tmp/dec27-brushorigin. No blind port.
 
 **16K checkpoint.** On tmp/dec26-scratch 7745aaa2, 335/335, six
 mutations caught, three house/cache cases and the guarded diagonal

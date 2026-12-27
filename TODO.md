@@ -1238,6 +1238,19 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   change. Keep all pixels and accounting exact, test with/without a
   held preview, repeat evictions and protect the whole model stroke.
   No speculation about missing art on customer devices.
+  **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
+  0ac02cc7 isolates the first edit on a 64² surface after a spill,
+  at zero and offset positions. Proposed 38afbdd7 removes the second
+  subtraction of the starting position. Neither is built. The earlier
+  single-window brush can also have a nonzero origin. Check the
+  actual 5000²-app path after a real eviction with another dab inside
+  the same existing window. Both raster and vector, opacity, pressure,
+  release and Undo. Prove failure on candidate code before any port.
+  On c6d01f09 the isolated test applies but 38afbdd7 does not because
+  7ee0592a changed repair clipping. Prepare a separate verification
+  on tmp/dec27-brushorigin. Keep local edits distinct from full-board
+  repair clips and require exact repair comparisons, grouped callers
+  and second eviction. No new brush experiment in the release batch.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **Filter coverage.** On fb19f750 the broader 335 checks passed 334

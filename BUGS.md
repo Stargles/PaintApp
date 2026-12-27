@@ -57,6 +57,10 @@ loss. See ~/PaintWork/dec26-scratch/final-guards-dec27-1813.log.
 Matched app and tests on 4d14e847. Verify whether nonzero origins
 are applied twice to the first edit after the grid is reconstituted.
 Keep a zero-origin control and check real storage before concluding.
+The ordinary brush can also reuse a window away from zero after a
+spill. 0ac02cc7 isolates storage, 38afbdd7 is unverified on the
+experimental branch. Test the actual ordinary path on c6d01f09 with
+the different repair clip in 7ee0592a. No claim of a device failure.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 
