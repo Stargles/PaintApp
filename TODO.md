@@ -1121,10 +1121,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   earlier overlay or the 48cab21a app using the same gesture.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
-  Check for keyboard, scrolling or a genuinely unreachable control.
-  Retain the original finding and test portrait creation followed by
-  landscape to check the real smaller viewport independently. No
-  changed limits or product workaround for automation.
+  Portrait failed as well. Both fields read 5000, Height still has
+  focus and Create sits behind the number pad. Tapping Presets did
+  not close the pad. Check a normal scroll. Compare Dec 8 iPad report
+  in BUGS.md without assuming the two behaviors are identical. Keep
+  the real viewport without altering app chrome to serve automation.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a
@@ -1170,6 +1171,8 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   charges, not total process memory. No full-size drawing allocated.
   Verify house, cache, original refusal, mutations and both displays.
   **Dense brush, Dec 27.** A diagonal only touches a narrow strip.
+  Prepare on tmp/dec26-liveboard f0909521, identical app and tests to
+  057056a7, reusing the existing worktree. Only move the new proof.
   Before increasing the limit, use a safe small drawing to start with
   a diagonal and then cross and revisit the cells repeatedly with the
   same stroke. Compare the live picture, lift, opacity and overlap with
