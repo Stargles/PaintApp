@@ -24,6 +24,9 @@ Preserve this red. See ~/PaintWork/dec27-strokecheck/REPORT.md and
 2dd05b0f. The exact test-only helper is on tmp/dec26-combined 12f43a4a,
 same app as c6d01f09. Plan rejected the unrecognised shared helper.
 See TODO for a narrow caller and delta check, no general exception.
+UI identifier and helper lints both passed on 12f43a4a. Empty-layer
+Redo companion tests are on tmp/dec27-redoscreen at 81f16e80. No
+native run yet.
 
 **In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064

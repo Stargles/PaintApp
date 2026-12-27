@@ -162,7 +162,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   12f43a4a on tmp/dec26-combined is exactly the test helper from
   bc27a535, matched patch 964402ea. No app change. Native results
   and small images in ~/PaintWork/dec27-strokecheck/REPORT.md.
-  Include all callers in the combined run.
+  Include all callers in the combined run. Dec 19's older Debug
+  result also showed 3 outstanding at 30.1 s and idle by 33.6 s.
+  Verify the observation windows, actual frame work, CPU and memory
+  records side by side, including what is and is not comparable.
+  Distinguish the first known settled sample from actual completion.
+  No threshold change or rerun used to erase a miss.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -1193,6 +1198,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   delayed run and an ordinary run. Keep diagnostic reads outside the
   immediate picture check, compare the first visible ink and the
   underlying held-picture lifecycle. No app changes before proof.
+  Test pair 81f16e80 on c7950fde, both gestures preserved. Run each
+  separately, inspect recorded events after the sampled pictures.
+  No native results yet.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has
