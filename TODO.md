@@ -1464,6 +1464,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   on the moving sample, then checks seven marks through lift and a
   refresh. It uses simulated touch on the shared Pencil path. Patch
   context checked only, no run yet. Remove after use.
+  The display consumer test also on scratch needed the compiler
+  correction c0873408 on liveboard. Keep it identical and update
+  the removable lift experiment's exact guards. Also allow an
+  independently pinned copy for the corrected liveboard source only
+  after all file comparisons pass. No weakening of identity checks.
+  Do not modify the active liveboard tree.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
