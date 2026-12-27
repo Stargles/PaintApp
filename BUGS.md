@@ -44,13 +44,20 @@ three horizontal comparisons exact. Verify vertical, corner and partial
 tile cases and that the stored frame uses the same coverage. Keep the
 unmodified full drawing as the reference.
 
+## Create Canvas unavailable to the small landscape test — Dec 27
+
+The iPhone SE 3 test on 057056a7 stopped in the size picker. After
+entering the fields, Create Canvas was not hittable. No conclusion yet
+about manual use. Check the visible keyboard and any scroll or alternate
+placement, then try portrait creation and rotate into the same viewport.
+
 ## Long diagonal Redo misses its first sample — Dec 27
 
 057056a7 on tmp/dec26-scratch. In the 1080×810 iPad 9 simulator the
 first drawn diagonal and Undo passed, then the first ink assertion after
 Redo failed at (0.26855, 0.18671). The check stopped there, so extent
-and duration are unknown. All three LiveZoom cases passed. Isolate on
-the same public editor path and inspect before making changes. See
+and duration are unknown. All three LiveZoom cases passed. Repeated on
+the same binary in isolation. Compare the earlier brush and inspect. See
 ~/PaintWork/dec26-scratch/gestures-dec27-1731 and TODO 32.
 
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27

@@ -368,6 +368,12 @@ build and the pre-scheduler base, pictures compared).
   ordinary IDs including 1,802 logic, 334 UI. Six Playcheck, one Hide,
   one device and 14 benches remain separate. Regenerate on integration.
   No branch or device build qualifies through the combined checks alone.
+  Keep the next combined run safe across the extra reset. A temporary
+  runner may stop cleanly between groups with a clear incomplete status
+  and exact remaining IDs. Only resume from reconciled successes on
+  identical code, configuration and groups, never silently count a skipped
+  or stale result. Keep a full ordinary single hold as the preferred path,
+  preserve the required verification and all official release checks.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
@@ -1111,6 +1117,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   response sequence and control before attributing to product or test.
   Preserve the original gesture, colour, positions and timing. Verify
   full stroke, Undo and Redo. No looser assertion or larger timeout.
+  It repeated in isolation on the same binary. Compare with the
+  earlier overlay or the 48cab21a app using the same gesture.
+  **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
+  enter the size fields but automation could not tap Create Canvas.
+  Check for keyboard, scrolling or a genuinely unreachable control.
+  Retain the original finding and test portrait creation followed by
+  landscape to check the real smaller viewport independently. No
+  changed limits or product workaround for automation.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a
