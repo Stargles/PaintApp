@@ -233,7 +233,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   that review, prepare a single small experiment against the same exact
   controls. No fit-to-fixture bias, full logical backing, disk reads that
   scale with canvas width, new sampler or change to the product until
-  there is direct evidence. Stop if the measurements already rule it out.
+  there is direct evidence. Review stopped on existing evidence. At
+  a distant origin even the provider with complete bytes and a repeated
+  tile disagreed with the original at the same translucent pixel. See
+  ~/PaintWork/dec27-phase/REPORT.md. No further experiment or app change.
 - Onion skin after a rapid step and pan or a pinch out (32). The next drawing's
   green line stops early in the same comparison even after the current drawing
   reaches the edge. Seen under deliberate delay on Dec 22 and Dec 26, see BUGS.md and
