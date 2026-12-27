@@ -5,18 +5,15 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 21:38 UTC the weekly meter showed 87% used. Send occasional
+reset. At 21:52 UTC the weekly meter showed 88% used. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
-**Immediate.** Installed e84295da profile expired at 21:43:22 UTC.
-At 21:50:31 the job staged the SAME app with expiry 2027-01-03
-21:46:55 UTC. WAIT because devicectl could not list processes.
-Kevin notified once. Preserve app-in-use protection. Check verdict
-and LAST vs STAGED again before claiming any install. Development
-code is gated. The single lane is now on the wide PNG overlay in
+**Immediate.** The existing release was renewed on the iPad at
+21:52:27 UTC. The development build remains gated. The single
+lane is now on the wide PNG overlay in
 ~/PaintWork/dec26-liveboard/wide on clean 227d5dac. Verify exact
 reversal of the three files and cleanup before reuse. Latest evidence
 227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
@@ -49,9 +46,12 @@ plan after any edits. On c6d01f09 (same app as 0906423b) layer
 checks passed 264 with one optional skip.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
+Dec 27 renewal verified by the install verdict and LAST_SOURCE_SHA, no pending STAGED
+entry. The new signature expires Jan 3 at 21:46:55 UTC. Kevin notified.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
 The long zoom-out follows four strokes on Test1's frame 3. Only one layer was visible, so this
-cannot establish the separate report about tapping a lower layer. No install yet.
+cannot establish the separate report about tapping a lower layer. None of the new fixes
+are on that version.
 
 **In integration order.** Read the branch's current NOTES.md, not its old start command.
 Brief in ~/PaintWork/dec26-queue/WORKER.md. Reviews and fix audit in ~/PaintWork/dec23-sprint.

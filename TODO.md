@@ -276,6 +276,18 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Determine device availability and a stale tunnel per docs/DEVICE.md.
   Keep app-in-use checks, no forced launch, manual replacement or user
   data inspection. Verify LAST separately. No repeat unlock requests.
+  At 21:51:46 UTC the paired iPad was available. The documented
+  device details refresh restored the process query. PaintSoftware
+  was listed. This alone cannot distinguish a suspended app. Dry run
+  at 21:52:02 reports signing not due and a staged build. Allow the
+  existing job to retry the ordinary app-in-use check on the restored
+  connection. Do not override a WAIT.
+  At 21:52:11 UTC the restored connection allowed the existing
+  agent to run the normal safety check. At 21:52:27 it reported
+  OK, installed e84295da. LAST now names the renewed source,
+  expiry Jan 3 21:46:55 UTC and bundle 1.0.43 (4126). No pending
+  STAGED entry. Kevin notified. This was the installed version
+  only. No development build, project inspection or app launch.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
