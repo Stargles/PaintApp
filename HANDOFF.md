@@ -14,9 +14,10 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**Native lane released 18:58 UTC.** No build or simulator. At 19:00
-UTC the Mac was down to 8% on an 8 W source, AC attached but not
-charging. Kevin was notified. Watch charge before using the native lane.
+**No native work since 18:58 UTC.** Mac fell from 11% to 8% under
+load and 7% at 19:05 with no simulator. AC reports 8 W but charge
+still declining. Kevin notified. Confirm the supply and net charge
+using pmset and AppleSmartBattery before another substantial run.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
@@ -24,8 +25,8 @@ pressure. Match to Dec 19 is a polling interval, no exact time or
 cause. See ~/PaintWork/dec27-strokecheck/HSV.md.
 Preserve this red. See ~/PaintWork/dec27-strokecheck/REPORT.md and
 2dd05b0f. The exact test-only helper is on tmp/dec26-combined 12f43a4a,
-same app as c6d01f09. Plan rejected the unrecognised shared helper.
-The exact helper and all callers are now covered. Static plan green.
+same app as c6d01f09. The updated planner checks the exact helper
+and all callers. Static plan green.
 UI identifier and helper lints both passed on 12f43a4a. Empty-layer
 Redo companion tests are on tmp/dec27-redoscreen at 81f16e80. No
 native run yet.

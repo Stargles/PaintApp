@@ -621,7 +621,9 @@ the fill. **Still red at the Move** once (1,175 MiB; the other run passed the Mo
 ## Playcheck's HSV bound (30 s) is missed on a loaded Mac, origin/main too — December5
 Dec 27, bc27a535, restored quick-stroke setup. Seven marks correct
 through Cut. Sole Debug Playcheck failure at 30.1 s, bar 3 still
-outstanding. All settled at 33.6 s. App peak 1,141 MiB, server 332 MiB.
+outstanding. First seen clear at the 33.6 s poll. The gap is the
+sampling cadence. See ~/PaintWork/dec27-strokecheck/HSV.md. Peak
+app 1,141 MiB, server 332 MiB. Both peaked before the tap.
 The Mac reported a sustained pressure warning. Preserve this result
 and the original bound. No claim about causality. Repeat on the
 combined app with no pressure warning. See ~/PaintWork/dec27-strokecheck.

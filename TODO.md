@@ -154,7 +154,8 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   before drawing, then was removed. The sampled Playcheck on restored
   code passed the six stroke checks and held cut (7 seen, no dips).
   The overall Debug result FAILED the original 30 s HSV limit with
-  bar 3 left, settled in 33.6 s. Peak app 1,141 MiB, server 332 MiB.
+  bar 3 left, first seen clear at the 33.6 s poll. Peak app 1,141 MiB,
+  server 332 MiB.
   Memory warning on the Mac for over five minutes with one simulator.
   See BUGS.md Dec 5. Keep the failure and existing limit. Recheck with
   no host warning on the combined app, compare against unchanged
@@ -162,10 +163,7 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   12f43a4a on tmp/dec26-combined is exactly the test helper from
   bc27a535, matched patch 964402ea. No app change. Native results
   and small images in ~/PaintWork/dec27-strokecheck/REPORT.md.
-  Include all callers in the combined run. Dec 19's older Debug
-  result also showed 3 outstanding at 30.1 s and idle by 33.6 s.
-  Verify the observation windows, actual frame work, CPU and memory
-  records side by side, including what is and is not comparable.
+  Keep all callers in the combined run.
   Dec 19 and Dec 27 both had bar 3 at 30.1 s and were first seen
   clear at 33.6 s. Recorded interval ~32.5–33.6 s, no direct finish
   timestamp. Different cache histories, harness settings and host
