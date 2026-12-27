@@ -370,9 +370,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   the ordinary host readiness guard (UI2) showed the old front view
   briefly during Done. Sample 7 of 42 had 43.7% angle overlap
   instead of at least 70%. See ui2/{before,wrong,after}.png.
-  Removing only the mask-to-draw refresh (UI3) still passed. No
-  proof of safety. Check whether this path is visited and whether
-  another update replaces the picture before it is visible.
+  Removing only the mask-to-draw refresh (UI3) still passed. The
+  current test can pass if the host was blank or if the next content
+  update restored it before exposure. Keep the guard. Record the
+  actual role change, raster version, raw or derived content, coverage,
+  install, unblank and first visible picture in order on this gesture.
+  See ~/PaintWork/dec27-focus/REPORT.md.
   Establish reachable states and verify on the gesture before any removal.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
@@ -565,7 +568,7 @@ build and the pre-scheduler base, pictures compared).
   usable pairs to the pre-scheduler build. Keep the iPad Liquify A/B and Fill re-timing below. The Dec 11
   FirstFive and sweep ran on the iPad after the Dec 7 test-app launch workaround.
 - **Reorder/effect-off** remains paused on `tmp/dec7-reorder` (`3f44c62f`); HideScene timing is pending.
-  **F6** on `tmp/dec7-f6` (`a1d4e290`) needs rebase and iPad A/B before **F7**.
+  **F6** port from `tmp/dec7-f6` (`a1d4e290`) is on `tmp/dec26-f6`. Verify it and run iPad A/B before **F7**.
   Dec 26. Reconcile the shot previews with current project recovery, packed
   drawing saves, cache policy, memory budget and the Hide comparison. Work in
   tmp/dec26-f6 from current main, keeping the original branch untouched until
@@ -1216,6 +1219,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   replacement and 1 MiB refusal controls. Check short-read and
   cancellation behavior across ImageIO callbacks, release of grants,
   atomic publication and equivalence to the earlier ordinary output.
+  Check that late damage in a real compressed tile with an intact
+  directory during Export This Frame rebuilds the right picture,
+  keeps progress moving forward and releases admitted memory. Include
+  the raw tile path, cancellation and destination failure. Verify
+  replacement bytes survive a pinned read failure before changing
+  recovery behavior. No new product bug inferred from inspection.
   The estimated 16,383-wide maximum is 34,688,731 bytes before
   encoder costs. Do not treat the estimate as a measured peak.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
