@@ -19,7 +19,9 @@ UTC the Mac was down to 8% on an 8 W source, AC attached but not
 charging. Kevin was notified. Watch charge before using the native lane.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
-phase but exceeded the 30 s HSV limit at 33.6 s under memory pressure.
+phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
+pressure. Match to Dec 19 is a polling interval, no exact time or
+cause. See ~/PaintWork/dec27-strokecheck/HSV.md.
 Preserve this red. See ~/PaintWork/dec27-strokecheck/REPORT.md and
 2dd05b0f. The exact test-only helper is on tmp/dec26-combined 12f43a4a,
 same app as c6d01f09. Plan rejected the unrecognised shared helper.

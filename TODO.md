@@ -166,7 +166,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   result also showed 3 outstanding at 30.1 s and idle by 33.6 s.
   Verify the observation windows, actual frame work, CPU and memory
   records side by side, including what is and is not comparable.
-  Distinguish the first known settled sample from actual completion.
+  Dec 19 and Dec 27 both had bar 3 at 30.1 s and were first seen
+  clear at 33.6 s. Recorded interval ~32.5–33.6 s, no direct finish
+  timestamp. Different cache histories, harness settings and host
+  conditions. Whole-run writes 24 vs 25 with five deduplications each
+  and zero failures, app peaks 1,108.2 vs 1,140.6 MiB before the tap.
+  Record per-frame work and host conditions alongside the actual
+  deadline. See ~/PaintWork/dec27-strokecheck/HSV.md.
   No threshold change or rerun used to erase a miss.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
@@ -505,6 +511,12 @@ build and the pre-scheduler base, pictures compared).
   8c8f5f0c brings previews forward, 8c14106d prepares the two tests. Neither
   was built. Check the combined limit for kept frames and previews, late preview
   writes during a save or rename and cancellation during closed-shot decoding.
+  Dec 27. Use the light source window to prepare a bounded, isolated
+  save/rename control in the existing F6 tree. Stage a real project
+  and preview in a disposable test root only. Check that late work
+  cannot replace a newer valid preview or lose the actual artwork,
+  on-disk identity, rename or recovery result. No arbitrary timing
+  race or product edits before proof. Keep the other F6 checks.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
