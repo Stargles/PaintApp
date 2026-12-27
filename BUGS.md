@@ -58,10 +58,14 @@ and phone-dec27-1739-images/. See also the separate Dec 8 iPad case.
 
 057056a7 on tmp/dec26-scratch. In the 1080×810 iPad 9 simulator the
 first drawn diagonal and Undo passed, then the first ink assertion after
-Redo failed at (0.26855, 0.18671). The check stopped there, so extent
-and duration are unknown. All three LiveZoom cases passed. Repeated on
-the same binary in isolation. Compare the earlier brush and inspect. See
-~/PaintWork/dec26-scratch/gestures-dec27-1731 and TODO 32.
+Redo failed at (0.26855, 0.18671). All three LiveZoom cases passed.
+The diagonal failure repeated in isolation. All seven samples remained
+blank until the entire picture returned after the deliberate 8 s render
+and bake delays. The new brush first showed 7/7 at +14.5311 s. With the
+same UI driver and exact old 48cab21a app, 7/7 first appeared at +14.7821 s.
+No evidence that the sparse change caused this. The immediate guard stays
+red. Check everyday Redo with real drawing work before changing the app.
+See ~/PaintWork/dec26-scratch/gestures-dec27-1731 and TODO 32.
 
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
 

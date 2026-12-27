@@ -1118,8 +1118,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   response sequence and control before attributing to product or test.
   Preserve the original gesture, colour, positions and timing. Verify
   full stroke, Undo and Redo. No looser assertion or larger timeout.
-  It repeated in isolation on the same binary. Compare with the
-  earlier overlay or the 48cab21a app using the same gesture.
+  Repeated in isolation. With 8 s deliberate render and bake delays
+  all seven points were absent through +14.1169 s after Redo on
+  b27ed673, then 7/7 at +14.5311 s. The exact earlier 48cab21a app
+  and same UI gesture also stayed blank through +14.3371 s, then
+  all seven appeared at +14.7821 s. An older fault under injected
+  delay, not a sparse regression or a normal speed measurement.
+  Keep the failed immediate check. Establish how long a real Redo
+  leaves no ink, what shows the next picture and whether the original
+  current build is affected before changing behavior.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has
@@ -1181,7 +1188,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Prepare on tmp/dec26-liveboard f0909521, identical app and tests to
   057056a7, reusing the existing worktree. Only move the new proof.
   45fc233d adds the 768² test (plain and paper, revisit, refusal and
-  replay). Unbuilt. See 17f92670:NOTES.md. A replayed model stroke
+  replay). On scratch at e772a366. See 17f92670:NOTES.md. A replayed model stroke
   does not establish the actual pen-up behavior under pressure.
   Before increasing the limit, use a safe small drawing to start with
   a diagonal and then cross and revisit the cells repeatedly with the

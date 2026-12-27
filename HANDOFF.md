@@ -18,11 +18,11 @@ extra prompts. Only the project records changed on main since sync.
 17:26 UTC. d999f3b1 brush plus an independent new disk test. Three small
 controls, the guarded 16,383² diagonal, both 80 MiB house tests and
 repeated cache edits passed. iPad 9 LiveZoom 3/3 passed. The long
-diagonal and Undo drew correctly, the first Redo sample failed twice. On
-the smaller display the number pad covered Create Canvas in both
-orientations, even after a scroll in portrait. Check b27ed673:NOTES.md,
-Redo versus 48cab21a, prior refusal and mutations. New dense 768² test
-45fc233d prepared separately. Check branch tip before picking it.
+diagonal and Undo drew correctly. Redo omitted all seven samples until
+the whole picture returned with the same artificial delays on 48cab21a
+and b27ed673. Immediate guard red. Number pad covered Create on iPhone
+SE 3 in both orientations. See BUGS, tmp/dec27-picker. Dense brush
+test now on scratch at e772a366. Verify refusal and targeted mutations.
 
 **Next.** Layer-switch fixes are together on tmp/dec26-combined
 c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,
