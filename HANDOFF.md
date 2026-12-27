@@ -39,8 +39,10 @@ Keep the 5000 public limit.
 SE 3 keyboard covering Create (2aa59614, Kevin asked). 3D effect
 hide verified 53/53 samples with and without forced refresh. The
 displayed revision was -1, so the stale check refreshed it anyway.
-Keep the guard pending a current-version case. See
-~/PaintWork/dec27-focus/NOTES.md.
+Keep the guard. The current number can accompany the wrong base,
+but a second install precedes exposure on the usual route. Verify
+the already-visible graded figure immediately after Done. See
+~/PaintWork/dec27-focus/CURRENT.md and NOTES.md.
 Busy Redo passed 1/1 with the grade hidden (isolated group) and
 1/1 with it removed (ordinary host). Both showed 7/7 immediately.
 The first held until Redo revision 4, the second retired before

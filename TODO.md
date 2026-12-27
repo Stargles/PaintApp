@@ -479,7 +479,15 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   artist-reachable route or evidence of why none reaches that
   state. No duplicate gesture with the same blank host, no removal
   on the strength of the masking trace alone.
-  Establish reachable states and verify on the gesture before any removal.
+  Source review on 11c76d81 (same app as 9856645b) found that
+  a visible mask can carry the current number and an empty base
+  when the 3D figure needs a rendered image. The ordinary move to
+  a live pair installs that image again before it uncovers the
+  figure. Test the transition immediately after Done at a different
+  angle while the graded pair is visible. Require equal revisions,
+  evidence of what the second install did and the first uncovered
+  picture. No fabricated state or failure inferred from call order.
+  Keep the guard. See ~/PaintWork/dec27-focus/CURRENT.md.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
 
