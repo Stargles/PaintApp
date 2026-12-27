@@ -104,9 +104,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   in both ordinary and delayed cases. Four screenshots reviewed.
   98 and 103 manual rows respectively, two scene snapshots each,
   selected index 0, one project revision and four project chunks
-  each, no displayed pictures of selection. The automatic check
-  was not reached. Run it independently. See
-  ~/PaintWork/dec27-focus/next/layer. This is a recorder finding.
+  each, no displayed pictures of selection. The original automatic
+  check was not reached. See ~/PaintWork/dec27-focus/next/layer.
+  A separate privacy run reached both the recorded and ordinary
+  layer taps. The automatic 239-row history contained neither image
+  data nor project revisions or chunks. Both screen samples showed
+  correct order. The sole failure was missing manual evidence. See
+  ~/PaintWork/dec27-focus/next/privacy. Recheck after recorder work.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
@@ -728,6 +732,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    and the release requirements. This run does not replace the joint
    checks or device timings. Use only one build or test and preserve
    actual pressure and CPU idle readings.
+   Dec 27, preflight only. All nine Hide files are byte-identical to
+   173083fe. UI identifiers and helpers clean. All 1,868 project IDs
+   unique. ~/PaintWork/dec26-hide/run-combined.sh pins that inventory
+   on 9856645b, serial jobs with two compiler threads, a mutation
+   journal, pressure and idle readings and cleanup. Verify seven
+   Debug controls and their restoration, 16 failed and 8 unaffected
+   fault cases as expected. Release includes 329 logic IDs, two
+   memory and one Hide UI, two repeats of seven, three single-case
+   comparisons and a restored seven. Check the counts against the
+   actual plan, then compare both builds. Native results pending.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each

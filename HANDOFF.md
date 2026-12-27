@@ -16,8 +16,10 @@ commits and retry when credentials are back, without repeated prompts.
 Development code still gated. The lane moved to busy-scene Redo
 and the two UI3 traces on 11c76d81 at 22:08. The two manual layer
 recorder checks from 55d73e9c confirmed missing display evidence.
-The four screenshots showed correct order. Keep that gap separate
-from the persistent report. No simultaneous tests.
+Four screenshots showed correct order. An independent automatic
+history sample included both layer taps but no artwork or project
+payload. Keep the missing manual evidence distinct from the original
+persistent report. No simultaneous tests.
 Wide PNG both heights passed on 227d5dac. 16,383×1,153 and
 16,383×2,049 exact RGBA, 96 and 160 tiles read once. The reservation
 grew by 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.
@@ -41,8 +43,9 @@ and busy both showed 7/7 immediately. In busy4 the held stroke
 survived until revision 4. With two deliberate 8 s delays it was
 discarded at the empty Undo, leaving 0/7 until revision 4. Keep the
 delayed failure. See ~/PaintWork/dec27-focus/next. No timing claim.
-Prove Hide costs on 9856645b
-before starting the combined lane. See the table below.
+Next prove Hide costs on 9856645b with the preflighted
+~/PaintWork/dec26-hide/run-combined.sh before the combined lane.
+See TODO 192 for static counts. No release credit from preflight.
 
 **Readiness.** On 11c76d81 both 3D controls passed before and after
 mutation. Removing readiness flashed the front view over the chosen
