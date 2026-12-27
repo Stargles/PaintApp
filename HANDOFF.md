@@ -26,7 +26,9 @@ removed. See ~/PaintWork/dec26-hide/NOTES.md. AC returned at
 23:23 UTC on 36 W. The two manual capture setups both stopped
 before sampling. First a held stroke, then a baked picture despite
 a real hide and show. See ~/PaintWork/dec26-layertrace/fidelity.
-Next ~/PaintWork/dec26-hide/run-combined-grouped.sh on 9856645b.
+Both probes reversed. Prepare a new paper-colour sample per TODO 20.
+From 23:56 UTC ~/PaintWork/dec26-hide/run-combined-grouped.sh owns
+the native lane on 9856645b. Its two-file mutation is temporary.
 Check for an active fault journal before touching that tree.
 Previous 269 was never verified standalone. The new check refuses
 a different order of tests. Separate from this, the two manual

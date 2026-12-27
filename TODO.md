@@ -136,6 +136,17 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   to the identical drawing reuses its picture. Determine a genuine
   new edit away from the measured crossing before any more runs.
   Keep ~/PaintWork/dec26-layertrace/fidelity/NOTES.md and both reds.
+  The existing current-picture marker only confirms a matching
+  presentation. Hide then show can reuse the same saved content.
+  The delay only affects new rendering and was not acknowledged.
+  Both temporary patches reversed, all three test simulators and
+  build deleted. Next prepare a separate disposable experiment
+  changing the paper via its actual hex colour control after the
+  initial frame finishes. Verify a new content ID, explicit delay
+  activation, no stored picture for that ID, changed off-ink paper
+  and all three original opaque samples unchanged. Preserve the
+  live-layer, crossing, privacy and independent screen checks.
+  Do not infer that the original Test1 reversal occurred here.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
