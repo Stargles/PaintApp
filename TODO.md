@@ -149,7 +149,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   on b53c8a5f. Width 20 in all three, opacity 47/47/50%, each dark
   core 6 physical pixels. Six watched, zero dips every time. Trace
   removed in bc27a535. Verify opacity, restored gestures and the
-  shared Playcheck before integrating the test-only change.
+  shared Playcheck before integrating the test-only change. A .75
+  opacity mutation reached .7494, failed the half-opacity check
+  before drawing, then was removed. Final Playcheck on warm build.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -188,7 +190,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Kevin checked the power situation at 1:44 pm Eastern. The Mac
   reported 11% on AC power and charging. Watch for a falling battery
   while heavy work runs. At 1:46 pm the battery service showed an
-  8 W supply, charging. Kevin notified. No system power changes.
+  8 W supply, charging. Kevin notified. Reported charge fell from
+  11% to 10% under load despite AC. Watch actual battery reserve
+  before another heavy run. Keep useful light work going and preserve
+  all checkpoints. No system power changes.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -1159,6 +1164,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   release actually promises to show. If needed prepare the smallest
   unchanged comparison. Keep both obligations visible until proved,
   no special timing path for tests or speculative app changes.
+  ~/PaintWork/dec27-redocompare/REPORT.md compares both. The delayed
+  test rapidly undoes to an empty layer. The seeded scene keeps two
+  elements and uses a different presentation path. Confirm what
+  actually releases the held picture with the existing inkHandoff
+  recording around the same seven marks in ordinary and delayed runs.
+  The empty Undo explanation is still a hypothesis.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has

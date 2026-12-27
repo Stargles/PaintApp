@@ -101,6 +101,9 @@ same UI driver and exact old 48cab21a app, 7/7 first appeared at +14.7821 s.
 No evidence that the sparse change caused this. The immediate guard stays
 red. Check everyday Redo with real drawing work before changing the app.
 See ~/PaintWork/dec26-scratch/gestures-dec27-1731 and TODO 32.
+The separate seeded scene retains existing strokes after Undo and
+shows both Redos immediately. Check the empty layer separately. See
+~/PaintWork/dec27-redocompare/REPORT.md for the trace to confirm.
 
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
 

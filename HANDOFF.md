@@ -22,7 +22,8 @@ request. Added setup check failed at Size 12 on an unchanged drag.
 On b53c8a5f the actual thumb landed at 20 on all three, 6/6 and no
 dips, whole class 7/7. Verify restored bc27a535 after the opacity
 control and the shared Playcheck. No threshold changes. At 13:46
-Eastern the Mac showed 11% and AC 8 W. Recheck power and load.
+Eastern the Mac showed 11% and AC 8 W, then 10% at 13:48. Kevin
+knows. Recheck charge, actual trend and load before heavy work.
 
 **In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064
