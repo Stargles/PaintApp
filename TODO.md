@@ -528,6 +528,10 @@ build and the pre-scheduler base, pictures compared).
   fixture with previews and kept frames each under the limit and
   together above it. Verify actual retained bytes and priorities
   after launch. No changes to user packages or behavior before proof.
+  dc7ed049 adds two real 64² bake and preview pairs, within-kind
+  age order, the reported disk charge, Previews and Off cleanup.
+  Unrun. Check both disk use and accounting. Do not assume an age
+  ordering across the two kinds. See f50d17c2:NOTES.md.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
@@ -1348,6 +1352,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   retirement and cancellation. A mirrored reference stands in for
   the private live host. Measure actual view-only release and retained
   pixels before changing ownership. See a226cbe7:NOTES.md. Unbuilt.
+  e7741816 adds the identical test to tmp/dec26-liveboard with the
+  spill correction, preserving the original sparse source exactly.
+  Check the dense revisit, then the retained picture, in one slot.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second

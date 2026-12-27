@@ -31,7 +31,7 @@ UI identifier and helper lints both passed on 12f43a4a. Empty-layer
 Redo companion tests are on tmp/dec27-redoscreen at 81f16e80. No
 native run yet.
 
-**In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
+**Next on the experimental brush.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064
 differing channel bytes after writing and revisiting 36 cells with a
 held preview. No source bytes released. Verify the coordinate contract.
@@ -44,7 +44,8 @@ repair clip 7ee0592a. Next native grant to tmp/dec27-brushorigin
 checks. Exact c6d01f09 product, no blind port.
 
 **16K checkpoint.** tmp/dec26-scratch a226cbe7 adds a new unrun
-preview retention control at 37db78b3. It mirrors one private live
+preview retention control at 37db78b3, identical test on the spill
+branch tmp/dec26-liveboard at e7741816. It mirrors one private live
 reference. On 7745aaa2, 335/335, six
 mutations caught, three house/cache cases and the guarded diagonal
 passed. Final UI 8/9. Deliberately slow Redo omitted all seven points
@@ -88,7 +89,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | 3D Move, af3562f5 | On tmp/dec26-combined. 33/33 restored on 683aad05, including 16 original failures and all seven Guide checks. One-row dock and graded Done corrected. 15 review faults, 24 older faults, three turned-figure faults and both Guide groups caught. Two plain guards still need proof. tmp/dec26-plain3d d65f7aef has exactly the c6d01f09 app and dcc22837 tests. See its NOTES and ~/PaintWork/dec23-a5/MUTATION_MAP.md. |
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. 787c6b1a gives four unrun tests of the actual sketches in both directions, then check a general correction that preserves intentional gaps. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
-| Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds a late preview across save, rename and backup restore. Unbuilt. Read 0bd6b3cf:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |
+| Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds save, rename and backup restore. dc7ed049 checks one combined limit for kept frames and previews. Unbuilt. Read f50d17c2:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |
 | Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09 and test setup 12f43a4a. Static plan exact, 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change, run dab hide a5 grid tap. No sharp/V6 here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
