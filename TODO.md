@@ -375,6 +375,11 @@ build and the pre-scheduler base, pictures compared).
   2,143 selected IDs and exact remaining lists, six rejection cases.
   No automatic cross-run reuse. Incomplete results can guide focused
   investigation only. Require the full hold and official release checks.
+  The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
+  Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
+  of the candidate. BUGS.md records the remaining preview timing coverage gap.
+  On the next ship verify the installed-build comparison on both 5000² scenes (docs/DEVICE.md).
+  Report the 22 steps without a correct pre-scheduler pair. Never repeat the known out-of-memory iPad run.
 - **Why the Mac chokes now, and a test/simulator overhaul (owner, Dec 9 ~2:40 am):** *"Previous sessions were able to have
   3-4 agents working at once with little to no overload … I think that all the simulations and tests may need an overhaul …
   more than a thousand, each project makes hundreds of tests … serious bloatware in the simulators and tests, and all this
