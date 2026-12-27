@@ -67,6 +67,9 @@ The layout and input behavior match origin/main and c6d01f09. The sheet
 ignores the keyboard. The phone number pad has no dismissal control.
 A preset drops focus but overwrites the typed values. Kevin was asked
 about a reachable Create versus a keyboard Done button in TODO 32.
+Scroll ends at 100% in both orientations. Landscape Create starts
+at 306.5 pt and keyboard at 215, portrait at 598.5 and 432. Cancel
+also overlaps the portrait title. See 2aa59614:NOTES.md and 2d0dcb6d.
 
 ## Long diagonal Redo misses its first sample — Dec 27
 

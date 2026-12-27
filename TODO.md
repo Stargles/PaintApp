@@ -1145,6 +1145,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   between an always reachable Create above the keyboard and a Done
   button to close the keyboard before Create. No decision yet. Check
   the actual size opened and the visible control in both orientations.
+  2d0dcb6d on tmp/dec27-picker prepares a separate real 5000²
+  creation check, including Settings after entry. Require a visible
+  software keyboard on the phone. Verify the portrait title too,
+  Cancel overlaps it in the captured view. Keep iPad 9 as the
+  comparison. See 2aa59614:NOTES.md. No product change yet.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a
