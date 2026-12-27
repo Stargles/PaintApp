@@ -1604,6 +1604,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   software keyboard on the phone. Verify the portrait title too,
   Cancel overlaps it in the captured view. Keep iPad 9 as the
   comparison. See 2aa59614:NOTES.md. No product change yet.
+  Prepare both choices for a visual comparison on a disposable copy
+  of 2aa59614. Keep changes local to the picker. Use real typing,
+  the actual number pad, preserved dimensions and the resulting
+  editor size. Preserve the existing iPad path. Keep the unmodified
+  failure first and retain the failed controls. Use no shared editor
+  changes, device-specific layouts, simulated keyboards or permanent
+  switch between options. No shipping choice until Kevin sees both.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's
