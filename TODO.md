@@ -1432,6 +1432,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   reopening. No fabricated board, device overrides, access to artist
   data or change to keyboard behavior. Keep the original typed-size
   test and the public picker failure separate.
+  See ~/PaintWork/dec26-smallview/reopen/NOTES.md for the four
+  serial steps. Save the 5000² drawing on the test iPad and transfer
+  only that app-authored package between dedicated, shut-down
+  simulator containers through their file-sharing directories.
+  Verify every file and the tree, tap it in the actual phone gallery,
+  then use the original gesture checks. Reversible test-only change
+  on fbcb403b and c0873408. No native run. This does not establish
+  the Files interface, iCloud transport or custom size entry.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a
@@ -1607,6 +1615,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   in PNG export and the new held-ink test. Verify all exact source
   and test differences before allowing the temporary patch. Keep
   the primary user path, original control and both Undos unchanged.
+  The explicit --liveboard-22dfcf26 pin now matches the app and
+  tests on 227d5dac. The original two pins still work. All three
+  variants produce the same 226-line overlay. Each applied and
+  reversed exactly in isolation with 1,247 untouched files. See
+  ~/PaintWork/dec27-liftcontrol/NOTES.md. No gesture run yet.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second

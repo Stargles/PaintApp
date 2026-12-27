@@ -19,8 +19,11 @@ version. New builds still need every release check below.
 Lane released 21:37 UTC, simulator and build deleted. Latest evidence
 227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
 22dfcf26 failed six assertions. Exact ink still pins all source
-pixels, no disk copy after scratch drops. Confirm pen-up. UI3 and
-existing-project opening are source only. Keep the 5000 public limit.
+pixels, no disk copy after scratch drops. Confirm actual pen-up via
+~/PaintWork/dec27-liftcontrol/NOTES.md with --liveboard-22dfcf26.
+UI3 in ~/PaintWork/dec27-focus/role and gallery opening on a smaller
+screen in ~/PaintWork/dec26-smallview/reopen are source checks only.
+Keep the 5000 public limit.
 
 **Next work.** Use TODO 32 for PNG results, brush pressure and the
 SE 3 keyboard covering Create (2aa59614, Kevin asked). Check the 3D
