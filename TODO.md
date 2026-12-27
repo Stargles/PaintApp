@@ -115,8 +115,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   50% grey, lower stroke, Undo and a final tap after the bake. Turning
   off the incoming layer preparation lost the grey on 5/141 pictures
   and failed the logic check. Restored, then limited the work to an
-  actual held switch in 92839797. Complete wider coverage before
-  integration. Keep the persistent report open.
+  actual held switch in 92839797. Restored 219 logic and 10 layer
+  checks passed. All 184 sampled pictures right across three taps, draw
+  and Undo, including under temporary pressure. Complete stroke, layer
+  and transform coverage before integration. Keep the persistent report
+  open.
   **Covering run, Dec 26.** On 5776d9d3 the test counted 0/6 translucent
   strokes at lift. All six are actually present in the final picture.
   Strokes were 2 physical pixels wide under the 200 grey threshold,
@@ -352,6 +355,9 @@ build and the pre-scheduler base, pictures compared).
   now separates 1,801 logic IDs and 334 UI IDs in 13 whole-class groups.
   Four deliberate omissions and duplicates failed. Check pressure and
   progress at each group. A single method may still stall within its group.
+  Rehearsal on 1d88eb0d with the new layer logic preserved all 2,136
+  ordinary IDs including 1,802 logic, 334 UI. Six Playcheck, one Hide,
+  one device and 14 benches remain separate. Regenerate on integration.
   No branch or device build qualifies through the combined checks alone.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out

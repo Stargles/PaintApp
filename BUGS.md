@@ -178,7 +178,9 @@ take ownership only when all replacement pieces can be displayed.
 39 logic checks and the install gesture passed, 141/141 samples right.
 Without preparing the middle, 5/141 samples lost grey again (128 → 255)
 and the logic check failed. Restored and narrowed preparation to the
-held switch in 92839797. Wider coverage and release verification remain.
+held switch in 92839797. All 184 pictures in the restored delayed
+test passed under brief pressure. 229/229 IDs so far. Broader drawing
+and release checks still needed.
 
 ## Timeline covers the 3D ring — Dec 26
 

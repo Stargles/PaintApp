@@ -11,13 +11,14 @@ release checks pass. The last checkpoint was on local main at 1b9aa8f0,
 ahead of origin/main 62de2409. Fetch still worked at 16:52 UTC.
 Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
-extra prompts. Current main a8fad17e contains records only since sync.
+extra prompts. Only the project records changed on main since sync.
 
 **Active work.** On tmp/dec26-tapstress, 88e2e4f9 corrected the old bake
 fallback. 8ed3456b now keeps the complete old image while preparing the
 new middle layer and both sides of it. 40/40 passed, disabling the
 change failed both checks. 92839797 now limits the work to a held
-switch. Read NOTES for the grouped run before integrating.
+switch. 219 logic and 10 layer cases passed with 184/184 correct
+pictures during the delayed taps. Check NOTES for the other groups.
 Three other failures in the previous 237 tests are separate. Use
 tmp/dec27-strokecheck d6de04da and ~/PaintWork/dec27-strokecheck/REPORT.md
 for the six hairline strokes and two stalled StrokeUndoScene tests.
@@ -54,7 +55,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. 787c6b1a gives four unrun tests of the actual sketches in both directions, then check a general correction that preserves intentional gaps. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d added scheduler and stale work probes. Unbuilt. See f5a0e913, BUGS and ~/PaintWork/dec26-f6/REPORT.md for the checks before three interleaved iPad pairs. |
-| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304 and A5 af3562f5. Add layer correction next. Plan on 5776d9d3 has 1,801 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate and run dab hide a5 grid tap. No sharp/V6 here. |
+| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304 and A5 af3562f5. Add layer correction next. 1d88eb0d rehearsal has 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate and run dab hide a5 grid tap. No sharp/V6 here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
