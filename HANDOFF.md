@@ -14,7 +14,9 @@ commits and retry when credentials are back, without repeated prompts.
 
 **Checkpoint.** Existing release renewed on the iPad at 21:52:27 UTC.
 Development code still gated. The lane moved to busy-scene Redo
-and the two UI3 traces on 11c76d81 at 22:08. No native overlap.
+and the two UI3 traces on 11c76d81 at 22:08. Use the same build
+for the two manual layer recorder checks from 55d73e9c before the
+UI3 probes if feasible. No simultaneous tests.
 Wide PNG both heights passed on 227d5dac. 16,383×1,153 and
 16,383×2,049 exact RGBA, 96 and 160 tiles read once. The reservation
 grew by 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.

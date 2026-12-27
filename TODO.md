@@ -82,6 +82,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   checks at 55d73e9c ask for recorded canvas pixels, selection state and no
   pictures in automatic crash logs. Separately prove the recorder catches
   a deliberately wrong displayed stack and enforce a strict size bound.
+  Dec 27. SceneRecordingUITests.swift before the two cases matches
+  11c76d81 exactly. Carry only that test file from 55d73e9c into a
+  temporary check of 9856645b app code alongside the focused Redo
+  and 3D verification. Verify both real panel taps, the manual output
+  and absence of pictures in the automatic log. Confirm the actual
+  first missing evidence before recorder work. Restore the clean
+  source and keep deliberate faults separate. No real iPad files.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
