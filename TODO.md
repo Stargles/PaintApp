@@ -270,6 +270,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   The existing idle LaunchAgent was started once at 21:45:58 UTC.
   At 21:46:49 it fetched 62de2409, declined it because the release
   gate was incomplete and started signing e84295da. Only one build.
+  At 21:50:31 UTC the same source was staged with a profile through
+  Jan 3 at 21:46:55 UTC. At 21:50:32 the automatic safety check could
+  not list running apps, so installation was deferred. Kevin notified.
+  Determine device availability and a stale tunnel per docs/DEVICE.md.
+  Keep app-in-use checks, no forced launch, manual replacement or user
+  data inspection. Verify LAST separately. No repeat unlock requests.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -1296,7 +1302,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   opt-in 16,383×1,153 and 16,383×2,049 from a tile writer, 34 MiB.
   At 1,025 rows the overdraft ceiling could still admit a full
   picture. Check 96 and 160 actual reads and independent straight
-  RGBA verification a row at a time. Unbuilt, no memory evidence.
+  RGBA verification a row at a time. After the renewal build ended,
+  one focused slot opened at 21:50:54 UTC with a stop before the
+  22:00 expected reset. Prefer first height fully verified if the
+  second cannot safely finish. Restore all three original files and
+  remove only the new simulator and build when done.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
