@@ -128,6 +128,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   marks before the original lower tap. Keep the same recording and
   exposure checks. The named build booted the first simulator early.
   Use a generic build and reserve the fresh test ID for simlock.
+  A second disposable setup first allowed both strokes to finish.
+  The visibility toggle showed blue and restored red correctly,
+  but the frame still reported baked 1 instead of 0. Second 0/1
+  before sampling. No reversal, substitution or privacy result from
+  this probe. Check whether the delay was armed and whether returning
+  to the identical drawing reuses its picture. Determine a genuine
+  new edit away from the measured crossing before any more runs.
+  Keep ~/PaintWork/dec26-layertrace/fidelity/NOTES.md and both reds.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and

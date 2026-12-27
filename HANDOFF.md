@@ -5,7 +5,7 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 23:40 UTC the weekly meter showed 94% used. No reset
+reset. At 23:54 UTC the weekly meter showed 95% used. No reset
 yet. Continue useful work and stop when it drops. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -23,11 +23,13 @@ First isolated Release fault failed on colour instead of returning
 269 (91 Metal, 45 CG). Stopped before the other two and restored
 rerun. Clean 9856645b, no active fault, simulator and build
 removed. See ~/PaintWork/dec26-hide/NOTES.md. AC returned at
-23:23 UTC on 36 W. Manual layer capture has the lane since
-23:41 UTC. See ~/PaintWork/dec26-layertrace/fidelity. Then
-~/PaintWork/dec26-hide/run-combined-grouped.sh on clean 9856645b.
+23:23 UTC on 36 W. The two manual capture setups both stopped
+before sampling. First a held stroke, then a baked picture despite
+a real hide and show. See ~/PaintWork/dec26-layertrace/fidelity.
+Next ~/PaintWork/dec26-hide/run-combined-grouped.sh on 9856645b.
+Check for an active fault journal before touching that tree.
 Previous 269 was never verified standalone. The new check refuses
-a different order of tests. The two manual layer
+a different order of tests. Separate from this, the two manual
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
 history sample included both layer taps but no artwork or project
