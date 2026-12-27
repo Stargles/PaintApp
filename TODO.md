@@ -1097,6 +1097,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   app. Predicted iPhone SE 3 viewport qualifies and iPad 9 provides the
   ordinary comparison. Verify both on the sparse branch using one build.
   See ~/PaintWork/dec26-smallview/REPORT.md and 1fdf4660:NOTES.md.
+  **Long-stroke Redo, Dec 27.** On 057056a7 the three ordinary iPad 9
+  LiveZoom tests passed including overlap and Undo on the public 5000²
+  board. Fit 2500², sharp 3072×2048, streamed false. In the separate
+  long diagonal the held ink and Undo passed but the first sample
+  after Redo missed the ink. Inspect the actual displayed picture,
+  response sequence and control before attributing to product or test.
+  Preserve the original gesture, colour, positions and timing. Verify
+  full stroke, Undo and Redo. No looser assertion or larger timeout.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a

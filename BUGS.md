@@ -44,6 +44,15 @@ three horizontal comparisons exact. Verify vertical, corner and partial
 tile cases and that the stored frame uses the same coverage. Keep the
 unmodified full drawing as the reference.
 
+## Long diagonal Redo misses its first sample — Dec 27
+
+057056a7 on tmp/dec26-scratch. In the 1080×810 iPad 9 simulator the
+first drawn diagonal and Undo passed, then the first ink assertion after
+Redo failed at (0.26855, 0.18671). The check stopped there, so extent
+and duration are unknown. All three LiveZoom cases passed. Isolate on
+the same public editor path and inspect before making changes. See
+~/PaintWork/dec26-scratch/gestures-dec27-1731 and TODO 32.
+
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
 
 83e91afe. Debug guard 1/3 passed. Plain at levels 0/1/2 differs by

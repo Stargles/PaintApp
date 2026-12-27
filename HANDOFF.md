@@ -16,8 +16,10 @@ extra prompts. Only the project records changed on main since sync.
 **Active work.** One simulator. tmp/dec26-scratch 057056a7 granted at
 17:26 UTC. d999f3b1 brush plus an independent new disk test. Three small
 controls, the guarded 16,383² diagonal, both 80 MiB house tests and
-repeated cache edits passed. Verify the iPad 9 and a smaller screen
-serially, previous refusal and targeted faults. See branch NOTES.
+repeated cache edits passed. iPad 9 LiveZoom 3/3 passed. The long
+diagonal and Undo drew correctly, the first Redo sample failed. Check
+BUGS and branch NOTES. Verify Redo, the smaller display, original
+refusal and targeted faults.
 
 **Next.** Layer-switch fixes are together on tmp/dec26-combined
 c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,
