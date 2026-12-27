@@ -11,11 +11,12 @@ Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
-**Immediate.** The installed profile expired at 21:43:22 UTC. Keep
-the lane free for automatic renewal after 21:45:22. Confirm the
-verdict in ~/.config/paintapp/resign.log and compare LAST and STAGED
-in resign_state. e84295da only. A staged profile is not an install.
-Power 36 W, 20% and charging. New builds still need every release check.
+**Immediate.** The installed profile expired at 21:43:22 UTC. The
+existing login job started a new build at 21:46:49 on e84295da after
+rejecting 62de2409 under the release gate. Keep the lane clear until
+the verdict. Check ~/.config/paintapp/resign.log and compare LAST and
+STAGED in resign_state. A staged profile is not an install. Power
+36 W, 22% and charging. Development code remains gated.
 Lane released 21:37 UTC, simulator and build deleted. Latest evidence
 227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
 22dfcf26 failed six assertions. Exact ink still pins all source

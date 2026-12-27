@@ -262,6 +262,14 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   in ~/PaintWork/dec26-zoom, about 602 MiB total. At 21:43:22 UTC
   the installed e84295da profile expired. Await the automatic
   post-expiry signing and verify installation independently.
+  At 21:45:41 UTC the pinned dry run showed signing due and no
+  staged build. The registered login job is idle. Wake the existing
+  job once after checking the installed source and release gate.
+  Keep its regular schedule, safety checks and app-in-use protection.
+  No manual install or promotion of development code.
+  The existing idle LaunchAgent was started once at 21:45:58 UTC.
+  At 21:46:49 it fetched 62de2409, declined it because the release
+  gate was incomplete and started signing e84295da. Only one build.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
