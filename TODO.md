@@ -401,7 +401,7 @@ build and the pre-scheduler base, pictures compared).
   review reduced 3,218 occurrences to 2,143 IDs across source branches.
   See ~/PaintWork/dec26-queue/coverage/README.md. On tmp/dec26-combined,
   keep the sharp zoom and 16K cold route separate. Vector repair and its
-  counts are in 7d74a0b4. Use dab hide a5 grid tap after the layer fix.
+  counts are in 7d74a0b4. On 9856645b use dab hide a5 grid tap brushorigin.
   Regenerate on the actual commit. Require every changed class, all IDs,
   targeted faults, A/B controls and the release gates. Omitting tap now
   fails on SandwichPresentationLogicTests. Preflight caught the move of
@@ -440,10 +440,14 @@ build and the pre-scheduler base, pictures compared).
   any new delta. No general exception or official runner change.
   Dec 27. 9856645b adds the exact current-size brush correction and
   RasterTilesLogicTests from 0f0a2e17 to 12f43a4a. App and raster
-  tests match the clean 4/4 run. The combined planner refused this
-  new delta. Review the actual coverage of RasterLayerTexture and
-  its users. Include all affected classes and both new methods with
-  exact source guards. Keep the slider checks and rejection tests.
+  tests match the clean 4/4 run. The combined planner initially
+  refused the changes. Explicit brushorigin checks the exact delta
+  and callers, including all 19 raster tile checks. Static plan on
+  9856645b now has 171 classes, 2,431 IDs, 2,416 scheduled, including
+  2,075 ordinary logic, 334 ordinary UI, one Hide and six Playcheck.
+  Added 14 affected classes and two cases. Both UI lints passed.
+  All 81 negative cases rejected. No native runs on this combined
+  commit yet. Commands in ~/PaintWork/dec26-combined/REPORT.md.
   Dec 27, limited power. After the four current-size brush controls
   and their corrections, reuse that test checkout's incremental build
   for the two Redo and two plain 3D checks where feasible. Use exact
@@ -451,6 +455,8 @@ build and the pre-scheduler base, pictures compared).
   difference and keep each result on its own measured source. One
   simulator at a time, no concurrent test, no release credit for a
   focused result. Delete the build after the last linked check.
+  Reuse compilation only across different tasks. Delete the brush
+  simulator and require a fresh ID for the combined UI group.
   Dec 27. One small correction in RasterLayerTexture.swift triggered
   hundreds of compilation entries after a successful Debug build.
   Same flags. Failed type check explained a cold test compile on

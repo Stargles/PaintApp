@@ -46,8 +46,9 @@ uses that tree for ~/PaintWork/dec27-evictui/README.md. Remove the
 temporary overlay after the drag and before any other checks.
 Reuse the build for focused Redo and 3D if possible (TODO 20).
 Preserve the actual tested SHA for each check. The same correction
-and tests are now on tmp/dec26-combined 9856645b. The test planner
-refused the changed files. Recheck exact coverage before any run.
+and tests are now on tmp/dec26-combined 9856645b. Static checks
+passed including both UI lints and 81 negative tests. Include the
+brushorigin topic in the new plan, 2,416 scheduled IDs.
 Then tmp/dec26-liveboard 1051590a has the direct and dense brush
 tests, the real preview consumers, cold two-version read and f46c9ebb's
 PNG test. Follow 1051590a:NOTES.md, two old, five corrected (nine
@@ -69,15 +70,16 @@ Never stage the experiment or count simulated touch as hardware.
 On the SE 3 the number pad covered Create. See tmp/dec27-picker
 2aa59614 and TODO 32. Kevin was asked about Create or Done.
 
-**Next for integration.** tmp/dec26-combined c6d01f09 has both layer
-fixes. Identical app/tests to 0906423b, 264 passes and one optional
-skip, 184 delayed and 135 ordinary pictures correct.
-
-Then two plain 3D controls on the combined app, Hide costs and combined
-checks. Both 3D fault patches apply to d65f7aef and all nine Hide files
-are unchanged between 173083fe and c6d01f09. Proceed with native
-testing. Main has the earlier save, layer and zoom corrections. The
-later batch remains separate.
+**Integration order.** tmp/dec26-combined 9856645b includes both layer
+fixes, the measured slider setup and the brush correction. On the
+earlier c6d01f09 code (identical to 0906423b) 264 passed with one
+optional skip, 184 delayed and 135 ordinary pictures correct.
+After the raster drag, verify Redo and two plain 3D controls using
+the same compiled checkout and a fresh simulator. Then the experimental
+brush and export. The Hide cost checks require a quiet machine. On
+9856645b both 3D fault patches apply and all nine Hide files are
+unchanged since 173083fe. Keep the larger combined run and release
+checks separate. Main has the earlier save, layer and zoom corrections.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
@@ -105,7 +107,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. Four unrun original-sketch tests on 787c6b1a. Then use c05e9174's audit for paired edges, subsequent shortening and fading. Preserve open contours. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds save, rename and backup restore. dc7ed049 checks one combined limit for kept frames and previews. Unbuilt. Read f50d17c2:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |
-| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09 and test setup 12f43a4a. Static plan exact, 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change, run dab hide a5 grid tap. No sharp/V6 here. |
+| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09, slider 12f43a4a and brush 9856645b. Static 2,075 logic + 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change. Run dab hide a5 grid tap brushorigin. No sharp/V6 here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
