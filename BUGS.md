@@ -76,7 +76,9 @@ The brush had already subtracted the window's position. Applying
 it again to the touched cells skipped local ink once a tile grid
 existed. a7b39a8d keeps local bounds for single and grouped stamps.
 The same four Debug cases passed, including two disk versions and
-Undo. Mutations and the visible raster drag remain. Not on main.
+Undo. All seven deliberate changes failed their own checks. Four
+of four passed again on clean a7b39a8d. Real drag, wider checks
+and integration remain. See 0f0a2e17:NOTES.md.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 

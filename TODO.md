@@ -1404,7 +1404,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   For the earlier run on tmp/dec26-liveboard fe9f5faf port just the
   extra test beside the local origin case. The two insertions share
   a line. c4313083 adds all 68 lines exactly beside the existing
-  case. Scratch unchanged. See 426bace6:NOTES.md for the guarded
+  case. Scratch unchanged. See 1051590a:NOTES.md for the guarded
   2 original, 5 corrected and 1 separate PNG checks.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
@@ -1452,6 +1452,8 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   caught. The two bounds failures were independent. A missed disk
   update broke reload two. Suppressing eviction, removing opacity
   and skipping raster and vector Undo hit their own checks.
+  Restored the exact correction and all four passed again. See
+  0f0a2e17:NOTES.md and ~/PaintWork/dec27-brushorigin.
   Add a visible control on the real editor path, first the raster
   layer where the preview is also landed. Confirm a real eviction
   inside a drag and further motion in the same window, a successful

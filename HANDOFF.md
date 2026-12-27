@@ -14,8 +14,8 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 19:44 UTC.** Work until the extra reset expected around 22:00 UTC.
-Meter 78% used. Mac on 8 W after source change and at 7%. One compiler
+**At 20:02 UTC.** Work until the extra reset expected around 22:00 UTC.
+Meter 79% used. Mac on 8 W after source change and at 7%. One compiler
 job held charge. Simulator boot briefly drove load above 200 even on
 one test. Keep one build or simulator, check actual charge and pressure.
 Both Undo controls passed, all seven InkContinuity tests passed with
@@ -40,13 +40,16 @@ On matching 4d14e847, direct control 0ac02cc7 and change 38afbdd7 are
 unbuilt. See 58cc9b40:NOTES.md. Current size RED on ec3c28fc, exact
 c6d01f09 app. Both live brushes lost subsequent ink after an eviction
 at an offset. Raster landing wrong. Kept local bounds in a7b39a8d
-on tmp/dec27-brushorigin, four of four green. Native slot still here
-for deliberate reversals. See ~/PaintWork/dec27-evictui/README.md for
-the matching drag before integration. Reuse this build for Redo and 3D
-if possible (TODO 20). Preserve the actual tested SHA for each check.
-Then tmp/dec26-liveboard 426bace6 has the direct and dense brush
+on tmp/dec27-brushorigin. Four of four green, seven faults caught,
+four of four restored. See 0f0a2e17:NOTES.md. The current worker
+uses that tree for ~/PaintWork/dec27-evictui/README.md. Remove the
+temporary overlay after the drag and before any other checks.
+Reuse the build for focused Redo and 3D if possible (TODO 20).
+Preserve the actual tested SHA for each check.
+Then tmp/dec26-liveboard 1051590a has the direct and dense brush
 tests, the real preview consumers, cold two-version read and f46c9ebb's
-PNG test. Follow 426bace6:NOTES.md, two old, five corrected and one
+PNG test. Follow 1051590a:NOTES.md, two old, five corrected (nine
+with the bounded house, cache and diagonal controls) and one
 export separately. Same export code on both branches. Read
 ~/PaintWork/dec26-v6/PNG_PATH.md after that test.
 
