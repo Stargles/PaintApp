@@ -1414,10 +1414,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   with a real constrained allocation, continued marks, opacity, lift
   and Undo. Both brush types can reuse the same offset. On ec3c28fc
   the Round Hard brush near 256 added no new ink after the spill.
-  The preview and raster landing differed. One of two expected writes
+  Both the direct two-spill case and the continued stroke failed.
+  Both vector repair controls passed. Preview and raster landing
+  differed on the continued stroke. One of two expected writes
   and reads. A start at 32 worked. This blocks the current build too.
   Verify the other controls and correct only the proven local bounds.
-  Keep the repair clip in document coordinates. Repeat the real denial,
+  Keep the repair clip in document coordinates. Repeat the eviction,
   release, Undo and pixel controls, including deliberate breakage.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.

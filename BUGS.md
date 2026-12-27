@@ -68,7 +68,9 @@ On ec3c28fc, the c6d01f09 candidate with extra controls, a real
 constrained allocation on a 384² drawing evicted the brush window.
 Round Hard near 256 added no ink on the next mark. The preview and
 raster landing differed and only one of two writes and reads occurred.
-The initial control near 32 passed. See ~/PaintWork/dec27-brushorigin/red.log.
+The initial control near 32 passed. Two of four tests failed, both
+exercising brush storage. The vector repair and turned texture
+comparisons passed. See ~/PaintWork/dec27-brushorigin/red.log.
 This is an engine reproduction. No device or saved-project conclusion.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
