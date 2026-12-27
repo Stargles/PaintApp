@@ -20,9 +20,10 @@ The old profile expires 21:43:22 UTC and automatic renewal may build
 from 21:45:22. Keep the Mac clear from 21:43 until it finishes. Check
 ~/.config/paintapp/resign.log for the verdict on installed e84295da.
 11c76d81 ordinary Redo and clean 3D controls passed, delayed Redo red.
-The native lane is checking the two plain 3D faults. 16K tests are
-done for this group. The next build should verify the bounded PNG
-change if ready. See 334b93e3:NOTES.md on tmp/dec26-liveboard.
+Both focused 3D cases passed again after restoration. No old worker
+simulator or DerivedData retained. Native lane moved to 9e2b901c
+on tmp/dec26-liveboard for bounded PNG export on e927dbb1. Check
+its latest NOTES for continuation and stop tests before 21:43.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under
@@ -53,7 +54,8 @@ eviction left 898 dark pixels, corrected 4,179 identical to ordinary.
 Both Undo blank. See ~/PaintWork/dec27-evictui. Probe removed, brush
 simulator deleted. Focused Redo and plain 3D ran on 11c76d81 with
 exact tests from 81f16e80 and d65f7aef. Both 3D controls passed,
-UI2 and UI3 independent reversals pending. See ~/PaintWork/dec27-focus.
+UI2 removal showed the wrong angle (43.7% overlap). UI3 removal
+passed. See ~/PaintWork/dec27-focus before considering any deletion.
 The brush correction
 and tests are now on tmp/dec26-combined 9856645b. Static checks
 passed including both UI lints and 81 negative tests. Include the
@@ -108,7 +110,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Sharp zoom, tmp/dec19-sharpzoom | Unmerged. 6ea95299. Release pair restored rapid-pan coverage. 587796e8 corrected rotated paper. 65/66 scoped, two ink samples red. Three bounded proofs failed. See ~/PaintWork/dec27-phase/REPORT.md, BUGS and ~/PaintWork/dec26-zoom/release-comparison.md. First step softer, tmp/dec26-stepintent 67b0c096. |
 | Live zoom after drawing, 5f307b02 | Both builds lost distant ink and paper for three pictures. Restored both in the first picture and removed a one-pixel seam. Final Debug 126/126. The new Playcheck fails without coverage. Keep ~/PaintWork/dec26-livezoom/REPORT.md and the five images. Verify moving sharpness and recheck the live path with sharp zoom. |
 | Hide's bake, tmp/dec26-hide | 173083fe ported the independent changes after 5941619a from tmp/dec23-hidebake onto ea4e3752. Original 269 walks came back, 24/24 IDs, five faults caught there. Repeat the proofs on the combined version in Debug and Release. |
-| 3D Move, af3562f5 | On tmp/dec26-combined. 33/33 restored on 683aad05, including 16 original failures and all seven Guide checks. One-row dock and graded Done corrected. 15 review faults, 24 older faults, three turned-figure faults and both Guide groups caught. Two plain guards still need proof. tmp/dec26-plain3d d65f7aef has exactly the c6d01f09 app and dcc22837 tests. See its NOTES and ~/PaintWork/dec23-a5/MUTATION_MAP.md. |
+| 3D Move, af3562f5 | On tmp/dec26-combined. 33/33 on 683aad05, including 16 original failures and all seven Guide checks. One-row dock and graded Done corrected. 15 review faults, 24 older faults, three turned-figure faults and both Guide groups caught. Two focused controls on 11c76d81. UI2 caught, UI3 unresolved. |
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. Four unrun original-sketch tests on 787c6b1a. Then use c05e9174's audit for paired edges, subsequent shortening and fading. Preserve open contours. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds save, rename and backup restore. dc7ed049 checks one combined limit for kept frames and previews. Unbuilt. Read f50d17c2:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |

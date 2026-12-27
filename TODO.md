@@ -366,11 +366,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   d65f7aef moves those two tests to the actual c6d01f09 layer handoff.
   The clean pair passed 2/2 on 11c76d81 (same app as 9856645b)
   including both Done states and switching off the grade. Screenshots
-  reviewed. See ~/PaintWork/dec27-focus/REPORT.md. Deliberate faults
-  UI2 and UI3 on this exact pair remain untested.
-  Stage the actual derived picture draw and sample during Done and grade
-  removal. Test both guards independently. The latter may be redundant
-  if the picture always gets replaced before the layer becomes visible.
+  reviewed. See ~/PaintWork/dec27-focus/REPORT.md. Removing only
+  the ordinary host readiness guard (UI2) showed the old front view
+  briefly during Done. Sample 7 of 42 had 43.7% angle overlap
+  instead of at least 70%. See ui2/{before,wrong,after}.png.
+  Removing only the mask-to-draw refresh (UI3) still passed. No
+  proof of safety. Check whether this path is visited and whether
+  another update replaces the picture before it is visible.
   Establish reachable states and verify on the gesture before any removal.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
@@ -1208,6 +1210,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   cleanup. Bound both allocation and repeated reads, compare bytes
   and actual memory in the simulator. Avoid another renderer and
   changes to movie size, saved format, unrelated output or public cap.
+  e927dbb1 on tmp/dec26-liveboard connects one pinned file and
+  revision to ImageIO using one admitted band plus a scanline.
+  b7d9e7e5 and 9e2b901c add independent pixel, crop, failure,
+  replacement and 1 MiB refusal controls. Check short-read and
+  cancellation behavior across ImageIO callbacks, release of grants,
+  atomic publication and equivalence to the earlier ordinary output.
+  The estimated 16,383-wide maximum is 34,688,731 bytes before
+  encoder costs. Do not treat the estimate as a measured peak.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
