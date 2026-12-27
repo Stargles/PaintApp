@@ -51,6 +51,9 @@ mutations caught, three house/cache cases and the guarded diagonal
 passed. Final UI 8/9. Deliberately slow Redo omitted all seven points
 until the full picture returned on both old and new brushes. The
 immediate display check stays red. Real pen-up under refusal unproven.
+Prepare a disposable Debug simulator control in ~/PaintWork/dec27-liftcontrol
+with the same successful gesture and a measured mid-stroke denial.
+Do not ship the experiment.
 On the SE 3 the number pad covered Create. See tmp/dec27-picker
 2aa59614 and TODO 32. Kevin was asked about Create or Done.
 
@@ -87,7 +90,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Live zoom after drawing, 5f307b02 | Both builds lost distant ink and paper for three pictures. Restored both in the first picture and removed a one-pixel seam. Final Debug 126/126. The new Playcheck fails without coverage. Keep ~/PaintWork/dec26-livezoom/REPORT.md and the five images. Verify moving sharpness and recheck the live path with sharp zoom. |
 | Hide's bake, tmp/dec26-hide | 173083fe ported the independent changes after 5941619a from tmp/dec23-hidebake onto ea4e3752. Original 269 walks came back, 24/24 IDs, five faults caught there. Repeat the proofs on the combined version in Debug and Release. |
 | 3D Move, af3562f5 | On tmp/dec26-combined. 33/33 restored on 683aad05, including 16 original failures and all seven Guide checks. One-row dock and graded Done corrected. 15 review faults, 24 older faults, three turned-figure faults and both Guide groups caught. Two plain guards still need proof. tmp/dec26-plain3d d65f7aef has exactly the c6d01f09 app and dcc22837 tests. See its NOTES and ~/PaintWork/dec23-a5/MUTATION_MAP.md. |
-| In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. 787c6b1a gives four unrun tests of the actual sketches in both directions, then check a general correction that preserves intentional gaps. Cheek and neck switches remain open. |
+| In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. Four unrun original-sketch tests on 787c6b1a. Then use c05e9174's audit for paired edges, subsequent shortening and fading. Preserve open contours. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds save, rename and backup restore. dc7ed049 checks one combined limit for kept frames and previews. Unbuilt. Read f50d17c2:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |
 | Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09 and test setup 12f43a4a. Static plan exact, 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change, run dab hide a5 grid tap. No sharp/V6 here. |

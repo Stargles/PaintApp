@@ -618,6 +618,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    both key drawings, the middle drawing when present and the artist's open contours.
    A genuinely ambiguous turn still needs another drawing, as agreed. Change the
    matcher only for the identified visible error.
+   Dec 27. The same corner belongs to both exchanged edges. Check
+   the other ends. A final match also uses just an interior span on
+   both lines, so the later trim needs checking independently. Preserve
+   the small intentional wrist gap. See tmp/dec26-turn c05e9174 and
+   ~/PaintWork/dec26-turn/PAIRING.md. Run the four original sketch
+   checks before the prepared tracing experiment. No matcher change.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
