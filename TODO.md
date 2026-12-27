@@ -241,7 +241,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Debug on 11c76d81 built successfully. Power guard stopped simulator
   startup before the Redo test, zero tests run, simulator shut down.
   Resume with these compiled files when external power returns.
-  Keep working on source and evidence in the meantime.
+  Power returned after a ~25 min interruption. At 3:50 pm the Mac
+  reported 36 W and a positive charging current, 8% soon after.
+  The existing automatic signing job began a Release build from
+  the installed source e84295da in ~/PaintApp. The old profile
+  expires Dec 27 at 21:43:22 UTC. Check the verdict without starting
+  competing builds or changing renewal settings. The new app code
+  remains gated. Resume ordinary Redo when the native slot is free.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
