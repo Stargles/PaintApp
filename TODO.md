@@ -327,6 +327,13 @@ build and the pre-scheduler base, pictures compared).
   89b20681 matched. 2,135 ordinary IDs, one Hide, six Playcheck, one
   device and 14 deferred benchmarks. Allow 3–5 h on one simulator.
   See ~/PaintWork/dec26-combined/REPORT.md. Regenerate on integration.
+  Dec 27. The previous 237-case group spent about 52 minutes stalled.
+  In the temporary combined verification runner, keep one build and one
+  simulator, separate logic from UI, run modest groups of whole UI classes
+  in one hold, check pressure and stop on failure before launching the
+  next group. Preserve all expected, executed and skipped IDs, results,
+  ordinary versus timing controls and the existing official release tools.
+  Prove no omitted or duplicate method is accepted in static rehearsal.
   No branch or device build qualifies through the combined checks alone.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
