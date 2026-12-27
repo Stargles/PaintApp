@@ -27,7 +27,9 @@ This blocks the experimental brush. See TODO 32 and 7745aaa2:NOTES.md.
 On matching 4d14e847, direct control 0ac02cc7 and change 38afbdd7 are
 unbuilt. See 58cc9b40:NOTES.md. Ordinary nonzero windows may share
 this. Prioritize a red on the actual 5K candidate and check its distinct
-repair clip 7ee0592a, tmp/dec27-brushorigin. No blind port.
+repair clip 7ee0592a. Next native grant to tmp/dec27-brushorigin
+3e062baf, direct control plus 384² production brush and two existing
+checks. Exact c6d01f09 product, no blind port.
 
 **16K checkpoint.** On tmp/dec26-scratch 7745aaa2, 335/335, six
 mutations caught, three house/cache cases and the guarded diagonal

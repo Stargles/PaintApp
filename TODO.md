@@ -1251,6 +1251,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   on tmp/dec27-brushorigin. Keep local edits distinct from full-board
   repair clips and require exact repair comparisons, grouped callers
   and second eviction. No new brush experiment in the release batch.
+  tmp/dec27-brushorigin c7950fde matches the c6d01f09 app. 2624526e
+  brings over the direct control, c00228e3 uses a 384² brush window
+  with a real constrained allocation, continued marks, opacity, lift
+  and Undo. Both brush types can reuse the same offset. 3e062baf
+  records the four unrun checks. Keep the repair clip in document
+  coordinates. Require the current build to fail before a correction.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **Filter coverage.** On fb19f750 the broader 335 checks passed 334
