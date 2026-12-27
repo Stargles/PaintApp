@@ -145,7 +145,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   All three earlier variants showed 37, 37 and 38. At 3a18f8d3 the
   new visible setup check failed immediately at Size 12 (0.05867)
   with the original driver. b53c8a5f tries the existing verified
-  slider gesture, scoped to the six-stroke setup. Verify all three.
+  slider gesture, scoped to the six-stroke setup. Class 7/7 passed
+  on b53c8a5f. Width 20 in all three, opacity 47/47/50%, each dark
+  core 6 physical pixels. Six watched, zero dips every time. Trace
+  removed in bc27a535. Verify opacity, restored gestures and the
+  shared Playcheck before integrating the test-only change.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -183,7 +187,8 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   in mind. The weekly meter need not predict this extra reset.
   Kevin checked the power situation at 1:44 pm Eastern. The Mac
   reported 11% on AC power and charging. Watch for a falling battery
-  while heavy work runs. No system power changes.
+  while heavy work runs. At 1:46 pm the battery service showed an
+  8 W supply, charging. Kevin notified. No system power changes.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch

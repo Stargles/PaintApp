@@ -19,8 +19,10 @@ the only native lane. See ~/PaintWork/dec27-strokecheck/REPORT.md.
 Both stalled StrokeUndoScene controls passed on unchanged code. All
 three InkContinuity cases passed but displayed size 37–38 for a 20.9
 request. Added setup check failed at Size 12 on an unchanged drag.
-Verify b53c8a5f with the actual slider. Retain the picture and
-timing checks. One simulator, monitor pressure.
+On b53c8a5f the actual thumb landed at 20 on all three, 6/6 and no
+dips, whole class 7/7. Verify restored bc27a535 after the opacity
+control and the shared Playcheck. No threshold changes. At 13:46
+Eastern the Mac showed 11% and AC 8 W. Recheck power and load.
 
 **In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064
