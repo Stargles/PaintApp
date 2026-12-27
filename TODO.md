@@ -1015,9 +1015,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   sparse brush so the same verification can cover both. Test-only
   ec6c8f79 on tmp/dec26-liveboard now also in tmp/dec26-scratch at
   057056a7. One 1023² fixture, three edits, real disk refusal and
-  explicit eviction. Confirm the measured directory totals, visible
-  cover and recovery. Automatic eviction during staging is separate.
-  See 8005f53e:NOTES.md for the five mutations. Unbuilt.
+  explicit eviction. Both 80 MiB house tests and this cache case
+  passed on 057056a7. Four saved cache totals 98,281 / 208,225 /
+  319,563 / 430,955 bytes, the last identical on reopen. After eviction
+  exactly 111,392 bytes remained through a refused write, with the old
+  drawing still usable. Rebuild 222,362 bytes, evict-all zero, revisit
+  110,970. Automatic eviction during staging is separate. See
+  8005f53e:NOTES.md for the five mutations.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
