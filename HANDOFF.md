@@ -15,7 +15,8 @@ commits and retry when credentials are back, without repeated prompts.
 **Checkpoint.** Existing release renewed on the iPad at 21:52:27 UTC.
 Development code still gated. 11c76d81 restored clean, simulator
 and build deleted. Hide now has the lane on 9856645b, Debug then
-Release, from 22:40 UTC. Check ~/PaintWork/dec26-hide before
+Release, from 22:40 UTC. Debug control passed 7/7. Both renderers
+used six walks in the ordinary case. Check ~/PaintWork/dec26-hide before
 resuming, including its active fault journal. The two manual layer
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
@@ -36,7 +37,8 @@ gallery opening checks in ~/PaintWork/dec26-smallview/reopen.
 Keep the 5000 public limit.
 
 **Next work.** Use TODO 32 for PNG results, brush pressure and the
-SE 3 keyboard covering Create (2aa59614, Kevin asked). 3D effect
+SE 3 keyboard covering Create (2aa59614, Kevin asked). Two
+unbuilt alternatives at ~/PaintWork/dec27-picker/views. 3D effect
 hide verified 53/53 samples with and without forced refresh. The
 displayed revision was -1, so the stale check refreshed it anyway.
 Keep the guard. The current number can accompany the wrong base,

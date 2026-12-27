@@ -778,7 +778,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    fault cases as expected. Release includes 329 logic IDs, two
    memory and one Hide UI, two repeats of seven, three single-case
    comparisons and a restored seven. Check the counts against the
-   actual plan, then compare both builds. Native results pending.
+   actual plan, then compare both builds. Debug control on 9856645b
+   passed 7/7. Current ring six layer walks per renderer and exact
+   pictures. Historical ring 34 Metal and 24 CG walks, up to two
+   channel steps. Every group baked 3/3 initially and 3/3 on Hide
+   without refusal or deferral. Pressure 1 at both ends, 2 at an
+   intermediate check with 46% CPU idle. Counts only.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
@@ -1619,6 +1624,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   failure first and retain the failed controls. Use no shared editor
   changes, device-specific layouts, simulated keyboards or permanent
   switch between options. No shipping choice until Kevin sees both.
+  ~/PaintWork/dec27-picker/views/NOTES.md has separate A-create
+  and B-done patches. Applied and reversed on exported source
+  against 2aa59614. No simulator result yet. A reserves docked
+  keyboard space for Create. B adds Done beside Canvas Size during
+  editing. Verify both orientations and the floating iPad keyboard.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's
