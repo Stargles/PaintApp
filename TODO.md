@@ -991,7 +991,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   rebuildable. Reuse the house and disk tests where possible. Keep all
   test writes in a disposable directory, bound peak usage, no user files,
   full-board images or public cap change. Prepare separately from the
-  sparse brush so the same verification can cover both.
+  sparse brush so the same verification can cover both. Test-only
+  ec6c8f79 on tmp/dec26-liveboard now also in tmp/dec26-scratch at
+  057056a7. One 1023² fixture, three edits, real disk refusal and
+  explicit eviction. Confirm the measured directory totals, visible
+  cover and recovery. Automatic eviction during staging is separate.
+  See 8005f53e:NOTES.md for the five mutations. Unbuilt.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and

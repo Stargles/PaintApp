@@ -8,7 +8,10 @@ used and 84 GiB free. No test was running. Check the current meter and
 capacity. One build or test at a time, short batches after the two long
 stalls, status tables for the whole queue. No iPad install before the
 release checks pass. The last checkpoint was on local main at 1b9aa8f0,
-ahead of origin/main 62de2409. Check sync before integration.
+ahead of origin/main 62de2409. Fetch still worked at 16:52 UTC.
+Push ended with Keychain unavailable (-25291) and no Git username.
+Keep local commits. Retry once credentials become available, no
+extra prompts. Current main a8fad17e contains records only since sync.
 
 **Active work.** On tmp/dec26-tapstress, 88e2e4f9 corrected the old bake
 fallback. 8ed3456b now keeps the complete old image while preparing the
@@ -20,7 +23,7 @@ tmp/dec27-strokecheck d6de04da and ~/PaintWork/dec27-strokecheck/REPORT.md
 for the six hairline strokes and two stalled StrokeUndoScene tests.
 Run small groups, monitor pressure and release each simulator explicitly.
 
-**Next independent work.** tmp/dec26-scratch d999f3b1. Require all three
+**Next independent work.** tmp/dec26-scratch 057056a7 adds the repeated-edit disk test on d999f3b1. Require all three
 small controls before the guarded 16,383² probe. Then two plain 3D guards,
 Hide costs and combined testing. Main has the earlier save, layer and zoom
 corrections. The later batch remains separate.
@@ -37,7 +40,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Task | Evidence and next |
 |---|---|
 | Grid and effect sizes, tmp/dec26-grid | TODO 196. 6e7198a1 held pitch 64 and blur 32, including reopen. 179/179, seven deliberate failures, four grid cells per PNG. Kevin's broader distance choice still pending. Independent Guide at 66f1a304 for combined verification. See ~/PaintWork/dec26-guide/REPORT.md for both options. |
-| 16K frame cache, tmp/dec26-v6 | On 86c27257. 201/201 plus LiveZoom 2/2. The 16,383² house read 16, 24, 24, 16, 4 tiles for fit, roof, pan, door and resize. One bake until edit. Wrong level caught. See ~/PaintWork/dec26-v6/REPORT.md and NOTES. Prepare repeated-edit disk checks on 48cab21a. Remaining faults and gesture proof pending. No public cap change. |
+| 16K frame cache, tmp/dec26-v6 | On 86c27257. 201/201 plus LiveZoom 2/2. The 16,383² house read 16, 24, 24, 16, 4 tiles for fit, roof, pan, door and resize. One bake until edit. Wrong level caught. Repeated-edit test 057056a7 on scratch, unbuilt. Read 8005f53e:NOTES.md for mutations. Remaining faults and gestures pending. No public cap change. |
 | 16K editor opening, tmp/dec26-liveboard | ad66815c. b2781e18 corrected tile edges, 48cab21a released temporary pictures in production. 16K house edit passed at 80 MiB. 225 distinct passes, two optional skips. UI predated the last fix. No public change. |
 | Long diagonal, tmp/dec26-scratch | Initial 83e91afe guard 1/3, source peak 48,617,416 → 3,080,192 bytes before edge corrections. d999f3b1 is unverified. Require seams, true pressure refusal and memory before the 16K diagonal. Check the 80 MiB house and both viewports. See NOTES and BUGS. |
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
