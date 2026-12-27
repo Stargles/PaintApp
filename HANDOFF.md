@@ -20,7 +20,8 @@ The old profile expires 21:43:22 UTC and automatic renewal may build
 from 21:45:22. Keep the Mac clear from 21:43 until it finishes. Check
 ~/.config/paintapp/resign.log for the verdict on installed e84295da.
 11c76d81 ordinary Redo and 3D controls passed, delayed Redo red.
-The native lane has moved to 1051590a. Temporary rollback must be
+The native lane has moved to 1051590a plus c0873408's test-only
+compiler correction. Temporary rollback must be
 restored after the original controls. See its NOTES.md.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
@@ -35,7 +36,8 @@ The empty-layer Redo pair from 81f16e80 ran on 11c76d81. Ordinary
 7/7 visible immediately at first sample. Injected 8 s render and bake
 delays 0/7, then 7/7. Empty Undo retired the original held stroke,
 Redo showed no replacement until revision 4 landed. The delayed test
-remains red. See ~/PaintWork/dec27-focus.
+remains red. See ~/PaintWork/dec27-focus. 183afa02 (handoff ca1b5fe9)
+prepares a busy-scene Redo without delays, unbuilt.
 
 **Next on the experimental brush.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064
@@ -73,7 +75,8 @@ passed. Final UI 8/9. Deliberately slow Redo omitted all seven points
 until the full picture returned on both old and new brushes. The
 immediate display check stays red. Real pen-up under refusal unproven.
 The removable Debug test in ~/PaintWork/dec27-liftcontrol is ready
-for a later slot. See 32c1ec33:NOTES.md for exact scope and cleanup.
+for a later slot. Use 5369afd8:NOTES.md for both corrected pins
+and exact cleanup.
 Never stage the experiment or count simulated touch as hardware.
 On the SE 3 the number pad covered Create. See tmp/dec27-picker
 2aa59614 and TODO 32. Kevin was asked about Create or Done.

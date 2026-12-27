@@ -1312,6 +1312,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   staged case red. Do not infer ordinary latency or change product
   timing from this. Check actual heavy work on a freshly emptied layer
   and an ordinary immediate Redo. Preserve the separate seeded path.
+  183afa02 on tmp/dec27-redoscreen adds a test on 9856645b app
+  code. Use Test1's 5K seed, hide HSV and add one new vector layer
+  above the red band, check the seven marks and surrounding artwork.
+  Verify retirement order in the recording after the pictures. A
+  ready active image before Undo would leave the pending case
+  open. See ca1b5fe9:NOTES.md. No native run.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has
@@ -1470,6 +1476,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   independently pinned copy for the corrected liveboard source only
   after all file comparisons pass. No weakening of identity checks.
   Do not modify the active liveboard tree.
+  f61c5665 on scratch matches c0873408's test fix exactly. See
+  5369afd8:NOTES.md. Both simulator overlays are guarded and checked
+  against clean file snapshots only. No real lift run yet.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
