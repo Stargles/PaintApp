@@ -408,7 +408,12 @@ other frames standing after a scrub or Play make it cut the thinnest strips. Eve
 the right picture; the frame cache just fills later than it could. **Reproduced on purpose** by letting the shown frame's
 mask go before the bake: 269 every time, and 269 on main at 090bb41a too, so it is older than the Dec 19 drawing work (`~/PaintWork/dec21-reds/repro-BakeStripWalkLogicTests.swift`). **Tried and reverted**
 (708b48e9): counting those pictures as room gave 65 walks but deferred a frame, because the evicted bytes were not free yet.
-**Next:** find what still holds them (suspected: the previous frame's write in `FrameBakeStore`), then land the room fix.
+Dec 27. 173083fe on combined 9856645b now returns 34 Metal walks
+on that case and 24 CG in both Debug and Release. Original grouped
+Debug fault returned 269. First standalone Release fault returned
+91 Metal walks and 45 CG. CG missed the two-step channel limit by
+one. Keep the unexpected result. See ~/PaintWork/dec26-hide/NOTES.md.
+The independent Release comparison is open. No iPad measurement.
 
 ## Timing tests in the fast tier that one stall can fail — Dec 21 (test harness, on main)
 `PerfBaselineTests.swift:1876` (half against full resolution), `:292` (sample-count ratio) and `:5177` (pen-up mint)

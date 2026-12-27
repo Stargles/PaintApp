@@ -5,7 +5,7 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 23:19 UTC the weekly meter showed 94% used. No reset
+reset. At 23:40 UTC the weekly meter showed 94% used. No reset
 yet. Continue useful work and stop when it drops. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -17,11 +17,14 @@ Development code still gated. 11c76d81 restored clean, simulator
 and build deleted. Debug Hide on 9856645b passed 7/7, caught
 all five faults (16 failed, eight unaffected), restored 7/7 and
 cleaned up. Old 269 vs 34 passes on the same fixture. Current case
-65 and 45 vs six on both engines. Release owns the lane from
-23:04 UTC. AC briefly disconnected. Back on 36 W at 23:23 UTC.
-Release 329/329, both repeats 7/7 and both memory tests green.
-Check ~/PaintWork/dec26-hide for the Hide scene result
-and any active fault journal before resuming. The two manual layer
+65 and 45 vs six on both engines. Release green 329/329, two
+repeats of 7/7, memory 2/2 and HideScene 1/1 with 16 edits.
+First isolated Release fault failed on colour instead of returning
+269 (91 Metal, 45 CG). Stopped before the other two and restored
+rerun. Clean 9856645b, no active fault, simulator and build
+removed. See ~/PaintWork/dec26-hide/NOTES.md. AC returned at
+23:23 UTC on 36 W. Next check manual layer capture while comparing
+the existing Hide evidence. The two manual layer
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
 history sample included both layer taps but no artwork or project
@@ -55,9 +58,8 @@ The first held until Redo revision 4, the second retired before
 Undo at revision 2. The deliberate 8 s delays retired at the empty
 Undo revision 3, 0/7 until revision 4. Keep this pending-work failure.
 See ~/PaintWork/dec27-focus/next. No latency claim.
-Use ~/PaintWork/dec26-hide/run-combined.sh for the current Hide
-pair on 9856645b before the combined run. See TODO 192. No release
-credit from preflight. The separate manual fidelity probe for the
+Follow TODO 192 before another Release fault run. Keep 269 and
+the colour requirements. The separate manual fidelity probe for the
 layer order report is at ~/PaintWork/dec26-layertrace/fidelity.
 
 **Readiness.** On 11c76d81 both 3D controls passed before and after
@@ -97,7 +99,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Layer selection, 1e3aca14 | 88e2e4f9 fixed lost upper ink. Delayed trace lost lower grey in 4/150. Disabling preparation lost 5/141. 92839797 fixed it. See ~/PaintWork/dec26-tapstress/handoff/REPORT.md for all 265 checks, 184 delayed and 135 ordinary pictures. On combined, no install. Persistent Test1 issue unconfirmed. |
 | Sharp zoom, tmp/dec19-sharpzoom | Unmerged. 6ea95299. Release pair restored rapid-pan coverage. 587796e8 corrected rotated paper. 65/66 scoped, two ink samples red. Three bounded proofs failed. See ~/PaintWork/dec27-phase/REPORT.md, BUGS and ~/PaintWork/dec26-zoom/release-comparison.md. First step softer, tmp/dec26-stepintent 67b0c096. |
 | Live zoom after drawing, 5f307b02 | Both builds lost distant ink and paper for three pictures. Restored both in the first picture and removed a one-pixel seam. Final Debug 126/126. The new Playcheck fails without coverage. Keep ~/PaintWork/dec26-livezoom/REPORT.md and the five images. Verify moving sharpness and recheck the live path with sharp zoom. |
-| Hide's bake, tmp/dec26-hide | 173083fe ported the independent changes after 5941619a from tmp/dec23-hidebake onto ea4e3752. Original 269 walks came back, 24/24 IDs, five faults caught there. Repeat the proofs on the combined version in Debug and Release. |
+| Hide's bake, tmp/dec26-hide | 173083fe on 9856645b. Debug all five faults caught, restored 7/7. Release 329/329, 2×7 and UI 3/3. Isolated Release fault gave 91 instead of 269 and failed on colour. Compare prior isolated runs and grouped runs. |
 | 3D Move, af3562f5 | On tmp/dec26-combined. 33/33 on 683aad05, including 16 original failures and all seven Guide checks. One-row dock and graded Done corrected. 15 review faults, 24 older faults, three turned-figure faults and both Guide groups caught. Two focused controls on 11c76d81. UI2 caught, UI3 unresolved. |
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. Four unrun original-sketch tests on 787c6b1a. Then use c05e9174's audit for paired edges, subsequent shortening and fading. Preserve open contours. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |

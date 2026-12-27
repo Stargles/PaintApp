@@ -804,6 +804,18 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    reaching old artwork. The app displayed no memory notice.
    Background requests still logged refusals and overdrafts.
    Keep these separate from the cost of the small Hide samples.
+   HideScene 1/1 on Release, 16 edits reached correct shown and
+   settled pictures, 0 bad samples. The final counter read 4 pair
+   and 33 bake walks. Separate background census 29 refusals.
+   The first standalone Release original-behavior check failed
+   for a different reason. Metal 91 walks, max channel error 2,
+   CG 45 walks, error 3 vs limit 2. No refusal or deferral.
+   Missing 269 halted the run. Both later original reruns and the
+   restored Release rerun remain unverified. Source restored and
+   simulator and build deleted. Compare previous standalone runs,
+   actual fault selection and memory state against today's grouped
+   and standalone controls. Keep the exact 269 requirement, the
+   contrast limits and the independent result. No product change.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
