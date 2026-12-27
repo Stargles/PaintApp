@@ -1497,6 +1497,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   alone held zero. Do not discard the full source until a subsequent
   view can recover it exactly without blocking touch. The bounded
   diagonal, 80 MiB house and cache cases passed. See 334b93e3:NOTES.md.
+  Next prepare a small plain-ink held preview check on these exact
+  sources. During the wait after lift, the last good visible picture
+  must survive eviction and the next distant pan and zoom must give
+  exact ink, translucent joins and edges. Require real storage reads,
+  count actual source and display bytes, keep I/O off the touch path
+  and require retirement to free the source. Reuse the existing
+  consumer and immutable storage controls. A late earlier revision
+  must never replace a current picture. No separate renderer or
+  policy change before this check. Keep the lift experiment intact.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
