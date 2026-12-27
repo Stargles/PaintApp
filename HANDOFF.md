@@ -14,9 +14,10 @@ commits and retry when credentials are back, without repeated prompts.
 
 **Checkpoint.** Existing release renewed on the iPad at 21:52:27 UTC.
 Development code still gated. The lane moved to busy-scene Redo
-and the two UI3 traces on 11c76d81 at 22:08. Use the same build
-for the two manual layer recorder checks from 55d73e9c before the
-UI3 probes if feasible. No simultaneous tests.
+and the two UI3 traces on 11c76d81 at 22:08. The two manual layer
+recorder checks from 55d73e9c confirmed missing display evidence.
+The four screenshots showed correct order. Keep that gap separate
+from the persistent report. No simultaneous tests.
 Wide PNG both heights passed on 227d5dac. 16,383×1,153 and
 16,383×2,049 exact RGBA, 96 and 160 tiles read once. The reservation
 grew by 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.
@@ -34,7 +35,8 @@ Keep the 5000 public limit.
 SE 3 keyboard covering Create (2aa59614, Kevin asked). Check the 3D
 effect-hide path on 11c76d81 before considering any removal. A blank
 host or a second update could hide the result. See ~/PaintWork/dec27-focus.
-Busy-scene Redo from 183afa02 passed 1/1 on 11c76d81. Ordinary
+Hidden HSV in busy4 still isolates the folder. Check the separate
+fixture with HSV removed. Redo from 183afa02 passed 1/1. Ordinary
 and busy both showed 7/7 immediately. In busy4 the held stroke
 survived until revision 4. With two deliberate 8 s delays it was
 discarded at the empty Undo, leaving 0/7 until revision 4. Keep the

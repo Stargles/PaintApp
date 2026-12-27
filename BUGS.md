@@ -170,6 +170,11 @@ checked locations. The held stroke retired on the Redo revision 4.
 The empty Undo did not retire it first. This is the third ordering,
 different from both earlier runs. See ~/PaintWork/dec27-focus/next/busy4.
 Timing excluded under memory pressure. Preserve the delayed red.
+Correction to the 183afa02 hypothesis. The live pair event requires
+overHost. Hiding the grade still left it in an isolated folder.
+The visible artwork comparison stands, but aroundHost on a busy
+drawing has not been exercised. Do not infer that path from the
+grade's hidden state alone.
 
 ## Sparse brush differs at cell boundaries and the refusal control stayed live — Dec 27
 
@@ -364,6 +369,14 @@ stack. To identify a remaining variant, replay a manual project capture with the
 layer and bake snapshots. The recorder also needs time-aligned visible pictures from
 before the row tap until the new frame is stable, with the displayed frame, live cut
 and layers actually drawn by hosts. A model snapshot cannot show a transient overdraw.
+Dec 27. Both manual cases from 55d73e9c on 11c76d81, identical to
+candidate 9856645b in product code, failed exactly at the missing
+layerSelectionPicture. In all four reviewed screenshots the red
+vertical remained above the blue horizontal as expected. The 98-row
+and 103-row manual recordings held the project and selected layer
+but no displayed selection pictures. See ~/PaintWork/dec27-focus/next/layer.
+This establishes the recording gap. The persistent reversal remains
+unconfirmed.
 A lifted Move's hole is a separate case.
 
 ## A pasted copy takes a deleted line's bend on a live in-between — Dec 21 (rare, left as is)

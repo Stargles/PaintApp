@@ -78,7 +78,7 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   disk bounds. No speculative change to the product's layer order.
   Dec 3 emits only index 2. The prior index and build come from earlier
   triage. The current recorder can rebuild the committed drawing. It lacks
-  the displayed stack. See ~/PaintWork/dec26-layertrace/REPORT.md. Unrun
+  the displayed stack. See ~/PaintWork/dec26-layertrace/REPORT.md. Two
   checks at 55d73e9c ask for recorded canvas pixels, selection state and no
   pictures in automatic crash logs. Separately prove the recorder catches
   a deliberately wrong displayed stack and enforce a strict size bound.
@@ -89,6 +89,24 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   and absence of pictures in the automatic log. Confirm the actual
   first missing evidence before recorder work. Restore the clean
   source and keep deliberate faults separate. No real iPad files.
+  On the current candidate the dirty-frame manual case reached
+  exactly the missing picture assertion. Before any new recorder
+  feature, verify whether the existing canvas surface can faithfully
+  show actual presented ink. Prepare an isolated, removable Debug
+  probe at 9856645b. Compare a deliberately wrong visible front
+  with an independent screen sample and the correct model. Bound
+  the work and output. Only canvas ink in an explicit simulator
+  manual capture. No artwork in flight or crash logs. Never include
+  app controls, other windows, or any user material.
+  Exact manual pair on 11c76d81, 0/2 as expected. Only failures at
+  SceneRecordingUITests.swift:157, missing layerSelectionPicture.
+  Red vertical remained above blue horizontal after selecting Layer 1
+  in both ordinary and delayed cases. Four screenshots reviewed.
+  98 and 103 manual rows respectively, two scene snapshots each,
+  selected index 0, one project revision and four project chunks
+  each, no displayed pictures of selection. The automatic check
+  was not reached. Run it independently. See
+  ~/PaintWork/dec27-focus/next/layer. This is a recorder finding.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
@@ -1502,6 +1520,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   failing injected case the empty revision 3 retired it first.
   Test that ordering separately on real work, retaining the original
   delayed and rapid paths. See ~/PaintWork/dec27-focus/next/busy4.
+  The overHost retirement itself refutes a premise in 183afa02.
+  Hiding HSV in the visible enclosing folder leaves its effect
+  child present and retains the isolated layer route. Keep this
+  valid result. To exercise the ordinary aroundHost route, remove
+  that seeded HSV layer using the panel in a separate test fixture
+  or place the fresh layer outside that isolated folder. Confirm
+  the actual route and ordering. Keep the original active band,
+  artwork, gestures and sample checks. No render logic change.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has
