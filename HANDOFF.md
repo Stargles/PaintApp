@@ -14,10 +14,10 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**No native work since 18:58 UTC.** Mac fell from 11% to 8% under
-load and 7% at 19:05 with no simulator. AC reports 8 W but charge
-still declining. Kevin notified. Confirm the supply and net charge
-using pmset and AppleSmartBattery before another substantial run.
+**At 19:11 UTC.** Kevin reaffirmed work through the extra reset around
+22:00 UTC. Meter 75% used. Mac on 8 W after source change and at 7%.
+Prioritize the short current-size brush proof, one compiler job and
+one simulator at a time, check battery under load and checkpoint often.
 Both Undo controls passed, all seven InkContinuity tests passed with
 the measured slider setup. Sampled Debug Playcheck passed the stroke
 phase but missed the 30 s HSV deadline. Clear at the 33.6 s poll under

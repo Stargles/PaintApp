@@ -219,6 +219,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   AC rating, battery current and trend before heavier work.
   At 2:09 pm the Mac still reported 8 W on the new source. It
   briefly returned to 8%, then 7% again with no build or simulator.
+  At 2:11 pm Kevin confirmed the goal to keep working and use the
+  allowance by 5 pm. Continue focused native work serially with
+  low build concurrency, monitor real power and save often. Use
+  independent source work alongside it.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -520,6 +524,10 @@ build and the pre-scheduler base, pictures compared).
   Unbuilt. An abandoned temporary directory in a backup is a
   hypothesis. 0bd6b3cf:NOTES.md records the remaining interval after
   the last token check. Keep earlier scheduler and dirty-frame tests.
+  Check the shared storage total separately. Use a small isolated
+  fixture with previews and kept frames each under the limit and
+  together above it. Verify actual retained bytes and priorities
+  after launch. No changes to user packages or behavior before proof.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
