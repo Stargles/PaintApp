@@ -1175,7 +1175,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   elements and uses a different presentation path. Confirm what
   actually releases the held picture with the existing inkHandoff
   recording around the same seven marks in ordinary and delayed runs.
-  The empty Undo explanation is still a hypothesis.
+  The empty Undo explanation is still a hypothesis. On a separate
+  copy of the combined 5000²-capable app, tmp/dec27-redoscreen,
+  adapt the exact rapid seven-point gesture from 7745aaa2. Pair a
+  delayed run and an ordinary run. Keep diagnostic reads outside the
+  immediate picture check, compare the first visible ink and the
+  underlying held-picture lifecycle. No app changes before proof.
   **Small screen, Dec 27.** A landscape iPhone SE 3 simulator could
   enter the size fields but automation could not tap Create Canvas.
   Portrait failed as well. Both fields read 5000, Height still has
