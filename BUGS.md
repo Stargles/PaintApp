@@ -179,8 +179,11 @@ take ownership only when all replacement pieces can be displayed.
 Without preparing the middle, 5/141 samples lost grey again (128 → 255)
 and the logic check failed. Restored and narrowed preparation to the
 held switch in 92839797. All 184 pictures in the restored delayed
-test passed under brief pressure. 229/229 IDs so far. Broader drawing
-and release checks still needed.
+test passed under brief pressure. With the ordinary window timing all
+135/135 were correct. 265 IDs matched, 264 passes and one optional skip.
+In c6d01f09 on tmp/dec26-combined only. See the paired evidence in
+~/PaintWork/dec26-tapstress/handoff/REPORT.md. The original persistent
+Test1 reversal still has no witness. Release checks remain.
 
 ## Timeline covers the 3D ring — Dec 26
 

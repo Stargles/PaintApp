@@ -115,11 +115,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   50% grey, lower stroke, Undo and a final tap after the bake. Turning
   off the incoming layer preparation lost the grey on 5/141 pictures
   and failed the logic check. Restored, then limited the work to an
-  actual held switch in 92839797. Restored 219 logic and 10 layer
-  checks passed. All 184 sampled pictures right across three taps, draw
-  and Undo, including under temporary pressure. Complete stroke, layer
-  and transform coverage before integration. Keep the persistent report
-  open.
+  actual held switch in 92839797. Grouped 265/265 IDs matched, 264
+  passes, one optional Guide timing skip. All 184 pictures right across
+  taps, stroke and Undo, including under temporary pressure. Ordinary
+  window speed on the same 5000² scene passed 135/135. See
+  ~/PaintWork/dec26-tapstress/handoff/REPORT.md. On tmp/dec26-combined
+  through c6d01f09, same app and tests as 0906423b. Complete combined
+  and release checks. Keep the persistent report open.
   **Covering run, Dec 26.** On 5776d9d3 the test counted 0/6 translucent
   strokes at lift. All six are actually present in the final picture.
   Strokes were 2 physical pixels wide under the 200 grey threshold,
@@ -270,6 +272,7 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   On 683aad05 all 33 focused cases passed, including the 16 original reds.
   af3562f5 has the same code in tmp/dec26-combined. Combined checks pending.
   tmp/dec26-plain3d (5f204289) has a test-only follow-up at dcc22837.
+  Test on the c6d01f09 layer handoff so it covers the actual candidate.
   Stage the actual derived picture draw and sample during Done and grade
   removal. Test both guards independently. The latter may be redundant
   if the picture always gets replaced before the layer becomes visible.
@@ -355,7 +358,7 @@ build and the pre-scheduler base, pictures compared).
   now separates 1,801 logic IDs and 334 UI IDs in 13 whole-class groups.
   Four deliberate omissions and duplicates failed. Check pressure and
   progress at each group. A single method may still stall within its group.
-  Rehearsal on 1d88eb0d with the new layer logic preserved all 2,136
+  Planning on 1d88eb0d and integrated c6d01f09 preserved all 2,136
   ordinary IDs including 1,802 logic, 334 UI. Six Playcheck, one Hide,
   one device and 14 benches remain separate. Regenerate on integration.
   No branch or device build qualifies through the combined checks alone.

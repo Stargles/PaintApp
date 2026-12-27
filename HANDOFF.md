@@ -13,21 +13,23 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**Active work.** On tmp/dec26-tapstress, 88e2e4f9 corrected the old bake
-fallback. 8ed3456b now keeps the complete old image while preparing the
-new middle layer and both sides of it. 40/40 passed, disabling the
-change failed both checks. 92839797 now limits the work to a held
-switch. 219 logic and 10 layer cases passed with 184/184 correct
-pictures during the delayed taps. Check NOTES for the other groups.
+**Active work.** One simulator. tmp/dec26-scratch 057056a7 granted at
+17:26 UTC. d999f3b1 brush plus an independent new disk test. Require the
+same three small controls first. Only when green run the allocation-
+guarded 16,383² diagonal, two 80 MiB house controls, repeated cache edits,
+an iPad 9 and a smaller screen, serially. See branch NOTES and BUGS.
+
+**Next.** Layer-switch fixes are together on tmp/dec26-combined
+c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,
+one optional skip, all 184 delayed and 135 ordinary pictures correct.
 Three other failures in the previous 237 tests are separate. Use
 tmp/dec27-strokecheck d6de04da and ~/PaintWork/dec27-strokecheck/REPORT.md
 for the six hairline strokes and two stalled StrokeUndoScene tests.
 Run small groups, monitor pressure and release each simulator explicitly.
 
-**Next independent work.** tmp/dec26-scratch 057056a7 adds the repeated-edit disk test on d999f3b1. Require all three
-small controls before the guarded 16,383² probe. Then two plain 3D guards,
-Hide costs and combined testing. Main has the earlier save, layer and zoom
-corrections. The later batch remains separate.
+Then two plain 3D controls on the combined app, Hide costs and combined
+testing. Main has the earlier save, layer and zoom corrections. The
+later batch remains separate.
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
@@ -47,7 +49,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
-| Layer selection, 1e3aca14 | 88e2e4f9 fixed lost upper ink. Delayed trace 4/150 lost the lower grey. 8ed3456b passed 40/40 with 141 correct samples. Disabling preparation lost 5/141. Verify 92839797 across layers and drawings. See ~/PaintWork/dec26-tapstress/handoff/ and BUGS. |
+| Layer selection, 1e3aca14 | 88e2e4f9 fixed lost upper ink. Delayed trace lost lower grey in 4/150. Disabling preparation lost 5/141. 92839797 fixed it. See ~/PaintWork/dec26-tapstress/handoff/REPORT.md for all 265 checks, 184 delayed and 135 ordinary pictures. On combined, no install. Persistent Test1 issue unconfirmed. |
 | Sharp zoom, tmp/dec19-sharpzoom | Unmerged. 6ea95299. Release pair restored rapid-pan coverage. 587796e8 corrected rotated paper. 65/66 scoped, two ink samples red. Three bounded proofs failed. See ~/PaintWork/dec27-phase/REPORT.md, BUGS and ~/PaintWork/dec26-zoom/release-comparison.md. First step softer, tmp/dec26-stepintent 67b0c096. |
 | Live zoom after drawing, 5f307b02 | Both builds lost distant ink and paper for three pictures. Restored both in the first picture and removed a one-pixel seam. Final Debug 126/126. The new Playcheck fails without coverage. Keep ~/PaintWork/dec26-livezoom/REPORT.md and the five images. Verify moving sharpness and recheck the live path with sharp zoom. |
 | Hide's bake, tmp/dec26-hide | 173083fe ported the independent changes after 5941619a from tmp/dec23-hidebake onto ea4e3752. Original 269 walks came back, 24/24 IDs, five faults caught there. Repeat the proofs on the combined version in Debug and Release. |
@@ -55,7 +57,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. 787c6b1a gives four unrun tests of the actual sketches in both directions, then check a general correction that preserves intentional gaps. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d added scheduler and stale work probes. Unbuilt. See f5a0e913, BUGS and ~/PaintWork/dec26-f6/REPORT.md for the checks before three interleaved iPad pairs. |
-| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304 and A5 af3562f5. Add layer correction next. 1d88eb0d rehearsal has 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate and run dab hide a5 grid tap. No sharp/V6 here. |
+| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5 and layer switches fdf71ec1 / 1d36cf28 / c6d01f09. Static c6d01f09 plan has 1,802 logic and 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change and run dab hide a5 grid tap. No sharp/V6 here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
