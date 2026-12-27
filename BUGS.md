@@ -169,8 +169,11 @@ screen check. See ~/PaintWork/dec26-tapstress/strong-shots and m1–m3 logs.
 the fresh blue, but the first lower tap briefly lost the selected grey bar
 in 1/138 samples. The reference grey went white at 820010547.721 between
 good pictures at .459 and .980. See ~/PaintWork/dec26-tapstress/final.log.
-Check the exact front used by the new layer, the outgoing complete group
-and when the replacement takes over. Incomplete handoff is a hypothesis.
+Dec 27 delayed surface trace, 4/150 wrong. The two surrounding parts
+replaced the displayed group while its new active host had no front.
+First fault sampled at 820081860.834, first new active front at .841.
+See ~/PaintWork/dec26-tapstress/handoff/trace-*.png. The live cut must
+take ownership only when all replacement pieces can be displayed.
 
 ## Timeline covers the 3D ring — Dec 26
 

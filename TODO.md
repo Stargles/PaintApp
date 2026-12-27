@@ -106,10 +106,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   caught 76/137 wrong pictures. Keep these separate.
   **Still blocks installation.** The restored run on 5776d9d3 retained
   blue, but one of 138 pictures lost the 50% grey bar on first selecting
-  the lower layer. Its pixel went white. Preserve the before, failure and
-  recovery. Trace the replacement image and the actual lower layer on
-  screen. If the replacement parts do not become visible together, hold
-  the complete previous drawing until the new one can be presented as
+  the lower layer. Dec 27, staging delayed surface draws produced 4/150
+  wrong pictures. The surrounding layers switched while the newly
+  selected grey layer had no picture ready. Its first picture appeared
+  after the failure. See ~/PaintWork/dec26-tapstress/handoff/trace-*.png.
+  Keep the old group visible until all parts of its successor can show as
   a whole. Do not use a fixed delay. Require a reproducible fault and a
   targeted test, then repeat the same gate under load. Keep all previous
   checks including instant input, Undo, correct opacity, both directions
@@ -333,7 +334,10 @@ build and the pre-scheduler base, pictures compared).
   in one hold, check pressure and stop on failure before launching the
   next group. Preserve all expected, executed and skipped IDs, results,
   ordinary versus timing controls and the existing official release tools.
-  Prove no omitted or duplicate method is accepted in static rehearsal.
+  Static rehearsal on 5776d9d3 preserved every ID. The temporary runner
+  now separates 1,801 logic IDs and 334 UI IDs in 13 whole-class groups.
+  Four deliberate omissions and duplicates failed. Check pressure and
+  progress at each group. A single method may still stall within its group.
   No branch or device build qualifies through the combined checks alone.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
