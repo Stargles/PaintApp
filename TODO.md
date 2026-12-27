@@ -463,6 +463,22 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Keep both variants identical except the tested guard. See
   ~/PaintWork/dec27-focus/next. Keep the original gesture and compare
   the pictures against the trace before drawing a conclusion.
+  Both corrected runs passed 1/1, all 72 trace events checked in
+  each. 133 points retained in every sample, 26 normal and 27 with
+  the forced refresh removed. In both runs an old whole image
+  still covered a physically blanked host. Its displayed revision
+  was -1 and source revision 0. Without the forced refresh, the
+  stale-version check triggered a refresh anyway. Derived ink was
+  installed below the cover and the first exposed picture correct.
+  Keep the guard. Its unique case requires a displayed picture with
+  the current revision but wrong content on the role change. Neither
+  run exercised that case. See ~/PaintWork/dec27-focus/NOTES.md.
+  Determine whether an actual visible layer with an already current
+  raster number can still hold the wrong image during this role
+  change. Distinguish stale content from a stale number. Use an
+  artist-reachable route or evidence of why none reaches that
+  state. No duplicate gesture with the same blank host, no removal
+  on the strength of the masking trace alone.
   Establish reachable states and verify on the gesture before any removal.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.

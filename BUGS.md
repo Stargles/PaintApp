@@ -352,6 +352,12 @@ the mask. Both faults also survived delayed drawing and removal of the
 grade on 683aad05. The original ordinary case and the independent missing
 derived picture both failed at sample eight. See MUTATION_MAP.md. Check
 whether each surviving guard is reachable and necessary on its own.
+On 11c76d81 the ordinary readiness guard was necessary. Its removal
+flashed the old front view. The other removal passed because the
+displayed revision was -1 and the stale-version check refreshed it
+anyway. The first exposed picture was correct, 26 and 27 samples,
+72 trace events each. A current-revision but incorrect front on that
+transition is still unproved. See ~/PaintWork/dec27-focus/NOTES.md.
 
 ## Layer selection in the original Test1 recording remains unverified — Dec 26
 

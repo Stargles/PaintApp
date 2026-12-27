@@ -5,7 +5,7 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 22:08 UTC the weekly meter showed 89% used. No reset
+reset. At 22:40 UTC the weekly meter showed 91% used. No reset
 yet. Continue useful work and stop when it drops. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -13,8 +13,10 @@ since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
 **Checkpoint.** Existing release renewed on the iPad at 21:52:27 UTC.
-Development code still gated. The lane moved to busy-scene Redo
-and the two UI3 traces on 11c76d81 at 22:08. The two manual layer
+Development code still gated. 11c76d81 restored clean, simulator
+and build deleted. Hide now has the lane on 9856645b, Debug then
+Release, from 22:40 UTC. Check ~/PaintWork/dec26-hide before
+resuming, including its active fault journal. The two manual layer
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
 history sample included both layer taps but no artwork or project
@@ -34,18 +36,21 @@ gallery opening checks in ~/PaintWork/dec26-smallview/reopen.
 Keep the 5000 public limit.
 
 **Next work.** Use TODO 32 for PNG results, brush pressure and the
-SE 3 keyboard covering Create (2aa59614, Kevin asked). Check the 3D
-effect-hide path on 11c76d81 before considering any removal. A blank
-host or a second update could hide the result. See ~/PaintWork/dec27-focus.
+SE 3 keyboard covering Create (2aa59614, Kevin asked). 3D effect
+hide verified 53/53 samples with and without forced refresh. The
+displayed revision was -1, so the stale check refreshed it anyway.
+Keep the guard pending a current-version case. See
+~/PaintWork/dec27-focus/NOTES.md.
 Busy Redo passed 1/1 with the grade hidden (isolated group) and
 1/1 with it removed (ordinary host). Both showed 7/7 immediately.
 The first held until Redo revision 4, the second retired before
 Undo at revision 2. The deliberate 8 s delays retired at the empty
 Undo revision 3, 0/7 until revision 4. Keep this pending-work failure.
 See ~/PaintWork/dec27-focus/next. No latency claim.
-Next prove Hide costs on 9856645b with the preflighted
-~/PaintWork/dec26-hide/run-combined.sh before the combined lane.
-See TODO 192 for static counts. No release credit from preflight.
+Use ~/PaintWork/dec26-hide/run-combined.sh for the current Hide
+pair on 9856645b before the combined run. See TODO 192. No release
+credit from preflight. The separate manual fidelity probe for the
+layer order report is at ~/PaintWork/dec26-layertrace/fidelity.
 
 **Readiness.** On 11c76d81 both 3D controls passed before and after
 mutation. Removing readiness flashed the front view over the chosen
