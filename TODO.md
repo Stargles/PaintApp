@@ -1299,7 +1299,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   the exact 227e615a product, both export classes passed 57/57.
   Measured grant increase 3,183,472 bytes and sampled footprint
   increase 3,194,880. These are separate observations for this
-  1539×1537 fixture. No 16K export or hardware measurement yet.
+  1539×1537 fixture. This is separate from the wider test below.
   The five fault checks were grouped. They are not independent
   mutation proof of every assertion. See 227d5dac:NOTES.md. Next
   verify an actual 16,383-pixel-wide export on a short canvas.
@@ -1319,6 +1319,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   22:00 expected reset. Prefer first height fully verified if the
   second cannot safely finish. Restore all three original files and
   remove only the new simulator and build when done.
+  Dec 27 21:56 UTC, 227d5dac. Debug 16,383×1,153 passed, exact
+  selector count 1. The independent streaming check matched every
+  straight RGBA byte, 18,889,599 pixels. 96 distinct tiles, three
+  bands, 1,153 lines in order. One open. No full-level request,
+  borrowing or refusal. Single 33,886,318-byte grant returned in
+  full. Sampled runner footprint 45,254,984 → 80,038,216 bytes,
+  growth 34,783,232 across 460 samples. See wide/wide1153.log
+  and pixels1153.txt. All overlay files restored, build and simulator
+  deleted. 2,049 rows deferred for time. Run this second height on
+  the same sources next to check scaling. Do not claim height or
+  hardware scaling, gesture coverage or a 16K square from this.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and

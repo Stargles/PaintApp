@@ -107,7 +107,10 @@ to zero during recovery. See ~/PaintWork/dec26-liveboard/pngred.log.
 Require progress to move forward through recovery as it does in video.
 227e615a isolates ImageIO in an owned directory and preserves progress
 through recovery. The 124 Debug checks including cold export passed on
-the experimental iOS simulator branch. No release or hardware run.
+the experimental iOS simulator branch. Five grouped faults caught,
+both full export classes 57/57 restored. The 16,383×1,153 fixture
+also passed, every pixel checked. See TODO 32 for the remaining
+height and device checks. No release or hardware run.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 
