@@ -1229,8 +1229,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and failed the static artwork filter list. The layer container and
   LiveBandView location had changed already and the new brush path
   introduced a duplicate image view. 91ffef7f shares creation and
-  updates the list. Prove the filter still catches a missing setting,
-  rerun the same group, and confirm the actual drawing after changes.
+  updates the list. Restored same 335 IDs across 16 classes, 335
+  passed. Removing the filter was caught, reducing the backing to
+  cell size reproduced all six original edge failures, allowing failed
+  patches exposed an incomplete group, and removing the fallback
+  guard presented the stale 160² stroke. Complete the remaining
+  mutations and recheck the ordinary editor on final code.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes
