@@ -14,8 +14,8 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 19:24 UTC.** Kevin reaffirmed work through the extra reset around
-22:00 UTC. Meter 76% used. Mac on 8 W after source change and at 7%.
+**At 19:35 UTC.** Kevin reaffirmed work through the extra reset around
+22:00 UTC. Meter 77% used. Mac on 8 W after source change and at 7%.
 One compiler job has held battery steady. One build or simulator
 at a time, check charge during tests and checkpoint often.
 Both Undo controls passed, all seven InkContinuity tests passed with
@@ -37,11 +37,12 @@ differing channel bytes after writing and revisiting 36 cells with a
 held preview. No source bytes released. Verify the coordinate contract.
 This blocks the experimental brush. See TODO 32 and 7745aaa2:NOTES.md.
 On matching 4d14e847, direct control 0ac02cc7 and change 38afbdd7 are
-unbuilt. See 58cc9b40:NOTES.md. Ordinary nonzero windows may share
-this. Prioritize a red on the actual 5K candidate and check its distinct
-repair clip 7ee0592a. Native slot on tmp/dec27-brushorigin. The
-new test's calculation timed out in type checking, split in ec3c28fc.
-Building four controls on the exact c6d01f09 product. No blind port.
+unbuilt. See 58cc9b40:NOTES.md. Current size RED on ec3c28fc in
+tmp/dec27-brushorigin, exact c6d01f09 app. Continued Round Hard missing
+after a real eviction, wrong raster landing. Verify all four and
+correct local bounds only where proven. Keep 7ee0592a's repair clips.
+Reuse the same incremental build for focused Redo and 3D if possible
+(see TODO 20). Preserve the actual tested SHA for each check.
 Then tmp/dec26-liveboard fe9f5faf has the direct and dense brush
 tests, the real preview consumers and f46c9ebb's PNG test. Same
 export code on both branches. Use one build and keep the pending

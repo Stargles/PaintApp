@@ -62,6 +62,15 @@ spill. 0ac02cc7 isolates storage, 38afbdd7 is unverified on the
 experimental branch. Test the actual ordinary path on c6d01f09 with
 the different repair clip in 7ee0592a. No claim of a device failure.
 
+## Current-size brush drops the continued mark after evicting its window — Dec 27
+
+On ec3c28fc, the c6d01f09 candidate with extra controls, a real
+constrained allocation on a 384² drawing evicted the brush window.
+Round Hard near 256 added no ink on the next mark. The preview and
+raster landing differed and only one of two writes and reads occurred.
+The initial control near 32 passed. See ~/PaintWork/dec27-brushorigin/red.log.
+This is an engine reproduction. No device or saved-project conclusion.
+
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 
 On e772a366 a crossing 768² stroke revisiting the cells held 2,383,872

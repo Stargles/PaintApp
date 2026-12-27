@@ -1412,9 +1412,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   tmp/dec27-brushorigin c7950fde matches the c6d01f09 app. 2624526e
   brings over the direct control, c00228e3 uses a 384² brush window
   with a real constrained allocation, continued marks, opacity, lift
-  and Undo. Both brush types can reuse the same offset. 3e062baf
-  records the four unrun checks. Keep the repair clip in document
-  coordinates. Require the current build to fail before a correction.
+  and Undo. Both brush types can reuse the same offset. On ec3c28fc
+  the Round Hard brush near 256 added no new ink after the spill.
+  The preview and raster landing differed. One of two expected writes
+  and reads. A start at 32 worked. This blocks the current build too.
+  Verify the other controls and correct only the proven local bounds.
+  Keep the repair clip in document coordinates. Repeat the real denial,
+  release, Undo and pixel controls, including deliberate breakage.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **Filter coverage.** On fb19f750 the broader 335 checks passed 334
