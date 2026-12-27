@@ -1421,6 +1421,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Verify the other controls and correct only the proven local bounds.
   Keep the repair clip in document coordinates. Repeat the eviction,
   release, Undo and pixel controls, including deliberate breakage.
+  Both live brush presets lost the continued mark at an offset. Both
+  held and unheld direct previews lost round, turned and grouped ink.
+  Local bounds change a7b39a8d is isolated from the 16K experiment.
+  Add a visible control on the real editor path, first the raster
+  layer where the preview is also landed. Confirm a real eviction
+  inside a drag and further motion in the same window, a successful
+  next admission, the actual picture on lift and the result of Undo.
+  Use a bounded disposable simulator experiment if needed, no shipping
+  code to force pressure. Keep a matched ordinary control. This is
+  distinct from the separate refusal experiment.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **Filter coverage.** On fb19f750 the broader 335 checks passed 334
