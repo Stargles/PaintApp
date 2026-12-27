@@ -1236,6 +1236,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   each export its own private directory and remove it as a unit.
   Never remove unrelated files. Repeat the original test, include
   late damaged-tile recovery and verify the result remains atomic.
+  Red on 22297db4, 65×521, damaged second compressed tile with
+  intact directory. One rebake restored every pixel but the progress
+  display went 0 → 50 → 0 → 50 → 100%. Keep recovery accurate and
+  progress monotone. The raw corner tile and grants returned after
+  read failure and cancellation passed. Hidden file repeated.
+  On tmp/dec26-liveboard 227e615a isolates the encoder directory and
+  keeps its progress through a rebake. Verify all three covering
+  classes, the exported picture in the app and fault reversals.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
@@ -1515,6 +1523,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   consumer and immutable storage controls. A late earlier revision
   must never replace a current picture. No separate renderer or
   policy change before this check. Keep the lift experiment intact.
+  ~/PaintWork/dec26-scratch/held/held.patch checked byte-exactly
+  both ways on c0873408. Unrun. Same consumer blob on fbcb403b,
+  only PNG files changed since c0873408. May run as a separate
+  test-only step after PNG verification if safe. Verify the blob
+  and patch first. No alteration of the lift experiment. The current
+  consumer draws synchronously. Counter deltas cannot establish which
+  thread performed a read or what a late job would publish.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.

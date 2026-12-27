@@ -101,6 +101,10 @@ partial file beside the intended output, two assertions in one of
 seven tests. Isolate and clean the complete private encoder workspace
 without sweeping the parent directory. Recheck the visible output
 and errors on this experimental branch before integration.
+On 22297db4 a 65×521 picture with a damaged second compressed tile
+rebuilt correctly once, but the progress display dropped from 50%
+to zero during recovery. See ~/PaintWork/dec26-liveboard/pngred.log.
+Require progress to move forward through recovery as it does in video.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 
