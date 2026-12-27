@@ -44,6 +44,17 @@ three horizontal comparisons exact. Verify vertical, corner and partial
 tile cases and that the stored frame uses the same coverage. Keep the
 unmodified full drawing as the reference.
 
+## Revisited ink differs after dense brush storage spills — Dec 27
+
+On tmp/dec26-scratch 369f12e3, fd138c86 failed. While the published
+preview held 2,383,872 bytes, 36 writes released zero source bytes.
+The next 36 reads preceded 436,064 wrong channel bytes in live ink
+and 439,619 / 110,152 at display levels 0/1. The next pass wrote and
+read three and still differed by 436,452. The ordinary control had
+exact pixels. Verify first divergence, reference, ownership and actual
+disk state before identifying a cause. No evidence of saved project
+loss. See ~/PaintWork/dec26-scratch/final-guards-dec27-1813.log.
+
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 
 On e772a366 a crossing 768² stroke revisiting the cells held 2,383,872

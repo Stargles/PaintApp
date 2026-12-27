@@ -1222,7 +1222,19 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   actual bytes released while a published picture is held. See
   22968b80:NOTES.md. This stops before real pen-up. The shared editor
   has no public way to force that refusal yet. Count disk reads
-  and writes per revisit. Prove the actual failure before product work.
+  and writes per revisit. On 369f12e3 five controls passed but the
+  added pressure case failed. First eviction pass wrote 36 cells and
+  released zero source bytes while the shown preview held 2,383,872.
+  Reading 36 back on the next pass changed 436,064 channel bytes
+  against the unsplit reference. Shown levels 0/1 differed by 439,619
+  and 110,152. Repeating eviction wrote 3, read 3 and differed in
+  436,452. This blocks integration. See ~/PaintWork/dec26-scratch/
+  final-guards-dec27-1813.log. On tmp/dec26-liveboard at the same
+  tested sources, isolate first divergence through the real storage
+  and publication path. Verify input and reference parity before any
+  change. Keep all pixels and accounting exact, test with/without a
+  held preview, repeat evictions and protect the whole model stroke.
+  No speculation about missing art on customer devices.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **Filter coverage.** On fb19f750 the broader 335 checks passed 334
@@ -1233,8 +1245,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   passed. Removing the filter was caught, reducing the backing to
   cell size reproduced all six original edge failures, allowing failed
   patches exposed an incomplete group, and removing the fallback
-  guard presented the stale 160² stroke. Complete the remaining
-  mutations and recheck the ordinary editor on final code.
+  guard presented the stale 160² stroke. Omitting cell cropping and
+  losing the global paper phase also failed as expected. Recheck
+  actual drawing and keep the independent pressure failure above.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes

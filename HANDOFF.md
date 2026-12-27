@@ -24,13 +24,12 @@ and b27ed673. Immediate guard red. Number pad covered Create on iPhone
 SE 3 in both orientations. See BUGS, tmp/dec27-picker. Same layout
 on the combined app. Kevin was asked about visible Create or Done
 then Create. See TODO 32 and 2aa59614:NOTES.md for unrun 2d0dcb6d.
-The 0381a229 dense brush test had byte-exact replay. Backing grew to
-more than a full picture. 91ffef7f passed 335/335. Filter, original
-seam and two partial picture faults caught. Final mutations and screen
-checks pending. Real pressure investigation
-continues on tmp/dec26-liveboard at 22968b80. Check whether fd138c86
-(eviction with a held preview) reached scratch. Pen-up under actual
-pressure remains unverified.
+The 0381a229 dense brush test had exact replay. 91ffef7f passed 335/335
+and six deliberate faults were caught. **Block scratch** on new pressure
+test 369f12e3, 5/6 passed. 36 cells written, no backing released, then
+436,064 channel bytes wrong after revisit. See TODO 32 and BUGS.
+Isolate on tmp/dec26-liveboard, match 369f12e3 first. Real pen-up under
+pressure is also unproven.
 
 **Next.** Layer-switch fixes are together on tmp/dec26-combined
 c6d01f09. Identical app and tests to 0906423b. Verified 264/265 passed,
