@@ -252,6 +252,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   binary. The automatic renewal may build again from 21:45:22 UTC.
   Free the Mac before then. Verify the actual signing and installation
   results separately. This is renewal of the installed version only.
+  At 21:37 UTC the single native slot closed. Removed the test
+  build and simulator. Checked zero active builds and simulators,
+  80 GiB free, normal memory pressure and no thermal warning.
+  At 21:38 UTC the 36 W source was charging the Mac at 17%.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -492,6 +496,11 @@ build and the pre-scheduler base, pictures compared).
   Added 14 affected classes and two cases. Both UI lints passed.
   All 81 negative cases rejected. No native runs on this combined
   commit yet. Commands in ~/PaintWork/dec26-combined/REPORT.md.
+  At d96cd88c a tree-only integration check from 91f6169c retained
+  the candidate exactly in every file outside the four project
+  records, and every record exactly from main. 79 files differ from
+  local main. No conflicts. No branch moved. Recheck actual commit
+  identity and regenerate the test plan when integrating.
   Dec 27, limited power. After the four current-size brush controls
   and their corrections, reuse that test checkout's incremental build
   for the two Redo and two plain 3D checks where feasible. Use exact

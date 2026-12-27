@@ -5,13 +5,13 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 21:23 UTC the weekly meter showed 85% used. Send occasional
+reset. At 21:38 UTC the weekly meter showed 87% used. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
-**Immediate.** Power restored at 36 W, 15% and charging. Signing returned
+**Immediate.** Power restored at 36 W, 17% and charging. Signing returned
 WAIT at 20:54. The old profile expires 21:43:22 UTC. Keep the Mac clear
 from 21:43 for automatic renewal from 21:45:22. Check the verdict in
 ~/.config/paintapp/resign.log for e84295da. This only renews the installed
@@ -21,9 +21,6 @@ Lane released 21:37 UTC, simulator and build deleted. Latest evidence
 22dfcf26 failed six assertions. Exact ink still pins all source
 pixels, no disk copy after scratch drops. Confirm pen-up. UI3 and
 existing-project opening are source only. Keep the 5000 public limit.
-
-
-
 
 **Next work.** Use TODO 32 for PNG results, brush pressure and the
 SE 3 keyboard covering Create (2aa59614, Kevin asked). Check the 3D
@@ -45,8 +42,6 @@ exact duration or cause. Keep this red. See 2dd05b0f and
 ~/PaintWork/dec27-strokecheck/HSV_NEXT.md. Regenerate the combined
 plan after any edits. On c6d01f09 (same app as 0906423b) layer
 checks passed 264 with one optional skip.
-
-
 
 **On the iPad.** Confirmed 1.0.43 (4126), e84295da, identical app and project to 2a190970.
 The Dec 25 recording and both reproduction briefs are in ~/PaintWork/dec26-recordings/REPORT.md.
